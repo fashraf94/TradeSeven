@@ -21,12 +21,20 @@
 // event the Battle View's overflow uses. An icon with its name as the label on
 // the phone, where a 44 px target is all the room there is; the words on the
 // wider compositions. Without a handler the control is not drawn at all.
+//
+// The portfolio hub's slice 5 (spec 20261126 PH-16; Amendment D PH-49): in the book layout the eyebrow leaves the account's name out, and
+// the date it is handed already carries the market state (CommandCenterHub.jsx useShared): today's date and the state, where today's has
+// the date and the name. Only the eyebrow changes: on the phone the account circle keeps the account's initial. A literal ternary on the
+// book scope's layout, the one the shells read, so with the switch off it folds away.
 
-import React from 'react';
+import React, { use } from 'react';
 import { cssVar } from '../../theme/cssTokens';
 import { HUB_COPY as COPY } from './hub/hubCopy';
 import { C, PHONE_TARGET, tint } from './hub/hubStyle';
 import { Eyebrow, HubLink, Icon } from './HubParts';
+import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
+import { HubBookReadContext } from './hub/hubBookRead';
+import { HUB_LAYOUTS } from './hub/hubLayout';
 
 /** The badge shows the count up to this, then "9+" (today's phone shell's own rule). */
 const BADGE_CAP = 9;
@@ -64,7 +72,7 @@ export default function HubHeader({ dateText, name, phone = false, gutter = 28, 
   const canMenu = phone && typeof onOpenMenu === 'function';
   const heading = (
     <div style={{ minWidth: 0 }}>
-      <Eyebrow>{COPY.header.eyebrow(dateText, name)}</Eyebrow>
+      <Eyebrow>{COPY.header.eyebrow(dateText, COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : name)}</Eyebrow>
       <h1 style={{ margin: '3px 0 0', fontSize: phone ? 21 : 24, fontWeight: 700, letterSpacing: '-0.02em', color: C.ink, lineHeight: 1.1 }}>
         {COPY.header.title}
       </h1>

@@ -216,7 +216,7 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
     expect(panel().getAttribute('aria-labelledby')).toBe(tabNamed('Partnership').id);
   });
 
-  it.each(['mobile', 'desktop'])('%s: each tab draws its panel — the Overview, today\'s Research panel, the archetype desk\'s Desks content, today\'s Partnership panel (PH-25)', async (where) => {
+  it.each(['mobile', 'desktop'])('%s: each tab draws its panel — the Overview, today\'s Research panel, the archetype desk\'s Setups panel (slice 5), today\'s Partnership panel (PH-25)', async (where) => {
     await render(where);
     expect(part('[data-hub-book-overview]')).not.toBeNull();
     click(tabNamed('Ideas'));
@@ -226,7 +226,8 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
     expect(part('[data-ib="positions"]')).toBeNull();
     click(tabNamed('Setups'));
     await flush();
-    expect(part('[data-hub-book-setups] [data-ib-desk="archetype"]')).not.toBeNull();
+    // Slice 5: the Setups tab is the archetype desk's own panel (CommandCenterHub.bookSetups.jsdom.test.jsx pins it whole).
+    expect(part('[data-hub-book-setups] [data-hub-setups="idea"]')).not.toBeNull();
     expect(part('[data-ib-desk="shadow"]')).toBeNull();
     expect(panel().textContent).toContain('Trend Follower’s desk');
     click(tabNamed('Partnership'));
@@ -553,7 +554,8 @@ describe('the table: the Idea book\'s own, every state it draws, with no Cash ro
     click(rows[0]);
     await flush();
     expect(selected()).toEqual(['setups']);
-    expect(part('[data-ib-desk="archetype"]')).not.toBeNull();
+    // Slice 5: the archetype desk's own Setups panel (its idea is drawn whatever the desk wrote).
+    expect(part('[data-hub-book-setups] [data-hub-setups="idea"]')).not.toBeNull();
     // The row went away with the Overview; focus is on the tab it opened, never on <body>.
     expect(document.activeElement).toBe(tabNamed('Setups'));
     click(tabNamed('Overview'));

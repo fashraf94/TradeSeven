@@ -676,6 +676,14 @@
     "src/components/CommandCenter/hub/bandModel.js": {
       "count": 0,
       "authority": "The portfolio hub's slice 2 (spec 20261126 V1 section 4 slice 2; Amendment C PH-38, PH-39, PH-41) - the band's pure model: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/sections/BookSetups.jsx": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 5 (spec 20261126 V1 section 4 slice 5; PH-7, PH-11) - the Setups tab's panel: no motion of its own (the panel's fade is BookLayout.jsx's), zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/hub/bookHeader.js": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 5 (spec 20261126 V1 PH-16; Amendment D PH-49) - the header's market word, its pure mapping: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
     }
   }
 }

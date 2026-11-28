@@ -714,7 +714,7 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
     expect(BOOK.loadoutSheet).toBe('Loadout');
     expect(BOOK.loadoutSheet).toBe(HUB_COPY.phoneTabs.loadout);
     expect(HUB_COPY.strip.openLoadoutLabel('A', 'B')).toBe('A. B. Open loadout');
-    expect(Object.keys(BOOK).sort()).toEqual(['band', 'deskRowLabel', 'loadoutSheet', 'needsYou', 'tabs']);
+    expect(Object.keys(BOOK).sort()).toEqual(['band', 'deskRowLabel', 'header', 'loadoutSheet', 'needsYou', 'setups', 'tabs']);
     // Review S3W-4: a desk row's screen-reader name in the hub names the tab it opens; the row's own words come first, as the screen's.
     expect(BOOK.deskRowLabel('Trend Follower’s desk', 'held 2', BOOK.tabs.setups)).toBe('Trend Follower’s desk · held 2. Open Setups');
     expect(BOOK.deskRowLabel('Atlas’s desk', 'held 6', BOOK.tabs.ideas)).toBe('Atlas’s desk · held 6. Open Ideas');
@@ -769,5 +769,63 @@ describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-3
     expect(sample.filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s))).toEqual([]);
     // The fence bites: a sentence that pairs the name with ideas, or says it reads them, is caught.
     expect(['Atlas reads your ideas', 'Atlas learns from 2 ideas', 'Shadow and Trend Follower'].filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s) || NEVER.some((re) => re.test(s)))).toHaveLength(3);
+  });
+});
+
+// The portfolio hub's slice 5 (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §4 slice 5, §5, PH-7, PH-11, PH-16;
+// Amendment D PH-45, PH-49): the Setups tab's own words and the header's market state, exactly. Everything else the Setups panel draws is
+// the view's (the desk's name, its idea's names, day, call and sentences, its note and its drafts) or the Idea book's own Desks content.
+// PH-45: a fixed label beside a server figure is the hub's own copy, pinned here; every figure and every name stays the server's.
+describe('slice 5: the Setups tab\'s words and the header\'s market state, exactly (spec §5; Amendment D PH-45, PH-49)', () => {
+  const S = PORTFOLIO_HUB_COPY.setups;
+  const H = PORTFOLIO_HUB_COPY.header;
+  it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
+    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runs', 'runsLabel', 'runsSep', 'selling']);
+    expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
+    expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
+    expect(S.runsLabel).toBe('Runs your short slot');
+    expect(S.runsSep).toBe(' · ');
+    expect(S.runs('Trend Follower')).toBe('Runs your short slot · Trend Follower');
+    expect(S.runs(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Runs your short slot · Your archetype');
+    // The line is drawn in its two parts and the name; the parts make the line.
+    for (const name of ['Trend Follower', 'Capital Preserver', PORTFOLIO_HUB_COPY.band.archetypeFallback]) expect(`${S.runsLabel}${S.runsSep}${name}`).toBe(S.runs(name));
+    // The band's role, at the head of a line (one source for the words, two places).
+    const role = PORTFOLIO_HUB_COPY.band.archetypeRole;
+    expect(S.runsLabel).toBe(`${role[0].toUpperCase()}${role.slice(1)}`);
+  });
+
+  it('the heading\'s desk name is the server\'s own desk name, with a name and with the fallback (display agreement, BUILD_RULES §9)', async () => {
+    const { DESK_NAMES } = await import('../../../api/_utils/practiceField/bookViewCopy.js');
+    expect(S.heading('Trend Follower').startsWith(`${DESK_NAMES.archetype('Trend Follower').name}:`)).toBe(true);
+    expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback).startsWith(`${DESK_NAMES.archetype(null).name}:`)).toBe(true);
+  });
+
+  it('the call\'s caption and the sale\'s line are the Idea book\'s own words for them (its chrome copy, pinned equal, not imported)', async () => {
+    const { IDEA_BOOK_COPY } = await import('../PracticeField/ideaBookCopy');
+    for (const [desk, date] of [['Trend Follower’s desk', '27 Nov'], ['Your archetype’s desk', '2 Dec']]) {
+      expect(S.callCap(desk, date)).toBe(IDEA_BOOK_COPY.afterClose(desk, date));
+    }
+    expect(S.callCap('Trend Follower’s desk', '27 Nov')).toBe('Trend Follower’s desk · after the close, 27 Nov');
+    for (const [word, rest] of [['Exit', 'sells at the next session’s first window'], ['Review date', 'sells at the next session’s first window']]) {
+      expect(S.selling(word, rest)).toBe(IDEA_BOOK_COPY.sellsLabel(word, rest));
+    }
+    expect(S.selling('Exit', 'sells at the next session’s first window')).toBe('Exit · sells at the next session’s first window');
+  });
+
+  it('the header\'s three market words (PH-49), and nothing else in its table', () => {
+    expect(H).toEqual({ marketOpen: 'Market open', afterHours: 'After hours', marketClosed: 'Market closed' });
+    expect(HUB_COPY.header.eyebrow('Friday, November 27', H.marketOpen)).toBe('Friday, November 27 · Market open');
+  });
+
+  it('with real names and the fallbacks: no "Shadow", no word the build never uses, no "Change", and no sentence about ideas', () => {
+    const sample = [H.marketOpen, H.afterHours, H.marketClosed, S.runsLabel, S.runsSep];
+    for (const name of ['Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeFallback]) {
+      sample.push(S.heading(name), S.runs(name), S.callCap(`${name}’s desk`, '27 Nov'), S.selling('Exit', 'sells at the next session’s first window'));
+    }
+    const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i, /\bChange\b/, /\bUp next\b/i];
+    expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
+    expect(sample.filter((s) => /\bideas?\b/i.test(s) || /\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?)\b/i.test(s))).toEqual([]);
+    // The fence bites: the design's words for this tab are caught.
+    expect(['What Trend Follower is testing, what is up next, and the strategies in its playbook.', 'Change', 'Shadow desk'].filter((s) => NEVER.some((re) => re.test(s)))).toHaveLength(3);
   });
 });

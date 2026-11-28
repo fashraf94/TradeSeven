@@ -59,6 +59,10 @@ import { agentInputOf, attemptInputsOf, authInputOf, completedInputOf, loadoutAg
 import useHubBrief from './useHubBrief';
 import useHubCompletedBattles from './useHubCompletedBattles';
 import useHubLater from './useHubLater';
+// The portfolio hub's slice 5 (spec 20261126 PH-16; Amendment D PH-49): with the switch on, the market state this render reads for the
+// games is handed out with the sections too, for the book layout's header (hub/bookHeader.js). One read, not two; a literal, so with
+// the switch off every site folds to today's.
+import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../../config/commandCenterPortfolioFlags';
 
 /**
  * The Games section (hub/hubModel.js `games`): loading or error until the window's first read succeeds. The live
@@ -149,7 +153,8 @@ export default function useHubReaders(hub, deployAttempt = null, hubModalOpen = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerKey, poll.lastSuccessfulAt, refresh]);
 
-  const liveRows = liveGameRows(live, { nowMs: Date.now(), marketState: getMarketState() });
+  const market = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? getMarketState() : null;
+  const liveRows = liveGameRows(live, { nowMs: Date.now(), marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? market : getMarketState() });
   const games = gamesSectionOf(completed, liveRows, ownerKey !== null, deploy.freshness);
 
   // The Loadout's agent (slice S5) is this same read, never App's (the S3 merge with S5).
@@ -230,7 +235,8 @@ export default function useHubReaders(hub, deployAttempt = null, hubModalOpen = 
   // The Loadout's agent (slice S5) is this same read, never App's (the S3 merge with S5). Slice S2b: the gate's owned
   // live set and the ceremony's directive count, for the deploy provider (hub/useHubDeploy.js).
   return {
-    sections: { games, deploy, activityInputs, nextAction, brief: brief.brief },
+    // Slice 5: the market state of this render, the games' own read, for the book layout's header (PH-49).
+    sections: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? { games, deploy, activityInputs, nextAction, brief: brief.brief, market } : { games, deploy, activityInputs, nextAction, brief: brief.brief },
     actions,
     inputs,
     agent: loadoutAgent,
