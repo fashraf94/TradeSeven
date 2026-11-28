@@ -280,7 +280,7 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
 
 describe('the split bar (PH-39): widths from share.number, fills from use.bar, every word and figure the server\'s, matched by key', () => {
   const segments = () => [...bar().querySelectorAll('[data-hub-band-segment]')];
-  /** A segment's flex-grow: its share.number. */
+  /** A segment's grow factor: its share.number. (Never write the CSS property's hyphenated name here: Tailwind scans test files too.) */
   const grow = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.flexGrow;
   const fill = (key) => bar().querySelector(`[data-hub-band-fill="${key}"]`);
 
