@@ -52,7 +52,7 @@ import { LOADOUT_COPY } from '../../constants/loadoutCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
-import useIdeaBook from '../PracticeField/useIdeaBook';
+import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -252,7 +252,7 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     expect(box).not.toBeNull();
     expect(box.getAttribute('aria-hidden')).toBe('true');
     expect(box.children).toHaveLength(0);
-    expect(band().getAttribute('aria-label')).toBe(`Atlas and ${BOOK_COPY.band.archetypeFallback}`);
+    expect(band().getAttribute('aria-label')).toBe(`Atlas and ${BOOK_COPY.band.archetypeFallbackMid}`);
   });
 
   it('an archetype the registry no longer names ({ codeId, name: null }): "Your archetype", and no figure for an id the form does not know', async () => {
@@ -261,7 +261,8 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     view.archetype = { codeId: 'retired_archetype', name: null };
     net.answer = { status: 200, body: { book: view } };
     await render('mobile');
-    expect(band().getAttribute('aria-label')).toBe(`Atlas and ${BOOK_COPY.band.archetypeFallback}`);
+    expect(band().getAttribute('aria-label')).toBe('Atlas and your archetype');
+    expect(said('archetype')).toContain(BOOK_COPY.band.archetypeFallback);
     expect(archetypeFigure()).toBeNull();
   });
 
@@ -516,5 +517,46 @@ describe('a player with no book gets today\'s hero, and no band', () => {
     expect(archetypeFigure()).toBeNull();
     if (where === 'mobile') expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(3);
     else expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(3);
+  });
+});
+
+// ── Today's connector leaves with the hero's area list (review S2G-1) ─────────────────────────────────────────────────────────
+
+describe('today\'s dotted connector leaves the moment the band takes the stage (review S2G-1)', () => {
+  // jsdom gives every element a zero box, so the connector never draws in the other rows. Here the stage, the figure's box and the
+  // area rings get boxes (CommandCenterHub.testIntegrity.jsdom.test.jsx's stub), so today's stage draws its connector.
+  const rect = (left, top, width, height) => ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON() { return this; } });
+  let kitRect;
+  beforeEach(() => {
+    kitRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      if (this.matches('[data-hub-stage="desktop"], [data-hub-stage="tablet"], [data-hub-stage="stacked"]')) return rect(0, 0, 900, 420);
+      if (this.matches('[data-shadow-box]')) return rect(26, 60, 340, 340);
+      const button = this.parentElement;
+      if (button?.matches('button[data-hub-area]') && button.firstElementChild === this) return rect(500, 100 + Number(button.getAttribute('data-hub-area')) * 84, 22, 22);
+      return kitRect.call(this);
+    };
+  });
+  afterEach(() => { Element.prototype.getBoundingClientRect = kitRect; });
+
+  it.each(['desktop', 'tablet', 'stacked'])('%s: drawn before the book arrives, gone in the same render the band arrives (no resize needed), back when the book leaves', async (where) => {
+    let answer;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    net.answer = () => pending;
+    await render(where);
+    expect(book()).toBe('today');
+    expect(document.querySelector('[data-hub-connector]')).not.toBeNull();
+    answer({ status: 200, body: { book: viewOf('sample') } });
+    await flush();
+    expect(book()).toBe('book');
+    expect(document.querySelector('[data-hub-connector]')).toBeNull();
+    // The book leaves (a refocus read answers no book): today's stage, its area list and its connector come back.
+    net.answer = { status: 200, body: { book: null } };
+    vi.setSystemTime(NOW + REFOCUS_QUIET_MS + 1);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    expect(book()).toBe('today');
+    expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(3);
+    expect(document.querySelector('[data-hub-connector]')).not.toBeNull();
   });
 });

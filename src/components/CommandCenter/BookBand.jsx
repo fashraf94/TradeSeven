@@ -175,8 +175,10 @@ function BandBar({ shape, split, area }) {
       {part.use ? <span data-hub-band-fill={key} style={{ width: `${part.use.bar * 100}%`, maxWidth: '100%', background: fill }} /> : null}
     </span>
   );
+  // The design's row (Band6): the three labels spaced between the bar's ends, each at its own width. The server's desk names are longer
+  // than the design's bare names, so a label may shrink and wrap, never cut, where the row runs out of room (review S2G-5).
   const label = (key, part, right) => (
-    <span data-hub-band-part={key} style={{ minWidth: 0, textAlign: right ? 'right' : 'left', overflowWrap: 'anywhere' }}>
+    <span data-hub-band-part={key} style={{ flex: '0 1 auto', minWidth: 0, textAlign: right ? 'right' : 'left', overflowWrap: 'anywhere' }}>
       <span style={{ color: C.ink2 }}>{part.name}</span>
       {' '}
       <span style={{ color: C.ink, fontWeight: 700 }}>{part.share.text}</span>
@@ -193,9 +195,9 @@ function BandBar({ shape, split, area }) {
         {segment('cash', split.cash, HAIR_2, HAIR_2)}
         {segment('archetype', split.archetype, tint('gold', 0.28), C.gold)}
       </span>
-      <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', columnGap: 8, fontFamily: MONO, fontSize: 10, lineHeight: '13px', color: C.ink2 }}>
+      <span data-hub-band-labels="" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontFamily: MONO, fontSize: 10, lineHeight: '13px', color: C.ink2 }}>
         {label('agent', split.agent, false)}
-        <span data-hub-band-part="cash" style={{ whiteSpace: 'nowrap', color: C.ink3, textAlign: 'center' }}>
+        <span data-hub-band-part="cash" style={{ flex: '0 0 auto', whiteSpace: 'nowrap', color: C.ink3, textAlign: 'center' }}>
           {split.cash.name}
           {' '}
           {split.cash.share.text}

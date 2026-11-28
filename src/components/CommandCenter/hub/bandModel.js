@@ -102,10 +102,13 @@ export function bandOf({ book = null, agentRead = null } = {}) {
   };
 }
 
-/** The band region's accessible name ("Atlas and Trend Follower"), from the book scope (`{ read: { book } }`) and the agent read. */
+/**
+ * The band region's accessible name ("Atlas and Trend Follower"), from the book scope (`{ read: { book } }`) and the agent read. The
+ * archetype's fallback sits mid-sentence there, so it is lower-cased ("Atlas and your archetype"; review S2G-10).
+ */
 export function bandRegionLabel(scope, agentRead) {
-  const band = bandOf({ book: scope && scope.read ? scope.read.book : null, agentRead });
-  return BOOK.band.label(band.agent.name, band.archetype.name);
+  const book = scope && scope.read ? scope.read.book : null;
+  return BOOK.band.label(bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, bandArchetypeOf(book).name ?? BOOK.band.archetypeFallbackMid);
 }
 
 /** The agent figure's accessible name in the band (HubAgentForm.jsx): its name and its state, with no "Shadow" (PH-29). */

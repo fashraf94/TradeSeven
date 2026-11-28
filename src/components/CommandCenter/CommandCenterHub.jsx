@@ -656,6 +656,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   if (sheet.sheet === HUB_SHEETS.RESEARCH && !researchSheetHeldBy(researchDoor, sheet.entry)) runtime.closeSheet();
   // The portfolio hub's slice 3: the loadout's sheet belongs to the book layout; a layout that leaves it (an owner change) frees the slot.
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === BOOK_SHEETS.LOADOUT && use(HubBookReadContext)?.layout !== HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 3: in the book layout the stage selects no area. Slice 2 keeps that site (review S2G-1): the stage's connector re-measures on
+  // a change of area, so the null also clears today's dotted connector the moment the band takes the stage's place.
   const stage = (
     <ShadowStage
       composition={composition}
@@ -664,7 +666,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
       status={shared.status}
       processing={shared.display.processing}
       words={statusWordsOf(deploy, shared)}
-      selectedArea={area}
+      selectedArea={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : area}
       onSelectArea={selectArea}
       summaries={shared.summaries}
       idBase={shared.idBase}

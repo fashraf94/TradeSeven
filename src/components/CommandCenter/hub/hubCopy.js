@@ -737,6 +737,8 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     label: (agentName, archetypeName) => `${agentName} and ${archetypeName}`,
     agentFallback: 'Your agent',
     archetypeFallback: 'Your archetype',
+    /** The archetype's fallback inside a sentence (the region's name), lower-cased as the server's desk names are (B5 R-7). */
+    archetypeFallbackMid: 'your archetype',
     agentRole: 'your research partner',
     archetypeRole: 'runs your short slot',
     agentFigure: (name, state) => `${name} — ${state}`,

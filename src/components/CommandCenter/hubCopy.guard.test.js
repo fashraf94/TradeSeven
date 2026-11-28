@@ -735,10 +735,13 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
 describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-39)', () => {
   const BAND = PORTFOLIO_HUB_COPY.band;
   it('the fallbacks, the two roles, the region\'s and the figures\' names, and the one word beside a use', () => {
-    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFigure', 'archetypeRole', 'inUse', 'label']);
+    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'inUse', 'label']);
     expect(BAND.agentFallback).toBe('Your agent');
     expect(BAND.archetypeFallback).toBe('Your archetype');
+    expect(BAND.archetypeFallbackMid).toBe('your archetype');
     expect(BAND.agentRole).toBe('your research partner');
+    // Review S2G-9: the hero's role line, moved to the band (spec §6 "one pinned string moves"): its own table, the same words.
+    expect(BAND.agentRole).toBe(HUB_COPY.shadow.role);
     expect(BAND.archetypeRole).toBe('runs your short slot');
     expect(BAND.label('Atlas', 'Trend Follower')).toBe('Atlas and Trend Follower');
     expect(BAND.agentFigure('Atlas', HUB_COPY.shadow.states.ambient)).toBe('Atlas — ambient');
@@ -759,7 +762,7 @@ describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-3
       for (const state of Object.values(HUB_COPY.shadow.states)) sample.push(BAND.agentFigure(agent, state), BAND.archetypeFigure(archetype, state));
       sample.push(BAND.label(agent, archetype), BAND.inUse('35%'));
     }
-    sample.push(BAND.agentRole, BAND.archetypeRole, BAND.agentFallback, BAND.archetypeFallback);
+    sample.push(BAND.agentRole, BAND.archetypeRole, BAND.agentFallback, BAND.archetypeFallback, BAND.archetypeFallbackMid, BAND.label('Atlas', BAND.archetypeFallbackMid));
     expect(sample.filter((s) => s.includes('Atlas')).length).toBeGreaterThan(3);
     const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i];
     expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);

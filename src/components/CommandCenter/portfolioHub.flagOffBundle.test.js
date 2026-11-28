@@ -208,10 +208,10 @@ function withoutSwitch(code) {
 
 // Slice 2 (spec 20261126 §4 slice 2; Amendment C PH-35 to PH-41): the band is drawn from inside today's two stages, so ShadowStage.jsx
 // holds the band's sites (8 in the wide stage, 7 in the phone's), HubAgentForm.jsx one (the figure's name in the band), and the hub file
-// two fewer (the hero's "selects no area" sites went with the hero's own parts).
+// one fewer (the phone hero's "selects no area" site went with the hero's own parts; the wide one stays, review S2G-1).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
-  [HUB, ['default'], 14],
+  [HUB, ['default'], 15],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 4],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
@@ -238,6 +238,9 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without.text)];
     expect(now).toBe(today);
     expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf/);
+    // Review S2G-2: nothing of the band's two modules is reached with the switch off — not one import, whatever its name — so a band
+    // helper used outside a switch site (a new prop on today's element) is seen even when the site-for-site comparison cannot see it.
+    expect(now).not.toMatch(/\/(?:BookBand|bandModel)(?:\.jsx?)?["']/);
   }, 60000);
 
   it.each(SLICE3_MODULES)('%s, imported and unused: nothing', async (rel) => {

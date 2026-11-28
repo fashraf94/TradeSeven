@@ -100,7 +100,9 @@ describe('the split (PH-39): the view\'s parts by key, every word and figure the
 describe('the labels, the shapes and the sizes', () => {
   it('the region\'s and the agent figure\'s names', () => {
     expect(bandRegionLabel({ read: { book: viewOf('sample') } }, ready('Atlas'))).toBe('Atlas and Trend Follower');
-    expect(bandRegionLabel(null, null)).toBe(`${BOOK.band.agentFallback} and ${BOOK.band.archetypeFallback}`);
+    // The archetype's fallback mid-sentence is lower-cased (review S2G-10), as the server's desk names are (B5 R-7).
+    expect(bandRegionLabel(null, null)).toBe('Your agent and your archetype');
+    expect(bandRegionLabel({ read: { book: { archetype: { codeId: 'x', name: null } } } }, ready('Atlas'))).toBe('Atlas and your archetype');
     expect(bandAgentFigureLabel(ready('Atlas'), 'still')).toBe('Atlas — still');
     expect(bandAgentFigureLabel(null, 'ambient')).toBe('Your agent — ambient');
   });
