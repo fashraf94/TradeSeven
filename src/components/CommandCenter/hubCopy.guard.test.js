@@ -714,17 +714,19 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
     expect(BOOK.loadoutSheet).toBe('Loadout');
     expect(BOOK.loadoutSheet).toBe(HUB_COPY.phoneTabs.loadout);
     expect(HUB_COPY.strip.openLoadoutLabel('A', 'B')).toBe('A. B. Open loadout');
-    expect(Object.keys(BOOK).sort()).toEqual(['band', 'deskRowLabel', 'loadoutSheet', 'needsYou', 'tabs']);
+    // Slice 4 added the Ideas and Partnership tabs' words, the three sheets' and the named lines (pinned in the slice 4 rows below).
+    expect(Object.keys(BOOK).sort()).toEqual(['agentSheet', 'archetypeSheet', 'band', 'deskRowLabel', 'ideas', 'loadoutSheet', 'named', 'needsYou', 'partnership', 'result', 'tabs']);
     // Review S3W-4: a desk row's screen-reader name in the hub names the tab it opens; the row's own words come first, as the screen's.
     expect(BOOK.deskRowLabel('Trend Follower’s desk', 'held 2', BOOK.tabs.setups)).toBe('Trend Follower’s desk · held 2. Open Setups');
     expect(BOOK.deskRowLabel('Atlas’s desk', 'held 6', BOOK.tabs.ideas)).toBe('Atlas’s desk · held 6. Open Ideas');
   });
 
-  it('none of the words this build never uses, and no "Shadow": "Setups" is the one setup word, a tab\'s label', () => {
+  it('none of the words this build never uses, and no "Shadow": "Setups" is the one setup word, a tab\'s label (and slice 4\'s door to it)', () => {
     const words = strings(BOOK);
     const NEVER = [/\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bshadow\b/i, /\bprogress mark\b/i];
     expect(words.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
-    expect(words.filter((s) => /\bsetups?\b/i.test(s))).toEqual(['Setups']);
+    // Amendment B PH-31: the tab's name, "Setups", and "Open Setups" (the archetype's sheet's door to it) are outside §5's barred words.
+    expect(words.filter((s) => /\bsetups?\b/i.test(s))).toEqual(['Setups', 'Open Setups']);
     // The rows bite: a planted word is caught.
     expect(['Sold at its stop', 'Setups', 'Shadow desk'].filter((s) => NEVER.some((re) => re.test(s)))).toEqual(['Sold at its stop', 'Shadow desk']);
   });
@@ -735,7 +737,7 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
 describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-39)', () => {
   const BAND = PORTFOLIO_HUB_COPY.band;
   it('the fallbacks, the two roles, the region\'s and the figures\' names, and the one word beside a use', () => {
-    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'inUse', 'label']);
+    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'inUse', 'label', 'openHalf']);
     expect(BAND.agentFallback).toBe('Your agent');
     expect(BAND.archetypeFallback).toBe('Your archetype');
     expect(BAND.archetypeFallbackMid).toBe('your archetype');
@@ -769,5 +771,85 @@ describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-3
     expect(sample.filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s))).toEqual([]);
     // The fence bites: a sentence that pairs the name with ideas, or says it reads them, is caught.
     expect(['Atlas reads your ideas', 'Atlas learns from 2 ideas', 'Shadow and Trend Follower'].filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s) || NEVER.some((re) => re.test(s)))).toHaveLength(3);
+  });
+});
+
+// The portfolio hub's slice 4 (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §2, §4 slice 4, §5, PH-4, PH-6; Amendment
+// D PH-50 to PH-52): the Ideas and Partnership tabs' words, the three sheets' and the named lines, exactly. Everything about an idea, a desk
+// or a story is the view's or the story's; these are the names around it.
+describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the named lines, exactly (spec §5; Amendment D PH-50)', () => {
+  const BOOK = PORTFOLIO_HUB_COPY;
+  it('the Ideas tab\'s section names and its Explore door (the Search page\'s own word), the Partnership tab\'s History', () => {
+    expect(Object.keys(BOOK.ideas).sort()).toEqual(['beingWorked', 'considered', 'explore', 'finished', 'ideaHeading', 'inPortfolio', 'inPortfolioEmpty']);
+    expect([BOOK.ideas.beingWorked, BOOK.ideas.inPortfolio, BOOK.ideas.finished, BOOK.ideas.considered]).toEqual(['Being worked', 'In the portfolio', 'Finished', 'What each desk considered']);
+    expect(BOOK.ideas.explore).toBe('Explore');
+    expect(BOOK.ideas.inPortfolioEmpty).toBe('No ideas in the portfolio yet.');
+    // The idea's heading over its built detail: the Idea book's own side panel's ("{slot} · {names}").
+    expect(BOOK.ideas.ideaHeading('Medium', 'XOM · CVX')).toBe('Medium · XOM · CVX');
+    expect(BOOK.ideas.ideaHeading('Long', '')).toBe('Long');
+    // "Work an idea" is today's research door's own word, not a second one.
+    expect(HUB_COPY.research.door.work).toBe('Work an idea');
+    expect(Object.keys(BOOK.partnership)).toEqual(['history']);
+    expect(BOOK.partnership.history).toBe('History');
+  });
+
+  it('the result sheet: the Idea book\'s ResultSheet\'s own words — its name, its eyebrow, its ended line and "Not measurable"', () => {
+    expect(Object.keys(BOOK.result).sort()).toEqual(['ended', 'eyebrow', 'label', 'notMeasurable']);
+    expect(BOOK.result.label).toBe('Finished idea result');
+    expect(BOOK.result.eyebrow('Short · 10 sessions')).toBe('Finished · Short · 10 sessions');
+    expect(BOOK.result.ended('Ran its 10 sessions', '16 Dec')).toBe('Ran its 10 sessions · 16 Dec');
+    expect(BOOK.result.ended('Settled early by the manager', null)).toBe('Settled early by the manager');
+    expect(BOOK.result.notMeasurable).toBe('Not measurable');
+  });
+
+  it('the agent\'s sheet and the archetype\'s sheet: their titles, sections and doors', () => {
+    expect(Object.keys(BOOK.agentSheet).sort()).toEqual(['brief', 'desk', 'openIdeas', 'title', 'worthExploring']);
+    expect(BOOK.agentSheet.title).toBe('Your research partner');
+    expect([BOOK.agentSheet.brief, BOOK.agentSheet.worthExploring, BOOK.agentSheet.desk, BOOK.agentSheet.openIdeas]).toEqual(['Today’s brief', 'Worth exploring', 'Its desk', 'Open Ideas']);
+    expect(Object.keys(BOOK.archetypeSheet).sort()).toEqual(['desk', 'openSetups', 'title']);
+    expect([BOOK.archetypeSheet.title, BOOK.archetypeSheet.desk, BOOK.archetypeSheet.openSetups]).toEqual(['Who runs your short slot', 'Its desk', 'Open Setups']);
+    // The doors name the tabs they open.
+    expect(BOOK.agentSheet.openIdeas).toBe(`Open ${BOOK.tabs.ideas}`);
+    expect(BOOK.archetypeSheet.openSetups).toBe(`Open ${BOOK.tabs.setups}`);
+  });
+
+  it('the band\'s two halves: one name each, the design\'s, ending "Open"', () => {
+    expect(BOOK.band.openHalf('Atlas', 'your research partner', 'held 6')).toBe('Atlas, your research partner. held 6. Open');
+    expect(BOOK.band.openHalf('Trend Follower', 'runs your short slot', null)).toBe('Trend Follower, runs your short slot. Open');
+    expect(BOOK.band.openHalf('Your agent', null, null)).toBe('Your agent. Open');
+  });
+
+  it('PH-50: the three lines a book owner reaches name the agent, or "your agent"; today\'s three say "Shadow" and stay today\'s', () => {
+    expect(Object.keys(BOOK.named).sort()).toEqual(['agentFallback', 'armoryCentre', 'deployTitle', 'huddleEyebrow']);
+    expect(BOOK.named.agentFallback).toBe('your agent');
+    expect(BOOK.named.deployTitle('Atlas')).toBe('Send Atlas into a game');
+    expect(BOOK.named.deployTitle(BOOK.named.agentFallback)).toBe('Send your agent into a game');
+    expect(BOOK.named.armoryCentre('Atlas')).toBe('Atlas · fitted preview');
+    expect(BOOK.named.armoryCentre(BOOK.band.agentFallback)).toBe('Your agent · fitted preview');
+    expect(BOOK.named.huddleEyebrow('Atlas')).toBe('Huddle with Atlas');
+    expect(BOOK.named.huddleEyebrow(BOOK.named.agentFallback)).toBe('Huddle with your agent');
+    // Today's, unchanged (the book layout's lines are each one of today's with the name in Shadow's place).
+    expect([HUB_COPY.deploy.title, ARMORY_COPY.centre, HUB_COPY.huddle.sheetEyebrow]).toEqual(['Send Shadow into a game', 'Your Shadow · fitted preview', 'Huddle with Shadow']);
+    expect(BOOK.named.deployTitle('Shadow')).toBe(HUB_COPY.deploy.title);
+    expect(BOOK.named.huddleEyebrow('Shadow')).toBe(HUB_COPY.huddle.sheetEyebrow);
+  });
+
+  // PH-4: nothing says the agent reads, learns from or uses ideas. Called with a real name ("Atlas") and with the fallbacks: no "Shadow",
+  // no word the build never uses, no banned claim, and no line that puts the agent's name beside ideas.
+  const CLAIM = /\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?|uses?|used)\b/i;
+  it('with a real agent name and the fallbacks: no "Shadow", no barred word, no claim, and the agent\'s name never beside ideas', () => {
+    const sample = [];
+    for (const name of ['Atlas', BOOK.named.agentFallback, BOOK.band.agentFallback]) {
+      sample.push(BOOK.named.deployTitle(name), BOOK.named.armoryCentre(name), BOOK.named.huddleEyebrow(name), BOOK.band.openHalf(name, BOOK.band.agentRole, 'held 6'));
+    }
+    sample.push(...strings(BOOK.ideas), ...strings(BOOK.partnership), ...strings(BOOK.result), ...strings(BOOK.agentSheet), ...strings(BOOK.archetypeSheet));
+    sample.push(BOOK.ideas.ideaHeading('Medium', 'XOM · CVX'), BOOK.result.eyebrow('Short · 10 sessions'), BOOK.result.ended('Ran its 10 sessions', '16 Dec'));
+    expect(sample.filter((s) => s.includes('Atlas')).length).toBe(4);
+    const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i];
+    expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
+    expect(sample.filter((s) => CLAIM.test(s))).toEqual([]);
+    expect(sample.filter((s) => /Atlas|your agent/i.test(s) && /\bideas?\b/i.test(s))).toEqual([]);
+    // The fence bites.
+    expect(['Atlas uses your ideas', 'Send Shadow into a game', 'Atlas remembers it'].filter((s) => CLAIM.test(s) || NEVER.some((re) => re.test(s)))).toHaveLength(3);
   });
 });

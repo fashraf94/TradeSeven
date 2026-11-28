@@ -209,15 +209,23 @@ function withoutSwitch(code) {
 // Slice 2 (spec 20261126 §4 slice 2; Amendment C PH-35 to PH-41): the band is drawn from inside today's two stages, so ShadowStage.jsx
 // holds the band's sites (8 in the wide stage, 7 in the phone's), HubAgentForm.jsx one (the figure's name in the band), and the hub file
 // one fewer (the phone hero's "selects no area" site went with the hero's own parts; the wide one stays, review S2G-1).
+// Slice 4 (spec 20261126 §4 slice 4; Amendment D PH-50 to PH-52): the hub file gains five (the band's open scope at both stages, which
+// takes the phone stage's pause site inside its arm; the League door's carried intent at both shells' first tab and their render), the
+// brief leaves the Overview (PhoneTabs.jsx), the three "Shadow" lines name the agent (Armory.jsx's dialog centre, DeploySection.jsx's
+// title, HuddleSheet.jsx's eyebrow), and the sheet registry's three PH-52 sites (hub/useHubSheets.js: the opener, the shipped sheet's
+// opener, the entry) and its close.
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
-  [HUB, ['default'], 15],
-  ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 4],
+  [HUB, ['default'], 20],
+  ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 5],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
-  ['src/components/CommandCenter/Armory.jsx', ['default', 'ArmorySheetContext', 'ArmoryStageContext', 'PHONE_ARMORY', 'PHONE_ARMORY_GRID', 'PHONE_HERO', 'PhoneArmoryDetails', 'PhoneArmoryRing', 'PhoneArmoryScope', 'armoryHeroRead', 'phoneArmoryGridHeight', 'phoneArmoryLayout'], 2],
+  ['src/components/CommandCenter/Armory.jsx', ['default', 'ArmorySheetContext', 'ArmoryStageContext', 'PHONE_ARMORY', 'PHONE_ARMORY_GRID', 'PHONE_HERO', 'PhoneArmoryDetails', 'PhoneArmoryRing', 'PhoneArmoryScope', 'armoryHeroRead', 'phoneArmoryGridHeight', 'phoneArmoryLayout'], 3],
   [ACTIVITY, ACTIVITY_USED, 1],
   ['src/components/PracticeField/IdeaBookScreen.jsx', ['default'], 3],
+  ['src/components/CommandCenter/sections/DeploySection.jsx', ['default', 'PhoneDeployCard'], 1],
+  ['src/components/CommandCenter/HuddleSheet.jsx', ['default'], 1],
+  ['src/components/CommandCenter/hub/useHubSheets.js', ['HUB_SHEETS', 'useHubSheets'], 4],
 ]);
 const SLICE3_MODULES = Object.freeze([
   'src/components/CommandCenter/BookLayout.jsx',
@@ -227,6 +235,9 @@ const SLICE3_MODULES = Object.freeze([
   // Slice 2: the band's parts and its pure model.
   'src/components/CommandCenter/BookBand.jsx',
   'src/components/CommandCenter/hub/bandModel.js',
+  // Slice 4: the Ideas tab and the three sheets.
+  'src/components/CommandCenter/sections/BookIdeas.jsx',
+  'src/components/CommandCenter/BookSheets.jsx',
 ]);
 
 describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 slice 3)', () => {
@@ -237,7 +248,9 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     expect(without.text).not.toMatch(new RegExp(`\\b${SWITCH}\\s*(?:&&|\\?)`));
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without.text)];
     expect(now).toBe(today);
-    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf/);
+    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf|BookBandOpenContext|settleLoadoutEntry|loadoutCarry|bookSheetOverLoadout|bandAgentName|exploreDoorOpen|BookIdeas|BookSheets|PORTFOLIO_HUB_COPY/);
+    // Slice 4: nothing of the book layout's own modules either (the sheet registry's helper, the band's scope).
+    expect(now).not.toMatch(/\/(?:bookTabs|BookLayout|BookSheets|BookIdeas)(?:\.jsx?)?["']/);
     // Review S2G-2: nothing of the band's two modules is reached with the switch off — not one import, whatever its name — so a band
     // helper used outside a switch site (a new prop on today's element) is seen even when the site-for-site comparison cannot see it.
     expect(now).not.toMatch(/\/(?:BookBand|bandModel)(?:\.jsx?)?["']/);
@@ -261,6 +274,22 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     expect(now).toBe(today);
     // (Not "your research partner": today's hero says it too, HUB_COPY.shadow.role.)
     expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short slot|Your archetype/);
+  }, 30000);
+
+  // Slice 4 (Amendment D PH-51): the hub's flag module gained the Explore door's switch (exploreDoorOpen) and its import, read only in
+  // the book layout. Taken as the switch-off graph takes the module, it must leave nothing: the same code as the module without them.
+  it('hub/hubFlags.js, as the switch-off graph takes it: the same code as without exploreDoorOpen and its import', async () => {
+    const rel = 'src/components/CommandCenter/hub/hubFlags.js';
+    const used = ['hubFlags', 'sharedResearchMode', 'scoutingBoardOn', 'PHONE_SHADOW', 'AGENT_FORM_PHONE'];
+    const source = read(rel);
+    const body = JSX_PARSER.parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body;
+    const cuts = body.filter((node) => (node.type === 'ExportNamedDeclaration' && node.declaration?.id?.name === 'exploreDoorOpen')
+      || (node.type === 'ImportDeclaration' && /exploreFlags/.test(node.source.value)));
+    expect(cuts).toHaveLength(2);
+    const without = cuts.sort((a, b) => b.start - a.start).reduce((text, node) => text.slice(0, node.start) + text.slice(node.end), source);
+    const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without)];
+    expect(now).toBe(today);
+    expect(now).not.toMatch(/exploreMode|exploreFlags|exploreDoorOpen/);
   }, 30000);
 
   it('the transform and the check bite: a site that does not fold, an unmarked context and a module-level table each differ or survive', async () => {

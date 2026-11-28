@@ -46,14 +46,6 @@ export function bandAgentNameOf(agentRead) {
   return agent ? bandAgentName(agent.name) : null;
 }
 
-/**
- * Slice 4 (Amendment D PH-50): the agent's name for a line of today's hub the book layout keeps (the Deploy card's title, the armory
- * dialog's centre label, the Huddle sheet's eyebrow) — the band's own rule, else the fallback that line takes ("your agent").
- */
-export function bandAgentNameOr(agentRead, fallback) {
-  return bandAgentNameOf(agentRead) ?? fallback;
-}
-
 /** The view's archetype (the book's epoch's), as the band reads it: its catalogue id and its name, each or null. */
 export function bandArchetypeOf(book) {
   const a = book && typeof book === 'object' && book.archetype && typeof book.archetype === 'object' ? book.archetype : null;
