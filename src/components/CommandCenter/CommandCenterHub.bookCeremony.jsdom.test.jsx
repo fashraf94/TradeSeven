@@ -181,6 +181,23 @@ const agentFigure = () => forms().find((f) => 'responsePart' in f.props) ?? null
 const archetypeFigure = () => forms().find((f) => !('responsePart' in f.props) && f.props.archetype === 'momentum_chaser') ?? null;
 const pausedNow = () => [agentFigure().props.paused, archetypeFigure().props.paused];
 
+describe('the hold in the book layout: its phases in the band\'s live region, and no percentage there (review S2W-3)', () => {
+  it.each([['mobile', strip], ['desktop', card]])('%s: mid-charge the band\'s live region says the hold\'s phase and holds no percentage', async (site, from) => {
+    h.ceremony = false;
+    renderConnected(site);
+    for (let i = 0; i < 6; i += 1) await flush();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    act(() => { pointer(holdIn(from()), 'pointerdown'); });
+    kit.tick(650);
+    await flush();
+    // Half the 1.3 s charge: the phase is in the one live region, off screen in the band; its percentage is drawn beside a visible
+    // line only, and the band has none (the hold control draws its own fill).
+    const live = document.querySelector('[data-hub-band-live]');
+    expect(live.textContent).toContain(COPY.shadow.statusHolding);
+    expect(live.querySelector('[data-hub-hold-percent]')).toBeNull();
+  });
+});
+
 describe('the book layout behind the deploy ceremony: both band figures pause (R-S7-5, PH-40)', () => {
   it.each([['mobile', strip], ['desktop', card]])('%s: both figures run at rest, pause while the ceremony covers the page, and run again once it closes', async (site, from) => {
     renderConnected(site);

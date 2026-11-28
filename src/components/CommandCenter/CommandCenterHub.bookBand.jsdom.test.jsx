@@ -474,7 +474,8 @@ describe('no "Shadow" in the band or the bar: no word, region name or figure lab
     expect(wordsOf(band()).match(/shadow/gi)).not.toBeNull();
   });
 
-  it.each(['mobile', 'desktop'])('%s: today\'s status line stays the hub\'s one live region, off screen in the band, with no "Shadow" in its words', async (where) => {
+  // Every site (the refuter: the tablet and stacked stages draw the band's rest in their own branch, which only these sites reach).
+  it.each(ALL_SITES)('%s: today\'s status line stays the hub\'s one live region, off screen in the band, with no "Shadow" in its words', async (where) => {
     await render(where);
     const live = [...document.querySelectorAll('[aria-live]')].filter((el) => el.closest('[data-hub="shell"]'));
     expect(live).toHaveLength(1);
