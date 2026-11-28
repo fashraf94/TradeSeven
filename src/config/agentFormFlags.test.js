@@ -95,8 +95,9 @@ describe('AGENT_FORM_ARMORY_ENABLED — the pin (BUILD_RULES §2), a kill switch
     expect(at(`${hub}CommandCenterHub.jsx`)).toEqual([
       IMPORT,
       `loadoutLine: ${A2} ? scopeDeployLine(use(PerGameLoadoutContext)) ?? loadoutLineOf(sections.loadout) : loadoutLineOf(sections.loadout),`,
-      // The armory flip's LD-1: the League door's one-shot intent, taken by the phone's tab and desktop's area.
-      `const [tab, setTab] = useState(${A2} ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);`,
+      // The armory flip's LD-1: the League door's one-shot intent, taken by the phone's tab and desktop's area. The portfolio hub's
+      // slice 4 (PH-30): inside the book scope (the portfolio switch on) the scope takes it and hands it here; today's read is the off arm.
+      `const [tab, setTab] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : ${A2} ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);`,
       // The follow-up's N2(d): the phone armory steps aside for a tab switch, a hold and the strip's Retry.
       'const selectTab = AGENT_FORM_ARMORY_ENABLED',
       // The fix pass (review AR-9): the hold's phase compared by name, so a stored 'idle' could never close it.
@@ -106,7 +107,7 @@ describe('AGENT_FORM_ARMORY_ENABLED — the pin (BUILD_RULES §2), a kill switch
       'onAction={AGENT_FORM_ARMORY_ENABLED && actions.deployAction ? (kind) => { if (kind === DISPLAY_ACTIONS.RETRY && sheet.sheet === HUB_SHEETS.ARCHETYPE) runtime.closeSheet(); actions.deployAction(kind); } : actions.deployAction}',
       // A1 carry AR-5: the armory's sheet context (the opener) around LoadoutSheets, at both shells.
       '{runtime.live && (AGENT_FORM_ARMORY_ENABLED ? (',
-      `const [area, setArea] = useState(${A2} ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);`,
+      `const [area, setArea] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : ${A2} ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);`,
       'paused={AGENT_FORM_ARMORY_ENABLED ? coverOpen || sheet.sheet === HUB_SHEETS.ARCHETYPE : coverOpen}',
       `const panel = ${A2} ? (`,
       `deploy: ${A2} ? (`,

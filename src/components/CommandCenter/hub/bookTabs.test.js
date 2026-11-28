@@ -5,7 +5,11 @@
 // composition and width.
 
 import { describe, expect, it } from 'vitest';
-import { BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './bookTabs';
+import { BOOK_DESK_IDS, BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, WORTH_EXPLORING_LIMIT, bookConsideredDesks, bookDeskOf, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookPortfolioGroups, bookSheetOverLoadout, bookTabForDesk, bookTabOf } from './bookTabs';
+import { BAND_DESK_IDS } from './bandModel';
+import { finishedKeyOf } from '../../PracticeField/ideaBookCopy';
+import { buildBookView } from '../../../../api/_utils/practiceField/bookView.js';
+import { hubSceneInput } from '../../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { HUB_AREAS, HUB_COMPOSITIONS, PHONE_TABS } from './composition';
 import { HUB_SHEETS } from './useHubSheets';
 import { layoutOfWidth } from '../../PracticeField/ideaBookCopy';
@@ -67,9 +71,62 @@ describe('the parts\' layout from the hub\'s composition and width (PH-28)', () 
 });
 
 describe('the book layout\'s sheet keys', () => {
-  it('the loadout\'s and the phone armory\'s are their own, beside the hub\'s sheet table, and collide with none of it (review S3W-2)', () => {
-    expect(BOOK_SHEETS).toEqual({ LOADOUT: 'loadout', ARMORY: 'bookArmory' });
+  it('the loadout\'s, the phone armory\'s and slice 4\'s three are their own, beside the hub\'s sheet table, and collide with none of it (review S3W-2)', () => {
+    expect(BOOK_SHEETS).toEqual({ LOADOUT: 'loadout', ARMORY: 'bookArmory', RESULT: 'bookResult', AGENT: 'bookAgent', ARCHETYPE: 'bookArchetype' });
     for (const key of Object.values(BOOK_SHEETS)) expect(Object.values(HUB_SHEETS)).not.toContain(key);
+    expect(new Set(Object.values(BOOK_SHEETS)).size).toBe(Object.values(BOOK_SHEETS).length);
     expect(BOOK_SHEETS.ARMORY).not.toBe(HUB_SHEETS.ARCHETYPE);
+    expect(BOOK_SHEETS.ARCHETYPE).not.toBe(HUB_SHEETS.ARCHETYPE);
+  });
+});
+
+// The portfolio hub's slice 4 (spec §4 slice 4; Amendment D PH-51, PH-52): the book layout's pure helpers, over the server's own views.
+describe('slice 4: the desks, the portfolio\'s groups, the finished ideas and the Loadout sheet\'s return', () => {
+  const view = (scene) => JSON.parse(JSON.stringify(buildBookView(hubSceneInput(scene))));
+  it('the desk ids are the band\'s, and a desk is found by its id; the considered desks are those with drafts, in the view\'s order', () => {
+    expect(BOOK_DESK_IDS).toEqual(BAND_DESK_IDS);
+    const v = view('settledToday');
+    expect(bookDeskOf(v, 'shadow').deskName).toBe('Atlas’s desk');
+    expect(bookDeskOf(v, 'archetype').deskName).toBe('Trend Follower’s desk');
+    expect(bookDeskOf(v, 'nobody')).toBeNull();
+    expect(bookDeskOf(null, 'shadow')).toBeNull();
+    expect(bookConsideredDesks(v).map((d) => d.desk)).toEqual(v.desks.filter((d) => d.passed?.drafts?.length).map((d) => d.desk));
+    expect(bookConsideredDesks(view('desksAdmit')).map((d) => d.desk)).toEqual(['archetype']);
+    expect(bookConsideredDesks(view('history'))).toEqual([]);
+  });
+
+  it('the portfolio\'s groups are every slot but an open one, in the view\'s order', () => {
+    const v = view('desksAdmit');
+    expect(bookPortfolioGroups(v).map((g) => `${g.slot}:${g.state}`)).toEqual(['short:entering', 'medium:holding']);
+    expect(bookPortfolioGroups(view('newBook')).map((g) => g.state)).toEqual(['entering']);
+    expect(bookPortfolioGroups(null)).toEqual([]);
+  });
+
+  it('a finished idea is found by the Idea book\'s own key, or not at all', () => {
+    const v = view('history');
+    for (const f of v.history.items) expect(bookFinishedOf(v, finishedKeyOf(f), finishedKeyOf)).toBe(f);
+    expect(bookFinishedOf(v, 'short|NOPE|1 Jan', finishedKeyOf)).toBeNull();
+    expect(bookFinishedOf(v, null, finishedKeyOf)).toBeNull();
+    expect(bookFinishedOf(null, 'x', finishedKeyOf)).toBeNull();
+  });
+
+  it('PH-52: a sheet opens over the Loadout sheet only from a control inside an open sheet, while the Loadout is the open one; the Loadout is drawn while it is open or is the one to go back to', () => {
+    // A control's own closest(), as the DOM answers it (this suite has no DOM): inside an open sheet's overlay, or not.
+    const inside = { closest: (selector) => (selector === '[data-hub-sheet-overlay]' ? { overlay: true } : null) };
+    const outside = { closest: () => null };
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, inside)).toBe(true);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, outside)).toBe(false);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.AGENT, inside)).toBe(false);
+    expect(bookSheetOverLoadout(null, inside)).toBe(false);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, null)).toBe(false);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, {})).toBe(false);
+    expect(bookLoadoutShown({ sheet: BOOK_SHEETS.LOADOUT, entry: null })).toBe(true);
+    expect(bookLoadoutShown({ sheet: HUB_SHEETS.RECORD, entry: { back: { kind: BOOK_SHEETS.LOADOUT } } })).toBe(true);
+    expect(bookLoadoutShown({ sheet: HUB_SHEETS.RECORD, entry: null })).toBe(false);
+    expect(bookLoadoutShown({ sheet: null, entry: null })).toBe(false);
+  });
+
+  it('"Worth exploring" lists the design\'s three', () => {
+    expect(WORTH_EXPLORING_LIMIT).toBe(3);
   });
 });
