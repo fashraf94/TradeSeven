@@ -50,7 +50,7 @@ import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenter
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 // Slice 2 (Amendment C PH-35 to PH-41): the two-agent band, drawn from inside this file's two stages in the book layout (BookBand.jsx).
-import { BandAgentText, BandLive, BandRest, bandBoxStyle, bandFigureCellStyle, bandRowStyle, bandSectionStyle } from './BookBand';
+import { BandAgentText, BandRest, bandBoxStyle, bandFigureCellStyle, bandRowStyle, bandSectionStyle } from './BookBand';
 import { bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf } from './hub/bandModel';
 
 /** The charge in flight, as a percentage: visible, aria-hidden, never in the live region (spec §5.5). */
@@ -182,14 +182,12 @@ export function ShadowStage({ composition, size, tier, status, processing, words
           ) : (
             <ShadowCanvas size={size} tier={tier} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} areaEvent={areaEvent} createdAttemptId={createdAttemptId} paused={paused} boxRef={boxRef} />
           )}
-          {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-            <BandLive><StatusLine processing={processing} words={words} maxWidth={size + 20} holdPhase={holdPhase} progress={progress} /></BandLive>
-          ) : <StatusLine processing={processing} words={words} maxWidth={size + 20} holdPhase={holdPhase} progress={progress} />}
+          {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : <StatusLine processing={processing} words={words} maxWidth={size + 20} holdPhase={holdPhase} progress={progress} />}
         </div>
         {/* The portfolio hub's slice 3 (spec 20261126 §4): in the book layout the four tabs take the three-area list's place, under the
             stage (BookLayout.jsx), so the stage draws none, and with no control there is no connector. Slice 2: the band's own parts. */}
         {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-          <BandRest shape={bandShapeOf(composition)} paused={paused} reducedMotion={reducedMotion} />
+          <BandRest shape={bandShapeOf(composition)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} />} />
         ) : (
         <AreaControls
           idBase={idBase}
@@ -327,7 +325,7 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
           </HubAgentFormContext.Provider>
         </div>
         {open ? <PhoneArmoryRing scope={scope} /> : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-          <BandAgentText shape={bandPhoneShape(scope ? scope.width : null)} live={<StatusLine processing={processing} words={words} small wrap holdPhase={holdPhase} progress={progress} />} />
+          <BandAgentText shape={bandPhoneShape(scope ? scope.width : null)} />
         ) : stacked ? (
           <div data-hub-hero-text="" style={{ width: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', marginTop: -Math.round(hero.size * PHONE_HERO.tuck) }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 2 }}>
@@ -346,7 +344,7 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
         )}
       </div>
       {open ? <PhoneArmoryDetails scope={scope} /> : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-        <BandRest phone shape={bandPhoneShape(scope ? scope.width : null)} paused={paused} reducedMotion={reducedMotion} />
+        <BandRest phone shape={bandPhoneShape(scope ? scope.width : null)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} small wrap />} />
       ) : <PhoneSummaries selectedArea={selectedArea} summaries={summaries} stacked={stacked} />}
     </section>
   );

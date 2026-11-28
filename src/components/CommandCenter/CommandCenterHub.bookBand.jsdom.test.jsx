@@ -363,13 +363,32 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
 // ── 4. Not controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the figures and the bar are not controls (PH-37, PH-39)', () => {
-  it.each(ALL_SITES)('%s: nothing in the band is a button, a link or focusable, and no figure or bar has a button\'s role', async (where) => {
+  /**
+   * Every element in `root` that React handed a pointer, click or key handler (its props on the node), but the phone stage's own
+   * Escape handler for the hero-box armory, which never opens in the book layout (review S2W-5: `[onclick]` cannot see React's).
+   */
+  const HANDLERS = ['onClick', 'onPointerDown', 'onPointerUp', 'onMouseDown', 'onMouseUp', 'onTouchStart', 'onTouchEnd', 'onKeyDown', 'onKeyUp'];
+  function handled(root) {
+    return [root, ...root.querySelectorAll('*')].flatMap((el) => {
+      const key = Object.keys(el).find((k) => k.startsWith('__reactProps$'));
+      const props = key ? el[key] : {};
+      return HANDLERS.filter((h) => typeof props[h] === 'function' && !(el === root && h === 'onKeyDown' && el.getAttribute('data-hub-stage') === 'phone')).map((h) => `${el.tagName}.${h}`);
+    });
+  }
+  it.each(ALL_SITES)('%s: nothing in the band is a button, a link or focusable, and no figure or bar has a button\'s role or a handler', async (where) => {
     await render(where);
-    expect(band().querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex], [onclick]')).toHaveLength(0);
+    expect(band().querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')).toHaveLength(0);
     for (const el of [band().querySelector('[data-hub-agent-form]'), band().querySelector('[data-hub-band-figure="archetype"]'), bar()]) {
       expect(el.tabIndex).toBe(-1);
       expect(el.getAttribute('role')).not.toBe('button');
     }
+    expect(handled(band())).toEqual([]);
+  });
+
+  it('the handler scan sees a React handler (so the row above is not vacuous)', async () => {
+    const x = mount(<div data-probe=""><span onClick={() => {}}>x</span><b onKeyDown={() => {}}>y</b></div>);
+    mounted.push(x);
+    expect(handled(x.host.firstElementChild)).toEqual(['SPAN.onClick', 'B.onKeyDown']);
   });
 });
 
@@ -419,6 +438,10 @@ describe('no "Shadow" in the band or the bar: no word, region name or figure lab
     expect(wrap.style.width).toBe('1px');
     expect(region.textContent.length).toBeGreaterThan(0);
     expect(region.textContent).not.toMatch(/shadow/i);
+    // Review S2W-6: the band's last part, so a screen reader meets both names, both desks' lines and the bar first.
+    for (const part of [nameBlock('agent'), statusOf('agent'), nameBlock('archetype'), statusOf('archetype'), bar()]) expect(precedes(part, wrap)).toBe(true);
+    const all = [...band().querySelectorAll('*')];
+    expect(all.indexOf(wrap)).toBe(all.length - [...wrap.querySelectorAll('*')].length - 1);
   });
 });
 

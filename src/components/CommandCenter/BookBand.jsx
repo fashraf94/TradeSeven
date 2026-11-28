@@ -11,9 +11,11 @@
 //   - the section's, the row's and the figure cell's styles (the band's grid: the agent's half at the left, the archetype's at the
 //     right, the split bar under both on the phone shapes and between them on the desktop);
 //   - BandAgentText: the agent's name and role where the hero's name and status were (the phone);
-//   - BandRest: everything else — the agent's status, the archetype's figure, name and status, and the split bar;
+//   - BandRest: everything else — the agent's status, the archetype's figure, name and status, and the split bar, then BandLive last;
 //   - BandLive: today's status line, kept as the hub's one live region (the hold's phases and the deploy's words, none of which says
-//     "Shadow"), off screen: the band's status lines are the desks' own words.
+//     "Shadow"), off screen, since the band's status lines are the desks' own words. It sits at the end of the band, so a screen reader
+//     meets the names and the desks' lines first (review S2W-6), and it carries no hold percentage, which belongs beside a visible line
+//     (review S2W-3; the hold control draws its own fill).
 // Words: the model's (hub/bandModel.js) — the hub's agent's name, the view's archetype name, each desk's strip text, the split's text.
 // No "Shadow" in any word, region name or figure label (PH-29). The figures and the bar are not controls (PH-37, PH-39). On the phone the
 // archetype's figure is a still (PH-15); both figures take the stage's pause (PH-40). The pulse, the halo, the chevrons and the presets
@@ -208,22 +210,17 @@ function BandBar({ shape, split, area }) {
   );
 }
 
-/** The phone: the agent's name and role beside its figure, in the hero's box, and today's status line kept off screen (BandLive). */
-export function BandAgentText({ shape, live }) {
+/** The phone: the agent's name and role beside its figure, in the hero's box. */
+export function BandAgentText({ shape }) {
   const band = useBandModel();
-  return (
-    <>
-      <BandName shape={shape} who={HALF.AGENT} name={band.agent.name} role={band.agent.role} />
-      <BandLive>{live}</BandLive>
-    </>
-  );
+  return <BandName shape={shape} who={HALF.AGENT} name={band.agent.name} role={band.agent.role} />;
 }
 
 /**
  * Everything the band draws beside the agent's figure (and, on the wide compositions, its name): the agent's status, the archetype's
  * half and the split bar, as grid items of the stage's section (the phone) or row (the wide compositions). `phone` is the phone's stage.
  */
-export function BandRest({ shape, phone = false, paused = false, reducedMotion = false }) {
+export function BandRest({ shape, phone = false, paused = false, reducedMotion = false, live = null }) {
   const band = useBandModel();
   const s = bandSizesOf(shape);
   const figure = (area) => (
@@ -241,6 +238,7 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
         </div>
         {archetypeStatus(AREA.XSTAT)}
         <BandBar shape={shape} split={band.split} area={AREA.BAR} />
+        <BandLive>{live}</BandLive>
       </>
     );
   }
@@ -251,6 +249,7 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
         <BandBar shape={shape} split={band.split} area={AREA.BAR} />
         <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right>{archetypeStatus(undefined)}</BandName>
         {figure(AREA.XFIG)}
+        <BandLive>{live}</BandLive>
       </>
     );
   }
@@ -262,6 +261,7 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
       {figure(AREA.XFIG)}
       {archetypeStatus(AREA.XSTAT)}
       <BandBar shape={shape} split={band.split} area={AREA.BAR} />
+      <BandLive>{live}</BandLive>
     </>
   );
 }
