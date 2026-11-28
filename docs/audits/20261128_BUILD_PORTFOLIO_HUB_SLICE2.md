@@ -56,7 +56,7 @@ Every switch read is the literal ternary `COMMAND_CENTER_PORTFOLIO_HUB_ENABLED &
 
 ## 3. Tests and checks
 
-All at the code head `dc92b8de` (the commit after it adds this report and its pictures only).
+All at the code head `dc92b8de`. The commits after it add only this report, its pictures and its `docs/README.md` row; `docs/` is outside Tailwind's sources (`@source not "../docs"`), so they cannot change the build.
 
 ### 3.1 Red first
 
