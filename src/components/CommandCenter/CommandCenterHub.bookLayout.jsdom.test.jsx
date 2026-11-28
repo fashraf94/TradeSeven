@@ -270,7 +270,7 @@ describe('the Overview, top to bottom, for a book owner', () => {
     expect(listed).toEqual(expect.arrayContaining(['done_02', 'done_03']));
   });
 
-  it('desktop: the side column holds Deploy alone, and the next-action slot is hidden and empty; the hero, the tabs and the panel are in the main column', async () => {
+  it('desktop: the side column holds Deploy alone, and the next-action slot is hidden and empty; the band, then the tabs and the panel (slice 2: the band across, PH-35)', async () => {
     r.window = windowOf(THREE);
     await render('desktop');
     const side = document.querySelector('[data-hub-slot="side"]');
@@ -285,12 +285,17 @@ describe('the Overview, top to bottom, for a book owner', () => {
     expect(main.contains(tabRow())).toBe(true);
     expect(main.contains(panel())).toBe(true);
     expect(precedes(document.querySelector('[data-hub-stage]'), tabRow())).toBe(true);
+    // Slice 2 (Amendment C PH-35): the main column's wrapper gives way, so the band (the stage slot) runs across both columns.
+    expect(main.style.display).toBe('contents');
+    expect(document.querySelector('[data-hub-slot="stage"]').style.gridArea).toBe('stage');
   });
 
-  it('mobile: the hero and its area summaries stay today\'s, above the tabs; the strip is the game strip, outside the panel', async () => {
+  it('mobile: the band takes the hero\'s place above the tabs — its two names and split bar, none of the hero\'s summary lines; the strip is the game strip, outside the panel', async () => {
     await render('mobile');
     expect(precedes(document.querySelector('[data-hub-stage]'), tabRow())).toBe(true);
-    expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-hub-stage] [data-hub-band-name]')).toHaveLength(2);
+    expect(document.querySelector('[data-hub-stage] [data-hub-band-bar]')).not.toBeNull();
     expect(document.querySelector('[data-hub-strip]')).not.toBeNull();
     expect(panel().contains(document.querySelector('[data-hub-strip]'))).toBe(false);
   });
@@ -810,11 +815,10 @@ describe('no player-facing "Shadow" in anything the book layout draws (spec PH-5
   // keeps — report §7 R1 and Q-1. This row scans the WHOLE page, and the loadout's and the armory's sheets the layout opens, and pins
   // every occurrence: each is one of today's named strings, and their count per place is exact, so a new one (even of a kept string) is
   // a decision, not a drift. Inside the layout's own region and its two new sheets there is none. The inventory of today's kept strings
-  // (report R1): the hero's name and stage label, its image label bare or armored, the Deploy card's title, the armory dialog's centre
-  // and intro, the first deployment's why (not drawn by Needs you), and the Huddle sheet's eyebrow (no Huddle member in this suite).
+  // (report R1; Amendment B PH-29): the Deploy card's title, the armory dialog's centre and intro, the first deployment's why (not drawn
+  // by Needs you), and the Huddle sheet's eyebrow (no Huddle member in this suite). Slice 2: the hero's three — its name line, its
+  // stage's label and its image label — left with the band, which carries none (CommandCenterHub.bookBand.jsdom.test.jsx).
   const KEPT = () => new Set([
-    COPY.shadow.name, COPY.shadow.stageLabel,
-    ...Object.values(COPY.shadow.states).map((state) => COPY.shadow.imageLabel(state, null)),
     COPY.deploy.title, ARMORY_COPY.centre, ARMORY_COPY.intro, COPY.nextAction.firstWhy, COPY.huddle.sheetEyebrow,
   ]);
   /** Every visible text node and every label in `root` that names Shadow, each as drawn. */
@@ -830,19 +834,15 @@ describe('no player-facing "Shadow" in anything the book layout draws (spec PH-5
   it.each(['mobile', 'desktop'])('%s: the whole page and every sheet the layout opens name "Shadow" only in today\'s kept strings, and the layout\'s own region and new sheets not at all', async (where) => {
     net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
     await render(where);
-    // Every occurrence, counted: the hero's name line, its stage's label, its one image label; on the wide compositions the Deploy
-    // card's title, and with today's armory dialog open its centre label.
-    const expected = (extra = []) => {
-      const hits = shadowHits(document.body);
-      const image = hits.filter((s) => s.startsWith(`${COPY.shadow.name} — `));
-      expect(image, 'one image label').toHaveLength(1);
-      return [COPY.shadow.name, COPY.shadow.stageLabel, image[0], ...(where === 'mobile' ? [] : [COPY.deploy.title]), ...extra].sort();
-    };
+    // Every occurrence, counted: on the wide compositions the Deploy card's title, and with today's armory dialog open its centre
+    // label. The band (the stage) carries none (slice 2).
+    const expected = (extra = []) => [...(where === 'mobile' ? [] : [COPY.deploy.title]), ...extra].sort();
     const check = (label, extra) => {
       const hits = shadowHits(document.body);
       for (const s of hits) expect(KEPT().has(s), `${label}: "${s}"`).toBe(true);
       expect(hits.sort(), `${label}: every occurrence`).toEqual(expected(extra));
       expect(shadowHits(tabRow()).concat(shadowHits(panel())), `${label}: the layout's own region`).toEqual([]);
+      expect(shadowHits(document.querySelector('[data-hub-stage]')), `${label}: the band`).toEqual([]);
     };
     check('the page');
     // The loadout's sheet, then the armory from it.
@@ -900,21 +900,24 @@ describe('the book layout arrives after today\'s hub has drawn (PH-9), and opens
     expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(0);
   });
 
-  it('desktop: a player on today\'s Shared Research area when the book arrives lands on Ideas, and the hero then selects no area (review S3T-2, S3T-5)', async () => {
+  // Slice 2: the hero's "selects no area" sites went with the hero's own parts. Its figure is the band's agent figure now, named for the
+  // agent alone (BookBand.jsx; HubAgentForm.jsx), so no area can show in its name; and the band draws no summary line.
+  it('desktop: a player on today\'s Shared Research area when the book arrives lands on Ideas, and the band\'s agent figure names no area (review S3T-2, S3T-5)', async () => {
     const arrive = lateRead();
     await render('desktop');
     click(document.querySelector('[data-hub-area="1"]'));
     await flush();
-    const imageLabels = () => [...document.querySelectorAll('[data-hub-stage] [aria-label]')].map((el) => el.getAttribute('aria-label')).filter((l) => l.startsWith(`${COPY.shadow.name} — `));
-    // Today's: the hero names its selected area. The book layout's: none.
+    const imageLabels = () => [...document.querySelectorAll('[data-hub-stage] [data-hub-agent-form] [aria-label]')].map((el) => el.getAttribute('aria-label'));
+    // Today's: the hero names its selected area. The book layout's: the agent's name and state alone.
     expect(imageLabels()).toEqual([expect.stringContaining('selected')]);
     await arrive();
     expect(selected()).toEqual(['ideas']);
     expect(imageLabels()).toHaveLength(1);
+    expect(imageLabels()[0]).toMatch(/^Atlas — /);
     expect(imageLabels()[0]).not.toMatch(/selected/);
   });
 
-  it('mobile: after a book arrives on today\'s Research tab, the hero\'s three summary lines highlight no area (review S3T-5)', async () => {
+  it('mobile: after a book arrives on today\'s Research tab, the hero\'s three summary lines are gone with it: the band draws none (review S3T-5)', async () => {
     const arrive = lateRead();
     await render('mobile');
     click(byRole(document, 'tab', COPY.phoneTabs.research)[0]);
@@ -923,12 +926,13 @@ describe('the book layout arrives after today\'s hub has drawn (PH-9), and opens
     expect(colours().size).toBe(2);
     await arrive();
     expect(selected()).toEqual(['ideas']);
-    expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(3);
-    expect(colours().size).toBe(1);
+    expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-hub-stage] [data-hub-band-name]')).toHaveLength(2);
   });
 
-  // Review S3W-6: the book layout keeps today's tree, so the hero and the Deploy card stay the same nodes as the layout arrives.
-  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the hero and the Deploy card (the strip, on the phone) are not remounted when the book arrives', async (where) => {
+  // Review S3W-6: the book layout keeps today's tree, so the stage (the band, from slice 2) and the Deploy card stay the same nodes as
+  // the layout arrives. The band's agent figure staying the same instance is CommandCenterHub.bookBand.jsdom.test.jsx's row.
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the stage, now the band, and the Deploy card (the strip, on the phone) are not remounted when the book arrives', async (where) => {
     const arrive = lateRead();
     await render(where);
     const stage = document.querySelector('[data-hub-stage]');
@@ -947,13 +951,23 @@ describe('the book layout arrives after today\'s hub has drawn (PH-9), and opens
 // ── The review's battery (lens S3T): rows for what its survivors showed unpinned ─────────────────────────────────────────────
 
 describe('the wide body, the wide words and the tab change (review S3T-6, S3T-8, S3T-10)', () => {
+  // Slice 2 (Amendment C PH-35, PH-36; review S3F-6, S3F-11): the desktop's band runs across both columns, with the tabs and the panel
+  // under it beside Deploy; the stacked composition keeps Deploy above the tabs.
   it.each([
-    ['desktop', '"main side"'],
+    ['desktop', '"stage stage" "panel side"'],
     ['tablet', '"stage stage" "panel side"'],
     ['stacked', '"stage" "deploy" "panel"'],
   ])('%s: the book layout\'s grid is %s (the stacked composition puts Deploy above the tabs)', async (where, areas) => {
     await render(where);
     expect(document.querySelector('[data-hub-body]').style.gridTemplateAreas).toBe(areas);
+    expect(document.querySelector('[data-hub-slot="main"]').style.display).toBe('contents');
+  });
+
+  it('desktop: the design\'s columns and steps — the panel beside a 360 px Deploy column, 28 px apart, 18 px under the band (Desktop6)', async () => {
+    await render('desktop');
+    const body = document.querySelector('[data-hub-body]');
+    expect(body.style.gridTemplateColumns).toBe('minmax(0, 1fr) 360px');
+    expect([body.style.columnGap, body.style.rowGap]).toEqual(['28px', '18px']);
   });
 
   it.each([

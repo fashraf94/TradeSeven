@@ -1,0 +1,2300 @@
+{
+ "320-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 292,
+   "h": 154,
+   "right": 306,
+   "bottom": 228.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 176.1,
+   "w": 270,
+   "h": 51,
+   "right": 295,
+   "bottom": 227.1
+  },
+  "agentName": {
+   "x": 83,
+   "y": 85.1,
+   "w": 74,
+   "h": 51,
+   "right": 157,
+   "bottom": 136.1
+  },
+  "archetypeName": {
+   "x": 184,
+   "y": 85.1,
+   "w": 53,
+   "h": 34,
+   "right": 237,
+   "bottom": 119.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 77,
+    "bottom": 137.1
+   },
+   {
+    "x": 243,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 295,
+    "bottom": 137.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 240.1,
+   "w": 320,
+   "h": 51,
+   "right": 320,
+   "bottom": 291.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 305.1,
+   "w": 292,
+   "h": 73.8,
+   "right": 306,
+   "bottom": 378.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 188.1,
+    "w": 80.4,
+    "h": 39,
+    "right": 105.4,
+    "bottom": 227.1
+   },
+   {
+    "key": "cash",
+    "x": 113.4,
+    "y": 188.1,
+    "w": 48,
+    "h": 13,
+    "right": 161.4,
+    "bottom": 201.1
+   },
+   {
+    "key": "archetype",
+    "x": 169.4,
+    "y": 188.1,
+    "w": 125.6,
+    "h": 39,
+    "right": 295,
+    "bottom": 227.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 440,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "starts at 391, cut by the strip at 440"
+   ],
+   [
+    "desk rows",
+    "below"
+   ],
+   [
+    "table",
+    "below"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "390-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "band": {
+   "x": 14,
+   "y": 64,
+   "w": 362,
+   "h": 171,
+   "right": 376,
+   "bottom": 235
+  },
+  "bar": {
+   "x": 25,
+   "y": 190,
+   "w": 340,
+   "h": 44,
+   "right": 365,
+   "bottom": 234
+  },
+  "agentName": {
+   "x": 109,
+   "y": 75,
+   "w": 81,
+   "h": 66,
+   "right": 190,
+   "bottom": 141
+  },
+  "archetypeName": {
+   "x": 218.2,
+   "y": 75,
+   "w": 62.8,
+   "h": 47,
+   "right": 281,
+   "bottom": 122
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 101,
+    "bottom": 151
+   },
+   {
+    "x": 289,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 365,
+    "bottom": 151
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 247,
+   "w": 390,
+   "h": 51,
+   "right": 390,
+   "bottom": 298
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 312,
+   "w": 362,
+   "h": 74.8,
+   "right": 376,
+   "bottom": 386.8
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 205,
+    "w": 96,
+    "h": 26,
+    "right": 121,
+    "bottom": 231
+   },
+   {
+    "key": "cash",
+    "x": 144,
+    "y": 205,
+    "w": 48,
+    "h": 13,
+    "right": 192,
+    "bottom": 218
+   },
+   {
+    "key": "archetype",
+    "x": 215,
+    "y": 205,
+    "w": 150,
+    "h": 26,
+    "right": 365,
+    "bottom": 231
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 716,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 586, cut by the strip at 716"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "375-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 375,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 347,
+   "h": 171,
+   "right": 361,
+   "bottom": 245.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 200.1,
+   "w": 325,
+   "h": 44,
+   "right": 350,
+   "bottom": 244.1
+  },
+  "agentName": {
+   "x": 109,
+   "y": 85.1,
+   "w": 73.5,
+   "h": 66,
+   "right": 182.5,
+   "bottom": 151.1
+  },
+  "archetypeName": {
+   "x": 203.2,
+   "y": 85.1,
+   "w": 62.8,
+   "h": 47,
+   "right": 266,
+   "bottom": 132.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 76,
+    "h": 76,
+    "right": 101,
+    "bottom": 161.1
+   },
+   {
+    "x": 274,
+    "y": 85.1,
+    "w": 76,
+    "h": 76,
+    "right": 350,
+    "bottom": 161.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 257.1,
+   "w": 375,
+   "h": 51,
+   "right": 375,
+   "bottom": 308.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 322.1,
+   "w": 347,
+   "h": 74.8,
+   "right": 361,
+   "bottom": 396.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 215.1,
+    "w": 96,
+    "h": 26,
+    "right": 121,
+    "bottom": 241.1
+   },
+   {
+    "key": "cash",
+    "x": 136.5,
+    "y": 215.1,
+    "w": 48,
+    "h": 13,
+    "right": 184.5,
+    "bottom": 228.1
+   },
+   {
+    "key": "archetype",
+    "x": 200,
+    "y": 215.1,
+    "w": 150,
+    "h": 26,
+    "right": 350,
+    "bottom": 241.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 684,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 596, cut by the strip at 684"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "360-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 360,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 332,
+   "h": 178,
+   "right": 346,
+   "bottom": 252.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 207.1,
+   "w": 310,
+   "h": 44,
+   "right": 335,
+   "bottom": 251.1
+  },
+  "agentName": {
+   "x": 109,
+   "y": 85.1,
+   "w": 66,
+   "h": 83,
+   "right": 175,
+   "bottom": 168.1
+  },
+  "archetypeName": {
+   "x": 188.2,
+   "y": 85.1,
+   "w": 62.8,
+   "h": 47,
+   "right": 251,
+   "bottom": 132.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 76,
+    "h": 76,
+    "right": 101,
+    "bottom": 161.1
+   },
+   {
+    "x": 259,
+    "y": 85.1,
+    "w": 76,
+    "h": 76,
+    "right": 335,
+    "bottom": 161.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 264.1,
+   "w": 360,
+   "h": 51,
+   "right": 360,
+   "bottom": 315.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 329.1,
+   "w": 332,
+   "h": 74.8,
+   "right": 346,
+   "bottom": 403.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 222.1,
+    "w": 96,
+    "h": 26,
+    "right": 121,
+    "bottom": 248.1
+   },
+   {
+    "key": "cash",
+    "x": 129,
+    "y": 222.1,
+    "w": 48,
+    "h": 13,
+    "right": 177,
+    "bottom": 235.1
+   },
+   {
+    "key": "archetype",
+    "x": 185,
+    "y": 222.1,
+    "w": 150,
+    "h": 26,
+    "right": 335,
+    "bottom": 248.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 652,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 603, cut by the strip at 652"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "834-full": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 613,
+  "band": {
+   "x": 241,
+   "y": 81.4,
+   "w": 573,
+   "h": 171,
+   "right": 814,
+   "bottom": 252.4
+  },
+  "bar": {
+   "x": 252,
+   "y": 207.4,
+   "w": 551,
+   "h": 44,
+   "right": 803,
+   "bottom": 251.4
+  },
+  "agentName": {
+   "x": 336,
+   "y": 92.4,
+   "w": 187.5,
+   "h": 76,
+   "right": 523.5,
+   "bottom": 168.4
+  },
+  "archetypeName": {
+   "x": 531.5,
+   "y": 92.4,
+   "w": 187.5,
+   "h": 76,
+   "right": 719,
+   "bottom": 168.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 252,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 328,
+    "bottom": 168.4
+   },
+   {
+    "x": 727,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 803,
+    "bottom": 168.4
+   }
+  ],
+  "tabs": {
+   "x": 241,
+   "y": 546.6,
+   "w": 573,
+   "h": 45,
+   "right": 814,
+   "bottom": 591.6
+  },
+  "bookLine": {
+   "x": 241,
+   "y": 607.6,
+   "w": 573,
+   "h": 74.8,
+   "right": 814,
+   "bottom": 682.5
+  },
+  "deploy": {
+   "x": 241,
+   "y": 272.4,
+   "w": 573,
+   "h": 254.3,
+   "right": 814,
+   "bottom": 526.6
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 252,
+    "y": 222.4,
+    "w": 96,
+    "h": 26,
+    "right": 348,
+    "bottom": 248.4
+   },
+   {
+    "key": "cash",
+    "x": 476.5,
+    "y": 222.4,
+    "w": 48,
+    "h": 13,
+    "right": 524.5,
+    "bottom": 235.4
+   },
+   {
+    "key": "archetype",
+    "x": 653,
+    "y": 222.4,
+    "w": 150,
+    "h": 26,
+    "right": 803,
+    "bottom": 248.4
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 1112,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 852, cut by the strip at 1112"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "1440-full": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1219,
+  "band": {
+   "x": 249,
+   "y": 81.4,
+   "w": 1163,
+   "h": 158,
+   "right": 1412,
+   "bottom": 239.4
+  },
+  "bar": {
+   "x": 642.5,
+   "y": 138.4,
+   "w": 376,
+   "h": 44,
+   "right": 1018.5,
+   "bottom": 182.4
+  },
+  "agentName": {
+   "x": 408,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 109,
+   "right": 614.5,
+   "bottom": 209.4
+  },
+  "archetypeName": {
+   "x": 1046.5,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 109,
+   "right": 1253,
+   "bottom": 209.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 272,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 392,
+    "bottom": 220.4
+   },
+   {
+    "x": 1269,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 1389,
+    "bottom": 220.4
+   }
+  ],
+  "tabs": {
+   "x": 249,
+   "y": 257.4,
+   "w": 775,
+   "h": 45,
+   "right": 1024,
+   "bottom": 302.4
+  },
+  "bookLine": {
+   "x": 249,
+   "y": 318.4,
+   "w": 775,
+   "h": 68.8,
+   "right": 1024,
+   "bottom": 387.2
+  },
+  "deploy": {
+   "x": 1052,
+   "y": 257.4,
+   "w": 360,
+   "h": 284.8,
+   "right": 1412,
+   "bottom": 542.1
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 642.5,
+    "y": 153.4,
+    "w": 96,
+    "h": 26,
+    "right": 738.5,
+    "bottom": 179.4
+   },
+   {
+    "key": "cash",
+    "x": 779.5,
+    "y": 153.4,
+    "w": 48,
+    "h": 13,
+    "right": 827.5,
+    "bottom": 166.4
+   },
+   {
+    "key": "archetype",
+    "x": 868.5,
+    "y": 153.4,
+    "w": 150,
+    "h": 26,
+    "right": 1018.5,
+    "bottom": 179.4
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 900,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 557, cut by the strip at 900"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "320-desksAdmit": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 292,
+   "h": 154,
+   "right": 306,
+   "bottom": 228.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 176.1,
+   "w": 270,
+   "h": 51,
+   "right": 295,
+   "bottom": 227.1
+  },
+  "agentName": {
+   "x": 83,
+   "y": 85.1,
+   "w": 74,
+   "h": 51,
+   "right": 157,
+   "bottom": 136.1
+  },
+  "archetypeName": {
+   "x": 184,
+   "y": 85.1,
+   "w": 53,
+   "h": 34,
+   "right": 237,
+   "bottom": 119.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 77,
+    "bottom": 137.1
+   },
+   {
+    "x": 243,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 295,
+    "bottom": 137.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 240.1,
+   "w": 320,
+   "h": 51,
+   "right": 320,
+   "bottom": 291.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 305.1,
+   "w": 292,
+   "h": 73.8,
+   "right": 306,
+   "bottom": 378.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 188.1,
+    "w": 80.4,
+    "h": 39,
+    "right": 105.4,
+    "bottom": 227.1
+   },
+   {
+    "key": "cash",
+    "x": 113.4,
+    "y": 188.1,
+    "w": 48,
+    "h": 13,
+    "right": 161.4,
+    "bottom": 201.1
+   },
+   {
+    "key": "archetype",
+    "x": 169.4,
+    "y": 188.1,
+    "w": 125.6,
+    "h": 39,
+    "right": 295,
+    "bottom": 227.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 440,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "starts at 391, cut by the strip at 440"
+   ],
+   [
+    "desk rows",
+    "below"
+   ],
+   [
+    "table",
+    "below"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "390-desksAdmit": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "band": {
+   "x": 14,
+   "y": 64,
+   "w": 362,
+   "h": 171,
+   "right": 376,
+   "bottom": 235
+  },
+  "bar": {
+   "x": 25,
+   "y": 190,
+   "w": 340,
+   "h": 44,
+   "right": 365,
+   "bottom": 234
+  },
+  "agentName": {
+   "x": 109,
+   "y": 75,
+   "w": 81,
+   "h": 66,
+   "right": 190,
+   "bottom": 141
+  },
+  "archetypeName": {
+   "x": 218.2,
+   "y": 75,
+   "w": 62.8,
+   "h": 47,
+   "right": 281,
+   "bottom": 122
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 101,
+    "bottom": 151
+   },
+   {
+    "x": 289,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 365,
+    "bottom": 151
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 247,
+   "w": 390,
+   "h": 51,
+   "right": 390,
+   "bottom": 298
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 312,
+   "w": 362,
+   "h": 74.8,
+   "right": 376,
+   "bottom": 386.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 205,
+    "w": 96,
+    "h": 26,
+    "right": 121,
+    "bottom": 231
+   },
+   {
+    "key": "cash",
+    "x": 144,
+    "y": 205,
+    "w": 48,
+    "h": 13,
+    "right": 192,
+    "bottom": 218
+   },
+   {
+    "key": "archetype",
+    "x": 215,
+    "y": 205,
+    "w": 150,
+    "h": 26,
+    "right": 365,
+    "bottom": 231
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 716,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 586, cut by the strip at 716"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "834-desksAdmit": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 613,
+  "band": {
+   "x": 241,
+   "y": 81.4,
+   "w": 573,
+   "h": 171,
+   "right": 814,
+   "bottom": 252.4
+  },
+  "bar": {
+   "x": 252,
+   "y": 207.4,
+   "w": 551,
+   "h": 44,
+   "right": 803,
+   "bottom": 251.4
+  },
+  "agentName": {
+   "x": 336,
+   "y": 92.4,
+   "w": 187.5,
+   "h": 76,
+   "right": 523.5,
+   "bottom": 168.4
+  },
+  "archetypeName": {
+   "x": 531.5,
+   "y": 92.4,
+   "w": 187.5,
+   "h": 76,
+   "right": 719,
+   "bottom": 168.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 252,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 328,
+    "bottom": 168.4
+   },
+   {
+    "x": 727,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 803,
+    "bottom": 168.4
+   }
+  ],
+  "tabs": {
+   "x": 241,
+   "y": 546.6,
+   "w": 573,
+   "h": 45,
+   "right": 814,
+   "bottom": 591.6
+  },
+  "bookLine": {
+   "x": 241,
+   "y": 607.6,
+   "w": 573,
+   "h": 74.8,
+   "right": 814,
+   "bottom": 682.5
+  },
+  "deploy": {
+   "x": 241,
+   "y": 272.4,
+   "w": 573,
+   "h": 254.3,
+   "right": 814,
+   "bottom": 526.6
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 252,
+    "y": 222.4,
+    "w": 96,
+    "h": 26,
+    "right": 348,
+    "bottom": 248.4
+   },
+   {
+    "key": "cash",
+    "x": 476.5,
+    "y": 222.4,
+    "w": 48,
+    "h": 13,
+    "right": 524.5,
+    "bottom": 235.4
+   },
+   {
+    "key": "archetype",
+    "x": 653,
+    "y": 222.4,
+    "w": 150,
+    "h": 26,
+    "right": 803,
+    "bottom": 248.4
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 1112,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 852, cut by the strip at 1112"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "1440-desksAdmit": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1219,
+  "band": {
+   "x": 249,
+   "y": 81.4,
+   "w": 1163,
+   "h": 158,
+   "right": 1412,
+   "bottom": 239.4
+  },
+  "bar": {
+   "x": 642.5,
+   "y": 138.4,
+   "w": 376,
+   "h": 44,
+   "right": 1018.5,
+   "bottom": 182.4
+  },
+  "agentName": {
+   "x": 408,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 109,
+   "right": 614.5,
+   "bottom": 209.4
+  },
+  "archetypeName": {
+   "x": 1046.5,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 109,
+   "right": 1253,
+   "bottom": 209.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 272,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 392,
+    "bottom": 220.4
+   },
+   {
+    "x": 1269,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 1389,
+    "bottom": 220.4
+   }
+  ],
+  "tabs": {
+   "x": 249,
+   "y": 257.4,
+   "w": 775,
+   "h": 45,
+   "right": 1024,
+   "bottom": 302.4
+  },
+  "bookLine": {
+   "x": 249,
+   "y": 318.4,
+   "w": 775,
+   "h": 68.8,
+   "right": 1024,
+   "bottom": 387.2
+  },
+  "deploy": {
+   "x": 1052,
+   "y": 257.4,
+   "w": 360,
+   "h": 284.8,
+   "right": 1412,
+   "bottom": 542.1
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 642.5,
+    "y": 153.4,
+    "w": 96,
+    "h": 26,
+    "right": 738.5,
+    "bottom": 179.4
+   },
+   {
+    "key": "cash",
+    "x": 779.5,
+    "y": 153.4,
+    "w": 48,
+    "h": 13,
+    "right": 827.5,
+    "bottom": 166.4
+   },
+   {
+    "key": "archetype",
+    "x": 868.5,
+    "y": 153.4,
+    "w": 150,
+    "h": 26,
+    "right": 1018.5,
+    "bottom": 179.4
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 900,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 557, cut by the strip at 900"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "320-fit-long-agent": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 292,
+   "h": 187,
+   "right": 306,
+   "bottom": 261.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 209.1,
+   "w": 270,
+   "h": 51,
+   "right": 295,
+   "bottom": 260.1
+  },
+  "agentName": {
+   "x": 83,
+   "y": 85.1,
+   "w": 74,
+   "h": 85,
+   "right": 157,
+   "bottom": 170.1
+  },
+  "archetypeName": {
+   "x": 184,
+   "y": 85.1,
+   "w": 53,
+   "h": 34,
+   "right": 237,
+   "bottom": 119.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 77,
+    "bottom": 137.1
+   },
+   {
+    "x": 243,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 295,
+    "bottom": 137.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 273.1,
+   "w": 320,
+   "h": 51,
+   "right": 320,
+   "bottom": 324.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 338.1,
+   "w": 292,
+   "h": 73.8,
+   "right": 306,
+   "bottom": 411.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 221.1,
+    "w": 80.4,
+    "h": 39,
+    "right": 105.4,
+    "bottom": 260.1
+   },
+   {
+    "key": "cash",
+    "x": 113.4,
+    "y": 221.1,
+    "w": 48,
+    "h": 13,
+    "right": 161.4,
+    "bottom": 234.1
+   },
+   {
+    "key": "archetype",
+    "x": 169.4,
+    "y": 221.1,
+    "w": 125.6,
+    "h": 39,
+    "right": 295,
+    "bottom": 260.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 440,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "starts at 424, cut by the strip at 440"
+   ],
+   [
+    "desk rows",
+    "below"
+   ],
+   [
+    "table",
+    "below"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "320-fit-fundamental": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 292,
+   "h": 154,
+   "right": 306,
+   "bottom": 228.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 176.1,
+   "w": 270,
+   "h": 51,
+   "right": 295,
+   "bottom": 227.1
+  },
+  "agentName": {
+   "x": 83,
+   "y": 85.1,
+   "w": 74,
+   "h": 51,
+   "right": 157,
+   "bottom": 136.1
+  },
+  "archetypeName": {
+   "x": 163,
+   "y": 85.1,
+   "w": 74,
+   "h": 51,
+   "right": 237,
+   "bottom": 136.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 77,
+    "bottom": 137.1
+   },
+   {
+    "x": 243,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 295,
+    "bottom": 137.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 240.1,
+   "w": 320,
+   "h": 51,
+   "right": 320,
+   "bottom": 291.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 305.1,
+   "w": 292,
+   "h": 73.8,
+   "right": 306,
+   "bottom": 378.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 188.1,
+    "w": 80.4,
+    "h": 39,
+    "right": 105.4,
+    "bottom": 227.1
+   },
+   {
+    "key": "cash",
+    "x": 113.4,
+    "y": 188.1,
+    "w": 48,
+    "h": 13,
+    "right": 161.4,
+    "bottom": 201.1
+   },
+   {
+    "key": "archetype",
+    "x": 169.4,
+    "y": 188.1,
+    "w": 125.6,
+    "h": 39,
+    "right": 295,
+    "bottom": 227.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 440,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "starts at 391, cut by the strip at 440"
+   ],
+   [
+    "desk rows",
+    "below"
+   ],
+   [
+    "table",
+    "below"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "320-fit-capital": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "band": {
+   "x": 14,
+   "y": 74.1,
+   "w": 292,
+   "h": 154,
+   "right": 306,
+   "bottom": 228.1
+  },
+  "bar": {
+   "x": 25,
+   "y": 176.1,
+   "w": 270,
+   "h": 51,
+   "right": 295,
+   "bottom": 227.1
+  },
+  "agentName": {
+   "x": 83,
+   "y": 85.1,
+   "w": 74,
+   "h": 51,
+   "right": 157,
+   "bottom": 136.1
+  },
+  "archetypeName": {
+   "x": 178.9,
+   "y": 85.1,
+   "w": 58.1,
+   "h": 34,
+   "right": 237,
+   "bottom": 119.1
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 77,
+    "bottom": 137.1
+   },
+   {
+    "x": 243,
+    "y": 85.1,
+    "w": 52,
+    "h": 52,
+    "right": 295,
+    "bottom": 137.1
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 240.1,
+   "w": 320,
+   "h": 51,
+   "right": 320,
+   "bottom": 291.1
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 305.1,
+   "w": 292,
+   "h": 73.8,
+   "right": 306,
+   "bottom": 378.9
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 188.1,
+    "w": 80.4,
+    "h": 39,
+    "right": 105.4,
+    "bottom": 227.1
+   },
+   {
+    "key": "cash",
+    "x": 113.4,
+    "y": 188.1,
+    "w": 48,
+    "h": 13,
+    "right": 161.4,
+    "bottom": 201.1
+   },
+   {
+    "key": "archetype",
+    "x": 169.4,
+    "y": 188.1,
+    "w": 125.6,
+    "h": 39,
+    "right": 295,
+    "bottom": 227.1
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 440,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "starts at 391, cut by the strip at 440"
+   ],
+   [
+    "desk rows",
+    "below"
+   ],
+   [
+    "table",
+    "below"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "390-fit-long-agent": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "band": {
+   "x": 14,
+   "y": 64,
+   "w": 362,
+   "h": 201,
+   "right": 376,
+   "bottom": 265
+  },
+  "bar": {
+   "x": 25,
+   "y": 220,
+   "w": 340,
+   "h": 44,
+   "right": 365,
+   "bottom": 264
+  },
+  "agentName": {
+   "x": 109,
+   "y": 75,
+   "w": 81,
+   "h": 106,
+   "right": 190,
+   "bottom": 181
+  },
+  "archetypeName": {
+   "x": 200,
+   "y": 75,
+   "w": 81,
+   "h": 67,
+   "right": 281,
+   "bottom": 142
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 25,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 101,
+    "bottom": 151
+   },
+   {
+    "x": 289,
+    "y": 75,
+    "w": 76,
+    "h": 76,
+    "right": 365,
+    "bottom": 151
+   }
+  ],
+  "tabs": {
+   "x": 0,
+   "y": 277,
+   "w": 390,
+   "h": 51,
+   "right": 390,
+   "bottom": 328
+  },
+  "bookLine": {
+   "x": 14,
+   "y": 342,
+   "w": 362,
+   "h": 74.8,
+   "right": 376,
+   "bottom": 416.8
+  },
+  "deploy": null,
+  "parts": [
+   {
+    "key": "agent",
+    "x": 25,
+    "y": 235,
+    "w": 96,
+    "h": 26,
+    "right": 121,
+    "bottom": 261
+   },
+   {
+    "key": "cash",
+    "x": 144,
+    "y": 235,
+    "w": 48,
+    "h": 13,
+    "right": 192,
+    "bottom": 248
+   },
+   {
+    "key": "archetype",
+    "x": 215,
+    "y": 235,
+    "w": 150,
+    "h": 26,
+    "right": 365,
+    "bottom": 261
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 716,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 616, cut by the strip at 716"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "1440-fit-long": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1219,
+  "band": {
+   "x": 249,
+   "y": 81.4,
+   "w": 1163,
+   "h": 175,
+   "right": 1412,
+   "bottom": 256.4
+  },
+  "bar": {
+   "x": 642.5,
+   "y": 146.9,
+   "w": 376,
+   "h": 44,
+   "right": 1018.5,
+   "bottom": 190.9
+  },
+  "agentName": {
+   "x": 408,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 137,
+   "right": 614.5,
+   "bottom": 237.4
+  },
+  "archetypeName": {
+   "x": 1046.5,
+   "y": 100.4,
+   "w": 206.5,
+   "h": 137,
+   "right": 1253,
+   "bottom": 237.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 272,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 392,
+    "bottom": 220.4
+   },
+   {
+    "x": 1269,
+    "y": 100.4,
+    "w": 120,
+    "h": 120,
+    "right": 1389,
+    "bottom": 220.4
+   }
+  ],
+  "tabs": {
+   "x": 249,
+   "y": 274.4,
+   "w": 775,
+   "h": 45,
+   "right": 1024,
+   "bottom": 319.4
+  },
+  "bookLine": {
+   "x": 249,
+   "y": 335.4,
+   "w": 775,
+   "h": 68.8,
+   "right": 1024,
+   "bottom": 404.2
+  },
+  "deploy": {
+   "x": 1052,
+   "y": 274.4,
+   "w": 360,
+   "h": 284.8,
+   "right": 1412,
+   "bottom": 559.1
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 642.5,
+    "y": 161.9,
+    "w": 96,
+    "h": 26,
+    "right": 738.5,
+    "bottom": 187.9
+   },
+   {
+    "key": "cash",
+    "x": 779.5,
+    "y": 161.9,
+    "w": 48,
+    "h": 13,
+    "right": 827.5,
+    "bottom": 174.9
+   },
+   {
+    "key": "archetype",
+    "x": 868.5,
+    "y": 161.9,
+    "w": 150,
+    "h": 26,
+    "right": 1018.5,
+    "bottom": 187.9
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 900,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 574, cut by the strip at 900"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ },
+ "1300-full": {
+  "layout": "book",
+  "composition": "tablet",
+  "hubWidth": 1079,
+  "band": {
+   "x": 245,
+   "y": 81.4,
+   "w": 1031,
+   "h": 171,
+   "right": 1276,
+   "bottom": 252.4
+  },
+  "bar": {
+   "x": 256,
+   "y": 207.4,
+   "w": 1009,
+   "h": 44,
+   "right": 1265,
+   "bottom": 251.4
+  },
+  "agentName": {
+   "x": 340,
+   "y": 92.4,
+   "w": 416.5,
+   "h": 76,
+   "right": 756.5,
+   "bottom": 168.4
+  },
+  "archetypeName": {
+   "x": 764.5,
+   "y": 92.4,
+   "w": 416.5,
+   "h": 76,
+   "right": 1181,
+   "bottom": 168.4
+  },
+  "namesMeet": false,
+  "figures": [
+   {
+    "x": 256,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 332,
+    "bottom": 168.4
+   },
+   {
+    "x": 1189,
+    "y": 92.4,
+    "w": 76,
+    "h": 76,
+    "right": 1265,
+    "bottom": 168.4
+   }
+  ],
+  "tabs": {
+   "x": 245,
+   "y": 272.4,
+   "w": 711,
+   "h": 45,
+   "right": 956,
+   "bottom": 317.4
+  },
+  "bookLine": {
+   "x": 245,
+   "y": 333.4,
+   "w": 711,
+   "h": 74.8,
+   "right": 956,
+   "bottom": 408.2
+  },
+  "deploy": {
+   "x": 976,
+   "y": 272.4,
+   "w": 300,
+   "h": 284.8,
+   "right": 1276,
+   "bottom": 557.1
+  },
+  "parts": [
+   {
+    "key": "agent",
+    "x": 256,
+    "y": 222.4,
+    "w": 96,
+    "h": 26,
+    "right": 352,
+    "bottom": 248.4
+   },
+   {
+    "key": "cash",
+    "x": 709.5,
+    "y": 222.4,
+    "w": 48,
+    "h": 13,
+    "right": 757.5,
+    "bottom": 235.4
+   },
+   {
+    "key": "archetype",
+    "x": 1115,
+    "y": 222.4,
+    "w": 150,
+    "h": 26,
+    "right": 1265,
+    "bottom": 248.4
+   }
+  ],
+  "partsOverlap": false,
+  "cut": [],
+  "clipped": [],
+  "overflowX": false,
+  "pastRight": 0,
+  "stripTop": 900,
+  "firstScreen": [
+   [
+    "band",
+    "whole"
+   ],
+   [
+    "split bar",
+    "whole"
+   ],
+   [
+    "tabs",
+    "whole"
+   ],
+   [
+    "book line",
+    "whole"
+   ],
+   [
+    "Needs you",
+    "whole"
+   ],
+   [
+    "desk rows",
+    "whole"
+   ],
+   [
+    "table",
+    "starts at 578, cut by the strip at 900"
+   ]
+  ],
+  "font": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+  "monoLoaded": true,
+  "errors": []
+ }
+}

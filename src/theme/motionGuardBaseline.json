@@ -668,6 +668,14 @@
     "src/components/CommandCenter/hub/bookTabs.js": {
       "count": 0,
       "authority": "The portfolio hub's slice 3 (spec 20261126 V1 section 4 slice 3; Amendment A PH-28) - the pure tab module: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/BookBand.jsx": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 2 (spec 20261126 V1 section 4 slice 2; Amendment C PH-35 to PH-41) - the two-agent band and its split bar: no motion of its own (the figures' engine holds its own), zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/hub/bandModel.js": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 2 (spec 20261126 V1 section 4 slice 2; Amendment C PH-38, PH-39, PH-41) - the band's pure model: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
     }
   }
 }

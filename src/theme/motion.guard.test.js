@@ -289,6 +289,11 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/BookLayout.jsx',
   'src/components/CommandCenter/sections/BookOverview.jsx',
   'src/components/CommandCenter/hub/bookTabs.js',
+  // The portfolio hub's slice 2 (spec 20261126 §4 slice 2; Amendment C PH-35 to PH-41): the two-agent band and its pure model — no
+  // motion of their own (the figures' engine holds its own), zero raw transition literals, registered in the commit that introduces them
+  // (hazard 34).
+  'src/components/CommandCenter/BookBand.jsx',
+  'src/components/CommandCenter/hub/bandModel.js',
 ];
 
 /**

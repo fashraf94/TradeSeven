@@ -286,6 +286,10 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/BookLayout.jsx',
   'src/components/CommandCenter/sections/BookOverview.jsx',
   'src/components/CommandCenter/hub/bookTabs.js',
+  // The portfolio hub's slice 2 (spec 20261126 §4 slice 2; Amendment C PH-35 to PH-41): the two-agent band and its pure model —
+  // colours only through the hub style, from birth, registered in the commit that introduces them (hazard 34).
+  'src/components/CommandCenter/BookBand.jsx',
+  'src/components/CommandCenter/hub/bandModel.js',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).
   'src/components/AgentForm/engine/armor.js',

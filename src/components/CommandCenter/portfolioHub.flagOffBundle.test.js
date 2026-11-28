@@ -206,11 +206,15 @@ function withoutSwitch(code) {
   return { text, count: sites.length };
 }
 
+// Slice 2 (spec 20261126 §4 slice 2; Amendment C PH-35 to PH-41): the band is drawn from inside today's two stages, so ShadowStage.jsx
+// holds the band's sites (8 in the wide stage, 7 in the phone's), HubAgentForm.jsx one (the figure's name in the band), and the hub file
+// one fewer (the phone hero's "selects no area" site went with the hero's own parts; the wide one stays, review S2G-1).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
-  [HUB, ['default'], 16],
+  [HUB, ['default'], 15],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 4],
-  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 1],
+  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
+  ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
   ['src/components/CommandCenter/Armory.jsx', ['default', 'ArmorySheetContext', 'ArmoryStageContext', 'PHONE_ARMORY', 'PHONE_ARMORY_GRID', 'PHONE_HERO', 'PhoneArmoryDetails', 'PhoneArmoryRing', 'PhoneArmoryScope', 'armoryHeroRead', 'phoneArmoryGridHeight', 'phoneArmoryLayout'], 2],
   [ACTIVITY, ACTIVITY_USED, 1],
   ['src/components/PracticeField/IdeaBookScreen.jsx', ['default'], 3],
@@ -220,6 +224,9 @@ const SLICE3_MODULES = Object.freeze([
   'src/components/CommandCenter/sections/BookOverview.jsx',
   'src/components/CommandCenter/hub/bookTabs.js',
   'src/components/PracticeField/ideaBookPartsOptions.js',
+  // Slice 2: the band's parts and its pure model.
+  'src/components/CommandCenter/BookBand.jsx',
+  'src/components/CommandCenter/hub/bandModel.js',
 ]);
 
 describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 slice 3)', () => {
@@ -230,7 +237,10 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     expect(without.text).not.toMatch(new RegExp(`\\b${SWITCH}\\s*(?:&&|\\?)`));
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without.text)];
     expect(now).toBe(today);
-    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED/);
+    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf/);
+    // Review S2G-2: nothing of the band's two modules is reached with the switch off — not one import, whatever its name — so a band
+    // helper used outside a switch site (a new prop on today's element) is seen even when the site-for-site comparison cannot see it.
+    expect(now).not.toMatch(/\/(?:BookBand|bandModel)(?:\.jsx?)?["']/);
   }, 60000);
 
   it.each(SLICE3_MODULES)('%s, imported and unused: nothing', async (rel) => {
@@ -249,7 +259,8 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     const without = source.slice(0, decl[0].start) + source.slice(decl[0].end);
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without)];
     expect(now).toBe(today);
-    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel/);
+    // (Not "your research partner": today's hero says it too, HUB_COPY.shadow.role.)
+    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short slot|Your archetype/);
   }, 30000);
 
   it('the transform and the check bite: a site that does not fold, an unmarked context and a module-level table each differ or survive', async () => {

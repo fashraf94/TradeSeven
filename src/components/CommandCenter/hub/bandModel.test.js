@@ -1,0 +1,145 @@
+// src/components/CommandCenter/hub/bandModel.test.js
+//
+// The portfolio hub's slice 2 — the band's pure model (hub/bandModel.js; spec 20261126 §4 slice 2; Amendment C PH-38, PH-39, PH-41).
+// The views are the server's own (buildBookView over the B5 scenes); the agent-name rule is pinned equal to the server's.
+
+import { describe, expect, it } from 'vitest';
+import {
+  BAND_AGENT_NAME_MAX, BAND_DESK_IDS, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
+  bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel,
+} from './bandModel';
+import { HUB_COMPOSITIONS } from './composition';
+import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
+import { AGENT_GIVEN_NAME_MAX, buildBookView, plainGivenName } from '../../../../api/_utils/practiceField/bookView.js';
+import { hubSceneInput } from '../../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
+
+const viewOf = (scene, opts) => JSON.parse(JSON.stringify(buildBookView(hubSceneInput(scene, opts))));
+const ready = (name) => ({ status: 'ready', agent: { id: 'a', name, archetype: 'degen' } });
+const cp = (n) => String.fromCodePoint(n);
+
+describe('the agent\'s name (PH-38): the hub\'s own agent\'s, by the rule the server names the desks with', () => {
+  // Every case the server's rule decides (B5 report §2, R-1, R-2): the band and the desks' names never disagree on a fallback.
+  const NAMES = [
+    'Atlas', '  Atlas  ', 'Big Al', 'Ω-7', 'Atlas🚀', `👩${cp(0x200d)}💻`, `کار${cp(0x200c)}گر`, '<b>Atlas</b>', 'A'.repeat(20), 'A'.repeat(21),
+    `${'😀'.repeat(20)}`, `${'😀'.repeat(21)}`, '', '   ', `Atl${cp(0x202e)}as`, `At${cp(0x200b)}las`, `At${cp(0xad)}las`, `Atlas${cp(0x0007)}`, `At\nlas`,
+    `${cp(0x2028)}`, cp(0x2800), `${cp(0x200d)}${cp(0x200d)}`, cp(0x0301), `${cp(0xfe0f)}`, cp(0xd800), null, undefined, 42, {}, ['Atlas'],
+  ];
+  it.each(NAMES.map((n) => [JSON.stringify(n) ?? String(n), n]))('%s: the same answer as the server\'s plainGivenName', (_, name) => {
+    expect(bandAgentName(name)).toBe(plainGivenName(name));
+  });
+
+  it('the limit is the server\'s, and a usable name is shown trimmed, never cut short', () => {
+    expect(BAND_AGENT_NAME_MAX).toBe(AGENT_GIVEN_NAME_MAX);
+    expect(bandAgentName('  Atlas ')).toBe('Atlas');
+    expect(bandAgentName('A'.repeat(21))).toBeNull();
+  });
+
+  it('from the hub\'s agent read: only a ready read with an agent names it', () => {
+    expect(bandAgentNameOf(ready('Atlas'))).toBe('Atlas');
+    expect(bandAgentNameOf({ status: 'loading', agent: { name: 'Atlas' } })).toBeNull();
+    expect(bandAgentNameOf({ status: 'ready', agent: null })).toBeNull();
+    expect(bandAgentNameOf(null)).toBeNull();
+    expect(bandOf({ book: viewOf('sample'), agentRead: ready(`Atl${cp(0x202e)}as`) }).agent.name).toBe(BOOK.band.agentFallback);
+  });
+});
+
+describe('the archetype (PH-38): the view\'s, the archetype the book runs under', () => {
+  it('its code and name from the view; "Your archetype" with no name; nothing from the agent\'s battle archetype', () => {
+    const view = viewOf('sample');
+    expect(bandArchetypeOf(view)).toEqual({ codeId: 'momentum_chaser', name: 'Trend Follower' });
+    const band = bandOf({ book: view, agentRead: ready('Atlas') });
+    expect(band.archetype).toMatchObject({ codeId: 'momentum_chaser', name: 'Trend Follower', role: BOOK.band.archetypeRole });
+    expect(bandArchetypeOf({ archetype: { codeId: 'retired_archetype', name: null } })).toEqual({ codeId: 'retired_archetype', name: null });
+    expect(bandOf({ book: { archetype: { codeId: 'retired_archetype', name: null } } }).archetype.name).toBe(BOOK.band.archetypeFallback);
+    expect(bandOf({ book: { archetype: null } }).archetype).toMatchObject({ codeId: null, name: BOOK.band.archetypeFallback });
+    expect(bandOf({ book: { archetype: { codeId: '', name: '  ' } } }).archetype).toMatchObject({ codeId: null, name: BOOK.band.archetypeFallback });
+  });
+});
+
+describe('the status lines: each desk\'s own strip text, matched by its desk id (PH-41)', () => {
+  it('the sample day, a failed check, and a desk with no line today', () => {
+    expect(BAND_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
+    const sample = viewOf('sample');
+    expect(bandStatusOf(sample, 'shadow')).toBe('held 3 · passed on 3 drafts');
+    expect(bandStatusOf(sample, 'archetype')).toBe('held 2');
+    expect(bandStatusOf(viewOf('failed'), 'archetype')).toBe("could not complete today's check; nothing changed.");
+    expect(bandStatusOf(viewOf('newBook'), 'archetype')).toBeNull();
+    // Matched by id, never by position: the strip reversed reads the same.
+    const reversed = { ...sample, strip: [...sample.strip].reverse() };
+    expect([bandStatusOf(reversed, 'shadow'), bandStatusOf(reversed, 'archetype')]).toEqual(['held 3 · passed on 3 drafts', 'held 2']);
+    expect(bandStatusOf({ strip: null }, 'shadow')).toBeNull();
+  });
+});
+
+describe('the split (PH-39): the view\'s parts by key, every word and figure the server\'s', () => {
+  it('the sample day: the three parts as the view gives them', () => {
+    const view = viewOf('sample');
+    const split = bandSplitOf(view);
+    expect(split.agent).toEqual({ name: 'Atlas’s desk', share: { text: '70%', number: 0.7 }, use: { pct: '35%', bar: view.split.parts[0].use.bar } });
+    expect(split.archetype).toEqual({ name: 'Trend Follower’s desk', share: { text: '20%', number: 0.2 }, use: { pct: '124%', bar: 1 } });
+    expect(split.cash).toEqual({ name: 'Cash', share: { text: '10%', number: 0.1 } });
+  });
+
+  it('use: null keeps the shares; no split, or one with a part missing or unreadable, is no split', () => {
+    const waiting = bandSplitOf(viewOf('waiting'));
+    expect([waiting.agent.use, waiting.archetype.use]).toEqual([null, null]);
+    expect(bandSplitOf({ split: null })).toBeNull();
+    const view = viewOf('sample');
+    expect(bandSplitOf({ split: { parts: view.split.parts.filter((p) => p.key !== 'agent') } })).toBeNull();
+    const badShare = JSON.parse(JSON.stringify(view));
+    badShare.split.parts[1].share.number = 1.4;
+    expect(bandSplitOf(badShare)).toBeNull();
+    const badUse = JSON.parse(JSON.stringify(view));
+    badUse.split.parts[0].use.bar = Number.NaN;
+    expect(bandSplitOf(badUse).agent.use).toBeNull();
+    // Review S2T: a negative share is no split; a negative or endless bar, or a use with no percent, is no use.
+    const negShare = JSON.parse(JSON.stringify(view));
+    negShare.split.parts[1].share.number = -0.1;
+    expect(bandSplitOf(negShare)).toBeNull();
+    for (const spoil of [(u) => { u.bar = -0.1; }, (u) => { u.bar = Infinity; }, (u) => { delete u.pct; }]) {
+      const v = JSON.parse(JSON.stringify(view));
+      spoil(v.split.parts[0].use);
+      expect(bandSplitOf(v).agent.use).toBeNull();
+    }
+    const reversed = { split: { parts: [...view.split.parts].reverse() } };
+    expect(bandSplitOf(reversed)).toEqual(bandSplitOf(view));
+  });
+});
+
+describe('the labels, the shapes and the sizes', () => {
+  it('the region\'s and the agent figure\'s names', () => {
+    expect(bandRegionLabel({ read: { book: viewOf('sample') } }, ready('Atlas'))).toBe('Atlas and Trend Follower');
+    // The archetype's fallback mid-sentence is lower-cased (review S2G-10), as the server's desk names are (B5 R-7).
+    expect(bandRegionLabel(null, null)).toBe('Your agent and your archetype');
+    expect(bandRegionLabel({ read: { book: { archetype: { codeId: 'x', name: null } } } }, ready('Atlas'))).toBe('Atlas and your archetype');
+    expect(bandAgentFigureLabel(ready('Atlas'), 'still')).toBe('Atlas — still');
+    expect(bandAgentFigureLabel(null, 'ambient')).toBe('Your agent — ambient');
+  });
+
+  it('the shape: the desktop composition, the phone under 360 px, and everything else the phone\'s 390', () => {
+    expect(bandShapeOf(HUB_COMPOSITIONS.DESKTOP, 1216)).toBe(BAND_SHAPES.DESK);
+    expect(bandShapeOf(HUB_COMPOSITIONS.TABLET, 900)).toBe(BAND_SHAPES.P390);
+    expect(bandShapeOf(HUB_COMPOSITIONS.STACKED, 600)).toBe(BAND_SHAPES.P390);
+    expect([bandPhoneShape(320), bandPhoneShape(359), bandPhoneShape(360), bandPhoneShape(390), bandPhoneShape(null)]).toEqual(['p320', 'p320', 'p390', 'p390', 'p390']);
+    expect(bandSizesOf('p320').figure).toBe(52);
+    expect(bandSizesOf('p390').figure).toBe(76);
+    expect(bandSizesOf('desk').figure).toBe(120);
+    expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
+    // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
+    expect(bandSizesOf('desk')).toEqual({ figure: 120, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('p320')).toEqual({ figure: 52, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 });
+    expect(bandSizesOf('p390')).toEqual({ figure: 76, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 });
+  });
+
+  it('the archetype figure\'s rate (PH-15): a still on the phone, live elsewhere', () => {
+    expect([bandArchetypeRate(true), bandArchetypeRate(false)]).toEqual(['still', 'live']);
+  });
+
+  it('a name\'s two lines off the desktop: a two-word name takes both; a one-word name and the desktop take one', () => {
+    expect(bandNameLines('Trend Follower', 'p390')).toEqual(['Trend', 'Follower']);
+    expect(bandNameLines('Fundamental Investor', 'p320')).toEqual(['Fundamental', 'Investor']);
+    expect(bandNameLines('Your archetype', 'p390')).toEqual(['Your', 'archetype']);
+    expect(bandNameLines('Atlas', 'p390')).toEqual(['Atlas', null]);
+    expect(bandNameLines('Trend Follower', 'desk')).toEqual(['Trend Follower', null]);
+  });
+});

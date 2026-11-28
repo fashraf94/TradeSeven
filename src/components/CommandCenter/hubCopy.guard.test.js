@@ -714,7 +714,7 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
     expect(BOOK.loadoutSheet).toBe('Loadout');
     expect(BOOK.loadoutSheet).toBe(HUB_COPY.phoneTabs.loadout);
     expect(HUB_COPY.strip.openLoadoutLabel('A', 'B')).toBe('A. B. Open loadout');
-    expect(Object.keys(BOOK).sort()).toEqual(['deskRowLabel', 'loadoutSheet', 'needsYou', 'tabs']);
+    expect(Object.keys(BOOK).sort()).toEqual(['band', 'deskRowLabel', 'loadoutSheet', 'needsYou', 'tabs']);
     // Review S3W-4: a desk row's screen-reader name in the hub names the tab it opens; the row's own words come first, as the screen's.
     expect(BOOK.deskRowLabel('Trend Follower’s desk', 'held 2', BOOK.tabs.setups)).toBe('Trend Follower’s desk · held 2. Open Setups');
     expect(BOOK.deskRowLabel('Atlas’s desk', 'held 6', BOOK.tabs.ideas)).toBe('Atlas’s desk · held 6. Open Ideas');
@@ -727,5 +727,47 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
     expect(words.filter((s) => /\bsetups?\b/i.test(s))).toEqual(['Setups']);
     // The rows bite: a planted word is caught.
     expect(['Sold at its stop', 'Setups', 'Shadow desk'].filter((s) => NEVER.some((re) => re.test(s)))).toEqual(['Sold at its stop', 'Shadow desk']);
+  });
+});
+
+// The portfolio hub's slice 2 (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §5, PH-4, PH-5; Amendment C PH-37 to
+// PH-41): the band's own words, exactly. Everything else the band draws is the server's (the view's names, strip text and split text).
+describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-39)', () => {
+  const BAND = PORTFOLIO_HUB_COPY.band;
+  it('the fallbacks, the two roles, the region\'s and the figures\' names, and the one word beside a use', () => {
+    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'inUse', 'label']);
+    expect(BAND.agentFallback).toBe('Your agent');
+    expect(BAND.archetypeFallback).toBe('Your archetype');
+    expect(BAND.archetypeFallbackMid).toBe('your archetype');
+    expect(BAND.agentRole).toBe('your research partner');
+    // Review S2G-9: the hero's role line, moved to the band (spec §6 "one pinned string moves"): its own table, the same words.
+    expect(BAND.agentRole).toBe(HUB_COPY.shadow.role);
+    expect(BAND.archetypeRole).toBe('runs your short slot');
+    expect(BAND.label('Atlas', 'Trend Follower')).toBe('Atlas and Trend Follower');
+    expect(BAND.agentFigure('Atlas', HUB_COPY.shadow.states.ambient)).toBe('Atlas — ambient');
+    expect(BAND.archetypeFigure('Trend Follower', HUB_COPY.shadow.states.still)).toBe('Trend Follower in its armor — still');
+    // The server's percent, as written: never "all in use", which would be a switch the hub computes at 100% (PH-39, PH-41).
+    expect(BAND.inUse('124%')).toBe('124% in use');
+    expect(BAND.inUse('0%')).toBe('0% in use');
+  });
+
+  // PH-4: the band may put the agent's name beside counts and states of ideas the book backs; no sentence says the agent reads, learns
+  // from or uses ideas. The fences above sample the copy with placeholder arguments, which cannot see a real name, so this row calls
+  // every band string with one — the hub's agent "Atlas", the book's "Trend Follower" — and with the fallbacks.
+  // ("in use" is the split's money in use, so "uses" is caught by the idea word itself: the band's copy names no idea.)
+  const CLAIM = /\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?)\b/i;
+  it('with a real agent name and the fallbacks: no "Shadow", no word the build never uses, no banned claim, and no sentence about ideas at all', () => {
+    const sample = [];
+    for (const [agent, archetype] of [['Atlas', 'Trend Follower'], [BAND.agentFallback, BAND.archetypeFallback]]) {
+      for (const state of Object.values(HUB_COPY.shadow.states)) sample.push(BAND.agentFigure(agent, state), BAND.archetypeFigure(archetype, state));
+      sample.push(BAND.label(agent, archetype), BAND.inUse('35%'));
+    }
+    sample.push(BAND.agentRole, BAND.archetypeRole, BAND.agentFallback, BAND.archetypeFallback, BAND.archetypeFallbackMid, BAND.label('Atlas', BAND.archetypeFallbackMid));
+    expect(sample.filter((s) => s.includes('Atlas')).length).toBeGreaterThan(3);
+    const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i];
+    expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
+    expect(sample.filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s))).toEqual([]);
+    // The fence bites: a sentence that pairs the name with ideas, or says it reads them, is caught.
+    expect(['Atlas reads your ideas', 'Atlas learns from 2 ideas', 'Shadow and Trend Follower'].filter((s) => /\bideas?\b/i.test(s) || CLAIM.test(s) || NEVER.some((re) => re.test(s)))).toHaveLength(3);
   });
 });

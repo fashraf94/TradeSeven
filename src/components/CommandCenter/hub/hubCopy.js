@@ -727,4 +727,22 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   loadoutSheet: 'Loadout',
   /** A desk row's screen-reader name in the hub: the row's own words, then the tab it opens (the screen's says "Open Desks"). */
   deskRowLabel: (deskName, text, tabName) => `${deskName} · ${text}. Open ${tabName}`,
+  /**
+   * Slice 2 (spec §5; Amendment C PH-37 to PH-41): the two-agent band, the design's Band6 (ccp6-parts.jsx). The names are the hub's
+   * agent's and the view's `archetype.name` (PH-38), else these fallbacks; each status line is that desk's own strip text, the server's.
+   * The split bar's names and figures are the view's `split` text (PH-39); "in use" is the one word the hub puts beside a use. Each
+   * figure's accessible name says what it shows and whether it moves (spec V1.2 §10's states), with no "Shadow" (PH-29).
+   */
+  band: Object.freeze({
+    label: (agentName, archetypeName) => `${agentName} and ${archetypeName}`,
+    agentFallback: 'Your agent',
+    archetypeFallback: 'Your archetype',
+    /** The archetype's fallback inside a sentence (the region's name), lower-cased as the server's desk names are (B5 R-7). */
+    archetypeFallbackMid: 'your archetype',
+    agentRole: 'your research partner',
+    archetypeRole: 'runs your short slot',
+    agentFigure: (name, state) => `${name} — ${state}`,
+    archetypeFigure: (name, state) => `${name} in its armor — ${state}`,
+    inUse: (pct) => `${pct} in use`,
+  }),
 });

@@ -1,0 +1,634 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.bookBand.jsdom.test.jsx
+//
+// The portfolio hub's slice 2 (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §4 slice 2, §5; Amendment C
+// docs/specs/20261127_COMMAND_CENTER_PORTFOLIO_HUB_SPEC_V1_AMENDMENT_C.md PH-35 to PH-41): in the book layout the two-agent band and its
+// split bar take today's hero's place. The figures are seen through a probe of the AgentForm wrapper (as the hero suite and
+// CommandCenterHub.armory.jsdom.test.jsx see them): its props are what each figure draws — the archetype, the size, the rate, the pause,
+// the accessible name. The book is the server's own view (buildBookView over the B5 scenes), so every word in the band is the server's.
+
+import React, { Component, act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** `report`: whether a probe reports itself live once mounted, as the real form does once its engine runs (a row may hold it back). */
+const forms = vi.hoisted(() => ({ next: 0, live: new Map(), report: true }));
+vi.mock('../AgentForm/AgentForm', () => ({
+  default: class AgentFormProbe extends Component {
+    constructor(props) { super(props); this.id = ++forms.next; this.history = []; }
+    componentDidMount() { forms.live.set(this.id, this); if (forms.report) this.props.onStatus?.('live'); }
+    componentWillUnmount() { forms.live.delete(this.id); }
+    render() { this.history.push(this.props); return null; }
+  },
+}));
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+const motion = vi.hoisted(() => ({ reduced: false }));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => motion.reduced }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('firebase/auth', () => ({ getAuth: () => ({ currentUser: { getIdToken: async () => 'token' } }) }));
+const r = vi.hoisted(() => ({ agent: null, window: null }));
+vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => ({ resolved: true, uid: 'uid-A', authEpoch: 2 }) }));
+vi.mock('../../hooks/useAgent', () => ({ default: () => r.agent }));
+vi.mock('./hub/useHubCompletedBattles', () => ({ default: () => r.window }));
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => ({ state: 'OPEN', isOpen: true }) }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: vi.fn(async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] })) }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+const net = vi.hoisted(() => ({ answer: null }));
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (url) => {
+    if (String(url) !== '/api/practice-field/book') return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+    const a = typeof net.answer === 'function' ? await net.answer() : net.answer;
+    return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
+  },
+}));
+
+import CommandCenterHub from './CommandCenterHub';
+import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK_COPY, ARMORY_COPY } from './hub/hubCopy';
+import { LOADOUT_COPY } from '../../constants/loadoutCopy';
+import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
+import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
+import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
+import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.UTC(2026, 10, 27, 15, 0);
+const UID = 'uid-A';
+/** The hub's own agent: its battle archetype is NOT the book's (the view's is momentum_chaser, "Trend Follower"). */
+const agentReady = (name = 'Atlas') => ({ status: 'ready', agent: { id: 'agent-a', ownerId: UID, name, archetype: 'degen', stats: { gamesPlayed: 3 } }, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() });
+const viewOf = (scene, opts) => JSON.parse(JSON.stringify(buildBookView(hubSceneInput(scene, opts))));
+const hubOf = () => ({ activeBattles: [], activePoll: { epoch: 2, status: 'ready', ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 30000, error: null, refreshing: false }, refreshActiveBattles: vi.fn(), openGame: vi.fn(), openFilmRoom: vi.fn() });
+
+let layout;
+let removeTokens;
+let removeNav;
+let mounted = [];
+let errorSpy;
+beforeAll(() => { removeTokens = injectTokens(); });
+afterAll(() => { removeTokens(); });
+/** The idea book's hook keeps its last good answer for the owner across mounts: each row starts from none (as the book layout suite does). */
+function ClearLastGood() { useIdeaBook({ enabled: true }); return null; }
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  sessionStorage.clear();
+  forms.live.clear();
+  forms.report = true;
+  motion.reduced = false;
+  r.agent = agentReady();
+  net.answer = { status: 404, body: { error: 'not_found' } };
+  const clear = mount(<ClearLastGood />);
+  await act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+  clear.unmount();
+  net.answer = { status: 200, body: { book: viewOf('sample') } };
+  r.window = { battles: [], status: 'ready', error: null, ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 60000, generation: 1, reviews: {}, checking: false, refreshing: false, nextAttemptAt: null, carried: false, refresh: vi.fn() };
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const x of mounted) x.unmount();
+  mounted = [];
+  sessionStorage.clear();
+  removeNav();
+  layout.restore();
+  errorSpy.mockRestore();
+  vi.useRealTimers();
+});
+
+const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+/** The hub's own widths: the phone at 390 (320 for its narrow shape); the desktop site's three compositions at 1216, 900 and 600. */
+const WIDTH = Object.freeze({ mobile: 390, mobile320: 320, desktop: 1216, tablet: 900, stacked: 600 });
+async function render(where) {
+  layout.state.hubWidth = WIDTH[where];
+  const x = mount(<CommandCenterHub site={where.startsWith('mobile') ? 'mobile' : 'desktop'} hub={hubOf()} />);
+  mounted.push(x);
+  await flush();
+  return x;
+}
+const book = () => document.querySelector('[data-hub-layout]')?.getAttribute('data-hub-layout');
+/** The band: today's stage section, in the book layout. */
+const band = () => document.querySelector('[data-hub-stage]');
+const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+const propsOf = (form) => form.history.at(-1);
+const all = () => [...forms.live.values()];
+/** The agent's figure: today's hero figure (HubAgentForm), the one probe with a response part. */
+const agentFigure = () => all().find((f) => 'responsePart' in propsOf(f)) ?? null;
+/** The archetype's figure: the band's other figure, wearing the book's archetype. */
+const archetypeFigure = () => all().find((f) => !('responsePart' in propsOf(f)) && propsOf(f).label && propsOf(f).label.includes(' in its armor')) ?? null;
+const nameBlock = (who) => band().querySelector(`[data-hub-band-name="${who}"]`);
+/** A name block as it reads: its lines, each a block, joined by a space. */
+const said = (who) => [...nameBlock(who).children].map((el) => el.textContent).join(' ');
+const statusOf = (who) => band().querySelector(`[data-hub-band-status="${who}"]`);
+const bar = () => band().querySelector('[data-hub-band-bar]');
+const partText = (key) => bar().querySelector(`[data-hub-band-part="${key}"]`).textContent;
+const dialogNamed = (name) => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getAttribute('aria-label') === name) ?? null;
+/** Every word the band draws and every name it gives: its text and every label and title in it. */
+function wordsOf(root) {
+  const out = [root.textContent];
+  for (const el of [root, ...root.querySelectorAll('*')]) for (const attr of ['aria-label', 'title', 'alt']) if (el.hasAttribute(attr)) out.push(el.getAttribute(attr));
+  return out.join('\n');
+}
+const ALL_SITES = ['mobile', 'mobile320', 'desktop', 'tablet', 'stacked'];
+
+// ── 1. The band: both names and both figures, in the design's order ─────────────────────────────────────────────────────────
+
+describe('the band: the agent at the left, the archetype at the right, each with its figure, name and status (spec §4 slice 2, PH-38)', () => {
+  it.each(ALL_SITES)('%s: the two halves in the design\'s order, named for the hub\'s agent and the book\'s archetype, never the battle archetype', async (where) => {
+    await render(where);
+    expect(book()).toBe('book');
+    const agent = nameBlock('agent');
+    const archetype = nameBlock('archetype');
+    expect(agent).not.toBeNull();
+    expect(archetype).not.toBeNull();
+    expect(precedes(agent, archetype)).toBe(true);
+    // The agent's name is the hub's own agent's; the archetype's the view's archetype.name — "Trend Follower", not degen's name.
+    expect(said('agent')).toContain('Atlas');
+    expect(said('archetype')).toContain('Trend Follower');
+    expect(wordsOf(band())).not.toMatch(/Degen|degen/);
+    // The figures: the agent's is today's hero figure, bare (N1); the archetype's wears the book's archetype, momentum_chaser.
+    const a = agentFigure();
+    const x = archetypeFigure();
+    expect(a).not.toBeNull();
+    expect(x).not.toBeNull();
+    expect(propsOf(a).archetype).toBeUndefined();
+    expect(propsOf(x).archetype).toBe('momentum_chaser');
+    const agentBox = band().querySelector('[data-hub-agent-form]');
+    const archetypeBox = band().querySelector('[data-hub-band-figure="archetype"]');
+    expect(precedes(agentBox, archetypeBox)).toBe(true);
+    // Each figure's size is the design's for the shape: 52 under 360 px on the phone, 76 on the phone and the narrower wide
+    // compositions, 120 on the desktop.
+    const size = where === 'mobile320' ? 52 : where === 'desktop' ? 120 : 76;
+    expect([propsOf(a).size, propsOf(x).size]).toEqual([size, size]);
+    // The status lines: each desk's own strip text, matched by its desk id.
+    expect(statusOf('agent').textContent).toBe('held 3 · passed on 3 drafts');
+    expect(statusOf('archetype').textContent).toBe('held 2');
+  });
+
+  it.each(ALL_SITES)('%s: the band\'s grid puts the agent at the left and the archetype at the right, the bar under them (the desktop: between them)', async (where) => {
+    await render(where);
+    // The phone's grid is the section itself; the wide compositions' is the section's row (today's stage keeps its tree).
+    const grids = [band(), ...band().children].filter((el) => el.style.gridTemplateAreas);
+    expect(grids).toHaveLength(1);
+    const [grid] = grids;
+    const AREAS = {
+      mobile: '"agent xrow" "astat xstat" "bar bar"',
+      mobile320: '"agent xrow" "astat xstat" "bar bar"',
+      desktop: '"afig atext bar xtext xfig"',
+      tablet: '"afig atext xtext xfig" "astat astat xstat xstat" "bar bar bar bar"',
+      stacked: '"afig atext xtext xfig" "astat astat xstat xstat" "bar bar bar bar"',
+    };
+    expect(grid.style.gridTemplateAreas).toBe(AREAS[where]);
+    expect(grid === band()).toBe(where.startsWith('mobile'));
+    // Each part in its area: the agent's at the left, the archetype's at the right.
+    const areaOf = (el) => el.style.gridArea || el.closest('[style*="grid-area"]')?.style.gridArea;
+    if (where === 'desktop') {
+      expect([areaOf(nameBlock('agent')), areaOf(bar()), areaOf(nameBlock('archetype')), areaOf(band().querySelector('[data-hub-band-figure="archetype"]'))]).toEqual(['atext', 'bar', 'xtext', 'xfig']);
+    } else if (where.startsWith('mobile')) {
+      expect([areaOf(band().querySelector('[data-hub-hero-layout="band"]')), areaOf(statusOf('agent')), areaOf(band().querySelector('[data-hub-band-half="archetype"]')), areaOf(statusOf('archetype')), areaOf(bar())]).toEqual(['agent', 'astat', 'xrow', 'xstat', 'bar']);
+    } else {
+      expect([areaOf(nameBlock('agent')), areaOf(statusOf('agent')), areaOf(nameBlock('archetype')), areaOf(statusOf('archetype')), areaOf(bar())]).toEqual(['atext', 'astat', 'xtext', 'xstat', 'bar']);
+    }
+    // The wide compositions' agent figure: today's hero figure, in its cell at the left (review S2T).
+    if (!where.startsWith('mobile')) expect(band().querySelector('[data-hub-agent-form]').parentElement.style.gridArea).toBe('afig');
+  });
+
+  it('the agent\'s name is the hub\'s own agent\'s, not the view\'s: the hub\'s agent "Orion" over a book whose desks the server named for "Atlas"', async () => {
+    r.agent = agentReady('Orion');
+    await render('mobile');
+    const view = viewOf('sample');
+    expect(view.split.parts[0].name).toBe('Atlas’s desk');
+    expect(nameBlock('agent').textContent).toContain('Orion');
+    expect(nameBlock('agent').textContent).not.toContain('Atlas');
+    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Orion', COPY.shadow.states.ambient));
+    expect(band().getAttribute('aria-label')).toBe('Orion and Trend Follower');
+  });
+
+  it('the roles: a one-word name keeps its role on the second line; a two-word archetype takes both lines, its role read but not drawn', async () => {
+    await render('mobile');
+    expect(nameBlock('agent').textContent).toContain(BOOK_COPY.band.agentRole);
+    const lines = [...nameBlock('archetype').children].map((el) => el.textContent);
+    expect(lines[0]).toBe('Trend');
+    expect(lines[1]).toContain('Follower');
+    expect(lines[1]).toContain(BOOK_COPY.band.archetypeRole);
+    // The role sits off screen there: drawn nowhere, still read.
+    const role = [...nameBlock('archetype').querySelectorAll('span')].find((s) => s.textContent.includes(BOOK_COPY.band.archetypeRole));
+    expect(role.style.position).toBe('absolute');
+    expect(role.style.width).toBe('1px');
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a long name wraps, never cut short, at the design\'s size for the shape (review S2T)', async (where) => {
+    await render(where);
+    for (const who of ['agent', 'archetype']) {
+      const first = nameBlock(who).children[0];
+      expect(first.style.whiteSpace).not.toBe('nowrap');
+      expect(first.style.textOverflow).toBe('');
+      expect(first.style.overflowWrap).toBe('anywhere');
+      expect(first.style.fontSize).toBe(where === 'desktop' ? '22px' : '16px');
+    }
+  });
+});
+
+// ── 2. The fallbacks ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetype with no name', () => {
+  it.each([
+    ['no name', undefined],
+    ['an empty name', '   '],
+    ['a name with a bidi override', `Atl${String.fromCodePoint(0x202e)}as`],
+    ['a name over 20 code points', 'A'.repeat(21)],
+  ])('%s: the agent reads "Your agent", in the band and in its figure\'s name', async (_, name) => {
+    r.agent = agentReady(name);
+    if (name === undefined) delete r.agent.agent.name;
+    await render('mobile');
+    expect(said('agent')).toContain(BOOK_COPY.band.agentFallback);
+    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure(BOOK_COPY.band.agentFallback, COPY.shadow.states.ambient));
+  });
+
+  it('the agent\'s read not ready yet: "Your agent" until it is', async () => {
+    r.agent = { status: 'loading', agent: null, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() };
+    await render('desktop');
+    expect(said('agent')).toContain(BOOK_COPY.band.agentFallback);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a null archetype — "Your archetype", and its figure\'s box stays empty (no figure has a source)', async (where) => {
+    const view = viewOf('sample');
+    view.archetype = null;
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    expect(said('archetype')).toContain(BOOK_COPY.band.archetypeFallback);
+    expect(archetypeFigure()).toBeNull();
+    const box = band().querySelector('[data-hub-band-figure="archetype"]');
+    expect(box).not.toBeNull();
+    expect(box.getAttribute('aria-hidden')).toBe('true');
+    expect(box.children).toHaveLength(0);
+    expect(band().getAttribute('aria-label')).toBe(`Atlas and ${BOOK_COPY.band.archetypeFallbackMid}`);
+  });
+
+  it('an archetype the registry no longer names ({ codeId, name: null }): "Your archetype", and no figure for an id the form does not know', async () => {
+    // The engine builds no epoch for an id it does not know, so the scene's view takes B5's documented shape for it.
+    const view = viewOf('sample');
+    view.archetype = { codeId: 'retired_archetype', name: null };
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(band().getAttribute('aria-label')).toBe('Atlas and your archetype');
+    expect(said('archetype')).toContain(BOOK_COPY.band.archetypeFallback);
+    expect(archetypeFigure()).toBeNull();
+  });
+
+  it('an archetype with a code the form knows and no name: its figure wears it, named "Your archetype"', async () => {
+    const view = viewOf('sample');
+    view.archetype = { codeId: 'contrarian', name: null };
+    net.answer = { status: 200, body: { book: view } };
+    await render('desktop');
+    const x = archetypeFigure();
+    expect(propsOf(x).archetype).toBe('contrarian');
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure(BOOK_COPY.band.archetypeFallback, COPY.shadow.states.ambient));
+  });
+
+  it('the archetype\'s figure is named a still until its form reports itself live (review S2T)', async () => {
+    forms.report = false;
+    await render('desktop');
+    const x = archetypeFigure();
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
+    act(() => { propsOf(x).onStatus('live'); });
+    expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
+  });
+
+  it('a new archetype after a refresh is a new figure, a still until it reports, never the old figure\'s live (review S2T)', async () => {
+    await render('desktop');
+    const x = archetypeFigure();
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
+    forms.report = false;
+    const view = viewOf('sample');
+    view.archetype = { codeId: 'contrarian', name: 'Contrarian' };
+    net.answer = { status: 200, body: { book: view } };
+    vi.setSystemTime(NOW + REFOCUS_QUIET_MS + 1);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    const y = archetypeFigure();
+    expect(propsOf(y).archetype).toBe('contrarian');
+    expect(y).not.toBe(x);
+    expect(propsOf(y).label).toBe(BOOK_COPY.band.archetypeFigure('Contrarian', COPY.shadow.states.still));
+  });
+});
+
+// ── 3. The split bar ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the split bar (PH-39): widths from share.number, fills from use.bar, every word and figure the server\'s, matched by key', () => {
+  const segments = () => [...bar().querySelectorAll('[data-hub-band-segment]')];
+  /** A segment's grow factor: its share.number. (Never write the CSS property's hyphenated name here: Tailwind scans test files too.) */
+  const grow = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.flexGrow;
+  const fill = (key) => bar().querySelector(`[data-hub-band-fill="${key}"]`);
+
+  it.each(['mobile', 'desktop'])('%s: the B5 sample day — three segments in the design\'s order, the text word for word', async (where) => {
+    await render(where);
+    const view = viewOf('sample');
+    expect(segments().map((s) => s.getAttribute('data-hub-band-segment'))).toEqual(['agent', 'cash', 'archetype']);
+    expect([grow('agent'), grow('cash'), grow('archetype')]).toEqual(['0.7', '0.1', '0.2']);
+    expect(fill('agent').style.width).toBe(`${view.split.parts[0].use.bar * 100}%`);
+    expect(partText('agent')).toBe('Atlas’s desk 70%35% in use');
+    expect(partText('cash')).toBe('Cash 10%');
+    expect(partText('archetype')).toBe('Trend Follower’s desk 20%124% in use');
+    expect(BOOK_COPY.band.inUse('35%')).toBe('35% in use');
+    // The labels under the bar in the same order as its segments (review S2T).
+    expect([...bar().querySelectorAll('[data-hub-band-part]')].map((el) => el.getAttribute('data-hub-band-part'))).toEqual(['agent', 'cash', 'archetype']);
+    // The design's colours: the agent's desk teal, the archetype's gold, each status dot its own desk's.
+    const seg = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.background;
+    expect([seg('agent'), fill('agent').style.background, seg('archetype'), fill('archetype').style.background]).toEqual(['rgba(var(--ft-teal-rgb), 0.28)', 'var(--ft-teal)', 'rgba(var(--ft-gold-rgb), 0.28)', 'var(--ft-gold)']);
+    expect([statusOf('agent').children[0].style.background, statusOf('archetype').children[0].style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
+    // The bar sits in the band; on the phone shapes under the halves, on the desktop between them.
+    expect(precedes(nameBlock('agent'), bar())).toBe(true);
+    expect(precedes(bar(), where === 'desktop' ? nameBlock('archetype') : document.querySelector('[data-hub-book-tabs]'))).toBe(true);
+  });
+
+  it('a desk above 100%: the server\'s "124%" as given, and a full bar that stops at its segment\'s edge', async () => {
+    await render('mobile');
+    expect(partText('archetype')).toContain('124% in use');
+    const f = fill('archetype');
+    expect(f.style.width).toBe('100%');
+    expect(f.style.maxWidth).toBe('100%');
+    expect(f.parentElement.style.overflow).toBe('hidden');
+  });
+
+  it('a new book at 0%: each desk reads "0% in use", with an empty fill', async () => {
+    net.answer = { status: 200, body: { book: viewOf('newBook') } };
+    await render('mobile');
+    expect(partText('agent')).toBe('Atlas’s desk 70%0% in use');
+    expect(partText('archetype')).toBe('Trend Follower’s desk 20%0% in use');
+    expect(fill('agent').style.width).toBe('0%');
+    // A desk with no strip line today: its status line draws nothing, not even its dot.
+    expect(statusOf('archetype').textContent).toBe('');
+    expect(statusOf('archetype').children).toHaveLength(0);
+  });
+
+  it('use: null (a waiting book line): the shares alone — no fill, no "in use"', async () => {
+    const view = viewOf('waiting');
+    expect(view.split.parts[0].use).toBeNull();
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(segments()).toHaveLength(3);
+    expect(bar().querySelector('[data-hub-band-fill]')).toBeNull();
+    expect(partText('agent')).toBe('Atlas’s desk 70%');
+    expect(partText('archetype')).toBe('Trend Follower’s desk 20%');
+    expect(bar().textContent).not.toMatch(/in use/);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: split: null — no bar; the halves stay', async (where) => {
+    const view = viewOf('sample');
+    view.split = null;
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    expect(bar()).toBeNull();
+    expect(nameBlock('agent')).not.toBeNull();
+    expect(nameBlock('archetype')).not.toBeNull();
+  });
+
+  it('the parts matched by key, never by position: a view that lists them cash, archetype, agent draws the same bar', async () => {
+    const view = viewOf('sample');
+    view.split.parts = [view.split.parts[2], view.split.parts[1], view.split.parts[0]];
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(segments().map((s) => s.getAttribute('data-hub-band-segment'))).toEqual(['agent', 'cash', 'archetype']);
+    expect([grow('agent'), grow('cash'), grow('archetype')]).toEqual(['0.7', '0.1', '0.2']);
+    expect(partText('agent')).toBe('Atlas’s desk 70%35% in use');
+  });
+
+  it('a split with a part missing is no split: nothing drawn rather than a bar that misdraws the book', async () => {
+    const view = viewOf('sample');
+    view.split.parts = view.split.parts.filter((p) => p.key !== 'cash');
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(bar()).toBeNull();
+  });
+});
+
+// ── 4. Not controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the figures and the bar are not controls (PH-37, PH-39)', () => {
+  /**
+   * Every element in `root` that React handed a pointer, click or key handler (its props on the node), but the phone stage's own
+   * Escape handler for the hero-box armory, which never opens in the book layout (review S2W-5: `[onclick]` cannot see React's).
+   */
+  const HANDLERS = ['onClick', 'onPointerDown', 'onPointerUp', 'onMouseDown', 'onMouseUp', 'onTouchStart', 'onTouchEnd', 'onKeyDown', 'onKeyUp'];
+  function handled(root) {
+    return [root, ...root.querySelectorAll('*')].flatMap((el) => {
+      const key = Object.keys(el).find((k) => k.startsWith('__reactProps$'));
+      const props = key ? el[key] : {};
+      return HANDLERS.filter((h) => typeof props[h] === 'function' && !(el === root && h === 'onKeyDown' && el.getAttribute('data-hub-stage') === 'phone')).map((h) => `${el.tagName}.${h}`);
+    });
+  }
+  it.each(ALL_SITES)('%s: nothing in the band is a button, a link or focusable, and no figure or bar has a button\'s role or a handler', async (where) => {
+    await render(where);
+    expect(band().querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')).toHaveLength(0);
+    for (const el of [band().querySelector('[data-hub-agent-form]'), band().querySelector('[data-hub-band-figure="archetype"]'), bar()]) {
+      expect(el.tabIndex).toBe(-1);
+      expect(el.getAttribute('role')).not.toBe('button');
+    }
+    expect(handled(band())).toEqual([]);
+  });
+
+  it('the handler scan sees a React handler (so the row above is not vacuous)', async () => {
+    const x = mount(<div data-probe=""><span onClick={() => {}}>x</span><b onKeyDown={() => {}}>y</b></div>);
+    mounted.push(x);
+    expect(handled(x.host.firstElementChild)).toEqual(['SPAN.onClick', 'B.onKeyDown']);
+  });
+});
+
+// ── 5. No "Shadow" ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('no "Shadow" in the band or the bar: no word, region name or figure label (PH-29)', () => {
+  it.each(ALL_SITES)('%s: every word, label and figure name in the band', async (where) => {
+    await render(where);
+    const words = `${wordsOf(band())}\n${propsOf(agentFigure()).label}\n${propsOf(archetypeFigure()).label}`;
+    expect(words).toContain('Atlas');
+    expect(words).toContain('Trend Follower’s desk');
+    expect(words.match(/shadow/gi)).toBeNull();
+    // The hero's name line, its region name and its figure label are not drawn in the book layout.
+    expect(band().getAttribute('aria-label')).not.toBe(COPY.shadow.stageLabel);
+    expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(0);
+  });
+
+  // PH-4: the agent's name may sit beside counts and states of the book's ideas (its desk's strip text), and no sentence may say the
+  // agent reads, learns from or uses ideas. With the hub's real agent name, across the scenes the server builds.
+  it.each(['sample', 'failed', 'newBook', 'desksAdmit', 'waiting', 'history', 'boughtToday'])('the %s scene: no "Shadow" in the band\'s words, and nothing beside the agent\'s name says it reads, learns from or uses ideas (PH-4)', async (scene) => {
+    net.answer = { status: 200, body: { book: viewOf(scene) } };
+    await render('mobile');
+    const words = wordsOf(band());
+    expect(words).toContain('Atlas');
+    expect(words.match(/shadow/gi)).toBeNull();
+    expect(words.match(/\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?)\b|\buses?\b[^.\n]*\bideas?\b/gi)).toBeNull();
+  });
+
+  it('the scan sees a "Shadow" the view would carry (a planted strip text), so the rows above are not vacuous', async () => {
+    const view = viewOf('sample');
+    view.strip[1].text = 'Shadow desk held 3';
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(wordsOf(band()).match(/shadow/gi)).not.toBeNull();
+  });
+
+  // Every site (the refuter: the tablet and stacked stages draw the band's rest in their own branch, which only these sites reach).
+  it.each(ALL_SITES)('%s: today\'s status line stays the hub\'s one live region, off screen in the band, with no "Shadow" in its words', async (where) => {
+    await render(where);
+    const live = [...document.querySelectorAll('[aria-live]')].filter((el) => el.closest('[data-hub="shell"]'));
+    expect(live).toHaveLength(1);
+    const [region] = live;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(band().contains(region)).toBe(true);
+    const wrap = region.closest('[data-hub-band-live]');
+    expect(wrap.style.position).toBe('absolute');
+    expect(wrap.style.width).toBe('1px');
+    expect(region.textContent.length).toBeGreaterThan(0);
+    expect(region.textContent).not.toMatch(/shadow/i);
+    // Review S2W-6: the band's last part, so a screen reader meets both names, both desks' lines and the bar first.
+    for (const part of [nameBlock('agent'), statusOf('agent'), nameBlock('archetype'), statusOf('archetype'), bar()]) expect(precedes(part, wrap)).toBe(true);
+    const all = [...band().querySelectorAll('*')];
+    expect(all.indexOf(wrap)).toBe(all.length - [...wrap.querySelectorAll('*')].length - 1);
+  });
+});
+
+// ── 6. Behind the armory ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('behind the armory, both band figures pause (PH-40); the phone\'s archetype figure is a still (PH-15)', () => {
+  it('mobile: the agent\'s figure live and the archetype\'s a still at rest; both paused while the armory\'s sheet is open; neither after Escape', async () => {
+    await render('mobile');
+    const a = agentFigure();
+    const x = archetypeFigure();
+    expect(propsOf(x).rate).toBe('still');
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
+    click(byRole(document.querySelector('[data-hub-strip]'), 'button', /Open loadout$/)[0]);
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    const armory = dialogNamed(ARMORY_COPY.title);
+    expect(armory).not.toBeNull();
+    expect(agentFigure()).toBe(a);
+    expect(archetypeFigure()).toBe(x);
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([true, true]);
+    // One live figure on the phone: the sheet's centre.
+    const live = all().filter((f) => propsOf(f).rate !== 'still' && !propsOf(f).paused);
+    expect(live).toHaveLength(1);
+    expect(live[0]).not.toBe(a);
+    press(armory, 'Escape');
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
+  });
+
+  it('desktop: both figures live at rest, both paused behind the armory dialog, live again after it closes', async () => {
+    await render('desktop');
+    const a = agentFigure();
+    const x = archetypeFigure();
+    expect([propsOf(a).rate, propsOf(x).rate]).toEqual(['live', 'live']);
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
+    click(byRole(document.querySelector('[data-hub-slot="deploy"]'), 'button', LOADOUT_COPY.openCard)[0]);
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    const armory = dialogNamed(ARMORY_COPY.title);
+    expect(armory).not.toBeNull();
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([true, true]);
+    press(armory, 'Escape');
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: under reduced motion both figures are stills, and their names say so', async (where) => {
+    motion.reduced = true;
+    await render(where);
+    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.still));
+    expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
+    expect(propsOf(archetypeFigure()).reducedMotion).toBe(true);
+  });
+});
+
+// ── 8. The figure stays the same element when the book arrives (spec §6.5; review S3W-6) ──────────────────────────────────────
+
+describe('the agent\'s figure is today\'s hero figure: the same element before and after the book arrives (PH-9\'s one switch is the words)', () => {
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the hero\'s figure becomes the band\'s agent figure without a remount; the stage stays the same node', async (where) => {
+    let answer;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    net.answer = () => pending;
+    await render(where);
+    expect(book()).toBe('today');
+    const hero = agentFigure();
+    const stage = band();
+    expect(hero).not.toBeNull();
+    expect(propsOf(hero).label).toMatch(/^Shadow/);
+    answer({ status: 200, body: { book: viewOf('sample') } });
+    await flush();
+    expect(book()).toBe('book');
+    expect(agentFigure()).toBe(hero);
+    expect(band()).toBe(stage);
+    expect(propsOf(hero).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.ambient));
+    expect(propsOf(hero).size).toBe(where === 'desktop' ? 120 : 76);
+    expect(nameBlock('archetype')).not.toBeNull();
+  });
+});
+
+// ── 9. Fall-through: a player with no book gets today's hero ────────────────────────────────────────────────────────────────
+
+describe('a player with no book gets today\'s hero, and no band', () => {
+  it.each(['mobile', 'desktop'])('%s: no book — today\'s name line, its region name and figure label, and none of the band\'s parts', async (where) => {
+    net.answer = { status: 200, body: { book: null } };
+    await render(where);
+    expect(book()).toBe('today');
+    expect(band().getAttribute('aria-label')).toBe(COPY.shadow.stageLabel);
+    expect(band().textContent).toContain(COPY.shadow.name);
+    expect(propsOf(agentFigure()).label).toMatch(/^Shadow/);
+    expect(document.querySelector('[data-hub-band-name], [data-hub-band-bar], [data-hub-band-status], [data-hub-band-figure], [data-hub-band-live]')).toBeNull();
+    expect(archetypeFigure()).toBeNull();
+    if (where === 'mobile') expect(document.querySelectorAll('[data-hub-summary]')).toHaveLength(3);
+    else expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(3);
+  });
+});
+
+// ── Today's connector leaves with the hero's area list (review S2G-1) ─────────────────────────────────────────────────────────
+
+describe('today\'s dotted connector leaves the moment the band takes the stage (review S2G-1)', () => {
+  // jsdom gives every element a zero box, so the connector never draws in the other rows. Here the stage, the figure's box and the
+  // area rings get boxes (CommandCenterHub.testIntegrity.jsdom.test.jsx's stub), so today's stage draws its connector.
+  const rect = (left, top, width, height) => ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON() { return this; } });
+  let kitRect;
+  beforeEach(() => {
+    kitRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      if (this.matches('[data-hub-stage="desktop"], [data-hub-stage="tablet"], [data-hub-stage="stacked"]')) return rect(0, 0, 900, 420);
+      if (this.matches('[data-shadow-box]')) return rect(26, 60, 340, 340);
+      const button = this.parentElement;
+      if (button?.matches('button[data-hub-area]') && button.firstElementChild === this) return rect(500, 100 + Number(button.getAttribute('data-hub-area')) * 84, 22, 22);
+      return kitRect.call(this);
+    };
+  });
+  afterEach(() => { Element.prototype.getBoundingClientRect = kitRect; });
+
+  it.each(['desktop', 'tablet', 'stacked'])('%s: drawn before the book arrives, gone in the same render the band arrives (no resize needed), back when the book leaves', async (where) => {
+    let answer;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    net.answer = () => pending;
+    await render(where);
+    expect(book()).toBe('today');
+    expect(document.querySelector('[data-hub-connector]')).not.toBeNull();
+    answer({ status: 200, body: { book: viewOf('sample') } });
+    await flush();
+    expect(book()).toBe('book');
+    expect(document.querySelector('[data-hub-connector]')).toBeNull();
+    // The book leaves (a refocus read answers no book): today's stage, its area list and its connector come back.
+    net.answer = { status: 200, body: { book: null } };
+    vi.setSystemTime(NOW + REFOCUS_QUIET_MS + 1);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    expect(book()).toBe('today');
+    expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(3);
+    expect(document.querySelector('[data-hub-connector]')).not.toBeNull();
+  });
+});

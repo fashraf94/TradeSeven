@@ -4,7 +4,7 @@
 // docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §2, §4 slice 3, PH-17, PH-19; Amendment A,
 // docs/specs/20261127_COMMAND_CENTER_PORTFOLIO_HUB_SPEC_V1_AMENDMENT_A.md, PH-25 to PH-28). Rendered only when the connected shell's
 // book scope (HubBookScope.jsx) decides 'book' — each site in CommandCenterHub.jsx is a literal ternary on the switch, so with it
-// off none of this is reached. The hero above stays today's until the band (slice 2): the four tabs sit under it.
+// off none of this is reached. Slice 2: the two-agent band (today's stage, ShadowStage.jsx and BookBand.jsx) sits above the four tabs.
 //
 //   - BookTabRow: Overview · Ideas · Setups · Partnership (hub/bookTabs.js). Today's tab row's behaviour (PhoneTabs.jsx): one tab
 //     stop, the arrow keys (and Home, End) move the selection and the focus together, a modified arrow belongs to the browser. On
@@ -227,17 +227,19 @@ export function BookPhoneBody({ idBase, initialTab, width, sections, actions, ag
 }
 
 /**
- * The wide compositions' grid in this layout, in the shape of today's (CommandCenterHub.jsx wideGrid), whose tree it keeps: the hero
- * and the Deploy card stay where they are, so neither remounts when the layout arrives (review S3W-6). Desktop: [the hero, then the
- * tabs and their panel] beside Deploy. Tablet: the hero across, then [the tabs and their panel | Deploy]. Stacked: the hero, Deploy,
- * then the tabs and their panel. The side column holds Deploy alone: Games, Activity and the brief are the Overview's, under its table.
+ * The wide compositions' grid in this layout, in the shape of today's (CommandCenterHub.jsx wideGrid), whose tree it keeps: the band
+ * (today's stage) and the Deploy card stay where they are, so neither remounts when the layout arrives (review S3W-6). Desktop
+ * (Amendment C PH-35, review S3F-6): the band across the hub's full width, then [the tabs and their panel | Deploy], the design's
+ * Desktop6 (an 18 px step under the band, 28 px between the panel and the 360 px card). Tablet: the same, in today's tablet columns.
+ * Stacked (PH-36): the band, Deploy, then the tabs and their panel. The side column holds Deploy alone: Games, Activity and the brief
+ * are the Overview's, under its table.
  */
 export function bookWideGrid(composition) {
   const side = { gridArea: 'side', display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 };
   if (composition === HUB_COMPOSITIONS.DESKTOP) {
     return {
-      body: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', columnGap: 24, rowGap: 22, alignItems: 'start', gridTemplateRows: 'auto', gridTemplateAreas: '"main side"' },
-      main: { gridArea: 'main', display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 },
+      body: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', columnGap: 28, rowGap: 18, alignItems: 'start', gridTemplateAreas: '"stage stage" "panel side"' },
+      main: { display: 'contents' },
       side,
       sideOrder: [DEPLOY_SLOT],
     };
