@@ -11,11 +11,12 @@
 import React, { Component, act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const forms = vi.hoisted(() => ({ next: 0, live: new Map() }));
+/** `report`: whether a probe reports itself live once mounted, as the real form does once its engine runs (a row may hold it back). */
+const forms = vi.hoisted(() => ({ next: 0, live: new Map(), report: true }));
 vi.mock('../AgentForm/AgentForm', () => ({
   default: class AgentFormProbe extends Component {
     constructor(props) { super(props); this.id = ++forms.next; this.history = []; }
-    componentDidMount() { forms.live.set(this.id, this); this.props.onStatus?.('live'); }
+    componentDidMount() { forms.live.set(this.id, this); if (forms.report) this.props.onStatus?.('live'); }
     componentWillUnmount() { forms.live.delete(this.id); }
     render() { this.history.push(this.props); return null; }
   },
@@ -77,6 +78,7 @@ beforeEach(async () => {
   vi.setSystemTime(NOW);
   sessionStorage.clear();
   forms.live.clear();
+  forms.report = true;
   motion.reduced = false;
   r.agent = agentReady();
   net.answer = { status: 404, body: { error: 'not_found' } };
@@ -192,6 +194,8 @@ describe('the band: the agent at the left, the archetype at the right, each with
     } else {
       expect([areaOf(nameBlock('agent')), areaOf(statusOf('agent')), areaOf(nameBlock('archetype')), areaOf(statusOf('archetype')), areaOf(bar())]).toEqual(['atext', 'astat', 'xtext', 'xstat', 'bar']);
     }
+    // The wide compositions' agent figure: today's hero figure, in its cell at the left (review S2T).
+    if (!where.startsWith('mobile')) expect(band().querySelector('[data-hub-agent-form]').parentElement.style.gridArea).toBe('afig');
   });
 
   it('the agent\'s name is the hub\'s own agent\'s, not the view\'s: the hub\'s agent "Orion" over a book whose desks the server named for "Atlas"', async () => {
@@ -216,6 +220,17 @@ describe('the band: the agent at the left, the archetype at the right, each with
     const role = [...nameBlock('archetype').querySelectorAll('span')].find((s) => s.textContent.includes(BOOK_COPY.band.archetypeRole));
     expect(role.style.position).toBe('absolute');
     expect(role.style.width).toBe('1px');
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a long name wraps, never cut short, at the design\'s size for the shape (review S2T)', async (where) => {
+    await render(where);
+    for (const who of ['agent', 'archetype']) {
+      const first = nameBlock(who).children[0];
+      expect(first.style.whiteSpace).not.toBe('nowrap');
+      expect(first.style.textOverflow).toBe('');
+      expect(first.style.overflowWrap).toBe('anywhere');
+      expect(first.style.fontSize).toBe(where === 'desktop' ? '22px' : '16px');
+    }
   });
 });
 
@@ -275,6 +290,32 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     expect(propsOf(x).archetype).toBe('contrarian');
     expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure(BOOK_COPY.band.archetypeFallback, COPY.shadow.states.ambient));
   });
+
+  it('the archetype\'s figure is named a still until its form reports itself live (review S2T)', async () => {
+    forms.report = false;
+    await render('desktop');
+    const x = archetypeFigure();
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
+    act(() => { propsOf(x).onStatus('live'); });
+    expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
+  });
+
+  it('a new archetype after a refresh is a new figure, a still until it reports, never the old figure\'s live (review S2T)', async () => {
+    await render('desktop');
+    const x = archetypeFigure();
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
+    forms.report = false;
+    const view = viewOf('sample');
+    view.archetype = { codeId: 'contrarian', name: 'Contrarian' };
+    net.answer = { status: 200, body: { book: view } };
+    vi.setSystemTime(NOW + REFOCUS_QUIET_MS + 1);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    const y = archetypeFigure();
+    expect(propsOf(y).archetype).toBe('contrarian');
+    expect(y).not.toBe(x);
+    expect(propsOf(y).label).toBe(BOOK_COPY.band.archetypeFigure('Contrarian', COPY.shadow.states.still));
+  });
 });
 
 // ── 3. The split bar ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -295,6 +336,12 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     expect(partText('cash')).toBe('Cash 10%');
     expect(partText('archetype')).toBe('Trend Follower’s desk 20%124% in use');
     expect(BOOK_COPY.band.inUse('35%')).toBe('35% in use');
+    // The labels under the bar in the same order as its segments (review S2T).
+    expect([...bar().querySelectorAll('[data-hub-band-part]')].map((el) => el.getAttribute('data-hub-band-part'))).toEqual(['agent', 'cash', 'archetype']);
+    // The design's colours: the agent's desk teal, the archetype's gold, each status dot its own desk's.
+    const seg = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.background;
+    expect([seg('agent'), fill('agent').style.background, seg('archetype'), fill('archetype').style.background]).toEqual(['rgba(var(--ft-teal-rgb), 0.28)', 'var(--ft-teal)', 'rgba(var(--ft-gold-rgb), 0.28)', 'var(--ft-gold)']);
+    expect([statusOf('agent').children[0].style.background, statusOf('archetype').children[0].style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
     // The bar sits in the band; on the phone shapes under the halves, on the desktop between them.
     expect(precedes(nameBlock('agent'), bar())).toBe(true);
     expect(precedes(bar(), where === 'desktop' ? nameBlock('archetype') : document.querySelector('[data-hub-book-tabs]'))).toBe(true);
@@ -315,8 +362,9 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     expect(partText('agent')).toBe('Atlas’s desk 70%0% in use');
     expect(partText('archetype')).toBe('Trend Follower’s desk 20%0% in use');
     expect(fill('agent').style.width).toBe('0%');
-    // A desk with no strip line today: its status line draws nothing.
+    // A desk with no strip line today: its status line draws nothing, not even its dot.
     expect(statusOf('archetype').textContent).toBe('');
+    expect(statusOf('archetype').children).toHaveLength(0);
   });
 
   it('use: null (a waiting book line): the shares alone — no fill, no "in use"', async () => {

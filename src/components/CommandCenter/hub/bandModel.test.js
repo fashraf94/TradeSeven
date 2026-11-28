@@ -92,6 +92,15 @@ describe('the split (PH-39): the view\'s parts by key, every word and figure the
     const badUse = JSON.parse(JSON.stringify(view));
     badUse.split.parts[0].use.bar = Number.NaN;
     expect(bandSplitOf(badUse).agent.use).toBeNull();
+    // Review S2T: a negative share is no split; a negative or endless bar, or a use with no percent, is no use.
+    const negShare = JSON.parse(JSON.stringify(view));
+    negShare.split.parts[1].share.number = -0.1;
+    expect(bandSplitOf(negShare)).toBeNull();
+    for (const spoil of [(u) => { u.bar = -0.1; }, (u) => { u.bar = Infinity; }, (u) => { delete u.pct; }]) {
+      const v = JSON.parse(JSON.stringify(view));
+      spoil(v.split.parts[0].use);
+      expect(bandSplitOf(v).agent.use).toBeNull();
+    }
     const reversed = { split: { parts: [...view.split.parts].reverse() } };
     expect(bandSplitOf(reversed)).toEqual(bandSplitOf(view));
   });
@@ -116,6 +125,10 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandSizesOf('p390').figure).toBe(76);
     expect(bandSizesOf('desk').figure).toBe(120);
     expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
+    // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
+    expect(bandSizesOf('desk')).toEqual({ figure: 120, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('p320')).toEqual({ figure: 52, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 });
+    expect(bandSizesOf('p390')).toEqual({ figure: 76, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 });
   });
 
   it('the archetype figure\'s rate (PH-15): a still on the phone, live elsewhere', () => {

@@ -1,0 +1,202 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.bookCeremony.jsdom.test.jsx
+//
+// The portfolio hub's slice 2, connected: in the book layout both of the band's figures pause while App's deploy ceremony covers
+// the page, as today's hero does (R-S7-5). Amendment C's PH-40 adds the armory's sheet to that pause; it never takes the ceremony's
+// place. The hub sits inside App's deploy provider and a real hub-started deployment runs by the hold, the way
+// CommandCenterHub.s7.jsdom.test.jsx drives it (review S2T: a band whose pause left the ceremony out passed every other row).
+
+import React, { Component, act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ authListeners: [], deploy: null, posts: [], ceremony: true, verify: null, forms: new Map(), next: 0, book: null }));
+
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (url) => {
+    if (String(url) !== '/api/practice-field/book') return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+    return { ok: true, status: 200, json: async () => ({ book: h.book }) };
+  },
+}));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
+vi.mock('firebase/auth', () => ({ onAuthStateChanged: (_auth, cb) => { h.authListeners.push(cb); return () => {}; } }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({
+  default: function useDailyRegimeBrief() {
+    return { dailyBrief: null, forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} };
+  },
+}));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => false }));
+// Each figure is a probe that records its props and reports itself live, as the real form does once its engine runs.
+vi.mock('../AgentForm/AgentForm', () => ({
+  default: class AgentFormProbe extends Component {
+    constructor(props) { super(props); this.id = ++h.next; }
+    componentDidMount() { h.forms.set(this.id, this); this.props.onStatus?.('live'); }
+    componentWillUnmount() { h.forms.delete(this.id); }
+    render() { return null; }
+  },
+}));
+vi.mock('../../hooks/useAgent', () => ({
+  default: (uid, options) => ({
+    status: uid ? 'ready' : 'loading',
+    agent: uid ? { id: `agent-${uid}`, ownerId: uid, name: 'Atlas', archetype: 'degen', stats: { gamesPlayed: 3, wins: 1, losses: 0 } } : null,
+    ownerUid: uid ?? null,
+    ownerEpoch: options?.ownerEpoch ?? null,
+    readError: null,
+    retry: () => {},
+    activeDirectives: [],
+  }),
+}));
+vi.mock('./hub/useHubCompletedBattles', async () => {
+  const { readAuthIdentity } = await import('../../services/authIdentity');
+  return {
+    default: () => {
+      const id = readAuthIdentity();
+      return {
+        battles: [], status: 'ready', error: null, ownerUid: id.uid, ownerEpoch: id.authEpoch, lastSuccessfulAt: Date.now(), generation: 1,
+        reviews: {}, checking: false, refreshing: false, nextAttemptAt: null, refresh: () => {},
+      };
+    },
+  };
+});
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => ({ state: 'OPEN', isOpen: true }) }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/agentDeploy', () => ({ deployAgent: (...args) => h.deploy(...args) }));
+vi.mock('../../services/dueIdeaCheck', () => ({ checkDueIdea: async () => null }));
+vi.mock('../../services/agentBattleVerify', () => ({ findActiveBattleForAgent: (...args) => h.verify(...args) }));
+vi.mock('../../services/ownedBattleRead', () => ({ readOwnedBattle: async () => null }));
+vi.mock('../../hooks/useDeployTargetProgress', () => ({ default: () => ({ deployProgress: null, lastDeployedAt: null, lastDecision: null, targetKnown: false }) }));
+vi.mock('../Dashboard/deployCeremony/DeployCeremony', () => ({ default: (props) => <div data-ceremony={props.attemptId} /> }));
+vi.mock('../../config/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal()),
+  isDeploySkyCouplingOn: () => true,
+  isDeployCeremonyOn: () => h.ceremony,
+}));
+
+import CommandCenterHub from './CommandCenterHub';
+import { DeployAttemptProvider, useDeployAttempt } from '../../contexts/DeployAttemptContext';
+import { resetAuthIdentityForTests } from '../../services/authIdentity';
+import { __resetHoldClaim } from '../../hooks/holdClaim';
+import { HUB_COPY as COPY } from './hub/hubCopy';
+import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
+import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
+import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
+import { installFakeCanvas } from './__fixtures__/shadowCanvasKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const T0 = Date.UTC(2026, 10, 27, 15, 0);
+let layout;
+let removeTokens;
+let removeNav;
+let kit;
+let mounted = [];
+
+beforeAll(() => { removeTokens = injectTokens(); });
+afterAll(() => { removeTokens(); });
+beforeEach(() => {
+  resetAuthIdentityForTests();
+  __resetHoldClaim();
+  h.authListeners = [];
+  h.posts = [];
+  h.ceremony = true;
+  h.forms.clear();
+  h.book = JSON.parse(JSON.stringify(buildBookView(hubSceneInput('sample'))));
+  h.verify = vi.fn(async () => ({ found: false, battle: null }));
+  h.deploy = vi.fn((agentId, onCreate, onTarget) => {
+    let answer;
+    const promise = new Promise((resolve) => { answer = resolve; });
+    h.posts.push({ agentId, answer });
+    onTarget?.(agentId);
+    return promise;
+  });
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  kit = installFakeCanvas();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const m of mounted) m.unmount();
+  mounted = [];
+  removeNav();
+  layout.restore();
+  kit.restore();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const probe = { current: null };
+function Probe() { probe.current = useDeployAttempt(); return null; }
+const hubOf = () => ({
+  activeBattles: [],
+  activePoll: { epoch: 1, status: 'ready', ownerUid: 'uid-A', ownerEpoch: 1, lastSuccessfulAt: T0 - 30000, error: null, refreshing: false },
+  refreshActiveBattles: vi.fn(async () => true),
+  openGame: vi.fn(),
+  openFilmRoom: vi.fn(),
+  setScreen: vi.fn(),
+  onOpenForge: vi.fn(),
+});
+const flush = async () => { await act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); }); };
+const advance = async (ms) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
+const signIn = (uid) => act(() => { for (const cb of [...h.authListeners]) cb(uid ? { uid } : null); });
+
+function renderConnected(site) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.setSystemTime(T0);
+  vi.spyOn(performance, 'now').mockImplementation(() => kit.state.now);
+  layout.state.hubWidth = site === 'mobile' ? 390 : 1216;
+  const hub = hubOf();
+  const m = mount(
+    <DeployAttemptProvider hubEnabled userName="flash" onCreateAgentBattle={vi.fn()} onEnterBattle={vi.fn()} onOpenBattle={vi.fn()} refreshActiveBattles={hub.refreshActiveBattles} clearCeremonyStash={vi.fn()}>
+      <CommandCenterHub site={site} hub={hub} />
+      <Probe />
+    </DeployAttemptProvider>,
+  );
+  mounted.push(m);
+  signIn('uid-A');
+}
+const card = () => document.querySelector('[data-hub-deploy]:not([data-hub-deploy-card="phone"])');
+const strip = () => document.querySelector('[data-hub-strip]');
+const pointer = (el, type) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, 'pointerId', { value: 1 }); el.dispatchEvent(e); };
+const holdIn = (scope) => byRole(scope, 'button', COPY.deploy.holdLabel)[0] ?? scope.querySelector('button[aria-label]');
+/** A real hub-started deployment, by the hold the player uses: press, the 1.3 s charge, the locked beat, the request out. */
+async function deployViaHold(scope) {
+  act(() => { pointer(holdIn(scope()), 'pointerdown'); });
+  kit.tick(650);
+  kit.tick(650);
+  await advance(450);
+  await flush();
+}
+const closeCeremony = () => act(() => { probe.current.api.dismiss(); });
+
+const forms = () => [...h.forms.values()];
+/** The agent's figure: today's hero figure (HubAgentForm), the one probe with a response part. */
+const agentFigure = () => forms().find((f) => 'responsePart' in f.props) ?? null;
+/** The archetype's figure: the band's other figure, wearing the book's archetype. */
+const archetypeFigure = () => forms().find((f) => !('responsePart' in f.props) && f.props.archetype === 'momentum_chaser') ?? null;
+const pausedNow = () => [agentFigure().props.paused, archetypeFigure().props.paused];
+
+describe('the book layout behind the deploy ceremony: both band figures pause (R-S7-5, PH-40)', () => {
+  it.each([['mobile', strip], ['desktop', card]])('%s: both figures run at rest, pause while the ceremony covers the page, and run again once it closes', async (site, from) => {
+    renderConnected(site);
+    for (let i = 0; i < 6; i += 1) await flush();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(document.querySelector('[data-hub-band-name="archetype"]')).not.toBeNull();
+    expect(agentFigure()).not.toBeNull();
+    expect(archetypeFigure()).not.toBeNull();
+    expect(pausedNow()).toEqual([false, false]);
+    await deployViaHold(from);
+    expect(h.deploy).toHaveBeenCalledTimes(1);
+    expect(probe.current.snapshot.overlayOpen).toBe(true);
+    expect(pausedNow()).toEqual([true, true]);
+    closeCeremony();
+    await flush();
+    expect(probe.current.snapshot.overlayOpen).toBe(false);
+    expect(pausedNow()).toEqual([false, false]);
+  });
+});
