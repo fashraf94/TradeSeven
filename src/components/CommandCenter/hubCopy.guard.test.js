@@ -780,7 +780,7 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
   const S = PORTFOLIO_HUB_COPY.setups;
   const H = PORTFOLIO_HUB_COPY.header;
   it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
-    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runs', 'runsLabel', 'runsSep', 'selling']);
+    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runs', 'runsLabel', 'runsSep']);
     expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
     expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
     expect(S.runsLabel).toBe('Runs your short slot');
@@ -800,16 +800,14 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
     expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback).startsWith(`${DESK_NAMES.archetype(null).name}:`)).toBe(true);
   });
 
-  it('the call\'s caption and the sale\'s line are the Idea book\'s own words for them (its chrome copy, pinned equal, not imported)', async () => {
+  it('the call\'s caption is the Idea book\'s own words for it (its chrome copy, pinned equal, not imported); the sale is the view\'s sentence, no copy here', async () => {
     const { IDEA_BOOK_COPY } = await import('../PracticeField/ideaBookCopy');
     for (const [desk, date] of [['Trend Follower’s desk', '27 Nov'], ['Your archetype’s desk', '2 Dec']]) {
       expect(S.callCap(desk, date)).toBe(IDEA_BOOK_COPY.afterClose(desk, date));
     }
     expect(S.callCap('Trend Follower’s desk', '27 Nov')).toBe('Trend Follower’s desk · after the close, 27 Nov');
-    for (const [word, rest] of [['Exit', 'sells at the next session’s first window'], ['Review date', 'sells at the next session’s first window']]) {
-      expect(S.selling(word, rest)).toBe(IDEA_BOOK_COPY.sellsLabel(word, rest));
-    }
-    expect(S.selling('Exit', 'sells at the next session’s first window')).toBe('Exit · sells at the next session’s first window');
+    // Review S5G-1: the sale is drawn as the Idea book's Desks content draws it, from the view's words alone.
+    expect(Object.hasOwn(S, 'selling')).toBe(false);
   });
 
   it('the header\'s three market words (PH-49), and nothing else in its table', () => {
@@ -820,7 +818,7 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
   it('with real names and the fallbacks: no "Shadow", no word the build never uses, no "Change", and no sentence about ideas', () => {
     const sample = [H.marketOpen, H.afterHours, H.marketClosed, S.runsLabel, S.runsSep];
     for (const name of ['Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeFallback]) {
-      sample.push(S.heading(name), S.runs(name), S.callCap(`${name}’s desk`, '27 Nov'), S.selling('Exit', 'sells at the next session’s first window'));
+      sample.push(S.heading(name), S.runs(name), S.callCap(`${name}’s desk`, '27 Nov'));
     }
     const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i, /\bChange\b/, /\bUp next\b/i];
     expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);

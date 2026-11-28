@@ -265,31 +265,40 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     expect(textOf(idea, '[data-hub-setups-cap]')).toBe('Trend Follower’s desk · after the close, 27 Nov');
     expect(idea.querySelector('[data-hub-setups-said]')).toBeNull();
     expect(idea.querySelector('[data-hub-setups-selling]')).toBeNull();
+    // Review S5W-3: the call and its caption are one figure, so who wrote it and when is tied to its words.
+    const figure = one(idea, 'figure');
+    expect(figure.querySelector('blockquote')).toBe(one(idea, '[data-hub-setups-call]'));
+    expect(figure.querySelector('figcaption')).toBe(one(idea, '[data-hub-setups-cap]'));
   });
 
-  it('an entering idea: its names, "Entering" and the built sentence for when it buys; no call', () => {
+  it('an entering idea: its names, "Entering" and the built sentence for when it buys, a sentence as the Idea book draws it; no call', () => {
     const view = viewOf('desksAdmit');
     const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
     expect(idea.getAttribute('data-hub-setups-state')).toBe('entering');
     expect(textOf(idea, '[data-hub-setups-names]')).toBe('XOM · CVX');
     expect(textOf(idea, '[data-hub-setups-day]')).toBe('Entering');
-    expect(textOf(idea, '[data-hub-setups-said]')).toBe(BUYS_NEXT_WINDOW);
-    expect(textOf(idea, '[data-hub-setups-said]')).toBe(shortCallOf(view).text);
+    // Review S5W-4: with its full stop, as the Idea book's Desks content draws the same row (`${c.text}.`).
+    expect(textOf(idea, '[data-hub-setups-said]')).toBe(`${BUYS_NEXT_WINDOW}.`);
+    expect(textOf(idea, '[data-hub-setups-said]')).toBe(`${shortCallOf(view).text}.`);
+    expect(textOf(idea, '[data-hub-setups-said]')).toBe('Buys at the next session’s first window.');
     expect(idea.querySelector('[data-hub-setups-kind]')).toBeNull();
     expect(idea.querySelector('[data-hub-setups-call]')).toBeNull();
   });
 
   it.each([
-    ['exitCalled', 'Exit', 'Exit · sells at the next session’s first window'],
-    ['reviewDate', 'Hold', 'Review date · sells at the next session’s first window'],
-  ])('%s: the call\'s word and its sale, the view\'s two parts joined', (scene, kind, selling) => {
+    ['exitCalled', 'Exit'],
+    ['reviewDate', 'Hold'],
+  ])('%s: the call\'s word and its sale, in the sentence the Idea book\'s Desks content draws for the same row (review S5G-1)', (scene, kind) => {
     const view = viewOf(scene);
     const c = shortCallOf(view);
     const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
     expect(textOf(idea, '[data-hub-setups-kind]')).toBe(kind);
     expect(textOf(idea, '[data-hub-setups-call]')).toBe(c.call.text);
-    expect(textOf(idea, '[data-hub-setups-selling]')).toBe(selling);
-    expect(textOf(idea, '[data-hub-setups-selling]')).toBe(IDEA_BOOK_COPY.sellsLabel(c.selling.word, c.selling.rest));
+    expect(textOf(idea, '[data-hub-setups-selling]')).toBe('Sells at the next session’s first window.');
+    // The same words as the built Desks content's own drawing of this row.
+    const desks = mount(<DesksTab view={{ ...view, desks: [deskOf(view)] }} focus="archetype" />);
+    mounted.push(desks);
+    expect(desks.host.textContent).toContain(textOf(idea, '[data-hub-setups-selling]'));
   });
 
   it('an Exit code did not carry out says so beside the call, in the view\'s words', () => {

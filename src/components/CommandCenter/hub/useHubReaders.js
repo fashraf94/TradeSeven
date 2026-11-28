@@ -153,8 +153,9 @@ export default function useHubReaders(hub, deployAttempt = null, hubModalOpen = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerKey, poll.lastSuccessfulAt, refresh]);
 
-  const market = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? getMarketState() : null;
-  const liveRows = liveGameRows(live, { nowMs: Date.now(), marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? market : getMarketState() });
+  // Slice 5 (PH-49; review S5W-1): the read and the instant it was made, so the header's date and its word are always of one render.
+  const market = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? { read: getMarketState(), at: Date.now() } : null;
+  const liveRows = liveGameRows(live, { nowMs: Date.now(), marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? market.read : getMarketState() });
   const games = gamesSectionOf(completed, liveRows, ownerKey !== null, deploy.freshness);
 
   // The Loadout's agent (slice S5) is this same read, never App's (the S3 merge with S5).

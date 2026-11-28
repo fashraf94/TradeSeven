@@ -267,8 +267,9 @@ function useShared(sections, attemptId = null) {
     liveKnown: liveReadKnown(sections.games, sections.deploy),
     summaries: areaSummaries(sections),
     loadoutLine: PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? scopeDeployLine(use(PerGameLoadoutContext)) ?? loadoutLineOf(sections.loadout) : loadoutLineOf(sections.loadout),
-    // Slice 5 (PH-49): in the book layout, today's date and the market state's word ('' for a state with no word: the date alone).
-    dateText: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? COPY.header.eyebrow(formatHubDate(new Date()), bookMarketWordOf(sections.market) ?? '') : formatHubDate(new Date()),
+    // Slice 5 (PH-49): in the book layout, the date and the market state's word ('' for a state with no word: the date alone), both of the
+    // readers' render (review S5W-1: a render of the shell alone, a resize, never pairs a new day with an old word).
+    dateText: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? COPY.header.eyebrow(formatHubDate(new Date(sections.market?.at ?? Date.now())), bookMarketWordOf(sections.market?.read) ?? '') : formatHubDate(new Date()),
     name: headerName(user),
   };
 }

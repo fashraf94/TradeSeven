@@ -339,6 +339,37 @@ describe('the portfolio switch: the header\'s market state is the readers\' one 
     expect(withoutSwitch(source).text).not.toMatch(/\bmarket \}/);
   });
 
+  // Review S5G-3: the off arm of the readers' `sections` is main's object, key for key, so no key (a `market: null`, a reorder) is reachable
+  // with the switch off; the on arm is the same object and the market.
+  /** The keys of the `sections` object the readers return, from the parse of `code` (whose switch sites are already folded one way). */
+  function sectionsKeysOf(code) {
+    const found = [];
+    const visit = (node) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'Property' && !node.computed && node.key?.name === 'sections' && node.value?.type === 'ObjectExpression') {
+        found.push(node.value.properties.map((p) => (p.type === 'Property' ? p.key.name : '...')));
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end') continue;
+        if (Array.isArray(v)) v.forEach(visit);
+        else if (v && typeof v.type === 'string') visit(v);
+      }
+    };
+    visit(JSX_PARSER.parse(code, { ecmaVersion: 'latest', sourceType: 'module' }));
+    expect(found, 'one `sections` object').toHaveLength(1);
+    return found[0];
+  }
+  it('the readers\' sections: with the switch off exactly main\'s five keys, in order; with it on the same five and the market (review S5G-3)', () => {
+    const source = read(READERS);
+    const MAIN = ['games', 'deploy', 'activityInputs', 'nextAction', 'brief'];
+    expect(sectionsKeysOf(withoutSwitch(source).text)).toEqual(MAIN);
+    expect(sectionsKeysOf(withSwitch(source))).toEqual([...MAIN, 'market']);
+    // The row bites: a key planted in the off arm is seen.
+    const planted = source.replace(': { games, deploy, activityInputs, nextAction, brief: brief.brief },', ': { market, games, deploy, activityInputs, nextAction, brief: brief.brief },');
+    expect(planted).not.toBe(source);
+    expect(sectionsKeysOf(withoutSwitch(planted).text)).not.toEqual(MAIN);
+  });
+
   it('no other hub file reads the market state: the header takes the readers\' value', () => {
     const files = ['src/components/CommandCenter/CommandCenterHub.jsx', 'src/components/CommandCenter/HubHeader.jsx', 'src/components/CommandCenter/hub/bookHeader.js', 'src/components/CommandCenter/sections/BookSetups.jsx'];
     for (const rel of files) expect(callsOf(withSwitch(read(rel)), 'getMarketState'), rel).toBe(0);
@@ -346,7 +377,7 @@ describe('the portfolio switch: the header\'s market state is the readers\' one 
 
   it('the count bites: a second read in the switch\'s on arm is two', () => {
     const source = read(READERS);
-    const planted = source.replace('marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? market : getMarketState()', 'marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? getMarketState() : getMarketState()');
+    const planted = source.replace('marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? market.read : getMarketState()', 'marketState: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? getMarketState() : getMarketState()');
     expect(planted).not.toBe(source);
     expect(callsOf(withSwitch(planted), 'getMarketState')).toBe(2);
   });

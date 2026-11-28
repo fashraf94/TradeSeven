@@ -201,6 +201,33 @@ describe('the book arriving changes the words, never the header', () => {
   });
 });
 
+describe('the date and the word are of one render (review S5W-1)', () => {
+  // Friday 23:59 ET, then Saturday 00:01 ET (EST: UTC−5).
+  const FRI_2359 = Date.UTC(2026, 10, 28, 4, 59);
+  const SAT_0001 = Date.UTC(2026, 10, 28, 5, 1);
+  it.each(['mobile', 'desktop'])('%s: a render of the shell alone (a resize) after midnight keeps the date and the word it read together; the readers\' next render brings both', async (where) => {
+    vi.setSystemTime(FRI_2359);
+    r.market = { state: 'CLOSED_AFTERHOURS', isOpen: false };
+    const hub = hubOf();
+    const x = await render(where, hub);
+    expect(eyebrow().textContent).toBe('Friday, November 27 · After hours');
+    // Midnight passes; the built state would now say a weekend, but nothing has read it.
+    vi.setSystemTime(SAT_0001);
+    r.market = { state: 'CLOSED_WEEKEND', isOpen: false };
+    const reads = r.readerRenders;
+    layout.resize({ hubWidth: where === 'mobile' ? 375 : 1180 });
+    await flush();
+    expect(r.readerRenders, 'the resize re-rendered the shell, not the readers').toBe(reads);
+    // Never "Saturday, November 28 · After hours": a day the built state never pairs with that word.
+    expect(eyebrow().textContent).toBe('Friday, November 27 · After hours');
+    // The readers' next render reads both again.
+    x.rerender(<CommandCenterHub site={where === 'mobile' ? 'mobile' : 'desktop'} hub={{ ...hub }} />);
+    await flush();
+    expect(r.readerRenders).toBeGreaterThan(reads);
+    expect(eyebrow().textContent).toBe('Saturday, November 28 · Market closed');
+  });
+});
+
 describe("the state is the hub's one read at render: no new read, no tick", () => {
   it.each(['mobile', 'desktop'])('%s: one market read per render of the readers, as before this slice, and nothing reads it again on its own', async (where) => {
     await render(where);

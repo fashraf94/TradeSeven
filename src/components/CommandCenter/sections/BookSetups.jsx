@@ -41,8 +41,9 @@ const sentence = () => ({ margin: 0, fontSize: 13, lineHeight: 1.45, color: C.in
 function ShortIdea({ row, group }) {
   const open = row.state === 'open';
   const c = row.state === 'call' ? row.call : null;
-  // The book's own sentence, where one takes the call's place: an open slot, an entering idea, a failed check.
-  const said = open || row.state === 'entering' ? row.text : c?.failed ? c.text : null;
+  // The book's own sentence, where one takes the call's place: an open slot, an entering idea (with its full stop, as the Idea book's
+  // Desks content draws it; review S5W-4), a failed check.
+  const said = open ? row.text : row.state === 'entering' ? `${row.text}.` : c?.failed ? c.text : null;
   return (
     <div data-hub-setups="idea" data-hub-setups-state={row.state} style={{ ...card('11px 12px 12px'), display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 4, minHeight: 22 }}>
@@ -53,14 +54,16 @@ function ShortIdea({ row, group }) {
       </div>
       {said ? <p data-hub-setups-said="" style={sentence()}>{said}</p> : null}
       {c && !c.failed ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        // A figure with its caption, so who wrote the call and when is tied to its words (review S5W-3).
+        <figure style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {/* The desk's own words: drawn as written, never as markup (PH-45). */}
           <blockquote data-hub-setups-call="" style={{ margin: 0, padding: '0 0 0 10px', borderLeft: `2px solid ${HAIR_2}`, fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{c.text}</blockquote>
-          <div data-hub-setups-cap="" style={{ fontFamily: MONO, fontSize: 10.5, color: C.ink3, letterSpacing: '0.03em', lineHeight: 1.4, paddingLeft: 12 }}>{BOOK.setups.callCap(c.deskName, c.date)}</div>
-        </div>
+          <figcaption data-hub-setups-cap="" style={{ fontFamily: MONO, fontSize: 10.5, color: C.ink3, letterSpacing: '0.03em', lineHeight: 1.4, paddingLeft: 12 }}>{BOOK.setups.callCap(c.deskName, c.date)}</figcaption>
+        </figure>
       ) : null}
       {c?.notCarriedOut ? <p data-hub-setups-not-carried="" style={{ ...sentence(), fontSize: 12.5 }}>{c.notCarriedOut}</p> : null}
-      {row.selling ? <p data-hub-setups-selling="" style={{ ...sentence(), fontSize: 12.5, color: C.ink }}>{BOOK.setups.selling(row.selling.word, row.selling.rest)}</p> : null}
+      {/* The sale, in the sentence the Idea book's Desks content draws for the same row (review S5G-1). */}
+      {row.selling ? <p data-hub-setups-selling="" style={{ ...sentence(), fontSize: 12.5, color: C.ink }}>{`${row.selling.rest[0].toUpperCase()}${row.selling.rest.slice(1)}.`}</p> : null}
     </div>
   );
 }

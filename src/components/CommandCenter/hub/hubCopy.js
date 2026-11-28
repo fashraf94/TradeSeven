@@ -748,8 +748,8 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   /**
    * Slice 5 (spec §4 slice 5, §5; PH-7, PH-11; Amendment D PH-45): the Setups tab, the archetype desk's own panel. Its heading names the
    * desk by the band's rule (the view's `archetype.name`, else the band's fallback), which is the server's own desk name; "Runs your short
-   * slot" is the band's role at the head of a line. The call's caption and the sale's line are the Idea book's own words for them
-   * (IDEA_BOOK_COPY.afterClose, .sellsLabel), written here as literals so this table reads no other (the copy guard pins them equal).
+   * slot" is the band's role at the head of a line. The call's caption is the Idea book's own words for it (IDEA_BOOK_COPY.afterClose),
+   * written here as a literal so this table reads no other (the copy guard pins them equal).
    * Everything else the panel draws is the view's. No "Change", tests, "Up next", strategy cards or checks (PH-7, PH-11).
    */
   setups: Object.freeze({
@@ -758,7 +758,6 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     runsSep: ' · ',
     runs: (archetypeName) => `Runs your short slot · ${archetypeName}`,
     callCap: (deskName, date) => `${deskName} · after the close, ${date}`,
-    selling: (word, rest) => `${word} · ${rest}`,
   }),
   /**
    * Slice 5 (spec PH-16; Amendment D PH-49): in the book layout the header's second part is the market state, from the one the hub already

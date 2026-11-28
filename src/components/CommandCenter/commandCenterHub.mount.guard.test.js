@@ -1524,6 +1524,18 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     expect(importedNames("import IdeaBookScreen from '../PracticeField/IdeaBookScreen';", '/PracticeField/IdeaBookScreen')).toEqual(['default']);
   });
 
+  // Slice 5 (spec PH-16; Amendment D PH-49; review S5G-2): the market state has ONE reader in the hub, the readers (hub/useHubReaders.js),
+  // whose one render-time read the games and the book layout's header share. Any other hub file taking the module, under any name or as a
+  // namespace, fails here: a second read at render would let the header's word and the games' phase disagree.
+  it('slice 5: only hub/useHubReaders.js takes the market schedule, and it takes getMarketState alone', () => {
+    const takers = hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), '/utils/marketSchedule').length > 0);
+    expect(takers).toEqual([HUB_FILE('hub/useHubReaders.js')]);
+    expect(importedNames(stripComments(read(HUB_FILE('hub/useHubReaders.js'))), '/utils/marketSchedule')).toEqual(['getMarketState']);
+    // The scan bites: a namespace import and a renamed import are takers.
+    expect(importedNames("import * as schedule from '../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
+    expect(importedNames("import { getMarketState as gm } from '../hub/../../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
+  });
+
   // Review S3G-2: the screen's module is a terminal, so the walk and the directory scan never enter it, while the hub now draws four
   // of its parts and what they call. This reads inside it: every function in the module is either one the hub draws (scanned here,
   // with the parts' own modules) or the full-window page's own (whose effects and listener are the page's, outside the hub); a new
