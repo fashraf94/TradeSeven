@@ -13,16 +13,29 @@
 // draws no box (`display: contents`) and exists only with the switch on. Later slices read the decision from the scope.
 // Keyed by site where it is rendered, as the shell is (ruling R-S1-5). No effect, timer or listener of its own: the read's
 // triggers are the hook's (commandCenterHub.mount.guard.test.js scans this file).
+//
+// Slice 4 (Amendment B PH-30; the Fable review of slice 3, PH-30): the League door's one-shot loadout intent (utils/hubEntryIntent.js)
+// is taken HERE, at the scope's first render, before the shell's, and handed down as `loadoutCarry`: `entry` (did this visit start
+// at the door — the shell opens today's Loadout tab or area on it, as it did when it took the intent itself) and `pending` (the intent
+// is still carried). The shell settles it while it renders, once the read has answered (BookLayout.jsx settleLoadoutEntry): in the
+// book layout it opens the loadout's sheet, once; in today's layout the Loadout tab already holds it. With the flags that mark the
+// intent off, nothing marks it, so the take finds nothing.
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { IDEA_BOOK_SCREEN_ON, useIdeaBook } from '../PracticeField/IdeaBookEntry';
+import { takeLoadoutEntry } from '../../utils/hubEntryIntent';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { hubLayoutOf } from './hub/hubLayout';
 
 export default function HubBookScope({ children }) {
   const { read, refresh } = useIdeaBook({ enabled: IDEA_BOOK_SCREEN_ON });
   const layout = hubLayoutOf({ read });
-  const value = useMemo(() => ({ read, refresh, layout }), [read, refresh, layout]);
+  // One object for the scope's life: `pending` is cleared once, by the shell, as it settles the intent.
+  const [loadoutCarry] = useState(() => {
+    const entry = takeLoadoutEntry();
+    return { entry, pending: entry };
+  });
+  const value = useMemo(() => ({ read, refresh, layout, loadoutCarry }), [read, refresh, layout, loadoutCarry]);
   return (
     <HubBookReadContext.Provider value={value}>
       <div data-hub-layout={layout} style={{ display: 'contents' }}>{children}</div>

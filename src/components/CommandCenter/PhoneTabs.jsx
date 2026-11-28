@@ -141,7 +141,8 @@ export function PhoneOverview({ sections, actions }) {
         </Row>
       )}
       <ActivitySection activity={activity} limit={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK && use(HubLayoutContext) !== HUB_COMPOSITIONS.PHONE ? DESKTOP_ACTIVITY_LIMIT : PHONE_ACTIVITY_LIMIT} onOpen={actions.openActivity} onAll={actions.openAllActivity} />
-      <BriefSection brief={brief} onRetry={actions.retryBrief} />
+      {/* The portfolio hub's slice 4 (spec 20261126 §4 slice 4): in the book layout the daily brief is the agent's sheet's (BookSheets.jsx). */}
+      {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : <BriefSection brief={brief} onRetry={actions.retryBrief} />}
     </div>
   );
 }

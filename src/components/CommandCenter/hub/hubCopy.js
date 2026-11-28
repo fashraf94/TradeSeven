@@ -744,5 +744,71 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     agentFigure: (name, state) => `${name} — ${state}`,
     archetypeFigure: (name, state) => `${name} in its armor — ${state}`,
     inUse: (pct) => `${pct} in use`,
+    /**
+     * Slice 4 (spec §4 slice 4; the design's Band6): each half is one button, named as the design names it — the name, the role unless
+     * a two-word name takes both lines, the desk's own status when it has one — and ending "Open". The split bar stays plain (PH-39).
+     */
+    openHalf: (name, role, status) => `${name}${role ? `, ${role}` : ''}.${status ? ` ${status}.` : ''} Open`,
+  }),
+  /**
+   * Slice 4 (spec §2, §4 slice 4; Amendment D PH-50 to PH-52): the Ideas tab's sections and doors (the design's ResearchArea and
+   * Lane, ccp-areas.jsx). "Work an idea" is today's research door's own word (HUB_COPY.research.door.work); "Explore" is the Search
+   * page's own tab word. Every word about an idea is the view's; these are the section names around it. No count (PH-41).
+   */
+  ideas: Object.freeze({
+    explore: 'Explore',
+    beingWorked: 'Being worked',
+    inPortfolio: 'In the portfolio',
+    inPortfolioEmpty: 'No ideas in the portfolio yet.',
+    /** An idea's heading over its built detail, as the Idea book's own side panel names it: the slot, then its names. */
+    ideaHeading: (slotName, namesText) => (namesText ? `${slotName} · ${namesText}` : slotName),
+    finished: 'Finished',
+    considered: 'What each desk considered',
+  }),
+  /** Slice 4 (PH-6): the Partnership tab's History, under the built panel. The record's counts wait for the view (slice 0b). */
+  partnership: Object.freeze({
+    history: 'History',
+  }),
+  /**
+   * Slice 4: the finished idea's result, hosted in a hub sheet (Phase 0 §4 B4). The Idea book's own ResultSheet words, as its
+   * dialog draws them: its name, its eyebrow, the ended line and "Not measurable" (IdeaBookScreen.jsx ResultSheet).
+   */
+  result: Object.freeze({
+    label: 'Finished idea result',
+    eyebrow: (slotLabel) => `Finished · ${slotLabel}`,
+    ended: (ended, endedOn) => (endedOn ? `${ended} · ${endedOn}` : ended),
+    notMeasurable: 'Not measurable',
+  }),
+  /**
+   * Slice 4: the agent's sheet (the design's AgentSheet, ccp3-sheets.jsx), opened by the band's agent half. Its eyebrow is the band's
+   * agent name; its title the agent's role, as the band draws it. Today's brief, worth exploring (a research-admitted player only, PH-51),
+   * its desk in one line from the view's words, and a door to Ideas.
+   */
+  agentSheet: Object.freeze({
+    title: 'Your research partner',
+    brief: 'Today’s brief',
+    worthExploring: 'Worth exploring',
+    desk: 'Its desk',
+    openIdeas: 'Open Ideas',
+  }),
+  /**
+   * Slice 4: the archetype's sheet (the design's ArchSheet), opened by the band's archetype half: who runs the short slot, its desk in
+   * one line from the view's words, and a door to Setups. Nothing else (no list of archetypes: PH-11).
+   */
+  archetypeSheet: Object.freeze({
+    title: 'Who runs your short slot',
+    desk: 'Its desk',
+    openSetups: 'Open Setups',
+  }),
+  /**
+   * Slice 4 (Amendment D PH-50; the founder's PH-5 in full): in the book layout no string in the hub says "Shadow". Today's three that a
+   * book owner reaches — the Deploy card's title, the armory dialog's centre label and the Huddle sheet's eyebrow — name the agent by the
+   * band's own rule (hub/bandModel.js bandAgentNameOf), or "your agent" with no usable name. Today's words stay today's.
+   */
+  named: Object.freeze({
+    agentFallback: 'your agent',
+    deployTitle: (name) => `Send ${name} into a game`,
+    armoryCentre: (name) => `${name} · fitted preview`,
+    huddleEyebrow: (name) => `Huddle with ${name}`,
   }),
 });

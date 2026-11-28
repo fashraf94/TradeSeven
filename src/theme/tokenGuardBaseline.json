@@ -216,6 +216,8 @@
     "src/components/CommandCenter/hub/bookTabs.js": {},
     "src/components/CommandCenter/BookBand.jsx": {},
     "src/components/CommandCenter/hub/bandModel.js": {},
+    "src/components/CommandCenter/sections/BookIdeas.jsx": {},
+    "src/components/CommandCenter/BookSheets.jsx": {},
     "src/components/AgentForm/engine/armor.js": {},
     "src/components/AgentForm/engine/batch.js": {},
     "src/components/AgentForm/engine/bloom.js": {},

@@ -294,6 +294,11 @@ const GUARDED_FILES = [
   // (hazard 34).
   'src/components/CommandCenter/BookBand.jsx',
   'src/components/CommandCenter/hub/bandModel.js',
+  // The portfolio hub's slice 4 (spec 20261126 §4 slice 4; Amendment D PH-50 to PH-52): the Ideas tab and the book layout's three
+  // sheets — no motion of their own (a sheet's is HubSheet's, through motionToken), zero raw transition literals, registered in the
+  // commit that introduces them (hazard 34).
+  'src/components/CommandCenter/sections/BookIdeas.jsx',
+  'src/components/CommandCenter/BookSheets.jsx',
 ];
 
 /**

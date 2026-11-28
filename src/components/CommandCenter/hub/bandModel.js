@@ -46,6 +46,14 @@ export function bandAgentNameOf(agentRead) {
   return agent ? bandAgentName(agent.name) : null;
 }
 
+/**
+ * Slice 4 (Amendment D PH-50): the agent's name for a line of today's hub the book layout keeps (the Deploy card's title, the armory
+ * dialog's centre label, the Huddle sheet's eyebrow) — the band's own rule, else the fallback that line takes ("your agent").
+ */
+export function bandAgentNameOr(agentRead, fallback) {
+  return bandAgentNameOf(agentRead) ?? fallback;
+}
+
 /** The view's archetype (the book's epoch's), as the band reads it: its catalogue id and its name, each or null. */
 export function bandArchetypeOf(book) {
   const a = book && typeof book === 'object' && book.archetype && typeof book.archetype === 'object' ? book.archetype : null;
@@ -134,6 +142,28 @@ export function bandShapeOf(composition, width = null) {
  */
 export function bandArchetypeRate(phone) {
   return phone ? 'still' : 'live';
+}
+
+/**
+ * Slice 4 (the design's Band6): whether a half's name carries the design's chevron — always on the desktop; at the phone's 390 shape
+ * (and the tablet and stacked compositions, which take it) when the archetype's name takes two lines; never at 320.
+ */
+export function bandChevronOf(shape, archetypeName) {
+  if (shape === BAND_SHAPES.DESK) return true;
+  if (shape === BAND_SHAPES.P320) return false;
+  return String(archetypeName ?? '').split(' ').filter(Boolean).length > 1;
+}
+
+/**
+ * Slice 4: the grid cells each half's button lies over (BookBand.jsx BandHalfButton), as `row / column / row-end / column-end`. The
+ * phone stage's section is the grid ("agent xrow" / "astat xstat" / "bar bar"); on the wide stage the row is — the desktop's one row
+ * ("afig atext bar xtext xfig"), else the tablet and stacked rows ("afig atext xtext xfig" / "astat astat xstat xstat" / "bar …"). The
+ * split bar's cells are never covered.
+ */
+export function bandHalfAreasOf(shape, phone) {
+  if (phone) return { agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' };
+  if (shape === BAND_SHAPES.DESK) return { agent: '1 / 1 / 2 / 3', archetype: '1 / 4 / 2 / 6' };
+  return { agent: '1 / 1 / 3 / 3', archetype: '1 / 3 / 3 / 5' };
 }
 
 /** The phone stage's band shape, from the hub's measured width (the phone armory's scope carries it). */
