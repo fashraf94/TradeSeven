@@ -255,7 +255,9 @@ function BandHalfButton({ who, area, label, onOpen }) {
       aria-label={label}
       aria-haspopup="dialog"
       onClick={onOpen}
-      style={{ gridArea: area, position: 'relative', zIndex: 1, appearance: 'none', font: 'inherit', color: 'inherit', background: 'transparent', border: 'none', padding: 0, margin: 0, borderRadius: 12, cursor: 'pointer', minWidth: 0, minHeight: 44 }}
+      // Stretched over its cells whatever the row aligns its items to (the desktop's row aligns them to the start, where an empty
+      // button would be 44 px tall and leave the half's figure and words uncovered: seen in headless Edge at 1440).
+      style={{ gridArea: area, alignSelf: 'stretch', justifySelf: 'stretch', position: 'relative', zIndex: 1, appearance: 'none', font: 'inherit', color: 'inherit', background: 'transparent', border: 'none', padding: 0, margin: 0, borderRadius: 12, cursor: 'pointer', minWidth: 0, minHeight: 44 }}
     />
   );
 }

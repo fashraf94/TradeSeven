@@ -494,6 +494,10 @@ describe('the band: each half one button named as the design names it; the split
     expect(half('archetype').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Trend Follower', BOOK_COPY.band.archetypeRole, status('archetype')));
     for (const b of buttons) expect(b.getAttribute('aria-label').endsWith('. Open')).toBe(true);
     for (const b of buttons) expect(b.getAttribute('aria-haspopup')).toBe('dialog');
+    // Each button is stretched over its half's cells, whatever the band's row aligns its items to: the desktop's aligns them to the
+    // start, where an empty button is 44 px tall (headless Edge at 1440: the figure and the words were not under it). jsdom draws no
+    // layout, so this pins the style the real-browser pass proved.
+    for (const b of buttons) expect([b.style.alignSelf, b.style.justifySelf]).toEqual(['stretch', 'stretch']);
     // The drawn names and status lines are read once, in the buttons' names.
     for (const el of document.querySelectorAll('[data-hub-band-name], [data-hub-band-status]')) expect(el.getAttribute('aria-hidden')).toBe('true');
     // The split bar: still no control, no focusable, no handler (PH-39).
