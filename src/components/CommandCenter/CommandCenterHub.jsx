@@ -476,14 +476,16 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
             // armory on, PhoneStage is the armory's stage, which draws the agent form and never ShadowCanvas (the armory is
             // on only while the hub's form is: agentFormFlags.test.js), so ShadowCanvas's tier and still switch go unread.
             // The portfolio hub's slice 3 (PH-17): in the book layout the armory opens in its own sheet (BookLayout.jsx), never in
-            // the hero's box, and the hero is paused behind it, so the phone draws one live figure, as today; no area is selected.
+            // the hero's box. Slice 2 (Amendment C PH-35, PH-40): there the stage is the two-agent band (ShadowStage.jsx, BookBand.jsx),
+            // whose agent figure is this hero, the same element; both band figures are paused behind the armory's sheet, so the phone
+            // draws one live figure, as today.
             <PhoneArmoryScope open={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? false : sheet.sheet === HUB_SHEETS.ARCHETYPE} agent={runtime.agent} onClose={runtime.closeSheet} opener={sheet.opener} reducedMotion={shared.reducedMotion} width={width}>
               <PhoneStage
                 size={shadowSizeFor(composition, width)}
                 status={shared.status}
                 processing={shared.display.processing}
                 words={statusWordsOf(deploy, shared)}
-                selectedArea={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : AREA_FOR_PHONE_TAB[tab]}
+                selectedArea={AREA_FOR_PHONE_TAB[tab]}
                 summaries={shared.summaries}
                 reducedMotion={shared.reducedMotion}
                 createdAttemptId={shared.createdAttemptId}
@@ -662,7 +664,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
       status={shared.status}
       processing={shared.display.processing}
       words={statusWordsOf(deploy, shared)}
-      selectedArea={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : area}
+      selectedArea={area}
       onSelectArea={selectArea}
       summaries={shared.summaries}
       idBase={shared.idBase}
@@ -731,9 +733,10 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   };
   const hasNext = sections.nextAction?.status === 'ready' && Boolean(sections.nextAction.candidate);
   // The portfolio hub's slice 3 (spec 20261126 §4; review S3W-6): the book layout keeps today's grid and today's tree, so the hero
-  // and the Deploy card keep their places and never remount when the layout arrives or leaves. Only the grid's template (the hero,
+  // and the Deploy card keep their places and never remount when the layout arrives or leaves. Only the grid's template (the band,
   // the tabs with their panel, and Deploy alone in the side: BookLayout.jsx bookWideGrid), the next-action slot (the Overview's
-  // "Needs you" strip has it) and the panel slot's content (BookWidePanel) change.
+  // "Needs you" strip has it) and the panel slot's content (BookWidePanel) change. Slice 2 (Amendment C PH-35): the stage is the
+  // two-agent band (ShadowStage.jsx), across the hub's full width on the desktop too.
   const grid = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bookWideGrid(composition) : wideGrid(composition, hasNext);
   const body = (
     <div data-hub-body={composition} style={{ padding: `14px ${gutter}px ${desktop ? 30 : 28}px`, ...grid.body }}>

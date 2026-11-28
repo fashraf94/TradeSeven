@@ -97,8 +97,8 @@ async function render(site) {
 }
 const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-describe('a Huddle member\'s book layout: the Huddle chip stays by the hero (review S3T-11)', () => {
-  it.each(['mobile', 'desktop'])('%s: the chip sits after the hero and before the four tabs, and opens the Huddle sheet', async (site) => {
+describe('a Huddle member\'s book layout: the Huddle chip stays beside the band (review S3T-11; Amendment B PH-32)', () => {
+  it.each(['mobile', 'desktop'])('%s: the chip sits after the band and before the four tabs, outside it, once, and opens the Huddle sheet', async (site) => {
     await render(site);
     expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
     expect(service.fetchHuddleToday).toHaveBeenCalledTimes(1);
@@ -111,6 +111,9 @@ describe('a Huddle member\'s book layout: the Huddle chip stays by the hero (rev
     expect(hero).not.toBeNull();
     expect(tabs).not.toBeNull();
     expect(precedes(hero, chip)).toBe(true);
+    // Slice 2: the stage is the band (its split bar in it), and the chip sits beside it, not inside it.
+    expect(hero.querySelector('[data-hub-band-bar]')).not.toBeNull();
+    expect(hero.contains(chip)).toBe(false);
     expect(precedes(chip, tabs)).toBe(true);
     if (site === 'desktop') expect(chip.closest('[data-hub-slot="stage"]')).not.toBeNull();
     // Not drawn again inside the tabs' panel, the Overview included.

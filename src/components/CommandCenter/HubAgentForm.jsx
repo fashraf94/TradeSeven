@@ -28,7 +28,7 @@
 // Shared Research the core. It says nothing of a deploy, and bare Shadow has no armor, so those light the whole form.
 // The engine holds the timing, the pause and the reduced-motion flash, so this file adds no effect or timer.
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, use, useContext, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
 import { formForArchetype, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
@@ -37,6 +37,12 @@ import { HUB_AREAS } from './hub/composition';
 import { AGENT_FORM_COPY, HUB_COPY as COPY } from './hub/hubCopy';
 import { AGENT_FORM_PHONE } from './hub/hubFlags';
 import { seedBloom, stepBloom } from './hub/shadowBloom';
+// The portfolio hub's slice 2 (spec 20261126 §4 slice 2): the switch (a literal, off on merge, so the read below folds away), the book
+// scope's decision and the band's label for this figure.
+import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
+import { HubBookReadContext } from './hub/hubBookRead';
+import { HUB_LAYOUTS } from './hub/hubLayout';
+import { bandAgentFigureLabel } from './hub/bandModel';
 
 /** The hub's agent read ({ status, agent }), from CommandCenterHub.jsx; absent, the form is bare Shadow. */
 export const HubAgentFormContext = /* @__PURE__ */ createContext(null);
@@ -81,7 +87,9 @@ export default function HubAgentForm({ size, status = 'ambient', selectedArea = 
   const [bloom, setBloom] = useState(() => ({ memo: seedBloom({ areaEvent, createdAttemptId }), part: 'all' }));
   const stepped = stepBloom(bloom.memo, { areaEvent, createdAttemptId });
   if (stepped !== bloom.memo) setBloom({ memo: stepped, part: hubResponsePart({ created: stepped.seen !== bloom.memo.seen, area: sel, armored }) });
-  const label = armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
+  // The portfolio hub's slice 2 (Amendment C PH-38; Amendment B PH-29): in the book layout this figure is the band's agent figure
+  // (BookBand.jsx), named for the hub's own agent with no "Shadow". A literal ternary on the switch, so with it off the label is today's.
+  const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentFigureLabel(use(HubAgentFormContext), state) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
   return (
     <div ref={boxRef} data-shadow-box="" data-hub-agent-form="" data-shadow-status={state} style={{ width: size, height: size, flexShrink: 0 }}>
       <AgentForm

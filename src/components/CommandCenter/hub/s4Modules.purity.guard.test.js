@@ -30,6 +30,9 @@ const ALLOWED_IMPORTS = Object.freeze({
   // The portfolio hub's slice 3 (spec 20261126 §4; Amendment A PH-28): the book layout's tabs, where they open, a desk row's tab and
   // the parts' layout, from the hub's composition table alone. The width is handed in; nothing is measured here.
   'bookTabs.js': [/^\.\/composition$/],
+  // The portfolio hub's slice 2 (spec 20261126 §4 slice 2, "the band's model is pure"; Amendment C PH-38, PH-39, PH-41): the band's
+  // names, statuses, split and sizes from the view and the agent read handed in, the composition table and the copy table alone.
+  'bandModel.js': [/^\.\/composition$/, /^\.\/hubCopy$/],
 });
 
 const IMPURE_GLOBALS = new Set([
@@ -92,6 +95,7 @@ describe('purity — S4\'s derivations read only their arguments (review T-9)', 
     expect(exported('nextAction.js')).toEqual(expect.arrayContaining(['deriveNextAction', 'firstDeploymentOffer', 'laterKeyOf']));
     expect(exported('hubLayout.js')).toEqual(expect.arrayContaining(['hubLayoutOf']));
     expect(exported('bookTabs.js')).toEqual(expect.arrayContaining(['bookTabOf', 'bookTabForDesk', 'bookPartsLayoutOf']));
+    expect(exported('bandModel.js')).toEqual(expect.arrayContaining(['bandOf', 'bandSplitOf', 'bandAgentName', 'bandShapeOf', 'bandSizesOf', 'bandArchetypeRate']));
   });
 
   it('the scan flags what it names', () => {
