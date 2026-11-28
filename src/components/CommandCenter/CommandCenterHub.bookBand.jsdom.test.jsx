@@ -410,7 +410,10 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
 
 // ── 4. Not controls ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('the figures and the bar are not controls (PH-37, PH-39)', () => {
+// Slice 4 (spec §4 slice 4; the design's Band6): each half became one button, opening its sheet (CommandCenterHub.bookSheets.jsdom.test.jsx).
+// What stays a slice 2 rule: the figures themselves and the split bar are no control — the halves' buttons are siblings laid over the
+// halves' cells, so the band holds exactly those two buttons and their two handlers, and nothing else is focusable or handled (PH-39).
+describe('the figures and the bar are not controls (PH-37, PH-39); since slice 4 each half is one button beside them', () => {
   /**
    * Every element in `root` that React handed a pointer, click or key handler (its props on the node), but the phone stage's own
    * Escape handler for the hero-box armory, which never opens in the book layout (review S2W-5: `[onclick]` cannot see React's).
@@ -423,14 +426,19 @@ describe('the figures and the bar are not controls (PH-37, PH-39)', () => {
       return HANDLERS.filter((h) => typeof props[h] === 'function' && !(el === root && h === 'onKeyDown' && el.getAttribute('data-hub-stage') === 'phone')).map((h) => `${el.tagName}.${h}`);
     });
   }
-  it.each(ALL_SITES)('%s: nothing in the band is a button, a link or focusable, and no figure or bar has a button\'s role or a handler', async (where) => {
+  it.each(ALL_SITES)('%s: the band\'s only controls are the two halves\' buttons; no figure or bar is a control, focusable or handled', async (where) => {
     await render(where);
-    expect(band().querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')).toHaveLength(0);
+    const controls = [...band().querySelectorAll('button, a, input, select, textarea, [role="button"], [tabindex]')];
+    expect(controls.map((el) => `${el.tagName}:${el.getAttribute('data-hub-band-open')}`)).toEqual(['BUTTON:agent', 'BUTTON:archetype']);
     for (const el of [band().querySelector('[data-hub-agent-form]'), band().querySelector('[data-hub-band-figure="archetype"]'), bar()]) {
       expect(el.tabIndex).toBe(-1);
       expect(el.getAttribute('role')).not.toBe('button');
+      expect(controls.some((c) => c.contains(el)), 'no button wraps a figure or the bar').toBe(false);
     }
-    expect(handled(band())).toEqual([]);
+    // The bar holds no control and no handler of its own (PH-39: no sheet, no presets).
+    expect(bar().querySelectorAll('button, a, [tabindex], [role="button"]')).toHaveLength(0);
+    expect(handled(bar())).toEqual([]);
+    expect(handled(band())).toEqual(['BUTTON.onClick', 'BUTTON.onClick']);
   });
 
   it('the handler scan sees a React handler (so the row above is not vacuous)', async () => {

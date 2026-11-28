@@ -198,6 +198,58 @@ describe('the hold in the book layout: its phases in the band\'s live region, an
   });
 });
 
+// The portfolio hub's slice 4 (the Fable review's S3F-10): the phone's Loadout sheet holds the Deploy card (the Loadout tab drew it first),
+// and the deploy selector admits a Retry with a sheet open, by design (hub/selectors/deployState.js: Retry lives in the ceremony's
+// overlay). Without a fix, the Retry's new attempt raised the ceremony over the still-open Loadout sheet, and the sheet was still there,
+// open, once the ceremony closed (found by this row with BookLayout.jsx's retryClosing taken out). So the sheet closes as the Retry starts.
+describe('S3F-10: a Retry started from the Deploy card inside the phone\'s Loadout sheet', () => {
+  const IN_PROGRESS = { outcome: 'refused', success: false, postIssued: true, httpStatus: 429, status: 429, error: 'Deploy already in progress', reason: 'in_progress' };
+  const loadoutSheet = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getAttribute('aria-label') === 'Loadout') ?? null;
+  it('mobile: the sheet closes as the Retry starts, the deploy starts again under the ceremony, and no sheet is left once the ceremony closes', async () => {
+    renderConnected('mobile');
+    for (let i = 0; i < 6; i += 1) await flush();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    // A refusal the ceremony does not show (the first deploy runs with the ceremony off): the strip and the phone's Deploy card offer
+    // Retry. The Retry's own attempt then runs with the ceremony on.
+    h.ceremony = false;
+    await deployViaHold(strip);
+    h.posts[0].answer(IN_PROGRESS);
+    await flush();
+    expect(strip().getAttribute('data-hub-strip')).toBe('failed');
+    h.ceremony = true;
+    act(() => { byRole(strip(), 'button', /Open loadout$/)[0].click(); });
+    await flush();
+    const sheet = loadoutSheet();
+    expect(sheet).not.toBeNull();
+    const retry = byRole(sheet, 'button', COPY.deploy.retry)[0];
+    expect(retry, 'the sheet\'s Deploy card offers Retry').toBeTruthy();
+    act(() => { retry.click(); });
+    await flush();
+    expect(h.deploy).toHaveBeenCalledTimes(2);
+    expect(probe.current.snapshot.overlayOpen).toBe(true);
+    expect(loadoutSheet(), 'the Loadout sheet closed as the Retry started').toBeNull();
+    closeCeremony();
+    await flush();
+    expect(loadoutSheet()).toBeNull();
+  });
+
+  it('the control: the sheet\'s other actions leave it open (Dismiss acknowledges the refusal, and nothing deploys)', async () => {
+    renderConnected('mobile');
+    for (let i = 0; i < 6; i += 1) await flush();
+    h.ceremony = false;
+    await deployViaHold(strip);
+    h.posts[0].answer(IN_PROGRESS);
+    await flush();
+    expect(strip().getAttribute('data-hub-strip')).toBe('failed');
+    act(() => { byRole(strip(), 'button', /Open loadout$/)[0].click(); });
+    await flush();
+    act(() => { byRole(loadoutSheet(), 'button', COPY.deploy.dismiss)[0].click(); });
+    await flush();
+    expect(loadoutSheet()).not.toBeNull();
+    expect(h.deploy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the book layout behind the deploy ceremony: both band figures pause (R-S7-5, PH-40)', () => {
   it.each([['mobile', strip], ['desktop', card]])('%s: both figures run at rest, pause while the ceremony covers the page, and run again once it closes', async (site, from) => {
     renderConnected(site);

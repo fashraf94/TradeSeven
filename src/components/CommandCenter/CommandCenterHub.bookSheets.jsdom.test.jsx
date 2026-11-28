@@ -1,0 +1,751 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.bookSheets.jsdom.test.jsx
+//
+// The portfolio hub's slice 4 — IDEAS, PARTNERSHIP AND THE SHEETS (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md
+// §2, §4 slice 4, §5; Amendment D PH-50 to PH-52; Amendment B PH-30), in the connected hub at every composition, switch on, for a book
+// owner (the decision 'book'):
+//   1. the Ideas tab: the five sections in order; each door only where its surface is open (PH-51);
+//   2. the Partnership tab: the built panel, then the Idea book's History, with no record counts;
+//   3. the result sheet: from a Finished row and a History row, on the overlay stack, above the strip, the page inert, focus back to the
+//      row; its words are the Idea book's own ResultSheet's, for every finished idea of the B5 scenes;
+//   4. the agent's sheet and the archetype's sheet: their contents, their doors landing on the right tab, focus back to the band's half;
+//   5. "Worth exploring" for a research-admitted player only; 6. the brief in the agent's sheet and not under the table;
+//   7. the band: two buttons with their names; the split bar still no control;
+//   8. no "Shadow" anywhere a book owner can reach in the hub (the Huddle sheet's in CommandCenterHub.bookLayoutHuddle.jsdom.test.jsx);
+//      a player with no book still sees today's strings;
+//   9. PH-52 (a sheet opened from the Loadout sheet returns to it, focus on its control) and PH-30 (the League door's intent).
+// S3F-10 (a Retry from the phone Loadout sheet) is in CommandCenterHub.bookCeremony.jsdom.test.jsx, beside App's deploy provider.
+// The views are the server's own (buildBookView over the B5 scenes, whose agent is "Atlas"), never hand-written JSON.
+
+import React, { act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const f = vi.hoisted(() => ({ portfolio: true, screen: true, research: 'off', explore: 'off' }));
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ get COMMAND_CENTER_PORTFOLIO_HUB_ENABLED() { return f.portfolio; } }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ get PRACTICE_FIELD_SCREEN_ENABLED() { return f.screen; } }));
+vi.mock('../../config/sharedResearchFlags', () => ({ get SHARED_RESEARCH_MODE() { return f.research; }, SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+vi.mock('../../config/exploreFlags', () => ({
+  EXPLORE_MODES: Object.freeze(['off', 'allowlist', 'on']),
+  get EXPLORE_MODE() { return f.explore; },
+  exploreMode: () => f.explore,
+  EXPLORE_COMPARE_ROUTE: false,
+}));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => true }));
+const { userState } = vi.hoisted(() => ({ userState: { user: { displayName: 'Flash', username: 'flash' } } }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => userState }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('firebase/auth', () => ({ getAuth: () => ({ currentUser: { getIdToken: async () => 'token' } }) }));
+const r = vi.hoisted(() => ({ identity: null, agent: null, window: null, market: null }));
+vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => r.identity }));
+vi.mock('../../hooks/useAgent', () => ({ default: () => r.agent }));
+vi.mock('./hub/useHubCompletedBattles', () => ({ default: () => r.window }));
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => r.market }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: vi.fn(async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] })) }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+const svc = vi.hoisted(() => ({ fetchFeed: vi.fn(), fetchSharedResearchRecords: vi.fn(), load: vi.fn() }));
+vi.mock('../../services/fantasyTimesClient', () => ({ fetchFeed: svc.fetchFeed }));
+vi.mock('../../services/sharedResearchRecords', () => ({ fetchSharedResearchRecords: svc.fetchSharedResearchRecords }));
+vi.mock('./hub/loadSharedResearch', () => ({ loadSharedResearch: svc.load }));
+const net = vi.hoisted(() => ({ calls: [], answer: null }));
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (url, opts) => {
+    net.calls.push({ url: String(url), method: opts?.method ?? 'GET' });
+    if (String(url) !== '/api/practice-field/book') return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+    const a = typeof net.answer === 'function' ? await net.answer() : net.answer;
+    return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
+  },
+}));
+
+import CommandCenterHub from './CommandCenterHub';
+import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK_COPY, ARMORY_COPY } from './hub/hubCopy';
+import { HUB_LAYERS } from './hub/hubStyle';
+import { LOADOUT_COPY } from '../../constants/loadoutCopy';
+import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
+import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
+import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
+import { BookResultSheet } from './BookSheets';
+import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
+import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
+import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
+import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.UTC(2026, 10, 27, 15, 0);
+const UID = 'uid-A';
+const HOUR = 3600 * 1000;
+const iso = (ms) => new Date(ms).toISOString();
+const VIEWS = new Map();
+/** The server-built view of a B5 scene (Atlas's desk and Trend Follower's desk), cached as JSON. */
+const viewOf = (scene) => {
+  if (!VIEWS.has(scene)) VIEWS.set(scene, JSON.stringify(buildBookView(hubSceneInput(scene))));
+  return JSON.parse(VIEWS.get(scene));
+};
+const STORIES = [
+  { id: 'st_1', type: 'market_mover', headline: 'Switchgear makers jump', subheadline: 'Lead times set the pace.', reporterName: 'Alex', reporterBeat: 'Stock Spotlight', publishedAt: iso(NOW - HOUR), expiresAt: iso(NOW + 5 * HOUR), status: 'published' },
+  { id: 'st_2', type: 'macro_alert', headline: 'Rates hold, curve steepens', reporterName: 'Kai', reporterBeat: 'Macro', publishedAt: iso(NOW - 2 * HOUR), expiresAt: iso(NOW + 5 * HOUR), status: 'published' },
+];
+const recordOf = (sessionId) => ({
+  id: `sr_${sessionId}`, origin: 'shared_research', state: 'open', host: { collection: 'sharedResearchSessions', id: sessionId },
+  question: 'Who earns from the switchgear backlog?', createdAt: iso(NOW - 3 * HOUR), endedAt: null, terminalReason: null,
+  findings: [{}, {}, {}], telemetry: { lastTurnAt: iso(NOW - 20 * 60000) },
+});
+const agentReady = () => ({ status: 'ready', agent: { id: 'agent-a', ownerId: UID, name: 'Atlas', archetype: 'degen', stats: { gamesPlayed: 3 } }, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() });
+const windowOf = () => ({ battles: [], status: 'ready', error: null, ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 60000, generation: 1, reviews: {}, checking: false, refreshing: false, nextAttemptAt: null, carried: false, refresh: vi.fn() });
+const pollMeta = () => ({ epoch: 2, status: 'ready', ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 30000, error: null, refreshing: false });
+const hubOf = (over = {}) => ({ activeBattles: [], activePoll: pollMeta(), refreshActiveBattles: vi.fn(), openGame: vi.fn(), openFilmRoom: vi.fn(), onOpenForge: vi.fn(), setScreen: vi.fn(), ...over });
+
+let layout;
+let removeTokens;
+let removeNav;
+let mounted = [];
+let fetchSpy;
+let errorSpy;
+beforeAll(() => { removeTokens = injectTokens(); });
+afterAll(() => { removeTokens(); });
+
+function ClearLastGood() { useIdeaBook({ enabled: true }); return null; }
+async function clearLastGood() {
+  net.answer = { status: 404, body: { error: 'not_found' } };
+  const x = mount(<ClearLastGood />);
+  await flush();
+  x.unmount();
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  sessionStorage.clear();
+  takeLoadoutEntry();
+  f.portfolio = true;
+  f.screen = true;
+  f.research = 'off';
+  f.explore = 'off';
+  r.identity = { resolved: true, uid: UID, authEpoch: 2 };
+  r.agent = agentReady();
+  r.window = windowOf();
+  r.market = { state: 'OPEN', isOpen: true };
+  svc.fetchFeed.mockReset().mockResolvedValue(STORIES);
+  svc.fetchSharedResearchRecords.mockReset().mockResolvedValue([]);
+  svc.load.mockReset().mockResolvedValue({ default: () => <div data-stub-research-body=""><button type="button">inside</button></div> });
+  await clearLastGood();
+  net.calls = [];
+  net.answer = { status: 200, body: { book: viewOf('settledToday') } };
+  fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const x of mounted) x.unmount();
+  mounted = [];
+  sessionStorage.clear();
+  takeLoadoutEntry();
+  removeNav();
+  layout.restore();
+  fetchSpy.mockRestore();
+  errorSpy.mockRestore();
+  vi.useRealTimers();
+});
+
+const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+/** The hub's own widths: the phone at 390 (or `width`); the desktop site's three compositions at 1216, 900 and 600. */
+const SITE_WIDTH = Object.freeze({ mobile: 390, mobile320: 320, desktop: 1216, tablet: 900, stacked: 600 });
+async function render(where, { hub = hubOf() } = {}) {
+  layout.state.hubWidth = SITE_WIDTH[where];
+  const site = where.startsWith('mobile') ? 'mobile' : 'desktop';
+  const x = mount(<CommandCenterHub site={site} hub={hub} />);
+  mounted.push(x);
+  await flush();
+  await flush();
+  return x;
+}
+const shell = () => document.querySelector('[data-hub="shell"]');
+const hostOf = () => mounted[mounted.length - 1].host;
+const tabRow = () => document.querySelector('[data-hub-book-tabs]');
+const tabs = () => [...tabRow().querySelectorAll('[role="tab"]')];
+const tabNamed = (label) => tabs().find((t) => t.textContent === label);
+const selected = () => tabs().filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.getAttribute('data-hub-book-tab'));
+const panel = () => document.querySelector('[data-hub-book-panel]');
+const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
+const dialogNamed = (name) => dialogs().find((d) => d.getAttribute('aria-label') === name) ?? null;
+const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+const half = (who) => document.querySelector(`[data-hub-band-open="${who}"]`);
+const stripOpener = () => byRole(document.querySelector('[data-hub-strip]'), 'button', /Open loadout$/)[0];
+const deployOpener = () => byRole(document.querySelector('[data-hub-slot="deploy"]'), 'button', LOADOUT_COPY.openCard)[0];
+const loadoutOpener = (where) => (where.startsWith('mobile') ? stripOpener() : deployOpener());
+async function openTab(label) {
+  click(tabNamed(label));
+  await flush();
+}
+const ideas = () => panel().querySelector('[data-hub-book-ideas]');
+const sectionsOf = (root) => [...root.querySelectorAll(':scope > [data-hub-book-ideas-section]')].map((el) => el.getAttribute('data-hub-book-ideas-section'));
+const historyRows = (root) => [...root.querySelectorAll('[data-hub-book-history] button')];
+const textOf = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+
+// ── 1. The Ideas tab ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the Ideas tab: the two doors, being worked, in the portfolio, finished, what each desk considered (spec §4 slice 4)', () => {
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: an admitted player with an open investigation sees the five sections in order, and slice 3\'s stand-in is gone', async (where) => {
+    f.research = 'on';
+    f.explore = 'on';
+    svc.fetchSharedResearchRecords.mockResolvedValue([recordOf('s1')]);
+    await render(where);
+    await openTab('Ideas');
+    await flush();
+    expect(panel().getAttribute('data-hub-book-panel')).toBe('ideas');
+    expect(sectionsOf(ideas())).toEqual(['doors', 'worked', 'portfolio', 'finished', 'considered']);
+    // Today's Research panel (slice 3's stand-in, PH-25) is not drawn.
+    expect(panel().querySelector('[data-hub-panel="research"]')).toBeNull();
+    const doors = ideas().querySelector('[data-hub-book-ideas-section="doors"]');
+    expect([...doors.querySelectorAll('button')].map((b) => b.textContent)).toEqual([COPY.research.door.work, BOOK_COPY.ideas.explore]);
+    // Being worked: today's research door's line and its Continue.
+    const worked = ideas().querySelector('[data-hub-book-ideas-section="worked"]');
+    expect(worked.getAttribute('aria-label')).toBe(BOOK_COPY.ideas.beingWorked);
+    expect(worked.querySelector('[data-hub-research-progress="s1"]')).not.toBeNull();
+    expect(byRole(worked, 'button', COPY.research.door.continue)).toHaveLength(1);
+    expect(byRole(worked, 'button', COPY.research.door.work)).toHaveLength(0);
+    // In the portfolio: every slot holding or entering an idea, in the view's order, each its built detail under its heading.
+    const view = viewOf('settledToday');
+    const held = view.groups.filter((g) => g.state !== 'open');
+    const portfolio = ideas().querySelector('[data-hub-book-ideas-section="portfolio"]');
+    expect([...portfolio.querySelectorAll('[data-hub-book-idea]')].map((el) => el.getAttribute('data-hub-book-idea'))).toEqual(held.map((g) => g.slot));
+    for (const g of held) {
+      const el = portfolio.querySelector(`[data-hub-book-idea="${g.slot}"]`);
+      expect(el.querySelector(`[role="region"][aria-label="${g.slotName} idea detail"]`), g.slot).not.toBeNull();
+      expect(el.textContent.startsWith(BOOK_COPY.ideas.ideaHeading(g.slotName, g.namesText)), g.slot).toBe(true);
+    }
+    // Finished: the Idea book's History, every finished idea a row that opens the result.
+    const finished = ideas().querySelector('[data-hub-book-ideas-section="finished"]');
+    expect(historyRows(finished)).toHaveLength(view.history.items.length);
+    expect(historyRows(finished).map((b) => b.getAttribute('aria-label'))).toEqual(view.history.items.map((x) => IDEA_BOOK_COPY.openResult(x.namesText, x.ended)));
+    // What each desk considered: folded.
+    const considered = ideas().querySelector('[data-hub-book-ideas-section="considered"]');
+    expect(considered.querySelector('[data-hub-book-considered-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(considered.querySelector('[data-hub-book-considered]')).toBeNull();
+    // The saved-observation line of the design is not drawn (spec §5).
+    expect(panel().textContent).not.toMatch(/may draft from it/i);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a player not admitted to research sees no "Work an idea" and nothing being worked; with Explore off, no doors at all', async (where) => {
+    svc.fetchSharedResearchRecords.mockResolvedValue([recordOf('s1')]);
+    await render(where);
+    await openTab('Ideas');
+    expect(sectionsOf(ideas())).toEqual(['portfolio', 'finished', 'considered']);
+    expect(byRole(ideas(), 'button', COPY.research.door.work)).toHaveLength(0);
+    expect(byRole(ideas(), 'button', BOOK_COPY.ideas.explore)).toHaveLength(0);
+  });
+
+  it('the Explore door: drawn only at EXPLORE_MODE "on" (for any player), never at "allowlist" (Explore\'s own read admits there); it opens the Search page', async () => {
+    f.explore = 'on';
+    const hub = hubOf();
+    await render('mobile', { hub });
+    await openTab('Ideas');
+    expect([...ideas().querySelectorAll('[data-hub-book-ideas-section="doors"] button')].map((b) => b.textContent)).toEqual([BOOK_COPY.ideas.explore]);
+    click(byRole(ideas(), 'button', BOOK_COPY.ideas.explore)[0]);
+    expect(hub.setScreen).toHaveBeenCalledWith('search');
+    for (const x of mounted) x.unmount();
+    mounted = [];
+    f.explore = 'allowlist';
+    f.research = 'on';
+    await render('mobile');
+    await openTab('Ideas');
+    expect([...ideas().querySelectorAll('[data-hub-book-ideas-section="doors"] button')].map((b) => b.textContent)).toEqual([COPY.research.door.work]);
+  });
+
+  it('"Work an idea" opens today\'s research sheet on its start view; closing it gives focus back to the door', async () => {
+    f.research = 'on';
+    await render('desktop');
+    await openTab('Ideas');
+    const work = byRole(ideas(), 'button', COPY.research.door.work)[0];
+    click(work);
+    await flush();
+    const sheet = dialogNamed(COPY.research.workLabel);
+    expect(sheet).not.toBeNull();
+    press(sheet, 'Escape');
+    await flush();
+    expect(dialogNamed(COPY.research.workLabel)).toBeNull();
+    expect(document.activeElement).toBe(work);
+  });
+
+  it('what each desk considered, opened: each desk\'s drafts, word for word the Idea book\'s own Desks content', async () => {
+    const view = viewOf('settledToday');
+    await render('mobile');
+    await openTab('Ideas');
+    const toggle = ideas().querySelector('[data-hub-book-considered-toggle]');
+    click(toggle);
+    await flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const desks = view.desks.filter((d) => d.passed);
+    expect(desks.length).toBeGreaterThan(0);
+    const screen = mount(<DesksTab view={view} focus="archetype" />);
+    for (const d of desks) {
+      const ours = ideas().querySelector(`[data-hub-book-passed="${d.desk}"]`);
+      const built = screen.host.querySelector(`[data-ib-desk="${d.desk}"]`).lastElementChild;
+      expect(textOf(ours), d.desk).toBe(textOf(built));
+      expect(ours.querySelectorAll('[data-ib-draft]')).toHaveLength(d.passed.drafts.length);
+    }
+    screen.unmount();
+    click(toggle);
+    await flush();
+    expect(ideas().querySelector('[data-hub-book-considered]')).toBeNull();
+  });
+
+  it('a book with no idea held or entering: "In the portfolio" says so; with no draft considered, that section is not drawn', async () => {
+    const view = viewOf('history');
+    view.groups = view.groups.map((g) => (g.state === 'open' ? g : { ...viewOf('newBook').groups.find((x) => x.state === 'open'), slot: g.slot, slotName: g.slotName }));
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    await openTab('Ideas');
+    expect(sectionsOf(ideas())).toEqual(['portfolio', 'finished']);
+    expect(textOf(ideas().querySelector('[data-hub-book-ideas-empty]'))).toBe(BOOK_COPY.ideas.inPortfolioEmpty);
+  });
+});
+
+// ── 2. The Partnership tab ───────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the Partnership tab: the built panel, then History with the Ideas filter (PH-6), and no record counts', () => {
+  it.each(['mobile', 'desktop'])('%s: today\'s Partnership panel first, then History — the Idea book\'s finished ideas', async (where) => {
+    const view = viewOf('history');
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    await openTab('Partnership');
+    const body = panel().querySelector('[data-hub-book-partnership]');
+    expect(body).not.toBeNull();
+    const built = body.querySelector('[data-hub-panel="partnership"]');
+    const history = body.querySelector('[data-hub-book-partnership-section="history"]');
+    expect(built).not.toBeNull();
+    expect(history.getAttribute('aria-label')).toBe(BOOK_COPY.partnership.history);
+    expect(precedes(built, history)).toBe(true);
+    expect(historyRows(history).map((b) => b.getAttribute('aria-label'))).toEqual(view.history.items.map((x) => IDEA_BOOK_COPY.openResult(x.namesText, x.ended)));
+    // No record counts (they wait for the view's `record`, slice 0b): no tally of finished ideas, ahead or behind.
+    expect(body.textContent).not.toMatch(/\bahead\b|\bbehind\b|\d+\s+finished/i);
+  });
+});
+
+// ── 3. The result sheet ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the result sheet: a hub sheet hosting the finished idea\'s result (Phase 0 §4 B4)', () => {
+  async function openFrom(where, tab) {
+    net.answer = { status: 200, body: { book: viewOf('history') } };
+    await render(where);
+    await openTab(tab);
+    const root = tab === 'Ideas' ? ideas() : panel().querySelector('[data-hub-book-partnership]');
+    const row = historyRows(root)[1];
+    // No pre-focus: a tap focuses nothing on Safari, so the sheet must be handed its row.
+    click(row);
+    await flush();
+    return row;
+  }
+  it.each([['mobile', 'Ideas'], ['mobile', 'Partnership'], ['desktop', 'Ideas'], ['desktop', 'Partnership'], ['stacked', 'Partnership']])('%s, from %s: on the overlay stack, above the strip and the nav, the page inert; Escape gives focus back to the row', async (where, tab) => {
+    const row = await openFrom(where, tab);
+    const sheet = dialogNamed(BOOK_COPY.result.label);
+    expect(sheet).not.toBeNull();
+    expect(sheet.getAttribute('data-hub-sheet')).toBe(where === 'mobile' ? 'bottom' : 'dialog');
+    const item = viewOf('history').history.items[1];
+    expect(sheet.textContent).toContain(item.namesText);
+    expect(sheet.textContent).toContain(BOOK_COPY.result.eyebrow(item.slotLabel));
+    // The overlay stack: the hub knows a modal is open, and the page behind (App's root, the strip and the nav) is inert.
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(true);
+    expect(hostOf().hasAttribute('inert')).toBe(true);
+    // Above the strip (40) and BottomNav (50): the hub's sheet layer.
+    const overlay = sheet.closest('[data-hub-sheet-overlay]');
+    expect(Number(overlay.style.zIndex)).toBe(HUB_LAYERS.sheet);
+    expect(HUB_LAYERS.sheet).toBeGreaterThan(HUB_LAYERS.strip);
+    expect(HUB_LAYERS.sheet).toBeGreaterThan(50);
+    press(sheet, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.result.label)).toBeNull();
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it.each([['mobile', 'Ideas'], ['desktop', 'Partnership']])('%s, from %s: Close gives focus back to the row too', async (where, tab) => {
+    const row = await openFrom(where, tab);
+    click(byRole(dialogNamed(BOOK_COPY.result.label), 'button', COPY.sheet.close)[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.result.label)).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('its words are the Idea book\'s own ResultSheet\'s, for every finished idea of the B5 scenes', () => {
+    const items = [...viewOf('history').history.items, ...viewOf('settledToday').history.items];
+    expect(items.length).toBeGreaterThan(5);
+    for (const item of items) {
+      const theirs = mount(<ResultSheet f={item} layout="p390" onClose={() => {}} />);
+      const expected = textOf(theirs.host.querySelector('[role="dialog"]'));
+      theirs.unmount();
+      const ours = mount(<BookResultSheet f={item} phone onClose={() => {}} />);
+      const got = textOf(document.querySelector(`[role="dialog"][aria-label="${BOOK_COPY.result.label}"]`));
+      ours.unmount();
+      expect(got, item.namesText).toBe(expected);
+    }
+  });
+});
+
+// ── 4–6. The agent's sheet and the archetype's sheet ─────────────────────────────────────────────────────────────────────
+
+describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exploring, its desk; the archetype\'s sheet: who runs the short slot, its desk', () => {
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the agent\'s sheet holds the brief, "Worth exploring" for a research-admitted player and its desk; Open Ideas lands on Ideas', async (where) => {
+    f.research = 'on';
+    await render(where);
+    const opener = half('agent');
+    click(opener);
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.agentSheet.title);
+    expect(sheet).not.toBeNull();
+    expect(sheet.textContent.startsWith(`Atlas${BOOK_COPY.agentSheet.title}`)).toBe(true);
+    const parts = [...sheet.querySelectorAll('[data-hub-book-sheet-section]')].map((el) => el.getAttribute('data-hub-book-sheet-section'));
+    expect(parts).toEqual(['brief', 'explore', 'desk']);
+    // Today's brief: today's BriefSection, here and not under the Overview's table.
+    expect(sheet.querySelector('[data-hub-book-sheet-section="brief"] [data-hub-section="brief"]')).not.toBeNull();
+    // Worth exploring: the story selector's stories, with today's "Work an idea".
+    const explore = sheet.querySelector('[data-hub-book-sheet-section="explore"]');
+    expect(explore.textContent).toContain(STORIES[0].headline);
+    expect(byRole(explore, 'button', COPY.research.door.work)).toHaveLength(1);
+    // Its desk in one line, the view's words: the desk's name and lane.
+    const desk = viewOf('settledToday').desks.find((d) => d.desk === 'shadow');
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="shadow"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    click(byRole(sheet, 'button', BOOK_COPY.agentSheet.openIdeas)[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
+    expect(selected()).toEqual(['ideas']);
+    expect(panel().getAttribute('data-hub-book-panel')).toBe('ideas');
+    expect(document.activeElement).toBe(half('agent'));
+  });
+
+  it.each(['mobile', 'desktop'])('%s: Escape closes the agent\'s sheet and gives focus back to the band\'s agent half', async (where) => {
+    await render(where);
+    const opener = half('agent');
+    click(opener);
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.agentSheet.title);
+    expect(hostOf().hasAttribute('inert')).toBe(true);
+    press(sheet, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: "Worth exploring" is absent for a player not admitted to research', async (where) => {
+    await render(where);
+    click(half('agent'));
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.agentSheet.title);
+    expect([...sheet.querySelectorAll('[data-hub-book-sheet-section]')].map((el) => el.getAttribute('data-hub-book-sheet-section'))).toEqual(['brief', 'desk']);
+    expect(sheet.textContent).not.toContain(BOOK_COPY.agentSheet.worthExploring);
+    expect(byRole(sheet, 'button', COPY.research.door.work)).toHaveLength(0);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: an admitted player with no story to offer gets no "Worth exploring" either', async (where) => {
+    f.research = 'on';
+    svc.fetchFeed.mockResolvedValue([]);
+    await render(where);
+    click(half('agent'));
+    await flush();
+    expect(dialogNamed(BOOK_COPY.agentSheet.title).querySelector('[data-hub-book-sheet-section="explore"]')).toBeNull();
+  });
+
+  it.each(['mobile', 'desktop'])('%s: the daily brief is no longer drawn under the Overview\'s table', async (where) => {
+    await render(where);
+    expect(panel().getAttribute('data-hub-book-panel')).toBe('overview');
+    expect(panel().querySelector('[data-hub-book-under]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-hub-section="brief"]')).toHaveLength(0);
+  });
+
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the archetype\'s sheet: who runs the short slot and its desk, nothing else; Open Setups lands on Setups, Escape gives focus back', async (where) => {
+    await render(where);
+    const opener = half('archetype');
+    click(opener);
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.archetypeSheet.title);
+    expect(sheet).not.toBeNull();
+    expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe(`Trend Follower${BOOK_COPY.band.archetypeRole}`);
+    const desk = viewOf('settledToday').desks.find((d) => d.desk === 'archetype');
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    // Nothing else: the close, the one door; no list of archetypes, no "Change".
+    expect([...sheet.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([COPY.sheet.close, BOOK_COPY.archetypeSheet.openSetups]);
+    press(sheet, 'Escape');
+    await flush();
+    expect(document.activeElement).toBe(opener);
+    click(opener);
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.archetypeSheet.title), 'button', BOOK_COPY.archetypeSheet.openSetups)[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.archetypeSheet.title)).toBeNull();
+    expect(selected()).toEqual(['setups']);
+    expect(document.activeElement).toBe(half('archetype'));
+  });
+});
+
+// ── 7. The band's halves ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the band: each half one button named as the design names it; the split bar no control (PH-39)', () => {
+  it.each(['mobile', 'mobile320', 'desktop', 'tablet', 'stacked'])('%s: two buttons, the agent\'s and the archetype\'s, ending "Open"; their drawn words read once; the bar holds nothing focusable', async (where) => {
+    await render(where);
+    const view = viewOf('settledToday');
+    const status = (desk) => view.strip.find((s) => s.desk === desk)?.text ?? null;
+    const buttons = [...document.querySelectorAll('[data-hub-stage] button')];
+    expect(buttons.map((b) => b.getAttribute('data-hub-band-open'))).toEqual(['agent', 'archetype']);
+    expect(half('agent').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Atlas', BOOK_COPY.band.agentRole, status('shadow')));
+    expect(half('archetype').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Trend Follower', BOOK_COPY.band.archetypeRole, status('archetype')));
+    for (const b of buttons) expect(b.getAttribute('aria-label').endsWith('. Open')).toBe(true);
+    for (const b of buttons) expect(b.getAttribute('aria-haspopup')).toBe('dialog');
+    // The drawn names and status lines are read once, in the buttons' names.
+    for (const el of document.querySelectorAll('[data-hub-band-name], [data-hub-band-status]')) expect(el.getAttribute('aria-hidden')).toBe('true');
+    // The split bar: still no control, no focusable, no handler (PH-39).
+    const bar = document.querySelector('[data-hub-band-bar]');
+    expect(bar.querySelectorAll('button, a, [tabindex], [role="button"]')).toHaveLength(0);
+    expect(Object.keys(bar).filter((k) => k.startsWith('__reactProps$')).flatMap((k) => Object.keys(bar[k]).filter((p) => /^on[A-Z]/.test(p)))).toEqual([]);
+    // The live region stays outside both buttons, the band's last part.
+    const live = document.querySelector('[data-hub-band-live]');
+    for (const b of buttons) expect(b.contains(live)).toBe(false);
+    // The design's chevron: on the desktop always; at 390 for a two-word archetype name; never at 320.
+    const chevrons = document.querySelectorAll('[data-hub-band-chevron]').length;
+    expect(chevrons).toBe(where === 'mobile320' ? 0 : 2);
+  });
+
+  it('a one-word archetype name off the desktop: no chevron (the design draws it only when the name takes both lines)', async () => {
+    const view = viewOf('settledToday');
+    view.archetype = { ...view.archetype, name: 'Speculator' };
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(document.querySelectorAll('[data-hub-band-chevron]')).toHaveLength(0);
+    for (const x of mounted) x.unmount();
+    mounted = [];
+    await render('desktop');
+    expect(document.querySelectorAll('[data-hub-band-chevron]')).toHaveLength(2);
+  });
+
+  it('a player with no book: today\'s hero, and no band button', async () => {
+    net.answer = { status: 404, body: { error: 'not_found' } };
+    await render('mobile');
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    expect(document.querySelectorAll('[data-hub-band-open]')).toHaveLength(0);
+  });
+});
+
+// ── 8. No "Shadow" for a book owner (PH-50) ──────────────────────────────────────────────────────────────────────────────
+
+/** Every visible text node and every label in `root` that names Shadow, each as drawn. */
+function shadowHits(root) {
+  const hits = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (/shadow/i.test(node.nodeValue)) hits.push(node.nodeValue.trim());
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    for (const attr of ['aria-label', 'title', 'alt', 'placeholder']) if (el.hasAttribute?.(attr) && /shadow/i.test(el.getAttribute(attr))) hits.push(el.getAttribute(attr));
+  }
+  return hits;
+}
+
+describe('no "Shadow" anywhere a book owner can reach in the hub (Amendment D PH-50)', () => {
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the page, every tab, the loadout, the armory, the result, the agent\'s and the archetype\'s sheets', async (where) => {
+    f.research = 'on';
+    f.explore = 'on';
+    await render(where);
+    const seen = [];
+    const look = (label) => { for (const s of shadowHits(document.body)) seen.push(`${label}: ${s}`); };
+    look('the page');
+    for (const label of ['Ideas', 'Setups', 'Partnership', 'Overview']) { await openTab(label); look(label); }
+    // The Deploy card's title names the agent (the wide compositions).
+    if (where !== 'mobile') expect(document.querySelector('[data-hub-slot="deploy"]').textContent).toContain(BOOK_COPY.named.deployTitle('Atlas'));
+    click(loadoutOpener(where));
+    await flush();
+    look('the loadout');
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    look('the armory');
+    const armory = dialogNamed(ARMORY_COPY.title);
+    expect(armory).not.toBeNull();
+    if (where !== 'mobile') expect(armory.textContent).toContain(BOOK_COPY.named.armoryCentre('Atlas'));
+    press(armory, 'Escape');
+    await flush();
+    press(dialogNamed(BOOK_COPY.loadoutSheet), 'Escape');
+    await flush();
+    for (const who of ['agent', 'archetype']) {
+      click(half(who));
+      await flush();
+      look(`the ${who}'s sheet`);
+      press(dialogs()[0], 'Escape');
+      await flush();
+    }
+    await openTab('Ideas');
+    click(historyRows(ideas())[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.result.label)).not.toBeNull();
+    look('the result');
+    expect(seen).toEqual([]);
+  });
+
+  it.each(['desktop', 'stacked'])('%s: a player with no book still sees today\'s strings — the Deploy card\'s title and the armory dialog\'s centre say "Shadow"', async (where) => {
+    net.answer = { status: 404, body: { error: 'not_found' } };
+    await render(where);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    expect(document.querySelector('[data-hub-slot="deploy"]').textContent).toContain(COPY.deploy.title);
+    click(byRole(document, 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title).textContent).toContain(ARMORY_COPY.centre);
+  });
+
+  it('with no usable agent name, the lines say "your agent" (the band\'s rule and fallback)', async () => {
+    r.agent = { ...agentReady(), agent: { ...agentReady().agent, name: '   ' } };
+    await render('desktop');
+    expect(document.querySelector('[data-hub-slot="deploy"]').textContent).toContain(BOOK_COPY.named.deployTitle(BOOK_COPY.named.agentFallback));
+    click(deployOpener());
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title).textContent).toContain(BOOK_COPY.named.armoryCentre(BOOK_COPY.band.agentFallback));
+    expect(shadowHits(document.body)).toEqual([]);
+  });
+});
+
+// ── 9. PH-52 and PH-30 ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('PH-52: a sheet opened from the Loadout sheet opens over it, and its close returns to the Loadout sheet with focus on its control', () => {
+  it.each(['mobile', 'desktop', 'tablet'])('%s: the armory, opened from the Loadout sheet — Escape lands back on the Loadout sheet\'s armor row; the Loadout\'s own close then gives focus to its opener', async (where) => {
+    await render(where);
+    const opener = loadoutOpener(where);
+    click(opener);
+    await flush();
+    const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+    const row = byRole(loadout, 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0];
+    click(row);
+    await flush();
+    const armory = dialogNamed(ARMORY_COPY.title);
+    expect(armory).not.toBeNull();
+    // The Loadout sheet stays, under the armory, inert while the armory is on top.
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBe(loadout);
+    expect(loadout.closest('[data-hub-sheet-overlay]').hasAttribute('inert')).toBe(true);
+    press(armory, 'Escape');
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBe(loadout);
+    expect(loadout.closest('[data-hub-sheet-overlay]').hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(row);
+    expect(hostOf().hasAttribute('inert')).toBe(true);
+    press(loadout, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(loadoutOpener(where));
+  });
+
+  it.each(['mobile', 'desktop'])('%s: the armory\'s Close does the same', async (where) => {
+    await render(where);
+    click(loadoutOpener(where));
+    await flush();
+    const row = byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0];
+    click(row);
+    await flush();
+    click(byRole(dialogNamed(ARMORY_COPY.title), 'button', COPY.sheet.close)[0]);
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).not.toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a shipped sheet (the agent record), opened from the Loadout sheet, opens over it; its close lands back on the record\'s button', async (where) => {
+    await render(where);
+    click(loadoutOpener(where));
+    await flush();
+    const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+    const record = [...loadout.querySelectorAll('button')].find((b) => b.textContent === COPY.loadout.openRecord);
+    expect(record, 'the Loadout sheet\'s record button').toBeTruthy();
+    click(record);
+    await flush();
+    // The record is a shipped sheet the hub registers `within` its root; the Loadout sheet, a HubSheet under it, stays and goes inert.
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBe(loadout);
+    expect(loadout.closest('[data-hub-sheet-overlay]').hasAttribute('inert')).toBe(true);
+    const shipped = dialogs().filter((d) => d !== loadout);
+    expect(shipped.length).toBeGreaterThan(0);
+    const close = shipped.flatMap((d) => [...d.querySelectorAll('button')]).find((b) => /close/i.test(b.getAttribute('aria-label') ?? b.textContent));
+    expect(close, 'the record sheet\'s close').toBeTruthy();
+    click(close);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBe(loadout);
+    expect(loadout.closest('[data-hub-sheet-overlay]').hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(record);
+  });
+
+  it('a sheet opened from anywhere else replaces the open one, as today (one slot): the agent\'s sheet\'s "Work an idea" replaces it, focus back to the band\'s half', async () => {
+    f.research = 'on';
+    await render('mobile');
+    const opener = half('agent');
+    click(opener);
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.agentSheet.title), 'button', COPY.research.door.work)[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
+    const research = dialogNamed(COPY.research.workLabel);
+    expect(research).not.toBeNull();
+    press(research, 'Escape');
+    await flush();
+    expect(dialogs()).toEqual([]);
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('PH-30: the League door\'s loadout intent opens the Loadout sheet for a book owner, once, carried until the layout settles', () => {
+  /** The book's first read, answered when the row says so: until then the read is loading and the hub is today's. */
+  function lateRead(answer) {
+    let settle;
+    const pending = new Promise((resolve) => { settle = resolve; });
+    net.answer = () => pending;
+    return async () => { settle(answer); await flush(); await flush(); };
+  }
+
+  it.each(['mobile', 'desktop'])('%s: the intent is taken before the book arrives; when it arrives the Loadout sheet opens, with the hub\'s root as its opener, and only once', async (where) => {
+    openCommandCenterOnLoadout(vi.fn());
+    const arrive = lateRead({ status: 200, body: { book: viewOf('settledToday') } });
+    await render(where);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    if (where === 'mobile') expect(document.querySelector('[data-hub-phone-tabs] [aria-selected="true"]').textContent).toBe(COPY.phoneTabs.loadout);
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    await arrive();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    const sheet = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(sheet).not.toBeNull();
+    expect(selected()).toEqual(['overview']);
+    press(sheet, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    expect(document.activeElement).toBe(shell());
+    // Once: renders that follow open nothing.
+    click(tabNamed('Ideas'));
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+  });
+
+  it('the book already read when the hub renders: the sheet opens as soon as the hub\'s root is in the page', async () => {
+    openCommandCenterOnLoadout(vi.fn());
+    await render('mobile');
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).not.toBeNull();
+  });
+
+  it.each(['mobile', 'desktop'])('%s: no intent, no sheet', async (where) => {
+    await render(where);
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+  });
+
+  it('a first read with no book settles the intent in today\'s layout (its Loadout tab); a later read that brings a book opens nothing', async () => {
+    openCommandCenterOnLoadout(vi.fn());
+    // An admitted player with no book yet (a 404 is not admitted, and is never read again: useIdeaBook.js).
+    net.answer = { status: 200, body: { book: null } };
+    await render('mobile');
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    expect(document.querySelector('[data-hub-phone-tabs] [aria-selected="true"]').textContent).toBe(COPY.phoneTabs.loadout);
+    // The read comes back with a book on a window refocus after the quiet span.
+    net.answer = { status: 200, body: { book: viewOf('settledToday') } };
+    vi.setSystemTime(NOW + REFOCUS_QUIET_MS + 1000);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    await flush();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+  });
+});
