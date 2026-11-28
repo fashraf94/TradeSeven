@@ -90,13 +90,17 @@ function BeingWorked({ door, onContinue, onRetry }) {
   );
 }
 
-/** "In the portfolio": each slot holding or entering an idea, as the Idea book's own detail under the side panel's heading. */
+/**
+ * "In the portfolio": each slot holding or entering an idea, as the Idea book's own detail under the side panel's heading. The ideas sit
+ * in columns of at least 340 px where the panel has room for two (the desktop; the design's lanes there), else one under another — CSS
+ * alone, nothing measured.
+ */
 function InThePortfolio({ view }) {
   const groups = bookPortfolioGroups(view);
   return (
     <Section label={BOOK.ideas.inPortfolio} data-hub-book-ideas-section="portfolio">
       {groups.length ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div data-hub-book-ideas-grid="" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 14, alignItems: 'start' }}>
           {groups.map((g) => (
             <div key={g.slot} data-hub-book-idea={g.slot} data-hub-book-idea-state={g.state}>
               <BookEyebrow style={{ marginBottom: 8, paddingLeft: 4 }}>{BOOK.ideas.ideaHeading(g.slotName, g.namesText)}</BookEyebrow>
