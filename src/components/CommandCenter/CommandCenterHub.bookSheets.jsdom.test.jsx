@@ -44,7 +44,9 @@ vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => r.market })
 vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
 vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
 vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: vi.fn(async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] })) }));
-vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+// The brief: loading, unless a row sets an error (review S4T-H: the agent's sheet keeps the brief's own Retry).
+const bm = vi.hoisted(() => ({ error: null, refetch: null }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: !bm.error, error: bm.error, refetch: bm.refetch ?? (() => {}) }; } }));
 const svc = vi.hoisted(() => ({ fetchFeed: vi.fn(), fetchSharedResearchRecords: vi.fn(), load: vi.fn() }));
 vi.mock('../../services/fantasyTimesClient', () => ({ fetchFeed: svc.fetchFeed }));
 vi.mock('../../services/sharedResearchRecords', () => ({ fetchSharedResearchRecords: svc.fetchSharedResearchRecords }));
@@ -120,6 +122,8 @@ beforeEach(async () => {
   vi.setSystemTime(NOW);
   sessionStorage.clear();
   takeLoadoutEntry();
+  bm.error = null;
+  bm.refetch = null;
   f.portfolio = true;
   f.screen = true;
   f.research = 'off';
@@ -305,6 +309,59 @@ describe('the Ideas tab: the two doors, being worked, in the portfolio, finished
   });
 });
 
+// Review S4T (the battery's survivors M05 to M09, M57): Being worked's error line, Retry and wait; nothing being worked; Continue; the
+// desktop's Explore door.
+describe('the Ideas tab, further (review S4T): Being worked\'s states, Continue, and the desktop\'s Explore door', () => {
+  const work = () => byRole(ideas(), 'button', COPY.research.door.work)[0];
+  it.each(['mobile', 'desktop'])('%s: the read\'s error line and Retry; a Retry that reads moves focus to "Work an idea"; a press inside the wait says when', async (where) => {
+    f.research = 'on';
+    svc.fetchSharedResearchRecords.mockRejectedValue(new Error('offline'));
+    await render(where);
+    await openTab('Ideas');
+    await flush();
+    const error = () => ideas().querySelector('[data-hub-research-door-error]');
+    expect(error()).not.toBeNull();
+    expect(error().textContent).toContain(COPY.research.door.error);
+    click(byRole(error(), 'button', COPY.research.retry)[0]);
+    await flush();
+    expect(document.activeElement).toBe(work());
+    expect(error()).not.toBeNull();
+    vi.setSystemTime(NOW + 10_000);
+    click(byRole(error(), 'button', COPY.research.retry)[0]);
+    await flush();
+    expect(ideas().querySelector('[data-hub-research-door-wait]')).not.toBeNull();
+  });
+
+  it('an admitted player with nothing open and no error: no "Being worked" section', async () => {
+    f.research = 'on';
+    await render('mobile');
+    await openTab('Ideas');
+    await flush();
+    expect(sectionsOf(ideas())).toEqual(['doors', 'portfolio', 'finished', 'considered']);
+  });
+
+  it('desktop: Continue opens its investigation in today\'s research sheet', async () => {
+    f.research = 'on';
+    svc.fetchSharedResearchRecords.mockResolvedValue([recordOf('s1')]);
+    await render('desktop');
+    await openTab('Ideas');
+    await flush();
+    click(byRole(ideas(), 'button', COPY.research.door.continue)[0]);
+    await flush();
+    expect(dialogs()).toHaveLength(1);
+    expect(dialogNamed(COPY.research.workLabel)).not.toBeNull();
+  });
+
+  it('desktop: the Explore door opens the Search page', async () => {
+    f.explore = 'on';
+    const hub = hubOf();
+    await render('desktop', { hub });
+    await openTab('Ideas');
+    click(byRole(ideas(), 'button', BOOK_COPY.ideas.explore)[0]);
+    expect(hub.setScreen).toHaveBeenCalledWith('search');
+  });
+});
+
 // ── 2. The Partnership tab ───────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the Partnership tab: the built panel, then History with the Ideas filter (PH-6), and no record counts', () => {
@@ -440,6 +497,32 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect([...sheet.querySelectorAll('[data-hub-book-sheet-section]')].map((el) => el.getAttribute('data-hub-book-sheet-section'))).toEqual(['brief', 'desk']);
     expect(sheet.textContent).not.toContain(BOOK_COPY.agentSheet.worthExploring);
     expect(byRole(sheet, 'button', COPY.research.door.work)).toHaveLength(0);
+  });
+
+  // Review S4T-G (M17, M18): the selector's first three stories, each with its reporter.
+  it('"Worth exploring" lists the selector\'s first three stories, each with its reporter', async () => {
+    f.research = 'on';
+    const more = [3, 4].map((n) => ({ ...STORIES[1], id: `st_${n}`, headline: `Story ${n}`, reporterName: `R${n}`, publishedAt: iso(NOW - (n + 1) * HOUR) }));
+    svc.fetchFeed.mockResolvedValue([...STORIES, ...more]);
+    await render('mobile');
+    click(half('agent'));
+    await flush();
+    const items = [...dialogNamed(BOOK_COPY.agentSheet.title).querySelectorAll('[data-hub-book-sheet-section="explore"] li')];
+    expect(items).toHaveLength(3);
+    expect(items[0].textContent).toBe(`${STORIES[0].headline}${STORIES[0].reporterName}`);
+  });
+
+  // Review S4T-H (M16): the brief in the agent's sheet keeps its own Retry.
+  it('the brief in the agent\'s sheet keeps its own Retry', async () => {
+    bm.error = new Error('offline');
+    bm.refetch = vi.fn();
+    await render('mobile');
+    click(half('agent'));
+    await flush();
+    const brief = dialogNamed(BOOK_COPY.agentSheet.title).querySelector('[data-hub-book-sheet-section="brief"]');
+    click(byRole(brief, 'button', COPY.brief.retry)[0]);
+    await flush();
+    expect(bm.refetch).toHaveBeenCalledTimes(1);
   });
 
   it.each(['mobile', 'desktop'])('%s: an admitted player with no story to offer gets no "Worth exploring" either', async (where) => {
@@ -788,11 +871,38 @@ describe('PH-30: the League door\'s loadout intent opens the Loadout sheet for a
     expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
   });
 
-  it('the book already read when the hub renders: the sheet opens as soon as the hub\'s root is in the page', async () => {
+  // Review S4T-B (the battery's M26): the read's last good answer warm, so the first render is already the book's. The sheet waits for the
+  // hub's root, its opener: its close then gives focus to the root, never to <body>.
+  it('the book already read when the hub renders (the last good read): the sheet opens once the hub\'s root is in the page, which its close gives focus to', async () => {
+    const warm = mount(<ClearLastGood />);
+    await flush();
+    warm.unmount();
     openCommandCenterOnLoadout(vi.fn());
     await render('mobile');
     expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
-    expect(dialogNamed(BOOK_COPY.loadoutSheet)).not.toBeNull();
+    const sheet = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(sheet).not.toBeNull();
+    press(sheet, 'Escape');
+    await flush();
+    expect(document.activeElement).toBe(shell());
+  });
+
+  // Review S4T-A (M25): a sheet the player opened before the book arrived is theirs; the intent does not open the Loadout over it.
+  it('desktop: a sheet open when the book arrives stays, and no Loadout sheet opens over it', async () => {
+    openCommandCenterOnLoadout(vi.fn());
+    const arrive = lateRead({ status: 200, body: { book: viewOf('settledToday') } });
+    await render('desktop');
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    const record = [...document.querySelectorAll('button')].find((b) => b.textContent === COPY.loadout.openRecord);
+    expect(record, 'today\'s record button').toBeTruthy();
+    click(record);
+    await flush();
+    const before = dialogs().map((d) => d.getAttribute('aria-label'));
+    expect(before.length).toBeGreaterThan(0);
+    await arrive();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    expect(dialogs().map((d) => d.getAttribute('aria-label'))).toEqual(before);
   });
 
   it.each(['mobile', 'desktop'])('%s: no intent, no sheet', async (where) => {

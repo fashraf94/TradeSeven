@@ -146,6 +146,17 @@ describe('the Huddle sheet\'s eyebrow names the agent for a book owner, and stay
     expect(shadowIn(document.body)).toEqual([]);
   });
 
+  // Review S4T-I (M60): with no usable name the eyebrow takes the fallback, never "Shadow".
+  it.each(['mobile', 'desktop'])('%s: with no usable agent name the eyebrow says "your agent", and no "Shadow"', async (site) => {
+    r.agent = { ...r.agent, agent: { ...r.agent.agent, name: '   ' } };
+    await render(site);
+    await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
+    const dialog = huddleDialog();
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain(PORTFOLIO_HUB_COPY.named.huddleEyebrow(PORTFOLIO_HUB_COPY.named.agentFallback));
+    expect(dialog.textContent).not.toMatch(/shadow/i);
+  });
+
   it.each(['mobile', 'desktop'])('%s: a Huddle member with no book sees today\'s eyebrow, "Huddle with Shadow"', async (site) => {
     net.book = null;
     await render(site);
