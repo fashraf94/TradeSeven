@@ -62,8 +62,8 @@ sits in a module that nothing reaches with the switch off.
 
 | File | Change |
 |---|---|
-| `src/components/CommandCenter/sections/BookSetups.jsx` (new) | The Setups panel. The heading line, from the band's rule for the archetype's name (`hub/bandModel.js` `bandArchetypeOf`, else `PORTFOLIO_HUB_COPY.band.archetypeFallback`). The "Runs your short slot · {archetype}" card. `ShortIdea` (:41): the archetype desk's own call row for the short slot (`view.desks`), with its day from the slot's group line (`view.groups`). The call is a `figure` with the quote and its `figcaption`. The entering and sale sentences read as the Idea book's Desks content draws them. Then the Idea book's own `DesksTab` for the archetype's desk, inside `IdeaBookPartsOptions.Provider value={{ deskHeadAndCalls: false }}` (:84), so it draws only the note and the drafts; not drawn when the desk wrote no note and considered no draft. On the desktop the panel is capped at 560 px. No control, effect, timer, listener or observer. |
-| `src/components/CommandCenter/hub/bookHeader.js` (new, pure) | `bookMarketWordOf(market)` (:17): the header's word for the built market state's `state` (§4); null for anything else. |
+| `src/components/CommandCenter/sections/BookSetups.jsx` (new) | The Setups panel. The heading line, from the band's rule for the archetype's name (`hub/bandModel.js` `bandArchetypeOf`, else `PORTFOLIO_HUB_COPY.band.archetypeFallback`). The "Runs your short slot · {archetype}" card. `ShortIdea` (:41): the archetype desk's own call row for the short slot (`view.desks`), with its day from the slot's group line (`view.groups`). The call is a `figure` with the quote and its `figcaption`. The entering and sale sentences read as the Idea book's Desks content draws them. Then the Idea book's own `DesksTab` for the archetype's desk, inside `IdeaBookPartsOptions.Provider value={{ deskHeadAndCalls: false }}` (:87), so it draws only the note and the drafts; not drawn when the desk wrote no note and considered no draft. On the desktop the panel is capped at 560 px. No control, effect, timer, listener or observer. |
+| `src/components/CommandCenter/hub/bookHeader.js` (new, pure) | `bookMarketWordOf(market)` (:18): the header's word for the built market state's `state` (§4); null for anything else. |
 | `src/components/CommandCenter/BookLayout.jsx` | The Setups arm (:153) draws `<BookSetups view={view} layout={layout} />` in place of slice 3's `SetupsBody` (removed, with its `DesksTab` import). The Ideas and Partnership arms are untouched. Comments updated. |
 | `src/components/PracticeField/IdeaBookScreen.jsx` | Two switch sites in `DeskSection` (:394, :401): the desk's head (mark, name, lane) and its calls block are each `{SWITCH && use(IdeaBookPartsOptions)?.deskHeadAndCalls === false ? null : (block)}`. The screen never sets the option, so it draws as on `main`. Nothing else changed: no new function, no new prop. |
 | `src/components/PracticeField/ideaBookPartsOptions.js` | The option documented (comment only). |
@@ -97,7 +97,8 @@ was mandatory.
 ## 3. Tests and checks
 
 All at the code head `00f526f3` unless named. The commits after it add only this report, its pictures and its `docs/README.md` row;
-`docs/` is outside Tailwind's sources (`@source not "../docs"`), so they cannot change the build.
+`docs/` is outside Tailwind's sources (`@source not "../docs"`), so they cannot change the build. The tests that list directories and
+read `docs/` (39 files, and the tf-setup guard) were run again on Linux at the pushed head `3f62374c`: exit 0, 40 files, 2,009 of 2,009.
 
 | Check | Where | Result |
 |---|---|---|
