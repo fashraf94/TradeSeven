@@ -53,8 +53,9 @@ import { sharedResearchQuestionsMode } from '../_utils/sharedResearch/gate.js';
 import { stepReportOf } from '../_utils/sharedResearch/questions.js';
 import { QUESTION_SCHEMA, QUESTION_MODEL_MS, proposedQuestionOf, playerQuestionOf } from '../_utils/sharedResearch/investigationQuestion.js';
 import {
-  shapeOf, openingCardOf, builderQuestionOf, cardContextOf, thesisViewOf, isGoalOffered, offeredGoalsOf, applyProposals, blockedNow,
+  shapeOf, openingCardOf, builderQuestionOf, cardContextOf, thesisViewOf, isGoalOffered, applyProposals, blockedNow,
 } from '../_utils/sharedResearch/thesis.js';
+import { steeringGoalsOf } from '../_utils/sharedResearch/thesis.js';
 import {
   buildSchemaOf, schemaKeyOf, turnShapeOf, validateBuildTurn, buildCandidateNamesOf, builderFallbackReplyOf,
 } from '../_utils/sharedResearch/thesisSchema.js';
@@ -754,7 +755,8 @@ async function handleBuildStep(body, res, { db, uid, frame = false }) {
       if (!s.thesis) throw refuse(400, 'invalid_intent', { reason: 'shape' });
       const ctx = cardCtxIn(s, rec, universeOf(s), frame);
       if (!isGoalOffered(s.thesis, ctx, { goal, part })) throw refuse(400, 'invalid_intent', { reason: 'goal_not_offered' });
-      turnShape = turnShapeOf({ goal, part }, offeredGoalsOf(s.thesis, ctx), { deadEnd: blockedNow(s.thesis, ctx) }); // §B12 Q-2 (b)
+      // §B12 Q-2 (b); Amendment C N-6 (review F3): own words' claim check is never the shape a direction step is asked in
+      turnShape = turnShapeOf({ goal, part }, steeringGoalsOf(s.thesis, ctx), { deadEnd: blockedNow(s.thesis, ctx) });
     },
   });
   const day = await readQuota(db, { uid, nowIso });
@@ -975,7 +977,14 @@ async function handleQuestion(body, res, { db, uid, frame = false }) {
   const { session } = begun;
   const universe = universeOf(session);
   const observation = session.entry?.observation ?? '';
-  const agentSnap = session.attribution?.agentId ? await db.collection(AGENTS_COLLECTION).doc(session.attribution.agentId).get() : null;
+  // the attempt is marked and counted: nothing may fail between here and the call — an unreadable agent document leaves
+  // the prompt's own fallback name (review F4)
+  let agentSnap = null;
+  try {
+    agentSnap = session.attribution?.agentId ? await db.collection(AGENTS_COLLECTION).doc(session.attribution.agentId).get() : null;
+  } catch (err) {
+    console.warn('[shared-research] question: the agent could not be read; the partner goes unnamed:', err?.message || err);
+  }
   const partnerName = partnerNameOf(agentSnap?.exists ? agentSnap.data() : null);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), QUESTION_MODEL_MS);

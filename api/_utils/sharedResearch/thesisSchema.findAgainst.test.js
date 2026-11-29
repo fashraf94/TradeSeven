@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   validateBuildTurn, BUILD_SCHEMAS, BUILD_SHAPES, buildSchemaOf, schemaKeyOf, turnShapeOf, acceptsOf, NO_AGAINST_LINE, builderFallbackReplyOf,
+  NO_AGAINST_REST, noAgainstLineOf,
 } from './thesisSchema.js';
 import { STEP_SCHEMA } from './stepSchema.js';
 import { emptyCard, applyProposals, cardContextOf, offeredGoalsOf } from './thesis.js';
@@ -97,7 +98,7 @@ describe('the validator (rules 2 to 4; N-8, N-9)', () => {
     expect(v.notes).toContain('dropped:against:no_finding');
     expect(v.notes).toContain('reply_replaced:no_against');
     expect(v.reply).toBe(NO_AGAINST_LINE);
-    expect(NO_AGAINST_LINE).toBe('No sourced point against turned up this step.');
+    expect(NO_AGAINST_LINE).toBe('No point against could go on the card this step.');
   });
   it('a ref that names no current finding drops it (invalid_source)', () => {
     const v = validate(base({ against: { text: 'Buyers design their own chips.', refs: ['f_nope'] } }));
@@ -132,10 +133,33 @@ describe('the validator (rules 2 to 4; N-8, N-9)', () => {
     expect(v.notes).toContain('dropped:wrongIf.option:1:names_a_price');
     expect(v.proposals.pick).toMatchObject({ part: 'wrongIf', value: 'big buyers move their work to their own chips', asked: false });
   });
-  it('the point against dropped but options landed: still the plain line (one line, K-7)', () => {
+  it('the point against dropped but options landed: the plain line says the card shows the rest (review H6)', () => {
     const v = validate(base({ against: { text: 'x', refs: [] }, wrongIfOptions: [{ text: 'big buyers stop ordering', refs: [] }] }));
     expect(v.proposals.wrongIfOptions).toHaveLength(1);
+    expect(v.reply).toBe(`${NO_AGAINST_LINE} ${NO_AGAINST_REST}`);
+    expect(v.reply).toBe(noAgainstLineOf({ landed: true }));
+    expect(NO_AGAINST_REST).toBe('The card shows what else this step proposes.');
+  });
+  it('a sourced point against dropped for its wording gets the same true line — it never says none was sourced (review H6)', () => {
+    const v = validate(base({ against: { text: 'QZXW and others design their own chips.', refs: [id(4)] } }));
+    expect(v.notes).toContain('dropped:against:stray_ticker');
     expect(v.reply).toBe(NO_AGAINST_LINE);
+  });
+  it('a point against already standing is kept; a stale one (its finding superseded) may be replaced (review F2b)', () => {
+    const card = againstCard({ against: { text: 'Old point', findingIds: [id(4)] } });
+    expect(validate(base({ against: AGAINST }), { card }).notes).toContain('dropped:against:against_set');
+    const corrected = { ...RECORD, findings: [...RECORD.findings, { ...F(9, 'coverage', null, 'verified', 'Four of seven large buyers design their own chips.'), supersedes: id(4) }] };
+    const v = validate(base({ against: { text: 'Four of seven large buyers design their own chips.', refs: [id(9)] } }), { card, record: corrected });
+    expect(v.notes.filter((n) => n.startsWith('dropped:against'))).toEqual([]);
+    expect(v.proposals.against.findingIds).toEqual([id(9)]);
+  });
+  it('on a card whose wrong-if is set its options are not landed — nothing could choose them (review H7)', () => {
+    const card = againstCard();
+    card.wrongIf = { ...card.wrongIf, state: 'set', by: 'player_wrote', text: 'buyers stop ordering', findingIds: [] };
+    const v = validate(base({ against: AGAINST, wrongIfOptions: [{ text: 'big buyers move their work to their own chips', refs: [id(4)] }] }), { card });
+    expect(v.notes).toContain('dropped:wrongIfOptions:wrong_if_set');
+    expect(v.proposals.wrongIfOptions).toBeNull();
+    expect(v.proposals.against).toBeTruthy();
   });
   it('the point against landed and the reply breaks a rule: the usual plain line, not the no-against one', () => {
     const v = validate(base({ against: AGAINST, reply: 'Its stock will rise anyway.' }));

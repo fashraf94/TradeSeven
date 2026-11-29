@@ -21,7 +21,7 @@
 // nothing here (N-5: the save rule does not change).
 
 import { THESIS_QUESTIONS, GOAL_QUESTION, PART_QUESTION } from '../../../src/constants/sharedResearch.js';
-import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked } from './thesis.js';
+import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked, reasonHolds } from './thesis.js';
 
 const OPEN = 'open';
 const PARTLY = 'partly';
@@ -48,12 +48,15 @@ const READERS = Object.freeze({
     return { state: ANSWERED, missing: [], check: { findingIds: ids, lead: ids[0] } };
   },
   /**
-   * Answered: the names are set (and still supported). Partly: the segment is set, a segment map waits, a names
-   * choice waits (a supported company to choose, or the partner's names pick), the names are stopped at the dead end,
-   * or the set names went stale.
+   * Answered: the names are set (and still supported), and the segment, when chosen, still stands. Partly: the segment
+   * is set, a segment map waits, a names choice waits (a supported company to choose, or the partner's names pick), the
+   * names are stopped at the dead end, the set names went stale, or the names hold under a stale segment.
    */
   who(card, ctx, s) {
-    if (s.names === SET) return { state: ANSWERED, missing: [] };
+    // the names hold, and the optional segment does not stand stale (a stale segment blocks the save: readinessOf; review H2)
+    if (s.names === SET && s.segment !== 'stale') return { state: ANSWERED, missing: [] };
+    // the closed list has no code for a stale segment: partly, and the readiness check's blockers name it (Q-4)
+    if (s.names === SET) return { state: PARTLY, missing: [] };
     const deadEnd = blockedNow(card, ctx);
     const segmentSet = card.segment.state === SET;
     const mapWaits = !segmentSet && Array.isArray(card.segment.map) && card.segment.map.length > 0;
@@ -68,7 +71,11 @@ const READERS = Object.freeze({
     const names = card.names.state === SET ? card.names.value : [];
     if (s.why === 'stale') {
       const lacking = namesWithoutReasonOf(ctx, card.why.reasons, names);
-      return { state: PARTLY, missing: [lacking.length ? code('reason_for', lacking) : code('reasons')] };
+      if (lacking.length) return { state: PARTLY, missing: [code('reason_for', lacking)] };
+      // every name keeps a reason: when every reason still holds, only the point against's finding changed — `breaks`
+      // says what is missing (point_against), and the why itself misses nothing (review F2b)
+      const reasonsHold = card.why.reasons.every((r) => reasonHolds(ctx, r) && names.includes(r.symbol));
+      return { state: PARTLY, missing: reasonsHold ? [] : [code('reasons')] };
     }
     const proposal = card.why.proposal;
     if (proposal) {

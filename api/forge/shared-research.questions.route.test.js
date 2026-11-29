@@ -343,9 +343,11 @@ describe('N-13: every completed builder step stores its report, shown on the ses
     await build(id, 1, 'direction', out({ reply: 'Nothing to propose yet.' }), { direction: 'look at the glass makers' });
     expect(sessionDoc(id).exchanges.at(-1).report).toEqual({ question: null, added: { findings: 0, sourceBacked: 0, leadFindingId: null }, landed: [] });
     await build(id, 2, 'direction', MAP(), { direction: 'map the glass makers' });
-    // asked as the first research goal on offer: the claim check (verify_source) on unchecked own words — it lands no map
-    expect(state.turns.at(-1).schema).toBe((await import('../_utils/sharedResearch/thesisSchema.js')).BUILD_SCHEMAS.verify_source);
-    expect(sessionDoc(id).exchanges.at(-1).report.question).toBeNull();
+    // N-6 (review F3): never asked as own words' unchecked claim check — as the map, the first other goal on offer
+    expect(state.turns.at(-1).schema).toBe((await import('../_utils/sharedResearch/thesisSchema.js')).BUILD_SCHEMAS.map_segments);
+    expect(sessionDoc(id).exchanges.at(-1).report).toMatchObject({ question: 'who', landed: [{ code: 'segment_map' }, { code: 'pick', part: 'segment' }] });
+    // and the claim check is still on offer: a direction step is never counted as one
+    expect((await get({ sessionId: id })).body.thesis.choices.research[0].goal).toBe('verify_source');
   });
   it('a failed step stores none; with the switch off a completed step stores none', async () => {
     const o = await openOwn();
@@ -411,6 +413,17 @@ describe('N-11, N-12: the investigation\'s question', () => {
       expect(b.body.question).toEqual(a.body.question);
       expect(quota().framingsRun).toBe(1);
     }
+  });
+  it('an unreadable agent document after the attempt is counted still makes the one call, unnamed (review F4)', async () => {
+    const o = await openOwn();
+    const real = env.db.collection.bind(env.db);
+    env.db.collection = (name) => (name === 'agents' ? { doc: () => ({ get: async () => { throw new Error('test: agents unreadable'); } }) } : real(name));
+    state.turnQueue.push(asked('Which companies earn from the glass inside AI data centers?'));
+    const r = await post({ action: 'question', sessionId: o.session.sessionId, mode: 'propose' });
+    env.db.collection = real;
+    expect(r.statusCode).toBe(200);
+    expect(r.body.question.by).toBe('partner_proposed');
+    expect(state.turns.at(-1).system).toBe(buildQuestionSystemPrompt({ partnerName: null }));
   });
   it('a dropped proposal stores nothing — the sheet shows the player\'s words', async () => {
     const o = await openOwn();

@@ -271,7 +271,7 @@ export function offeredGoalsOf(card, ctx) {
     if (card.segment.state !== SET && card.names.state !== SET) out.push({ goal: 'map_segments' });
     if (card.segment.state === SET && card.names.state !== SET && !blockedNow(card, ctx)) out.push({ goal: 'find_names' });
     if (card.names.state === SET && card.why.state !== SET) out.push({ goal: 'build_why' });
-    if (ctx.frame === true && findAgainstOpenOf(card)) out.push({ goal: 'find_against' });
+    if (ctx.frame === true && findAgainstOpenOf(card, ctx)) out.push({ goal: 'find_against' });
     for (const part of THESIS_PARTS) if (card[part].state === SET) out.push({ goal: 'strengthen', part });
     for (const part of PICK_PARTS) if (pickableOf(card, part, ctx)) out.push({ goal: 'pick', part });
   }
@@ -279,8 +279,18 @@ export function offeredGoalsOf(card, ctx) {
   return out;
 }
 
-/** N-7: the point against has a step of its own while the names and the why are set and the why has none. */
-export const findAgainstOpenOf = (card) => card.names.state === SET && card.why.state === SET && !card.why.against;
+/**
+ * N-7: the point against has a step of its own while the names and the why are set and the why has none — none that
+ * stands now (rule 2: a point against whose finding is no longer current is no point against; review F2b). Its landing
+ * then replaces the stale one and repairs the why (§B3: a stale part counts again once "a step repairs it").
+ */
+export const findAgainstOpenOf = (card, ctx) => card.names.state === SET && card.why.state === SET && againstNow(ctx, card.why.against) === null;
+
+/**
+ * The goals a `direction` step may be asked as (thesisSchema.turnShapeOf): every goal on offer but own words' claim
+ * check, which gates nothing (N-6; review F3) — a typed direction is never turned into the claim check.
+ */
+export const steeringGoalsOf = (card, ctx) => offeredGoalsOf(card, ctx).filter((g) => !(g.goal === 'verify_source' && ctx.entryKind === 'observation'));
 
 /** Is `{ goal, part }` on offer now? The step's admission asks this inside its transaction. */
 export const isGoalOffered = (card, ctx, { goal, part = null }) => offeredGoalsOf(card, ctx).some((g) => g.goal === goal && (g.part ?? null) === (part ?? null));
@@ -560,8 +570,9 @@ export function applyCardOp(card, { op, part, value }, ctx) {
       state: SET, by: op === 'confirm' ? 'partner_suggested_confirmed' : 'player_chose', shared: proposal.shared, reasons,
       // Amendment C N-10 (K-8), the switch on only: a confirm never loses a point against — when the proposal carries none
       // still current, the card's own (a set why's: find_against's or an earlier confirm's) stays while every finding
-      // behind it is current
-      against: againstNow(ctx, proposal.against) ?? (ctx.frame === true && op === 'confirm' ? againstNow(ctx, card.why.against) : null), proposal: null,
+      // behind it is current. The player's `set` (keeping reasons) keeps it too: the point against is the partner's
+      // evidence, which the player can neither confirm nor remove (N-8; review F1)
+      against: againstNow(ctx, proposal.against) ?? (ctx.frame === true ? againstNow(ctx, card.why.against) : null), proposal: null,
     };
   } else if (part === 'wrongIf') {
     next = structuredClone(card);
@@ -643,8 +654,9 @@ export function applyProposals(card, p, ctx) {
   if (p.why && next.names.state === SET && sameNames(p.why.forNames, next.names.value)) next.why.proposal = structuredClone(p.why);
   // Amendment C N-7, N-8 (find_against): the point against lands as the why's own only when the why is set, the names
   // are the ones it was found for and the why has none — and it changes nothing else on the why (its state, `by`, shared
-  // reason and reasons stay). It is the partner's evidence: no `card` op confirms or removes it.
-  if (p.against && next.why.state === SET && !next.why.against && next.names.state === SET && sameNames(p.against.forNames, next.names.value)) {
+  // reason and reasons stay). It is the partner's evidence: no `card` op confirms or removes it. One whose finding is no
+  // longer current is no point against (rule 2): a new one replaces it (review F2b).
+  if (p.against && next.why.state === SET && againstNow(ctx, next.why.against) === null && next.names.state === SET && sameNames(p.against.forNames, next.names.value)) {
     next.why.against = { text: p.against.text, findingIds: [...p.against.findingIds] };
   }
   if (Array.isArray(p.wrongIfOptions) && p.wrongIfOptions.length > 0) next.wrongIf.options = p.wrongIfOptions.map((o) => ({ ...o, findingIds: [...o.findingIds] }));

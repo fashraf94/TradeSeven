@@ -33,8 +33,17 @@ describe('a proposal is kept only when it passes every check (N-11)', () => {
     ['a stray ticker', 'Does QZXW sell the glass inside AI data centers?', 'stray_ticker'],
     ['a number the player did not write', 'Will Corning sell 40 tons of glass to AI data centers?', 'unsupported_number'],
     ['the player\'s words repeated', 'I think Corning glass matters for AI data centers?', 'player_words'],
+    ['advice asked as a question (review H11)', 'Should I buy Corning shares before AI glass demand peaks?', 'forbidden'],
+    ["praise, the builder's own wording (review H11)", 'Is Corning the clear winner as AI data centers buy more glass?', 'builder_wording'],
+    ['a share-price move asked as a question (review H11)', 'Will its stock rise as AI data centers buy more glass?', 'names_a_price'],
+    ['a price named (review H11)', "Will Corning's share price follow AI data centers?", 'names_a_price'],
   ])('%s → dropped (%s)', (_, question, rule) => {
     expect(keep(question)).toEqual({ ok: false, rule });
+  });
+  it('one sentence of a longer observation handed back is the player\'s words too (review H11)', () => {
+    const words = 'Corning makes the glass. Does Corning glass matter for AI data centers';
+    expect(keep('Does Corning glass matter for AI data centers?', words)).toEqual({ ok: false, rule: 'player_words' });
+    expect(keep('Which companies earn from the glass in AI data centers?', words).ok).toBe(true);
   });
   it('a number the player wrote may stay', () => {
     expect(keep('Do the 3 glass makers earn from AI data centers?', 'The 3 glass makers will win from AI')).toEqual({ ok: true, text: 'Do the 3 glass makers earn from AI data centers?' });

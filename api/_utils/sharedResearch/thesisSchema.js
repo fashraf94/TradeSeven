@@ -218,6 +218,8 @@ const FIELD_SHAPES = Object.freeze({
   pick: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
   against: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
 });
+/** The string ids of a list (a stored card's finding ids). */
+const idsOfList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
 /** find_against's "none found" (the schema's empty text with empty refs): no point against was offered at all. */
 const noneAgainst = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && clean(v.text) === '' && !(Array.isArray(v.refs) && v.refs.length > 0);
 
@@ -438,14 +440,20 @@ export function validateBuildTurn(output, ctx) {
     const forNames = card.names.state === 'set' ? [...card.names.value] : [];
     const text = lineOf(a.text, L.against);
     const ids = resolveAll(a.refs);
-    const f = card.why.state !== 'set' || forNames.length === 0 ? 'why_unset' : card.why.against ? 'against_set'
+    // a point against already standing (every finding behind it current as this turn leaves the record) is kept; a stale
+    // one is no point against (rule 2) and may be replaced (review F2b)
+    const standing = card.why.against && idsOfList(card.why.against.findingIds).length > 0 && idsOfList(card.why.against.findingIds).every((id) => after.has(id));
+    const f = card.why.state !== 'set' || forNames.length === 0 ? 'why_unset' : standing ? 'against_set'
       : !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : lineFail(text, verifiedOf(ids));
     if (f) drop('against', f);
     else proposals.against = { text, findingIds: ids, forNames };
   }
 
+  // find_against on a card whose wrong-if is set: options nothing could choose are not landed (review H7)
+  const optionsBarred = shape.goal === 'find_against' && card.wrongIf.state === 'set' && takes('wrongIfOptions');
+  if (optionsBarred) drop('wrongIfOptions', 'wrong_if_set');
   // the wrong-if options (rules 3 and 4)
-  if (takes('wrongIfOptions')) {
+  if (takes('wrongIfOptions') && !optionsBarred) {
     const options = [];
     output.wrongIfOptions.forEach((o, i) => {
       const text = lineOf(o?.text, L.wrongIfOption);
@@ -550,7 +558,7 @@ export function validateBuildTurn(output, ctx) {
   const noAgainst = (goal === 'find_against' || (goal === 'direction' && shape.goal === 'find_against' && given('against'))) && !proposals.against;
   if (noAgainst) {
     notes.push('reply_replaced:no_against');
-    reply = NO_AGAINST_LINE;
+    reply = noAgainstLineOf({ landed });
   } else if (replaceFor) {
     if (replaceFor !== 'unsupported_number') notes.push(`reply_replaced:${replaceFor}`);
     reply = builderFallbackReplyOf(b1.findings.length, { landed, cardChanged });
@@ -563,8 +571,14 @@ export function validateBuildTurn(output, ctx) {
   return { ok: true, findings: b1.findings, reply, notes, proposals, cardChanged };
 }
 
-/** The server's line when find_against found no sourced point against (Amendment C K-7, N-9). */
-export const NO_AGAINST_LINE = 'No sourced point against turned up this step.';
+/**
+ * The server's line when find_against's point against did not reach the card (Amendment C K-7, N-9): none was found,
+ * or the one found broke a rule — true in every case (review H6). When the step landed something else, the line says
+ * the card shows it.
+ */
+export const NO_AGAINST_LINE = 'No point against could go on the card this step.';
+export const NO_AGAINST_REST = 'The card shows what else this step proposes.';
+export const noAgainstLineOf = ({ landed = false } = {}) => (landed ? `${NO_AGAINST_LINE} ${NO_AGAINST_REST}` : NO_AGAINST_LINE);
 
 /** The server's line on a dead end (§B4.5): no company is picked to finish the card. */
 export const DEAD_END_LINE = 'No listed company has a sourced connection yet; nothing is picked to finish the card.';
