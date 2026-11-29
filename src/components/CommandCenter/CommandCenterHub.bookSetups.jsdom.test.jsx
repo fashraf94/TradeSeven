@@ -192,10 +192,32 @@ describe('the Setups panel, top to bottom, at every site (spec §4 slice 5)', ()
     });
   }
 
-  it.each(['p320', 'p390', 'desk'])('%s: the same sections in the same order, from the panel alone', (partsLayout) => {
+  it.each(['p320', 'p390', 'desk'])('%s: the same sections in the same order, from the panel alone; the desktop caps its width, the phone does not', (partsLayout) => {
     const root = renderPanel(viewOf('desksAdmit'), partsLayout);
     expect(sections(root)).toEqual(['heading', 'runs', 'idea', 'desk']);
     expect(root.getAttribute('data-hub-setups-layout')).toBe(partsLayout);
+    // Review S5T-5: 560 px on the desktop (the Idea book's own Desks tab's), none on the phone layouts.
+    expect(root.style.maxWidth).toBe(partsLayout === 'desk' ? '560px' : 'none');
+  });
+
+  // Review S5T-5: in the hub, the panel takes the parts' layout of its site (hub/bookTabs.js bookPartsLayoutOf, PH-28).
+  it.each([['mobile', 'p390'], ['desktop', 'desk'], ['tablet', 'p390'], ['stacked', 'p390']])('%s: the panel takes the parts\' layout of its site (%s)', async (where, partsLayout) => {
+    const panel = await openSetups(where);
+    const root = one(panel, '[data-hub-book-setups]');
+    expect(root.getAttribute('data-hub-setups-layout')).toBe(partsLayout);
+    expect(root.style.maxWidth).toBe(partsLayout === 'desk' ? '560px' : 'none');
+  });
+
+  // Review S5T-4: the server builds the drafts whatever the note (bookView.js desksOf), so a desk may have drafts and no note.
+  it('a desk that considered drafts but wrote no note: the drafts are drawn, with no note above them', () => {
+    const view = viewOf('desksAdmit');
+    deskOf(view).note = null;
+    const root = renderPanel(view);
+    expect(sections(root)).toEqual(['heading', 'runs', 'idea', 'desk']);
+    const section = one(root, '[data-hub-setups="desk"] [data-ib-desk="archetype"]');
+    expect([...section.querySelectorAll('[data-ib-draft]')].map((el) => el.getAttribute('data-ib-draft'))).toEqual(deskOf(view).passed.drafts.map((d) => d.outcome));
+    expect(section.textContent).not.toContain('written after the close');
+    expect(section.textContent.startsWith(IDEA_BOOK_COPY.passedOn)).toBe(true);
   });
 
   it('each draft with its outcome and its reason, as the view says them (the Desks content\'s own drawing)', () => {

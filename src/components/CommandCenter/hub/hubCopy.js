@@ -756,7 +756,6 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     heading: (archetypeName) => `${archetypeName}’s desk: what it holds, what it wrote and what it considered.`,
     runsLabel: 'Runs your short slot',
     runsSep: ' · ',
-    runs: (archetypeName) => `Runs your short slot · ${archetypeName}`,
     callCap: (deskName, date) => `${deskName} · after the close, ${date}`,
   }),
   /**

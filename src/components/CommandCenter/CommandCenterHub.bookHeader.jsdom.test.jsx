@@ -229,7 +229,10 @@ describe('the date and the word are of one render (review S5W-1)', () => {
 });
 
 describe("the state is the hub's one read at render: no new read, no tick", () => {
-  it.each(['mobile', 'desktop'])('%s: one market read per render of the readers, as before this slice, and nothing reads it again on its own', async (where) => {
+  // Review S5T-1: this row proves one read per render and that a clock change alone is no render. It cannot see a timer (only Date is
+  // faked here, and no timer fires inside the row): "no timer in any hub file" is the mount guard's activity scan
+  // (commandCenterHub.mount.guard.test.js, "S1 hub side — nothing reads, waits, listens…"), which a planted 5 ms tick in the readers fails.
+  it.each(['mobile', 'desktop'])('%s: one market read per render of the readers, as before this slice, and a clock change alone reads nothing', async (where) => {
     await render(where);
     expect(layoutNow()).toBe('book');
     expect(r.readerRenders).toBeGreaterThan(0);

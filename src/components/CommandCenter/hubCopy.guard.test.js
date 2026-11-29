@@ -780,15 +780,14 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
   const S = PORTFOLIO_HUB_COPY.setups;
   const H = PORTFOLIO_HUB_COPY.header;
   it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
-    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runs', 'runsLabel', 'runsSep']);
+    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runsLabel', 'runsSep']);
     expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
     expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
     expect(S.runsLabel).toBe('Runs your short slot');
     expect(S.runsSep).toBe(' · ');
-    expect(S.runs('Trend Follower')).toBe('Runs your short slot · Trend Follower');
-    expect(S.runs(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Runs your short slot · Your archetype');
-    // The line is drawn in its two parts and the name; the parts make the line.
-    for (const name of ['Trend Follower', 'Capital Preserver', PORTFOLIO_HUB_COPY.band.archetypeFallback]) expect(`${S.runsLabel}${S.runsSep}${name}`).toBe(S.runs(name));
+    // The line is drawn in its two parts and the name (review S5T-7: no whole-line function nothing calls); the parts make the prompt's line.
+    expect(`${S.runsLabel}${S.runsSep}Trend Follower`).toBe('Runs your short slot · Trend Follower');
+    expect(`${S.runsLabel}${S.runsSep}${PORTFOLIO_HUB_COPY.band.archetypeFallback}`).toBe('Runs your short slot · Your archetype');
     // The band's role, at the head of a line (one source for the words, two places).
     const role = PORTFOLIO_HUB_COPY.band.archetypeRole;
     expect(S.runsLabel).toBe(`${role[0].toUpperCase()}${role.slice(1)}`);
@@ -818,7 +817,7 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
   it('with real names and the fallbacks: no "Shadow", no word the build never uses, no "Change", and no sentence about ideas', () => {
     const sample = [H.marketOpen, H.afterHours, H.marketClosed, S.runsLabel, S.runsSep];
     for (const name of ['Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeFallback]) {
-      sample.push(S.heading(name), S.runs(name), S.callCap(`${name}’s desk`, '27 Nov'));
+      sample.push(S.heading(name), `${S.runsLabel}${S.runsSep}${name}`, S.callCap(`${name}’s desk`, '27 Nov'));
     }
     const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i, /\bChange\b/, /\bUp next\b/i];
     expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
