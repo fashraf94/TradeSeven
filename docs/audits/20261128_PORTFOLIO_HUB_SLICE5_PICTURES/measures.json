@@ -1,0 +1,3282 @@
+{
+ "320-setups-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 326.2,
+    "w": 292,
+    "h": 384.4,
+    "right": 306,
+    "bottom": 710.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 326.2,
+     "w": 292,
+     "h": 39,
+     "right": 306,
+     "bottom": 365.2
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 377.2,
+     "w": 292,
+     "h": 39.5,
+     "right": 306,
+     "bottom": 416.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 428.7,
+     "w": 292,
+     "h": 151.1,
+     "right": 306,
+     "bottom": 579.9
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 591.9,
+     "w": 292,
+     "h": 118.7,
+     "right": 306,
+     "bottom": 710.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\nHOLD\nOne day against us is inside the plan. I have no chart evidence yet, so I’m judging on price alone.\nTrend Follower’s desk · after the close, 27 Nov\n“\nEnergy gave back a little today and stayed above both lines. I hold the two names, and I am not looking for a second idea while the short slot is full.”\nwritten after the close, 27 Nov"
+  }
+ },
+ "320-setups-desksAdmit": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 326.2,
+    "w": 292,
+    "h": 781.1,
+    "right": 306,
+    "bottom": 1107.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 326.2,
+     "w": 292,
+     "h": 39,
+     "right": 306,
+     "bottom": 365.2
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 377.2,
+     "w": 292,
+     "h": 39.5,
+     "right": 306,
+     "bottom": 416.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 428.7,
+     "w": 292,
+     "h": 73.8,
+     "right": 306,
+     "bottom": 502.6
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 514.6,
+     "w": 292,
+     "h": 592.8,
+     "right": 306,
+     "bottom": 1107.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "320-setups-newBook": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 326.2,
+    "w": 292,
+    "h": 195.2,
+    "right": 306,
+    "bottom": 521.4
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 326.2,
+     "w": 292,
+     "h": 39,
+     "right": 306,
+     "bottom": 365.2
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 377.2,
+     "w": 292,
+     "h": 39.5,
+     "right": 306,
+     "bottom": 416.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 428.7,
+     "w": 292,
+     "h": 92.7,
+     "right": 306,
+     "bottom": 521.4
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\n\nOpen. Trend Follower’s desk looks for an idea at tonight’s close."
+  }
+ },
+ "390-setups-full": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 328.4,
+    "right": 376,
+    "bottom": 648.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.6
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.6,
+     "w": 362,
+     "h": 116.2,
+     "right": 376,
+     "bottom": 538.8
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 550.8,
+     "w": 362,
+     "h": 97.7,
+     "right": 376,
+     "bottom": 648.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\nHOLD\nOne day against us is inside the plan. I have no chart evidence yet, so I’m judging on price alone.\nTrend Follower’s desk · after the close, 27 Nov\n“\nEnergy gave back a little today and stayed above both lines. I hold the two names, and I am not looking for a second idea while the short slot is full.”\nwritten after the close, 27 Nov"
+  }
+ },
+ "390-setups-desksAdmit": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 721.1,
+    "right": 376,
+    "bottom": 1041.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.7,
+     "w": 362,
+     "h": 73.8,
+     "right": 376,
+     "bottom": 496.5
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 508.5,
+     "w": 362,
+     "h": 532.8,
+     "right": 376,
+     "bottom": 1041.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "390-setups-newBook": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 195.2,
+    "right": 376,
+    "bottom": 515.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.6
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.6,
+     "w": 362,
+     "h": 92.7,
+     "right": 376,
+     "bottom": 515.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\n\nOpen. Trend Follower’s desk looks for an idea at tonight’s close."
+  }
+ },
+ "834-setups-full": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 515.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 515.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 240,
+    "y": 606.6,
+    "w": 574,
+    "h": 287.9,
+    "right": 814,
+    "bottom": 894.6
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 240,
+     "y": 606.6,
+     "w": 574,
+     "h": 19.5,
+     "right": 814,
+     "bottom": 626.1
+    },
+    {
+     "k": "runs",
+     "x": 240,
+     "y": 638.1,
+     "w": 574,
+     "h": 39.5,
+     "right": 814,
+     "bottom": 677.7
+    },
+    {
+     "k": "idea",
+     "x": 240,
+     "y": 689.7,
+     "w": 574,
+     "h": 116.2,
+     "right": 814,
+     "bottom": 805.9
+    },
+    {
+     "k": "desk",
+     "x": 240,
+     "y": 817.9,
+     "w": 574,
+     "h": 76.7,
+     "right": 814,
+     "bottom": 894.6
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\nHOLD\nOne day against us is inside the plan. I have no chart evidence yet, so I’m judging on price alone.\nTrend Follower’s desk · after the close, 27 Nov\n“\nEnergy gave back a little today and stayed above both lines. I hold the two names, and I am not looking for a second idea while the short slot is full.”\nwritten after the close, 27 Nov"
+  }
+ },
+ "834-setups-desksAdmit": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 515.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 515.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 240,
+    "y": 606.6,
+    "w": 574,
+    "h": 644.1,
+    "right": 814,
+    "bottom": 1250.8
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 240,
+     "y": 606.6,
+     "w": 574,
+     "h": 19.5,
+     "right": 814,
+     "bottom": 626.1
+    },
+    {
+     "k": "runs",
+     "x": 240,
+     "y": 638.1,
+     "w": 574,
+     "h": 39.5,
+     "right": 814,
+     "bottom": 677.7
+    },
+    {
+     "k": "idea",
+     "x": 240,
+     "y": 689.7,
+     "w": 574,
+     "h": 73.8,
+     "right": 814,
+     "bottom": 763.5
+    },
+    {
+     "k": "desk",
+     "x": 240,
+     "y": 775.5,
+     "w": 574,
+     "h": 475.3,
+     "right": 814,
+     "bottom": 1250.8
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "834-setups-newBook": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 515.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 515.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 240,
+    "y": 606.6,
+    "w": 574,
+    "h": 156.9,
+    "right": 814,
+    "bottom": 763.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 240,
+     "y": 606.6,
+     "w": 574,
+     "h": 19.5,
+     "right": 814,
+     "bottom": 626.1
+    },
+    {
+     "k": "runs",
+     "x": 240,
+     "y": 638.1,
+     "w": 574,
+     "h": 39.5,
+     "right": 814,
+     "bottom": 677.7
+    },
+    {
+     "k": "idea",
+     "x": 240,
+     "y": 689.7,
+     "w": 574,
+     "h": 73.8,
+     "right": 814,
+     "bottom": 763.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\n\nOpen. Trend Follower’s desk looks for an idea at tonight’s close."
+  }
+ },
+ "1440-setups-full": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 248,
+    "y": 317.4,
+    "w": 560,
+    "h": 287.9,
+    "right": 808,
+    "bottom": 605.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 248,
+     "y": 317.4,
+     "w": 560,
+     "h": 19.5,
+     "right": 808,
+     "bottom": 336.9
+    },
+    {
+     "k": "runs",
+     "x": 248,
+     "y": 348.9,
+     "w": 560,
+     "h": 39.5,
+     "right": 808,
+     "bottom": 388.4
+    },
+    {
+     "k": "idea",
+     "x": 248,
+     "y": 400.4,
+     "w": 560,
+     "h": 116.2,
+     "right": 808,
+     "bottom": 516.6
+    },
+    {
+     "k": "desk",
+     "x": 248,
+     "y": 528.6,
+     "w": 560,
+     "h": 76.7,
+     "right": 808,
+     "bottom": 605.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\nHOLD\nOne day against us is inside the plan. I have no chart evidence yet, so I’m judging on price alone.\nTrend Follower’s desk · after the close, 27 Nov\n“\nEnergy gave back a little today and stayed above both lines. I hold the two names, and I am not looking for a second idea while the short slot is full.”\nwritten after the close, 27 Nov"
+  }
+ },
+ "1440-setups-desksAdmit": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 248,
+    "y": 317.4,
+    "w": 560,
+    "h": 644.1,
+    "right": 808,
+    "bottom": 961.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 248,
+     "y": 317.4,
+     "w": 560,
+     "h": 19.5,
+     "right": 808,
+     "bottom": 336.9
+    },
+    {
+     "k": "runs",
+     "x": 248,
+     "y": 348.9,
+     "w": 560,
+     "h": 39.5,
+     "right": 808,
+     "bottom": 388.4
+    },
+    {
+     "k": "idea",
+     "x": 248,
+     "y": 400.4,
+     "w": 560,
+     "h": 73.8,
+     "right": 808,
+     "bottom": 474.3
+    },
+    {
+     "k": "desk",
+     "x": 248,
+     "y": 486.3,
+     "w": 560,
+     "h": 475.3,
+     "right": 808,
+     "bottom": 961.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "1440-setups-newBook": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 248,
+    "y": 317.4,
+    "w": 560,
+    "h": 156.9,
+    "right": 808,
+    "bottom": 474.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 248,
+     "y": 317.4,
+     "w": 560,
+     "h": 19.5,
+     "right": 808,
+     "bottom": 336.9
+    },
+    {
+     "k": "runs",
+     "x": 248,
+     "y": 348.9,
+     "w": 560,
+     "h": 39.5,
+     "right": 808,
+     "bottom": 388.4
+    },
+    {
+     "k": "idea",
+     "x": 248,
+     "y": 400.4,
+     "w": 560,
+     "h": 73.8,
+     "right": 808,
+     "bottom": 474.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\n\nOpen. Trend Follower’s desk looks for an idea at tonight’s close."
+  }
+ },
+ "320-setups-fitFundamental": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 326.2,
+    "w": 292,
+    "h": 781.1,
+    "right": 306,
+    "bottom": 1107.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 326.2,
+     "w": 292,
+     "h": 39,
+     "right": 306,
+     "bottom": 365.2
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 377.2,
+     "w": 292,
+     "h": 39.5,
+     "right": 306,
+     "bottom": 416.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 428.7,
+     "w": 292,
+     "h": 73.8,
+     "right": 306,
+     "bottom": 502.6
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 514.6,
+     "w": 292,
+     "h": 592.8,
+     "right": 306,
+     "bottom": 1107.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Fundamental Investor’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Fundamental Investor\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "390-setups-fitFundamental": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 721.1,
+    "right": 376,
+    "bottom": 1041.3
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.7,
+     "w": 362,
+     "h": 73.8,
+     "right": 376,
+     "bottom": 496.5
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 508.5,
+     "w": 362,
+     "h": 532.8,
+     "right": 376,
+     "bottom": 1041.3
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Fundamental Investor’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Fundamental Investor\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "1440-setups-fitFundamental": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 248,
+    "y": 334.4,
+    "w": 560,
+    "h": 644.1,
+    "right": 808,
+    "bottom": 978.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 248,
+     "y": 334.4,
+     "w": 560,
+     "h": 19.5,
+     "right": 808,
+     "bottom": 353.9
+    },
+    {
+     "k": "runs",
+     "x": 248,
+     "y": 365.9,
+     "w": 560,
+     "h": 39.5,
+     "right": 808,
+     "bottom": 405.4
+    },
+    {
+     "k": "idea",
+     "x": 248,
+     "y": 417.4,
+     "w": 560,
+     "h": 73.8,
+     "right": 808,
+     "bottom": 491.3
+    },
+    {
+     "k": "desk",
+     "x": 248,
+     "y": 503.3,
+     "w": 560,
+     "h": 475.3,
+     "right": 808,
+     "bottom": 978.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 1,
+   "runsLines": 1,
+   "text": "Fundamental Investor’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Fundamental Investor\nShort\nXOM · CVX\nEntering\n\nBuys at the next session’s first window.\n\n“\nEnergy is the clearest short-term leader on the price list, so I took its two strongest names. I passed on a second draft because one slot is all I run.”\nwritten after the close, 24 Nov\nIDEAS THE DESK PASSED ON\n3 drafts · 1 admitted · 1 not chosen · 1 refused\nXOM · CVX\n“\nEnergy has led for three sessions while the broad market stalled. A short hold on the two strongest names.”\nDraft · 24 Nov\nAdmitted\nNVDA · AMD\n“\nChip makers bouncing off a two-week low.”\nDraft · 24 Nov\nNot chosen\nZIM\n“\nA small shipping name breaking out on volume.”\nDraft · 24 Nov\nRefused: the name is not on the price list"
+  }
+ },
+ "390-setups-exitCalled": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 265.1,
+    "right": 376,
+    "bottom": 585.2
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.6
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.6,
+     "w": 362,
+     "h": 162.6,
+     "right": 376,
+     "bottom": 585.2
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\nEXIT\nEnergy stopped leading today. The reason for the idea is gone, so I am closing it before either name reaches its line.\nTrend Follower’s desk · after the close, 27 Nov\n\nSells at the next session’s first window."
+  }
+ },
+ "390-setups-failed": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 260.4,
+    "right": 376,
+    "bottom": 580.5
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.7
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.7,
+     "w": 362,
+     "h": 92.7,
+     "right": 376,
+     "bottom": 515.4
+    },
+    {
+     "k": "desk",
+     "x": 14,
+     "y": 527.4,
+     "w": 362,
+     "h": 53.1,
+     "right": 376,
+     "bottom": 580.5
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10\n\nTrend Follower’s desk could not complete today's check; nothing changed.\n\nTrend Follower’s desk could not complete today's check; nothing changed."
+  }
+ },
+ "390-setups-paused": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ],
+  "setups": {
+   "box": {
+    "x": 14,
+    "y": 320.1,
+    "w": 362,
+    "h": 149.5,
+    "right": 376,
+    "bottom": 469.6
+   },
+   "sections": [
+    {
+     "k": "heading",
+     "x": 14,
+     "y": 320.1,
+     "w": 362,
+     "h": 39,
+     "right": 376,
+     "bottom": 359.1
+    },
+    {
+     "k": "runs",
+     "x": 14,
+     "y": 371.1,
+     "w": 362,
+     "h": 39.5,
+     "right": 376,
+     "bottom": 410.6
+    },
+    {
+     "k": "idea",
+     "x": 14,
+     "y": 422.6,
+     "w": 362,
+     "h": 47,
+     "right": 376,
+     "bottom": 469.6
+    }
+   ],
+   "cut": [],
+   "clipped": [],
+   "headingLines": 2,
+   "runsLines": 1,
+   "text": "Trend Follower’s desk: what it holds, what it wrote and what it considered.\n\nRuns your short slot · Trend Follower\nShort\nXOM · CVX\nDay 2 of 10"
+  }
+ },
+ "320-header-OPEN": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "320-header-CLOSED_AFTERHOURS": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · After hours",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "320-header-CLOSED_WEEKEND": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market closed",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "390-header-OPEN": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "390-header-CLOSED_AFTERHOURS": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · After hours",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "390-header-CLOSED_WEEKEND": {
+  "layout": "book",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market closed",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "834-header-OPEN": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 515.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 515.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "834-header-CLOSED_AFTERHOURS": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · After hours",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 515.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 515.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "834-header-CLOSED_WEEKEND": {
+  "layout": "book",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market closed",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 291.3,
+    "h": 13,
+    "right": 531.3,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 291.3,
+    "h": 42.4,
+    "right": 531.3,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "1440-header-OPEN": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market open",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "1440-header-CLOSED_AFTERHOURS": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · After hours",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 13,
+    "right": 523.6,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 275.6,
+    "h": 42.4,
+    "right": 523.6,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "1440-header-CLOSED_WEEKEND": {
+  "layout": "book",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Market closed",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 291.3,
+    "h": 13,
+    "right": 539.3,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 291.3,
+    "h": 42.4,
+    "right": 539.3,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "320-header-today": {
+  "layout": "today",
+  "composition": "phone",
+  "hubWidth": 320,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Flash",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 152,
+    "h": 26,
+    "right": 202,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 320,
+   "h": 85.2,
+   "right": 320,
+   "bottom": 85.2
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 188,
+    "h": 75.2,
+    "right": 202,
+    "bottom": 85.2
+   },
+   {
+    "x": 218,
+    "y": 41.2,
+    "w": 88,
+    "h": 44,
+    "right": 306,
+    "bottom": 85.2
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 3,
+    "w": 152,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "390-header-today": {
+  "layout": "today",
+  "composition": "phone",
+  "hubWidth": 390,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Flash",
+   "lines": 2,
+   "box": {
+    "x": 50,
+    "y": 10,
+    "w": 222,
+    "h": 26,
+    "right": 272,
+    "bottom": 36
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 62.1,
+   "right": 390,
+   "bottom": 62.1
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 14,
+    "y": 10,
+    "w": 258,
+    "h": 52.1,
+    "right": 272,
+    "bottom": 62.1
+   },
+   {
+    "x": 288,
+    "y": 18.1,
+    "w": 88,
+    "h": 44,
+    "right": 376,
+    "bottom": 62.1
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 2,
+    "w": 222,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "834-header-today": {
+  "layout": "today",
+  "composition": "stacked",
+  "hubWidth": 614,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Flash",
+   "lines": 1,
+   "box": {
+    "x": 240,
+    "y": 18,
+    "w": 228.3,
+    "h": 13,
+    "right": 468.3,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 614,
+   "h": 66.4,
+   "right": 834,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 240,
+    "y": 18,
+    "w": 228.3,
+    "h": 42.4,
+    "right": 468.3,
+    "bottom": 60.4
+   },
+   {
+    "x": 739.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 814,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ },
+ "1440-header-today": {
+  "layout": "today",
+  "composition": "desktop",
+  "hubWidth": 1220,
+  "eyebrow": {
+   "text": "Saturday, November 28 · Flash",
+   "lines": 1,
+   "box": {
+    "x": 248,
+    "y": 18,
+    "w": 228.3,
+    "h": 13,
+    "right": 476.3,
+    "bottom": 31
+   },
+   "whiteSpace": "normal",
+   "font": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+   "size": "10.5px"
+  },
+  "header": {
+   "x": 220,
+   "y": 0,
+   "w": 1220,
+   "h": 66.4,
+   "right": 1440,
+   "bottom": 66.4
+  },
+  "headerOneRow": true,
+  "headerKids": [
+   {
+    "x": 248,
+    "y": 18,
+    "w": 228.3,
+    "h": 42.4,
+    "right": 476.3,
+    "bottom": 60.4
+   },
+   {
+    "x": 1337.6,
+    "y": 38.6,
+    "w": 74.4,
+    "h": 21.8,
+    "right": 1412,
+    "bottom": 60.4
+   }
+  ],
+  "overflowX": false,
+  "pastRight": [],
+  "errors": [],
+  "longest": [
+   {
+    "text": "Wednesday, September 30 · Market closed",
+    "lines": 1,
+    "w": 307,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · Market open",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   },
+   {
+    "text": "Wednesday, September 30 · After hours",
+    "lines": 1,
+    "w": 291.3,
+    "headerOneRow": true
+   }
+  ]
+ }
+}

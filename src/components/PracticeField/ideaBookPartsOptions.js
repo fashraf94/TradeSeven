@@ -8,6 +8,9 @@
 //     at the row, so with the switch off the row is today's element and this module is never reached.
 //   - `deskLabel(item)`: a desk row's screen-reader name. The screen's says "… Open Desks"; in the hub a desk row opens Setups or
 //     Ideas, so the hub names it (review S3W-4). Read the same way, under the switch.
+//   - `deskHeadAndCalls`: the Desks content's head (the desk's mark, name and lane) and its calls. Drawn unless a host sets `false`
+//     (the hub's Setups tab does, the portfolio hub's slice 5: it draws the desk's name and its short slot's call itself, before the
+//     desk's note, and takes the note and the drafts from here as they are). Read the same way, under the switch.
 // The layout is not an option here: every part whose drawing depends on it already takes it as a prop (`layout`), and only the
 // screen's default export reads the window for it. The hub hands its own (hub/bookTabs.js bookPartsLayoutOf, PH-28).
 // A scope, not a new prop on the parts: a new parameter would change the hub chunk while the switch is off (the card's screen is

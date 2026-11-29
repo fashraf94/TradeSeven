@@ -218,6 +218,8 @@
     "src/components/CommandCenter/hub/bandModel.js": {},
     "src/components/CommandCenter/sections/BookIdeas.jsx": {},
     "src/components/CommandCenter/BookSheets.jsx": {},
+    "src/components/CommandCenter/sections/BookSetups.jsx": {},
+    "src/components/CommandCenter/hub/bookHeader.js": {},
     "src/components/AgentForm/engine/armor.js": {},
     "src/components/AgentForm/engine/batch.js": {},
     "src/components/AgentForm/engine/bloom.js": {},

@@ -10,8 +10,9 @@
 //     stop, the arrow keys (and Home, End) move the selection and the focus together, a modified arrow belongs to the browser. On
 //     the phone it sticks to the top of the hub's scroll pane, as today's does; on the wide compositions it takes the place of the
 //     three-area list (ShadowStage.jsx draws none in this layout) as a row under the hero.
-//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, today's Research panel; Setups, the Idea book's built Desks
-//     content for the archetype's desk alone; Partnership, today's Partnership panel (PH-25).
+//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, slice 4's Ideas tab (sections/BookIdeas.jsx); Setups, the archetype
+//     desk's own panel (sections/BookSetups.jsx, slice 5: its idea, its note and what it considered, PH-7); Partnership, slice 4's (today's
+//     Partnership panel, then History). Slice 3 drew stand-ins for the three (PH-25).
 //   - BookPhoneBody / BookWidePanel: the tab row and the panel, holding the tab, which opens on what today's selection becomes
 //     (hub/bookTabs.js bookTabOf). A tab change cancels an uncommitted hold, as today's tab and area changes do (spec V1.2 §5.5); a
 //     desk row's tab change moves focus to the new tab, since the row goes away with its panel (review S3W-1).
@@ -27,13 +28,12 @@
 // Slice 4 (spec §4 slice 4; Amendment D PH-50 to PH-52): the Ideas tab (sections/BookIdeas.jsx) and the Partnership tab (the built
 // panel, then the Idea book's History) replace slice 3's stand-ins; the result sheet, the agent's sheet and the archetype's sheet
 // (BookSheets.jsx) open from a Finished or History row and from the band's two halves, and are drawn here, beside the tab they can
-// change. The Setups arm and its stand-in are slice 5's.
+// change. The Setups arm is slice 5's (sections/BookSetups.jsx); the archetype's sheet's "Open Setups" lands on it.
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file).
 
 import React, { use, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../theme/motion';
-import { DesksTab } from '../PracticeField/IdeaBookScreen';
 import { BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './hub/bookTabs';
 import { DISPLAY_ACTIONS } from './hub/deployDisplay';
 import { finishedKeyOf } from '../PracticeField/ideaBookCopy';
@@ -51,6 +51,7 @@ import { AreaBody } from './panels/AreaPanel';
 import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
 import BookIdeas, { BookHistory } from './sections/BookIdeas';
+import BookSetups from './sections/BookSetups';
 import { BookAgentSheet, BookArchetypeSheet, BookResultSheet } from './BookSheets';
 import { PhoneArmorySheet } from './Armory';
 
@@ -170,21 +171,12 @@ function focusing(select, idBase, preventScroll = false) {
   };
 }
 
-/** The view's id for the archetype's desk (a key, never shown). */
-const ARCHETYPE_DESK = 'archetype';
-
-/** PH-25: the Setups tab — the Idea book's built Desks content, for the archetype's desk alone. */
-function SetupsBody({ view }) {
-  const desks = view.desks.filter((d) => d.desk === ARCHETYPE_DESK);
-  return <div data-hub-book-setups="">{desks.length ? <DesksTab view={{ ...view, desks }} focus={ARCHETYPE_DESK} /> : null}</div>;
-}
-
 /**
  * A press on the Idea book's parts, in the hub (review S3F-4; Amendment B PH-33, R12). The parts turn off the browser's tap
  * highlight and press with the screen's own style (ideaBookStyle.js IB_CSS), which moves and so is not loaded here: in the hub a
  * press showed nothing. This shows it at once — the token's scrim laid over the row's own background while it is pressed, with no
  * motion of any kind — for the parts' tappable rows in the Overview and the Setups body only. Today the Overview's desk rows, slot
- * headers and name rows are its rows; the Setups body (the Desks content) draws no tappable row yet, so its scope is for slice 5's.
+ * headers and name rows are its rows; the Setups panel (slice 5, sections/BookSetups.jsx) draws no tappable row, so its scope waits.
  * Its own element beside the panel, never the hub's shared style (HUB_SCOPED_CSS): a plain string, so with the switch off nothing of
  * it ships.
  */
@@ -217,7 +209,7 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
           ) : tab === BOOK_TABS.IDEAS ? (
             <BookIdeas view={view} door={sections.researchDoor ?? null} onWork={actions.openResearch} onExplore={onOpenExplore} onContinue={actions.continueResearch} onRetryDoor={actions.retryResearchDoor} onOpenResult={onOpenResult} />
           ) : tab === BOOK_TABS.SETUPS ? (
-            <SetupsBody view={view} />
+            <BookSetups view={view} layout={layout} />
           ) : (
             <PartnershipBody view={view} sections={sections} actions={actions} onOpenResult={onOpenResult} />
           )}
