@@ -193,6 +193,10 @@ import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 import { BOOK_SHEETS } from './hub/bookTabs';
 import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookWideGrid } from './BookLayout';
+// Slice 5 (spec 20261126 PH-16; Amendment D PH-49): in the book layout the header's first line is today's date and the market state,
+// from the readers' one read (`sections.market`), where today's has the date and the account's name. It rides on the shared date the
+// header already takes (useShared below; HubHeader.jsx then leaves the name out), so the header element never changes or remounts.
+import { bookMarketWordOf } from './hub/bookHeader';
 
 /** Shadow's box per composition (the design: 340 desktop, 260 tablet, 200 phone — 196 under 375 px). */
 export function shadowSizeFor(composition, width) {
@@ -263,7 +267,9 @@ function useShared(sections, attemptId = null) {
     liveKnown: liveReadKnown(sections.games, sections.deploy),
     summaries: areaSummaries(sections),
     loadoutLine: PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? scopeDeployLine(use(PerGameLoadoutContext)) ?? loadoutLineOf(sections.loadout) : loadoutLineOf(sections.loadout),
-    dateText: formatHubDate(new Date()),
+    // Slice 5 (PH-49): in the book layout, the date and the market state's word ('' for a state with no word: the date alone), both of the
+    // readers' render (review S5W-1: a render of the shell alone, a resize, never pairs a new day with an old word).
+    dateText: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? COPY.header.eyebrow(formatHubDate(new Date(sections.market?.at ?? Date.now())), bookMarketWordOf(sections.market?.read) ?? '') : formatHubDate(new Date()),
     name: headerName(user),
   };
 }

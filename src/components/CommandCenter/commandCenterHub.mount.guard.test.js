@@ -687,7 +687,7 @@ const PERMITTED_TERMINALS = Object.freeze({
   // (IdeaBookScreen.jsx). The parts' options are a scope of their own (ideaBookPartsOptions.js: one pure-marked createContext and
   // nothing else), set by the Overview to turn the Cash row off; the screen never sets it.
   'src/components/PracticeField/IdeaBookScreen.jsx': "the Idea book's parts — BookLine, Strip, PosTable and DesksTab — drawn from the scope's one read, handed in (spec 20261126 PH-10)",
-  'src/components/PracticeField/ideaBookPartsOptions.js': "the Idea book parts' options scope: the Cash row off in the hub's Overview (spec PH-10; Amendment A PH-28)",
+  'src/components/PracticeField/ideaBookPartsOptions.js': "the Idea book parts' options scope: the Cash row off in the hub's Overview, the Desks content's head and calls off in its Setups tab (spec PH-10, PH-7; Amendment A PH-28)",
 });
 /** framer-motion: motion.div and useReducedMotion (the house precedent for OS reduced motion); react-dom: createPortal for the sheet. */
 const PERMITTED_PACKAGES = Object.freeze(['framer-motion', 'react', 'react-dom']);
@@ -1399,12 +1399,15 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
 // `createAgent` from agentService without any row noticing). These rows name
 // the exports. Add to a list only when a ruling says the hub may use more.
 
-/** The names `code` imports from a module whose specifier ends with `tail`: `{ a as b }` → 'a', a default import → 'default'. */
+/**
+ * The names `code` imports from a module whose specifier ends with `tail`: `{ a as b }` → 'a', a default import → 'default'. A specifier
+ * written with its extension ('…/marketSchedule.js') is the same module (review S5R-2: it slipped past a taker row).
+ */
 function importedNames(code, tail) {
   const names = [];
   const statement = /import\s+([^'";]+?)\s+from\s+['"]([^'"]+)['"]/g;
   for (let m = statement.exec(code); m !== null; m = statement.exec(code)) {
-    if (!m[2].endsWith(tail)) continue;
+    if (!m[2].endsWith(tail) && !m[2].replace(/[.]jsx?$/, '').endsWith(tail)) continue;
     const clause = m[1].trim();
     const braces = clause.match(/\{([^}]*)\}/);
     if (braces) names.push(...braces[1].split(',').map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean));
@@ -1512,14 +1515,30 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
   // The portfolio hub's slice 3 (spec 20261126 PH-10; Amendment A PH-25): the Idea book's parts are drawn in two places only — the
   // Overview (the book line, the desk rows and the table) and the Setups tab (the Desks content) — and the options scope is set by the
   // Overview alone. The S5 names row above pins the names; this pins the takers, so a part drawn elsewhere is a decision, not a drift.
+  // Slice 5 (spec §4 slice 5, PH-7): the Setups tab is its own panel (sections/BookSetups.jsx), which draws the Desks content's note and
+  // drafts and sets the options scope too, to turn that content's head and calls off (it draws those itself, in its own order).
   it('slice 3: the Idea book\'s parts are taken by the Overview and the book layout alone, and never the screen\'s default export', () => {
     const takers = (tail, name) => hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), tail).includes(name));
     for (const name of ['BookLine', 'PosTable', 'Strip']) expect(takers('/PracticeField/IdeaBookScreen', name), name).toEqual([HUB_FILE('sections/BookOverview.jsx')]);
-    expect(takers('/PracticeField/IdeaBookScreen', 'DesksTab')).toEqual([HUB_FILE('BookLayout.jsx')]);
+    expect(takers('/PracticeField/IdeaBookScreen', 'DesksTab')).toEqual([HUB_FILE('sections/BookSetups.jsx')]);
     expect(takers('/PracticeField/IdeaBookScreen', 'default')).toEqual([]);
-    expect(takers('/PracticeField/ideaBookPartsOptions', 'IdeaBookPartsOptions')).toEqual([HUB_FILE('sections/BookOverview.jsx')]);
+    expect(takers('/PracticeField/ideaBookPartsOptions', 'IdeaBookPartsOptions').sort()).toEqual([HUB_FILE('sections/BookOverview.jsx'), HUB_FILE('sections/BookSetups.jsx')].sort());
     // The taker scan bites: a planted default import of the screen is seen.
     expect(importedNames("import IdeaBookScreen from '../PracticeField/IdeaBookScreen';", '/PracticeField/IdeaBookScreen')).toEqual(['default']);
+  });
+
+  // Slice 5 (spec PH-16; Amendment D PH-49; review S5G-2): the market state has ONE reader in the hub, the readers (hub/useHubReaders.js),
+  // whose one render-time read the games and the book layout's header share. Any other hub file taking the module, under any name or as a
+  // namespace, fails here: a second read at render would let the header's word and the games' phase disagree.
+  it('slice 5: only hub/useHubReaders.js takes the market schedule, and it takes getMarketState alone', () => {
+    const takers = hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), '/utils/marketSchedule').length > 0);
+    expect(takers).toEqual([HUB_FILE('hub/useHubReaders.js')]);
+    expect(importedNames(stripComments(read(HUB_FILE('hub/useHubReaders.js'))), '/utils/marketSchedule')).toEqual(['getMarketState']);
+    // The scan bites: a namespace import and a renamed import are takers.
+    expect(importedNames("import * as schedule from '../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
+    expect(importedNames("import { getMarketState as gm } from '../hub/../../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
+    // Review S5R-2: and a specifier written with its extension.
+    expect(importedNames("import { getMarketState } from '../../../utils/marketSchedule.js';", '/utils/marketSchedule')).toEqual(['getMarketState']);
   });
 
   // Review S3G-2: the screen's module is a terminal, so the walk and the directory scan never enter it, while the hub now draws four

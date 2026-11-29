@@ -390,11 +390,15 @@ function DeskSection({ d, first }) {
   const notes = d.note;
   return (
     <section aria-label={d.deskName} data-ib-desk={d.desk} style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: first ? 0 : 20, borderTop: first ? 'none' : HAIR }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <DeskMark desk={d.desk} deskName={d.deskName} size={56} />
-        <div><div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2, color: IB.ink, overflowWrap: 'anywhere' }}>{d.deskName}</div><div style={{ fontSize: 12, color: IB.ink3, marginTop: 3 }}>{d.lane}</div></div>
-      </div>
+      {/* The portfolio hub's slice 5: a host that draws the desk's name and its calls itself turns them off (ideaBookPartsOptions.js); the screen never does. */}
+      {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(IdeaBookPartsOptions)?.deskHeadAndCalls === false ? null : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <DeskMark desk={d.desk} deskName={d.deskName} size={56} />
+          <div><div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2, color: IB.ink, overflowWrap: 'anywhere' }}>{d.deskName}</div><div style={{ fontSize: 12, color: IB.ink3, marginTop: 3 }}>{d.lane}</div></div>
+        </div>
+      )}
       {notes ? (notes.failed ? <div style={{ ...BOOK_TEXT, fontSize: 13.5 }}>{notes.text}</div> : <Quote cap={IDEA_BOOK_COPY.writtenAfter(notes.date)}>{notes.text}</Quote>) : null}
+      {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(IdeaBookPartsOptions)?.deskHeadAndCalls === false ? null : (
       <div>
         <Eyebrow>{IDEA_BOOK_COPY.itsCalls}</Eyebrow>
         {d.calls.map((c) => (
@@ -416,6 +420,7 @@ function DeskSection({ d, first }) {
           </div>
         ))}
       </div>
+      )}
       {d.passed ? (
         <div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '4px 10px', marginBottom: 10 }}>

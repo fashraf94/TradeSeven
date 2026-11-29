@@ -10,8 +10,8 @@
 //     stop, the arrow keys (and Home, End) move the selection and the focus together, a modified arrow belongs to the browser. On
 //     the phone it sticks to the top of the hub's scroll pane, as today's does; on the wide compositions it takes the place of the
 //     three-area list (ShadowStage.jsx draws none in this layout) as a row under the hero.
-//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, today's Research panel; Setups, the Idea book's built Desks
-//     content for the archetype's desk alone; Partnership, today's Partnership panel (PH-25).
+//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, today's Research panel; Setups, the archetype desk's own panel
+//     (sections/BookSetups.jsx, slice 5: its idea, its note and what it considered, PH-7); Partnership, today's Partnership panel (PH-25).
 //   - BookPhoneBody / BookWidePanel: the tab row and the panel, holding the tab, which opens on what today's selection becomes
 //     (hub/bookTabs.js bookTabOf). A tab change cancels an uncommitted hold, as today's tab and area changes do (spec V1.2 §5.5); a
 //     desk row's tab change moves focus to the new tab, since the row goes away with its panel (review S3W-1).
@@ -29,7 +29,6 @@
 import React, { use, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../theme/motion';
-import { DesksTab } from '../PracticeField/IdeaBookScreen';
 import { BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './hub/bookTabs';
 import { HUB_AREAS, HUB_COMPOSITIONS, rovingIndex } from './hub/composition';
 import { HubBookReadContext } from './hub/hubBookRead';
@@ -43,6 +42,7 @@ import { Label } from './HubParts';
 import { AreaBody } from './panels/AreaPanel';
 import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
+import BookSetups from './sections/BookSetups';
 import { PhoneArmorySheet } from './Armory';
 
 /**
@@ -127,21 +127,12 @@ function focusing(select, idBase, preventScroll = false) {
   };
 }
 
-/** The view's id for the archetype's desk (a key, never shown). */
-const ARCHETYPE_DESK = 'archetype';
-
-/** PH-25: the Setups tab — the Idea book's built Desks content, for the archetype's desk alone. */
-function SetupsBody({ view }) {
-  const desks = view.desks.filter((d) => d.desk === ARCHETYPE_DESK);
-  return <div data-hub-book-setups="">{desks.length ? <DesksTab view={{ ...view, desks }} focus={ARCHETYPE_DESK} /> : null}</div>;
-}
-
 /**
  * A press on the Idea book's parts, in the hub (review S3F-4; Amendment B PH-33, R12). The parts turn off the browser's tap
  * highlight and press with the screen's own style (ideaBookStyle.js IB_CSS), which moves and so is not loaded here: in the hub a
  * press showed nothing. This shows it at once — the token's scrim laid over the row's own background while it is pressed, with no
  * motion of any kind — for the parts' tappable rows in the Overview and the Setups body only. Today the Overview's desk rows, slot
- * headers and name rows are its rows; the Setups body (the Desks content) draws no tappable row yet, so its scope is for slice 5's.
+ * headers and name rows are its rows; the Setups panel (slice 5, sections/BookSetups.jsx) draws no tappable row, so its scope waits.
  * Its own element beside the panel, never the hub's shared style (HUB_SCOPED_CSS): a plain string, so with the switch off nothing of
  * it ships.
  */
@@ -159,7 +150,7 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
           ) : tab === BOOK_TABS.IDEAS ? (
             <AreaBody area={HUB_AREAS.RESEARCH} sections={sections} actions={actions} />
           ) : tab === BOOK_TABS.SETUPS ? (
-            <SetupsBody view={view} />
+            <BookSetups view={view} layout={layout} />
           ) : (
             <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} />
           )}
