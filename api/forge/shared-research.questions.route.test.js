@@ -139,8 +139,11 @@ async function card(sessionId, n, op, part, value, rev) {
 const goalsOf = (thesis) => thesis.choices.research.map((g) => g.goal);
 const qOf = (thesis, id) => thesis.questions.find((x) => x.id === id);
 
-/** Own words to a confirmed why with no point against: map, segment, names, names set, why, confirm. */
-async function toConfirmedWhy() {
+/**
+ * Own words to a confirmed why with no point against: map, segment, names, names set, why, confirm. `kept`: the why is set
+ * by the player keeping its reasons (`set`, by player_chose) instead of the confirm (partner_suggested_confirmed).
+ */
+async function toConfirmedWhy({ kept = false } = {}) {
   const o = await openOwn();
   const id = o.session.sessionId;
   let rev = o.thesis.rev;
@@ -151,7 +154,7 @@ async function toConfirmedWhy() {
   await step(2, 'find_names', NAMES());
   await tap(2, 'set', 'names', ['NVDA']);
   await step(3, 'build_why', WHY());
-  const confirmed = await tap(3, 'confirm', 'why');
+  const confirmed = kept ? await tap(3, 'set', 'why', { keep: [0] }) : await tap(3, 'confirm', 'why');
   return { id, rev: () => rev, setRev: (r) => { rev = r; }, confirmed };
 }
 
@@ -222,7 +225,7 @@ describe('N-6: own words get a claim check — offered first until one completes
     expect(state.turns.at(-1).user).toContain('This step: check what the player wrote against an original source');
     expect(state.retrievals.at(-1).focus).toBe('primary source of: I think Corning glass matters for AI data centers');
   });
-  it('a check that found no Source-backed fact leaves `real` partly — never suggested again', async () => {
+  it('a check that found no Source-backed fact leaves `real` partly, missing no_source_found, and it is not the next question', async () => {
     const o = await openOwn();
     const check = await build(o.session.sessionId, 1, 'verify_source', CHECK([]));
     expect(qOf(check.body.thesis, 'real')).toMatchObject({ state: 'partly', missing: [{ code: 'no_source_found' }] });
@@ -246,9 +249,9 @@ describe('N-6: own words get a claim check — offered first until one completes
 
 describe('N-7 to N-9: the point against has a step of its own', () => {
   it('offered once the why is confirmed with no point against; a sourced one lands and nothing else on the why moves; the save carries it', async () => {
-    const run = await toConfirmedWhy();
+    const run = await toConfirmedWhy({ kept: true });
     const before = run.confirmed.body.thesis;
-    expect(before.parts.why).toMatchObject({ state: 'set', against: null });
+    expect(before.parts.why).toMatchObject({ state: 'set', by: 'player_chose', against: null });
     expect(goalsOf(before)).toContain('find_against');
     expect(before.choices.research.find((g) => g.goal === 'find_against').question).toBe('breaks');
     const a = await build(run.id, 4, 'find_against', AGAINST());
