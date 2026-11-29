@@ -14,7 +14,10 @@
 //   7. the band: two buttons with their names; the split bar still no control;
 //   8. no "Shadow" anywhere a book owner can reach in the hub (the Huddle sheet's in CommandCenterHub.bookLayoutHuddle.jsdom.test.jsx);
 //      a player with no book still sees today's strings;
-//   9. PH-52 (a sheet opened from the Loadout sheet returns to it, focus on its control) and PH-30 (the League door's intent).
+//   9. PH-52 (a sheet opened from the Loadout sheet returns to it, focus on its control) and PH-30 (the League door's intent);
+//  10. where slices 4 and 5 meet, on the merged code (Amendment E PH-63): the archetype's sheet and a desk row open slice 5's Setups
+//      panel; no "Shadow" in that panel or the header; the parts' options stay where they are set; the header with the band; the brief;
+//      the book leaving and returning.
 // S3F-10 (a Retry from the phone Loadout sheet) is in CommandCenterHub.bookCeremony.jsdom.test.jsx, beside App's deploy provider.
 // The views are the server's own (buildBookView over the B5 scenes, whose agent is "Atlas"), never hand-written JSON.
 
@@ -70,6 +73,7 @@ import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
 import { BookResultSheet } from './BookSheets';
 import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
+import { formatHubDate, headerName } from './hub/hubDate';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
@@ -978,5 +982,177 @@ describe('PH-30: the League door\'s loadout intent opens the Loadout sheet for a
     await flush();
     expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
     expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+  });
+});
+
+// ── 10. Where slices 4 and 5 meet ────────────────────────────────────────────────────────────────────────────────────────
+
+// The merged code (Amendment E PH-63): slice 4's sheets, band and brief beside slice 5's Setups panel (sections/BookSetups.jsx) and
+// header (PH-49). One row per meeting point the integration checked; each was shown failing against a planted defect.
+describe('where slices 4 and 5 meet: the sheets, the band and the brief beside the Setups panel and the header (Amendment E PH-63)', () => {
+  const COMPOSITIONS = ['mobile', 'mobile320', 'desktop', 'tablet', 'stacked'];
+  const setups = () => panel().querySelector('[data-hub-book-setups]');
+  const header = () => document.querySelector('[data-hub="shell"] header');
+  const eyebrow = () => header().querySelector('h1').previousElementSibling;
+  const layoutNow = () => document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout');
+  const bookEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
+  const todayEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), headerName(userState.user));
+  /** Slice 5's panel is the one drawn: its heading for the archetype's desk, who runs the short slot, and the short slot's idea. */
+  const expectSetupsPanel = () => {
+    expect(panel().getAttribute('data-hub-book-panel')).toBe('setups');
+    expect(textOf(setups().querySelector('[data-hub-setups="heading"]'))).toBe(BOOK_COPY.setups.heading('Trend Follower'));
+    expect(textOf(setups().querySelector('[data-hub-setups="runs"]'))).toBe(`${BOOK_COPY.setups.runsLabel}${BOOK_COPY.setups.runsSep}Trend Follower`);
+    expect(setups().querySelector('[data-hub-setups="idea"]')).not.toBeNull();
+  };
+  let clock = NOW;
+  async function refocus(answer) {
+    net.answer = answer;
+    clock += REFOCUS_QUIET_MS + 1000;
+    vi.setSystemTime(clock);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    await flush();
+  }
+
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: 1. the archetype\'s sheet\'s "Open Setups" closes the sheet, selects Setups and draws slice 5\'s panel; focus goes back to the band\'s half', async (where) => {
+    net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
+    await render(where);
+    click(half('archetype'));
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.archetypeSheet.title), 'button', BOOK_COPY.archetypeSheet.openSetups)[0]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.archetypeSheet.title)).toBeNull();
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+    expect(selected()).toEqual(['setups']);
+    expectSetupsPanel();
+    // The desk's note and drafts, through the Idea book's own Desks content inside the panel.
+    expect(setups().querySelector('[data-hub-setups="desk"] [data-ib-desk="archetype"]')).not.toBeNull();
+    expect(document.activeElement).toBe(half('archetype'));
+  });
+
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: 2. the Overview\'s archetype desk row lands on slice 5\'s panel, with focus on the Setups tab', async (where) => {
+    net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
+    await render(where);
+    const row = [...panel().querySelectorAll('[data-ib="strip"] button')].find((b) => b.getAttribute('aria-label').endsWith(`. Open ${BOOK_COPY.tabs.setups}`));
+    expect(row).toBeTruthy();
+    act(() => { row.focus(); });
+    click(row);
+    await flush();
+    expect(selected()).toEqual(['setups']);
+    expectSetupsPanel();
+    expect(document.activeElement).toBe(tabNamed('Setups'));
+  });
+
+  it.each(COMPOSITIONS.flatMap((w) => [[w, 'settledToday'], [w, 'desksAdmit']]))('%s, %s: 3. no "Shadow" in slice 5\'s Setups panel or the header, nor with the band\'s sheets open over it', async (where, scene) => {
+    f.research = 'on';
+    net.answer = { status: 200, body: { book: viewOf(scene) } };
+    await render(where);
+    await openTab('Setups');
+    // What the scan covers is drawn: slice 5's panel, the header's market word, and the desk's note and drafts where it wrote them.
+    expectSetupsPanel();
+    expect(eyebrow().textContent).toBe(bookEyebrow());
+    if (scene === 'desksAdmit') {
+      const desk = setups().querySelector('[data-ib-desk="archetype"]');
+      expect(desk).not.toBeNull();
+      expect(desk.querySelectorAll('[data-ib-draft]').length).toBeGreaterThan(0);
+    }
+    const seen = shadowHits(document.body).map((s) => `Setups: ${s}`);
+    for (const who of ['archetype', 'agent']) {
+      click(half(who));
+      await flush();
+      expect(dialogs()).toHaveLength(1);
+      seen.push(...shadowHits(document.body).map((s) => `the ${who}'s sheet over Setups: ${s}`));
+      press(dialogs()[0], 'Escape');
+      await flush();
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: 4. the parts\' options stay where they are set: Setups alone turns the Desks content\'s head and calls off; the Ideas tab\'s considered drafts and the Idea book\'s own screen keep theirs; the Overview keeps its Cash row off', async (where) => {
+    const view = viewOf('desksAdmit');
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    // The Overview: the table without its Cash row (slice 3's option).
+    expect(panel().querySelector('[data-ib="positions"]')).not.toBeNull();
+    expect(panel().querySelector('[data-ib="cash"]')).toBeNull();
+    const d = view.desks.find((x) => x.desk === 'archetype');
+    /** The elements whose whole text is the desk's name: the Desks content's head draws one. */
+    const named = (root) => [...root.querySelectorAll('*')].filter((el) => el.children.length === 0 && textOf(el) === d.deskName).length;
+    // The Idea book's own screen draws the Desks content with no host and no option: its head and its calls are there.
+    const screen = mount(<DesksTab view={view} focus="archetype" />);
+    const built = screen.host.querySelector('[data-ib-desk="archetype"]');
+    expect(named(built)).toBe(1);
+    expect(built.textContent.includes(IDEA_BOOK_COPY.itsCalls)).toBe(true);
+    // Setups: the same content without its head and its calls; the note and the drafts as the screen draws them.
+    await openTab('Setups');
+    const ours = setups().querySelector('[data-ib-desk="archetype"]');
+    expect(named(ours)).toBe(0);
+    expect(ours.textContent.includes(IDEA_BOOK_COPY.itsCalls)).toBe(false);
+    expect(textOf(ours.lastElementChild)).toBe(textOf(built.lastElementChild));
+    // Ideas: "What each desk considered" draws the desk's name over its drafts, as slice 4 draws it, and no calls.
+    await openTab('Ideas');
+    click(ideas().querySelector('[data-hub-book-considered-toggle]'));
+    await flush();
+    const considered = ideas().querySelector('[data-hub-book-considered="archetype"]');
+    expect(named(considered)).toBe(1);
+    expect(considered.textContent.includes(IDEA_BOOK_COPY.itsCalls)).toBe(false);
+    expect(textOf(considered.querySelector('[data-hub-book-passed="archetype"]'))).toBe(textOf(built.lastElementChild));
+    screen.unmount();
+  });
+
+  it.each(COMPOSITIONS)('%s: 5. the header shows the date and the market word, the band\'s halves are buttons, and the keyboard runs header, band, tabs', async (where) => {
+    await render(where, { hub: hubOf({ setSidebarOpen: vi.fn() }) });
+    expect(eyebrow().textContent).toBe(bookEyebrow());
+    expect([...document.querySelectorAll('[data-hub-stage] button')].map((b) => b.getAttribute('data-hub-band-open'))).toEqual(['agent', 'archetype']);
+    const root = shell();
+    expect([...root.querySelectorAll('[tabindex]')].filter((el) => Number(el.getAttribute('tabindex')) > 0)).toEqual([]);
+    const order = [...root.querySelectorAll('*')].filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert]'));
+    const inHeader = order.filter((el) => header().contains(el)).map((el) => order.indexOf(el));
+    const band = ['agent', 'archetype'].map((who) => order.indexOf(half(who)));
+    const tab = order.indexOf(tabs().find((t) => t.tabIndex === 0));
+    expect(inHeader.length).toBeGreaterThan(0);
+    expect([...band, tab].every((i) => i >= 0)).toBe(true);
+    expect(Math.max(...inHeader)).toBeLessThan(band[0]);
+    expect(band[0]).toBeLessThan(band[1]);
+    expect(band[1]).toBeLessThan(tab);
+  });
+
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: 6. the brief is the agent\'s sheet\'s alone: on no tab and not in the header, with the header\'s market word drawn', async (where) => {
+    await render(where);
+    const briefs = () => [...document.querySelectorAll('[data-hub-section="brief"]')];
+    expect(eyebrow().textContent).toBe(bookEyebrow());
+    expect(briefs()).toEqual([]);
+    for (const label of ['Ideas', 'Setups', 'Partnership', 'Overview']) {
+      await openTab(label);
+      expect(briefs(), label).toEqual([]);
+    }
+    click(half('agent'));
+    await flush();
+    expect(briefs()).toHaveLength(1);
+    expect(dialogNamed(BOOK_COPY.agentSheet.title).contains(briefs()[0])).toBe(true);
+  });
+
+  it.each([['mobile', 'archetype'], ['desktop', 'archetype'], ['mobile', 'agent'], ['desktop', 'agent']])('%s: 7. with the %s\'s sheet open over Setups, the book leaves and returns: nothing reopens without a tap; the header turns to today\'s and back, the same element', async (where, who) => {
+    clock = NOW;
+    await render(where);
+    await openTab('Setups');
+    click(half(who));
+    await flush();
+    const title = who === 'agent' ? BOOK_COPY.agentSheet.title : BOOK_COPY.archetypeSheet.title;
+    expect(dialogNamed(title)).not.toBeNull();
+    const head = header();
+    expect(eyebrow().textContent).toBe(bookEyebrow());
+    await refocus({ status: 200, body: { book: null } });
+    expect(layoutNow()).toBe('today');
+    expect(dialogNamed(title)).toBeNull();
+    expect(eyebrow().textContent).toBe(todayEyebrow());
+    expect(header()).toBe(head);
+    await refocus({ status: 200, body: { book: viewOf('settledToday') } });
+    expect(layoutNow()).toBe('book');
+    expect(dialogNamed(title), 'the sheet reopened without a tap').toBeNull();
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+    expect(eyebrow().textContent).toBe(bookEyebrow());
+    expect(header()).toBe(head);
   });
 });
