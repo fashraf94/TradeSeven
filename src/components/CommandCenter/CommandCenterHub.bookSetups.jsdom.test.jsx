@@ -323,6 +323,19 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     expect(desks.host.textContent).toContain(textOf(idea, '[data-hub-setups-selling]'));
   });
 
+  // Review S5R-1: the view gives the sale whatever the call (a review date's sale needs no desk). The panel draws it whenever the view
+  // has it, as the Idea book's table row and its idea detail do; the Desks content's calls block draws it only beside a call that did not
+  // fail. Pinned: with the agent off (no call) the sale is still said.
+  it('a sale with no call (a review date with the agent off): the sale is still said, and no call is drawn', () => {
+    const view = viewOf('reviewDate', {}, { agentOn: false, closeRow: null });
+    const c = shortCallOf(view);
+    expect(c.call).toBeNull();
+    expect(c.selling).toEqual({ word: 'Review date', rest: 'sells at the next session’s first window' });
+    const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
+    expect(textOf(idea, '[data-hub-setups-selling]')).toBe('Sells at the next session’s first window.');
+    for (const sel of ['[data-hub-setups-kind]', '[data-hub-setups-call]', '[data-hub-setups-said]']) expect(idea.querySelector(sel), sel).toBeNull();
+  });
+
   it('an Exit code did not carry out says so beside the call, in the view\'s words', () => {
     const view = viewOf('exitCalled');
     const c = shortCallOf(view);

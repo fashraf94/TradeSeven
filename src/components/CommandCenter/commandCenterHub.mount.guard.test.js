@@ -1399,12 +1399,15 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
 // `createAgent` from agentService without any row noticing). These rows name
 // the exports. Add to a list only when a ruling says the hub may use more.
 
-/** The names `code` imports from a module whose specifier ends with `tail`: `{ a as b }` → 'a', a default import → 'default'. */
+/**
+ * The names `code` imports from a module whose specifier ends with `tail`: `{ a as b }` → 'a', a default import → 'default'. A specifier
+ * written with its extension ('…/marketSchedule.js') is the same module (review S5R-2: it slipped past a taker row).
+ */
 function importedNames(code, tail) {
   const names = [];
   const statement = /import\s+([^'";]+?)\s+from\s+['"]([^'"]+)['"]/g;
   for (let m = statement.exec(code); m !== null; m = statement.exec(code)) {
-    if (!m[2].endsWith(tail)) continue;
+    if (!m[2].endsWith(tail) && !m[2].replace(/[.]jsx?$/, '').endsWith(tail)) continue;
     const clause = m[1].trim();
     const braces = clause.match(/\{([^}]*)\}/);
     if (braces) names.push(...braces[1].split(',').map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean));
@@ -1534,6 +1537,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     // The scan bites: a namespace import and a renamed import are takers.
     expect(importedNames("import * as schedule from '../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
     expect(importedNames("import { getMarketState as gm } from '../hub/../../../utils/marketSchedule';", '/utils/marketSchedule')).not.toEqual([]);
+    // Review S5R-2: and a specifier written with its extension.
+    expect(importedNames("import { getMarketState } from '../../../utils/marketSchedule.js';", '/utils/marketSchedule')).toEqual(['getMarketState']);
   });
 
   // Review S3G-2: the screen's module is a terminal, so the walk and the directory scan never enter it, while the hub now draws four

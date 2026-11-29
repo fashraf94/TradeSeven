@@ -3,8 +3,9 @@
 // The portfolio hub's slice 5 — THE HEADER'S MARKET STATE in the book layout (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md
 // PH-16; Amendment D PH-49). The header keeps today's date as today's header draws it and puts the market state where the account's name
 // is today. The state is the one the hub already reads at render: hub/useHubReaders.js reads getMarketState() once per render for the
-// games and, with the switch on, hands that same value out with its sections (`sections.market`); CommandCenterHub.jsx useShared puts its
-// word after the date. So it is as of the last render; nothing here, or anywhere in the hub, ticks.
+// games and, with the switch on, hands that same read out with its sections, with the instant it was made (`sections.market`:
+// `{ read, at }`, review S5W-1). CommandCenterHub.jsx useShared writes the date of that instant, in today's header's own format, and
+// this word after it. So both are as of the readers' last render; nothing here, or anywhere in the hub, ticks.
 //
 // bookMarketWordOf(market): the word for the built market state's `state` (src/utils/marketSchedule.js getMarketState) — "Market open"
 // while it is OPEN; "Market closed" on a day it calls closed (CLOSED_WEEKEND, CLOSED_HOLIDAY); "After hours" for the rest of a trading day
