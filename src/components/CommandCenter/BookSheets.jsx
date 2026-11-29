@@ -90,10 +90,10 @@ export function BookAgentSheet({ phone = false, sections, actions, stories = nul
   return (
     <HubSheet title={BOOK.agentSheet.title} eyebrow={name} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
       <div data-hub-book-sheet="agent" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {/* Today's brief: today's BriefSection, which draws its own heading (review S4G-5: one heading, not two). */}
-        <section aria-label={BOOK.agentSheet.brief} data-hub-book-sheet-section="brief">
+        {/* Today's brief: today's BriefSection, which is its own named region with its own heading (review S4G-5, S4R-4: one of each). */}
+        <div data-hub-book-sheet-section="brief">
           <BriefSection brief={sections.brief} onRetry={actions.retryBrief} />
-        </section>
+        </div>
         {/* PH-51: only for a research-admitted player, and only with stories to offer, each one the start view also offers. */}
         {typeof onWork === 'function' && shown.length ? (
           <Section label={BOOK.agentSheet.worthExploring} data-hub-book-sheet-section="explore">

@@ -821,6 +821,59 @@ describe('the book layout\'s new sheets never reopen without a tap (review S4W-2
     expect(hostOf().hasAttribute('inert')).toBe(false);
   });
 
+  // Review S4R-1: a shipped sheet opened over the Loadout sheet (PH-52) is today's key, but its entry names the Loadout to go back to;
+  // when the book leaves, it closes, then the Loadout under it, and neither reopens when the book comes back.
+  it.each(['mobile', 'desktop'])('%s: the agent record over the Loadout sheet, open when a read takes the book away: nothing reopens when the book comes back', async (where) => {
+    clock = NOW;
+    await render(where);
+    click(loadoutOpener(where));
+    await flush();
+    const record = [...dialogNamed(BOOK_COPY.loadoutSheet).querySelectorAll('button')].find((b) => b.textContent === COPY.loadout.openRecord);
+    click(record);
+    await flush();
+    expect(dialogs().length).toBeGreaterThan(1);
+    await refocus({ status: 200, body: { book: null } });
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    await refocus({ status: 200, body: { book: viewOf('settledToday') } });
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(dialogNamed(BOOK_COPY.loadoutSheet), 'the Loadout sheet reappeared without a tap').toBeNull();
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+  });
+
+  // Review S4R-2: the armory over the Loadout sheet (the phone's book key; the desktop's today's ARCHETYPE key with the entry's `back`).
+  it.each(['mobile', 'desktop'])('%s: the armory over the Loadout sheet, open when a read takes the book away: nothing reopens when the book comes back', async (where) => {
+    clock = NOW;
+    await render(where);
+    click(loadoutOpener(where));
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    expect(dialogNamed(ARMORY_COPY.title)).not.toBeNull();
+    await refocus({ status: 200, body: { book: null } });
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+    await refocus({ status: 200, body: { book: viewOf('settledToday') } });
+    expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+  });
+
+  // The shells close these sheets in their own render: React reports no cross-component update while they do.
+  it('every lapse here is the shell\'s own state, set in its own render: no "Cannot update a component" warning', async () => {
+    clock = NOW;
+    await render('mobile');
+    click(half('agent'));
+    await flush();
+    await refocus({ status: 200, body: { book: null } });
+    await refocus({ status: 200, body: { book: viewOf('settledToday') } });
+    click(loadoutOpener('mobile'));
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    await refocus({ status: 200, body: { book: null } });
+    expect(errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /Cannot update a component|while rendering a different component/.test(m))).toEqual([]);
+  });
+
   it.each(['mobile', 'desktop'])('%s: a result whose idea leaves the view closes, and does not reopen when the idea comes back', async (where) => {
     clock = NOW;
     net.answer = { status: 200, body: { book: viewOf('history') } };

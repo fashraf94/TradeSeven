@@ -79,14 +79,18 @@ export function settleLoadoutEntry(scope, sheet, root) {
 }
 
 /**
- * Slice 4 (review S4W-2, S4W-3; the HU-4 / S3W-2 rule: no sheet opens without a tap): whether the open sheet is one of the book layout's
- * own and has lapsed — the layout is not the book's (a read that took the book away), or it is a finished idea's result whose idea the
- * view no longer holds. Each shell closes it while it renders, so it never reopens on its own when the book or the idea comes back.
+ * Slice 4 (review S4W-2, S4W-3, S4R-1; the HU-4 / S3W-2 rule: no sheet opens without a tap): whether the open sheet belongs to the book
+ * layout and has lapsed — the layout is not the book's (a read that took the book away) and the sheet is one of the layout's own, or one
+ * opened over its Loadout sheet (PH-52: its entry names the Loadout to go `back` to, whatever its own key); or it is a finished idea's
+ * result whose idea the view no longer holds. Each shell closes it while it renders (a sheet over the Loadout closes back onto the
+ * Loadout, which then lapses in the next render), so none reopens on its own when the book or the idea comes back.
  */
 export function bookSheetLapsed(scope, sheet) {
+  const book = scope?.layout === HUB_LAYOUTS.BOOK;
+  if (!book && sheet.entry?.back) return true;
   const kind = sheet.sheet;
   if (!Object.values(BOOK_SHEETS).includes(kind)) return false;
-  if (scope?.layout !== HUB_LAYOUTS.BOOK) return true;
+  if (!book) return true;
   return kind === BOOK_SHEETS.RESULT && !bookFinishedOf(scope.read?.book ?? null, sheet.entry?.key ?? null, finishedKeyOf);
 }
 

@@ -8,6 +8,7 @@
 // CommandCenterHub.s7.jsdom.test.jsx drives it (review S2T: a band whose pause left the ceremony out passed every other row).
 
 import React, { Component, act } from 'react';
+import { MotionGlobalConfig } from 'framer-motion';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ authListeners: [], deploy: null, posts: [], ceremony: true, verify: null, forms: new Map(), next: 0, book: null }));
@@ -71,11 +72,16 @@ vi.mock('../../services/dueIdeaCheck', () => ({ checkDueIdea: async () => null }
 vi.mock('../../services/agentBattleVerify', () => ({ findActiveBattleForAgent: (...args) => h.verify(...args) }));
 vi.mock('../../services/ownedBattleRead', () => ({ readOwnedBattle: async () => null }));
 vi.mock('../../hooks/useDeployTargetProgress', () => ({ default: () => ({ deployProgress: null, lastDeployedAt: null, lastDecision: null, targetKnown: false }) }));
-vi.mock('../Dashboard/deployCeremony/DeployCeremony', () => ({ default: (props) => <div data-ceremony={props.attemptId} /> }));
+// The ceremony as the real one mounts it (DeployCeremony.jsx): a portal on <body> with the class the provider finds it by
+// (DeployAttemptContext.jsx OVERLAY_ROOT_CLASS), so the page goes inert under it and a sheet's owed focus is handed back when it closes.
+vi.mock('../Dashboard/deployCeremony/DeployCeremony', async () => {
+  const { createPortal } = await import('react-dom');
+  return { default: (props) => createPortal(<div className="deploy-ceremony-overlay" data-ceremony={props.attemptId} />, document.body) };
+});
 // Slice 4 (review S4W-1): the shipped Scouting Board as a stub with its own Deploy, which is the hub's tap through the provider's
 // admission (CommandCenterHub.jsx ScoutingBoard), closing on success as the real sheet does.
 vi.mock('../Dashboard/ScoutingBoardSheet', () => ({
-  default: (p) => (p.open ? <div data-board=""><button type="button" data-board-deploy="" disabled={p.deployDisabled || p.deploying} onClick={async () => { const r = await p.onDeploy?.(); if (r?.success) p.onClose?.(); }}>Deploy</button></div> : null),
+  default: (p) => (p.open ? <div data-board="" role="dialog" aria-label="Scouting Board"><button type="button" data-board-deploy="" disabled={p.deployDisabled || p.deploying} onClick={async () => { const r = await p.onDeploy?.(); if (r?.success) p.onClose?.(); }}>Deploy</button><button type="button" data-board-close="" onClick={() => p.onClose?.()}>Close</button></div> : null),
 }));
 vi.mock('../../config/featureFlags', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -88,9 +94,10 @@ import { DeployAttemptProvider, useDeployAttempt } from '../../contexts/DeployAt
 import { resetAuthIdentityForTests } from '../../services/authIdentity';
 import { __resetHoldClaim } from '../../hooks/holdClaim';
 import { HUB_COPY as COPY } from './hub/hubCopy';
+import { LOADOUT_COPY } from '../../constants/loadoutCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
-import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
+import { byRole, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 import { installFakeCanvas } from './__fixtures__/shadowCanvasKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -254,6 +261,65 @@ describe('S3F-10: a Retry started from the Deploy card inside the phone\'s Loado
     await flush();
     expect(h.deploy).toHaveBeenCalledTimes(1);
     expect(loadoutSheet()).toBeNull();
+  });
+
+  // Review S4R-3 (the battery's M36, refuted as equivalent once the board replaced the Loadout): after a sheet opened over the Loadout
+  // closes back onto it, the hub's opener is the Loadout's own again, so the board that then takes the Loadout's place, and its deploy
+  // under the ceremony, give focus back to the strip's button that opened the Loadout.
+  async function overAndBack(kind) {
+    const loadout = loadoutSheet();
+    const control = kind === 'armory'
+      ? byRole(loadout, 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]
+      : [...loadout.querySelectorAll('button')].find((b) => b.textContent === COPY.loadout.openRecord);
+    act(() => { control.click(); });
+    await flush();
+    const top = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d !== loadout);
+    expect(top.length, `the ${kind} over the Loadout`).toBeGreaterThan(0);
+    if (kind === 'armory') press(top[top.length - 1], 'Escape');
+    else act(() => { top.flatMap((d) => [...d.querySelectorAll('button')]).find((b) => /close/i.test(b.getAttribute('aria-label') ?? b.textContent)).click(); });
+    await flush();
+    expect(loadoutSheet(), 'back on the Loadout sheet').toBe(loadout);
+  }
+  it.each(['armory', 'record'])('mobile: after the %s over the Loadout closes, the board\'s deploy and the ceremony give focus back to the strip\'s Loadout button', async (kind) => {
+    // The board's own exit and the ceremony's entrance run to their end at once, as a browser's do before the owed focus is handed back.
+    MotionGlobalConfig.skipAnimations = true;
+    renderConnected('mobile');
+    for (let i = 0; i < 6; i += 1) await flush();
+    const opener = () => byRole(strip(), 'button', /Open loadout$/)[0];
+    act(() => { opener().focus(); opener().click(); });
+    await flush();
+    await overAndBack(kind);
+    act(() => { byRole(loadoutSheet(), 'button', COPY.deploy.scoutingBoard)[0].click(); });
+    await flush();
+    expect(loadoutSheet()).toBeNull();
+    const deployButton = document.querySelector('[data-board-deploy]');
+    await act(async () => { deployButton.focus(); deployButton.click(); });
+    await flush();
+    act(() => { kit.tick(16); });
+    await act(async () => { h.posts[0].answer({ outcome: 'created', success: true, agentBattleId: 'battle-new' }); });
+    await flush();
+    await flush();
+    closeCeremony();
+    await flush();
+    await flush();
+    MotionGlobalConfig.skipAnimations = false;
+    expect(h.deploy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(opener());
+  });
+
+  // The board taking the Loadout's place (review S4W-1) means its close does not return to the Loadout (PH-52's letter; report Q-2).
+  it('mobile: the board closed without deploying gives focus back to the strip\'s Loadout button; the Loadout sheet does not come back', async () => {
+    renderConnected('mobile');
+    for (let i = 0; i < 6; i += 1) await flush();
+    const opener = () => byRole(strip(), 'button', /Open loadout$/)[0];
+    act(() => { opener().click(); });
+    await flush();
+    act(() => { byRole(loadoutSheet(), 'button', COPY.deploy.scoutingBoard)[0].click(); });
+    await flush();
+    act(() => { document.querySelector('[data-board-close]').click(); });
+    await flush();
+    expect(loadoutSheet()).toBeNull();
+    expect(document.activeElement).toBe(opener());
   });
 
   it('the control: the sheet\'s other actions leave it open (Dismiss acknowledges the refusal, and nothing deploys)', async () => {
