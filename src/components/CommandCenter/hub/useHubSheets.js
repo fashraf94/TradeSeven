@@ -91,16 +91,16 @@ export function useHubSheets(rootRef) {
       const target = event?.currentTarget ?? null;
       const opener = sheet !== null && target?.closest?.('[data-hub-sheet-overlay]') ? openerRef.current : target;
       // Slice 4 (PH-52): opened over the Loadout sheet, the new sheet's opener is the control inside it.
-      openerRef.current = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, target) ? target : opener;
+      openerRef.current = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? target : opener;
       release(false);
       // Agent form build A1: with the armory on, the archetype sheet is not a shipped sheet. The wide dialog is a HubSheet,
       // which registers itself; the phone's armory is the hero's own box, inside the hub, so it is no overlay at all.
       if (AGENT_FORM_ARMORY_ENABLED ? kind !== HUB_SHEETS.ARCHETYPE && LEGACY.has(kind) : LEGACY.has(kind)) {
         heldRef.current = `legacy:${kind}`;
-        stack.open(heldRef.current, { opener: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, target) ? target : opener, within: rootRef.current });
+        stack.open(heldRef.current, { opener: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? target : opener, within: rootRef.current });
       }
       if (kind === HUB_SHEETS.TRAITS) setTraitsEpoch((epoch) => epoch + 1);
-      setEntry(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, target) ? { ...opened, back: { kind: sheet, opener } } : opened);
+      setEntry(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? { ...opened, back: { kind: sheet, opener } } : opened);
       setSheet(kind);
     },
     close: () => {

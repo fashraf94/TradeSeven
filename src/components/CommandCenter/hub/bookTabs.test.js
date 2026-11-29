@@ -5,7 +5,7 @@
 // composition and width.
 
 import { describe, expect, it } from 'vitest';
-import { BOOK_DESK_IDS, BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, WORTH_EXPLORING_LIMIT, bookConsideredDesks, bookDeskOf, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookPortfolioGroups, bookSheetOverLoadout, bookTabForDesk, bookTabOf } from './bookTabs';
+import { BOOK_DESK_IDS, BOOK_SCOUTING_SHEET, BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, WORTH_EXPLORING_LIMIT, bookConsideredDesks, bookDeskOf, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookPortfolioGroups, bookSheetOverLoadout, bookTabForDesk, bookTabOf } from './bookTabs';
 import { BAND_DESK_IDS } from './bandModel';
 import { finishedKeyOf } from '../../PracticeField/ideaBookCopy';
 import { buildBookView } from '../../../../api/_utils/practiceField/bookView.js';
@@ -111,15 +111,20 @@ describe('slice 4: the desks, the portfolio\'s groups, the finished ideas and th
   });
 
   it('PH-52: a sheet opens over the Loadout sheet only from a control inside an open sheet, while the Loadout is the open one; the Loadout is drawn while it is open or is the one to go back to', () => {
-    // A control's own closest(), as the DOM answers it (this suite has no DOM): inside an open sheet's overlay, or not.
-    const inside = { closest: (selector) => (selector === '[data-hub-sheet-overlay]' ? { overlay: true } : null) };
-    const outside = { closest: () => null };
+    // Whether the control sits inside an open sheet's overlay (hub/useHubSheets.js reads it from the control's own closest()).
+    const inside = true;
+    const outside = false;
     expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, inside)).toBe(true);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, inside, HUB_SHEETS.RECORD)).toBe(true);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, inside, BOOK_SHEETS.ARMORY)).toBe(true);
+    // Review S4W-1: the Scouting Board takes the Loadout's place, as in slice 3 (its own Deploy needs to be the hub's one overlay).
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, inside, HUB_SHEETS.SCOUTING)).toBe(false);
+    expect(BOOK_SCOUTING_SHEET).toBe(HUB_SHEETS.SCOUTING);
     expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, outside)).toBe(false);
     expect(bookSheetOverLoadout(BOOK_SHEETS.AGENT, inside)).toBe(false);
     expect(bookSheetOverLoadout(null, inside)).toBe(false);
     expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, null)).toBe(false);
-    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, {})).toBe(false);
+    expect(bookSheetOverLoadout(BOOK_SHEETS.LOADOUT, 'yes')).toBe(false);
     expect(bookLoadoutShown({ sheet: BOOK_SHEETS.LOADOUT, entry: null })).toBe(true);
     expect(bookLoadoutShown({ sheet: HUB_SHEETS.RECORD, entry: { back: { kind: BOOK_SHEETS.LOADOUT } } })).toBe(true);
     expect(bookLoadoutShown({ sheet: HUB_SHEETS.RECORD, entry: null })).toBe(false);

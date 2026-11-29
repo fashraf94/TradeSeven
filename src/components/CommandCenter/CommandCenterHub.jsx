@@ -192,7 +192,7 @@ import HubBookScope from './HubBookScope';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 import { BOOK_SHEETS } from './hub/bookTabs';
-import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookWideGrid, settleLoadoutEntry } from './BookLayout';
+import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookSheetLapsed, bookWideGrid, settleLoadoutEntry } from './BookLayout';
 // Slice 4 (spec 20261126 §4 slice 4; Amendment D PH-50 to PH-52): the band's two halves open their sheets through a scope the shell puts
 // around its stage whenever the switch is on (so nothing above the hero's figure changes with the layout); the Explore door's switch.
 import { BookBandOpenContext } from './BookBand';
@@ -454,7 +454,8 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
   // The portfolio hub's slice 3: the loadout's and the armory's sheets belong to the book layout; a layout that leaves it (an owner
   // change) frees the slot. And today's armory (the hero's box, ARCHETYPE) has no home in the book layout: the book arriving closes it,
   // so an armory never reopens in the other layout's home without a tap (review S3W-2, S3W-3; the HU-4 rule above).
-  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && (sheet.sheet === BOOK_SHEETS.LOADOUT || sheet.sheet === BOOK_SHEETS.ARMORY) && use(HubBookReadContext)?.layout !== HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 4 (review S4W-2, S4W-3): every sheet of the book layout's own, and a result whose idea the view no longer holds (BookLayout.jsx).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === HUB_SHEETS.ARCHETYPE && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK) runtime.closeSheet();
   // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers — in the book layout it opens the
   // loadout's sheet, with the hub's root as its opener (BookLayout.jsx settleLoadoutEntry).
@@ -685,7 +686,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   // owner or epoch change (review B3: the open investigation is the former owner's).
   if (sheet.sheet === HUB_SHEETS.RESEARCH && !researchSheetHeldBy(researchDoor, sheet.entry)) runtime.closeSheet();
   // The portfolio hub's slice 3: the loadout's sheet belongs to the book layout; a layout that leaves it (an owner change) frees the slot.
-  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === BOOK_SHEETS.LOADOUT && use(HubBookReadContext)?.layout !== HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 4 (review S4W-2, S4W-3): so are slice 4's sheets, and a result whose idea the view no longer holds (BookLayout.jsx).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
   // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers (BookLayout.jsx settleLoadoutEntry).
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED) settleLoadoutEntry(use(HubBookReadContext), sheet, rootRef.current);
   // Slice 3: in the book layout the stage selects no area. Slice 2 keeps that site (review S2G-1): the stage's connector re-measures on

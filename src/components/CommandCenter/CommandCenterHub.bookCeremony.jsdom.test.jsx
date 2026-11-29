@@ -72,6 +72,11 @@ vi.mock('../../services/agentBattleVerify', () => ({ findActiveBattleForAgent: (
 vi.mock('../../services/ownedBattleRead', () => ({ readOwnedBattle: async () => null }));
 vi.mock('../../hooks/useDeployTargetProgress', () => ({ default: () => ({ deployProgress: null, lastDeployedAt: null, lastDecision: null, targetKnown: false }) }));
 vi.mock('../Dashboard/deployCeremony/DeployCeremony', () => ({ default: (props) => <div data-ceremony={props.attemptId} /> }));
+// Slice 4 (review S4W-1): the shipped Scouting Board as a stub with its own Deploy, which is the hub's tap through the provider's
+// admission (CommandCenterHub.jsx ScoutingBoard), closing on success as the real sheet does.
+vi.mock('../Dashboard/ScoutingBoardSheet', () => ({
+  default: (p) => (p.open ? <div data-board=""><button type="button" data-board-deploy="" disabled={p.deployDisabled || p.deploying} onClick={async () => { const r = await p.onDeploy?.(); if (r?.success) p.onClose?.(); }}>Deploy</button></div> : null),
+}));
 vi.mock('../../config/featureFlags', async (importOriginal) => ({
   ...(await importOriginal()),
   isDeploySkyCouplingOn: () => true,
@@ -230,6 +235,24 @@ describe('S3F-10: a Retry started from the Deploy card inside the phone\'s Loado
     expect(loadoutSheet(), 'the Loadout sheet closed as the Retry started').toBeNull();
     closeCeremony();
     await flush();
+    expect(loadoutSheet()).toBeNull();
+  });
+
+  // Review S4W-1: the board, opened from the phone Loadout sheet's Deploy card, takes the sheet's place (its Deploy is admitted only while
+  // it is the hub's one overlay), so its Deploy deploys; and no Loadout sheet is left under the ceremony (S3F-10).
+  it('mobile: the Scouting Board, opened from the Loadout sheet, takes its place, and its Deploy deploys with no Loadout sheet left under the ceremony', async () => {
+    renderConnected('mobile');
+    for (let i = 0; i < 6; i += 1) await flush();
+    act(() => { byRole(strip(), 'button', /Open loadout$/)[0].click(); });
+    await flush();
+    act(() => { byRole(loadoutSheet(), 'button', COPY.deploy.scoutingBoard)[0].click(); });
+    await flush();
+    expect(loadoutSheet(), 'the board takes the Loadout sheet\'s place').toBeNull();
+    const deployButton = document.querySelector('[data-board-deploy]');
+    expect(deployButton.disabled).toBe(false);
+    await act(async () => { deployButton.click(); });
+    await flush();
+    expect(h.deploy).toHaveBeenCalledTimes(1);
     expect(loadoutSheet()).toBeNull();
   });
 

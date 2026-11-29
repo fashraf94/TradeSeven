@@ -177,6 +177,9 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
 // What these rows prove, and what they do not (review S3G-3): every switch site folds to its off arm, and the new modules and table
 // leave nothing. They do not prove the off arms are main's text, nor that an edit outside a site (a prop, a default parameter) is
 // absent: that is each slice's whole-build comparison with main (the build report's §4.3), where every non-map file is byte-identical.
+// Nor do they see the ORDER of the hub chunk's modules (review S4G-1): every import here is external, so a new import that pulls a
+// real module earlier in the chunk (slice 4 met one: HubAgentForm.jsx imported by three of today's files) passes these rows and
+// changes every hashed file of the build. Only the whole-build comparison at the pushed head sees it.
 
 const JSX_PARSER = Parser.extend(acornJsx());
 const SWITCH = 'COMMAND_CENTER_PORTFOLIO_HUB_ENABLED';
@@ -248,7 +251,7 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     expect(without.text).not.toMatch(new RegExp(`\\b${SWITCH}\\s*(?:&&|\\?)`));
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without.text)];
     expect(now).toBe(today);
-    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf|BookBandOpenContext|settleLoadoutEntry|loadoutCarry|bookSheetOverLoadout|bandAgentName|exploreDoorOpen|BookIdeas|BookSheets|PORTFOLIO_HUB_COPY/);
+    expect(now).not.toMatch(/HubBookReadContext|IdeaBookPartsOptions|PhoneArmorySheet|BookPhoneBody|BookWideBody|BOOK_SHEETS|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED|BandRest|BandLive|BandAgentText|bandRegionLabel|bandAgentFigureLabel|bandSectionStyle|bandShapeOf|BookBandOpenContext|settleLoadoutEntry|bookSheetLapsed|loadoutCarry|bookSheetOverLoadout|bandAgentName|exploreDoorOpen|BookIdeas|BookSheets|PORTFOLIO_HUB_COPY/);
     // Slice 4: nothing of the book layout's own modules either (the sheet registry's helper, the band's scope).
     expect(now).not.toMatch(/\/(?:bookTabs|BookLayout|BookSheets|BookIdeas)(?:\.jsx?)?["']/);
     // Review S2G-2: nothing of the band's two modules is reached with the switch off — not one import, whatever its name — so a band

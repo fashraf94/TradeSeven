@@ -374,6 +374,8 @@ describe('the result sheet: a hub sheet hosting the finished idea\'s result (Pha
   it('its words are the Idea book\'s own ResultSheet\'s, for every finished idea of the B5 scenes', () => {
     const items = [...viewOf('history').history.items, ...viewOf('settledToday').history.items];
     expect(items.length).toBeGreaterThan(5);
+    // Review S4G-7: no B5 item lacks its thesis or its end date, which the view allows; trimmed copies of a scene's item cover both.
+    items.push({ ...items[0], thesis: null }, { ...items[1], endedOn: null }, { ...items[2], thesis: null, endedOn: null, lastCall: null });
     for (const item of items) {
       const theirs = mount(<ResultSheet f={item} layout="p390" onClose={() => {}} />);
       const expected = textOf(theirs.host.querySelector('[role="dialog"]'));
@@ -690,6 +692,68 @@ describe('PH-52: a sheet opened from the Loadout sheet opens over it, and its cl
     await flush();
     expect(dialogs()).toEqual([]);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+// Review S4W-2, S4W-3 (the HU-4 / S3W-2 rule: no sheet opens without a tap): the book layout's own sheets close when the layout leaves
+// the book, and a result closes when the view no longer holds its idea, so none reopens on its own when the book or the idea comes back.
+describe('the book layout\'s new sheets never reopen without a tap (review S4W-2, S4W-3)', () => {
+  let clock = NOW;
+  async function refocus(answer) {
+    net.answer = answer;
+    clock += REFOCUS_QUIET_MS + 1000;
+    vi.setSystemTime(clock);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await flush();
+    await flush();
+  }
+  it.each([['mobile', 'agent'], ['desktop', 'agent'], ['mobile', 'archetype'], ['desktop', 'archetype']])('%s: the %s\'s sheet, open when a read takes the book away, is gone when the book comes back', async (where, who) => {
+    clock = NOW;
+    await render(where);
+    click(half(who));
+    await flush();
+    const title = who === 'agent' ? BOOK_COPY.agentSheet.title : BOOK_COPY.archetypeSheet.title;
+    expect(dialogNamed(title)).not.toBeNull();
+    await refocus({ status: 200, body: { book: null } });
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    expect(dialogNamed(title)).toBeNull();
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+    await refocus({ status: 200, body: { book: viewOf('settledToday') } });
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    expect(dialogNamed(title)).toBeNull();
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: the result sheet, open when a read takes the book away, is gone when the book comes back', async (where) => {
+    clock = NOW;
+    net.answer = { status: 200, body: { book: viewOf('history') } };
+    await render(where);
+    await openTab('Ideas');
+    click(historyRows(ideas())[1]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.result.label)).not.toBeNull();
+    await refocus({ status: 200, body: { book: null } });
+    await refocus({ status: 200, body: { book: viewOf('history') } });
+    expect(dialogNamed(BOOK_COPY.result.label)).toBeNull();
+    expect(hostOf().hasAttribute('inert')).toBe(false);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a result whose idea leaves the view closes, and does not reopen when the idea comes back', async (where) => {
+    clock = NOW;
+    net.answer = { status: 200, body: { book: viewOf('history') } };
+    await render(where);
+    await openTab('Ideas');
+    click(historyRows(ideas())[1]);
+    await flush();
+    expect(dialogNamed(BOOK_COPY.result.label)).not.toBeNull();
+    const fewer = viewOf('history');
+    fewer.history.items.splice(1, 1);
+    await refocus({ status: 200, body: { book: fewer } });
+    expect(dialogNamed(BOOK_COPY.result.label)).toBeNull();
+    expect(shell().hasAttribute('data-hub-modal-open')).toBe(false);
+    await refocus({ status: 200, body: { book: viewOf('history') } });
+    expect(dialogNamed(BOOK_COPY.result.label)).toBeNull();
+    expect(hostOf().hasAttribute('inert')).toBe(false);
   });
 });
 

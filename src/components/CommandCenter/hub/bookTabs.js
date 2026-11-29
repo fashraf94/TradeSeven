@@ -55,11 +55,19 @@ export function bookPartsLayoutOf(composition, width) {
 export const BOOK_SHEETS = /* @__PURE__ */ Object.freeze({ LOADOUT: 'loadout', ARMORY: 'bookArmory', RESULT: 'bookResult', AGENT: 'bookAgent', ARCHETYPE: 'bookArchetype' });
 
 /**
- * Slice 4 (Amendment D PH-52): whether a sheet opening now opens OVER the Loadout sheet — the open sheet is the Loadout's and the
- * control that opens the new one sits inside an open sheet's overlay (hub/useHubSheets.js). The DOM read is the control's own `closest`.
+ * The Scouting Board's sheet key (hub/useHubSheets.js HUB_SHEETS.SCOUTING, which bookTabs.test.js pins equal): a literal, since this
+ * module imports only ./composition.
  */
-export function bookSheetOverLoadout(open, target) {
-  return open === BOOK_SHEETS.LOADOUT && Boolean(target && typeof target.closest === 'function' && target.closest('[data-hub-sheet-overlay]'));
+export const BOOK_SCOUTING_SHEET = 'scouting';
+
+/**
+ * Slice 4 (Amendment D PH-52): whether the sheet `kind` opening now opens OVER the Loadout sheet — the open sheet is the Loadout's and
+ * the control that opens the new one sits inside an open sheet's overlay (`inside`: hub/useHubSheets.js reads it from the control). The
+ * one exception is the Scouting Board (review S4W-1): its own Deploy is admitted only while it is the hub's one overlay (the deploy
+ * provider's rule), and a deploy's ceremony must not run over the Loadout sheet (S3F-10), so it takes the Loadout's place as in slice 3.
+ */
+export function bookSheetOverLoadout(open, inside, kind) {
+  return open === BOOK_SHEETS.LOADOUT && inside === true && kind !== BOOK_SCOUTING_SHEET;
 }
 
 /** Slice 4: whether the Loadout sheet is drawn — it is the open sheet, or the one a sheet opened over it goes back to (PH-52). */
