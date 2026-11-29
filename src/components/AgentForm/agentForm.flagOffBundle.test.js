@@ -245,6 +245,8 @@ describe('the flag-off pure marks (agent form S1 review SR-3): each module the f
     for (const [rel, used, gone] of [
       ['src/components/CommandCenter/panels/LoadoutPanel.jsx', ['default'], /\bLoadoutCards\b|\bAdjustmentsCard\b/],
       ['src/components/CommandCenter/sections/DeploySection.jsx', ['default', 'PhoneDeployCard'], /\bDeployLoadoutLine\b/],
+      // The portfolio hub's slice 4 (PH-50): the Huddle eyebrow reads the loadout scope only while per-game loadouts are on.
+      ['src/components/CommandCenter/HuddleSheet.jsx', ['default'], /\bPerGameLoadoutContext\b/],
       ['src/components/CommandCenter/LoadoutSheets.jsx', ['default'], /\bLoadoutBookSheet\b/],
       ['src/components/CommandCenter/hub/useHubRuntime.js', ['useHubRuntime'], /\bscopeSummary\b|\bPerGameLoadoutContext\b/],
       ['src/adapters/baggerbombAdapter.js', ['buildBaggerbombAdapter'], /\bPER_GAME_LOADOUT_ENABLED\b/],
