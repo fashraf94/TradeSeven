@@ -1,0 +1,26 @@
+{
+  "recordedAt": "2026-11-29T22:41:32.902Z",
+  "key": "question",
+  "observation": "I think Corning glass matters for AI data centers",
+  "model": "claude-haiku-5-5",
+  "modelIds": {
+    "step": "claude-sonnet-5-5",
+    "frame": "claude-haiku-5-5"
+  },
+  "ok": true,
+  "reason": null,
+  "stopReason": "end_turn",
+  "category": null,
+  "apiError": null,
+  "attempts": 1,
+  "elapsedMs": 2090,
+  "usage": {
+    "input": 447,
+    "output": 36
+  },
+  "costUsd": 0.000063,
+  "readAt": "2026-11-29T15:00:00.000Z",
+  "output": {
+    "question": "How does Corning's glass technology factor into the infrastructure needs of AI data centers?"
+  }
+}

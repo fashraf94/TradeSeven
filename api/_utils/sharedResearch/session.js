@@ -359,6 +359,10 @@ export function previousViewOf(session, record) {
  * response carries it"), the request key, the item key, the owner or the
  * retrieval tally. The provenance stamp is server-only too: the client neither
  * sets it nor needs it.
+ *
+ * Amendment C (N-2, N-11, N-13): a stored frame field is shown wherever it is stored, whatever the switch — a builder
+ * step's `report` on its exchange, and the investigation's `question` on the session. The proposal's attempt marker
+ * (`questionProposedAt`) stays server-only. A session holding neither reads exactly as before.
  */
 export function sessionViewOf(s) {
   if (!s) return null;
@@ -376,6 +380,7 @@ export function sessionViewOf(s) {
       if (ex.goal) v.goal = ex.goal; // the thesis builder's (B3); never on a ledger exchange
       if (ex.part) v.part = ex.part;
       if (ex.card) v.card = ex.card;
+      if (ex.report) v.report = ex.report; // Amendment C N-13: what the step added, built by code
       return v;
     }),
     stepsUsed: count(s.stepsUsed),
@@ -388,6 +393,8 @@ export function sessionViewOf(s) {
     ...(s.shape === 'builder' ? { shape: 'builder' } : {}),
     // the research universe's stamp (Build 3b): present only on a research session — a game-list session's view is unchanged
     ...(s.universe === 'research' ? { universe: 'research' } : {}),
+    // the investigation's question (Amendment C N-11): present only when one is stored
+    ...(s.question && typeof s.question.text === 'string' ? { question: { text: s.question.text, by: s.question.by ?? null, at: s.question.at ?? null } } : {}),
   };
 }
 

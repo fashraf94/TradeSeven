@@ -443,7 +443,11 @@ describe('N-2, with the switch off nothing changes: every answer, prompt and sto
   it("N-3, the switch 'on': a ledger session never changes — the three ledgers answer, prompt, search, log, write and store as the golden's", async () => {
     const now = await runAll({ questions: 'on' });
     const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
-    for (const k of LEDGERS) expect(JSON.stringify(now.answers[k]), k).toBe(JSON.stringify(g.answers[k]));
+    // every answer of every ledger is the golden's — except B7a's own new request, which on a ledger is now a refusal of
+    // its own (the action exists while the switch is on) and writes nothing
+    const differing = LEDGERS.flatMap((k) => Object.keys(g.answers[k]).filter((a) => JSON.stringify(now.answers[k][a]) !== JSON.stringify(g.answers[k][a])).map((a) => `${k}.${a}`));
+    expect(differing).toEqual(['storyLedger.questionRefused']);
+    expect(now.answers.storyLedger.questionRefused).toMatchObject({ status: 400, body: { error: 'invalid_intent', reason: 'shape' } });
     expect(now.ledgerMark).toEqual(g.ledgerMark);
     expect(JSON.stringify(now.turns.slice(0, g.ledgerMark.turns))).toBe(JSON.stringify(g.turns.slice(0, g.ledgerMark.turns)));
     expect(JSON.stringify(now.retrievals.slice(0, g.ledgerMark.retrievals))).toBe(JSON.stringify(g.retrievals.slice(0, g.ledgerMark.retrievals)));

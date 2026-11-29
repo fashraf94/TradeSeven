@@ -30,6 +30,12 @@
 // helper that takes a universe is handed the SESSION's (universeOf), names are read through the session's name
 // source (researchRows.js namesFor), and a research session's answers carry its stored rows with a research
 // company's numbers. A session with no stamp is a game-list session: every answer, prompt and write as before.
+//
+// THE FIVE QUESTIONS (Amendment C, B7a): SHARED_RESEARCH_QUESTIONS_MODE is read ONCE per request, after the gate
+// (gate.js sharedResearchQuestionsMode), and handed to every card context the request builds — the reads, the step's
+// admission and landing, the card op, the save and Explore's read (`frame`). Off, nothing changes (N-2): `question`
+// answers as an unknown action, a `find_against` step as an unknown goal. On, every builder answer carries the five
+// questions, a completed step stores its report, and an own-words investigation may hold its question (`question`).
 
 import { randomUUID } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
@@ -43,6 +49,9 @@ import { STORY_RECORD_KINDS, EXPLORE_RECORD_KIND } from '../../src/constants/sha
 import { BUILD_INTENT, BUILD_GOALS, THESIS_PARTS, PICK_PARTS, CARD_OPS } from '../../src/constants/sharedResearch.js';
 import { gateSharedResearchRoute, sendSharedResearchError } from '../_utils/sharedResearch/gate.js';
 import { sharedResearchBuilderMode } from '../_utils/sharedResearch/gate.js';
+import { sharedResearchQuestionsMode } from '../_utils/sharedResearch/gate.js';
+import { stepReportOf } from '../_utils/sharedResearch/questions.js';
+import { QUESTION_SCHEMA, QUESTION_MODEL_MS, proposedQuestionOf, playerQuestionOf } from '../_utils/sharedResearch/investigationQuestion.js';
 import {
   shapeOf, openingCardOf, builderQuestionOf, cardContextOf, thesisViewOf, isGoalOffered, offeredGoalsOf, applyProposals, blockedNow,
 } from '../_utils/sharedResearch/thesis.js';
@@ -59,6 +68,7 @@ import {
   failStep, closeInvestigation, normalizeAdoption, adoptIdea, readQuota, listOpen, readPrevious, AGENTS_COLLECTION, SHARED_RESEARCH_ADAPTER,
   openOwnWords, applyCard, adoptThesis,
 } from '../_utils/sharedResearch/store.js';
+import { beginQuestionProposal, recordQuestion } from '../_utils/sharedResearch/store.js';
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
@@ -67,6 +77,7 @@ import { namesFor, researchRowsFor } from '../_utils/sharedResearch/researchRows
 import { adoptPreviewOf, isPreviewRev } from '../_utils/sharedResearch/adoptPreview.js';
 import { buildFrameSystemPrompt, renderFrameUser, buildStepSystemPrompt, renderStepUser, targetBlockOf } from '../_utils/sharedResearch/stepPrompt.js';
 import { buildBuildSystemPrompt, renderBuildUser } from '../_utils/sharedResearch/stepPrompt.js';
+import { buildQuestionSystemPrompt } from '../_utils/sharedResearch/stepPrompt.js';
 import { STEP_SCHEMA, FRAME_SCHEMA, validateFrame, validateStepTurn } from '../_utils/sharedResearch/stepSchema.js';
 import { fitPrompt } from '../_utils/sharedResearch/promptBudget.js';
 import { runTurn } from '../_utils/sharedResearch/modelTurn.js';
@@ -209,7 +220,7 @@ const answer = async (res, status, body, pending = null, deadlineAt = null) => {
 
 // ── GET ───────────────────────────────────────────────────────────────────────
 
-async function handleGet(req, res, { db, uid }) {
+async function handleGet(req, res, { db, uid, frame = false }) {
   const t0 = Date.now();
   const nowIso = new Date(t0).toISOString();
   const day = await readQuota(db, { uid, nowIso });
@@ -218,7 +229,7 @@ async function handleGet(req, res, { db, uid }) {
   // investigation (api/_utils/sharedResearch/explore.js). No write. B6c X-9: and the player's agent (null when none;
   // nothing refused for it), read in parallel. A failing agents query fails the read, as any of its reads would (H-6).
   if (req.query?.list === 'explore') {
-    const [items, agent] = await Promise.all([readExploreInvestigations(db, { uid }), readExploreAgent(db, { uid })]);
+    const [items, agent] = await Promise.all([readExploreInvestigations(db, { uid, frame }), readExploreAgent(db, { uid })]);
     return res.status(200).json({ quota: quotaViewOf(day), items, agent });
   }
   const sessionId = req.query?.sessionId;
@@ -232,7 +243,7 @@ async function handleGet(req, res, { db, uid }) {
       session: sessionViewOf(session),
       record: projectionOf(record, { lines, nowIso }),
       companies,
-      thesis: thesisFor(session, record, companies),
+      thesis: thesisFor(session, record, companies, frame),
       storedRows: await storedRowsFor(db, session, { record, companies, fetch: researchFetchOf(t0) }),
       previous: await readPrevious(db, { uid, session }),
       quota: quotaViewOf(day),
@@ -328,14 +339,14 @@ function directionOf(raw) {
   return d;
 }
 
-async function openAnswer(res, db, uid, opened, nowIso) {
+async function openAnswer(res, db, uid, opened, nowIso, frame = false) {
   const lines = latestLinesOf(opened.session);
   const companies = await companiesFor(db, opened.record, opened.session);
   return res.status(200).json({
     session: sessionViewOf(opened.session),
     record: projectionOf(opened.record, { lines, nowIso }),
     companies,
-    ...(shapeOf(opened.session) === 'builder' ? { thesis: thesisFor(opened.session, opened.record, companies) } : {}),
+    ...(shapeOf(opened.session) === 'builder' ? { thesis: thesisFor(opened.session, opened.record, companies, frame) } : {}),
     opening: { storedRows: await storedRowsFor(db, opened.session, { record: opened.record, companies, fetch: researchFetchOf(Date.parse(nowIso)) }) },
     quota: quotaViewOf(opened.day),
     ...(opened.existing ? { existing: true } : {}),
@@ -343,7 +354,7 @@ async function openAnswer(res, db, uid, opened, nowIso) {
   });
 }
 
-async function handleOpen(body, res, { db, uid }) {
+async function handleOpen(body, res, { db, uid, frame = false }) {
   const nowIso = new Date().toISOString();
   // An observation entry: the framed session, opened with the player's confirmed question.
   if (body.entry === undefined && body.sessionId !== undefined) {
@@ -365,11 +376,11 @@ async function handleOpen(body, res, { db, uid }) {
       }), nowIso)
       : [];
     const opened = await openFromFraming(db, { uid, sessionId: body.sessionId, question, direction, findings, nowIso, universe: stamp });
-    return openAnswer(res, db, uid, opened, nowIso);
+    return openAnswer(res, db, uid, opened, nowIso, frame);
   }
   // Amendment B §B4.1 (DR-6): own words open at once as a thesis builder — only while the builder mode is on. With
   // it off this entry kind is refused below exactly as before (invalid_entry).
-  if (isPlainObject(body.entry) && body.entry.kind === 'observation' && sharedResearchBuilderMode() === 'on') return openBuilderOwnWords(body, res, { db, uid }, nowIso);
+  if (isPlainObject(body.entry) && body.entry.kind === 'observation' && sharedResearchBuilderMode() === 'on') return openBuilderOwnWords(body, res, { db, uid, frame }, nowIso);
   // An item or a drop entry: the session is created here, with its record.
   const entry = body.entry;
   if (!isPlainObject(entry) || !['item', 'signaldrop'].includes(entry.kind) || !isPlainObject(entry.itemRef)) throw refuse(400, 'invalid_entry');
@@ -418,7 +429,7 @@ async function handleOpen(body, res, { db, uid }) {
     builder: builderOn ? { thesis: openingCardOf({ entryKind: entry.kind }) } : null,
     universe: stamp,
   });
-  return openAnswer(res, db, uid, opened, nowIso);
+  return openAnswer(res, db, uid, opened, nowIso, frame);
 }
 
 // ── step (spec §4.3, §6.3, §6.4) ─────────────────────────────────────────────
@@ -438,8 +449,8 @@ function targetOf(raw, record, universe) {
   return { symbol, relationshipFindingId: rel.findingId, openFindingId: open ? open.findingId : null, relationshipFact: splitRole(rel.fact).rest, openFact: open ? splitRole(open.fact).rest : null };
 }
 
-async function handleStep(body, res, { db, uid }) {
-  if (body.intent === BUILD_INTENT) return handleBuildStep(body, res, { db, uid }); // Amendment B §B4.2
+async function handleStep(body, res, { db, uid, frame = false }) {
+  if (body.intent === BUILD_INTENT) return handleBuildStep(body, res, { db, uid, frame }); // Amendment B §B4.2
   const t0 = Date.now();
   const settleBy = t0 + SETTLE_DEADLINE_MS;
   if (!isHostId(body.sessionId) || !isUuid(body.stepId) || !STEP_INTENTS.includes(body.intent)) throw refuse(400, 'invalid_request');
@@ -610,22 +621,22 @@ async function handleStep(body, res, { db, uid }) {
 
 // ── close (spec §4.5) ────────────────────────────────────────────────────────
 
-async function handleClose(body, res, { db, uid }) {
+async function handleClose(body, res, { db, uid, frame = false }) {
   if (!isHostId(body.sessionId) || !CLOSE_REASONS.includes(body.reason)) throw refuse(400, 'invalid_request');
   const nowIso = new Date().toISOString();
   const closeExchange = exchangeOf({ who: 'player', kind: 'close', text: body.reason === 'concluded' ? 'This answered my question.' : 'Closed without an idea.', at: nowIso });
   const out = await closeInvestigation(db, { uid, sessionId: body.sessionId, reason: body.reason, closeExchange, nowIso });
   const view = { session: sessionViewOf(out.session), record: projectionOf(out.record, { lines: latestLinesOf(out.session), nowIso }) };
   if (shapeOf(out.session) !== 'builder') return res.status(200).json(view);
-  return res.status(200).json({ ...view, thesis: thesisFor(out.session, out.record, await companiesFor(db, out.record, out.session)) }); // §B4.4
+  return res.status(200).json({ ...view, thesis: thesisFor(out.session, out.record, await companiesFor(db, out.record, out.session), frame) }); // §B4.4
 }
 
 // ── adopt (spec §4.6, §6.6) ──────────────────────────────────────────────────
 
-async function handleAdopt(body, res, { db, uid }) {
+async function handleAdopt(body, res, { db, uid, frame = false }) {
   if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
   // Amendment B §B4.5: a builder save sends `{ sessionId, rev, statement? }` (the ledger's sends a previewRev).
-  if (body.previewRev === undefined && Number.isSafeInteger(body.rev)) return handleAdoptThesis(body, res, { db, uid });
+  if (body.previewRev === undefined && Number.isSafeInteger(body.rev)) return handleAdoptThesis(body, res, { db, uid, frame });
   const rev = body.previewRev; // the preview's opaque token, echoed (spec §16 FQ-7)
   if (!isPreviewRev(rev)) throw refuse(400, 'invalid_request');
   const input = normalizeAdoption({
@@ -651,16 +662,16 @@ async function handleAdopt(body, res, { db, uid }) {
 // `close` and the read; the other shape's intents and actions answer 400
 // invalid_intent. Every builder answer carries `thesis` (§B4.4).
 
-/** The card as the answers carry it, for a builder session; null for a ledger. */
-function thesisFor(session, record, companies) {
+/** The card as the answers carry it, for a builder session; null for a ledger. `frame`: the request's read of the switch. */
+function thesisFor(session, record, companies, frame = false) {
   if (shapeOf(session) !== 'builder' || !session.thesis) return null;
-  return thesisViewOf(session.thesis, cardContextOf({ record, supported: companies?.supported ?? [], session }));
+  return thesisViewOf(session.thesis, cardContextOf({ record, supported: companies?.supported ?? [], session, frame }));
 }
 /** The card's context inside a transaction, from the record alone (support needs no company names); in the session's universe. */
-const cardCtxIn = (session, record, universe) => cardContextOf({ record, supported: companiesOf(record, { universe }).supported, session });
+const cardCtxIn = (session, record, universe, frame = false) => cardContextOf({ record, supported: companiesOf(record, { universe }).supported, session, frame });
 
 /** Own words, opened at once as a thesis builder (§B4.1, DR-6): no framing turn, no framing count. */
-async function openBuilderOwnWords(body, res, { db, uid }, nowIso) {
+async function openBuilderOwnWords(body, res, { db, uid, frame = false }, nowIso) {
   const observation = cleanPlayerText(body.entry.observation, OBSERVATION_MAX);
   if (!observation) throw refuse(400, 'invalid_observation');
   if (!isValidForgeId(body.requestId)) throw refuse(400, 'invalid_request');
@@ -682,7 +693,7 @@ async function openBuilderOwnWords(body, res, { db, uid }, nowIso) {
     thesis: openingCardOf({ entryKind: 'observation', observation }),
     universe: stamp,
   });
-  return openAnswer(res, db, uid, opened, nowIso);
+  return openAnswer(res, db, uid, opened, nowIso, frame);
 }
 
 /** The search text a builder step's retrieval runs on, by goal (routine: the card's own words, the names in play). */
@@ -706,6 +717,8 @@ function buildFocusOf({ goal, part, card, record }) {
       const v = part === 'names' ? names : part === 'why' ? `${names} ${card.why.shared ?? ''}` : part === 'wrongIf' ? `${names} ${card.wrongIf.text ?? ''}` : (card[part]?.value ?? '');
       return `${String(v).trim()} ${theme ?? ''}`.trim() || null;
     }
+    // Amendment C K-7: what cuts against the why — the names, the shared reason and the theme
+    case 'find_against': return `${names} risks, rivals and doubts about ${card.why.shared ?? ''} ${theme ?? ''}`.replace(/\s+/g, ' ').trim() || null;
     default: return null;
   }
 }
@@ -716,10 +729,12 @@ const cardFindingIdsOf = (card) => [
   ...(card.why.proposal?.reasons ?? []).flatMap((r) => r.findingIds),
 ];
 
-async function handleBuildStep(body, res, { db, uid }) {
+async function handleBuildStep(body, res, { db, uid, frame = false }) {
   const t0 = Date.now();
   const settleBy = t0 + SETTLE_DEADLINE_MS;
   if (!isHostId(body.sessionId) || !isUuid(body.stepId) || !BUILD_GOALS.includes(body.goal)) throw refuse(400, 'invalid_request');
+  // Amendment C N-2: with the switch off `find_against` is no goal at all — refused exactly as an unknown goal is
+  if (body.goal === 'find_against' && frame !== true) throw refuse(400, 'invalid_request');
   const { sessionId, stepId, goal } = body;
   const part = goal === 'strengthen' || goal === 'pick' ? body.part : null;
   if ((goal === 'strengthen' && !THESIS_PARTS.includes(part)) || (goal === 'pick' && !PICK_PARTS.includes(part))) throw refuse(400, 'invalid_request');
@@ -737,7 +752,7 @@ async function handleBuildStep(body, res, { db, uid }) {
     shape: 'builder', // a ledger session is refused first, before a replay too (review RA-2/RD-1)
     admit: (s, rec) => {
       if (!s.thesis) throw refuse(400, 'invalid_intent', { reason: 'shape' });
-      const ctx = cardCtxIn(s, rec, universeOf(s));
+      const ctx = cardCtxIn(s, rec, universeOf(s), frame);
       if (!isGoalOffered(s.thesis, ctx, { goal, part })) throw refuse(400, 'invalid_intent', { reason: 'goal_not_offered' });
       turnShape = turnShapeOf({ goal, part }, offeredGoalsOf(s.thesis, ctx), { deadEnd: blockedNow(s.thesis, ctx) }); // §B12 Q-2 (b)
     },
@@ -747,7 +762,7 @@ async function handleBuildStep(body, res, { db, uid }) {
     const companies = await companiesFor(db, begun.record, begun.session);
     return res.status(200).json({
       session: sessionViewOf(begun.session), record: projectionOf(begun.record, { lines: latestLinesOf(begun.session), nowIso }),
-      companies, thesis: thesisFor(begun.session, begun.record, companies), quota: quotaViewOf(day), replay: true,
+      companies, thesis: thesisFor(begun.session, begun.record, companies, frame), quota: quotaViewOf(day), replay: true,
       changed: { findings: 0, card: false },
     });
   }
@@ -765,7 +780,7 @@ async function handleBuildStep(body, res, { db, uid }) {
     const pending = turn || retrievalTally?.calls ? captureLog(modelCallRecord({ uid, session, stepId, intent, turn, retrieval: retrievalTally, outcome: cancellation ? 'cancellation' : 'failure', failureReason: reason, method, goal, part, schema: schemaKeyOf(turnShape) })) : null;
     const after = await readInvestigation(db, { uid, sessionId }).catch(() => ({ session, record }));
     const companies = await companiesFor(db, after.record, after.session).catch(() => ({ supported: [], leads: [] }));
-    return answer(res, status, { error: 'step_failed', reason, session: sessionViewOf(after.session), thesis: thesisFor(after.session, after.record, companies), quota: quotaViewOf(day) }, pending, settleBy);
+    return answer(res, status, { error: 'step_failed', reason, session: sessionViewOf(after.session), thesis: thesisFor(after.session, after.record, companies, frame), quota: quotaViewOf(day) }, pending, settleBy);
   };
 
   // Retrieval (≤ 1): none for a pick (DR-2: one model turn on what the record already holds).
@@ -791,6 +806,7 @@ async function handleBuildStep(body, res, { db, uid }) {
     render: (parts) => renderBuildUser({
       question: record.question, entryKind: session.entry?.kind, goal, part, shape: turnShape, direction, card, supported: companiesBefore.supported,
       stepsLeft, findings: parts.findings, items: parts.items, retrieval: retrievalState, room, universe,
+      workingQuestion: session.question ?? null, // Amendment C K-9: shown wherever it is stored (N-2)
     }),
   });
   if (!fit.ok) {
@@ -850,7 +866,11 @@ async function handleBuildStep(body, res, { db, uid }) {
       uid, sessionId, stepId, findings: checked.findings, summary: null, expectedRev: (record.summaryRevisions ?? []).length,
       turn: { elapsedMs: turn.elapsedMs, usage: turn.usage }, partnerExchange, retrieval: retrievalTally, query, nowIso: persistIso,
       // The proposals land on the card read in recordStep's own transaction (NO step sets a part — V2-4).
-      cardUpdate: (fresh, recordAfter) => applyProposals(fresh, checked.proposals, cardCtxIn(null, recordAfter, universe)),
+      cardUpdate: (fresh, recordAfter) => applyProposals(fresh, checked.proposals, cardCtxIn(null, recordAfter, universe, frame)),
+      // Amendment C N-13 (K-10): the switch on, the step's report — from the card before and after, in that transaction
+      reportOf: frame === true
+        ? (before, after, recordAfter) => stepReportOf({ goal, part, shape: turnShape, findings: checked.findings, before, after, ctx: cardCtxIn(null, recordAfter, universe, frame) })
+        : null,
     });
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
@@ -872,7 +892,7 @@ async function handleBuildStep(body, res, { db, uid }) {
     session: sessionViewOf(saved.session),
     record: projectionOf(saved.record, { lines: latestLinesOf(saved.session), nowIso: persistIso }),
     companies,
-    thesis: thesisFor(saved.session, saved.record, companies),
+    thesis: thesisFor(saved.session, saved.record, companies, frame),
     ...rows,
     changed: { findings: checked.findings.length, card: checked.cardChanged }, // what landed, not what was proposed (RA-5)
     quota: quotaViewOf(day),
@@ -881,7 +901,7 @@ async function handleBuildStep(body, res, { db, uid }) {
 
 // ── card (§B4.3): the free action — no model call, no step, idempotent on opId ──
 
-async function handleCard(body, res, { db, uid }) {
+async function handleCard(body, res, { db, uid, frame = false }) {
   if (!isHostId(body.sessionId) || !isUuid(body.opId) || !Number.isSafeInteger(body.rev) || !CARD_OPS.includes(body.op) || !THESIS_PARTS.includes(body.part)) {
     throw refuse(400, 'invalid_request');
   }
@@ -891,17 +911,17 @@ async function handleCard(body, res, { db, uid }) {
   const names = before ? await namesFor(db, companySymbolsOf(before), beforeSession) : {};
   const out = await applyCard(db, {
     uid, sessionId: body.sessionId, opId: body.opId, rev: body.rev, op: body.op, part: body.part, value: body.value,
-    exchangeId: randomUUID(), exchangeOf, nowIso, names,
+    exchangeId: randomUUID(), exchangeOf, nowIso, names, frame,
   });
   const companies = await companiesFor(db, out.record, out.session);
-  const thesis = thesisFor(out.session, out.record, companies);
+  const thesis = thesisFor(out.session, out.record, companies, frame);
   if (out.stale) throw refuse(409, 'card_stale', { thesis });
   return res.status(200).json({ session: sessionViewOf(out.session), thesis, applied: out.applied });
 }
 
 // ── adopt, the builder's (§B4.5) ─────────────────────────────────────────────
 
-async function handleAdoptThesis(body, res, { db, uid }) {
+async function handleAdoptThesis(body, res, { db, uid, frame = false }) {
   const statement = body.statement === undefined || body.statement === null ? null : body.statement;
   if (statement !== null && typeof statement !== 'string') throw refuse(400, 'invalid_request');
   const nowIso = new Date().toISOString();
@@ -911,13 +931,13 @@ async function handleAdoptThesis(body, res, { db, uid }) {
   const companiesForRecord = (rec) => companiesOf(rec, { names, universe });
   const viewNow = async () => {
     const after = await readInvestigation(db, { uid, sessionId: body.sessionId });
-    return thesisFor(after.session, after.record, after.record ? companiesForRecord(after.record) : null);
+    return thesisFor(after.session, after.record, after.record ? companiesForRecord(after.record) : null, frame);
   };
   let out;
   try {
     out = await adoptThesis(db, {
       uid, sessionId: body.sessionId, rev: body.rev, statement, companiesFor: companiesForRecord, adapter: SHARED_RESEARCH_ADAPTER,
-      mintId: randomUUID, exchangeOf, nowIso,
+      mintId: randomUUID, exchangeOf, nowIso, frame,
     });
   } catch (err) {
     if (err?.sharedResearch && err.code === 'card_stale') throw refuse(409, 'card_stale', { thesis: await viewNow() });
@@ -926,14 +946,76 @@ async function handleAdoptThesis(body, res, { db, uid }) {
   return res.status(200).json({ ...out, thesis: await viewNow() });
 }
 
+// ── question (Amendment C N-11, N-12; K-9): the investigation's question ──────────
+//
+// `{ action: 'question', sessionId, mode: 'propose' | 'set', text? }` on a builder opened from own words, while it is
+// open and the switch is on. `propose` makes the partner's ONE proposal (at most one model call per session, counted as
+// a framing); `set` is the player's free edit. Both answer `{ session, question, quota }`: `question` is the stored
+// `{ text, by, at }`, or null — at a limit, after a failed call or a dropped proposal, with no error. With the switch
+// off the action does not exist: it answers exactly as an unknown action does.
+
+async function handleQuestion(body, res, { db, uid, frame = false }) {
+  if (frame !== true) throw refuse(400, 'invalid_request');
+  if (!isHostId(body.sessionId) || (body.mode !== 'propose' && body.mode !== 'set')) throw refuse(400, 'invalid_request');
+  const t0 = Date.now();
+  const settleBy = t0 + SETTLE_DEADLINE_MS;
+  const nowIso = new Date(t0).toISOString();
+  const { sessionId } = body;
+  const answerWith = async (session, day, pending = null) => answer(res, 200, {
+    session: sessionViewOf(session), question: sessionViewOf(session).question ?? null, quota: quotaViewOf(day ?? await readQuota(db, { uid, nowIso })),
+  }, pending, settleBy);
+  if (body.mode === 'set') {
+    const text = playerQuestionOf(body.text);
+    if (!text) throw refuse(400, 'invalid_working_question');
+    const stored = await recordQuestion(db, { uid, sessionId, question: { text, by: 'player_wrote', at: nowIso }, nowIso });
+    return answerWith(stored, null);
+  }
+  const begun = await beginQuestionProposal(db, { uid, sessionId, nowIso });
+  if (!begun.run) return answerWith(begun.session, begun.day);
+  const { session } = begun;
+  const universe = universeOf(session);
+  const observation = session.entry?.observation ?? '';
+  const agentSnap = session.attribution?.agentId ? await db.collection(AGENTS_COLLECTION).doc(session.attribution.agentId).get() : null;
+  const partnerName = partnerNameOf(agentSnap?.exists ? agentSnap.data() : null);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), QUESTION_MODEL_MS);
+  let turn;
+  try {
+    turn = await runTurn({
+      kind: 'frame', system: buildQuestionSystemPrompt({ partnerName }), user: renderFrameUser({ observation, universe }),
+      schema: QUESTION_SCHEMA, signal: controller.signal, deadlineAt: Date.now() + QUESTION_MODEL_MS,
+    });
+  } catch (err) {
+    // the attempt is marked and counted: a call that threw is a failed call, logged like one — never a second try
+    turn = { ok: false, reason: 'turn_threw', usage: null, model: null, attempts: 1, elapsedMs: Date.now() - t0, costUsd: null, stopReason: null };
+    console.error('[shared-research] question turn threw:', err?.message || err);
+  } finally {
+    clearTimeout(timer);
+  }
+  const kept = turn.ok ? proposedQuestionOf(turn.output, { observation, universe, partnerName }) : null;
+  const failureReason = !turn.ok ? turn.reason : kept.ok ? null : `invalid_${kept.rule}`;
+  const record = (outcome, reason) => modelCallRecord({ uid, session, intent: 'question', turn, outcome, failureReason: reason });
+  if (!kept?.ok) return answerWith(session, begun.day, captureLog(record('failure', failureReason)));
+  let stored;
+  try {
+    stored = await recordQuestion(db, { uid, sessionId, question: { text: kept.text, by: 'partner_proposed', at: new Date().toISOString() }, nowIso: new Date().toISOString(), ifNone: true });
+  } catch (err) {
+    // the call was paid: its record is written even when the question's write is not (review C4's rule)
+    await settle(captureLog(record('failure', 'persist_failed')), settleBy);
+    throw err;
+  }
+  return answerWith(stored, begun.day, captureLog(record('completion', null)));
+}
+
 // ── the handler ───────────────────────────────────────────────────────────────
 
-const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard };
+const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard, question: handleQuestion };
 
 export default async function handler(req, res) {
   const gated = await gateSharedResearchRoute(req, res, { methods: ['GET', 'POST'] });
   if (!gated) return undefined;
-  const ctx = { db: getFirebaseAdmin(), uid: gated.user.uid };
+  // Amendment C K-3: the five questions' switch, read once for this request — after the gate — and handed on
+  const ctx = { db: getFirebaseAdmin(), uid: gated.user.uid, frame: sharedResearchQuestionsMode() === 'on' };
   const action = req.method === 'GET' ? 'read' : req.body?.action;
   try {
     if (req.method === 'GET') return await handleGet(req, res, ctx);

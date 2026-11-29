@@ -270,11 +270,35 @@ export function buildBuildSystemPrompt({ partnerName, method = null, universe = 
   ].join('\n');
 }
 
+// ── the investigation's question (Amendment C N-11, K-9) ──────────────────────────
+
+/**
+ * The system prompt of the one proposal the partner makes for an own-words investigation's question: the player's
+ * words turned into one plain question a thesis could answer. The user turn is renderFrameUser's (the player's words,
+ * masked); the schema is investigationQuestion.js QUESTION_SCHEMA.
+ */
+export function buildQuestionSystemPrompt({ partnerName } = {}) {
+  return [
+    `You are ${partnerOf(partnerName)}, the player's research partner on FantasyTrades. The player wrote what they want to investigate. Turn it into one plain question a thesis could answer, without changing what they meant.`,
+    '',
+    'Rules:',
+    '1. One sentence, at most 140 characters, ending with a question mark.',
+    '2. Never a price, a forecast or a recommendation; never ask whether to buy or sell anything.',
+    '3. Use only numbers the player wrote. Write no symbol; name companies in plain words.',
+    "4. Do not hand the player's words back unchanged.",
+    '',
+    'Output (the schema you are given): question.',
+  ].join('\n');
+}
+
 /** What a strengthen step may revise, by part (§B12 Q-1 (a): the parts with a proposal of their own; never a pick). */
 const STRENGTHEN_REVISES = Object.freeze({ segment: 'the segment map (segments)', why: 'the why proposal (why)', wrongIf: 'the wrong-if options (wrongIfOptions)' });
 
-/** What each goal asks of the step (the user turn's goal line). */
-function goalLineOf({ goal, part, card, line }) {
+/**
+ * What each goal asks of the step (the user turn's goal line). `entryKind`: the session's entry — own words get their
+ * own claim check line (Amendment C K-6); a story's and a drop's line is unchanged.
+ */
+function goalLineOf({ goal, part, card, line, entryKind = null }) {
   const names = card?.names?.state === 'set' ? card.names.value.join(', ') : null;
   // §B13 T-2: find_names may run with no theme set; it then works on the question above, never on "the theme"
   const themed = card?.theme?.state === 'set' && card.theme.value;
@@ -282,7 +306,10 @@ function goalLineOf({ goal, part, card, line }) {
   const suggested = !themed && typeof card?.theme?.suggestion === 'string' && card.theme.suggestion !== '';
   const where = card?.segment?.state === 'set' && !card.segment.skipped ? card.segment.value : (themed ? card.theme.value : null);
   switch (goal) {
-    case 'verify_source': return "This step: check the starting point against its primary source: find the filing, release or report it rests on, and that source's own date. Suggest a theme for the thesis in a short phrase (themeSuggestion).";
+    case 'verify_source': return entryKind === 'observation'
+      // Amendment C K-6 (N-6): the claim check on own words — offered only while the five questions' switch is on
+      ? `This step: check what the player wrote against an original source: find the company filing, release or report that states it, and that source's own date. When no such source turns up, say so plainly.${themed || suggested ? '' : ' Suggest a theme for the thesis in a short phrase (themeSuggestion).'}`
+      : "This step: check the starting point against its primary source: find the filing, release or report it rests on, and that source's own date. Suggest a theme for the thesis in a short phrase (themeSuggestion).";
     case 'map_segments': return themed
       ? 'This step: map the theme into two to five segments (segments), then mark the one you would stand on (pick) with a one-line reason.'
       : `This step: map the idea behind the question above into two to five segments (segments), then mark the one you would stand on (pick) with a one-line reason.${suggested ? '' : ' The card has no theme yet: suggest one in your own words, a short noun phrase of two to six words, never a sentence (themeSuggestion).'}`;
@@ -290,6 +317,8 @@ function goalLineOf({ goal, part, card, line }) {
     case 'build_why': return `This step: build the why for ${names}: the reason they share (why.shared), one Source-backed reason per name (why.reasons) and the strongest point against (why.against). Offer up to three ways the thesis could be proved wrong (wrongIfOptions), mark the one you would pick (pick), and say which time frame fits (timeFramePick).`;
     case 'strengthen': return `This step: the card's ${part} is already set by the player. Look for evidence for or against it; do not pick for it.${STRENGTHEN_REVISES[part] ? ` Revise ${STRENGTHEN_REVISES[part]} only if the evidence changes it.` : ''}`;
     case 'pick': return `This step: no search. Pick for the player among the card's choices for ${part} and say why (pick, with two or three reasons). Cite only findings already on the record; a reason no finding backs is your own reasoning and has empty refs.`;
+    // Amendment C K-7: the point against has a step of its own; the line carries the field's format (the system prompt is unchanged)
+    case 'find_against': return `This step: find the strongest sourced point against the why for ${names} (because ${line(card?.why?.shared ?? '')})${themed ? ` on the theme ${line(card.theme.value)}` : ''}: a fact that cuts against it, such as a rival, a customer building its own, or a business that is shrinking. Write it in against: text (at most 240 characters) and refs (the findings it rests on, at least one); an empty text with empty refs when you find none, and never a point against without a source.${card?.wrongIf?.state === 'set' ? ' The wrong-if is already set: leave wrongIfOptions empty and pick null.' : ' Offer up to three ways the thesis could be proved wrong (wrongIfOptions), each a business condition and never a price, and mark the one you would pick (pick).'}`;
     default: return "This step: follow the player's direction below. It steers this step; it never changes the theme.";
   }
 }
@@ -341,15 +370,20 @@ function cardLinesOf(card, supported = [], line = seenIn()) {
  */
 export function renderBuildUser({
   question, entryKind, goal, part = null, shape = null, direction = null, card, supported = [], stepsLeft, findings, items, retrieval, room = null,
-  universe = gameUniverse,
+  universe = gameUniverse, workingQuestion = null,
 }) {
   const line = seenIn(universe);
-  const out = [`Question (fixed; never change it): ${line(question)}`, `Started from: ${STARTED[entryKind] ?? 'the player'}`];
+  const out = [`Question (fixed; never change it): ${line(question)}`];
+  // Amendment C K-9: the investigation's question, when the session has one — in its writer's wording, never a fact. A
+  // session with none gets today's prompt, byte for byte.
+  const working = workingQuestion && typeof workingQuestion.text === 'string' && workingQuestion.text ? workingQuestion : null;
+  if (working) out.push(`Working question (${working.by === 'partner_proposed' ? 'in your proposed wording' : "in the player's wording"}; a question to answer, not a fact): ${line(working.text)}`);
+  out.push(`Started from: ${STARTED[entryKind] ?? 'the player'}`);
   out.push('The thesis card as it stands:', ...cardLinesOf(card, supported, line));
   out.push('Listed companies with a sourced connection (the only names a thesis may use):');
   for (const c of supported) out.push(`  ${c.symbol} | ${line(c.name)} | ${line(c.role)} | ${line(c.relationship)}`);
   if (supported.length === 0) out.push('  (none yet)');
-  out.push(goalLineOf({ goal, part, card, line }));
+  out.push(goalLineOf({ goal, part, card, line, entryKind }));
   if (goal === 'direction') out.push(directionLineOf(shape));
   if (direction) out.push(`The player's direction (their words): ${line(direction)}`);
   out.push(`Steps left after this one: ${stepsLeft}`);

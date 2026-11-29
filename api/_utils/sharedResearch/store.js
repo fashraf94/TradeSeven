@@ -16,6 +16,7 @@
 //   readInvestigation, listOpen, readQuota, and the stored-fact reads
 //   readExploreStory, readExploreInvestigations   an Explore story at `open`; Explore's read (B6a X-2, X-1)
 //   readExploreAgent / exploreAgentOf             the read's `agent` (B6c X-9)
+//   beginQuestionProposal / recordQuestion        the investigation's question (Amendment C N-11, N-12)
 //   equippedListOf / readEquippedList             the list equip replaces (B6c X-9, Q-3; Q-4's saved-session read)
 //
 // The quota: `sharedResearchQuota/{uid}` (the player's day) and
@@ -208,7 +209,7 @@ export async function readExploreStory(db, storyId) {
  * `question` — read by id the same way. A session held twice counts once, ended if any read saw it ended (RF-4). At most
  * EXPLORE_DOCS_MAX documents with the quota (the agent, X-9, is readExploreAgent's).
  */
-export async function readExploreInvestigations(db, { uid }) {
+export async function readExploreInvestigations(db, { uid, frame = false }) {
   const mine = db.collection(SESSIONS_COLLECTION).where('userId', '==', uid).where('entry.itemRef.recordKind', '==', EXPLORE_RECORD_KIND);
   const [openSnap, endedSnap, recordSnap] = await Promise.all([
     mine.where('status', '==', 'open').limit(EXPLORE_OPEN_READ).get(),
@@ -229,7 +230,8 @@ export async function readExploreInvestigations(db, { uid }) {
     const r = dataOf(await researchWorkRefOf(db, s.researchWorkId).get());
     return [s.sessionId, isOwnedRecord(r, uid) ? r : null];
   }));
-  return exploreItemsOf({ live, last, records: new Map(records) });
+  // Amendment C C3: `frame` (the five questions' switch, read once by the route) — an open builder's parts and filled
+  return exploreItemsOf({ live, last, records: new Map(records), frame });
 }
 
 /**
@@ -593,8 +595,10 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
  * `lastStep` completed and the retrieval tally; the app's step count + 1.
  * `cardUpdate(card, recordAfter)`: a thesis builder step's proposals (Amendment B §B4.2), landed on the card read in
  * THIS transaction against the record as this step leaves it — the session's `thesis`, in the same write.
+ * `reportOf(before, after, recordAfter)` (Amendment C N-13, K-10; given only while the switch is on): the step's report,
+ * worked out here from the card before and after the landing, stored on its partner exchange as `report`.
  */
-export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null }) {
+export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   return db.runTransaction(async (tx) => {
@@ -615,8 +619,10 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
     take(turnPatch(r, { kind: 'completion', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }));
     tx.update(recordRef, recordPatch);
     const prior = s.retrieval ?? {};
+    const thesis = cardUpdate ? cardUpdate(s.thesis, r) : null;
+    const exchange = cardUpdate && reportOf ? { ...partnerExchange, report: reportOf(s.thesis, thesis, r) } : partnerExchange;
     const sessionPatch = {
-      exchanges: [...(s.exchanges ?? []), partnerExchange],
+      exchanges: [...(s.exchanges ?? []), exchange],
       stepsUsed: (s.stepsUsed ?? 0) + 1,
       // summaryWithheld (spec §16 FQ-5) is kept with the step, so its replay can say so too (refuter SI-4)
       lastStep: { ...s.lastStep, status: 'completed', endedAt: nowIso, error: null, query, summaryWithheld: summaryWithheld === true },
@@ -626,7 +632,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
         elapsedMs: (prior.elapsedMs ?? 0) + (retrieval?.elapsedMs ?? 0),
       },
       updatedAt: nowIso,
-      ...(cardUpdate ? { thesis: cardUpdate(s.thesis, r) } : {}),
+      ...(cardUpdate ? { thesis } : {}),
     };
     tx.update(ref, sessionPatch);
     const g = globalDayOf(dataOf(globalSnap), etDate);
@@ -880,10 +886,10 @@ export async function adoptIdea(db, { uid, sessionId, input, previewRev, compani
  * names (B1's company-name rule) and every number in it sits in a carried Source-backed fact, in the wrong-if text or
  * in the time frame's label. Horizon and price lines come from the card. Pure apart from its refusals.
  */
-export function thesisAdoptionOf({ session, record, companies, rev, statement = null }) {
+export function thesisAdoptionOf({ session, record, companies, rev, statement = null, frame = false }) {
   const card = session.thesis;
   if (!Number.isSafeInteger(rev) || rev !== card.rev) throw refuse(409, 'card_stale');
-  const ctx = cardContextOf({ record, supported: companies.supported, session });
+  const ctx = cardContextOf({ record, supported: companies.supported, session, frame });
   const { ready, blockers } = readinessOf(card, ctx);
   if (!ready) throw refuse(409, 'not_ready', { blockers });
   const composed = sentenceOf(card);
@@ -907,9 +913,10 @@ export function thesisAdoptionOf({ session, record, companies, rev, statement = 
 /**
  * Save a builder card (§B4.5): the card's checks before the transaction and inside it, then the shared mechanics
  * through the same adapter. The kept findings are the card's carried ids, never the client's; the list also carries
- * the card as `thesisCard` (§B10 S-B1, PF-1: written once, here — its only writer).
+ * the card as `thesisCard` (§B10 S-B1, PF-1: written once, here — its only writer). `frame`: the five questions' switch
+ * as the route read it (Amendment C K-3) — handed to every card context; the save rule never reads it (N-5).
  */
-export async function adoptThesis(db, { uid, sessionId, rev, statement = null, companiesFor, adapter, mintId, exchangeOf, nowIso }) {
+export async function adoptThesis(db, { uid, sessionId, rev, statement = null, companiesFor, adapter, mintId, exchangeOf, nowIso, frame = false }) {
   const { session, record } = await readInvestigation(db, { uid, sessionId });
   if (shapeOf(session) !== 'builder' || !session.thesis) throw refuse(400, 'invalid_intent', { reason: 'shape' }); // before the saved answer (RD-2)
   const saved = savedAs(record);
@@ -918,7 +925,7 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
   // §B13 T-4: a running step is named before the rev and readiness here too, so the save answers as the card route does
   // (review B4); the check inside the transaction below is the one that holds against a step that starts meanwhile
   if (isStaleRunning(session.lastStep, Date.parse(nowIso)) === false && session.lastStep?.status === 'running') throw refuse(409, 'step_in_flight');
-  const plan = thesisAdoptionOf({ session, record, companies: companiesFor(record), rev, statement });
+  const plan = thesisAdoptionOf({ session, record, companies: companiesFor(record), rev, statement, frame });
   return commitAdoption(db, {
     uid, sessionId, record, input: plan.input, selected: plan.selected, adapter, mintId, exchangeOf, nowIso, collisionCode: 'card_stale',
     recheck: (fresh, s) => {
@@ -926,10 +933,10 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
       // §B13 T-4: no save while a step is running — applyCard's own rule (a running step that is not stale), read in this
       // transaction, before the rev and before anything is written. A stale running step does not block.
       if (isStaleRunning(s.lastStep, Date.parse(nowIso)) === false && s.lastStep?.status === 'running') throw refuse(409, 'step_in_flight');
-      const again = thesisAdoptionOf({ session: s, record: fresh, companies: companiesFor(fresh), rev, statement });
+      const again = thesisAdoptionOf({ session: s, record: fresh, companies: companiesFor(fresh), rev, statement, frame });
       if (again.input.statement !== plan.input.statement || again.carried.join() !== plan.carried.join()) throw refuse(409, 'card_stale');
     },
-    keptOf: (fresh, s) => adapter.evidence(fresh, carriedIdsOf(s.thesis, cardContextOf({ record: fresh, supported: companiesFor(fresh).supported, session: s }))),
+    keptOf: (fresh, s) => adapter.evidence(fresh, carriedIdsOf(s.thesis, cardContextOf({ record: fresh, supported: companiesFor(fresh).supported, session: s, frame }))),
     listExtra: ({ watchlistId, fresh, session: s, keptFindingIds, statement: saved }) => ({
       [THESIS_CARD_FIELD]: savedCardOf(s.thesis, { watchlistId, sessionId, researchWorkId: fresh.researchWorkId, statement: saved, carried: keptFindingIds, savedAt: nowIso }),
     }),
@@ -978,8 +985,9 @@ export async function openOwnWords(db, { uid, requestId, sessionId, entry, excha
  * a `rev` that is not current answers `{ stale: true }` (the route's 409 card_stale with the fresh card); otherwise
  * the op is applied by thesis.js (refused 400 invalid_card with its reason), `rev + 1`, and ONE player exchange of
  * kind `card` appended (§B10 R-21): its op, part, a short label and the time, its id minted before the transaction.
+ * `frame`: the five questions' switch as the route read it (Amendment C K-3; a why confirm keeps its point against, N-10).
  */
-export async function applyCard(db, { uid, sessionId, opId, rev, op, part, value, exchangeId, exchangeOf, nowIso, names = {} }) {
+export async function applyCard(db, { uid, sessionId, opId, rev, op, part, value, exchangeId, exchangeOf, nowIso, names = {}, frame = false }) {
   const ref = sessionRefOf(db, sessionId);
   return db.runTransaction(async (tx) => {
     const s = dataOf(await tx.get(ref));
@@ -992,12 +1000,73 @@ export async function applyCard(db, { uid, sessionId, opId, rev, op, part, value
     if (isStaleRunning(s.lastStep, Date.parse(nowIso)) === false && s.lastStep?.status === 'running') throw refuse(409, 'step_in_flight');
     if (rev !== s.thesis.rev) return { session: s, record, applied: false, stale: true };
     if ((s.exchanges ?? []).filter((e) => e?.kind === CARD_EXCHANGE_KIND).length >= CARD_OPS_MAX) throw refuse(400, 'invalid_card', { reason: 'too_many_changes' });
-    const ctx = cardContextOf({ record, supported: companiesOf(record, { names, universe: universeOf(s) }).supported, session: s });
+    const ctx = cardContextOf({ record, supported: companiesOf(record, { names, universe: universeOf(s) }).supported, session: s, frame });
     const out = cardOpOf(s.thesis, { opId, op, part, value }, ctx);
     if (!out.ok) throw refuse(400, 'invalid_card', { reason: out.reason });
     const exchange = exchangeOf({ who: 'player', kind: CARD_EXCHANGE_KIND, text: out.label, at: nowIso, card: { op, part } }, { mintId: () => exchangeId });
     const patch = { thesis: out.card, exchanges: [...(s.exchanges ?? []), exchange], updatedAt: nowIso };
     tx.update(ref, patch);
     return { session: { ...s, ...patch }, record, applied: true };
+  });
+}
+
+// ── the investigation's question (Amendment C N-11, N-12; K-9) ─────────────────────
+
+/**
+ * The sessions the `question` action serves: the caller's own thesis builder opened from own words, while it is open
+ * (the session and its record). Anything else is refused: a ledger or a story's or drop's builder `invalid_intent`, an
+ * ended investigation `session_not_open`.
+ */
+function assertQuestionSession(s, record, uid) {
+  if (!isOwnedSession(s, uid)) throw refuse(404, 'session_not_found');
+  if (shapeOf(s) !== 'builder' || !s.thesis) throw refuse(400, 'invalid_intent', { reason: 'shape' });
+  if (s.entry?.kind !== 'observation') throw refuse(400, 'invalid_intent', { reason: 'entry' });
+  if (s.status !== 'open' || !isOwnedRecord(record, uid) || record.state !== 'open') throw refuse(409, 'session_not_open');
+}
+
+/**
+ * The partner's one proposal, begun (N-11, N-12): one transaction. A session that has a question, or whose proposal was
+ * already attempted, answers what is stored and calls nothing (`run: false`). Otherwise it counts one framing by
+ * beginFraming's own rule — the player's day (FRAMINGS_PER_DAY) and the app's ceiling — and marks the attempt
+ * (`questionProposedAt`, server-only), so at most one model call is ever made for a session. At either limit nothing is
+ * counted or marked and nothing is called: `run: false`, `limited: true`, no error.
+ * @returns {Promise<{ session: object, run: boolean, limited?: boolean, day: object }>}
+ */
+export async function beginQuestionProposal(db, { uid, sessionId, nowIso }) {
+  const etDate = etDateOf(nowIso);
+  const ref = sessionRefOf(db, sessionId);
+  return db.runTransaction(async (tx) => {
+    const s = dataOf(await tx.get(ref));
+    const record = s?.researchWorkId ? dataOf(await tx.get(researchWorkRefOf(db, s.researchWorkId))) : null;
+    const quotaSnap = await tx.get(quotaRefOf(db, uid));
+    const globalSnap = await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID));
+    assertQuestionSession(s, record, uid);
+    const day = playerDayOf(dataOf(quotaSnap), etDate);
+    if (s.question || s.questionProposedAt) return { session: s, run: false, day };
+    const g = globalDayOf(dataOf(globalSnap), etDate);
+    if (day.framingsRun >= FRAMINGS_PER_DAY || g.framings >= globalFramingCeiling()) return { session: s, run: false, limited: true, day };
+    tx.update(ref, { questionProposedAt: nowIso });
+    const after = { ...day, framingsRun: day.framingsRun + 1 };
+    tx.set(quotaRefOf(db, uid), { ...after, updatedAt: nowIso });
+    tx.set(quotaRefOf(db, GLOBAL_QUOTA_ID), { ...g, framings: g.framings + 1, updatedAt: nowIso });
+    return { session: { ...s, questionProposedAt: nowIso }, run: true, day: after };
+  });
+}
+
+/**
+ * Store the investigation's question `{ text, by, at }` (N-11): the player's edit (`set`, any number of times), or the
+ * partner's kept proposal — `ifNone`: only while the session still has none, so a proposal never replaces the player's
+ * own edit made meanwhile. The session must still be open.
+ */
+export async function recordQuestion(db, { uid, sessionId, question, nowIso, ifNone = false }) {
+  const ref = sessionRefOf(db, sessionId);
+  return db.runTransaction(async (tx) => {
+    const s = dataOf(await tx.get(ref));
+    const record = s?.researchWorkId ? dataOf(await tx.get(researchWorkRefOf(db, s.researchWorkId))) : null;
+    assertQuestionSession(s, record, uid);
+    if (ifNone && s.question) return s;
+    const patch = { question: { text: question.text, by: question.by, at: question.at }, updatedAt: nowIso };
+    tx.update(ref, patch);
+    return { ...s, ...patch };
   });
 }
