@@ -6,7 +6,7 @@
 //
 // THE GOLDEN WAS WRITTEN BY THIS FILE ON MAIN (424733fb), before any B7a code existed:
 //   GENERATE_QUESTIONS_OFF_GOLDEN=1 npx vitest run api/forge/shared-research.questionsOff.golden.test.js
-// Nine investigations run through the real route with the ids and the clock pinned, the model and the search as fixed
+// Eight investigations run through the real route with the ids and the clock pinned, the model and the search as fixed
 // seams. The ledgers first (a story — next, examine, direction, a replay, a failed refresh, a card op refused, the
 // preview and the save; a framed observation and its close; a SignalDrop), then the thesis builders: own words through
 // every builder request — a goal not on offer, a map, a direction step, its replay, a pick, a segment, a free op refused,
@@ -105,7 +105,7 @@ const res = () => { const r = { statusCode: null, body: null }; r.status = (c) =
 const call = async (req) => { resetUidRateLimits(); const r = res(); await handler({ headers: {}, query: {}, ...req }, r); return { status: r.statusCode, body: r.body }; };
 const post = (body) => call({ method: 'POST', body });
 const get = (query) => call({ method: 'GET', query });
-/** Called just before an investigation opens (or frames): the player's day is cleared, so all nine fit the day's three. */
+/** Called just before an investigation opens (or frames): the player's day is cleared, so all eight fit the day's three. */
 const opening = () => { state.env.store.delete(`sharedResearchQuota/${UID}`); };
 
 const turnOk = (output) => ({ ok: true, output, usage: { input: 8000, output: 600 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.022, stopReason: 'end_turn' });
