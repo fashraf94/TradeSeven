@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BAND_AGENT_NAME_MAX, BAND_DESK_IDS, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
-  bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel,
+  bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandChevronOf, bandHalfAreasOf,
 } from './bandModel';
 import { HUB_COMPOSITIONS } from './composition';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
@@ -141,5 +141,25 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandNameLines('Your archetype', 'p390')).toEqual(['Your', 'archetype']);
     expect(bandNameLines('Atlas', 'p390')).toEqual(['Atlas', null]);
     expect(bandNameLines('Trend Follower', 'desk')).toEqual(['Trend Follower', null]);
+  });
+});
+
+// The portfolio hub's slice 4 (the design's Band6): the chevron beside a half's name, and the cells each half's button lies over.
+describe('slice 4: the chevron and the halves\' cells', () => {
+  it('the chevron: always on the desktop; at the 390 shape for a two-word archetype name; never at 320', () => {
+    expect(bandChevronOf('desk', 'Speculator')).toBe(true);
+    expect(bandChevronOf('desk', null)).toBe(true);
+    expect(bandChevronOf('p390', 'Trend Follower')).toBe(true);
+    expect(bandChevronOf('p390', 'Speculator')).toBe(false);
+    expect(bandChevronOf('p390', '  Trend   Follower ')).toBe(true);
+    expect(bandChevronOf('p390', null)).toBe(false);
+    expect(bandChevronOf('p320', 'Trend Follower')).toBe(false);
+  });
+
+  it('each half\'s button covers its half\'s cells and never the split bar\'s', () => {
+    expect(bandHalfAreasOf('p390', true)).toEqual({ agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' });
+    expect(bandHalfAreasOf('p320', true)).toEqual({ agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' });
+    expect(bandHalfAreasOf('desk', false)).toEqual({ agent: '1 / 1 / 2 / 3', archetype: '1 / 4 / 2 / 6' });
+    expect(bandHalfAreasOf('p390', false)).toEqual({ agent: '1 / 1 / 3 / 3', archetype: '1 / 3 / 3 / 5' });
   });
 });

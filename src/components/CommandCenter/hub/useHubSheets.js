@@ -32,10 +32,18 @@
 // each open and used as its React key, exactly as EquipStation and
 // desktop/EquipBench do. LOAD-BEARING there — half of TraitsSheet's
 // orphan-cleanup safety invariant is a per-open remount — and the hub keeps it.
+//
+// The portfolio hub's slice 4 (Amendment D PH-52; the Fable review's S3F-7): in the book layout a sheet opened from a control INSIDE
+// the Loadout sheet opens OVER it, and the Loadout sheet stays (BookLayout.jsx draws it while the entry names it as the sheet to go
+// `back` to). The new sheet's opener is that control, so its close gives focus back to it; the close then makes the Loadout sheet the
+// open one again, with the Loadout's own opener. The overlay stack already keeps a lower sheet inert under the top one. Each read is
+// a literal ternary or a switch-guarded statement, so with the switch off this is today's one slot.
 
 import { useEffect, useRef, useState } from 'react';
 import { useHubOverlays } from './HubOverlays';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../../config/agentFormFlags';
+import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../../config/commandCenterPortfolioFlags';
+import { bookSheetOverLoadout } from './bookTabs';
 
 export const HUB_SHEETS = Object.freeze({
   HISTORY: 'history',
@@ -82,20 +90,28 @@ export function useHubSheets(rootRef) {
       // what opened the sheet it replaces (Amendment E V1.1 §3.2; review C1 — a research row in the activity sheet).
       const target = event?.currentTarget ?? null;
       const opener = sheet !== null && target?.closest?.('[data-hub-sheet-overlay]') ? openerRef.current : target;
-      openerRef.current = opener;
+      // Slice 4 (PH-52): opened over the Loadout sheet, the new sheet's opener is the control inside it.
+      openerRef.current = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? target : opener;
       release(false);
       // Agent form build A1: with the armory on, the archetype sheet is not a shipped sheet. The wide dialog is a HubSheet,
       // which registers itself; the phone's armory is the hero's own box, inside the hub, so it is no overlay at all.
       if (AGENT_FORM_ARMORY_ENABLED ? kind !== HUB_SHEETS.ARCHETYPE && LEGACY.has(kind) : LEGACY.has(kind)) {
         heldRef.current = `legacy:${kind}`;
-        stack.open(heldRef.current, { opener, within: rootRef.current });
+        stack.open(heldRef.current, { opener: COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? target : opener, within: rootRef.current });
       }
       if (kind === HUB_SHEETS.TRAITS) setTraitsEpoch((epoch) => epoch + 1);
-      setEntry(opened);
+      setEntry(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetOverLoadout(sheet, Boolean(target?.closest?.('[data-hub-sheet-overlay]')), kind) ? { ...opened, back: { kind: sheet, opener } } : opened);
       setSheet(kind);
     },
     close: () => {
       release(true);
+      // Slice 4 (PH-52): a sheet opened over the Loadout sheet closes back onto it; the Loadout keeps its own opener.
+      if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && entry?.back) {
+        openerRef.current = entry.back.opener;
+        setEntry(null);
+        setSheet(entry.back.kind);
+        return;
+      }
       setEntry(null);
       setSheet(null);
     },

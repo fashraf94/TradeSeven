@@ -216,13 +216,16 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
     expect(panel().getAttribute('aria-labelledby')).toBe(tabNamed('Partnership').id);
   });
 
-  it.each(['mobile', 'desktop'])('%s: each tab draws its panel — the Overview, today\'s Research panel, the archetype desk\'s Setups panel (slice 5), today\'s Partnership panel (PH-25)', async (where) => {
+  // Slice 4 replaced PH-25's stand-ins for Ideas and Partnership (CommandCenterHub.bookSheets.jsdom.test.jsx pins them); slice 5 the
+  // Setups tab's, with the archetype desk's own panel (CommandCenterHub.bookSetups.jsdom.test.jsx pins it).
+  it.each(['mobile', 'desktop'])('%s: each tab draws its panel — the Overview, slice 4\'s Ideas, the archetype desk\'s Setups panel (slice 5), slice 4\'s Partnership', async (where) => {
     await render(where);
     expect(part('[data-hub-book-overview]')).not.toBeNull();
     click(tabNamed('Ideas'));
     await flush();
     expect(panel().getAttribute('data-hub-book-panel')).toBe('ideas');
-    expect(panel().textContent).toContain(COPY.research.ideas);
+    expect(part('[data-hub-book-ideas]')).not.toBeNull();
+    expect(part('[data-hub-panel="research"]')).toBeNull();
     expect(part('[data-ib="positions"]')).toBeNull();
     click(tabNamed('Setups'));
     await flush();
@@ -232,6 +235,7 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
     expect(panel().textContent).toContain('Trend Follower’s desk');
     click(tabNamed('Partnership'));
     await flush();
+    expect(part('[data-hub-book-partnership]')).not.toBeNull();
     expect(panel().textContent).toContain(COPY.partnership.reserved);
   });
 });
@@ -239,7 +243,8 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
 // ── 2. The Overview, top to bottom ───────────────────────────────────────────────────────────────────────────────────────
 
 describe('the Overview, top to bottom, for a book owner', () => {
-  it.each(['mobile', 'desktop'])('%s: book line · Needs you · desk rows · table · marks stamp · reviews · Game history · Recent activity · the brief', async (where) => {
+  // Slice 4 (spec §4 slice 4): the daily brief left this list for the agent's sheet (CommandCenterHub.bookSheets.jsdom.test.jsx).
+  it.each(['mobile', 'desktop'])('%s: book line · Needs you · desk rows · table · marks stamp · reviews · Game history · Recent activity (the brief is the agent\'s sheet\'s)', async (where) => {
     r.window = windowOf(THREE);
     await render(where);
     const order = [
@@ -251,8 +256,8 @@ describe('the Overview, top to bottom, for a book owner', () => {
       part(`[aria-label="${COPY.games.reviewsAvailable}"]`),
       byRole(panel(), 'button', COPY.history.rowLabel(3))[0],
       part('[data-hub-section="activity"]'),
-      part('[data-hub-section="brief"]'),
     ];
+    expect(part('[data-hub-section="brief"]')).toBeNull();
     order.forEach((el, i) => expect(el, `part ${i}`).toBeTruthy());
     for (let i = 1; i < order.length; i += 1) expect(precedes(order[i - 1], order[i]), `part ${i - 1} before part ${i}`).toBe(true);
     // The stamp is the table's own last line.
@@ -647,15 +652,18 @@ describe('the loadout: no tab, a sheet, from the game strip on the phone and the
     expect(document.activeElement).toBe(opener);
   });
 
-  it('mobile: the armor row opens the armory in its own sheet (the hero\'s box stays closed); it joins the overlay stack and gives focus back to what opened the loadout', async () => {
+  // Slice 4 (Amendment D PH-52; the Fable review's S3F-7): the armory opens OVER the loadout's sheet, which stays, and its close lands back
+  // on the loadout's armor row; the loadout's own close then gives focus to what opened it.
+  it('mobile: the armor row opens the armory in its own sheet (the hero\'s box stays closed), over the loadout\'s; it joins the overlay stack, and closing it returns to the loadout', async () => {
     await render('mobile');
     const opener = stripOpener();
     click(opener);
     await flush();
-    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    const row = byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0];
+    click(row);
     await flush();
-    // The armory takes the hub's one sheet slot: the loadout's sheet is gone, the armory's is open.
-    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
+    // The armory opens over the loadout's sheet, which stays (PH-52).
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).not.toBeNull();
     const armory = dialogNamed(ARMORY_COPY.title);
     expect(armory).not.toBeNull();
     expect(armory.getAttribute('data-hub-sheet')).toBe('bottom');
@@ -674,16 +682,21 @@ describe('the loadout: no tab, a sheet, from the game strip on the phone and the
     press(armory, 'Escape');
     await flush();
     expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).not.toBeNull();
+    expect(document.activeElement).toBe(row);
+    press(dialogNamed(BOOK_COPY.loadoutSheet), 'Escape');
+    await flush();
     expect(hostOf().hasAttribute('inert')).toBe(false);
     expect(document.activeElement).toBe(stripOpener());
   });
 
-  it('desktop: the armor row opens today\'s armory dialog, on the stack, and Escape gives focus back to the Deploy card\'s opener', async () => {
+  it('desktop: the armor row opens today\'s armory dialog over the loadout\'s, on the stack; Escape returns to the loadout\'s row, then to the Deploy card\'s opener', async () => {
     await render('desktop');
     const opener = byRole(document.querySelector('[data-hub-slot="deploy"]'), 'button', LOADOUT_COPY.openCard)[0];
     click(opener);
     await flush();
-    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    const row = byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0];
+    click(row);
     await flush();
     const armory = dialogNamed(ARMORY_COPY.title);
     expect(armory).not.toBeNull();
@@ -692,6 +705,9 @@ describe('the loadout: no tab, a sheet, from the game strip on the phone and the
     press(armory, 'Escape');
     await flush();
     expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    expect(document.activeElement).toBe(row);
+    press(dialogNamed(BOOK_COPY.loadoutSheet), 'Escape');
+    await flush();
     expect(hostOf().hasAttribute('inert')).toBe(false);
     expect(document.activeElement).toBe(opener);
   });
@@ -819,10 +835,10 @@ describe('no player-facing "Shadow" in anything the book layout draws (spec PH-5
   // a decision, not a drift. Inside the layout's own region and its two new sheets there is none. The inventory of today's kept strings
   // (report R1; Amendment B PH-29): the Deploy card's title, the armory dialog's centre and intro, the first deployment's why (not drawn
   // by Needs you), and the Huddle sheet's eyebrow (no Huddle member in this suite). Slice 2: the hero's three — its name line, its
-  // stage's label and its image label — left with the band, which carries none (CommandCenterHub.bookBand.jsdom.test.jsx).
-  const KEPT = () => new Set([
-    COPY.deploy.title, ARMORY_COPY.centre, ARMORY_COPY.intro, COPY.nextAction.firstWhy, COPY.huddle.sheetEyebrow,
-  ]);
+  // stage's label and its image label — left with the band, which carries none (CommandCenterHub.bookBand.jsdom.test.jsx). Slice 4
+  // (Amendment D PH-50): the Deploy card's title and the armory dialog's centre label name the agent in the book layout, so the page and
+  // every sheet now carry none at all (the Huddle sheet's eyebrow: CommandCenterHub.bookLayoutHuddle.jsdom.test.jsx).
+  const KEPT = () => new Set([]);
   /** Every visible text node and every label in `root` that names Shadow, each as drawn. */
   function shadowHits(root) {
     const hits = [];
@@ -833,12 +849,12 @@ describe('no player-facing "Shadow" in anything the book layout draws (spec PH-5
     }
     return hits;
   }
-  it.each(['mobile', 'desktop'])('%s: the whole page and every sheet the layout opens name "Shadow" only in today\'s kept strings, and the layout\'s own region and new sheets not at all', async (where) => {
+  it.each(['mobile', 'desktop'])('%s: the whole page and every sheet the layout opens name "Shadow" nowhere (slice 4, PH-50), the layout\'s own region and new sheets included', async (where) => {
     net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
     await render(where);
-    // Every occurrence, counted: on the wide compositions the Deploy card's title, and with today's armory dialog open its centre
-    // label. The band (the stage) carries none (slice 2).
-    const expected = (extra = []) => [...(where === 'mobile' ? [] : [COPY.deploy.title]), ...extra].sort();
+    // Every occurrence, counted: none, anywhere, at every step. The band (the stage) carries none (slice 2); the Deploy card's title and
+    // the armory dialog's centre label name the agent (slice 4).
+    const expected = (extra = []) => [...extra].sort();
     const check = (label, extra) => {
       const hits = shadowHits(document.body);
       for (const s of hits) expect(KEPT().has(s), `${label}: "${s}"`).toBe(true);
@@ -857,7 +873,8 @@ describe('no player-facing "Shadow" in anything the book layout draws (spec PH-5
     const armory = dialogNamed(ARMORY_COPY.title);
     expect(armory).not.toBeNull();
     if (where === 'mobile') expect(shadowHits(armory), 'the phone armory\'s new sheet').toEqual([]);
-    check('the armory open', where === 'mobile' ? [] : [ARMORY_COPY.centre]);
+    check('the armory open', []);
+    if (where !== 'mobile') expect(armory.textContent).toContain(BOOK_COPY.named.armoryCentre('Atlas'));
   });
 
   it('the scan sees a "Shadow" the view would carry (a planted desk name), so the row above is not vacuous', async () => {

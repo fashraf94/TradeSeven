@@ -654,7 +654,7 @@ const PERMITTED_TERMINALS = Object.freeze({
   // The armory flip's LD-1 (founder ruling, Nov 8, 2026): the League door's one-shot intent. Outside this directory because
   // App marks it (App reaches here only through the gate, the picker and the chrome predicates); it imports nothing and
   // reads no flag, so the walk stopping here hides nothing.
-  'src/utils/hubEntryIntent.js': 'takeLoadoutEntry — the League door\'s one-shot intent, taken by each shell\'s first render on the flag-on arm (LD-1)',
+  'src/utils/hubEntryIntent.js': 'takeLoadoutEntry — the League door\'s one-shot intent, taken by each shell\'s first render on the flag-on arm (LD-1), or, with the portfolio switch on, by the book scope for the shell (Amendment B PH-30)',
   // Command Center Amendment E V1.1 Part 2 (§1, §2.2, §3; rulings R-D1 to R-D4): the research door. The flag module (its own, for
   // the entry chunk's sake; read at call time through hub/hubFlags.js sharedResearchMode(); it imports nothing: the row below reads
   // inside it); the admission hook and the two readers, one per record, keyed by uid and auth epoch, each with a SINGLE import
@@ -688,6 +688,16 @@ const PERMITTED_TERMINALS = Object.freeze({
   // nothing else), set by the Overview to turn the Cash row off; the screen never sets it.
   'src/components/PracticeField/IdeaBookScreen.jsx': "the Idea book's parts — BookLine, Strip, PosTable and DesksTab — drawn from the scope's one read, handed in (spec 20261126 PH-10)",
   'src/components/PracticeField/ideaBookPartsOptions.js': "the Idea book parts' options scope: the Cash row off in the hub's Overview, the Desks content's head and calls off in its Setups tab (spec PH-10, PH-7; Amendment A PH-28)",
+  // The portfolio hub's slice 4 (spec 20261126 §4 slice 4; Amendment D PH-51): the Ideas tab draws two more of the screen's parts (the
+  // idea detail, IdeaPanel, and History, HistoryTab, whose row is FinishedRow), and the hub's own result sheet draws a finished idea in
+  // the Idea book's own parts and words (its ResultSheet holds an effect and its own fixed overlay, so the hub cannot draw it). The
+  // three modules the drawn parts take — the parts, the style and the chrome words — are terminals: the slice 3 row below scans each
+  // for activity with the drawn parts, and the S5 row names what the hub takes. Explore's switch is read through its accessor, at call
+  // time, only for the Ideas tab's Explore door (hub/hubFlags.js exploreDoorOpen; it imports nothing).
+  'src/components/PracticeField/IdeaBookParts.jsx': "the Idea book's small parts (the eyebrow, the desk mark, the quote, the call word): no read, effect, timer or listener (spec PH-10)",
+  'src/components/PracticeField/ideaBookStyle.js': "the Idea book's style values and helpers, drawn by its parts in the hub: data and pure functions (spec PH-10)",
+  'src/components/PracticeField/ideaBookCopy.js': "the Idea book's chrome words and its finished idea's key: data and pure functions (spec PH-10)",
+  'src/config/exploreFlags.js': "EXPLORE_MODE through its call-time accessor — the Ideas tab's Explore door is drawn only at 'on' (Amendment D PH-51)",
 });
 /** framer-motion: motion.div and useReducedMotion (the house precedent for OS reduced motion); react-dom: createPortal for the sheet. */
 const PERMITTED_PACKAGES = Object.freeze(['framer-motion', 'react', 'react-dom']);
@@ -1472,8 +1482,14 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     '/config/commandCenterPortfolioFlags': ['COMMAND_CENTER_PORTFOLIO_HUB_ENABLED'],
     // The portfolio hub's slice 3 (spec 20261126 PH-10; Amendment A PH-25): the four parts the book layout draws, never the
     // screen's default export (the full-window page, which the card alone opens), and the parts' options scope.
-    '/PracticeField/IdeaBookScreen': ['BookLine', 'DesksTab', 'PosTable', 'Strip'],
+    '/PracticeField/IdeaBookScreen': ['BookLine', 'DesksTab', 'HistoryTab', 'IdeaPanel', 'PosTable', 'Strip'],
     '/PracticeField/ideaBookPartsOptions': ['IdeaBookPartsOptions'],
+    // Slice 4 (Amendment D PH-51): the Idea book's parts, style and words its drawn parts take, for the Ideas tab and the result sheet;
+    // and Explore's call-time accessor, for the Explore door.
+    '/PracticeField/IdeaBookParts': ['CallWord', 'DeskMark', 'Eyebrow', 'Quote'],
+    '/PracticeField/ideaBookStyle': ['BOOK_TEXT', 'HAIR', 'IB', 'mono', 'signColor'],
+    '/PracticeField/ideaBookCopy': ['IDEA_BOOK_COPY', 'finishedKeyOf', 'thesisCapOf'],
+    '/config/exploreFlags': ['exploreMode'],
   });
 
   it('across every file of the directory, exactly these names and no others', () => {
@@ -1521,6 +1537,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     const takers = (tail, name) => hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), tail).includes(name));
     for (const name of ['BookLine', 'PosTable', 'Strip']) expect(takers('/PracticeField/IdeaBookScreen', name), name).toEqual([HUB_FILE('sections/BookOverview.jsx')]);
     expect(takers('/PracticeField/IdeaBookScreen', 'DesksTab')).toEqual([HUB_FILE('sections/BookSetups.jsx')]);
+    // Slice 4: the idea detail and History are the Ideas tab's (the Partnership tab takes History from there).
+    for (const name of ['HistoryTab', 'IdeaPanel']) expect(takers('/PracticeField/IdeaBookScreen', name), name).toEqual([HUB_FILE('sections/BookIdeas.jsx')]);
     expect(takers('/PracticeField/IdeaBookScreen', 'default')).toEqual([]);
     expect(takers('/PracticeField/ideaBookPartsOptions', 'IdeaBookPartsOptions').sort()).toEqual([HUB_FILE('sections/BookOverview.jsx'), HUB_FILE('sections/BookSetups.jsx')].sort());
     // The taker scan bites: a planted default import of the screen is seen.
@@ -1547,8 +1565,10 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
   // function must be put in one list or the other.
   it('slice 3: the Idea book parts the hub draws, inside their terminal, hold no read, timer, listener, observer or effect', () => {
     const SCREEN = 'src/components/PracticeField/IdeaBookScreen.jsx';
-    const DRAWN = ['BookLine', 'Strip', 'PosTable', 'DesksTab', 'NamePanel', 'IdeaPanel', 'Ledger', 'Words', 'DeskSection'];
-    const PAGE_ONLY = ['Tabs', 'FinishedRow', 'ResultSheet', 'HistoryTab', 'useWidth', 'Quiet', 'IdeaBookScreen'];
+    // Slice 4: History (HistoryTab and its FinishedRow) is drawn in the hub's Ideas and Partnership tabs, so it moved to DRAWN. The
+    // screen's ResultSheet holds an effect and stays the page's: the hub's result sheet draws the finished idea in the parts' own words.
+    const DRAWN = ['BookLine', 'Strip', 'PosTable', 'DesksTab', 'NamePanel', 'IdeaPanel', 'Ledger', 'Words', 'DeskSection', 'HistoryTab', 'FinishedRow'];
+    const PAGE_ONLY = ['Tabs', 'ResultSheet', 'useWidth', 'Quiet', 'IdeaBookScreen'];
     const code = read(SCREEN);
     const fns = new Map();
     const ranges = new Map();

@@ -52,4 +52,55 @@ export function bookPartsLayoutOf(composition, width) {
  * and on the phone the armory's. The armory's key is its own, not today's ARCHETYPE, so an armory open in one layout never reopens
  * in the other layout's home when the layout changes (review S3W-2, S3W-3): each layout closes the other's.
  */
-export const BOOK_SHEETS = /* @__PURE__ */ Object.freeze({ LOADOUT: 'loadout', ARMORY: 'bookArmory' });
+export const BOOK_SHEETS = /* @__PURE__ */ Object.freeze({ LOADOUT: 'loadout', ARMORY: 'bookArmory', RESULT: 'bookResult', AGENT: 'bookAgent', ARCHETYPE: 'bookArchetype' });
+
+/**
+ * The Scouting Board's sheet key (hub/useHubSheets.js HUB_SHEETS.SCOUTING, which bookTabs.test.js pins equal): a literal, since this
+ * module imports only ./composition.
+ */
+export const BOOK_SCOUTING_SHEET = 'scouting';
+
+/**
+ * Slice 4 (Amendment D PH-52): whether the sheet `kind` opening now opens OVER the Loadout sheet — the open sheet is the Loadout's and
+ * the control that opens the new one sits inside an open sheet's overlay (`inside`: hub/useHubSheets.js reads it from the control). The
+ * one exception is the Scouting Board (review S4W-1): its own Deploy is admitted only while it is the hub's one overlay (the deploy
+ * provider's rule), and a deploy's ceremony must not run over the Loadout sheet (S3F-10), so it takes the Loadout's place as in slice 3.
+ */
+export function bookSheetOverLoadout(open, inside, kind) {
+  return open === BOOK_SHEETS.LOADOUT && inside === true && kind !== BOOK_SCOUTING_SHEET;
+}
+
+/** Slice 4: whether the Loadout sheet is drawn — it is the open sheet, or the one a sheet opened over it goes back to (PH-52). */
+export function bookLoadoutShown(sheet) {
+  return sheet.sheet === BOOK_SHEETS.LOADOUT || sheet.entry?.back?.kind === BOOK_SHEETS.LOADOUT;
+}
+
+/** Slice 4: how many of the story selector's stories the agent's sheet lists under "Worth exploring" (the design's three). */
+export const WORTH_EXPLORING_LIMIT = 3;
+
+/** The view's desk ids (keys, never shown): the agent's desk and the archetype's (hub/bandModel.js BAND_DESK_IDS, the same two). */
+export const BOOK_DESK_IDS = /* @__PURE__ */ Object.freeze({ agent: 'shadow', archetype: 'archetype' });
+
+/** Slice 4: a desk of the view by its id, or null (`view.desks[]`, the server's: `deskName`, `lane`, `passed`). */
+export function bookDeskOf(view, deskId) {
+  const desks = view && Array.isArray(view.desks) ? view.desks : [];
+  return desks.find((d) => d && d.desk === deskId) ?? null;
+}
+
+/** Slice 4: the desks that considered drafts at their last part (`passed`), archetype first as the view orders them. */
+export function bookConsideredDesks(view) {
+  const desks = view && Array.isArray(view.desks) ? view.desks : [];
+  return desks.filter((d) => d && d.passed && Array.isArray(d.passed.drafts) && d.passed.drafts.length > 0);
+}
+
+/** Slice 4: the groups "In the portfolio" lists — every slot holding or entering an idea; an open slot holds none. */
+export function bookPortfolioGroups(view) {
+  const groups = view && Array.isArray(view.groups) ? view.groups : [];
+  return groups.filter((g) => g && g.state !== 'open');
+}
+
+/** Slice 4: a finished idea of the view's history by its key (ideaBookCopy.js finishedKeyOf, handed in), or null. */
+export function bookFinishedOf(view, key, keyOf) {
+  const items = view && view.history && Array.isArray(view.history.items) ? view.history.items : [];
+  return items.find((f) => keyOf(f) === key) ?? null;
+}

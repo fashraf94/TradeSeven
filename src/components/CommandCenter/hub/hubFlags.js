@@ -28,6 +28,8 @@ import {
 // Shared Research (Command Center Amendment E V1.1 §1; ruling R-D4): the research door's mode, from its own flag module
 // (not featureFlags.js, for the entry chunk's sake), on its own import line.
 import { SHARED_RESEARCH_MODE, SHARED_RESEARCH_MODES } from '../../../config/sharedResearchFlags';
+// The portfolio hub's slice 4: Explore's switch, through its own accessor, on its own import line (read only in the book layout).
+import { exploreMode } from '../../../config/exploreFlags';
 
 export function hubFlags() {
   return {
@@ -47,6 +49,16 @@ export function sharedResearchMode() {
   const modes = SHARED_RESEARCH_MODES;
   const mode = SHARED_RESEARCH_MODE;
   return Array.isArray(modes) && modes.includes(mode) ? mode : 'off';
+}
+
+/**
+ * The portfolio hub's slice 4 (Amendment D PH-51): whether the Ideas tab draws its "Explore" door. Explore is open to every player only
+ * at EXPLORE_MODE 'on' (src/config/exploreFlags.js: the Explore tab is then first on the Search page for everyone). At 'allowlist' it
+ * opens only for a player Explore's own research read admits, a read the hub does not make, so the hub draws no door then; at 'off'
+ * nobody sees Explore. Read at CALL time, through the flag module's own accessor.
+ */
+export function exploreDoorOpen() {
+  return exploreMode() === 'on';
 }
 
 /** Slice S2b: the Scouting Board's flag, as the shells read it (anything but exactly `true` reads false). */

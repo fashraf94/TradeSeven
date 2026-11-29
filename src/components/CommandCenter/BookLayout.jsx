@@ -10,8 +10,9 @@
 //     stop, the arrow keys (and Home, End) move the selection and the focus together, a modified arrow belongs to the browser. On
 //     the phone it sticks to the top of the hub's scroll pane, as today's does; on the wide compositions it takes the place of the
 //     three-area list (ShadowStage.jsx draws none in this layout) as a row under the hero.
-//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, today's Research panel; Setups, the archetype desk's own panel
-//     (sections/BookSetups.jsx, slice 5: its idea, its note and what it considered, PH-7); Partnership, today's Partnership panel (PH-25).
+//   - BookPanel: the Overview (sections/BookOverview.jsx); Ideas, slice 4's Ideas tab (sections/BookIdeas.jsx); Setups, the archetype
+//     desk's own panel (sections/BookSetups.jsx, slice 5: its idea, its note and what it considered, PH-7); Partnership, slice 4's (today's
+//     Partnership panel, then History). Slice 3 drew stand-ins for the three (PH-25).
 //   - BookPhoneBody / BookWidePanel: the tab row and the panel, holding the tab, which opens on what today's selection becomes
 //     (hub/bookTabs.js bookTabOf). A tab change cancels an uncommitted hold, as today's tab and area changes do (spec V1.2 §5.5); a
 //     desk row's tab change moves focus to the new tab, since the row goes away with its panel (review S3W-1).
@@ -24,25 +25,34 @@
 //     from inside it (the armory, the record, the book, the traits, the Scouting Board) takes the hub's one sheet slot, as any
 //     sheet opened from a sheet does (hub/useHubSheets.js), and gives focus back to what opened the Loadout.
 //   - The phone armory gets its sheet here too (Armory.jsx PhoneArmorySheet): the hero's box no longer hosts it in this layout.
+// Slice 4 (spec §4 slice 4; Amendment D PH-50 to PH-52): the Ideas tab (sections/BookIdeas.jsx) and the Partnership tab (the built
+// panel, then the Idea book's History) replace slice 3's stand-ins; the result sheet, the agent's sheet and the archetype's sheet
+// (BookSheets.jsx) open from a Finished or History row and from the band's two halves, and are drawn here, beside the tab they can
+// change. The Setups arm is slice 5's (sections/BookSetups.jsx); the archetype's sheet's "Open Setups" lands on it.
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file).
 
 import React, { use, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../theme/motion';
-import { BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './hub/bookTabs';
+import { BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './hub/bookTabs';
+import { DISPLAY_ACTIONS } from './hub/deployDisplay';
+import { finishedKeyOf } from '../PracticeField/ideaBookCopy';
 import { HUB_AREAS, HUB_COMPOSITIONS, rovingIndex } from './hub/composition';
 import { HubBookReadContext } from './hub/hubBookRead';
+import { HUB_LAYOUTS } from './hub/hubLayout';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C, HAIR } from './hub/hubStyle';
 import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
 import HubSheet from './HubSheet';
-import { Label } from './HubParts';
+import { Label, Section } from './HubParts';
 import { AreaBody } from './panels/AreaPanel';
 import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
+import BookIdeas, { BookHistory } from './sections/BookIdeas';
 import BookSetups from './sections/BookSetups';
+import { BookAgentSheet, BookArchetypeSheet, BookResultSheet } from './BookSheets';
 import { PhoneArmorySheet } from './Armory';
 
 /**
@@ -50,6 +60,40 @@ import { PhoneArmorySheet } from './Armory';
  * calls its opener with no event, so the hub names its button for the sheet to give focus back to (Safari never focuses a click).
  */
 export const DEPLOY_LOADOUT_OPENER = '[data-hub-slot="deploy"] [data-loadout-deploy-next]';
+
+/** The read's settled answers (PracticeField/useIdeaBook.js): it has answered, with a book or without. 'idle' and 'loading' have not. */
+const SETTLED = /* @__PURE__ */ Object.freeze(['ready', 'off', 'error']);
+
+/**
+ * Slice 4 (Amendment B PH-30): the League door's loadout intent, carried by the book scope (HubBookScope.jsx `loadoutCarry`) until the
+ * read settles, then settled ONCE. Called by each shell while it renders — the hub's render-time pattern: its own sheet state, set in
+ * its own render — and only once the shell's root is in the page, so the sheet's opener (and its focus fallback) is the hub's root:
+ *   - the read answered with a book: the book layout's loadout sheet opens, once (unless another sheet is open);
+ *   - it answered without one (no book, not admitted, a failed first read): today's Loadout tab or area already holds the intent.
+ * Either way the intent is spent; a later read that brings a book opens nothing.
+ */
+export function settleLoadoutEntry(scope, sheet, root) {
+  const carry = scope?.loadoutCarry;
+  if (!carry || carry.pending !== true || !root || !SETTLED.includes(scope.read?.status)) return;
+  carry.pending = false;
+  if (scope.layout === HUB_LAYOUTS.BOOK && sheet.sheet === null) sheet.open(BOOK_SHEETS.LOADOUT)({ currentTarget: root });
+}
+
+/**
+ * Slice 4 (review S4W-2, S4W-3, S4R-1; the HU-4 / S3W-2 rule: no sheet opens without a tap): whether the open sheet belongs to the book
+ * layout and has lapsed — the layout is not the book's (a read that took the book away) and the sheet is one of the layout's own, or one
+ * opened over its Loadout sheet (PH-52: its entry names the Loadout to go `back` to, whatever its own key); or it is a finished idea's
+ * result whose idea the view no longer holds. Each shell closes it while it renders (a sheet over the Loadout closes back onto the
+ * Loadout, which then lapses in the next render), so none reopens on its own when the book or the idea comes back.
+ */
+export function bookSheetLapsed(scope, sheet) {
+  const book = scope?.layout === HUB_LAYOUTS.BOOK;
+  if (!book && sheet.entry?.back) return true;
+  const kind = sheet.sheet;
+  if (!Object.values(BOOK_SHEETS).includes(kind)) return false;
+  if (!book) return true;
+  return kind === BOOK_SHEETS.RESULT && !bookFinishedOf(scope.read?.book ?? null, sheet.entry?.key ?? null, finishedKeyOf);
+}
 
 export const bookTabId = (idBase, tab) => `${idBase}-book-tab-${tab}`;
 export const bookPanelId = (idBase) => `${idBase}-book-panel`;
@@ -138,7 +182,22 @@ function focusing(select, idBase, preventScroll = false) {
  */
 const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
 
-export function BookPanel({ idBase, tab, view, layout, sections, actions, onSelectTab, reducedMotion }) {
+/**
+ * Slice 4 (PH-6): the Partnership tab — the built Partnership panel, then the Idea book's History (every finished idea is an idea, so
+ * this is History with the Ideas filter; the record's counts wait for the view). A row opens the result sheet.
+ */
+function PartnershipBody({ view, sections, actions, onOpenResult }) {
+  return (
+    <div data-hub-book-partnership="" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} />
+      <Section label={BOOK.partnership.history} data-hub-book-partnership-section="history">
+        <BookHistory view={view} onOpenResult={onOpenResult} />
+      </Section>
+    </div>
+  );
+}
+
+export function BookPanel({ idBase, tab, view, layout, sections, actions, onSelectTab, onOpenResult, onOpenExplore, reducedMotion }) {
   return (
     <>
       <style data-hub-book-press="">{BOOK_PRESS_CSS}</style>
@@ -148,11 +207,11 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
           {tab === BOOK_TABS.OVERVIEW ? (
             <BookOverview view={view} layout={layout} sections={sections} actions={actions} onDesk={(desk) => onSelectTab(bookTabForDesk(desk))} />
           ) : tab === BOOK_TABS.IDEAS ? (
-            <AreaBody area={HUB_AREAS.RESEARCH} sections={sections} actions={actions} />
+            <BookIdeas view={view} door={sections.researchDoor ?? null} onWork={actions.openResearch} onExplore={onOpenExplore} onContinue={actions.continueResearch} onRetryDoor={actions.retryResearchDoor} onOpenResult={onOpenResult} />
           ) : tab === BOOK_TABS.SETUPS ? (
             <BookSetups view={view} layout={layout} />
           ) : (
-            <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} />
+            <PartnershipBody view={view} sections={sections} actions={actions} onOpenResult={onOpenResult} />
           )}
         </motion.div>
       </div>
@@ -160,13 +219,29 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
   );
 }
 
-/** The loadout's sheet (PH-17): today's Loadout area, whole. The phone's Deploy card first, as its Loadout tab drew it. */
+/**
+ * Slice 4 (the Fable review's S3F-10): the phone sheet's Deploy card can start a Retry while the sheet is open, and the deploy's ceremony
+ * then covers the sheet, which is still there when it closes (CommandCenterHub.bookCeremony.jsdom.test.jsx). So a Retry closes the
+ * Loadout sheet as it starts, as the strip's Retry closes the armory (CommandCenterHub.jsx). Every other action is the card's own.
+ */
+function retryClosing(onAction, onClose) {
+  if (typeof onAction !== 'function') return onAction;
+  return (kind) => {
+    if (kind === DISPLAY_ACTIONS.RETRY) onClose();
+    onAction(kind);
+  };
+}
+
+/**
+ * The loadout's sheet (PH-17): today's Loadout area, whole. The phone's Deploy card first, as its Loadout tab drew it. Slice 4 (PH-52):
+ * a sheet opened from a control inside it opens over it, and it stays, so that sheet's close lands back on that control.
+ */
 export function BookLoadoutSheet({ phone = false, sections, actions, lists, onClose, opener, fallbackFocus, reducedMotion }) {
   const body = (
     <>
       {phone ? (
         <div style={{ marginBottom: 16 }}>
-          <PhoneDeployCard deploy={sections.deploy} onAction={actions.deployAction} onOpenBoard={actions.openBoard} idea={sections.deployingWith ?? null} reconfirm={actions.reconfirmHuddle ? { onReconfirm: actions.reconfirmHuddle } : null} />
+          <PhoneDeployCard deploy={sections.deploy} onAction={retryClosing(actions.deployAction, onClose)} onOpenBoard={actions.openBoard} idea={sections.deployingWith ?? null} reconfirm={actions.reconfirmHuddle ? { onReconfirm: actions.reconfirmHuddle } : null} />
         </div>
       ) : null}
       <AreaBody area={HUB_AREAS.ARCHETYPE} sections={sections} actions={actions} />
@@ -185,10 +260,39 @@ export function BookLoadoutSheet({ phone = false, sections, actions, lists, onCl
 }
 
 /**
- * The phone: the tab row (sticky) and the panel, where today's tab row and panel were; and the two sheets this layout adds — the
- * loadout's and the armory's. `initialTab` is today's tab when the layout arrives.
+ * Slice 4: a Finished or History row's tap opens the result sheet on that idea's key, giving focus back to the row (handed in: the
+ * rows call their opener with no event).
  */
-export function BookPhoneBody({ idBase, initialTab, width, sections, actions, agent, lists, sheet, onCloseSheet, onTabChange, reducedMotion }) {
+function resultOpener(sheet) {
+  return (key, row) => sheet.open(BOOK_SHEETS.RESULT, { key })({ currentTarget: row });
+}
+
+/**
+ * Slice 4: the three sheets this slice adds, drawn by both bodies beside the tab they can change. The agent's and the archetype's doors
+ * close their sheet and select their tab; focus goes back to the band's half, as every sheet's close gives it to its opener. A result
+ * whose idea the view no longer holds draws nothing.
+ */
+function BookSheetsOf({ phone = false, view, sheet, sections, actions, stories, onCloseSheet, select, reducedMotion }) {
+  const door = (next) => () => { onCloseSheet(); select(next); };
+  const common = { phone, onClose: onCloseSheet, opener: sheet.opener, fallbackFocus: sheet.fallback, reducedMotion };
+  const finished = sheet.sheet === BOOK_SHEETS.RESULT ? bookFinishedOf(view, sheet.entry?.key ?? null, finishedKeyOf) : null;
+  return (
+    <>
+      {finished ? <BookResultSheet f={finished} {...common} /> : null}
+      {sheet.sheet === BOOK_SHEETS.AGENT ? (
+        <BookAgentSheet sections={sections} actions={actions} stories={stories} onWork={actions.openResearch} onOpenIdeas={door(BOOK_TABS.IDEAS)} {...common} />
+      ) : null}
+      {sheet.sheet === BOOK_SHEETS.ARCHETYPE ? <BookArchetypeSheet onOpenSetups={door(BOOK_TABS.SETUPS)} {...common} /> : null}
+    </>
+  );
+}
+
+/**
+ * The phone: the tab row (sticky) and the panel, where today's tab row and panel were; and the sheets this layout adds — the loadout's
+ * and the armory's (slice 3), the result, the agent's and the archetype's (slice 4). `initialTab` is today's tab when the layout arrives;
+ * `stories` the research door's stories (null outside admission); `onOpenExplore` the Explore door's action, when Explore is open.
+ */
+export function BookPhoneBody({ idBase, initialTab, width, sections, actions, agent, lists, sheet, onCloseSheet, onTabChange, stories = null, onOpenExplore, reducedMotion }) {
   const scope = use(HubBookReadContext);
   const [tab, setTab] = useState(() => bookTabOf(initialTab));
   const select = (next) => { onTabChange?.(); setTab(next); };
@@ -197,9 +301,10 @@ export function BookPhoneBody({ idBase, initialTab, width, sections, actions, ag
     <>
       <BookTabRow idBase={idBase} tab={tab} onSelect={select} phone />
       <div style={{ padding: '14px 14px 24px' }}>
-        <BookPanel idBase={idBase} tab={tab} view={view} layout={bookPartsLayoutOf(HUB_COMPOSITIONS.PHONE, width)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase, true)} reducedMotion={reducedMotion} />
+        <BookPanel idBase={idBase} tab={tab} view={view} layout={bookPartsLayoutOf(HUB_COMPOSITIONS.PHONE, width)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase, true)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} />
       </div>
-      {sheet.sheet === BOOK_SHEETS.LOADOUT ? (
+      <BookSheetsOf phone view={view} sheet={sheet} sections={sections} actions={actions} stories={stories} onCloseSheet={onCloseSheet} select={select} reducedMotion={reducedMotion} />
+      {bookLoadoutShown(sheet) ? (
         <BookLoadoutSheet
           phone
           sections={sections}
@@ -258,15 +363,16 @@ const DEPLOY_SLOT = 'deploy';
  * The wide compositions' tabs and their panel, in today's panel slot (CommandCenterHub.jsx), and the loadout's sheet. `initialArea`
  * is today's area when the layout arrives.
  */
-export function BookWidePanel({ composition, idBase, initialArea, sections, actions, lists, sheet, onCloseSheet, onTabChange, reducedMotion }) {
+export function BookWidePanel({ composition, idBase, initialArea, sections, actions, lists, sheet, onCloseSheet, onTabChange, stories = null, onOpenExplore, reducedMotion }) {
   const scope = use(HubBookReadContext);
   const [tab, setTab] = useState(() => bookTabOf(initialArea));
   const select = (next) => { onTabChange?.(); setTab(next); };
   return (
     <div data-hub-book-wide={composition} style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <BookTabRow idBase={idBase} tab={tab} onSelect={select} compact={composition !== HUB_COMPOSITIONS.DESKTOP} />
-      <BookPanel idBase={idBase} tab={tab} view={scope.read.book} layout={bookPartsLayoutOf(composition, null)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase)} reducedMotion={reducedMotion} />
-      {sheet.sheet === BOOK_SHEETS.LOADOUT ? (
+      <BookPanel idBase={idBase} tab={tab} view={scope.read.book} layout={bookPartsLayoutOf(composition, null)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} />
+      <BookSheetsOf view={scope.read.book} sheet={sheet} sections={sections} actions={actions} stories={stories} onCloseSheet={onCloseSheet} select={select} reducedMotion={reducedMotion} />
+      {bookLoadoutShown(sheet) ? (
         <BookLoadoutSheet sections={sections} actions={actions} lists={lists} onClose={onCloseSheet} opener={sheet.opener} fallbackFocus={sheet.fallback} reducedMotion={reducedMotion} />
       ) : null}
     </div>

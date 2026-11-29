@@ -40,7 +40,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({
 }));
 
 import CommandCenterHub from './CommandCenterHub';
-import { HUB_COPY as COPY } from './hub/hubCopy';
+import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY } from './hub/hubCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { click, injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
@@ -121,5 +121,49 @@ describe('a Huddle member\'s book layout: the Huddle chip stays beside the band 
     await act(async () => { click(chip); await Promise.resolve(); });
     const dialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent.includes('The tape was firm.'));
     expect(dialog).toBeTruthy();
+  });
+});
+
+// The portfolio hub's slice 4 (Amendment D PH-50): for a book owner no string in the hub says "Shadow" — the Huddle sheet's eyebrow names
+// the agent (by the band's rule), in the book layout only. A Huddle member with no book still sees today's eyebrow.
+describe('the Huddle sheet\'s eyebrow names the agent for a book owner, and stays today\'s for a player with no book (PH-50)', () => {
+  const huddleDialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent.includes('The tape was firm.')) ?? null;
+  const shadowIn = (root) => {
+    const hits = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (/shadow/i.test(node.nodeValue)) hits.push(node.nodeValue.trim());
+    for (const el of [root, ...root.querySelectorAll('*')]) for (const attr of ['aria-label', 'title', 'alt']) if (el.hasAttribute?.(attr) && /shadow/i.test(el.getAttribute(attr))) hits.push(el.getAttribute(attr));
+    return hits;
+  };
+  it.each(['mobile', 'desktop'])('%s: a book owner\'s Huddle sheet says "Huddle with Atlas", and no "Shadow" anywhere on the page', async (site) => {
+    await render(site);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
+    const dialog = huddleDialog();
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain(PORTFOLIO_HUB_COPY.named.huddleEyebrow('Atlas'));
+    expect(dialog.textContent).not.toContain(COPY.huddle.sheetEyebrow);
+    expect(shadowIn(document.body)).toEqual([]);
+  });
+
+  // Review S4T-I (M60): with no usable name the eyebrow takes the fallback, never "Shadow".
+  it.each(['mobile', 'desktop'])('%s: with no usable agent name the eyebrow says "your agent", and no "Shadow"', async (site) => {
+    r.agent = { ...r.agent, agent: { ...r.agent.agent, name: '   ' } };
+    await render(site);
+    await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
+    const dialog = huddleDialog();
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain(PORTFOLIO_HUB_COPY.named.huddleEyebrow(PORTFOLIO_HUB_COPY.named.agentFallback));
+    expect(dialog.textContent).not.toMatch(/shadow/i);
+  });
+
+  it.each(['mobile', 'desktop'])('%s: a Huddle member with no book sees today\'s eyebrow, "Huddle with Shadow"', async (site) => {
+    net.book = null;
+    await render(site);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
+    const dialog = huddleDialog();
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain(COPY.huddle.sheetEyebrow);
   });
 });

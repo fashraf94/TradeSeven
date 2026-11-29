@@ -192,7 +192,11 @@ import HubBookScope from './HubBookScope';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 import { BOOK_SHEETS } from './hub/bookTabs';
-import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookWideGrid } from './BookLayout';
+import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookSheetLapsed, bookWideGrid, settleLoadoutEntry } from './BookLayout';
+// Slice 4 (spec 20261126 §4 slice 4; Amendment D PH-50 to PH-52): the band's two halves open their sheets through a scope the shell puts
+// around its stage whenever the switch is on (so nothing above the hero's figure changes with the layout); the Explore door's switch.
+import { BookBandOpenContext } from './BookBand';
+import { exploreDoorOpen } from './hub/hubFlags';
 // Slice 5 (spec 20261126 PH-16; Amendment D PH-49): in the book layout the header's first line is today's date and the market state,
 // from the readers' one read (`sections.market`), where today's has the date and the account's name. It rides on the shared date the
 // header already takes (useShared below; HubHeader.jsx then leaves the name out), so the header element never changes or remounts.
@@ -422,7 +426,8 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
   const width = useHubWidth(rootRef);
   const placement = useNavClearance(stripRef);
   // The armory flip's LD-1: a visit the League door started opens on the Loadout tab, once (utils/hubEntryIntent.js).
-  const [tab, setTab] = useState(PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);
+  // The portfolio hub's slice 4 (PH-30): inside the book scope the scope has taken the intent (HubBookScope.jsx), and hands it here.
+  const [tab, setTab] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);
   const composition = HUB_COMPOSITIONS.PHONE;
   const actions = {
     ...wired,
@@ -455,8 +460,12 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
   // The portfolio hub's slice 3: the loadout's and the armory's sheets belong to the book layout; a layout that leaves it (an owner
   // change) frees the slot. And today's armory (the hero's box, ARCHETYPE) has no home in the book layout: the book arriving closes it,
   // so an armory never reopens in the other layout's home without a tap (review S3W-2, S3W-3; the HU-4 rule above).
-  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && (sheet.sheet === BOOK_SHEETS.LOADOUT || sheet.sheet === BOOK_SHEETS.ARMORY) && use(HubBookReadContext)?.layout !== HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 4 (review S4W-2, S4W-3): every sheet of the book layout's own, and a result whose idea the view no longer holds (BookLayout.jsx).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === HUB_SHEETS.ARCHETYPE && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers — in the book layout it opens the
+  // loadout's sheet, with the hub's root as its opener (BookLayout.jsx settleLoadoutEntry).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED) settleLoadoutEntry(use(HubBookReadContext), sheet, rootRef.current);
   return (
     <HubLayoutContext.Provider value={composition}>
       <style data-hub-css="">{HUB_SCOPED_CSS}</style>
@@ -486,19 +495,38 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
             // whose agent figure is this hero, the same element; both band figures are paused behind the armory's sheet, so the phone
             // draws one live figure, as today.
             <PhoneArmoryScope open={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? false : sheet.sheet === HUB_SHEETS.ARCHETYPE} agent={runtime.agent} onClose={runtime.closeSheet} opener={sheet.opener} reducedMotion={shared.reducedMotion} width={width}>
-              <PhoneStage
-                size={shadowSizeFor(composition, width)}
-                status={shared.status}
-                processing={shared.display.processing}
-                words={statusWordsOf(deploy, shared)}
-                selectedArea={AREA_FOR_PHONE_TAB[tab]}
-                summaries={shared.summaries}
-                reducedMotion={shared.reducedMotion}
-                createdAttemptId={shared.createdAttemptId}
-                paused={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet === BOOK_SHEETS.ARMORY : coverOpen}
-                holdPhase={deploy?.holdPhase ?? null}
-                progress={deploy?.progress ?? null}
-              />
+              {/* Slice 4: with the switch on the stage sits in the band's open scope in either layout (the hero never remounts). */}
+              {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? (
+                <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE) }}>
+                  <PhoneStage
+                    size={shadowSizeFor(composition, width)}
+                    status={shared.status}
+                    processing={shared.display.processing}
+                    words={statusWordsOf(deploy, shared)}
+                    selectedArea={AREA_FOR_PHONE_TAB[tab]}
+                    summaries={shared.summaries}
+                    reducedMotion={shared.reducedMotion}
+                    createdAttemptId={shared.createdAttemptId}
+                    paused={use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet === BOOK_SHEETS.ARMORY : coverOpen}
+                    holdPhase={deploy?.holdPhase ?? null}
+                    progress={deploy?.progress ?? null}
+                  />
+                </BookBandOpenContext.Provider>
+              ) : (
+                <PhoneStage
+                  size={shadowSizeFor(composition, width)}
+                  status={shared.status}
+                  processing={shared.display.processing}
+                  words={statusWordsOf(deploy, shared)}
+                  selectedArea={AREA_FOR_PHONE_TAB[tab]}
+                  summaries={shared.summaries}
+                  reducedMotion={shared.reducedMotion}
+                  createdAttemptId={shared.createdAttemptId}
+                  paused={coverOpen}
+                  holdPhase={deploy?.holdPhase ?? null}
+                  progress={deploy?.progress ?? null}
+                />
+              )}
             </PhoneArmoryScope>
           ) : (
             <PhoneStage
@@ -533,6 +561,8 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
             sheet={sheet}
             onCloseSheet={runtime.closeSheet}
             onTabChange={() => deploy?.cancelCharging()}
+            stories={researchDoor?.stories ?? null}
+            onOpenExplore={exploreDoorOpen() && typeof hub?.setScreen === 'function' ? () => hub.setScreen('search') : undefined}
             reducedMotion={shared.reducedMotion}
           />
         ) : <PhoneTabRow idBase={shared.idBase} tab={tab} onSelect={selectTab} />}
@@ -636,7 +666,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   const width = useHubWidth(rootRef);
   const composition = composeHub({ site: HUB_SITES.DESKTOP, width });
   // LD-1: desktop already opens on the Loadout area; it takes the door's intent so the intent cannot outlive the visit.
-  const [area, setArea] = useState(PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);
+  // The portfolio hub's slice 4 (PH-30): inside the book scope the scope has taken the intent (HubBookScope.jsx), and hands it here.
+  const [area, setArea] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);
   // Slice S7 (R-S7-3): each selection that CHANGED the area is one response for Shadow; re-selecting the current area is none.
   const [areaEvent, setAreaEvent] = useState(0);
   const actions = {
@@ -661,7 +692,10 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   // owner or epoch change (review B3: the open investigation is the former owner's).
   if (sheet.sheet === HUB_SHEETS.RESEARCH && !researchSheetHeldBy(researchDoor, sheet.entry)) runtime.closeSheet();
   // The portfolio hub's slice 3: the loadout's sheet belongs to the book layout; a layout that leaves it (an owner change) frees the slot.
-  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === BOOK_SHEETS.LOADOUT && use(HubBookReadContext)?.layout !== HUB_LAYOUTS.BOOK) runtime.closeSheet();
+  // Slice 4 (review S4W-2, S4W-3): so are slice 4's sheets, and a result whose idea the view no longer holds (BookLayout.jsx).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
+  // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers (BookLayout.jsx settleLoadoutEntry).
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED) settleLoadoutEntry(use(HubBookReadContext), sheet, rootRef.current);
   // Slice 3: in the book layout the stage selects no area. Slice 2 keeps that site (review S2G-1): the stage's connector re-measures on
   // a change of area, so the null also clears today's dotted connector the moment the band takes the stage's place.
   const stage = (
@@ -752,7 +786,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
         {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : <NextActionCard nextAction={sections.nextAction} deploy={sections.deploy} onAct={actions.nextAction} onLater={actions.laterNextAction} holdWiring={actions.nextActionHold} holding={actions.nextActionHolding} />}
       </div>
       <div data-hub-slot="main" style={grid.main}>
-        <div data-hub-slot="stage" style={{ gridArea: 'stage', minWidth: 0 }}>{stage}{DRB_HUDDLE_ENABLED && huddle ? <HuddleChip chip={huddle.chip} onOpen={actions.openHuddle} /> : null}</div>
+        <div data-hub-slot="stage" style={{ gridArea: 'stage', minWidth: 0 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE) }}>{stage}</BookBandOpenContext.Provider> : stage}{DRB_HUDDLE_ENABLED && huddle ? <HuddleChip chip={huddle.chip} onOpen={actions.openHuddle} /> : null}</div>
         <div data-hub-slot="panel" style={{ gridArea: 'panel', minWidth: 0 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
           <BookWidePanel
             composition={composition}
@@ -764,6 +798,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
             sheet={sheet}
             onCloseSheet={runtime.closeSheet}
             onTabChange={() => deploy?.cancelCharging()}
+            stories={researchDoor?.stories ?? null}
+            onOpenExplore={exploreDoorOpen() && typeof hub?.setScreen === 'function' ? () => hub.setScreen('search') : undefined}
             reducedMotion={shared.reducedMotion}
           />
         ) : panel}</div>

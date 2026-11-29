@@ -677,6 +677,14 @@
       "count": 0,
       "authority": "The portfolio hub's slice 2 (spec 20261126 V1 section 4 slice 2; Amendment C PH-38, PH-39, PH-41) - the band's pure model: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
     },
+    "src/components/CommandCenter/sections/BookIdeas.jsx": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 4 (spec 20261126 V1 section 4 slice 4; Amendment D PH-51) - the book layout's Ideas tab: no motion of its own, zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/BookSheets.jsx": {
+      "count": 0,
+      "authority": "The portfolio hub's slice 4 (spec 20261126 V1 section 4 slice 4; Amendment D PH-51) - the result sheet, the agent's sheet and the archetype's sheet: no motion of their own (HubSheet's, through motionToken), zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
     "src/components/CommandCenter/sections/BookSetups.jsx": {
       "count": 0,
       "authority": "The portfolio hub's slice 5 (spec 20261126 V1 section 4 slice 5; PH-7, PH-11) - the Setups tab's panel: no motion of its own (the panel's fade is BookLayout.jsx's), zero raw transition literals from birth. Registered in the commit that introduces it."

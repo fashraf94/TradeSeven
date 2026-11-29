@@ -56,13 +56,18 @@ import { SET_ALONE, UNLIT, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
 import { armoryLines } from './hub/archetypeLines';
 import { HUB_COMPOSITIONS } from './hub/composition';
-import { ARMORY_COPY, HUB_COPY as COPY } from './hub/hubCopy';
+import { ARMORY_COPY, HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO, PHONE_TARGET, tint } from './hub/hubStyle';
 import HubSheet from './HubSheet';
 import { Eyebrow, HubButton, Icon, useHubComposition } from './HubParts';
 // The portfolio hub's slice 3 (spec 20261126 PH-17): the phone armory's sheet, for the book layout. The switch is a literal (off on
 // merge), so the ring's two reads of the sheet's scope fold away and the hero box's ring is today's.
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
+// Slice 4 (Amendment D PH-50): in the book layout the wide dialog's centre label names the agent it opened for, by the band's rule (a
+// literal ternary at the label, so with the switch off it is today's).
+import { HubBookReadContext } from './hub/hubBookRead';
+import { HUB_LAYOUTS } from './hub/hubLayout';
+import { bandAgentName } from './hub/bandModel';
 
 /**
  * The six sets, clockwise from the top, in the locked Identity Contract order (ArchetypePicker.jsx ARCHETYPE_ORDER, which
@@ -440,7 +445,7 @@ function ArmoryDialog({ onClose, agent }) {
             <div aria-hidden="true" style={{ position: 'absolute', left: cx - ring.centre / 2 - 10, top: cy - ring.centre / 2 - 10, width: ring.centre + 20, height: ring.centre + 20, borderRadius: '50%', background: `radial-gradient(circle, ${tint('teal', 0.1)}, transparent 70%)` }} />
             <RingLine cx={cx} cy={cy} radius={ring.radius} />
             <div style={{ position: 'absolute', left: cx - ring.centre / 2, top: cy - ring.centre / 2, width: ring.centre, textAlign: 'center' }}>
-              <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: C.teal, display: 'block', marginBottom: -14, position: 'relative', zIndex: 1 }}>{ARMORY_COPY.centre}</span>
+              <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: C.teal, display: 'block', marginBottom: -14, position: 'relative', zIndex: 1 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.armoryCentre(bandAgentName(agent?.name) ?? BOOK.band.agentFallback) : ARMORY_COPY.centre}</span>
               <CentreFigure archetype={previewed} size={ring.centre} reducedMotion={reducedMotion} />
             </div>
             <div role="listbox" aria-label={ARMORY_COPY.sets} aria-orientation="horizontal" onKeyDown={onKeyDown} data-armory-listbox="" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>

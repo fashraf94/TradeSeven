@@ -152,10 +152,11 @@ const CLIENT_READS = {
   ],
   "src/components/CommandCenter/CommandCenterHub.jsx": [
     "loadoutLine: PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? scopeDeployLine(use(PerGameLoadoutContext)) ?? loadoutLineOf(sections.loadout) : loadoutLineOf(sections.loadout),",
-    // The armory flip's LD-1: the League door's one-shot intent, taken by each shell's first render.
-    "const [tab, setTab] = useState(PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);",
+    // The armory flip's LD-1: the League door's one-shot intent, taken by each shell's first render. The portfolio hub's slice 4 (PH-30):
+    // inside the book scope (the portfolio switch on) the scope takes it and hands it here; today's read is the off arm.
+    "const [tab, setTab] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? PHONE_TABS.LOADOUT : DEFAULT_PHONE_TAB) : DEFAULT_PHONE_TAB);",
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
-    "const [area, setArea] = useState(PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);",
+    "const [area, setArea] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);",
     "const panel = PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
     "deploy: PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
     "PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
@@ -178,7 +179,14 @@ const CLIENT_READS = {
   ],
   "src/components/CommandCenter/sections/DeploySection.jsx": [
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
+    // The portfolio hub's slice 4 (PH-50): the book layout's title names the agent from the loadout scope, read only while per-game loadouts
+    // are on (as Armory.jsx reads it); the whole line is a literal ternary on the portfolio switch, whose off arm is today's title.
+    "<div style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.deployTitle((PER_GAME_LOADOUT_ENABLED ? bandAgentName(use(PerGameLoadoutContext)?.agent?.name) : null) ?? BOOK.named.agentFallback) : COPY.deploy.title}</div>",
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? <DeployLoadoutLine onOpen={onOpenLoadout} /> : (",
+  ],
+  // The portfolio hub's slice 4 (PH-50): the book layout's Huddle eyebrow, by the same rule as the Deploy card's title.
+  "src/components/CommandCenter/HuddleSheet.jsx": [
+    "<HubSheet title={COPY.huddle.sheetTitle} eyebrow={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.huddleEyebrow((PER_GAME_LOADOUT_ENABLED ? bandAgentName(use(PerGameLoadoutContext)?.agent?.name) : null) ?? BOOK.named.agentFallback) : COPY.huddle.sheetEyebrow} label={COPY.huddle.sheetLabel} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>",
   ],
   "src/components/League/LeagueDeskParts.jsx": [
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? <TrainingLoadoutSlot agentLoadout={agentLoadout} /> : (",
