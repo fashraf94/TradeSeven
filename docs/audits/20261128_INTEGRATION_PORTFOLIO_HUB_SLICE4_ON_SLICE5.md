@@ -150,7 +150,11 @@ The pictures are in `docs/audits/20261128_PORTFOLIO_HUB_SLICE4_ON_SLICE5_PICTURE
 
 ### 4.5 The pushed head
 
-The commit after the code head adds only this report, its pictures and its `docs/README.md` row. Tailwind does not scan `docs/`, so they cannot change the build, but some tests read `docs/`. So the full suite and the build pair ran again at that commit before the push. Their results are added below in the next commit, which changes only this section.
+The commit after the code head adds only this report, its pictures and its `docs/README.md` row. Tailwind does not scan `docs/`, so they cannot change the build, but some tests read `docs/`. So the full suite and the build pair ran again at that commit, `cbec7dab`, before the push:
+- **The full Linux suite** (the same setup as §4.1): **exit 0** in 383 s. 1,732 files; **40,475 passed, 0 failed**, 203 skipped (40,678), the same as at the code head.
+- **The switch-off build against `main` `1656fd5e`:** both builds exit 0, 125 files each with the same names, **0 of 64 non-map files differ**, and `index.html` is `d8e6f19fce90…` on both sides. The one difference is the hub chunk's source map.
+
+The commit after `cbec7dab` changes only this section, to record these results.
 
 ## 5. What the merge changed in either slice
 
