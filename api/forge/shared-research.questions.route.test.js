@@ -463,6 +463,19 @@ describe('N-11, N-12: the investigation\'s question', () => {
     expect(env.doc(`sharedResearchQuota/${UID}`).framingsRun ?? 0).toBe(0);
     expect(state.turns.length).toBe(0);
   });
+  it('a proposal never replaces the player\'s edit made while its call ran', async () => {
+    const o = await openOwn();
+    const id = o.session.sessionId;
+    state.turnQueue.push(async () => {
+      const edit = await post({ action: 'question', sessionId: id, mode: 'set', text: 'Which glass makers earn from AI?' });
+      expect(edit.statusCode).toBe(200);
+      return asked('Which companies earn from the glass inside AI data centers?');
+    });
+    const r = await post({ action: 'question', sessionId: id, mode: 'propose' });
+    expect(r.statusCode).toBe(200);
+    expect(r.body.question).toMatchObject({ text: 'Which glass makers earn from AI?', by: 'player_wrote' });
+    expect(sessionDoc(id).question).toMatchObject({ text: 'Which glass makers earn from AI?', by: 'player_wrote' });
+  });
   it('the builder\'s prompt gets the working-question line only once the session has one', async () => {
     const o = await openOwn();
     const id = o.session.sessionId;
