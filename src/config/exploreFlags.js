@@ -30,10 +30,11 @@ export const EXPLORE_MODES = Object.freeze(['off', 'allowlist', 'on']);
  *   'on'         the Explore tab is first for everyone and the nav says "Explore";
  *                only players the read admits can start an investigation (FQ-4).
  *
- * RUNWAY: 'off' ships with Build 1 (dark). 'allowlist' is its own one-line
- * founder PR, after the two rules blocks and the stories index are deployed to
- * production and the AI-buildout collection is published with real companies and
- * real sources (spec §6, FQ-1); 'on' is another. Never a build PR; each step moves
+ * RUNWAY: 'off' shipped with Build 1 (dark). 'allowlist' is live as of its own
+ * one-line founder PR (Nov 29, 2026), after the two rules blocks and the stories
+ * index were deployed to production and the pilot pair of the AI-buildout
+ * collection was published with real companies and real sources (spec §6, FQ-1);
+ * 'on' is another. Never a build PR; each step moves
  * the first row of exploreFlags.test.js in the same commit (BUILD_RULES §2). The 'on'
  * step also reconciles, in that commit, the three nav rows that list the Search
  * entry by its label "Search" (src/components/Navigation/leagueHide.nav.jsdom.test.jsx,
@@ -45,7 +46,7 @@ export const EXPLORE_MODES = Object.freeze(['off', 'allowlist', 'on']);
  * idea sheet, which does everything else.
  */
 // Pinned by: exploreFlags.test.js (the pin and this value move together — BUILD_RULES §2).
-export const EXPLORE_MODE = 'off';
+export const EXPLORE_MODE = 'allowlist';
 
 /** The switch at call time: 'off' for any value outside EXPLORE_MODES. */
 export function exploreMode() {
