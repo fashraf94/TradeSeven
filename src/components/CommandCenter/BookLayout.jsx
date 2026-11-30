@@ -177,10 +177,12 @@ function focusing(select, idBase, preventScroll = false) {
  * press showed nothing. This shows it at once — the token's scrim laid over the row's own background while it is pressed, with no
  * motion of any kind — for the parts' tappable rows in the Overview and the Setups body only. Today the Overview's desk rows, slot
  * headers and name rows are its rows; the Setups panel (slice 5, sections/BookSetups.jsx) draws no tappable row, so its scope waits.
+ * The round before the flip (the Fable cumulative review's CF-5): the Idea book's History too (sections/BookIdeas.jsx BookHistory,
+ * `data-hub-book-history`), so the Finished rows on Ideas and Partnership press like the Overview's.
  * Its own element beside the panel, never the hub's shared style (HUB_SCOPED_CSS): a plain string, so with the switch off nothing of
  * it ships.
  */
-const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
+const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active, [data-hub-book-history] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
 
 /**
  * Slice 4 (PH-6): the Partnership tab — the built Partnership panel, then the Idea book's History (every finished idea is an idea, so

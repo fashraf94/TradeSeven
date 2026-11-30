@@ -447,9 +447,12 @@ describe('Needs you draws every kind the selector returns, with its action and L
 // ── S3F-4: a press on the book's rows ────────────────────────────────────────────────────────────────────────────────────
 
 describe('a press on the Idea book\'s rows shows at once in the hub (review S3F-4; Amendment B PH-33, R12)', () => {
-  /** The book layout's one pressed state, as written: a background on :active, from a token, with no motion, in its two scopes. */
-  const PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
-  it.each(['mobile', 'desktop'])('%s: one style of its own beside the panel, scoped to the Overview and Setups, reaching every desk row, slot header and name row; no motion', async (where) => {
+  /**
+   * The book layout's one pressed state, as written: a background on :active, from a token, with no motion, in its three scopes. The round
+   * before the flip (the Fable cumulative review's CF-5): the third is the Idea book's History, the Finished rows on Ideas and Partnership.
+   */
+  const PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active, [data-hub-book-history] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
+  it.each(['mobile', 'desktop'])('%s: one style of its own beside the panel, scoped to the Overview, Setups and History, reaching every desk row, slot header and name row; no motion', async (where) => {
     net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
     await render(where);
     const styles = [...document.querySelectorAll('style[data-hub-book-press]')];
@@ -465,9 +468,9 @@ describe('a press on the Idea book\'s rows shows at once in the hub (review S3F-
     // A background, from a colour token, over the row's own inline style; nothing that moves.
     expect(css).toMatch(/:active\s*\{\s*background-image:[^}]*var\(--ft-scrim-rgb\)[^}]*!important;\s*\}$/);
     expect(css).not.toMatch(/transition|animation|transform|scale|translate|will-change|#[0-9a-f]{3,8}\b/i);
-    // Every selector is scoped to the Overview or the Setups body.
+    // Every selector is scoped to the Overview, the Setups body or the Idea book's History (the Finished rows).
     const selectors = css.slice(0, css.indexOf('{')).split(',').map((s) => s.trim());
-    expect(selectors).toEqual(['[data-hub-book-overview] .ib-tap:active', '[data-hub-book-setups] .ib-tap:active']);
+    expect(selectors).toEqual(['[data-hub-book-overview] .ib-tap:active', '[data-hub-book-setups] .ib-tap:active', '[data-hub-book-history] .ib-tap:active']);
     // It reaches the parts' tappable rows: both desk rows, every slot header and every name row (jsdom matches the scope, not :active).
     const scope = '[data-hub-book-overview] .ib-tap';
     const rows = { desks: part('[data-ib="strip"]').querySelectorAll('button'), headers: part('[data-ib="positions"]').querySelectorAll('[data-ib-group] > button'), names: part('[data-ib="positions"]').querySelectorAll('[data-ib-name]') };
@@ -481,6 +484,32 @@ describe('a press on the Idea book\'s rows shows at once in the hub (review S3F-
     await flush();
     expect(document.querySelectorAll('style[data-hub-book-press]')).toHaveLength(1);
     expect(part('[data-hub-book-setups]')).not.toBeNull();
+  });
+
+  // The round before the flip (CF-5): the Finished rows on Ideas and Partnership take the same instant press as the Overview's and Setups'
+  // rows — the one style above, no transition, no scale — and only in the book layout's History.
+  it.each([
+    ['mobile', 'Ideas'],
+    ['mobile', 'Partnership'],
+    ['desktop', 'Ideas'],
+    ['desktop', 'Partnership'],
+  ])('%s, %s: every Finished row is reached by the press, and nothing on it moves', async (where, tab) => {
+    const view = viewOf('history');
+    expect(view.history.items.length).toBeGreaterThan(0);
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    click(tabNamed(tab));
+    await flush();
+    const rows = [...panel().querySelectorAll('[data-hub-book-history] button')];
+    expect(rows).toHaveLength(view.history.items.length);
+    const css = document.querySelector('style[data-hub-book-press]').textContent;
+    const scopes = css.slice(0, css.indexOf('{')).split(',').map((s) => s.trim().replace(/:active$/, ''));
+    for (const row of rows) {
+      expect(row.classList.contains('ib-tap'), row.getAttribute('aria-label')).toBe(true);
+      expect(scopes.some((s) => row.matches(s)), row.getAttribute('aria-label')).toBe(true);
+    }
+    // The book layout loads no style of the Idea book's own (IB_CSS, whose press scales and transitions).
+    expect([...document.querySelectorAll('style')].map((s) => s.textContent).join('\n')).not.toMatch(/\.ib-tap\s*\{[^}]*transition|scale\(/);
   });
 
   it.each(['mobile', 'desktop'])('%s: today\'s hub (no book) carries none of it', async (where) => {
