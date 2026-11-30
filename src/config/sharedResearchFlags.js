@@ -107,3 +107,31 @@ export const SHARED_RESEARCH_UNIVERSE_MODES = Object.freeze(['off', 'founder', '
  */
 // Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
 export const SHARED_RESEARCH_UNIVERSE_MODE = 'founder';
+
+/** The walked states of SHARED_RESEARCH_QUESTIONS_MODE. */
+export const SHARED_RESEARCH_QUESTIONS_MODES = Object.freeze(['off', 'on']);
+
+/**
+ * SHARED_RESEARCH_QUESTIONS_MODE — the five questions (Amendment C,
+ * docs/specs/20261129_SHARED_RESEARCH_SPEC_V1_2_AMENDMENT_C_FIVE_QUESTIONS.md, N-1). It frames the thesis builder
+ * around five questions: the questions view of the card, the claim check on own words, the `find_against` step, the
+ * investigation's question and the report on each step. Who may use Shared Research at all is still
+ * SHARED_RESEARCH_MODE above; which shape a new investigation opens as is still SHARED_RESEARCH_BUILDER_MODE.
+ *
+ * A STRING ('off' | 'on'), resolved at CALL time by sharedResearchQuestionsMode()
+ * (api/_utils/sharedResearch/gate.js), which maps any other value — or a read that throws — to 'off'. Read once per
+ * request by the route, never at module scope.
+ *
+ *   'off'  nothing changes (N-2): every answer, offer, prompt and stored document of a session is today's; a `question`
+ *          request answers as an unknown action does, and a `find_against` step as an unknown goal does. A frame field
+ *          already stored (a session's question, a step's report) is still shown wherever it is stored.
+ *   'on'   the frame applies to every builder session, whenever it was opened (N-3: no stamp); a ledger session never
+ *          changes.
+ *
+ * RUNWAY: 'off' ships with B7a (the server, dark) and stays 'off' through B7b (the screen, dark); then the founder's
+ * own one-line PR flips it to 'on' with its pin, after B7b merges and the founder's phone walk (Amendment C §C6).
+ * Never a build PR.
+ * ROLLBACK: move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown.
+ */
+// Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
+export const SHARED_RESEARCH_QUESTIONS_MODE = 'off';

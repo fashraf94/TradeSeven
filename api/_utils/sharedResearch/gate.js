@@ -23,6 +23,7 @@
 
 import { SHARED_RESEARCH_MODE, SHARED_RESEARCH_MODES } from '../../../src/config/sharedResearchFlags.js';
 import { SHARED_RESEARCH_BUILDER_MODE } from '../../../src/config/sharedResearchFlags.js';
+import { SHARED_RESEARCH_QUESTIONS_MODE } from '../../../src/config/sharedResearchFlags.js';
 import { isCockpitOwnerAllowlisted } from '../callRecords/mode.js';
 import { hypothesisRecordsOnFor } from '../hypothesisRecords/gate.js';
 import { applySecurityMiddleware } from '../security.js';
@@ -84,6 +85,19 @@ export function sharedResearchMode() {
 export function sharedResearchBuilderMode() {
   try {
     return SHARED_RESEARCH_BUILDER_MODE === 'on' ? 'on' : OFF;
+  } catch {
+    return OFF;
+  }
+}
+
+/**
+ * The five questions' switch as the server reads it NOW (Amendment C N-1): 'on' only when the literal is 'on', else
+ * 'off' — an unknown value, a missing export or a read that throws included. The route reads it once per request and
+ * hands it to every card context it builds (K-3); nothing reads it at module scope. Never throws.
+ */
+export function sharedResearchQuestionsMode() {
+  try {
+    return SHARED_RESEARCH_QUESTIONS_MODE === 'on' ? 'on' : OFF;
   } catch {
     return OFF;
   }

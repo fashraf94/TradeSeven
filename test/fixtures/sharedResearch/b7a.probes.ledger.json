@@ -1,0 +1,35 @@
+{
+  "ruling": "B7a build prompt: one live call for each of the two new schemas, and no other",
+  "callsMax": 2,
+  "costMaxUsd": 0.1,
+  "calls": [
+    {
+      "at": "2026-11-29T22:41:30.810Z",
+      "key": "find_against",
+      "ok": true,
+      "reason": null,
+      "apiError": null,
+      "usage": {
+        "input": 6289,
+        "output": 850
+      },
+      "costUsd": 0.021078,
+      "elapsedMs": 7474,
+      "attempts": 1
+    },
+    {
+      "at": "2026-11-29T22:41:32.902Z",
+      "key": "question",
+      "ok": true,
+      "reason": null,
+      "apiError": null,
+      "usage": {
+        "input": 447,
+        "output": 36
+      },
+      "costUsd": 0.000063,
+      "elapsedMs": 2090,
+      "attempts": 1
+    }
+  ]
+}

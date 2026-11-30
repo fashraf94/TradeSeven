@@ -91,6 +91,8 @@ const COMPILED = Object.freeze({
   'strengthen:wrongIf': { objects: 4, arrays: 4, properties: 17, unions: 6 },
   'strengthen:timeFrame': { objects: 3, arrays: 2, properties: 14, unions: 6 },
   direction: { objects: 4, arrays: 3, properties: 19, unions: 8 },
+  // Amendment C (B7a) K-7: compiled live once (test/fixtures/sharedResearch/b7a.find_against.recorded.json)
+  find_against: { objects: 6, arrays: 5, properties: 23, unions: 7 },
 });
 
 describe('one schema per goal (the founder\'s S-1, S-2 and S-5, Nov 17)', () => {
@@ -108,6 +110,7 @@ describe('one schema per goal (the founder\'s S-1, S-2 and S-5, Nov 17)', () => 
     'strengthen:wrongIf': ['reply', 'findings', 'wrongIfOptions'],
     'strengthen:timeFrame': ['reply', 'findings'],
     direction: ['reply', 'findings', 'companies'],
+    find_against: ['reply', 'findings', 'against', 'wrongIfOptions', 'pick'], // Amendment C (B7a) K-7
   });
   it('each goal\'s schema holds reply plus only what that goal may land; findings and companies only where S-1 lists them', () => {
     expect(Object.keys(BUILD_SCHEMAS)).toEqual(Object.keys(KEYS));
