@@ -20,5 +20,9 @@ import { SHARED_RESEARCH_BUILDER_MODE } from '../../config/sharedResearchFlags';
 
 /** 'on' | 'off' — SHARED_RESEARCH_BUILDER_MODE as it reads now. */
 export function sharedResearchBuilderMode() {
+  // SMOKE ONLY, NEVER MERGE: the smoke page (src/smoke/SharedResearchSmokeScreen.jsx) sets the builder mode per scenario —
+  // on for its builder scenarios, off for B2's ledger ones (they shipped with the mode off); the flag's literal is
+  // untouched, and the app beside the page reads it as on the PR head.
+  if (typeof window !== 'undefined' && typeof window.__srSmokeBuilderOn === 'boolean') return window.__srSmokeBuilderOn ? 'on' : 'off';
   return SHARED_RESEARCH_BUILDER_MODE === 'on' ? 'on' : 'off';
 }
