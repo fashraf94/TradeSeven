@@ -892,13 +892,15 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
     expect(Object.hasOwn(S, 'selling')).toBe(false);
   });
 
-  it('the header\'s three market words (PH-49), and nothing else in its table', () => {
-    expect(H).toEqual({ marketOpen: 'Market open', afterHours: 'After hours', marketClosed: 'Market closed' });
+  it('the header\'s two market words (Amendment F PH-65, replacing PH-49\'s three), and nothing else in its table', () => {
+    expect(H).toEqual({ marketOpen: 'Market open', marketClosed: 'Market closed' });
     expect(HUB_COPY.header.eyebrow('Friday, November 27', H.marketOpen)).toBe('Friday, November 27 · Market open');
+    // The phone's short date (PH-61) beside the word.
+    expect(HUB_COPY.header.eyebrow('Fri 27 Nov', H.marketClosed)).toBe('Fri 27 Nov · Market closed');
   });
 
   it('with real names and the fallbacks: no "Shadow", no word the build never uses, no "Change", and no sentence about ideas', () => {
-    const sample = [H.marketOpen, H.afterHours, H.marketClosed, S.runsLabel, S.runsSep];
+    const sample = [H.marketOpen, H.marketClosed, S.runsLabel, S.runsSep];
     for (const name of ['Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeFallback]) {
       sample.push(S.heading(name), `${S.runsLabel}${S.runsSep}${name}`, S.callCap(`${name}’s desk`, '27 Nov'));
     }

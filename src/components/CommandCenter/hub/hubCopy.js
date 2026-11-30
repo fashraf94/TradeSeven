@@ -826,12 +826,11 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   }),
   /**
    * Slice 5 (spec PH-16; Amendment D PH-49): in the book layout the header's second part is the market state, from the one the hub already
-   * reads at render (hub/bookHeader.js bookMarketWordOf), in place of the account's name. "Market closed" on a day the built state calls
-   * closed (a weekend or a holiday).
+   * reads at render (hub/bookHeader.js bookMarketWordOf), in place of the account's name. Amendment F PH-65: "Market open" during the
+   * session and "Market closed" at every other time; PH-49's third word is gone.
    */
   header: Object.freeze({
     marketOpen: 'Market open',
-    afterHours: 'After hours',
     marketClosed: 'Market closed',
   }),
 });

@@ -5,7 +5,44 @@
 // "Tester" literal).
 
 import { describe, expect, it } from 'vitest';
-import { formatHubDate, formatHubTime, headerName } from './hubDate';
+import { formatHubDate, formatHubShortDate, formatHubTime, headerName } from './hubDate';
+
+// The portfolio hub's round before the flip (spec PH-61, Amendment E; the design's "FRI 27 NOV · MARKET OPEN"): the phone's book header
+// takes a short date, the weekday, the day and the month, in ET. Composed from the parts, so the order and the month's short form are
+// the same on every runtime (en-GB's short September is "Sep" or "Sept" by ICU version).
+describe('formatHubShortDate — the phone book header\'s short date, in US Eastern time', () => {
+  it('reads the design\'s shape: weekday, day, month', () => {
+    expect(formatHubShortDate(new Date(Date.UTC(2026, 10, 27, 15, 0)))).toBe('Fri 27 Nov');
+    expect(formatHubShortDate(new Date(Date.UTC(2026, 9, 7, 15, 0)))).toBe('Wed 7 Oct');
+  });
+
+  it('September is "Sep", on every runtime', () => {
+    expect(formatHubShortDate(new Date(Date.UTC(2026, 8, 1, 15, 0)))).toBe('Tue 1 Sep');
+  });
+
+  it('uses ET, not UTC, and follows the DST change', () => {
+    expect(formatHubShortDate(new Date('2026-10-16T02:00:00Z'))).toBe('Thu 15 Oct');
+    expect(formatHubShortDate(new Date('2026-11-28T04:59:00Z'))).toBe('Fri 27 Nov');
+    expect(formatHubShortDate(new Date('2026-11-28T05:01:00Z'))).toBe('Sat 28 Nov');
+  });
+
+  it('is the same day as the long date, for every hour of a year', () => {
+    for (let t = Date.UTC(2026, 0, 1); t < Date.UTC(2027, 0, 1); t += 3600000) {
+      const d = new Date(t);
+      const [, long] = formatHubDate(d).split(', ');
+      const [, day, month] = formatHubShortDate(d).split(' ');
+      expect(long.split(' ')[1], d.toISOString()).toBe(day);
+      expect(long.startsWith(month), d.toISOString()).toBe(true);
+      expect(formatHubDate(d).startsWith(formatHubShortDate(d).split(' ')[0]), d.toISOString()).toBe(true);
+    }
+  });
+
+  it('an invalid date reads as nothing', () => {
+    expect(formatHubShortDate(new Date('nope'))).toBe('');
+    expect(formatHubShortDate(undefined)).toBe('');
+    expect(formatHubShortDate('2026-10-15')).toBe('');
+  });
+});
 
 describe('formatHubDate — weekday, month and day in US Eastern time', () => {
   it('reads the design\'s shape', () => {
