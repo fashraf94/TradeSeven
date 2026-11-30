@@ -480,7 +480,7 @@ describe('a press on the Idea book\'s rows shows at once in the hub (review S3F-
     expect(rows.names.length).toBeGreaterThan(0);
     for (const [kind, list] of Object.entries(rows)) for (const el of list) expect(el.matches(scope), `${kind}: ${el.getAttribute('aria-label')}`).toBe(true);
     // The style stays across a tab change (one element, never one per tab). Setups is in its scope, but its body (the Desks content)
-    // draws no tappable row today (refuter, fix round): the scope is for slice 5's, so this asserts only that the scope is there.
+    // draws no tappable row (refuter, fix round; slice 5's panel draws no control either), so this asserts only that the scope is there.
     click(tabNamed('Setups'));
     await flush();
     expect(document.querySelectorAll('style[data-hub-book-press]')).toHaveLength(1);
@@ -961,9 +961,13 @@ describe('the book layout arrives after today\'s hub has drawn (PH-9), and opens
     expect(imageLabels()).toEqual([expect.stringContaining('selected')]);
     await arrive();
     expect(selected()).toEqual(['ideas']);
-    expect(imageLabels()).toHaveLength(1);
-    expect(imageLabels()[0]).toMatch(/^Atlas — /);
-    expect(imageLabels()[0]).not.toMatch(/selected/);
+    // The round before the flip (the slice 4 report's R-7): in the book layout the figure is decorative while the band's halves are
+    // buttons, so it gives no name at all; the agent half's button names the agent, and no area.
+    expect(imageLabels()).toEqual([]);
+    expect(document.querySelector('[data-hub-stage] [data-hub-agent-form] [aria-hidden="true"]')).not.toBeNull();
+    const half = document.querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label');
+    expect(half).toMatch(/^Atlas, /);
+    expect(half).not.toMatch(/selected/);
   });
 
   it('mobile: after a book arrives on today\'s Research tab, the hero\'s three summary lines are gone with it: the band draws none (review S3T-5)', async () => {
