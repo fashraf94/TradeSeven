@@ -676,8 +676,9 @@ const PERMITTED_TERMINALS = Object.freeze({
   // the connected arm (CommandCenterHub.jsx), the card's hub site (sections/ActivitySection.jsx) and the decision's default
   // (hub/hubLayout.js), so with it false every read folds away; it imports nothing: its pin row reads inside it). With it on, the
   // book's ONE read moves from the card to the connected shell's scope (HubBookScope.jsx), through the card's module above (its
-  // re-export of useIdeaBook, the same hook, keyed by owner and epoch, no poll), and the card is handed that read as props
-  // (IdeaBookEntryView): still one read, now at the shell. The exports the hub takes from both are named in the S5 row below.
+  // re-export of useIdeaBook, the same hook, keyed by owner and epoch, no poll): still one read, now at the shell. Inside the scope the
+  // card's site draws nothing (the cleanup after the flip, Amendment G PH-82). The exports the hub takes from both are named in the S5
+  // row below.
   'src/config/commandCenterPortfolioFlags.js': 'COMMAND_CENTER_PORTFOLIO_HUB_ENABLED — the portfolio hub, read as a literal so flag-off folds away (spec 20261126 PH-20)',
   // The portfolio hub's slice 3 (spec 20261126 §4 slice 3, PH-10; Amendment A PH-25, PH-28): the book layout draws the Idea book's
   // own parts — the book line, the desk rows (the strip), the positions table (its in-place detail panels inside it) and, on the
@@ -1477,8 +1478,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     '/hooks/useHubSharedResearch': ['default'],
     '/selectors/storySelection': ['selectStories'],
     // Practice Field B3, and the portfolio hub's slice 1 (spec 20261126 §3): the card, its screen switch, and — with the portfolio
-    // switch on only — the card's drawing part handed the shell's read and the one read hook, re-exported for the shell's scope.
-    '/PracticeField/IdeaBookEntry': ['IDEA_BOOK_SCREEN_ON', 'IdeaBookEntryView', 'default', 'useIdeaBook'],
+    // switch on only — the one read hook, re-exported for the shell's scope. (The card's second copy is deleted: Amendment G PH-82.)
+    '/PracticeField/IdeaBookEntry': ['IDEA_BOOK_SCREEN_ON', 'default', 'useIdeaBook'],
     '/config/commandCenterPortfolioFlags': ['COMMAND_CENTER_PORTFOLIO_HUB_ENABLED'],
     // The portfolio hub's slice 3 (spec 20261126 PH-10; Amendment A PH-25): the four parts the book layout draws, never the
     // screen's default export (the full-window page, which the card alone opens), and the parts' options scope.
@@ -1514,13 +1515,12 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
 
   // The portfolio hub's slice 1 (spec 20261126 §3; review P1W-1): ONE read of the idea book in the whole hub. With the switch on it
   // is the connected shell's (HubBookScope.jsx, the one taker of useIdeaBook, called once); the card is taken by its one site
-  // (sections/ActivitySection.jsx), which hands it that read. The S5 names row above pins only the names, so a second file taking
-  // the same names would pass it.
+  // (sections/ActivitySection.jsx), which draws nothing inside the scope (Amendment G PH-82). The S5 names row above pins only the
+  // names, so a second file taking the same names would pass it.
   it('one idea book read in the whole hub: only HubBookScope.jsx takes useIdeaBook, and calls it once; only sections/ActivitySection.jsx takes the card', () => {
     const takers = (name) => hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), '/PracticeField/IdeaBookEntry').includes(name));
     expect(takers('useIdeaBook')).toEqual([HUB_FILE('HubBookScope.jsx')]);
     expect(takers('default')).toEqual([HUB_FILE('sections/ActivitySection.jsx')]);
-    expect(takers('IdeaBookEntryView')).toEqual([HUB_FILE('sections/ActivitySection.jsx')]);
     expect(hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), '/PracticeField/useIdeaBook').length > 0)).toEqual([]);
     const scope = stripComments(read(HUB_FILE('HubBookScope.jsx')));
     expect(scope.match(/\buseIdeaBook\(/g)).toHaveLength(1);
