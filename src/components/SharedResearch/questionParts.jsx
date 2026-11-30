@@ -29,7 +29,7 @@ export const TWO_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp
 /** A small uppercase label (the purpose line's head, the blocks' names): a label, not body text. */
 const LABEL = Object.freeze({ fontSize: 13, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', lineHeight: 1.35, color: T.teal, margin: 0 });
 /** C8 W-10: the pinned question's cut — at most three lines, always, pinned or not (its height never follows the pin). */
-const THREE_LINES =Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
+const THREE_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 
 function Check({ size = 14, color }) {
   return (
