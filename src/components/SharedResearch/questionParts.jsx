@@ -171,20 +171,23 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
             )}
             {more}
           </div>
-          {/* the question's own line under it: More (W-10) under the text, the agent's wording (W-7) under Edit. Each
-              control keeps its 44 px box; the line is no taller than its words */}
-          {((!fits || whole) || (editable && wording)) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 22 }} data-sr-q-top-line="">
-              {(!fits || whole) && (
-                <button type="button" aria-expanded={whole} aria-controls={textId} aria-label={whole ? Q.lessQuestionLabel : Q.moreQuestionLabel} onClick={() => setWhole((v) => !v)} data-sr-q-more=""
-                  style={{ ...linkStyle, fontSize: 15, minWidth: 44, minHeight: 44, margin: '-11px 0', justifyContent: 'flex-start' }}>{whole ? Q.lessQuestion : Q.moreQuestion}</button>
-              )}
-              {editable && wording && <span style={{ marginLeft: 'auto', fontSize: 15, lineHeight: 1.35, color: T.ink2, whiteSpace: 'nowrap' }} data-sr-q-wording="">{wording}</span>}
+          {/* C8 W-7: the agent's wording, on its own line right under Edit (the question keeps its width at 320 px) */}
+          {editable && wording && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }} data-sr-q-top-line="">
+              <span style={{ fontSize: 15, lineHeight: 1.35, color: T.ink2, whiteSpace: 'nowrap' }} data-sr-q-wording="">{wording}</span>
             </div>
           )}
         </div>
       )}
-      <StepsCount left={stepsLeft} of={stepBudget} />
+      {/* the steps count, and (C8 W-10) More at the end of its line: the line's height is fixed and More's 44 px box adds
+          none, so More coming or going never changes the pinned top's height — nothing for scroll anchoring to move */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 22 }} data-sr-q-steps-line="">
+        <StepsCount left={stepsLeft} of={stepBudget} />
+        {!editing && (!fits || whole) && (
+          <button type="button" aria-expanded={whole} aria-controls={textId} aria-label={whole ? Q.lessQuestionLabel : Q.moreQuestionLabel} onClick={() => setWhole((v) => !v)} data-sr-q-more=""
+            style={{ ...linkStyle, fontSize: 15, minWidth: 44, minHeight: 44, margin: '-11px 0 -11px auto', justifyContent: 'flex-end', flexShrink: 0 }}>{whole ? Q.lessQuestion : Q.moreQuestion}</button>
+        )}
+      </div>
     </div>
   );
 }
