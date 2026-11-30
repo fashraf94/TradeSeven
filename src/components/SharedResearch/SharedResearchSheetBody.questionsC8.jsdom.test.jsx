@@ -231,6 +231,25 @@ describe('W-9: a tapped row gives way when its question turns answered; the fram
     await tap(head('know'));
     expect($('[data-sr-q-moved-on]')).toBeNull();
   });
+  it('A1 (re-cut for W-9): a tap on a question that stays answered is spent when nextQuestion moves, and never revives when it comes back', async () => {
+    // W-9 spends a tap whose question turns answered; here the tapped question is answered all along, so only A1 (the
+    // spent tap cleared when nextQuestion moves) keeps it from reviving
+    await openOn(QA.ownGetWhyConfirmed, { step: [QA.ownWhy, QA.ownAgainst] });
+    expect(openRow()).toBe('breaks');
+    await tap(head('who'));
+    expect(openRow()).toBe('who');
+    const send = async (words) => {
+      typeInto($('[data-sr-foot="questions"] [data-sr-composer-input]'), words);
+      await tap('[data-sr-foot="questions"] [data-sr-composer-send]');
+    };
+    await send('look at who buys the fiber');
+    expect(QA.ownWhy.body.thesis.nextQuestion).toBe('why');
+    expect(openRow()).toBe('why');
+    await send('and at the price of the cable');
+    expect(QA.ownAgainst.body.thesis.nextQuestion).toBe('breaks'); // back to the value the tap was made under
+    for (const k of ['ownGetWhyConfirmed', 'ownWhy', 'ownAgainst']) expect(QA[k].body.thesis.questions.find((q) => q.id === 'who').state, k).toBe('answered');
+    expect(openRow()).toBe('breaks');
+  });
   it('a row tapped while already answered stays open, as built, while nextQuestion stands — with no line', async () => {
     await openOn(QA.ownGetWhyConfirmed, { step: QA.ownAgainst });
     expect(openRow()).toBe('breaks');
