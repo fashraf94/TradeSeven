@@ -5,7 +5,7 @@
 // alone — the book scope's one read (HubBookScope.jsx), handed in. Top to bottom:
 //   1. the heading line: "{the archetype}’s desk: what it holds, what it wrote and what it considered." The name is the band's (the view's
 //      `archetype.name`, else the band's fallback; hub/bandModel.js bandArchetypeOf), which is the server's own desk name;
-//   2. who runs the short slot: "Runs your short slot · {the archetype}";
+//   2. who runs the short-term slot: "Runs your short-term slot · {the archetype}" (Amendment F PH-68);
 //   3. the short slot's idea, in the view's words: the desk's own call row for its slot (the view's `desks`, the archetype's desk) — its
 //      slot, its names, its call's word, the call itself and who wrote it when, an Exit code did not carry out, the sale — and its day,
 //      the slot's group line (the view's `groups`). An open slot reads as the built open-slot sentence, word for word; an entering one as

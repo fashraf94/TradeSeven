@@ -289,7 +289,7 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without)];
     expect(now).toBe(today);
     // (Not "your research partner": today's hero says it too, HUB_COPY.shadow.role.)
-    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short slot|Your archetype/);
+    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short-term slot|Your archetype/);
   }, 30000);
 
   // Slice 4 (Amendment D PH-51): the hub's flag module gained the Explore door's switch (exploreDoorOpen) and its import, read only in

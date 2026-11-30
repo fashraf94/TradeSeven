@@ -73,7 +73,7 @@ import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
 import { BookResultSheet } from './BookSheets';
 import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
-import { formatHubDate, headerName } from './hub/hubDate';
+import { formatHubDate, formatHubShortDate, headerName } from './hub/hubDate';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
@@ -995,7 +995,8 @@ describe('where slices 4 and 5 meet: the sheets, the band and the brief beside t
   const header = () => document.querySelector('[data-hub="shell"] header');
   const eyebrow = () => header().querySelector('h1').previousElementSibling;
   const layoutNow = () => document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout');
-  const bookEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
+  // The round before the flip (PH-61): the phone shell's book header (the one with the account circle) takes the short date.
+  const bookEyebrow = () => COPY.header.eyebrow(header().querySelector('[data-hub-profile]') ? formatHubShortDate(new Date(Date.now())) : formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
   const todayEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), headerName(userState.user));
   /** Slice 5's panel is the one drawn: its heading for the archetype's desk, who runs the short slot, and the short slot's idea. */
   const expectSetupsPanel = () => {

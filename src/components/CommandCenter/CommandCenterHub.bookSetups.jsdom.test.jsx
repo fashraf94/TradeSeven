@@ -144,7 +144,7 @@ const one = (panel, sel) => {
 const textOf = (panel, sel) => panel.querySelector(sel)?.textContent ?? null;
 const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const HEADING = `${DESK}: what it holds, what it wrote and what it considered.`;
-const RUNS = `Runs your short slot · ${ARCHETYPE}`;
+const RUNS = `Runs your short-term slot · ${ARCHETYPE}`;
 
 // ── 1. The sections, top to bottom ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -265,7 +265,7 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     const root = renderPanel(view);
     expect(textOf(root, '[data-hub-setups="heading"]')).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
     expect(textOf(root, '[data-hub-setups="heading"]')).toBe(BOOK.setups.heading(BOOK.band.archetypeFallback));
-    expect(textOf(root, '[data-hub-setups="runs"]')).toBe('Runs your short slot · Your archetype');
+    expect(textOf(root, '[data-hub-setups="runs"]')).toBe('Runs your short-term slot · Your archetype');
     expect(textOf(root, '[data-hub-setups-said]')).toBe(OPEN_SLOT.desks(DESK_NAMES.archetype(null).name, true));
     // The heading's desk name is the server's own desk name, both with a name and without (display agreement, BUILD_RULES §9).
     expect(textOf(root, '[data-hub-setups="heading"]').startsWith(`${deskOf(view).deskName}:`)).toBe(true);
@@ -445,7 +445,7 @@ describe('no word spec §5 bars and no "Shadow" in the panel, over every scene',
     const view = viewOf('full');
     expect(ownWordsOf(view).some((s) => BARRED.test(s))).toBe(true);
     // A barred word in the panel's own words, or in a label, is caught.
-    expect(['Runs your short slot · Trend Follower', 'Its setup', 'Sold at its stop', 'Testing now'].filter((s) => BARRED.test(s))).toEqual(['Its setup', 'Sold at its stop']);
+    expect(['Runs your short-term slot · Trend Follower', 'Its setup', 'Sold at its stop', 'Testing now'].filter((s) => BARRED.test(s))).toEqual(['Its setup', 'Sold at its stop']);
     const root = renderPanel(view);
     const planted = document.createElement('span');
     planted.textContent = 'Up next: a new plan';

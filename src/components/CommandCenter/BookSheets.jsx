@@ -13,7 +13,7 @@
 //     to the full brief: the app has no other brief surface), "Worth exploring" for a research-admitted player (the story selector's
 //     stories, and today's "Work an idea", whose start view offers them; PH-51), and its desk in one line, the view's words (the
 //     desk's name and lane), with a door to the Ideas tab.
-//   - BookArchetypeSheet: the band's archetype half (the design's ArchSheet): who runs the short slot (the view's archetype, by the band's
+//   - BookArchetypeSheet: the band's archetype half (the design's ArchSheet): who runs the short-term slot (the view's archetype, by the band's
 //     name rule), its desk in one line, the view's words, and a door to the Setups tab. Nothing else (PH-11: no list of archetypes).
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file): HubSheet's registration is its own.
 
@@ -117,7 +117,7 @@ export function BookAgentSheet({ phone = false, sections, actions, stories = nul
   );
 }
 
-/** The band's archetype half's sheet: who runs the short slot, its desk in one line, and the door to the Setups tab. */
+/** The band's archetype half's sheet: who runs the short-term slot, its desk in one line, and the door to the Setups tab. */
 export function BookArchetypeSheet({ phone = false, onOpenSetups, onClose, opener, fallbackFocus, reducedMotion }) {
   const view = use(HubBookReadContext)?.read?.book ?? null;
   const name = bandArchetypeOf(view).name ?? BOOK.band.archetypeFallback;

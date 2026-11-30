@@ -740,7 +740,7 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     /** The archetype's fallback inside a sentence (the region's name), lower-cased as the server's desk names are (B5 R-7). */
     archetypeFallbackMid: 'your archetype',
     agentRole: 'your research partner',
-    archetypeRole: 'runs your short slot',
+    archetypeRole: 'runs your short-term slot',
     agentFigure: (name, state) => `${name} — ${state}`,
     archetypeFigure: (name, state) => `${name} in its armor — ${state}`,
     inUse: (pct) => `${pct} in use`,
@@ -792,11 +792,11 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     openIdeas: 'Open Ideas',
   }),
   /**
-   * Slice 4: the archetype's sheet (the design's ArchSheet), opened by the band's archetype half: who runs the short slot, its desk in
+   * Slice 4: the archetype's sheet (the design's ArchSheet), opened by the band's archetype half: who runs the short-term slot, its desk in
    * one line from the view's words, and a door to Setups. Nothing else (no list of archetypes: PH-11).
    */
   archetypeSheet: Object.freeze({
-    title: 'Who runs your short slot',
+    title: 'Who runs your short-term slot',
     desk: 'Its desk',
     openSetups: 'Open Setups',
   }),
@@ -820,7 +820,7 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
    */
   setups: Object.freeze({
     heading: (archetypeName) => `${archetypeName}’s desk: what it holds, what it wrote and what it considered.`,
-    runsLabel: 'Runs your short slot',
+    runsLabel: 'Runs your short-term slot',
     runsSep: ' · ',
     callCap: (deskName, date) => `${deskName} · after the close, ${date}`,
   }),
