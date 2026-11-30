@@ -614,9 +614,19 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     await flush();
     const sheet = dialogNamed(BOOK_COPY.archetypeSheet.title);
     expect(sheet).not.toBeNull();
-    expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe(`Trend Follower${BOOK_COPY.band.archetypeRole}`);
+    // The round before the flip (Amendment F PH-74; the Fable cumulative review's CF-8): under the title the archetype's name alone — no
+    // role line repeating "Who runs your short-term slot" — and the desk line is the desk's name without the server's lane (whose
+    // "{archetype} · Short" doubled the name: "Trend Follower's desk · Trend Follower · Short").
+    expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe('Trend Follower');
+    // The role is said once: in the title.
+    expect(sheet.textContent.split(BOOK_COPY.band.archetypeRole)).toHaveLength(2);
+    expect(sheet.textContent.split(BOOK_COPY.archetypeSheet.title)).toHaveLength(2);
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'archetype');
-    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    expect(desk.lane).toBe('Trend Follower · Short');
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(desk.deskName);
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe('Trend Follower’s desk');
+    // The name is drawn twice in the sheet at most: once alone, once in its desk's name.
+    expect(sheet.textContent.split('Trend Follower').length - 1).toBe(2);
     // Nothing else: the close, the one door; no list of archetypes, no "Change".
     expect([...sheet.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([COPY.sheet.close, BOOK_COPY.archetypeSheet.openSetups]);
     press(sheet, 'Escape');
