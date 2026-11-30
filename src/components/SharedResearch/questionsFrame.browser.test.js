@@ -353,13 +353,34 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
         await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 0; });
         await page.waitForTimeout(200);
         expect(await fitOf(page)).toMatchObject({ hscroll: 0, small: [], tiny: [] });
-        await page.click('[data-sr-q-more]');
-        await page.waitForTimeout(200);
-        const whole = await page.evaluate(() => ({ expanded: document.querySelector('[data-sr-q-more]').getAttribute('aria-expanded'), q: document.querySelector('[data-sr-q-question]').getBoundingClientRect().height }));
-        expect(whole.expanded).toBe('true');
-        expect(whole.q, `W-10 ${w} More ${JSON.stringify({ whole, unpinned })}`).toBeGreaterThan(unpinned.q + 1);
-        await shot(page, 'c8-w10-more', w, h);
       } finally { await ctx.close(); }
+      // More, through the app's own path: the agent's proposed question (92 characters) arrives from the server, is cut at
+      // three lines with More and the agent's wording (W-7); More shows it whole, Less cuts it again
+      const fresh = await pageAt(w, h, 'q-fresh');
+      try {
+        await fresh.page.waitForSelector('[data-sr-q-question="stored"]', { timeout: ROW_TIMEOUT });
+        await fresh.page.waitForSelector('[data-sr-q-more]', { timeout: ROW_TIMEOUT });
+        const q = () => fresh.page.evaluate(() => {
+          const el = document.querySelector('[data-sr-q-question]');
+          const cs = getComputedStyle(el);
+          return { h: el.getBoundingClientRect().height, line: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3, expanded: document.querySelector('[data-sr-q-more]').getAttribute('aria-expanded') };
+        });
+        const cut = await q();
+        expect(cut.h, `W-10 ${w} cut ${JSON.stringify(cut)}`).toBeLessThanOrEqual(cut.line * 3 + 1);
+        expect(await fresh.page.textContent('[data-sr-q-wording]')).toBe('Atlas’s wording');
+        expect(await inViewOf(fresh.page, '[data-sr-q-more]'), `W-10 ${w} More under its tap`).toMatchObject({ found: true, tapped: true });
+        expect(await fitOf(fresh.page)).toMatchObject({ hscroll: 0, small: [], tiny: [] });
+        await shot(fresh.page, 'c8-w10-cut', w, h);
+        await fresh.page.click('[data-sr-q-more]');
+        await fresh.page.waitForTimeout(200);
+        const whole = await q();
+        expect(whole.expanded).toBe('true');
+        expect(whole.h, `W-10 ${w} More ${JSON.stringify({ whole, cut })}`).toBeGreaterThan(cut.h + 1);
+        await shot(fresh.page, 'c8-w10-more', w, h);
+        await fresh.page.click('[data-sr-q-more]');
+        await fresh.page.waitForTimeout(200);
+        expect((await q()).h).toBeLessThanOrEqual(cut.h + 1);
+      } finally { await fresh.ctx.close(); }
       const saved = await pageAt(w, h, 'q-ready');
       try {
         await saved.page.click('[data-sr-q-conclude]');
