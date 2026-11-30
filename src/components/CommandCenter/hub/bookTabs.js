@@ -93,10 +93,17 @@ export function bookConsideredDesks(view) {
   return desks.filter((d) => d && d.passed && Array.isArray(d.passed.drafts) && d.passed.drafts.length > 0);
 }
 
-/** Slice 4: the groups "In the portfolio" lists — every slot holding or entering an idea; an open slot holds none. */
+/**
+ * The view's group states "In the portfolio" lists (api/_utils/practiceField/bookView.js): an idea entering at the next window, one held,
+ * and one held and selling at the next window. Not an open slot (it holds none), and not one that settled today (`settled_today`): that
+ * idea is under "Finished ideas" alone (the round before the flip; Amendment F PH-73, review CF-6). Literals, never shown.
+ */
+const PORTFOLIO_STATES = /* @__PURE__ */ Object.freeze(['entering', 'holding', 'selling']);
+
+/** Slice 4: the groups "In the portfolio" lists — every slot holding or entering an idea (PH-73: held and entering ideas only). */
 export function bookPortfolioGroups(view) {
   const groups = view && Array.isArray(view.groups) ? view.groups : [];
-  return groups.filter((g) => g && g.state !== 'open');
+  return groups.filter((g) => g && PORTFOLIO_STATES.includes(g.state));
 }
 
 /** Slice 4: a finished idea of the view's history by its key (ideaBookCopy.js finishedKeyOf, handed in), or null. */

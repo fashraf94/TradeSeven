@@ -72,6 +72,8 @@ import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
 import { BookResultSheet } from './BookSheets';
+import BookIdeas from './sections/BookIdeas';
+import { SCENE_NAMES } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
 import { formatHubDate, formatHubShortDate, headerName } from './hub/hubDate';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
@@ -194,6 +196,38 @@ const sectionsOf = (root) => [...root.querySelectorAll(':scope > [data-hub-book-
 const historyRows = (root) => [...root.querySelectorAll('[data-hub-book-history] button')];
 const textOf = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
 
+// ── The round before the flip: an idea that settled today, listed once (Amendment F PH-73; the Fable cumulative review's CF-6) ──────
+
+describe('the round before the flip: an idea that settled today is listed once, under "Finished ideas" (PH-73)', () => {
+  it.each(['mobile', 'desktop'])('%s, settledToday: the settled idea is not "In the portfolio"; it is one Finished row', async (where) => {
+    const view = viewOf('settledToday');
+    const settled = view.groups.filter((g) => g.state === 'settled_today');
+    expect(settled.length).toBeGreaterThan(0);
+    await render(where);
+    await openTab('Ideas');
+    const portfolio = ideas().querySelector('[data-hub-book-ideas-section="portfolio"]');
+    const finished = ideas().querySelector('[data-hub-book-ideas-section="finished"]');
+    for (const g of settled) {
+      expect(portfolio.querySelector(`[data-hub-book-idea="${g.slot}"]`), g.slot).toBeNull();
+      expect(portfolio.textContent, g.slot).not.toContain(BOOK_COPY.ideas.ideaHeading(g.slotName, g.namesText));
+      expect(historyRows(finished).filter((b) => b.getAttribute('aria-label').startsWith(`${g.namesText}, `)), g.slot).toHaveLength(1);
+    }
+    expect([...portfolio.querySelectorAll('[data-hub-book-idea-state]')].map((el) => el.getAttribute('data-hub-book-idea-state')).filter((s) => !['entering', 'holding', 'selling'].includes(s))).toEqual([]);
+  });
+
+  it.each(SCENE_NAMES)('%s: "In the portfolio" lists held and entering ideas only, so no idea settled today is both there and under Finished', (scene) => {
+    let view = null;
+    try { view = viewOf(scene); } catch { view = null; }
+    if (!view || !Array.isArray(view.groups)) return;
+    const m = mount(<BookIdeas view={view} onOpenResult={() => {}} />);
+    mounted.push(m);
+    const portfolio = m.host.querySelector('[data-hub-book-ideas-section="portfolio"]');
+    const states = [...portfolio.querySelectorAll('[data-hub-book-idea-state]')].map((el) => el.getAttribute('data-hub-book-idea-state'));
+    expect(states.filter((s) => !['entering', 'holding', 'selling'].includes(s))).toEqual([]);
+    expect(states).toEqual(view.groups.filter((g) => ['entering', 'holding', 'selling'].includes(g.state)).map((g) => g.state));
+  });
+});
+
 // ── 1. The Ideas tab ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the Ideas tab: the two doors, being worked, in the portfolio, finished, what each desk considered (spec §4 slice 4)', () => {
@@ -216,9 +250,10 @@ describe('the Ideas tab: the two doors, being worked, in the portfolio, finished
     expect(worked.querySelector('[data-hub-research-progress="s1"]')).not.toBeNull();
     expect(byRole(worked, 'button', COPY.research.door.continue)).toHaveLength(1);
     expect(byRole(worked, 'button', COPY.research.door.work)).toHaveLength(0);
-    // In the portfolio: every slot holding or entering an idea, in the view's order, each its built detail under its heading.
+    // In the portfolio: every slot holding or entering an idea, in the view's order, each its built detail under its heading. The round
+    // before the flip (PH-73): a slot that settled today is not one of them; its idea is under "Finished ideas" alone.
     const view = viewOf('settledToday');
-    const held = view.groups.filter((g) => g.state !== 'open');
+    const held = view.groups.filter((g) => ['entering', 'holding', 'selling'].includes(g.state));
     const portfolio = ideas().querySelector('[data-hub-book-ideas-section="portfolio"]');
     expect([...portfolio.querySelectorAll('[data-hub-book-idea]')].map((el) => el.getAttribute('data-hub-book-idea'))).toEqual(held.map((g) => g.slot));
     for (const g of held) {
