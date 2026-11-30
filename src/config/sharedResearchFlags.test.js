@@ -145,9 +145,9 @@ describe('SHARED_RESEARCH_UNIVERSE_MODE — the pin (BUILD_RULES §2; Build 3b, 
 const QUESTIONS_ROLLBACK = "move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown";
 
 describe('SHARED_RESEARCH_QUESTIONS_MODE — the pin (BUILD_RULES §2; Amendment C N-1)', () => {
-  it("is 'off' — move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown", () => {
+  it("is 'on' — move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown", () => {
     // THE ROW THAT MOVES WITH THE FLIP ('off' → 'on'), in the founder's own one-line PR after B7b and the phone walk (§C6).
-    expect(SHARED_RESEARCH_QUESTIONS_MODE).toBe('off');
+    expect(SHARED_RESEARCH_QUESTIONS_MODE).toBe('on');
   });
 
   it('the allowed values: exactly off · on, frozen, and the shipped value is one of them', () => {

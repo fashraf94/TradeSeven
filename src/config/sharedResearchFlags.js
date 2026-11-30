@@ -131,7 +131,8 @@ export const SHARED_RESEARCH_QUESTIONS_MODES = Object.freeze(['off', 'on']);
  * RUNWAY: 'off' ships with B7a (the server, dark) and stays 'off' through B7b (the screen, dark); then the founder's
  * own one-line PR flips it to 'on' with its pin, after B7b merges and the founder's phone walk (Amendment C §C6).
  * Never a build PR.
+ * 'on' from 2026-11-30 (this PR), after B7a #1133 and B7b #1136. Rollback: back to 'off' with its pin.
  * ROLLBACK: move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown.
  */
 // Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
-export const SHARED_RESEARCH_QUESTIONS_MODE = 'off';
+export const SHARED_RESEARCH_QUESTIONS_MODE = 'on';
