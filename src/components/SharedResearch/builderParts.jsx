@@ -455,6 +455,10 @@ function Slot({ thesis, part, working, tapped, onTap, panelId, agentName, readOn
     inner = <span style={{ color: T.copper, borderBottom: `1.5px dashed ${wash('copper', 0.6)}` }} data-sr-blocked="">{B.blocked[thesis.parts.names.blocked] ?? B.blank.names}</span>;
   } else if (slot.state === 'set' && readOnly) {
     inner = <span style={{ color: T.ink, fontWeight: 600 }}>{slot.skipped ? B.skipped : slot.text}</span>; // B7b review B16: read-only, plain
+  } else if (readOnly && (slot.state === 'stale' || (slot.state === 'suggested' && slot.text))) {
+    // B7b refuter B16: read-only, nothing looks tappable — the text and its mark, no underline
+    const stale = slot.state === 'stale';
+    inner = <span style={{ color: T.ink2 }}>{stale && slot.skipped ? B.skipped : slot.text} <span style={{ fontSize: '0.6em', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: stale ? T.copper : T.teal }} {...(stale ? { 'data-sr-stale-mark': '' } : { 'data-sr-suggested-mark': '' })}>{stale ? B.stale : B.suggested}</span></span>;
   } else if (slot.state === 'set') {
     inner = <span style={{ color: T.ink, borderBottom: `2px solid ${open ? T.teal : wash('teal', 0.5)}`, background: open ? wash('teal', 0.2) : 'transparent', borderRadius: open ? '4px 4px 0 0' : 0 }}>{slot.skipped ? B.skipped : slot.text}</span>;
   } else if (slot.state === 'stale') {

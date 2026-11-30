@@ -26,8 +26,6 @@ export const BODY = Object.freeze({ fontSize: 15, lineHeight: 1.45, color: T.ink
 const CLIP = Object.freeze({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
 /** A two-line cut (an answer on the readiness check and the saved screen; §C4.2). */
 export const TWO_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
-/** The pinned question's cut (review B12). */
-const THREE_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 /** A small uppercase label (the purpose line's head, the blocks' names): a label, not body text. */
 const LABEL = Object.freeze({ fontSize: 13, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', lineHeight: 1.35, color: T.teal, margin: 0 });
 
@@ -130,7 +128,7 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
               edit only — it never reaches the sheet (review B1: HubSheet closes on an Escape that bubbles to it) */}
           <textarea id={id} ref={boxRef} value={value} rows={2} maxLength={QUESTION_TEXT_MAX} readOnly={busy} aria-disabled={busy || undefined} onChange={(e) => setValue(e.target.value)} aria-describedby={`${id}-count`} data-sr-q-edit-box=""
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}
-            style={{ ...S.input, minHeight: 70, resize: 'vertical', fontWeight: 600, overflow: 'hidden' }} />
+            style={{ ...S.input, minHeight: 70, resize: 'vertical', fontWeight: 600 }} />
           <span id={`${id}-count`} style={{ fontSize: 15, color: words.length > QUESTION_TEXT_MAX ? T.neg : T.ink2 }}>{Q.editCount(words.length)}</span>
           {tried && failure && <Notice role="alert" attrs={{ 'data-sr-q-edit-refused': failure.code ?? '' }}>{failure.message}</Notice>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -140,8 +138,9 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
         </div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-          {/* review B12: while pinned, at most three lines (the whole question at the sheet's top), so a long one leaves room */}
-          <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', ...WRAP, ...(stuck ? THREE_LINES : {}) }} data-sr-q-question={top.stored ? 'stored' : top.ownWords ? 'words' : 'record'}>{top.text}</h2>
+          {/* the whole question, pinned or not: its height never follows the pin (refuter N3 — a clamp while pinned made
+              Chromium's scroll anchoring oscillate the sheet with a long question) */}
+          <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', ...WRAP }} data-sr-q-question={top.stored ? 'stored' : top.ownWords ? 'words' : 'record'}>{top.text}</h2>
           {editable && (
             <span style={{ marginTop: -10, flexShrink: 0 }}>
               <button ref={editRef} type="button" disabled={busy} onClick={busy ? undefined : open} data-sr-q-edit=""

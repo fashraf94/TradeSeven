@@ -713,6 +713,14 @@ describe('the review\'s fixes (lens B, the phone)', () => {
     const underlined = $$('[data-sr-q-sentence] span').filter((e) => /border-bottom/.test(e.getAttribute('style') ?? ''));
     expect(underlined).toEqual([]);
   });
+  it('B16 (refuter): on a card not ready, the sentence so far draws only its gaps with a line — a suggested part is plain, its mark kept', async () => {
+    await openOn(QA.ownGetWhy);
+    await tap('[data-sr-q-conclude]');
+    const lined = $$('[data-sr-q-sentence] span').filter((e) => /border-bottom/.test(e.getAttribute('style') ?? ''));
+    expect(lined.length).toBeGreaterThan(0);
+    for (const e of lined) expect(e.hasAttribute('data-sr-blank'), e.outerHTML.slice(0, 80)).toBe(true);
+    expect($('[data-sr-q-sentence] [data-sr-suggested-mark]')).toBeTruthy();
+  });
 });
 
 describe('one request at a time', () => {

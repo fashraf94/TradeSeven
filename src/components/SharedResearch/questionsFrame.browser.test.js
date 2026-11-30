@@ -252,7 +252,7 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
     }, ROW_TIMEOUT);
   }
 
-  it('the review\'s phone fixes (lens B), measured: B1 Escape keeps the sheet; B4 "Thesis saved" in view; B11 the edit box grows; B12 the pinned question clamps; B2 the right column reachable', async () => {
+  it('the review\'s phone fixes (lens B), measured: B1 Escape keeps the sheet; B4 "Thesis saved" in view; B11 the edit box grows; N1 Back in view; N3 a long pinned question holds the scroll; B2 the right column reachable', async () => {
     const LONG = 'Does AI data-center building lift the optical fiber, cable and connectivity sales of Corning Incorporated over the coming quarters now?';
     for (const [w, h] of [[320, 480], [390, 844]]) {
       const { ctx, page } = await pageAt(w, h, 'q-map');
@@ -269,19 +269,33 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
         expect(await page.$('[role="dialog"]'), `B1 ${w}`).not.toBeNull();
         expect(await page.$('[data-sr-q-edit-box]')).toBeNull();
         expect(await activeIs(page)).toMatchObject({ inSheet: true });
-        // B12: pinned, the question takes at most three lines
-        await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 600; });
-        await page.waitForTimeout(200);
-        const lines = await page.evaluate(() => { const q = document.querySelector('[data-sr-q-question]'); const lh = parseFloat(getComputedStyle(q).lineHeight); return Math.round(q.getBoundingClientRect().height / lh); });
-        expect(lines, `B12 ${w}`).toBeLessThanOrEqual(3);
+        // refuter N3: a long pinned question (K-4's 140 characters) never makes the sheet oscillate — each scroll holds
+        await page.evaluate((t) => { document.querySelector('[data-sr-q-question]').textContent = t; }, LONG);
+        for (const y of [43, 90, 121, 300]) {
+          const held = await page.evaluate(async (yy) => {
+            const d = document.querySelector('[role="dialog"]');
+            let events = 0;
+            const on = () => { events += 1; };
+            d.addEventListener('scroll', on);
+            d.scrollTop = yy;
+            await new Promise((r) => setTimeout(r, 1200));
+            d.removeEventListener('scroll', on);
+            return { asked: yy, at: d.scrollTop, events, max: d.scrollHeight - d.clientHeight };
+          }, y);
+          expect(Math.abs(held.at - Math.min(held.asked, held.max)), `N3 ${w} ${JSON.stringify(held)}`).toBeLessThanOrEqual(1);
+          expect(held.events, `N3 ${w} ${JSON.stringify(held)}`).toBeLessThanOrEqual(3);
+        }
       } finally { await ctx.close(); }
     }
-    // B4: the saved screen opens with "Thesis saved" in view
+    // B4: the saved screen opens with "Thesis saved" in view; refuter N1: on the check, the focused Back is in view
     for (const [w, h] of [[320, 700], [390, 844]]) {
       const { ctx, page } = await pageAt(w, h, 'q-ready');
       try {
         await page.click('[data-sr-q-conclude]');
         await page.waitForSelector('[data-sr-q-ready]');
+        await page.waitForTimeout(200);
+        expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-sr-q-back'))).toBe(true);
+        expect(await inViewOf(page, '[data-sr-q-back]'), `N1 ${w}`).toMatchObject({ found: true, inView: true, tapped: true });
         await page.click('[data-sr-save-thesis]');
         await page.waitForSelector('[data-sr-thesis-saved]', { timeout: ROW_TIMEOUT });
         await page.waitForTimeout(300);
@@ -296,6 +310,13 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
       await page.waitForSelector('[data-sr-q-frame="two-column"]', { timeout: ROW_TIMEOUT });
       await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 300; });
       await page.waitForTimeout(200);
+      // the right column scrolls with the page: never stuck at the sheet's top under the pinned question, out of reach
+      const stuckUnder = await page.evaluate(() => {
+        const col = document.querySelector('[data-sr-q-rows="right"]').getBoundingClientRect();
+        const top = document.querySelector('[data-sr-q-top]').getBoundingClientRect();
+        return { colTop: col.top, topTop: top.top, topBottom: top.bottom, under: col.top >= top.top - 1 && col.top < top.bottom };
+      });
+      expect(stuckUnder.under, `B2 ${JSON.stringify(stuckUnder)}`).toBe(false);
       for (const id of ['real', 'who', 'why', 'breaks', 'know']) {
         const v = await inViewOf(page, `[data-sr-q-rows="right"] [data-sr-q-head="${id}"]`);
         if (v.inView) expect(v.tapped, `B2 ${id} ${JSON.stringify(v)}`).toBe(true);

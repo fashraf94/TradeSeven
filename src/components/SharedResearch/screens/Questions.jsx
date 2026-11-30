@@ -480,8 +480,9 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     if (viewSeen.current === view) return;
     viewSeen.current = view;
     if (view === 'ready') {
-      scrollIntoSheet(readyHeadRef.current, topRef.current);
-      rootRef.current?.querySelector('[data-sr-q-back]')?.focus({ preventScroll: true });
+      const back = rootRef.current?.querySelector('[data-sr-q-back]') ?? null;
+      scrollIntoSheet(back ?? readyHeadRef.current, topRef.current); // refuter N1: the focused control in view, the title just below
+      back?.focus({ preventScroll: true });
       return;
     }
     const id = backTo.current;
