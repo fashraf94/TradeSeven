@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BAND_AGENT_NAME_MAX, BAND_DESK_IDS, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
   bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandChevronOf, bandHalfAreasOf,
+  bandOpensOf,
 } from './bandModel';
 import { HUB_COMPOSITIONS } from './composition';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
@@ -114,6 +115,15 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandRegionLabel({ read: { book: { archetype: { codeId: 'x', name: null } } } }, ready('Atlas'))).toBe('Atlas and your archetype');
     expect(bandAgentFigureLabel(ready('Atlas'), 'still')).toBe('Atlas — still');
     expect(bandAgentFigureLabel(null, 'ambient')).toBe('Your agent — ambient');
+  });
+
+  // The round before the flip (review, test lens T2): the halves are buttons, and the figures' names hidden, only with BOTH handlers.
+  it('the halves open only with both handlers: anything less leaves them plain and the figures named', () => {
+    const fn = () => {};
+    expect(bandOpensOf({ agent: fn, archetype: fn })).toBe(true);
+    for (const open of [null, undefined, {}, { agent: fn }, { archetype: fn }, { agent: fn, archetype: 'x' }, { agent: true, archetype: fn }, 'open', fn]) {
+      expect(bandOpensOf(open), JSON.stringify(open)).toBe(false);
+    }
   });
 
   it('the shape: the desktop composition, the phone under 360 px, and everything else the phone\'s 390', () => {

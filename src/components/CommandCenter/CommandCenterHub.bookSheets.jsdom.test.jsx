@@ -217,9 +217,9 @@ describe('the round before the flip: an idea that settled today is listed once, 
   });
 
   it.each(SCENE_NAMES)('%s: "In the portfolio" lists held and entering ideas only, so no idea settled today is both there and under Finished', (scene) => {
-    let view = null;
-    try { view = viewOf(scene); } catch { view = null; }
-    if (!view || !Array.isArray(view.groups)) return;
+    // Review (test lens T4): no early return — every scene builds a view with groups, and a scene that stops doing so fails here.
+    const view = viewOf(scene);
+    expect(Array.isArray(view.groups)).toBe(true);
     const m = mount(<BookIdeas view={view} onOpenResult={() => {}} />);
     mounted.push(m);
     const portfolio = m.host.querySelector('[data-hub-book-ideas-section="portfolio"]');
@@ -535,7 +535,9 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'shadow');
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="shadow"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
     // The round before the flip (the slice 4 report's R-7): the desk's mark is hidden from screen readers, so its name is heard once.
-    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')).not.toBeNull();
+    // Review (test lens T1): the hidden node is the mark's own wrapper, never the line, whose name must still be read.
+    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')?.hasAttribute('data-hub-book-desk-mark')).toBe(true);
+    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"]').closest('[aria-hidden="true"]')).toBeNull();
     click(byRole(sheet, 'button', BOOK_COPY.agentSheet.openIdeas)[0]);
     await flush();
     expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
@@ -628,7 +630,8 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(desk.deskName);
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe('Trend Follower’s desk');
     // R-7: the desk's mark is hidden from screen readers here too.
-    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')?.hasAttribute('data-hub-book-desk-mark')).toBe(true);
+    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"]').closest('[aria-hidden="true"]')).toBeNull();
     // The name is drawn twice in the sheet at most: once alone, once in its desk's name.
     expect(sheet.textContent.split('Trend Follower').length - 1).toBe(2);
     // Nothing else: the close, the one door; no list of archetypes, no "Change".

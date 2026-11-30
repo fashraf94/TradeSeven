@@ -568,10 +568,10 @@ describe('the round before the flip: Setups draws the Idea book\'s own parts —
     }
   });
 
-  it.each(SCENE_NAMES.filter((s) => s !== 'noBook'))('%s: "Runs your short-term slot" draws the built DeskMark, named for the desk, so a screen reader meets a named image', (scene) => {
-    let view;
-    try { view = viewOf(scene); } catch { return; }
-    if (!view || !Array.isArray(view.desks)) return;
+  it.each(SCENE_NAMES)('%s: "Runs your short-term slot" draws the built DeskMark, named for the desk, so a screen reader meets a named image', (scene) => {
+    // Review (test lens T4): no early return — every scene builds a view with desks.
+    const view = viewOf(scene);
+    expect(Array.isArray(view.desks)).toBe(true);
     const runs = one(renderPanel(view), '[data-hub-setups="runs"]');
     const desk = deskOf(view);
     const marks = runs.querySelectorAll('[data-ib-desk-mark]');

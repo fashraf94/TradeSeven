@@ -308,6 +308,18 @@ describe('each band half\'s name is heard once: while the halves are buttons the
     expect(propsOf(agentFigure()).label).toBeNull();
     expect(opened.host.querySelector('[data-hub-band-figure="archetype"]').getAttribute('aria-hidden')).toBe('true');
     expect(opened.host.querySelectorAll('[data-hub-band-open]')).toHaveLength(2);
+    opened.unmount();
+    mounted = mounted.filter((m) => m !== opened);
+    // Review (test lens T3): outside a shell the figure's name still carries its state — a still under reduced motion.
+    const still = mount(
+      <HubBookReadContext.Provider value={scope}>
+        <HubAgentFormContext.Provider value={read}>
+          <HubAgentForm size={96} reducedMotion />
+        </HubAgentFormContext.Provider>
+      </HubBookReadContext.Provider>,
+    );
+    mounted.push(still);
+    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.still));
   });
 });
 
@@ -629,7 +641,7 @@ describe('behind the armory, both band figures pause (PH-40); the phone\'s arche
     expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
   });
 
-  it.each(['mobile', 'desktop'])('%s: under reduced motion both figures are stills, and their states say so', async (where) => {
+  it.each(['mobile', 'desktop'])('%s: under reduced motion both figures are stills (their boxes say so; while the halves are buttons no image name is read)', async (where) => {
     motion.reduced = true;
     await render(where);
     // The round before the flip (R-7): the agent's figure is decorative while its half is a button; its state is the box's.
