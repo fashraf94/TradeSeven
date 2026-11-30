@@ -225,8 +225,9 @@ const QUESTIONS = Object.freeze({
   // C8 W-10: the pinned question shows at most three lines; More shows the whole question
   moreQuestion: 'More',
   lessQuestion: 'Less',
-  moreQuestionLabel: 'Show the whole question',
-  lessQuestionLabel: 'Show less of the question',
+  // review R9: each name starts with the visible word (label in name), as a reply's More does
+  moreQuestionLabel: 'More of the question',
+  lessQuestionLabel: 'Less of the question',
   editCount: (n) => `${n} / 140`,
   stepsLeft: (n, of) => `${n} of ${of} steps left`,
   // ── a row's answer line: from the card, never the model (K-5) ──────────────────

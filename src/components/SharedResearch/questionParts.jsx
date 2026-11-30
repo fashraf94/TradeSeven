@@ -29,7 +29,7 @@ export const TWO_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp
 /** A small uppercase label (the purpose line's head, the blocks' names): a label, not body text. */
 const LABEL = Object.freeze({ fontSize: 13, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', lineHeight: 1.35, color: T.teal, margin: 0 });
 /** C8 W-10: the pinned question's cut — at most three lines, always, pinned or not (its height never follows the pin). */
-export const THREE_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
+const THREE_LINES =Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 
 function Check({ size = 14, color }) {
   return (
@@ -91,7 +91,8 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
   const [whole, setWhole] = useState(false);
   const [fits, setFits] = useState(false);
   useEffect(() => { setWhole(false); }, [top.text]);
-  useEffect(() => {
+  // measured before the first paint (review R4: measured after it, More showed for a frame and the sheet jumped 22 px)
+  useLayoutEffect(() => {
     const el = textRef.current;
     if (!el || whole) return undefined;
     const measure = () => setFits(Boolean(el.clientHeight) && el.scrollHeight - el.clientHeight <= 1);

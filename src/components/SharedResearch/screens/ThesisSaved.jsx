@@ -73,9 +73,13 @@ export default function ThesisSaved({ sr, agentName, agentId, equippedListLabel 
   // Running, FreeButton) read the same floor from TextFloor; without them every style is today's object, untouched
   const framed = hasQuestions(thesis);
   const fs = framed ? floored : asToday;
+  // with the five answers: the date, now 15 px, may drop under "Thesis saved" instead of squeezing it onto two lines at
+  // 320 px; "optional" is a 15 px line under its button, not today's 10.5 px tag (W-8: every line)
+  const head = framed ? { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } : { display: 'flex', alignItems: 'center', gap: 10 };
+  const optional = framed ? { trail: '', sub: B.optional } : { trail: B.optional };
   const screen = (
     <section data-screen-label={`Thesis saved · equip ${canEquip ? eq.status : 'not offered'}`} style={{ ...S.col, gap: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={head}>
         <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: '50%', background: wash('pos', 0.16), border: `1.5px solid ${T.pos}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.pos, fontWeight: 700, flexShrink: 0 }}>✓</span>
         <h3 style={{ ...S.h3, fontSize: 20 }} data-sr-thesis-saved="">{B.saved}</h3>
         {when && <span style={fs({ ...S.small, ...WRAP, marginLeft: 'auto' })} data-sr-saved-at="">{when}</span>}
@@ -98,13 +102,13 @@ export default function ThesisSaved({ sr, agentName, agentId, equippedListLabel 
         <FreeButton label={B.done} trail="" strong onClick={onClose} attrs={{ 'data-sr-done': '' }} />
         {canEquip && eq.status === 'none' && alreadyEquipped && <p style={fs({ ...S.body, ...WRAP })} data-sr-equipped="" data-sr-equipped-already="">{COPY.equipped}</p>}
         {canEquip && eq.status === 'none' && !alreadyEquipped && <p style={fs({ ...S.meta, ...WRAP })} data-sr-equip-line="">{offerLine}</p>}
-        {canEquip && eq.status === 'none' && !alreadyEquipped && <FreeButton label={COPY.useNext} trail={B.optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} attrs={{ 'data-sr-equip': '' }} />}
+        {canEquip && eq.status === 'none' && !alreadyEquipped && <FreeButton label={COPY.useNext} {...optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} attrs={{ 'data-sr-equip': '' }} />}
         {canEquip && eq.status === 'running' && <Running>{COPY.equipping}</Running>}
         {canEquip && eq.status === 'done' && <p style={fs({ ...S.body, ...WRAP })} data-sr-equipped="">{COPY.equipped}</p>}
         {canEquip && eq.status === 'failed' && (
           <>
             <Notice role="alert" attrs={{ 'data-sr-equip-failed': eq.code ?? '' }}>{eq.code === 'research_only_list' ? COPY.research.equipRefused : COPY.equipFailed}</Notice>
-            <FreeButton label={COPY.retry} trail={B.optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} />
+            <FreeButton label={COPY.retry} {...optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} />
           </>
         )}
       </div>

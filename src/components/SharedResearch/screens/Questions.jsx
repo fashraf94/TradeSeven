@@ -232,7 +232,10 @@ function QuestionWork({ q, ctx }) {
   const { session, thesis, byId, agentName, open, running } = ctx;
   const last = lastReportOf(session, q.id);
   const local = { ...ctx, questionId: q.id, offers: offersOf(thesis, q.id) };
-  const movedFrom = ctx.movedOn?.to === q.id ? questionOf(thesis, ctx.movedOn.from) : null;
+  // review R1: said only while the question it names is still answered (a superseded check can turn question 1 partly
+  // again with nextQuestion standing, and the line must not outlive its answer)
+  const movedQ = ctx.movedOn?.to === q.id ? questionOf(thesis, ctx.movedOn.from) : null;
+  const movedFrom = movedQ?.state === 'answered' ? movedQ : null;
   return (
     <>
       {/* C8 W-9 (Round 4b): the frame moved on after an answer — said under this question's head */}
@@ -433,14 +436,13 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
   // until another question opens
   const [movedOn, setMovedOn] = useState(null);
   const drawnOpen = useRef(null);
-  const statesKey = (Array.isArray(thesis.questions) ? thesis.questions : []).map((q) => `${q?.id}:${q?.state}`).join('|');
   useEffect(() => {
     const before = drawnOpen.current;
     drawnOpen.current = { openId, state: openId ? questionOf(thesis, openId)?.state ?? null : null };
     const from = movedOnFrom(before, openId, thesis);
     if (from) setMovedOn({ from, to: openId });
     else if (before && before.openId !== openId) setMovedOn(null);
-  }, [openId, statesKey]);
+  }, [openId, thesis]);
   // review A9: Change's confirm speaks of the card it was opened on: another question opened, or a new card, retires it
   useEffect(() => { setClearAsk(null); }, [openId, thesis.rev]);
   const checking = open && view === 'ready';

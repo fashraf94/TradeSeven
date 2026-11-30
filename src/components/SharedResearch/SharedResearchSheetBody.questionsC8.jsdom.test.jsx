@@ -17,6 +17,7 @@ const equipLoadoutBook = vi.hoisted(() => vi.fn());
 vi.mock('../../services/loadoutService', () => ({ equipLoadoutBook }));
 
 const { default: Body } = await import('./SharedResearchSheetBody');
+const { TopQuestion } = await import('./questionParts');
 const { SR_COPY: COPY } = await import('./sharedResearchCopy');
 const kit = await import('./__fixtures__/srKit');
 const { default: QA } = await import('./__fixtures__/questionsAnswers.json');
@@ -148,6 +149,18 @@ describe('W-7: "{agent}\'s wording" beside Edit', () => {
     expect($('[data-sr-q-question]').textContent).toBe(QA.ids.own.sampleQuestion);
     expect($('[data-sr-q-wording]')).toBeNull();
   });
+  it('review R8: the mark sits beside Edit — drawn only while Edit is', async () => {
+    const at = (editable) => {
+      const m = keep(mount(<TopQuestion top={{ text: QA.ownProposed.body.question.text, ownWords: true, stored: true }} editable={editable} busy={false} failure={null}
+        onSave={() => null} stepsLeft={9} stepBudget={10} wording={Q.partnerWording('Atlas')} topRef={React.createRef()} />));
+      const seen = [Boolean($('[data-sr-q-edit]')), $('[data-sr-q-wording]')?.textContent ?? null];
+      m.unmount();
+      mounted = mounted.filter((x) => x !== m);
+      return seen;
+    };
+    expect(at(true)).toEqual([true, 'Atlas’s wording']);
+    expect(at(false)).toEqual([false, null]);
+  });
   it('none for the player\'s own question, and none on a story', async () => {
     await openOn(QA.ownGetCheckNone);
     expect(QA.ownGetCheckNone.body.session.question.by).toBe('player_wrote');
@@ -159,8 +172,8 @@ describe('W-7: "{agent}\'s wording" beside Edit', () => {
 });
 
 describe('W-8: the saved screen with the five answers — every line at least 15 px', () => {
-  // each text's size: its nearest element (in the saved screen) that sets one; uppercase labels and aria-hidden marks
-  // aside, as the frame's own phone rows measure
+  // each text's size: its nearest element (in the saved screen) that sets one; aria-hidden marks aside. Uppercase labels
+  // are NOT set aside here (review R11: the ruling says every line — "optional" included)
   const sizesIn = (root) => {
     const out = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -171,9 +184,6 @@ describe('W-8: the saved screen with the five answers — every line at least 15
       if (el.closest('[aria-hidden="true"]')) continue;
       let at = el;
       while (at && at !== root.parentElement && !at.style?.fontSize) at = at.parentElement;
-      let upper = false;
-      for (let p = el; p && p !== root.parentElement; p = p.parentElement) if (p.style?.textTransform === 'uppercase') upper = true;
-      if (upper) continue;
       out.push({ text: t.slice(0, 40), size: at?.style?.fontSize ? parseFloat(at.style.fontSize) : null });
     }
     return out;
@@ -187,12 +197,18 @@ describe('W-8: the saved screen with the five answers — every line at least 15
     expect(sizes.filter((s) => s.size === null || s.size < 15)).toEqual([]);
     expect($('[data-sr-saved-line]').style.fontSize).toBe('15px');
     expect($('[data-sr-honest]').style.fontSize).toBe('15px');
+    // "optional" is a line under its button, not today's small tag; the date may drop under "Thesis saved"
+    expect($('[data-sr-equip] [data-sr-cost]')).toBeNull();
+    expect($('[data-sr-equip]').textContent).toContain(B.optional);
+    expect($('[data-sr-thesis-saved]').parentElement.style.flexWrap).toBe('wrap');
   });
   it('today\'s saved screen (no five answers) is unchanged: its lines keep their sizes', async () => {
     await openOn(TA.walkGetSaved);
     expect($('[data-sr-saved-answers]')).toBeNull();
     expect($('[data-sr-saved-line]').style.fontSize).toBe('12.5px');
     expect($('[data-sr-honest]').style.fontSize).toBe('14px');
+    expect($('[data-sr-equip] [data-sr-cost]').textContent).toBe(B.optional);
+    expect($('[data-sr-thesis-saved]').parentElement.style.flexWrap).toBe('');
   });
 });
 
@@ -250,6 +266,23 @@ describe('W-9: a tapped row gives way when its question turns answered; the fram
     for (const k of ['ownGetWhyConfirmed', 'ownWhy', 'ownAgainst']) expect(QA[k].body.thesis.questions.find((q) => q.id === 'who').state, k).toBe('answered');
     expect(openRow()).toBe('breaks');
   });
+  it('review R1: the line never outlives its answer — question 1 turned partly again (nextQuestion standing) takes it away', async () => {
+    // the server's own rule (a superseded check finding no longer counts) can turn `real` partly after a later step; the
+    // server never suggests a `real` that has run, so nextQuestion stands and the open question does not change
+    const partlyAgain = structuredClone(QA.ownMap);
+    const real = partlyAgain.body.thesis.questions.find((q) => q.id === 'real');
+    Object.assign(real, { state: 'partly', missing: [{ code: 'no_source_found' }], check: null });
+    partlyAgain.body.thesis.answered = partlyAgain.body.thesis.questions.filter((q) => q.state === 'answered').length;
+    await openOn(QA.ownGetCheckNone, { step: [QA.ownCheckFound, partlyAgain] });
+    await tap(head('real'));
+    await tap('[data-sr-research="verify_source"]');
+    expect($('[data-sr-q-moved-on="real"]', panel('who'))).toBeTruthy();
+    await tap('[data-sr-research="map_segments"]');
+    expect(partlyAgain.body.thesis.nextQuestion).toBe('who');
+    expect(openRow()).toBe('who');
+    expect(lineOf('real')).toBe(Q.noSource);
+    expect($('[data-sr-q-moved-on]')).toBeNull();
+  });
   it('a row tapped while already answered stays open, as built, while nextQuestion stands — with no line', async () => {
     await openOn(QA.ownGetWhyConfirmed, { step: QA.ownAgainst });
     expect(openRow()).toBe('breaks');
@@ -285,12 +318,36 @@ describe('W-10: the pinned question shows at most three lines, always, with More
     // More (jsdom measures nothing, so it is offered) — the whole question, then Less
     const more = $('[data-sr-q-more]');
     expect([more.textContent, more.getAttribute('aria-expanded'), more.getAttribute('aria-controls')]).toEqual([Q.moreQuestion, 'false', q().id]);
+    expect(more.getAttribute('aria-label').startsWith(Q.moreQuestion)).toBe(true); // review R9: label in name
     await tap(more);
     expect(q().getAttribute('data-sr-q-whole')).toBe('true');
     expect(q().style.display).not.toBe('-webkit-box');
     expect([$('[data-sr-q-more]').textContent, $('[data-sr-q-more]').getAttribute('aria-expanded')]).toEqual([Q.lessQuestion, 'true']);
     await tap('[data-sr-q-more]');
     expect(clampOf(q())).toEqual(['-webkit-box', '3']);
+  });
+  it('review R8: More is offered only when three lines do not hold the question (measured)', async () => {
+    const own = (name) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    const before = { clientHeight: own('clientHeight'), scrollHeight: own('scrollHeight') };
+    const measure = (client, scroll) => {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute?.('data-sr-q-question') ? client : 0; } });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return this.hasAttribute?.('data-sr-q-question') ? scroll : 0; } });
+    };
+    try {
+      measure(70, 70); // three lines hold it
+      await openOn(QA.storyGetOpen);
+      expect($('[data-sr-q-question]')).toBeTruthy();
+      expect($('[data-sr-q-more]')).toBeNull();
+      unmountAll();
+      measure(70, 140); // it spills past three lines
+      await openOn(QA.storyGetOpen);
+      expect($('[data-sr-q-more]').textContent).toBe(Q.moreQuestion);
+    } finally {
+      for (const [name, d] of Object.entries(before)) {
+        if (d) Object.defineProperty(HTMLElement.prototype, name, d);
+        else delete HTMLElement.prototype[name];
+      }
+    }
   });
   it('a story\'s question is cut the same way', async () => {
     await openOn(QA.storyGetOpen);
