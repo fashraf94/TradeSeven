@@ -252,6 +252,60 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
     }, ROW_TIMEOUT);
   }
 
+  it('the review\'s phone fixes (lens B), measured: B1 Escape keeps the sheet; B4 "Thesis saved" in view; B11 the edit box grows; B12 the pinned question clamps; B2 the right column reachable', async () => {
+    const LONG = 'Does AI data-center building lift the optical fiber, cable and connectivity sales of Corning Incorporated over the coming quarters now?';
+    for (const [w, h] of [[320, 480], [390, 844]]) {
+      const { ctx, page } = await pageAt(w, h, 'q-map');
+      try {
+        await page.waitForSelector('[data-sr-q-frame]');
+        await page.click('[data-sr-q-edit]');
+        await page.fill('[data-sr-q-edit-box]', LONG);
+        await page.waitForTimeout(150);
+        const box = await page.evaluate(() => { const b = document.querySelector('[data-sr-q-edit-box]'); return { scroll: b.scrollHeight, client: b.clientHeight }; });
+        expect(box.scroll, `B11 ${w} ${JSON.stringify(box)}`).toBeLessThanOrEqual(box.client + 2);
+        await page.focus('[data-sr-q-edit-box]');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(200);
+        expect(await page.$('[role="dialog"]'), `B1 ${w}`).not.toBeNull();
+        expect(await page.$('[data-sr-q-edit-box]')).toBeNull();
+        expect(await activeIs(page)).toMatchObject({ inSheet: true });
+        // B12: pinned, the question takes at most three lines
+        await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 600; });
+        await page.waitForTimeout(200);
+        const lines = await page.evaluate(() => { const q = document.querySelector('[data-sr-q-question]'); const lh = parseFloat(getComputedStyle(q).lineHeight); return Math.round(q.getBoundingClientRect().height / lh); });
+        expect(lines, `B12 ${w}`).toBeLessThanOrEqual(3);
+      } finally { await ctx.close(); }
+    }
+    // B4: the saved screen opens with "Thesis saved" in view
+    for (const [w, h] of [[320, 700], [390, 844]]) {
+      const { ctx, page } = await pageAt(w, h, 'q-ready');
+      try {
+        await page.click('[data-sr-q-conclude]');
+        await page.waitForSelector('[data-sr-q-ready]');
+        await page.click('[data-sr-save-thesis]');
+        await page.waitForSelector('[data-sr-thesis-saved]', { timeout: ROW_TIMEOUT });
+        await page.waitForTimeout(300);
+        const r = await page.evaluate(() => { const d = document.querySelector('[role="dialog"]').getBoundingClientRect(); const t = document.querySelector('[data-sr-thesis-saved]').getBoundingClientRect(); return { dialogTop: d.top, top: t.top, bottom: t.bottom, vh: innerHeight }; });
+        expect(r.top, `B4 ${w} ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(r.dialogTop - 1);
+        expect(r.bottom).toBeLessThanOrEqual(r.vh);
+      } finally { await ctx.close(); }
+    }
+    // B2: two columns, scrolled — every row on the right is under its own tap
+    const { ctx, page } = await pageAt(1280, 800, 'q-against', '&sheet=880');
+    try {
+      await page.waitForSelector('[data-sr-q-frame="two-column"]', { timeout: ROW_TIMEOUT });
+      await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 300; });
+      await page.waitForTimeout(200);
+      for (const id of ['real', 'who', 'why', 'breaks', 'know']) {
+        const v = await inViewOf(page, `[data-sr-q-rows="right"] [data-sr-q-head="${id}"]`);
+        if (v.inView) expect(v.tapped, `B2 ${id} ${JSON.stringify(v)}`).toBe(true);
+      }
+      await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 0; });
+      await page.waitForTimeout(200);
+      for (const id of ['real', 'who', 'why', 'breaks', 'know']) expect(await inViewOf(page, `[data-sr-q-rows="right"] [data-sr-q-head="${id}"]`), `B2 top ${id}`).toMatchObject({ inView: true, tapped: true });
+    } finally { await ctx.close(); }
+  }, ROW_TIMEOUT);
+
   it('1280×800: one column in the hub\'s 720 px sheet; two columns once the sheet is 960 px wide (K-16)', async () => {
     const one = await pageAt(1280, 800, 'q-against');
     try {

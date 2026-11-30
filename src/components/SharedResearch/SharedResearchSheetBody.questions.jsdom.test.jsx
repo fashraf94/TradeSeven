@@ -23,7 +23,7 @@ const { SR_COPY: COPY } = await import('./sharedResearchCopy');
 const kit = await import('./__fixtures__/srKit');
 const { default: QA } = await import('./__fixtures__/questionsAnswers.json');
 const { default: TA } = await import('./__fixtures__/thesisAnswers.json');
-const { fakeServer, mount, flush, click, typeInto, $, $$, textOf, deferred, NETWORK } = kit;
+const { fakeServer, mount, flush, click, typeInto, press, $, $$, textOf, deferred, NETWORK } = kit;
 const Q = COPY.questions;
 const B = COPY.builder;
 
@@ -428,7 +428,7 @@ describe('K-13: Conclude — in the foot, the primary once ready, never jumping'
     await openOn(QA.ownGetWhyConfirmed, { close: { status: 200, body: { session: { ...QA.ownGetWhyConfirmed.body.session, status: 'completed' }, record: { ...QA.ownGetWhyConfirmed.body.record, state: 'completed', terminalReason: 'concluded' }, thesis: QA.ownGetWhyConfirmed.body.thesis } } });
     await tap('[data-sr-q-conclude]');
     expect($('[data-sr-q-ready]')).toBeTruthy();
-    expect(document.activeElement?.hasAttribute('data-sr-q-ready-title')).toBe(true);
+    expect(document.activeElement?.hasAttribute('data-sr-q-back')).toBe(true); // its first control (review B7)
     await tap('[data-sr-q-end]');
     expect(last('close')).toEqual({ action: 'close', sessionId: sid('ownGetWhyConfirmed'), reason: 'concluded' });
   });
@@ -644,6 +644,74 @@ describe('the review\'s fixes (lens A, honesty)', () => {
     expect(QA.getStaleSegment.body.thesis.parts.segment.state).toBe('stale');
     if (openRow() === 'who') await tap(rowOf('who').querySelector('[data-sr-q-head]')); // closed: its one line
     expect(lineOf('who')).toBe(Q.open);
+  });
+});
+
+describe('the review\'s fixes (lens B, the phone)', () => {
+  it('B1: Escape in the question\'s edit box closes the edit, never the sheet (it does not reach the sheet\'s own key handler)', async () => {
+    const sheetKeys = vi.fn();
+    server.set('get', QA.ownGetProposed);
+    keep(mount(<div onKeyDown={(e) => { if (e.key === 'Escape') sheetKeys(); }}><Body mode="session" sessionId={sid('ownGetProposed')} agentName="Atlas" phone onClose={vi.fn()} /></div>));
+    await flush();
+    await tap('[data-sr-q-edit]');
+    press($('[data-sr-q-edit-box]'), 'Escape');
+    await flush();
+    expect($('[data-sr-q-edit-box]')).toBeNull();
+    expect(sheetKeys).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement?.hasAttribute('data-sr-q-edit')).toBe(true); // B7: back on Edit itself
+  });
+  it('B3, B5: a save\'s outcome sits in the pinned foot — the uncertain line with Check the record (focused), a stale card\'s line', async () => {
+    await openOn(QA.ownGetReady, { adopt: NETWORK });
+    await tap('[data-sr-q-conclude]');
+    await tap('[data-sr-save-thesis]');
+    await new Promise((r) => setTimeout(r, 0));
+    expect($('[data-sr-foot="q-ready"] [data-sr-save="uncertain"]')).toBeTruthy();
+    expect($('[data-sr-foot="q-ready"] [data-sr-check]')).toBeTruthy();
+    expect(document.activeElement?.hasAttribute('data-sr-check')).toBe(true);
+    for (const m of mounted) m.unmount();
+    mounted = [];
+    await openOn(QA.ownGetReady, { adopt: QA.adoptRefused.card_stale });
+    await tap('[data-sr-q-conclude]');
+    await tap('[data-sr-save-thesis]');
+    expect($('[data-sr-foot="q-ready"] [data-sr-save="stale"]')).toBeTruthy();
+  });
+  it('B6: the readiness check\'s costs are a live region', async () => {
+    await openOn(QA.storyGetReady);
+    await tap('[data-sr-q-conclude]');
+    expect($('[data-sr-q-costs]').getAttribute('role')).toBe('status');
+    expect($('[data-sr-q-costs] [data-sr-q-cost="point_against"]')).toBeTruthy();
+  });
+  it('B8: a refused edit keeps focus in the box; the box is read-only, not disabled, while the request runs', async () => {
+    const held = deferred();
+    await openOn(QA.ownGetProposed, { question: () => held.promise });
+    await tap('[data-sr-q-edit]');
+    typeInto($('[data-sr-q-edit-box]'), 'Why?');
+    press($('[data-sr-q-edit-box]'), 'Enter');
+    await flush();
+    expect($('[data-sr-q-edit-box]').disabled).toBe(false);
+    expect($('[data-sr-q-edit-box]').readOnly).toBe(true);
+    held.resolve(QA.setRefused);
+    await flush();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement?.hasAttribute('data-sr-q-edit-box')).toBe(true);
+  });
+  it('B9: a readiness row goes back to its question with focus on that question\'s row', async () => {
+    await openOn(QA.ownGetReady);
+    await tap('[data-sr-q-conclude]');
+    await tap('[data-sr-q-ready-row="why"] button');
+    expect(openRow()).toBe('why');
+    expect(document.activeElement?.getAttribute('data-sr-q-head')).toBe('why');
+  });
+  it('B13, B15, B16: a long word breaks anywhere in a bubble; the research mark is in the check row\'s name; the check\'s sentence draws no underline', async () => {
+    await openOn(QA.ownGetReady);
+    await tap('[data-sr-q-conversation] button[aria-expanded]');
+    const bubble = $('[data-sr-q-conversation] [data-sr-words] > div');
+    expect(bubble.style.overflowWrap).toBe('anywhere');
+    await tap('[data-sr-q-conclude]');
+    expect($('[data-sr-q-ready-row="who"] button').getAttribute('aria-label').endsWith(` · ${Q.researchCompany}`)).toBe(true);
+    const underlined = $$('[data-sr-q-sentence] span').filter((e) => /border-bottom/.test(e.getAttribute('style') ?? ''));
+    expect(underlined).toEqual([]);
   });
 });
 

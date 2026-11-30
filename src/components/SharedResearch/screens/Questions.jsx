@@ -26,7 +26,7 @@ import { directionOfStep, findingsById, formatDay, remainingOf, stateOf, STATEME
 import { conversationOf, directionOffered, themeLineOf } from '../thesisView';
 import {
   AgainstLine, CardLine, ClearConfirm, Composer, Count, Cover, FOOT, FreeButton, Mine, MoreActions, PartPanel, PriceLines, Said, Sentence, ThemeLine,
-  WhyBlock, WhyProposal, freeLabelOf, researchLabelOf,
+  WhyBlock, WhyProposal, freeLabelOf, researchLabelOf, scrollParentOf,
 } from '../builderParts';
 import { Button, Disclosure, Finding, LinkButton, Notice, Running, StoredRow, Tag } from '../parts';
 import { CostLabels, TextFloor } from '../frameContext';
@@ -281,7 +281,7 @@ function ReadyRow({ q, line, mark, onTap }) {
   const flag = q.state !== 'answered';
   return (
     <section data-sr-q-ready-row={q.id} data-sr-q-state={q.state} style={{ borderBottom: `1px solid ${T.hair}` }}>
-      <button type="button" onClick={onTap} aria-label={Q.rowLabel(n, questionTextOf(q.id), Q.states[q.state] ?? q.state, line)}
+      <button type="button" onClick={onTap} aria-label={`${Q.rowLabel(n, questionTextOf(q.id), Q.states[q.state] ?? q.state, line)}${mark ? ` · ${mark}` : ''}`}
         style={{ appearance: 'none', font: 'inherit', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', minHeight: 56, padding: '8px 4px', textAlign: 'left', color: T.ink, boxSizing: 'border-box' }}>
         <span style={{ paddingTop: 1 }}><StateDot n={n} state={q.state} size={22} flag={flag} /></span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -295,12 +295,18 @@ function ReadyRow({ q, line, mark, onTap }) {
 }
 
 /** K-14: the readiness check. ThesisReady's save behaviour whole — the rev, the statement edit, every refusal, card_stale, the uncertain save and "Check the record" — in Round 4b's layout. */
-function ReadinessCheck({ ctx, edit, setEdit, onBack, onRow, headRef, footRef }) {
+function ReadinessCheck({ ctx, edit, setEdit, onBack, onRow, headRef, footRef, topRef }) {
   const { sr, thesis, session, byId, companies, agentName, phone, mark } = ctx;
   const [editing, setEditing] = useState(edit !== null);
   const editRef = useRef(null);
   const issueId = `sr-q-save-issue${useId()}`;
-  useEffect(() => { if (editing) editRef.current?.focus({ preventScroll: true }); }, [editing]);
+  useEffect(() => {
+    if (!editing) return;
+    editRef.current?.focus({ preventScroll: true });
+    // review B10: and in view — between the pinned top and the pinned foot
+    const where = sheetViewOf(editRef.current, topRef?.current, footRef?.current);
+    if (where && !where.visible) scrollIntoSheet(editRef.current, topRef?.current);
+  }, [editing]);
   const status = sr.save.sessionId === session.sessionId ? sr.save.status : 'idle';
   const uncertain = status === 'uncertain' || status === 'checking';
   // as ThesisReady (screens/ThesisReady.jsx): a 429's wait holds the controls; the server trims first (refuter 2); saveIssue
@@ -318,6 +324,13 @@ function ReadinessCheck({ ctx, edit, setEdit, onBack, onRow, headRef, footRef })
   const closeRefusal = sr.failure?.action === 'close' ? sr.failure : null;
   const costs = QUESTION_IDS.flatMap((id) => costLinesOf(questionOf(thesis, id), agentName));
   const hasSentence = typeof thesis.sentence === 'string' && thesis.sentence.length > 0;
+  // review B3: when a save turns uncertain, Check the record (in the pinned foot) takes the focus Save had
+  const checkSeen = useRef(status);
+  useEffect(() => {
+    if (checkSeen.current === status) return;
+    checkSeen.current = status;
+    if (status === 'uncertain') setTimeout(() => footRef?.current?.querySelector('[data-sr-check]')?.focus({ preventScroll: true }), 0);
+  }, [status, footRef]);
   return (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }} data-sr-q-ready="">
@@ -330,7 +343,10 @@ function ReadinessCheck({ ctx, edit, setEdit, onBack, onRow, headRef, footRef })
             return <ReadyRow key={id} q={q} line={answerLineOf(q, { thesis, byId, companies, agentName })} mark={id === 'who' ? mark : null} onTap={() => onRow(id)} />;
           })}
         </div>
-        {costs.map((c) => <Notice key={c.text} tone={c.tone} attrs={{ 'data-sr-q-cost': c.code }}>{c.text}</Notice>)}
+        {/* review B6: a live region — when a refused Save reads the card again, its new costs are announced */}
+        <div role="status" aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-sr-q-costs="">
+          {costs.map((c) => <Notice key={c.text} tone={c.tone} attrs={{ 'data-sr-q-cost': c.code }}>{c.text}</Notice>)}
+        </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} data-sr-q-sentence="">
           <span style={EYEBROW}>{hasSentence ? Q.theThesis : Q.theThesisSoFar}</span>
           {editing ? (
@@ -351,17 +367,18 @@ function ReadinessCheck({ ctx, edit, setEdit, onBack, onRow, headRef, footRef })
           )}
         </div>
         {cardFailure && <Notice role="alert" attrs={{ 'data-sr-card-failed': cardFailure.code }}>{cardFailure.message}</Notice>}
-        {refusalHere && status === 'failed' && <Notice role="alert" attrs={{ 'data-sr-save': 'failed' }}>{sr.save.message}</Notice>}
-        {blockers && blockers.length > 0 && <p style={BODY} data-sr-blockers="">{B.stillToSet(blockers.map((b) => B.parts[b.part] ?? b.part).join(', '))}</p>}
-        {refusalHere && status === 'stale' && <Notice role="alert" tone="gold" attrs={{ 'data-sr-save': 'stale' }}>{sr.save.message}</Notice>}
-        {status === 'notsaved' && <Notice role="status" tone="teal" attrs={{ 'data-sr-save': 'notsaved' }}>{COPY.notSaved}</Notice>}
-        <SaveStates sr={sr} phone={phone} />
         {closeRefusal && <Notice role="alert" attrs={{ 'data-sr-refusal': closeRefusal.code }}>{closeRefusal.message}</Notice>}
         {!uncertain && status !== 'saving' && <FreeButton label={Q.endWithoutSaving} disabled={busy} onClick={() => sr.close('concluded')} attrs={{ 'data-sr-q-end': '' }} />}
       </div>
       <div ref={footRef} data-sr-foot="q-ready" style={FOOT}>
         <Cover />
         {issueHolds && <Notice role="status" tone="gold" attrs={{ 'data-sr-save-issue': thesis.saveIssue.code, id: issueId }}>{B.saveIssue[thesis.saveIssue.code] ?? COPY.server.step_failed}</Notice>}
+        {/* review B3, B5: a save's outcome beside Save, in the pinned foot — never below it, off the screen */}
+        {refusalHere && status === 'failed' && <Notice role="alert" attrs={{ 'data-sr-save': 'failed' }}>{sr.save.message}</Notice>}
+        {blockers && blockers.length > 0 && <p style={BODY} data-sr-blockers="">{B.stillToSet(blockers.map((b) => B.parts[b.part] ?? b.part).join(', '))}</p>}
+        {refusalHere && status === 'stale' && <Notice role="alert" tone="gold" attrs={{ 'data-sr-save': 'stale' }}>{sr.save.message}</Notice>}
+        {status === 'notsaved' && <Notice role="status" tone="teal" attrs={{ 'data-sr-save': 'notsaved' }}>{COPY.notSaved}</Notice>}
+        <SaveStates sr={sr} phone={phone} />
         {status === 'saving' && <Running>{B.saving}</Running>}
         {!uncertain && status !== 'saving' && status !== 'closed' && (
           <Button kind="primary" full disabled={!canSave} onClick={() => sr.adoptThesis({ statement })} attrs={{ 'data-sr-save-thesis': '', ...(issueHolds ? { 'aria-describedby': issueId } : {}) }}>
@@ -455,15 +472,31 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     if (!active || active === document.body || active.hasAttribute?.('data-shared-research-body')) head.focus({ preventScroll: true });
   }, [view, openId, thesis.rev, exchangesN]);
   // the readiness check takes focus at its title; back on the work, Conclude has it
+  // The readiness check opens at its title, in view, with focus on its first control (review B7: the sheet's Tab order
+  // knows only controls); back on the work, focus goes to the row the player chose there (review B9), else Conclude.
   const viewSeen = useRef(view);
+  const backTo = useRef(null);
   useEffect(() => {
     if (viewSeen.current === view) return;
     viewSeen.current = view;
     if (view === 'ready') {
-      readyHeadRef.current?.focus({ preventScroll: true });
       scrollIntoSheet(readyHeadRef.current, topRef.current);
-    } else rootRef.current?.querySelector('[data-sr-q-conclude]')?.focus({ preventScroll: true });
+      rootRef.current?.querySelector('[data-sr-q-back]')?.focus({ preventScroll: true });
+      return;
+    }
+    const id = backTo.current;
+    backTo.current = null;
+    (id ? rootRef.current?.querySelector(`[data-sr-q-head="${id}"]`) : rootRef.current?.querySelector('[data-sr-q-conclude]'))?.focus({ preventScroll: true });
   }, [view]);
+  // review B4: a save that lands swaps this frame for the saved screen — which opens at the sheet's top, "Thesis saved"
+  // in view, never where the readiness check was scrolled
+  const saveNow = useRef(sr.save);
+  saveNow.current = sr.save;
+  useEffect(() => {
+    const scroller = scrollParentOf(rootRef.current);
+    // the frame's last render saw the save in flight (saving, checking): the swap to the saved screen comes on the next
+    return () => { if (scroller && ['saving', 'checking', 'saved', 'recovered'].includes(saveNow.current?.status)) scroller.scrollTop = 0; };
+  }, []);
   // a closed investigation has no readiness check (End without saving, or ended elsewhere)
   useEffect(() => { if (!open && view !== 'work') setView('work'); }, [open, view]);
 
@@ -481,8 +514,8 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     return (
       <div ref={rootRef} data-screen-label="Questions · ready to save?" data-sr-q-frame="ready" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, fontSize: 15 }}>
         {topEl}
-        <ReadinessCheck ctx={ctx} edit={edit} setEdit={setEdit} headRef={readyHeadRef} footRef={footRef}
-          onBack={() => setView('work')} onRow={(id) => { setTapped({ id, atNext: next }); setView('work'); }} />
+        <ReadinessCheck ctx={ctx} edit={edit} setEdit={setEdit} headRef={readyHeadRef} footRef={footRef} topRef={topRef}
+          onBack={() => setView('work')} onRow={(id) => { backTo.current = id; setTapped({ id, atNext: next }); setView('work'); }} />
       </div>
     );
   }
@@ -565,7 +598,8 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
             {after}
             {foot}
           </div>
-          <div style={{ position: 'sticky', top: 0, borderLeft: `1px solid ${T.hair}`, paddingLeft: 12 }} data-sr-q-rows="right">
+          {/* review B2: not sticky — pinned at the sheet's top it slid under the pinned question, out of reach */}
+          <div style={{ borderLeft: `1px solid ${T.hair}`, paddingLeft: 12 }} data-sr-q-rows="right">
             {QUESTION_IDS.map((id) => rowOf(id, { compact: true, work: false }))}
           </div>
         </div>

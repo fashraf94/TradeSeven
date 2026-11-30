@@ -19,7 +19,7 @@ import { withoutRole } from './sharedResearchView';
 import { joinNames, horizonLabelOf, slotOf, sentenceRunsOf, confirmMarkOf, partFindingIdsOf, proposalReasonHolds, sameNames, THESIS_PARTS } from './thesisView';
 import { findingLabelOf } from '../../constants/sharedResearch';
 // B7b (K-7, K-9): inside the five questions' frame, no cost label and body text at 15 px or more; elsewhere as today
-import { useCostLabels, useTextSize } from './frameContext';
+import { useCostLabels, useInFrame, useTextSize } from './frameContext';
 
 const B = COPY.builder;
 /** "Source-backed": the shared rule's label for a verified finding (findingLabelOf, already this chunk's; review 4D-1). */
@@ -348,9 +348,11 @@ export function Said({ name, text, folded = false, attrs = {} }) {
 
 export function Mine({ children, tag = null, attrs = {} }) {
   const fs = useTextSize();
+  // B7b review B13: inside the frame a long unbroken word (a pasted link) breaks anywhere, so the bubble keeps its width
+  const anywhere = useInFrame();
   return (
     <div {...attrs} style={{ alignSelf: 'flex-end', maxWidth: '82%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, minWidth: 0 }}>
-      <div style={{ padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: T.raised, fontSize: fs(14.5), color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }}>{children}</div>
+      <div style={{ padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: T.raised, fontSize: fs(14.5), color: T.ink, lineHeight: 1.4, overflowWrap: anywhere ? 'anywhere' : 'break-word' }}>{children}</div>
       {tag && <Mark>{tag}</Mark>}
     </div>
   );
@@ -451,6 +453,8 @@ function Slot({ thesis, part, working, tapped, onTap, panelId, agentName, readOn
   } else if (part === 'names' && thesis?.parts?.names?.blocked && slot.state === 'unset') {
     // the dead end (§B4.5), as the server says it: names.blocked — no listed company has a sourced connection
     inner = <span style={{ color: T.copper, borderBottom: `1.5px dashed ${wash('copper', 0.6)}` }} data-sr-blocked="">{B.blocked[thesis.parts.names.blocked] ?? B.blank.names}</span>;
+  } else if (slot.state === 'set' && readOnly) {
+    inner = <span style={{ color: T.ink, fontWeight: 600 }}>{slot.skipped ? B.skipped : slot.text}</span>; // B7b review B16: read-only, plain
   } else if (slot.state === 'set') {
     inner = <span style={{ color: T.ink, borderBottom: `2px solid ${open ? T.teal : wash('teal', 0.5)}`, background: open ? wash('teal', 0.2) : 'transparent', borderRadius: open ? '4px 4px 0 0' : 0 }}>{slot.skipped ? B.skipped : slot.text}</span>;
   } else if (slot.state === 'stale') {
@@ -475,7 +479,9 @@ export function Sentence({ thesis, working = null, tapped, onTap, panelId, agent
       <p style={p} data-sr-sentence="server">
         {sentenceRunsOf(thesis.sentence, thesis).map((r, i) => (r.part
           ? <InlinePart key={i} part={r.part} state={r.state} open={tapped === r.part} panelId={panelId} onTap={onTap} label={r.text} readOnly={readOnly}>
-            {r.state === 'stale'
+            {readOnly
+              ? <span style={{ color: r.state === 'stale' ? T.ink2 : T.ink, fontWeight: 600 }}>{r.text}</span>
+              : r.state === 'stale'
               ? <span style={{ color: T.ink2, borderBottom: `1.5px dashed ${T.copper}` }}>{r.text}</span>
               : <span style={{ color: T.ink, borderBottom: `2px solid ${tapped === r.part ? T.teal : wash('teal', 0.5)}`, background: tapped === r.part ? wash('teal', 0.2) : 'transparent' }}>{r.text}</span>}
             {r.state === 'stale' && <span style={{ fontSize: '0.6em', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.copper, marginLeft: 4 }} data-sr-stale-mark="">{B.stale}</span>}
