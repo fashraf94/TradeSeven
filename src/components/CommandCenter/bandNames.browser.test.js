@@ -97,7 +97,10 @@ describe.skipIf(!BASE)('the band\'s names in a real browser (Amendment G PH-75)'
       }
     }, ROW_TIMEOUT);
   }
+});
 
+// Runs everywhere, CI included (the cleanup's review A3): a name added to the catalogue without a row above is seen.
+describe('the browser rows\' catalogue', () => {
   it('the list above is the catalogue\'s, name for name', async () => {
     const { readFileSync } = await import('node:fs');
     const text = readFileSync(new URL('../../data/archetypeDisplay.js', import.meta.url), 'utf8');

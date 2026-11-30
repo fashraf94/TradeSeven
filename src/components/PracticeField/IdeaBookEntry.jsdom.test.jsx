@@ -13,6 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ on: false, identity: { resolved: true, uid: 'owner-1', authEpoch: 1 }, calls: [], answer: null }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ get PRACTICE_FIELD_SCREEN_ENABLED() { return state.on; } }));
+// The portfolio switch, pinned on here (the cleanup's review A1): the hub's site rows below are about the switch's on arm, and must stay
+// green when the switch is rolled back (its literal and value row set to false), as the rest of this file does.
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ get COMMAND_CENTER_PORTFOLIO_HUB_ENABLED() { return true; } }));
 vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => state.identity }));
 vi.mock('../../utils/fetchWithAuth', () => ({
   fetchWithAuth: async (url, opts) => {

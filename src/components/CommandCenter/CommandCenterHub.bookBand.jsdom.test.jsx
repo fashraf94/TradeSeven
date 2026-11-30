@@ -292,9 +292,24 @@ describe('the band: the agent at the left, the archetype at the right, each with
     }
     const kept = [...nameBlock('archetype').querySelectorAll('[data-hub-band-keep]')];
     expect(kept.map((el) => el.textContent)).toEqual(['short-term slot']);
-    expect(kept[0].style.whiteSpace).toBe('nowrap');
+    // An inline block: moved whole to the next line when it does not fit the rest of this one, and wrapped inside only when it alone is
+    // wider than the half. Never "no wrap", which would let a long hyphenated agent name run out of its half (the review's B1).
+    expect(kept[0].style.display).toBe('inline-block');
+    expect(kept[0].style.whiteSpace).toBe('');
     // The hub's own pinned copy is unchanged: the phrase is kept whole in the drawing, not by a changed word (PH-68's guard).
     expect(BOOK_COPY.band.archetypeRole).toBe('runs your short-term slot');
+  });
+
+  it.each(['mobile320', 'desktop'])('%s: a hyphenated agent name is one inline block that can still wrap between its words, never held on one line (review B1)', async (where) => {
+    r.agent = agentReady('Mary-Kate Washington');
+    await render(where);
+    const kept = [...nameBlock('agent').children[0].querySelectorAll('[data-hub-band-keep]')];
+    expect(kept.map((el) => el.textContent)).toEqual(['Mary-Kate Washington']);
+    expect(kept[0].style.display).toBe('inline-block');
+    expect(kept[0].style.whiteSpace).toBe('');
+    // Inside the block the line's own rules hold: no hyphens, a word broken only when it alone is wider than the half.
+    const first = nameBlock('agent').children[0];
+    expect([first.style.hyphens, first.style.overflowWrap]).toEqual(['none', 'break-word']);
   });
 });
 

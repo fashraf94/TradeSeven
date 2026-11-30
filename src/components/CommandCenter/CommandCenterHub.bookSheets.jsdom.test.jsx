@@ -274,6 +274,27 @@ describe('the Ideas tab: the two doors, being worked, in the portfolio, finished
     expect(panel().textContent).not.toMatch(/may draft from it/i);
   });
 
+  // Amendment G PH-81 (the cleanup after the flip; its review B2): the desk mark is hidden from screen readers everywhere in the hub, and
+  // "What each desk considered" draws one beside each desk's written name. The hidden node is the mark's own wrapper, never the name.
+  it.each(['mobile', 'desktop'])('%s: "What each desk considered" hides each desk\'s mark from screen readers; the desk\'s name is still read (PH-81)', async (where) => {
+    net.answer = { status: 200, body: { book: viewOf('desksAdmit') } };
+    await render(where);
+    await openTab('Ideas');
+    click(ideas().querySelector('[data-hub-book-considered-toggle]'));
+    await flush();
+    const desks = [...ideas().querySelectorAll('[data-hub-book-considered]')];
+    expect(desks.length).toBeGreaterThan(0);
+    for (const desk of desks) {
+      const mark = desk.querySelector('[data-ib-desk-mark]');
+      const hidden = mark.closest('[aria-hidden="true"]');
+      expect(hidden, desk.getAttribute('data-hub-book-considered')).not.toBeNull();
+      expect(hidden.hasAttribute('data-hub-book-considered-mark')).toBe(true);
+      const name = [...desk.querySelectorAll('span')].find((s) => s.children.length === 0 && /’s desk$/.test(s.textContent));
+      expect(name, 'the desk\'s written name').toBeTruthy();
+      expect(name.closest('[aria-hidden="true"]')).toBeNull();
+    }
+  });
+
   it.each(['mobile', 'desktop'])('%s: a player not admitted to research sees no "Work an idea" and nothing being worked; with Explore off, no doors at all', async (where) => {
     svc.fetchSharedResearchRecords.mockResolvedValue([recordOf('s1')]);
     await render(where);

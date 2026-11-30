@@ -422,6 +422,8 @@ describe('Needs you draws every kind the selector returns, with its action and L
     mounted.push(m);
     expect(m.host.querySelector('[data-hub-needs-you-action]')).toBeNull();
     expect(m.host.querySelector('[data-hub-needs-you-chevron]')).toBeNull();
+    // Its title keeps today's basis (the review's B3): beside the wider hold, a 120 px title would be squeezed to three lines at 390.
+    expect(m.host.querySelector('[data-hub-needs-you-title]').style.flex).toBe('1 1 150px');
     const [hold, later] = m.host.querySelectorAll('[data-hub-needs-you] button');
     expect(hold.getAttribute('aria-label')).toBe(COPY.deploy.holdLabel);
     expect(later.textContent).toBe(COPY.nextAction.later);

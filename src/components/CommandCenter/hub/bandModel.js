@@ -189,9 +189,10 @@ export function bandSizesOf(shape) {
 const KEPT_RUN = /\S+-\S+(?:\s+\S+)?/g;
 
 /**
- * Amendment G PH-75: the parts of a name or role as the band draws them, `{ text, keep }` in order. A `keep` part is drawn on one line:
- * a hyphenated word with the word after it, so a role never splits at its hyphen ("short-term slot" stays whole) and a hyphenated name
- * never breaks inside itself. Every other part is drawn as written and wraps only between words. The parts joined are the text exactly.
+ * Amendment G PH-75: the parts of a name or role as the band draws them, `{ text, keep }` in order. A `keep` part is kept together: a
+ * hyphenated word with the word after it, so a role never splits at its hyphen ("short-term slot" stays whole) and a hyphenated name
+ * never breaks inside itself while it fits. The band draws it as one inline block, which still wraps inside when it alone is wider than
+ * the half (BookBand.jsx Whole). Every other part is drawn as written and wraps only between words. The parts joined are the text exactly.
  * The band draws every name whole on its first line and the role on its second, at every shape: the old split of a two-word name over
  * both lines, with the role off screen, is gone.
  */

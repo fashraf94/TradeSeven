@@ -31,7 +31,7 @@
 // a row whatever the names' lengths. The agent's figure keeps its place in the tree (PH-9): the phone's hero box draws no box of its own
 // in the band (its children are the grid's), and the figure's cell is placed by its area. The desktop keeps the names beside the
 // figures. No name or role is hyphenated or broken inside a word unless the word alone is wider than its half, and "short-term slot"
-// stays on one line (hub/bandModel.js bandKeepWhole). Nothing measures.
+// is kept together (hub/bandModel.js bandKeepWhole, drawn as one inline block). Nothing measures.
 
 import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
@@ -119,13 +119,15 @@ function useBandModel() {
 }
 
 /**
- * The words of a name or role as the band draws them (PH-75): each run bandKeepWhole marks is held on one line; the rest wraps only
- * between words.
+ * The words of a name or role as the band draws them (PH-75): each run bandKeepWhole marks is one inline block, moved whole to the next
+ * line when it does not fit the rest of this one, and wrapped inside (between its words first) only when it alone is wider than the
+ * half — never held on one line, so a long hyphenated agent name cannot run out of its half (the cleanup's review, B1). The rest wraps
+ * only between words.
  */
 function Whole({ text }) {
   // The parts of one fixed string, in order: their index is a stable key.
   return bandKeepWhole(text).map((part, i) => (part.keep
-    ? <span key={i} data-hub-band-keep="" style={{ whiteSpace: 'nowrap' }}>{part.text}</span>
+    ? <span key={i} data-hub-band-keep="" style={{ display: 'inline-block' }}>{part.text}</span>
     : <React.Fragment key={i}>{part.text}</React.Fragment>));
 }
 
