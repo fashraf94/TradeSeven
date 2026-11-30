@@ -307,7 +307,7 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect(BOOK_COPY.band.archetypeRole).toBe('runs your short-term slot');
   });
 
-  it.each(['mobile320', 'desktop'])('%s: a hyphenated agent name is one inline block that can still wrap between its words, never held on one line (review B1)', async (where) => {
+  it.each(['mobile320', 'mobile', 'desktop'])('%s: a hyphenated agent name is one inline block that can still wrap between its words, never held on one line (review B1)', async (where) => {
     r.agent = agentReady('Mary-Kate Washington');
     await render(where);
     const kept = [...nameBlock('agent').children[0].querySelectorAll('[data-hub-band-keep]')];
@@ -317,6 +317,11 @@ describe('the band: the agent at the left, the archetype at the right, each with
     // Never wider than its line: a block sized to its widest word would run past a narrow desktop column (121 px "Washington" in a
     // 113 px column, measured in Edge at 1300); capped, that word breaks inside the block as the last resort.
     expect(kept[0].style.maxWidth).toBe('100%');
+    // The refuter's R4: a wrapped block fills its line, so a chevron after it would fall onto a line of its own; where the half draws a
+    // chevron it rides inside the block, after the last word. (At 320 the band draws none.)
+    const chevron = nameBlock('agent').querySelector('[data-hub-band-chevron]');
+    if (where === 'mobile320') expect(chevron).toBeNull();
+    else expect(kept[0].contains(chevron)).toBe(true);
     // Inside the block the line's own rules hold: no hyphens, a word broken only when it alone is wider than the half.
     const first = nameBlock('agent').children[0];
     expect([first.style.hyphens, first.style.overflowWrap]).toEqual(['none', 'break-word']);

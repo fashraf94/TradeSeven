@@ -124,12 +124,24 @@ function useBandModel() {
  * half — never held on one line, so a long hyphenated agent name cannot run out of its half (the cleanup's review, B1). The rest wraps
  * only between words.
  */
-function Whole({ text }) {
+function Whole({ text, before = null, after = null }) {
+  const parts = bandKeepWhole(text);
+  const last = parts.length - 1;
+  // A mark drawn before the first word or after the last (the half's chevron) rides inside a kept run that starts or ends the text: a
+  // wrapped block fills its line, so a mark outside it would fall onto a line of its own (the refuter's R4).
+  const lead = parts[0]?.keep ? null : before;
+  const trail = parts[last]?.keep ? null : after;
   // The parts of one fixed string, in order: their index is a stable key.
-  return bandKeepWhole(text).map((part, i) => (part.keep
-    // Capped at its line's width: sized to its widest word it could run past a narrow column; capped, that word breaks inside it.
-    ? <span key={i} data-hub-band-keep="" style={{ display: 'inline-block', maxWidth: '100%' }}>{part.text}</span>
-    : <React.Fragment key={i}>{part.text}</React.Fragment>));
+  return (
+    <>
+      {lead}
+      {parts.map((part, i) => (part.keep
+        // Capped at its line's width: sized to its widest word it could run past a narrow column; capped, that word breaks inside it.
+        ? <span key={i} data-hub-band-keep="" style={{ display: 'inline-block', maxWidth: '100%' }}>{i === 0 ? before : null}{part.text}{i === last ? after : null}</span>
+        : <React.Fragment key={i}>{part.text}</React.Fragment>))}
+      {trail}
+    </>
+  );
 }
 
 /** PH-75: a name or role line is never hyphenated, and a word breaks only when it alone is wider than its half (the last resort). */
@@ -152,7 +164,7 @@ function BandName({ shape, who, name, role, right = false, area, chevron = false
   ) : null;
   return (
     <div data-hub-band-name={who} aria-hidden={hidden ? 'true' : undefined} style={{ gridArea: area, minWidth: 0, paddingTop: s.textTop, paddingBottom: s.textGap, display: 'flex', flexDirection: 'column', alignItems: right ? 'flex-end' : 'flex-start', textAlign: right ? 'right' : 'left' }}>
-      <div style={{ ...nameStyle, lineHeight: `${s.line1}px`, minHeight: s.line1, maxWidth: '100%' }}>{right ? mark : null}<Whole text={name} />{right ? null : mark}</div>
+      <div style={{ ...nameStyle, lineHeight: `${s.line1}px`, minHeight: s.line1, maxWidth: '100%' }}><Whole text={name} before={right ? mark : null} after={right ? null : mark} /></div>
       <div style={{ fontSize: s.role, color: C.ink2, lineHeight: `${s.line2}px`, textWrap: 'balance', maxWidth: '100%', ...WHOLE_WORDS }}>
         <span aria-hidden="true" style={{ fontSize: s.name, fontWeight: 700 }}>{String.fromCharCode(0x200b)}</span>
         <Whole text={role} />
