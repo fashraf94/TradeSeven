@@ -701,7 +701,9 @@ export function carriedIdsOf(card, ctx) {
   const add = (id) => { if (isText(id) && isCurrent(ctx, id) && !out.includes(id)) out.push(id); };
   for (const s of card.names.value) add(ctx.supported.find((c) => c.symbol === s)?.relationshipFindingId);
   for (const r of card.why.reasons) for (const id of idsOf(r.findingIds)) add(id);
-  for (const id of idsOf(card.why.against?.findingIds)) add(id);
+  // Amendment C C7 R-2 (refuter A1), the switch on: a point against that no longer stands carries nothing — not even its
+  // findings that are still current
+  for (const id of idsOf((ctx.frame === true ? againstNow(ctx, card.why.against) : card.why.against)?.findingIds)) add(id);
   if (card.segment.state === SET && !card.segment.skipped) for (const id of idsOf(card.segment.findingIds)) add(id);
   return out;
 }
@@ -804,6 +806,8 @@ export function thesisViewOf(card, ctx) {
   const { answered, nextQuestion } = frameOf(questions, view.choices);
   // C7 R-2: a point against that no longer stands is absent from the view too
   view.parts.why.against = againstNow(ctx, card.why.against);
+  // and a waiting why proposal's point against, the same way (refuter A2): the confirm judges it so too
+  if (view.parts.why.proposal) view.parts.why.proposal = { ...view.parts.why.proposal, against: againstNow(ctx, card.why.proposal.against) };
   return { ...view, questions, answered, nextQuestion };
 }
 

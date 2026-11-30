@@ -21,7 +21,7 @@
 // nothing here (N-5: the save rule does not change).
 
 import { THESIS_QUESTIONS, GOAL_QUESTION, PART_QUESTION } from '../../../src/constants/sharedResearch.js';
-import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked } from './thesis.js';
+import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked, applyCardOp } from './thesis.js';
 
 const OPEN = 'open';
 const PARTLY = 'partly';
@@ -80,9 +80,12 @@ const READERS = Object.freeze({
     }
     const proposal = card.why.proposal;
     if (proposal) {
-      // C7 R-4: a complete proposal waits for the player's confirm (confirm_why); an incomplete one, for reasons
+      // C7 R-4: a complete proposal waits for the player's confirm (confirm_why); an incomplete one, for reasons. A proposal
+      // whose confirm the card would refuse (its shared reason states a number its kept reasons do not hold, or names a
+      // company the card does not) waits for no confirm: a why is still to be built (reasons; refuter C1)
       const lacking = namesWithoutReasonOf(ctx, proposal.reasons, names.length ? names : proposal.forNames);
-      return { state: PARTLY, missing: [lacking.length ? code('reason_for', lacking) : code('confirm_why')] };
+      if (lacking.length) return { state: PARTLY, missing: [code('reason_for', lacking)] };
+      return { state: PARTLY, missing: [applyCardOp(card, { op: 'confirm', part: 'why' }, ctx).ok ? code('confirm_why') : code('reasons')] };
     }
     return { state: OPEN, missing: [code('reasons')] };
   },

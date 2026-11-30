@@ -9,8 +9,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   emptyCard, cardContextOf, readinessOf, thesisViewOf, offeredGoalsOf, isGoalOffered, applyCardOp, applyProposals, carriedIdsOf,
-  partStatesOf, verifiedOf, steeringGoalsOf, savedCardOf, standingCardOf,
+  partStatesOf, verifiedOf, steeringGoalsOf, savedCardOf, standingCardOf, saveIssueOf,
 } from './thesis.js';
+import { KEPT_FINDINGS_MAX } from './adoptPreview.js';
 import { turnShapeOf } from './thesisSchema.js';
 import { questionsOf, frameOf, questionOfGoal, landedOf, stepReportOf, CHECK_FINDINGS_MAX } from './questions.js';
 import {
@@ -164,6 +165,12 @@ describe('why — why would it pay off? (the shared reason and each name\'s)', (
     const c = cardWith({ names: ['NVDA'] });
     c.why.proposal = { shared: 's', reasons: [{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }], against: null, forNames: ['NVDA'] };
     expect(q(c).why).toMatchObject({ state: 'partly', missing: [{ code: 'confirm_why' }] });
+  });
+  it('partly, reasons: a complete proposal the card would refuse to confirm waits for no confirm (refuter C1)', () => {
+    const c = cardWith({ names: ['NVDA'] });
+    c.why.proposal = { shared: 'they sell 90 percent of the chips', reasons: [{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }], against: null, forNames: ['NVDA'] };
+    expect(applyCardOp(c, { op: 'confirm', part: 'why' }, ctxOf())).toEqual({ ok: false, reason: 'shared_unsupported' });
+    expect(q(c).why).toMatchObject({ state: 'partly', missing: [{ code: 'reasons' }] });
   });
   it('partly, reason_for with symbols: an incomplete proposal waits', () => {
     const c = cardWith({ names: ['NVDA', 'AMD'] });
@@ -537,6 +544,30 @@ describe('N-8: find_against lands the point against and sets nothing', () => {
     // a point against that stands, and the switch off, leave the card itself
     expect(standingCardOf(card, ctxOf())).toBe(card);
     expect(standingCardOf(card, off)).toBe(card);
+  });
+  it('C7 R-2 (refuter A1): a point against with one of its findings corrected carries none of them — and never pushes the save past the cap', () => {
+    const many = Array.from({ length: KEPT_FINDINGS_MAX - 1 }, (_, i) => F(`k${i + 1}`, 'earnings_fact', 'NVDA', 'verified'));
+    const findings = [...BASE, ...many, F('c9', 'coverage', null, 'verified', { supersedes: 'c1' })];
+    const card = cardWith({ names: ['NVDA'], why: true, wrongIf: true, timeFrame: 'positional', against: { text: 'A few buyers dominate', findingIds: ['c1', 'c2'] } });
+    card.why.reasons = [{ symbol: 'NVDA', text: 'NVDA sells chips', findingIds: many.map((f) => f.findingId) }];
+    const on = ctxOf({ findings });
+    const off = ctxOf({ findings, frame: false });
+    expect(carriedIdsOf(card, on)).not.toContain('c2');
+    expect(carriedIdsOf(card, on)).toHaveLength(KEPT_FINDINGS_MAX);
+    expect(carriedIdsOf(card, off)).toContain('c2'); // off: today's carried set
+    expect(readinessOf(card, on).ready).toBe(true);
+    expect(saveIssueOf(card, on)).toBeNull();
+    expect(thesisViewOf(card, on).saveIssue).toBeNull();
+    expect(saveIssueOf(card, off)).toMatchObject({ code: 'too_many_evidence_refs' });
+  });
+  it('C7 R-2 (refuter A2): a waiting why proposal\'s point against that no longer stands is absent from the view too', () => {
+    const card = cardWith({ names: ['NVDA'] });
+    card.why.proposal = { shared: 'they sell the chips', reasons: [{ symbol: 'NVDA', text: 'chips', findingIds: ['eN'] }], against: { text: 'A few buyers dominate', findingIds: ['c1'] }, forNames: ['NVDA'] };
+    const superseded = [...BASE, F('c9', 'coverage', null, 'verified', { supersedes: 'c1' })];
+    expect(thesisViewOf(card, ctxOf({ findings: superseded })).parts.why.proposal.against).toBeNull();
+    expect(thesisViewOf(card, ctxOf()).parts.why.proposal.against).toEqual({ text: 'A few buyers dominate', findingIds: ['c1'] });
+    expect(thesisViewOf(card, ctxOf({ findings: superseded, frame: false })).parts.why.proposal.against).toEqual({ text: 'A few buyers dominate', findingIds: ['c1'] });
+    expect(Object.keys(thesisViewOf(card, ctxOf({ findings: superseded })).parts.why.proposal)).toEqual(Object.keys(thesisViewOf(card, ctxOf({ findings: superseded, frame: false })).parts.why.proposal));
   });
   it('C7 R-6: a why cleared by itself keeps its current point against; a confirm then puts it back on the why; a names change drops it', () => {
     const card = cardWith({ names: ['NVDA'], why: true, against: { text: 'Big buyers design their own chips', findingIds: ['c2'] } });
