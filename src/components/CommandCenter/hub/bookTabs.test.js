@@ -4,9 +4,12 @@
 // PH-28): their order and ids, where the layout opens from today's selection, a desk row's tab, and the parts' layout from the hub's
 // composition and width.
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BOOK_DESK_IDS, BOOK_SCOUTING_SHEET, BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, WORTH_EXPLORING_LIMIT, bookConsideredDesks, bookDeskOf, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookPortfolioGroups, bookSheetOverLoadout, bookTabForDesk, bookTabOf } from './bookTabs';
-import { BAND_DESK_IDS } from './bandModel';
+import * as BAND_MODEL from './bandModel';
 import { finishedKeyOf } from '../../PracticeField/ideaBookCopy';
 import { buildBookView } from '../../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
@@ -83,8 +86,9 @@ describe('the book layout\'s sheet keys', () => {
 // The portfolio hub's slice 4 (spec §4 slice 4; Amendment D PH-51, PH-52): the book layout's pure helpers, over the server's own views.
 describe('slice 4: the desks, the portfolio\'s groups, the finished ideas and the Loadout sheet\'s return', () => {
   const view = (scene) => JSON.parse(JSON.stringify(buildBookView(hubSceneInput(scene))));
-  it('the desk ids are the band\'s, and a desk is found by its id; the considered desks are those with drafts, in the view\'s order', () => {
-    expect(BOOK_DESK_IDS).toEqual(BAND_DESK_IDS);
+  it('the desk ids, and a desk is found by its id; the considered desks are those with drafts, in the view\'s order', () => {
+    expect(BOOK_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
+    expect(Object.isFrozen(BOOK_DESK_IDS)).toBe(true);
     const v = view('settledToday');
     expect(bookDeskOf(v, 'shadow').deskName).toBe('Atlas’s desk');
     expect(bookDeskOf(v, 'archetype').deskName).toBe('Trend Follower’s desk');
@@ -139,5 +143,30 @@ describe('slice 4: the desks, the portfolio\'s groups, the finished ideas and th
 
   it('"Worth exploring" lists the design\'s three', () => {
     expect(WORTH_EXPLORING_LIMIT).toBe(3);
+  });
+});
+
+// The cleanup after the flip (the Fable cumulative review's list after the flip, its R-4): one table of the view's desk ids. The band's
+// model, the Setups panel and the tab a desk row opens all take BOOK_DESK_IDS; no second table, no local constant, no bare literal.
+describe('one table of desk ids (the cleanup after the flip; review R-4)', () => {
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const code = (rel) => readFileSync(path.join(HERE, rel), 'utf8').replace(/\r\n/g, '\n');
+  const FILES = { model: 'bandModel.js', setups: '../sections/BookSetups.jsx', tabs: 'bookTabs.js' };
+  it('the band\'s model exports no table of its own', () => {
+    expect(Object.hasOwn(BAND_MODEL, 'BAND_DESK_IDS')).toBe(false);
+    expect(code(FILES.model)).not.toMatch(/\bBAND_DESK_IDS\b/);
+  });
+  it('the table is written once, in bookTabs.js, and each of the three files compares desks through it', () => {
+    const TABLE = /\{ agent: 'shadow', archetype: 'archetype' \}/g;
+    expect(Object.values(FILES).map((rel) => (code(rel).match(TABLE) ?? []).length)).toEqual([0, 0, 1]);
+    expect(code(FILES.model)).toMatch(/bandStatusOf\(book, BOOK_DESK_IDS\.agent\)/);
+    expect(code(FILES.model)).toMatch(/bandStatusOf\(book, BOOK_DESK_IDS\.archetype\)/);
+    expect(code(FILES.setups)).not.toMatch(/\bARCHETYPE_DESK\b/);
+    expect(code(FILES.setups)).toMatch(/d\.desk === BOOK_DESK_IDS\.archetype/);
+    expect(code(FILES.tabs)).not.toMatch(/desk === 'archetype'/);
+    expect(code(FILES.tabs)).toMatch(/desk === BOOK_DESK_IDS\.archetype/);
+    // The behaviour is the same: the archetype's desk opens Setups, any other Ideas.
+    expect(bookTabForDesk(BOOK_DESK_IDS.archetype)).toBe(BOOK_TABS.SETUPS);
+    expect(bookTabForDesk(BOOK_DESK_IDS.agent)).toBe(BOOK_TABS.IDEAS);
   });
 });

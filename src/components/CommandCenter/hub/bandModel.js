@@ -8,7 +8,8 @@
 //     plainGivenName, mirrored here and pinned equal by bandModel.test.js), else "Your agent";
 //   - the archetype's name: the view's `archetype.name`, the archetype the book runs under, never the battle archetype; else
 //     "Your archetype". Its figure is the view's `archetype.codeId`;
-//   - each status line: that desk's own strip text, matched by the desk's id (the view's `strip[].desk`). Nothing is counted (PH-41);
+//   - each status line: that desk's own strip text, matched by the desk's id (the view's `strip[].desk`; the ids are the one table,
+//     hub/bookTabs.js BOOK_DESK_IDS, since the cleanup after the flip). Nothing is counted (PH-41);
 //   - the split (PH-39): the view's `split.parts`, matched by `key`, never by position. A part's width is its `share.number`, a desk's
 //     fill its `use.bar`, and every word and figure is the server's text. A split that cannot be drawn whole is no split.
 // The layout's sizes are the design's (Band6, ccp6-parts.jsx) by shape: the phone under 360 px, the phone and the compositions the
@@ -17,6 +18,7 @@
 
 import { HUB_COMPOSITIONS } from './composition';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
+import { BOOK_DESK_IDS } from './bookTabs';
 
 /** The most code points an agent's name may have to be shown: the server's AGENT_GIVEN_NAME_MAX (the creation form's maxLength). */
 export const BAND_AGENT_NAME_MAX = 20;
@@ -54,9 +56,6 @@ export function bandArchetypeOf(book) {
     name: a && typeof a.name === 'string' && a.name.trim() ? a.name : null,
   };
 }
-
-/** The view's desk ids (keys, never shown): the agent's desk and the archetype's. */
-export const BAND_DESK_IDS = /* @__PURE__ */ Object.freeze({ agent: 'shadow', archetype: 'archetype' });
 
 /** A desk's own strip text, matched by the desk's id, or null when the view has no line for it. */
 export function bandStatusOf(book, deskId) {
@@ -96,8 +95,8 @@ export function bandSplitOf(book) {
 export function bandOf({ book = null, agentRead = null } = {}) {
   const archetype = bandArchetypeOf(book);
   return {
-    agent: { name: bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: bandStatusOf(book, BAND_DESK_IDS.agent) },
-    archetype: { codeId: archetype.codeId, name: archetype.name ?? BOOK.band.archetypeFallback, role: BOOK.band.archetypeRole, status: bandStatusOf(book, BAND_DESK_IDS.archetype) },
+    agent: { name: bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: bandStatusOf(book, BOOK_DESK_IDS.agent) },
+    archetype: { codeId: archetype.codeId, name: archetype.name ?? BOOK.band.archetypeFallback, role: BOOK.band.archetypeRole, status: bandStatusOf(book, BOOK_DESK_IDS.archetype) },
     split: bandSplitOf(book),
   };
 }

@@ -5,10 +5,11 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  BAND_AGENT_NAME_MAX, BAND_DESK_IDS, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
+  BAND_AGENT_NAME_MAX, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
   bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandChevronOf, bandHalfAreasOf,
   bandOpensOf,
 } from './bandModel';
+import { BOOK_DESK_IDS } from './bookTabs';
 import { HUB_COMPOSITIONS } from './composition';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
 import { AGENT_GIVEN_NAME_MAX, buildBookView, plainGivenName } from '../../../../api/_utils/practiceField/bookView.js';
@@ -59,7 +60,7 @@ describe('the archetype (PH-38): the view\'s, the archetype the book runs under'
 
 describe('the status lines: each desk\'s own strip text, matched by its desk id (PH-41)', () => {
   it('the sample day, a failed check, and a desk with no line today', () => {
-    expect(BAND_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
+    expect(BOOK_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
     const sample = viewOf('sample');
     expect(bandStatusOf(sample, 'shadow')).toBe('held 3 · passed on 3 drafts');
     expect(bandStatusOf(sample, 'archetype')).toBe('held 2');

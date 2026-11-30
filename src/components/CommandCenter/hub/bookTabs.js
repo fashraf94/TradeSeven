@@ -34,7 +34,7 @@ export function bookTabOf(selection) {
 
 /** A desk row's tab: Setups for the archetype's desk, Ideas for the agent's. The desk ids are the view's (never shown). */
 export function bookTabForDesk(desk) {
-  return desk === 'archetype' ? BOOK_TABS.SETUPS : BOOK_TABS.IDEAS;
+  return desk === BOOK_DESK_IDS.archetype ? BOOK_TABS.SETUPS : BOOK_TABS.IDEAS;
 }
 
 /** The parts' width edge for their 320 layout (ideaBookCopy.js layoutOfWidth: under 360 px). bookTabs.test.js pins the two equal. */
@@ -78,7 +78,10 @@ export function bookLoadoutShown(sheet) {
 /** Slice 4: how many of the story selector's stories the agent's sheet lists under "Worth exploring" (the design's three). */
 export const WORTH_EXPLORING_LIMIT = 3;
 
-/** The view's desk ids (keys, never shown): the agent's desk and the archetype's (hub/bandModel.js BAND_DESK_IDS, the same two). */
+/**
+ * The view's desk ids (keys, never shown): the agent's desk and the archetype's. The one table of them in the hub: the band's model, the
+ * Setups panel, the band's sheets and bookTabForDesk above all take it (the cleanup after the flip; the Fable cumulative review's R-4).
+ */
 export const BOOK_DESK_IDS = /* @__PURE__ */ Object.freeze({ agent: 'shadow', archetype: 'archetype' });
 
 /** Slice 4: a desk of the view by its id, or null (`view.desks[]`, the server's: `deskName`, `lane`, `passed`). */

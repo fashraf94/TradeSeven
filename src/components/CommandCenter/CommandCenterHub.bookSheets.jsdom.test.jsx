@@ -345,7 +345,9 @@ describe('the Ideas tab: the two doors, being worked, in the portfolio, finished
     await render('mobile');
     await openTab('Ideas');
     expect(sectionsOf(ideas())).toEqual(['portfolio', 'finished']);
-    expect(textOf(ideas().querySelector('[data-hub-book-ideas-empty]'))).toBe(BOOK_COPY.ideas.inPortfolioEmpty);
+    // Amendment G PH-79: the words themselves, not only the table's entry.
+    expect(textOf(ideas().querySelector('[data-hub-book-ideas-empty]'))).toBe('Nothing held right now.');
+    expect(BOOK_COPY.ideas.inPortfolioEmpty).toBe('Nothing held right now.');
   });
 });
 

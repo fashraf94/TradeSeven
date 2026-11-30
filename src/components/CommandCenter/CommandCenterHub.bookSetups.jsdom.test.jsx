@@ -568,7 +568,10 @@ describe('the round before the flip: Setups draws the Idea book\'s own parts —
     }
   });
 
-  it.each(SCENE_NAMES)('%s: "Runs your short-term slot" draws the built DeskMark, named for the desk, so a screen reader meets a named image', (scene) => {
+  // Amendment G PH-81 (the cleanup after the flip; fix round Q-5): the desk mark is hidden from screen readers everywhere in the hub, as
+  // the band sheets hide theirs, because the desk's name is written beside it. The hidden node is the mark's own wrapper, never the line,
+  // whose words must still be read.
+  it.each(SCENE_NAMES)('%s: "Runs your short-term slot" draws the built DeskMark in a wrapper hidden from screen readers; the line itself is read', (scene) => {
     // Review (test lens T4): no early return — every scene builds a view with desks.
     const view = viewOf(scene);
     expect(Array.isArray(view.desks)).toBe(true);
@@ -578,8 +581,14 @@ describe('the round before the flip: Setups draws the Idea book\'s own parts —
     if (!desk) { expect(marks).toHaveLength(0); return; }
     expect(marks).toHaveLength(1);
     expect(marks[0].getAttribute('data-ib-desk-mark')).toBe('archetype');
-    expect(marks[0].getAttribute('role')).toBe('img');
-    expect(marks[0].getAttribute('aria-label')).toBe(`${desk.deskName} mark`);
+    const hidden = marks[0].closest('[aria-hidden="true"]');
+    expect(hidden).not.toBeNull();
+    expect(hidden.hasAttribute('data-hub-setups-desk-mark')).toBe(true);
+    expect(runs.closest('[aria-hidden="true"]')).toBeNull();
+    // Every word of the line sits outside the hidden wrapper.
+    const words = [...runs.querySelectorAll('span')].filter((el) => !el.closest('[data-hub-setups-desk-mark]') && el.children.length === 0 && el.textContent);
+    expect(words.map((el) => el.textContent).join('')).toBe(runs.textContent);
+    for (const el of words) expect(el.closest('[aria-hidden="true"]')).toBeNull();
     // The line's words are unchanged: the mark carries no text.
     expect(runs.textContent).toBe(`${BOOK.setups.runsLabel}${BOOK.setups.runsSep}${view.archetype?.name ?? BOOK.band.archetypeFallback}`);
   });
