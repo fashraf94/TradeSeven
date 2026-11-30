@@ -307,6 +307,9 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect(kept.map((el) => el.textContent)).toEqual(['Mary-Kate Washington']);
     expect(kept[0].style.display).toBe('inline-block');
     expect(kept[0].style.whiteSpace).toBe('');
+    // Never wider than its line: a block sized to its widest word would run past a narrow desktop column (121 px "Washington" in a
+    // 113 px column, measured in Edge at 1300); capped, that word breaks inside the block as the last resort.
+    expect(kept[0].style.maxWidth).toBe('100%');
     // Inside the block the line's own rules hold: no hyphens, a word broken only when it alone is wider than the half.
     const first = nameBlock('agent').children[0];
     expect([first.style.hyphens, first.style.overflowWrap]).toEqual(['none', 'break-word']);

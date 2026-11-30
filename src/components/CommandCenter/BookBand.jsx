@@ -127,7 +127,8 @@ function useBandModel() {
 function Whole({ text }) {
   // The parts of one fixed string, in order: their index is a stable key.
   return bandKeepWhole(text).map((part, i) => (part.keep
-    ? <span key={i} data-hub-band-keep="" style={{ display: 'inline-block' }}>{part.text}</span>
+    // Capped at its line's width: sized to its widest word it could run past a narrow column; capped, that word breaks inside it.
+    ? <span key={i} data-hub-band-keep="" style={{ display: 'inline-block', maxWidth: '100%' }}>{part.text}</span>
     : <React.Fragment key={i}>{part.text}</React.Fragment>));
 }
 
