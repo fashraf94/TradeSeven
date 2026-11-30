@@ -209,8 +209,10 @@ const QUESTIONS = Object.freeze({
   // the five, by the server's ids (THESIS_QUESTIONS)
   text: Object.freeze({ real: 'Is it real?', who: 'Who earns from it?', why: 'Why would it pay off?', breaks: 'What could break it?', know: 'How and when will we know?' }),
   states: Object.freeze({ answered: 'Answered', partly: 'Partly answered', open: 'Open' }),
-  /** A row's answer line when the card holds nothing for it (the build prompt's table: "else Open"). */
+  /** A row's answer line when the card holds nothing for it and the server's state is `open` (C8 W-2). */
   open: 'Open',
+  /** C8 W-2: a row's answer line when the card holds nothing for it and the server's state is not `open`. */
+  notSetYet: 'Not set yet',
   numbered: (n, q) => `Question ${n} · ${q}`,
   rowLabel: (n, q, state, line) => `Question ${n}: ${q} · ${state}${line ? ` · ${line}` : ''}`,
   // ── the top (K-3, K-4) ──────────────────────────────────────────────────────────
@@ -218,6 +220,13 @@ const QUESTIONS = Object.freeze({
   editLabel: 'The question you’re investigating',
   saveEdit: 'Save the question',
   cancelEdit: 'Cancel',
+  // C8 W-7: beside Edit while the question is the agent's proposed wording (`session.question.by`), gone after an edit
+  partnerWording: (name) => `${cap(name)}’s wording`,
+  // C8 W-10: the pinned question shows at most three lines; More shows the whole question
+  moreQuestion: 'More',
+  lessQuestion: 'Less',
+  moreQuestionLabel: 'Show the whole question',
+  lessQuestionLabel: 'Show less of the question',
   editCount: (n) => `${n} / 140`,
   stepsLeft: (n, of) => `${n} of ${of} steps left`,
   // ── a row's answer line: from the card, never the model (K-5) ──────────────────
@@ -229,11 +238,17 @@ const QUESTIONS = Object.freeze({
   // K-11: the research company's marker, a second quiet line on question 2's row
   researchCompany: 'Research company · can’t be equipped for a game',
   tapAnother: 'Or tap another row to work on it instead.',
+  // C8 W-9 (Round 4b): under the head of the question the frame opened after an answer
+  movedOn: (n) => `Question ${n} is answered, so this one opened next.`,
+  // C8 W-1: on own words, the claim check's research button (a story or a drop keeps today's label)
+  checkWords: 'Check what you wrote against a source',
   // ── a step's report (K-8) ───────────────────────────────────────────────────────
   added: 'Added:',
   stillOpen: 'Still open:',
   andMore: (n) => `· and ${n} more`,
   nothingNew: 'Nothing new this step.',
+  // C8 W-5: the step added findings, none Source-backed, and landed nothing
+  nothingSourceBacked: 'Nothing Source-backed this step.',
   nothingOnThis: 'Nothing on this question.',
   landed: Object.freeze({
     theme_suggestion: () => 'A theme to use or replace',
@@ -261,18 +276,19 @@ const QUESTIONS = Object.freeze({
   }),
   // ── the readiness check's cost, by `missing` code (K-14) ──────────────────────────
   costBy: Object.freeze({
-    not_checked: () => 'Question 1 is open. You can save this thesis, but its starting claim was never checked.',
+    // C8 W-2: "Question {n} isn’t answered yet." where these said "Question {n} is open."; W-3 confirm_why; W-4 point_against
+    not_checked: () => 'Question 1 isn’t answered yet. You can save this thesis, but its starting claim was never checked.',
     no_source_found: () => 'No original source was found for the starting claim. You can still save.',
-    segment_or_names: () => 'Question 2 is open. A thesis needs its companies.',
-    names: () => 'Question 2 is open. A thesis needs its companies.',
+    segment_or_names: () => 'Question 2 isn’t answered yet. A thesis needs its companies.',
+    names: () => 'Question 2 isn’t answered yet. A thesis needs its companies.',
     no_listed_company: () => 'No listed company has a sourced tie yet, so there is nothing to save.',
     segment_stale: () => 'A source behind the segment changed. Choose it again before saving.',
-    reasons: () => 'Question 3 is open. A thesis needs its reason.',
+    reasons: () => 'Question 3 isn’t answered yet. A thesis needs its reason.',
     reason_for: (names, count) => `${names} still ${count === 1 ? 'needs' : 'need'} a sourced reason.`,
-    confirm_why: (name) => `Confirm ${name}’s reason, or write your own.`,
-    point_against: () => 'No point against was found. You can save, but the thesis shows no case against itself.',
-    wrong_if: () => 'Question 4 is open. A thesis needs a result that would prove it wrong.',
-    time_frame: () => 'Question 5 is open. A thesis needs a time frame.',
+    confirm_why: (name) => `Confirm ${name}’s reason before saving.`,
+    point_against: () => 'No point against yet. You can save, but the thesis shows no case against itself.',
+    wrong_if: () => 'Question 4 isn’t answered yet. A thesis needs a result that would prove it wrong.',
+    time_frame: () => 'Question 5 isn’t answered yet. A thesis needs a time frame.',
   }),
   // ── the purpose line before every research choice (K-9): filled from the card, never the model's words ──
   purpose: Object.freeze({

@@ -34,8 +34,8 @@ import { AskedPick, FreeChoices, SaveOutcome } from './builderChoices';
 import { SaveStates } from './Adopt';
 import { BODY, PurposeOffer, QuestionRow, ReportLines, StateDot, StepButton, TopQuestion, TWO_LINES, scrollIntoSheet, sheetViewOf, useFrameRoom } from '../questionParts';
 import {
-  QUESTION_IDS, answerLineOf, checkpointLineOf, costLinesOf, lastReportOf, numberOf, offersOf, openQuestionOf, purposeOf, questionOf, questionTextOf,
-  researchMarkOf, topQuestionOf,
+  QUESTION_IDS, answerLineOf, answeredSince, checkpointLineOf, claimCheckLabelOf, costLinesOf, emptyLineOf, lastReportOf, movedOnFrom, numberOf, offersOf,
+  openQuestionOf, purposeOf, questionOf, questionTextOf, researchMarkOf, topQuestionOf, wordingMarkOf,
 } from '../questionsView';
 
 const B = COPY.builder;
@@ -45,6 +45,8 @@ const RETRYABLE = new Set(['step_failed', 'network', 'step_in_flight', 'server_e
 const FLOOR = 15;
 const EYEBROW = Object.freeze({ ...S.eyebrow });
 const PICK_QUESTION = Object.freeze({ segment: 'who', names: 'who', wrongIf: 'breaks', timeFrame: 'know' });
+/** A research step's label inside the frame: today's, except the claim check on own words (C8 W-1). */
+const stepLabelOf = (g, session) => claimCheckLabelOf(g, session) ?? researchLabelOf(g);
 
 export default function QuestionsFrame(props) {
   return (
@@ -175,7 +177,7 @@ function Status({ ctx }) {
       {f.stepFailure && (
         <>
           <Notice role="alert" attrs={{ 'data-sr-step-failed': f.stepFailure.code }}>{f.stepFailure.message}</Notice>
-          {f.retry && <StepButton label={B.tryAgainGoal(B.goals[f.retry.goal] ?? f.retry.goal)} disabled={busy} onClick={() => sr.buildStep(f.retry)} attrs={{ 'data-sr-retry-step': '' }} />}
+          {f.retry && <StepButton label={B.tryAgainGoal(claimCheckLabelOf(f.retry, ctx.session) ?? B.goals[f.retry.goal] ?? f.retry.goal)} disabled={busy} onClick={() => sr.buildStep(f.retry)} attrs={{ 'data-sr-retry-step': '' }} />}
         </>
       )}
       {f.cardFailure && (
@@ -218,7 +220,7 @@ function Offers({ q, ctx }) {
       {offers.research.map((g) => {
         const purpose = purposeOf(g, { thesis, session });
         if (!purpose) return null;
-        return <PurposeOffer key={`${g.goal}:${g.part ?? ''}`} purpose={purpose} label={researchLabelOf(g)} disabled={busy} onClick={() => sr.buildStep({ goal: g.goal, part: g.part ?? null })} attrs={{ 'data-sr-research': `${g.goal}${g.part ? `:${g.part}` : ''}` }} />;
+        return <PurposeOffer key={`${g.goal}:${g.part ?? ''}`} purpose={purpose} label={stepLabelOf(g, session)} disabled={busy} onClick={() => sr.buildStep({ goal: g.goal, part: g.part ?? null })} attrs={{ 'data-sr-research': `${g.goal}${g.part ? `:${g.part}` : ''}` }} />;
       })}
       {offers.skip && <FreeButton label={B.skipSegment} disabled={busy} onClick={() => ctx.onFree(offers.skip, undefined, q.id)} attrs={{ 'data-sr-free': 'set:segment:skip' }} />}
     </>
@@ -230,8 +232,11 @@ function QuestionWork({ q, ctx }) {
   const { session, thesis, byId, agentName, open, running } = ctx;
   const last = lastReportOf(session, q.id);
   const local = { ...ctx, questionId: q.id, offers: offersOf(thesis, q.id) };
+  const movedFrom = ctx.movedOn?.to === q.id ? questionOf(thesis, ctx.movedOn.from) : null;
   return (
     <>
+      {/* C8 W-9 (Round 4b): the frame moved on after an answer — said under this question's head */}
+      {movedFrom && <p style={{ ...BODY, color: T.ink2 }} data-sr-q-moved-on={movedFrom.id}>{Q.movedOn(numberOf(movedFrom))}</p>}
       {last && <ReportLines report={last.report} thesis={thesis} byId={byId} supersededIds={ctx.supersededIds} agentName={agentName} attrs={{ 'data-sr-q-last-report': q.id }} />}
       {last && <Said name={agentName} text={last.text} folded attrs={{ 'data-sr-q-reply': q.id }} />}
       <AnswerBlocks q={q} ctx={local} />
@@ -265,7 +270,7 @@ function Conversation({ ctx }) {
             );
           }
           if (row.kind === 'card') return <CardLine key={row.key} attrs={{ ...at, 'data-sr-card-line': '' }}>{B.cardLine(row.text)}</CardLine>;
-          if (row.kind === 'tap') return <Mine key={row.key} tag={B.stepUsed} attrs={{ ...at, 'data-sr-tap': row.goal }}>{researchLabelOf({ goal: row.goal, part: row.part })}</Mine>;
+          if (row.kind === 'tap') return <Mine key={row.key} tag={B.stepUsed} attrs={{ ...at, 'data-sr-tap': row.goal }}>{stepLabelOf({ goal: row.goal, part: row.part }, session)}</Mine>;
           if (row.kind === 'words') return <Mine key={row.key} tag={B.yourWordsTag} attrs={{ ...at, 'data-sr-words': '' }}>{row.text}</Mine>;
           if (row.kind === 'direction') return <Mine key={row.key} tag={B.directionTag} attrs={{ ...at, 'data-sr-direction': '' }}>{row.text}</Mine>;
           return <Mine key={row.key} attrs={at}>{row.text}</Mine>;
@@ -286,7 +291,7 @@ function ReadyRow({ q, line, mark, onTap }) {
         <span style={{ paddingTop: 1 }}><StateDot n={n} state={q.state} size={22} flag={flag} /></span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>{questionTextOf(q.id)}</span>
-          <span style={{ ...BODY, ...TWO_LINES, color: line ? T.ink : T.copper }} data-sr-q-ready-line="">{line ?? Q.open}</span>
+          <span style={{ ...BODY, ...TWO_LINES, color: line ? T.ink : T.copper }} data-sr-q-ready-line="">{line ?? emptyLineOf(q)}</span>
           {mark && <span style={{ ...BODY, color: T.ink2 }} data-sr-q-research-mark="">{mark}</span>}
         </span>
       </button>
@@ -411,9 +416,31 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
   const running = sr.running;
   const stepsLeft = remainingOf(session);
   const next = thesis.nextQuestion ?? null;
-  const openId = openQuestionOf(next, tapped);
+  const tappedId = tapped?.id ?? null;
+  const tappedState = tappedId ? questionOf(thesis, tappedId)?.state ?? null : null;
+  const openId = openQuestionOf(next, tapped, tappedState);
   // review A1 (K-6): once the server's nextQuestion moves, the tap is spent — it never revives when nextQuestion returns
   useEffect(() => { setTapped((t) => (t && t.atNext !== next ? null : t)); }, [next]);
+  // C8 W-9: a step or a choice that turns the tapped question answered spends the tap too (the frame opens nextQuestion);
+  // any other change of its state is only remembered, so a row tapped while already answered stays
+  useEffect(() => {
+    setTapped((t) => {
+      if (!t || t.id !== tappedId || t.seen === tappedState) return t;
+      return answeredSince(t, tappedState) ? null : { ...t, seen: tappedState };
+    });
+  }, [tappedId, tappedState]);
+  // C8 W-9 (Round 4b): whenever the frame moves on after an answer, the question it opened says why, under its head —
+  // until another question opens
+  const [movedOn, setMovedOn] = useState(null);
+  const drawnOpen = useRef(null);
+  const statesKey = (Array.isArray(thesis.questions) ? thesis.questions : []).map((q) => `${q?.id}:${q?.state}`).join('|');
+  useEffect(() => {
+    const before = drawnOpen.current;
+    drawnOpen.current = { openId, state: openId ? questionOf(thesis, openId)?.state ?? null : null };
+    const from = movedOnFrom(before, openId, thesis);
+    if (from) setMovedOn({ from, to: openId });
+    else if (before && before.openId !== openId) setMovedOn(null);
+  }, [openId, statesKey]);
   // review A9: Change's confirm speaks of the card it was opened on: another question opened, or a new card, retires it
   useEffect(() => { setClearAsk(null); }, [openId, thesis.rev]);
   const checking = open && view === 'ready';
@@ -451,8 +478,10 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     return sr.cardOp(choice, input);
   };
   const confirmClear = async () => { const c = clearAsk?.choice ?? null; setClearAsk(null); if (c) await sr.cardOp(c); };
-  // K-6: tapping a row opens it (or closes the open one) — kept while the server's nextQuestion stands
-  const tapRow = (id) => setTapped({ id: id === openId ? null : id, atNext: next });
+  // K-6: tapping a row opens it (or closes the open one) — kept while the server's nextQuestion stands, and (C8 W-9) until
+  // a step or a choice turns its question answered
+  const tapOf = (id) => ({ id, atNext: next, seen: id ? questionOf(thesis, id)?.state ?? null : null });
+  const tapRow = (id) => setTapped(tapOf(id === openId ? null : id));
 
   // After each answer the open question is in view and, when focus was lost with the control that held it, focused —
   // never on the first draw (which opens near the top), never while the player types elsewhere.
@@ -504,10 +533,10 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
   const top = topQuestionOf(session, record);
   const ctx = {
     sr, thesis, session, record, companies, byId, supersededIds, agentName, open, busy, running, stepsLeft, phone, mark, panelId, onFree, clearAsk, setClearAsk, confirmClear,
-    themeOwn, setThemeOwn, f, statusHere: true,
+    themeOwn, setThemeOwn, f, statusHere: true, movedOn,
   };
   const topEl = (
-    <TopQuestion top={top} editable={open && top.ownWords} busy={busy} failure={questionFailure} onSave={(text) => sr.askQuestion({ mode: 'set', text })}
+    <TopQuestion top={top} editable={open && top.ownWords} busy={busy} failure={questionFailure} onSave={(text) => sr.askQuestion({ mode: 'set', text })} wording={wordingMarkOf(session, agentName)}
       stepsLeft={stepsLeft} stepBudget={session.stepBudget ?? 0} topRef={topRef} more={open && !checking ? <MoreActions onDiscard={onDiscard} disabled={busy} where="top" /> : null} />
   );
 
@@ -516,7 +545,7 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
       <div ref={rootRef} data-screen-label="Questions · ready to save?" data-sr-q-frame="ready" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, fontSize: 15 }}>
         {topEl}
         <ReadinessCheck ctx={ctx} edit={edit} setEdit={setEdit} headRef={readyHeadRef} footRef={footRef} topRef={topRef}
-          onBack={() => setView('work')} onRow={(id) => { backTo.current = id; setTapped({ id, atNext: next }); setView('work'); }} />
+          onBack={() => setView('work')} onRow={(id) => { backTo.current = id; setTapped(tapOf(id)); setView('work'); }} />
       </div>
     );
   }
