@@ -187,7 +187,8 @@ export function stepReportOf({ goal, part = null, shape = null, findings = [], b
  * first partly"): the first question in order that is not answered and that something on offer can move now — a
  * research choice whose `question` is its id, or a free choice whose part maps to it (PART_QUESTION). A `clear` never
  * counts, and the theme's free choices never count. A `real` whose check has run is skipped. Null when nothing
- * qualifies.
+ * qualifies. B7b K-1 (the founder's ruling on Q-11): the wrong-if's price-line choice (`input: 'priceLines'`) never
+ * counts either — price lines answer no question.
  * @param {object[]} questions        questionsOf(...)
  * @param {{ research?: object[], free?: object[] }} [choices]   the view's choices: research each with its `question`
  */
@@ -195,7 +196,7 @@ export function frameOf(questions, { research = [], free = [] } = {}) {
   const list = Array.isArray(questions) ? questions : [];
   const suggestable = (q) => !(q.id === 'real' && q.state !== OPEN);
   const movable = (id) => (Array.isArray(research) ? research : []).some((g) => g?.question === id)
-    || (Array.isArray(free) ? free : []).some((c) => c?.op !== 'clear' && c?.part !== 'theme' && Object.hasOwn(PART_QUESTION, c?.part ?? '') && PART_QUESTION[c.part] === id);
+    || (Array.isArray(free) ? free : []).some((c) => c?.op !== 'clear' && c?.part !== 'theme' && c?.input !== 'priceLines' && Object.hasOwn(PART_QUESTION, c?.part ?? '') && PART_QUESTION[c.part] === id);
   const next = list.find((q) => q.state !== ANSWERED && suggestable(q) && movable(q.id)) ?? null;
   return { answered: list.filter((q) => q.state === ANSWERED).length, nextQuestion: next ? next.id : null };
 }
