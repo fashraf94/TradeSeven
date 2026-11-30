@@ -1,0 +1,192 @@
+{
+  "report": {
+    "320-overview": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-header": [
+      "the phone header's first line takes 2 lines"
+    ],
+    "320-header-closed": [
+      "the phone header's first line takes 2 lines"
+    ],
+    "320-band-hits": [],
+    "320-tab-order": [],
+    "320-ideas": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-ideas-considered": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-result": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-partnership": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-agent-sheet": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-archetype-sheet": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-setups": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-loadout": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-record-over-loadout": [],
+    "320-armory-over-loadout": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-setups-desksAdmit": [
+      "clips its text sideways: SPAN[strip-line] 187 > 133 \"Speculator · No book · open market\""
+    ],
+    "320-errors": [],
+    "390-overview": [],
+    "390-header": [],
+    "390-header-closed": [],
+    "390-band-hits": [],
+    "390-tab-order": [],
+    "390-ideas": [],
+    "390-ideas-considered": [],
+    "390-result": [],
+    "390-partnership": [],
+    "390-agent-sheet": [],
+    "390-archetype-sheet": [],
+    "390-setups": [],
+    "390-loadout": [],
+    "390-record-over-loadout": [],
+    "390-armory-over-loadout": [],
+    "390-setups-desksAdmit": [],
+    "390-errors": [],
+    "834-overview": [],
+    "834-header": [],
+    "834-band-hits": [],
+    "834-tab-order": [],
+    "834-ideas": [],
+    "834-ideas-considered": [],
+    "834-result": [],
+    "834-partnership": [],
+    "834-agent-sheet": [],
+    "834-archetype-sheet": [],
+    "834-setups": [],
+    "834-loadout": [],
+    "834-record-over-loadout": [],
+    "834-armory-over-loadout": [],
+    "834-setups-desksAdmit": [],
+    "834-errors": [],
+    "1440-overview": [],
+    "1440-header": [],
+    "1440-band-hits": [],
+    "1440-tab-order": [],
+    "1440-ideas": [],
+    "1440-ideas-considered": [],
+    "1440-result": [],
+    "1440-partnership": [],
+    "1440-agent-sheet": [],
+    "1440-archetype-sheet": [],
+    "1440-setups": [],
+    "1440-loadout": [],
+    "1440-record-over-loadout": [],
+    "1440-armory-over-loadout": [],
+    "1440-setups-desksAdmit": [],
+    "1440-errors": []
+  },
+  "facts": {
+    "320-header": {
+      "eyebrow": "Sun 29 Nov · Market open",
+      "lines": 2,
+      "oneRow": true
+    },
+    "320-header-closed": {
+      "eyebrow": "Sun 29 Nov · Market closed",
+      "lines": 2,
+      "oneRow": true
+    },
+    "320-tab-order": [
+      "header",
+      "header",
+      "band:agent",
+      "band:archetype",
+      "tabs",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel"
+    ],
+    "390-header": {
+      "eyebrow": "Sun 29 Nov · Market open",
+      "lines": 1,
+      "oneRow": true
+    },
+    "390-header-closed": {
+      "eyebrow": "Sun 29 Nov · Market closed",
+      "lines": 1,
+      "oneRow": true
+    },
+    "390-tab-order": [
+      "header",
+      "header",
+      "band:agent",
+      "band:archetype",
+      "tabs",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel"
+    ],
+    "834-header": {
+      "eyebrow": "Sunday, November 29 · Market open",
+      "lines": 1,
+      "oneRow": true
+    },
+    "834-tab-order": [
+      "header",
+      "band:agent",
+      "band:archetype",
+      "tabs",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel"
+    ],
+    "1440-header": {
+      "eyebrow": "Sunday, November 29 · Market open",
+      "lines": 1,
+      "oneRow": true
+    },
+    "1440-tab-order": [
+      "header",
+      "band:agent",
+      "band:archetype",
+      "tabs",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel",
+      "panel"
+    ]
+  }
+}
