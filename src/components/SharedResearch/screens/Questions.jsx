@@ -32,7 +32,7 @@ import { Button, Disclosure, Finding, LinkButton, Notice, Running, StoredRow, Ta
 import { CostLabels, TextFloor } from '../frameContext';
 import { AskedPick, FreeChoices, SaveOutcome } from './builderChoices';
 import { SaveStates } from './Adopt';
-import { BODY, PurposeOffer, QuestionRow, ReportLines, StateDot, StepButton, TopQuestion, TWO_LINES, useFrameRoom } from '../questionParts';
+import { BODY, PurposeOffer, QuestionRow, ReportLines, StateDot, StepButton, TopQuestion, TWO_LINES, scrollIntoSheet, useFrameRoom } from '../questionParts';
 import {
   QUESTION_IDS, answerLineOf, checkpointLineOf, costLinesOf, lastReportOf, numberOf, offersOf, openQuestionOf, purposeOf, questionOf, questionTextOf,
   researchMarkOf, topQuestionOf,
@@ -286,7 +286,7 @@ function ReadyRow({ q, line, mark, onTap }) {
         <span style={{ paddingTop: 1 }}><StateDot n={n} state={q.state} size={22} flag={flag} /></span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>{questionTextOf(q.id)}</span>
-          <span style={{ ...BODY, ...TWO_LINES, color: flag ? T.copper : T.ink }} data-sr-q-ready-line="">{line ?? Q.open}</span>
+          <span style={{ ...BODY, ...TWO_LINES, color: line ? T.ink : T.copper }} data-sr-q-ready-line="">{line ?? Q.open}</span>
           {mark && <span style={{ ...BODY, color: T.ink2 }} data-sr-q-research-mark="">{mark}</span>}
         </span>
       </button>
@@ -442,12 +442,12 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     const head = rootRef.current?.querySelector(`[data-sr-q-head="${openId}"]`);
     if (!head) return;
     const scroller = scrollParentOf(head);
-    if (scroller && head.scrollIntoView) {
+    if (scroller) {
       const h = head.getBoundingClientRect();
       const s = scroller.getBoundingClientRect();
       const topH = topRef.current?.getBoundingClientRect().height ?? 0;
       const footH = footRef.current?.getBoundingClientRect().height ?? 0;
-      if (h.height > 0 && (h.top < s.top + topH - 1 || h.bottom > s.bottom - footH + 1)) head.scrollIntoView({ block: 'start' });
+      if (h.height > 0 && (h.top < s.top + topH - 1 || h.bottom > s.bottom - footH + 1)) scrollIntoSheet(head);
     }
     const active = document.activeElement;
     if (!active || active === document.body || active.hasAttribute?.('data-shared-research-body')) head.focus({ preventScroll: true });
@@ -459,7 +459,7 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     viewSeen.current = view;
     if (view === 'ready') {
       readyHeadRef.current?.focus({ preventScroll: true });
-      readyHeadRef.current?.scrollIntoView?.({ block: 'start' });
+      scrollIntoSheet(readyHeadRef.current);
     } else rootRef.current?.querySelector('[data-sr-q-conclude]')?.focus({ preventScroll: true });
   }, [view]);
   // a closed investigation has no readiness check (End without saving, or ended elsewhere)

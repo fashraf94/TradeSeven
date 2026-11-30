@@ -12,9 +12,9 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SR_COPY as COPY } from './sharedResearchCopy';
-import { T, S, wash, buttonStyle } from './sharedResearchStyle';
-import { LinkButton, Notice } from './parts';
-import { WRAP, scrollParentOf } from './builderParts';
+import { T, S, wash, buttonStyle, linkStyle } from './sharedResearchStyle';
+import { Notice } from './parts';
+import { Cover, WRAP, scrollParentOf } from './builderParts';
 import {
   QUESTION_IDS, QUESTION_TEXT_MAX, addedLineOf, answerLineOf, numberOf, questionOf, questionTextOf, stillOpenOf,
 } from './questionsView';
@@ -80,7 +80,22 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
   const boxRef = useRef(null);
   const editRef = useRef(null);
   const id = `sr-q-edit${useId()}`;
+  const [stuck, setStuck] = useState(false);
   useEffect(() => { if (editing) boxRef.current?.focus({ preventScroll: true }); }, [editing]);
+  // pinned once the sheet has scrolled it to its top: only then does the page colour cover the sheet's top padding
+  // (unpinned, that band would lie over the sheet's own title)
+  useEffect(() => {
+    const el = topRef?.current;
+    const scroller = scrollParentOf(el);
+    if (!el || !scroller) return undefined;
+    const check = () => {
+      const pad = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+      setStuck(scroller.scrollTop > 0 && el.getBoundingClientRect().top - scroller.getBoundingClientRect().top <= pad + 1);
+    };
+    scroller.addEventListener('scroll', check, { passive: true });
+    check();
+    return () => scroller.removeEventListener('scroll', check);
+  }, [topRef]);
   const words = value.trim();
   const ok = words.length >= 1 && words.length <= QUESTION_TEXT_MAX;
   const open = () => { setValue(top.text); setEditing(true); };
@@ -92,6 +107,8 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
   };
   return (
     <div ref={topRef} data-sr-q-top="" style={{ position: 'sticky', top: 0, zIndex: 2, background: T.bg, display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0 12px', borderBottom: `1px solid ${T.hair}` }}>
+      {/* the page colour over the sheet's own top padding, so nothing scrolls into view above the pinned question */}
+      {stuck && <Cover side="above" />}
       {editing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label htmlFor={id} style={{ ...S.label, fontSize: 15 }}>{Q.editLabel}</label>
@@ -110,7 +127,8 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
           <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', ...WRAP }} data-sr-q-question={top.stored ? 'stored' : top.ownWords ? 'words' : 'record'}>{top.text}</h2>
           {editable && (
             <span ref={editRef} tabIndex={-1} style={{ marginTop: -10, flexShrink: 0, outline: 'none' }}>
-              <LinkButton disabled={busy} onClick={open} attrs={{ 'data-sr-q-edit': '' }}>{Q.edit}</LinkButton>
+              <button type="button" disabled={busy} onClick={busy ? undefined : open} data-sr-q-edit=""
+                style={{ ...linkStyle, fontSize: 15, minWidth: 44, justifyContent: 'center', ...(busy ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>{Q.edit}</button>
             </span>
           )}
           {more}
@@ -239,6 +257,18 @@ export function FiveAnswers({ thesis, byId, companies, agentName, attrs = {} }) 
       })}
     </div>
   );
+}
+
+/**
+ * Bring `el` to the top of the sheet's own scroll box, below its scroll padding (the pinned top) — the sheet's box only,
+ * never an ancestor (scrollIntoView may move an overflow-hidden one). Nothing where nothing lays out (jsdom).
+ */
+export function scrollIntoSheet(el) {
+  const scroller = scrollParentOf(el);
+  if (!el || !scroller) return;
+  const pad = parseFloat(scroller.style.scrollPaddingTop || getComputedStyle(scroller).scrollPaddingTop) || 0;
+  const delta = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - pad;
+  if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
 }
 
 /**
