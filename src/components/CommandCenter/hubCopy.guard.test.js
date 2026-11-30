@@ -785,7 +785,8 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
     expect(Object.keys(BOOK.ideas).sort()).toEqual(['beingWorked', 'considered', 'explore', 'finished', 'ideaHeading', 'inPortfolio', 'inPortfolioEmpty']);
     expect([BOOK.ideas.beingWorked, BOOK.ideas.inPortfolio, BOOK.ideas.finished, BOOK.ideas.considered]).toEqual(['Being worked', 'In the portfolio', 'Finished', 'What each desk considered']);
     expect(BOOK.ideas.explore).toBe('Explore');
-    expect(BOOK.ideas.inPortfolioEmpty).toBe('No ideas in the portfolio yet.');
+    // Amendment G PH-79: "In the portfolio" with nothing held.
+    expect(BOOK.ideas.inPortfolioEmpty).toBe('Nothing held right now.');
     // The idea's heading over its built detail: the Idea book's own side panel's ("{slot} · {names}").
     expect(BOOK.ideas.ideaHeading('Medium', 'XOM · CVX')).toBe('Medium · XOM · CVX');
     expect(BOOK.ideas.ideaHeading('Long', '')).toBe('Long');
@@ -805,9 +806,12 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
   });
 
   it('the agent\'s sheet and the archetype\'s sheet: their titles, sections and doors', () => {
-    expect(Object.keys(BOOK.agentSheet).sort()).toEqual(['brief', 'desk', 'openIdeas', 'title', 'worthExploring']);
+    // The cleanup after the flip (review CF-16): the agent's sheet's old heading, drawn nowhere since the brief's own heading replaced
+    // it, is gone, and its pin with it.
+    expect(Object.keys(BOOK.agentSheet).sort()).toEqual(['desk', 'openIdeas', 'title', 'worthExploring']);
+    expect(Object.hasOwn(BOOK.agentSheet, 'brief')).toBe(false);
     expect(BOOK.agentSheet.title).toBe('Your research partner');
-    expect([BOOK.agentSheet.brief, BOOK.agentSheet.worthExploring, BOOK.agentSheet.desk, BOOK.agentSheet.openIdeas]).toEqual(['Today’s brief', 'Worth exploring', 'Its desk', 'Open Ideas']);
+    expect([BOOK.agentSheet.worthExploring, BOOK.agentSheet.desk, BOOK.agentSheet.openIdeas]).toEqual(['Worth exploring', 'Its desk', 'Open Ideas']);
     expect(Object.keys(BOOK.archetypeSheet).sort()).toEqual(['desk', 'openSetups', 'title']);
     expect([BOOK.archetypeSheet.title, BOOK.archetypeSheet.desk, BOOK.archetypeSheet.openSetups]).toEqual(['Who runs your short-term slot', 'Its desk', 'Open Setups']);
     // The doors name the tabs they open.

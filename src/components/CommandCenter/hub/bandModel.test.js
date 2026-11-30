@@ -5,10 +5,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  BAND_AGENT_NAME_MAX, BAND_DESK_IDS, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandNameLines, bandOf,
+  BAND_AGENT_NAME_MAX, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandKeepWhole, bandOf,
   bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandChevronOf, bandHalfAreasOf,
   bandOpensOf,
 } from './bandModel';
+import * as BAND_MODEL from './bandModel';
+import { BOOK_DESK_IDS } from './bookTabs';
 import { HUB_COMPOSITIONS } from './composition';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hubCopy';
 import { AGENT_GIVEN_NAME_MAX, buildBookView, plainGivenName } from '../../../../api/_utils/practiceField/bookView.js';
@@ -59,7 +61,7 @@ describe('the archetype (PH-38): the view\'s, the archetype the book runs under'
 
 describe('the status lines: each desk\'s own strip text, matched by its desk id (PH-41)', () => {
   it('the sample day, a failed check, and a desk with no line today', () => {
-    expect(BAND_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
+    expect(BOOK_DESK_IDS).toEqual({ agent: 'shadow', archetype: 'archetype' });
     const sample = viewOf('sample');
     expect(bandStatusOf(sample, 'shadow')).toBe('held 3 · passed on 3 drafts');
     expect(bandStatusOf(sample, 'archetype')).toBe('held 2');
@@ -137,21 +139,30 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandSizesOf('desk').figure).toBe(144);
     expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
     // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
-    expect(bandSizesOf('desk')).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 });
-    expect(bandSizesOf('p320')).toEqual({ figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 });
-    expect(bandSizesOf('p390')).toEqual({ figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 });
+    // Amendment G PH-75: off the desktop the name block sits above its figure, so it has no top padding to meet the figure's top, and a
+    // gap of its own under it (textGap); the desktop's block keeps its top padding beside the figure, with no gap under it.
+    expect(bandSizesOf('desk')).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('p320')).toEqual({ figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 });
+    expect(bandSizesOf('p390')).toEqual({ figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 });
   });
 
   it('the archetype figure\'s rate (PH-15): a still on the phone, live elsewhere', () => {
     expect([bandArchetypeRate(true), bandArchetypeRate(false)]).toEqual(['still', 'live']);
   });
 
-  it('a name\'s two lines off the desktop: a two-word name takes both; a one-word name and the desktop take one', () => {
-    expect(bandNameLines('Trend Follower', 'p390')).toEqual(['Trend', 'Follower']);
-    expect(bandNameLines('Fundamental Investor', 'p320')).toEqual(['Fundamental', 'Investor']);
-    expect(bandNameLines('Your archetype', 'p390')).toEqual(['Your', 'archetype']);
-    expect(bandNameLines('Atlas', 'p390')).toEqual(['Atlas', null]);
-    expect(bandNameLines('Trend Follower', 'desk')).toEqual(['Trend Follower', null]);
+  // Amendment G PH-75: a name is drawn whole on its first line at every shape (it wraps only between words), and the role on the second;
+  // the old split of a two-word name over both lines, with the role off screen, is gone. What stays whole on one line: a hyphenated word
+  // with the word after it ("short-term slot"), so the role never splits at its hyphen.
+  it('the parts a name or role keeps whole: a hyphenated word with the word after it; everything else as it is', () => {
+    expect('bandNameLines' in BAND_MODEL).toBe(false);
+    expect(bandKeepWhole('runs your short-term slot')).toEqual([{ text: 'runs your ', keep: false }, { text: 'short-term slot', keep: true }]);
+    expect(bandKeepWhole('your research partner')).toEqual([{ text: 'your research partner', keep: false }]);
+    expect(bandKeepWhole('Trend Follower')).toEqual([{ text: 'Trend Follower', keep: false }]);
+    expect(bandKeepWhole('Jean-Luc')).toEqual([{ text: 'Jean-Luc', keep: true }]);
+    expect(bandKeepWhole('a short-term and long-term view')).toEqual([{ text: 'a ', keep: false }, { text: 'short-term and', keep: true }, { text: ' ', keep: false }, { text: 'long-term view', keep: true }]);
+    expect(bandKeepWhole('')).toEqual([]);
+    // Every part joined is the text, character for character.
+    for (const t of ['runs your short-term slot', 'a short-term and long-term view', '  two  spaces-here  ']) expect(bandKeepWhole(t).map((p) => p.text).join('')).toBe(t);
   });
 });
 
@@ -167,10 +178,11 @@ describe('slice 4: the chevron and the halves\' cells', () => {
     expect(bandChevronOf('p320', 'Trend Follower')).toBe(false);
   });
 
+  // Amendment G PH-75: off the desktop each half is a column of three rows (its name, its figure, its status) over the bar's row.
   it('each half\'s button covers its half\'s cells and never the split bar\'s', () => {
-    expect(bandHalfAreasOf('p390', true)).toEqual({ agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' });
-    expect(bandHalfAreasOf('p320', true)).toEqual({ agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' });
+    expect(bandHalfAreasOf('p390', true)).toEqual({ agent: '1 / 1 / 4 / 2', archetype: '1 / 2 / 4 / 3' });
+    expect(bandHalfAreasOf('p320', true)).toEqual({ agent: '1 / 1 / 4 / 2', archetype: '1 / 2 / 4 / 3' });
     expect(bandHalfAreasOf('desk', false)).toEqual({ agent: '1 / 1 / 2 / 3', archetype: '1 / 4 / 2 / 6' });
-    expect(bandHalfAreasOf('p390', false)).toEqual({ agent: '1 / 1 / 3 / 3', archetype: '1 / 3 / 3 / 5' });
+    expect(bandHalfAreasOf('p390', false)).toEqual({ agent: '1 / 1 / 4 / 2', archetype: '1 / 2 / 4 / 3' });
   });
 });

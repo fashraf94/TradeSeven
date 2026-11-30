@@ -18,8 +18,10 @@
 // listener or observer (commandCenterHub.mount.guard.test.js scans this file).
 // The round before the flip (the integration report's Q-1; the Fable cumulative review §G): the panel draws the Idea book's own parts
 // where it has them — the call's word is the built CallWord (Exit solid, as the Idea book draws it), the call's caption is
-// IDEA_BOOK_COPY.afterClose itself, and "Runs your short-term slot" carries the built DeskMark, handed the desk's name so a screen reader
-// meets a named image (none is drawn when the view has no archetype desk). The mount guard pins which hub files take each part.
+// IDEA_BOOK_COPY.afterClose itself, and "Runs your short-term slot" carries the built DeskMark (none is drawn when the view has no
+// archetype desk). The mount guard pins which hub files take each part. The cleanup after the flip (Amendment G PH-81): the mark sits in
+// its own wrapper hidden from screen readers, as in the band's sheets, because the desk's name is written beside it; and the archetype's
+// desk is found by the one table of desk ids (hub/bookTabs.js BOOK_DESK_IDS).
 
 import React from 'react';
 import { DesksTab } from '../../PracticeField/IdeaBookScreen';
@@ -27,11 +29,11 @@ import { IdeaBookPartsOptions } from '../../PracticeField/ideaBookPartsOptions';
 import { CallWord, DeskMark } from '../../PracticeField/IdeaBookParts';
 import { IDEA_BOOK_COPY } from '../../PracticeField/ideaBookCopy';
 import { bandArchetypeOf } from '../hub/bandModel';
+import { BOOK_DESK_IDS } from '../hub/bookTabs';
 import { PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO } from '../hub/hubStyle';
 
-/** The view's id for the archetype's desk and its slot (keys, never shown). */
-const ARCHETYPE_DESK = 'archetype';
+/** The view's id for the short-term slot (a key, never shown). The archetype's desk id is the one table's (BOOK_DESK_IDS). */
 const SHORT_SLOT = 'short';
 
 /** The parts' option here: the Desks content's head and calls off (this panel draws them), its note and drafts as they are. */
@@ -75,14 +77,14 @@ function ShortIdea({ row, group }) {
 
 export default function BookSetups({ view, layout }) {
   const name = bandArchetypeOf(view).name ?? BOOK.band.archetypeFallback;
-  const desk = view.desks.find((d) => d.desk === ARCHETYPE_DESK) ?? null;
+  const desk = view.desks.find((d) => d.desk === BOOK_DESK_IDS.archetype) ?? null;
   const row = desk ? desk.calls.find((c) => c.slot === SHORT_SLOT) ?? null : null;
   const group = view.groups.find((g) => g.slot === SHORT_SLOT) ?? null;
   return (
     <div data-hub-book-setups="" data-hub-setups-layout={layout} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, maxWidth: layout === 'desk' ? 560 : 'none' }}>
       <p data-hub-setups="heading" style={{ margin: 0, padding: '0 4px', fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{BOOK.setups.heading(name)}</p>
       <div data-hub-setups="runs" style={{ ...card('10px 12px'), display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, lineHeight: 1.35, color: C.ink2, overflowWrap: 'anywhere' }}>
-        {desk ? <DeskMark desk={desk.desk} deskName={desk.deskName} size={24} /> : null}
+        {desk ? <span aria-hidden="true" data-hub-setups-desk-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={desk.desk} deskName={desk.deskName} size={24} /></span> : null}
         <span style={{ minWidth: 0 }}>
           <span>{BOOK.setups.runsLabel}</span>
           <span>{BOOK.setups.runsSep}</span>
@@ -93,7 +95,7 @@ export default function BookSetups({ view, layout }) {
       {desk && (desk.note || desk.passed) ? (
         <div data-hub-setups="desk" style={{ minWidth: 0 }}>
           <IdeaBookPartsOptions.Provider value={SETUPS_PARTS}>
-            <DesksTab view={{ ...view, desks: [desk] }} focus={ARCHETYPE_DESK} />
+            <DesksTab view={{ ...view, desks: [desk] }} focus={BOOK_DESK_IDS.archetype} />
           </IdeaBookPartsOptions.Provider>
         </div>
       ) : null}

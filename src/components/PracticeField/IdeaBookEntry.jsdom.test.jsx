@@ -13,6 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ on: false, identity: { resolved: true, uid: 'owner-1', authEpoch: 1 }, calls: [], answer: null }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ get PRACTICE_FIELD_SCREEN_ENABLED() { return state.on; } }));
+// The portfolio switch, pinned on here (the cleanup's review A1): the hub's site rows below are about the switch's on arm, and must stay
+// green when the switch is rolled back (its literal and value row set to false), as the rest of this file does.
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ get COMMAND_CENTER_PORTFOLIO_HUB_ENABLED() { return true; } }));
 vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => state.identity }));
 vi.mock('../../utils/fetchWithAuth', () => ({
   fetchWithAuth: async (url, opts) => {
@@ -22,7 +25,9 @@ vi.mock('../../utils/fetchWithAuth', () => ({
   },
 }));
 
-import IdeaBookEntry, { IDEA_BOOK_SCREEN_ON, IdeaBookEntryView } from './IdeaBookEntry';
+import IdeaBookEntry, { IDEA_BOOK_SCREEN_ON } from './IdeaBookEntry';
+import * as ENTRY_MODULE from './IdeaBookEntry';
+import { HubBookReadContext } from '../CommandCenter/hub/hubBookRead';
 import { entryTodayOf } from './ideaBookCopy';
 import ActivitySection from '../CommandCenter/sections/ActivitySection';
 import useIdeaBook, { REFOCUS_QUIET_MS } from './useIdeaBook';
@@ -60,11 +65,6 @@ async function mount(el) {
 }
 const click = (el) => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 const ACTIVITY = { status: 'ready', items: [], rows: [] };
-/** The drawing part as the hub's connected shell uses it: the read made once above it and handed down (the portfolio hub's slice 1). */
-function IdeaBookEntryHandedRead() {
-  const { read, refresh } = useIdeaBook({ enabled: IDEA_BOOK_SCREEN_ON });
-  return <IdeaBookEntryView read={read} refresh={refresh} />;
-}
 
 describe('the switch off (the shipped value): no request, no card, the hub\'s site as it was', () => {
   // (The shipped literal itself is pinned by practiceFieldScreenFlags.test.js; this file reads the switch through a getter.)
@@ -87,13 +87,11 @@ describe('the switch off (the shipped value): no request, no card, the hub\'s si
   });
 });
 
-// The portfolio hub's slice 1: every switch-on row runs against both copies of the card — today's default export, which reads
-// for itself, and the drawing part handed a read (IdeaBookEntryView, what the hub's connected shell hands its one read to),
-// so the two copies cannot drift apart (IdeaBookEntry.jsx keeps both until the portfolio switch's flip).
-describe.each([
-  ['the default export', IdeaBookEntry],
-  ['the drawing part, handed the read', IdeaBookEntryHandedRead],
-])('the switch on: the card, its read and the page — %s', (_copy, Entry) => {
+// The cleanup after the flip (Amendment G PH-82; the Fable cumulative review's CF-11): the card has one copy, the default export,
+// which reads for itself. Slice 1's second copy (the drawing part the hub's site handed the shell's read to) is deleted, and with
+// it the second run of every row below.
+describe('the switch on: the card, its read and the page', () => {
+  const Entry = IdeaBookEntry;
   beforeEach(() => { state.on = true; });
 
   it('one read on mount, of the one endpoint; the card shows the value and today\'s change', async () => {
@@ -306,9 +304,8 @@ describe.each([
   });
 });
 
-// The rows above that never mount the card (its words, the hook's own probes, and the hub's site, which draws today's
-// default card while the portfolio switch is off), once each rather than once per copy (review P1T-7). The drawing part at
-// the hub's site is the hub suite's (CommandCenter/CommandCenterHub.portfolioSwitch.jsdom.test.jsx).
+// The rows that never mount the card: its words, the hook's own probes, and the hub's site outside the connected shell, which
+// draws today's default card (review P1T-7). The hub's site inside the shell is the last block below.
 describe('the switch on: the card\'s words, the read itself and the hub\'s site', () => {
   beforeEach(() => { state.on = true; });
 
@@ -383,5 +380,39 @@ describe('the switch on: the card\'s words, the read itself and the hub\'s site'
     const section = m.host.querySelector('[data-hub-section="activity"]');
     expect(card).not.toBeNull();
     expect(card.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+// The cleanup after the flip (Amendment G PH-82; the Fable cumulative review's CF-11): the card has one copy. Inside the connected
+// shell's scope the hub's site draws nothing and reads nothing, whatever the scope holds: a read with a book is the book layout's,
+// and any other read has no book, so the second copy could never draw. Outside a scope (a hub with no App object) it is today's
+// card, reading for itself.
+describe("the hub's site, the switch on: one copy of the card (Amendment G PH-82; review CF-11)", () => {
+  beforeEach(() => { state.on = true; });
+
+  it('the module exports no second copy: the card, its default site, the screen switch and the read for the shell', () => {
+    expect(Object.keys(ENTRY_MODULE).sort()).toEqual(['IDEA_BOOK_SCREEN_ON', 'IdeaBookCard', 'default', 'useIdeaBook']);
+  });
+
+  it.each([
+    ['the book layout, a read with a book', 'book', { status: 'ready', book: 'sample' }],
+    ["today's layout, a read with no book", 'today', { status: 'ready', book: null }],
+    ["today's layout, a read still loading", 'today', { status: 'loading', book: null }],
+    ["today's layout handed a book (a scope the decision never makes)", 'today', { status: 'ready', book: 'sample' }],
+  ])('inside the scope, %s: no card, no page, no read of its own; the activity section as it is', async (_case, layout, read) => {
+    const scope = { layout, read: { ...read, book: read.book ? viewOf(read.book) : null }, refresh: () => {} };
+    const m = await mount(<HubBookReadContext.Provider value={scope}><ActivitySection activity={ACTIVITY} limit={3} /></HubBookReadContext.Provider>);
+    expect(m.host.querySelector('[data-ib]')).toBeNull();
+    expect(state.calls).toEqual([]);
+    // The section, alone in the site's column (the screen switch on draws the column).
+    const section = m.host.querySelector('[data-hub-section="activity"]');
+    expect(section).not.toBeNull();
+    expect([...section.parentElement.children]).toEqual([section]);
+  });
+
+  it("outside a scope: today's card, reading for itself, above the activity section", async () => {
+    const m = await mount(<ActivitySection activity={ACTIVITY} limit={3} />);
+    expect(m.host.querySelector('[data-ib="entry-card"]')).not.toBeNull();
+    expect(state.calls.map((c) => c.url)).toEqual(['/api/practice-field/book']);
   });
 });

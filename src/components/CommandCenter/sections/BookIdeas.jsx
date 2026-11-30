@@ -135,7 +135,8 @@ function DeskConsidered({ d }) {
   return (
     <div data-hub-book-considered={d.desk} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <DeskMark desk={d.desk} deskName={d.deskName} size={24} />
+        {/* Amendment G PH-81: the mark is hidden from screen readers, as everywhere in the hub; the desk's name is written beside it. */}
+        <span aria-hidden="true" data-hub-book-considered-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={d.desk} deskName={d.deskName} size={24} /></span>
         <span style={{ fontSize: 13, fontWeight: 700, color: IB.ink, ...wrap }}>{d.deskName}</span>
       </div>
       <div data-hub-book-passed={d.desk}>

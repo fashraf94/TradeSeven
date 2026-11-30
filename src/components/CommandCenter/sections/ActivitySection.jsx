@@ -17,12 +17,11 @@ import { HubLink, Icon, LoadingLine, Mono, Row, Section } from '../HubParts';
 // the section both compositions draw (the phone Overview and the wide side column). The switch is a literal (off on merge),
 // so the ternary folds to the section as it was. (Since the portfolio hub's slice 1, HubBookScope.jsx imports the module too,
 // for the book's read alone.)
-import IdeaBookEntry, { IDEA_BOOK_SCREEN_ON, IdeaBookEntryView } from '../../PracticeField/IdeaBookEntry';
-// The portfolio hub's slice 1 (spec 20261126 §3): with its switch on, the card is handed the connected shell's one read of the
-// book (hub/hubBookRead.js) instead of making its own. The switch is a literal (off on merge), so the site folds to today's card.
+import IdeaBookEntry, { IDEA_BOOK_SCREEN_ON } from '../../PracticeField/IdeaBookEntry';
+// The portfolio hub's slice 1 (spec 20261126 §3): with its switch on, the site reads the connected shell's scope (hub/hubBookRead.js).
+// The switch is a literal, so with it off the site folds to today's card.
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../../config/commandCenterPortfolioFlags';
 import { HubBookReadContext } from '../hub/hubBookRead';
-import { HUB_LAYOUTS } from '../hub/hubLayout';
 
 const KIND_ICON = { completed: 'sword', deployed: 'bolt', loadout: 'pencil', idea: 'search', research: 'search' };
 
@@ -73,16 +72,15 @@ export function ActivityAgeNote({ activity, style }) {
 }
 
 /**
- * The portfolio hub's slice 1 (spec 20261126 §3): the card at its hub site with the switch on. Inside the connected shell's
- * book scope (HubBookScope.jsx) it draws from the shell's one read, handed as props, and reads nothing itself. Outside it (a hub
- * with no App object: no connected shell) it is today's card, reading for itself. React 19's `use` reads the scope.
- * Slice 3 (spec PH-19): when the scope's decision is the book layout, the hub draws the book itself, so the card is not drawn,
- * and neither is the full-window screen it opens. Both stay in the code as the way back (today's layout draws them).
+ * The portfolio hub's slice 1 (spec 20261126 §3): the card at its hub site with the switch on. Outside the connected shell's book
+ * scope (HubBookScope.jsx; a hub with no App object) it is today's card, reading for itself. React 19's `use` reads the scope.
+ * Inside the scope nothing is drawn (the cleanup after the flip, Amendment G PH-82; the Fable cumulative review's CF-11): a read with
+ * a book is the book layout's, which draws the book itself (spec PH-19), and any other read has no book, so a card could never draw
+ * there. Slice 1's second copy of the card, handed the shell's read, is deleted; the card and the full-window screen it opens stay in
+ * the code as the way back (with the switch off this site is today's card, byte for byte).
  */
 function HubIdeaBookEntry() {
-  const shell = use(HubBookReadContext);
-  if (shell && shell.layout === HUB_LAYOUTS.BOOK) return null;
-  return shell ? <IdeaBookEntryView read={shell.read} refresh={shell.refresh} /> : <IdeaBookEntry />;
+  return use(HubBookReadContext) ? null : <IdeaBookEntry />;
 }
 
 /**

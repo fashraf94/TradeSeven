@@ -759,7 +759,8 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     explore: 'Explore',
     beingWorked: 'Being worked',
     inPortfolio: 'In the portfolio',
-    inPortfolioEmpty: 'No ideas in the portfolio yet.',
+    /** Amendment G PH-79 (the fix round's Q-3): "In the portfolio" with nothing held or entering. */
+    inPortfolioEmpty: 'Nothing held right now.',
     /** An idea's heading over its built detail, as the Idea book's own side panel names it: the slot, then its names. */
     ideaHeading: (slotName, namesText) => (namesText ? `${slotName} · ${namesText}` : slotName),
     finished: 'Finished',
@@ -781,12 +782,12 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   }),
   /**
    * Slice 4: the agent's sheet (the design's AgentSheet, ccp3-sheets.jsx), opened by the band's agent half. Its eyebrow is the band's
-   * agent name; its title the agent's role, as the band draws it. Today's brief, worth exploring (a research-admitted player only, PH-51),
-   * its desk in one line from the view's words, and a door to Ideas.
+   * agent name; its title the agent's role, as the band draws it. Today's brief (today's BriefSection, under its own heading), worth
+   * exploring (a research-admitted player only, PH-51), its desk in one line from the view's words, and a door to Ideas. The cleanup after
+   * the flip (review CF-16): the sheet's old heading for the brief, drawn nowhere since the brief's own replaced it, is removed.
    */
   agentSheet: Object.freeze({
     title: 'Your research partner',
-    brief: 'Today’s brief',
     worthExploring: 'Worth exploring',
     desk: 'Its desk',
     openIdeas: 'Open Ideas',

@@ -7,8 +7,8 @@
 //   - reads the book once, through the card's own hook (useIdeaBook, keyed by owner and auth epoch, no poll; it reads only
 //     while the idea book screen's switch is on, as the card does);
 //   - decides the layout from that read (hub/hubLayout.js: 'book' or 'today');
-//   - hands the read, its refresh and the decision down as a scope (hub/hubBookRead.js), where the entry card's hub site takes
-//     the read, so the card makes no read of its own and the card and the layout can never disagree.
+//   - hands the read, its refresh and the decision down as a scope (hub/hubBookRead.js). Inside it the entry card's hub site draws
+//     nothing (Amendment G PH-82), so no second read is made and nothing can disagree with the layout.
 // Slice 1 draws nothing from the decision. It is exposed in one inert place for tests: `data-hub-layout` on this wrapper, which
 // draws no box (`display: contents`) and exists only with the switch on. Later slices read the decision from the scope.
 // Keyed by site where it is rendered, as the shell is (ruling R-S1-5). No effect, timer or listener of its own: the read's

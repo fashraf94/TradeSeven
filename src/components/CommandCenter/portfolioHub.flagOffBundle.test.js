@@ -14,11 +14,13 @@
 //   CommandCenterHub.jsx           its default used → the same code as the file with the connected arm's ternary replaced
 //                                  by today's `<ConnectedHub key={site} …/>`;
 //   PracticeField/IdeaBookEntry.jsx   what the hub takes with the switch off (the default, IDEA_BOOK_SCREEN_ON) → the same
-//                                  code as the file without IdeaBookEntryView and the useIdeaBook re-export.
+//                                  code as the file without the useIdeaBook re-export. (Slice 1's second copy of the card,
+//                                  IdeaBookEntryView, is deleted since the cleanup after the flip: Amendment G PH-82.)
 // The method is agentForm.flagOffBundle.test.js's (review fix SR-3), narrowed to this switch. The last row plants the leaks
 // it names and checks each is seen.
 
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,16 +98,21 @@ const SHELL_TODAY = '        ? <ConnectedHub key={site} site={site} hub={hub} se
 /** The sites without the slice: each ternary replaced by its switch-off arm, as the file read before the slice. */
 const activityToday = (code) => replaceOnce(code, CARD_SITE, '<IdeaBookEntry />', 'ActivitySection.jsx');
 const hubToday = (code) => replaceOnce(code, SHELL_SITE, SHELL_TODAY, 'CommandCenterHub.jsx');
-/** IdeaBookEntry.jsx without the slice's two exports (the drawing part and the read's re-export), cut by their parsed ranges. */
+/** IdeaBookEntry.jsx without the slice's export (the read's re-export), cut by its parsed range. */
 function entryCardToday(code) {
   const body = Parser.extend(acornJsx()).parse(code, { ecmaVersion: 'latest', sourceType: 'module' }).body;
-  const cuts = body.filter((node) => node.type === 'ExportNamedDeclaration' && (
-    node.declaration?.id?.name === 'IdeaBookEntryView'
-    || (!node.declaration && !node.source && node.specifiers.some((s) => s.exported.name === 'useIdeaBook'))));
-  expect(cuts, 'IdeaBookEntry.jsx: the slice\'s two exports').toHaveLength(2);
+  const cuts = body.filter((node) => node.type === 'ExportNamedDeclaration'
+    && !node.declaration && !node.source && node.specifiers.some((s) => s.exported.name === 'useIdeaBook'));
+  expect(cuts, 'IdeaBookEntry.jsx: the slice\'s export').toHaveLength(1);
   return cuts.sort((a, b) => b.start - a.start).reduce((text, node) => text.slice(0, node.start) + text.slice(node.end), code);
 }
 
+/**
+ * The cleanup after the flip (Amendment G PH-82; its review C1): the sha-256 of IdeaBookEntry.jsx's text without the read's re-export
+ * (LF). It is main's (fc71c8ab) file with only the deleted copy cut, checked when written; any byte of the module outside the re-export
+ * moves it.
+ */
+const ENTRY_CARD_MODULE_PIN = '5540a929f3ce21f29e5ca270598af3e9e4b60cce1d3625e38b0cd61244c31830';
 const ACTIVITY_USED = ['default', 'ActivityRows', 'ActivityAgeNote'];
 const ENTRY_CARD_USED = ['default', 'IDEA_BOOK_SCREEN_ON'];
 
@@ -137,12 +144,44 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
     expect(now).not.toMatch(/HubBookScope|COMMAND_CENTER_PORTFOLIO_HUB_ENABLED/);
   }, 30000);
 
-  it('PracticeField/IdeaBookEntry.jsx, as the hub takes it with the switch off: the same code as without the slice\'s two exports', async () => {
+  it('PracticeField/IdeaBookEntry.jsx, as the hub takes it with the switch off: the same code as without the slice\'s export', async () => {
     const source = read(ENTRY_CARD);
     const [now, today] = [await bundle(ENTRY_CARD, ENTRY_CARD_USED, source), await bundle(ENTRY_CARD, ENTRY_CARD_USED, entryCardToday(source))];
     expect(now).toBe(today);
     expect(now).not.toMatch(/IdeaBookEntryView/);
   }, 30000);
+
+  // The cleanup after the flip (Amendment G PH-82; the Fable cumulative review's CF-11): the card has one copy. The drawing part the hub's
+  // site handed the shell's read to is deleted (inside the scope nothing draws a card: a read with a book gives the book layout, and any
+  // other read has no book), and what the old layout draws is main's text, byte for byte: the default export, the card, the page's layer
+  // and the focus helper, each hashed from main's own parse (fc71c8ab, LF).
+  it('PracticeField/IdeaBookEntry.jsx keeps one copy of the card: no drawing part, and the card the old layout draws is main\'s text, byte for byte (PH-82)', () => {
+    const code = read(ENTRY_CARD);
+    const body = Parser.extend(acornJsx()).parse(code, { ecmaVersion: 'latest', sourceType: 'module' }).body;
+    const names = body.flatMap((n) => {
+      if (n.type === 'ExportDefaultDeclaration') return ['default'];
+      if (n.type !== 'ExportNamedDeclaration') return [];
+      return n.declaration ? [n.declaration.id.name] : n.specifiers.map((s) => s.exported.name);
+    });
+    expect(names.sort()).toEqual(['IDEA_BOOK_SCREEN_ON', 'IdeaBookCard', 'default', 'useIdeaBook']);
+    const sha = (n, text = code) => createHash('sha256').update(text.slice(n.start, n.end)).digest('hex');
+    const fn = (name) => body.find((n) => n.type === 'FunctionDeclaration' && n.id.name === name);
+    expect([
+      sha(body.find((n) => n.type === 'ExportDefaultDeclaration')),
+      sha(body.find((n) => n.type === 'ExportNamedDeclaration' && n.declaration?.id?.name === 'IdeaBookCard')),
+      sha(fn('IdeaBookLayer')),
+      sha(fn('focusBesideCard')),
+    ]).toEqual([
+      '2fa24d15ac231ab78b314ac68f6c14b5828caec019092a3b34b4d622b3c14bf0',
+      '341b9efd7b548ef6fad7d5c79de3f9d460a76f08038a1670630c0589d9ebeaa7',
+      '6b780b8510b44cbd0cbdb68e56b071e1d1b10db682cdc54843d7aaa03c31ab73',
+      'b0a4ab76acc8021f526551293cd01ad871900d20fb5a6258e5de6afbe21db83e',
+    ]);
+    // The whole module too, outside the read's re-export (the cleanup's review C1: the four functions alone leave the imports, FOCUSABLE
+    // and any module-level statement unpinned). Its text is main's file with only the deleted copy cut — the copy's doc comment through
+    // its closing brace — which was checked against main's LF text when this pin was written.
+    expect(sha({ start: 0, end: entryCardToday(code).length }, entryCardToday(code))).toBe(ENTRY_CARD_MODULE_PIN);
+  });
 
   it('the check bites: each leak it names is seen, through the same path', async () => {
     expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), 'HubBookReadContext = /* @__PURE__ */ createContext(null)', 'HubBookReadContext = createContext(null)', 'hubBookRead.js'))).trim(),
@@ -162,11 +201,14 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
     const propped = replaceOnce(hub, SHELL_SITE, SHELL_SITE.replace(': <ConnectedHub key={site} ', ': <ConnectedHub key={site} book={null} '), 'CommandCenterHub.jsx');
     expect(await bundle(HUB, ['default'], propped),
       'a new prop on today\'s shell element, even unused, differs from today\'s').not.toBe(await bundle(HUB, ['default'], hubToday(hub)));
+    // The cleanup after the flip (PH-82; its review C1): with the drawing part deleted, the bundle row above can only see the read's
+    // re-export, which ships nothing; a module-level statement lands on both of its sides. The card module's leak is caught by the
+    // whole-module pin instead, through the same text the PH-82 row hashes.
     const card = read(ENTRY_CARD);
-    const READ_LINE = '  const { read, refresh } = useIdeaBook({ enabled: PRACTICE_FIELD_SCREEN_ENABLED });\n';
-    const reaching = replaceOnce(card, READ_LINE, `${READ_LINE}  if (read.status === 'never') return <IdeaBookEntryView read={read} refresh={refresh} />;\n`, 'IdeaBookEntry.jsx');
-    expect(await bundle(ENTRY_CARD, ENTRY_CARD_USED, reaching),
-      'the default card reaching the drawing part ships it with the switch off').not.toBe(await bundle(ENTRY_CARD, ENTRY_CARD_USED, entryCardToday(card)));
+    const moduleSha = (text) => createHash('sha256').update(entryCardToday(text)).digest('hex');
+    expect(moduleSha(card), 'the pin holds as shipped').toBe(ENTRY_CARD_MODULE_PIN);
+    expect(moduleSha(`${card}\nconsole.info(useIdeaBook);\n`), 'a module-level statement in the card\'s module is seen').not.toBe(ENTRY_CARD_MODULE_PIN);
+    expect(moduleSha(card.replace("const FOCUSABLE = 'button:not([disabled]), ", "const FOCUSABLE = '")), 'a changed module constant is seen').not.toBe(ENTRY_CARD_MODULE_PIN);
   }, 60000);
 });
 
@@ -226,11 +268,13 @@ function withoutSwitch(code) {
 // Slices 4 and 5 merged (Amendment E PH-63): every count below is recounted from the merged source, not added: the hub file 21,
 // PhoneTabs.jsx 5, IdeaBookScreen.jsx 5.
 // The round before the flip (spec PH-61): the hub file one more, 22 (the phone header's short date, at its own prop).
+// The cleanup after the flip (Amendment G PH-75): ShadowStage.jsx one more, 16 (the phone hero's wrapper, the agent figure's cell in the
+// band's grid, so the name is placed above the figure without moving it in the tree).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
   [HUB, ['default'], 22],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 5],
-  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
+  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 16],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
   ['src/components/CommandCenter/Armory.jsx', ['default', 'ArmorySheetContext', 'ArmoryStageContext', 'PHONE_ARMORY', 'PHONE_ARMORY_GRID', 'PHONE_HERO', 'PhoneArmoryDetails', 'PhoneArmoryRing', 'PhoneArmoryScope', 'armoryHeroRead', 'phoneArmoryGridHeight', 'phoneArmoryLayout'], 3],
   [ACTIVITY, ACTIVITY_USED, 1],

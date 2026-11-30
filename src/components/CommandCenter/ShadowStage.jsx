@@ -317,9 +317,11 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
       <div
         data-armory-box={open ? '' : undefined}
         data-hub-hero-layout={open ? undefined : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? 'band' : stacked ? 'stacked' : 'beside'}
-        style={open ? (grid ? { position: 'relative', width: '100%', height: phoneArmoryGridHeight(), margin: '0 auto' } : { position: 'relative', width: extent, height: extent, margin: '0 auto' }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandBoxStyle(bandPhoneShape(scope ? scope.width : null)) : stacked ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 } : { display: 'flex', alignItems: 'center', gap: 6 }}
+        style={open ? (grid ? { position: 'relative', width: '100%', height: phoneArmoryGridHeight(), margin: '0 auto' } : { position: 'relative', width: extent, height: extent, margin: '0 auto' }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandBoxStyle() : stacked ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 } : { display: 'flex', alignItems: 'center', gap: 6 }}
       >
-        <div aria-hidden={open ? 'true' : undefined} data-armory-hero={open ? '' : undefined} style={open ? (grid ? { position: 'absolute', left: '50%', marginLeft: -centre / 2, top: PHONE_ARMORY_GRID.top } : { position: 'absolute', left: (extent - centre) / 2, top: (extent - centre) / 2 }) : { display: 'contents' }}>
+        {/* The cleanup after the flip (Amendment G PH-75): in the book layout this wrapper is the agent's figure's cell in the band's grid,
+            placed under its name by its area; the figure inside it stays the same element (PH-9). */}
+        <div aria-hidden={open ? 'true' : undefined} data-armory-hero={open ? '' : undefined} style={open ? (grid ? { position: 'absolute', left: '50%', marginLeft: -centre / 2, top: PHONE_ARMORY_GRID.top } : { position: 'absolute', left: (extent - centre) / 2, top: (extent - centre) / 2 }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle() : { display: 'contents' }}>
           <HubAgentFormContext.Provider value={heroRead}>
             <HubAgentForm size={open ? centre : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandSizesOf(bandPhoneShape(scope ? scope.width : null)).figure : hero.size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} phone createdAttemptId={createdAttemptId} />
           </HubAgentFormContext.Provider>

@@ -31,8 +31,9 @@ const ALLOWED_IMPORTS = Object.freeze({
   // the parts' layout, from the hub's composition table alone. The width is handed in; nothing is measured here.
   'bookTabs.js': [/^\.\/composition$/],
   // The portfolio hub's slice 2 (spec 20261126 §4 slice 2, "the band's model is pure"; Amendment C PH-38, PH-39, PH-41): the band's
-  // names, statuses, split and sizes from the view and the agent read handed in, the composition table and the copy table alone.
-  'bandModel.js': [/^\.\/composition$/, /^\.\/hubCopy$/],
+  // names, statuses, split and sizes from the view and the agent read handed in, the composition table and the copy table alone. The
+  // cleanup after the flip (review R-4): and the one table of desk ids, from bookTabs.js, itself pure and guarded here.
+  'bandModel.js': [/^\.\/composition$/, /^\.\/hubCopy$/, /^\.\/bookTabs$/],
   // The portfolio hub's slice 5 (spec 20261126 PH-16; Amendment D PH-49): the header's market word from the market state handed in (the
   // readers' one read) and the copy table alone.
   'bookHeader.js': [/^\.\/hubCopy$/],
