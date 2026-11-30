@@ -71,7 +71,9 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
         borderRadius: 10, background: tint('teal', 0.07), border: `1px solid ${tint('teal', 0.3)}`,
       }}
     >
-      <span data-hub-needs-you-title="" style={{ flex: '1 1 150px', minWidth: 0, fontSize: 13, fontWeight: 600, color: C.ink, lineHeight: 1.3, textWrap: 'pretty' }}>
+      {/* PH-76: the title gives way to the slim action at 390 (a 120 px basis: one row there, the title wrapping beside the action, as the
+          design's NeedStrip4 sets it); narrower, the actions take a row of their own under the title, as before. */}
+      <span data-hub-needs-you-title="" style={{ flex: '1 1 120px', minWidth: 0, fontSize: 13, fontWeight: 600, color: C.ink, lineHeight: 1.3, textWrap: 'pretty' }}>
         {candidate.title}
       </span>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, marginLeft: 'auto' }}>

@@ -410,6 +410,8 @@ describe('Needs you draws every kind the selector returns, with its action and L
     expect(chevron.contains(action.querySelector('svg'))).toBe(true);
     expect(action.textContent).toBe(cta);
     expect(precedes(textNodeOf(action, cta), chevron)).toBe(true);
+    // The title gives way to the slim action (one row at 390, measured in Edge: the build report).
+    expect(strip.querySelector('[data-hub-needs-you-title]').style.flex).toBe('1 1 120px');
     click(action);
     expect(onAct).toHaveBeenCalledTimes(1);
   });

@@ -175,32 +175,59 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect(statusOf('archetype').textContent).toBe('held 2');
   });
 
-  it.each(ALL_SITES)('%s: the band\'s grid puts the agent at the left and the archetype at the right, the bar under them (the desktop: between them)', async (where) => {
+  // Amendment G PH-75 (the founder's live check; fix round Q-1): on the phone, and at the stacked and tablet compositions, each half puts
+  // its name and role above its figure, across the half's full width, the status line under the figure. One grid holds both halves, so
+  // the two names share the first row and the two figures the second whatever the names' lengths. The desktop keeps them beside the
+  // figure. The agent's figure is placed by the grid (its cell's area), never moved in the tree (PH-9; the arrival row below).
+  it.each(ALL_SITES)('%s: the band\'s grid puts the agent at the left and the archetype at the right; off the desktop, names, then figures, then statuses, then the bar (PH-75)', async (where) => {
     await render(where);
     // The phone's grid is the section itself; the wide compositions' is the section's row (today's stage keeps its tree).
     const grids = [band(), ...band().children].filter((el) => el.style.gridTemplateAreas);
     expect(grids).toHaveLength(1);
     const [grid] = grids;
-    const AREAS = {
-      mobile: '"agent xrow" "astat xstat" "bar bar"',
-      mobile320: '"agent xrow" "astat xstat" "bar bar"',
-      desktop: '"afig atext bar xtext xfig"',
-      tablet: '"afig atext xtext xfig" "astat astat xstat xstat" "bar bar bar bar"',
-      stacked: '"afig atext xtext xfig" "astat astat xstat xstat" "bar bar bar bar"',
-    };
+    const ABOVE = '"atext xtext" "afig xfig" "astat xstat" "bar bar"';
+    const AREAS = { mobile: ABOVE, mobile320: ABOVE, desktop: '"afig atext bar xtext xfig"', tablet: ABOVE, stacked: ABOVE };
     expect(grid.style.gridTemplateAreas).toBe(AREAS[where]);
     expect(grid === band()).toBe(where.startsWith('mobile'));
-    // Each part in its area: the agent's at the left, the archetype's at the right.
-    const areaOf = (el) => el.style.gridArea || el.closest('[style*="grid-area"]')?.style.gridArea;
+    // Off the desktop the two halves are two equal columns, each a half's full width.
+    if (where !== 'desktop') expect(grid.style.gridTemplateColumns).toBe('minmax(0, 1fr) minmax(0, 1fr)');
+    // Each part in its own area, read from the part itself (a wrapper that is no box of its own passes its children to the grid).
+    const areaOf = (el) => el.style.gridArea;
+    const agentCell = band().querySelector('[data-hub-agent-form]').parentElement;
+    const archetypeFigure = band().querySelector('[data-hub-band-figure="archetype"]');
+    const parts = [nameBlock('agent'), agentCell, statusOf('agent'), nameBlock('archetype'), archetypeFigure, statusOf('archetype'), bar()];
     if (where === 'desktop') {
-      expect([areaOf(nameBlock('agent')), areaOf(bar()), areaOf(nameBlock('archetype')), areaOf(band().querySelector('[data-hub-band-figure="archetype"]'))]).toEqual(['atext', 'bar', 'xtext', 'xfig']);
-    } else if (where.startsWith('mobile')) {
-      expect([areaOf(band().querySelector('[data-hub-hero-layout="band"]')), areaOf(statusOf('agent')), areaOf(band().querySelector('[data-hub-band-half="archetype"]')), areaOf(statusOf('archetype')), areaOf(bar())]).toEqual(['agent', 'astat', 'xrow', 'xstat', 'bar']);
+      expect(parts.map(areaOf)).toEqual(['atext', 'afig', '', 'xtext', 'xfig', '', 'bar']);
+      // The desktop's status lines sit inside the name blocks, beside the figures, as before.
+      expect(nameBlock('agent').contains(statusOf('agent'))).toBe(true);
     } else {
-      expect([areaOf(nameBlock('agent')), areaOf(statusOf('agent')), areaOf(nameBlock('archetype')), areaOf(statusOf('archetype')), areaOf(bar())]).toEqual(['atext', 'astat', 'xtext', 'xstat', 'bar']);
+      expect(parts.map(areaOf)).toEqual(['atext', 'afig', 'astat', 'xtext', 'xfig', 'xstat', 'bar']);
+      // Every part is a box of the one grid: its parent is the grid, or a wrapper that draws no box of its own.
+      for (const el of parts) {
+        for (let p = el.parentElement; p !== grid; p = p.parentElement) expect(p.style.display, el.outerHTML.slice(0, 60)).toBe('contents');
+      }
+      // The archetype's figure keeps to its half's outer edge; the agent's to its own.
+      expect(archetypeFigure.style.justifySelf).toBe('end');
+      expect(agentCell.style.alignItems).toBe('flex-start');
     }
-    // The wide compositions' agent figure: today's hero figure, in its cell at the left (review S2T).
-    if (!where.startsWith('mobile')) expect(band().querySelector('[data-hub-agent-form]').parentElement.style.gridArea).toBe('afig');
+  });
+
+  it.each(ALL_SITES)('%s: each half\'s button covers its name, figure and status, never the bar (PH-75)', async (where) => {
+    await render(where);
+    const [agent, archetype] = [...band().querySelectorAll('[data-hub-band-open]')];
+    const SPANS = {
+      above: ['1 / 1 / 4 / 2', '1 / 2 / 4 / 3'],
+      desktop: ['1 / 1 / 2 / 3', '1 / 4 / 2 / 6'],
+    };
+    expect([agent.style.gridArea, archetype.style.gridArea]).toEqual(SPANS[where === 'desktop' ? 'desktop' : 'above']);
+    // The lines the spans name: the text row, the figure row and the status row (rows 1 to 3) of the column the half is; the bar is row 4.
+    if (where !== 'desktop') {
+      const rows = (grid) => grid.style.gridTemplateAreas.match(/"[^"]+"/g).map((r) => r.slice(1, -1).split(' '));
+      const grid = [band(), ...band().children].find((el) => el.style.gridTemplateAreas);
+      expect(rows(grid).slice(0, 3).map((r) => r[0])).toEqual(['atext', 'afig', 'astat']);
+      expect(rows(grid).slice(0, 3).map((r) => r[1])).toEqual(['xtext', 'xfig', 'xstat']);
+      expect(rows(grid)[3]).toEqual(['bar', 'bar']);
+    }
   });
 
   it('the agent\'s name is the hub\'s own agent\'s, not the view\'s: the hub\'s agent "Orion" over a book whose desks the server named for "Atlas"', async () => {
@@ -216,47 +243,58 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect(band().getAttribute('aria-label')).toBe('Orion and Trend Follower');
   });
 
-  it('the roles: a one-word name keeps its role on the second line; a two-word archetype takes both lines, its role read but not drawn', async () => {
-    await render('mobile');
-    expect(nameBlock('agent').textContent).toContain(BOOK_COPY.band.agentRole);
-    const lines = [...nameBlock('archetype').children].map((el) => el.textContent);
-    expect(lines[0]).toBe('Trend');
-    expect(lines[1]).toContain('Follower');
-    expect(lines[1]).toContain(BOOK_COPY.band.archetypeRole);
-    // The role sits off screen there: drawn nowhere, still read.
-    const role = [...nameBlock('archetype').querySelectorAll('span')].find((s) => s.textContent.includes(BOOK_COPY.band.archetypeRole));
-    expect(role.style.position).toBe('absolute');
-    expect(role.style.width).toBe('1px');
+  // PH-75: each half draws its name, then its role, at every composition: a two-word name is no longer split over the two lines with its
+  // role off screen. Both lines are drawn, and the role is read where it is drawn.
+  it.each(ALL_SITES)('%s: each half draws its whole name on the first line and its role on the second (PH-75)', async (where) => {
+    await render(where);
+    for (const [who, name, role] of [['agent', 'Atlas', BOOK_COPY.band.agentRole], ['archetype', 'Trend Follower', BOOK_COPY.band.archetypeRole]]) {
+      const [first, second] = nameBlock(who).children;
+      expect(first.textContent, who).toBe(name);
+      expect(second.textContent.replace(String.fromCharCode(0x200b), ''), who).toBe(role);
+      // Nothing in the block is placed off screen.
+      for (const el of nameBlock(who).querySelectorAll('*')) expect(el.style.position, who).not.toBe('absolute');
+    }
   });
 
-  // The round before the flip (PH-69): the larger figures leave the two text blocks on shared baselines. jsdom has no layout, so this pins
-  // what the baselines are made of: both name blocks start at the same top padding, with the same two line heights, and the figures and
-  // the text sit at the top of their row. The pixels are checked in headless Edge (the round's report).
-  it.each(ALL_SITES)('%s: the two text blocks keep their shared baselines beside the larger figures', async (where) => {
+  // The round before the flip (PH-69), and PH-75: the two text blocks keep shared baselines. jsdom has no layout, so this pins what they are
+  // made of: both name blocks start at the same top padding, with the same two line heights. Off the desktop the blocks share the grid's
+  // first row and the figures its second; on the desktop they sit beside the figures, at the top of their row. The pixels are checked in
+  // headless Edge (the build report).
+  it.each(ALL_SITES)('%s: the two text blocks keep their shared baselines', async (where) => {
     await render(where);
     const lines = (who) => [...nameBlock(who).children].slice(0, 2).map((el) => el.style.lineHeight);
     expect(nameBlock('agent').style.paddingTop).toBe(nameBlock('archetype').style.paddingTop);
+    expect(nameBlock('agent').style.paddingBottom).toBe(nameBlock('archetype').style.paddingBottom);
     expect(lines('agent')).toEqual(lines('archetype'));
     expect(lines('agent').every((h) => /^\d+px$/.test(h))).toBe(true);
-    if (where.startsWith('mobile')) {
-      expect(band().querySelector('[data-hub-band-half="archetype"]').style.alignItems).toBe('flex-start');
-      expect(band().querySelector('[data-hub-agent-form]').parentElement.parentElement.style.alignItems).toBe('flex-start');
-    } else if (where !== 'desktop') {
-      expect(band().querySelector('[data-hub-agent-form]').parentElement.style.alignItems).toBe('flex-start');
-    } else {
+    if (where === 'desktop') {
       expect(band().querySelector('[data-hub-agent-form]').parentElement.parentElement.style.alignItems).toBe('start');
+    } else {
+      // Above the figure there is no top padding to meet a figure's top; a gap of the shape's own under the name block.
+      expect(nameBlock('agent').style.paddingTop).toBe('0px');
+      expect(nameBlock('agent').style.paddingBottom).toBe(where === 'mobile320' ? '4px' : '6px');
     }
   });
 
-  it.each(['mobile', 'desktop'])('%s: a long name wraps, never cut short, at the design\'s size for the shape (review S2T)', async (where) => {
+  // PH-75: no name or role is hyphenated or broken inside a word, and "short-term slot" never splits across lines. A word breaks only when it
+  // alone is wider than its half (the last resort, which no catalogue name reaches: the browser rows), never to fill a line.
+  it.each(ALL_SITES)('%s: a name or role wraps only between words; never hyphenated; "short-term slot" kept whole (PH-75)', async (where) => {
     await render(where);
     for (const who of ['agent', 'archetype']) {
-      const first = nameBlock(who).children[0];
-      expect(first.style.whiteSpace).not.toBe('nowrap');
-      expect(first.style.textOverflow).toBe('');
-      expect(first.style.overflowWrap).toBe('anywhere');
-      expect(first.style.fontSize).toBe(where === 'desktop' ? '22px' : '16px');
+      const [first, second] = nameBlock(who).children;
+      for (const line of [first, second]) {
+        expect(line.style.whiteSpace, who).not.toBe('nowrap');
+        expect(line.style.textOverflow, who).toBe('');
+        expect(line.style.hyphens, who).toBe('none');
+        expect(line.style.overflowWrap, who).toBe('break-word');
+      }
+      expect(first.style.fontSize).toBe(where === 'desktop' ? '22px' : where === 'mobile320' ? '13.5px' : '16px');
     }
+    const kept = [...nameBlock('archetype').querySelectorAll('[data-hub-band-keep]')];
+    expect(kept.map((el) => el.textContent)).toEqual(['short-term slot']);
+    expect(kept[0].style.whiteSpace).toBe('nowrap');
+    // The hub's own pinned copy is unchanged: the phrase is kept whole in the drawing, not by a changed word (PH-68's guard).
+    expect(BOOK_COPY.band.archetypeRole).toBe('runs your short-term slot');
   });
 });
 
@@ -664,6 +702,9 @@ describe('the agent\'s figure is today\'s hero figure: the same element before a
     expect(book()).toBe('today');
     const hero = agentFigure();
     const stage = band();
+    // Amendment G PH-75: the figure's box and the cell around it are the same nodes too; the grid places the cell, the tree never moves it.
+    const box = band().querySelector('[data-hub-agent-form]');
+    const cell = box.parentElement;
     expect(hero).not.toBeNull();
     expect(propsOf(hero).label).toMatch(/^Shadow/);
     answer({ status: 200, body: { book: viewOf('sample') } });
@@ -671,6 +712,12 @@ describe('the agent\'s figure is today\'s hero figure: the same element before a
     expect(book()).toBe('book');
     expect(agentFigure()).toBe(hero);
     expect(band()).toBe(stage);
+    expect(band().querySelector('[data-hub-agent-form]')).toBe(box);
+    expect(box.parentElement).toBe(cell);
+    expect(cell.style.gridArea).toBe('afig');
+    // Off the desktop the name is placed above it by the grid: the name block comes after the figure in the tree on the phone, and its
+    // area is the first row's.
+    if (where !== 'desktop') expect(nameBlock('agent').style.gridArea).toBe('atext');
     // The round before the flip (R-7): in the band the figure is decorative; the agent half's button carries its name.
     expect(propsOf(hero).label).toBeNull();
     // PH-69: the band's size, larger than before; the element is still the hero's.

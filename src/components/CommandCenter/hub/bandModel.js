@@ -146,7 +146,8 @@ export function bandArchetypeRate(phone) {
 
 /**
  * Slice 4 (the design's Band6): whether a half's name carries the design's chevron — always on the desktop; at the phone's 390 shape
- * (and the tablet and stacked compositions, which take it) when the archetype's name takes two lines; never at 320.
+ * (and the tablet and stacked compositions, which take it) when the archetype's name has two or more words (the design's 390 band drew
+ * those on two lines; since Amendment G PH-75 the name is drawn whole above the figure, and the rule is kept as it was); never at 320.
  */
 export function bandChevronOf(shape, archetypeName) {
   if (shape === BAND_SHAPES.DESK) return true;
@@ -155,15 +156,14 @@ export function bandChevronOf(shape, archetypeName) {
 }
 
 /**
- * Slice 4: the grid cells each half's button lies over (BookBand.jsx BandHalfButton), as `row / column / row-end / column-end`. The
- * phone stage's section is the grid ("agent xrow" / "astat xstat" / "bar bar"); on the wide stage the row is — the desktop's one row
- * ("afig atext bar xtext xfig"), else the tablet and stacked rows ("afig atext xtext xfig" / "astat astat xstat xstat" / "bar …"). The
- * split bar's cells are never covered.
+ * Slice 4: the grid cells each half's button lies over (BookBand.jsx BandHalfButton), as `row / column / row-end / column-end`. On the
+ * desktop the wide stage's one row is the grid ("afig atext bar xtext xfig"). Everywhere else — the phone stage's section and the tablet
+ * and stacked rows — it is Amendment G PH-75's: each half a column of its name, its figure and its status ("atext xtext" / "afig xfig" /
+ * "astat xstat"), over the bar's row ("bar bar"). The split bar's cells are never covered.
  */
 export function bandHalfAreasOf(shape, phone) {
-  if (phone) return { agent: '1 / 1 / 3 / 2', archetype: '1 / 2 / 3 / 3' };
-  if (shape === BAND_SHAPES.DESK) return { agent: '1 / 1 / 2 / 3', archetype: '1 / 4 / 2 / 6' };
-  return { agent: '1 / 1 / 3 / 3', archetype: '1 / 3 / 3 / 5' };
+  if (!phone && shape === BAND_SHAPES.DESK) return { agent: '1 / 1 / 2 / 3', archetype: '1 / 4 / 2 / 6' };
+  return { agent: '1 / 1 / 4 / 2', archetype: '1 / 2 / 4 / 3' };
 }
 
 /** The phone stage's band shape, from the hub's measured width (the phone armory's scope carries it). */
@@ -173,23 +173,37 @@ export function bandPhoneShape(width) {
 
 /**
  * The design's sizes for a shape (Band6): the figure's box, the gap beside it, the gap between the halves, the name's size and its two
- * line heights, the role's size, the text's top padding, the status's size and least height. A function of literals, not a table.
- * The figures are larger than the design's (Amendment F PH-69, the founder's walk): 64 px under 360 (the design's 52), 96 px in the 390
- * shape (76) and 144 px on the desktop (120). Everything else is the design's, so the two text blocks keep their shared baselines.
+ * line heights, the role's size, the text's top padding, the gap under the text, the status's size and least height. A function of
+ * literals, not a table. The figures are larger than the design's (Amendment F PH-69, the founder's walk): 64 px under 360 (the design's
+ * 52), 96 px in the 390 shape (76) and 144 px on the desktop (120); Amendment G PH-75 keeps them. Since PH-75 the name block sits above
+ * its figure off the desktop: it has no top padding there (no figure's top to meet beside it) and a gap of its own under it, before the
+ * figure's row. The desktop's block keeps its top padding beside the figure and needs no gap under it.
  */
 export function bandSizesOf(shape) {
-  if (shape === BAND_SHAPES.DESK) return { figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 };
-  if (shape === BAND_SHAPES.P320) return { figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 };
-  return { figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 };
+  if (shape === BAND_SHAPES.DESK) return { figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 };
+  if (shape === BAND_SHAPES.P320) return { figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 };
+  return { figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 };
 }
 
+/** A hyphenated word, and the word after it when there is one: the run a name or role keeps on one line. */
+const KEPT_RUN = /\S+-\S+(?:\s+\S+)?/g;
+
 /**
- * A name's two lines, as the design sets them off the desktop: a name of two or more words takes both lines (its first word, then the
- * rest) and the role is not drawn; a one-word name takes the first and its role the second. The desktop draws the name on one line.
- * Returns `[first, rest]`, `rest` null when the role takes the second line.
+ * Amendment G PH-75: the parts of a name or role as the band draws them, `{ text, keep }` in order. A `keep` part is drawn on one line:
+ * a hyphenated word with the word after it, so a role never splits at its hyphen ("short-term slot" stays whole) and a hyphenated name
+ * never breaks inside itself. Every other part is drawn as written and wraps only between words. The parts joined are the text exactly.
+ * The band draws every name whole on its first line and the role on its second, at every shape: the old split of a two-word name over
+ * both lines, with the role off screen, is gone.
  */
-export function bandNameLines(name, shape) {
-  const words = String(name).split(' ').filter(Boolean);
-  if (shape === BAND_SHAPES.DESK || words.length < 2) return [String(name), null];
-  return [words[0], words.slice(1).join(' ')];
+export function bandKeepWhole(text) {
+  const s = String(text ?? '');
+  const parts = [];
+  let at = 0;
+  for (const m of s.matchAll(KEPT_RUN)) {
+    if (m.index > at) parts.push({ text: s.slice(at, m.index), keep: false });
+    parts.push({ text: m[0], keep: true });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) parts.push({ text: s.slice(at), keep: false });
+  return parts;
 }

@@ -254,11 +254,13 @@ function withoutSwitch(code) {
 // Slices 4 and 5 merged (Amendment E PH-63): every count below is recounted from the merged source, not added: the hub file 21,
 // PhoneTabs.jsx 5, IdeaBookScreen.jsx 5.
 // The round before the flip (spec PH-61): the hub file one more, 22 (the phone header's short date, at its own prop).
+// The cleanup after the flip (Amendment G PH-75): ShadowStage.jsx one more, 16 (the phone hero's wrapper, the agent figure's cell in the
+// band's grid, so the name is placed above the figure without moving it in the tree).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
   [HUB, ['default'], 22],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 5],
-  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
+  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 16],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
   ['src/components/CommandCenter/Armory.jsx', ['default', 'ArmorySheetContext', 'ArmoryStageContext', 'PHONE_ARMORY', 'PHONE_ARMORY_GRID', 'PHONE_HERO', 'PhoneArmoryDetails', 'PhoneArmoryRing', 'PhoneArmoryScope', 'armoryHeroRead', 'phoneArmoryGridHeight', 'phoneArmoryLayout'], 3],
   [ACTIVITY, ACTIVITY_USED, 1],
