@@ -683,10 +683,10 @@ const PERMITTED_TERMINALS = Object.freeze({
   // own parts — the book line, the desk rows (the strip), the positions table (its in-place detail panels inside it) and, on the
   // Setups tab, the Desks content — from the scope's one read (HubBookScope.jsx), handed in as the view: no read of their own. The
   // walk stops at the screen's module, whose default export (the full-window page) keeps its own window listener and effects; the
-  // hub takes only the four parts, named in the S5 row below, and none of them holds an effect, a timer, a listener or a read
+  // hub takes only the six parts (four since slice 3, two more since slice 4), named in the S5 row below, and none of them holds an effect, a timer, a listener or a read
   // (IdeaBookScreen.jsx). The parts' options are a scope of their own (ideaBookPartsOptions.js: one pure-marked createContext and
   // nothing else), set by the Overview to turn the Cash row off; the screen never sets it.
-  'src/components/PracticeField/IdeaBookScreen.jsx': "the Idea book's parts — BookLine, Strip, PosTable and DesksTab — drawn from the scope's one read, handed in (spec 20261126 PH-10)",
+  'src/components/PracticeField/IdeaBookScreen.jsx': "the Idea book's parts — BookLine, Strip, PosTable, DesksTab, IdeaPanel and HistoryTab — drawn from the scope's one read, handed in (spec 20261126 PH-10; slice 4)",
   'src/components/PracticeField/ideaBookPartsOptions.js': "the Idea book parts' options scope: the Cash row off in the hub's Overview, the Desks content's head and calls off in its Setups tab (spec PH-10, PH-7; Amendment A PH-28)",
   // The portfolio hub's slice 4 (spec 20261126 §4 slice 4; Amendment D PH-51): the Ideas tab draws two more of the screen's parts (the
   // idea detail, IdeaPanel, and History, HistoryTab, whose row is FinishedRow), and the hub's own result sheet draws a finished idea in
@@ -1533,7 +1533,7 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
   // Overview alone. The S5 names row above pins the names; this pins the takers, so a part drawn elsewhere is a decision, not a drift.
   // Slice 5 (spec §4 slice 5, PH-7): the Setups tab is its own panel (sections/BookSetups.jsx), which draws the Desks content's note and
   // drafts and sets the options scope too, to turn that content's head and calls off (it draws those itself, in its own order).
-  it('slice 3: the Idea book\'s parts are taken by the Overview and the book layout alone, and never the screen\'s default export', () => {
+  it('slices 3 to 5: the Idea book screen\'s parts are taken by the Overview, the Ideas tab and the Setups tab alone, and never the screen\'s default export', () => {
     const takers = (tail, name) => hubDirFiles().filter((rel) => importedNames(stripComments(read(rel)), tail).includes(name));
     for (const name of ['BookLine', 'PosTable', 'Strip']) expect(takers('/PracticeField/IdeaBookScreen', name), name).toEqual([HUB_FILE('sections/BookOverview.jsx')]);
     expect(takers('/PracticeField/IdeaBookScreen', 'DesksTab')).toEqual([HUB_FILE('sections/BookSetups.jsx')]);
@@ -1543,6 +1543,51 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     expect(takers('/PracticeField/ideaBookPartsOptions', 'IdeaBookPartsOptions').sort()).toEqual([HUB_FILE('sections/BookOverview.jsx'), HUB_FILE('sections/BookSetups.jsx')].sort());
     // The taker scan bites: a planted default import of the screen is seen.
     expect(importedNames("import IdeaBookScreen from '../PracticeField/IdeaBookScreen';", '/PracticeField/IdeaBookScreen')).toEqual(['default']);
+  });
+
+  // The round before the flip (the integration report's Q-1; the Fable cumulative review §G): slice 4 opened the Idea book's small parts,
+  // style and words to the whole hub, and slice 5's premise ("the hub cannot reach these parts") rested on no row. This pins, per name,
+  // which hub files take each one, as the row above does for the screen's parts: a part taken anywhere else is a decision, not a drift.
+  // A namespace import reads as 'default', which no file may take.
+  const IDEA_BOOK_TAKERS = Object.freeze({
+    '/PracticeField/IdeaBookParts': {
+      CallWord: ['BookSheets.jsx', 'sections/BookSetups.jsx'],
+      DeskMark: ['BookSheets.jsx', 'sections/BookIdeas.jsx', 'sections/BookSetups.jsx'],
+      Eyebrow: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      Quote: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+    },
+    '/PracticeField/ideaBookStyle': {
+      BOOK_TEXT: ['BookSheets.jsx'],
+      HAIR: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      IB: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      mono: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      signColor: ['BookSheets.jsx'],
+    },
+    '/PracticeField/ideaBookCopy': {
+      IDEA_BOOK_COPY: ['BookSheets.jsx', 'sections/BookIdeas.jsx', 'sections/BookSetups.jsx'],
+      finishedKeyOf: ['BookLayout.jsx'],
+      thesisCapOf: ['BookSheets.jsx'],
+    },
+  });
+  /** name -> the sorted hub files that take it from `tail`, over `sources` ([rel, code without comments]). */
+  const ideaBookTakersOf = (tail, sources) => {
+    const out = {};
+    for (const [rel, code] of sources) {
+      for (const name of importedNames(code, tail)) (out[name] ??= []).push(rel);
+    }
+    for (const name of Object.keys(out)) out[name] = [...new Set(out[name])].sort();
+    return out;
+  };
+  const expectedTakers = (tail) => Object.fromEntries(Object.entries(IDEA_BOOK_TAKERS[tail]).map(([name, files]) => [name, files.map(HUB_FILE).sort()]));
+
+  it('the round before the flip: each Idea book part, style value and word is taken by the hub files listed for it, and no other', () => {
+    const sources = hubDirFiles().map((rel) => [rel, stripComments(read(rel))]);
+    for (const tail of Object.keys(IDEA_BOOK_TAKERS)) expect(ideaBookTakersOf(tail, sources), tail).toEqual(expectedTakers(tail));
+    // The row bites: a part planted in a hub file not on its list fails it, and so does a namespace import of a parts module.
+    const planted = [...sources, [HUB_FILE('sections/BookOverview.jsx'), "import { CallWord } from '../../PracticeField/IdeaBookParts';"]];
+    expect(ideaBookTakersOf('/PracticeField/IdeaBookParts', planted)).not.toEqual(expectedTakers('/PracticeField/IdeaBookParts'));
+    const spaced = [...sources, [HUB_FILE('BookBand.jsx'), "import * as copy from '../PracticeField/ideaBookCopy.js';"]];
+    expect(ideaBookTakersOf('/PracticeField/ideaBookCopy', spaced)).not.toEqual(expectedTakers('/PracticeField/ideaBookCopy'));
   });
 
   // Slice 5 (spec PH-16; Amendment D PH-49; review S5G-2): the market state has ONE reader in the hub, the readers (hub/useHubReaders.js),
@@ -1559,8 +1604,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     expect(importedNames("import { getMarketState } from '../../../utils/marketSchedule.js';", '/utils/marketSchedule')).toEqual(['getMarketState']);
   });
 
-  // Review S3G-2: the screen's module is a terminal, so the walk and the directory scan never enter it, while the hub now draws four
-  // of its parts and what they call. This reads inside it: every function in the module is either one the hub draws (scanned here,
+  // Review S3G-2: the screen's module is a terminal, so the walk and the directory scan never enter it, while the hub draws six of its
+  // parts (since slice 4) and what they call. This reads inside it: every function in the module is either one the hub draws (scanned here,
   // with the parts' own modules) or the full-window page's own (whose effects and listener are the page's, outside the hub); a new
   // function must be put in one list or the other.
   it('slice 3: the Idea book parts the hub draws, inside their terminal, hold no read, timer, listener, observer or effect', () => {
@@ -1578,14 +1623,24 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
       // The import lines name what the page's own functions use (useEffect); a part's call of it is in its body, scanned below.
       if (node.type === 'ImportDeclaration') ranges.set(`import@${node.start}`, [node.start, node.end]);
     }
+    // The round before the flip (the Fable cumulative review's CF-9; the integration report's R-2): the message names the parts the hub
+    // draws now and the modules scanned whole, from this row's own lists, so it cannot go stale again: HUB_DRAWS is pinned below to the
+    // names the hub's files really take from the screen, and PARTS_MODULES is the list the module scan reads.
+    const HUB_DRAWS = ['BookLine', 'Strip', 'PosTable', 'DesksTab', 'IdeaPanel', 'HistoryTab'];
+    const PARTS_MODULES = ['src/components/PracticeField/IdeaBookParts.jsx', 'src/components/PracticeField/ideaBookStyle.js', 'src/components/PracticeField/ideaBookCopy.js', 'src/components/PracticeField/ideaBookPartsOptions.js'];
+    const either = (names) => `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+    const both = (names) => `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const fileOf = (rel) => rel.split('/').at(-1);
     // Review S3F-2: this row reddens in a Practice Field build that never touched the hub, so each failure says what to do.
     const GUIDE = [
-      'The Command Center draws parts of src/components/PracticeField/IdeaBookScreen.jsx in its hub: BookLine, Strip, PosTable and',
-      'DesksTab, and every function they call. Every top-level function DECLARATION (`function name() {}`) in that file is listed in',
+      `The Command Center draws parts of src/components/PracticeField/IdeaBookScreen.jsx in its hub: ${both(HUB_DRAWS)},`,
+      'and every function they call. Every top-level function DECLARATION (`function name() {}`) in that file is listed in',
       'this row, in DRAWN or in PAGE_ONLY (src/components/CommandCenter/commandCenterHub.mount.guard.test.js, "slice 3: the Idea book',
       'parts the hub draws"). Arrow-function constants at the top level (amountOf, panelStyle) are not listed: they are scanned with the',
       'drawn parts as module code.',
-      '- A new function declaration: add its name to DRAWN if BookLine, Strip, PosTable or DesksTab, or anything they call, uses it;',
+      `The hub also scans these modules whole, as its drawn parts take them: ${both(PARTS_MODULES.map(fileOf))}. An effect, timer,`,
+      'listener, observer or read anywhere in them fails this row too.',
+      `- A new function declaration: add its name to DRAWN if ${either(HUB_DRAWS)}, or anything they call, uses it;`,
       '  otherwise add it to PAGE_ONLY. A removed one: take its name out of its list.',
       '- A page-only helper that holds an effect, timer or listener must be a function declaration listed in PAGE_ONLY: written as',
       '  `const name = () => {...}` it is module code, the scan below finds its effect, and listing it does not help.',
@@ -1594,6 +1649,12 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
       '  holds none of those, move its name from PAGE_ONLY to DRAWN. If it does (useWidth, the page\'s effects), the drawn part must',
       '  not call it: take what it needs as a prop from the page, or ask the Command Center\'s owner before changing this row.',
     ].join('\n');
+    // The message's names are the hub's: HUB_DRAWS is exactly what the hub's files take from the screen, and each is in DRAWN.
+    const taken = [...new Set(hubDirFiles().flatMap((rel) => importedNames(stripComments(read(rel)), '/PracticeField/IdeaBookScreen')))].sort();
+    expect([...HUB_DRAWS].sort(), 'the guide names the parts the hub draws').toEqual(taken);
+    expect(HUB_DRAWS.filter((name) => !DRAWN.includes(name))).toEqual([]);
+    expect(GUIDE).toContain('BookLine, Strip, PosTable, DesksTab, IdeaPanel and HistoryTab');
+    expect(GUIDE).toContain('IdeaBookParts.jsx, ideaBookStyle.js, ideaBookCopy.js and ideaBookPartsOptions.js');
     expect([...fns.keys()].sort(), `IdeaBookScreen.jsx gained or lost a top-level function.\n${GUIDE}`).toEqual([...DRAWN, ...PAGE_ONLY].sort());
     // Review S3R-2: the whole module but the page's own functions is scanned — module-level statements and helpers too — and no part
     // the hub draws may call into the page's own functions (whose effects and listener are the page's).
@@ -1607,9 +1668,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     expect(callsPage(`${fns.get('PosTable')}\nconst w = useWidth(null);`), 'the call check bites').toEqual(['useWidth']);
     expect(activityInCode('planted', stripComments(`${withoutPage}\nconst settle = () => setTimeout(f, 0);`)), 'the module scan bites').not.toEqual([]);
     const inParts = DRAWN.flatMap((name) => activityInCode(`${SCREEN}#${name}`, stripComments(fns.get(name))));
-    const PARTS_MODULES = ['src/components/PracticeField/IdeaBookParts.jsx', 'src/components/PracticeField/ideaBookStyle.js', 'src/components/PracticeField/ideaBookCopy.js', 'src/components/PracticeField/ideaBookPartsOptions.js'];
     expect([...inParts, ...PARTS_MODULES.flatMap((rel) => activityInCode(rel, stripComments(read(rel))))],
-      `A DRAWN function, or a module the drawn parts take (IdeaBookParts.jsx, ideaBookStyle.js, ideaBookCopy.js, ideaBookPartsOptions.js), now holds an effect, timer, listener, observer or read.\n${GUIDE}`).toEqual([]);
+      `A DRAWN function, or a module the drawn parts take (${both(PARTS_MODULES.map(fileOf))}), now holds an effect, timer, listener, observer or read.\n${GUIDE}`).toEqual([]);
     // The scan bites: the page's own effects and listener are seen, where they are.
     expect(activityInCode(`${SCREEN}#useWidth`, stripComments(fns.get('useWidth')))).toEqual(expect.arrayContaining([`${SCREEN}#useWidth: \\baddEventListener\\b`, `${SCREEN}#useWidth: \\buseEffect\\b`]));
     expect(activityInCode(`${SCREEN}#PosTable`, stripComments(`${fns.get('PosTable')}\nuseEffect(() => { window.addEventListener('scroll', f); }, []);`))).not.toEqual([]);

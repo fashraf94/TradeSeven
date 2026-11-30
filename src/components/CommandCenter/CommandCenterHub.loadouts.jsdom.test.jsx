@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   flags: { current: { concurrencyEnabled: true, hypothesisRecordsOn: true, characterTab: true } },
   slots: { current: [{ id: 'archetype', filled: true }, { id: 'watchlist', filled: true }] },
   perGame: { on: true },
+  portfolio: null,
   forms: { next: 0, live: new Map(), mounts: 0, unmounts: 0 },
   invalidations: 0,
   // E-2's connected row (the last describe)
@@ -51,6 +52,11 @@ vi.mock('./hub/useHubResearch', async (importOriginal) => {
 });
 vi.mock('../../config/agentFormFlags', async (importOriginal) => ({ ...(await importOriginal()), AGENT_FORM_ARMORY_ENABLED: true }));
 vi.mock('../../config/perGameLoadoutFlags', () => ({ get PER_GAME_LOADOUT_ENABLED() { return h.perGame.on; } }));
+// The round before the flip (CF-1 (a)): the portfolio switch is its live value, unless a row holds it (`h.portfolio`).
+vi.mock('../../config/commandCenterPortfolioFlags', async (importOriginal) => {
+  const real = await importOriginal();
+  return { get COMMAND_CENTER_PORTFOLIO_HUB_ENABLED() { return h.portfolio ?? real.COMMAND_CENTER_PORTFOLIO_HUB_ENABLED; } };
+});
 vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => false }));
 vi.mock('../AgentForm/AgentForm', () => ({
   default: class AgentFormProbe extends Component {
@@ -184,6 +190,7 @@ beforeEach(() => {
   };
   h.lockSubs = [];
   h.perGame.on = true;
+  h.portfolio = null;
   h.forms.next = 0; h.forms.live = new Map(); h.forms.mounts = 0; h.forms.unmounts = 0;
   h.invalidations = 0;
   h.connected = false;
@@ -741,6 +748,21 @@ describe('LD-1: the League door opens the Command Center on its Loadout tab, onc
     await enter('mobile');
     expect(phoneTab()).toBe(PHONE_TABS.OVERVIEW);
     // untouched: the flag-off arm is main's `useState(DEFAULT_PHONE_TAB)`
+    expect(takeLoadoutEntry()).toBe(true);
+  });
+
+  // The round before the flip (the Fable cumulative review's CF-1 (a)): the same kill switch with the portfolio switch on. The book
+  // scope (HubBookScope.jsx) takes the intent only while the per-game loadout and armory switches are on, so with per-game loadouts
+  // held off the phone opens on the Overview and the intent is still there, at both sites.
+  it.each(['mobile', 'desktop'])('kill switch, the portfolio switch on (%s): with per-game loadouts held off the book scope never takes the intent', async (site) => {
+    h.portfolio = true;
+    h.perGame.on = false;
+    openCommandCenterOnLoadout(() => {});
+    await enter(site);
+    // The switch is on here: the book scope's wrapper is drawn.
+    expect(document.querySelector('[data-hub-layout]')).not.toBeNull();
+    // The desktop's default area is the Loadout's own (Equipped Archetype), so there the untaken intent is the proof.
+    if (site === 'mobile') expect(phoneTab()).toBe(PHONE_TABS.OVERVIEW);
     expect(takeLoadoutEntry()).toBe(true);
   });
 });

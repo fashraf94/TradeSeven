@@ -5,7 +5,7 @@
 // alone — the book scope's one read (HubBookScope.jsx), handed in. Top to bottom:
 //   1. the heading line: "{the archetype}’s desk: what it holds, what it wrote and what it considered." The name is the band's (the view's
 //      `archetype.name`, else the band's fallback; hub/bandModel.js bandArchetypeOf), which is the server's own desk name;
-//   2. who runs the short slot: "Runs your short slot · {the archetype}";
+//   2. who runs the short-term slot: "Runs your short-term slot · {the archetype}" (Amendment F PH-68);
 //   3. the short slot's idea, in the view's words: the desk's own call row for its slot (the view's `desks`, the archetype's desk) — its
 //      slot, its names, its call's word, the call itself and who wrote it when, an Exit code did not carry out, the sale — and its day,
 //      the slot's group line (the view's `groups`). An open slot reads as the built open-slot sentence, word for word; an entering one as
@@ -16,14 +16,19 @@
 //      desk wrote no note and considered no draft, so no empty region is left.
 // It shows no "Change", tests, "Up next", strategy cards or checks (PH-7, PH-11), and nothing in it is a control. No effect, timer,
 // listener or observer (commandCenterHub.mount.guard.test.js scans this file).
+// The round before the flip (the integration report's Q-1; the Fable cumulative review §G): the panel draws the Idea book's own parts
+// where it has them — the call's word is the built CallWord (Exit solid, as the Idea book draws it), the call's caption is
+// IDEA_BOOK_COPY.afterClose itself, and "Runs your short-term slot" carries the built DeskMark, handed the desk's name so a screen reader
+// meets a named image (none is drawn when the view has no archetype desk). The mount guard pins which hub files take each part.
 
 import React from 'react';
 import { DesksTab } from '../../PracticeField/IdeaBookScreen';
 import { IdeaBookPartsOptions } from '../../PracticeField/ideaBookPartsOptions';
+import { CallWord, DeskMark } from '../../PracticeField/IdeaBookParts';
+import { IDEA_BOOK_COPY } from '../../PracticeField/ideaBookCopy';
 import { bandArchetypeOf } from '../hub/bandModel';
 import { PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO } from '../hub/hubStyle';
-import { Tag } from '../HubParts';
 
 /** The view's id for the archetype's desk and its slot (keys, never shown). */
 const ARCHETYPE_DESK = 'archetype';
@@ -50,7 +55,7 @@ function ShortIdea({ row, group }) {
         <span data-hub-setups-slot="" style={{ fontSize: 13, fontWeight: 700, color: C.ink, lineHeight: 1.25 }}>{row.slotName}</span>
         {!open && row.namesText ? <span data-hub-setups-names="" style={{ fontFamily: MONO, fontSize: 12, fontWeight: 600, color: C.ink, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{row.namesText}</span> : null}
         {!open && group?.line ? <span data-hub-setups-day="" style={{ fontFamily: MONO, fontSize: 11.5, color: C.ink2, lineHeight: 1.25 }}>{group.line}</span> : null}
-        {c?.kind ? <span data-hub-setups-kind="" style={{ marginLeft: 'auto', display: 'inline-flex' }}><Tag dim>{c.kind}</Tag></span> : null}
+        {c?.kind ? <span data-hub-setups-kind="" style={{ marginLeft: 'auto', display: 'inline-flex' }}><CallWord kind={c.kind} /></span> : null}
       </div>
       {said ? <p data-hub-setups-said="" style={sentence()}>{said}</p> : null}
       {c && !c.failed ? (
@@ -58,7 +63,7 @@ function ShortIdea({ row, group }) {
         <figure style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {/* The desk's own words: drawn as written, never as markup (PH-45). */}
           <blockquote data-hub-setups-call="" style={{ margin: 0, padding: '0 0 0 10px', borderLeft: `2px solid ${HAIR_2}`, fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{c.text}</blockquote>
-          <figcaption data-hub-setups-cap="" style={{ fontFamily: MONO, fontSize: 10.5, color: C.ink3, letterSpacing: '0.03em', lineHeight: 1.4, paddingLeft: 12 }}>{BOOK.setups.callCap(c.deskName, c.date)}</figcaption>
+          <figcaption data-hub-setups-cap="" style={{ fontFamily: MONO, fontSize: 10.5, color: C.ink3, letterSpacing: '0.03em', lineHeight: 1.4, paddingLeft: 12 }}>{IDEA_BOOK_COPY.afterClose(c.deskName, c.date)}</figcaption>
         </figure>
       ) : null}
       {c?.notCarriedOut ? <p data-hub-setups-not-carried="" style={{ ...sentence(), fontSize: 12.5 }}>{c.notCarriedOut}</p> : null}
@@ -76,10 +81,13 @@ export default function BookSetups({ view, layout }) {
   return (
     <div data-hub-book-setups="" data-hub-setups-layout={layout} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, maxWidth: layout === 'desk' ? 560 : 'none' }}>
       <p data-hub-setups="heading" style={{ margin: 0, padding: '0 4px', fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{BOOK.setups.heading(name)}</p>
-      <div data-hub-setups="runs" style={{ ...card('10px 12px'), fontSize: 13, lineHeight: 1.35, color: C.ink2, overflowWrap: 'anywhere' }}>
-        <span>{BOOK.setups.runsLabel}</span>
-        <span>{BOOK.setups.runsSep}</span>
-        <span style={{ fontWeight: 700, color: C.ink }}>{name}</span>
+      <div data-hub-setups="runs" style={{ ...card('10px 12px'), display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, lineHeight: 1.35, color: C.ink2, overflowWrap: 'anywhere' }}>
+        {desk ? <DeskMark desk={desk.desk} deskName={desk.deskName} size={24} /> : null}
+        <span style={{ minWidth: 0 }}>
+          <span>{BOOK.setups.runsLabel}</span>
+          <span>{BOOK.setups.runsSep}</span>
+          <span style={{ fontWeight: 700, color: C.ink }}>{name}</span>
+        </span>
       </div>
       {row ? <ShortIdea row={row} group={group} /> : null}
       {desk && (desk.note || desk.passed) ? (

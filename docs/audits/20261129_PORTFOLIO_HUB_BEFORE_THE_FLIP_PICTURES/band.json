@@ -1,0 +1,583 @@
+{
+  "320": {
+    "band": {
+      "width": 292,
+      "height": 168
+    },
+    "figures": {
+      "agent": [
+        64,
+        64
+      ],
+      "archetype": [
+        64,
+        64
+      ]
+    },
+    "figureTops": [
+      83,
+      83
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85.1,
+          "bottom": 102.1,
+          "text": "Atlas"
+        },
+        {
+          "top": 102.1,
+          "bottom": 149.1,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85.1,
+          "bottom": 102.1,
+          "text": "Trend"
+        },
+        {
+          "top": 102.1,
+          "bottom": 117.1,
+          "text": "Follower runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [],
+    "shape": null,
+    "problems": [],
+    "errors": []
+  },
+  "390": {
+    "band": {
+      "width": 362,
+      "height": 191
+    },
+    "figures": {
+      "agent": [
+        96,
+        96
+      ],
+      "archetype": [
+        96,
+        96
+      ]
+    },
+    "figureTops": [
+      75,
+      75
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85,
+          "bottom": 105,
+          "text": "Atlas"
+        },
+        {
+          "top": 105,
+          "bottom": 158,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85,
+          "bottom": 105,
+          "text": "Trend"
+        },
+        {
+          "top": 105,
+          "bottom": 139,
+          "text": "Follower runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "Follower"
+    ],
+    "shape": null,
+    "problems": [],
+    "errors": []
+  },
+  "834": {
+    "band": {
+      "width": 574,
+      "height": 191
+    },
+    "figures": {
+      "agent": [
+        96,
+        96
+      ],
+      "archetype": [
+        96,
+        96
+      ]
+    },
+    "figureTops": [
+      91,
+      91
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 101.4,
+          "bottom": 121.4,
+          "text": "Atlas"
+        },
+        {
+          "top": 121.4,
+          "bottom": 140.4,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 101.4,
+          "bottom": 121.4,
+          "text": "Trend"
+        },
+        {
+          "top": 121.4,
+          "bottom": 138.4,
+          "text": "Follower runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [],
+    "shape": null,
+    "problems": [],
+    "errors": []
+  },
+  "1440": {
+    "band": {
+      "width": 1164,
+      "height": 182
+    },
+    "figures": {
+      "agent": [
+        144,
+        144
+      ],
+      "archetype": [
+        144,
+        144
+      ]
+    },
+    "figureTops": [
+      99,
+      99
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 111.4,
+          "bottom": 139.4,
+          "text": "Atlas"
+        },
+        {
+          "top": 139.4,
+          "bottom": 163.4,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 111.4,
+          "bottom": 139.4,
+          "text": "Trend Follower"
+        },
+        {
+          "top": 139.4,
+          "bottom": 163.4,
+          "text": "​runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [],
+    "shape": null,
+    "problems": [],
+    "errors": []
+  },
+  "359-long": {
+    "band": {
+      "width": 331,
+      "height": 197
+    },
+    "figures": {
+      "agent": [
+        64,
+        64
+      ],
+      "archetype": [
+        64,
+        64
+      ]
+    },
+    "figureTops": [
+      75,
+      75
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 77,
+          "bottom": 145,
+          "text": "WWWWWWWWWWWWWWWWWWWW"
+        },
+        {
+          "top": 145,
+          "bottom": 177,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 77,
+          "bottom": 94,
+          "text": "Fundamental"
+        },
+        {
+          "top": 94,
+          "bottom": 109,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "WWWWWWWWWWWWWWWWWWWW"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 145 vs 94"
+    ],
+    "errors": []
+  },
+  "360-long": {
+    "band": {
+      "width": 332,
+      "height": 378
+    },
+    "figures": {
+      "agent": [
+        96,
+        96
+      ],
+      "archetype": [
+        96,
+        96
+      ]
+    },
+    "figureTops": [
+      75,
+      75
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85,
+          "bottom": 305,
+          "text": "WWWWWWWWWWWWWWWWWWWW"
+        },
+        {
+          "top": 305,
+          "bottom": 358,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85,
+          "bottom": 165,
+          "text": "Fundamental"
+        },
+        {
+          "top": 165,
+          "bottom": 199,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "Fundamental",
+      "Investor"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 305 vs 165"
+    ],
+    "errors": []
+  },
+  "320-long": {
+    "band": {
+      "width": 292,
+      "height": 236
+    },
+    "figures": {
+      "agent": [
+        64,
+        64
+      ],
+      "archetype": [
+        64,
+        64
+      ]
+    },
+    "figureTops": [
+      83,
+      83
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85.1,
+          "bottom": 170.1,
+          "text": "WWWWWWWWWWWWWWWWWWWW"
+        },
+        {
+          "top": 170.1,
+          "bottom": 217.1,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85.1,
+          "bottom": 119.1,
+          "text": "Fundamental"
+        },
+        {
+          "top": 119.1,
+          "bottom": 134.1,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "Fundamental"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 170.1 vs 119.1"
+    ],
+    "errors": []
+  },
+  "1300-long": {
+    "band": {
+      "width": 1024,
+      "height": 279
+    },
+    "figures": {
+      "agent": [
+        144,
+        144
+      ],
+      "archetype": [
+        144,
+        144
+      ]
+    },
+    "figureTops": [
+      99,
+      99
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 111.4,
+          "bottom": 251.4,
+          "text": "WWWWWWWWWWWWWWWWWWWW"
+        },
+        {
+          "top": 251.4,
+          "bottom": 295.4,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 111.4,
+          "bottom": 195.4,
+          "text": "Fundamental Investor"
+        },
+        {
+          "top": 195.4,
+          "bottom": 239.4,
+          "text": "​runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "WWWWWWWWWWWWWWWWWWWW",
+      "Fundamental"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 251.4 vs 195.4"
+    ],
+    "errors": []
+  },
+  "320-arch": {
+    "band": {
+      "width": 292,
+      "height": 168
+    },
+    "figures": {
+      "agent": [
+        64,
+        64
+      ],
+      "archetype": [
+        64,
+        64
+      ]
+    },
+    "figureTops": [
+      83,
+      83
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85.1,
+          "bottom": 102.1,
+          "text": "Atlas"
+        },
+        {
+          "top": 102.1,
+          "bottom": 149.1,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85.1,
+          "bottom": 119.1,
+          "text": "Fundamental"
+        },
+        {
+          "top": 119.1,
+          "bottom": 134.1,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "Fundamental"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 102.1 vs 119.1"
+    ],
+    "errors": []
+  },
+  "359-arch": {
+    "band": {
+      "width": 331,
+      "height": 159
+    },
+    "figures": {
+      "agent": [
+        64,
+        64
+      ],
+      "archetype": [
+        64,
+        64
+      ]
+    },
+    "figureTops": [
+      75,
+      75
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 77,
+          "bottom": 94,
+          "text": "Atlas"
+        },
+        {
+          "top": 94,
+          "bottom": 126,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 77,
+          "bottom": 94,
+          "text": "Fundamental"
+        },
+        {
+          "top": 94,
+          "bottom": 109,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [],
+    "shape": null,
+    "problems": [],
+    "errors": []
+  },
+  "360-arch": {
+    "band": {
+      "width": 332,
+      "height": 219
+    },
+    "figures": {
+      "agent": [
+        96,
+        96
+      ],
+      "archetype": [
+        96,
+        96
+      ]
+    },
+    "figureTops": [
+      75,
+      75
+    ],
+    "lines": {
+      "agent": [
+        {
+          "top": 85,
+          "bottom": 125,
+          "text": "Atlas"
+        },
+        {
+          "top": 125,
+          "bottom": 178,
+          "text": "​your research partner"
+        }
+      ],
+      "archetype": [
+        {
+          "top": 85,
+          "bottom": 165,
+          "text": "Fundamental"
+        },
+        {
+          "top": 165,
+          "bottom": 199,
+          "text": "Investor runs your short-term slot"
+        }
+      ]
+    },
+    "brokenWords": [
+      "Fundamental",
+      "Investor"
+    ],
+    "shape": null,
+    "problems": [
+      "second lines' tops differ: 125 vs 165"
+    ],
+    "errors": []
+  }
+}

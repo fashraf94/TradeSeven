@@ -13,7 +13,7 @@
 //     to the full brief: the app has no other brief surface), "Worth exploring" for a research-admitted player (the story selector's
 //     stories, and today's "Work an idea", whose start view offers them; PH-51), and its desk in one line, the view's words (the
 //     desk's name and lane), with a door to the Ideas tab.
-//   - BookArchetypeSheet: the band's archetype half (the design's ArchSheet): who runs the short slot (the view's archetype, by the band's
+//   - BookArchetypeSheet: the band's archetype half (the design's ArchSheet): who runs the short-term slot (the view's archetype, by the band's
 //     name rule), its desk in one line, the view's words, and a door to the Setups tab. Nothing else (PH-11: no list of archetypes).
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file): HubSheet's registration is its own.
 
@@ -65,15 +65,21 @@ export function BookResultSheet({ f, phone = false, onClose, opener, fallbackFoc
   );
 }
 
-/** A desk in one line, the view's words: its mark, its name and its lane ("Atlas’s desk · Medium · Long"). Nothing when the view has none. */
-function DeskLine({ desk }) {
+/**
+ * A desk in one line, the view's words: its mark, its name and, where `lane` is on, its lane ("Atlas’s desk · Medium · Long"). Nothing when
+ * the view has none. The archetype's sheet draws it without the lane (the round before the flip; Amendment F PH-74, review CF-8): the
+ * server's archetype lane is "{archetype} · Short", which beside the desk's name said the archetype twice.
+ */
+function DeskLine({ desk, lane = true }) {
   if (!desk) return null;
   return (
     <div data-hub-book-desk-line={desk.desk} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-      <DeskMark desk={desk.desk} deskName={desk.deskName} size={28} />
+      {/* The round before the flip (the slice 4 report's R-7): the mark is hidden from screen readers, so the desk's name is heard once,
+          in the line beside it ("Atlas’s desk mark", then "Atlas’s desk", before). */}
+      <span aria-hidden="true" data-hub-book-desk-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={desk.desk} deskName={desk.deskName} size={28} /></span>
       <div style={{ fontSize: 13.5, lineHeight: 1.4, color: C.ink, textWrap: 'pretty', ...wrap }}>
         <span style={{ fontWeight: 600 }}>{desk.deskName}</span>
-        {desk.lane ? <span style={{ color: C.ink2 }}>{COPY.sep}{desk.lane}</span> : null}
+        {lane && desk.lane ? <span style={{ color: C.ink2 }}>{COPY.sep}{desk.lane}</span> : null}
       </div>
     </div>
   );
@@ -117,7 +123,11 @@ export function BookAgentSheet({ phone = false, sections, actions, stories = nul
   );
 }
 
-/** The band's archetype half's sheet: who runs the short slot, its desk in one line, and the door to the Setups tab. */
+/**
+ * The band's archetype half's sheet: who runs the short-term slot, its desk in one line, and the door to the Setups tab. Under the title
+ * (the role, "Who runs your short-term slot") the archetype's name alone: no role line repeats the title, and the desk line drops the
+ * server's lane (the round before the flip; Amendment F PH-74, review CF-8).
+ */
 export function BookArchetypeSheet({ phone = false, onOpenSetups, onClose, opener, fallbackFocus, reducedMotion }) {
   const view = use(HubBookReadContext)?.read?.book ?? null;
   const name = bandArchetypeOf(view).name ?? BOOK.band.archetypeFallback;
@@ -126,10 +136,9 @@ export function BookArchetypeSheet({ phone = false, onOpenSetups, onClose, opene
       <div data-hub-book-sheet="archetype" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div data-hub-book-runs="" style={{ minWidth: 0 }}>
           <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em', color: C.ink, lineHeight: 1.25, ...wrap }}>{name}</div>
-          <div style={{ fontSize: 13, color: C.ink2, marginTop: 3, lineHeight: 1.35 }}>{BOOK.band.archetypeRole}</div>
         </div>
         <Section label={BOOK.archetypeSheet.desk} data-hub-book-sheet-section="desk">
-          <DeskLine desk={bookDeskOf(view, BOOK_DESK_IDS.archetype)} />
+          <DeskLine desk={bookDeskOf(view, BOOK_DESK_IDS.archetype)} lane={false} />
           <Row onPress={onOpenSetups} style={{ minHeight: 44, padding: '6px 4px' }}><span data-hub-book-sheet-door="setups" style={{ fontSize: 13.5, fontWeight: 600 }}>{BOOK.archetypeSheet.openSetups}</span></Row>
         </Section>
       </div>

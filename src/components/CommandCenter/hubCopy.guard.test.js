@@ -745,7 +745,8 @@ describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-3
     expect(BAND.agentRole).toBe('your research partner');
     // Review S2G-9: the hero's role line, moved to the band (spec §6 "one pinned string moves"): its own table, the same words.
     expect(BAND.agentRole).toBe(HUB_COPY.shadow.role);
-    expect(BAND.archetypeRole).toBe('runs your short slot');
+    // Amendment F PH-68: "short-term slot", never "short slot" ("short" alone reads as short selling).
+    expect(BAND.archetypeRole).toBe('runs your short-term slot');
     expect(BAND.label('Atlas', 'Trend Follower')).toBe('Atlas and Trend Follower');
     expect(BAND.agentFigure('Atlas', HUB_COPY.shadow.states.ambient)).toBe('Atlas — ambient');
     expect(BAND.archetypeFigure('Trend Follower', HUB_COPY.shadow.states.still)).toBe('Trend Follower in its armor — still');
@@ -808,7 +809,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
     expect(BOOK.agentSheet.title).toBe('Your research partner');
     expect([BOOK.agentSheet.brief, BOOK.agentSheet.worthExploring, BOOK.agentSheet.desk, BOOK.agentSheet.openIdeas]).toEqual(['Today’s brief', 'Worth exploring', 'Its desk', 'Open Ideas']);
     expect(Object.keys(BOOK.archetypeSheet).sort()).toEqual(['desk', 'openSetups', 'title']);
-    expect([BOOK.archetypeSheet.title, BOOK.archetypeSheet.desk, BOOK.archetypeSheet.openSetups]).toEqual(['Who runs your short slot', 'Its desk', 'Open Setups']);
+    expect([BOOK.archetypeSheet.title, BOOK.archetypeSheet.desk, BOOK.archetypeSheet.openSetups]).toEqual(['Who runs your short-term slot', 'Its desk', 'Open Setups']);
     // The doors name the tabs they open.
     expect(BOOK.agentSheet.openIdeas).toBe(`Open ${BOOK.tabs.ideas}`);
     expect(BOOK.archetypeSheet.openSetups).toBe(`Open ${BOOK.tabs.setups}`);
@@ -816,7 +817,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
 
   it('the band\'s two halves: one name each, the design\'s, ending "Open"', () => {
     expect(BOOK.band.openHalf('Atlas', 'your research partner', 'held 6')).toBe('Atlas, your research partner. held 6. Open');
-    expect(BOOK.band.openHalf('Trend Follower', 'runs your short slot', null)).toBe('Trend Follower, runs your short slot. Open');
+    expect(BOOK.band.openHalf('Trend Follower', BOOK.band.archetypeRole, null)).toBe('Trend Follower, runs your short-term slot. Open');
     expect(BOOK.band.openHalf('Your agent', null, null)).toBe('Your agent. Open');
   });
 
@@ -863,14 +864,15 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
   const S = PORTFOLIO_HUB_COPY.setups;
   const H = PORTFOLIO_HUB_COPY.header;
   it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
-    expect(Object.keys(S).sort()).toEqual(['callCap', 'heading', 'runsLabel', 'runsSep']);
+    // The round before the flip (integration Q-1): the call's caption left this table; the panel draws IDEA_BOOK_COPY.afterClose itself.
+    expect(Object.keys(S).sort()).toEqual(['heading', 'runsLabel', 'runsSep']);
     expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
     expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback)).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
-    expect(S.runsLabel).toBe('Runs your short slot');
+    expect(S.runsLabel).toBe('Runs your short-term slot');
     expect(S.runsSep).toBe(' · ');
     // The line is drawn in its two parts and the name (review S5T-7: no whole-line function nothing calls); the parts make the prompt's line.
-    expect(`${S.runsLabel}${S.runsSep}Trend Follower`).toBe('Runs your short slot · Trend Follower');
-    expect(`${S.runsLabel}${S.runsSep}${PORTFOLIO_HUB_COPY.band.archetypeFallback}`).toBe('Runs your short slot · Your archetype');
+    expect(`${S.runsLabel}${S.runsSep}Trend Follower`).toBe('Runs your short-term slot · Trend Follower');
+    expect(`${S.runsLabel}${S.runsSep}${PORTFOLIO_HUB_COPY.band.archetypeFallback}`).toBe('Runs your short-term slot · Your archetype');
     // The band's role, at the head of a line (one source for the words, two places).
     const role = PORTFOLIO_HUB_COPY.band.archetypeRole;
     expect(S.runsLabel).toBe(`${role[0].toUpperCase()}${role.slice(1)}`);
@@ -882,30 +884,73 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
     expect(S.heading(PORTFOLIO_HUB_COPY.band.archetypeFallback).startsWith(`${DESK_NAMES.archetype(null).name}:`)).toBe(true);
   });
 
-  it('the call\'s caption is the Idea book\'s own words for it (its chrome copy, pinned equal, not imported); the sale is the view\'s sentence, no copy here', async () => {
-    const { IDEA_BOOK_COPY } = await import('../PracticeField/ideaBookCopy');
-    for (const [desk, date] of [['Trend Follower’s desk', '27 Nov'], ['Your archetype’s desk', '2 Dec']]) {
-      expect(S.callCap(desk, date)).toBe(IDEA_BOOK_COPY.afterClose(desk, date));
-    }
-    expect(S.callCap('Trend Follower’s desk', '27 Nov')).toBe('Trend Follower’s desk · after the close, 27 Nov');
+  it('no caption and no sale here: the call\'s caption is the Idea book\'s own IDEA_BOOK_COPY.afterClose, the sale the view\'s sentence', () => {
+    // The round before the flip (integration Q-1): the hub's copy of the caption and its equality pin are gone; the panel takes the
+    // Idea book's words themselves (CommandCenterHub.bookSetups.jsdom.test.jsx pins the drawn caption to them).
+    expect(Object.hasOwn(S, 'callCap')).toBe(false);
     // Review S5G-1: the sale is drawn as the Idea book's Desks content draws it, from the view's words alone.
     expect(Object.hasOwn(S, 'selling')).toBe(false);
   });
 
-  it('the header\'s three market words (PH-49), and nothing else in its table', () => {
-    expect(H).toEqual({ marketOpen: 'Market open', afterHours: 'After hours', marketClosed: 'Market closed' });
+  it('the header\'s two market words (Amendment F PH-65, replacing PH-49\'s three), and nothing else in its table', () => {
+    expect(H).toEqual({ marketOpen: 'Market open', marketClosed: 'Market closed' });
     expect(HUB_COPY.header.eyebrow('Friday, November 27', H.marketOpen)).toBe('Friday, November 27 · Market open');
+    // The phone's short date (PH-61) beside the word.
+    expect(HUB_COPY.header.eyebrow('Fri 27 Nov', H.marketClosed)).toBe('Fri 27 Nov · Market closed');
   });
 
   it('with real names and the fallbacks: no "Shadow", no word the build never uses, no "Change", and no sentence about ideas', () => {
-    const sample = [H.marketOpen, H.afterHours, H.marketClosed, S.runsLabel, S.runsSep];
+    const sample = [H.marketOpen, H.marketClosed, S.runsLabel, S.runsSep];
     for (const name of ['Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeFallback]) {
-      sample.push(S.heading(name), `${S.runsLabel}${S.runsSep}${name}`, S.callCap(`${name}’s desk`, '27 Nov'));
+      sample.push(S.heading(name), `${S.runsLabel}${S.runsSep}${name}`);
     }
     const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i, /\bsetups?\b/i, /\bChange\b/, /\bUp next\b/i];
     expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
     expect(sample.filter((s) => /\bideas?\b/i.test(s) || /\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?)\b/i.test(s))).toEqual([]);
     // The fence bites: the design's words for this tab are caught.
     expect(['What Trend Follower is testing, what is up next, and the strategies in its playbook.', 'Change', 'Shadow desk'].filter((s) => NEVER.some((re) => re.test(s)))).toHaveLength(3);
+  });
+});
+
+// The round before the flip (Amendment F PH-68, the founder's walk): wherever the hub writes the archetype's role it says "short-term slot",
+// never "short slot" ("short" alone reads as short selling). The server's slot names ("Short", "Medium", "Long") are the Practice Field's
+// and are not the hub's strings.
+describe('PH-68: the archetype\'s role is "short-term slot" wherever the hub writes it, and no hub string says "short slot"', () => {
+  /** Every string a module holds: its literals, its template parts and its JSX text, from the parse (so a comment never counts). */
+  const stringsOf = (code) => {
+    const out = [];
+    const walk = (node) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'Literal' && typeof node.value === 'string') out.push(node.value);
+      if (node.type === 'TemplateElement') out.push(node.value.cooked ?? node.value.raw);
+      if (node.type === 'JSXText') out.push(node.value);
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end' || k === 'loc') continue;
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v.type === 'string') walk(v);
+      }
+    };
+    walk(parseModule(code));
+    return out;
+  };
+  const SHORT_SLOT = /\bshort slot\b/i;
+
+  it('every hub string that names the archetype\'s role, word for word: the band, the archetype\'s sheet, the Setups line, the half\'s spoken name', () => {
+    expect(PORTFOLIO_HUB_COPY.band.archetypeRole).toBe('runs your short-term slot');
+    expect(PORTFOLIO_HUB_COPY.archetypeSheet.title).toBe('Who runs your short-term slot');
+    expect(`${PORTFOLIO_HUB_COPY.setups.runsLabel}${PORTFOLIO_HUB_COPY.setups.runsSep}Trend Follower`).toBe('Runs your short-term slot · Trend Follower');
+    expect(PORTFOLIO_HUB_COPY.band.openHalf('Trend Follower', PORTFOLIO_HUB_COPY.band.archetypeRole, 'held 2')).toBe('Trend Follower, runs your short-term slot. held 2. Open');
+  });
+
+  it('no string in any hub file or copy table says "short slot"', () => {
+    const files = [...hubSourceFiles(), ...COPY_TABLES];
+    expect(files.length).toBeGreaterThan(50);
+    const hits = files.flatMap((rel) => stringsOf(read(rel)).filter((s) => SHORT_SLOT.test(s)).map((s) => `${rel}: ${clip(s)}`));
+    expect(hits).toEqual([]);
+    // The scan bites: a literal, a template part and JSX text are each found; a comment is not.
+    expect(stringsOf("const a = 'runs your short slot';").filter((s) => SHORT_SLOT.test(s))).toHaveLength(1);
+    expect(stringsOf('const b = (n) => `${n} runs your Short slot`;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(1);
+    expect(stringsOf('const c = <p>Who runs your short slot</p>;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(1);
+    expect(stringsOf('// who runs the short slot\nconst d = 1;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(0);
   });
 });
