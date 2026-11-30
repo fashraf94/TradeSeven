@@ -12,7 +12,7 @@ import { T, S, wash, buttonStyle, linkStyle } from './sharedResearchStyle';
 import { labelOf, toneOf, dateLineOf, sourceLabelOf, safeUrlOf, formatDay, withoutRole } from './sharedResearchView';
 import { ELIGIBILITY_LABELS } from '../../constants/sharedResearch';
 // B7b: inside the five questions' frame body text draws at 15 px or more; elsewhere each size as written
-import { useTextSize } from './frameContext';
+import { useInFrame, useTextSize } from './frameContext';
 
 /** Small text on a tone's own wash: purple is too dark for 4.5:1 at these sizes, so its words are drawn in ink (review c4). */
 const textOn = (tone) => (tone === 'purple' ? T.ink2 : T[tone] ?? T.ink3);
@@ -134,6 +134,8 @@ export function Finding({ finding, superseded = false }) {
   const source = sourceLabelOf(finding);
   const words = finding.kind === 'observation';
   const fs = useTextSize();
+  // B7b: inside the five questions' frame the source link is a 44 px target; elsewhere as today
+  const link = useInFrame() ? { color: T.teal, display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44 } : { color: T.teal };
   return (
     <div data-sr-finding={finding.findingId} style={{ padding: '10px 12px', borderRadius: 12, background: T.bg, border: `1px solid ${superseded ? T.hair : wash(toneOf(finding), 0.3)}`, borderStyle: superseded ? 'dashed' : 'solid', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       <div style={S.row}>
@@ -145,7 +147,7 @@ export function Finding({ finding, superseded = false }) {
         {words && formatDay(finding.at) ? <span>{COPY.youWhen(formatDay(finding.at))}</span> : null}
         {!words && source && <span>{source}</span>}
         {!words && <DateLine finding={finding} />}
-        {url && <a href={url} target="_blank" rel="noreferrer noopener" style={{ color: T.teal }}>{COPY.openSource}</a>}
+        {url && <a href={url} target="_blank" rel="noreferrer noopener" style={link}>{COPY.openSource}</a>}
       </div>
     </div>
   );

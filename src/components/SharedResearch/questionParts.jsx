@@ -260,15 +260,28 @@ export function FiveAnswers({ thesis, byId, companies, agentName, attrs = {} }) 
 }
 
 /**
- * Bring `el` to the top of the sheet's own scroll box, below its scroll padding (the pinned top) — the sheet's box only,
- * never an ancestor (scrollIntoView may move an overflow-hidden one). Nothing where nothing lays out (jsdom).
+ * Where `el` stands in the sheet's view: the band between the pinned top — where it sticks, below the sheet's own top
+ * padding — and the pinned foot. `delta`: how far to scroll the sheet's box to bring `el` just under the pinned top.
+ * Null where nothing lays out (jsdom) or outside a sheet.
  */
-export function scrollIntoSheet(el) {
+export function sheetViewOf(el, topEl = null, footEl = null) {
   const scroller = scrollParentOf(el);
-  if (!el || !scroller) return;
-  const pad = parseFloat(scroller.style.scrollPaddingTop || getComputedStyle(scroller).scrollPaddingTop) || 0;
-  const delta = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - pad;
-  if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
+  if (!el || !scroller) return null;
+  const r = el.getBoundingClientRect();
+  if (r.height === 0) return null;
+  const s = scroller.getBoundingClientRect();
+  const under = s.top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0) + (topEl?.offsetHeight ?? 0);
+  const above = footEl ? footEl.getBoundingClientRect().top : s.bottom;
+  return { scroller, visible: r.top >= under - 1 && r.top + Math.min(r.height, 44) <= above + 1, delta: r.top - (under + 8) };
+}
+
+/**
+ * Bring `el` just under the pinned top — the sheet's own scroll box only, never an ancestor (scrollIntoView may move an
+ * overflow-hidden one). Nothing where nothing lays out.
+ */
+export function scrollIntoSheet(el, topEl = null) {
+  const v = sheetViewOf(el, topEl);
+  if (v && Math.abs(v.delta) >= 1) v.scroller.scrollTop += v.delta;
 }
 
 /**

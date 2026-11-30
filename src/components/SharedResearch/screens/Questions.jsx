@@ -26,13 +26,13 @@ import { directionOfStep, findingsById, formatDay, remainingOf, stateOf, STATEME
 import { conversationOf, directionOffered, themeLineOf } from '../thesisView';
 import {
   AgainstLine, CardLine, ClearConfirm, Composer, Count, Cover, FOOT, FreeButton, Mine, MoreActions, PartPanel, PriceLines, Said, Sentence, ThemeLine,
-  WhyBlock, WhyProposal, freeLabelOf, researchLabelOf, scrollParentOf,
+  WhyBlock, WhyProposal, freeLabelOf, researchLabelOf,
 } from '../builderParts';
 import { Button, Disclosure, Finding, LinkButton, Notice, Running, StoredRow, Tag } from '../parts';
 import { CostLabels, TextFloor } from '../frameContext';
 import { AskedPick, FreeChoices, SaveOutcome } from './builderChoices';
 import { SaveStates } from './Adopt';
-import { BODY, PurposeOffer, QuestionRow, ReportLines, StateDot, StepButton, TopQuestion, TWO_LINES, scrollIntoSheet, useFrameRoom } from '../questionParts';
+import { BODY, PurposeOffer, QuestionRow, ReportLines, StateDot, StepButton, TopQuestion, TWO_LINES, scrollIntoSheet, sheetViewOf, useFrameRoom } from '../questionParts';
 import {
   QUESTION_IDS, answerLineOf, checkpointLineOf, costLinesOf, lastReportOf, numberOf, offersOf, openQuestionOf, purposeOf, questionOf, questionTextOf,
   researchMarkOf, topQuestionOf,
@@ -441,14 +441,9 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     if (before === null || before === key || view !== 'work' || !openId) return;
     const head = rootRef.current?.querySelector(`[data-sr-q-head="${openId}"]`);
     if (!head) return;
-    const scroller = scrollParentOf(head);
-    if (scroller) {
-      const h = head.getBoundingClientRect();
-      const s = scroller.getBoundingClientRect();
-      const topH = topRef.current?.getBoundingClientRect().height ?? 0;
-      const footH = footRef.current?.getBoundingClientRect().height ?? 0;
-      if (h.height > 0 && (h.top < s.top + topH - 1 || h.bottom > s.bottom - footH + 1)) scrollIntoSheet(head);
-    }
+    // in view = between the pinned top (where it sticks, under the sheet's top padding) and the pinned foot
+    const where = sheetViewOf(head, topRef.current, footRef.current);
+    if (where && !where.visible) scrollIntoSheet(head, topRef.current);
     const active = document.activeElement;
     if (!active || active === document.body || active.hasAttribute?.('data-shared-research-body')) head.focus({ preventScroll: true });
   }, [view, openId, thesis.rev, exchangesN]);
@@ -459,7 +454,7 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
     viewSeen.current = view;
     if (view === 'ready') {
       readyHeadRef.current?.focus({ preventScroll: true });
-      scrollIntoSheet(readyHeadRef.current);
+      scrollIntoSheet(readyHeadRef.current, topRef.current);
     } else rootRef.current?.querySelector('[data-sr-q-conclude]')?.focus({ preventScroll: true });
   }, [view]);
   // a closed investigation has no readiness check (End without saving, or ended elsewhere)

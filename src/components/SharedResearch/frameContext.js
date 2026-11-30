@@ -17,6 +17,8 @@ export const CostLabels = createContext(true);
 export const TextFloor = createContext(0);
 
 export const useCostLabels = () => useContext(CostLabels);
+/** Is this control drawn inside the five questions' frame (where every tap target is 44 px or more)? */
+export const useInFrame = () => useContext(TextFloor) > 0;
 const asWritten = (n) => n;
 /** A text's size: as written — or, inside the frame, never below its floor. */
 export function useTextSize() {
