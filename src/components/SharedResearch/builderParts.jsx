@@ -728,6 +728,8 @@ export function Composer({ textChoice, directionOn, agentName, onFree, onDirecti
           style={{ ...S.input, flex: '1 1 160px', minWidth: 0 }} />
         <button type="button" disabled={disabled || !value.trim()} onClick={send} data-sr-composer-send={effective}
           style={{ ...buttonStyle(effective === 'free' ? 'secondary' : 'primary', { disabled: disabled || !value.trim() }), flexDirection: 'column', gap: 0, minWidth: 64, padding: '4px 10px' }}>
+          {/* B7b (review A8, §C4.6): inside the frame a step carries the count's pip, never a cost label */}
+          {!costs && effective === 'direction' && <span aria-hidden="true" data-sr-q-pip="step" style={{ width: 6, height: 10, borderRadius: 2, background: 'currentColor', marginBottom: 3 }} />}
           <span>{B.send}</span>
           {costs && <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }} data-sr-cost={effective === 'free' ? 'free' : 'step'}>{effective === 'free' ? B.free : B.oneStep}</span>}
         </button>

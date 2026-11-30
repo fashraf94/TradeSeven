@@ -489,6 +489,14 @@ function compose() {
   });
   A.ownPickTimeFrame = tfPick.answer;
   A.ownGetPickTimeFrame = getAnswerOf(tfPick.inv);
+  // concluded with something still waiting (handleClose's builder answer, read back): a why proposal; an asked pick
+  const concluded = (inv, minute) => {
+    const record = { ...inv.record, ...closePatch(inv.record, { state: 'completed', terminalReason: 'concluded', atIso: at(minute), funnel: manualFunnel() }) };
+    const session = { ...inv.session, status: 'completed', exchanges: [...inv.session.exchanges, exchangeOf({ who: 'player', kind: 'close', text: 'This answered my question.', at: at(minute) }, { mintId: mint })], updatedAt: at(minute) };
+    return { session, record };
+  };
+  A.getConcludedWithProposal = getAnswerOf(concluded(viaEdit.why.inv, 20));
+  A.getConcludedWithPick = getAnswerOf(concluded(tfPick.inv, 21));
 
   // ── the states around the walk ──
   // the claim check out of steps: own words, the question proposed, no check run, every step spent
@@ -754,6 +762,10 @@ describe('the five questions\' client fixtures are the server\'s answers, switch
     // C7 R-6: the why cleared by itself keeps the point against on an unset why; breaks names it missing
     expect(t('getWhyClearedKeptAgainst').parts.why).toMatchObject({ state: 'unset', against: { text: AGAINST.against.text } });
     expect(Object.fromEntries(t('getWhyClearedKeptAgainst').questions.map((q) => [q.id, q])).breaks.missing.map((m) => m.code)).toContain('point_against');
+    // concluded with a proposal and an asked pick still on the card: nothing on offer
+    expect(t('getConcludedWithProposal')).toMatchObject({ parts: { why: { state: 'suggested' } }, choices: { research: [], free: [] } });
+    expect(t('getConcludedWithPick').pick).toMatchObject({ part: 'timeFrame', asked: true });
+    expect(A.getConcludedWithPick.body.record.state).toBe('completed');
     // a pick: no finding, so the report has no lead — only what landed
     expect(A.ownPickTimeFrame.body.session.exchanges.at(-1).report).toEqual({ question: 'know', added: { findings: 0, sourceBacked: 0, leadFindingId: null }, landed: [{ code: 'pick', part: 'timeFrame' }] });
   });

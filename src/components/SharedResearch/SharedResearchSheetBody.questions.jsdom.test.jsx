@@ -566,6 +566,87 @@ describe('K-16: two columns once the sheet is 880 px wide', () => {
   });
 });
 
+describe('the review\'s fixes (lens A, honesty)', () => {
+  it('A1 (K-6): a tap spent when nextQuestion moved never revives when nextQuestion comes back to it', async () => {
+    // the fixtures come from two points of the walk, so the cleared card reads as a step landed unheard: the hook reads
+    // the record again, and the read answers the cleared card
+    await openOn(QA.ownGetWhyConfirmed, { card: [QA.getWhyClearedKeptAgainst, QA.ownWhyConfirmed], step: QA.ownWhy, get: [QA.ownGetWhyConfirmed, QA.getWhyClearedKeptAgainst] });
+    expect(openRow()).toBe('breaks');
+    await tap(rowOf('why').querySelector('[data-sr-q-head]')); // tapped while nextQuestion is breaks
+    await tap('[data-sr-q-panel="why"] [data-sr-change="why"]');
+    if ($('[data-sr-clear-yes]')) await tap('[data-sr-clear-yes]');
+    expect(QA.getWhyClearedKeptAgainst.body.thesis.nextQuestion).toBe('why'); // nextQuestion moved: the tap is spent
+    await tap('[data-sr-research="build_why"]');
+    await tap('[data-sr-free="confirm:why"]');
+    expect(QA.ownWhyConfirmed.body.thesis.nextQuestion).toBe('breaks'); // back to the value the tap was made under
+    expect(openRow()).toBe('breaks');
+  });
+  it('A7: an unconfirmed save survives a trip to Discard and back — the frame reopens on the check with "Check the record"; the check offers no Discard', async () => {
+    await openOn(QA.ownGetReady, { adopt: NETWORK, get: [QA.ownGetReady, QA.ownGetSaved] });
+    await tap('[data-sr-q-conclude]');
+    await tap('[data-sr-save-thesis]');
+    expect($('[data-sr-check]')).toBeTruthy();
+    expect($('[data-sr-more]')).toBeNull();
+    await tap('[data-sr-q-back]');
+    await tap('[data-sr-more="top"]');
+    await tap('[data-sr-discard="top"]');
+    await tap($$('button').find((b) => b.textContent.trim() === COPY.keep));
+    expect($('[data-sr-q-ready]')).toBeTruthy();
+    expect($('[data-sr-check]')).toBeTruthy();
+    expect(server.sent('adopt')).toHaveLength(1);
+  });
+  it('A8: the composer\'s direction Send carries the step\'s pip and no cost label', async () => {
+    await openOn(QA.ownGetCheckFound);
+    const send = $('[data-sr-foot="questions"] [data-sr-composer-send="direction"]');
+    expect(send.querySelector('[data-sr-q-pip="step"]')).toBeTruthy();
+    expect(send.querySelector('[data-sr-cost]')).toBeNull();
+  });
+  it('A9: Change\'s confirm is retired when another question opens — it never fires later on a newer card', async () => {
+    await openOn(QA.ownGetReady);
+    await tap(rowOf('who').querySelector('[data-sr-q-head]'));
+    await tap('[data-sr-q-panel="who"] [data-sr-change="segment"]');
+    expect($('[data-sr-clear-confirm]')).toBeTruthy();
+    await tap(rowOf('know').querySelector('[data-sr-q-head]'));
+    await tap(rowOf('who').querySelector('[data-sr-q-head]'));
+    expect($('[data-sr-clear-confirm]')).toBeNull();
+  });
+  it('A10: a refused edit\'s line goes with Cancel; a fresh Edit starts clean', async () => {
+    await openOn(QA.ownGetProposed, { question: QA.setRefused });
+    await tap('[data-sr-q-edit]');
+    typeInto($('[data-sr-q-edit-box]'), 'Why?');
+    await tap('[data-sr-q-edit-save]');
+    expect($('[data-sr-q-edit-refused]')).toBeTruthy();
+    await tap('[data-sr-q-edit-cancel]');
+    await tap('[data-sr-q-edit]');
+    expect($('[data-sr-q-edit-refused]')).toBeNull();
+  });
+  it('A13: a lead finding corrected since its step carries the Superseded mark in the report', async () => {
+    await openOn(QA.getStaleWhy);
+    if (openRow() !== 'why') await tap(rowOf('why').querySelector('[data-sr-q-head]'));
+    const lead = QA.getStaleWhy.body.session.exchanges.filter((x) => x.report?.question === 'why').at(-1).report.added.leadFindingId;
+    expect((QA.getStaleWhy.body.record.superseded ?? []).map((f) => f.findingId)).toContain(lead);
+    expect($('[data-sr-q-panel="why"] [data-sr-q-superseded]').textContent).toBe(COPY.superseded);
+    await tap(rowOf('real').querySelector('[data-sr-q-head]'));
+    expect($('[data-sr-q-panel="real"] [data-sr-q-superseded]')).toBeNull();
+  });
+  it.each([
+    ['a waiting why proposal', 'getConcludedWithProposal', 'why', '[data-sr-why-proposal]'],
+    ['an asked pick', 'getConcludedWithPick', 'know', '[data-sr-asked-pick]'],
+  ])('A14: a concluded investigation draws no %s (as today\'s builder)', async (_l, k, id, sel) => {
+    await openOn(QA[k]);
+    await tap(rowOf(id).querySelector('[data-sr-q-head]'));
+    expect(panel(id)).toBeTruthy();
+    expect($(sel, panel(id))).toBeNull();
+    expect($('[data-sr-q-conclude]')).toBeNull();
+  });
+  it('A15 (K-5): a stale segment is not drawn as question 2\'s answer', async () => {
+    await openOn(QA.getStaleSegment);
+    expect(QA.getStaleSegment.body.thesis.parts.segment.state).toBe('stale');
+    if (openRow() === 'who') await tap(rowOf('who').querySelector('[data-sr-q-head]')); // closed: its one line
+    expect(lineOf('who')).toBe(Q.open);
+  });
+});
+
 describe('one request at a time', () => {
   it('while a step is in flight every control of the frame is held and a second tap sends nothing', async () => {
     const held = deferred();

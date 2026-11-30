@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SR_COPY as COPY } from './sharedResearchCopy';
 import { T, S, wash, buttonStyle, linkStyle } from './sharedResearchStyle';
-import { Notice } from './parts';
+import { Notice, Tag } from './parts';
 import { Cover, WRAP, scrollParentOf } from './builderParts';
 import {
   QUESTION_IDS, QUESTION_TEXT_MAX, addedLineOf, answerLineOf, numberOf, questionOf, questionTextOf, stillOpenOf,
@@ -81,6 +81,8 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
   const editRef = useRef(null);
   const id = `sr-q-edit${useId()}`;
   const [stuck, setStuck] = useState(false);
+  // review A10: a refusal is shown only for a Save made in this edit — a Cancel and a fresh Edit start clean
+  const [tried, setTried] = useState(false);
   useEffect(() => { if (editing) boxRef.current?.focus({ preventScroll: true }); }, [editing]);
   // pinned once the sheet has scrolled it to its top: only then does the page colour cover the sheet's top padding
   // (unpinned, that band would lie over the sheet's own title)
@@ -98,10 +100,11 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
   }, [topRef]);
   const words = value.trim();
   const ok = words.length >= 1 && words.length <= QUESTION_TEXT_MAX;
-  const open = () => { setValue(top.text); setEditing(true); };
+  const open = () => { setValue(top.text); setTried(false); setEditing(true); };
   const close = () => { setEditing(false); setTimeout(() => editRef.current?.focus({ preventScroll: true }), 0); };
   const save = async () => {
     if (!ok || busy) return;
+    setTried(true);
     const answer = await onSave(words);
     if (answer?.ok && !answer.body?.error) close();
   };
@@ -116,7 +119,7 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { e.preventDefault(); close(); } }}
             style={{ ...S.input, minHeight: 70, resize: 'vertical', fontWeight: 600 }} />
           <span id={`${id}-count`} style={{ fontSize: 15, color: words.length > QUESTION_TEXT_MAX ? T.neg : T.ink2 }}>{Q.editCount(words.length)}</span>
-          {failure && <Notice role="alert" attrs={{ 'data-sr-q-edit-refused': failure.code ?? '' }}>{failure.message}</Notice>}
+          {tried && failure && <Notice role="alert" attrs={{ 'data-sr-q-edit-refused': failure.code ?? '' }}>{failure.message}</Notice>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" disabled={busy || !ok} onClick={save} data-sr-q-edit-save="" style={{ ...buttonStyle('secondary', { disabled: busy || !ok }), fontSize: 15 }}>{Q.saveEdit}</button>
             <button type="button" onClick={close} data-sr-q-edit-cancel="" style={{ ...buttonStyle('ghost'), fontSize: 15 }}>{Q.cancelEdit}</button>
@@ -216,17 +219,19 @@ export function PurposeOffer({ purpose, label, onClick, disabled = false, attrs 
  * as it stands now (stillOpenOf). A report whose question is null (a typed direction that landed nothing) says what it
  * added only.
  */
-export function ReportLines({ report, thesis, byId, agentName, attrs = {} }) {
+export function ReportLines({ report, thesis, byId, supersededIds = null, agentName, attrs = {} }) {
   const q = report?.question ? questionOf(thesis, report.question) : null;
-  const row = (label, color, text, key) => (
+  // review A13: a lead finding corrected since the step added it carries today's "Superseded" mark
+  const corrected = Boolean(report?.added?.leadFindingId && supersededIds?.has(report.added.leadFindingId));
+  const row = (label, color, text, key, mark = null) => (
     <div style={{ display: 'grid', gridTemplateColumns: '88px minmax(0,1fr)', gap: 8 }} data-sr-q-report-line={key}>
       <span style={{ fontSize: 15, fontWeight: 700, color }}>{label}</span>
-      <span style={BODY}>{text}</span>
+      <span style={BODY}>{text}{mark}</span>
     </div>
   );
   return (
     <div {...attrs} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 0', borderTop: `1px solid ${T.hair}`, borderBottom: `1px solid ${T.hair}` }} data-sr-q-report={report?.question ?? 'none'}>
-      {row(Q.added, T.teal, addedLineOf(report, byId, agentName), 'added')}
+      {row(Q.added, T.teal, addedLineOf(report, byId, agentName), 'added', corrected ? <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 6 }} data-sr-q-superseded=""><Tag dim>{COPY.superseded}</Tag></span> : null)}
       {q && row(Q.stillOpen, T.ink2, stillOpenOf(q, agentName), 'still-open')}
     </div>
   );

@@ -67,6 +67,7 @@ describe('K-5: a row\'s answer line, from the card (the build prompt\'s table, e
     ['who · answered, two names', 'storyGetReady', 'who', () => 'NVIDIA Corporation (NVDA) and Advanced Micro Devices, Inc. (AMD)'],
     ['who · partly with the segment chosen: the segment', 'ownGetNames', 'who', () => 'Optical fiber and cable'],
     ['who · partly, a map waiting, no segment: nothing', 'ownGetMap', 'who', () => null],
+    ['who · partly under a stale segment: nothing (a stale part is not "set"; review A15)', 'getStaleSegment', 'who', () => null],
     ['who · open: nothing', 'ownGetProposed', 'who', () => null],
     ['why · answered: why.shared', 'ownGetWhyConfirmed', 'why', (k) => body(k).thesis.parts.why.shared],
     ['why · partly, confirm_why: "{agent}\'s reason waits for you"', 'ownGetWhy', 'why', () => 'Atlas’s reason waits for you'],

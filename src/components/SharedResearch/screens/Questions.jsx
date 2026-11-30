@@ -70,7 +70,7 @@ function AnswerBlocks({ q, ctx }) {
   const { thesis, byId, agentName, open, busy, offers } = ctx;
   const p = thesis.parts ?? {};
   const held = (part) => ['set', 'stale'].includes(p[part]?.state);
-  const pick = thesis.pick?.asked && PICK_QUESTION[thesis.pick.part] === q.id ? thesis.pick : null;
+  const pick = open && thesis.pick?.asked && PICK_QUESTION[thesis.pick.part] === q.id ? thesis.pick : null;
   switch (q.id) {
     case 'real': {
       const checked = (q.check?.findingIds ?? []).map((id) => byId.get(id)).filter(Boolean);
@@ -121,7 +121,7 @@ function AnswerBlocks({ q, ctx }) {
               <WhyBlock thesis={thesis} agentName={agentName} against={false} />
             </>
           )}
-          {p.why?.state === 'suggested' && <WhyProposal proposal={p.why.proposal} agentName={agentName} attrs={{ 'data-sr-why-proposal': '' }} />}
+          {open && p.why?.state === 'suggested' && <WhyProposal proposal={p.why.proposal} agentName={agentName} attrs={{ 'data-sr-why-proposal': '' }} />}
           {open && offers.revised && (
             <>
               <WhyProposal proposal={p.why.proposal} agentName={agentName} title={B.revised} attrs={{ 'data-sr-revised-proposal': '' }} />
@@ -232,7 +232,7 @@ function QuestionWork({ q, ctx }) {
   const local = { ...ctx, questionId: q.id, offers: offersOf(thesis, q.id) };
   return (
     <>
-      {last && <ReportLines report={last.report} thesis={thesis} byId={byId} agentName={agentName} attrs={{ 'data-sr-q-last-report': q.id }} />}
+      {last && <ReportLines report={last.report} thesis={thesis} byId={byId} supersededIds={ctx.supersededIds} agentName={agentName} attrs={{ 'data-sr-q-last-report': q.id }} />}
       {last && <Said name={agentName} text={last.text} folded attrs={{ 'data-sr-q-reply': q.id }} />}
       <AnswerBlocks q={q} ctx={local} />
       {open && ctx.statusHere && <Status ctx={ctx} />}
@@ -260,7 +260,7 @@ function Conversation({ ctx }) {
             return (
               <React.Fragment key={row.key}>
                 <Said name={agentName} text={row.text} folded={i !== lastSaid} attrs={{ ...at, 'data-sr-said': '' }} />
-                {row.report && row.report.question === null && <ReportLines report={row.report} thesis={thesis} byId={byId} agentName={agentName} attrs={{ 'data-sr-q-null-report': '' }} />}
+                {row.report && row.report.question === null && <ReportLines report={row.report} thesis={thesis} byId={byId} supersededIds={ctx.supersededIds} agentName={agentName} attrs={{ 'data-sr-q-null-report': '' }} />}
               </React.Fragment>
             );
           }
@@ -378,7 +378,8 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
   const storedRows = Array.isArray(sr.inv.storedRows) ? sr.inv.storedRows : [];
   const state = stateOf(session, record);
   const [tapped, setTapped] = useState(null);
-  const [view, setView] = useState('work');
+  // review A7: a save still unconfirmed for this investigation opens on the readiness check, where "Check the record" is
+  const [view, setView] = useState(() => (sr.save.sessionId === session.sessionId && ['uncertain', 'checking'].includes(sr.save.status) ? 'ready' : 'work'));
   const [clearAsk, setClearAsk] = useState(null);
   const [themeOwn, setThemeOwn] = useState(false);
   const rootRef = useRef(null);
@@ -387,11 +388,17 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
   const readyHeadRef = useRef(null);
   const panelId = `sr-q-panel${useId()}`;
   const byId = findingsById(record);
+  // review A13: a finding corrected since a step added it is marked where its report names it
+  const supersededIds = new Set((record?.superseded ?? []).map((f) => f?.findingId).filter(Boolean));
   const busy = sr.pending !== null || sr.waiting;
   const running = sr.running;
   const stepsLeft = remainingOf(session);
   const next = thesis.nextQuestion ?? null;
   const openId = openQuestionOf(next, tapped);
+  // review A1 (K-6): once the server's nextQuestion moves, the tap is spent — it never revives when nextQuestion returns
+  useEffect(() => { setTapped((t) => (t && t.atNext !== next ? null : t)); }, [next]);
+  // review A9: Change's confirm speaks of the card it was opened on: another question opened, or a new card, retires it
+  useEffect(() => { setClearAsk(null); }, [openId, thesis.rev]);
   const checking = open && view === 'ready';
   const mark = researchMarkOf(thesis, companies) ? Q.researchCompany : null;
   const hasComposer = open && !checking && directionOffered(thesis);
@@ -462,12 +469,12 @@ function Frame({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurre
 
   const top = topQuestionOf(session, record);
   const ctx = {
-    sr, thesis, session, record, companies, byId, agentName, open, busy, running, stepsLeft, phone, mark, panelId, onFree, clearAsk, setClearAsk, confirmClear,
+    sr, thesis, session, record, companies, byId, supersededIds, agentName, open, busy, running, stepsLeft, phone, mark, panelId, onFree, clearAsk, setClearAsk, confirmClear,
     themeOwn, setThemeOwn, f, statusHere: true,
   };
   const topEl = (
     <TopQuestion top={top} editable={open && top.ownWords} busy={busy} failure={questionFailure} onSave={(text) => sr.askQuestion({ mode: 'set', text })}
-      stepsLeft={stepsLeft} stepBudget={session.stepBudget ?? 0} topRef={topRef} more={open ? <MoreActions onDiscard={onDiscard} disabled={busy} where="top" /> : null} />
+      stepsLeft={stepsLeft} stepBudget={session.stepBudget ?? 0} topRef={topRef} more={open && !checking ? <MoreActions onDiscard={onDiscard} disabled={busy} where="top" /> : null} />
   );
 
   if (checking) {

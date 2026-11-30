@@ -55,7 +55,8 @@ export function nameAndSymbolOf(symbol, companies) {
   return typeof c?.name === 'string' && c.name ? Q.nameAndSymbol(c.name, symbol) : symbol;
 }
 
-const held = (thesis, part) => ['set', 'stale'].includes(thesis?.parts?.[part]?.state);
+/** A part the card holds now (review A15: "when set" — a stale part is not drawn as an answer). */
+const held = (thesis, part) => thesis?.parts?.[part]?.state === 'set';
 const firstMissing = (q) => (Array.isArray(q?.missing) && q.missing[0] ? q.missing[0] : null);
 
 /**
