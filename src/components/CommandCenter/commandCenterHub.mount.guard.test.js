@@ -1545,6 +1545,51 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     expect(importedNames("import IdeaBookScreen from '../PracticeField/IdeaBookScreen';", '/PracticeField/IdeaBookScreen')).toEqual(['default']);
   });
 
+  // The round before the flip (the integration report's Q-1; the Fable cumulative review §G): slice 4 opened the Idea book's small parts,
+  // style and words to the whole hub, and slice 5's premise ("the hub cannot reach these parts") rested on no row. This pins, per name,
+  // which hub files take each one, as the row above does for the screen's parts: a part taken anywhere else is a decision, not a drift.
+  // A namespace import reads as 'default', which no file may take.
+  const IDEA_BOOK_TAKERS = Object.freeze({
+    '/PracticeField/IdeaBookParts': {
+      CallWord: ['BookSheets.jsx', 'sections/BookSetups.jsx'],
+      DeskMark: ['BookSheets.jsx', 'sections/BookIdeas.jsx', 'sections/BookSetups.jsx'],
+      Eyebrow: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      Quote: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+    },
+    '/PracticeField/ideaBookStyle': {
+      BOOK_TEXT: ['BookSheets.jsx'],
+      HAIR: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      IB: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      mono: ['BookSheets.jsx', 'sections/BookIdeas.jsx'],
+      signColor: ['BookSheets.jsx'],
+    },
+    '/PracticeField/ideaBookCopy': {
+      IDEA_BOOK_COPY: ['BookSheets.jsx', 'sections/BookIdeas.jsx', 'sections/BookSetups.jsx'],
+      finishedKeyOf: ['BookLayout.jsx'],
+      thesisCapOf: ['BookSheets.jsx'],
+    },
+  });
+  /** name -> the sorted hub files that take it from `tail`, over `sources` ([rel, code without comments]). */
+  const ideaBookTakersOf = (tail, sources) => {
+    const out = {};
+    for (const [rel, code] of sources) {
+      for (const name of importedNames(code, tail)) (out[name] ??= []).push(rel);
+    }
+    for (const name of Object.keys(out)) out[name] = [...new Set(out[name])].sort();
+    return out;
+  };
+  const expectedTakers = (tail) => Object.fromEntries(Object.entries(IDEA_BOOK_TAKERS[tail]).map(([name, files]) => [name, files.map(HUB_FILE).sort()]));
+
+  it('the round before the flip: each Idea book part, style value and word is taken by the hub files listed for it, and no other', () => {
+    const sources = hubDirFiles().map((rel) => [rel, stripComments(read(rel))]);
+    for (const tail of Object.keys(IDEA_BOOK_TAKERS)) expect(ideaBookTakersOf(tail, sources), tail).toEqual(expectedTakers(tail));
+    // The row bites: a part planted in a hub file not on its list fails it, and so does a namespace import of a parts module.
+    const planted = [...sources, [HUB_FILE('sections/BookOverview.jsx'), "import { CallWord } from '../../PracticeField/IdeaBookParts';"]];
+    expect(ideaBookTakersOf('/PracticeField/IdeaBookParts', planted)).not.toEqual(expectedTakers('/PracticeField/IdeaBookParts'));
+    const spaced = [...sources, [HUB_FILE('BookBand.jsx'), "import * as copy from '../PracticeField/ideaBookCopy.js';"]];
+    expect(ideaBookTakersOf('/PracticeField/ideaBookCopy', spaced)).not.toEqual(expectedTakers('/PracticeField/ideaBookCopy'));
+  });
+
   // Slice 5 (spec PH-16; Amendment D PH-49; review S5G-2): the market state has ONE reader in the hub, the readers (hub/useHubReaders.js),
   // whose one render-time read the games and the book layout's header share. Any other hub file taking the module, under any name or as a
   // namespace, fails here: a second read at render would let the header's word and the games' phase disagree.

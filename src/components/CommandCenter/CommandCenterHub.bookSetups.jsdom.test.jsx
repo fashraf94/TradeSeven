@@ -48,6 +48,7 @@ import BookSetups from './sections/BookSetups';
 import IdeaBookScreen, { DesksTab } from '../PracticeField/IdeaBookScreen';
 import { IdeaBookPartsOptions } from '../PracticeField/ideaBookPartsOptions';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
+import { CallWord } from '../PracticeField/IdeaBookParts';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { BUYS_NEXT_WINDOW, DESK_NAMES, FAILED_CHECK, OPEN_SLOT } from '../../../api/_utils/practiceField/bookViewCopy.js';
@@ -530,5 +531,56 @@ describe('the parts\' option: only a host that sets it loses the Desks content\'
       mounted.push(y);
       expect(y.host.querySelector('[data-ib-desk]').children, JSON.stringify(value)).toHaveLength(4);
     }
+  });
+});
+
+// ── The round before the flip: the Idea book's own parts (the integration report's Q-1; the Fable cumulative review §G) ─────────
+
+describe('the round before the flip: Setups draws the Idea book\'s own parts — the call\'s word, its caption and the desk\'s mark', () => {
+  it.each([
+    ['exitCalled', 'Exit'],
+    ['reviewDate', 'Hold'],
+    ['full', 'Hold'],
+  ])('%s: the call\'s word is the built CallWord, drawn exactly as the Idea book draws it (%s)', (scene, kind) => {
+    const view = viewOf(scene);
+    const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
+    const word = one(idea, '[data-hub-setups-kind]');
+    const built = mount(<CallWord kind={kind} />);
+    mounted.push(built);
+    expect(word.innerHTML).toBe(built.host.innerHTML);
+    expect(word.textContent).toBe(kind);
+  });
+
+  it('Exit is drawn solid and Hold is not, as the Idea book draws them (the review: "Exit drawn like Hold")', () => {
+    const fill = (scene) => one(one(renderPanel(viewOf(scene)), '[data-hub-setups="idea"]'), '[data-hub-setups-kind]').firstElementChild.style.background;
+    expect(fill('exitCalled')).not.toBe(fill('reviewDate'));
+    expect(fill('reviewDate')).toBe('transparent');
+  });
+
+  it('the call\'s caption is IDEA_BOOK_COPY.afterClose itself: the hub\'s copy holds no caption of its own', () => {
+    expect(Object.hasOwn(BOOK.setups, 'callCap')).toBe(false);
+    expect(Object.keys(BOOK.setups).sort()).toEqual(['heading', 'runsLabel', 'runsSep']);
+    for (const scene of ['full', 'exitCalled', 'reviewDate']) {
+      const view = viewOf(scene);
+      const call = shortCallOf(view).call;
+      const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
+      expect(textOf(idea, '[data-hub-setups-cap]'), scene).toBe(IDEA_BOOK_COPY.afterClose(call.deskName, call.date));
+    }
+  });
+
+  it.each(SCENE_NAMES.filter((s) => s !== 'noBook'))('%s: "Runs your short-term slot" draws the built DeskMark, named for the desk, so a screen reader meets a named image', (scene) => {
+    let view;
+    try { view = viewOf(scene); } catch { return; }
+    if (!view || !Array.isArray(view.desks)) return;
+    const runs = one(renderPanel(view), '[data-hub-setups="runs"]');
+    const desk = deskOf(view);
+    const marks = runs.querySelectorAll('[data-ib-desk-mark]');
+    if (!desk) { expect(marks).toHaveLength(0); return; }
+    expect(marks).toHaveLength(1);
+    expect(marks[0].getAttribute('data-ib-desk-mark')).toBe('archetype');
+    expect(marks[0].getAttribute('role')).toBe('img');
+    expect(marks[0].getAttribute('aria-label')).toBe(`${desk.deskName} mark`);
+    // The line's words are unchanged: the mark carries no text.
+    expect(runs.textContent).toBe(`${BOOK.setups.runsLabel}${BOOK.setups.runsSep}${view.archetype?.name ?? BOOK.band.archetypeFallback}`);
   });
 });
