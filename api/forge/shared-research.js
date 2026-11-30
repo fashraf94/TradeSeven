@@ -55,7 +55,7 @@ import { QUESTION_SCHEMA, QUESTION_MODEL_MS, proposedQuestionOf, playerQuestionO
 import {
   shapeOf, openingCardOf, builderQuestionOf, cardContextOf, thesisViewOf, isGoalOffered, applyProposals, blockedNow,
 } from '../_utils/sharedResearch/thesis.js';
-import { steeringGoalsOf } from '../_utils/sharedResearch/thesis.js';
+import { steeringGoalsOf, standingCardOf } from '../_utils/sharedResearch/thesis.js';
 import {
   buildSchemaOf, schemaKeyOf, turnShapeOf, validateBuildTurn, buildCandidateNamesOf, builderFallbackReplyOf,
 } from '../_utils/sharedResearch/thesisSchema.js';
@@ -806,7 +806,10 @@ async function handleBuildStep(body, res, { db, uid, frame = false }) {
   const fit = fitPrompt({
     system, findings: current, items, protectedIds: new Set(cardFindingIdsOf(card)),
     render: (parts) => renderBuildUser({
-      question: record.question, entryKind: session.entry?.kind, goal, part, shape: turnShape, direction, card, supported: companiesBefore.supported,
+      question: record.question, entryKind: session.entry?.kind, goal, part, shape: turnShape, direction,
+      // Amendment C C7 R-2, the switch on: a point against that no longer stands is not shown to the model as the why's
+      card: frame === true ? standingCardOf(card, cardContextOf({ record, supported: companiesBefore.supported, session, frame })) : card,
+      supported: companiesBefore.supported,
       stepsLeft, findings: parts.findings, items: parts.items, retrieval: retrievalState, room, universe,
       workingQuestion: session.question ?? null, // Amendment C K-9: shown wherever it is stored (N-2)
     }),
@@ -847,6 +850,7 @@ async function handleBuildStep(body, res, { db, uid, frame = false }) {
     checked = validateBuildTurn(turn.output, {
       record, items: fit.items, readAt: r && !r.error ? r.readAt : null, partnerExchangeId, partnerAt: persistIso, nowIso: persistIso,
       mintFindingId: newFindingId, names, partnerName, method, card, goal, part, shape: turnShape, universe,
+      frame, // Amendment C C7 R-3: a point against needs a Source-backed finding (the switch on)
     });
   } catch (err) {
     // a paid call is never left unrecorded (review RC-1): the step fails, logged, its call counted, the session released

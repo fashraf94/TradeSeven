@@ -178,11 +178,15 @@ export const GOAL_QUESTION = Object.freeze({
 });
 /** The question each card part belongs to (§C2): the theme belongs to `real` but never moves its state. */
 export const PART_QUESTION = Object.freeze({ theme: 'real', segment: 'who', names: 'who', why: 'why', wrongIf: 'breaks', timeFrame: 'know' });
-/** What may still be missing from each question (§C2), the closed list. `reason_for` carries the names it is missing for. */
+/**
+ * What may still be missing from each question (§C2), the closed list. `reason_for` carries the names it is missing for.
+ * Amendment C C7 R-4 added `segment_stale` (the names hold under a stale chosen segment) and `confirm_why` (a complete
+ * why proposal waits for the player's confirm).
+ */
 export const QUESTION_MISSING = Object.freeze({
   real: Object.freeze(['not_checked', 'no_source_found']),
-  who: Object.freeze(['segment_or_names', 'names', 'no_listed_company']),
-  why: Object.freeze(['reasons', 'reason_for']),
+  who: Object.freeze(['segment_or_names', 'names', 'no_listed_company', 'segment_stale']),
+  why: Object.freeze(['reasons', 'reason_for', 'confirm_why']),
   breaks: Object.freeze(['point_against', 'wrong_if']),
   know: Object.freeze(['time_frame']),
 });

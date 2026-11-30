@@ -230,6 +230,12 @@ describe('N-6: own words get a claim check — offered first until one completes
     const check = await build(o.session.sessionId, 1, 'verify_source', CHECK([]));
     expect(qOf(check.body.thesis, 'real')).toMatchObject({ state: 'partly', missing: [{ code: 'no_source_found' }] });
     expect(check.body.thesis.nextQuestion).not.toBe('real');
+    // C7 R-5: on own words the claim check stays on offer while `real` is not answered — and a second check can answer it
+    expect(goalsOf(check.body.thesis)[0]).toBe('verify_source');
+    const again = await build(o.session.sessionId, 2, 'verify_source', CHECK());
+    expect(again.statusCode, JSON.stringify(again.body)).toBe(200);
+    expect(qOf(again.body.thesis, 'real').state).toBe('answered');
+    expect(goalsOf(again.body.thesis)).not.toContain('verify_source');
   });
   it('off: verify_source is not offered on own words, and asking for it is refused as before', async () => {
     state.questions = 'off';
@@ -274,6 +280,63 @@ describe('N-7 to N-9: the point against has a step of its own', () => {
     expect(list.thesisCard.why.against).toEqual(why.against);
     expect(list.thesisCard.findingIds).toEqual(expect.arrayContaining(why.against.findingIds));
     expect(list.thesisCard.schemaVersion).toBe(1);
+  });
+  it('C7 R-2 at the route: once its finding is corrected the point against is absent — the why holds, the save goes through and the saved card carries none', async () => {
+    const run = await toConfirmedWhy({ kept: true });
+    const a = await build(run.id, 4, 'find_against', AGAINST());
+    const againstId = a.body.thesis.parts.why.against.findingIds[0];
+    // a strengthen step corrects the finding the point against rests on (a retrieved fact supersedes it)
+    const s = await build(run.id, 5, 'strengthen', out({
+      reply: 'A newer source states it differently.',
+      findings: [{ tempId: 'c1', kind: 'coverage', fact: 'Several large buyers now design most of their own chips.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 2, from: [], reason: null }, at: null, supersedes: againstId }],
+    }), { part: 'why' });
+    expect(s.statusCode, JSON.stringify(s.body)).toBe(200);
+    expect(s.body.thesis.parts.why).toMatchObject({ state: 'set', against: null });
+    expect(qOf(s.body.thesis, 'breaks').missing).toContainEqual({ code: 'point_against' });
+    expect(goalsOf(s.body.thesis)).toContain('find_against');
+    // the options rest on the corrected finding, so the player writes the wrong-if
+    let r = await card(run.id, 10, 'set', 'wrongIf', { text: 'big buyers cut accelerator spending for two quarters' }, s.body.thesis.rev);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    r = await card(run.id, 11, 'set', 'timeFrame', 'positional', r.body.thesis.rev);
+    expect(r.body.thesis).toMatchObject({ ready: true, blockers: [] });
+    const save = await post({ action: 'adopt', sessionId: run.id, rev: r.body.thesis.rev });
+    expect(save.statusCode, JSON.stringify(save.body)).toBe(200);
+    const list = env.doc(`watchlists/${save.body.watchlistId}`);
+    expect(list.thesisCard.why.against).toBeNull();
+    expect(list.thesisCard.findingIds).not.toContain(againstId);
+    expect(list.thesisCard.schemaVersion).toBe(1);
+    // the stored card keeps the partner's point against as it was written; only what reads it judges it absent
+    expect(sessionDoc(run.id).thesis.why.against.findingIds).toEqual([againstId]);
+  });
+  it('C7 R-2: the model is never shown a point against that no longer stands', async () => {
+    const run = await toConfirmedWhy({ kept: true });
+    const a = await build(run.id, 4, 'find_against', AGAINST());
+    const againstId = a.body.thesis.parts.why.against.findingIds[0];
+    expect(state.turns.at(-1).user).toContain('point against: none found yet');
+    await build(run.id, 5, 'strengthen', out({ reply: 'Shown.', findings: [] }), { part: 'why' });
+    expect(state.turns.at(-1).user).toContain('point against: Several large buyers design their own chips.');
+    await build(run.id, 6, 'strengthen', out({
+      reply: 'A newer source states it differently.',
+      findings: [{ tempId: 'c1', kind: 'coverage', fact: 'Several large buyers now design most of their own chips.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 2, from: [], reason: null }, at: null, supersedes: againstId }],
+    }), { part: 'why' });
+    await build(run.id, 7, 'find_against', NO_AGAINST());
+    expect(state.turns.at(-1).user).toContain('point against: none found yet');
+  });
+  it('C7 R-6 at the route: a changed why keeps the partner\'s point against, and the confirm of a new proposal puts it back', async () => {
+    const run = await toConfirmedWhy({ kept: true });
+    const a = await build(run.id, 4, 'find_against', AGAINST());
+    const kept = a.body.thesis.parts.why.against;
+    const cleared = await card(run.id, 20, 'clear', 'why', undefined, a.body.thesis.rev);
+    expect(cleared.statusCode, JSON.stringify(cleared.body)).toBe(200);
+    expect(cleared.body.thesis.parts.why).toMatchObject({ state: 'unset', against: kept });
+    const why = await build(run.id, 5, 'build_why', WHY());
+    expect(why.statusCode, JSON.stringify(why.body)).toBe(200);
+    const confirmed = await card(run.id, 21, 'confirm', 'why', undefined, why.body.thesis.rev);
+    expect(confirmed.statusCode, JSON.stringify(confirmed.body)).toBe(200);
+    expect(confirmed.body.thesis.parts.why).toMatchObject({ state: 'set', against: kept });
+    // a names change drops it with the why
+    const renamed = await card(run.id, 22, 'clear', 'names', undefined, confirmed.body.thesis.rev);
+    expect(renamed.body.thesis.parts.why.against).toBeNull();
   });
   it('an unsourced one is dropped: the reply is the plain line, the card keeps no point against, and the step stays on offer', async () => {
     const run = await toConfirmedWhy();

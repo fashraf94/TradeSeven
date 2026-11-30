@@ -42,11 +42,11 @@ function againstCard({ against = null, why = true, names = ['NVDA'] } = {}) {
   return c;
 }
 const base = (over = {}) => ({ reply: 'Large buyers design their own chips, which cuts against the why.', findings: [], against: { text: '', refs: [] }, wrongIfOptions: [], pick: null, ...over });
-function validate(output, { goal = 'find_against', card = againstCard(), record = RECORD, shape } = {}) {
+function validate(output, { goal = 'find_against', card = againstCard(), record = RECORD, shape, frame = true } = {}) {
   let n = 100;
   return validateBuildTurn(output, {
     record, items: ITEMS, readAt: READ, partnerExchangeId: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', partnerAt: NOW, nowIso: NOW,
-    mintFindingId: () => id(++n), names: NAMES, partnerName: 'Atlas', card, goal, part: null, ...(shape ? { shape } : {}),
+    mintFindingId: () => id(++n), names: NAMES, partnerName: 'Atlas', card, goal, part: null, ...(shape ? { shape } : {}), frame,
   });
 }
 const AGAINST = { text: 'Four of six large buyers design their own chips.', refs: [id(4)] };
@@ -182,6 +182,47 @@ describe('the validator (rules 2 to 4; N-8, N-9)', () => {
     });
     expect(v.notes).toContain('ignored:against');
     expect(v.proposals.against).toBeUndefined();
+  });
+});
+
+describe('C7 R-3: a point against needs a Source-backed finding — never the player\'s own observation (the switch on)', () => {
+  const OBS = { ...F(6, 'observation', null, 'unverified', 'I think big buyers build their own chips.'), statusReason: 'player_words' };
+  const withObs = { ...RECORD, findings: [...RECORD.findings, OBS] };
+  it('find_against citing only an inference is dropped (not_source_backed), and the plain line replaces the reply', () => {
+    const v = validate(base({ against: { text: 'Nvidia may not keep its lead.', refs: [id(3)] } }));
+    expect(v.notes).toContain('dropped:against:not_source_backed');
+    expect(v.proposals.against).toBeUndefined();
+    expect(v.reply).toBe(NO_AGAINST_LINE);
+  });
+  it('citing only the player\'s own observation is dropped', () => {
+    const v = validate(base({ against: { text: 'Big buyers build their own chips.', refs: [id(6)] } }), { record: withObs });
+    expect(v.notes).toContain('dropped:against:not_source_backed');
+  });
+  it('the player\'s own observation never counts — even one marked verified', () => {
+    const odd = { ...RECORD, findings: [...RECORD.findings, F(7, 'observation', null, 'verified', 'Big buyers build their own chips.')] };
+    const v = validate(base({ against: { text: 'Big buyers build their own chips.', refs: [id(7)] } }), { record: odd });
+    expect(v.notes).toContain('dropped:against:not_source_backed');
+  });
+  it('one Source-backed finding among its refs is enough', () => {
+    const v = validate(base({ against: { text: 'Large buyers design their own chips.', refs: [id(3), id(4)] } }));
+    expect(v.proposals.against.findingIds).toEqual([id(3), id(4)]);
+  });
+  it('the point against inside a why proposal follows the same rule', () => {
+    let n = 100;
+    const ask = (against, frame) => validateBuildTurn({
+      reply: 'One reason holds.', findings: [], why: { shared: 'it sells the accelerators data centers buy', reasons: [{ companyName: 'Nvidia', symbolCandidate: 'NVDA', text: 'Data centers are most of its sales.', refs: [id(2)] }], against },
+      wrongIfOptions: [], timeFramePick: null, pick: null,
+    }, {
+      record: withObs, items: ITEMS, readAt: READ, partnerExchangeId: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', partnerAt: NOW, nowIso: NOW,
+      mintFindingId: () => id(++n), names: NAMES, partnerName: 'Atlas', card: againstCard({ why: false }), goal: 'build_why', part: null, frame,
+    });
+    const inference = ask({ text: 'Nvidia may not keep its lead.', refs: [id(3)] }, true);
+    expect(inference.notes).toContain('dropped:why.against:not_source_backed');
+    expect(inference.proposals.why.against).toBeNull();
+    expect(ask({ text: 'Big buyers build their own chips.', refs: [id(6)] }, true).proposals.why.against).toBeNull();
+    expect(ask({ text: 'Large buyers design their own chips.', refs: [id(4)] }, true).proposals.why.against).toEqual({ text: 'Large buyers design their own chips.', findingIds: [id(4)] });
+    // the switch off: today's rule 2 (a current finding)
+    expect(ask({ text: 'Nvidia may not keep its lead.', refs: [id(3)] }, false).proposals.why.against).toEqual({ text: 'Nvidia may not keep its lead.', findingIds: [id(3)] });
   });
 });
 

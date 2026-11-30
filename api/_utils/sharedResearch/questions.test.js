@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   emptyCard, cardContextOf, readinessOf, thesisViewOf, offeredGoalsOf, isGoalOffered, applyCardOp, applyProposals, carriedIdsOf,
-  partStatesOf, verifiedOf, steeringGoalsOf,
+  partStatesOf, verifiedOf, steeringGoalsOf, savedCardOf, standingCardOf,
 } from './thesis.js';
 import { turnShapeOf } from './thesisSchema.js';
 import { questionsOf, frameOf, questionOfGoal, landedOf, stepReportOf, CHECK_FINDINGS_MAX } from './questions.js';
@@ -63,7 +63,8 @@ describe('the vocabulary (K-2, §C2)', () => {
     expect(GOAL_QUESTION).toEqual({ verify_source: 'real', map_segments: 'who', find_names: 'who', build_why: 'why', find_against: 'breaks', direction: null });
     expect(PART_QUESTION).toEqual({ theme: 'real', segment: 'who', names: 'who', why: 'why', wrongIf: 'breaks', timeFrame: 'know' });
     expect(Object.keys(PART_QUESTION)).toEqual([...THESIS_PARTS]);
-    expect(QUESTION_MISSING).toEqual({ real: ['not_checked', 'no_source_found'], who: ['segment_or_names', 'names', 'no_listed_company'], why: ['reasons', 'reason_for'], breaks: ['point_against', 'wrong_if'], know: ['time_frame'] });
+    // C7 R-4 appended segment_stale and confirm_why
+    expect(QUESTION_MISSING).toEqual({ real: ['not_checked', 'no_source_found'], who: ['segment_or_names', 'names', 'no_listed_company', 'segment_stale'], why: ['reasons', 'reason_for', 'confirm_why'], breaks: ['point_against', 'wrong_if'], know: ['time_frame'] });
     expect(STEP_LANDED).toEqual(['theme_suggestion', 'segment_map', 'why_proposal', 'why_proposal_incomplete', 'point_against', 'wrong_if_options', 'time_frame_suggestion', 'pick']);
     for (const x of [THESIS_QUESTIONS, QUESTION_STATES, GOAL_QUESTION, PART_QUESTION, QUESTION_MISSING, STEP_LANDED]) expect(Object.isFrozen(x)).toBe(true);
   });
@@ -106,9 +107,10 @@ describe('real — is it real? (the claim check; the theme never moves it)', () 
     const ctx = ctxOf({ findings, s: session({ exchanges: [checkEx(['v1'])] }) });
     expect(q(cardWith(), ctx).real.state).toBe('partly');
   });
-  it('the latest claim check is the one read', () => {
-    const ctx = ctxOf({ s: session({ exchanges: [checkEx(['v1']), checkEx(['u1'])] }) });
-    expect(q(cardWith(), ctx).real.state).toBe('partly');
+  it('C7 R-5: every completed check is read, not only the latest — an earlier check\'s Source-backed finding answers it', () => {
+    const ctx = ctxOf({ s: session({ exchanges: [checkEx(['v1']), checkEx(['u1', 'v2'])] }) });
+    expect(q(cardWith(), ctx).real).toMatchObject({ state: 'answered', check: { findingIds: ['v1', 'v2'], lead: 'v1' } });
+    expect(q(cardWith(), ctxOf({ s: session({ exchanges: [checkEx(['u1']), checkEx(['iN'])] }) })).real.state).toBe('partly');
   });
 });
 
@@ -142,7 +144,7 @@ describe('who — who earns from it? (the segment, the names)', () => {
     const card = cardWith({ segment: true, names: ['NVDA'], why: true, wrongIf: true, timeFrame: 'swing' });
     const superseded = [...BASE, F('c9', 'coverage', null, 'verified', { supersedes: 'c1' })];
     const ctx = ctxOf({ findings: superseded, s: session({ exchanges: [checkEx(['v1'])] }) });
-    expect(q(card, ctx).who).toEqual({ id: 'who', n: 2, state: 'partly', missing: [] });
+    expect(q(card, ctx).who).toEqual({ id: 'who', n: 2, state: 'partly', missing: [{ code: 'segment_stale' }] }); // C7 R-4
     const v = thesisViewOf(card, ctx);
     expect(v.ready).toBe(false);
     expect(v.answered).toBeLessThan(5);
@@ -158,17 +160,17 @@ describe('why — why would it pay off? (the shared reason and each name\'s)', (
   it('open, reasons: no proposal, nothing set', () => {
     expect(q(cardWith({ names: ['NVDA'] })).why).toEqual({ id: 'why', n: 3, state: 'open', missing: [{ code: 'reasons' }] });
   });
-  it('partly: a complete why proposal waits (nothing missing from the research)', () => {
+  it('partly, confirm_why: a complete why proposal waits for the player\'s confirm (C7 R-4)', () => {
     const c = cardWith({ names: ['NVDA'] });
     c.why.proposal = { shared: 's', reasons: [{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }], against: null, forNames: ['NVDA'] };
-    expect(q(c).why).toMatchObject({ state: 'partly', missing: [] });
+    expect(q(c).why).toMatchObject({ state: 'partly', missing: [{ code: 'confirm_why' }] });
   });
   it('partly, reason_for with symbols: an incomplete proposal waits', () => {
     const c = cardWith({ names: ['NVDA', 'AMD'] });
     c.why.proposal = { shared: 's', reasons: [{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }, { symbol: 'AMD', text: 't', findingIds: ['iN'] }], against: null, forNames: ['NVDA', 'AMD'] };
     expect(q(c).why).toMatchObject({ state: 'partly', missing: [{ code: 'reason_for', symbols: ['AMD'] }] });
   });
-  it('partly: the set why is stale — reason_for when a name lost its reason; reasons when a reason no longer holds; nothing when only the point against\'s finding changed', () => {
+  it('partly: the set why is stale — reason_for when a name lost its reason; reasons when a reason no longer holds; a point against\'s finding changing never makes it stale (C7 R-2)', () => {
     const lost = cardWith({ names: ['NVDA', 'AMD'], why: true });
     const findings = [...BASE.filter((f) => f.findingId !== 'eA'), F('eA', 'earnings_fact', 'AMD', 'unverified')];
     expect(q(lost, ctxOf({ findings })).why).toMatchObject({ state: 'partly', missing: [{ code: 'reason_for', symbols: ['AMD'] }] });
@@ -177,10 +179,10 @@ describe('why — why would it pay off? (the shared reason and each name\'s)', (
     twoReasons.why.reasons.push({ symbol: 'NVDA', text: 'NVDA ships the chips', findingIds: ['v1'] });
     const reasonGone = [...BASE, F('v8', 'release', 'NVDA', 'verified', { supersedes: 'v1' })];
     expect(q(twoReasons, ctxOf({ findings: reasonGone })).why).toMatchObject({ state: 'partly', missing: [{ code: 'reasons' }] });
-    // review F2b: only the point against's finding changed — the why misses nothing; `breaks` names the point against
+    // C7 R-2: only the point against's finding changed — the why still holds; `breaks` names the point against
     const againstGone = cardWith({ names: ['NVDA'], why: true });
     const superseded = [...BASE, F('c9', 'coverage', null, 'verified', { supersedes: 'c1' })];
-    expect(q(againstGone, ctxOf({ findings: superseded })).why).toMatchObject({ state: 'partly', missing: [] });
+    expect(q(againstGone, ctxOf({ findings: superseded })).why).toEqual({ id: 'why', n: 3, state: 'answered', missing: [] });
     expect(q(againstGone, ctxOf({ findings: superseded })).breaks.missing).toContainEqual({ code: 'point_against' });
   });
   it('answered: the why is set and holds', () => {
@@ -242,27 +244,45 @@ describe('answered and nextQuestion (§C2)', () => {
     const checked = ctxOf({ s: session({ exchanges: [checkEx(['v1'])] }) });
     expect(thesisViewOf(all, checked)).toMatchObject({ filled: 6, answered: 5, nextQuestion: null });
   });
-  it('the next question is the first open one; else the first partly one; null when all are answered', () => {
-    expect(frameOf([{ id: 'real', state: 'answered' }, { id: 'who', state: 'partly' }, { id: 'why', state: 'open' }])).toEqual({ answered: 1, nextQuestion: 'why' });
-    expect(frameOf([{ id: 'real', state: 'answered' }, { id: 'who', state: 'partly' }, { id: 'why', state: 'partly' }])).toEqual({ answered: 1, nextQuestion: 'who' });
-    expect(frameOf([{ id: 'real', state: 'answered' }, { id: 'who', state: 'answered' }])).toEqual({ answered: 2, nextQuestion: null });
+  it('C7 R-1: the first question not answered that something on offer can move — a research choice of its question, or a free choice of its part', () => {
+    const qs = [{ id: 'real', state: 'answered' }, { id: 'who', state: 'partly' }, { id: 'why', state: 'open' }];
+    expect(frameOf(qs, { research: [{ goal: 'build_why', question: 'why' }], free: [] })).toEqual({ answered: 1, nextQuestion: 'why' });
+    expect(frameOf(qs, { research: [{ goal: 'build_why', question: 'why' }], free: [{ op: 'set', part: 'names' }] })).toEqual({ answered: 1, nextQuestion: 'who' });
+    expect(frameOf(qs, { research: [{ goal: 'map_segments', question: 'who' }], free: [] }).nextQuestion).toBe('who');
+    expect(frameOf([{ id: 'real', state: 'answered' }, { id: 'who', state: 'answered' }], { research: [{ goal: 'map_segments', question: 'who' }] })).toEqual({ answered: 2, nextQuestion: null });
   });
-  it('a real whose check has run is never suggested again — partly included', () => {
-    expect(frameOf([{ id: 'real', state: 'partly' }, { id: 'who', state: 'answered' }, { id: 'why', state: 'partly' }]).nextQuestion).toBe('why');
-    expect(frameOf([{ id: 'real', state: 'partly' }, { id: 'who', state: 'answered' }]).nextQuestion).toBeNull();
-    expect(frameOf([{ id: 'real', state: 'open' }, { id: 'who', state: 'open' }]).nextQuestion).toBe('real');
+  it('C7 R-1: a clear never counts, nor the theme\'s free choices, nor a direction; null when nothing qualifies', () => {
+    const qs = [{ id: 'real', state: 'open' }, { id: 'who', state: 'partly' }, { id: 'why', state: 'open' }];
+    expect(frameOf(qs, { research: [{ goal: 'direction', question: null }], free: [{ op: 'clear', part: 'segment' }, { op: 'set', part: 'theme' }, { op: 'confirm', part: 'theme' }] }).nextQuestion).toBeNull();
+    expect(frameOf(qs).nextQuestion).toBeNull();
+    expect(frameOf(qs, { free: [{ op: 'clear', part: 'why' }, { op: 'confirm', part: 'why' }] }).nextQuestion).toBe('why');
+  });
+  it('a real whose check has run is never suggested again — partly included, even with the check on offer (C7 R-1, R-5)', () => {
+    const research = [{ goal: 'verify_source', question: 'real' }, { goal: 'build_why', question: 'why' }];
+    expect(frameOf([{ id: 'real', state: 'partly' }, { id: 'who', state: 'answered' }, { id: 'why', state: 'partly' }], { research }).nextQuestion).toBe('why');
+    expect(frameOf([{ id: 'real', state: 'partly' }, { id: 'who', state: 'answered' }], { research }).nextQuestion).toBeNull();
+    expect(frameOf([{ id: 'real', state: 'open' }, { id: 'who', state: 'open' }], { research }).nextQuestion).toBe('real');
+  });
+  it('C7 R-1 (Q-1): after a map lands on own words, with no names yet, the next question is "who", never "why"', () => {
+    const c = cardWith({ theme: false });
+    c.segment.map = [{ label: 'A', line: 'a', findingIds: [] }, { label: 'B', line: 'b', findingIds: [] }];
+    const v = thesisViewOf(c, ctxOf({ supported: [], s: session({ exchanges: [checkEx(['v1'])] }) }));
+    expect(byId(v.questions).why.state).toBe('open');
+    expect(v.nextQuestion).toBe('who');
+    // nothing on offer moves a question: a closed investigation suggests none
+    expect(thesisViewOf(c, ctxOf({ supported: [], s: session({ status: 'completed' }) })).nextQuestion).toBeNull();
   });
   it('an own-words run: real first, then who, why, breaks, know as each is answered', () => {
     const steps = [];
     const read = (card, s = session()) => { const v = thesisViewOf(card, ctxOf({ s })); steps.push([v.nextQuestion, v.answered]); return v; };
     read(cardWith({ theme: false }), session()); // fresh: the claim check is open
     const checked = session({ exchanges: [checkEx(['v1'])] });
-    read(cardWith({ theme: false }), checked); // checked: who is partly (a supported company waits) — but why, breaks, know are open
+    read(cardWith({ theme: false }), checked); // checked: who is partly — a supported company waits to be chosen (C7 R-1)
     read(cardWith({ segment: true, names: ['NVDA'] }), checked);
     read(cardWith({ segment: true, names: ['NVDA'], why: true, against: null }), checked);
     read(cardWith({ segment: true, names: ['NVDA'], why: true, wrongIf: true }), checked);
     read(cardWith({ segment: true, names: ['NVDA'], why: true, wrongIf: true, timeFrame: 'longterm' }), checked);
-    expect(steps).toEqual([['real', 0], ['why', 1], ['why', 2], ['breaks', 3], ['know', 4], [null, 5]]);
+    expect(steps).toEqual([['real', 0], ['who', 1], ['why', 2], ['breaks', 3], ['know', 4], [null, 5]]);
   });
   it('a story run: real while the source check gates, and a check that found nothing never comes back', () => {
     const story = (exchanges = []) => session({ entry: { kind: 'item' }, exchanges });
@@ -278,6 +298,50 @@ describe('answered and nextQuestion (§C2)', () => {
     const v = thesisViewOf(cardWith({ segment: true, names: ['NVDA'], why: true }), cardContextOf({ record: recordOf(), supported: SUPPORTED, session: older, frame: true }));
     expect(v.questions.map((x) => [x.id, x.state])).toEqual([['real', 'open'], ['who', 'answered'], ['why', 'answered'], ['breaks', 'partly'], ['know', 'open']]);
     expect([v.answered, v.nextQuestion]).toEqual([2, 'real']);
+  });
+});
+
+describe('C7 R-4: no partly state reads `missing: []` — swept across the fixtures', () => {
+  it('every partly question names what is missing; every answered one names nothing; every open one names something', () => {
+    const map2 = [{ label: 'A', line: 'a', findingIds: [] }, { label: 'B', line: 'b', findingIds: [] }];
+    const withMap = () => { const c = cardWith({ theme: false }); c.segment.map = map2; return c; };
+    const proposalCard = (reasons, names = ['NVDA']) => { const c = cardWith({ names }); c.why.proposal = { shared: 's', reasons, against: null, forNames: names }; return c; };
+    const deadEnd = () => { const c = cardWith({ segment: true }); c.names.blocked = 'no_listed_company'; return c; };
+    const optionsWait = () => { const c = cardWith({ names: ['NVDA'], why: true, against: null }); c.wrongIf.options = [{ text: 'buyers stop', findingIds: ['c2'] }]; return c; };
+    const suggested = () => { const c = cardWith({ names: ['NVDA'] }); c.timeFrame.suggestion = { value: 'swing', reason: 'r' }; return c; };
+    const namesPick = () => { const c = cardWith(); c.pick = { part: 'names', value: ['NVDA'], reason: 'r', findingIds: [], reasons: [], asked: false }; return c; };
+    const keptAgainst = () => applyCardOp(cardWith({ names: ['NVDA'], why: true }), { op: 'clear', part: 'why' }, ctxOf()).card;
+    const cards = [
+      emptyCard(), cardWith(), cardWith({ theme: false }), withMap(), cardWith({ segment: true }), deadEnd(), namesPick(),
+      cardWith({ names: ['NVDA'] }), cardWith({ segment: true, names: ['NVDA', 'AMD'] }),
+      proposalCard([{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }]),
+      proposalCard([{ symbol: 'NVDA', text: 't', findingIds: ['eN'] }, { symbol: 'AMD', text: 't', findingIds: ['iN'] }], ['NVDA', 'AMD']),
+      cardWith({ names: ['NVDA'], why: true }), cardWith({ names: ['NVDA', 'AMD'], why: true }), cardWith({ names: ['NVDA'], why: true, against: null }),
+      optionsWait(), suggested(), keptAgainst(),
+      cardWith({ names: ['NVDA'], why: true, wrongIf: true }), cardWith({ names: ['NVDA'], why: true, against: null, wrongIf: true }),
+      cardWith({ segment: true, names: ['NVDA'], why: true, wrongIf: true, timeFrame: 'swing' }),
+    ];
+    const sup = (id) => F(`${id}x`, 'coverage', null, 'verified', { supersedes: id });
+    const contexts = [
+      ctxOf(), ctxOf({ supported: [] }), ctxOf({ supported: [SUPPORTED[0]] }),
+      ctxOf({ findings: [...BASE, sup('c1')] }), ctxOf({ findings: [...BASE, sup('c2')] }), ctxOf({ findings: [...BASE, sup('eA')] }), ctxOf({ findings: [...BASE, sup('eN')] }),
+      ctxOf({ s: session({ exchanges: [checkEx([])] }) }), ctxOf({ s: session({ exchanges: [checkEx(['v1'])] }) }),
+      ctxOf({ findings: [...BASE, sup('v1')], s: session({ exchanges: [checkEx(['v1'])] }) }),
+      ctxOf({ s: session({ entry: { kind: 'item' } }) }), ctxOf({ s: session({ status: 'completed' }) }),
+    ];
+    let partly = 0;
+    for (const [i, card] of cards.entries()) {
+      for (const [j, ctx] of contexts.entries()) {
+        for (const x of questionsOf(card, ctx)) {
+          const where = `card ${i}, context ${j}, ${x.id}`;
+          if (x.state === 'partly') { partly += 1; expect(x.missing.length, where).toBeGreaterThan(0); }
+          if (x.state === 'answered') expect(x.missing, where).toEqual([]);
+          if (x.state === 'open') expect(x.missing.length, where).toBeGreaterThan(0);
+          for (const m of x.missing) expect(QUESTION_MISSING[x.id], where).toContain(m.code);
+        }
+      }
+    }
+    expect(partly).toBeGreaterThan(50); // the sweep reaches the partly states it is about
   });
 });
 
@@ -342,9 +406,18 @@ describe('N-6: own words get a claim check — offered first until one completes
     expect(goals(card, ctxOf())).toContain('map_segments');
     expect(isGoalOffered(card, ctxOf(), { goal: 'map_segments' })).toBe(true);
   });
-  it('gone once one has completed', () => {
-    const ctx = ctxOf({ s: session({ exchanges: [checkEx([])] }) });
-    expect(goals(cardWith(), ctx)).not.toContain('verify_source');
+  it('C7 R-5: it stays on offer while `real` is not answered — a check with no Source-backed finding leaves it; a sourced one takes it off', () => {
+    expect(goals(cardWith(), ctxOf({ s: session({ exchanges: [checkEx([])] }) }))[0]).toBe('verify_source');
+    expect(goals(cardWith(), ctxOf({ s: session({ exchanges: [checkEx(['u1', 'iN'])] }) }))[0]).toBe('verify_source');
+    expect(goals(cardWith(), ctxOf({ s: session({ exchanges: [checkEx(['v1'])] }) }))).not.toContain('verify_source');
+    // corrected since: the sourced finding superseded, so `real` is not answered and the check is offered again
+    const corrected = [...BASE, F('v9', 'release', 'NVDA', 'verified', { supersedes: 'v1' })];
+    expect(goals(cardWith(), ctxOf({ findings: corrected, s: session({ exchanges: [checkEx(['v1'])] }) }))[0]).toBe('verify_source');
+  });
+  it('C7 R-5: on a story or a drop, unchanged — once one has completed it is never offered again', () => {
+    for (const kind of ['item', 'signaldrop']) {
+      expect(goals(cardWith(), ctxOf({ s: session({ entry: { kind }, exchanges: [checkEx([])] }) }))).not.toContain('verify_source');
+    }
   });
   it('off: never offered on own words', () => {
     expect(goals(cardWith(), ctxOf({ frame: false }))).not.toContain('verify_source');
@@ -383,8 +456,10 @@ describe('N-7: find_against — offered when the names and the why are set and t
     expect(byId(thesisViewOf(card, ctx).questions).breaks.missing).toContainEqual({ code: 'point_against' });
     const next = applyProposals(card, { goal: 'find_against', part: null, themeSuggestion: null, map: null, why: null, wrongIfOptions: null, timeFrame: null, pick: null, against: { text: 'Big buyers design their own chips', findingIds: ['c2'], forNames: ['NVDA'] } }, ctx);
     expect(next.why.against).toEqual({ text: 'Big buyers design their own chips', findingIds: ['c2'] });
-    expect(partStatesOf(card, ctx).why).toBe('stale');
-    expect(partStatesOf(next, ctx).why).toBe('set'); // §B3: a step repairs a stale part
+    // C7 R-2: the stale one never made the why stale, and the view shows none
+    expect(partStatesOf(card, ctx).why).toBe('set');
+    expect(thesisViewOf(card, ctx).parts.why.against).toBeNull();
+    expect(partStatesOf(next, ctx).why).toBe('set');
     for (const k of ['state', 'by', 'shared', 'reasons']) expect(next.why[k], k).toEqual(card.why[k]);
   });
   it('direction is never asked as own words\' claim check (N-6, review F3): steeringGoalsOf leaves it out', () => {
@@ -440,6 +515,44 @@ describe('N-8: find_against lands the point against and sets nothing', () => {
     const card = applyProposals(cardWith({ names: ['NVDA'], why: true, against: null }), p(), ctxOf());
     expect(applyCardOp(card, { op: 'confirm', part: 'why' }, ctxOf())).toEqual({ ok: false, reason: 'no_suggestion' });
     expect(applyCardOp(card, { op: 'set', part: 'why', value: { keep: [0] } }, ctxOf())).toEqual({ ok: false, reason: 'no_suggestion' });
+  });
+  it('C7 R-2: a point against that no longer stands is absent everywhere — not stale, not blocking the save, not on the saved card (the switch on)', () => {
+    const card = cardWith({ names: ['NVDA'], why: true, wrongIf: true, timeFrame: 'positional', against: { text: 'A few buyers dominate', findingIds: ['c1'] } });
+    const superseded = [...BASE, F('c9', 'coverage', null, 'verified', { supersedes: 'c1' })];
+    const on = ctxOf({ findings: superseded });
+    const off = ctxOf({ findings: superseded, frame: false });
+    expect(readinessOf(card, on)).toEqual({ ready: true, blockers: [] });
+    expect(readinessOf(card, off)).toEqual({ ready: false, blockers: [{ part: 'why', state: 'stale' }] }); // off: today's rule
+    const v = thesisViewOf(card, on);
+    expect(v.parts.why).toMatchObject({ state: 'set', against: null });
+    expect(byId(v.questions).breaks.missing).toContainEqual({ code: 'point_against' });
+    expect(goals(card, on)).toContain('find_against');
+    expect(carriedIdsOf(card, on)).not.toContain('c1');
+    const savedOn = savedCardOf(standingCardOf(card, on), { watchlistId: 'w', sessionId: 's', researchWorkId: 'r', statement: 'x', carried: [], savedAt: 't' });
+    const savedPlain = savedCardOf(card, { watchlistId: 'w', sessionId: 's', researchWorkId: 'r', statement: 'x', carried: [], savedAt: 't' });
+    expect(savedOn.why.against).toBeNull();
+    expect(Object.keys(savedOn)).toEqual(Object.keys(savedPlain));
+    expect(Object.keys(savedOn.why)).toEqual(Object.keys(savedPlain.why));
+    expect(savedOn.schemaVersion).toBe(1);
+    // a point against that stands, and the switch off, leave the card itself
+    expect(standingCardOf(card, ctxOf())).toBe(card);
+    expect(standingCardOf(card, off)).toBe(card);
+  });
+  it('C7 R-6: a why cleared by itself keeps its current point against; a confirm then puts it back on the why; a names change drops it', () => {
+    const card = cardWith({ names: ['NVDA'], why: true, against: { text: 'Big buyers design their own chips', findingIds: ['c2'] } });
+    card.why.proposal = { shared: 'they sell the chips', reasons: [{ symbol: 'NVDA', text: 'chips', findingIds: ['eN'] }], against: null, forNames: ['NVDA'] };
+    const changed = applyCardOp(card, { op: 'clear', part: 'why' }, ctxOf());
+    expect(changed.ok).toBe(true);
+    expect(changed.card.why).toMatchObject({ state: 'unset', reasons: [], against: { text: 'Big buyers design their own chips', findingIds: ['c2'] } });
+    const again = applyCardOp(changed.card, { op: 'confirm', part: 'why' }, ctxOf());
+    expect(again.card.why).toMatchObject({ state: 'set', shared: 'they sell the chips', against: { text: 'Big buyers design their own chips', findingIds: ['c2'] } });
+    // a names change clears the why with it
+    expect(applyCardOp(changed.card, { op: 'set', part: 'names', value: ['AMD'] }, ctxOf()).card.why.against).toBeNull();
+    expect(applyCardOp(card, { op: 'clear', part: 'names' }, ctxOf()).card.why.against).toBeNull();
+    // not current: not kept; the switch off: today's rule, the cleared why loses it
+    const superseded = [...BASE, F('c9', 'coverage', null, 'verified', { supersedes: 'c2' })];
+    expect(applyCardOp(card, { op: 'clear', part: 'why' }, ctxOf({ findings: superseded })).card.why.against).toBeNull();
+    expect(applyCardOp(card, { op: 'clear', part: 'why' }, ctxOf({ frame: false })).card.why.against).toBeNull();
   });
   it('the save carries its findings', () => {
     const card = applyProposals(cardWith({ names: ['NVDA'], why: true, against: null, wrongIf: true, timeFrame: 'positional' }), p(), ctxOf());

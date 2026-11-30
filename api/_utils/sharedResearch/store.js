@@ -50,6 +50,7 @@ import { previewRevOf, sameRev, carriedFor, adoptPreviewOf, assertAssertionsSupp
 import {
   shapeOf, cardContextOf, readinessOf, sentenceOf, priceConditionsOf, carriedIdsOf, savedCardOf, cardOpOf, saveIssueOf, THESIS_CARD_FIELD, CARD_OPS_MAX,
 } from './thesis.js';
+import { standingCardOf } from './thesis.js';
 import { companiesOf } from './companies.js';
 import { CLAIMS_READ_LIMIT } from './opening.js';
 import { RESEARCH_STAMP, universeOf } from './sessionUniverse.js';
@@ -938,7 +939,9 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
     },
     keptOf: (fresh, s) => adapter.evidence(fresh, carriedIdsOf(s.thesis, cardContextOf({ record: fresh, supported: companiesFor(fresh).supported, session: s, frame }))),
     listExtra: ({ watchlistId, fresh, session: s, keptFindingIds, statement: saved }) => ({
-      [THESIS_CARD_FIELD]: savedCardOf(s.thesis, { watchlistId, sessionId, researchWorkId: fresh.researchWorkId, statement: saved, carried: keptFindingIds, savedAt: nowIso }),
+      // Amendment C C7 R-2, the switch on: a point against that no longer stands is not written on the saved card (its
+      // keys and version unchanged: the why's `against` reads null)
+      [THESIS_CARD_FIELD]: savedCardOf(standingCardOf(s.thesis, cardContextOf({ record: fresh, supported: companiesFor(fresh).supported, session: s, frame })), { watchlistId, sessionId, researchWorkId: fresh.researchWorkId, statement: saved, carried: keptFindingIds, savedAt: nowIso }),
     }),
     // B6a X-7: the statement saved, on the session's adoption — what the saved screen shows on a reopened thesis
     adoptionExtra: ({ statement: saved }) => ({ statement: saved }),

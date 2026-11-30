@@ -119,7 +119,7 @@ export function cardContextOf({ record, supported = [], session = null, frame = 
     open: session ? session.status === 'open' && record?.state === 'open' : record?.state === 'open',
     stepsLeft: Math.max(0, budget - used),
     verified: verifiedOf(session),
-    // Amendment C K-4: what the `real` question reads — the latest claim check's finding ids (its partner exchange's)
+    // Amendment C K-4 (C7 R-5): what the `real` question reads — every completed claim check's finding ids
     checkIds: claimCheckIdsOf(session),
     frame: frame === true,
   };
@@ -130,11 +130,16 @@ const isClaimCheck = (e) => e?.who === 'partner' && e.kind === 'step' && e.goal 
 export function verifiedOf(session) {
   return (Array.isArray(session?.exchanges) ? session.exchanges : []).some(isClaimCheck);
 }
-/** The finding ids the latest completed `verify_source` step appended, in order (its partner exchange's); none when none ran. */
+/**
+ * The finding ids every completed `verify_source` step appended, in the order they ran (their partner exchanges'), each
+ * once; none when none ran (Amendment C C7 R-5: `real` reads every completed check, not only the latest).
+ */
 export function claimCheckIdsOf(session) {
-  const last = (Array.isArray(session?.exchanges) ? session.exchanges : []).filter(isClaimCheck).at(-1);
-  return last ? idsOf(last.findingIds) : [];
+  const ids = (Array.isArray(session?.exchanges) ? session.exchanges : []).filter(isClaimCheck).flatMap((e) => idsOf(e.findingIds));
+  return ids.filter((id, i) => ids.indexOf(id) === i);
 }
+/** Has a completed claim check recorded a current Source-backed finding — is `real` answered (C7 R-5)? */
+export const claimCheckAnsweredOf = (ctx) => (Array.isArray(ctx.checkIds) ? ctx.checkIds : []).some((id) => isSourceBacked(ctx, id));
 
 const supportedSymbolsOf = (ctx) => ctx.supported.map((c) => c.symbol);
 const isCurrent = (ctx, id) => ctx.current.has(id);
@@ -185,7 +190,8 @@ export function partStatesOf(card, ctx) {
  */
 function whyHolds(card, ctx) {
   const w = card.why;
-  const behind = [...w.reasons.flatMap((r) => idsOf(r.findingIds)), ...idsOf(w.against?.findingIds)];
+  // Amendment C C7 R-2, the switch on: a point against that no longer stands is absent — it never makes the why stale
+  const behind = [...w.reasons.flatMap((r) => idsOf(r.findingIds)), ...(ctx.frame === true ? [] : idsOf(w.against?.findingIds))];
   if (!behind.every((id) => isCurrent(ctx, id))) return false;
   if (!w.reasons.every((r) => reasonHolds(ctx, r) && card.names.value.includes(r.symbol))) return false;
   return namesWithoutReasonOf(ctx, w.reasons, card.names.value).length === 0;
@@ -266,7 +272,8 @@ export function offeredGoalsOf(card, ctx) {
   if ((ctx.entryKind === 'item' || ctx.entryKind === 'signaldrop') && !ctx.verified) {
     out.push({ goal: 'verify_source' });
   } else {
-    if (ctx.frame === true && ctx.entryKind === 'observation' && !ctx.verified) out.push({ goal: 'verify_source' });
+    // C7 R-5: on own words the claim check stays on offer while `real` is not answered (never suggested once one has run)
+    if (ctx.frame === true && ctx.entryKind === 'observation' && !claimCheckAnsweredOf(ctx)) out.push({ goal: 'verify_source' });
     // §B13 T-2: the theme gates nothing — set, suggested or unset, no research goal waits for it.
     if (card.segment.state !== SET && card.names.state !== SET) out.push({ goal: 'map_segments' });
     if (card.segment.state === SET && card.names.state !== SET && !blockedNow(card, ctx)) out.push({ goal: 'find_names' });
@@ -384,9 +391,11 @@ const clearedBy = (part) => [part, ...(THESIS_DEPENDENTS[part] ?? []), ...(part 
 /**
  * Clear `part` and what depends on it (§B3), on a copy. `keepProposalFor`: the names that remain after a narrowing —
  * the why proposal is kept for them, minus the dropped names' reasons (§B10 S-B4). The maps, options and the theme's
- * suggestion are the partner's offers and stay; the pick goes when it was for a cleared dependent.
+ * suggestion are the partner's offers and stay; the pick goes when it was for a cleared dependent. `keepAgainst`
+ * (Amendment C C7 R-6, the switch on): the point against a why cleared BY ITSELF keeps — the names unchanged; a names
+ * or segment change clears the why with its point against.
  */
-function cleared(card, part, { keepProposalFor = null } = {}) {
+function cleared(card, part, { keepProposalFor = null, keepAgainst = null } = {}) {
   const next = structuredClone(card);
   const parts = clearedBy(part);
   for (const p of parts) {
@@ -396,7 +405,7 @@ function cleared(card, part, { keepProposalFor = null } = {}) {
       const proposal = keepProposalFor && next.why.proposal
         ? { ...next.why.proposal, reasons: next.why.proposal.reasons.filter((r) => keepProposalFor.includes(r.symbol)), forNames: [...keepProposalFor] }
         : (p === part ? next.why.proposal : null); // a why cleared by itself keeps its proposal; one cleared by a names change does not
-      Object.assign(next.why, { state: UNSET, by: null, shared: null, reasons: [], against: null, proposal });
+      Object.assign(next.why, { state: UNSET, by: null, shared: null, reasons: [], against: p === part && keepAgainst ? keepAgainst : null, proposal });
     }
     if (p === 'wrongIf') Object.assign(next.wrongIf, { state: UNSET, by: null, text: null, findingIds: [], priceLines: [] });
     if (p === 'timeFrame') Object.assign(next.timeFrame, { state: UNSET, by: null, value: null });
@@ -501,7 +510,8 @@ export function applyCardOp(card, { op, part, value }, ctx) {
   if (op === 'clear') {
     if (part === 'theme') return refusal('theme_fixed'); // a different theme is a new investigation (§B3)
     if (card[part].state !== SET) return refusal('not_set');
-    next = cleared(card, part);
+    // C7 R-6: a changed why keeps its point against while every finding behind it is current (the switch on)
+    next = cleared(card, part, { keepAgainst: ctx.frame === true && part === 'why' ? againstNow(ctx, card.why.against) : null });
     return { ok: true, card: next, label: labelOf('clear', part, next) };
   }
 
@@ -789,9 +799,22 @@ export function thesisViewOf(card, ctx) {
   const view = cardViewOf(card, ctx);
   if (ctx.frame !== true) return view;
   const questions = questionsOf(card, ctx);
-  const { answered, nextQuestion } = frameOf(questions);
   view.choices.research = view.choices.research.map((g) => ({ ...g, question: questionOfGoal(g) }));
+  // C7 R-1: the next question is one something on offer can move now
+  const { answered, nextQuestion } = frameOf(questions, view.choices);
+  // C7 R-2: a point against that no longer stands is absent from the view too
+  view.parts.why.against = againstNow(ctx, card.why.against);
   return { ...view, questions, answered, nextQuestion };
+}
+
+/**
+ * The card as the switch reads it (Amendment C C7 R-2): a point against that no longer stands is absent — what the
+ * saved card is written from and what the builder's prompt shows. Off (or with every point against standing), the
+ * card itself.
+ */
+export function standingCardOf(card, ctx) {
+  if (ctx.frame !== true || !card?.why?.against || againstNow(ctx, card.why.against) !== null) return card;
+  return { ...card, why: { ...card.why, against: null } };
 }
 
 /** The view as B3 composes it (§B4.4). */

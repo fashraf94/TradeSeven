@@ -21,7 +21,7 @@
 // nothing here (N-5: the save rule does not change).
 
 import { THESIS_QUESTIONS, GOAL_QUESTION, PART_QUESTION } from '../../../src/constants/sharedResearch.js';
-import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked, reasonHolds } from './thesis.js';
+import { partStatesOf, blockedNow, namesWithoutReasonOf, againstNow, isSourceBacked } from './thesis.js';
 
 const OPEN = 'open';
 const PARTLY = 'partly';
@@ -40,7 +40,10 @@ const code = (c, symbols = null) => (symbols ? { code: c, symbols: [...symbols] 
 
 /** How each question reads the card, by id. Each answers `{ state, missing, ...extra }`. */
 const READERS = Object.freeze({
-  /** Answered: a claim check completed and recorded a current Source-backed finding; partly: it completed with none. */
+  /**
+   * Answered: a claim check completed and recorded a current Source-backed finding — any completed check (C7 R-5);
+   * partly: checks completed with none.
+   */
   real(card, ctx) {
     if (ctx.verified !== true) return { state: OPEN, missing: [code('not_checked')], check: null };
     const ids = (Array.isArray(ctx.checkIds) ? ctx.checkIds : []).filter((id) => isSourceBacked(ctx, id)).slice(0, CHECK_FINDINGS_MAX);
@@ -55,8 +58,8 @@ const READERS = Object.freeze({
   who(card, ctx, s) {
     // the names hold, and the optional segment does not stand stale (a stale segment blocks the save: readinessOf; review H2)
     if (s.names === SET && s.segment !== 'stale') return { state: ANSWERED, missing: [] };
-    // the closed list has no code for a stale segment: partly, and the readiness check's blockers name it (Q-4)
-    if (s.names === SET) return { state: PARTLY, missing: [] };
+    // C7 R-4: the names hold but the chosen segment went stale (it blocks the save: readinessOf)
+    if (s.names === SET) return { state: PARTLY, missing: [code('segment_stale')] };
     const deadEnd = blockedNow(card, ctx);
     const segmentSet = card.segment.state === SET;
     const mapWaits = !segmentSet && Array.isArray(card.segment.map) && card.segment.map.length > 0;
@@ -70,18 +73,16 @@ const READERS = Object.freeze({
     if (s.why === SET) return { state: ANSWERED, missing: [] };
     const names = card.names.state === SET ? card.names.value : [];
     if (s.why === 'stale') {
+      // C7 R-2: a point against that no longer stands never makes the why stale (whyHolds), so a stale why has a reason
+      // that no longer holds — for a name left without one, reason_for; else reasons
       const lacking = namesWithoutReasonOf(ctx, card.why.reasons, names);
-      if (lacking.length) return { state: PARTLY, missing: [code('reason_for', lacking)] };
-      // every name keeps a reason: when every reason still holds, only the point against's finding changed — `breaks`
-      // says what is missing (point_against), and the why itself misses nothing (review F2b)
-      const reasonsHold = card.why.reasons.every((r) => reasonHolds(ctx, r) && names.includes(r.symbol));
-      return { state: PARTLY, missing: reasonsHold ? [] : [code('reasons')] };
+      return { state: PARTLY, missing: [lacking.length ? code('reason_for', lacking) : code('reasons')] };
     }
     const proposal = card.why.proposal;
     if (proposal) {
-      // a complete proposal waits only for the player's confirm: nothing is missing from the research
+      // C7 R-4: a complete proposal waits for the player's confirm (confirm_why); an incomplete one, for reasons
       const lacking = namesWithoutReasonOf(ctx, proposal.reasons, names.length ? names : proposal.forNames);
-      return { state: PARTLY, missing: lacking.length ? [code('reason_for', lacking)] : [] };
+      return { state: PARTLY, missing: [lacking.length ? code('reason_for', lacking) : code('confirm_why')] };
     }
     return { state: OPEN, missing: [code('reasons')] };
   },
@@ -179,12 +180,19 @@ export function stepReportOf({ goal, part = null, shape = null, findings = [], b
 
 /**
  * The frame's two numbers (§C2), from the questions themselves — never from the part states: `answered`, how many are
- * answered; `nextQuestion`, the id the partner suggests next — the first open one; else the first partly answered
- * one; null when all are answered. A `real` whose check has run (partly or answered) is never suggested again.
+ * answered; `nextQuestion`, the id the partner suggests next (Amendment C C7 R-1, replacing C2's "first open, else
+ * first partly"): the first question in order that is not answered and that something on offer can move now — a
+ * research choice whose `question` is its id, or a free choice whose part maps to it (PART_QUESTION). A `clear` never
+ * counts, and the theme's free choices never count. A `real` whose check has run is skipped. Null when nothing
+ * qualifies.
+ * @param {object[]} questions        questionsOf(...)
+ * @param {{ research?: object[], free?: object[] }} [choices]   the view's choices: research each with its `question`
  */
-export function frameOf(questions) {
+export function frameOf(questions, { research = [], free = [] } = {}) {
   const list = Array.isArray(questions) ? questions : [];
   const suggestable = (q) => !(q.id === 'real' && q.state !== OPEN);
-  const next = list.find((q) => q.state === OPEN && suggestable(q)) ?? list.find((q) => q.state === PARTLY && suggestable(q)) ?? null;
+  const movable = (id) => (Array.isArray(research) ? research : []).some((g) => g?.question === id)
+    || (Array.isArray(free) ? free : []).some((c) => c?.op !== 'clear' && c?.part !== 'theme' && Object.hasOwn(PART_QUESTION, c?.part ?? '') && PART_QUESTION[c.part] === id);
+  const next = list.find((q) => q.state !== ANSWERED && suggestable(q) && movable(q.id)) ?? null;
   return { answered: list.filter((q) => q.state === ANSWERED).length, nextQuestion: next ? next.id : null };
 }

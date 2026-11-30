@@ -324,6 +324,8 @@ export function validateBuildTurn(output, ctx) {
     return ids;
   };
   const verifiedOf = (ids) => ids.map((id) => after.get(id)).filter((f) => f?.status === 'verified');
+  // Amendment C C7 R-3, the switch on: a point against needs a Source-backed finding — never the player's own observation
+  const againstSourced = (ids) => ctx.frame !== true || ids.some((id) => after.get(id)?.status === 'verified' && after.get(id).kind !== 'observation');
   const recordVerified = [...after.values()].filter((f) => f.status === 'verified');
   /** Rule 3 on one line (thesisWords.js): B1's forbidden patterns, the ticker scan, B1's service promise, the builder's own wording, every number held. */
   const lineFail = (text, held) => lineFailOf(text, held, { partnerName, universe });
@@ -422,7 +424,7 @@ export function validateBuildTurn(output, ctx) {
         if (w.against && (clean(w.against.text) !== '' || (Array.isArray(w.against.refs) && w.against.refs.length > 0))) {
           const text = lineOf(w.against.text, L.against);
           const ids = resolveAll(w.against.refs);
-          const f = !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : lineFail(text, verifiedOf(ids));
+          const f = !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : !againstSourced(ids) ? 'not_source_backed' : lineFail(text, verifiedOf(ids));
           if (f) drop('why.against', f);
           else against = { text, findingIds: ids };
         }
@@ -444,7 +446,7 @@ export function validateBuildTurn(output, ctx) {
     // one is no point against (rule 2) and may be replaced (review F2b)
     const standing = card.why.against && idsOfList(card.why.against.findingIds).length > 0 && idsOfList(card.why.against.findingIds).every((id) => after.has(id));
     const f = card.why.state !== 'set' || forNames.length === 0 ? 'why_unset' : standing ? 'against_set'
-      : !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : lineFail(text, verifiedOf(ids));
+      : !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : !againstSourced(ids) ? 'not_source_backed' : lineFail(text, verifiedOf(ids));
     if (f) drop('against', f);
     else proposals.against = { text, findingIds: ids, forNames };
   }
