@@ -4,7 +4,7 @@
 
 **Preamble.**
 - `git fetch origin` was the first step.
-- Step 0 passed: PR #1132 is on `main` (`424733fb` is its merge). No stop was hit (ST-1 to ST-5); §8 below says why ST-5 did not trigger.
+- Step 0 passed: PR #1132 is on `main` (`424733fb` is its merge). No stop was hit (ST-1 to ST-5). ST-5 did not trigger: "Trend Follower" fits at 64 px from 320 to 359 px. "Fundamental Investor" breaks at 320 even at today's 52 px, so that break is not this round's (§5).
 - The switch is not flipped on this branch.
 - No file outside the hub, its tests, the two flag censuses and the docs changed. No flag file, fenced file, server file, Firestore, model or EODHD call. No guard exception.
 - `IdeaBookScreen.jsx` is untouched.
@@ -40,7 +40,7 @@
 
 ## 2. Each fix, and the row that pins it
 
-Rows are under `src/components/CommandCenter/` unless a path is given. Each was run red against the code before its fix, or, for Fix 11, against planted reversions, before the fix went in.
+Rows are under `src/components/CommandCenter/` unless a path is given. Each was run red against the code before its fix, or, for Fix 11, against planted reversions, before the fix went in. Two rows pass before and after by design, so planted bugs prove them instead: Fix 4's shared-baseline row (M7c) and Fix 10's guide self-check (M21).
 
 | # | What was done | The row |
 |---|---|---|
@@ -107,7 +107,38 @@ Measured in headless Edge (`--use-angle=d3d11`) on the harness: the real hub, th
 
 **At 390, "Trend Follower" breaks inside "Follower"** ("Followe / r"; picture `band-390.png`). The name's column is about 62 px wide. Q-1 asks about it.
 
-## 6. The review
+## 6. The review's findings, and this round's own review
+
+### 6.1 The Fable cumulative review, CF-1 to CF-18
+
+| Id | What happened |
+|---|---|
+| CF-1 | **Done** (Fix 1). The flip is proved (§3). |
+| CF-2 | Ruled: PH-67. The flip does not wait for it. The first-paint fix is the Practice Field's, wanted before 2 Dec. |
+| CF-3 | For the flip PR: the pin row for the four needed switches, and the docstring. |
+| CF-4 | Ruled: PH-66 waives the phone timing for the flip. The archetype's figure stays a still on phones. |
+| CF-5 | **Done** (Fix 6). |
+| CF-6 | **Done** (Fix 7, PH-73). |
+| CF-7 | **Done** (Fix 8, PH-64). |
+| CF-8 | **Done** (Fix 9, PH-74). |
+| CF-9 | **Done** (Fix 10). |
+| CF-10 | Note for the Practice Field chat (the hub's three copied drawings). Unchanged. |
+| CF-11 | After the flip: the entry card's second copy is deleted. |
+| CF-12 | After the flip: the 2027 market calendar, before 31 Dec. |
+| CF-13 | Note for the Practice Field chat (a view version bump). Unchanged. |
+| CF-14 | After the flip: measure, then pause the figures behind any sheet. |
+| CF-15 | Note: the founder checks the research and Explore lists. |
+| CF-16 | After the flip: the unused "Today's brief" string. |
+| CF-17 | Note: tab state on return. Unchanged. |
+| CF-18 | The smoke branch's Preview, by name: `PRACTICE_FIELD_PLAYER_UIDS` is set for `claude/portfolio-hub-s3-smoke`. `COCKPIT_ALLOWLIST_UIDS` did not appear in that branch's Preview listing; it shows Production only. So on the preview the book layout can show, but "Work an idea" and research admission will admit no one. |
+
+The review's §4 items outside the CF list:
+- PH-59 is settled by PH-72: a story stays text.
+- S3F-8: the "Needs you" strip is kept by PH-71.
+- The four copies of the archetype desk's id are left for after the flip.
+- S3F-9 and S3F-15 (the docstring and the "ships off" comment) belong to the flip PR.
+
+### 6.2 This round's own review
 
 The round passes the review threshold (32 files). Three lenses, each a reviewer on its own git-archive snapshot, read-only: the switch-off guarantee and the censuses, the rulings' letter for every case, and test integrity. A refuter then tried to disprove every finding. The planted-bug battery ran last, on its own snapshot of the frozen head.
 
