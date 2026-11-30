@@ -46,7 +46,7 @@ import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
 import HubSheet from './HubSheet';
-import { Label, Section } from './HubParts';
+import { Label } from './HubParts';
 import { AreaBody } from './panels/AreaPanel';
 import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
@@ -177,22 +177,28 @@ function focusing(select, idBase, preventScroll = false) {
  * press showed nothing. This shows it at once — the token's scrim laid over the row's own background while it is pressed, with no
  * motion of any kind — for the parts' tappable rows in the Overview and the Setups body only. Today the Overview's desk rows, slot
  * headers and name rows are its rows; the Setups panel (slice 5, sections/BookSetups.jsx) draws no tappable row, so its scope waits.
+ * The round before the flip (the Fable cumulative review's CF-5): the Idea book's History too (sections/BookIdeas.jsx BookHistory,
+ * `data-hub-book-history`), so the Finished rows on Ideas and Partnership press like the Overview's.
  * Its own element beside the panel, never the hub's shared style (HUB_SCOPED_CSS): a plain string, so with the switch off nothing of
  * it ships.
  */
-const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
+const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active, [data-hub-book-history] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
 
 /**
- * Slice 4 (PH-6): the Partnership tab — the built Partnership panel, then the Idea book's History (every finished idea is an idea, so
- * this is History with the Ideas filter; the record's counts wait for the view). A row opens the result sheet.
+ * Slice 4 (PH-6): the Partnership tab — the Idea book's History (every finished idea is an idea, so this is History with the Ideas
+ * filter; the record's counts wait for the view). A row opens the result sheet.
+ * The round before the flip (Amendment F PH-64; the Fable cumulative review's CF-7, slice 4 R-8): for a book owner the tab draws no
+ * reserved line ("Partnership isn't part of this release…", today's panel without a Huddle record) and no visible "History": the Idea
+ * book's own "Finished ideas" is its only visible heading, and the section keeps "History" as its spoken name. So today's Partnership
+ * panel is not drawn here at all, the Huddle's game plan included (its "Game plan" and "Recent plans" are headings too); today's plan
+ * stays one tap away on the Huddle chip by the band. The round's report asks the founder whether "Recent plans" should come back.
  */
-function PartnershipBody({ view, sections, actions, onOpenResult }) {
+function PartnershipBody({ view, onOpenResult }) {
   return (
     <div data-hub-book-partnership="" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} />
-      <Section label={BOOK.partnership.history} data-hub-book-partnership-section="history">
+      <section aria-label={BOOK.partnership.history} data-hub-book-partnership-section="history">
         <BookHistory view={view} onOpenResult={onOpenResult} />
-      </Section>
+      </section>
     </div>
   );
 }
@@ -211,7 +217,7 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
           ) : tab === BOOK_TABS.SETUPS ? (
             <BookSetups view={view} layout={layout} />
           ) : (
-            <PartnershipBody view={view} sections={sections} actions={actions} onOpenResult={onOpenResult} />
+            <PartnershipBody view={view} onOpenResult={onOpenResult} />
           )}
         </motion.div>
       </div>

@@ -20,6 +20,18 @@ export function formatHubDate(date) {
   return ET_DATE.format(date);
 }
 
+/**
+ * The portfolio hub's round before the flip (spec PH-61; the design's "FRI 27 NOV"): the phone's book header's short date, "Thu 15 Oct",
+ * read in ET. Composed from en-US parts, so the order and the month's short form are the same on every runtime. The formatter is made in
+ * the call: only the book layout calls this, and a module-level formatter would ship with the portfolio switch off. '' for an invalid date.
+ */
+export function formatHubShortDate(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(date);
+  const part = (type) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('weekday')} ${part('day')} ${part('month')}`;
+}
+
 const ET_TIME = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   hour: 'numeric',

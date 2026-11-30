@@ -72,8 +72,11 @@ import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
 import { BookResultSheet } from './BookSheets';
+import { BookPanel } from './BookLayout';
+import BookIdeas from './sections/BookIdeas';
+import { SCENE_NAMES } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
-import { formatHubDate, headerName } from './hub/hubDate';
+import { formatHubDate, formatHubShortDate, headerName } from './hub/hubDate';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
@@ -194,6 +197,38 @@ const sectionsOf = (root) => [...root.querySelectorAll(':scope > [data-hub-book-
 const historyRows = (root) => [...root.querySelectorAll('[data-hub-book-history] button')];
 const textOf = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
 
+// ── The round before the flip: an idea that settled today, listed once (Amendment F PH-73; the Fable cumulative review's CF-6) ──────
+
+describe('the round before the flip: an idea that settled today is listed once, under "Finished ideas" (PH-73)', () => {
+  it.each(['mobile', 'desktop'])('%s, settledToday: the settled idea is not "In the portfolio"; it is one Finished row', async (where) => {
+    const view = viewOf('settledToday');
+    const settled = view.groups.filter((g) => g.state === 'settled_today');
+    expect(settled.length).toBeGreaterThan(0);
+    await render(where);
+    await openTab('Ideas');
+    const portfolio = ideas().querySelector('[data-hub-book-ideas-section="portfolio"]');
+    const finished = ideas().querySelector('[data-hub-book-ideas-section="finished"]');
+    for (const g of settled) {
+      expect(portfolio.querySelector(`[data-hub-book-idea="${g.slot}"]`), g.slot).toBeNull();
+      expect(portfolio.textContent, g.slot).not.toContain(BOOK_COPY.ideas.ideaHeading(g.slotName, g.namesText));
+      expect(historyRows(finished).filter((b) => b.getAttribute('aria-label').startsWith(`${g.namesText}, `)), g.slot).toHaveLength(1);
+    }
+    expect([...portfolio.querySelectorAll('[data-hub-book-idea-state]')].map((el) => el.getAttribute('data-hub-book-idea-state')).filter((s) => !['entering', 'holding', 'selling'].includes(s))).toEqual([]);
+  });
+
+  it.each(SCENE_NAMES)('%s: "In the portfolio" lists held and entering ideas only, so no idea settled today is both there and under Finished', (scene) => {
+    // Review (test lens T4): no early return — every scene builds a view with groups, and a scene that stops doing so fails here.
+    const view = viewOf(scene);
+    expect(Array.isArray(view.groups)).toBe(true);
+    const m = mount(<BookIdeas view={view} onOpenResult={() => {}} />);
+    mounted.push(m);
+    const portfolio = m.host.querySelector('[data-hub-book-ideas-section="portfolio"]');
+    const states = [...portfolio.querySelectorAll('[data-hub-book-idea-state]')].map((el) => el.getAttribute('data-hub-book-idea-state'));
+    expect(states.filter((s) => !['entering', 'holding', 'selling'].includes(s))).toEqual([]);
+    expect(states).toEqual(view.groups.filter((g) => ['entering', 'holding', 'selling'].includes(g.state)).map((g) => g.state));
+  });
+});
+
 // ── 1. The Ideas tab ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the Ideas tab: the two doors, being worked, in the portfolio, finished, what each desk considered (spec §4 slice 4)', () => {
@@ -216,9 +251,10 @@ describe('the Ideas tab: the two doors, being worked, in the portfolio, finished
     expect(worked.querySelector('[data-hub-research-progress="s1"]')).not.toBeNull();
     expect(byRole(worked, 'button', COPY.research.door.continue)).toHaveLength(1);
     expect(byRole(worked, 'button', COPY.research.door.work)).toHaveLength(0);
-    // In the portfolio: every slot holding or entering an idea, in the view's order, each its built detail under its heading.
+    // In the portfolio: every slot holding or entering an idea, in the view's order, each its built detail under its heading. The round
+    // before the flip (PH-73): a slot that settled today is not one of them; its idea is under "Finished ideas" alone.
     const view = viewOf('settledToday');
-    const held = view.groups.filter((g) => g.state !== 'open');
+    const held = view.groups.filter((g) => ['entering', 'holding', 'selling'].includes(g.state));
     const portfolio = ideas().querySelector('[data-hub-book-ideas-section="portfolio"]');
     expect([...portfolio.querySelectorAll('[data-hub-book-idea]')].map((el) => el.getAttribute('data-hub-book-idea'))).toEqual(held.map((g) => g.slot));
     for (const g of held) {
@@ -368,22 +404,52 @@ describe('the Ideas tab, further (review S4T): Being worked\'s states, Continue,
 
 // ── 2. The Partnership tab ───────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('the Partnership tab: the built panel, then History with the Ideas filter (PH-6), and no record counts', () => {
-  it.each(['mobile', 'desktop'])('%s: today\'s Partnership panel first, then History — the Idea book\'s finished ideas', async (where) => {
+describe('the Partnership tab: History with the Ideas filter (PH-6), and no record counts', () => {
+  // The round before the flip (Amendment F PH-64; the Fable cumulative review's CF-7, slice 4 R-8): for a book owner the tab draws no
+  // reserved line ("Partnership isn't part of this release…") and no visible "History": the Idea book's "Finished ideas" is its one visible
+  // heading, and the section keeps its spoken name.
+  it.each(['mobile', 'desktop'])('%s: no reserved line, no visible "History"; "Finished ideas" is the one visible heading, and the section keeps a spoken name', async (where) => {
     const view = viewOf('history');
     net.answer = { status: 200, body: { book: view } };
     await render(where);
     await openTab('Partnership');
     const body = panel().querySelector('[data-hub-book-partnership]');
     expect(body).not.toBeNull();
-    const built = body.querySelector('[data-hub-panel="partnership"]');
+    expect(body.querySelector('[data-hub-panel="partnership"]')).toBeNull();
+    expect(body.textContent).not.toContain(COPY.partnership.reserved);
+    expect(body.textContent).not.toMatch(/isn.t part of this release/);
     const history = body.querySelector('[data-hub-book-partnership-section="history"]');
-    expect(built).not.toBeNull();
+    expect(history.tagName).toBe('SECTION');
     expect(history.getAttribute('aria-label')).toBe(BOOK_COPY.partnership.history);
-    expect(precedes(built, history)).toBe(true);
+    // No visible "History": no heading element, and the word is drawn nowhere in the tab.
+    expect(body.querySelectorAll('h1, h2, h3, h4, [role="heading"]')).toHaveLength(0);
+    expect(body.textContent).not.toContain(BOOK_COPY.partnership.history);
+    // One visible heading: the Idea book's own "Finished ideas", once.
+    expect(body.textContent.split(IDEA_BOOK_COPY.finished)).toHaveLength(2);
+    expect(body.firstElementChild).toBe(history);
     expect(historyRows(history).map((b) => b.getAttribute('aria-label'))).toEqual(view.history.items.map((x) => IDEA_BOOK_COPY.openResult(x.namesText, x.ended)));
     // No record counts (they wait for the view's `record`, slice 0b): no tally of finished ideas, ahead or behind.
     expect(body.textContent).not.toMatch(/\bahead\b|\bbehind\b|\d+\s+finished/i);
+  });
+
+  // The letter of PH-64 (the review's refuter, D1): "Finished ideas" is the tab's ONLY visible heading, so a Huddle member's game plan
+  // ("Game plan", "Recent plans") is not drawn here either; today's plan stays on the Huddle chip. The round's report asks whether
+  // "Recent plans" should come back (the restore is `{sections.huddlePartnership ? <AreaBody …/> : null}` in PartnershipBody, and it
+  // flips this row).
+  it.each([
+    ['ready, with recent plans', { status: 'ready', today: null, history: [{ etDate: '2026-11-26', text: 'Thu 26 Nov · Hold the energy names' }], asOf: null }],
+    ['loading', { status: 'loading', today: null, history: [], asOf: null }],
+    ['error', { status: 'error', today: null, history: [], asOf: null }],
+  ])('a Huddle member\'s game plan (%s) is not drawn on the book\'s Partnership tab; "Finished ideas" stays its one visible heading', (_, huddle) => {
+    const view = viewOf('history');
+    const m = mount(<BookPanel idBase="t" tab="partnership" view={view} layout="p390" sections={{ huddlePartnership: huddle }} actions={{}} onSelectTab={() => {}} onOpenResult={() => {}} reducedMotion />);
+    mounted.push(m);
+    const body = m.host.querySelector('[data-hub-book-partnership]');
+    expect(body.querySelector('[data-hub-panel="partnership"]')).toBeNull();
+    for (const word of [COPY.huddle.partnershipHeading, COPY.huddle.recentPlans, COPY.huddle.partnershipNote, COPY.partnership.reserved, BOOK_COPY.partnership.history]) expect(body.textContent).not.toContain(word);
+    expect(body.textContent.split(IDEA_BOOK_COPY.finished)).toHaveLength(2);
+    expect(body.firstElementChild).toBe(body.querySelector('[data-hub-book-partnership-section="history"]'));
+    expect(body.children).toHaveLength(1);
   });
 });
 
@@ -472,6 +538,10 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     // Its desk in one line, the view's words: the desk's name and lane.
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'shadow');
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="shadow"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    // The round before the flip (the slice 4 report's R-7): the desk's mark is hidden from screen readers, so its name is heard once.
+    // Review (test lens T1): the hidden node is the mark's own wrapper, never the line, whose name must still be read.
+    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')?.hasAttribute('data-hub-book-desk-mark')).toBe(true);
+    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"]').closest('[aria-hidden="true"]')).toBeNull();
     click(byRole(sheet, 'button', BOOK_COPY.agentSheet.openIdeas)[0]);
     await flush();
     expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
@@ -552,9 +622,22 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     await flush();
     const sheet = dialogNamed(BOOK_COPY.archetypeSheet.title);
     expect(sheet).not.toBeNull();
-    expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe(`Trend Follower${BOOK_COPY.band.archetypeRole}`);
+    // The round before the flip (Amendment F PH-74; the Fable cumulative review's CF-8): under the title the archetype's name alone — no
+    // role line repeating "Who runs your short-term slot" — and the desk line is the desk's name without the server's lane (whose
+    // "{archetype} · Short" doubled the name: "Trend Follower's desk · Trend Follower · Short").
+    expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe('Trend Follower');
+    // The role is said once: in the title.
+    expect(sheet.textContent.split(BOOK_COPY.band.archetypeRole)).toHaveLength(2);
+    expect(sheet.textContent.split(BOOK_COPY.archetypeSheet.title)).toHaveLength(2);
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'archetype');
-    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    expect(desk.lane).toBe('Trend Follower · Short');
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(desk.deskName);
+    expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe('Trend Follower’s desk');
+    // R-7: the desk's mark is hidden from screen readers here too.
+    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')?.hasAttribute('data-hub-book-desk-mark')).toBe(true);
+    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"]').closest('[aria-hidden="true"]')).toBeNull();
+    // The name is drawn twice in the sheet at most: once alone, once in its desk's name.
+    expect(sheet.textContent.split('Trend Follower').length - 1).toBe(2);
     // Nothing else: the close, the one door; no list of archetypes, no "Change".
     expect([...sheet.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([COPY.sheet.close, BOOK_COPY.archetypeSheet.openSetups]);
     press(sheet, 'Escape');
@@ -995,7 +1078,8 @@ describe('where slices 4 and 5 meet: the sheets, the band and the brief beside t
   const header = () => document.querySelector('[data-hub="shell"] header');
   const eyebrow = () => header().querySelector('h1').previousElementSibling;
   const layoutNow = () => document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout');
-  const bookEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
+  // The round before the flip (PH-61): the phone shell's book header (the one with the account circle) takes the short date.
+  const bookEyebrow = () => COPY.header.eyebrow(header().querySelector('[data-hub-profile]') ? formatHubShortDate(new Date(Date.now())) : formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
   const todayEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), headerName(userState.user));
   /** Slice 5's panel is the one drawn: its heading for the archetype's desk, who runs the short slot, and the short slot's idea. */
   const expectSetupsPanel = () => {

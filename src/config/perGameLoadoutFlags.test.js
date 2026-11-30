@@ -169,6 +169,11 @@ const CLIENT_READS = {
   "src/components/CommandCenter/LoadoutSheets.jsx": [
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",
   ],
+  // The portfolio hub's round before the flip (the Fable cumulative review's CF-1 (a)): the book scope takes the League door's intent only
+  // while both switches are on, as the shells' off arms above do. The scope is drawn only with the portfolio switch on.
+  "src/components/CommandCenter/HubBookScope.jsx": [
+    "const entry = PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? takeLoadoutEntry() : false;",
+  ],
   // The portfolio hub's slice 3: the book layout's loadout sheet hands its cards the shell's committed lists, as today's panel does.
   "src/components/CommandCenter/BookLayout.jsx": [
     "{PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? (",

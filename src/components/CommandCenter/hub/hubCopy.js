@@ -740,7 +740,7 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     /** The archetype's fallback inside a sentence (the region's name), lower-cased as the server's desk names are (B5 R-7). */
     archetypeFallbackMid: 'your archetype',
     agentRole: 'your research partner',
-    archetypeRole: 'runs your short slot',
+    archetypeRole: 'runs your short-term slot',
     agentFigure: (name, state) => `${name} — ${state}`,
     archetypeFigure: (name, state) => `${name} in its armor — ${state}`,
     inUse: (pct) => `${pct} in use`,
@@ -792,11 +792,11 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     openIdeas: 'Open Ideas',
   }),
   /**
-   * Slice 4: the archetype's sheet (the design's ArchSheet), opened by the band's archetype half: who runs the short slot, its desk in
+   * Slice 4: the archetype's sheet (the design's ArchSheet), opened by the band's archetype half: who runs the short-term slot, its desk in
    * one line from the view's words, and a door to Setups. Nothing else (no list of archetypes: PH-11).
    */
   archetypeSheet: Object.freeze({
-    title: 'Who runs your short slot',
+    title: 'Who runs your short-term slot',
     desk: 'Its desk',
     openSetups: 'Open Setups',
   }),
@@ -813,25 +813,23 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   }),
   /**
    * Slice 5 (spec §4 slice 5, §5; PH-7, PH-11; Amendment D PH-45): the Setups tab, the archetype desk's own panel. Its heading names the
-   * desk by the band's rule (the view's `archetype.name`, else the band's fallback), which is the server's own desk name; "Runs your short
-   * slot" is the band's role at the head of a line. The call's caption is the Idea book's own words for it (IDEA_BOOK_COPY.afterClose),
-   * written here as a literal so this table reads no other (the copy guard pins them equal).
+   * desk by the band's rule (the view's `archetype.name`, else the band's fallback), which is the server's own desk name; "Runs your
+   * short-term slot" (Amendment F PH-68) is the band's role at the head of a line. The call's caption is no longer here: the panel draws
+   * the Idea book's own IDEA_BOOK_COPY.afterClose itself (the round before the flip; the integration report's Q-1).
    * Everything else the panel draws is the view's. No "Change", tests, "Up next", strategy cards or checks (PH-7, PH-11).
    */
   setups: Object.freeze({
     heading: (archetypeName) => `${archetypeName}’s desk: what it holds, what it wrote and what it considered.`,
-    runsLabel: 'Runs your short slot',
+    runsLabel: 'Runs your short-term slot',
     runsSep: ' · ',
-    callCap: (deskName, date) => `${deskName} · after the close, ${date}`,
   }),
   /**
    * Slice 5 (spec PH-16; Amendment D PH-49): in the book layout the header's second part is the market state, from the one the hub already
-   * reads at render (hub/bookHeader.js bookMarketWordOf), in place of the account's name. "Market closed" on a day the built state calls
-   * closed (a weekend or a holiday).
+   * reads at render (hub/bookHeader.js bookMarketWordOf), in place of the account's name. Amendment F PH-65: "Market open" during the
+   * session and "Market closed" at every other time; PH-49's third word is gone.
    */
   header: Object.freeze({
     marketOpen: 'Market open',
-    afterHours: 'After hours',
     marketClosed: 'Market closed',
   }),
 });

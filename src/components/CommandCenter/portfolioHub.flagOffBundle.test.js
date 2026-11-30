@@ -145,8 +145,11 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
   }, 30000);
 
   it('the check bites: each leak it names is seen, through the same path', async () => {
-    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), '/* @__PURE__ */ createContext(null)', 'createContext(null)', 'hubBookRead.js'))).trim(),
+    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), 'HubBookReadContext = /* @__PURE__ */ createContext(null)', 'HubBookReadContext = createContext(null)', 'hubBookRead.js'))).trim(),
       'the mark off the context: the call survives').not.toBe('');
+    // The round before the flip: the band's open scope lives here too (the hero's figure reads it); its mark bites the same way.
+    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), 'BookBandOpenContext = /* @__PURE__ */ createContext(null)', 'BookBandOpenContext = createContext(null)', 'hubBookRead.js'))).trim(),
+      'the mark off the band\'s open scope: the call survives').not.toBe('');
     expect((await bundle(SCOPE, [], `${read(SCOPE)}\nconsole.info('scope');\n`)).trim(),
       'a module-level statement in the scope survives').not.toBe('');
     expect((await bundle(LAYOUT, [], `${read(LAYOUT)}\nconsole.info(hubLayoutOf());\n`)).trim(),
@@ -222,9 +225,10 @@ function withoutSwitch(code) {
 // sections), and IdeaBookScreen.jsx two more (the Desks content's head and calls, which the Setups panel turns off).
 // Slices 4 and 5 merged (Amendment E PH-63): every count below is recounted from the merged source, not added: the hub file 21,
 // PhoneTabs.jsx 5, IdeaBookScreen.jsx 5.
+// The round before the flip (spec PH-61): the hub file one more, 22 (the phone header's short date, at its own prop).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
-  [HUB, ['default'], 21],
+  [HUB, ['default'], 22],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 5],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 15],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],
@@ -288,7 +292,7 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     const [now, today] = [await bundle(rel, used, source), await bundle(rel, used, without)];
     expect(now).toBe(today);
     // (Not "your research partner": today's hero says it too, HUB_COPY.shadow.role.)
-    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short slot|Your archetype/);
+    expect(now).not.toMatch(/PORTFOLIO_HUB_COPY|Needs you|deskRowLabel|in its armor|short-term slot|Your archetype/);
   }, 30000);
 
   // Slice 4 (Amendment D PH-51): the hub's flag module gained the Explore door's switch (exploreDoorOpen) and its import, read only in

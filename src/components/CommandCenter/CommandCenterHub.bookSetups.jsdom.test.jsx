@@ -48,6 +48,7 @@ import BookSetups from './sections/BookSetups';
 import IdeaBookScreen, { DesksTab } from '../PracticeField/IdeaBookScreen';
 import { IdeaBookPartsOptions } from '../PracticeField/ideaBookPartsOptions';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
+import { CallWord } from '../PracticeField/IdeaBookParts';
 import { PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { BUYS_NEXT_WINDOW, DESK_NAMES, FAILED_CHECK, OPEN_SLOT } from '../../../api/_utils/practiceField/bookViewCopy.js';
@@ -144,7 +145,7 @@ const one = (panel, sel) => {
 const textOf = (panel, sel) => panel.querySelector(sel)?.textContent ?? null;
 const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const HEADING = `${DESK}: what it holds, what it wrote and what it considered.`;
-const RUNS = `Runs your short slot · ${ARCHETYPE}`;
+const RUNS = `Runs your short-term slot · ${ARCHETYPE}`;
 
 // ── 1. The sections, top to bottom ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -265,7 +266,7 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     const root = renderPanel(view);
     expect(textOf(root, '[data-hub-setups="heading"]')).toBe('Your archetype’s desk: what it holds, what it wrote and what it considered.');
     expect(textOf(root, '[data-hub-setups="heading"]')).toBe(BOOK.setups.heading(BOOK.band.archetypeFallback));
-    expect(textOf(root, '[data-hub-setups="runs"]')).toBe('Runs your short slot · Your archetype');
+    expect(textOf(root, '[data-hub-setups="runs"]')).toBe('Runs your short-term slot · Your archetype');
     expect(textOf(root, '[data-hub-setups-said]')).toBe(OPEN_SLOT.desks(DESK_NAMES.archetype(null).name, true));
     // The heading's desk name is the server's own desk name, both with a name and without (display agreement, BUILD_RULES §9).
     expect(textOf(root, '[data-hub-setups="heading"]').startsWith(`${deskOf(view).deskName}:`)).toBe(true);
@@ -445,7 +446,7 @@ describe('no word spec §5 bars and no "Shadow" in the panel, over every scene',
     const view = viewOf('full');
     expect(ownWordsOf(view).some((s) => BARRED.test(s))).toBe(true);
     // A barred word in the panel's own words, or in a label, is caught.
-    expect(['Runs your short slot · Trend Follower', 'Its setup', 'Sold at its stop', 'Testing now'].filter((s) => BARRED.test(s))).toEqual(['Its setup', 'Sold at its stop']);
+    expect(['Runs your short-term slot · Trend Follower', 'Its setup', 'Sold at its stop', 'Testing now'].filter((s) => BARRED.test(s))).toEqual(['Its setup', 'Sold at its stop']);
     const root = renderPanel(view);
     const planted = document.createElement('span');
     planted.textContent = 'Up next: a new plan';
@@ -530,5 +531,56 @@ describe('the parts\' option: only a host that sets it loses the Desks content\'
       mounted.push(y);
       expect(y.host.querySelector('[data-ib-desk]').children, JSON.stringify(value)).toHaveLength(4);
     }
+  });
+});
+
+// ── The round before the flip: the Idea book's own parts (the integration report's Q-1; the Fable cumulative review §G) ─────────
+
+describe('the round before the flip: Setups draws the Idea book\'s own parts — the call\'s word, its caption and the desk\'s mark', () => {
+  it.each([
+    ['exitCalled', 'Exit'],
+    ['reviewDate', 'Hold'],
+    ['full', 'Hold'],
+  ])('%s: the call\'s word is the built CallWord, drawn exactly as the Idea book draws it (%s)', (scene, kind) => {
+    const view = viewOf(scene);
+    const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
+    const word = one(idea, '[data-hub-setups-kind]');
+    const built = mount(<CallWord kind={kind} />);
+    mounted.push(built);
+    expect(word.innerHTML).toBe(built.host.innerHTML);
+    expect(word.textContent).toBe(kind);
+  });
+
+  it('Exit is drawn solid and Hold is not, as the Idea book draws them (the review: "Exit drawn like Hold")', () => {
+    const fill = (scene) => one(one(renderPanel(viewOf(scene)), '[data-hub-setups="idea"]'), '[data-hub-setups-kind]').firstElementChild.style.background;
+    expect(fill('exitCalled')).not.toBe(fill('reviewDate'));
+    expect(fill('reviewDate')).toBe('transparent');
+  });
+
+  it('the call\'s caption is IDEA_BOOK_COPY.afterClose itself: the hub\'s copy holds no caption of its own', () => {
+    expect(Object.hasOwn(BOOK.setups, 'callCap')).toBe(false);
+    expect(Object.keys(BOOK.setups).sort()).toEqual(['heading', 'runsLabel', 'runsSep']);
+    for (const scene of ['full', 'exitCalled', 'reviewDate']) {
+      const view = viewOf(scene);
+      const call = shortCallOf(view).call;
+      const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
+      expect(textOf(idea, '[data-hub-setups-cap]'), scene).toBe(IDEA_BOOK_COPY.afterClose(call.deskName, call.date));
+    }
+  });
+
+  it.each(SCENE_NAMES)('%s: "Runs your short-term slot" draws the built DeskMark, named for the desk, so a screen reader meets a named image', (scene) => {
+    // Review (test lens T4): no early return — every scene builds a view with desks.
+    const view = viewOf(scene);
+    expect(Array.isArray(view.desks)).toBe(true);
+    const runs = one(renderPanel(view), '[data-hub-setups="runs"]');
+    const desk = deskOf(view);
+    const marks = runs.querySelectorAll('[data-ib-desk-mark]');
+    if (!desk) { expect(marks).toHaveLength(0); return; }
+    expect(marks).toHaveLength(1);
+    expect(marks[0].getAttribute('data-ib-desk-mark')).toBe('archetype');
+    expect(marks[0].getAttribute('role')).toBe('img');
+    expect(marks[0].getAttribute('aria-label')).toBe(`${desk.deskName} mark`);
+    // The line's words are unchanged: the mark carries no text.
+    expect(runs.textContent).toBe(`${BOOK.setups.runsLabel}${BOOK.setups.runsSep}${view.archetype?.name ?? BOOK.band.archetypeFallback}`);
   });
 });

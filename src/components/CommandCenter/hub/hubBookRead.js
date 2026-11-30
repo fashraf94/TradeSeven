@@ -10,3 +10,12 @@
 import { createContext } from 'react';
 
 export const HubBookReadContext = /* @__PURE__ */ createContext(null);
+
+/**
+ * The portfolio hub's slice 4: the band's two open handlers, `{ agent, archetype }` (each a click handler from the shell's sheet registry),
+ * or null. The shell provides it around its stage whenever the switch is on, in either layout, so no element is added above the hero's
+ * figure when the layout changes. Without it (a stage drawn outside a shell) the band's halves are not buttons. Here, beside the book read,
+ * since the round before the flip (the slice 4 report's R-7): the hero's figure (HubAgentForm.jsx) reads it too, to leave its image name to
+ * the half's button, and BookBand.jsx imports HubAgentForm.jsx, so the scope cannot live in BookBand.jsx (which re-exports it).
+ */
+export const BookBandOpenContext = /* @__PURE__ */ createContext(null);

@@ -201,6 +201,9 @@ import { exploreDoorOpen } from './hub/hubFlags';
 // from the readers' one read (`sections.market`), where today's has the date and the account's name. It rides on the shared date the
 // header already takes (useShared below; HubHeader.jsx then leaves the name out), so the header element never changes or remounts.
 import { bookMarketWordOf } from './hub/bookHeader';
+// The round before the flip (spec PH-61; Amendment F PH-65): on the phone that first line takes the design's short date ("Fri 27 Nov"), of
+// the same read's instant as the word; the wide layouts keep today's date. A literal ternary at the phone header's own prop.
+import { formatHubShortDate } from './hub/hubDate';
 
 /** Shadow's box per composition (the design: 340 desktop, 260 tablet, 200 phone — 196 under 375 px). */
 export function shadowSizeFor(composition, width) {
@@ -484,7 +487,7 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
           scrollPaddingTop: PHONE_TAB_ROW_CLEARANCE, scrollPaddingBottom: placement.scrollClearance,
         }}
       >
-        <HubHeader phone dateText={shared.dateText} name={shared.name} onOpenProfile={actions.openProfile} onReportBug={actions.reportBug} onOpenMenu={actions.openMenu} unreadCount={runtime.unreadCount} />
+        <HubHeader phone dateText={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? COPY.header.eyebrow(formatHubShortDate(new Date(sections.market?.at ?? Date.now())), bookMarketWordOf(sections.market?.read) ?? '') : shared.dateText} name={shared.name} onOpenProfile={actions.openProfile} onReportBug={actions.reportBug} onOpenMenu={actions.openMenu} unreadCount={runtime.unreadCount} />
         <div style={{ padding: '10px 14px 12px' }}>
           {AGENT_FORM_ARMORY_ENABLED ? (
             // Agent form build A1 (FD-8): the phone armory opens in the hero's box, so its state wraps the stage. With the

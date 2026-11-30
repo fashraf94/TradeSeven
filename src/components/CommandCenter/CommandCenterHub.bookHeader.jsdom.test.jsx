@@ -4,9 +4,11 @@
 //
 // The portfolio hub's slice 5 — THE HEADER IN THE BOOK LAYOUT (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md
 // PH-16; Amendment D PH-49). In the book layout the header keeps today's date as today's header draws it and puts the market state where
-// the account's name is today: "Market open", "After hours", or "Market closed" on a day the built market state calls closed. The state is
-// the one the hub already reads at render (hub/useHubReaders.js, the games' own getMarketState() read), so it is as of the last render:
-// no tick. A player with no book keeps today's header, name and all. The phone's account circle keeps the account's initial.
+// the account's name is today: "Market open" during the session and "Market closed" at every other time (Amendment F PH-65, replacing
+// PH-49's three words). On the phone the date is the design's short one, "Fri 27 Nov" (PH-61, the round before the flip); the wide layouts
+// keep today's. The state is the one the hub already reads at render (hub/useHubReaders.js, the games' own getMarketState() read), so it is
+// as of the last render: no tick. A player with no book keeps today's header, name and all. The phone's account circle keeps the account's
+// initial.
 
 import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +42,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({
 
 import CommandCenterHub from './CommandCenterHub';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
-import { formatHubDate } from './hub/hubDate';
+import { formatHubDate, formatHubShortDate } from './hub/hubDate';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { injectTokens, installFakeLayout, mount, mountFakeBottomNav } from './__fixtures__/hubTestKit';
@@ -51,6 +53,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.UTC(2026, 10, 27, 15, 0);
 const UID = 'uid-A';
 const DATE = 'Friday, November 27';
+/** PH-61: the phone's book header takes the design's short date; the wide layouts keep today's. */
+const SHORT = 'Fri 27 Nov';
+const dateAt = (where) => (where === 'mobile' ? SHORT : DATE);
 const view = () => JSON.parse(JSON.stringify(buildBookView(hubSceneInput('full'))));
 const agentReady = () => ({ status: 'ready', agent: { id: 'agent-a', ownerId: UID, name: 'Atlas', archetype: 'degen', stats: { gamesPlayed: 3 } }, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() });
 const windowOf = () => ({ battles: [], status: 'ready', error: null, ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 60000, generation: 1, reviews: {}, checking: false, refreshing: false, nextAttemptAt: null, carried: false, refresh: vi.fn() });
@@ -109,20 +114,21 @@ const layoutNow = () => document.querySelector('[data-hub-layout]')?.getAttribut
 
 describe('the header in the book layout: today\'s date, then the market state where the account\'s name is today (PH-49)', () => {
   // Every state the built source gives (utils/marketSchedule.js getMarketState; hub/bookHeader.test.js holds the census), and its word.
+  // PH-65: "Market open" during the session, "Market closed" at every other time.
   const STATES = [
     ['OPEN', 'Market open'],
-    ['CLOSED_AFTERHOURS', 'After hours'],
-    ['PRE_MARKET', 'After hours'],
+    ['CLOSED_AFTERHOURS', 'Market closed'],
+    ['PRE_MARKET', 'Market closed'],
     ['CLOSED_WEEKEND', 'Market closed'],
     ['CLOSED_HOLIDAY', 'Market closed'],
   ];
   for (const [state, word] of STATES) {
-    it.each(['mobile', 'desktop', 'tablet', 'stacked'])(`%s, ${state}: "${DATE} · ${word}", and the title unchanged`, async (where) => {
+    it.each(['mobile', 'desktop', 'tablet', 'stacked'])(`%s, ${state}: the date, then "${word}", and the title unchanged`, async (where) => {
       r.market = { state, isOpen: state === 'OPEN' };
       await render(where);
       expect(layoutNow()).toBe('book');
-      expect(eyebrow().textContent).toBe(`${DATE} · ${word}`);
-      expect(eyebrow().textContent).toBe(COPY.header.eyebrow(formatHubDate(new Date(NOW)), word));
+      expect(eyebrow().textContent).toBe(`${dateAt(where)} · ${word}`);
+      expect(eyebrow().textContent).toBe(COPY.header.eyebrow(where === 'mobile' ? formatHubShortDate(new Date(NOW)) : formatHubDate(new Date(NOW)), word));
       expect(header().querySelector('h1').textContent).toBe(COPY.header.title);
       // The account's name is nowhere in the header now; on the phone its circle keeps the account's initial.
       expect(header().textContent).not.toContain('Flash');
@@ -134,14 +140,15 @@ describe('the header in the book layout: today\'s date, then the market state wh
     r.market = { state: 'SOMETHING_NEW', isOpen: false };
     await render(where);
     expect(layoutNow()).toBe('book');
-    expect(eyebrow().textContent).toBe(DATE);
+    expect(eyebrow().textContent).toBe(dateAt(where));
   });
 
-  it.each(['mobile', 'desktop'])('%s: the words are the hub\'s own pinned copy', async (where) => {
-    for (const [state, key] of [['OPEN', 'marketOpen'], ['CLOSED_AFTERHOURS', 'afterHours'], ['CLOSED_HOLIDAY', 'marketClosed']]) {
+  it.each(['mobile', 'desktop'])('%s: the words are the hub\'s own pinned copy, and only those two', async (where) => {
+    for (const [state, key] of [['OPEN', 'marketOpen'], ['CLOSED_AFTERHOURS', 'marketClosed'], ['PRE_MARKET', 'marketClosed'], ['CLOSED_HOLIDAY', 'marketClosed']]) {
       r.market = { state, isOpen: false };
       await render(where);
-      expect(eyebrow().textContent).toBe(`${DATE} · ${BOOK.header[key]}`);
+      expect(eyebrow().textContent).toBe(`${dateAt(where)} · ${BOOK.header[key]}`);
+      expect(eyebrow().textContent).not.toMatch(/After hours/);
       for (const x of mounted) x.unmount();
       mounted = [];
     }
@@ -197,11 +204,13 @@ describe('the book arriving changes the words, never the header', () => {
     expect(header()).toBe(before);
     expect(header().querySelector(control)).toBe(button);
     expect(document.activeElement).toBe(button);
-    expect(eyebrow().textContent).toBe(`${DATE} · Market open`);
+    expect(eyebrow().textContent).toBe(`${dateAt(where)} · Market open`);
   });
 });
 
 describe('the date and the word are of one render (review S5W-1)', () => {
+  // The round before the flip: the phone's short date is of the same read as the word (`sections.market.at`), as the wide date is. Both
+  // words are "Market closed" either side of midnight now (PH-65), so the date carries the proof: a resize after midnight keeps Friday.
   // Friday 23:59 ET, then Saturday 00:01 ET (EST: UTC−5).
   const FRI_2359 = Date.UTC(2026, 10, 28, 4, 59);
   const SAT_0001 = Date.UTC(2026, 10, 28, 5, 1);
@@ -210,7 +219,9 @@ describe('the date and the word are of one render (review S5W-1)', () => {
     r.market = { state: 'CLOSED_AFTERHOURS', isOpen: false };
     const hub = hubOf();
     const x = await render(where, hub);
-    expect(eyebrow().textContent).toBe('Friday, November 27 · After hours');
+    const fri = where === 'mobile' ? 'Fri 27 Nov' : 'Friday, November 27';
+    const sat = where === 'mobile' ? 'Sat 28 Nov' : 'Saturday, November 28';
+    expect(eyebrow().textContent).toBe(`${fri} · Market closed`);
     // Midnight passes; the built state would now say a weekend, but nothing has read it.
     vi.setSystemTime(SAT_0001);
     r.market = { state: 'CLOSED_WEEKEND', isOpen: false };
@@ -218,13 +229,13 @@ describe('the date and the word are of one render (review S5W-1)', () => {
     layout.resize({ hubWidth: where === 'mobile' ? 375 : 1180 });
     await flush();
     expect(r.readerRenders, 'the resize re-rendered the shell, not the readers').toBe(reads);
-    // Never "Saturday, November 28 · After hours": a day the built state never pairs with that word.
-    expect(eyebrow().textContent).toBe('Friday, November 27 · After hours');
+    // Never Saturday's date beside Friday's read: the date is the read's instant, not the clock's.
+    expect(eyebrow().textContent).toBe(`${fri} · Market closed`);
     // The readers' next render reads both again.
     x.rerender(<CommandCenterHub site={where === 'mobile' ? 'mobile' : 'desktop'} hub={{ ...hub }} />);
     await flush();
     expect(r.readerRenders).toBeGreaterThan(reads);
-    expect(eyebrow().textContent).toBe('Saturday, November 28 · Market closed');
+    expect(eyebrow().textContent).toBe(`${sat} · Market closed`);
   });
 });
 

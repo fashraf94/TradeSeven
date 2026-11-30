@@ -18,21 +18,26 @@
 // is taken HERE, at the scope's first render, before the shell's, and handed down as `loadoutCarry`: `entry` (did this visit start
 // at the door — the shell opens today's Loadout tab or area on it, as it did when it took the intent itself) and `pending` (the intent
 // is still carried). The shell settles it while it renders, once the read has answered (BookLayout.jsx settleLoadoutEntry): in the
-// book layout it opens the loadout's sheet, once; in today's layout the Loadout tab already holds it. With the flags that mark the
-// intent off, nothing marks it, so the take finds nothing.
+// book layout it opens the loadout's sheet, once; in today's layout the Loadout tab already holds it. The scope takes it only while the
+// per-game loadout and armory switches are on (the round before the flip, review CF-1 (a)), as today's shells do: with either off the
+// hub never reads it, whatever marked it.
 
 import React, { useMemo, useState } from 'react';
 import { IDEA_BOOK_SCREEN_ON, useIdeaBook } from '../PracticeField/IdeaBookEntry';
 import { takeLoadoutEntry } from '../../utils/hubEntryIntent';
+import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
+import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { hubLayoutOf } from './hub/hubLayout';
 
 export default function HubBookScope({ children }) {
   const { read, refresh } = useIdeaBook({ enabled: IDEA_BOOK_SCREEN_ON });
   const layout = hubLayoutOf({ read });
-  // One object for the scope's life: `pending` is cleared once, by the shell, as it settles the intent.
+  // One object for the scope's life: `pending` is cleared once, by the shell, as it settles the intent. The round before the flip (the
+  // Fable cumulative review's CF-1 (a)): taken only while the per-game loadout and armory switches are on, as today's shells take it, so
+  // with either held off the hub never reads the intent.
   const [loadoutCarry] = useState(() => {
-    const entry = takeLoadoutEntry();
+    const entry = PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? takeLoadoutEntry() : false;
     return { entry, pending: entry };
   });
   const value = useMemo(() => ({ read, refresh, layout, loadoutCarry }), [read, refresh, layout, loadoutCarry]);

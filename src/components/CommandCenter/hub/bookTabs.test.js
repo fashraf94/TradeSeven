@@ -95,11 +95,17 @@ describe('slice 4: the desks, the portfolio\'s groups, the finished ideas and th
     expect(bookConsideredDesks(view('history'))).toEqual([]);
   });
 
-  it('the portfolio\'s groups are every slot but an open one, in the view\'s order', () => {
+  it('the portfolio\'s groups are the slots holding or entering an idea, in the view\'s order: never an open slot, never one settled today', () => {
     const v = view('desksAdmit');
     expect(bookPortfolioGroups(v).map((g) => `${g.slot}:${g.state}`)).toEqual(['short:entering', 'medium:holding']);
     expect(bookPortfolioGroups(view('newBook')).map((g) => g.state)).toEqual(['entering']);
     expect(bookPortfolioGroups(null)).toEqual([]);
+    // The round before the flip (Amendment F PH-73; the Fable cumulative review's CF-6): an idea that settled today is listed under
+    // "Finished ideas" alone. The scene holds one, so this cannot pass vacuously.
+    const s = view('settledToday');
+    expect(s.groups.filter((g) => g.state === 'settled_today').length).toBeGreaterThan(0);
+    expect(bookPortfolioGroups(s).map((g) => g.state)).not.toContain('settled_today');
+    expect(bookPortfolioGroups(s).map((g) => g.slot)).toEqual(s.groups.filter((g) => ['entering', 'holding', 'selling'].includes(g.state)).map((g) => g.slot));
   });
 
   it('a finished idea is found by the Idea book\'s own key, or not at all', () => {
