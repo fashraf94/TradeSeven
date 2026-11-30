@@ -104,8 +104,8 @@ describe('the screens write no words of their own', () => {
   const files = sourceFiles(HERE).filter((p) => p.endsWith('.jsx'));
   it('the scan reads the body, the parts and every screen', () => {
     expect(files.map((p) => relative(HERE, p).replace(/\\/g, '/')).sort()).toEqual([
-      'SharedResearchSheetBody.jsx', 'builderParts.jsx', 'parts.jsx', 'screens/Adopt.jsx', 'screens/Builder.jsx', 'screens/Discard.jsx', 'screens/Framing.jsx',
-      'screens/Previews.jsx', 'screens/Start.jsx', 'screens/ThesisReady.jsx', 'screens/ThesisSaved.jsx', 'screens/Work.jsx',
+      'SharedResearchSheetBody.jsx', 'builderParts.jsx', 'parts.jsx', 'questionParts.jsx', 'screens/Adopt.jsx', 'screens/Builder.jsx', 'screens/Discard.jsx', 'screens/Framing.jsx',
+      'screens/Previews.jsx', 'screens/Questions.jsx', 'screens/Start.jsx', 'screens/ThesisReady.jsx', 'screens/ThesisSaved.jsx', 'screens/Work.jsx', 'screens/builderChoices.jsx',
     ]);
   });
   it.each(files.map((p) => [relative(REPO, p).replace(/\\/g, '/'), p]))('%s: no JSX text or name attribute with a letter', (_rel, p) => {

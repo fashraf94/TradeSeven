@@ -18,6 +18,8 @@ import { Finding, LinkButton, Tag } from './parts';
 import { withoutRole } from './sharedResearchView';
 import { joinNames, horizonLabelOf, slotOf, sentenceRunsOf, confirmMarkOf, partFindingIdsOf, proposalReasonHolds, sameNames, THESIS_PARTS } from './thesisView';
 import { findingLabelOf } from '../../constants/sharedResearch';
+// B7b (K-7, K-9): inside the five questions' frame, no cost label and body text at 15 px or more; elsewhere as today
+import { useCostLabels, useInFrame, useTextSize } from './frameContext';
 
 const B = COPY.builder;
 /** "Source-backed": the shared rule's label for a verified finding (findingLabelOf, already this chunk's; review 4D-1). */
@@ -150,7 +152,10 @@ export function Mark({ children, tone = 'ink3', solid = false, attrs = {} }) {
 }
 
 /** A count of sources, as the card writes it ("3 sources"). */
-export const Count = ({ n }) => <span style={{ fontSize: 12, color: T.ink2, whiteSpace: 'nowrap' }}>{B.sources(n)}</span>;
+export function Count({ n }) {
+  const fs = useTextSize();
+  return <span style={{ fontSize: fs(12), color: T.ink2, whiteSpace: 'nowrap' }}>{B.sources(n)}</span>;
+}
 
 function SearchGlyph() {
   return (
@@ -185,21 +190,25 @@ export function ResearchButton({ label, stepsLeft, onClick, disabled = false, at
  * A FREE choice: no step, no model call. A hairline outline and "free". A marked one (the agent's pick, a suggestion)
  * carries its mark, its one-line reason and that reason's tag (K-10).
  */
-export function FreeButton({ label, sub = null, mark = null, reason = null, reasonTag = null, trail = B.free, strong = false, onClick, disabled = false, attrs = {} }) {
+export function FreeButton({ label, sub = null, mark = null, reason = null, reasonTag = null, trail, strong = false, onClick, disabled = false, attrs = {} }) {
+  // "free" unless the caller names its own trail; none inside the five questions' frame (B7b K-9, §C4.6)
+  const costs = useCostLabels();
+  const fs = useTextSize();
+  const end = trail === undefined ? (costs ? B.free : null) : trail;
   return (
     <button type="button" onClick={disabled ? undefined : onClick} disabled={disabled} {...attrs}
       style={{ ...buttonStyle('secondary', { full: true, disabled }), justifyContent: 'flex-start', minHeight: 46, padding: '7px 14px', background: 'transparent', border: `1px solid ${mark ? wash('teal', 0.5) : strong ? wash('ink-2', 0.55) : T.hair}` }}>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {mark && <Mark tone="teal" attrs={{ 'data-sr-mark': '' }}>{mark}</Mark>}
-        <span style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, lineHeight: 1.3, overflowWrap: 'break-word' }}>{label}</span>
-        {sub && <span style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.35, overflowWrap: 'break-word' }}>{sub}</span>}
+        <span style={{ fontSize: fs(14.5), fontWeight: 600, color: T.ink, lineHeight: 1.3, overflowWrap: 'break-word' }}>{label}</span>
+        {sub && <span style={{ fontSize: fs(12.5), color: T.ink2, lineHeight: 1.35, overflowWrap: 'break-word' }}>{sub}</span>}
         {reason && (
-          <span style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }} data-sr-pick-reason="">
+          <span style={{ fontSize: fs(12.5), color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }} data-sr-pick-reason="">
             {reason} {reasonTag && <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Tag tone={reasonTag.tone}>{reasonTag.text}</Tag></span>}
           </span>
         )}
       </span>
-      {trail && <Mark attrs={{ 'data-sr-cost': 'free' }}>{trail}</Mark>}
+      {end && <Mark attrs={{ 'data-sr-cost': 'free' }}>{end}</Mark>}
     </button>
   );
 }
@@ -259,6 +268,8 @@ const THEME_BUTTON = { flexGrow: 1, flexShrink: 1, flexBasis: '0%', minWidth: 0,
  */
 export function ThemeLine({ confirm, agentName, onConfirm, onWriteOwn = null, expanded = false, controls = undefined, disabled = false }) {
   const suggestionId = `sr-theme-suggestion${useId()}`;
+  const costs = useCostLabels();
+  const fs = useTextSize();
   return (
     <div role="group" aria-label={B.themeSuggests(agentName)} data-sr-theme-line=""
       style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, borderLeft: `2px solid ${wash('teal', 0.6)}`, paddingLeft: 10 }}>
@@ -267,15 +278,19 @@ export function ThemeLine({ confirm, agentName, onConfirm, onWriteOwn = null, ex
       <div style={{ display: 'flex', gap: 8, minWidth: 0 }} data-sr-theme-buttons="">
         <button type="button" onClick={disabled ? undefined : onConfirm} disabled={disabled} data-sr-free="confirm:theme" data-sr-free-value={confirm.value}
           aria-describedby={suggestionId} style={{ ...buttonStyle('secondary', { disabled }), ...THEME_BUTTON, borderColor: wash('teal', 0.5) }}>
-          <span style={{ fontSize: 14 }}>{B.useIt}</span>
-          <span aria-hidden="true" style={{ color: T.ink3, fontSize: 14 }}>·</span>
-          <Mark attrs={{ 'data-sr-cost': 'free' }}>{B.free}</Mark>
+          <span style={{ fontSize: fs(14) }}>{B.useIt}</span>
+          {costs && (
+            <>
+              <span aria-hidden="true" style={{ color: T.ink3, fontSize: 14 }}>·</span>
+              <Mark attrs={{ 'data-sr-cost': 'free' }}>{B.free}</Mark>
+            </>
+          )}
         </button>
         {onWriteOwn && (
           // it opens the theme's part (its text box), as a slot does: the same disclosure semantics (review B6)
           <button type="button" onClick={disabled ? undefined : onWriteOwn} disabled={disabled} data-sr-theme-own="" aria-expanded={expanded} aria-controls={controls}
             style={{ ...buttonStyle('secondary', { disabled }), ...THEME_BUTTON }}>
-            <span style={{ fontSize: 14 }}>{B.writeOwnTheme}</span>
+            <span style={{ fontSize: fs(14) }}>{B.writeOwnTheme}</span>
           </button>
         )}
       </div>
@@ -332,17 +347,21 @@ export function Said({ name, text, folded = false, attrs = {} }) {
 }
 
 export function Mine({ children, tag = null, attrs = {} }) {
+  const fs = useTextSize();
+  // B7b review B13: inside the frame a long unbroken word (a pasted link) breaks anywhere, so the bubble keeps its width
+  const anywhere = useInFrame();
   return (
     <div {...attrs} style={{ alignSelf: 'flex-end', maxWidth: '82%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, minWidth: 0 }}>
-      <div style={{ padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: T.raised, fontSize: 14.5, color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }}>{children}</div>
+      <div style={{ padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: T.raised, fontSize: fs(14.5), color: T.ink, lineHeight: 1.4, overflowWrap: anywhere ? 'anywhere' : 'break-word' }}>{children}</div>
       {tag && <Mark>{tag}</Mark>}
     </div>
   );
 }
 
 export function CardLine({ children, tone = 'teal', attrs = {} }) {
+  const fs = useTextSize();
   return (
-    <div {...attrs} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, letterSpacing: '0.02em', color: T.ink2, lineHeight: 1.4 }}>
+    <div {...attrs} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(12), letterSpacing: '0.02em', color: T.ink2, lineHeight: 1.4 }}>
       <span aria-hidden="true" style={{ width: 14, height: 1.5, background: T[tone], flexShrink: 0 }} />
       <span style={{ overflowWrap: 'break-word' }}>{children}</span>
     </div>
@@ -411,7 +430,9 @@ export function MoreActions({ onDiscard, disabled = false, where }) {
  * out as an inline block, which broke the sentence's lines at every part (seen in the B4 renders). Enter and Space open
  * it as a button would; the padding widens the target without moving the line.
  */
-function InlinePart({ part, state, open, panelId, onTap, label = null, children }) {
+function InlinePart({ part, state, open, panelId, onTap, label = null, readOnly = false, children }) {
+  // B7b K-14: the readiness check draws the sentence to read, not to tap — no control, no panel behind it
+  if (readOnly) return <span data-sr-sentence-part={part} data-sr-slot-state={state}>{children}</span>;
   const toggle = () => onTap(open ? null : part);
   return (
     <span role="button" tabIndex={0} aria-expanded={open} aria-controls={panelId} data-sr-slot={part} data-sr-slot-state={state} aria-label={label ? B.partLabel(B.parts[part], label) : undefined}
@@ -423,7 +444,7 @@ function InlinePart({ part, state, open, panelId, onTap, label = null, children 
 }
 
 /** One part's slot in the sentence while the card fills in: its value, its suggestion (never drawn as filled), its stale mark, or a blank. */
-function Slot({ thesis, part, working, tapped, onTap, panelId, agentName }) {
+function Slot({ thesis, part, working, tapped, onTap, panelId, agentName, readOnly = false }) {
   const slot = slotOf(thesis, part);
   const open = tapped === part;
   let inner;
@@ -432,6 +453,12 @@ function Slot({ thesis, part, working, tapped, onTap, panelId, agentName }) {
   } else if (part === 'names' && thesis?.parts?.names?.blocked && slot.state === 'unset') {
     // the dead end (§B4.5), as the server says it: names.blocked — no listed company has a sourced connection
     inner = <span style={{ color: T.copper, borderBottom: `1.5px dashed ${wash('copper', 0.6)}` }} data-sr-blocked="">{B.blocked[thesis.parts.names.blocked] ?? B.blank.names}</span>;
+  } else if (slot.state === 'set' && readOnly) {
+    inner = <span style={{ color: T.ink, fontWeight: 600 }}>{slot.skipped ? B.skipped : slot.text}</span>; // B7b review B16: read-only, plain
+  } else if (readOnly && (slot.state === 'stale' || (slot.state === 'suggested' && slot.text))) {
+    // B7b refuter B16: read-only, nothing looks tappable — the text and its mark, no underline
+    const stale = slot.state === 'stale';
+    inner = <span style={{ color: T.ink2 }}>{stale && slot.skipped ? B.skipped : slot.text} <span style={{ fontSize: '0.6em', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: stale ? T.copper : T.teal }} {...(stale ? { 'data-sr-stale-mark': '' } : { 'data-sr-suggested-mark': '' })}>{stale ? B.stale : B.suggested}</span></span>;
   } else if (slot.state === 'set') {
     inner = <span style={{ color: T.ink, borderBottom: `2px solid ${open ? T.teal : wash('teal', 0.5)}`, background: open ? wash('teal', 0.2) : 'transparent', borderRadius: open ? '4px 4px 0 0' : 0 }}>{slot.skipped ? B.skipped : slot.text}</span>;
   } else if (slot.state === 'stale') {
@@ -441,7 +468,7 @@ function Slot({ thesis, part, working, tapped, onTap, panelId, agentName }) {
   } else {
     inner = <span style={{ color: T.ink3, borderBottom: `1.5px dotted ${T.ink3}`, whiteSpace: 'nowrap' }} data-sr-blank={part}>{B.blank[part]}</span>;
   }
-  return <InlinePart part={part} state={slot.state} open={open} panelId={panelId} onTap={onTap} label={slot.skipped ? B.skipped : slot.text ?? B.blank[part]}>{inner}</InlinePart>;
+  return <InlinePart part={part} state={slot.state} open={open} panelId={panelId} onTap={onTap} label={slot.skipped ? B.skipped : slot.text ?? B.blank[part]} readOnly={readOnly}>{inner}</InlinePart>;
 }
 
 /**
@@ -449,14 +476,16 @@ function Slot({ thesis, part, working, tapped, onTap, panelId, agentName }) {
  * Once the server composes it (`thesis.sentence`), that sentence is drawn AS RECEIVED, its set parts found in it and
  * made tappable where they stand (sentenceRunsOf) — never composed here.
  */
-export function Sentence({ thesis, working = null, tapped, onTap, panelId, agentName, size = 16.5 }) {
+export function Sentence({ thesis, working = null, tapped, onTap, panelId, agentName, size = 16.5, readOnly = false }) {
   const p = { margin: 0, fontSize: size, lineHeight: 1.6, fontWeight: 500, color: T.ink2, overflowWrap: 'break-word' };
   if (typeof thesis?.sentence === 'string' && thesis.sentence && !working) {
     return (
       <p style={p} data-sr-sentence="server">
         {sentenceRunsOf(thesis.sentence, thesis).map((r, i) => (r.part
-          ? <InlinePart key={i} part={r.part} state={r.state} open={tapped === r.part} panelId={panelId} onTap={onTap} label={r.text}>
-            {r.state === 'stale'
+          ? <InlinePart key={i} part={r.part} state={r.state} open={tapped === r.part} panelId={panelId} onTap={onTap} label={r.text} readOnly={readOnly}>
+            {readOnly
+              ? <span style={{ color: r.state === 'stale' ? T.ink2 : T.ink, fontWeight: 600 }}>{r.text}</span>
+              : r.state === 'stale'
               ? <span style={{ color: T.ink2, borderBottom: `1.5px dashed ${T.copper}` }}>{r.text}</span>
               : <span style={{ color: T.ink, borderBottom: `2px solid ${tapped === r.part ? T.teal : wash('teal', 0.5)}`, background: tapped === r.part ? wash('teal', 0.2) : 'transparent' }}>{r.text}</span>}
             {r.state === 'stale' && <span style={{ fontSize: '0.6em', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: T.copper, marginLeft: 4 }} data-sr-stale-mark="">{B.stale}</span>}
@@ -465,7 +494,7 @@ export function Sentence({ thesis, working = null, tapped, onTap, panelId, agent
       </p>
     );
   }
-  const slot = (part) => <Slot thesis={thesis} part={part} working={working} tapped={tapped} onTap={onTap} panelId={panelId} agentName={agentName} />;
+  const slot = (part) => <Slot thesis={thesis} part={part} working={working} tapped={tapped} onTap={onTap} panelId={panelId} agentName={agentName} readOnly={readOnly} />;
   return (
     <p style={p} data-sr-sentence="slots">
       {B.frame.theme} {slot('theme')}{B.frame.segment} {slot('segment')}{B.frame.names} {slot('names')}{B.frame.why} {slot('why')}{B.frame.wrongIf} {slot('wrongIf')}{B.frame.timeFrame} {slot('timeFrame')}{B.frame.end}
@@ -476,22 +505,24 @@ export function Sentence({ thesis, working = null, tapped, onTap, panelId, agent
 /** One reason line: the name (in a group), the text, its tag and its sources. */
 function ReasonLine({ lead, text, findingIds, basis = null, agentName, attrs = {} }) {
   const tag = basis ? basisTagOf(basis, agentName) : null;
+  const fs = useTextSize();
   return (
-    <div {...attrs} style={{ display: 'grid', gridTemplateColumns: `${lead.length > 2 ? 46 : 16}px minmax(0,1fr)`, gap: 6, fontSize: 13.5, color: T.ink, lineHeight: 1.45 }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: lead.length > 2 ? T.ink : T.ink3, paddingTop: 1 }}>{lead}</span>
+    <div {...attrs} style={{ display: 'grid', gridTemplateColumns: `${lead.length > 2 ? 46 : 16}px minmax(0,1fr)`, gap: 6, fontSize: fs(13.5), color: T.ink, lineHeight: 1.45 }}>
+      <span style={{ fontSize: fs(12), fontWeight: 700, color: lead.length > 2 ? T.ink : T.ink3, paddingTop: 1 }}>{lead}</span>
       <span style={{ overflowWrap: 'break-word' }}>{text} <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', verticalAlign: 'middle', flexWrap: 'wrap' }}>{tag && <Tag tone={tag.tone}>{tag.text}</Tag>}{findingIds?.length > 0 && <Count n={findingIds.length} />}</span></span>
     </div>
   );
 }
 
 /** The point against, or "No point against found yet" (§B4.2 rule 2: never hide the absence). */
-function AgainstLine({ against }) {
+export function AgainstLine({ against }) {
+  const fs = useTextSize();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-sr-against="">
       <span style={{ ...S.eyebrow, color: T.copper }}>{B.against}</span>
       {against
-        ? <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.45, overflowWrap: 'break-word' }}>{against.text} <span style={{ display: 'inline-flex', gap: 6, verticalAlign: 'middle' }}><Count n={against.findingIds?.length ?? 0} /></span></div>
-        : <span style={{ ...S.small, ...WRAP }}>{B.noAgainst}</span>}
+        ? <div style={{ fontSize: fs(13.5), color: T.ink, lineHeight: 1.45, overflowWrap: 'break-word' }}>{against.text} <span style={{ display: 'inline-flex', gap: 6, verticalAlign: 'middle' }}><Count n={against.findingIds?.length ?? 0} /></span></div>
+        : <span style={{ ...S.small, ...WRAP, fontSize: fs(S.small.fontSize) }}>{B.noAgainst}</span>}
     </div>
   );
 }
@@ -500,8 +531,10 @@ function AgainstLine({ against }) {
  * The why block (R3b WhyBlock2), once the why holds a value: its reasons — numbered for one name, one per name for a
  * group — and the point against. `folded` rests the reasons on a count (R3 T4); the point against stays in full.
  */
-export function WhyBlock({ thesis, agentName, folded = false }) {
+export function WhyBlock({ thesis, agentName, folded = false, against = true }) {
+  // `against: false` (B7b K-7): the five questions' frame draws the point against under answer 4, not with the reasons
   const why = thesis?.parts?.why ?? {};
+  const fs = useTextSize();
   const [open, setOpen] = useState(!folded);
   useEffect(() => { setOpen(!folded); }, [folded]);
   const reasons = Array.isArray(why.reasons) ? why.reasons : [];
@@ -512,7 +545,7 @@ export function WhyBlock({ thesis, agentName, folded = false }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-sr-why-block="">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ ...S.eyebrow, color: T.teal }}>{B.why}</span>
-        <span style={{ fontSize: 12.5, color: T.ink2 }}>{group ? B.perName : B.reasons(reasons.length)}</span>
+        <span style={{ fontSize: fs(12.5), color: T.ink2 }}>{group ? B.perName : B.reasons(reasons.length)}</span>
         <Count n={total} />
         {folded && <LinkButton expanded={open} controls={id} onClick={() => setOpen((v) => !v)}>{open ? B.hideReasons : B.showReasons}</LinkButton>}
       </div>
@@ -521,7 +554,7 @@ export function WhyBlock({ thesis, agentName, folded = false }) {
           {reasons.map((r, i) => <ReasonLine key={`${r.symbol}:${i}`} lead={group ? r.symbol : String(i + 1)} text={r.text} findingIds={r.findingIds} basis={why.state === 'set' ? 'source' : null} agentName={agentName} attrs={{ 'data-sr-reason': r.symbol }} />)}
         </div>
       )}
-      <AgainstLine against={why.against ?? null} />
+      {against && <AgainstLine against={why.against ?? null} />}
     </div>
   );
 }
@@ -531,15 +564,16 @@ export function WhyBlock({ thesis, agentName, folded = false }) {
  * reason yet (the server's `incomplete`), and the point against. Nothing in it is set until the player confirms.
  */
 export function WhyProposal({ proposal, agentName, title = null, attrs = {} }) {
+  const fs = useTextSize();
   if (!proposal) return null;
   const incomplete = Array.isArray(proposal.incomplete) ? proposal.incomplete : [];
   const group = (proposal.forNames?.length ?? 0) > 1 || new Set((proposal.reasons ?? []).map((r) => r.symbol)).size > 1;
   return (
     <div {...attrs} style={{ ...S.card, gap: 8, border: `1px dashed ${wash('teal', 0.5)}` }}>
       <div style={S.row}><Mark tone="teal">{title ?? B.proposal(agentName)}</Mark><Mark>{B.suggested}</Mark></div>
-      {proposal.shared && <p style={{ ...S.body, ...WRAP, fontWeight: 600 }} data-sr-proposal-shared="">{proposal.shared}</p>}
+      {proposal.shared && <p style={{ ...S.body, ...WRAP, fontWeight: 600, fontSize: fs(S.body.fontSize) }} data-sr-proposal-shared="">{proposal.shared}</p>}
       {(proposal.reasons ?? []).map((r, i) => <ReasonLine key={`${r.symbol}:${i}`} lead={group ? r.symbol : String(i + 1)} text={r.text} findingIds={r.findingIds} basis={proposalReasonHolds(proposal, r) ? 'source' : null} agentName={agentName} attrs={{ 'data-sr-proposal-reason': r.symbol }} />)}
-      {incomplete.map((s) => <p key={s} style={{ ...S.small, ...WRAP, color: T.copper }} data-sr-incomplete={s}>{`${s} · ${B.noReasonYet}`}</p>)}
+      {incomplete.map((s) => <p key={s} style={{ ...S.small, ...WRAP, color: T.copper, fontSize: fs(S.small.fontSize) }} data-sr-incomplete={s}>{`${s} · ${B.noReasonYet}`}</p>)}
       <AgainstLine against={proposal.against ?? null} />
     </div>
   );
@@ -570,13 +604,14 @@ export function Strip({ thesis, stepsLeft, onOpen, more = null }) {
 export function ClearConfirm({ choice, onConfirm, onCancel, disabled = false }) {
   const others = (choice.clears ?? []).map((p) => B.parts[p] ?? B.priceLinesName);
   const keepRef = useRef(null);
+  const fs = useTextSize();
   useEffect(() => {
     keepRef.current?.focus({ preventScroll: true });
     keepRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, []);
   return (
     <div role="alertdialog" aria-label={B.change} data-sr-clear-confirm={choice.part} style={{ ...S.card, gap: 10, border: `1px solid ${wash('copper', 0.5)}`, background: wash('copper', 0.06) }}>
-      <p style={{ ...S.body, ...WRAP }}>{B.clearsAlso(choice.reason === 'drop_unsourced' ? B.parts.names : B.parts[choice.part], joinNames(others))}</p>
+      <p style={{ ...S.body, ...WRAP, fontSize: fs(S.body.fontSize) }}>{B.clearsAlso(choice.reason === 'drop_unsourced' ? B.parts.names : B.parts[choice.part], joinNames(others))}</p>
       <div style={S.actions}>
         <button type="button" disabled={disabled} onClick={disabled ? undefined : onConfirm} style={buttonStyle('danger', { disabled })} data-sr-clear-yes="">{B.changeIt}</button>
         <button ref={keepRef} type="button" onClick={onCancel} style={buttonStyle('ghost')} data-sr-clear-no="">{B.keepIt}</button>
@@ -607,9 +642,10 @@ export function NamesPick({ choice, pickConfirm, thesis, companies, agentName, o
   const reasonTag = thesis?.pick ? basisTagOf(thesis.pick.basis, agentName) : null;
   // ticking exactly the agent's pick sends the server's confirm (routine choice 7: one button per value)
   const build = () => (pickConfirm && sameNames(ticked, pickConfirm.value) ? onConfirmPick() : onSend(ticked));
+  const fs = useTextSize();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-sr-names-pick="">
-      <p style={{ ...S.small, ...WRAP }}>{B.namesHelp(min, max)}</p>
+      <p style={{ ...S.small, ...WRAP, fontSize: fs(S.small.fontSize) }}>{B.namesHelp(min, max)}</p>
       <div role="group" aria-label={B.parts.names} style={{ display: 'flex', flexDirection: 'column' }}>
         {(choice.options ?? []).map((s) => {
           const c = supported.find((x) => x.symbol === s);
@@ -619,11 +655,11 @@ export function NamesPick({ choice, pickConfirm, thesis, companies, agentName, o
               <input type="checkbox" checked={on} disabled={disabled} onChange={() => toggle(s)} style={{ width: 18, height: 18, marginTop: 2 }} />
               <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 10, whiteSpace: 'nowrap', minWidth: 0 }} data-sr-name-line="">
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, flexShrink: 0 }}>{s}</span>
+                  <span style={{ fontSize: fs(13.5), fontWeight: 700, color: T.ink, flexShrink: 0 }}>{s}</span>
                   {picked.includes(s) && <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}><Mark tone="teal" attrs={{ 'data-sr-name-pick': s }}>{B.pickTag(agentName)}</Mark></span>}
                 </span>
-                {c?.name && <span style={{ fontSize: 12.5, color: T.ink2, ...WRAP }} data-sr-name-company="">{c.name}</span>}
-                {c?.relationship && <span style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }}>{withoutRole(c.relationship)}</span>}
+                {c?.name && <span style={{ fontSize: fs(12.5), color: T.ink2, ...WRAP }} data-sr-name-company="">{c.name}</span>}
+                {c?.relationship && <span style={{ fontSize: fs(13.5), color: T.ink, lineHeight: 1.4, overflowWrap: 'break-word' }}>{withoutRole(c.relationship)}</span>}
               </span>
               <Count n={c?.evidence?.length ?? 0} />
             </label>
@@ -631,7 +667,7 @@ export function NamesPick({ choice, pickConfirm, thesis, companies, agentName, o
         })}
         {leads.map((l) => (
           <div key={`${l.symbol ?? ''}:${l.name}`} data-sr-name-lead={l.name} style={{ padding: '9px 0 0 30px', borderTop: `1px dashed ${T.hair}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: T.ink2, overflowWrap: 'break-word' }}>{l.name}</span>
+            <span style={{ fontSize: fs(13.5), fontWeight: 600, color: T.ink2, overflowWrap: 'break-word' }}>{l.name}</span>
             <Tag dim>{B.lead}</Tag>
           </div>
         ))}
@@ -639,7 +675,7 @@ export function NamesPick({ choice, pickConfirm, thesis, companies, agentName, o
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }} data-sr-names-buttons="">
         {pickConfirm && <FreeButton label={pickLabel.label} strong={pickLabel.strong} disabled={disabled} onClick={onConfirmPick} attrs={{ 'data-sr-free': 'confirm:names', ...(pickReason ? { 'aria-describedby': reasonId } : {}) }} />}
         {pickReason && (
-          <p id={reasonId} style={{ ...S.meta, ...WRAP, color: T.ink }} data-sr-pick-reason="">{pickReason} {reasonTag && <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Tag tone={reasonTag.tone}>{reasonTag.text}</Tag></span>}</p>
+          <p id={reasonId} style={{ ...S.meta, ...WRAP, color: T.ink, fontSize: fs(S.meta.fontSize) }} data-sr-pick-reason="">{pickReason} {reasonTag && <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Tag tone={reasonTag.tone}>{reasonTag.text}</Tag></span>}</p>
         )}
         <FreeButton label={B.namesBuild(joinNames(ticked))} strong disabled={disabled || !ok} onClick={build} attrs={{ 'data-sr-free': 'set:names' }} />
       </div>
@@ -674,6 +710,7 @@ export function KeepReasons({ choice, proposal, agentName, onSend, disabled = fa
  * switches it. A direction is never sent as free text, nor the reverse.
  */
 export function Composer({ textChoice, directionOn, agentName, onFree, onDirection, disabled = false }) {
+  const costs = useCostLabels(); // none inside the five questions' frame (B7b K-9, §C4.6)
   const [mode, setMode] = useState(null);
   const [value, setValue] = useState('');
   const inputId = `sr-composer${useId()}`;
@@ -701,14 +738,16 @@ export function Composer({ textChoice, directionOn, agentName, onFree, onDirecti
           style={{ ...S.input, flex: '1 1 160px', minWidth: 0 }} />
         <button type="button" disabled={disabled || !value.trim()} onClick={send} data-sr-composer-send={effective}
           style={{ ...buttonStyle(effective === 'free' ? 'secondary' : 'primary', { disabled: disabled || !value.trim() }), flexDirection: 'column', gap: 0, minWidth: 64, padding: '4px 10px' }}>
+          {/* B7b (review A8, §C4.6): inside the frame a step carries the count's pip, never a cost label */}
+          {!costs && effective === 'direction' && <span aria-hidden="true" data-sr-q-pip="step" style={{ width: 6, height: 10, borderRadius: 2, background: 'currentColor', marginBottom: 3 }} />}
           <span>{B.send}</span>
-          <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }} data-sr-cost={effective === 'free' ? 'free' : 'step'}>{effective === 'free' ? B.free : B.oneStep}</span>
+          {costs && <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }} data-sr-cost={effective === 'free' ? 'free' : 'step'}>{effective === 'free' ? B.free : B.oneStep}</span>}
         </button>
       </div>
       {textChoice && directionOn && (
         <div>
           <LinkButton onClick={() => setMode(effective === 'free' ? 'direction' : null)} attrs={{ 'data-sr-composer-switch': effective === 'free' ? 'direction' : 'free' }}>
-            {effective === 'free' ? `${B.pointAgent(agentName)} · ${B.oneStep}` : `${B.writeItMyself} · ${B.free}`}
+            {!costs ? (effective === 'free' ? B.pointAgent(agentName) : B.writeItMyself) : effective === 'free' ? `${B.pointAgent(agentName)} · ${B.oneStep}` : `${B.writeItMyself} · ${B.free}`}
           </LinkButton>
         </div>
       )}
@@ -726,7 +765,9 @@ export const whoSetOf = (by, agentName) => (Object.hasOwn(B.by, by ?? '') ? B.by
  * part's finding ids resolved on the record, drawn with today's finding rows), and Change — or, for the theme, that a
  * different theme is a new investigation. The part's other choices ride along (`children`).
  */
-export function PartPanel({ id, part, thesis, companies, byId, agentName, onClose, change, onChange, children }) {
+export function PartPanel({ id, part, thesis, companies, byId, agentName, onClose = null, change, onChange, children }) {
+  // `onClose: null` (B7b K-7): the five questions' frame draws a part's block open inside its question, with no close
+  const fs = useTextSize();
   const [evidence, setEvidence] = useState(false);
   const slot = slotOf(thesis, part);
   const p = thesis?.parts?.[part] ?? {};
@@ -739,18 +780,18 @@ export function PartPanel({ id, part, thesis, companies, byId, agentName, onClos
     <div id={id} role="region" aria-label={B.parts[part]} data-sr-panel={part} style={{ marginTop: 8, background: T.raised, border: `1px solid ${T.hair}`, borderRadius: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
         <span style={{ ...S.eyebrow, color: T.teal }}>{B.parts[part]}</span>
-        <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, flex: 1, minWidth: 0, overflowWrap: 'break-word' }}>{slot.skipped ? B.skipped : slot.text ?? B.blank[part]}</span>
-        <button type="button" onClick={onClose} aria-label={B.closePart(B.parts[part])} data-sr-panel-close={part} style={{ ...linkStyle, color: T.ink3, textDecoration: 'none', padding: 0, width: 44, minWidth: 44, height: 44, justifyContent: 'center', margin: '-12px -8px -12px 0', flexShrink: 0 }}>×</button>
+        <span style={{ fontSize: fs(13.5), fontWeight: 700, color: T.ink, flex: 1, minWidth: 0, overflowWrap: 'break-word' }}>{slot.skipped ? B.skipped : slot.text ?? B.blank[part]}</span>
+        {onClose && <button type="button" onClick={onClose} aria-label={B.closePart(B.parts[part])} data-sr-panel-close={part} style={{ ...linkStyle, color: T.ink3, textDecoration: 'none', padding: 0, width: 44, minWidth: 44, height: 44, justifyContent: 'center', margin: '-12px -8px -12px 0', flexShrink: 0 }}>×</button>}
       </div>
-      {slot.state === 'stale' && <p style={{ ...S.small, ...WRAP, color: T.copper }} data-sr-stale-line="">{B.staleLine(B.parts[part])}</p>}
+      {slot.state === 'stale' && <p style={{ ...S.small, ...WRAP, color: T.copper, fontSize: fs(S.small.fontSize) }} data-sr-stale-line="">{B.staleLine(B.parts[part])}</p>}
       {isSet && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {who && <span style={{ fontSize: 13, color: T.ink2 }} data-sr-who={p.by}>{who}</span>}
+          {who && <span style={{ fontSize: fs(13), color: T.ink2 }} data-sr-who={p.by}>{who}</span>}
           {ids.length > 0
             ? <LinkButton expanded={evidence} controls={evId} onClick={() => setEvidence((v) => !v)} attrs={{ 'data-sr-part-evidence': part }}>{evidence ? B.hideEvidence : B.sources(ids.length)}</LinkButton>
-            : <span style={{ ...S.small, ...WRAP }} data-sr-no-sources="">{p.by === 'player_wrote' ? B.yourWords : B.noSources}</span>}
+            : <span style={{ ...S.small, ...WRAP, fontSize: fs(S.small.fontSize) }} data-sr-no-sources="">{p.by === 'player_wrote' ? B.yourWords : B.noSources}</span>}
           {part === 'theme'
-            ? <span style={{ ...S.small, ...WRAP }} data-sr-theme-fixed="">{B.themeFixed}</span>
+            ? <span style={{ ...S.small, ...WRAP, fontSize: fs(S.small.fontSize) }} data-sr-theme-fixed="">{B.themeFixed}</span>
             : (change && <span style={{ marginLeft: 'auto' }}><LinkButton onClick={onChange} attrs={{ 'data-sr-change': part }}>{B.change}</LinkButton></span>)}
         </div>
       )}
@@ -772,10 +813,11 @@ export function PriceLines({ choice, lines = [], onSend, disabled = false }) {
     return Number.isFinite(n) && n > 0 ? n : null;
   };
   const priceLines = (choice.options ?? []).map((symbol) => ({ symbol, level: level(levels[symbol]) })).filter((l) => l.level !== null);
+  const fs = useTextSize();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-sr-price-lines="">
       {(choice.options ?? []).map((symbol) => (
-        <label key={symbol} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', ...S.meta, ...WRAP }}>
+        <label key={symbol} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', ...S.meta, ...WRAP, fontSize: fs(S.meta.fontSize) }}>
           <span style={{ whiteSpace: 'nowrap' }}>{B.priceLevel(symbol)}</span>
           <input inputMode="decimal" value={levels[symbol] ?? ''} disabled={disabled} aria-label={B.priceLevel(symbol)} data-sr-price-level={symbol}
             onChange={(e) => setLevels((v) => ({ ...v, [symbol]: e.target.value.replace(/[^0-9.]/g, '') }))}

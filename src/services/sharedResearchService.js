@@ -86,6 +86,12 @@ export const closeInvestigation = (body) => post({ action: 'close', ...body });
 export const adoptIdea = (body) => post({ action: 'adopt', ...body });
 /** POST card — the thesis builder's free action (Amendment B §B4.3): `{ sessionId, opId, rev, op, part, value? }`. */
 export const applyCardOp = (body) => post({ action: 'card', ...body });
+/**
+ * POST question — the investigation's question on an own-words thesis builder (Amendment C N-11, N-12; B7a report
+ * §2.7): `{ sessionId, mode: 'propose' }` (the partner's one proposal; `question: null` at a limit, never an error) or
+ * `{ sessionId, mode: 'set', text }` (the player's edit, 1 to 140 characters). Answers `{ session, question, quota }`.
+ */
+export const setInvestigationQuestion = (body) => post({ action: 'question', ...body });
 
 /**
  * "Use it in my next game" (K-9; spec §6.6): the existing ready transition, then

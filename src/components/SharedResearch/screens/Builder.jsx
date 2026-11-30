@@ -22,81 +22,29 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SR_COPY as COPY } from '../sharedResearchCopy';
-import { T, S, wash } from '../sharedResearchStyle';
+import { T, S } from '../sharedResearchStyle';
 import { directionOfStep, evidenceOf, findingsById, formatDay, remainingOf, stateOf } from '../sharedResearchView';
 import {
-  footOf, panelOf, conversationOf, hasSuggestedPart, partOfGoal, directionOffered, revisedWhyChoiceOf, horizonLabelOf, themeLineOf,
+  footOf, panelOf, conversationOf, hasSuggestedPart, partOfGoal, directionOffered, revisedWhyChoiceOf, themeLineOf,
 } from '../thesisView';
 import {
-  CardHead, CardLine, CHOICES, ClearConfirm, Composer, Count, Cover, EvidenceList, FOOT, FreeButton, KeepReasons, Mark, Mine, MoreActions, NamesPick, PartPanel,
-  PriceLines, Rail, ResearchButton, Said, Sentence, Strip, ThemeLine, WhyBlock, WhyProposal, WRAP, basisTagOf, freeLabelOf, researchLabelOf, usePanelInView,
+  CardHead, CardLine, CHOICES, ClearConfirm, Composer, Count, Cover, EvidenceList, FOOT, FreeButton, Mine, MoreActions, PartPanel,
+  PriceLines, Rail, ResearchButton, Said, Sentence, Strip, ThemeLine, WhyBlock, WhyProposal, WRAP, freeLabelOf, researchLabelOf, usePanelInView,
   scrollParentOf, STRIP_ROOM, useFootRoom, useFocusKept, useWideEnough,
 } from '../builderParts';
 import { Button, Disclosure, LinkButton, Notice, Running, StoredRow, Tag } from '../parts';
 import ThesisReady from './ThesisReady';
 import ThesisSaved from './ThesisSaved';
+import { AskedPick, FreeChoices, SaveOutcome } from './builderChoices';
+// B7b K-2: an answer carrying the five questions draws their frame (screens/Questions.jsx); every other, today's views
+import QuestionsFrame from './Questions';
+import { hasQuestions } from '../questionsView';
+
+export { FreeChoices, SaveOutcome };
 
 const B = COPY.builder;
 const RETRYABLE = new Set(['step_failed', 'network', 'step_in_flight', 'server_error']);
 
-
-/**
- * A list of free choices as buttons (K-5): the names pick and the why's "keep some" draw their own inputs; Change and a
- * drop that clears ask first (K-8) through `onFree`.
- */
-export function FreeChoices({ choices, thesis, companies, agentName, onFree, disabled }) {
-  const pickConfirm = choices.find((c) => c.op === 'confirm' && c.part === 'names') ?? null;
-  return choices.map((c, i) => {
-    const key = `${c.op}:${c.part}:${JSON.stringify(c.value ?? c.options ?? null)}:${i}`;
-    if (c.op === 'set' && c.part === 'names' && Array.isArray(c.options)) {
-      return <NamesPick key={key} choice={c} pickConfirm={pickConfirm} thesis={thesis} companies={companies} agentName={agentName} disabled={disabled}
-        onSend={(symbols) => onFree(c, symbols)} onConfirmPick={() => onFree(pickConfirm)} />;
-    }
-    if (c === pickConfirm && choices.some((x) => x.op === 'set' && x.part === 'names' && Array.isArray(x.options))) return null; // drawn inside the names pick
-    if (c.op === 'set' && c.part === 'why' && Array.isArray(c.options)) {
-      return <KeepReasons key={`${key}:${thesis?.rev ?? 0}`} choice={c} proposal={thesis?.parts?.why?.proposal} agentName={agentName} disabled={disabled} onSend={(value) => onFree(c, value)} />;
-    }
-    const look = freeLabelOf(c, thesis, agentName);
-    return <FreeButton key={key} {...look} disabled={disabled} onClick={() => onFree(c)} attrs={{ 'data-sr-free': `${c.op}:${c.part}`, 'data-sr-free-value': typeof c.value === 'string' ? c.value : JSON.stringify(c.value ?? null) }} />;
-  });
-}
-
-/** The asked pick (DR-2; K-10): the value and its reasons, each tagged from its own basis. Nothing is set by it. */
-function AskedPick({ pick, agentName }) {
-  const value = Array.isArray(pick.value) ? pick.value.join(', ') : pick.part === 'timeFrame' ? horizonLabelOf(pick.value) ?? pick.value : pick.value;
-  const reasonTag = basisTagOf(pick.basis, agentName);
-  return (
-    <div style={{ ...S.card, gap: 8, border: `1px dashed ${wash('teal', 0.5)}` }} data-sr-asked-pick={pick.part}>
-      <div style={S.row}><Mark tone="teal">{B.pickTag(agentName)}</Mark><Mark>{B.suggested}</Mark></div>
-      <p style={{ ...S.body, ...WRAP, fontWeight: 700 }}>{value}</p>
-      {pick.reason && <p style={{ ...S.meta, ...WRAP }}>{pick.reason} <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Tag tone={reasonTag.tone}>{reasonTag.text}</Tag></span></p>}
-      {(pick.reasons ?? []).map((r, i) => {
-        const tag = basisTagOf(r.basis, agentName);
-        return (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '16px minmax(0,1fr)', gap: 6, fontSize: 13.5, lineHeight: 1.45, color: T.ink }} data-sr-pick-basis={r.basis}>
-            <span style={{ fontSize: 12, color: T.ink3 }}>{String(i + 1)}</span>
-            <span>{r.text} <span style={{ display: 'inline-flex', gap: 6, verticalAlign: 'middle' }}><Tag tone={tag.tone}>{tag.text}</Tag>{r.basis === 'source' && <Count n={r.findingIds?.length ?? 0} />}</span></span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * A thesis Save's refusal (K-12), wherever the builder stands: the server's line, and `not_ready`'s blockers. The ready
- * view draws it beside Save; the work view draws it when the card the refusal brought is no longer ready (review 4B-3).
- */
-export function SaveOutcome({ sr, sessionId, rev }) {
-  if (sr.save.sessionId !== sessionId || !['failed', 'stale'].includes(sr.save.status) || sr.save.atRev !== rev) return null;
-  const blockers = sr.save.status === 'failed' && Array.isArray(sr.save.blockers) ? sr.save.blockers : null;
-  return (
-    <>
-      <Notice role="alert" tone={sr.save.status === 'stale' ? 'gold' : 'copper'} attrs={{ 'data-sr-save': sr.save.status }}>{sr.save.message}</Notice>
-      {blockers && blockers.length > 0 && <p style={{ ...S.small, ...WRAP }} data-sr-blockers="">{B.stillToSet(blockers.map((b) => B.parts[b.part] ?? b.part).join(', '))}</p>}
-    </>
-  );
-}
 
 function BuilderWork({ sr, agentName, phone, wide, open, viewingEarlier, onBackToCurrent, onOpenEarlier, onDiscard, onNewInvestigation, onClose, onAllEvidence, onBackToThesis }) {
   const { session, record, companies, thesis, previous } = sr.inv;
@@ -429,6 +377,14 @@ export default function Builder({ sr, agentName, agentId, equippedListLabel = nu
   if (sub === 'evidence') return kept(<AllEvidence sr={sr} onBack={() => setSub(null)} />);
   if (saveHere === 'saved' || saveHere === 'recovered' || (state === 'saved' && !viewingEarlier)) {
     return kept(<ThesisSaved sr={sr} agentName={agentName} agentId={agentId} equippedListLabel={equippedListLabel} onClose={onClose} />);
+  }
+  // B7b K-2: an answer carrying the five questions (an array) draws their frame — never the automatic ready view (K-13);
+  // every other answer draws today's views below. The switch is never read here: the answer decides.
+  if (hasQuestions(thesis)) {
+    return kept(
+      <QuestionsFrame sr={sr} agentName={agentName} phone={phone} wide={wide} open={open} viewingEarlier={viewingEarlier} onBackToCurrent={onBackToCurrent}
+        onOpenEarlier={onOpenEarlier} onDiscard={onDiscard} onNewInvestigation={onNewInvestigation} onClose={onClose} edit={edit} setEdit={setEdit} />
+    );
   }
   if (open && thesis.ready && !keepResearching) {
     return kept(<ThesisReady sr={sr} agentName={agentName} phone={phone} edit={edit} setEdit={setEdit} onKeepResearching={() => setKeepResearching(true)} onAllEvidence={() => setSub('evidence')} />);
