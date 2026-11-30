@@ -21,9 +21,12 @@
 import React from 'react';
 import { SR_COPY as COPY } from '../sharedResearchCopy';
 import { T, S, wash } from '../sharedResearchStyle';
-import { formatWhen, holdsResearchOnlyIn } from '../sharedResearchView';
+import { findingsById, formatWhen, holdsResearchOnlyIn } from '../sharedResearchView';
 import { FreeButton, WRAP } from '../builderParts';
 import { Notice, Running } from '../parts';
+// B7b K-15: with the five questions on the answer, the five answers above the sentence (Round 4b "Saved"); without, as today
+import { FiveAnswers } from '../questionParts';
+import { hasQuestions } from '../questionsView';
 
 const B = COPY.builder;
 
@@ -68,6 +71,7 @@ export default function ThesisSaved({ sr, agentName, agentId, equippedListLabel 
         {when && <span style={{ ...S.small, ...WRAP, marginLeft: 'auto' }} data-sr-saved-at="">{when}</span>}
       </div>
       {mine && sr.save.status === 'recovered' && <Notice role="status" tone="teal" attrs={{ 'data-sr-recovered': '' }}>{COPY.recovered}</Notice>}
+      {hasQuestions(thesis) && <FiveAnswers thesis={thesis} byId={findingsById(sr.inv.record)} companies={sr.inv.companies} agentName={agentName} attrs={{ 'data-sr-saved-answers': '' }} />}
       {alreadySaved
         ? <p style={{ ...S.body, ...WRAP }} data-sr-saved-already="">{COPY.savedAlready}</p>
         : (statement && <p style={{ ...S.body, ...WRAP, fontSize: 16.5, lineHeight: 1.6, fontWeight: 500 }} data-sr-saved-statement="">{statement}</p>)}

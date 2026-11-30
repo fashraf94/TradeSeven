@@ -37,6 +37,16 @@
 // A retried tap after a lost answer (no answer, or a 5xx) re-sends the same opId
 // or stepId with the same body. Every builder answer's `thesis` replaces the one
 // held; a ledger answer has none, so a ledger investigation holds `thesis: null`.
+//
+// THE FIVE QUESTIONS (B7b build prompt K-4; Amendment C N-11, N-12; B7a report
+// §2.7) add one action, through the same single `run`:
+//   - askQuestion: `{ action: 'question', sessionId, mode, text? }`. On an
+//     own-words builder whose answer carries `thesis.questions` and whose session
+//     holds no `question`, the hook itself sends `propose` ONCE per sheet open (this
+//     hook's life): its answer (a question, or `null` at a limit or after a dropped
+//     proposal) is drawn as received, and no failure of it is ever shown — the
+//     player's own words stand until a question comes. `set` is the player's edit;
+//     a refusal (400 invalid_working_question) shows the server's line.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as service from '../../services/sharedResearchService';
@@ -109,6 +119,8 @@ export default function useSharedResearch({ gated: gatedProp = false } = {}) {
   // investigations whose findings on screen are known stale (a step landed unheard) until a read answers (refuter 2)
   const unreadRef = useRef(new Set());
   const ownWordsRef = useRef(null);
+  // B7b K-4: the sessions this sheet open has asked a question for (`propose` is sent at most once each)
+  const proposedRef = useRef(new Set());
   useEffect(() => {
     live.current = true; // StrictMode replays effects in development: the replay must not leave the sheet deaf (review b8)
     return () => { live.current = false; if (timerRef.current) clearTimeout(timerRef.current); };
@@ -534,6 +546,36 @@ export default function useSharedResearch({ gated: gatedProp = false } = {}) {
     return answer;
   }, [inv, run, readInRun]);
 
+  // ── the investigation's question (B7b K-4; Amendment C N-11) ─────────────────
+
+  /**
+   * `propose` (the partner's one proposal) or `set` (the player's edit, `text`), through `run`. A success puts the
+   * answer's session on screen (its `question`, or none). A `set` that is refused shows the server's line (failure
+   * action 'question'); a `propose` shows nothing whatever its answer — the player's words stand.
+   */
+  const askQuestion = useCallback(async ({ mode, text = null }) => {
+    const sessionId = inv?.session?.sessionId;
+    if (!sessionId || (mode !== 'propose' && mode !== 'set')) return null;
+    const body = { sessionId, mode, ...(mode === 'set' ? { text } : {}) };
+    const answer = await run({ kind: 'question', sessionId, mode }, () => service.setInvestigationQuestion(body));
+    if (!answer) return null;
+    const b = answer.body ?? {};
+    if (answer.ok && b.session) setInv((prior) => (prior?.session?.sessionId === sessionId ? { ...prior, session: b.session } : prior));
+    else if (mode === 'set') setFailure({ ...failureOf(answer), action: 'question' });
+    return answer;
+  }, [inv, run]);
+
+  // K-4: once per sheet open, an own-words builder carrying the five questions and no question of its own asks for one —
+  // only while nothing else is in flight and no 429 wait runs; a propose that was not sent is tried again then
+  useEffect(() => {
+    const s = inv?.session;
+    if (!s || pending !== null || retryAt !== null) return;
+    if (!Array.isArray(inv?.thesis?.questions) || s.shape !== 'builder' || s.entry?.kind !== 'observation' || s.question) return;
+    if (s.status !== 'open' || inv?.record?.state !== 'open' || proposedRef.current.has(s.sessionId)) return;
+    proposedRef.current.add(s.sessionId);
+    askQuestion({ mode: 'propose' }).then((answer) => { if (answer === null) proposedRef.current.delete(s.sessionId); });
+  }, [inv, pending, retryAt, askQuestion]);
+
   // ── equip (K-9) ─────────────────────────────────────────────────────────────
 
   const declineEquip = useCallback(() => setEquip({ status: 'declined' }), []);
@@ -563,6 +605,6 @@ export default function useSharedResearch({ gated: gatedProp = false } = {}) {
     running: pending?.kind === 'step' && pending.sessionId === inv?.session?.sessionId,
     loadList, loadSession, frame, retryFrame, editWords, beginPreview, openItem, openDrop, openFramed, acceptExisting,
     step, canRetry, close, adopt, checkSave, resetSave, equipNow, declineEquip, clearFailure,
-    openOwnWords, buildStep, cardOp, adoptThesis,
+    openOwnWords, buildStep, cardOp, adoptThesis, askQuestion,
   };
 }

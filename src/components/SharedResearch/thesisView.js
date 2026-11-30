@@ -284,7 +284,8 @@ export function conversationOf(session) {
     if (!x || typeof x !== 'object') return;
     if (x.who === 'partner' && x.kind === 'step') {
       if (x.goal && x.goal !== 'direction') rows.push({ kind: 'tap', goal: x.goal, part: x.part ?? null, key: `${key}:tap` });
-      rows.push({ kind: 'said', text: x.text ?? '', at: x.at, key });
+      // B7b K-8, K-12: a step's stored report rides with its reply (present only when stored; B7a §2.6)
+      rows.push({ kind: 'said', text: x.text ?? '', at: x.at, key, ...(x.report && typeof x.report === 'object' ? { report: x.report } : {}) });
     } else if (x.who === 'player' && x.kind === 'card') rows.push({ kind: 'card', text: x.text ?? '', key });
     else if (x.who === 'player' && x.kind === 'observation') rows.push({ kind: 'words', text: x.text ?? '', key });
     else if (x.who === 'player' && x.kind === 'direction') rows.push({ kind: 'direction', text: x.text ?? '', key });

@@ -477,6 +477,18 @@ function compose() {
   A.ownGetSaved = getAnswerOf(ownSaved.inv);
   // the price line on the ready card (K-1: it answers no question)
   A.ownPriceLine = tap(ownReady, { op: 'set', part: 'wrongIf', value: { priceLines: [{ symbol: 'GLW', level: 40 }] }, nowIso: at(15) }).answer;
+  // C7 R-6: the why cleared by itself keeps its point against while it stands — on an unset why (B7a §2.9: not drawn)
+  A.getWhyClearedKeptAgainst = getAnswerOf(tap(afterAgainst, { op: 'clear', part: 'why', nowIso: at(18) }).inv);
+  // "You pick, and tell me why" on the time frame: no search, so no finding — the report names only what landed
+  const tfPick = step(wrong.inv, {
+    goal: 'pick', part: 'timeFrame', items: [], nowIso: at(19),
+    output: {
+      reply: 'I would take the longer frame: the building plans the why rests on run past next year.',
+      pick: { value: 'longterm', reason: 'The building plans the why rests on run past next year.', reasons: [{ text: 'The building plans run past next year.', refs: [] }] },
+    },
+  });
+  A.ownPickTimeFrame = tfPick.answer;
+  A.ownGetPickTimeFrame = getAnswerOf(tfPick.inv);
 
   // ── the states around the walk ──
   // the claim check out of steps: own words, the question proposed, no check run, every step spent
@@ -739,6 +751,11 @@ describe('the five questions\' client fixtures are the server\'s answers, switch
     expect(A.ownGetSaved.body.thesis.questions).toHaveLength(5);
     // K-1 on the ready card: the price line answers no question
     expect(t('ownPriceLine')).toMatchObject({ answered: 5, nextQuestion: null });
+    // C7 R-6: the why cleared by itself keeps the point against on an unset why; breaks names it missing
+    expect(t('getWhyClearedKeptAgainst').parts.why).toMatchObject({ state: 'unset', against: { text: AGAINST.against.text } });
+    expect(Object.fromEntries(t('getWhyClearedKeptAgainst').questions.map((q) => [q.id, q])).breaks.missing.map((m) => m.code)).toContain('point_against');
+    // a pick: no finding, so the report has no lead — only what landed
+    expect(A.ownPickTimeFrame.body.session.exchanges.at(-1).report).toEqual({ question: 'know', added: { findings: 0, sourceBacked: 0, leadFindingId: null }, landed: [{ code: 'pick', part: 'timeFrame' }] });
   });
 
   it('the story walk and every other state hold what their rows rely on', () => {

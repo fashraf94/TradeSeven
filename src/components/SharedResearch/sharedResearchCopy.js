@@ -102,6 +102,9 @@ const BUILDER = Object.freeze({
     pick: 'You pick, and tell me why',
     strengthen: 'Keep researching',
     direction: 'Your direction',
+    // Amendment C N-7 (B7a): the point against's own step, offered only while the five questions' switch is on (B7b;
+    // the words of design Round 4, "Look for the evidence against")
+    find_against: 'Look for the evidence against',
   }),
   strengthenPart: (part) => `Keep researching · ${part}`,
   pickTag: (name) => `${cap(name)}’s pick`,
@@ -193,6 +196,114 @@ const BUILDER = Object.freeze({
   optional: 'optional',
   // ── Start (K-3) ─────────────────────────────────────────────────────────────────
   start: 'Start my thesis',
+});
+
+/**
+ * THE FIVE QUESTIONS' WORDS (B7b build prompt K-3 to K-17; Amendment C §C4; design of record Round 4b, Round 4 D1).
+ * Every line the five questions' frame writes itself: the questions, a row's answer line, a step's report, its purpose
+ * line, the readiness check's costs. The question ids and every code are the server's (src/constants/sharedResearch.js);
+ * the words are the screen's. The agent's name is an argument, never a literal. Nothing here says "measured against"
+ * (N-15), and no line carries a cost label (§C4.6).
+ */
+const QUESTIONS = Object.freeze({
+  // the five, by the server's ids (THESIS_QUESTIONS)
+  text: Object.freeze({ real: 'Is it real?', who: 'Who earns from it?', why: 'Why would it pay off?', breaks: 'What could break it?', know: 'How and when will we know?' }),
+  states: Object.freeze({ answered: 'Answered', partly: 'Partly answered', open: 'Open' }),
+  /** A row's answer line when the card holds nothing for it (the build prompt's table: "else Open"). */
+  open: 'Open',
+  numbered: (n, q) => `Question ${n} · ${q}`,
+  rowLabel: (n, q, state, line) => `Question ${n}: ${q} · ${state}${line ? ` · ${line}` : ''}`,
+  // ── the top (K-3, K-4) ──────────────────────────────────────────────────────────
+  edit: 'Edit',
+  editLabel: 'The question you’re investigating',
+  saveEdit: 'Save the question',
+  cancelEdit: 'Cancel',
+  editCount: (n) => `${n} / 140`,
+  stepsLeft: (n, of) => `${n} of ${of} steps left`,
+  // ── a row's answer line: from the card, never the model (K-5) ──────────────────
+  noSource: 'No original source found yet',
+  reasonWaits: (name) => `${cap(name)}’s reason waits for you`,
+  nextResults: 'Next quarterly results',
+  nextResultsFor: (label) => `Next quarterly results · ${label}`,
+  nameAndSymbol: (name, symbol) => `${name} (${symbol})`,
+  // K-11: the research company's marker, a second quiet line on question 2's row
+  researchCompany: 'Research company · can’t be equipped for a game',
+  tapAnother: 'Or tap another row to work on it instead.',
+  // ── a step's report (K-8) ───────────────────────────────────────────────────────
+  added: 'Added:',
+  stillOpen: 'Still open:',
+  andMore: (n) => `· and ${n} more`,
+  nothingNew: 'Nothing new this step.',
+  nothingOnThis: 'Nothing on this question.',
+  landed: Object.freeze({
+    theme_suggestion: () => 'A theme to use or replace',
+    segment_map: () => 'Segments to choose from',
+    why_proposal: () => 'A reason for you to confirm',
+    why_proposal_incomplete: () => 'A reason, not yet sourced for every company',
+    point_against: () => 'The point against',
+    wrong_if_options: () => 'Ways it could be proved wrong',
+    time_frame_suggestion: () => 'A time frame to consider',
+    pick: (name, part) => `${cap(name)}’s pick for the ${part}`,
+  }),
+  stillOpenBy: Object.freeze({
+    not_checked: () => 'The starting claim, checked against a source',
+    no_source_found: () => 'An original source for the starting claim',
+    segment_or_names: () => 'Where the money goes, and which companies',
+    names: () => 'The companies the thesis is built on',
+    no_listed_company: () => 'No listed company has a sourced tie yet',
+    segment_stale: () => 'A source behind the segment changed: choose it again or change it',
+    reasons: () => 'The reason the companies would earn from it',
+    reason_for: (names) => `A sourced reason for ${names}`,
+    confirm_why: (name) => `${cap(name)}’s reason is ready for you to confirm`,
+    point_against: () => 'The strongest point against',
+    wrong_if: () => 'What would prove it wrong',
+    time_frame: () => 'How long to give it',
+  }),
+  // ── the readiness check's cost, by `missing` code (K-14) ──────────────────────────
+  costBy: Object.freeze({
+    not_checked: () => 'Question 1 is open. You can save this thesis, but its starting claim was never checked.',
+    no_source_found: () => 'No original source was found for the starting claim. You can still save.',
+    segment_or_names: () => 'Question 2 is open. A thesis needs its companies.',
+    names: () => 'Question 2 is open. A thesis needs its companies.',
+    no_listed_company: () => 'No listed company has a sourced tie yet, so there is nothing to save.',
+    segment_stale: () => 'A source behind the segment changed. Choose it again before saving.',
+    reasons: () => 'Question 3 is open. A thesis needs its reason.',
+    reason_for: (names, count) => `${names} still ${count === 1 ? 'needs' : 'need'} a sourced reason.`,
+    confirm_why: (name) => `Confirm ${name}’s reason, or write your own.`,
+    point_against: () => 'No point against was found. You can save, but the thesis shows no case against itself.',
+    wrong_if: () => 'Question 4 is open. A thesis needs a result that would prove it wrong.',
+    time_frame: () => 'Question 5 is open. A thesis needs a time frame.',
+  }),
+  // ── the purpose line before every research choice (K-9): filled from the card, never the model's words ──
+  purpose: Object.freeze({
+    verify_words: 'I’ll look for an original source for what you wrote, so everything after stands on a checked claim.',
+    verify_story: 'I’ll check the story against its original source, so everything after stands on a checked claim.',
+    map_segments: (subject) => `I’ll break ${subject} into the parts that earn from it, so you can choose where to look.`,
+    find_names: (subject) => `I’ll look for listed companies with a sourced tie to ${subject}.`,
+    build_why: (names) => `I’ll look for the reason ${names} would earn from this, with a source for each.`,
+    find_against: (names) => `I’ll look for the strongest evidence against ${names}, so the thesis says up front what would prove it wrong.`,
+    strengthen: (part) => `I’ll look for more evidence on the ${part}, for or against what’s set.`,
+    pick: (part) => `No search. I’ll say which ${part} I’d choose, and why, from what we’ve found.`,
+  }),
+  theIdea: 'the idea',
+  /** A part in plain words (the purpose line, a pick's landed phrase). */
+  plain: Object.freeze({ theme: 'theme', segment: 'segment', names: 'companies', why: 'reason', wrongIf: 'way it could be proved wrong', timeFrame: 'time frame' }),
+  // ── the answers' blocks (K-7) ──────────────────────────────────────────────────────
+  claimCheck: 'The claim check',
+  checkpoint: 'The checkpoint',
+  checkpointOne: (name) => `${name}’s next quarterly results`,
+  checkpointMany: 'Each company’s next quarterly results',
+  // ── the conversation, kept (K-12) ──────────────────────────────────────────────────
+  conversation: (n) => `The whole conversation · ${n}`,
+  // ── Conclude and the readiness check (K-13, K-14) ────────────────────────────────
+  conclude: 'Conclude',
+  readyTitle: 'Ready to save?',
+  backToQuestions: '← Back to the questions',
+  theThesis: 'The thesis',
+  theThesisSoFar: 'The thesis so far',
+  endWithoutSaving: 'End without saving',
+  // ── the saved screen (K-15) ─────────────────────────────────────────────────────────
+  pointAgainst: 'The point against · ',
 });
 
 /**
@@ -474,6 +585,9 @@ export const SR_COPY = Object.freeze({
 
   // ── the thesis builder (B4) ─────────────────────────────────────────────────
   builder: BUILDER,
+
+  // ── the five questions (B7b; Amendment C §C4) ───────────────────────────────
+  questions: QUESTIONS,
 
   // ── research companies (research universe Build 3b; a research session only) ─────────────────────────────────
   research: RESEARCH,

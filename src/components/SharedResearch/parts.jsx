@@ -11,6 +11,8 @@ import { SR_COPY as COPY } from './sharedResearchCopy';
 import { T, S, wash, buttonStyle, linkStyle } from './sharedResearchStyle';
 import { labelOf, toneOf, dateLineOf, sourceLabelOf, safeUrlOf, formatDay, withoutRole } from './sharedResearchView';
 import { ELIGIBILITY_LABELS } from '../../constants/sharedResearch';
+// B7b: inside the five questions' frame body text draws at 15 px or more; elsewhere each size as written
+import { useTextSize } from './frameContext';
 
 /** Small text on a tone's own wash: purple is too dark for 4.5:1 at these sizes, so its words are drawn in ink (review c4). */
 const textOn = (tone) => (tone === 'purple' ? T.ink2 : T[tone] ?? T.ink3);
@@ -21,8 +23,9 @@ export function Eyebrow({ children, tone = null, as = 'div' }) {
 
 export function Tag({ tone = 'ink3', children, dim = false }) {
   const color = tone === 'purple' ? T.ink : textOn(tone);
+  const fs = useTextSize();
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, lineHeight: 1.5, color, background: dim ? 'transparent' : wash(tone === 'ink3' ? 'ink-2' : tone, 0.1), border: `1px solid ${dim ? T.hair : wash(tone === 'ink3' ? 'ink-2' : tone, 0.35)}`, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, fontSize: fs(11.5), fontWeight: 700, lineHeight: 1.5, color, background: dim ? 'transparent' : wash(tone === 'ink3' ? 'ink-2' : tone, 0.1), border: `1px solid ${dim ? T.hair : wash(tone === 'ink3' ? 'ink-2' : tone, 0.35)}`, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
       {children}
     </span>
   );
@@ -34,20 +37,22 @@ export function StatusTag({ finding }) {
 }
 
 export function Notice({ tone = 'copper', role = undefined, children, attrs = {} }) {
+  const fs = useTextSize();
   return (
     <div role={role} {...attrs} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: wash(tone, 0.08), border: `1px solid ${wash(tone, 0.35)}`, minWidth: 0 }}>
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: T[tone], flexShrink: 0, marginTop: 7 }} />
-      <div style={{ ...S.body, fontSize: 13.5, flex: 1 }}>{children}</div>
+      <div style={{ ...S.body, fontSize: fs(13.5), flex: 1 }}>{children}</div>
     </div>
   );
 }
 
 /** A request in flight — and only then (K-8). A still dot: no motion to reduce. */
 export function Running({ children, attrs = {} }) {
+  const fs = useTextSize();
   return (
     <div role="status" aria-live="polite" {...attrs} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '10px 14px', borderRadius: 14, background: wash('teal', 0.08), border: `1px solid ${wash('teal', 0.4)}` }}>
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: T.teal, flexShrink: 0 }} />
-      <span style={{ ...S.body, fontWeight: 600 }}>{children}</span>
+      <span style={{ ...S.body, fontWeight: 600, fontSize: fs(S.body.fontSize) }}>{children}</span>
     </div>
   );
 }
@@ -69,13 +74,14 @@ export function LinkButton({ onClick, children, expanded, controls, disabled = f
 }
 
 export function Disclosure({ label, count = null, children, attrs = {} }) {
+  const fs = useTextSize();
   const [open, setOpen] = useState(false);
   const id = `sr-disclosure${useId()}`;
   return (
     <section {...attrs} style={{ borderRadius: 14, border: `1px solid ${T.hair}`, background: T.surface, overflow: 'hidden' }}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)} style={{ appearance: 'none', font: 'inherit', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 48, padding: '8px 14px', textAlign: 'left', color: T.ink }}>
         <span style={{ flex: 1, fontWeight: 600 }}>{label}</span>
-        {count !== null && <span style={{ fontSize: 12, color: T.ink3 }}>{count}</span>}
+        {count !== null && <span style={{ fontSize: fs(12), color: T.ink3 }}>{count}</span>}
         <span aria-hidden="true" style={{ color: T.ink3 }}>{open ? '▾' : '▸'}</span>
       </button>
       {open && <div id={id} style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>{children}</div>}
@@ -127,14 +133,15 @@ export function Finding({ finding, superseded = false }) {
   const url = safeUrlOf(finding);
   const source = sourceLabelOf(finding);
   const words = finding.kind === 'observation';
+  const fs = useTextSize();
   return (
     <div data-sr-finding={finding.findingId} style={{ padding: '10px 12px', borderRadius: 12, background: T.bg, border: `1px solid ${superseded ? T.hair : wash(toneOf(finding), 0.3)}`, borderStyle: superseded ? 'dashed' : 'solid', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       <div style={S.row}>
         <StatusTag finding={finding} />
         {superseded && <Tag dim>{COPY.superseded}</Tag>}
       </div>
-      <p style={{ ...S.body, fontSize: 13.5, color: superseded ? T.ink2 : T.ink }}>{finding.fact}</p>
-      <div style={{ ...S.small, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <p style={{ ...S.body, fontSize: fs(13.5), color: superseded ? T.ink2 : T.ink }}>{finding.fact}</p>
+      <div style={{ ...S.small, display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: fs(S.small.fontSize) }}>
         {words && formatDay(finding.at) ? <span>{COPY.youWhen(formatDay(finding.at))}</span> : null}
         {!words && source && <span>{source}</span>}
         {!words && <DateLine finding={finding} />}
