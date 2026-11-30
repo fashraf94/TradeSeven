@@ -406,6 +406,16 @@ const DARK_BY_DESIGN = {
   // PR (PR C); 'on' later. Each step moves the pin row in sharedResearchFlags.test.js
   // in the same commit (BUILD_RULES §2). Rollback: one step back with its pin row;
   // open research investigations keep their stamp.
+  // SHARED_RESEARCH_QUESTIONS_MODE intentionally ABSENT, and it must stay absent:
+  // the five questions' switch for the thesis builder (Amendment C, docs/specs/
+  // 20261129_SHARED_RESEARCH_SPEC_V1_2_AMENDMENT_C_FIVE_QUESTIONS.md N-1) is a
+  // STRING ('off' | 'on') in the same module, src/config/sharedResearchFlags.js,
+  // so buildFlagMap never sees it. Off, nothing changes; on, it frames every
+  // builder session around five questions (no stamp). Runway: 'off' with B7a (the
+  // server, dark) and B7b (the screen, dark); then the founder's own one-line PR to
+  // 'on' after B7b and the phone walk, moving the pin row in
+  // sharedResearchFlags.test.js in the same commit (BUILD_RULES §2). Rollback: back
+  // to 'off' with its pin row.
   // EXPLORE_MODE intentionally ABSENT, and it must stay absent: Explore, the
   // front page of Search (spec docs/specs/
   // 20261121_EXPLORE_BUILD_1_SPEC_V1_1.md §6), is a STRING TRI-STATE

@@ -136,8 +136,11 @@ export function findingLabelOf({ kind, status, statusReason } = {}) {
 export const SESSION_SHAPES = Object.freeze(['ledger', 'builder']);
 /** The builder's one step intent (§B4.2); the ledger's four stay STEP_INTENTS. */
 export const BUILD_INTENT = 'build';
-/** What a builder step works toward (§B4.2): the server offers them from the card; the model never invents one. */
-export const BUILD_GOALS = Object.freeze(['verify_source', 'map_segments', 'find_names', 'build_why', 'strengthen', 'pick', 'direction']);
+/**
+ * What a builder step works toward (§B4.2): the server offers them from the card; the model never invents one.
+ * `find_against` (Amendment C N-7) is offered only while the five questions' switch is on.
+ */
+export const BUILD_GOALS = Object.freeze(['verify_source', 'map_segments', 'find_names', 'build_why', 'strengthen', 'pick', 'direction', 'find_against']);
 /** The card's six parts, in the sentence's order (§B3). */
 export const THESIS_PARTS = Object.freeze(['theme', 'segment', 'names', 'why', 'wrongIf', 'timeFrame']);
 /** A part's state as the card shows it (§B3). `suggested` and `stale` are derived on every read, as `ready` is. */
@@ -159,3 +162,43 @@ export const THESIS_LIMITS = Object.freeze({
   shared: 160, reason: 200, reasonsPerName: 3, against: 240, wrongIf: 200, wrongIfOption: 160, wrongIfOptions: 3,
   pickReason: 140, pickReasons: 3, reply: 600,
 });
+
+// ── the five questions (Amendment C, docs/specs/20261129_SHARED_RESEARCH_SPEC_V1_2_AMENDMENT_C_FIVE_QUESTIONS.md §C2) ──
+// The frame's vocabulary, one source for the server (api/_utils/sharedResearch/questions.js) and B7b's screen. The ids
+// and their order are the server's; the words of each question are the screen's. A different set of questions reuses
+// the frame by supplying its own list (questions.js questionsOf).
+
+/** The five questions, in order (§C0): is it real · who earns from it · why would it pay off · what could break it · how and when will we know. */
+export const THESIS_QUESTIONS = Object.freeze(['real', 'who', 'why', 'breaks', 'know']);
+/** A question's state (§C2). */
+export const QUESTION_STATES = Object.freeze(['open', 'partly', 'answered']);
+/** The question each goal works on (§C2); `strengthen` and `pick` work on their part's question; `direction` on none. */
+export const GOAL_QUESTION = Object.freeze({
+  verify_source: 'real', map_segments: 'who', find_names: 'who', build_why: 'why', find_against: 'breaks', direction: null,
+});
+/** The question each card part belongs to (§C2): the theme belongs to `real` but never moves its state. */
+export const PART_QUESTION = Object.freeze({ theme: 'real', segment: 'who', names: 'who', why: 'why', wrongIf: 'breaks', timeFrame: 'know' });
+/**
+ * What may still be missing from each question (§C2), the closed list. `reason_for` carries the names it is missing for.
+ * Amendment C C7 R-4 added `segment_stale` (the names hold under a stale chosen segment) and `confirm_why` (a complete
+ * why proposal waits for the player's confirm).
+ */
+export const QUESTION_MISSING = Object.freeze({
+  real: Object.freeze(['not_checked', 'no_source_found']),
+  who: Object.freeze(['segment_or_names', 'names', 'no_listed_company', 'segment_stale']),
+  why: Object.freeze(['reasons', 'reason_for', 'confirm_why']),
+  breaks: Object.freeze(['point_against', 'wrong_if']),
+  know: Object.freeze(['time_frame']),
+});
+/**
+ * What a step can land on the card (Amendment C N-13, K-10), the closed list its report names: a theme suggestion, a
+ * segment map, a why proposal (complete, or incomplete: a name has no Source-backed reason), a point against, wrong-if
+ * options, a time-frame suggestion, and a pick (with its part).
+ */
+export const STEP_LANDED = Object.freeze([
+  'theme_suggestion', 'segment_map', 'why_proposal', 'why_proposal_incomplete', 'point_against', 'wrong_if_options', 'time_frame_suggestion', 'pick',
+]);
+/** The investigation's question (N-11): the player's own edit, at most this many characters. */
+export const INVESTIGATION_QUESTION_MAX = 140;
+/** Who wrote the investigation's question (N-11): the partner's one proposal, or the player's edit. */
+export const INVESTIGATION_QUESTION_BY = Object.freeze(['partner_proposed', 'player_wrote']);

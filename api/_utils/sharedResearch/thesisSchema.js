@@ -35,6 +35,10 @@
 //        rule 5  a names pick or proposal names only supported companies
 //        rule 6  the `pick` goal cites only findings already on the record
 //      Each goal lands only its own proposals; the rest are ignored with a note.
+//   Amendment C (B7a) K-7: `find_against` lands the point against on a set why
+//      (rules 2 and 3, as the why's own point against), wrong-if options (rules 3
+//      and 4) and a wrong-if pick. When its point against is dropped or comes back
+//      empty, the reply is replaced by NO_AGAINST_LINE.
 // When the goal's own proposal is dropped whole, the reply is replaced by a
 // plain line that says what landed (never a false sentence).
 
@@ -120,6 +124,11 @@ const FIELD = Object.freeze({
     value: str('Your choice exactly as the card writes it: a segment label, the symbols separated by commas, or a wrong-if option.'),
     reason: str('Your reason in one line, at most 140 characters.'),
   })),
+  // Amendment C K-7: find_against's own field — never nullable; "none found" is the empty text with empty refs
+  against: obj({
+    text: str('The strongest sourced point against the why, at most 240 characters; an empty string when you found none.'),
+    refs: refs('The finding ids or tempIds it rests on; empty when you found none.'),
+  }),
 });
 /** The `pick` goal's pick (§B10 S-B3): its value, one line, and two or three reasons, each with the record findings it rests on. */
 const PICK_GOAL_PICK = nullable(obj({
@@ -134,7 +143,7 @@ const PICK_GOAL_PICK = nullable(obj({
 
 // ── what each goal may land ───────────────────────────────────────────────────
 
-export const PROPOSAL_FIELDS = Object.freeze(['themeSuggestion', 'segments', 'why', 'wrongIfOptions', 'timeFramePick', 'pick']);
+export const PROPOSAL_FIELDS = Object.freeze(['themeSuggestion', 'segments', 'why', 'wrongIfOptions', 'timeFramePick', 'pick', 'against']);
 const ACCEPTS = Object.freeze({
   verify_source: ['themeSuggestion'],
   map_segments: ['themeSuggestion', 'segments', 'pick'],
@@ -142,6 +151,7 @@ const ACCEPTS = Object.freeze({
   build_why: ['why', 'wrongIfOptions', 'timeFramePick', 'pick'],
   pick: ['pick'],
   direction: [], // with nothing else on offer; otherwise it is asked, and lands, as the next research goal (turnShapeOf)
+  find_against: ['against', 'wrongIfOptions', 'pick'], // Amendment C K-7: its pick is for the wrong-if
 });
 /**
  * strengthen is offered only on a part the player has set, so it asks for evidence, never a pick (§B12 Q-1 (a)): a
@@ -153,11 +163,11 @@ const STRENGTHEN_ACCEPTS = Object.freeze({
 /** The proposals a goal lands (each turn works on the goal it was given and on nothing else — rulebook §6). */
 export const acceptsOf = (goal, part) => (goal === 'strengthen' ? (STRENGTHEN_ACCEPTS[part] ?? []) : (ACCEPTS[goal] ?? []));
 /** The part a pick is for: the goal's own, or the request's part (pick, strengthen) — the server's, never the model's. */
-const pickPartOf = (goal, part) => ({ map_segments: 'segment', find_names: 'names', build_why: 'wrongIf' }[goal] ?? (goal === 'pick' || goal === 'strengthen' ? part : null));
+const pickPartOf = (goal, part) => ({ map_segments: 'segment', find_names: 'names', build_why: 'wrongIf', find_against: 'wrongIf' }[goal] ?? (goal === 'pick' || goal === 'strengthen' ? part : null));
 /** The proposal a goal is FOR: when it is dropped whole, the reply cannot stand (K-4). */
-const MAIN = Object.freeze({ map_segments: 'map', build_why: 'why', pick: 'pick' });
+const MAIN = Object.freeze({ map_segments: 'map', build_why: 'why', pick: 'pick', find_against: 'against' });
 /** The output field each main proposal comes from. */
-const MAIN_FIELD = Object.freeze({ map: 'segments', why: 'why', pick: 'pick' });
+const MAIN_FIELD = Object.freeze({ map: 'segments', why: 'why', pick: 'pick', against: 'against' });
 /** The goals whose schema carries the builder's companies (S-1). */
 const WITH_COMPANIES = Object.freeze(['verify_source', 'map_segments', 'find_names', 'direction']);
 
@@ -189,6 +199,7 @@ function schemaOf({ goal, part = null }) {
 export const BUILD_SHAPES = Object.freeze([
   { goal: 'verify_source', part: null }, { goal: 'map_segments', part: null }, { goal: 'find_names', part: null }, { goal: 'build_why', part: null },
   { goal: 'pick', part: null }, ...THESIS_PARTS.map((part) => ({ goal: 'strengthen', part })), { goal: 'direction', part: null },
+  { goal: 'find_against', part: null }, // Amendment C K-7: last, so every earlier schema keeps its key and its place
 ].map((s) => Object.freeze(s)));
 /** One schema per shape, by key (S-1). The ledger's STEP_SCHEMA is untouched. */
 export const BUILD_SCHEMAS = Object.freeze(Object.fromEntries(BUILD_SHAPES.map((s) => [schemaKeyOf(s), schemaOf(s)])));
@@ -205,7 +216,12 @@ const FIELD_SHAPES = Object.freeze({
   themeSuggestion: (v) => typeof v === 'string', segments: Array.isArray, wrongIfOptions: Array.isArray,
   why: (v) => v !== null && typeof v === 'object' && !Array.isArray(v), timeFramePick: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
   pick: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
+  against: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
 });
+/** The string ids of a list (a stored card's finding ids). */
+const idsOfList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
+/** find_against's "none found" (the schema's empty text with empty refs): no point against was offered at all. */
+const noneAgainst = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && clean(v.text) === '' && !(Array.isArray(v.refs) && v.refs.length > 0);
 
 /**
  * The model's reply as the server keeps it (§B13 T-3; §B14 Q-3), never cut inside a sentence: whole when it fits in
@@ -308,6 +324,8 @@ export function validateBuildTurn(output, ctx) {
     return ids;
   };
   const verifiedOf = (ids) => ids.map((id) => after.get(id)).filter((f) => f?.status === 'verified');
+  // Amendment C C7 R-3, the switch on: a point against needs a Source-backed finding — never the player's own observation
+  const againstSourced = (ids) => ctx.frame !== true || ids.some((id) => after.get(id)?.status === 'verified' && after.get(id).kind !== 'observation');
   const recordVerified = [...after.values()].filter((f) => f.status === 'verified');
   /** Rule 3 on one line (thesisWords.js): B1's forbidden patterns, the ticker scan, B1's service promise, the builder's own wording, every number held. */
   const lineFail = (text, held) => lineFailOf(text, held, { partnerName, universe });
@@ -317,6 +335,7 @@ export function validateBuildTurn(output, ctx) {
   const accepts = acceptsOf(shape.goal, shape.part); // `direction` lands what the goal it was asked as lands
   const present = (field) => {
     const v = output[field];
+    if (field === 'against' && noneAgainst(v)) return false; // Amendment C K-7: none found is no proposal
     return Array.isArray(v) ? v.length > 0 : typeof v === 'string' ? v.trim() !== '' : v !== null && v !== undefined;
   };
   for (const field of PROPOSAL_FIELDS) if (present(field) && !FIELD_SHAPES[field](output[field])) drop(field, 'malformed');
@@ -405,7 +424,7 @@ export function validateBuildTurn(output, ctx) {
         if (w.against && (clean(w.against.text) !== '' || (Array.isArray(w.against.refs) && w.against.refs.length > 0))) {
           const text = lineOf(w.against.text, L.against);
           const ids = resolveAll(w.against.refs);
-          const f = !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : lineFail(text, verifiedOf(ids));
+          const f = !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : !againstSourced(ids) ? 'not_source_backed' : lineFail(text, verifiedOf(ids));
           if (f) drop('why.against', f);
           else against = { text, findingIds: ids };
         }
@@ -416,8 +435,27 @@ export function validateBuildTurn(output, ctx) {
     }
   }
 
+  // the point against (find_against; Amendment C N-7 to N-9): rules 2 and 3, as the why's own point against — and only
+  // for a set why with none yet, for the card's names (the landing re-checks all three on the fresh card)
+  if (takes('against')) {
+    const a = output.against;
+    const forNames = card.names.state === 'set' ? [...card.names.value] : [];
+    const text = lineOf(a.text, L.against);
+    const ids = resolveAll(a.refs);
+    // a point against already standing (every finding behind it current as this turn leaves the record) is kept; a stale
+    // one is no point against (rule 2) and may be replaced (review F2b)
+    const standing = card.why.against && idsOfList(card.why.against.findingIds).length > 0 && idsOfList(card.why.against.findingIds).every((id) => after.has(id));
+    const f = card.why.state !== 'set' || forNames.length === 0 ? 'why_unset' : standing ? 'against_set'
+      : !text ? 'length' : ids === null ? 'invalid_source' : ids.length === 0 ? 'no_finding' : !againstSourced(ids) ? 'not_source_backed' : lineFail(text, verifiedOf(ids));
+    if (f) drop('against', f);
+    else proposals.against = { text, findingIds: ids, forNames };
+  }
+
+  // find_against on a card whose wrong-if is set: options nothing could choose are not landed (review H7)
+  const optionsBarred = shape.goal === 'find_against' && card.wrongIf.state === 'set' && takes('wrongIfOptions');
+  if (optionsBarred) drop('wrongIfOptions', 'wrong_if_set');
   // the wrong-if options (rules 3 and 4)
-  if (takes('wrongIfOptions')) {
+  if (takes('wrongIfOptions') && !optionsBarred) {
     const options = [];
     output.wrongIfOptions.forEach((o, i) => {
       const text = lineOf(o?.text, L.wrongIfOption);
@@ -494,7 +532,7 @@ export function validateBuildTurn(output, ctx) {
   // the card cannot move meanwhile — RB-8): `cardChanged` is the answer's `changed.card`, and the plain line reads it.
   const preview = applyProposals(card, proposals, cardContextOf({ record: recordAfter, supported: companiesOf(recordAfter, { universe }).supported }));
   const cardChanged = JSON.stringify({ ...preview, rev: 0 }) !== JSON.stringify({ ...card, rev: 0 });
-  const landed = Boolean(proposals.themeSuggestion || proposals.map || proposals.why || proposals.wrongIfOptions || proposals.timeFrame || proposals.pick);
+  const landed = Boolean(proposals.themeSuggestion || proposals.map || proposals.why || proposals.wrongIfOptions || proposals.timeFrame || proposals.pick || proposals.against);
 
   // The reply (K-4): B1's, already cut to MODEL_REPLY_MAX (320) at a sentence's end, replaced by the plain line when it cannot
   // stand — B1 replaced it, it breaks the builder's own wording, the goal's own proposal is missing, everything the step
@@ -517,7 +555,13 @@ export function validateBuildTurn(output, ctx) {
       : main && !proposals[main] ? 'goal_proposal_dropped'
         : deadEnd && namesAListedCompany(reply, universe) ? 'dead_end'
           : offered.length > 0 && !landed ? 'proposals_dropped' : null;
-  if (replaceFor) {
+  // Amendment C K-7: a find_against step whose point against was dropped or came back empty — or a direction step asked as
+  // one whose offered point against was dropped — says so in one plain server line, whatever else it said
+  const noAgainst = (goal === 'find_against' || (goal === 'direction' && shape.goal === 'find_against' && given('against'))) && !proposals.against;
+  if (noAgainst) {
+    notes.push('reply_replaced:no_against');
+    reply = noAgainstLineOf({ landed });
+  } else if (replaceFor) {
     if (replaceFor !== 'unsupported_number') notes.push(`reply_replaced:${replaceFor}`);
     reply = builderFallbackReplyOf(b1.findings.length, { landed, cardChanged });
     if (deadEnd) reply = `${reply} ${DEAD_END_LINE}`;
@@ -528,6 +572,15 @@ export function validateBuildTurn(output, ctx) {
   }
   return { ok: true, findings: b1.findings, reply, notes, proposals, cardChanged };
 }
+
+/**
+ * The server's line when find_against's point against did not reach the card (Amendment C K-7, N-9): none was found,
+ * or the one found broke a rule — true in every case (review H6). When the step landed something else, the line says
+ * the card shows it.
+ */
+export const NO_AGAINST_LINE = 'No point against could go on the card this step.';
+export const NO_AGAINST_REST = 'The card shows what else this step proposes.';
+export const noAgainstLineOf = ({ landed = false } = {}) => (landed ? `${NO_AGAINST_LINE} ${NO_AGAINST_REST}` : NO_AGAINST_LINE);
 
 /** The server's line on a dead end (§B4.5): no company is picked to finish the card. */
 export const DEAD_END_LINE = 'No listed company has a sourced connection yet; nothing is picked to finish the card.';

@@ -40,6 +40,8 @@ export const SR_SERVER_COPY = Object.freeze({
   card_stale: 'The thesis changed since you last saw it. Check the card and choose again.',
   not_ready: 'The thesis is not ready to save yet. Set the names, the why, what would prove it wrong and the time frame.',
   invalid_card: 'That change could not be made to the thesis. Nothing was changed.',
+  // the five questions (Amendment C N-11): the player's edit of the investigation's question
+  invalid_working_question: 'A question is 1 to 140 characters.',
 });
 
 /** The line for a code; the generic line for one not listed. */

@@ -42,10 +42,13 @@ const landed = (p, v) => {
 };
 const PROPOSAL_OF = Object.freeze({ themeSuggestion: 'themeSuggestion', segments: 'map', why: 'why', wrongIfOptions: 'wrongIfOptions', timeFramePick: 'timeFrame', pick: 'pick' });
 
+/** B3's schemas: every builder schema but B7a's own, which B7a's single allowed probe recorded (thesisSchema.recorded.b7a.test.js). */
+const B3_SCHEMA_KEYS = Object.keys(BUILD_SCHEMAS).filter((key) => key !== 'find_against');
+
 describe('every builder schema compiled live (S-4, S-5)', () => {
   it('one recorded probe per schema, each answered in full on the current Sonnet id', () => {
-    expect(PROBES.map((p) => p.key).sort()).toEqual(Object.keys(BUILD_SCHEMAS).sort());
-    for (const key of Object.keys(BUILD_SCHEMAS)) {
+    expect(PROBES.map((p) => p.key).sort()).toEqual(B3_SCHEMA_KEYS.sort());
+    for (const key of B3_SCHEMA_KEYS) {
       expect(existsSync(fileOf(key)), key).toBe(true);
       expect(recorded(key), key).toMatchObject({ key, model: MODELS.step, ok: true, stopReason: 'end_turn', attempts: 1, apiError: null });
     }
@@ -54,7 +57,7 @@ describe('every builder schema compiled live (S-4, S-5)', () => {
     expect(LEDGER.calls.length).toBeLessThanOrEqual(16);
     const spent = LEDGER.calls.reduce((s, c) => s + (c.costUsd ?? 0), 0);
     expect(spent).toBeLessThanOrEqual(0.5);
-    for (const key of Object.keys(BUILD_SCHEMAS)) {
+    for (const key of B3_SCHEMA_KEYS) {
       const last = LEDGER.calls.filter((c) => c.key === key).at(-1);
       expect(last, key).toMatchObject({ ok: true, costUsd: recorded(key).costUsd, usage: recorded(key).usage });
     }

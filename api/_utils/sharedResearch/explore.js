@@ -23,7 +23,10 @@
 //          the investigation was opened with; `filled` is the thesis view's own
 //          count (thesis.js thesisViewOf), null for a session that is not a thesis
 //          builder; `parts` is the card's part count; `stepsLeft` is the session
-//          view's budget less its steps used.
+//          view's budget less its steps used. Amendment C (C3): while the five
+//          questions' switch is on, an open BUILDER investigation answers `parts: 5`
+//          and `filled`: the view's answered count (questions.js frameOf); a ledger's
+//          answer is today's.
 //   last   the story's newest investigation that ENDED as a saved thesis (or a saved
 //          idea) or was concluded: a `completed` session — saved when it carries its
 //          adoption — at the time it closed. A discarded one (`abandoned`) is never
@@ -35,6 +38,7 @@
 // A story whose investigations were all discarded has no item.
 
 import { THESIS_PARTS, EXPLORE_RECORD_KIND } from '../../../src/constants/sharedResearch.js';
+import { THESIS_QUESTIONS } from '../../../src/constants/sharedResearch.js';
 import { itemKeyOf, liveSessionOf, sessionViewOf, SESSIONS_COLLECTION } from './session.js';
 import { isBuilder, cardContextOf, thesisViewOf } from './thesis.js';
 import { companiesOf } from './companies.js';
@@ -118,16 +122,21 @@ export function lastPerStoryOf(sessions) {
   return out;
 }
 
-/** The open investigation as Explore reads it. `record`: its research record (owned), or null when it cannot be read. */
-export function exploreOpenOf(session, record) {
+/**
+ * The open investigation as Explore reads it. `record`: its research record (owned), or null when it cannot be read.
+ * `frame`: the five questions' switch as the route read it (Amendment C K-11).
+ */
+export function exploreOpenOf(session, record, { frame = false } = {}) {
   const view = sessionViewOf(session);
+  const framed = frame === true && isBuilder(session);
+  // the thesis view — the numbers the sheet's card shows (§B4.4), never a recount of the stored states
+  const thesis = isBuilder(session) && record ? thesisViewOf(session.thesis, cardContextOf({ record, supported: companiesOf(record, { universe: universeOf(session) }).supported, session, frame: framed })) : null;
   return {
     sessionId: session.sessionId,
     question: record?.question ?? null,
     lastTurnAt: record?.telemetry?.lastTurnAt ?? null,
-    // the thesis view's count — the number the sheet's card shows (§B4.4), never a recount of the stored states
-    filled: isBuilder(session) && record ? thesisViewOf(session.thesis, cardContextOf({ record, supported: companiesOf(record, { universe: universeOf(session) }).supported, session })).filled : null,
-    parts: THESIS_PARTS.length,
+    filled: thesis ? (framed ? thesis.answered : thesis.filled) : null,
+    parts: framed ? THESIS_QUESTIONS.length : THESIS_PARTS.length,
     stepsLeft: Math.max(0, view.stepBudget - view.stepsUsed),
     findingsCount: Array.isArray(record?.findings) ? record.findings.length : 0,
   };
@@ -163,8 +172,9 @@ export function exploreLastOf(session, record = null) {
  * @param {Map<string, object>} p.last      itemKey → the story's last ended session
  * @param {Map<string, object|null>} p.records   sessionId → an open or last-ended session's record (null when it
  *                                               cannot be read)
+ * @param {boolean} [p.frame]                   the five questions' switch as the route read it (Amendment C C3)
  */
-export function exploreItemsOf({ live, last, records }) {
+export function exploreItemsOf({ live, last, records, frame = false }) {
   const keys = [...new Set([...live.keys(), ...last.keys()])];
   const items = keys.map((key) => {
     const open = live.get(key) ?? null;
@@ -176,7 +186,7 @@ export function exploreItemsOf({ live, last, records }) {
       item: {
         itemRef: { recordKind: EXPLORE_RECORD_KIND, recordId: latest.entry.itemRef.recordId },
         itemVersion: Number.isSafeInteger(version) ? version : null,
-        open: open ? exploreOpenOf(open, records.get(open.sessionId) ?? null) : null,
+        open: open ? exploreOpenOf(open, records.get(open.sessionId) ?? null, { frame }) : null,
         last: ended ? exploreLastOf(ended, records.get(ended.sessionId) ?? null) : null,
       },
     };

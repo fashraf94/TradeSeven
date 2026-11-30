@@ -19,6 +19,7 @@ import { describe, it, expect } from 'vitest';
 import { SHARED_RESEARCH_MODE, SHARED_RESEARCH_MODES } from './sharedResearchFlags.js';
 import { SHARED_RESEARCH_BUILDER_MODE, SHARED_RESEARCH_BUILDER_MODES } from './sharedResearchFlags.js';
 import { SHARED_RESEARCH_UNIVERSE_MODE, SHARED_RESEARCH_UNIVERSE_MODES } from './sharedResearchFlags.js';
+import { SHARED_RESEARCH_QUESTIONS_MODE, SHARED_RESEARCH_QUESTIONS_MODES } from './sharedResearchFlags.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(path.join(HERE, 'sharedResearchFlags.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -136,5 +137,39 @@ describe('SHARED_RESEARCH_UNIVERSE_MODE — the pin (BUILD_RULES §2; Build 3b, 
   it('never a DARK_BY_DESIGN key, but noted by name in that block', () => {
     expect(GUARD).not.toMatch(/^\s*SHARED_RESEARCH_UNIVERSE_MODE\s*:/m);
     expect(GUARD).toContain('SHARED_RESEARCH_UNIVERSE_MODE intentionally ABSENT');
+  });
+});
+
+// Amendment C (B7a, N-1): the five questions' switch, in the same module, pinned the same way.
+
+const QUESTIONS_ROLLBACK = "move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown";
+
+describe('SHARED_RESEARCH_QUESTIONS_MODE — the pin (BUILD_RULES §2; Amendment C N-1)', () => {
+  it("is 'off' — move the literal back to 'off' with its pin: builder sessions answer as before; a stored question or report stays and is still shown", () => {
+    // THE ROW THAT MOVES WITH THE FLIP ('off' → 'on'), in the founder's own one-line PR after B7b and the phone walk (§C6).
+    expect(SHARED_RESEARCH_QUESTIONS_MODE).toBe('off');
+  });
+
+  it('the allowed values: exactly off · on, frozen, and the shipped value is one of them', () => {
+    expect(SHARED_RESEARCH_QUESTIONS_MODES).toEqual(['off', 'on']);
+    expect(Object.isFrozen(SHARED_RESEARCH_QUESTIONS_MODES)).toBe(true);
+    expect(SHARED_RESEARCH_QUESTIONS_MODES).toContain(SHARED_RESEARCH_QUESTIONS_MODE);
+  });
+
+  it('is a plain string literal with a Pinned-by pointer naming this file, and its runway and rollback are written beside it', () => {
+    expect(SRC).toMatch(/^export const SHARED_RESEARCH_QUESTIONS_MODE = '(off|on)';$/m);
+    const idx = SRC.indexOf('export const SHARED_RESEARCH_QUESTIONS_MODE = ');
+    expect(SRC.slice(0, idx).split('\n').slice(-2).join('\n')).toContain('Pinned by: sharedResearchFlags.test.js');
+    const doc = SRC.slice(SRC.lastIndexOf('/**', idx), idx);
+    expect(doc).toContain('RUNWAY:');
+    expect(doc).toContain('Never a build PR');
+    expect(doc).toContain('sharedResearchQuestionsMode()');
+    expect(doc.replace(/\s*\n\s*\*\s*/g, ' ')).toContain(QUESTIONS_ROLLBACK);
+    expect(SELF).toContain(`"is '${SHARED_RESEARCH_QUESTIONS_MODE}' — ${QUESTIONS_ROLLBACK}"`);
+  });
+
+  it('never a DARK_BY_DESIGN key, but noted by name in that block', () => {
+    expect(GUARD).not.toMatch(/^\s*SHARED_RESEARCH_QUESTIONS_MODE\s*:/m);
+    expect(GUARD).toContain('SHARED_RESEARCH_QUESTIONS_MODE intentionally ABSENT');
   });
 });

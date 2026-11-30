@@ -92,7 +92,7 @@ describe('every call of a universe-taking function names the session\'s universe
     // the counts at this build: a new site is checked as it lands, and a removed one is noticed here
     const count = (n) => names.filter((x) => x === n).length;
     expect({ openingFindingsOf: count('openingFindingsOf'), companiesOf: count('companiesOf'), resolveSymbol: count('resolveSymbol'), cardCtxIn: count('cardCtxIn'), candidateSymbolsOf: count('candidateSymbolsOf') })
-      .toEqual({ openingFindingsOf: 3, companiesOf: 4, resolveSymbol: 2, cardCtxIn: 2, candidateSymbolsOf: 2 });
+      .toEqual({ openingFindingsOf: 3, companiesOf: 4, resolveSymbol: 2, cardCtxIn: 3, candidateSymbolsOf: 2 }); // cardCtxIn 3: B7a's step report (Amendment C K-10)
   });
   it("the route reads names only through the session's name source (namesFor), never readNames directly", () => {
     const calls = callsIn(read(ROUTE));

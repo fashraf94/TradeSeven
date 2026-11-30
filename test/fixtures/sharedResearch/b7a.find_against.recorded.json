@@ -1,0 +1,126 @@
+{
+  "recordedAt": "2026-11-29T22:41:30.810Z",
+  "key": "find_against",
+  "goal": "find_against",
+  "shape": {
+    "goal": "find_against",
+    "part": null
+  },
+  "schemaKey": "find_against",
+  "model": "claude-sonnet-5-5",
+  "modelIds": {
+    "step": "claude-sonnet-5-5",
+    "frame": "claude-haiku-5-5"
+  },
+  "ok": true,
+  "reason": null,
+  "stopReason": "end_turn",
+  "category": null,
+  "apiError": null,
+  "attempts": 1,
+  "elapsedMs": 7474,
+  "usage": {
+    "input": 6289,
+    "output": 850
+  },
+  "costUsd": 0.021078,
+  "readAt": "2026-11-29T15:00:00.000Z",
+  "output": {
+    "reply": "The strongest point against is that big cloud buyers also design their own AI chips, and AMD is winning accelerator orders from the same buyers. Wrong-if options are below, and I'd pick the one on cloud buyers shifting work to their own chips.",
+    "findings": [
+      {
+        "tempId": "t1",
+        "kind": "relationship",
+        "fact": "Several of the largest cloud companies design their own AI chips and use them alongside the accelerators they buy.",
+        "symbolCandidate": null,
+        "companyName": null,
+        "support": {
+          "kind": "retrieval",
+          "index": 0,
+          "from": [],
+          "reason": null
+        },
+        "at": "2026-11-07",
+        "supersedes": null
+      },
+      {
+        "tempId": "t2",
+        "kind": "coverage",
+        "fact": "One cloud company said it now runs more of its own AI work on chips it designs itself.",
+        "symbolCandidate": null,
+        "companyName": null,
+        "support": {
+          "kind": "retrieval",
+          "index": 0,
+          "from": [],
+          "reason": null
+        },
+        "at": "2026-11-07",
+        "supersedes": null
+      },
+      {
+        "tempId": "t3",
+        "kind": "relationship",
+        "fact": "AMD said cloud companies ordered its accelerator chips for new AI data centers.",
+        "symbolCandidate": "AMD",
+        "companyName": "Advanced Micro Devices",
+        "support": {
+          "kind": "retrieval",
+          "index": 1,
+          "from": [],
+          "reason": null
+        },
+        "at": "2026-11-08",
+        "supersedes": null
+      },
+      {
+        "tempId": "t4",
+        "kind": "coverage",
+        "fact": "The largest cloud companies said they plan to keep raising AI data-center spending next year.",
+        "symbolCandidate": null,
+        "companyName": null,
+        "support": {
+          "kind": "retrieval",
+          "index": 2,
+          "from": [],
+          "reason": null
+        },
+        "at": "2026-11-10",
+        "supersedes": null
+      }
+    ],
+    "against": {
+      "text": "Big cloud buyers design their own AI chips and run more work on them, and AMD says cloud companies ordered its accelerators for new AI data centers, so Nvidia's buyers are also its rivals.",
+      "refs": [
+        "t1",
+        "t2",
+        "t3"
+      ]
+    },
+    "wrongIfOptions": [
+      {
+        "text": "cloud buyers move more of their AI work onto chips they design themselves",
+        "refs": [
+          "t1",
+          "t2"
+        ]
+      },
+      {
+        "text": "rival accelerator makers keep winning orders from the cloud buyers Nvidia sells to",
+        "refs": [
+          "t3"
+        ]
+      },
+      {
+        "text": "the largest cloud companies stop raising their AI data-center spending",
+        "refs": [
+          "t4"
+        ]
+      }
+    ],
+    "pick": {
+      "value": "cloud buyers move more of their AI work onto chips they design themselves",
+      "reason": "It attacks the why directly: those buyers are the customers behind the data-center revenue."
+    }
+  }
+}
