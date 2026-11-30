@@ -188,6 +188,8 @@ describe('the band: the agent at the left, the archetype at the right, each with
     const ABOVE = '"atext xtext" "afig xfig" "astat xstat" "bar bar"';
     const AREAS = { mobile: ABOVE, mobile320: ABOVE, desktop: '"afig atext bar xtext xfig"', tablet: ABOVE, stacked: ABOVE };
     expect(grid.style.gridTemplateAreas).toBe(AREAS[where]);
+    // The review's C3: it is a grid (areas on a block draw nothing).
+    expect(grid.style.display).toBe('grid');
     expect(grid === band()).toBe(where.startsWith('mobile'));
     // Off the desktop the two halves are two equal columns, each a half's full width.
     if (where !== 'desktop') expect(grid.style.gridTemplateColumns).toBe('minmax(0, 1fr) minmax(0, 1fr)');
@@ -205,6 +207,8 @@ describe('the band: the agent at the left, the archetype at the right, each with
       // Every part is a box of the one grid: its parent is the grid, or a wrapper that draws no box of its own.
       for (const el of parts) {
         for (let p = el.parentElement; p !== grid; p = p.parentElement) expect(p.style.display, el.outerHTML.slice(0, 60)).toBe('contents');
+        // ...and each part is a box itself (the review's C3): a part that drew no box would place nothing in its area.
+        expect(['contents', 'none'], el.outerHTML.slice(0, 60)).not.toContain(el.style.display);
       }
       // The archetype's figure keeps to its half's outer edge; the agent's to its own.
       expect(archetypeFigure.style.justifySelf).toBe('end');
@@ -251,6 +255,9 @@ describe('the band: the agent at the left, the archetype at the right, each with
       const [first, second] = nameBlock(who).children;
       expect(first.textContent, who).toBe(name);
       expect(second.textContent.replace(String.fromCharCode(0x200b), ''), who).toBe(role);
+      // The review's C9: the role line starts with the zero-width strut in the name's size, so the two halves' role lines share a baseline.
+      const strut = second.firstElementChild;
+      expect([strut.textContent, strut.getAttribute('aria-hidden'), strut.style.fontSize], who).toEqual([String.fromCharCode(0x200b), 'true', first.style.fontSize]);
       // Nothing in the block is placed off screen.
       for (const el of nameBlock(who).querySelectorAll('*')) expect(el.style.position, who).not.toBe('absolute');
     }

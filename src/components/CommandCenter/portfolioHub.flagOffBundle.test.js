@@ -107,6 +107,12 @@ function entryCardToday(code) {
   return cuts.sort((a, b) => b.start - a.start).reduce((text, node) => text.slice(0, node.start) + text.slice(node.end), code);
 }
 
+/**
+ * The cleanup after the flip (Amendment G PH-82; its review C1): the sha-256 of IdeaBookEntry.jsx's text without the read's re-export
+ * (LF). It is main's (fc71c8ab) file with only the deleted copy cut, checked when written; any byte of the module outside the re-export
+ * moves it.
+ */
+const ENTRY_CARD_MODULE_PIN = '5540a929f3ce21f29e5ca270598af3e9e4b60cce1d3625e38b0cd61244c31830';
 const ACTIVITY_USED = ['default', 'ActivityRows', 'ActivityAgeNote'];
 const ENTRY_CARD_USED = ['default', 'IDEA_BOOK_SCREEN_ON'];
 
@@ -158,7 +164,7 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
       return n.declaration ? [n.declaration.id.name] : n.specifiers.map((s) => s.exported.name);
     });
     expect(names.sort()).toEqual(['IDEA_BOOK_SCREEN_ON', 'IdeaBookCard', 'default', 'useIdeaBook']);
-    const sha = (n) => createHash('sha256').update(code.slice(n.start, n.end)).digest('hex');
+    const sha = (n, text = code) => createHash('sha256').update(text.slice(n.start, n.end)).digest('hex');
     const fn = (name) => body.find((n) => n.type === 'FunctionDeclaration' && n.id.name === name);
     expect([
       sha(body.find((n) => n.type === 'ExportDefaultDeclaration')),
@@ -171,6 +177,10 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
       '6b780b8510b44cbd0cbdb68e56b071e1d1b10db682cdc54843d7aaa03c31ab73',
       'b0a4ab76acc8021f526551293cd01ad871900d20fb5a6258e5de6afbe21db83e',
     ]);
+    // The whole module too, outside the read's re-export (the cleanup's review C1: the four functions alone leave the imports, FOCUSABLE
+    // and any module-level statement unpinned). Its text is main's file with only the deleted copy cut — the copy's doc comment through
+    // its closing brace — which was checked against main's LF text when this pin was written.
+    expect(sha({ start: 0, end: entryCardToday(code).length }, entryCardToday(code))).toBe(ENTRY_CARD_MODULE_PIN);
   });
 
   it('the check bites: each leak it names is seen, through the same path', async () => {
@@ -191,10 +201,14 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
     const propped = replaceOnce(hub, SHELL_SITE, SHELL_SITE.replace(': <ConnectedHub key={site} ', ': <ConnectedHub key={site} book={null} '), 'CommandCenterHub.jsx');
     expect(await bundle(HUB, ['default'], propped),
       'a new prop on today\'s shell element, even unused, differs from today\'s').not.toBe(await bundle(HUB, ['default'], hubToday(hub)));
-    // The cleanup after the flip (PH-82): with the drawing part deleted, the card module's leak is a module-level statement beside it.
+    // The cleanup after the flip (PH-82; its review C1): with the drawing part deleted, the bundle row above can only see the read's
+    // re-export, which ships nothing; a module-level statement lands on both of its sides. The card module's leak is caught by the
+    // whole-module pin instead, through the same text the PH-82 row hashes.
     const card = read(ENTRY_CARD);
-    expect(await bundle(ENTRY_CARD, ENTRY_CARD_USED, `${card}\nconsole.info(useIdeaBook);\n`),
-      'a module-level statement in the card\'s module ships with the switch off').not.toBe(await bundle(ENTRY_CARD, ENTRY_CARD_USED, entryCardToday(card)));
+    const moduleSha = (text) => createHash('sha256').update(entryCardToday(text)).digest('hex');
+    expect(moduleSha(card), 'the pin holds as shipped').toBe(ENTRY_CARD_MODULE_PIN);
+    expect(moduleSha(`${card}\nconsole.info(useIdeaBook);\n`), 'a module-level statement in the card\'s module is seen').not.toBe(ENTRY_CARD_MODULE_PIN);
+    expect(moduleSha(card.replace("const FOCUSABLE = 'button:not([disabled]), ", "const FOCUSABLE = '")), 'a changed module constant is seen').not.toBe(ENTRY_CARD_MODULE_PIN);
   }, 60000);
 });
 

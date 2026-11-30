@@ -4,9 +4,11 @@
 // PH-28): their order and ids, where the layout opens from today's selection, a desk row's tab, and the parts' layout from the hub's
 // composition and width.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Parser } from 'acorn';
+import acornJsx from 'acorn-jsx';
 import { describe, expect, it } from 'vitest';
 import { BOOK_DESK_IDS, BOOK_SCOUTING_SHEET, BOOK_PARTS_P320_BELOW, BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, WORTH_EXPLORING_LIMIT, bookConsideredDesks, bookDeskOf, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookPortfolioGroups, bookSheetOverLoadout, bookTabForDesk, bookTabOf } from './bookTabs';
 import * as BAND_MODEL from './bandModel';
@@ -155,6 +157,80 @@ describe('one table of desk ids (the cleanup after the flip; review R-4)', () =>
   it('the band\'s model exports no table of its own', () => {
     expect(Object.hasOwn(BAND_MODEL, 'BAND_DESK_IDS')).toBe(false);
     expect(code(FILES.model)).not.toMatch(/\bBAND_DESK_IDS\b/);
+  });
+  // The review's C2: the scan reads every hub file from its parse (so comments, spacing and key order cannot hide a table or a literal),
+  // and the desk files' string literals and JSX attribute strings, not three text patterns.
+  const HUB_DIR = path.resolve(HERE, '..');
+  const hubFiles = () => {
+    const out = [];
+    const walk = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== '__fixtures__' && e.name !== 'node_modules') walk(full); continue; }
+        if (/\.(js|jsx)$/.test(e.name) && !/\.test\.(js|jsx)$/.test(e.name)) out.push(path.relative(HUB_DIR, full).split(path.sep).join('/'));
+      }
+    };
+    walk(HUB_DIR);
+    return out.sort();
+  };
+  const parse = (text) => Parser.extend(acornJsx()).parse(text, { ecmaVersion: 'latest', sourceType: 'module' });
+  /** Every string a file writes: string literals and JSX attribute strings, each with its attribute name or calling function. */
+  const stringsOf = (text) => {
+    const out = [];
+    const visit = (node, parent) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'JSXAttribute' && node.value?.type === 'Literal') { out.push({ value: node.value.value, attr: node.name.name }); return; }
+      if (node.type === 'Literal' && typeof node.value === 'string') {
+        out.push({ value: node.value, call: parent?.type === 'CallExpression' && parent.callee.type === 'Identifier' ? parent.callee.name : null });
+        return;
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end') continue;
+        if (Array.isArray(v)) v.forEach((c) => visit(c, node));
+        else if (v && typeof v.type === 'string') visit(v, node);
+      }
+    };
+    visit(parse(text), null);
+    return out;
+  };
+  /**
+   * The object literals of a file that map a desk to its id (`agent: 'shadow'` or `archetype: 'archetype'`): a desk-id table, whatever its
+   * order or spacing. (The band's grid areas are keyed by the halves too, with other values: not a table.)
+   */
+  const tablesOf = (text) => {
+    let n = 0;
+    const visit = (node) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'ObjectExpression') {
+        const pairs = node.properties.filter((p) => p.type === 'Property' && p.value.type === 'Literal').map((p) => `${p.key.name ?? p.key.value}=${p.value.value}`);
+        if (pairs.includes('agent=shadow') || pairs.includes('archetype=archetype')) n += 1;
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end') continue;
+        if (Array.isArray(v)) v.forEach(visit);
+        else if (v && typeof v.type === 'string') visit(v);
+      }
+    };
+    visit(parse(text));
+    return n;
+  };
+  it('across every hub file, one desk-id table, in bookTabs.js; the agent desk\'s id is written nowhere else (the colour token "shadow" aside)', () => {
+    const files = hubFiles();
+    expect(files.length).toBeGreaterThan(50);
+    const tables = files.filter((rel) => tablesOf(code(`../${rel}`)) > 0);
+    expect(tables).toEqual(['hub/bookTabs.js']);
+    expect(tablesOf(code('bookTabs.js'))).toBe(1);
+    const agentId = files.filter((rel) => stringsOf(code(`../${rel}`)).some((s) => s.value === 'shadow' && s.call !== 'tint'));
+    expect(agentId).toEqual(['hub/bookTabs.js']);
+  });
+  it('the desk files write the archetype desk\'s id only in the table (a data attribute or the split bar\'s part key aside)', () => {
+    const DESK_FILES = ['hub/bandModel.js', 'sections/BookSetups.jsx', 'hub/bookTabs.js', 'BookSheets.jsx', 'sections/BookIdeas.jsx'];
+    const literal = (rel) => stringsOf(code(`../${rel}`)).filter((s) => s.value === 'archetype' && !(s.attr && s.attr.startsWith('data-')) && s.call !== 'splitPartOf');
+    expect(DESK_FILES.map((rel) => literal(rel).length)).toEqual([0, 0, 1, 0, 0]);
+    // The scan bites: a bare desk id in a JSX attribute, a second table in another order, and a compared literal are each seen.
+    expect(stringsOf('const a = <DesksTab focus="archetype" />;').filter((s) => s.value === 'archetype' && !s.attr.startsWith('data-'))).toHaveLength(1);
+    expect(tablesOf("const T = Object.freeze({ archetype: 'archetype',  agent: 'shadow' });")).toBe(1);
+    expect(stringsOf("const x = d.desk === 'archetype';").filter((s) => s.value === 'archetype' && !s.call)).toHaveLength(1);
   });
   it('the table is written once, in bookTabs.js, and each of the three files compares desks through it', () => {
     const TABLE = /\{ agent: 'shadow', archetype: 'archetype' \}/g;

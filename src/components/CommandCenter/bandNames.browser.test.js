@@ -20,6 +20,13 @@ const ROW_TIMEOUT = 300_000;
 // archetype import ratchet). The last row checks the list against the file's text.
 const CATALOGUE = ['Trend Follower', 'Speculator', 'Contrarian', 'Fundamental Investor', 'Capital Preserver', 'Diversifier'];
 const WIDTHS = [[320, 640], [360, 740], [375, 812], [390, 844], [393, 852], [430, 932], [834, 1112], [1024, 1366]];
+/** The composition each width lands on in the page (the phone site under 768; the desktop site's stacked and tablet compositions above). */
+const COMPOSITION = { 834: 'stacked', 1024: 'tablet' };
+/**
+ * The agent names each width is drawn with (the review's C5): the harness's own, and a long hyphenated one, which is kept together and
+ * must still wrap between its words rather than run out of its half (the review's B1).
+ */
+const AGENTS = ['Atlas', 'Mary-Kate Washington'];
 let browser;
 
 /** In the page: every word of both name blocks drawn on one row, "short-term slot" on one row, and the lines' break rules. */
@@ -60,8 +67,26 @@ function bandFacts() {
     }
   }
   const box = band.getBoundingClientRect();
+  // Each half's drawn text inside its own name block, which is the half's column (the review's C5: the band's edge alone would not see the
+  // agent's name run into the archetype's half).
+  const outOfHalf = [];
+  for (const who of ['agent', 'archetype']) {
+    const block = band.querySelector(`[data-hub-band-name="${who}"]`).getBoundingClientRect();
+    const walker = document.createTreeWalker(band.querySelector(`[data-hub-band-name="${who}"]`), NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim() || offscreen(n.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const q of range.getClientRects()) if (q.width > 0.5 && (q.left < block.left - 0.5 || q.right > block.right + 0.5)) outOfHalf.push(`${who}: ${n.textContent.trim()}`);
+    }
+  }
+  const nameLine = (who) => band.querySelector(`[data-hub-band-name="${who}"]`).firstElementChild.textContent;
+  const top = (sel) => Math.round(band.querySelector(sel).getBoundingClientRect().top);
   return {
     composition: band.getAttribute('data-hub-stage'),
+    names: [nameLine('agent'), nameLine('archetype')],
+    figureTops: [top('[data-hub-agent-form]'), top('[data-hub-band-figure="archetype"]')],
+    outOfHalf,
     broken,
     rules: [...rules],
     phraseRows,
@@ -78,15 +103,21 @@ describe.skipIf(!BASE)('the band\'s names in a real browser (Amendment G PH-75)'
   afterAll(async () => { await browser?.close(); browser = null; });
 
   for (const name of CATALOGUE) {
-    it(`"${name}": whole at every width, never hyphenated, "short-term slot" on one row, nothing past the band`, async () => {
-      for (const [w, h] of WIDTHS) {
+    it(`"${name}": whole at every width, never hyphenated, "short-term slot" on one row, each half's words inside its half, the figures level`, async () => {
+      for (const [w, h] of WIDTHS) for (const agent of AGENTS) {
         const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
         try {
-          await page.goto(`${BASE}?scene=settledToday&admitted=1&market=OPEN&archName=${encodeURIComponent(name)}`, { timeout: ROW_TIMEOUT });
+          await page.goto(`${BASE}?scene=settledToday&admitted=1&market=OPEN&archName=${encodeURIComponent(name)}&agent=${encodeURIComponent(agent)}`, { timeout: ROW_TIMEOUT });
           await page.waitForSelector('[data-hub-layout="book"] [data-hub-band-name="archetype"]', { timeout: ROW_TIMEOUT });
           const f = await page.evaluate(bandFacts);
-          const at = `${name} at ${w} (${f.composition})`;
+          const at = `${name} with ${agent} at ${w} (${f.composition})`;
+          // The page drew what was asked, where it was asked (the review's C5: an ignored name would test "Trend Follower" six times).
+          expect(f.names, at).toEqual([agent, name]);
+          expect(f.composition, at).toBe(COMPOSITION[w] ?? 'phone');
           expect(f.broken, at).toEqual([]);
+          expect(f.outOfHalf, at).toEqual([]);
+          // PH-75: the two figures share a row whatever the names' lengths.
+          expect(f.figureTops[0], at).toBe(f.figureTops[1]);
           expect(f.phraseRows, at).toBe(1);
           expect(f.rules, at).toEqual(['none|break-word']);
           expect(f.pastTheBand, at).toBe(false);

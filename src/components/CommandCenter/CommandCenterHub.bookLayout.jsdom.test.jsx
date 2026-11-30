@@ -410,10 +410,24 @@ describe('Needs you draws every kind the selector returns, with its action and L
     expect(chevron.contains(action.querySelector('svg'))).toBe(true);
     expect(action.textContent).toBe(cta);
     expect(precedes(textNodeOf(action, cta), chevron)).toBe(true);
+    // The design's words: 12.5 px, bold, in the button's own teal (the review's C7: no colour of their own).
+    const words = textNodeOf(action, cta).parentElement;
+    expect([words.style.fontSize, words.style.fontWeight, words.style.color]).toEqual(['12.5px', '700', '']);
     // The title gives way to the slim action (one row at 390, measured in Edge: the build report).
     expect(strip.querySelector('[data-hub-needs-you-title]').style.flex).toBe('1 1 120px');
     click(action);
     expect(onAct).toHaveBeenCalledTimes(1);
+  });
+
+  it('a text action with no handler is today\'s disabled button: not teal, not pressable (PH-76; the review\'s C7)', () => {
+    const m = mount(<NeedsYouStrip nextAction={{ status: 'ready', candidate: { key: 'review', title: 'T', why: 'W', cta: 'Open Film Room' } }} deploy={deploy} onLater={() => {}} />);
+    mounted.push(m);
+    const action = m.host.querySelector('[data-hub-needs-you-action]');
+    expect(action.disabled).toBe(true);
+    const teal = document.createElement('span');
+    teal.style.color = C.teal;
+    expect(action.style.color).not.toBe(teal.style.color);
+    expect(action.style.color).not.toBe('');
   });
 
   it('the first deployment keeps its hold button: no text action (PH-76)', () => {
