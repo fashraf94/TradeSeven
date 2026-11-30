@@ -119,6 +119,9 @@ describe('AGENT_FORM_ARMORY_ENABLED — the pin (BUILD_RULES §2), a kill switch
     expect(at(`${hub}LoadoutSheets.jsx`)).toEqual([IMPORT, '{AGENT_FORM_ARMORY_ENABLED ? (', `{${A2} ? (`]);
     // The portfolio hub's slice 3: the book layout's loadout sheet hands its cards the shell's lists, as today's panel does.
     expect(at(`${hub}BookLayout.jsx`)).toEqual([IMPORT, `{${A2} ? (`]);
+    // The round before the flip (the Fable cumulative review's CF-1 (a)): the book scope takes the League door's intent only while both
+    // switches are on, as the shells' off arms do.
+    expect(at(`${hub}HubBookScope.jsx`)).toEqual([IMPORT, `const entry = ${A2} ? takeLoadoutEntry() : false;`]);
     const HUB_IMPORT_2 = "import { AGENT_FORM_ARMORY_ENABLED } from '../../../config/agentFormFlags';";
     expect(at(`${hub}panels/LoadoutPanel.jsx`)).toEqual([HUB_IMPORT_2, `{${A2} ? (`, `{${A2} ? null : (`]);
     expect(at(`${hub}sections/DeploySection.jsx`)).toEqual([HUB_IMPORT_2, `{${A2} ? (`, `{${A2} ? <DeployLoadoutLine onOpen={onOpenLoadout} /> : (`]);
@@ -194,6 +197,8 @@ describe('AGENT_FORM_ARMORY_ENABLED — the pin (BUILD_RULES §2), a kill switch
       // The portfolio hub's slice 3: the book layout's loadout sheet, beside PER_GAME_LOADOUT_ENABLED, as today's panel reads it.
       'components/CommandCenter/BookLayout.jsx',
       'components/CommandCenter/CommandCenterHub.jsx',
+      // The round before the flip (CF-1 (a)): the book scope takes the League door's intent only with both switches on.
+      'components/CommandCenter/HubBookScope.jsx',
       'components/CommandCenter/LoadoutSheets.jsx',
       'components/CommandCenter/ShadowStage.jsx',
       'components/CommandCenter/hub/useHubRuntime.js',

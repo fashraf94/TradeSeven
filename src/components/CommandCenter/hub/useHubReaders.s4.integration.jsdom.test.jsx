@@ -24,6 +24,10 @@ vi.mock('../../../utils/reviewAvailability', () => ({
 }));
 vi.mock('../../../utils/marketSchedule', () => ({ getMarketState: () => ({ state: 'OPEN', isOpen: true }) }));
 vi.mock('../../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+// The portfolio hub's round before the flip (the Fable cumulative review's CF-1 (b)): this suite was written for today's readers, and
+// its sections row lists their names exactly. With the portfolio switch on the readers also hand out `market` (slice 5, the book
+// layout's header), so the switch is pinned off here, as the S3 suite pins it (the book layout's own suites cover it on).
+vi.mock('../../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: false }));
 
 import { HUB_COPY as COPY } from './hubCopy';
 import { formatHubTime } from './hubDate';
