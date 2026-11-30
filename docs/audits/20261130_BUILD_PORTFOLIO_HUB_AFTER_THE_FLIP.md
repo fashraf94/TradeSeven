@@ -5,7 +5,7 @@
 **Preamble.**
 - `git fetch origin` was the first step, and was run again before the final checks and before the push.
 - **Step 0.** `COMMAND_CENTER_PORTFOLIO_HUB_ENABLED` is `true` on `main` (`src/config/commandCenterPortfolioFlags.js:33`). Practice Field B7 is **not** on `main`, and no branch for it was found. `main` moved once during the run (PR #1137, Explore's switch to the allowlist: four files, none of this branch's); it was merged in before the final checks, so the way back compares with the current `main`.
-- **No stop was hit.** ST-1: the switch is on. ST-2: no hub guard forbade an item; no guard exception was added. ST-3: the agent's figure stays the same element across the book's arrival at every composition (§2, Fix 1). ST-4: the way-back build differs from `main`'s in **no** non-map file.
+- **No stop was hit.** ST-1: the switch is on. ST-2: no guard exception was added. One guard list was widened, as a reading (R-8): the hub's purity guard rejected `hub/bandModel.js` importing `./bookTabs`, which Fix 6 needs; `bookTabs.js` is itself on that guard's list as pure, so its allowed imports for `bandModel.js` now name it (test 7's "guard lists updated"). ST-3: the agent's figure stays the same element across the book's arrival at every composition (§2, Fix 1). ST-4: the way-back build differs from `main`'s in **no** non-map file.
 - No flag file, fenced file or server file changed. No fenced function is called or edited. No hub file gained an effect, timer, listener or observer, and the hub directory gained no CSS motion.
 - The PR is a draft on Hold. It was not merged or marked ready, its CI is not watched, and no Vercel setting was changed.
 
@@ -60,7 +60,8 @@ Measured in headless Edge (`--use-angle=d3d11`) on the harness: the real hub, th
 | Width | Composition | Figures | Before | Now | With "Fundamental Investor" |
 |---|---|---|---|---|---|
 | 320 | phone | 64 px | 168 | **204** | 221 |
-| 360–393 | phone | 96 px | 191 (198 for one-word names, whose role wrapped) | **236** | 256 |
+| 360 | phone | 96 px | 198 (232 for a one-word name, whose role took three lines) | 236 | 256 |
+| 375–393 | phone | 96 px | 191 (198 for a one-word name, whose role wrapped) | **236** | 256 |
 | 430 | phone | 96 px | 191 | 236 | 236 |
 | 834 | stacked | 96 px | 191 | **236** | 236 |
 | 1024 | tablet | 96 px | 191 | 236 | 236 |
@@ -146,6 +147,7 @@ The branch passes the review threshold (27 files). Three lenses, each a reviewer
 - **R-5.** The desktop keeps its layout (Fix 1). Its break rules changed with PH-75's, which is R2 of the review.
 - **R-6.** `main` was merged in before the final checks (PR #1137), so the way back compares with the current `main`. B7 was not on `main`.
 - **R-7.** The pictures are copied to `Documents/claude-reports` as the prompt asks; they are not committed.
+- **R-8. A guard list widened, not a stop.** `hub/s4Modules.purity.guard.test.js` lists what each pure hub module may import, and it rejected `bandModel.js` importing `./bookTabs` for Fix 6's one table. I read that as test 7's "guard lists updated", not ST-2: `bookTabs.js` is on the same list as pure (it imports only `./composition`), so the purity the guard protects holds. The other reading is an ST-2 stop for that one import: Fix 6 would then leave `bandModel.js` its own `BAND_DESK_IDS`. The direction chat may want to rule on it.
 
 **Questions:**
 - **Q-1. On a desktop window about 1300–1337 px wide (the sidebar open), "Fundamental" breaks inside the word, as it does today.** The desktop's name column is narrower than the word there. Fix 1 says the desktop is unchanged, so no smaller size was built. A smaller desktop name size for names of more than 18 characters (20 px for 22) would keep it whole. Build it?
