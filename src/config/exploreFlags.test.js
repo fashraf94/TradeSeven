@@ -23,10 +23,10 @@ const SELF = readFileSync(fileURLToPath(import.meta.url), 'utf8').replace(/\r\n/
 const ROLLBACK = "one step back at a time ('on' → 'allowlist' → 'off') by moving the literal and its pin together; at 'off' the page is today's and nothing of Explore loads";
 
 describe('EXPLORE_MODE — the pin (BUILD_RULES §2; spec §6, K-2)', () => {
-  it("is 'off' — one step back at a time ('on' → 'allowlist' → 'off') by moving the literal and its pin together; at 'off' the page is today's and nothing of Explore loads", () => {
+  it("is 'allowlist' — one step back at a time ('on' → 'allowlist' → 'off') by moving the literal and its pin together; at 'off' the page is today's and nothing of Explore loads", () => {
     // THE ROW THAT MOVES WITH A FLIP ('off' → 'allowlist' → 'on'), in the flip PR's own commit; a rollback moves it back.
-    expect(EXPLORE_MODE).toBe('off');
-    expect(exploreMode()).toBe('off');
+    expect(EXPLORE_MODE).toBe('allowlist');
+    expect(exploreMode()).toBe('allowlist');
   });
 
   it('the allowed values: exactly off · allowlist · on, frozen, in walk order, and the shipped value is one of them', () => {
