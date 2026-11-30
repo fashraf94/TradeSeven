@@ -27,8 +27,14 @@ import { Notice, Running } from '../parts';
 // B7b K-15: with the five questions on the answer, the five answers above the sentence (Round 4b "Saved"); without, as today
 import { FiveAnswers } from '../questionParts';
 import { hasQuestions } from '../questionsView';
+// C8 W-8: when it draws the five answers, every line is at least 15 px (the frame's floor); without them, as today
+import { TextFloor } from '../frameContext';
 
 const B = COPY.builder;
+/** C8 W-8: the frame's text floor, in px. */
+const FLOOR = 15;
+const asToday = (style) => style;
+const floored = (style) => ({ ...style, fontSize: Math.max(style.fontSize ?? 0, FLOOR) });
 
 export default function ThesisSaved({ sr, agentName, agentId, equippedListLabel = null, onClose }) {
   const { session, thesis } = sr.inv;
@@ -63,41 +69,50 @@ export default function ThesisSaved({ sr, agentName, agentId, equippedListLabel 
   let offerLine;
   if (fromServer) offerLine = serverList === null ? COPY.becomesList : named(serverList.name) ? COPY.replaces(named(serverList.name)) : COPY.replacesUnnamed;
   else offerLine = label ? COPY.replaces(label) : COPY.becomesList;
-  return (
+  // C8 W-8: with the five answers, each line here is lifted to the frame's floor, and today's controls inside (Notice,
+  // Running, FreeButton) read the same floor from TextFloor; without them every style is today's object, untouched
+  const framed = hasQuestions(thesis);
+  const fs = framed ? floored : asToday;
+  // with the five answers: the date, now 15 px, may drop under "Thesis saved" instead of squeezing it onto two lines at
+  // 320 px; "optional" is a 15 px line under its button, not today's 10.5 px tag (W-8: every line)
+  const head = framed ? { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } : { display: 'flex', alignItems: 'center', gap: 10 };
+  const optional = framed ? { trail: '', sub: B.optional } : { trail: B.optional };
+  const screen = (
     <section data-screen-label={`Thesis saved · equip ${canEquip ? eq.status : 'not offered'}`} style={{ ...S.col, gap: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={head}>
         <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: '50%', background: wash('pos', 0.16), border: `1.5px solid ${T.pos}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.pos, fontWeight: 700, flexShrink: 0 }}>✓</span>
         <h3 style={{ ...S.h3, fontSize: 20 }} data-sr-thesis-saved="">{B.saved}</h3>
-        {when && <span style={{ ...S.small, ...WRAP, marginLeft: 'auto' }} data-sr-saved-at="">{when}</span>}
+        {when && <span style={fs({ ...S.small, ...WRAP, marginLeft: 'auto' })} data-sr-saved-at="">{when}</span>}
       </div>
       {mine && sr.save.status === 'recovered' && <Notice role="status" tone="teal" attrs={{ 'data-sr-recovered': '' }}>{COPY.recovered}</Notice>}
-      {hasQuestions(thesis) && <FiveAnswers thesis={thesis} byId={findingsById(sr.inv.record)} companies={sr.inv.companies} agentName={agentName} attrs={{ 'data-sr-saved-answers': '' }} />}
+      {framed && <FiveAnswers thesis={thesis} byId={findingsById(sr.inv.record)} companies={sr.inv.companies} agentName={agentName} attrs={{ 'data-sr-saved-answers': '' }} />}
       {alreadySaved
-        ? <p style={{ ...S.body, ...WRAP }} data-sr-saved-already="">{COPY.savedAlready}</p>
+        ? <p style={fs({ ...S.body, ...WRAP })} data-sr-saved-already="">{COPY.savedAlready}</p>
         : (statement && <p style={{ ...S.body, ...WRAP, fontSize: 16.5, lineHeight: 1.6, fontWeight: 500 }} data-sr-saved-statement="">{statement}</p>)}
-      <p style={{ ...S.meta, ...WRAP }} data-sr-saved-line="">
+      <p style={fs({ ...S.meta, ...WRAP })} data-sr-saved-line="">
         <span style={{ fontWeight: 700, color: T.ink }}>{names.join(', ')}</span>
         {thesis?.parts?.timeFrame?.label ? ` · ${thesis.parts.timeFrame.label}` : ''}
       </p>
-      {holdsResearchOnlyIn(names, sr.inv.companies?.supported) && <p style={{ ...S.small, ...WRAP }} data-sr-research-only="">{COPY.research.holdsResearchOnly}</p>}
+      {holdsResearchOnlyIn(names, sr.inv.companies?.supported) && <p style={fs({ ...S.small, ...WRAP })} data-sr-research-only="">{COPY.research.holdsResearchOnly}</p>}
       <div style={{ paddingTop: 16, borderTop: `1px solid ${T.hair}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <p style={{ ...S.body, ...WRAP, color: T.ink2 }} data-sr-honest="">{B.honestLine(agentName)}</p>
-        <p style={{ ...S.body, ...WRAP, color: T.ink2 }} data-sr-idea-book="">{B.ideaBook(agentName)}</p>
+        <p style={fs({ ...S.body, ...WRAP, color: T.ink2 })} data-sr-honest="">{B.honestLine(agentName)}</p>
+        <p style={fs({ ...S.body, ...WRAP, color: T.ink2 })} data-sr-idea-book="">{B.ideaBook(agentName)}</p>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <FreeButton label={B.done} trail="" strong onClick={onClose} attrs={{ 'data-sr-done': '' }} />
-        {canEquip && eq.status === 'none' && alreadyEquipped && <p style={{ ...S.body, ...WRAP }} data-sr-equipped="" data-sr-equipped-already="">{COPY.equipped}</p>}
-        {canEquip && eq.status === 'none' && !alreadyEquipped && <p style={{ ...S.meta, ...WRAP }} data-sr-equip-line="">{offerLine}</p>}
-        {canEquip && eq.status === 'none' && !alreadyEquipped && <FreeButton label={COPY.useNext} trail={B.optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} attrs={{ 'data-sr-equip': '' }} />}
+        {canEquip && eq.status === 'none' && alreadyEquipped && <p style={fs({ ...S.body, ...WRAP })} data-sr-equipped="" data-sr-equipped-already="">{COPY.equipped}</p>}
+        {canEquip && eq.status === 'none' && !alreadyEquipped && <p style={fs({ ...S.meta, ...WRAP })} data-sr-equip-line="">{offerLine}</p>}
+        {canEquip && eq.status === 'none' && !alreadyEquipped && <FreeButton label={COPY.useNext} {...optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} attrs={{ 'data-sr-equip': '' }} />}
         {canEquip && eq.status === 'running' && <Running>{COPY.equipping}</Running>}
-        {canEquip && eq.status === 'done' && <p style={{ ...S.body, ...WRAP }} data-sr-equipped="">{COPY.equipped}</p>}
+        {canEquip && eq.status === 'done' && <p style={fs({ ...S.body, ...WRAP })} data-sr-equipped="">{COPY.equipped}</p>}
         {canEquip && eq.status === 'failed' && (
           <>
             <Notice role="alert" attrs={{ 'data-sr-equip-failed': eq.code ?? '' }}>{eq.code === 'research_only_list' ? COPY.research.equipRefused : COPY.equipFailed}</Notice>
-            <FreeButton label={COPY.retry} trail={B.optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} />
+            <FreeButton label={COPY.retry} {...optional} disabled={busy} onClick={() => sr.equipNow({ agentId, watchlistId })} />
           </>
         )}
       </div>
     </section>
   );
+  return framed ? <TextFloor.Provider value={FLOOR}>{screen}</TextFloor.Provider> : screen;
 }

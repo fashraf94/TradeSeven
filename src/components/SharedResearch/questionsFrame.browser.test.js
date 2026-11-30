@@ -190,7 +190,8 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
         await step('[data-sr-research="verify_source"]', 'check-none');
         await page.click('[data-sr-q-rows] [data-sr-q-head="real"], [data-sr-q-rows="right"] [data-sr-q-head="real"]');
         await step('[data-sr-research="verify_source"]', 'check-found');
-        await page.click('[data-sr-q-rows] [data-sr-q-head="who"]');
+        // C8 W-9: question 1, tapped, is answered by the check — the frame opens question 2 itself and says why
+        expect(await page.$('[data-sr-q-panel="who"] [data-sr-q-moved-on="real"]'), 'W-9 moved-on line').not.toBeNull();
         await step('[data-sr-research="map_segments"]', 'map');
         await step('[data-sr-free="confirm:segment"]', 'segment');
         await step('[data-sr-research="find_names"]', 'names');
@@ -211,8 +212,8 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
         await shot(page, 'walk-own-15-saved', w, h);
         expect(await page.$$eval('[data-sr-saved-answers] [data-sr-q-answer]', (n) => n.length)).toBe(5);
         expect(await fitOf(page, '[data-sr-saved-answers]')).toMatchObject({ hscroll: 0, small: [], tiny: [] });
-        // K-6 along the walk: the server's nextQuestion each time — and question 1, tapped, kept while nextQuestion stood
-        expect(seen).toEqual(['check-none:who', 'check-found:real', 'map:who', 'segment:who', 'names:who', 'named:why', 'why:why', 'why-confirmed:breaks', 'against:breaks', 'wrong-if:know', 'time-frame:null']);
+        // K-6 along the walk: the server's nextQuestion each time — and (C8 W-9) question 1, tapped, giving way once answered
+        expect(seen).toEqual(['check-none:who', 'check-found:who', 'map:who', 'segment:who', 'names:who', 'named:why', 'why:why', 'why-confirmed:breaks', 'against:breaks', 'wrong-if:know', 'time-frame:null']);
       } finally { await ctx.close(); }
     }, ROW_TIMEOUT);
 
@@ -325,6 +326,73 @@ describe.skipIf(!BASE)('the five questions in a real browser (B7b)', () => {
       await page.waitForTimeout(200);
       for (const id of ['real', 'who', 'why', 'breaks', 'know']) expect(await inViewOf(page, `[data-sr-q-rows="right"] [data-sr-q-head="${id}"]`), `B2 top ${id}`).toMatchObject({ inView: true, tapped: true });
     } finally { await ctx.close(); }
+  }, ROW_TIMEOUT);
+
+  it('C8 W-8, W-10 measured: the pinned question is three lines at most and as tall pinned as not, More shows it whole; the saved screen with the five answers has no line under 15 px', async () => {
+    const LONG = 'Does AI data-center building lift the optical fiber, cable and connectivity sales of Corning Incorporated over the coming quarters now?';
+    for (const [w, h] of [[320, 480], [390, 664]]) {
+      const { ctx, page } = await pageAt(w, h, 'q-map');
+      try {
+        await page.waitForSelector('[data-sr-q-frame]');
+        await page.click('[data-sr-q-conversation] button[aria-expanded]'); // room to scroll the top into its pinned place
+        await page.evaluate((t) => { document.querySelector('[data-sr-q-question]').textContent = t; }, LONG);
+        await page.waitForTimeout(400);
+        const at = (y) => page.evaluate(async (yy) => {
+          const d = document.querySelector('[role="dialog"]');
+          d.scrollTop = yy;
+          await new Promise((r) => setTimeout(r, 400));
+          const q = document.querySelector('[data-sr-q-question]');
+          const cs = getComputedStyle(q);
+          return { scrollTop: d.scrollTop, top: document.querySelector('[data-sr-q-top]').getBoundingClientRect().height, q: q.getBoundingClientRect().height, line: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 };
+        }, y);
+        const unpinned = await at(0);
+        const pinned = await at(200);
+        expect(pinned.scrollTop, `W-10 ${w} scrolled`).toBeGreaterThan(0);
+        expect(unpinned.q, `W-10 ${w} ${JSON.stringify(unpinned)}`).toBeLessThanOrEqual(unpinned.line * 3 + 1);
+        expect(Math.abs(pinned.top - unpinned.top), `W-10 ${w} ${JSON.stringify({ unpinned, pinned })}`).toBeLessThanOrEqual(1);
+        await page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 0; });
+        await page.waitForTimeout(200);
+        expect(await fitOf(page)).toMatchObject({ hscroll: 0, small: [], tiny: [] });
+      } finally { await ctx.close(); }
+      // More, through the app's own path: the agent's proposed question (92 characters) arrives from the server, is cut at
+      // three lines with More and the agent's wording (W-7); More shows it whole, Less cuts it again
+      const fresh = await pageAt(w, h, 'q-fresh');
+      try {
+        await fresh.page.waitForSelector('[data-sr-q-question="stored"]', { timeout: ROW_TIMEOUT });
+        await fresh.page.waitForSelector('[data-sr-q-more]', { timeout: ROW_TIMEOUT });
+        const q = () => fresh.page.evaluate(() => {
+          const el = document.querySelector('[data-sr-q-question]');
+          const cs = getComputedStyle(el);
+          return { h: el.getBoundingClientRect().height, line: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3, expanded: document.querySelector('[data-sr-q-more]').getAttribute('aria-expanded') };
+        });
+        const cut = await q();
+        expect(cut.h, `W-10 ${w} cut ${JSON.stringify(cut)}`).toBeLessThanOrEqual(cut.line * 3 + 1);
+        expect(await fresh.page.textContent('[data-sr-q-wording]')).toBe('Atlas’s wording');
+        expect(await inViewOf(fresh.page, '[data-sr-q-more]'), `W-10 ${w} More under its tap`).toMatchObject({ found: true, tapped: true });
+        expect(await fitOf(fresh.page)).toMatchObject({ hscroll: 0, small: [], tiny: [] });
+        await shot(fresh.page, 'c8-w10-cut', w, h);
+        await fresh.page.click('[data-sr-q-more]');
+        await fresh.page.waitForTimeout(200);
+        const whole = await q();
+        expect(whole.expanded).toBe('true');
+        expect(whole.h, `W-10 ${w} More ${JSON.stringify({ whole, cut })}`).toBeGreaterThan(cut.h + 1);
+        await shot(fresh.page, 'c8-w10-more', w, h);
+        await fresh.page.click('[data-sr-q-more]');
+        await fresh.page.waitForTimeout(200);
+        expect((await q()).h).toBeLessThanOrEqual(cut.h + 1);
+      } finally { await fresh.ctx.close(); }
+      const saved = await pageAt(w, h, 'q-ready');
+      try {
+        await saved.page.click('[data-sr-q-conclude]');
+        await saved.page.waitForSelector('[data-sr-q-ready]');
+        await saved.page.click('[data-sr-save-thesis]');
+        await saved.page.waitForSelector('[data-sr-thesis-saved]', { timeout: ROW_TIMEOUT });
+        await saved.page.waitForTimeout(300);
+        await shot(saved.page, 'c8-w8-saved', w, h);
+        expect(await saved.page.$('[data-sr-saved-answers]')).not.toBeNull();
+        expect(await fitOf(saved.page, '[data-screen-label^="Thesis saved"]'), `W-8 ${w}`).toMatchObject({ root: true, hscroll: 0, small: [], tiny: [] });
+      } finally { await saved.ctx.close(); }
+    }
   }, ROW_TIMEOUT);
 
   it('1280×800: one column in the hub\'s 720 px sheet; two columns once the sheet is 960 px wide (K-16)', async () => {

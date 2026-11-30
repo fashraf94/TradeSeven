@@ -615,3 +615,279 @@ Nothing under `src/components/CommandCenter/` or `src/components/Explore/` is ed
 Ready for the founder's phone walk · dark: `SHARED_RESEARCH_QUESTIONS_MODE` is 'off' · the switch is its own PR after the walk.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+---
+
+## Fix round (Nov 30)
+
+**The founder's rulings on §11 (Q-1 to Q-10), built.** They are Amendment C §C8, W-1 to W-10. They are appended to `docs/specs/20261129_SHARED_RESEARCH_SPEC_V1_2_AMENDMENT_C_FIVE_QUESTIONS.md` as written.
+
+**Session:** local Claude Code (Opus 5.5), in its own worktree, no advisor.
+**Branch:** `claude/shared-research-b7b-rulings`, cut from `main` `360fc8d7`. That `main` holds B7b (#1136) and the Explore switch (#1137), and it had not moved at the final fetch.
+**PR:** [#1139](https://github.com/fashraf94/TradeSeven/pull/1139) (draft).
+**The switch:** a separate PR, [#1138](https://github.com/fashraf94/TradeSeven/pull/1138) (`SHARED_RESEARCH_QUESTIONS_MODE` `'off'` → `'on'`), on its own branch. Neither PR waits for the other.
+
+**Commits:**
+- `73f82db1`: W-1 to W-10 and their rows;
+- `7ccc12e9`: the spec's §C8;
+- `ae7058ce`: the new browser row, fixed;
+- `d2f3564c`: the A1 row, re-cut for W-9;
+- `3aa1ce36`: the refuter round's fixes;
+- `71e5771e`: one lost space;
+- `fa5517d1`: More moved onto the steps line (N3). This is the code head.
+- Then this report, which is docs only.
+
+**Smoke branch:** `claude/shared-research-b7b-smoke` @ `0ff71e5a`, never merged.
+- It is `fa5517d1` plus B7b's three smoke files, unchanged: the smoke page, the `?srFixture=` loader in `src/main.jsx`, and `builderMode.js`'s per-scenario override.
+- It was made by git plumbing, as before.
+- **Preview:** https://trade-seven-bvt5j6o9p-fais-projects-bc179554.vercel.app
+  - walk 1: https://trade-seven-bvt5j6o9p-fais-projects-bc179554.vercel.app/?srFixture=walk-own
+  - walk 2: https://trade-seven-bvt5j6o9p-fais-projects-bc179554.vercel.app/?srFixture=walk-story
+  - every scenario: https://trade-seven-bvt5j6o9p-fais-projects-bc179554.vercel.app/?srFixture=index
+
+| Ruling | Built as written | Its rows (new) | Its mutants |
+|---|---|---|---|
+| **W-1** | Yes. The own-words claim check reads "Check what you wrote against a source": the step, its retry, and its echo in the conversation (reading 1). A story keeps today's label. | pure 1; jsdom 1 | W1, W1b, W1c |
+| **W-2** | Yes. "Open" shows only for `open`; a partly row with nothing to show reads "Not set yet". Each "Question {n} is open." cost line now reads "Question {n} isn’t answered yet." | pure 3; jsdom 2 | W2, W2b |
+| **W-3** | Yes. "Confirm {agent}’s reason before saving." | pure 1; jsdom 1 | W3 |
+| **W-4** | Yes. "No point against yet. You can save, but the thesis shows no case against itself." | pure 1; jsdom 1 | W4 |
+| **W-5** | Yes. "Nothing Source-backed this step." when findings were added and none was Source-backed. "Nothing new this step." only when none were added. | pure 2; jsdom 1 | W5 |
+| **W-6** | Yes. The research company line shows only for the card's names; the readiness row's name follows. | pure 1; jsdom 1 | W6 |
+| **W-7** | Yes. "{agent}’s wording" beside Edit (on its own line under it, reading 3) while `by` is `partner_proposed`; it is gone after the edit. | pure 1; jsdom 3 | W7, W7b, R8b |
+| **W-8** | Yes. With the five answers, every line on the saved screen is 15 px or more, "optional" included (reading 4). Today's saved screen is unchanged. | jsdom 2; browser 1 | W8, W8b, W8c, R11, S1 |
+| **W-9** | Yes. A tapped row gives way when its question turns answered, and "Question {n} is answered, so this one opened next." shows whenever the frame moves on. | pure 3; jsdom 6 | W9, W9b, W9c, R1, M21 (re-cut) |
+| **W-10** | Yes. The pinned question shows at most three lines, pinned or not, with More (and Less, reading 6). N3 passes, unedited. | jsdom 3; browser 1, plus N3 | W10, W10b, R8a, R9 |
+
+### What changes on your phone walk
+
+The walk in §"For the founder's phone walk" still works. These steps now look different:
+
+- **The top (walk 1, step 1).** Atlas's proposed question shows at most three lines. **More** sits at the right end of the steps line ("10 of 10 steps left … More"). **Atlas’s wording** sits under Edit. After you save your own question (step 2), the mark is gone.
+- **Walk 1, step 3.** The claim-check button reads **Check what you wrote against a source**.
+- **Walk 1, step 4.** When the second check finds a source, Question 1 is answered, so it gives way. Question 2 opens by itself, with **"Question 1 is answered, so this one opened next."** under its name. In step 5, skip the tap on Question 2's row; it is already open. Tapping it would close it.
+- **Walk 1, steps 7–8.** The research company line on Question 2 shows only once GLW is chosen (step 8). It does not show when the names are first offered (step 7).
+- **The same line after each answer.** Each time the frame moves on after an answer, the new question says which one was answered: Question 2 → 3, 3 → 4, 4 → 5.
+- **Rows.** A question that is partly answered, with nothing to show yet, reads **"Not set yet"**. "Open" means untouched.
+- **The readiness check.** The cost lines read "Question {n} isn’t answered yet. …", "Confirm Atlas’s reason before saving.", and "No point against yet. …" (walk 2, step 6).
+- **Walk 2, step 5.** After you tap Question 5 and choose a time frame, Question 5 is answered, so the frame goes back to Question 4 with "Question 5 is answered, so this one opened next."
+- **The saved screen.** Every line is 15 px or more. "optional" is a line under "Use it in my next game", and at 320 px the date sits under "Thesis saved".
+- **One smoke label is now stale.** The index still describes `q-names` as "a research company (the marker on question 2)". Under W-6 the marker now first shows on `q-why` and `q-against`, where GLW is a name. The smoke page is B7b's file, unchanged.
+
+### Each ruling, built (file:line at the code head `fa5517d1`)
+
+- **W-1:** `questionsView.js:77` `claimCheckLabelOf` returns the new words for `verify_source` on own words (`entry.kind === 'observation'`) and null otherwise. `screens/Questions.jsx` uses it in three places: `:49` `stepLabelOf` for the step (`:223`) and the conversation's echo of the tapped step (`:276`), and `:180` for the retry. Today's builder still calls `researchLabelOf`; the golden pins it.
+- **W-2:** `questionsView.js:70` `emptyLineOf` returns "Open" for `open`, the state's own word for `answered`, and "Not set yet" otherwise. It is used by the row (`questionParts.jsx:204`), the readiness row (`Questions.jsx:297`) and the saved answers (`questionParts.jsx:306`). The cost lines are in `sharedResearchCopy.js:281–293`.
+- **W-3, W-4:** `sharedResearchCopy.js:289`, `:290`.
+- **W-5:** `questionsView.js:193`, from the server's `report.added.findings` and `sourceBacked` (`api/_utils/sharedResearch/questions.js:179`).
+- **W-6:** `questionsView.js:273` `researchMarkOf` checks `holdsResearchOnlyIn` over the names only. The readiness row's accessible name uses the same mark.
+- **W-7:** `questionsView.js:85` `wordingMarkOf`. Drawn at `questionParts.jsx:177`, on its own line under Edit, while Edit is drawn.
+- **W-8:** `screens/ThesisSaved.jsx`:
+  - `:75`: each of its own lines is lifted to 15 px;
+  - `:117`: a `TextFloor` of 15 covers today's Notice, Running and FreeButton;
+  - `:78`: the header may wrap;
+  - `:79`: "optional" is a line under its button.
+
+  All of it applies only when `hasQuestions(thesis)`. Otherwise every style is today's object, untouched.
+- **W-9:**
+  - `questionsView.js:48` `openQuestionOf(next, tapped, stateNow)` and `:55` `answeredSince`: a tap is `{ id, atNext, seen }`, and it is spent when its question turns answered since it was last seen.
+  - `Questions.jsx:432` spends it, or remembers the new state.
+  - `Questions.jsx:443` and `questionsView.js:61` `movedOnFrom` set the line when the open question was answered and another opened.
+  - `Questions.jsx:238` draws the line only while that question is still answered.
+- **W-10:** `questionParts.jsx:32` `THREE_LINES`, which applies unless More is open, pinned or not.
+  - `:122` measures before the first paint whether three lines hold the question.
+  - `:184–189` is the steps line, with More (and Less) at its end. It has `aria-expanded`, and its name starts with its visible word. Its 44 px box uses -11 px margins, so the line's 22 px height never changes when More comes or goes.
+
+### Readings (where the letter needed one)
+
+1. **W-1, the retry and the echo.** The ruling names the button. The frame's "Try again · …" for a failed check, and the conversation's echo of the tapped step, use the same words, so the log never names a button the player never saw. Rows: jsdom W-1; mutants W1b, W1c.
+2. **W-2, an answered row with nothing to show.** It reads "Answered" (the state's own word), never "Open". The ruling constrains only when "Open" may show. No fixture reaches this case today.
+3. **W-7, "beside Edit".** The mark sits on its own line, right under Edit, so the question keeps its width at 320 px. It is drawn only while Edit is.
+4. **W-8, "every line".** This includes today's 10.5 px uppercase "OPTIONAL" tag on "Use it in my next game" (refuter R11). It is now a 15 px "optional" line under the button, on this screen only. The frame's own phone rows still set uppercase labels aside.
+5. **W-9, when no question is suggested.** If an answer leaves `nextQuestion` null, nothing opens and no line shows. The line stays until another question opens. It is never drawn once the question it names is no longer answered (refuter R1).
+6. **W-10, where More sits.** It is offered only when three lines do not hold the question (measured), and it toggles to **Less**, a word the ruling does not name. It sits at the end of the steps line, not under the question, so its coming and going never changes the pinned top's height (see S2 below).
+7. **The words** use the typographic apostrophe (’), as every line of the questions' copy block does.
+
+### B7b's rows edited to the rulings
+
+Each edit moves an old word to the ruling's word; no guarantee is dropped.
+- **`questionsView.test.js`:**
+  - the cost table (W-2, W-3, W-4): 8 of its `it.each` rows;
+  - "Added never draws a finding the report does not name" (W-5);
+  - "the marker…" (W-6: `ownGetNames`, a supported research company that is not yet a name, is now `false`);
+  - the agent-fallback row (W-3, plus W-7's fallback).
+- **`SharedResearchSheetBody.questions.jsdom.test.jsx`:** "a step that added only an unsourced finding names none of it" (W-5), and A15 (W-2: "Not set yet").
+- **`questionsFrame.browser.test.js`:** walk 1 (W-9). After the second claim check, Question 2 opens by itself. The walk no longer taps it, and it checks the line. N3 is unedited.
+
+The golden `SharedResearchSheetBody.questionsOff.golden.jsdom.test.jsx` and the fixtures are unedited.
+
+**New rows:**
+- `questionsView.c8.test.js`: 14 pure rows.
+- `SharedResearchSheetBody.questionsC8.jsdom.test.jsx`: 21 jsdom rows, one describe per ruling, plus the A1 re-cut and the refuter's rows.
+- One browser row: "C8 W-8, W-10 measured".
+
+The Shared Research client files plus K-1's server row now total 880 passed, 0 failed, 73 skipped (the browser files, without a page). At B7b they were 845 / 0 / 72.
+
+### The mutants
+
+**65 mutants on a snapshot of the code head `fa5517d1`** (an LF archive; B7b's `battery.mjs`): **65 killed.**
+- Control and after-run are both green: 292 tests, 0 failed.
+- None is BROKEN or SKIPPED: defined 65, ran 65.
+- No kill came from a timeout (every failure message read).
+- The rules are B7b's: an anchor must occur exactly once; KILLED only when every named row fails, nothing fails to load and tests ran; the file is restored after each run.
+
+**B7b's 40, re-run: 40 killed.** Three anchors moved where the rulings touched their lines, and were re-cut on the new code (M10, M13, M20). One kept its anchor but lost its row (M21): W-9 now also spends the tap on the path B7b's A1 row takes, so with the A1 effect removed that row still passed. In the first run on `7ccc12e9` it SURVIVED. It was re-cut to a new row, where the tapped question stays answered throughout, so only A1 can spend it.
+
+| ID | Mutant | File | Its row(s) | Result |
+|---|---|---|---|---|
+| M10 | a "measured against" line drawn | `SharedResearch/questionParts.jsx` | "says "measured against"" | KILLED (1/86 failed) |
+| M13 | a tapped row kept after nextQuestion changes (openQuestionOf; the frame also clears a spent tap — M21) | `SharedResearch/questionsView.js` | "a changed nextQuestion spends it" | KILLED (1/65 failed) |
+| M20 | the saved screen's five answers dropped | `SharedResearch/screens/ThesisSaved.jsx` | "each answer under its question's name" | KILLED (4/86 failed) |
+| M21 | A1: a spent tap revives (the tap is never cleared when nextQuestion moves) | `SharedResearch/screens/Questions.jsx` | "A1 (re-cut for W-9): a tap on a question that stays answered" | KILLED (1/21 failed) |
+
+The other 36 were killed unchanged.
+
+**This round's 25: 25 killed** (at least one per ruling, and one per refuter fix).
+
+| ID | Mutant | File | Its row(s) | Result |
+|---|---|---|---|---|
+| W1 | W-1: the claim check's step keeps today's label on own words | `SharedResearch/screens/Questions.jsx` | "the step in question 1, its echo in the conversation and its retry" | KILLED (1/21 failed) |
+| W1b | W-1: the conversation's echo keeps today's label | `SharedResearch/screens/Questions.jsx` | "the step in question 1, its echo in the conversation and its retry" | KILLED (1/21 failed) |
+| W1c | W-1: the retry keeps today's label | `SharedResearch/screens/Questions.jsx` | "the step in question 1, its echo in the conversation and its retry" | KILLED (1/21 failed) |
+| W2 | W-2: a partly row with nothing to show reads "Open" | `SharedResearch/questionsView.js` | "a partly row with nothing to show reads "Not set yet""; "on every answer the server composed: a row reads "Open" only when its …" | KILLED (4/35 failed) |
+| W2b | W-2: a cost line says "Question 4 is open." | `SharedResearch/sharedResearchCopy.js` | "each cost line says "Question {n} isn't answered yet.""; "every cost line that said "Question {n} is open."" | KILLED (2/35 failed) |
+| W3 | W-3: confirm_why's old line | `SharedResearch/sharedResearchCopy.js` | "W-3: confirm_why's cost line"; "confirm_why: "Confirm {agent}'s reason before saving."" | KILLED (2/35 failed) |
+| W4 | W-4: point_against's old line | `SharedResearch/sharedResearchCopy.js` | "W-4: point_against's cost line"; "point_against: "No point against yet." | KILLED (2/35 failed) |
+| W5 | W-5: "Nothing new this step." for a step that added only unsourced findings | `SharedResearch/questionsView.js` | "W-5: "Added:" when the step added nothing Source-backed"; "findings added, none Source-backed, nothing landed" | KILLED (3/35 failed) |
+| W6 | W-6: the marker for a supported research company not chosen | `SharedResearch/questionsView.js` | "W-6: the research company's line follows the card's names"; "W-6: the research company's marker follows the names only" | KILLED (2/35 failed) |
+| W7 | W-7: the agent's wording never drawn | `SharedResearch/screens/Questions.jsx` | "while the question is the agent's proposal; gone after the player's ed…" | KILLED (1/21 failed) |
+| W7b | W-7: the agent's wording kept after the player's edit | `SharedResearch/questionsView.js` | "while the question is the agent's proposal; gone after the player's ed…"; ""{agent}'s wording" while session.question.by is partner_proposed" | KILLED (3/35 failed) |
+| W8 | W-8: the saved screen's own lines at today's sizes with the five answers | `SharedResearch/screens/ThesisSaved.jsx` | "the saved screen that draws the five answers: every line 15 px or more" | KILLED (1/21 failed) |
+| W8b | W-8: today's controls on the saved screen not floored (no TextFloor) | `SharedResearch/screens/ThesisSaved.jsx` | "the saved screen that draws the five answers: every line 15 px or more" | KILLED (1/21 failed) |
+| W8c | W-8: the floor leaks onto today's saved screen | `SharedResearch/screens/ThesisSaved.jsx` | "today's saved screen (no five answers) is unchanged"; "thesis:walkGetSaved: every draw" | KILLED (2/94 failed) |
+| W9 | W-9: openQuestionOf keeps a tap whose question turned answered | `SharedResearch/questionsView.js` | "spent when a step or a choice turns its question answered"; "on the walk: question 1, tapped while partly" | KILLED (2/14 failed) |
+| W9b | W-9: the frame never spends a tap whose question turned answered (only remembers its state) | `SharedResearch/screens/Questions.jsx` | "a step: question 1, tapped while partly, answered by the claim check"; "a choice: question 5, tapped while partly, answered by a time frame" | KILLED (3/21 failed) |
+| W9c | W-9: the moved-on line never drawn | `SharedResearch/screens/Questions.jsx` | "a step: question 1, tapped while partly, answered by the claim check"; "the same line whenever the frame moves on after an answer" | KILLED (4/21 failed) |
+| W10 | W-10: the three-line cut only while pinned (the N3 hazard) | `SharedResearch/questionParts.jsx` | "three lines, pinned or not" | KILLED (2/21 failed) |
+| W10b | W-10: no More | `SharedResearch/questionParts.jsx` | "three lines, pinned or not" | KILLED (2/21 failed) |
+| R1 | review R1: the moved-on line drawn after its question is no longer answered | `SharedResearch/screens/Questions.jsx` | "review R1: the line never outlives its answer" | KILLED (1/21 failed) |
+| R8a (run as R4) | review R8: More offered without measuring | `SharedResearch/questionParts.jsx` | "review R8: More is offered only when three lines do not hold the quest…" | KILLED (1/21 failed) |
+| R8b (run as R8) | review R8: the wording mark drawn without Edit | `SharedResearch/questionParts.jsx` | "review R8: the mark sits beside Edit" | KILLED (1/21 failed) |
+| R9 | review R9: More's name without its visible word | `SharedResearch/sharedResearchCopy.js` | "three lines, pinned or not" | KILLED (1/21 failed) |
+| R11 | review R11: "optional" as today's 10.5 px tag on the saved screen with the five answers | `SharedResearch/screens/ThesisSaved.jsx` | "the saved screen that draws the five answers: every line 15 px or more" | KILLED (1/21 failed) |
+| S1 | own: the saved header never wraps with the five answers ("Thesis saved" squeezed at 320 px) | `SharedResearch/screens/ThesisSaved.jsx` | "the saved screen that draws the five answers: every line 15 px or more" | KILLED (1/21 failed) |
+
+**Earlier runs:**
+- **`7ccc12e9`** (59 mutants): 56 KILLED and 3 reported SURVIVED.
+  - M21: real; re-cut above.
+  - W3 and W4: their named rows both failed, but the row names in the mutant spec used " > ", which vitest's full names never contain. Fixed in the spec.
+- **`3aa1ce36`** (65 mutants): 65 killed.
+- **`fa5517d1`** moved More onto the steps line, so W10b and R8b were re-cut and the whole battery ran again (above).
+
+### The browser rows (the deployed preview of `fa5517d1`, smoke `0ff71e5a`)
+
+Headless Edge (playwright-core), `deviceScaleFactor` 2, touch below 768 px, reduced motion, animations off.
+
+| File | Rows | Result |
+|---|---|---|
+| `questionsFrame.browser.test.js` (B7b's 17, plus the new C8 row) | 18 | **18 passed**, 0 failed (293 s). The lens-B row with N3 passed 3 more times on its own. |
+| `thesisBuilder.browser.test.js` (B4's, unedited) | 44 | **44 passed**, 0 failed (213 s) |
+| `sheetLayer.browser.test.js` (B4's, unedited) | 11 | **11 passed**, 0 failed (45 s) |
+
+**Measurements on the same preview:**
+- **The pinned top, every frame (90 frames at each of 6 scroll positions, on `q-fresh` and `q-map` at 320×480 and 390×844):** one height per page, the same pinned or not, with no oscillation.
+  - 137.4 px at both sizes for the agent's 92-character proposal, with More and the wording mark; 184.2 px (320) and 160.8 px (390) with the whole question shown.
+  - 117.2 px (320) and 93.8 px (390) for a question that fits.
+  - B7b's top was about 209 px for a 140-character question at 320×480.
+- **First paint:** More is never drawn for a question that fits; the top keeps one height from its first frame (`q-map`, `q-ready-story`, `q-names`).
+- **S2's mechanism:** a long question written in while the sheet is scrolled.
+  - Before the fix, the top grew 45.4 px: its third line, plus the 22 px More line arriving a moment later.
+  - Now it grows 23.4 px: the third line alone (18 px × 1.3), which any longer question adds, as on `main`. More adds nothing.
+
+**Before this preview:**
+- On the preview of `82bed453` (code `7ccc12e9`), B7b's 17, B4's 44 and B4's 11 all passed. The new row failed at More (refuter R7): it wrote the question into the page outside React, at a size that did not change. It was rewritten in `ae7058ce` and then passed.
+- On the preview of `fdcf2f4d` (code `71e5771e`), N3 failed once at 390 px (S2 below). Every other row passed.
+
+**Renders:** 109 screenshots in the final run, in the session scratchpad. I looked at the walk's top at 320 (three lines, More, the wording mark), the moved-on line under Question 2, and the saved screen at 320×480 ("Thesis saved" on one line, the date under it).
+
+### The review: one refuter, honesty and the phone together
+
+One refuter reviewed `7ccc12e9`, with:
+- its own snapshot;
+- jsdom rows it planted;
+- headless Edge on the preview.
+
+It made 12 findings. The fixes are in `3aa1ce36`; S2's is in `fa5517d1`.
+
+| # | Finding | Outcome |
+|---|---|---|
+| R1 | W-9: the line could outlive its answer. A superseded check finding turns question 1 partly with `nextQuestion` standing, so the open question never changes. | **Fixed:** drawn only while that question is answered. Row "review R1"; mutant R1. |
+| R2 | W-2: a partly row whose part is held but stale reads "Not set yet" (row 2 on `q-stale-segment`, where the names are set; row 3 on `getStaleWhy`). | **The ruling's letter; a question (Q-C8-1).** |
+| R3 | W-9: a row tapped while answered, then un-answered by Change and answered again, gives way. That follows the ruling's first sentence, and its second sentence reads otherwise. | **The ruling's letter; a question (Q-C8-2).** |
+| R4 | W-10: More was drawn for a frame or two on mount, then removed (a 22 px jump). | **Fixed:** measured before the first paint (`useLayoutEffect`). Measured on the preview: see above. |
+| R5 | W-2: at 320 px "Not set yet" cuts the question's words on row 4 (127 of 140 px). | **Note:** as for "Open" today (row 5 is cut the same way at 320). A row's state word is never cut. |
+| R6 | W-9: the line comes in one render after the new question opens, so the panel's content moves down by its height. The head stays in view, with focus. | **Note.** |
+| R7 | The new browser row failed: it wrote the question into the page outside React, at a size that did not change, so More was never measured. | **Fixed** (`ae7058ce`): More is checked on the agent's proposal as the server sends it. Product side: SUSPECTED low, no trigger found. |
+| R8 | Two claims had no row: More only on overflow, and the mark only while Edit is drawn. | **Fixed:** two rows; mutants R8a (More unmeasured) and R8b. |
+| R9 | More's accessible name did not contain "More". | **Fixed:** "More of the question" / "Less of the question". Mutant R9. |
+| R10 | Default `eslint` showed two new items (an unused exported constant, an effect's dependencies). `lint:gate` passed either way. | **Fixed.** What remains under default `eslint` in these files was already on `main`. |
+| R11 | W-8: the 10.5 px "OPTIONAL" tag. | **Fixed (the letter):** a 15 px "optional" line, framed saved screen only. Mutant R11. |
+| R12 | W-7: the mark sits under Edit, not on its line. | **A reading** (above, 3), and a question (Q-C8-3). |
+
+**Found after the review (mine):**
+- **S1 (phone):** at 320 px the 15 px date squeezed "Thesis saved" onto two lines. **Fixed** in `3aa1ce36`: the framed saved header may wrap. Mutant S1.
+- **S2 (phone, N3):** on the preview of `71e5771e`, B7b's N3 row failed once at 390 px. It asked for scroll position 43 and got 65, with one scroll event.
+  - Cause: More then had its own line. When a long question was measured after the sheet had scrolled, that 22 px line arrived late, and Chromium's scroll anchoring moved the sheet once. It was not an oscillation, but the top's height followed the measure.
+  - **Fixed** in `fa5517d1`: More sits at the end of the steps line, whose height it never changes. N3 is unedited and passed 4 times out of 4 afterwards. This change was made after the one review round, so it was not reviewed by the refuter; the battery, the browser rows and the measurements above cover it.
+
+**What the refuter tried and could not break** (at `7ccc12e9`):
+- the fences;
+- N3 and the pinned height: the same height pinned and unpinned, 90 frames at 6 positions, no oscillation;
+- More's 44 px box;
+- no ResizeObserver loop;
+- W-9 in both walks and in two columns: no wrong row for even one render; nothing moves after a failed step, after Back from the readiness check, or on a reread with the same states; with two answers in one step, the line names the question that was open;
+- W-1, W-3 to W-6;
+- no console errors.
+
+### The checks
+
+All checks ran on the frozen code head `fa5517d1`, after a fresh fetch (`main` still `360fc8d7`). The exit codes were read directly.
+
+| Check | Result |
+|---|---|
+| Full suite | Linux (WSL `~/pd-ci-q2`), `flock /tmp/pd-suite.lock`, `TZ=UTC`, `--maxWorkers=8`: **exit 0**. 1,747 files (1,732 passed, 15 skipped); 41,258 tests: **41,037 passed, 0 failed**, 221 skipped (470 s). |
+| `lint:gate` | **exit 0** (`--max-warnings 0`). |
+| `test:rules` | **exit 0**: 48 files, 889 tests passed (Java 21, the emulators). |
+| Minified build | `vite build` of `main` `360fc8d7` and of the head, in the same WSL tree: **main exit 0, head exit 0**. 125 files each; none is unpaired. |
+| The pushed head | This report is docs only. `lint:gate` and the build were run again on the pushed head (see the PR). |
+| PR 1 (the switch, #1138) | Its own checks at `a51d3ccd`: suite exit 0 (41,002 passed, 0 failed), `lint:gate` 0, `test:rules` 889, build 0. |
+
+### The bundle diff, with reasons
+
+`main` `360fc8d7` against the head `fa5517d1`, both built in the same WSL tree, with content hashes in names masked: **2 of 125 files differ.**
+
+| File | Main → head (bytes) | Reason |
+|---|---|---|
+| `SharedResearchSheetBody-*.js` (the lazy Shared Research chunk) | 198,662 → 201,928 | **The rulings**: the frame, its parts, the saved screen and the questions' words. |
+| its `.map` | 632,863 → 647,756 | The same. |
+
+**Unchanged** (identical once hashes are masked):
+- the 5 MB index chunk: its body is identical, with 654 exports of the same locals;
+- `sharedResearchService`;
+- every other chunk.
+
+The entry chunk `index-R9EL0u_5.js` and the CSS `index-DXxojBT9.css` keep their file names, so Tailwind minted no new class.
+
+### Fences
+
+- Every change is inside the five questions' frame, or in words only the frame uses. Today's screens are byte-identical: the off golden (73 rows, 686 draws) passes unedited.
+- No server change, flag, rule or index: nothing under `api/`, `src/config/`, `firestore.*` or `vercel.json` changed.
+- Nothing under `src/components/CommandCenter/` or `src/components/Explore/` changed.
+- The client decides no state, next question, readiness or label. W-9 opens the server's `nextQuestion`, and its line names a question the server marked answered.
+- No §1 fenced file is edited and no fenced function is called.
+
+### Questions for the founder (from this round)
+
+- **Q-C8-1 (R2):** A partly row whose part is set but has gone stale reads "Not set yet". Examples: question 2 when the segment's source changed under chosen names, and question 3 when the why went stale. Keep it, or use a stale word such as "Needs a fresh look"? (Today's A15 does not draw a stale part as an answer.)
+- **Q-C8-2 (R3):** A row tapped while answered, then un-answered with Change and answered again, gives way to the suggested question, because W-9's first sentence applies. Should it stay open instead, under the second sentence?
+- **Q-C8-3 (reading 3):** The agent's wording mark sits on its own line under Edit, not on Edit's line. Is that the placement you want?
+- **Q-C8-4 (reading 6):** More sits at the right end of the steps line ("10 of 10 steps left … More"), not under the question's text, so it never changes the pinned top's height. Is that the placement you want?

@@ -146,3 +146,18 @@ Built by its own prompt, written from B7a's report. It draws Round 4b on the pho
 | **R-6** | Q-6 | **A changed why keeps its point against.** Clearing the why by itself keeps the point against while the names are unchanged and every finding behind it is current. A names change still drops it with the why. |
 | **R-7** | Q-7 to Q-10 | **Stand as built:** a proposal at a framing limit is not marked as attempted; a game symbol in a proposed question passes; `find_against` lands no wrong-if options on a set wrong-if; and the three smaller cases of Q-10. |
 | **R-8** | the deviations | **Accepted:** the call-site census edit, the protected-store allowlist entries, and the stricter checks on a proposed question. |
+
+## C8 · B7b report rulings (Nov 30)
+
+| ID | Answers | Ruling |
+|---|---|---|
+| **W-1** | Q-1 | On own words, the claim check's research button reads **"Check what you wrote against a source"**. A story or a drop keeps today's label. |
+| **W-2** | Q-2 | A row's answer line reads **"Open"** only when the server's state is `open`. A `partly` row with nothing to show reads **"Not set yet"**. Every cost line that says "Question {n} is open." says **"Question {n} isn't answered yet."** instead, with the rest of each line unchanged. |
+| **W-3** | Q-3 | `confirm_why`'s cost line reads **"Confirm {agent}'s reason before saving."** |
+| **W-4** | Q-4 | `point_against`'s cost line reads **"No point against yet. You can save, but the thesis shows no case against itself."** |
+| **W-5** | Q-5 | **"Added:"** reads **"Nothing Source-backed this step."** when the step added findings, none Source-backed, and landed nothing. It reads "Nothing new this step." only when it added no findings and landed nothing. |
+| **W-6** | Q-6 | The research-company line on question 2's row shows only when the card's **names** hold a research company (`holdsResearchOnlyIn` over the names), never for supported companies the player has not chosen. The readiness row's accessible name follows. |
+| **W-7** | Q-7 | When `session.question.by` is `'partner_proposed'`, a small mark **"{agent}'s wording"** sits beside Edit. After the player's edit it is gone. |
+| **W-8** | Q-8 | On the saved screen, when it draws the five answers, every line is at least 15 px. Today's saved screen is unchanged. |
+| **W-9** | Q-9 | A row the player tapped also gives way when a step or a choice turns its question `answered`: the frame opens `nextQuestion` and draws, under that question's head, **"Question {n} is answered, so this one opened next."** (Round 4b). The same line shows whenever the frame moves on after an answer. A row tapped while already answered stays open, as built, until `nextQuestion` changes or the player taps another. |
+| **W-10** | Q-10 | The pinned question at the top shows **at most three lines, always**, pinned or not, with **"More"** to show the whole question. Its height never depends on whether it is pinned. The browser row "N3" (scroll positions hold) must still pass. |

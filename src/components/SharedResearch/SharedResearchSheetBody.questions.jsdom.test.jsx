@@ -332,7 +332,7 @@ describe('K-8: a step\'s report', () => {
     await openOn(QA.getNoAgainst);
     if (openRow() !== 'breaks') await tap(rowOf('breaks').querySelector('[data-sr-q-head]'));
     const added = $('[data-sr-q-report-line="added"]', panel('breaks')).textContent;
-    expect(added).toBe(`${Q.added}${Q.nothingNew}`);
+    expect(added).toBe(`${Q.added}${Q.nothingSourceBacked}`); // C8 W-5 (was "Nothing new this step.")
     for (const f of QA.getNoAgainst.body.record.findings.filter((x) => x.status !== 'verified')) expect(added.includes(f.fact)).toBe(false);
   });
   it('a typed direction whose report names no question shows it in the conversation, in no question', async () => {
@@ -643,7 +643,7 @@ describe('the review\'s fixes (lens A, honesty)', () => {
     await openOn(QA.getStaleSegment);
     expect(QA.getStaleSegment.body.thesis.parts.segment.state).toBe('stale');
     if (openRow() === 'who') await tap(rowOf('who').querySelector('[data-sr-q-head]')); // closed: its one line
-    expect(lineOf('who')).toBe(Q.open);
+    expect(lineOf('who')).toBe(Q.notSetYet); // C8 W-2: a partly question with nothing to show (was "Open")
   });
 });
 

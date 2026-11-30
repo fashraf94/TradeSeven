@@ -16,7 +16,7 @@ import { T, S, wash, buttonStyle, linkStyle } from './sharedResearchStyle';
 import { Notice, Tag } from './parts';
 import { Cover, WRAP, scrollParentOf } from './builderParts';
 import {
-  QUESTION_IDS, QUESTION_TEXT_MAX, addedLineOf, answerLineOf, numberOf, questionOf, questionTextOf, stillOpenOf,
+  QUESTION_IDS, QUESTION_TEXT_MAX, addedLineOf, answerLineOf, emptyLineOf, numberOf, questionOf, questionTextOf, stillOpenOf,
 } from './questionsView';
 
 const Q = COPY.questions;
@@ -28,6 +28,8 @@ const CLIP = Object.freeze({ overflow: 'hidden', textOverflow: 'ellipsis', white
 export const TWO_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 /** A small uppercase label (the purpose line's head, the blocks' names): a label, not body text. */
 const LABEL = Object.freeze({ fontSize: 13, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', lineHeight: 1.35, color: T.teal, margin: 0 });
+/** C8 W-10: the pinned question's cut — at most three lines, always, pinned or not (its height never follows the pin). */
+const THREE_LINES = Object.freeze({ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 
 function Check({ size = 14, color }) {
   return (
@@ -73,14 +75,32 @@ export function StepsCount({ left, of }) {
  * K-3, K-4: the investigation's question, always at the top — own words: the stored question, or the player's words
  * until one exists, with Edit (sends `set`, 1 to 140 characters; the server's refusal line under the box); a story or
  * a drop: the record's question. The steps count under it.
+ * C8 W-7: `wording` ("{agent}'s wording", wordingMarkOf) sits beside Edit while the question is the agent's proposal.
+ * C8 W-10: the question shows at most three lines, pinned or not, with More to show the whole of it.
  */
-export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, stepBudget, more = null, topRef }) {
+export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, stepBudget, more = null, wording = null, topRef }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const boxRef = useRef(null);
   const editRef = useRef(null);
+  const textRef = useRef(null);
   const id = `sr-q-edit${useId()}`;
+  const textId = `sr-q-text${useId()}`;
   const [stuck, setStuck] = useState(false);
+  // C8 W-10: the whole question shown (More), and whether three lines hold it (measured; jsdom measures 0 and offers More)
+  const [whole, setWhole] = useState(false);
+  const [fits, setFits] = useState(false);
+  useEffect(() => { setWhole(false); }, [top.text]);
+  // measured before the first paint (review R4: measured after it, More showed for a frame and the sheet jumped 22 px)
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || whole) return undefined;
+    const measure = () => setFits(Boolean(el.clientHeight) && el.scrollHeight - el.clientHeight <= 1);
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [whole, top.text, editing]);
   // review A10: a refusal is shown only for a Save made in this edit — a Cancel and a fresh Edit start clean
   const [tried, setTried] = useState(false);
   useEffect(() => { if (editing) boxRef.current?.focus({ preventScroll: true }); }, [editing]);
@@ -137,20 +157,37 @@ export function TopQuestion({ top, editable, busy, failure, onSave, stepsLeft, s
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-          {/* the whole question, pinned or not: its height never follows the pin (refuter N3 — a clamp while pinned made
-              Chromium's scroll anchoring oscillate the sheet with a long question) */}
-          <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', ...WRAP }} data-sr-q-question={top.stored ? 'stored' : top.ownWords ? 'words' : 'record'}>{top.text}</h2>
-          {editable && (
-            <span style={{ marginTop: -10, flexShrink: 0 }}>
-              <button ref={editRef} type="button" disabled={busy} onClick={busy ? undefined : open} data-sr-q-edit=""
-                style={{ ...linkStyle, fontSize: 15, minWidth: 44, justifyContent: 'center', ...(busy ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>{Q.edit}</button>
-            </span>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            {/* C8 W-10: at most three lines, pinned or not — the cut never follows the pin (refuter N3: a clamp only while
+                pinned made Chromium's scroll anchoring oscillate the sheet with a long question); More shows the whole */}
+            <h2 ref={textRef} id={textId} style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.3, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', ...WRAP, ...(whole ? {} : THREE_LINES) }}
+              data-sr-q-question={top.stored ? 'stored' : top.ownWords ? 'words' : 'record'} data-sr-q-whole={whole ? 'true' : 'false'}>{top.text}</h2>
+            {editable && (
+              <span style={{ marginTop: -10, flexShrink: 0 }}>
+                <button ref={editRef} type="button" disabled={busy} onClick={busy ? undefined : open} data-sr-q-edit=""
+                  style={{ ...linkStyle, fontSize: 15, minWidth: 44, justifyContent: 'center', ...(busy ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>{Q.edit}</button>
+              </span>
+            )}
+            {more}
+          </div>
+          {/* C8 W-7: the agent's wording, on its own line right under Edit (the question keeps its width at 320 px) */}
+          {editable && wording && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }} data-sr-q-top-line="">
+              <span style={{ fontSize: 15, lineHeight: 1.35, color: T.ink2, whiteSpace: 'nowrap' }} data-sr-q-wording="">{wording}</span>
+            </div>
           )}
-          {more}
         </div>
       )}
-      <StepsCount left={stepsLeft} of={stepBudget} />
+      {/* the steps count, and (C8 W-10) More at the end of its line: the line's height is fixed and More's 44 px box adds
+          none, so More coming or going never changes the pinned top's height — nothing for scroll anchoring to move */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 22 }} data-sr-q-steps-line="">
+        <StepsCount left={stepsLeft} of={stepBudget} />
+        {!editing && (!fits || whole) && (
+          <button type="button" aria-expanded={whole} aria-controls={textId} aria-label={whole ? Q.lessQuestionLabel : Q.moreQuestionLabel} onClick={() => setWhole((v) => !v)} data-sr-q-more=""
+            style={{ ...linkStyle, fontSize: 15, minWidth: 44, minHeight: 44, margin: '-11px 0 -11px auto', justifyContent: 'flex-end', flexShrink: 0 }}>{whole ? Q.lessQuestion : Q.moreQuestion}</button>
+        )}
+      </div>
     </div>
   );
 }
@@ -164,7 +201,7 @@ export function QuestionRow({ q, line, open, mark = null, onTap, panelId, compac
   const n = numberOf(q);
   const text = questionTextOf(q.id);
   const state = Q.states[q.state] ?? q.state;
-  const shown = line ?? Q.open;
+  const shown = line ?? emptyLineOf(q); // C8 W-2: "Open" only for an open question
   const label = Q.rowLabel(n, text, state, line);
   if (open && !compact) {
     return (
@@ -266,7 +303,7 @@ export function FiveAnswers({ thesis, byId, companies, agentName, attrs = {} }) 
         return (
           <div key={id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-sr-q-answer={id} data-sr-q-state={q.state}>
             <span style={{ fontSize: 15, fontWeight: 600, color: T.ink2, lineHeight: 1.3 }}><span style={{ color: T.teal }}>{String(numberOf(q))}</span>{` · ${questionTextOf(id)}`}</span>
-            <span style={{ ...BODY, ...TWO_LINES, fontSize: 15.5, lineHeight: 1.4, color: line ? T.ink : T.ink2 }}>{line ?? Q.open}</span>
+            <span style={{ ...BODY, ...TWO_LINES, fontSize: 15.5, lineHeight: 1.4, color: line ? T.ink : T.ink2 }}>{line ?? emptyLineOf(q)}</span>
             {id === 'breaks' && against && (
               <span style={{ ...BODY }} data-sr-q-against=""><span style={{ color: T.copper, fontWeight: 600 }}>{Q.pointAgainst}</span>{against}</span>
             )}

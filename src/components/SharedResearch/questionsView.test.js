@@ -113,7 +113,7 @@ describe('K-8: a step\'s report', () => {
     const r = report('noAgainst');
     expect(r.added).toMatchObject({ findings: 1, sourceBacked: 0, leadFindingId: null });
     const added = addedLineOf(r, findingsById(body('noAgainst').record), 'Atlas');
-    expect(added).toBe(Q.nothingNew);
+    expect(added).toBe(Q.nothingSourceBacked); // C8 W-5 (was "Nothing new this step.")
     for (const f of body('noAgainst').record.findings) expect(added.includes(f.fact)).toBe(false);
   });
   it.each(STEP_LANDED.map((code) => [code]))('the landed phrase for %s', (code) => {
@@ -139,15 +139,16 @@ describe('"Still open" and the cost, by missing code (the build prompt\'s second
     reason_for: 'A sourced reason for AMD', confirm_why: 'Atlas’s reason is ready for you to confirm', point_against: 'The strongest point against',
     wrong_if: 'What would prove it wrong', time_frame: 'How long to give it',
   };
+  // C8 W-2 ("isn’t answered yet" for "is open"), W-3 (confirm_why) and W-4 (point_against): the founder's Nov 30 rulings
   const COST = {
-    not_checked: 'Question 1 is open. You can save this thesis, but its starting claim was never checked.',
+    not_checked: 'Question 1 isn’t answered yet. You can save this thesis, but its starting claim was never checked.',
     no_source_found: 'No original source was found for the starting claim. You can still save.',
-    segment_or_names: 'Question 2 is open. A thesis needs its companies.', names: 'Question 2 is open. A thesis needs its companies.',
+    segment_or_names: 'Question 2 isn’t answered yet. A thesis needs its companies.', names: 'Question 2 isn’t answered yet. A thesis needs its companies.',
     no_listed_company: 'No listed company has a sourced tie yet, so there is nothing to save.',
-    segment_stale: 'A source behind the segment changed. Choose it again before saving.', reasons: 'Question 3 is open. A thesis needs its reason.',
-    reason_for: 'AMD still needs a sourced reason.', confirm_why: 'Confirm Atlas’s reason, or write your own.',
-    point_against: 'No point against was found. You can save, but the thesis shows no case against itself.',
-    wrong_if: 'Question 4 is open. A thesis needs a result that would prove it wrong.', time_frame: 'Question 5 is open. A thesis needs a time frame.',
+    segment_stale: 'A source behind the segment changed. Choose it again before saving.', reasons: 'Question 3 isn’t answered yet. A thesis needs its reason.',
+    reason_for: 'AMD still needs a sourced reason.', confirm_why: 'Confirm Atlas’s reason before saving.',
+    point_against: 'No point against yet. You can save, but the thesis shows no case against itself.',
+    wrong_if: 'Question 4 isn’t answered yet. A thesis needs a result that would prove it wrong.', time_frame: 'Question 5 isn’t answered yet. A thesis needs a time frame.',
   };
   const q = (code) => ({ id: Object.keys(QUESTION_MISSING).find((id) => QUESTION_MISSING[id].includes(code)), state: 'partly', missing: [code === 'reason_for' ? { code, symbols: ['AMD'] } : { code }] });
   it.each(Object.keys(STILL).map((c) => [c]))('%s', (code) => {
@@ -208,8 +209,8 @@ describe('K-7, K-11: a question\'s offers; the research company\'s marker', () =
     }
     expect(offersOf(body('ownGetAgainst').thesis, 'breaks').text).toMatchObject({ op: 'set', part: 'wrongIf', input: 'text' });
   });
-  it('the marker: a research company on the card or among the supported; none on a game-list story', () => {
-    expect(researchMarkOf(body('ownGetNames').thesis, body('ownGetNames').companies)).toBe(true);
+  it('the marker: a research company among the card\'s names (C8 W-6: never a supported one not chosen); none on a game-list story', () => {
+    expect(researchMarkOf(body('ownGetNames').thesis, body('ownGetNames').companies)).toBe(false);
     expect(researchMarkOf(body('ownGetNamed').thesis, body('ownGetNamed').companies)).toBe(true);
     expect(researchMarkOf(body('storyGetReady').thesis, body('storyGetReady').companies)).toBe(false);
   });
@@ -245,6 +246,7 @@ describe('K-17: the five questions\' words', () => {
   it('the agent is always the argument: with the fallback, no name is written', () => {
     expect(Q.reasonWaits(SR_COPY.agentFallback)).toBe('Your agent’s reason waits for you');
     expect(Q.landed.pick(SR_COPY.agentFallback, 'segment')).toBe('Your agent’s pick for the segment');
-    expect(Q.costBy.confirm_why(SR_COPY.agentFallback)).toBe('Confirm your agent’s reason, or write your own.');
+    expect(Q.costBy.confirm_why(SR_COPY.agentFallback)).toBe('Confirm your agent’s reason before saving.'); // C8 W-3
+    expect(Q.partnerWording(SR_COPY.agentFallback)).toBe('Your agent’s wording'); // C8 W-7
   });
 });

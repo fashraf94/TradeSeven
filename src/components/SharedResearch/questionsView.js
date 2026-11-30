@@ -40,13 +40,51 @@ export const numberOf = (q) => (Number.isSafeInteger(q?.n) ? q.n : QUESTION_IDS.
 
 /**
  * K-6, which question is open: the server's `nextQuestion` — on a fresh draw and after any answer — unless the player
- * tapped a row while that same `nextQuestion` stood (`tapped = { id, atNext }`; `id: null` closes the open row). When the
- * server's `nextQuestion` changes, the tap is spent. When it is null, nothing opens by itself.
+ * tapped a row while that same `nextQuestion` stood (`tapped = { id, atNext, seen }`; `id: null` closes the open row).
+ * When the server's `nextQuestion` changes, the tap is spent. When it is null, nothing opens by itself.
+ * C8 W-9: the tap is also spent when a step or a choice turns its question `answered` — `seen` is the tapped question's
+ * state as the frame last saw it, `stateNow` its state on this answer. A row tapped while already answered stays.
  */
-export function openQuestionOf(nextQuestion, tapped) {
+export function openQuestionOf(nextQuestion, tapped, stateNow = null) {
   const next = nextQuestion ?? null;
-  if (tapped && tapped.atNext === next) return tapped.id ?? null;
+  if (tapped && tapped.atNext === next && !answeredSince(tapped, stateNow)) return tapped.id ?? null;
   return next;
+}
+
+/** C8 W-9: has the tapped question turned `answered` since the frame last saw it? */
+export const answeredSince = (tapped, stateNow) => Boolean(tapped?.id) && tapped.seen !== 'answered' && stateNow === 'answered';
+
+/**
+ * C8 W-9, the frame moved on after an answer: the question that was open (`before = { openId, state }`, as the frame last
+ * drew it) is `answered` now and another question is open. Returns the answered question's id, else null.
+ */
+export function movedOnFrom(before, openId, thesis) {
+  if (!before?.openId || !openId || before.openId === openId || before.state === 'answered') return null;
+  return questionOf(thesis, before.openId)?.state === 'answered' ? before.openId : null;
+}
+
+/**
+ * C8 W-2, a row's answer line when the card holds nothing for it: "Open" only when the server's state is `open`; a
+ * `partly` row (or any state not `open` or `answered`) reads "Not set yet"; an `answered` one says its state.
+ */
+export function emptyLineOf(q) {
+  if (q?.state === 'open') return Q.open;
+  if (q?.state === 'answered') return Q.states.answered;
+  return Q.notSetYet;
+}
+
+/** C8 W-1: on own words, the claim check's research button has its own words; null keeps today's label (a story, a drop). */
+export function claimCheckLabelOf(choice, session) {
+  return choice?.goal === 'verify_source' && session?.entry?.kind === 'observation' ? Q.checkWords : null;
+}
+
+/**
+ * C8 W-7: "{agent}'s wording" while the investigation's question is the agent's proposal (`session.question.by` is
+ * 'partner_proposed'); null once the player has edited it (or on a story, a drop, or before one is stored).
+ */
+export function wordingMarkOf(session, agentName) {
+  const q = session?.entry?.kind === 'observation' ? session.question : null;
+  return q?.by === 'partner_proposed' && typeof q.text === 'string' && q.text ? Q.partnerWording(agentName) : null;
 }
 
 /** A company as the rows say it: "{Name} ({SYM})" from the server's `companies.supported`, else the symbol. */
@@ -137,7 +175,9 @@ export function landedPhraseOf(l, agentName) {
 /**
  * K-8 "Added": the lead finding's fact (`report.added.leadFindingId`, resolved on the record — the server's first
  * Source-backed finding of the step) and "· and {n} more" when the step added more Source-backed ones; with no lead, what
- * landed on the card, as phrases; with neither, "Nothing new this step." Never a finding the report does not name.
+ * landed on the card, as phrases; with neither: C8 W-5 — "Nothing Source-backed this step." when the step added findings
+ * (`added.findings`) and none was Source-backed, "Nothing new this step." when it added none. Never a finding the report
+ * does not name.
  */
 export function addedLineOf(report, byId, agentName) {
   const a = report?.added ?? {};
@@ -147,7 +187,10 @@ export function addedLineOf(report, byId, agentName) {
     return more > 0 ? `${lead.fact} ${Q.andMore(more)}` : lead.fact;
   }
   const phrases = (Array.isArray(report?.landed) ? report.landed : []).map((l) => landedPhraseOf(l, agentName)).filter(Boolean);
-  return phrases.length > 0 ? phrases.join(' · ') : Q.nothingNew;
+  if (phrases.length > 0) return phrases.join(' · ');
+  const findings = Number.isSafeInteger(a.findings) ? a.findings : 0;
+  const sourced = Number.isSafeInteger(a.sourceBacked) ? a.sourceBacked : 0;
+  return findings > 0 && sourced === 0 ? Q.nothingSourceBacked : Q.nothingNew;
 }
 
 /** The partner step exchanges that carry a report, in order (B7a §2.6). */
@@ -223,12 +266,13 @@ export function topQuestionOf(session, record) {
 }
 
 /**
- * K-11, the research company's marker on question 2's row: whenever holdsResearchOnlyIn is true for the names on the
- * card or for the companies the server supports (their `eligibility`, never a stored flag).
+ * K-11, the research company's marker on question 2's row — C8 W-6: only when the card's NAMES hold a research company
+ * (holdsResearchOnlyIn over the names, by the server's `eligibility`, never a stored flag); never for a supported company
+ * the player has not chosen.
  */
 export function researchMarkOf(thesis, companies) {
   const supported = Array.isArray(companies?.supported) ? companies.supported : [];
-  return holdsResearchOnlyIn(thesis?.parts?.names?.value ?? [], supported) || holdsResearchOnlyIn(supported.map((c) => c?.symbol), supported);
+  return holdsResearchOnlyIn(thesis?.parts?.names?.value ?? [], supported);
 }
 
 /** The checkpoint's line (K-7, question 5): the names' next quarterly results — the server's `checkpoint`, with no date (N-14). */
