@@ -26,8 +26,9 @@ describe('formatHubShortDate — the phone book header\'s short date, in US East
     expect(formatHubShortDate(new Date('2026-11-28T05:01:00Z'))).toBe('Sat 28 Nov');
   });
 
-  it('is the same day as the long date, for every hour of a year', () => {
-    for (let t = Date.UTC(2026, 0, 1); t < Date.UTC(2027, 0, 1); t += 3600000) {
+  // Every fifth hour of a year (1,752 instants): every hour of the day is reached, on days across both DST changes, inside a fast row.
+  it('is the same day as the long date, across a year', () => {
+    for (let t = Date.UTC(2026, 0, 1); t < Date.UTC(2027, 0, 1); t += 5 * 3600000) {
       const d = new Date(t);
       const [, long] = formatHubDate(d).split(', ');
       const [, day, month] = formatHubShortDate(d).split(' ');

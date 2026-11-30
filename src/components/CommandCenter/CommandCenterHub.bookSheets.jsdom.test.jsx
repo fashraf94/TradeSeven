@@ -432,20 +432,24 @@ describe('the Partnership tab: History with the Ideas filter (PH-6), and no reco
     expect(body.textContent).not.toMatch(/\bahead\b|\bbehind\b|\d+\s+finished/i);
   });
 
-  // The Huddle's game plan is not the reserved line: where the hub has one (the Huddle on and its record read), the tab still draws it,
-  // above "Finished ideas", with its own "Game plan" heading. PH-64's "only visible heading" did not name it; the round's report asks.
-  it('the Huddle\'s game plan, where the hub has one, is still drawn above History; the reserved line never is', () => {
+  // The letter of PH-64 (the review's refuter, D1): "Finished ideas" is the tab's ONLY visible heading, so a Huddle member's game plan
+  // ("Game plan", "Recent plans") is not drawn here either; today's plan stays on the Huddle chip. The round's report asks whether
+  // "Recent plans" should come back (the restore is `{sections.huddlePartnership ? <AreaBody …/> : null}` in PartnershipBody, and it
+  // flips this row).
+  it.each([
+    ['ready, with recent plans', { status: 'ready', today: null, history: [{ etDate: '2026-11-26', text: 'Thu 26 Nov · Hold the energy names' }], asOf: null }],
+    ['loading', { status: 'loading', today: null, history: [], asOf: null }],
+    ['error', { status: 'error', today: null, history: [], asOf: null }],
+  ])('a Huddle member\'s game plan (%s) is not drawn on the book\'s Partnership tab; "Finished ideas" stays its one visible heading', (_, huddle) => {
     const view = viewOf('history');
-    const huddle = { status: 'ready', today: null, history: [], asOf: null };
     const m = mount(<BookPanel idBase="t" tab="partnership" view={view} layout="p390" sections={{ huddlePartnership: huddle }} actions={{}} onSelectTab={() => {}} onOpenResult={() => {}} reducedMotion />);
     mounted.push(m);
     const body = m.host.querySelector('[data-hub-book-partnership]');
-    const plan = body.querySelector('[data-hub-panel="partnership"]');
-    expect(plan.getAttribute('data-hub-partnership')).toBe('ready');
-    expect(plan.textContent).toContain(COPY.huddle.partnershipHeading);
-    expect(precedes(plan, body.querySelector('[data-hub-book-partnership-section="history"]'))).toBe(true);
-    expect(body.textContent).not.toContain(COPY.partnership.reserved);
-    expect(body.textContent).not.toContain(BOOK_COPY.partnership.history);
+    expect(body.querySelector('[data-hub-panel="partnership"]')).toBeNull();
+    for (const word of [COPY.huddle.partnershipHeading, COPY.huddle.recentPlans, COPY.huddle.partnershipNote, COPY.partnership.reserved, BOOK_COPY.partnership.history]) expect(body.textContent).not.toContain(word);
+    expect(body.textContent.split(IDEA_BOOK_COPY.finished)).toHaveLength(2);
+    expect(body.firstElementChild).toBe(body.querySelector('[data-hub-book-partnership-section="history"]'));
+    expect(body.children).toHaveLength(1);
   });
 });
 

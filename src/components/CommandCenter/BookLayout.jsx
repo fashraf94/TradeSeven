@@ -189,13 +189,13 @@ const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-
  * filter; the record's counts wait for the view). A row opens the result sheet.
  * The round before the flip (Amendment F PH-64; the Fable cumulative review's CF-7, slice 4 R-8): for a book owner the tab draws no
  * reserved line ("Partnership isn't part of this release…", today's panel without a Huddle record) and no visible "History": the Idea
- * book's own "Finished ideas" is its visible heading, and the section keeps "History" as its spoken name. Where the hub has the Huddle's
- * game plan (`sections.huddlePartnership`), today's panel still draws it above: it is a record, not the reserved line.
+ * book's own "Finished ideas" is its only visible heading, and the section keeps "History" as its spoken name. So today's Partnership
+ * panel is not drawn here at all, the Huddle's game plan included (its "Game plan" and "Recent plans" are headings too); today's plan
+ * stays one tap away on the Huddle chip by the band. The round's report asks the founder whether "Recent plans" should come back.
  */
-function PartnershipBody({ view, sections, actions, onOpenResult }) {
+function PartnershipBody({ view, onOpenResult }) {
   return (
     <div data-hub-book-partnership="" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {sections.huddlePartnership ? <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} /> : null}
       <section aria-label={BOOK.partnership.history} data-hub-book-partnership-section="history">
         <BookHistory view={view} onOpenResult={onOpenResult} />
       </section>
@@ -217,7 +217,7 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
           ) : tab === BOOK_TABS.SETUPS ? (
             <BookSetups view={view} layout={layout} />
           ) : (
-            <PartnershipBody view={view} sections={sections} actions={actions} onOpenResult={onOpenResult} />
+            <PartnershipBody view={view} onOpenResult={onOpenResult} />
           )}
         </motion.div>
       </div>
