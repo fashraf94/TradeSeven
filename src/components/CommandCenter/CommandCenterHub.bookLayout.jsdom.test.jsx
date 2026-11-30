@@ -53,6 +53,7 @@ import { LOADOUT_COPY } from '../../constants/loadoutCopy';
 import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import IdeaBookScreen from '../PracticeField/IdeaBookScreen';
 import { formatHubDay } from './hub/hubDate';
+import { C } from './hub/hubStyle';
 import { NeedsYouStrip } from './sections/BookOverview';
 import { BookPhoneBody, BookWidePanel } from './BookLayout';
 import { HubBookReadContext } from './hub/hubBookRead';
@@ -160,6 +161,12 @@ const selected = () => tabs().filter((t) => t.getAttribute('aria-selected') === 
 const panel = () => document.querySelector('[data-hub-book-panel]');
 const part = (sel) => panel().querySelector(sel);
 const precedes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+/** The text node inside `root` whose text is `text`. */
+const textNodeOf = (root, text) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent === text) return n;
+  return null;
+};
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
 const dialogNamed = (name) => dialogs().find((d) => d.getAttribute('aria-label') === name) ?? null;
 /** React's useId tokens renumbered by first appearance (the counter is global across roots). */
@@ -368,6 +375,54 @@ describe('Needs you draws every kind the selector returns, with its action and L
     click(byRole(strip, 'button', COPY.nextAction.later)[0]);
     expect(onAct).toHaveBeenCalledTimes(1);
     expect(onLater).toHaveBeenCalledTimes(1);
+  });
+
+  // Amendment G PH-76 (the founder's live check; review S3F-8; replaces PH-71): the design's slim strip (ccp4-table.jsx NeedStrip4). For
+  // the open-game, review and Huddle kinds the action is a text action in the design's teal with a chevron after its words, beside
+  // "Later": no fill, no border of its own, no glow, no leading icon. The first deployment keeps its hold button. The action's spoken
+  // name, its handler and "Later" are today's (the every-kind row below pins the names word for word).
+  it.each([
+    ['openGame', 'Open your live game', 'Open game'],
+    ['review', 'Review your Nov 26 game in the Film Room', 'Open Film Room'],
+    ['huddle', 'Huddle ready', 'Open huddle'],
+  ])('%s: a text action with a chevron in the design\'s teal, beside Later; no filled button, no glow (PH-76)', (key, title, cta) => {
+    const onAct = vi.fn();
+    const m = mount(<NeedsYouStrip nextAction={{ status: 'ready', candidate: { key, title, why: 'W', cta } }} deploy={deploy} onAct={onAct} onLater={() => {}} />);
+    mounted.push(m);
+    const strip = m.host.querySelector('[data-hub-needs-you]');
+    const [action, later] = strip.querySelectorAll('button');
+    expect(action.hasAttribute('data-hub-needs-you-action')).toBe(true);
+    expect(later.textContent).toBe(COPY.nextAction.later);
+    // Beside Later: the two share one row of the strip, the action first.
+    expect(action.parentElement).toBe(later.parentElement);
+    // The design's teal, set as the hub's token; no fill, no border colour, no glow.
+    const teal = document.createElement('span');
+    teal.style.color = C.teal;
+    expect(action.style.color).toBe(teal.style.color);
+    expect(action.style.background).toBe('transparent');
+    expect(action.style.boxShadow).toBe('');
+    expect(action.style.border).toBe('1px solid transparent');
+    // Its words, then the chevron (drawn, never read), and no icon before the words.
+    const chevron = action.querySelector('[data-hub-needs-you-chevron]');
+    expect(chevron).not.toBeNull();
+    expect(chevron.getAttribute('aria-hidden')).toBe('true');
+    expect(action.querySelectorAll('svg')).toHaveLength(1);
+    expect(chevron.contains(action.querySelector('svg'))).toBe(true);
+    expect(action.textContent).toBe(cta);
+    expect(precedes(textNodeOf(action, cta), chevron)).toBe(true);
+    click(action);
+    expect(onAct).toHaveBeenCalledTimes(1);
+  });
+
+  it('the first deployment keeps its hold button: no text action (PH-76)', () => {
+    const candidate = { status: 'ready', candidate: { key: 'deploy', title: COPY.nextAction.firstTitle, why: 'W', cta: COPY.deploy.holdShort } };
+    const m = mount(<NeedsYouStrip nextAction={candidate} deploy={deploy} onAct={() => {}} onLater={() => {}} holdWiring={{ controlId: 'hub-next-action', onComplete: vi.fn() }} />);
+    mounted.push(m);
+    expect(m.host.querySelector('[data-hub-needs-you-action]')).toBeNull();
+    expect(m.host.querySelector('[data-hub-needs-you-chevron]')).toBeNull();
+    const [hold, later] = m.host.querySelectorAll('[data-hub-needs-you] button');
+    expect(hold.getAttribute('aria-label')).toBe(COPY.deploy.holdLabel);
+    expect(later.textContent).toBe(COPY.nextAction.later);
   });
 
   it('deploy: the provider\'s hold is its action — disabled with no wiring, armed by it; never the act handler', () => {

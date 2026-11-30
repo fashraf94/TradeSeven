@@ -5,8 +5,9 @@
 // at both sites, top to bottom:
 //   1. the book line — the Idea book's own part (BookLine);
 //   2. "Needs you" — today's next action as one slim line: the candidate's own title, its own action (the first deployment's is
-//      the deploy provider's hold, as on the card) and today's "Later". Whatever the hub's selector returns, of every kind; nothing
-//      when it returns nothing (PH-26). Its why and detail lines are the card's, not this strip's;
+//      the deploy provider's hold, as on the card; every other kind's the design's teal text action with a chevron, Amendment G
+//      PH-76) and today's "Later". Whatever the hub's selector returns, of every kind; nothing when it returns nothing (PH-26). Its
+//      why and detail lines are the card's, not this strip's;
 //   3. the desk rows — the Idea book's strip (Strip). A tap opens Setups for the archetype's desk and Ideas for the agent's;
 //   4. the positions table — the Idea book's own (PosTable), every state it draws today, with the Cash row off (the parts' option,
 //      PracticeField/ideaBookPartsOptions.js). A row or a slot header opens its built detail in place under it, at every width
@@ -26,7 +27,7 @@ import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { NEXT_ACTION_KINDS } from '../hub/nextAction';
 import { bookTabForDesk } from '../hub/bookTabs';
 import { C, tint } from '../hub/hubStyle';
-import { HubButton } from '../HubParts';
+import { HubButton, Icon } from '../HubParts';
 import { PhoneOverview } from '../PhoneTabs';
 import HubHold from './HubHold';
 
@@ -39,18 +40,22 @@ const HUB_PARTS = /* @__PURE__ */ Object.freeze({
   deskLabel: (item) => BOOK.deskRowLabel(item.deskName, item.text, BOOK.tabs[bookTabForDesk(item.desk)]),
 });
 
-/** The card's icons for its actions (NextActionCard.jsx): a game's sword, a review's film; none for the others. */
-function ctaIconOf(kind) {
-  if (kind === NEXT_ACTION_KINDS.OPEN_GAME) return 'sword';
-  if (kind === NEXT_ACTION_KINDS.REVIEW) return 'film';
-  return undefined;
+/**
+ * The cleanup after the flip (Amendment G PH-76, replacing PH-71; review S3F-8): the open-game, review and Huddle kinds' action is the
+ * design's text action (ccp4-table.jsx NeedStrip4) — its words in the design's teal at 12.5 px bold, then a chevron, with no fill, no
+ * border of its own and no glow. It is today's ghost button underneath, so its spoken name (its words; the chevron is not read), its
+ * handler, its disabled state with no handler, and its 44 px target on the phone are today's. The teal is set only while it can act.
+ */
+function needsYouActionStyle(canAct) {
+  return { padding: '0 6px', gap: 2, ...(canAct ? { color: C.teal } : null) };
 }
 
 /**
  * "Needs you" (PH-12, PH-26): the next action the hub's selector returns, as one slim line. The first deployment's action is the
  * deploy provider's hold (`holdWiring` / `holding`, the card's own control id), so its words and its phases are the card's: its
  * label is the card's own "Hold to deploy" (COPY.deploy.hold; review S3F-3, Amendment B PH-33 R9), never the candidate's short
- * "Deploy", because a tap does nothing on a hold. Its screen-reader name and its "Locked in" are HubHold's, as on the card.
+ * "Deploy", because a tap does nothing on a hold. Its screen-reader name and its "Locked in" are HubHold's, as on the card. Every other
+ * kind's action is the design's text action beside "Later" (PH-76).
  */
 export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring = null, holding = null }) {
   const candidate = nextAction?.status === 'ready' ? nextAction.candidate : null;
@@ -73,7 +78,12 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
         {isDeploy ? (
           <HubHold compact canStart={deployDisplay(deploy).canStart} label={COPY.deploy.hold} wiring={holdWiring} holding={holding} />
         ) : (
-          <HubButton kind="primary" small icon={ctaIconOf(candidate.key)} onPress={onAct}>{candidate.cta}</HubButton>
+          <HubButton kind="ghost" small onPress={onAct} data-hub-needs-you-action="" style={needsYouActionStyle(typeof onAct === 'function')}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 12.5, fontWeight: 700 }}>
+              {candidate.cta}
+              <span aria-hidden="true" data-hub-needs-you-chevron="" style={{ display: 'inline-flex' }}><Icon name="chevR" size={13} /></span>
+            </span>
+          </HubButton>
         )}
         <HubButton kind="ghost" small onPress={onLater} data-hub-later="">{COPY.nextAction.later}</HubButton>
       </span>
