@@ -76,7 +76,7 @@ Measured in headless Edge (`--use-angle=d3d11`) on the harness: the real hub, th
 | 390 | 74.9 px (title, then the actions) | **54 px** (one row: the title on two lines beside the action) |
 | 1440 | 46 px | 46 px |
 
-Pictures, in `C:\Users\fashr\Documents\claude-reports\` (each with `main`'s beside it):
+Pictures, in `C:/Users/fashr/Documents/claude-reports/` (each with `main`'s beside it):
 - `20261130_after_flip_band-320-diversifier.png`, `…band-390-diversifier.png`, `…band-1440-diversifier.png`;
 - `20261130_after_flip_band-390-fundamental-investor.png`;
 - `20261130_after_flip_strip-390-review.png`.
@@ -145,7 +145,7 @@ The branch passes the review threshold (27 files). Three lenses, each a reviewer
 - **R-4.** The strip's title basis is 120 px for the open-game, review and Huddle kinds, so the slim action shares its row at 390. This is the build's own number, measured in Edge. The first deployment keeps 150 px.
 - **R-5.** The desktop keeps its layout (Fix 1). Its break rules changed with PH-75's, which is R2 of the review.
 - **R-6.** `main` was merged in before the final checks (PR #1137), so the way back compares with the current `main`. B7 was not on `main`.
-- **R-7.** The pictures are copied to `Documents\claude-reports` as the prompt asks; they are not committed.
+- **R-7.** The pictures are copied to `Documents/claude-reports` as the prompt asks; they are not committed.
 
 **Questions:**
 - **Q-1. On a desktop window about 1300–1337 px wide (the sidebar open), "Fundamental" breaks inside the word, as it does today.** The desktop's name column is narrower than the word there. Fix 1 says the desktop is unchanged, so no smaller size was built. A smaller desktop name size for names of more than 18 characters (20 px for 22) would keep it whole. Build it?
