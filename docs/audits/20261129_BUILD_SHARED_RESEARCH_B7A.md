@@ -8,9 +8,9 @@
 | With the switch off | **Nothing changes.** Every answer, prompt, search, shadow-log record, write and stored document of eight investigations and two reads equals a golden written by `main`'s own code, byte for byte (§9). |
 | With the switch on | Every builder answer carries the five questions; own words get a claim check; the point against has its own step; every step stores a report; an own-words investigation can hold its question. Ledgers never change. |
 | Live calls | Two, one per new schema, both compiled and answered ($0.021 in all). |
-| Mutants | 36 defined (the prompt's twelve, ten more, and fourteen for the review's fixes), 36 killed, each on its own named row (§7). |
-| Review | BUILD_RULES §2: an honesty lens and an integrity lens, then one refuter. 19 findings: 7 CONFIRMED and fixed, 7 CONFIRMED but following the spec's letter (founder questions), 3 REFUTED (§8). |
-| Open questions | Q-1 to Q-10 (§12). The one most likely to touch B7b is Q-1: `nextQuestion` can suggest "why" before any names exist. |
+| Mutants | 36 defined (the prompt's twelve, ten more, and fourteen for the review's fixes), 36 killed, each on its own named row (§7). The fix round on the founder's rulings: 54 defined, 54 killed on the frozen code (§14). |
+| Review | BUILD_RULES §2: an honesty lens and an integrity lens, then one refuter. 19 findings: 7 CONFIRMED and fixed, 7 CONFIRMED but following the spec's letter (founder questions), 3 REFUTED (§8). The fix round: one refuter over its diff — 3 fixed (one broke R-2's letter), 4 left as new founder questions Q-11 to Q-14 (§14). |
+| Open questions | The founder ruled on Q-1 to Q-10 on Nov 29 (Amendment C §C7, R-1 to R-8); the six that change the code are built in the fix round, §14. Its refuter left four new ones, Q-11 to Q-14 (§14); none blocks the merge. |
 
 ---
 
@@ -76,7 +76,20 @@ How many of the five are `answered` — counted from the questions, never from t
 
 ### 2.3 `thesis.nextQuestion`
 
-The id the partner suggests next: the first question in order that is `open`; if none is open, the first that is `partly`; `null` when all five are answered. A `real` whose check has run (partly or answered) is never suggested again. Example above: `"breaks"`. A fresh own-words investigation: `"real"`.
+The id the partner suggests next — **only a question the player can move now** (Amendment C §C7 R-1): the first question in order that is **not answered** and that **something on offer can move**:
+- a research choice whose `question` (§2.4) is its id, or
+- a free choice (`thesis.choices.free`) whose part maps to it — theme → `real`, segment and names → `who`, why → `why`, wrongIf → `breaks`, timeFrame → `know`.
+
+A `clear` never counts, the theme's free choices never count, and a `direction` (question `null`) never counts. A `real` whose check has run (partly or answered) is skipped. `null` when nothing qualifies — all five answered, or the investigation is closed or out of steps with nothing to choose.
+
+Real examples along one own-words run:
+- fresh: `"real"` (the claim check is on offer);
+- the claim check answered and the first map landed, no names yet: `"who"` — the map and its pick move it; `why` is open but nothing on offer can move it yet;
+- the why proposal waiting for the player's confirm: `"why"`;
+- the why confirmed, wrong-if options waiting: `"breaks"` (`find_against` and the wrong-if choices move it);
+- all five answered: `null`.
+
+Open the suggested question by itself (Amendment C §C4 item 3); it always has something to tap.
 
 ### 2.4 `thesis.choices.research[].question`
 
@@ -172,13 +185,19 @@ A proposal never replaces the player's edit (not even one made while the proposa
 | who | `segment_or_names` | Neither a segment nor the names are chosen yet. |
 | who | `names` | The segment is chosen (or skipped), or the set names went stale: the names are what is missing. |
 | who | `no_listed_company` | The names stopped at the dead end: no listed company has a sourced connection. |
+| who | `segment_stale` | The names hold, but the chosen segment went stale (a finding behind it was corrected) — it blocks the save until re-chosen or changed (§C7 R-4). |
 | why | `reasons` | No why yet — or a set why went stale because a reason no longer holds (every name still has another). |
 | why | `reason_for` + `symbols` | These names have no Source-backed reason (an incomplete proposal, or a stale set why). |
+| why | `confirm_why` | A complete why proposal waits for the player's confirm (§C7 R-4). |
 | breaks | `point_against` | The set why has no current point against. |
 | breaks | `wrong_if` | The wrong-if is not set. |
 | know | `time_frame` | The time frame is not set. |
 
-Three `partly` states carry `missing: []`, because nothing in the closed list fits (Q-4, Q-5): a complete why proposal waiting for the player's confirm; a set why gone stale only because its point against's finding changed (`breaks` then names `point_against`); and names that hold under a chosen segment gone stale (the readiness check's blockers name the segment).
+**No `partly` (and no `open`) question ever reads `missing: []`**, and an `answered` one always does (§C7 R-4; swept across the fixtures). Real example — a why proposal waiting:
+
+```json
+{ "id": "why", "n": 3, "state": "partly", "missing": [{ "code": "confirm_why" }] }
+```
 
 **`landed` codes** (`STEP_LANDED`):
 
@@ -197,9 +216,11 @@ Only what changed on the card is reported: the same map proposed again, or a pic
 
 ### 2.9 The `find_against` offer
 
-`find_against` is offered (switch on) when the **names and the why are set** and the **why has no point against that still stands** — none, or one whose finding has since been corrected (rule 2: a point against needs a current finding) — placed after `build_why`'s place and before the `strengthen` choices; on a story or a drop, once its source check has run. It is a step (one search, one model turn, counted like any step). It may land a point against (replacing one that no longer stands, which repairs a why gone stale on it), wrong-if options and a wrong-if pick — the options only while the wrong-if is not set. When no point against reached the card, the step's reply is the server's one line, **"No point against could go on the card this step."** — followed by **"The card shows what else this step proposes."** when other proposals landed — the card keeps no point against, and the step stays on offer. A landed point against is the partner's evidence: the player can neither confirm nor remove it (a confirm and the player's `set` both keep it while it stands), and nothing else on the why moves.
+`find_against` is offered (switch on) when the **names and the why are set** and the **why has no point against that still stands**, placed after `build_why`'s place and before the `strengthen` choices; on a story or a drop, once its source check has run. It is a step (one search, one model turn, counted like any step). It may land a point against, wrong-if options and a wrong-if pick — the options only while the wrong-if is not set. A point against lands only when at least one finding it cites is **Source-backed** — never the player's own observation (§C7 R-3; the same holds for the point against inside a why proposal). When no point against reached the card, the step's reply is the server's one line, **"No point against could go on the card this step."** — followed by **"The card shows what else this step proposes."** when other proposals landed — the card keeps no point against, and the step stays on offer. A landed point against is the partner's evidence: the player can neither confirm nor remove it (a confirm and the player's `set` both keep it while it stands), and nothing else on the why moves.
 
-Own words also get the **claim check** (switch on): `verify_source` is offered first until one has completed, **beside** every goal offered today — it gates nothing. A typed direction is never asked as the claim check (it is asked as the next other goal, as today). A story or a drop keeps today's gate (the check first, alone).
+**A point against that no longer stands is absent everywhere** (§C7 R-2): once a finding it cites is corrected, `thesis.parts.why.against` reads `null`, the why still holds (it is not stale and never blocks the save), `breaks` names `point_against`, `find_against` is offered again, and a save writes the saved card's `why.against` as `null`. **A changed why keeps its point against** (§C7 R-6): clearing the why by itself keeps a point against that still stands — `thesis.parts.why` then reads `state: 'unset'` with its `against` — and the next confirmed why carries it (unless the confirmed proposal brings a point against of its own, which comes first, N-10); a change of the names (or the segment) drops it with the why. While the why is unset, the kept point against does not count for `breaks` — draw it under answer 4 only once a why is set. A waiting proposal's point against that no longer stands reads `null` in `thesis.parts.why.proposal.against` too, and nothing of a point against that no longer stands is carried into a save.
+
+Own words also get the **claim check** (switch on): `verify_source` is offered first, **beside** every goal offered today — it gates nothing — and **stays on offer while `real` is not answered** (§C7 R-5): a check that found no Source-backed fact leaves it on offer (real example: `real` partly with `no_source_found`, research `["verify_source", "map_segments", "direction"]`, `nextQuestion: "who"` — it is never suggested once one has run). `real` reads the current Source-backed findings of every completed check. A typed direction is never asked as the claim check (it is asked as the next other goal, as today). A story or a drop keeps today's gate (the check first, alone; once it has run it is never offered again).
 
 ---
 
@@ -381,7 +402,7 @@ The interim full suite on `2cd7fc37` found one failure, the protected-store writ
 
 ## 12. Questions for the founder
 
-The letter was built; each looser reading is here. None blocks the merge (the switch is off).
+**Ruled Nov 29** (Amendment C §C7, R-1 to R-8): Q-1 → R-1, Q-2 → R-2, Q-3 → R-3, Q-4 → R-4, Q-5 → R-5, Q-6 → R-6, built in §14; Q-7 to Q-10 stand as built (R-7); the deviations are accepted (R-8). The questions as they were put:
 
 - **Q-1 — `nextQuestion` can suggest "why" before any names exist** (review H3). C2: the first open question in order. Once the first map lands, "Who earns from it?" is partly and "Why would it pay off?" is open, so the partner suggests "why" — but nothing on offer can move it until names are set. C4.3 opens the suggested question by itself, so B7b would open an empty panel. Option: suggest the first open question some offered step or free choice can move.
 - **Q-2 — a point against whose finding is later corrected makes the player's set why stale and blocks the save** (F2a). Amendment B §B3's stale rule counts every finding behind a set part; rule 2 and N-10 treat a non-current point against as absent. B7a keeps readiness as it is (N-5) and now offers `find_against` to replace it, a one-step repair. Option: the why's staleness ignores its point against (a readiness change, so a ruling).
@@ -432,3 +453,86 @@ The letter was built; each looser reading is here. None blocks the merge (the sw
 > Ready for the founder's merge · dark: `SHARED_RESEARCH_QUESTIONS_MODE` is 'off' · B7b is written from the report's second section.
 >
 > 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+---
+
+## 14. Fix round — the founder's rulings on this report (Nov 29)
+
+The founder ruled on §12's ten questions (Amendment C §C7, appended to the spec as written: R-1 to R-8; no other line of it changed). Six change the code, all behind the switch (`ctx.frame`); four stand as built. Built on the same branch, on PR #1133's head `77d927bf`: the rulings in `ec117519`, the refuter's three fixes in `10780ad0` (the frozen code head). Lines below cite `ec117519`.
+
+| Ruling | Built | Rows |
+|---|---|---|
+| **R-1** `nextQuestion` suggests only a question the player can move | `questions.js:191` `frameOf(questions, { research, free })`: the first question not answered that a research choice of its question, or a free choice of its part (never a `clear`, never the theme's), can move; a `real` whose check has run is skipped; else `null`. `thesis.js` `thesisViewOf` hands it the view's own choices | `questions.test.js` "C7 R-1: the first question not answered …", "C7 R-1: a clear never counts …", "a real whose check has run is never suggested again …", "C7 R-1 (Q-1): after a map lands on own words … never why", the own-words run (`real`, `who`, `why`, `breaks`, `know`, `null`) |
+| **R-2** a point against that no longer stands is absent everywhere | `thesis.js:194` (`whyHolds`: it never makes the why stale, so never blocks the save), `:806` (the view shows `null`), `:815` `standingCardOf`, used by the save (`store.js:944`: the saved card's `why.against` reads `null`, its keys and version unchanged) and by the builder's prompt (`shared-research.js:811`). `breaks` and the offer already read it this way | `questions.test.js` "C7 R-2: … absent everywhere", "offered when the stored point against no longer stands …"; route "C7 R-2 at the route: … the save goes through and the saved card carries none", "C7 R-2: the model is never shown a point against that no longer stands" |
+| **R-3** a point against needs a Source-backed finding | `thesisSchema.js:328` `againstSourced` — at least one cited finding Source-backed, never an observation — on `find_against`'s point against (`:449`) and a why proposal's (`:427`), dropped with the note `not_source_backed` by rule 2's own path; the route hands the validator the switch (`shared-research.js:853`) | `thesisSchema.findAgainst.test.js` "C7 R-3" (5 rows: an inference only, the player's observation, an observation even marked verified, one Source-backed among its refs, and the why proposal's — off, today's rule) |
+| **R-4** two more `missing` codes | `src/constants/sharedResearch.js:188-189` (`segment_stale`, `confirm_why`); `questions.js:62`, `:85` | `questions.test.js` "partly, confirm_why …", "the names hold but the chosen segment went stale …", and **"C7 R-4: no partly state reads `missing: []` — swept across the fixtures"** (20 cards × 12 contexts × 5 questions; every partly and open question names a code from the closed list, every answered one none) |
+| **R-5** own words: the claim check stays on offer while `real` is not answered | `thesis.js:276` (offered while `claimCheckAnsweredOf` is false, `:142`); `:137` `claimCheckIdsOf` reads every completed check; a story or a drop unchanged | `questions.test.js` "C7 R-5: it stays on offer while `real` is not answered …" (a check with none, with only unverified findings, a sourced one, and a corrected one), "C7 R-5: on a story or a drop, unchanged …", "C7 R-5: every completed check is read …"; route "a check that found no Source-backed fact …" (now runs a second check that answers it) |
+| **R-6** a changed why keeps its point against | `thesis.js:514` (the why cleared by itself keeps a point against that still stands), `:408` (`cleared` writes it only on the why cleared by itself; a names or segment change clears it with the why) | `questions.test.js` "C7 R-6: a why cleared by itself keeps …" (kept, confirmed back, dropped by a names change and by a names clear, not kept when stale, off today's rule); route "C7 R-6 at the route: …" |
+| **R-7** stand as built | — | — |
+| **R-8** the deviations accepted | — | — |
+
+**Where the letter needed a reading (built as written, noted):**
+- **R-1, a free choice "whose part maps to it":** the wrong-if's price-line choice (`set wrongIf` with `input: 'priceLines'`, offered on a set wrong-if) counts for `breaks` by the letter, though price lines cannot answer it. It can only matter when `breaks` is unanswered with the wrong-if set and nothing else on offer moves it — the why unset (then `find_against` is not offered). Built as written; one exclusion more would be a ruling.
+- **R-2, "absent everywhere":** the stored card keeps the partner's point against as it was written; every reader judges it — the questions, the offer, the landing, readiness, the view, the save and the builder's prompt. Nothing deletes it.
+- **R-3, "the player's own observation never counts":** an observation is never Source-backed today, so the clause is a guard; it is enforced by kind as well, and a row proves it on an observation marked verified.
+- **R-6, an unset why can now hold a point against:** `thesis.parts.why` may read `state: 'unset'` with `against` set. Nothing else reads it until a why is confirmed: `breaks` counts a point against only on a set why, and `find_against` is offered only on one.
+
+**Tests.** `questions.test.js` 69 → 78 rows; `thesisSchema.findAgainst.test.js` 24 → 29; `shared-research.questions.route.test.js` 33 → 36. The switch-off golden passes **unedited**. Every Shared Research suite, Explore's fixture and the flag and protected-store guards: 55 files, 1,432 rows, all passing.
+
+**The mutants.** B7a's 36 re-run on `ec117519`, plus 16 for the rulings: **54 defined, 54 killed, each on its own named rows** on the frozen code `10780ad0` — control and after-run green, 180 rows. (The first run, on `ec117519` before the refuter's fixes: 51 defined, 51 killed, control and after-run green, 177 rows.)
+- **Anchors that moved:** M6 (the find_against point-against line gained R-3's check) and M18 (the own-words claim check's offer now reads `claimCheckAnsweredOf`) — re-anchored, both killed; and, in this round's own battery, M45 (the refuter's C1 rewrote the `confirm_why` line) — re-anchored, killed.
+- **Retired:** M26 — the code it mutated (the why naming nothing when only the point against changed) is gone: R-2 makes that case impossible and R-4 names a code for every partly state. Its ground is covered by M39 and M45.
+
+| # | Mutant | Killed by |
+|---|---|---|
+| M36 | R-1: `nextQuestion` ignores what is on offer | "C7 R-1: a clear never counts …"; "C7 R-1 (Q-1) …" |
+| M37 | R-1: a `clear` counts | "C7 R-1: a clear never counts …" |
+| M38 | R-1: the theme's free choices count | the same row |
+| M39 | R-2: a stale point against makes the why stale | "C7 R-2: … absent everywhere"; route "C7 R-2 at the route" |
+| M40 | R-2: the saved card written with a stale point against | route "C7 R-2 at the route" |
+| M41 | R-2: the view shows a stale point against | "offered when the stored point against no longer stands …"; "C7 R-2: … absent everywhere" |
+| M42 | R-2: the model shown a stale point against | route "C7 R-2: the model is never shown …" |
+| M43 | R-3: a point against with no Source-backed finding lands | "find_against citing only an inference …"; "the point against inside a why proposal …" |
+| M44 | R-3: the player's own observation counts | "the player's own observation never counts — even one marked verified" |
+| M45 | R-4: a waiting complete proposal names nothing | "partly, confirm_why …"; the R-4 sweep |
+| M46 | R-4: a stale segment names nothing | "the names hold but the chosen segment went stale …"; the R-4 sweep |
+| M47 | R-5: the claim check gone once one has completed | "C7 R-5: it stays on offer …"; route "a check that found no Source-backed fact …" |
+| M48 | R-5: only the latest check read | "C7 R-5: every completed check is read …" |
+| M49 | R-6: a changed why loses its point against | "C7 R-6: a why cleared by itself keeps …"; route "C7 R-6 at the route" |
+| M50 | R-6: a names change keeps the point against | the same two rows |
+| M51 | R-6: a stale point against kept through a change | "C7 R-6: a why cleared by itself keeps …" |
+| M52 | refuter A1: a point against that no longer stands still carried | "C7 R-2 (refuter A1): … never pushes the save past the cap" |
+| M53 | refuter A2: a waiting proposal's stale point against shown | "C7 R-2 (refuter A2) …" |
+| M54 | refuter C1: `confirm_why` on a proposal the card would refuse | "partly, reasons: a complete proposal the card would refuse to confirm …" |
+
+**The review.** One refuter over this round's diff only (`77d927bf..ec117519`, honesty and integrity together), on its own `git archive` snapshot, read-only, with scratch tests to prove each finding. One round. Three findings were fixed in `10780ad0`, each with its rows and a mutant; the rest follow the rulings' letter and are left for the founder.
+
+| # | Finding | Verdict | Disposition |
+|---|---|---|---|
+| A1 | A point against that no longer stands still fed the carried evidence: when one of its findings was corrected, its other, still-current findings were carried (`carriedIdsOf`), so they reached the saved card's `findingIds` and the list's evidence — and at the 28-finding cap the save was refused (`too_many_evidence_refs`) while readiness said ready | Breaks R-2's letter ("does not block the save … not written on the saved card") | **Fixed**: the carried set reads the point against through `againstNow` while the switch is on (`thesis.js`, `carriedIdsOf`); one function, so the save's own recheck agrees. Off, today's carried set. |
+| A2 | A waiting why proposal's point against that no longer stands still showed in the view (`parts.why.proposal.against`), though the confirm treats it as absent | Breaks R-2's "absent everywhere" | **Fixed**: the view reads it through `againstNow` too, its key and place unchanged. |
+| C1 | `confirm_why` showed on a complete proposal the card would refuse to confirm (its shared reason states a number its reasons do not hold) | R-4's own words: "waits for the player's confirm" | **Fixed**: `confirm_why` only when the card would take the confirm; such a proposal reads `reasons` (a why is still to be built). |
+| B1 | R-1 counts any free choice whose part maps to the question, so it can suggest a question nothing can really move: out of steps with the wrong-if set and no point against, `breaks` is suggested for its price-line choice; `who` with a stale segment for a `strengthen:segment`; stale names with only segment choices on offer | Follows R-1's letter | **Q-11 below.** |
+| D1 | R-6's kept point against sits on an unset why while `breaks` lists `point_against` as missing | Follows R-6 and C2's `breaks` | **Q-12 below** — and a note for B7b in §2.9: draw it under answer 4 only on a set why. |
+| F1 | R-6 against N-10: when a why is cleared and a new proposal carries its own current point against, the confirm takes the proposal's (N-10's first case) over the kept one | Follows N-10's letter | **Q-13 below.** |
+| E1, E2 | A point against that landed while the switch was off (rule 2 only: an inference may back it) is read with the switch on as it is: it can answer `breaks`, and a proposal landed off can carry one onto the card at a confirm made on | Reachable only across the switch's flip (N-3) | **Q-14 below.** |
+
+What the refuter found sound (summarised): with the switch off nothing changes — the golden passes unedited, and every new path keys on the switch; the saved card's keys, order and version are unchanged; no partly state can read `missing: []`; R-3 reaches every path that lands a point against (`find_against`, `build_why`, `strengthen:why`, a direction step asked as any of them); R-5 keeps own words' claim check out of a direction step's shape and leaves a story or a drop as it was; R-6's kept point against is dropped by every change of the names or the segment; every other reader of a point against already agreed with R-2.
+
+**New questions for the founder** (none blocks the merge; the switch is off):
+- **Q-11 — R-1 and choices that cannot move a question** (B1): should a mapped free or research choice count only when choosing it can change the question's state? Today's letter counts the price-line choice for `breaks`, and `strengthen:segment` for a `who` held back by a stale segment.
+- **Q-12 — the kept point against on an unset why** (D1): `thesis.parts.why` may read `state: 'unset'` with `against` set, while `breaks` lists `point_against` as missing until a why is confirmed. Keep, or count it for `breaks` while it waits?
+- **Q-13 — R-6 against N-10** (F1): after a Change, a new proposal's own point against replaces the kept one at the confirm. Keep N-10's order, or keep R-6's point against first?
+- **Q-14 — points against from before the switch** (E1, E2): one that landed while the switch was off (no Source-backed finding needed) is read as it is once the switch is on. Re-judge them by R-3 when the switch is on?
+
+**The checks**, as B7a ran them, on the frozen code head `10780ad0` (`main` re-fetched before the runs: still `424733fb`); exit codes read from files.
+
+| Check | Result |
+|---|---|
+| **The switch-off golden** (`shared-research.questionsOff.golden.test.js`, **unedited** this round, against `main`'s golden) | **Byte-identical**: all four rows pass — the switch off and a mock without it equal the golden byte for byte; with the switch on the ledgers are unchanged. |
+| The ledger differentials (`shared-research.universeOff.golden.test.js`, `shared-research.b6a.ftParity.test.js`) | Pass, unchanged. |
+| Targeted (Windows, `TZ=UTC`): every Shared Research suite, Explore's fixture, the flag pins and guard, the protected-store scan | 55 files, 1,432 rows, all passing. |
+| **Full suite** (Linux, WSL, `TZ=UTC`, `--maxWorkers=8`, under the shared `flock`, Node 20.20.2) | **exit 0** — 1,739 files, 40,881 rows: 40,678 passed, **0 failed**, 203 skipped |
+| `lint:gate` | exit 0 |
+| `test:rules` | exit 0 — 48 files, 889 rows passed |
+| Minified build (`vite build`) and the bundle diff against `main` `424733fb` | Both exit 0. **0 of 125 files differ**; two source maps differ only in `sourcesContent` for the two edited shared modules (`src/config/sharedResearchFlags.js`, `src/constants/sharedResearch.js` — the latter gained the two codes), same sources and mappings. |

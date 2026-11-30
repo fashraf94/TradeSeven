@@ -133,3 +133,16 @@ Built by its own prompt, written from B7a's report. It draws Round 4b on the pho
 3. The founder's phone walk on the smoke preview.
 4. The switch, as its own one-line PR.
 5. B8, compare and narrow.
+
+## C7 · B7a report rulings (Nov 29)
+
+| ID | Answers | Ruling |
+|---|---|---|
+| **R-1** | Q-1 | **`nextQuestion` suggests only a question the player can move.** It is the first question in order that is not answered and that something on offer can move now: a research choice whose `question` is its id, or a free choice whose part maps to it. A `clear` never counts, and the theme's free choices never count. A `real` whose check has run is skipped, as built. When nothing qualifies it is null. This replaces C2's "first open, else first partly". |
+| **R-2** | Q-2 | **A point against that no longer stands is absent everywhere.** One whose finding is no longer current does not make the why stale, does not block the save, and is not written on the saved card. `breaks` then names `point_against`, and `find_against` is offered, as built. |
+| **R-3** | Q-3 | **A point against needs a Source-backed finding.** It lands only when at least one finding it cites is Source-backed. This holds for `find_against` and for the one inside a why proposal. The player's own observation never counts. Otherwise it is dropped with a note, by rule 2's existing path. |
+| **R-4** | Q-4 | **Two more `missing` codes:** `confirm_why` on `why` (a complete proposal waits for the player's confirm) and `segment_stale` on `who` (the names hold but the chosen segment went stale). With R-2 the third case no longer arises. No partly state then reads `missing: []`; add a row that proves it across the fixtures. |
+| **R-5** | Q-5 | **On own words the claim check stays on offer while `real` is not answered.** It is still never suggested once one has run (R-1). `real` reads the current Source-backed findings of every completed check, not only the latest. A story or a drop is unchanged. |
+| **R-6** | Q-6 | **A changed why keeps its point against.** Clearing the why by itself keeps the point against while the names are unchanged and every finding behind it is current. A names change still drops it with the why. |
+| **R-7** | Q-7 to Q-10 | **Stand as built:** a proposal at a framing limit is not marked as attempted; a game symbol in a proposed question passes; `find_against` lands no wrong-if options on a set wrong-if; and the three smaller cases of Q-10. |
+| **R-8** | the deviations | **Accepted:** the call-site census edit, the protected-store allowlist entries, and the stricter checks on a proposed question. |
