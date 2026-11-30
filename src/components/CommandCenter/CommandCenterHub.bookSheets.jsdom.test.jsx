@@ -72,6 +72,7 @@ import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import { DesksTab, ResultSheet } from '../PracticeField/IdeaBookScreen';
 import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
 import { BookResultSheet } from './BookSheets';
+import { BookPanel } from './BookLayout';
 import BookIdeas from './sections/BookIdeas';
 import { SCENE_NAMES } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
 import { openCommandCenterOnLoadout, takeLoadoutEntry } from '../../utils/hubEntryIntent';
@@ -403,22 +404,48 @@ describe('the Ideas tab, further (review S4T): Being worked\'s states, Continue,
 
 // ── 2. The Partnership tab ───────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('the Partnership tab: the built panel, then History with the Ideas filter (PH-6), and no record counts', () => {
-  it.each(['mobile', 'desktop'])('%s: today\'s Partnership panel first, then History — the Idea book\'s finished ideas', async (where) => {
+describe('the Partnership tab: History with the Ideas filter (PH-6), and no record counts', () => {
+  // The round before the flip (Amendment F PH-64; the Fable cumulative review's CF-7, slice 4 R-8): for a book owner the tab draws no
+  // reserved line ("Partnership isn't part of this release…") and no visible "History": the Idea book's "Finished ideas" is its one visible
+  // heading, and the section keeps its spoken name.
+  it.each(['mobile', 'desktop'])('%s: no reserved line, no visible "History"; "Finished ideas" is the one visible heading, and the section keeps a spoken name', async (where) => {
     const view = viewOf('history');
     net.answer = { status: 200, body: { book: view } };
     await render(where);
     await openTab('Partnership');
     const body = panel().querySelector('[data-hub-book-partnership]');
     expect(body).not.toBeNull();
-    const built = body.querySelector('[data-hub-panel="partnership"]');
+    expect(body.querySelector('[data-hub-panel="partnership"]')).toBeNull();
+    expect(body.textContent).not.toContain(COPY.partnership.reserved);
+    expect(body.textContent).not.toMatch(/isn.t part of this release/);
     const history = body.querySelector('[data-hub-book-partnership-section="history"]');
-    expect(built).not.toBeNull();
+    expect(history.tagName).toBe('SECTION');
     expect(history.getAttribute('aria-label')).toBe(BOOK_COPY.partnership.history);
-    expect(precedes(built, history)).toBe(true);
+    // No visible "History": no heading element, and the word is drawn nowhere in the tab.
+    expect(body.querySelectorAll('h1, h2, h3, h4, [role="heading"]')).toHaveLength(0);
+    expect(body.textContent).not.toContain(BOOK_COPY.partnership.history);
+    // One visible heading: the Idea book's own "Finished ideas", once.
+    expect(body.textContent.split(IDEA_BOOK_COPY.finished)).toHaveLength(2);
+    expect(body.firstElementChild).toBe(history);
     expect(historyRows(history).map((b) => b.getAttribute('aria-label'))).toEqual(view.history.items.map((x) => IDEA_BOOK_COPY.openResult(x.namesText, x.ended)));
     // No record counts (they wait for the view's `record`, slice 0b): no tally of finished ideas, ahead or behind.
     expect(body.textContent).not.toMatch(/\bahead\b|\bbehind\b|\d+\s+finished/i);
+  });
+
+  // The Huddle's game plan is not the reserved line: where the hub has one (the Huddle on and its record read), the tab still draws it,
+  // above "Finished ideas", with its own "Game plan" heading. PH-64's "only visible heading" did not name it; the round's report asks.
+  it('the Huddle\'s game plan, where the hub has one, is still drawn above History; the reserved line never is', () => {
+    const view = viewOf('history');
+    const huddle = { status: 'ready', today: null, history: [], asOf: null };
+    const m = mount(<BookPanel idBase="t" tab="partnership" view={view} layout="p390" sections={{ huddlePartnership: huddle }} actions={{}} onSelectTab={() => {}} onOpenResult={() => {}} reducedMotion />);
+    mounted.push(m);
+    const body = m.host.querySelector('[data-hub-book-partnership]');
+    const plan = body.querySelector('[data-hub-panel="partnership"]');
+    expect(plan.getAttribute('data-hub-partnership')).toBe('ready');
+    expect(plan.textContent).toContain(COPY.huddle.partnershipHeading);
+    expect(precedes(plan, body.querySelector('[data-hub-book-partnership-section="history"]'))).toBe(true);
+    expect(body.textContent).not.toContain(COPY.partnership.reserved);
+    expect(body.textContent).not.toContain(BOOK_COPY.partnership.history);
   });
 });
 

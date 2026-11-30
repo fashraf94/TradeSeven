@@ -46,7 +46,7 @@ import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
 import HubSheet from './HubSheet';
-import { Label, Section } from './HubParts';
+import { Label } from './HubParts';
 import { AreaBody } from './panels/AreaPanel';
 import { PhoneDeployCard } from './sections/DeploySection';
 import BookOverview from './sections/BookOverview';
@@ -185,16 +185,20 @@ function focusing(select, idBase, preventScroll = false) {
 const BOOK_PRESS_CSS = '[data-hub-book-overview] .ib-tap:active, [data-hub-book-setups] .ib-tap:active, [data-hub-book-history] .ib-tap:active { background-image: linear-gradient(rgba(var(--ft-scrim-rgb), 0.08), rgba(var(--ft-scrim-rgb), 0.08)) !important; }';
 
 /**
- * Slice 4 (PH-6): the Partnership tab — the built Partnership panel, then the Idea book's History (every finished idea is an idea, so
- * this is History with the Ideas filter; the record's counts wait for the view). A row opens the result sheet.
+ * Slice 4 (PH-6): the Partnership tab — the Idea book's History (every finished idea is an idea, so this is History with the Ideas
+ * filter; the record's counts wait for the view). A row opens the result sheet.
+ * The round before the flip (Amendment F PH-64; the Fable cumulative review's CF-7, slice 4 R-8): for a book owner the tab draws no
+ * reserved line ("Partnership isn't part of this release…", today's panel without a Huddle record) and no visible "History": the Idea
+ * book's own "Finished ideas" is its visible heading, and the section keeps "History" as its spoken name. Where the hub has the Huddle's
+ * game plan (`sections.huddlePartnership`), today's panel still draws it above: it is a record, not the reserved line.
  */
 function PartnershipBody({ view, sections, actions, onOpenResult }) {
   return (
     <div data-hub-book-partnership="" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} />
-      <Section label={BOOK.partnership.history} data-hub-book-partnership-section="history">
+      {sections.huddlePartnership ? <AreaBody area={HUB_AREAS.PARTNERSHIP} sections={sections} actions={actions} /> : null}
+      <section aria-label={BOOK.partnership.history} data-hub-book-partnership-section="history">
         <BookHistory view={view} onOpenResult={onOpenResult} />
-      </Section>
+      </section>
     </div>
   );
 }

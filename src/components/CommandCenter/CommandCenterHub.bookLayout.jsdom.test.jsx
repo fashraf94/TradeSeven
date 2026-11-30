@@ -236,7 +236,8 @@ describe('the tab row: Overview · Ideas · Setups · Partnership, on the phone 
     click(tabNamed('Partnership'));
     await flush();
     expect(part('[data-hub-book-partnership]')).not.toBeNull();
-    expect(panel().textContent).toContain(COPY.partnership.reserved);
+    // The round before the flip (Amendment F PH-64): the book owner's Partnership tab draws no reserved line.
+    expect(panel().textContent).not.toContain(COPY.partnership.reserved);
   });
 });
 
