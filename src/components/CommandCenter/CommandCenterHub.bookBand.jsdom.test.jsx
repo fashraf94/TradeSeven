@@ -161,10 +161,12 @@ describe('the band: the agent at the left, the archetype at the right, each with
     const agentBox = band().querySelector('[data-hub-agent-form]');
     const archetypeBox = band().querySelector('[data-hub-band-figure="archetype"]');
     expect(precedes(agentBox, archetypeBox)).toBe(true);
-    // Each figure's size is the design's for the shape: 52 under 360 px on the phone, 76 on the phone and the narrower wide
-    // compositions, 120 on the desktop.
-    const size = where === 'mobile320' ? 52 : where === 'desktop' ? 120 : 76;
+    // Each figure's size is the shape's (Amendment F PH-69, the founder's walk: larger than the design's): 64 under 360 px on the phone,
+    // 96 on the phone and the narrower wide compositions (the tablet and stacked take the 390 shape), 144 on the desktop.
+    const size = where === 'mobile320' ? 64 : where === 'desktop' ? 144 : 96;
     expect([propsOf(a).size, propsOf(x).size]).toEqual([size, size]);
+    // Each figure's box is the figure's size, so the halves leave it its room.
+    expect([agentBox.style.width, agentBox.style.height, archetypeBox.style.width, archetypeBox.style.height]).toEqual([`${size}px`, `${size}px`, `${size}px`, `${size}px`]);
     // The status lines: each desk's own strip text, matched by its desk id.
     expect(statusOf('agent').textContent).toBe('held 3 · passed on 3 drafts');
     expect(statusOf('archetype').textContent).toBe('held 2');
@@ -220,6 +222,25 @@ describe('the band: the agent at the left, the archetype at the right, each with
     const role = [...nameBlock('archetype').querySelectorAll('span')].find((s) => s.textContent.includes(BOOK_COPY.band.archetypeRole));
     expect(role.style.position).toBe('absolute');
     expect(role.style.width).toBe('1px');
+  });
+
+  // The round before the flip (PH-69): the larger figures leave the two text blocks on shared baselines. jsdom has no layout, so this pins
+  // what the baselines are made of: both name blocks start at the same top padding, with the same two line heights, and the figures and
+  // the text sit at the top of their row. The pixels are checked in headless Edge (the round's report).
+  it.each(ALL_SITES)('%s: the two text blocks keep their shared baselines beside the larger figures', async (where) => {
+    await render(where);
+    const lines = (who) => [...nameBlock(who).children].slice(0, 2).map((el) => el.style.lineHeight);
+    expect(nameBlock('agent').style.paddingTop).toBe(nameBlock('archetype').style.paddingTop);
+    expect(lines('agent')).toEqual(lines('archetype'));
+    expect(lines('agent').every((h) => /^\d+px$/.test(h))).toBe(true);
+    if (where.startsWith('mobile')) {
+      expect(band().querySelector('[data-hub-band-half="archetype"]').style.alignItems).toBe('flex-start');
+      expect(band().querySelector('[data-hub-agent-form]').parentElement.parentElement.style.alignItems).toBe('flex-start');
+    } else if (where !== 'desktop') {
+      expect(band().querySelector('[data-hub-agent-form]').parentElement.style.alignItems).toBe('flex-start');
+    } else {
+      expect(band().querySelector('[data-hub-agent-form]').parentElement.parentElement.style.alignItems).toBe('start');
+    }
   });
 
   it.each(['mobile', 'desktop'])('%s: a long name wraps, never cut short, at the design\'s size for the shape (review S2T)', async (where) => {
@@ -578,7 +599,8 @@ describe('the agent\'s figure is today\'s hero figure: the same element before a
     expect(agentFigure()).toBe(hero);
     expect(band()).toBe(stage);
     expect(propsOf(hero).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.ambient));
-    expect(propsOf(hero).size).toBe(where === 'desktop' ? 120 : 76);
+    // PH-69: the band's size, larger than before; the element is still the hero's.
+    expect(propsOf(hero).size).toBe(where === 'desktop' ? 144 : 96);
     expect(nameBlock('archetype')).not.toBeNull();
   });
 });

@@ -121,14 +121,15 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandShapeOf(HUB_COMPOSITIONS.TABLET, 900)).toBe(BAND_SHAPES.P390);
     expect(bandShapeOf(HUB_COMPOSITIONS.STACKED, 600)).toBe(BAND_SHAPES.P390);
     expect([bandPhoneShape(320), bandPhoneShape(359), bandPhoneShape(360), bandPhoneShape(390), bandPhoneShape(null)]).toEqual(['p320', 'p320', 'p390', 'p390', 'p390']);
-    expect(bandSizesOf('p320').figure).toBe(52);
-    expect(bandSizesOf('p390').figure).toBe(76);
-    expect(bandSizesOf('desk').figure).toBe(120);
+    // Amendment F PH-69 (the founder's walk): 64 px under 360, 96 px in the 390 shape, 144 px on the desktop.
+    expect(bandSizesOf('p320').figure).toBe(64);
+    expect(bandSizesOf('p390').figure).toBe(96);
+    expect(bandSizesOf('desk').figure).toBe(144);
     expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
     // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
-    expect(bandSizesOf('desk')).toEqual({ figure: 120, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 });
-    expect(bandSizesOf('p320')).toEqual({ figure: 52, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 });
-    expect(bandSizesOf('p390')).toEqual({ figure: 76, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 });
+    expect(bandSizesOf('desk')).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('p320')).toEqual({ figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 });
+    expect(bandSizesOf('p390')).toEqual({ figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 });
   });
 
   it('the archetype figure\'s rate (PH-15): a still on the phone, live elsewhere', () => {

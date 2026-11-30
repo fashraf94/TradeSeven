@@ -166,11 +166,13 @@ export function bandPhoneShape(width) {
 /**
  * The design's sizes for a shape (Band6): the figure's box, the gap beside it, the gap between the halves, the name's size and its two
  * line heights, the role's size, the text's top padding, the status's size and least height. A function of literals, not a table.
+ * The figures are larger than the design's (Amendment F PH-69, the founder's walk): 64 px under 360 (the design's 52), 96 px in the 390
+ * shape (76) and 144 px on the desktop (120). Everything else is the design's, so the two text blocks keep their shared baselines.
  */
 export function bandSizesOf(shape) {
-  if (shape === BAND_SHAPES.DESK) return { figure: 120, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 };
-  if (shape === BAND_SHAPES.P320) return { figure: 52, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 };
-  return { figure: 76, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 };
+  if (shape === BAND_SHAPES.DESK) return { figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, status: 13.5, statusMin: 37 };
+  if (shape === BAND_SHAPES.P320) return { figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 2, status: 11, statusMin: 31 };
+  return { figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 10, status: 11.5, statusMin: 31 };
 }
 
 /**
