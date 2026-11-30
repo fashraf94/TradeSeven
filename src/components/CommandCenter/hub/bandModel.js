@@ -116,6 +116,15 @@ export function bandAgentFigureLabel(agentRead, state) {
   return BOOK.band.agentFigure(bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, state);
 }
 
+/**
+ * Whether the shell handed both halves' open handlers (hub/hubBookRead.js BookBandOpenContext's value): only then are the band's halves
+ * buttons, and their drawn words and both figures' image names hidden from screen readers, which hear each half once, in its button's
+ * name (slice 4; the round before the flip, the slice 4 report's R-7).
+ */
+export function bandOpensOf(open) {
+  return typeof open?.agent === 'function' && typeof open?.archetype === 'function';
+}
+
 /** The band's three shapes: the phone under 360 px, the phone (and the tablet and stacked compositions), the desktop. */
 export const BAND_SHAPES = /* @__PURE__ */ Object.freeze({ P320: 'p320', P390: 'p390', DESK: 'desk' });
 /** The phone's 320 shape below this hub width (the design's `w < 360`). */

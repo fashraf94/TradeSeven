@@ -534,6 +534,8 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     // Its desk in one line, the view's words: the desk's name and lane.
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'shadow');
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="shadow"]'))).toBe(`${desk.deskName}${COPY.sep}${desk.lane}`.replace(/\s+/g, ' ').trim());
+    // The round before the flip (the slice 4 report's R-7): the desk's mark is hidden from screen readers, so its name is heard once.
+    expect(sheet.querySelector('[data-hub-book-desk-line="shadow"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')).not.toBeNull();
     click(byRole(sheet, 'button', BOOK_COPY.agentSheet.openIdeas)[0]);
     await flush();
     expect(dialogNamed(BOOK_COPY.agentSheet.title)).toBeNull();
@@ -625,6 +627,8 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(desk.lane).toBe('Trend Follower · Short');
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(desk.deskName);
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe('Trend Follower’s desk');
+    // R-7: the desk's mark is hidden from screen readers here too.
+    expect(sheet.querySelector('[data-hub-book-desk-line="archetype"] [data-ib-desk-mark]').closest('[aria-hidden="true"]')).not.toBeNull();
     // The name is drawn twice in the sheet at most: once alone, once in its desk's name.
     expect(sheet.textContent.split('Trend Follower').length - 1).toBe(2);
     // Nothing else: the close, the one door; no list of archetypes, no "Change".

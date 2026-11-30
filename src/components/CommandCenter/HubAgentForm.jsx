@@ -40,9 +40,9 @@ import { seedBloom, stepBloom } from './hub/shadowBloom';
 // The portfolio hub's slice 2 (spec 20261126 §4 slice 2): the switch (a literal, off on merge, so the read below folds away), the book
 // scope's decision and the band's label for this figure.
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
-import { HubBookReadContext } from './hub/hubBookRead';
+import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
-import { bandAgentFigureLabel } from './hub/bandModel';
+import { bandAgentFigureLabel, bandOpensOf } from './hub/bandModel';
 
 /** The hub's agent read ({ status, agent }), from CommandCenterHub.jsx; absent, the form is bare Shadow. */
 export const HubAgentFormContext = /* @__PURE__ */ createContext(null);
@@ -89,7 +89,9 @@ export default function HubAgentForm({ size, status = 'ambient', selectedArea = 
   if (stepped !== bloom.memo) setBloom({ memo: stepped, part: hubResponsePart({ created: stepped.seen !== bloom.memo.seen, area: sel, armored }) });
   // The portfolio hub's slice 2 (Amendment C PH-38; Amendment B PH-29): in the book layout this figure is the band's agent figure
   // (BookBand.jsx), named for the hub's own agent with no "Shadow". A literal ternary on the switch, so with it off the label is today's.
-  const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentFigureLabel(use(HubAgentFormContext), state) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
+  // The round before the flip (the slice 4 report's R-7): while the band's halves are buttons the figure is decorative (`null`, AgentForm's
+  // own rule): the agent half's button already says the name, the role and the status, so the name is heard once.
+  const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (bandOpensOf(use(BookBandOpenContext)) ? null : bandAgentFigureLabel(use(HubAgentFormContext), state)) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
   return (
     <div ref={boxRef} data-shadow-box="" data-hub-agent-form="" data-shadow-status={state} style={{ width: size, height: size, flexShrink: 0 }}>
       <AgentForm

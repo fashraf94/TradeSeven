@@ -74,7 +74,9 @@ function DeskLine({ desk, lane = true }) {
   if (!desk) return null;
   return (
     <div data-hub-book-desk-line={desk.desk} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-      <DeskMark desk={desk.desk} deskName={desk.deskName} size={28} />
+      {/* The round before the flip (the slice 4 report's R-7): the mark is hidden from screen readers, so the desk's name is heard once,
+          in the line beside it ("Atlas’s desk mark", then "Atlas’s desk", before). */}
+      <span aria-hidden="true" data-hub-book-desk-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={desk.desk} deskName={desk.deskName} size={28} /></span>
       <div style={{ fontSize: 13.5, lineHeight: 1.4, color: C.ink, textWrap: 'pretty', ...wrap }}>
         <span style={{ fontWeight: 600 }}>{desk.deskName}</span>
         {lane && desk.lane ? <span style={{ color: C.ink2 }}>{COPY.sep}{desk.lane}</span> : null}

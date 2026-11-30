@@ -145,8 +145,11 @@ describe('the portfolio switch off: the slice folds away (spec §4 slice 1; revi
   }, 30000);
 
   it('the check bites: each leak it names is seen, through the same path', async () => {
-    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), '/* @__PURE__ */ createContext(null)', 'createContext(null)', 'hubBookRead.js'))).trim(),
+    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), 'HubBookReadContext = /* @__PURE__ */ createContext(null)', 'HubBookReadContext = createContext(null)', 'hubBookRead.js'))).trim(),
       'the mark off the context: the call survives').not.toBe('');
+    // The round before the flip: the band's open scope lives here too (the hero's figure reads it); its mark bites the same way.
+    expect((await bundle(CONTEXT, [], replaceOnce(read(CONTEXT), 'BookBandOpenContext = /* @__PURE__ */ createContext(null)', 'BookBandOpenContext = createContext(null)', 'hubBookRead.js'))).trim(),
+      'the mark off the band\'s open scope: the call survives').not.toBe('');
     expect((await bundle(SCOPE, [], `${read(SCOPE)}\nconsole.info('scope');\n`)).trim(),
       'a module-level statement in the scope survives').not.toBe('');
     expect((await bundle(LAYOUT, [], `${read(LAYOUT)}\nconsole.info(hubLayoutOf());\n`)).trim(),

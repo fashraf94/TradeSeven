@@ -54,6 +54,9 @@ import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
+import HubAgentForm, { HubAgentFormContext } from './HubAgentForm';
+import { BandRest } from './BookBand';
+import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -207,7 +210,9 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect(view.split.parts[0].name).toBe('Atlas’s desk');
     expect(nameBlock('agent').textContent).toContain('Orion');
     expect(nameBlock('agent').textContent).not.toContain('Atlas');
-    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Orion', COPY.shadow.states.ambient));
+    // The round before the flip (the slice 4 report's R-7): the half is a button, which carries the name; the figure is decorative.
+    expect(propsOf(agentFigure()).label).toBeNull();
+    expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Orion', BOOK_COPY.band.agentRole, statusOf('agent').textContent));
     expect(band().getAttribute('aria-label')).toBe('Orion and Trend Follower');
   });
 
@@ -255,6 +260,57 @@ describe('the band: the agent at the left, the archetype at the right, each with
   });
 });
 
+// ── The round before the flip: each half's name heard once (the slice 4 report's R-7; the Fable cumulative review §J) ──────────
+
+describe('each band half\'s name is heard once: while the halves are buttons the two figures\' image names are hidden', () => {
+  it.each(ALL_SITES)('%s: the buttons carry the names; the agent\'s figure is decorative and the archetype\'s figure is hidden', async (where) => {
+    await render(where);
+    expect(book()).toBe('book');
+    const halves = [...band().querySelectorAll('[data-hub-band-open]')];
+    expect(halves.map((b) => b.getAttribute('data-hub-band-open'))).toEqual(['agent', 'archetype']);
+    expect(halves[0].getAttribute('aria-label').startsWith('Atlas, ')).toBe(true);
+    expect(halves[1].getAttribute('aria-label').startsWith('Trend Follower, ')).toBe(true);
+    // The agent's figure: AgentForm's decorative rule (`label={null}`).
+    expect(propsOf(agentFigure()).label).toBeNull();
+    // The archetype's figure: its box is hidden from screen readers, whatever its form names itself.
+    expect(band().querySelector('[data-hub-band-figure="archetype"]').getAttribute('aria-hidden')).toBe('true');
+    // Each half's name, once: in its button, and in no other name the band exposes (the region's own name joins the two).
+    const exposed = [...band().querySelectorAll('[aria-label]')].filter((el) => !el.closest('[aria-hidden="true"]') && el !== band());
+    expect(exposed.filter((el) => el.getAttribute('aria-label').includes('Atlas')).map((el) => el.getAttribute('data-hub-band-open'))).toEqual(['agent']);
+    expect(exposed.filter((el) => el.getAttribute('aria-label').includes('Trend Follower')).map((el) => el.getAttribute('data-hub-band-open'))).toEqual(['archetype']);
+  });
+
+  it('outside a shell (no open handlers, so no buttons) both figures keep their image names', () => {
+    const scope = { layout: 'book', read: { status: 'ready', book: viewOf('sample') } };
+    const read = agentReady('Atlas');
+    const tree = (open) => (
+      <HubBookReadContext.Provider value={scope}>
+        <HubAgentFormContext.Provider value={read}>
+          <BookBandOpenContext.Provider value={open}>
+            <div data-probe="">
+              <HubAgentForm size={96} />
+              <BandRest shape="p390" phone />
+            </div>
+          </BookBandOpenContext.Provider>
+        </HubAgentFormContext.Provider>
+      </HubBookReadContext.Provider>
+    );
+    const plain = mount(tree(null));
+    mounted.push(plain);
+    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.ambient));
+    expect(plain.host.querySelector('[data-hub-band-figure="archetype"]').hasAttribute('aria-hidden')).toBe(false);
+    expect(plain.host.querySelectorAll('[data-hub-band-open]')).toHaveLength(0);
+    plain.unmount();
+    mounted = mounted.filter((m) => m !== plain);
+    // The same tree with both handlers: the names go to the buttons.
+    const opened = mount(tree({ agent: () => {}, archetype: () => {} }));
+    mounted.push(opened);
+    expect(propsOf(agentFigure()).label).toBeNull();
+    expect(opened.host.querySelector('[data-hub-band-figure="archetype"]').getAttribute('aria-hidden')).toBe('true');
+    expect(opened.host.querySelectorAll('[data-hub-band-open]')).toHaveLength(2);
+  });
+});
+
 // ── 2. The fallbacks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetype with no name', () => {
@@ -263,12 +319,14 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     ['an empty name', '   '],
     ['a name with a bidi override', `Atl${String.fromCodePoint(0x202e)}as`],
     ['a name over 20 code points', 'A'.repeat(21)],
-  ])('%s: the agent reads "Your agent", in the band and in its figure\'s name', async (_, name) => {
+  ])('%s: the agent reads "Your agent", in the band and in its half\'s spoken name', async (_, name) => {
     r.agent = agentReady(name);
     if (name === undefined) delete r.agent.agent.name;
     await render('mobile');
     expect(said('agent')).toContain(BOOK_COPY.band.agentFallback);
-    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure(BOOK_COPY.band.agentFallback, COPY.shadow.states.ambient));
+    // The round before the flip (R-7): the half's button says it; the figure is decorative.
+    expect(propsOf(agentFigure()).label).toBeNull();
+    expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label').startsWith(`${BOOK_COPY.band.agentFallback}, `)).toBe(true);
   });
 
   it('the agent\'s read not ready yet: "Your agent" until it is', async () => {
@@ -571,10 +629,13 @@ describe('behind the armory, both band figures pause (PH-40); the phone\'s arche
     expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
   });
 
-  it.each(['mobile', 'desktop'])('%s: under reduced motion both figures are stills, and their names say so', async (where) => {
+  it.each(['mobile', 'desktop'])('%s: under reduced motion both figures are stills, and their states say so', async (where) => {
     motion.reduced = true;
     await render(where);
-    expect(propsOf(agentFigure()).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.still));
+    // The round before the flip (R-7): the agent's figure is decorative while its half is a button; its state is the box's.
+    expect(propsOf(agentFigure()).label).toBeNull();
+    expect(band().querySelector('[data-hub-agent-form]').getAttribute('data-shadow-status')).toBe(COPY.shadow.states.still);
+    expect(band().querySelector('[data-hub-band-figure="archetype"]').getAttribute('data-hub-band-figure-state')).toBe('still');
     expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
     expect(propsOf(archetypeFigure()).reducedMotion).toBe(true);
   });
@@ -598,7 +659,8 @@ describe('the agent\'s figure is today\'s hero figure: the same element before a
     expect(book()).toBe('book');
     expect(agentFigure()).toBe(hero);
     expect(band()).toBe(stage);
-    expect(propsOf(hero).label).toBe(BOOK_COPY.band.agentFigure('Atlas', COPY.shadow.states.ambient));
+    // The round before the flip (R-7): in the band the figure is decorative; the agent half's button carries its name.
+    expect(propsOf(hero).label).toBeNull();
     // PH-69: the band's size, larger than before; the element is still the hero's.
     expect(propsOf(hero).size).toBe(where === 'desktop' ? 144 : 96);
     expect(nameBlock('archetype')).not.toBeNull();

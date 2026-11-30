@@ -26,23 +26,22 @@
 // from the shell through BookBandOpenContext. The split bar stays plain: no sheet, no presets (PH-39). No effect, timer, listener or
 // observer (commandCenterHub.mount.guard.test.js).
 
-import React, { createContext, use, useState } from 'react';
+import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
 import { formForArchetype, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
 import { HubAgentFormContext } from './HubAgentForm';
-import { HubBookReadContext } from './hub/hubBookRead';
-import { BAND_SHAPES, bandArchetypeRate, bandChevronOf, bandHalfAreasOf, bandNameLines, bandOf, bandSizesOf } from './hub/bandModel';
+import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
+import { BAND_SHAPES, bandArchetypeRate, bandChevronOf, bandHalfAreasOf, bandNameLines, bandOf, bandOpensOf, bandSizesOf } from './hub/bandModel';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO, tint } from './hub/hubStyle';
 import { Icon } from './HubParts';
 
 /**
- * Slice 4: the band's two open handlers, `{ agent, archetype }` (each a click handler from the shell's sheet registry), or null. The
- * shell provides it around its stage whenever the switch is on, in either layout, so no element is added above the hero's figure when
- * the layout changes. Without it (a stage drawn outside a shell) the halves are not buttons.
+ * Slice 4: the band's two open handlers, `{ agent, archetype }`, or null: the scope the shell provides around its stage (it lives in
+ * hub/hubBookRead.js since the round before the flip, so the hero's figure can read it too; re-exported here for the shells).
  */
-export const BookBandOpenContext = /* @__PURE__ */ createContext(null);
+export { BookBandOpenContext };
 
 /**
  * A press on a half, shown at once: the token's scrim over the half while it is held, with no motion (the parts' press, review S3F-4).
@@ -50,10 +49,6 @@ export const BookBandOpenContext = /* @__PURE__ */ createContext(null);
  */
 const BAND_PRESS_CSS = '[data-hub-band-open]:active { background: rgba(var(--ft-scrim-rgb), 0.06) !important; }';
 
-/** Whether the shell handed both halves' handlers: only then are the halves buttons (and their drawn words hidden from readers). */
-function bandOpensOf(open) {
-  return typeof open?.agent === 'function' && typeof open?.archetype === 'function';
-}
 
 /** The band's two halves and its grid's areas (keys, never shown). */
 const HALF = { AGENT: 'agent', ARCHETYPE: 'archetype' };
@@ -163,9 +158,11 @@ function BandStatus({ shape, who, text, tone, right = false, area, hidden = fals
 /**
  * The archetype's figure: the archetype the book runs under, in its armor (the wide armory's centre figure's parts). A still on the
  * phone (PH-15), live elsewhere; paused with the agent's (PH-40). With no archetype the form knows, its box stays empty: no figure has a
- * source then (PH-41). Its accessible name says which archetype and whether it moves, as the hero's does (spec V1.2 §10).
+ * source then (PH-41). Its accessible name says which archetype and whether it moves, as the hero's does (spec V1.2 §10). While the half
+ * is a button (`hidden`), the figure is hidden from screen readers: the button already says the name, the role and the status, so the name
+ * is heard once (the round before the flip; the slice 4 report's R-7).
  */
-function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, area }) {
+function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, area, hidden = false }) {
   const [reported, setReported] = useState(null);
   const formStatus = reported && reported.key === codeId ? reported.status : (hasWebGL() ? 'loading' : 'unavailable');
   const still = reducedMotion || rate === 'still' || formStatus !== 'live';
@@ -173,7 +170,7 @@ function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, 
   if (!codeId || formForArchetype(codeId) === 'none') return <div aria-hidden="true" data-hub-band-figure="archetype" style={box} />;
   const { coreStage, armorStage } = getAgentGrowth(null);
   return (
-    <div data-hub-band-figure="archetype" data-hub-band-figure-state={still ? 'still' : 'ambient'} style={box}>
+    <div data-hub-band-figure="archetype" data-hub-band-figure-state={still ? 'still' : 'ambient'} aria-hidden={hidden ? 'true' : undefined} style={box}>
       <AgentForm
         key={codeId}
         archetype={codeId}
@@ -284,7 +281,7 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
   const archetypeButton = asButtons ? <BandHalfButton who={HALF.ARCHETYPE} area={areas.archetype} label={BOOK.band.openHalf(band.archetype.name, band.archetype.role, band.archetype.status)} onOpen={open.archetype} /> : null;
   const press = asButtons ? <style data-hub-band-press="">{BAND_PRESS_CSS}</style> : null;
   const figure = (area) => (
-    <BandArchetypeFigure area={area} size={s.figure} codeId={band.archetype.codeId} name={band.archetype.name} rate={bandArchetypeRate(phone)} paused={paused} reducedMotion={reducedMotion} />
+    <BandArchetypeFigure area={area} size={s.figure} codeId={band.archetype.codeId} name={band.archetype.name} rate={bandArchetypeRate(phone)} paused={paused} reducedMotion={reducedMotion} hidden={asButtons} />
   );
   const agentStatus = (area) => <BandStatus shape={shape} who={HALF.AGENT} area={area} text={band.agent.status} tone={C.teal} hidden={asButtons} />;
   const archetypeStatus = (area) => <BandStatus shape={shape} who={HALF.ARCHETYPE} area={area} text={band.archetype.status} tone={C.gold} right hidden={asButtons} />;
