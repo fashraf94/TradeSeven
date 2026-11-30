@@ -18,7 +18,7 @@ This is the founder's one-line runway step that `src/config/exploreFlags.js` des
 | `npm run test:rules` | **PASS, unchanged**: 48 files, 889 rows passed at `6c4d828d`; the same 48 / 889 at `main` `fc71c8ab` (WSL, JDK 21). |
 | Minified build + bundle diff vs `main` | Both build (exit 0). The entry chunk's export list is identical (654 names). Real content changes: the literal itself in the entry, and the Explore branches now kept in the `SearchDiscover` chunk. With `'allowlist'` the Search page can now request the Explore chunks (§5). |
 | Mutant: literal back to `'off'`, pin left at `'allowlist'` | **KILLED** by the first row (`expected 'off' to be 'allowlist'`); the title-check row also failed. 12 rows: 2 failed, 10 passed. Restored byte for byte (SHA-256 `6044400655c5…` before and after; `git status` clean). |
-| Review | Not mandatory under BUILD_RULES §2 at this size (2 code files, 17 lines; the threshold is ≥10 files or ≥1,500 lines). None was run. |
+| Review | Not mandatory under BUILD_RULES §2 at this size: the cumulative branch diff is 4 files, 161 lines added and 8 removed (2 code files with 17 lines; the prompt and this report make up the rest), against a threshold of ≥10 files or ≥1,500 lines. None was run. |
 | Fenced files | None called, none edited. No file under `api/`, `scripts/`, `firestore.rules` or `firestore.indexes.json` changed. `EXPLORE_COMPARE_ROUTE` and its pin are untouched (still `false`). |
 
 ## 2. Conditions
@@ -47,7 +47,7 @@ All true; no STOP.
 
 Read from the code at `6c4d828d` (VERIFIED). Unchanged by this PR: the nav label (`BottomNav.jsx:130`, `DesktopSidebar.jsx:251` say "Explore" only at `'on'`), and the hub's Explore door (`CommandCenter/hub/hubFlags.js:60-61` `exploreDoorOpen()` is true only at `'on'`). So outside the Search page, nothing changes for anyone.
 
-### 3.1 Every signed-in player who opens the Search page
+### 3.1 Every visitor who opens the Search page
 
 1. **The page first draws exactly as today.** `SearchDiscover.jsx:40` starts on today's first tab (id `'explore'`, the market movers list, which today is labelled "Explore"; it is renamed "Markets" only once the new Explore tab is added). The heading says "Discover", with today's tabs and today's search bar. Nothing waits on Explore.
 2. **The browser now fetches four small script files** it never fetched at `'off'`: `ExploreRuntime` (3.8 KB), `exploreSources` (10.2 KB), `sharedResearchService` (1.9 KB) and `loadoutService` (0.5 KB), about 16 KB minified in all (`SearchDiscover.jsx:279-284` mounts `ExploreRuntime` whenever the switch is not `'off'`; the four are its preload list in the build). Loading them makes no request of its own: `exploreSources.js` only defines functions and a React context.
@@ -60,12 +60,16 @@ The server's gate (`api/_utils/sharedResearch/gate.js:122-147`) decides; Explore
 
 | Player | The server answers | The client's view | What they see |
 |---|---|---|---|
-| Admitted (the founder, FT_QA: `SHARED_RESEARCH_MODE` `'allowlist'` and on the server's list) | 200 `{ quota, items, agent }` | `ready` → admitted for the rest of this page visit | The Explore tab is added **first**, the old "Explore" tab is renamed "Markets", and the heading says "Explore". If the player has not tapped anything on the page yet (a click, or Enter/Space on a control), the Explore tab opens by itself (`SearchDiscover.jsx:53-55`); if they already tapped, they stay where they are and the tab is there to choose. Opening it loads the Explore tab file (85 KB) and then reads the published stories (one `getDocs`) and the player's bookmarks (one read). |
+| Admitted (the founder, FT_QA: `SHARED_RESEARCH_MODE` `'allowlist'` and on the server's list) | 200 `{ quota, items, agent }` | `ready` → admitted for the rest of this page visit | The Explore tab is added **first**, the old "Explore" tab is renamed "Markets", and the heading says "Explore". If the player has not tapped anything on the page yet (a click, or Enter/Space on a control), the Explore tab opens by itself (`SearchDiscover.jsx:53-55`); if they already tapped, they stay where they are and the tab is there to choose. At that moment the page reads the published stories (one `getDocs`) and the player's bookmarks (one read), whether or not the tab is open (`ExploreRuntime.jsx:139-141`); opening the tab loads its file (85 KB). |
 | Signed in, not admitted | 404 `{ error: 'disabled' }` after sign-in is checked (`gate.js:132-134`) | `gated` → not admitted | **Today's page, unchanged**: no Explore tab, no "Markets" rename, heading "Discover", no stories or bookmarks read. Nothing tells them anything happened. |
 | Research read fails (no answer within 35 s, 401, 429, a 5xx, a malformed body) | — | `failed` → not admitted | Today's page, unchanged. No retry is made. An admitted player whose read fails on this visit simply sees today's page until the next visit. |
 | No signed-in player (if the page is reached signed out) | 401 from `requireAuth` (`gate.js:130`); no token is sent (`fetchWithAuth.js:20-22`) | `failed` | Today's page, unchanged. |
 
-**Cost of the step for players who are not admitted:** one extra GET per Search page visit, answered with a 404 by the gate before any database read (the gate checks sign-in and the list only; the quota read in the route happens after the gate). The IP rate limit in `applySecurityMiddleware` counts it like any other GET to that route.
+**Cost of the step for players who are not admitted:** one extra GET per Search page visit, answered with a 404 by the gate before any database read: the gate verifies the sign-in token (`api/_utils/authMiddleware.js:34`, Firebase Auth `verifyIdToken`) and then checks the player against a list read from the server's environment variable `COCKPIT_ALLOWLIST_UIDS` (`gate.js:107-116` → `api/_utils/callRecords/mode.js:73-80` and `api/_utils/hypothesisRecords/gate.js:28-35` → `api/_utils/callRecords/allowlist.js:47-53`); no Firestore document is read. The quota read in the route (`api/forge/shared-research.js:227`) happens only after the gate. The IP rate limit in `applySecurityMiddleware` counts it like any other GET to that route.
+
+### 3.3 On the Vercel preview of this branch, nobody is admitted
+
+The admit list is the server environment variable `COCKPIT_ALLOWLIST_UIDS`, which (as last checked on Nov 27, 2026, names and environments only) is set for **Production only**, not for Preview. So on this branch's preview, every account, the founder's included, gets the 404 `disabled` answer and today's Search page with no Explore tab. That is the expected result there, not a broken flip: the preview proves the build and the not-admitted path only. The admitted path (the Explore tab in front for the founder and FT_QA) can be seen only in production after the merge, or on a preview after the founder adds that variable to Preview and redeploys (the founder's call; this session changes no environment variables).
 
 ## 4. Rows that changed
 
