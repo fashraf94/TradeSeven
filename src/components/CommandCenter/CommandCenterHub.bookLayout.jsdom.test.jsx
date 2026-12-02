@@ -54,7 +54,7 @@ import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import IdeaBookScreen from '../PracticeField/IdeaBookScreen';
 import { formatHubDay } from './hub/hubDate';
 import { C } from './hub/hubStyle';
-import { NeedsYouStrip } from './sections/BookOverview';
+import { NEEDS_YOU_ROW_BELOW, NeedsYouStrip, needsYouRowBelow } from './sections/BookOverview';
 import { BookPhoneBody, BookWidePanel } from './BookLayout';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { DESKTOP_ACTIVITY_LIMIT, PHONE_ACTIVITY_LIMIT } from './hub/hubModel';
@@ -441,6 +441,39 @@ describe('Needs you draws every kind the selector returns, with its action and L
     const [hold, later] = m.host.querySelectorAll('[data-hub-needs-you] button');
     expect(hold.getAttribute('aria-label')).toBe(COPY.deploy.holdLabel);
     expect(later.textContent).toBe(COPY.nextAction.later);
+  });
+
+  // Amendment H PH-92 (the cleanup's Q-4): below 390 the strip's action and "Later" take their own row under the title, at every kind —
+  // the title takes the strip's whole first row (a basis of 100 % in a wrapping row), and the actions' group wraps under it, at its end.
+  it.each([
+    ['review', { key: 'review', title: 'Review the game of 25 Nov', why: 'W', cta: 'Open Film Room' }],
+    ['deploy', { key: 'deploy', title: COPY.nextAction.firstTitle, why: 'W', cta: COPY.deploy.holdShort }],
+  ])('%s: below 390 the title takes the first row; the action and Later their own row under it (PH-92)', (_, candidate) => {
+    const m = mount(<NeedsYouStrip nextAction={{ status: 'ready', candidate }} deploy={deploy} onAct={() => {}} onLater={() => {}} rowBelow />);
+    mounted.push(m);
+    const strip = m.host.querySelector('[data-hub-needs-you]');
+    const title = strip.querySelector('[data-hub-needs-you-title]');
+    expect(title.style.flex).toBe('1 1 100%');
+    expect(strip.style.flexWrap).toBe('wrap');
+    // The action and Later stay together in one group after the title, at the row's end.
+    const group = title.nextElementSibling;
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    expect([group.style.flexShrink, group.style.marginLeft]).toEqual(['0', 'auto']);
+    expect(group.lastElementChild.textContent).toBe(COPY.nextAction.later);
+  });
+
+  it('the strip\'s row rule reads the hub\'s width: below 390 only, a width not known yet reading as not (PH-92)', () => {
+    expect(NEEDS_YOU_ROW_BELOW).toBe(390);
+    expect([320, 359, 375, 389].map(needsYouRowBelow)).toEqual([true, true, true, true]);
+    expect([390, 393, 430, 1216, null, undefined, 0, NaN].map(needsYouRowBelow)).toEqual([false, false, false, false, false, false, false, false]);
+  });
+
+  it.each([[320, '1 1 100%'], [375, '1 1 100%'], [389, '1 1 100%'], [390, '1 1 120px'], [430, '1 1 120px']])('mobile at %i: the review strip\'s title basis is %s (PH-92)', async (width, flex) => {
+    r.window = windowOf(THREE);
+    await render('mobile', { width });
+    const strip = document.querySelector('[data-hub-needs-you]');
+    expect(strip.getAttribute('data-hub-needs-you')).toBe('review');
+    expect(strip.querySelector('[data-hub-needs-you-title]').style.flex).toBe(flex);
   });
 
   it('deploy: the provider\'s hold is its action — disabled with no wiring, armed by it; never the act handler', () => {

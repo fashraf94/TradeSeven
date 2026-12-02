@@ -74,6 +74,9 @@ const CorrelationLab = lazy(() => import('./components/Research/CorrelationLab')
 // AGENT_FORM_LAB_ENABLED false this is `null` and Rollup drops the import(), so
 // the bundle carries no lab chunk and no three.js.
 const AgentFormLab = AGENT_FORM_LAB_ENABLED ? lazy(() => import('./screens/AgentFormLab')) : null;
+// The portfolio hub's band timing page (Amendment H PH-89), outside the hub: with COMMAND_CENTER_PORTFOLIO_HUB_ENABLED false
+// this is `null` and Rollup drops the import(), as it does the lab's.
+const HubBandTiming = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? lazy(() => import('./screens/HubBandTiming')) : null;
 
 // Legacy aliases for backwards compatibility
 const TDBattleScoreboard = BaggerBombScoreboard;
@@ -141,6 +144,8 @@ import { forgeAreaOf, hubOwnsDashboard } from './components/CommandCenter/hubChr
 import { excludeVoidedGroupBattles } from './utils/commandCenterLiveBattles';
 import { COMMAND_DASHBOARD_ENABLED, COMMAND_DASHBOARD_DESKTOP_ENABLED, TOURNAMENT_TAB_ENABLED, LEAGUE_HIDE_ENABLED, CORRELATION_LAB_ENABLED, isDeployCeremonyOn, isStarfieldOn, isStarfieldMobileOn, isDeploySkyCouplingOn, isCharacterPaneOn, isCommandCenterHubOn } from './config/featureFlags';
 import { AGENT_FORM_LAB_ENABLED } from './config/agentFormFlags';
+// The portfolio hub's pulse slice (Amendment H PH-89): the switch, read only for the band timing page (a literal, so off folds away).
+import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from './config/commandCenterPortfolioFlags';
 // Build A2 (board 3): the League line's door to the Command Center rides the League lobby's existing `agentLoadout`
 // value (a literal ternary, so flag-off folds to today's object). The flags on their own lines.
 import { AGENT_FORM_ARMORY_ENABLED } from './config/agentFormFlags';
@@ -10314,6 +10319,17 @@ export default function PortfolioDuel() {
     return (
       <Suspense fallback={<AppLoadingScreen />}>
         <AgentFormLab />
+      </Suspense>
+    );
+  }
+  // THE BAND TIMING PAGE (the portfolio hub's pulse slice, Amendment H PH-89) — reachable ONLY via ?hubBandTiming=1, and only while
+  // COMMAND_CENTER_PORTFOLIO_HUB_ENABLED is on; the page itself draws its timing only for a player the Idea book's own read admits
+  // (src/screens/HubBandTiming.jsx). Full screen, with no app chrome, as the lab is. With the switch false Rollup folds this block
+  // away and the URL is never read.
+  if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && new URLSearchParams(window.location.search).get('hubBandTiming') === '1') {
+    return (
+      <Suspense fallback={<AppLoadingScreen />}>
+        <HubBandTiming />
       </Suspense>
     );
   }

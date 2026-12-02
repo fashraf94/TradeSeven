@@ -500,7 +500,7 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
             <PhoneArmoryScope open={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? false : sheet.sheet === HUB_SHEETS.ARCHETYPE} agent={runtime.agent} onClose={runtime.closeSheet} opener={sheet.opener} reducedMotion={shared.reducedMotion} width={width}>
               {/* Slice 4: with the switch on the stage sits in the band's open scope in either layout (the hero never remounts). */}
               {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? (
-                <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE) }}>
+                <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE), market: sections.market?.read ?? null, sheetOpen: sheet.sheet !== null, width }}>
                   <PhoneStage
                     size={shadowSizeFor(composition, width)}
                     status={shared.status}
@@ -789,7 +789,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
         {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? null : <NextActionCard nextAction={sections.nextAction} deploy={sections.deploy} onAct={actions.nextAction} onLater={actions.laterNextAction} holdWiring={actions.nextActionHold} holding={actions.nextActionHolding} />}
       </div>
       <div data-hub-slot="main" style={grid.main}>
-        <div data-hub-slot="stage" style={{ gridArea: 'stage', minWidth: 0 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE) }}>{stage}</BookBandOpenContext.Provider> : stage}{DRB_HUDDLE_ENABLED && huddle ? <HuddleChip chip={huddle.chip} onOpen={actions.openHuddle} /> : null}</div>
+        <div data-hub-slot="stage" style={{ gridArea: 'stage', minWidth: 0 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? <BookBandOpenContext.Provider value={{ agent: sheet.open(BOOK_SHEETS.AGENT), archetype: sheet.open(BOOK_SHEETS.ARCHETYPE), market: sections.market?.read ?? null, sheetOpen: sheet.sheet !== null, width }}>{stage}</BookBandOpenContext.Provider> : stage}{DRB_HUDDLE_ENABLED && huddle ? <HuddleChip chip={huddle.chip} onOpen={actions.openHuddle} /> : null}</div>
         <div data-hub-slot="panel" style={{ gridArea: 'panel', minWidth: 0 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
           <BookWidePanel
             composition={composition}

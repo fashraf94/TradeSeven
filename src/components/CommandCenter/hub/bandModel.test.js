@@ -6,8 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BAND_AGENT_NAME_MAX, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandKeepWhole, bandOf,
-  bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandChevronOf, bandHalfAreasOf,
-  bandOpensOf,
+  bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandHalfAreasOf,
+  bandOpensOf, bandNameSizeOf, bandAgentDrawSize, bandBeatOf, BAND_AGENT_FILL, BAND_AGENT_FILL_DEFAULT, BAND_BEATS, BAND_DESK_ROW_FIXED,
+  BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX, bandDeskFigure, BAND_PHONE_MODES,
 } from './bandModel';
 import * as BAND_MODEL from './bandModel';
 import { BOOK_DESK_IDS } from './bookTabs';
@@ -133,21 +134,72 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandShapeOf(HUB_COMPOSITIONS.TABLET, 900)).toBe(BAND_SHAPES.P390);
     expect(bandShapeOf(HUB_COMPOSITIONS.STACKED, 600)).toBe(BAND_SHAPES.P390);
     expect([bandPhoneShape(320), bandPhoneShape(359), bandPhoneShape(360), bandPhoneShape(390), bandPhoneShape(null)]).toEqual(['p320', 'p320', 'p390', 'p390', 'p390']);
-    // Amendment F PH-69 (the founder's walk): 64 px under 360, 96 px in the 390 shape, 144 px on the desktop.
-    expect(bandSizesOf('p320').figure).toBe(64);
-    expect(bandSizesOf('p390').figure).toBe(96);
-    expect(bandSizesOf('desk').figure).toBe(144);
+    // Amendment H PH-86 (the founder's live check, 2 Dec): 76 px under 360, 116 px in the 390 shape, 172 px on the desktop.
+    expect(bandSizesOf('p320').figure).toBe(76);
+    expect(bandSizesOf('p390').figure).toBe(116);
+    expect(bandSizesOf('desk').figure).toBe(172);
+    // ST-4 (the review's B2): on the desktop the figures are the largest, in 4 px steps, that leave each name column 140 px — PH-86's 172
+    // from a 1190 px hub, never under today's 144. Only the desktop takes the width; no width known reads as the full size.
+    expect([BAND_DESK_ROW_FIXED, BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX]).toEqual([566, 140, 144, 172]);
+    expect([1080, 1100, 1139, 1140, 1146, 1150, 1160, 1170, 1180, 1189, 1190, 1216, 1600, null, 0, NaN].map((w) => bandSizesOf('desk', w).figure))
+      .toEqual([144, 144, 144, 144, 148, 152, 156, 160, 164, 168, 172, 172, 172, 172, 172, 172]);
+    // Wherever the figure is over today's 144, each name column keeps at least 140 px: (hub - the row's fixed parts) / 2 - figure.
+    for (let w = 1080; w <= 1300; w += 1) {
+      const f = bandDeskFigure(w);
+      if (f > 144) expect((w - 566) / 2 - f, String(w)).toBeGreaterThanOrEqual(140);
+      expect(f % 4, String(w)).toBe(0);
+    }
+    expect([bandSizesOf('p390', 1000).figure, bandSizesOf('p320', 1000).figure]).toEqual([116, 76]);
     expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
     // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
     // Amendment G PH-75: off the desktop the name block sits above its figure, so it has no top padding to meet the figure's top, and a
     // gap of its own under it (textGap); the desktop's block keeps its top padding beside the figure, with no gap under it.
-    expect(bandSizesOf('desk')).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
-    expect(bandSizesOf('p320')).toEqual({ figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 });
-    expect(bandSizesOf('p390')).toEqual({ figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 });
+    expect(bandSizesOf('desk')).toEqual({ figure: 172, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('desk', 1100)).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('p320')).toEqual({ figure: 76, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 });
+    expect(bandSizesOf('p390')).toEqual({ figure: 116, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 });
   });
 
-  it('the archetype figure\'s rate (PH-15): a still on the phone, live elsewhere', () => {
+  it('the archetype figure\'s rate (PH-15, Amendment H PH-89): on the phone, the phone mode handed in (a still unless it is one of the three); live elsewhere', () => {
+    expect(BAND_PHONE_MODES).toEqual(['still', 'half', 'live']);
     expect([bandArchetypeRate(true), bandArchetypeRate(false)]).toEqual(['still', 'live']);
+    expect(['still', 'half', 'live'].map((m) => bandArchetypeRate(true, m))).toEqual(['still', 'half', 'live']);
+    expect(['still', 'half', 'live'].map((m) => bandArchetypeRate(false, m))).toEqual(['live', 'live', 'live']);
+    for (const bad of ['Live', 'off', '', null, true, 'stills']) expect(bandArchetypeRate(true, bad), String(bad)).toBe('still');
+  });
+
+  // Amendment H PH-90 (the cleanup's Q-1): on the desktop a name longer than 18 code points takes 18 px; every other name, and every name
+  // off the desktop, the shape's own size. Of the catalogue, "Fundamental Investor" (20) alone is long; "Capital Preserver" is 17.
+  it('a long name\'s size, by its length alone (PH-90)', () => {
+    expect(['Trend Follower', 'Speculator', 'Contrarian', 'Fundamental Investor', 'Capital Preserver', 'Diversifier'].map((n) => bandNameSizeOf('desk', n))).toEqual([22, 22, 22, 18, 22, 22]);
+    expect([bandNameSizeOf('desk', 'x'.repeat(18)), bandNameSizeOf('desk', 'x'.repeat(19)), bandNameSizeOf('desk', 'Mary-Kate Washington')]).toEqual([22, 18, 18]);
+    // Code points, not UTF-16 units: 18 emoji are 36 units and still 18 long.
+    expect(bandNameSizeOf('desk', cp(0x1f600).repeat(18))).toBe(22);
+    expect([bandNameSizeOf('p390', 'Fundamental Investor'), bandNameSizeOf('p320', 'Fundamental Investor'), bandNameSizeOf('desk', null)]).toEqual([16, 13.5, 22]);
+  });
+
+  // Amendment H PH-86: the agent's form is drawn larger than its box, by how much less of it bare Shadow lights than the book's archetype's
+  // armoured form lights of its own (measured in headless Edge: the build report §3), and clipped to the box.
+  it('the agent\'s drawn size: its box times the book\'s archetype\'s fill, rounded; an unknown archetype takes the middle (PH-86)', () => {
+    expect(BAND_AGENT_FILL).toEqual({ momentum_chaser: 1.75, contrarian: 1.65, degen: 1.45, guardian: 1.65, diversifier: 1.6, analyst: 1.6 });
+    expect(BAND_AGENT_FILL_DEFAULT).toBe(1.6);
+    expect(Object.isFrozen(BAND_AGENT_FILL)).toBe(true);
+    expect(bandAgentDrawSize('p390', null, 'momentum_chaser')).toBe(203);
+    expect(bandAgentDrawSize('p320', null, 'degen')).toBe(110);
+    expect(bandAgentDrawSize('desk', 1216, 'analyst')).toBe(275);
+    expect(bandAgentDrawSize('desk', 1100, 'analyst')).toBe(230);
+    for (const unknown of [null, undefined, 'retired_archetype', 'toString', '']) expect(bandAgentDrawSize('p390', null, unknown), String(unknown)).toBe(186);
+    // Never smaller than the box.
+    for (const fill of Object.values(BAND_AGENT_FILL)) expect(fill).toBeGreaterThan(1);
+  });
+
+  // Amendment H PH-87: the plain beat while the market is open; the fainter one at every other time.
+  it('the beat, from the render\'s market read (PH-87)', () => {
+    expect(BAND_BEATS).toEqual({ OPEN: 'open', QUIET: 'quiet' });
+    expect(bandBeatOf({ state: 'OPEN', isOpen: true })).toBe('open');
+    for (const read of [{ state: 'CLOSED' }, { state: 'AFTER_HOURS' }, { state: 'PRE_MARKET' }, { state: 'HOLIDAY' }, { state: 'open' }, { isOpen: true }, null, undefined, 'OPEN']) {
+      expect(bandBeatOf(read), JSON.stringify(read)).toBe('quiet');
+    }
   });
 
   // Amendment G PH-75: a name is drawn whole on its first line at every shape (it wraps only between words), and the role on the second;
@@ -166,16 +218,11 @@ describe('the labels, the shapes and the sizes', () => {
   });
 });
 
-// The portfolio hub's slice 4 (the design's Band6): the chevron beside a half's name, and the cells each half's button lies over.
-describe('slice 4: the chevron and the halves\' cells', () => {
-  it('the chevron: always on the desktop; at the 390 shape for a two-word archetype name; never at 320', () => {
-    expect(bandChevronOf('desk', 'Speculator')).toBe(true);
-    expect(bandChevronOf('desk', null)).toBe(true);
-    expect(bandChevronOf('p390', 'Trend Follower')).toBe(true);
-    expect(bandChevronOf('p390', 'Speculator')).toBe(false);
-    expect(bandChevronOf('p390', '  Trend   Follower ')).toBe(true);
-    expect(bandChevronOf('p390', null)).toBe(false);
-    expect(bandChevronOf('p320', 'Trend Follower')).toBe(false);
+// The portfolio hub's slice 4 (the design's Band6): the cells each half's button lies over. Its chevron rule is gone: since Amendment H
+// PH-91 both halves draw the chevron, for every name, at every width (CommandCenterHub.bandPulse.jsdom.test.jsx).
+describe('slice 4: the halves\' cells', () => {
+  it('the chevron needs no rule any more (PH-91): the model has none', () => {
+    expect('bandChevronOf' in BAND_MODEL).toBe(false);
   });
 
   // Amendment G PH-75: off the desktop each half is a column of three rows (its name, its figure, its status) over the bar's row.

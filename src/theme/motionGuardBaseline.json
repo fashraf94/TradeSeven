@@ -677,6 +677,10 @@
       "count": 0,
       "authority": "The portfolio hub's slice 2 (spec 20261126 V1 section 4 slice 2; Amendment C PH-38, PH-39, PH-41) - the band's pure model: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
     },
+    "src/components/CommandCenter/BandPulse.jsx": {
+      "count": 0,
+      "authority": "The portfolio hub's pulse slice (Amendment H PH-87, PH-88) - the pulse: its motion is the founder's one signed exception to the hub's motion guard, CSS keyframes animating only opacity and transform (commandCenterHub.mount.guard.test.js holds it to exactly that); no Framer Motion transition, zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
     "src/components/CommandCenter/sections/BookIdeas.jsx": {
       "count": 0,
       "authority": "The portfolio hub's slice 4 (spec 20261126 V1 section 4 slice 4; Amendment D PH-51) - the book layout's Ideas tab: no motion of its own, zero raw transition literals from birth. Registered in the commit that introduces it."

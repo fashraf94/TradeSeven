@@ -284,6 +284,8 @@ const SLICE3_FILES = Object.freeze([
   ['src/components/CommandCenter/hub/useHubSheets.js', ['HUB_SHEETS', 'useHubSheets'], 4],
   ['src/components/CommandCenter/HubHeader.jsx', ['default'], 1],
   ['src/components/CommandCenter/hub/useHubReaders.js', ['default'], 3],
+  // The pulse slice (Amendment H PH-89; the review's A6): App's two sites for the band timing page — its lazy import and its block.
+  ['src/App.jsx', ['default'], 2],
 ]);
 const SLICE3_MODULES = Object.freeze([
   'src/components/CommandCenter/BookLayout.jsx',
@@ -299,6 +301,8 @@ const SLICE3_MODULES = Object.freeze([
   // Slice 5: the Setups panel and the header's market word (its pure mapping).
   'src/components/CommandCenter/sections/BookSetups.jsx',
   'src/components/CommandCenter/hub/bookHeader.js',
+  // The pulse slice (Amendment H PH-87, PH-88; the review's A6): the pulse, drawn only by the band.
+  'src/components/CommandCenter/BandPulse.jsx',
 ]);
 
 describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 slice 3)', () => {
@@ -314,7 +318,9 @@ describe('the portfolio switch off: slice 3\'s book layout folds away (spec §4 
     expect(now).not.toMatch(/\/(?:bookTabs|BookLayout|BookSheets|BookIdeas)(?:\.jsx?)?["']/);
     // Review S2G-2: nothing of the band's two modules is reached with the switch off — not one import, whatever its name — so a band
     // helper used outside a switch site (a new prop on today's element) is seen even when the site-for-site comparison cannot see it.
-    expect(now).not.toMatch(/\/(?:BookBand|bandModel)(?:\.jsx?)?["']/);
+    expect(now).not.toMatch(/\/(?:BookBand|bandModel|BandPulse)(?:\.jsx?)?["']/);
+    // The pulse slice: nothing of the pulse or of the timing page.
+    expect(now).not.toMatch(/hubBandHalo|hubBandLight|data-hub-band-pulse|HubBandTiming|hubBandTiming/);
     // Slice 5: nor of the Setups panel's module or the header word's.
     expect(now).not.toMatch(/\/(?:BookSetups|bookHeader)(?:\.jsx?)?["']/);
   }, 60000);

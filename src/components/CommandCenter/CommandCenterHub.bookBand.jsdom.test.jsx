@@ -55,7 +55,7 @@ import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import HubAgentForm, { HubAgentFormContext } from './HubAgentForm';
-import { BandRest } from './BookBand';
+import { BandRest, bandSheetCss } from './BookBand';
 import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -164,12 +164,23 @@ describe('the band: the agent at the left, the archetype at the right, each with
     const agentBox = band().querySelector('[data-hub-agent-form]');
     const archetypeBox = band().querySelector('[data-hub-band-figure="archetype"]');
     expect(precedes(agentBox, archetypeBox)).toBe(true);
-    // Each figure's size is the shape's (Amendment F PH-69, the founder's walk: larger than the design's): 64 under 360 px on the phone,
-    // 96 on the phone and the narrower wide compositions (the tablet and stacked take the 390 shape), 144 on the desktop.
-    const size = where === 'mobile320' ? 64 : where === 'desktop' ? 144 : 96;
-    expect([propsOf(a).size, propsOf(x).size]).toEqual([size, size]);
-    // Each figure's box is the figure's size, so the halves leave it its room.
-    expect([agentBox.style.width, agentBox.style.height, archetypeBox.style.width, archetypeBox.style.height]).toEqual([`${size}px`, `${size}px`, `${size}px`, `${size}px`]);
+    // Each figure's box is the shape's (Amendment H PH-86, the founder's live check of 2 Dec): 76 under 360 px on the phone, 116 on the
+    // phone and the narrower wide compositions (the tablet and stacked take the 390 shape), 172 on the desktop (this 1216 px hub is past
+    // ST-4's step). The agent's form is drawn larger than its box — by the book's archetype's fill, momentum_chaser's 1.75 — so its bare
+    // drawing fills the box as the armoured one fills its own; the archetype's is drawn at its box.
+    const size = where === 'mobile320' ? 76 : where === 'desktop' ? 172 : 116;
+    const drawn = Math.round(size * 1.75);
+    expect([propsOf(a).size, propsOf(x).size]).toEqual([drawn, size]);
+    // Each figure's box is the figure's size, so the halves leave it its room: the agent's is the cell its drawing is centred on.
+    const agentCell = agentBox.parentElement;
+    expect([agentCell.style.width, agentCell.style.height, archetypeBox.style.width, archetypeBox.style.height]).toEqual([`${size}px`, `${size}px`, `${size}px`, `${size}px`]);
+    expect([agentBox.style.width, agentBox.style.height]).toEqual([`${drawn}px`, `${drawn}px`]);
+    expect([agentCell.style.display, agentCell.style.alignItems, agentCell.style.justifyContent]).toEqual(['flex', 'center', 'center']);
+    // ...and kept to that box by the band's own sheet: it fades out to nothing at the box's edge, and the box clips what is past it.
+    expect(band().querySelector('style[data-hub-band-sheet]').textContent).toBe(bandSheetCss(size));
+    expect(bandSheetCss(size)).toContain(`clip-path: inset(calc(50% - ${size / 2}px));`);
+    expect(bandSheetCss(size)).toContain(`mask-image: radial-gradient(circle at center, rgba(var(--ft-scrim-rgb), 1) ${Math.round(size * 0.42)}px, rgba(var(--ft-scrim-rgb), 0) ${size / 2}px);`);
+    expect(bandSheetCss(size)).toContain('-webkit-mask-image: radial-gradient(');
     // The status lines: each desk's own strip text, matched by its desk id.
     expect(statusOf('agent').textContent).toBe('held 3 · passed on 3 drafts');
     expect(statusOf('archetype').textContent).toBe('held 2');
@@ -202,6 +213,10 @@ describe('the band: the agent at the left, the archetype at the right, each with
       expect(parts.map(areaOf)).toEqual(['atext', 'afig', '', 'xtext', 'xfig', '', 'bar']);
       // The desktop's status lines sit inside the name blocks, beside the figures, as before.
       expect(nameBlock('agent').contains(statusOf('agent'))).toBe(true);
+      // Amendment H PH-85 leaves the desktop as it was: the agent's words at the left of their column, the archetype's at the right.
+      expect([nameBlock('agent').style.alignItems, nameBlock('agent').style.textAlign]).toEqual(['flex-start', 'left']);
+      expect([nameBlock('archetype').style.alignItems, nameBlock('archetype').style.textAlign]).toEqual(['flex-end', 'right']);
+      expect([statusOf('agent').style.justifyContent, statusOf('archetype').style.justifyContent]).toEqual(['flex-start', 'flex-start']);
     } else {
       expect(parts.map(areaOf)).toEqual(['atext', 'afig', 'astat', 'xtext', 'xfig', 'xstat', 'bar']);
       // Every part is a box of the one grid: its parent is the grid, or a wrapper that draws no box of its own.
@@ -210,9 +225,18 @@ describe('the band: the agent at the left, the archetype at the right, each with
         // ...and each part is a box itself (the review's C3): a part that drew no box would place nothing in its area.
         expect(['contents', 'none'], el.outerHTML.slice(0, 60)).not.toContain(el.style.display);
       }
-      // The archetype's figure keeps to its half's outer edge; the agent's to its own.
-      expect(archetypeFigure.style.justifySelf).toBe('end');
-      expect(agentCell.style.alignItems).toBe('flex-start');
+      // Amendment H PH-85 (the founder's live check, 2 Dec): each half centres its name, role, figure and status down the middle of its
+      // own half — each figure's box placed at the middle of its column, each name block and status line drawn centred across it.
+      expect([agentCell.style.justifySelf, archetypeFigure.style.justifySelf]).toEqual(['center', 'center']);
+      for (const who of ['agent', 'archetype']) {
+        expect([nameBlock(who).style.alignItems, nameBlock(who).style.textAlign], who).toEqual(['center', 'center']);
+        // One centred run of text with the dot inline beside its words (the review's B5): before the first word on the agent's half,
+        // after the last on the archetype's, so a wrapped line keeps its dot.
+        expect([statusOf(who).style.display, statusOf(who).style.textAlign], who).toEqual(['block', 'center']);
+        const dot = statusOf(who).querySelector('[data-hub-band-dot]');
+        expect([dot.style.display, dot.style.verticalAlign, dot.getAttribute('aria-hidden')], who).toEqual(['inline-block', 'middle', 'true']);
+        expect(dot === (who === 'agent' ? statusOf(who).firstElementChild : statusOf(who).lastElementChild), who).toBe(true);
+      }
     }
   });
 
@@ -317,11 +341,10 @@ describe('the band: the agent at the left, the archetype at the right, each with
     // Never wider than its line: a block sized to its widest word would run past a narrow desktop column (121 px "Washington" in a
     // 113 px column, measured in Edge at 1300); capped, that word breaks inside the block as the last resort.
     expect(kept[0].style.maxWidth).toBe('100%');
-    // The refuter's R4: a wrapped block fills its line, so a chevron after it would fall onto a line of its own; where the half draws a
-    // chevron it rides inside the block, after the last word. (At 320 the band draws none.)
+    // The refuter's R4: a wrapped block fills its line, so a chevron after it would fall onto a line of its own; the chevron rides inside
+    // the block, after the last word. (Since Amendment H PH-91 the half draws it at 320 too.)
     const chevron = nameBlock('agent').querySelector('[data-hub-band-chevron]');
-    if (where === 'mobile320') expect(chevron).toBeNull();
-    else expect(kept[0].contains(chevron)).toBe(true);
+    expect(kept[0].contains(chevron)).toBe(true);
     // Inside the block the line's own rules hold: no hyphens, a word broken only when it alone is wider than the half.
     const first = nameBlock('agent').children[0];
     expect([first.style.hyphens, first.style.overflowWrap]).toEqual(['none', 'break-word']);
@@ -500,7 +523,8 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     // The design's colours: the agent's desk teal, the archetype's gold, each status dot its own desk's.
     const seg = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.background;
     expect([seg('agent'), fill('agent').style.background, seg('archetype'), fill('archetype').style.background]).toEqual(['rgba(var(--ft-teal-rgb), 0.28)', 'var(--ft-teal)', 'rgba(var(--ft-gold-rgb), 0.28)', 'var(--ft-gold)']);
-    expect([statusOf('agent').children[0].style.background, statusOf('archetype').children[0].style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
+    const dot = (who) => statusOf(who).querySelector('[data-hub-band-dot]');
+    expect([dot('agent').style.background, dot('archetype').style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
     // The bar sits in the band; on the phone shapes under the halves, on the desktop between them.
     expect(precedes(nameBlock('agent'), bar())).toBe(true);
     expect(precedes(bar(), where === 'desktop' ? nameBlock('archetype') : document.querySelector('[data-hub-book-tabs]'))).toBe(true);
@@ -750,8 +774,10 @@ describe('the agent\'s figure is today\'s hero figure: the same element before a
     if (where !== 'desktop') expect(nameBlock('agent').style.gridArea).toBe('atext');
     // The round before the flip (R-7): in the band the figure is decorative; the agent half's button carries its name.
     expect(propsOf(hero).label).toBeNull();
-    // PH-69: the band's size, larger than before; the element is still the hero's.
-    expect(propsOf(hero).size).toBe(where === 'desktop' ? 144 : 96);
+    // PH-86: the band's size, larger than before — the agent's form drawn at its box times the book's archetype's fill (1.75 for
+    // momentum_chaser), clipped to the box; the element is still the hero's.
+    expect(propsOf(hero).size).toBe(Math.round((where === 'desktop' ? 172 : 116) * 1.75));
+    expect([cell.style.width, cell.style.justifySelf]).toEqual([`${where === 'desktop' ? 172 : 116}px`, 'center']);
     expect(nameBlock('archetype')).not.toBeNull();
   });
 });

@@ -224,9 +224,10 @@ describe('the tight framing: the battle views\' option, and theirs alone (the S1
     // Build A1: the armory draws the wrapper too (its centre and its sets), at the design's framing.
     // Build A2: the loadout cards' and lines' still draws it too, at the design's framing.
     // The portfolio hub's slice 2: the band's archetype figure (BookBand.jsx) draws it too, at the design's framing, as the hero does.
-    expect(draws.map(rel).sort()).toEqual(['components/AgentForm/LoadoutStill.jsx', 'components/CommandCenter/Armory.jsx', 'components/CommandCenter/BookBand.jsx', 'components/CommandCenter/HubAgentForm.jsx', 'components/League/battleArena/LeagueAgentForm.jsx', 'screens/AgentFormLab.jsx', 'screens/battleView/BattleAgentForm.jsx']);
+    // The pulse slice (Amendment H PH-89): the band timing page draws both band figures, at the design's framing, as the band does.
+    expect(draws.map(rel).sort()).toEqual(['components/AgentForm/LoadoutStill.jsx', 'components/CommandCenter/Armory.jsx', 'components/CommandCenter/BookBand.jsx', 'components/CommandCenter/HubAgentForm.jsx', 'components/League/battleArena/LeagueAgentForm.jsx', 'screens/AgentFormLab.jsx', 'screens/HubBandTiming.jsx', 'screens/battleView/BattleAgentForm.jsx']);
     const asks = Object.fromEntries(draws.map((f) => [rel(f), (strip(readFileSync(f, 'utf8').replace(/\r\n/g, '\n')).match(ASKS) || []).length]));
-    expect(asks).toEqual({ 'components/AgentForm/LoadoutStill.jsx': 0, 'components/CommandCenter/Armory.jsx': 0, 'components/CommandCenter/BookBand.jsx': 0, 'components/CommandCenter/HubAgentForm.jsx': 0, 'components/League/battleArena/LeagueAgentForm.jsx': 1, 'screens/AgentFormLab.jsx': 0, 'screens/battleView/BattleAgentForm.jsx': 1 });
+    expect(asks).toEqual({ 'components/AgentForm/LoadoutStill.jsx': 0, 'components/CommandCenter/Armory.jsx': 0, 'components/CommandCenter/BookBand.jsx': 0, 'components/CommandCenter/HubAgentForm.jsx': 0, 'components/League/battleArena/LeagueAgentForm.jsx': 1, 'screens/AgentFormLab.jsx': 0, 'screens/HubBandTiming.jsx': 0, 'screens/battleView/BattleAgentForm.jsx': 1 });
     expect(readFileSync(path.join(SRC, 'screens/battleView/BattleAgentForm.jsx'), 'utf8')).toContain('framing="tight"');
     // The scan sees a planted ask, as a prop and as a key.
     expect(strip('<AgentForm framing="tight" />\nconst p = { framing: \'tight\' };').match(ASKS)).toHaveLength(2);

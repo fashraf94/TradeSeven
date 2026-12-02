@@ -203,7 +203,7 @@ function PartnershipBody({ view, onOpenResult }) {
   );
 }
 
-export function BookPanel({ idBase, tab, view, layout, sections, actions, onSelectTab, onOpenResult, onOpenExplore, reducedMotion }) {
+export function BookPanel({ idBase, tab, view, layout, sections, actions, onSelectTab, onOpenResult, onOpenExplore, reducedMotion, width = null }) {
   return (
     <>
       <style data-hub-book-press="">{BOOK_PRESS_CSS}</style>
@@ -211,7 +211,7 @@ export function BookPanel({ idBase, tab, view, layout, sections, actions, onSele
       <div role="tabpanel" tabIndex={0} id={bookPanelId(idBase)} aria-labelledby={bookTabId(idBase, tab)} data-hub-book-panel={tab}>
         <motion.div key={tab} initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={motionToken('smooth', { reducedMotion })}>
           {tab === BOOK_TABS.OVERVIEW ? (
-            <BookOverview view={view} layout={layout} sections={sections} actions={actions} onDesk={(desk) => onSelectTab(bookTabForDesk(desk))} />
+            <BookOverview view={view} layout={layout} sections={sections} actions={actions} onDesk={(desk) => onSelectTab(bookTabForDesk(desk))} width={width} />
           ) : tab === BOOK_TABS.IDEAS ? (
             <BookIdeas view={view} door={sections.researchDoor ?? null} onWork={actions.openResearch} onExplore={onOpenExplore} onContinue={actions.continueResearch} onRetryDoor={actions.retryResearchDoor} onOpenResult={onOpenResult} />
           ) : tab === BOOK_TABS.SETUPS ? (
@@ -307,7 +307,7 @@ export function BookPhoneBody({ idBase, initialTab, width, sections, actions, ag
     <>
       <BookTabRow idBase={idBase} tab={tab} onSelect={select} phone />
       <div style={{ padding: '14px 14px 24px' }}>
-        <BookPanel idBase={idBase} tab={tab} view={view} layout={bookPartsLayoutOf(HUB_COMPOSITIONS.PHONE, width)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase, true)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} />
+        <BookPanel idBase={idBase} tab={tab} view={view} layout={bookPartsLayoutOf(HUB_COMPOSITIONS.PHONE, width)} sections={sections} actions={actions} onSelectTab={focusing(select, idBase, true)} onOpenResult={resultOpener(sheet)} onOpenExplore={onOpenExplore} reducedMotion={reducedMotion} width={width} />
       </div>
       <BookSheetsOf phone view={view} sheet={sheet} sections={sections} actions={actions} stories={stories} onCloseSheet={onCloseSheet} select={select} reducedMotion={reducedMotion} />
       {bookLoadoutShown(sheet) ? (

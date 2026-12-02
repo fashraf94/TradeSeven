@@ -114,6 +114,32 @@ describe('AGENT_FORM_PHONE — the phone rate of the armored agent is one consta
   });
 });
 
+// ── The portfolio hub's pulse slice (Amendment H PH-89): the band's archetype figure's phone rate is one setting ─────────
+describe('BAND_ARCHETYPE_PHONE — the phone rate of the band\'s archetype figure is one setting, \'still\' until the timing page decides', () => {
+  it('ships as "still": the archetype\'s figure stays a still on phones until it is measured (PH-15, Amendment G PH-77)', async () => {
+    const { BAND_ARCHETYPE_PHONE } = await vi.importActual('./hubFlags');
+    expect(BAND_ARCHETYPE_PHONE).toBe('still');
+  });
+
+  it('is one of the engine\'s three rates; only the band reads it, through the model\'s rate; the agent\'s figure keeps its own', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { BAND_ARCHETYPE_PHONE, AGENT_FORM_PHONE } = await vi.importActual('./hubFlags');
+    const { BAND_PHONE_MODES } = await vi.importActual('./bandModel');
+    expect(BAND_PHONE_MODES).toContain(BAND_ARCHETYPE_PHONE);
+    // Each file's code, its comment lines left out.
+    const code = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    // The band: the import and the one call.
+    const band = code('../BookBand.jsx');
+    expect(band.match(/\bBAND_ARCHETYPE_PHONE\b/g)).toHaveLength(2);
+    expect(band).toContain('rate={bandArchetypeRate(phone, BAND_ARCHETYPE_PHONE)}');
+    for (const other of ['../HubAgentForm.jsx', '../CommandCenterHub.jsx', '../ShadowStage.jsx', './bandModel.js']) {
+      expect(code(other), other).not.toMatch(/\bBAND_ARCHETYPE_PHONE\b/);
+    }
+    // The two phone settings are two: the verdict moves the archetype's, never the hero's.
+    expect(AGENT_FORM_PHONE).toBe('live');
+  });
+});
+
 // ── Command Center Amendment E V1.1 §1 (ruling R-D4): the research door's mode, read through this module ──────────────
 const SHARED_RESEARCH_FLAGS = '../../../config/sharedResearchFlags';
 

@@ -216,6 +216,7 @@
     "src/components/CommandCenter/hub/bookTabs.js": {},
     "src/components/CommandCenter/BookBand.jsx": {},
     "src/components/CommandCenter/hub/bandModel.js": {},
+    "src/components/CommandCenter/BandPulse.jsx": {},
     "src/components/CommandCenter/sections/BookIdeas.jsx": {},
     "src/components/CommandCenter/BookSheets.jsx": {},
     "src/components/CommandCenter/sections/BookSetups.jsx": {},
