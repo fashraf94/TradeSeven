@@ -10,7 +10,7 @@
 | **Built** | Fixes 1 to 6 (PH-85 to PH-93). Every new row was written failing first: run against `main`'s code, each fails or cannot load. |
 | **Checks at the frozen head** | Full Linux suite: 41,382 rows, **0 failed**. The same suite with the switch rolled back: **0 failed**. `lint:gate`: exit 0. `test:rules`: 889 of 889. **The way back: 64 of 64 non-map files byte-identical to `main`.** Planted bugs: **101 of 101 killed**. |
 | **Review** | Two lenses and a refuter, each on its own `git archive` snapshot, plus the battery as the third lens. 4 important defects were found and fixed, among them a timing page that admitted no one and a motion guard wider than PH-88. The way-back check also caught Tailwind minting CSS from the guard's test strings. One finding was refuted (§7). |
-| **Smoke** | `claude/portfolio-hub-s3-smoke` force-pushed to this branch's head. Its Vercel preview link and the timing page's address on it are in the PR's description and the session's final message. |
+| **Smoke** | `claude/portfolio-hub-s3-smoke` force-pushed to this branch's head. Its Vercel preview link and the timing page's address on it are in the PR's description and the session's final message. **Today that preview admits no one, to the timing page or to the band.** Its Preview environment has no Practice Field player list (§5, Q-7). |
 
 ## 1. In plain terms: what a book owner now sees differently
 
@@ -106,6 +106,11 @@ The file's raw text is read, comments included, so a `//` line inside the CSS te
 
 ## 5. How the founder uses the timing page
 
+**Before step 1, the smoke preview needs the player list.**
+- **What the listing shows.** `vercel env ls` (names and environments only, read 2 Dec) lists `PRACTICE_FIELD_PLAYER_UIDS` for Production only. The smoke branch's Preview carries only `MANDATE_FOUNDER_UIDS`, the founder list.
+- **The effect.** The Idea book route, at the shipped mode 'allowlist', admits only a uid on the player list (`api/_utils/practiceField/mode.js` `practiceFieldAdmits`), so on the preview it admits no one. The page then says "This page isn't open on this account.", and the hub draws no band.
+- **Who fixes it.** This build changes no Vercel setting. The fix is yours: add `PRACTICE_FIELD_PLAYER_UIDS` to Preview, scoped to the branch `claude/portfolio-hub-s3-smoke`, then redeploy that preview (Q-7). Alternatively, once this PR merges, the same page is at `/?hubBandTiming=1` on production.
+
 1. On your iPhone, open the timing page's address on the smoke preview (it is in the PR's description: the preview's address followed by `/?hubBandTiming=1`) in Safari, signed in as yourself. Keep Reduce Motion off; the page says so if it is on.
 2. Tap **Start the 60-second timing** and leave the phone still, screen on, for the minute.
 3. Read the verdict (live, half rate or still) and paste the grey line under it into the direction chat. The verdict becomes one line, `export const BAND_ARCHETYPE_PHONE = '<verdict>';` in `src/components/CommandCenter/hub/hubFlags.js`, in its own PR.
@@ -197,6 +202,10 @@ At the first run one survived: the pulse ignoring the figures' own pause. No row
 - **Q-4.** The page's gate admits everyone on the Practice Field list. A founder-only gate would need a server answer the client does not have today, which is a server change. Keep it as it is?
 - **Q-5.** The timing page holds a copy of the pulse's keyframes outside the hub, pinned equal to the hub's by a test, because nothing outside the hub may import from it. Is that within PH-88's "one named hub file"?
 - **Q-6.** The light runs 2 s down each filament at every length. The design scales its run with the filament's length (about 1.7 s on a phone screen), which would need a measurement PH-88 rules out. Keep 2 s?
+- **Q-7.** PH-83 keeps the smoke branch "because its Preview carries the allowlist". Today it carries only the founder list (`MANDATE_FOUNDER_UIDS`, scoped to that branch); the Practice Field player list is Production only. So on the smoke preview the timing page is closed to you and the hub draws no band (§5).
+  - Add `PRACTICE_FIELD_PLAYER_UIDS` to Preview, scoped to `claude/portfolio-hub-s3-smoke`, and redeploy?
+  - Or time the phone on production after the merge?
+  - Related, seen in the same listing: `MANDATE_FOUNDER_UIDS` is listed only for that Preview, not for Production. If that is not intended, the founder's own endpoint in Production admits no one.
 
 **Pictures** (in `C:/Users/fashr/Documents/claude-reports/`, each beside `main`'s): `20261202_pulse_band-390-diversifier.png`, `…band-1440-diversifier.png`, `…band-390-fundamental-investor.png`, `…band-390-diversifier-midbeat.png` and `…strip-375-review.png` (each with `_main`), plus the timing page's two. They are not committed.
 
@@ -207,9 +216,9 @@ At the first run one survived: the pulse ignoring the figures' own pause. No row
 > **The pulse slice: done, on a draft PR on Hold.** Branch `claude/portfolio-hub-the-pulse`, code frozen at `843ca293`.
 > - **The band:** on phones, tablets and narrow windows each half is centred, and both chevrons always show. The figures are 116 px on a phone (76 under 360) and 172 px on a wide desktop. On a desktop narrower than a 1410 px window (sidebar open) they are the largest size that keeps names whole, never under today's 144 (ST-4). The agent's form now fills its box as fully as the archetype's: within 4% of each archetype, measured. Heights: 320 216 px, 390 256, 834 256, 1440 210.
 > - **The pulse:** the design's two side filaments, a neutral beat from both agents every 10 s (fainter outside market hours) and a halo behind each figure. No colour. None under reduced motion. It holds behind any sheet and the deploy ceremony. The hub's motion guard allows exactly `BandPulse.jsx` and its two keyframes (opacity and transform only) and fails every other motion it was tried with: 44 planted evasions.
-> - **The timing page:** on the smoke preview, `/?hubBandTiming=1`, for listed players. Sixty seconds on your phone gives the frames per second, the 95th-percentile frame time and PH-15's verdict. The verdict becomes one line, `BAND_ARCHETYPE_PHONE` (now `'still'`).
+> - **The timing page:** `/?hubBandTiming=1`, for listed players. Sixty seconds on your phone gives the frames per second, the 95th-percentile frame time and PH-15's verdict. The verdict becomes one line, `BAND_ARCHETYPE_PHONE` (now `'still'`). **On the smoke preview it is closed to you today,** and so is the band: that Preview has no Practice Field player list, only the founder list. Your call (Q-7): add the list to Preview for the smoke branch and redeploy, or time the phone on production after the merge.
 > - **Also:** "Fundamental Investor" at 18 px on the desktop, so no catalogue name breaks; the "Needs you" strip's actions on their own row below 390. Amendment H committed. **Fix 7 not built: Practice Field B7 is not on `main` (ST-2).**
 > - **Checks:** full Linux suite 41,382 rows, **0 failed**; the same with the switch rolled back, 0 failed; `test:rules` 889 of 889; `lint:gate` 0; the way back **64 of 64** byte-identical; planted bugs **101 of 101** killed.
 > - **The review:** two lenses and a refuter. Four important defects fixed: a timing page that admitted no one, a motion guard wider than PH-88, desktop names squeezed by the 172 px step, and a verdict possible with one figure drawn. One finding refuted. The way-back check also caught test strings minting Tailwind CSS, now fixed.
-> - **Six questions** (§8). First: the side filaments need iOS 26 or later on your iPhone. Which iOS is it on?
+> - **Seven questions** (§8). First: the side filaments need iOS 26 or later on your iPhone. Which iOS is it on?
 > - **The smoke branch** `claude/portfolio-hub-s3-smoke` is this branch's head. Its preview link and the timing page's address are in the PR's description.
