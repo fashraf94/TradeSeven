@@ -30,6 +30,8 @@ import HubBookScope from '../CommandCenter/HubBookScope';
 import { IDEA_BOOK_STORE_KEY, IDEA_BOOK_STORE_MAX_AGE_MS, IDEA_BOOK_STORE_FIELDS, clearStoredIdeaBook } from './ideaBookStore';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { sceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
+import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
+import { BOOK_VIEW_VERSION } from '../../../api/_utils/practiceField/bookView.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -385,6 +387,22 @@ describe('a read that fails after a seed keeps the view with its error (the read
     await flush();
     expect(api.read).toEqual({ key: 'owner-1:1', status: 'ready', book: rec.view, error, seeded: true });
     expect(stored()).toEqual(rec);
+  });
+});
+
+describe("B7-6: the version stays 3, and a client on 3 draws B7's view", () => {
+  it("the reader's version is the server's, 3; a view with B7's two new fields is read, drawn and stored", async () => {
+    expect(IDEA_BOOK_VIEW_VERSION).toBe(3);
+    expect(IDEA_BOOK_VIEW_VERSION).toBe(BOOK_VIEW_VERSION);
+    const v = JSON.parse(JSON.stringify(buildBookView(hubSceneInput('sample'))));
+    expect(v.agent).toEqual({ name: 'Atlas' });
+    expect(v.split.parts.find((x) => x.key === 'agent').use.text).toMatch(/ in use$/);
+    state.answer = { status: 200, body: { book: v } };
+    mountSync(<><Probe /><IdeaBookEntry /></>);
+    await flush();
+    expect(api.read).toEqual({ key: 'owner-1:1', status: 'ready', book: v, error: null });
+    expect(appRoot.querySelector('[data-ib="entry-card"]').textContent).toContain(v.line.value);
+    expect(stored().view).toEqual(v);
   });
 });
 

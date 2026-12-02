@@ -78,6 +78,15 @@
 //   the desks' names (B5-3) "{the agent's given name}’s desk" and "{the archetype's name}’s desk" in every sentence and
 //                         label (bookViewCopy.js DESK_NAMES), finished here; the given name is plain text of at most
 //                         AGENT_GIVEN_NAME_MAX code points (plainGivenName), else "Your agent’s desk". The desk ids stay.
+//
+// BUILD B7 — TWO SMALL ADDITIONS AND THE SLOTS' NAMES (rulings B7-3 to B7-6; the Command Center chat's note of 29 Nov,
+// docs/design/20261129_NOTE_TO_PRACTICE_FIELD_PORTFOLIO_HUB_REVIEW.md, items 4, 6 and 13):
+//   the agent (B7-5)      `agent { name }`: the given name by the desks' own rule (plainGivenName), or null — one source for
+//                         the hub's band and the desks' names. No new read: the reader already reads the caller's own agent.
+//   the split (B7-4)      each desk part's `use.text`, finished (deriveSplit).
+//   the slots (B7-3)      "Short-term", "Medium-term" and "Long-term" in every word (bookViewCopy.js SLOT_NAMES).
+//   the version (B7-6)    stays 3: an added field or a changed word never bumps it; only a removed field, or one whose
+//                         meaning changes, does (a bump takes the whole book layout from a client on the old reader).
 
 import { toCents, weightPpm, weightedCents, WEIGHT_PPM_TOTAL } from './money.js';
 import { markBook } from '../mandateValuation.js';
@@ -101,7 +110,7 @@ import {
 /**
  * The view's own version: the client refuses a shape it does not know. 2 (the fix round): the book line's `waiting` and its
  * nullable `value` (B3-11); a thesis's `byline` in place of `deskName` (B3-12). 3 (B5-5): `archetype` and `split`, and the
- * desks by their names (B5-3).
+ * desks by their names (B5-3). Build B7 adds `agent` and `use.text` and changes words; it stays 3 (B7-6).
  */
 export const BOOK_VIEW_VERSION = 3;
 /** History shows at most this many finished ideas, newest first. */
@@ -988,7 +997,8 @@ export function deriveSplit({ epoch, ideas = [], rows = new Map(), finished = []
  *                                       code id, the registry's display name), or null with no epoch
  * @param {object|null} input.epoch      B5-2: the epoch the book runs under (its slot caps and cash floor), or null
  * @param {string|null} input.agentName  B5-3: the book's attribution agent's name — only when that agent is the caller's own
- *                                       (the reader checks); plainGivenName decides whether it can be shown
+ *                                       (the reader checks); plainGivenName decides whether it can be shown (B7-5: the view's
+ *                                       `agent.name` and the agent's desk's name, by the one rule)
  */
 export function buildBookView({ book, ideas = [], rows = new Map(), dailyRows = {}, closeRow = null, finished = [], firstEntry = null, agentOn = false, archetype = null, epoch = null, agentName = null }) {
   const archetypeOut = isPlain(archetype) && str(archetype.codeId) ? { codeId: archetype.codeId, name: str(archetype.name) } : null;
@@ -1081,6 +1091,8 @@ export function buildBookView({ book, ideas = [], rows = new Map(), dailyRows = 
   return {
     version: BOOK_VIEW_VERSION,
     archetype: archetypeOut,
+    // B7-5: the agent's given name, by the same rule as its desk's name; null when it has no usable one.
+    agent: { name: plainGivenName(agentName) },
     day: weekdayLabel(session),
     asOf,
     line,

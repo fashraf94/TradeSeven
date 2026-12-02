@@ -4,14 +4,19 @@
 // and 13). The view's version stays 3: an added field or a changed word never bumps it (B7-6).
 //   B7-3  the slots are named "Short-term", "Medium-term" and "Long-term" in every word this module writes; the keys stay.
 //   B7-4  a desk's use as finished words, `use.text`: "83% in use", or "All in use" at or over its share; the figures stay.
+//   B7-5  the view carries the agent's name, `agent { name }`, by the desks' own rule (plainGivenName), or null.
+//   B7-6  the version stays 3.
 
-import { describe, it, expect } from 'vitest';
-import { buildBookView, deskOwnWords, deskNamesOf, deriveSplit, epochSharesOf, amountText } from './bookView.js';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { buildBookView, deskOwnWords, deskNamesOf, deriveSplit, epochSharesOf, amountText, plainGivenName, AGENT_GIVEN_NAME_MAX, BOOK_VIEW_VERSION } from './bookView.js';
+import { readBookView } from './bookViewRead.js';
+import { setPracticeFieldModeForTests } from './mode.js';
+import { makeMandateFakeDb } from './__testsupport__/fixtures.js';
 import { SLOT_NAMES, DESK_LANES, IDEA_IN_DESK_WORDS, SPLIT_USE } from './bookViewCopy.js';
 import { weightedCents } from './money.js';
 import { PRACTICE_FIELD_SLOT_NAMES } from '../../../src/data/practiceFieldSlots.js';
-import { SCENE_NAMES, sceneInput } from './__testsupport__/bookViewScenes.js';
-import { hubSceneInput, sceneEpoch } from './__testsupport__/bookViewScenesHub.js';
+import { SCENE_NAMES, sceneInput, SCENE_UID } from './__testsupport__/bookViewScenes.js';
+import { hubSceneInput, hubSceneDocs, sceneEpoch, HUB_AGENT_NAME } from './__testsupport__/bookViewScenesHub.js';
 
 /** Every string a player reads: the desk ids (`desk`) and slot keys (`slot`) are the engine's keys. */
 const playerStrings = (v, key = null, out = []) => {
@@ -166,5 +171,72 @@ describe('B7-4: a desk at or over its share reads "All in use"; the figures stay
       expect(v.split.parts.find((x) => x.key === 'cash'), n).not.toHaveProperty('use');
     }
     expect(parts).toBeGreaterThan(20);
+  });
+});
+
+describe("B7-5: the view carries the agent's name, by the desks' own rule", () => {
+  let restore;
+  beforeEach(() => { restore = setPracticeFieldModeForTests('on'); });
+  afterEach(() => restore());
+  const read = async (docs) => (await readBookView(makeMandateFakeDb(docs), { uid: SCENE_UID, agentOn: true })).book;
+  const agentDesk = (v) => v.desks.find((d) => d.desk === 'shadow');
+
+  it("named: { name: 'Atlas' }, the same name the agent's desk is called by; the field holds the name and nothing else", () => {
+    const v = buildBookView(hubSceneInput('sample'));
+    expect(v.agent).toEqual({ name: HUB_AGENT_NAME });
+    expect(Object.keys(v.agent)).toEqual(['name']);
+    expect(agentDesk(v).deskName).toBe(`${v.agent.name}’s desk`);
+  });
+
+  it.each([
+    ['no name', null], ['undefined', undefined], ['empty', ''], ['blank', '   '], ['not text', 42], ['an object', { first: 'Atlas' }],
+    ['one code point too long', 'W'.repeat(AGENT_GIVEN_NAME_MAX + 1)], ['a line break inside', `At${String.fromCharCode(10)}las`],
+  ])('unnamed (%s): { name: null }, and the desk is "Your agent’s desk"', (_case, agentName) => {
+    const v = buildBookView({ ...hubSceneInput('sample'), agentName });
+    expect(v.agent).toEqual({ name: null });
+    expect(agentDesk(v).deskName).toBe('Your agent’s desk');
+  });
+
+  it('the longest name the form allows is kept whole; surrounding spaces are trimmed, as for the desk', () => {
+    const longest = 'Supercalifragilistic';
+    expect([...longest]).toHaveLength(AGENT_GIVEN_NAME_MAX);
+    expect(buildBookView({ ...hubSceneInput('sample'), agentName: longest }).agent).toEqual({ name: longest });
+    const v = buildBookView({ ...hubSceneInput('sample'), agentName: '  Atlas  ' });
+    expect(v.agent).toEqual({ name: 'Atlas' });
+    expect(agentDesk(v).deskName).toBe('Atlas’s desk');
+  });
+
+  it("every scene: agent.name is plainGivenName of what the reader handed in — the desk's name and the field from one rule", { timeout: 60_000 }, () => {
+    for (const n of SCENE_NAMES) {
+      for (const agentName of [HUB_AGENT_NAME, null, 'W'.repeat(AGENT_GIVEN_NAME_MAX + 1)]) {
+        const v = buildBookView({ ...hubSceneInput(n), agentName });
+        expect(v.agent, n).toEqual({ name: plainGivenName(agentName) });
+        expect(agentDesk(v).deskName, n).toBe(v.agent.name ? `${v.agent.name}’s desk` : 'Your agent’s desk');
+      }
+    }
+  });
+
+  it("through the reader: the caller's own agent is named; an agent that is not the caller's gives null — no other player's name", async () => {
+    expect((await read(hubSceneDocs('sample'))).agent).toEqual({ name: HUB_AGENT_NAME });
+    const foreign = await read(hubSceneDocs('sample', { agent: { ownerId: 'someone-else', name: 'Mallory' } }));
+    expect(foreign.agent).toEqual({ name: null });
+    expect(JSON.stringify(foreign)).not.toContain('Mallory');
+    expect(agentDesk(foreign).deskName).toBe('Your agent’s desk');
+    const tooLong = await read(hubSceneDocs('sample', { agentName: 'W'.repeat(AGENT_GIVEN_NAME_MAX + 1) }));
+    expect(tooLong.agent).toEqual({ name: null });
+  });
+});
+
+describe("B7-6: the view's version stays 3", () => {
+  // (The client reader's own version, and a client on 3 drawing this view: useIdeaBook.firstPaint.jsdom.test.jsx.)
+  it("the server's version is 3, and every scene's view says 3", { timeout: 60_000 }, () => {
+    expect(BOOK_VIEW_VERSION).toBe(3);
+    for (const [n, v] of everyView()) expect(v.version, n).toBe(3);
+  });
+
+  it("the view only grows: B5's top-level fields all stay, with `agent` added", () => {
+    const v = buildBookView(hubSceneInput('sample'));
+    expect(Object.keys(v)).toEqual(['version', 'archetype', 'agent', 'day', 'asOf', 'line', 'split', 'strip', 'groups', 'cash', 'desks', 'history']);
+    expect(Object.keys(v.split.parts.find((x) => x.key === 'agent').use)).toEqual(['amount', 'of', 'pct', 'bar', 'text']);
   });
 });

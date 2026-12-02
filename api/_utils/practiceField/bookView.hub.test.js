@@ -328,20 +328,21 @@ describe('B5-3: the desks by their names, finished by the server', () => {
     }
   });
 
-  it('every scene draws as it drew before, but for the names, the archetype\'s lane and the two new fields', { timeout: 60_000 }, () => {
+  it('every scene draws as it drew before, but for the names, the archetype\'s lane and the two new fields (and B7\'s agent name)', { timeout: 60_000 }, () => {
     for (const n of SCENE_NAMES) {
       const named = buildBookView(hubSceneInput(n));
-      const { archetype, split, ...rest } = named;
+      const { archetype, split, agent, ...rest } = named;
       expect(archetype, n).toEqual({ codeId: 'momentum_chaser', name: 'Trend Follower' });
       expect(split, n).not.toBeNull();
+      expect(agent, n).toEqual({ name: 'Atlas' });
       const back = JSON.stringify(rest)
         .split('open · Atlas’s desk').join('open · your agent’s desk')
         .split('open · Trend Follower’s desk').join('open · your archetype’s desk')
         .split('Atlas’s desk').join('Your agent’s desk')
         .split('Trend Follower’s desk').join('Your archetype’s desk')
         .split('Trend Follower · Short-term').join('Short-term');
-      const { archetype: a0, split: s0, ...fallback } = buildBookView(sceneInput(n));
-      expect([a0, s0], n).toEqual([null, null]);
+      const { archetype: a0, split: s0, agent: g0, ...fallback } = buildBookView(sceneInput(n));
+      expect([a0, s0, g0], n).toEqual([null, null, { name: null }]);
       expect(back, n).toBe(JSON.stringify(fallback));
     }
   });
