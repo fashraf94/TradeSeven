@@ -169,11 +169,13 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
     expect(css()).toContain('radial-gradient(circle, rgba(var(--ft-scrim-rgb), 0.6) 0%, rgba(var(--ft-scrim-rgb), 0) 68%)');
     expect(css()).toContain('rgba(var(--ft-scrim-rgb), 1) 45px');
     // One beat every 10 seconds, the first 0.9 s in; the light 0.2 s after the halo (the design's P3).
-    expect(css()).toContain('animation: hubBandHalo 10000ms ease-out 900ms infinite; animation-play-state: running;');
+    expect(css()).toContain('animation: hubBandHalo 10000ms linear 900ms infinite; animation-play-state: running;');
     expect(css()).toContain('animation: hubBandLight 10000ms linear 1100ms infinite; animation-play-state: running;');
     // The filaments' place: 9 px past the band's edge off the desktop (5 px from the screen's edge), 14 px on it (the design's insets).
     expect(css()).toContain(where === 'desktop' ? 'left: calc(anchor(--hub-band left) - 15px)' : 'left: calc(anchor(--hub-band left) - 10px)');
-    expect(css()).toContain(where === 'desktop' ? 'bottom: 0px;' : 'bottom: 10px;');
+    // Their foot: the page's on the desktop; on the phone shapes 10 px above the tab panel's foot (the review's B4: the phone's root scrolls).
+    expect(css()).toContain(where === 'desktop' ? 'bottom: 0px;' : 'bottom: calc(anchor(--hub-band-foot bottom, 0px) + 10px);');
+    expect(css().includes('[data-hub-book-panel] { anchor-name: --hub-band-foot; }')).toBe(where !== 'desktop');
   });
 
   it.each([
@@ -190,7 +192,7 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
     expect(css()).toContain('rgba(var(--ft-scrim-rgb), 0.3) 45px');
     expect(css()).not.toContain('rgba(var(--ft-scrim-rgb), 0.6) 0%');
     // Still a beat every 10 seconds: only its strength changes.
-    expect(css()).toContain('animation: hubBandHalo 10000ms ease-out 900ms infinite;');
+    expect(css()).toContain('animation: hubBandHalo 10000ms linear 900ms infinite;');
   });
 
   it('the beat follows the market read of each render: open, then closed', async () => {
@@ -263,7 +265,7 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
       expect(el.querySelectorAll('button, a, input, [tabindex]')).toHaveLength(0);
     }
     // The rails and ticks take no pointer; the halos sit under the band's words and figures (the band is its own stacking context).
-    expect(css()).toMatch(/\[data-hub-band-rail\] \{\s*display: block; position: absolute; width: 3px; bottom: \d+px; overflow: hidden; pointer-events: none;/);
+    expect(css()).toMatch(/\[data-hub-band-rail\] \{\s*display: block; position: absolute; width: 3px; bottom: [^;]+; overflow: hidden; pointer-events: none;/);
     expect(css()).toContain('[data-hub-band-tick] { display: block; position: absolute; height: 1px; pointer-events: none;');
     expect(css()).toContain('content: ""; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; z-index: -1; opacity: 0;');
     expect(band().style.isolation).toBe('isolate');
@@ -282,6 +284,10 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
     expect(BAND_PULSE_KEYFRAMES).toEqual(['hubBandHalo', 'hubBandLight']);
     expect([...css().matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])).toEqual(['hubBandHalo', 'hubBandLight']);
     expect(keyframeProperties(css(), 'hubBandHalo')).toEqual(['opacity']);
+    // The halo's curve is the design's ease-out over its whole 1.3 s (the review's B6): its peak 181 ms in (1.81 % of the period), gone by
+    // 1.3 s (13 %).
+    expect(css()).toContain('0.91% { opacity: 0.294; } 1.81% { opacity: 0.57; } 2.86% { opacity: 0.485; }');
+    expect(css()).toContain('11.7% { opacity: 0.012; } 13% { opacity: 0; } 100% { opacity: 0; } }');
     expect(keyframeProperties(css(), 'hubBandLight')).toEqual(['opacity', 'transform']);
     // The reader bites: a planted filter is seen.
     expect(keyframeProperties('@keyframes x { 0% { filter: brightness(1); } }', 'x')).toEqual(['filter']);
@@ -371,7 +377,7 @@ describe('a long name\'s size on the desktop, chosen by its length (Amendment H 
 });
 
 describe('the desktop\'s figures on a narrow desktop hub (the build prompt\'s ST-4)', () => {
-  it.each([[1080, 148], [1100, 148], [1139, 148], [1140, 172], [1216, 172]])('a %i px desktop hub: %i px figures', async (hubWidth, figure) => {
+  it.each([[1080, 144], [1100, 144], [1146, 148], [1170, 160], [1190, 172], [1216, 172]])('a %i px desktop hub: %i px figures', async (hubWidth, figure) => {
     await render('desktop', hubWidth);
     const row = [...band().children].find((el) => el.style.gridTemplateAreas);
     expect(row.style.gridTemplateColumns).toBe(`${figure}px minmax(0, 1fr) 400px minmax(0, 1fr) ${figure}px`);

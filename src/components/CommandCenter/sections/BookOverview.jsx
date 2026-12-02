@@ -51,13 +51,6 @@ function needsYouActionStyle(canAct) {
 }
 
 /**
- * "Needs you" (PH-12, PH-26): the next action the hub's selector returns, as one slim line. The first deployment's action is the
- * deploy provider's hold (`holdWiring` / `holding`, the card's own control id), so its words and its phases are the card's: its
- * label is the card's own "Hold to deploy" (COPY.deploy.hold; review S3F-3, Amendment B PH-33 R9), never the candidate's short
- * "Deploy", because a tap does nothing on a hold. Its screen-reader name and its "Locked in" are HubHold's, as on the card. Every other
- * kind's action is the design's text action beside "Later" (PH-76).
- */
-/**
  * Amendment H PH-92 (the cleanup's Q-4): below this hub width the strip puts its action and "Later" on their own row under the title, at
  * every kind; at it and wider the title gives way beside them (PH-76). The width is the hub's own, handed in; nothing measures.
  */
@@ -68,6 +61,13 @@ export function needsYouRowBelow(width) {
   return typeof width === 'number' && width > 0 && width < NEEDS_YOU_ROW_BELOW;
 }
 
+/**
+ * "Needs you" (PH-12, PH-26): the next action the hub's selector returns, as one slim line. The first deployment's action is the
+ * deploy provider's hold (`holdWiring` / `holding`, the card's own control id), so its words and its phases are the card's: its
+ * label is the card's own "Hold to deploy" (COPY.deploy.hold; review S3F-3, Amendment B PH-33 R9), never the candidate's short
+ * "Deploy", because a tap does nothing on a hold. Its screen-reader name and its "Locked in" are HubHold's, as on the card. Every other
+ * kind's action is the design's text action beside "Later" (PH-76). `rowBelow` (PH-92): the actions take their own row under the title.
+ */
 export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring = null, holding = null, rowBelow = false }) {
   const candidate = nextAction?.status === 'ready' ? nextAction.candidate : null;
   if (!candidate) return null;

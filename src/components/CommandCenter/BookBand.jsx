@@ -33,8 +33,8 @@
 // figures. No name or role is hyphenated or broken inside a word unless the word alone is wider than its half, and "short-term slot"
 // is kept together (hub/bandModel.js bandKeepWhole, drawn as one inline block). Nothing measures.
 // The pulse slice (Amendment H, the founder's live check of 2 Dec): on the phone, tablet and stacked compositions each half centres its
-// name, role, figure and status down the middle of its own half (PH-85); the figures are 76, 116 and 172 px (PH-86; 148 px on a desktop
-// hub under 1140 px, the build prompt's ST-4), and the agent's form is drawn larger than its box, clipped to it, so it fills its box as
+// name, role, figure and status down the middle of its own half (PH-85); the figures are 76, 116 and 172 px (PH-86; on a desktop hub under
+// 1190 px the largest that leaves each name column 140 px, never under today's 144: the build prompt's ST-4), and the agent's form is drawn larger than its box, clipped to it, so it fills its box as
 // the archetype's armoured form fills its own; both halves always draw their chevron (PH-91); on the desktop a long name takes a smaller
 // size by its length (PH-90). The archetype's phone rate is the one setting hub/hubFlags.js BAND_ARCHETYPE_PHONE (PH-89). And the band
 // draws the pulse (BandPulse.jsx, PH-87): to let its filaments run past the band's edge and down the page while the band still clips its
@@ -216,17 +216,36 @@ function BandName({ shape, who, name, role, right = false, area, hidden = false,
 function BandStatus({ shape, who, text, tone, right = false, area, hidden = false }) {
   const s = bandSizesOf(shape);
   const desk = shape === BAND_SHAPES.DESK;
+  if (!desk) {
+    // PH-85: off the desktop the line sits down the middle of the half. Drawn as one centred run of text with the dot inline — before
+    // the first word on the agent's half, after the last on the archetype's — so a line that wraps keeps its dot beside its words (as a
+    // flex row it would leave the dot at the half's edge: the review's B5, seen at 320).
+    const dot = text ? <span aria-hidden="true" data-hub-band-dot="" style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', verticalAlign: 'middle', margin: right ? '0 0 0 6px' : '0 6px 0 0', background: tone }} /> : null;
+    return (
+      <div
+        data-hub-band-status={who}
+        aria-hidden={hidden ? 'true' : undefined}
+        style={{
+          gridArea: area, display: 'block', minWidth: 0, fontSize: s.status, color: C.ink2, lineHeight: 1.35, minHeight: s.statusMin, marginTop: 6,
+          textAlign: 'center', textWrap: 'pretty', overflowWrap: 'anywhere',
+        }}
+      >
+        {right ? null : dot}
+        {text ? <span>{text}</span> : null}
+        {right ? dot : null}
+      </div>
+    );
+  }
   return (
     <div
       data-hub-band-status={who}
       aria-hidden={hidden ? 'true' : undefined}
       style={{
-        // PH-85: off the desktop the dot and the line sit down the middle of the half.
-        gridArea: area, display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: desk ? 'flex-start' : 'center', alignItems: 'flex-start', gap: 6, minWidth: 0,
-        fontSize: s.status, color: C.ink2, lineHeight: 1.35, minHeight: s.statusMin, marginTop: desk ? 8 : 6, textAlign: desk ? (right ? 'right' : 'left') : 'center',
+        gridArea: area, display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: 'flex-start', alignItems: 'flex-start', gap: 6, minWidth: 0,
+        fontSize: s.status, color: C.ink2, lineHeight: 1.35, minHeight: s.statusMin, marginTop: 8, textAlign: right ? 'right' : 'left',
       }}
     >
-      {text ? <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, marginTop: desk ? 6 : 5, background: tone }} /> : null}
+      {text ? <span aria-hidden="true" data-hub-band-dot="" style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, marginTop: 6, background: tone }} /> : null}
       {text ? <span style={{ minWidth: 0, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{text}</span> : null}
     </div>
   );

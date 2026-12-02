@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  HALF_LATE_GAP_MS, HALF_MAX_LATE_SHARE, HALF_MIN_FPS, LIVE_MAX_P95_MS, LIVE_MIN_FPS, RUN_MIN_MS, TIMING_RUN_MS, TIMING_VERDICTS,
+  BOTH_MIN_SHARE, BOTH_VIEWS, HALF_LATE_GAP_MS, HALF_MAX_LATE_SHARE, HALF_MIN_FPS, LIVE_MAX_P95_MS, LIVE_MIN_FPS, RUN_MIN_MS, TIMING_RUN_MS, TIMING_VERDICTS,
   timingReading, timingVerdict,
 } from './hubBandTimingVerdict';
 
@@ -58,7 +58,7 @@ describe('the reading of a run: frames a second, the 95th-percentile frame time,
 
   it('nothing measured: no numbers and no verdict', () => {
     for (const none of [[], [{ t: 1, cost: 2 }], null, undefined, [{ t: NaN, cost: 1 }, { t: 5, cost: 1 }]]) {
-      expect(timingReading(none), JSON.stringify(none)).toEqual({ frames: 0, measuredMs: 0, fps: null, avgMs: null, p95Ms: null, lateShare: null, verdict: null });
+      expect(timingReading(none), JSON.stringify(none)).toEqual({ frames: 0, measuredMs: 0, fps: null, avgMs: null, p95Ms: null, lateShare: null, bothShare: null, verdict: null });
     }
   });
 });
@@ -92,6 +92,20 @@ describe('the verdict from given samples, on each side of each threshold', () =>
     expect(timingReading(samplesOf({ frames: 3600, cost: costsWithP95(3601, 12) })).verdict).toBe('half');
     expect(timingVerdict({ fps: 60, p95Ms: 8, lateShare: 0.2 })).toBe('live');
     expect(timingVerdict({ fps: 60, p95Ms: 9, lateShare: 0.2 })).toBe('still');
+  });
+
+  // The review's B3: the page times TWO figures; a run whose frames drew fewer (a figure failed to load, a view was lost) says nothing.
+  it('a run that drew both figures in under 95 % of its frames gives no verdict; 95 % exactly gives one', () => {
+    expect([BOTH_MIN_SHARE, BOTH_VIEWS]).toEqual([0.95, 2]);
+    /** 2,000 samples (1,999 frames over the 60 s), the first `ones` of them drawing one view. */
+    const withOnes = (ones) => samplesOf({ frames: 1999 }).map((s, i) => ({ ...s, views: i < ones ? 1 : 2 }));
+    expect(timingReading(withOnes(0))).toMatchObject({ bothShare: 1, verdict: 'half' });
+    // 100 of 2,000 with one view: 95 % exactly drew both — a verdict.
+    expect(timingReading(withOnes(100))).toMatchObject({ bothShare: 0.95, verdict: 'half' });
+    // 101: 94.95 % — none.
+    expect(timingReading(withOnes(101))).toMatchObject({ bothShare: 0.9495, verdict: null });
+    // One figure throughout: none, however fast.
+    expect(timingReading(samplesOf({ frames: 3600 }).map((s) => ({ ...s, views: 1 }))).verdict).toBeNull();
   });
 
   it('a run that measured less than 57 of its 60 seconds gives no verdict; 57 exactly gives one', () => {

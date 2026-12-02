@@ -19,13 +19,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import AgentForm from '../components/AgentForm/AgentForm';
+import { formForArchetype } from '../components/AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../components/AgentForm/agentGrowth';
 import { loadAgentFormEngine } from '../components/AgentForm/loadEngine';
 import useIdeaBook from '../components/PracticeField/useIdeaBook';
 import { useAuthIdentity } from '../services/authIdentity';
 import { cssVar } from '../theme/cssTokens';
 import { TIMING_FIGURE, timingAgentDrawSize, timingPulseCss, timingSheetCss } from './hubBandTimingPulse';
-import { TIMING_RUN_MS, timingReading } from './hubBandTimingVerdict';
+import { BOTH_MIN_SHARE, TIMING_RUN_MS, timingReading } from './hubBandTimingVerdict';
 
 /** The page's words. */
 export const TIMING_COPY = Object.freeze({
@@ -35,7 +36,9 @@ export const TIMING_COPY = Object.freeze({
   checking: 'Checking your account…',
   closed: 'This page isn’t open on this account.',
   failed: 'Couldn’t check your account. Reload the page to try again.',
-  reducedMotion: 'This phone asks for reduced motion. The timing draws the figures moving anyway, as a player without that setting sees them.',
+  reducedMotion: 'This phone asks for reduced motion, so the page draws the figures moving but no pulse, and the timing leaves the pulse out. For the full timing, turn Reduce Motion off, then reload.',
+  noFigure: 'This book’s archetype has no figure to draw, so the two figures can’t be timed.',
+  oneFigure: 'The run did not draw both figures in most of its frames (did a figure fail to load?). Time it again.',
   start: 'Start the 60-second timing',
   again: 'Time it again',
   running: (s) => `Timing… ${s} s left`,
@@ -111,6 +114,7 @@ function useTimingRun() {
 }
 
 function Reading({ reading }) {
+  if (reading && reading.verdict === null && reading.bothShare !== null && reading.bothShare < BOTH_MIN_SHARE) return <p data-hub-band-timing-short="one" style={{ color: C.ink2 }}>{TIMING_COPY.oneFigure}</p>;
   if (!reading || reading.verdict === null) return <p data-hub-band-timing-short="" style={{ color: C.ink2 }}>{TIMING_COPY.short}</p>;
   return (
     <div data-hub-band-timing-reading={reading.verdict} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -129,11 +133,13 @@ function Timing({ book }) {
   const reduced = !!useReducedMotion();
   const { run, start } = useTimingRun();
   const codeId = book && book.archetype && typeof book.archetype.codeId === 'string' ? book.archetype.codeId : null;
+  // The question is whether the phone can draw two figures: with no figure for the book's archetype there is nothing to time.
+  const drawable = formForArchetype(codeId) !== 'none';
   return (
     <>
-      <TimingBand codeId={codeId} />
-      {reduced ? <p style={{ color: C.ink2 }}>{TIMING_COPY.reducedMotion}</p> : null}
-      {run.phase === 'running' ? (
+      <TimingBand codeId={drawable ? codeId : null} />
+      {reduced ? <p data-hub-band-timing-reduced="" style={{ color: C.ink2 }}>{TIMING_COPY.reducedMotion}</p> : null}
+      {!drawable ? <p data-hub-band-timing-gate="no-figure">{TIMING_COPY.noFigure}</p> : run.phase === 'running' ? (
         <p data-hub-band-timing-running="" role="status" style={{ fontWeight: 600 }}>{TIMING_COPY.running(run.left)}</p>
       ) : (
         <button type="button" data-hub-band-timing-start="" onClick={start} style={{ minHeight: 48, borderRadius: 12, border: `1px solid ${C.teal}`, background: 'transparent', color: C.ink, fontSize: 16, fontWeight: 600, padding: '0 16px' }}>
@@ -147,7 +153,7 @@ function Timing({ book }) {
 
 export default function HubBandTiming() {
   const identity = useAuthIdentity();
-  const read = useIdeaBook({ enabled: true });
+  const { read } = useIdeaBook({ enabled: true });
   const signedOut = identity?.resolved === true && typeof identity.uid !== 'string';
   let body;
   if (signedOut) body = <p data-hub-band-timing-gate="signed-out">{TIMING_COPY.signIn}</p>;

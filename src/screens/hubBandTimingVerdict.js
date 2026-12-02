@@ -15,7 +15,7 @@
 // frames at 8 ms or under; otherwise half rate; otherwise still". Half rate's own condition is the rule's record (the agent form S0
 // report §8, Phase 0 §5): "a steady 30 fps with late ≤ 5 %", read here from the same run (drawing every other frame needs the phone to
 // hold at least 30 frames a second without long gaps). A run that measured less than RUN_MIN_MS of frames — the page hidden, the loop
-// stopped — gives no verdict: it is run again.
+// stopped — or that drew fewer than two figures in more than 5 % of its frames gives no verdict: it is run again.
 
 /** The run: 60 seconds (PH-89). */
 export const TIMING_RUN_MS = 60000;
@@ -30,6 +30,13 @@ export const HALF_MIN_FPS = 30;
 /** ...with at most this share of gaps late, a late gap being longer than HALF_LATE_GAP_MS (1.5 frames at the half rate's 33 ms). */
 export const HALF_MAX_LATE_SHARE = 0.05;
 export const HALF_LATE_GAP_MS = 50;
+
+/**
+ * The run times TWO figures: a frame sample's `views` is how many views the engine drew in it. A run in which fewer than this share of
+ * frames drew both band figures (one failed to load, its WebGL view was lost) gives no verdict.
+ */
+export const BOTH_MIN_SHARE = 0.95;
+export const BOTH_VIEWS = 2;
 
 /** The three verdicts — the values of src/components/CommandCenter/hub/hubFlags.js BAND_ARCHETYPE_PHONE. */
 export const TIMING_VERDICTS = Object.freeze({ LIVE: 'live', HALF: 'half', STILL: 'still' });
@@ -51,14 +58,17 @@ export function timingReading(samples) {
     measuredMs += gap;
     if (gap > HALF_LATE_GAP_MS) late += 1;
   }
-  if (frames < 1 || measuredMs <= 0) return { frames: 0, measuredMs: 0, fps: null, avgMs: null, p95Ms: null, lateShare: null, verdict: null };
+  if (frames < 1 || measuredMs <= 0) return { frames: 0, measuredMs: 0, fps: null, avgMs: null, p95Ms: null, lateShare: null, bothShare: null, verdict: null };
   const costs = list.map((s) => s.cost).sort((a, b) => a - b);
   const n = costs.length;
   const avgMs = costs.reduce((a, b) => a + b, 0) / n;
   const p95Ms = costs[Math.min(n - 1, Math.floor(n * 0.95))];
   const fps = frames / (measuredMs / 1000);
   const lateShare = late / frames;
-  return { frames, measuredMs, fps, avgMs, p95Ms, lateShare, verdict: measuredMs < RUN_MIN_MS ? null : timingVerdict({ fps, p95Ms, lateShare }) };
+  // A sample with no `views` (an engine that does not say) is not held against the run.
+  const bothShare = list.filter((s) => !Number.isFinite(s.views) || s.views >= BOTH_VIEWS).length / list.length;
+  const enough = measuredMs >= RUN_MIN_MS && bothShare >= BOTH_MIN_SHARE;
+  return { frames, measuredMs, fps, avgMs, p95Ms, lateShare, bothShare, verdict: enough ? timingVerdict({ fps, p95Ms, lateShare }) : null };
 }
 
 /** PH-15's rule over a reading's numbers. */

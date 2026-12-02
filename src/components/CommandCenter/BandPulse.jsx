@@ -8,9 +8,11 @@
 //                  bandSectionStyle), so it never covers a word;
 //   - a filament   one per side (the design's Rails): a 1 px line 9 px outside the band's edge on the phone shapes (5 px from the
 //                  screen's edge, the design's `inset 5`) and 14 px outside it on the desktop (`inset -14`), from its figure's middle
-//                  down to the page's foot, joined to its figure by a short tick (and, off the desktop, to the split bar by another);
+//                  down to the foot of the page's content, joined to its figure by a short tick (and, off the desktop, to the split
+//                  bar by another);
 //   - the beat     one every 10 seconds (the design's P3.period), the first 0.9 s after the band arrives (P3.first): both halos rise
-//                  and fall over 1.3 s (P3.halo), and 0.2 s in (P3.lead) a light runs down each filament over 2 s and fades.
+//                  and fall over 1.3 s (P3.halo; the design's ease-out over the whole run, so the peak lands 181 ms in — its curve
+//                  sampled into the keyframes' stops, linear between them), and 0.2 s in (P3.lead) a light runs down each filament over 2 s and fades.
 // The plain beat is neutral and comes from both sides (the design's `p3Fire(root, null, dim)`: P3.neutral 0.6); while the market is not
 // open the same beat is drawn at 0.3 of its strength (P3.after), from the hub's own render-time market read (hub/bandModel.js bandBeatOf).
 // Not drawn at all for a player who asks for reduced motion (the hub's one source, framer-motion's useReducedMotion, handed in; the sheet
@@ -31,7 +33,11 @@ import { tint } from './hub/hubStyle';
 /** PH-88: the pulse's keyframes, by name — the only keyframes in the hub (the motion guard reads this list and this file). */
 export const BAND_PULSE_KEYFRAMES = /* @__PURE__ */ Object.freeze(['hubBandHalo', 'hubBandLight']);
 
-/** The design's timings (ccp3-pulse.jsx P3), in ms: the period, the first beat, the halo's rise and fall, the light's lead and run. */
+/**
+ * The design's timings (ccp3-pulse.jsx P3), in ms: the period, the first beat, the halo's rise and fall, the light's lead and run. The
+ * keyframes' stops are these as offsets of the period, written as literals (the halo's 1.3 s is 0 to 13 %, the light's 2 s run 0 to 20 %),
+ * so the motion guard reads every stop; CommandCenterHub.bandPulse.jsdom.test.jsx holds the two together.
+ */
 export const BAND_PULSE_TIMING = /* @__PURE__ */ Object.freeze({ period: 10000, first: 900, halo: 1300, lead: 200, run: 2000 });
 
 /** The beat's strength (P3.neutral; P3.after while the market is not open), carried by the paint, so one set of keyframes draws both. */
@@ -43,8 +49,6 @@ const ARCHETYPE_FIGURE = '[data-hub-stage] [data-hub-band-figure-state]';
 const ARCHETYPE_BOX = '[data-hub-stage] [data-hub-band-figure="archetype"]';
 const BAR_SEGMENTS = '[data-hub-stage] [data-hub-band-bar] > :first-child';
 
-/** A share of the period, as a keyframe offset. */
-const at = (ms) => `${+((ms / BAND_PULSE_TIMING.period) * 100).toFixed(2)}%`;
 
 /**
  * The pulse's style sheet. `wide`: the desktop's filaments (14 px outside the band, to the page's foot, no bar ticks); otherwise the phone
@@ -52,11 +56,15 @@ const at = (ms) => `${+((ms / BAND_PULSE_TIMING.period) * 100).toFixed(2)}%`;
  * A function, so nothing of it is built at module load (a switch-off build keeps no string).
  */
 export function bandPulseCss({ wide = false, beat = BAND_BEATS.OPEN, paused = false } = {}) {
-  const { period, first, halo, lead, run } = BAND_PULSE_TIMING;
+  const { period, first, lead } = BAND_PULSE_TIMING;
   const k = beat === BAND_BEATS.QUIET ? STRENGTH.quiet : STRENGTH.open;
   const state = paused ? 'paused' : 'running';
   const out = wide ? 14 : 9;
-  const foot = wide ? 0 : 10;
+  // The filament's foot: on the desktop the page's own (the hub's root is the page); on the phone shapes 10 px above the foot of the tab
+  // panel (the design's content wrap), since the phone's root is its scroller and a bare `bottom` there is one screen down; with no
+  // panel (the timing page), 10 px above the screen's foot.
+  const foot = wide ? '0px' : 'calc(anchor(--hub-band-foot bottom, 0px) + 10px)';
+  const footAnchor = wide ? '' : '\n  [data-hub-book-panel] { anchor-name: --hub-band-foot; }';
   const line = tint('scrim', 0.14);
   const ticks = wide ? '' : `
   [data-hub-band-tick="bar-agent"] { top: anchor(--hub-band-bar center); left: calc(anchor(--hub-band left) - ${out}px); right: anchor(--hub-band-bar left); }
@@ -64,17 +72,17 @@ export function bandPulseCss({ wide = false, beat = BAND_BEATS.OPEN, paused = fa
   return `${AGENT_CELL}::before, ${ARCHETYPE_FIGURE}::before {
   content: ""; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; z-index: -1; opacity: 0;
   background: radial-gradient(circle, ${tint('scrim', +(0.6 * k).toFixed(2))} 0%, ${tint('scrim', 0)} 68%);
-  animation: hubBandHalo ${period}ms ease-out ${first}ms infinite; animation-play-state: ${state};
+  animation: hubBandHalo ${period}ms linear ${first}ms infinite; animation-play-state: ${state};
 }
-@keyframes hubBandHalo { 0% { opacity: 0; } ${at(halo * 0.22)} { opacity: 0.57; } ${at(halo)} { opacity: 0; } 100% { opacity: 0; } }
+@keyframes hubBandHalo { 0% { opacity: 0; } 0.91% { opacity: 0.294; } 1.81% { opacity: 0.57; } 2.86% { opacity: 0.485; } 3.9% { opacity: 0.405; } 5.2% { opacity: 0.314; } 6.5% { opacity: 0.23; } 7.8% { opacity: 0.157; } 9.1% { opacity: 0.095; } 10.4% { opacity: 0.046; } 11.7% { opacity: 0.012; } 13% { opacity: 0; } 100% { opacity: 0; } }
 [data-hub-band-rail], [data-hub-band-tick] { display: none; }
 @supports (anchor-name: --hub-band) {
   [data-hub-stage] { anchor-name: --hub-band; }
   ${AGENT_CELL} { anchor-name: --hub-band-a; }
   ${ARCHETYPE_BOX} { anchor-name: --hub-band-x; }
-  ${BAR_SEGMENTS} { anchor-name: --hub-band-bar; }
+  ${BAR_SEGMENTS} { anchor-name: --hub-band-bar; }${footAnchor}
   [data-hub-band-rail] {
-    display: block; position: absolute; width: 3px; bottom: ${foot}px; overflow: hidden; pointer-events: none;
+    display: block; position: absolute; width: 3px; bottom: ${foot}; overflow: hidden; pointer-events: none;
     background: linear-gradient(to bottom, ${line}, ${tint('scrim', 0.03)}) 1px 0 / 1px 100% no-repeat;
   }
   [data-hub-band-rail="agent"] { top: anchor(--hub-band-a center); left: calc(anchor(--hub-band left) - ${out + 1}px); }
@@ -90,10 +98,10 @@ export function bandPulseCss({ wide = false, beat = BAND_BEATS.OPEN, paused = fa
 }
 @keyframes hubBandLight {
   0% { opacity: 0; transform: translateY(-45px); }
-  ${at(run * 0.03)} { opacity: 0.54; transform: translateY(calc(3% - 45px)); }
-  ${at(run * 0.35)} { opacity: 0.3; transform: translateY(calc(35% - 45px)); }
-  ${at(run * 0.7)} { opacity: 0.12; transform: translateY(calc(70% - 45px)); }
-  ${at(run)} { opacity: 0; transform: translateY(calc(100% - 45px)); }
+  0.6% { opacity: 0.54; transform: translateY(calc(3% - 45px)); }
+  7% { opacity: 0.3; transform: translateY(calc(35% - 45px)); }
+  14% { opacity: 0.12; transform: translateY(calc(70% - 45px)); }
+  20% { opacity: 0; transform: translateY(calc(100% - 45px)); }
   100% { opacity: 0; transform: translateY(calc(100% - 45px)); }
 }
 @media (prefers-reduced-motion: reduce) {

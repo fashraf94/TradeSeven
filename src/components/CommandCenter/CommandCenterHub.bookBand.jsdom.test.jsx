@@ -230,7 +230,12 @@ describe('the band: the agent at the left, the archetype at the right, each with
       expect([agentCell.style.justifySelf, archetypeFigure.style.justifySelf]).toEqual(['center', 'center']);
       for (const who of ['agent', 'archetype']) {
         expect([nameBlock(who).style.alignItems, nameBlock(who).style.textAlign], who).toEqual(['center', 'center']);
-        expect([statusOf(who).style.justifyContent, statusOf(who).style.textAlign], who).toEqual(['center', 'center']);
+        // One centred run of text with the dot inline beside its words (the review's B5): before the first word on the agent's half,
+        // after the last on the archetype's, so a wrapped line keeps its dot.
+        expect([statusOf(who).style.display, statusOf(who).style.textAlign], who).toEqual(['block', 'center']);
+        const dot = statusOf(who).querySelector('[data-hub-band-dot]');
+        expect([dot.style.display, dot.style.verticalAlign, dot.getAttribute('aria-hidden')], who).toEqual(['inline-block', 'middle', 'true']);
+        expect(dot === (who === 'agent' ? statusOf(who).firstElementChild : statusOf(who).lastElementChild), who).toBe(true);
       }
     }
   });
@@ -518,7 +523,8 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     // The design's colours: the agent's desk teal, the archetype's gold, each status dot its own desk's.
     const seg = (key) => bar().querySelector(`[data-hub-band-segment="${key}"]`).style.background;
     expect([seg('agent'), fill('agent').style.background, seg('archetype'), fill('archetype').style.background]).toEqual(['rgba(var(--ft-teal-rgb), 0.28)', 'var(--ft-teal)', 'rgba(var(--ft-gold-rgb), 0.28)', 'var(--ft-gold)']);
-    expect([statusOf('agent').children[0].style.background, statusOf('archetype').children[0].style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
+    const dot = (who) => statusOf(who).querySelector('[data-hub-band-dot]');
+    expect([dot('agent').style.background, dot('archetype').style.background]).toEqual(['var(--ft-teal)', 'var(--ft-gold)']);
     // The bar sits in the band; on the phone shapes under the halves, on the desktop between them.
     expect(precedes(nameBlock('agent'), bar())).toBe(true);
     expect(precedes(bar(), where === 'desktop' ? nameBlock('archetype') : document.querySelector('[data-hub-book-tabs]'))).toBe(true);

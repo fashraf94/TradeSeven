@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BAND_AGENT_NAME_MAX, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandKeepWhole, bandOf,
   bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandHalfAreasOf,
-  bandOpensOf, bandNameSizeOf, bandAgentDrawSize, bandBeatOf, BAND_AGENT_FILL, BAND_AGENT_FILL_DEFAULT, BAND_BEATS, BAND_DESK_FULL_MIN,
-  BAND_DESK_NARROW_FIGURE, BAND_PHONE_MODES,
+  bandOpensOf, bandNameSizeOf, bandAgentDrawSize, bandBeatOf, BAND_AGENT_FILL, BAND_AGENT_FILL_DEFAULT, BAND_BEATS, BAND_DESK_ROW_FIXED,
+  BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX, bandDeskFigure, BAND_PHONE_MODES,
 } from './bandModel';
 import * as BAND_MODEL from './bandModel';
 import { BOOK_DESK_IDS } from './bookTabs';
@@ -138,17 +138,24 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandSizesOf('p320').figure).toBe(76);
     expect(bandSizesOf('p390').figure).toBe(116);
     expect(bandSizesOf('desk').figure).toBe(172);
-    // ST-4: on a desktop hub narrower than 1140 px the figures are 148 px, the largest size that leaves every catalogue name whole there;
-    // from 1140 up, PH-86's 172. Only the desktop takes the width; no width known reads as the full size.
-    expect([BAND_DESK_FULL_MIN, BAND_DESK_NARROW_FIGURE]).toEqual([1140, 148]);
-    expect([1080, 1100, 1139, 1140, 1216, 1600, null, 0, NaN].map((w) => bandSizesOf('desk', w).figure)).toEqual([148, 148, 148, 172, 172, 172, 172, 172, 172]);
+    // ST-4 (the review's B2): on the desktop the figures are the largest, in 4 px steps, that leave each name column 140 px — PH-86's 172
+    // from a 1190 px hub, never under today's 144. Only the desktop takes the width; no width known reads as the full size.
+    expect([BAND_DESK_ROW_FIXED, BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX]).toEqual([566, 140, 144, 172]);
+    expect([1080, 1100, 1139, 1140, 1146, 1150, 1160, 1170, 1180, 1189, 1190, 1216, 1600, null, 0, NaN].map((w) => bandSizesOf('desk', w).figure))
+      .toEqual([144, 144, 144, 144, 148, 152, 156, 160, 164, 168, 172, 172, 172, 172, 172, 172]);
+    // Wherever the figure is over today's 144, each name column keeps at least 140 px: (hub - the row's fixed parts) / 2 - figure.
+    for (let w = 1080; w <= 1300; w += 1) {
+      const f = bandDeskFigure(w);
+      if (f > 144) expect((w - 566) / 2 - f, String(w)).toBeGreaterThanOrEqual(140);
+      expect(f % 4, String(w)).toBe(0);
+    }
     expect([bandSizesOf('p390', 1000).figure, bandSizesOf('p320', 1000).figure]).toEqual([116, 76]);
     expect([bandSizesOf('p390').name, bandSizesOf('p320').name]).toEqual([16, 13.5]);
     // The design's numbers for each shape, whole (review S2T: only the figures' were pinned).
     // Amendment G PH-75: off the desktop the name block sits above its figure, so it has no top padding to meet the figure's top, and a
     // gap of its own under it (textGap); the desktop's block keeps its top padding beside the figure, with no gap under it.
     expect(bandSizesOf('desk')).toEqual({ figure: 172, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
-    expect(bandSizesOf('desk', 1100)).toEqual({ figure: 148, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
+    expect(bandSizesOf('desk', 1100)).toEqual({ figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 });
     expect(bandSizesOf('p320')).toEqual({ figure: 76, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 });
     expect(bandSizesOf('p390')).toEqual({ figure: 116, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 });
   });
@@ -180,7 +187,7 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandAgentDrawSize('p390', null, 'momentum_chaser')).toBe(203);
     expect(bandAgentDrawSize('p320', null, 'degen')).toBe(110);
     expect(bandAgentDrawSize('desk', 1216, 'analyst')).toBe(275);
-    expect(bandAgentDrawSize('desk', 1100, 'analyst')).toBe(237);
+    expect(bandAgentDrawSize('desk', 1100, 'analyst')).toBe(230);
     for (const unknown of [null, undefined, 'retired_archetype', 'toString', '']) expect(bandAgentDrawSize('p390', null, unknown), String(unknown)).toBe(186);
     // Never smaller than the box.
     for (const fill of Object.values(BAND_AGENT_FILL)) expect(fill).toBeGreaterThan(1);

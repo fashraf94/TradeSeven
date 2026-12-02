@@ -5,6 +5,8 @@
 // The band timing page (Amendment H PH-89): its gate (the Idea book's own read: the timing only for a player it admits), what it draws
 // (both band figures live at the 390 shape's sizes, and the pulse — the hub's own sheet, its copy pinned equal here), its 60-second run
 // on the engine's frame samples and the reading it shows; and App's two lines that reach it only with the switch on and the address.
+// The gate runs the REAL Idea book read (src/components/PracticeField/useIdeaBook.js) with only its route and the identity stubbed: a
+// mock of the hook's answer once hid that the page read the hook's `{ read, refresh }` as the read itself (the review's B1).
 
 import React, { Component, act } from 'react';
 import { readFileSync } from 'node:fs';
@@ -26,9 +28,17 @@ const engine = vi.hoisted(() => ({ listeners: new Set(), loads: 0 }));
 vi.mock('../components/AgentForm/loadEngine', () => ({
   loadAgentFormEngine: () => { engine.loads += 1; return Promise.resolve({ getAgentFormEngine: () => ({ onFrame: (fn) => { engine.listeners.add(fn); return () => engine.listeners.delete(fn); } }) }); },
 }));
-const gate = vi.hoisted(() => ({ identity: { resolved: true, uid: 'uid-F', authEpoch: 1 }, read: { status: 'loading', book: null } }));
+/** The identity, and the book route's answer: `{ status, body }`, `'pending'` (never answers) or `'throws'` (a network failure). */
+const gate = vi.hoisted(() => ({ identity: null, answer: 'pending', urls: [], seq: 0 }));
 vi.mock('../services/authIdentity', () => ({ useAuthIdentity: () => gate.identity }));
-vi.mock('../components/PracticeField/useIdeaBook', () => ({ default: (args) => { gate.args = args; return gate.read; } }));
+vi.mock('../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (url) => {
+    gate.urls.push(String(url));
+    if (gate.answer === 'pending') return new Promise(() => {});
+    if (gate.answer === 'throws') throw new Error('network');
+    return { ok: gate.answer.status >= 200 && gate.answer.status < 300, status: gate.answer.status, json: async () => gate.answer.body };
+  },
+}));
 
 import HubBandTiming, { TIMING_COPY } from './HubBandTiming';
 import { TIMING_AGENT_FILL, TIMING_AGENT_FILL_DEFAULT, TIMING_FIGURE, timingAgentDrawSize, timingPulseCss, timingSheetCss } from './hubBandTimingPulse';
@@ -44,8 +54,11 @@ beforeEach(() => {
   forms.live.clear();
   engine.listeners.clear();
   engine.loads = 0;
-  gate.identity = { resolved: true, uid: 'uid-F', authEpoch: 1 };
-  gate.read = { status: 'loading', book: null };
+  // A new owner each row: the read keeps its last good answer per owner across mounts.
+  gate.seq += 1;
+  gate.identity = { resolved: true, uid: `uid-F${gate.seq}`, authEpoch: 1 };
+  gate.answer = 'pending';
+  gate.urls = [];
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -57,22 +70,26 @@ afterEach(() => {
 });
 const render = async () => { await act(async () => { root.render(<HubBandTiming />); }); await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); }); };
 const probes = () => [...forms.live.values()].map((f) => f.history.at(-1));
-const bookWith = (codeId) => ({ archetype: { codeId, name: 'Trend Follower' } });
+const bookWith = (codeId) => ({ version: 3, archetype: { codeId, name: 'Trend Follower' } });
+/** The route answers a book (a listed player). */
+const admit = (codeId) => { gate.answer = { status: 200, body: { book: bookWith(codeId) } }; };
 
 describe('the gate: the timing is drawn only for a player the Idea book\'s own read admits (PH-89)', () => {
-  it('asks the existing read (the book route), enabled, and nothing else', async () => {
+  it('asks the existing read — the book route, through the Idea book\'s own reader — and nothing else', async () => {
     await render();
-    expect(gate.args).toEqual({ enabled: true });
+    expect(gate.urls).toEqual(['/api/practice-field/book']);
   });
 
   it.each([
-    ['signed out', { resolved: true, uid: null }, { status: 'idle', book: null }, 'signed-out', TIMING_COPY.signIn],
-    ['being checked', { resolved: true, uid: 'uid-F' }, { status: 'loading', book: null }, 'checking', TIMING_COPY.checking],
-    ['not on the list (the route\'s 404)', { resolved: true, uid: 'uid-X' }, { status: 'off', book: null }, 'closed', TIMING_COPY.closed],
-    ['a read that failed', { resolved: true, uid: 'uid-F' }, { status: 'error', book: null }, 'failed', TIMING_COPY.failed],
-  ])('%s: no band, no figure, no start — only the words', async (_, identity, read, key, words) => {
-    gate.identity = identity;
-    gate.read = read;
+    ['signed out', 'signed-out', 'pending', 'signed-out', TIMING_COPY.signIn],
+    ['being checked (no answer yet)', 'listed', 'pending', 'checking', TIMING_COPY.checking],
+    ['not on the list (the route\'s 404)', 'listed', { status: 404, body: { error: 'disabled' } }, 'closed', TIMING_COPY.closed],
+    ['a read that failed (a 500)', 'listed', { status: 500, body: { error: 'internal' } }, 'failed', TIMING_COPY.failed],
+    ['a read that failed (the network)', 'listed', 'throws', 'failed', TIMING_COPY.failed],
+    ['an answer with no book', 'listed', { status: 200, body: { book: null } }, 'closed', TIMING_COPY.closed],
+  ])('%s: no band, no figure, no start — only the words', async (_, who, answer, key, words) => {
+    if (who === 'signed-out') gate.identity = { resolved: true, uid: null };
+    gate.answer = answer;
     await render();
     expect(host.querySelector('[data-hub-band-timing-gate]').getAttribute('data-hub-band-timing-gate')).toBe(key);
     expect(host.textContent).toContain(words);
@@ -83,7 +100,7 @@ describe('the gate: the timing is drawn only for a player the Idea book\'s own r
   });
 
   it('admitted (a book): the band, both figures and the start', async () => {
-    gate.read = { status: 'ready', book: bookWith('momentum_chaser') };
+    admit('momentum_chaser');
     await render();
     expect(host.querySelector('[data-hub-band-timing-gate]')).toBeNull();
     expect(host.querySelector('[data-hub-stage]')).not.toBeNull();
@@ -93,8 +110,19 @@ describe('the gate: the timing is drawn only for a player the Idea book\'s own r
 });
 
 describe('what it draws: both band figures live at the phone\'s band size, and the pulse', () => {
-  it.each(['momentum_chaser', 'degen', 'analyst', 'retired_code'])('the book\'s archetype %s: the agent bare, drawn at its box times the fill and clipped; the archetype armoured at 116; both live', async (code) => {
-    gate.read = { status: 'ready', book: bookWith(code) };
+  // The review's B3: the page answers whether the phone can draw TWO figures; with no figure for the book's archetype it offers no run.
+  it.each(['retired_code', null])('a book whose archetype (%s) has no figure: the agent alone, the words, and no start', async (code) => {
+    admit(code);
+    await render();
+    expect(probes()).toHaveLength(1);
+    expect(probes()[0].archetype).toBeUndefined();
+    expect(host.querySelector('[data-hub-band-timing-gate]').getAttribute('data-hub-band-timing-gate')).toBe('no-figure');
+    expect(host.textContent).toContain(TIMING_COPY.noFigure);
+    expect(host.querySelector('[data-hub-band-timing-start]')).toBeNull();
+  });
+
+  it.each(['momentum_chaser', 'degen', 'analyst', 'guardian'])('the book\'s archetype %s: the agent bare, drawn at its box times the fill and clipped; the archetype armoured at 116; both live', async (code) => {
+    admit(code);
     await render();
     const [agent, archetype] = probes();
     expect(agent.archetype).toBeUndefined();
@@ -110,7 +138,7 @@ describe('what it draws: both band figures live at the phone\'s band size, and t
   });
 
   it('the pulse: the hub\'s own sheet, at the phone\'s shape and the plain beat, and its parts', async () => {
-    gate.read = { status: 'ready', book: bookWith('diversifier') };
+    admit('diversifier');
     await render();
     expect(host.querySelector('style').textContent).toContain(bandPulseCss({ wide: false, beat: 'open', paused: false }));
     expect([...host.querySelectorAll('[data-hub-band-rail]')]).toHaveLength(2);
@@ -139,7 +167,7 @@ describe('the run: 60 seconds of the engine\'s frame samples, then the reading',
   it('collects only while it runs, shows the time left, and then the numbers, the verdict and the line to paste', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(Date.UTC(2026, 11, 2, 15, 0));
-    gate.read = { status: 'ready', book: bookWith('momentum_chaser') };
+    admit('momentum_chaser');
     await render();
     expect(engine.listeners.size).toBe(0);
     await act(async () => { host.querySelector('[data-hub-band-timing-start]').click(); });
@@ -161,9 +189,22 @@ describe('the run: 60 seconds of the engine\'s frame samples, then the reading',
     expect(host.querySelector('[data-hub-band-timing-start]').textContent).toBe(TIMING_COPY.again);
   });
 
+  it('a run that drew one figure shows no verdict, and says so', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    admit('momentum_chaser');
+    await render();
+    await act(async () => { host.querySelector('[data-hub-band-timing-start]').click(); });
+    await act(async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); });
+    const [listen] = engine.listeners;
+    for (let i = 0; i <= 3600; i += 1) listen({ t: 1000 + (i * 1000) / 60, cost: 5, views: 1 });
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    expect(host.querySelector('[data-hub-band-timing-verdict]')).toBeNull();
+    expect(host.querySelector('[data-hub-band-timing-short="one"]').textContent).toBe(TIMING_COPY.oneFigure);
+  });
+
   it('a run that measured too little shows no verdict, and asks for another', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-    gate.read = { status: 'ready', book: bookWith('momentum_chaser') };
+    admit('momentum_chaser');
     await render();
     await act(async () => { host.querySelector('[data-hub-band-timing-start]').click(); });
     await act(async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); });
@@ -176,7 +217,7 @@ describe('the run: 60 seconds of the engine\'s frame samples, then the reading',
 
   it('leaving the page mid-run stops listening', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-    gate.read = { status: 'ready', book: bookWith('momentum_chaser') };
+    admit('momentum_chaser');
     await render();
     await act(async () => { host.querySelector('[data-hub-band-timing-start]').click(); });
     await act(async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); });

@@ -14,15 +14,18 @@ const AGENT_CELL = '[data-hub-stage] :has(> [data-hub-agent-form])';
 const ARCHETYPE_FIGURE = '[data-hub-stage] [data-hub-band-figure-state]';
 const ARCHETYPE_BOX = '[data-hub-stage] [data-hub-band-figure="archetype"]';
 const BAR_SEGMENTS = '[data-hub-stage] [data-hub-band-bar] > :first-child';
-const at = (ms) => `${+((ms / TIMING.period) * 100).toFixed(2)}%`;
 
 /** The hub's bandPulseCss, copied: the same text for the same arguments (pinned by hubBandTiming.jsdom.test.jsx). */
 export function timingPulseCss({ wide = false, beat = BEATS.OPEN, paused = false } = {}) {
-  const { period, first, halo, lead, run } = TIMING;
+  const { period, first, lead } = TIMING;
   const k = beat === BEATS.QUIET ? STRENGTH.quiet : STRENGTH.open;
   const state = paused ? 'paused' : 'running';
   const out = wide ? 14 : 9;
-  const foot = wide ? 0 : 10;
+  // The filament's foot: on the desktop the page's own (the hub's root is the page); on the phone shapes 10 px above the foot of the tab
+  // panel (the design's content wrap), since the phone's root is its scroller and a bare `bottom` there is one screen down; with no
+  // panel (the timing page), 10 px above the screen's foot.
+  const foot = wide ? '0px' : 'calc(anchor(--hub-band-foot bottom, 0px) + 10px)';
+  const footAnchor = wide ? '' : '\n  [data-hub-book-panel] { anchor-name: --hub-band-foot; }';
   const line = tint('scrim', 0.14);
   const ticks = wide ? '' : `
   [data-hub-band-tick="bar-agent"] { top: anchor(--hub-band-bar center); left: calc(anchor(--hub-band left) - ${out}px); right: anchor(--hub-band-bar left); }
@@ -30,17 +33,17 @@ export function timingPulseCss({ wide = false, beat = BEATS.OPEN, paused = false
   return `${AGENT_CELL}::before, ${ARCHETYPE_FIGURE}::before {
   content: ""; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; z-index: -1; opacity: 0;
   background: radial-gradient(circle, ${tint('scrim', +(0.6 * k).toFixed(2))} 0%, ${tint('scrim', 0)} 68%);
-  animation: hubBandHalo ${period}ms ease-out ${first}ms infinite; animation-play-state: ${state};
+  animation: hubBandHalo ${period}ms linear ${first}ms infinite; animation-play-state: ${state};
 }
-@keyframes hubBandHalo { 0% { opacity: 0; } ${at(halo * 0.22)} { opacity: 0.57; } ${at(halo)} { opacity: 0; } 100% { opacity: 0; } }
+@keyframes hubBandHalo { 0% { opacity: 0; } 0.91% { opacity: 0.294; } 1.81% { opacity: 0.57; } 2.86% { opacity: 0.485; } 3.9% { opacity: 0.405; } 5.2% { opacity: 0.314; } 6.5% { opacity: 0.23; } 7.8% { opacity: 0.157; } 9.1% { opacity: 0.095; } 10.4% { opacity: 0.046; } 11.7% { opacity: 0.012; } 13% { opacity: 0; } 100% { opacity: 0; } }
 [data-hub-band-rail], [data-hub-band-tick] { display: none; }
 @supports (anchor-name: --hub-band) {
   [data-hub-stage] { anchor-name: --hub-band; }
   ${AGENT_CELL} { anchor-name: --hub-band-a; }
   ${ARCHETYPE_BOX} { anchor-name: --hub-band-x; }
-  ${BAR_SEGMENTS} { anchor-name: --hub-band-bar; }
+  ${BAR_SEGMENTS} { anchor-name: --hub-band-bar; }${footAnchor}
   [data-hub-band-rail] {
-    display: block; position: absolute; width: 3px; bottom: ${foot}px; overflow: hidden; pointer-events: none;
+    display: block; position: absolute; width: 3px; bottom: ${foot}; overflow: hidden; pointer-events: none;
     background: linear-gradient(to bottom, ${line}, ${tint('scrim', 0.03)}) 1px 0 / 1px 100% no-repeat;
   }
   [data-hub-band-rail="agent"] { top: anchor(--hub-band-a center); left: calc(anchor(--hub-band left) - ${out + 1}px); }
@@ -56,10 +59,10 @@ export function timingPulseCss({ wide = false, beat = BEATS.OPEN, paused = false
 }
 @keyframes hubBandLight {
   0% { opacity: 0; transform: translateY(-45px); }
-  ${at(run * 0.03)} { opacity: 0.54; transform: translateY(calc(3% - 45px)); }
-  ${at(run * 0.35)} { opacity: 0.3; transform: translateY(calc(35% - 45px)); }
-  ${at(run * 0.7)} { opacity: 0.12; transform: translateY(calc(70% - 45px)); }
-  ${at(run)} { opacity: 0; transform: translateY(calc(100% - 45px)); }
+  0.6% { opacity: 0.54; transform: translateY(calc(3% - 45px)); }
+  7% { opacity: 0.3; transform: translateY(calc(35% - 45px)); }
+  14% { opacity: 0.12; transform: translateY(calc(70% - 45px)); }
+  20% { opacity: 0; transform: translateY(calc(100% - 45px)); }
   100% { opacity: 0; transform: translateY(calc(100% - 45px)); }
 }
 @media (prefers-reduced-motion: reduce) {
