@@ -84,6 +84,14 @@ export const IDEA_IN_DESK_WORDS = Object.freeze({
 export const DESK_LANES = Object.freeze({ shadow: 'Medium-term · Long-term', archetype: 'Short-term' });
 /** B5-2: the split's third part. */
 export const SPLIT_CASH_NAME = 'Cash';
+/**
+ * Build B7 (ruling B7-4; the hub's note, item 4): a desk's use, as finished words — "83% in use", or "All in use" when the
+ * desk is at or over its share ("124% in use" read like an error). The dollars beside it stay true ("$24,857 of $19,900").
+ */
+export const SPLIT_USE = Object.freeze({
+  inUse: (pct) => `${pct} in use`,
+  all: 'All in use',
+});
 
 /** Where an idea came from, as its source chip says it (by the contract's origin kind). */
 export const SOURCE_CHIPS = Object.freeze({

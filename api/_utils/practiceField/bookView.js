@@ -69,7 +69,9 @@
 //                                           there and counts zero. Divided by the desk's share of the book's marked value
 //                                           (the same equity cents the headline shows, BUILD_RULES §9), that share floored
 //                                           to the cent (money.js weightedCents). Text shows the true figures, above the
-//                                           share too; the bar's plain number stops at 1.
+//                                           share too; the bar's plain number stops at 1. Build B7 (B7-4): `use.text`, the
+//                                           finished words — "83% in use", or "All in use" when the desk's use is at or
+//                                           over its share, decided by the same cents that fill the bar (BUILD_RULES §9).
 //                           waiting         a book line that waits (B3-11) shows each share and no use: a book row at full
 //                                           quality means every idea row of that close is (close.js `allFullQuality`), so no
 //                                           use figure ever comes from a row below full quality.
@@ -89,7 +91,7 @@ import { PRACTICE_FIELD_SLOT_NAMES } from '../../../src/data/practiceFieldSlots.
 import { PRACTICE_FIELD_BENCHMARK_SYMBOL } from '../../../src/data/practiceFieldFunds.js';
 import {
   FAILED_CHECK, BUYS_NEXT_WINDOW, SELLS_NEXT_WINDOW, PAPER_MONEY, PAUSED_LINE, WINDING_DOWN_LINE, SLOT_NAMES, DESK_NAMES, DESK_LANES,
-  SPLIT_CASH_NAME, SOURCE_CHIPS, SOURCE_CHIP_UNKNOWN, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES, SELLING_WORDS, OPEN_SLOT, STRIP,
+  SPLIT_CASH_NAME, SPLIT_USE, SOURCE_CHIPS, SOURCE_CHIP_UNKNOWN, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES, SELLING_WORDS, OPEN_SLOT, STRIP,
   MARKS_AS_OF, MARKS_AS_OF_UNOBSERVED, DRAFT_OUTCOMES, REFUSAL_REASONS, REFUSAL_UNMAPPED, QUALITY_REASONS, QUALITY_REASON_UNKNOWN,
   ROW_REASON_HELD, ROW_REASON_STANDING, ROW_REASON_UNKNOWN, EXIT_NOT_CARRIED, ENDED_WORDS, ENDED_UNKNOWN, UNMEASURABLE_REASONS, UNMEASURABLE_STANDING, UNMEASURABLE_UNKNOWN,
   EVIDENCE_UNCHECKED, NOT_MEASURABLE, RESULT_COLUMNS, RESULT_VALUE_UNKNOWN, NO_FINISHED_IDEAS,
@@ -952,11 +954,14 @@ export function deriveSplit({ epoch, ideas = [], rows = new Map(), finished = []
   for (const f of finished) count(f?.idea, f?.atClose);
   const parts = SPLIT_DESKS.map(([key, desk]) => {
     const ofCents = weightedCents(valueCents, shares[desk]);
+    const pct = ofCents > 0 ? `${PCT_WHOLE.format((used[desk] * 100) / ofCents)}%` : null;
     const use = lineWaits ? null : {
       amount: amountText(used[desk]),
       of: amountText(ofCents),
-      pct: ofCents > 0 ? `${PCT_WHOLE.format((used[desk] * 100) / ofCents)}%` : null,
+      pct,
       bar: ofCents > 0 ? Math.min(1, used[desk] / ofCents) : 0,
+      // B7-4: at or over the share by the bar's own cents; no share to measure against, no words (as `pct`).
+      text: ofCents > 0 ? (used[desk] >= ofCents ? SPLIT_USE.all : SPLIT_USE.inUse(pct)) : null,
     };
     return { key, desk, name: names[desk].name, share: shareOf(shares[desk]), use };
   });
