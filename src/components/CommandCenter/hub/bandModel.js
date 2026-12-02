@@ -136,23 +136,18 @@ export function bandShapeOf(composition, width = null) {
   return BAND_SHAPES.P390;
 }
 
-/**
- * The archetype figure's rate (spec PH-15): on the phone a still until two live figures are timed on the founder's phone; live on the
- * desktop site's compositions. The agent's figure keeps today's hero rate (HubAgentForm.jsx hubFormRate).
- */
-export function bandArchetypeRate(phone) {
-  return phone ? 'still' : 'live';
-}
+/** The three rates the archetype's figure may be drawn at on the phone (the engine's: every frame, every other frame, its still). */
+export const BAND_PHONE_MODES = /* @__PURE__ */ Object.freeze(['still', 'half', 'live']);
 
 /**
- * Slice 4 (the design's Band6): whether a half's name carries the design's chevron — always on the desktop; at the phone's 390 shape
- * (and the tablet and stacked compositions, which take it) when the archetype's name has two or more words (the design's 390 band drew
- * those on two lines; since Amendment G PH-75 the name is drawn whole above the figure, and the rule is kept as it was); never at 320.
+ * The archetype figure's rate (spec PH-15; Amendment H PH-89): on the phone, the archetype's phone mode — the one setting the timing
+ * page's verdict moves (hub/hubFlags.js BAND_ARCHETYPE_PHONE, 'still' until it is measured), handed in, so this module stays pure;
+ * anything that is not one of BAND_PHONE_MODES draws the still. Live on the desktop site's compositions. The agent's figure keeps today's
+ * hero rate (HubAgentForm.jsx hubFormRate).
  */
-export function bandChevronOf(shape, archetypeName) {
-  if (shape === BAND_SHAPES.DESK) return true;
-  if (shape === BAND_SHAPES.P320) return false;
-  return String(archetypeName ?? '').split(' ').filter(Boolean).length > 1;
+export function bandArchetypeRate(phone, phoneMode = 'still') {
+  if (!phone) return 'live';
+  return BAND_PHONE_MODES.includes(phoneMode) ? phoneMode : 'still';
 }
 
 /**
@@ -172,17 +167,77 @@ export function bandPhoneShape(width) {
 }
 
 /**
+ * Amendment H ST-4 (the build prompt's stop rule for PH-86): the desktop hub width from which the desktop's 172 px figures leave every
+ * catalogue name whole. Narrower — a desktop composition is 1080 px and up (hub/composition.js DESKTOP_MIN_WIDTH), a 1300 px window with
+ * the sidebar open — two 172 px figures, the 400 px bar and the gaps leave each name column 85 to 112 px, and "Fundamental" breaks inside
+ * the word even at 16 px (measured in headless Edge, the build report §3). There the figures take BAND_DESK_NARROW_FIGURE, the largest
+ * size at which every name is whole at a 1080 px hub with PH-90's sizes. The width is the hub's own, handed in; nothing here measures.
+ */
+export const BAND_DESK_FULL_MIN = 1140;
+/** ST-4: the desktop figures' size under BAND_DESK_FULL_MIN (Amendment H PH-86 asks 172 px; this is the largest that fits there). */
+export const BAND_DESK_NARROW_FIGURE = 148;
+
+/**
  * The design's sizes for a shape (Band6): the figure's box, the gap beside it, the gap between the halves, the name's size and its two
  * line heights, the role's size, the text's top padding, the gap under the text, the status's size and least height. A function of
- * literals, not a table. The figures are larger than the design's (Amendment F PH-69, the founder's walk): 64 px under 360 (the design's
- * 52), 96 px in the 390 shape (76) and 144 px on the desktop (120); Amendment G PH-75 keeps them. Since PH-75 the name block sits above
- * its figure off the desktop: it has no top padding there (no figure's top to meet beside it) and a gap of its own under it, before the
- * figure's row. The desktop's block keeps its top padding beside the figure and needs no gap under it.
+ * literals, not a table. The figures are larger than the design's: Amendment F PH-69's 64, 96 and 144 px, and since Amendment H PH-86
+ * (the founder's live check, 2 Dec) 76 px under 360 (the design's 52), 116 px in the 390 shape (76) and 172 px on the desktop (120) —
+ * BAND_DESK_NARROW_FIGURE on a desktop hub narrower than BAND_DESK_FULL_MIN (ST-4). `width` is the hub's, read only for that step.
+ * Since PH-75 the name block sits above its figure off the desktop: it has no top padding there (no figure's top to meet beside it) and a
+ * gap of its own under it, before the figure's row. The desktop's block keeps its top padding beside the figure and needs no gap under it.
  */
-export function bandSizesOf(shape) {
-  if (shape === BAND_SHAPES.DESK) return { figure: 144, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 };
-  if (shape === BAND_SHAPES.P320) return { figure: 64, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 };
-  return { figure: 96, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 };
+export function bandSizesOf(shape, width = null) {
+  if (shape === BAND_SHAPES.DESK) {
+    const figure = typeof width === 'number' && width > 0 && width < BAND_DESK_FULL_MIN ? BAND_DESK_NARROW_FIGURE : 172;
+    return { figure, gap: 16, halves: 28, name: 22, line1: 28, line2: 20, role: 14, textTop: 12, textGap: 0, status: 13.5, statusMin: 37 };
+  }
+  if (shape === BAND_SHAPES.P320) return { figure: 76, gap: 6, halves: 6, name: 13.5, line1: 17, line2: 15, role: 10.5, textTop: 0, textGap: 4, status: 11, statusMin: 31 };
+  return { figure: 116, gap: 8, halves: 10, name: 16, line1: 20, line2: 17, role: 12, textTop: 0, textGap: 6, status: 11.5, statusMin: 31 };
+}
+
+/** Amendment H PH-90: a name longer than this many code points takes the desktop's smaller name size. */
+export const BAND_LONG_NAME = 18;
+/** PH-90: the desktop's smaller name size, for a long name (the largest at which "Fundamental Investor" is whole at a 1080 px hub). */
+export const BAND_LONG_NAME_SIZE = 18;
+
+/**
+ * Amendment H PH-90 (the cleanup's Q-1): the size a half's name is drawn at, chosen by its length alone — on the desktop a name longer
+ * than BAND_LONG_NAME code points takes BAND_LONG_NAME_SIZE (of the catalogue, "Fundamental Investor"); every other name, and every name
+ * off the desktop, the shape's own. Its line heights stay the shape's, so the two halves' lines keep their shared baselines' rows.
+ */
+export function bandNameSizeOf(shape, name) {
+  const s = bandSizesOf(shape);
+  return shape === BAND_SHAPES.DESK && [...String(name ?? '')].length > BAND_LONG_NAME ? BAND_LONG_NAME_SIZE : s.name;
+}
+
+/**
+ * Amendment H PH-86: how much larger than its box the agent's form is drawn, so its drawing fills the box as fully as the book's own
+ * archetype's armoured form fills its own. Bare Shadow's filaments light about 47 % of their box's width; the six armoured forms 68 to
+ * 83 % (measured in headless Edge, composited, both live at 144 px: the build report §3). So the agent's form is drawn at the box times
+ * the archetype's lit width over bare Shadow's, in steps of .05, and clipped to the box (hub/bandPulse.jsx's sheet): the drawing scales,
+ * the box does not. Keyed by the catalogue's code id (the view's `archetype.codeId`); an archetype the table does not name takes
+ * BAND_AGENT_FILL_DEFAULT, the six's middle.
+ */
+export const BAND_AGENT_FILL = /* @__PURE__ */ Object.freeze({
+  momentum_chaser: 1.75, contrarian: 1.65, degen: 1.45, guardian: 1.65, diversifier: 1.6, analyst: 1.6,
+});
+export const BAND_AGENT_FILL_DEFAULT = 1.6;
+
+/** PH-86: the size the agent's form is drawn at in the band (its box is the shape's figure), for the book's archetype `codeId`. */
+export function bandAgentDrawSize(shape, width, codeId) {
+  const fill = typeof codeId === 'string' && Object.hasOwn(BAND_AGENT_FILL, codeId) ? BAND_AGENT_FILL[codeId] : BAND_AGENT_FILL_DEFAULT;
+  return Math.round(bandSizesOf(shape, width).figure * fill);
+}
+
+/** Amendment H PH-87: the pulse's two beats — the plain beat while the market is open, the fainter one at every other time. */
+export const BAND_BEATS = /* @__PURE__ */ Object.freeze({ OPEN: 'open', QUIET: 'quiet' });
+
+/**
+ * PH-87: the beat from the hub's own render-time market read (hub/useHubReaders.js `sections.market.read`, the built getMarketState): the
+ * plain beat for 'OPEN' alone; anything else — closed, pre-market, after hours, a holiday, no read — the fainter one.
+ */
+export function bandBeatOf(market) {
+  return market && typeof market === 'object' && market.state === 'OPEN' ? BAND_BEATS.OPEN : BAND_BEATS.QUIET;
 }
 
 /** A hyphenated word, and the word after it when there is one: the run a name or role keeps on one line. */

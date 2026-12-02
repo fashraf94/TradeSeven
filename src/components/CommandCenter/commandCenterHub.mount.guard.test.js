@@ -1321,6 +1321,48 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
   // or CSS inside a string (S1 review L5-6). The house writes motion only as
   // the `transition={motionToken(…)}` prop, which this never matches.
   const MOTION_KEY = /\b(?:Webkit|Moz|ms)?[Tt]ransition\w*\s*:|\b(?:Webkit|Moz|ms)?[Aa]nimation\w*\s*:/;
+  // Amendment H PH-88: a keyframes rule, which only the pulse's file may define.
+  const KEYFRAMES_AT = /@(?:-webkit-)?keyframes\b/;
+  const motionIn = (code) => CSS_TRANSITION.test(code) || MOTION_KEY.test(code) || KEYFRAMES_AT.test(code);
+  /** PH-88's one file and its keyframes, and the only properties those keyframes may animate. */
+  const PULSE_FILE = HUB_FILE('BandPulse.jsx');
+  const PULSE_KEYFRAMES = Object.freeze(['hubBandHalo', 'hubBandLight']);
+  const PULSE_PROPERTIES = Object.freeze(['opacity', 'transform']);
+  /** The properties one keyframes block sets, across its offsets (its braces matched). */
+  const keyframesProperties = (css, at) => {
+    const open = css.indexOf('{', at);
+    let depth = 0;
+    let end = css.length;
+    for (let i = open; i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
+    }
+    return [...css.slice(open + 1, end).matchAll(/([A-Za-z-]+)\s*:/g)].map((m) => m[1]);
+  };
+  /**
+   * PH-88, read from the pulse file's code (comments stripped; a template's `${…}` read as a value): its keyframes are exactly
+   * PULSE_KEYFRAMES, each animating only PULSE_PROPERTIES; every `animation:` names one of them (or none); no other animation property
+   * but the play state; no camel-case motion key; no transition. [] when the file is exactly the exception.
+   */
+  const pulseMotionProblems = (code) => {
+    const problems = [];
+    const css = code.replace(/\$\{[^{}]*\}/g, '0');
+    const named = [...css.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/g)];
+    if (named.map((m) => m[1]).sort().join(',') !== [...PULSE_KEYFRAMES].sort().join(',')) problems.push(`keyframes: ${named.map((m) => m[1]).join(', ')}`);
+    for (const m of named) {
+      for (const prop of keyframesProperties(css, m.index)) if (!PULSE_PROPERTIES.includes(prop)) problems.push(`${m[1]} animates ${prop}`);
+    }
+    for (const m of css.matchAll(/\banimation(-[a-z-]+)?\s*:\s*([^;}\n]*)/g)) {
+      const prop = `animation${m[1] ?? ''}`;
+      if (prop === 'animation-play-state') continue;
+      if (prop !== 'animation') { problems.push(prop); continue; }
+      const first = m[2].trim().split(/\s+/)[0];
+      if (first !== 'none' && !PULSE_KEYFRAMES.includes(first)) problems.push(`animation: ${first}`);
+    }
+    if (/\b(?:Webkit|Moz|ms)?[Aa]nimation[A-Z]\w*\s*:/.test(code)) problems.push('a camel-case animation key');
+    if (/transition/i.test(css)) problems.push('a transition');
+    return problems;
+  };
   const colourHitsIn = (code) => [
     HEX.test(code) && 'hex', RAW_FUNCTION_COLOUR.test(code) && 'rgb()/hsl()', NAMED_COLOUR.test(code) && 'colour name',
   ].filter(Boolean);
@@ -1359,12 +1401,51 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
     expect(NAMES.test('const s = BREATH_S * 2;')).toBe(true);
   });
 
-  it('no CSS transition or animation, as a string or as a key: motion goes through motionToken (the motion guard counts only transition={{)', () => {
-    const hits = hubDirFiles().filter((rel) => {
-      const code = stripComments(read(rel));
-      return CSS_TRANSITION.test(code) || MOTION_KEY.test(code);
-    });
+  // Amendment H PH-88 — THE ONE EXCEPTION, signed by the founder (2 Dec 2026): the pulse may use CSS keyframe animations, animating only
+  // opacity and transform, defined in one named hub file. That file is PULSE_FILE and those keyframes are PULSE_KEYFRAMES. Every other
+  // hub file is held to the rule as before (and may not define keyframes either), and inside PULSE_FILE pulseMotionProblems fails any
+  // other keyframes, any keyframe that animates anything but opacity and transform, any animation that names another keyframes, any
+  // animation property but the shorthand and its play state, and any transition. The pulse adds no timer, listener or observer: the
+  // activity scan above holds PULSE_FILE to no allowance at all.
+  it('no CSS transition or animation, as a string or as a key: motion goes through motionToken (the motion guard counts only transition={{) — but for PH-88\'s one file', () => {
+    const hits = hubDirFiles().filter((rel) => rel !== PULSE_FILE).filter((rel) => motionIn(stripComments(read(rel))));
     expect(hits).toEqual([]);
+  });
+
+  it('PH-88: the exception is exactly one file — the pulse\'s — and inside it exactly its two keyframes, animating only opacity and transform', () => {
+    expect(existsSync(path.join(REPO_ROOT, PULSE_FILE))).toBe(true);
+    // The one file whose code names motion at all.
+    expect(hubDirFiles().filter((rel) => motionIn(stripComments(read(rel))))).toEqual([PULSE_FILE]);
+    const code = stripComments(read(PULSE_FILE));
+    expect(pulseMotionProblems(code)).toEqual([]);
+    // The names its module exports are the guard's own list.
+    expect(read(PULSE_FILE)).toContain(`export const BAND_PULSE_KEYFRAMES = /* @__PURE__ */ Object.freeze([${PULSE_KEYFRAMES.map((n) => `'${n}'`).join(', ')}]);`);
+    // ...and it holds no activity (no allowance names it).
+    expect(Object.keys(ALLOWED_ACTIVITY)).not.toContain(PULSE_FILE);
+    expect(activityIn(PULSE_FILE)).toEqual([]);
+  });
+
+  it('PH-88: the rows bite — a planted animation in the pulse\'s file under another name, a planted filter, a transition, and motion in any other hub file each fail', () => {
+    const code = stripComments(read(PULSE_FILE));
+    const plants = {
+      'a third keyframes': code.replace('@keyframes hubBandHalo {', '@keyframes hubBandOther { 0% { opacity: 0; } }\n@keyframes hubBandHalo {'),
+      'an animation naming another keyframes': code.replace('animation: hubBandHalo ', 'animation: hubBandOther '),
+      'a keyframe animating filter': code.replace('{ opacity: 0.57; }', '{ opacity: 0.57; filter: brightness(1.8); }'),
+      'a keyframe animating box-shadow': code.replace('0% { opacity: 0; transform: translateY(-45px); }', '0% { opacity: 0; box-shadow: 0 0 4px 0 red; }'),
+      'an animation longhand': code.replace('infinite; animation-play-state:', 'infinite; animation-duration: 1s; animation-play-state:'),
+      'a transition': code.replace('pointer-events: none; z-index: -1;', 'pointer-events: none; z-index: -1; transition: opacity 1s;'),
+      'a camel-case key': code.replace("data-hub-band-pulse={paused ? 'paused' : beat}", "data-hub-band-pulse={paused ? 'paused' : beat} style={{ animationName: 'x' }}"),
+    };
+    for (const [name, planted] of Object.entries(plants)) {
+      expect(planted, `${name}: the plant did not land`).not.toBe(code);
+      expect(pulseMotionProblems(planted), name).not.toEqual([]);
+    }
+    // Any other hub file: the pulse's own keyframes, or its animation, anywhere else fail.
+    const band = stripComments(read(HUB_FILE('BookBand.jsx')));
+    expect(motionIn(band)).toBe(false);
+    expect(motionIn(`${band}\nconst X = '@keyframes hubBandHalo { 0% { opacity: 0; } }';`)).toBe(true);
+    expect(motionIn(`${band}\nconst X = '[data-hub-stage] { animation: hubBandHalo 10s infinite; }';`)).toBe(true);
+    expect(motionIn(`${band}\nconst s = { animation: 'hubBandHalo 10s' };`)).toBe(true);
   });
 
   it('the scans flag what they name, through the same pipeline the rows use', () => {

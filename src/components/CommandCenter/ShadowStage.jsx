@@ -47,11 +47,13 @@ import { ArmoryStageContext, PHONE_ARMORY, PHONE_ARMORY_GRID, PHONE_HERO, PhoneA
 // The portfolio hub's slice 3 (spec 20261126 §4): the switch (a literal, off on merge, so the read below folds away) and the book
 // scope's decision.
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
-import { HubBookReadContext } from './hub/hubBookRead';
+import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 // Slice 2 (Amendment C PH-35 to PH-41): the two-agent band, drawn from inside this file's two stages in the book layout (BookBand.jsx).
 import { BandAgentText, BandRest, bandBoxStyle, bandFigureCellStyle, bandRowStyle, bandSectionStyle } from './BookBand';
-import { bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf } from './hub/bandModel';
+import { bandAgentDrawSize, bandArchetypeOf, bandPhoneShape, bandRegionLabel, bandShapeOf } from './hub/bandModel';
+// The pulse slice (Amendment H PH-86, ST-4): the band's figure box, the agent's form drawn larger than it (by the book's archetype), and
+// the desktop's figure step by the hub's width (carried by the band's open scope, inside the switch's arms).
 
 /** The charge in flight, as a percentage: visible, aria-hidden, never in the live region (spec §5.5). */
 function HoldPercent({ progress, small }) {
@@ -175,10 +177,10 @@ export function ShadowStage({ composition, size, tier, status, processing, words
           <circle cx={path.sx} cy={path.sy} r="2.6" fill={lineColor} />
         </svg>
       )}
-      <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandRowStyle(bandShapeOf(composition)) : { display: 'flex', alignItems: 'center', gap: compact ? 26 : 44, position: 'relative' }}>
-        <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle() : { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+      <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandRowStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null) : { display: 'flex', alignItems: 'center', gap: compact ? 26 : 44, position: 'relative' }}>
+        <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null) : { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {AGENT_FORM_HUB_ENABLED ? (
-            <HubAgentForm size={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandSizesOf(bandShapeOf(composition)).figure : size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} boxRef={boxRef} areaEvent={areaEvent} createdAttemptId={createdAttemptId} />
+            <HubAgentForm size={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null, bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} boxRef={boxRef} areaEvent={areaEvent} createdAttemptId={createdAttemptId} />
           ) : (
             <ShadowCanvas size={size} tier={tier} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} areaEvent={areaEvent} createdAttemptId={createdAttemptId} paused={paused} boxRef={boxRef} />
           )}
@@ -321,9 +323,9 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
       >
         {/* The cleanup after the flip (Amendment G PH-75): in the book layout this wrapper is the agent's figure's cell in the band's grid,
             placed under its name by its area; the figure inside it stays the same element (PH-9). */}
-        <div aria-hidden={open ? 'true' : undefined} data-armory-hero={open ? '' : undefined} style={open ? (grid ? { position: 'absolute', left: '50%', marginLeft: -centre / 2, top: PHONE_ARMORY_GRID.top } : { position: 'absolute', left: (extent - centre) / 2, top: (extent - centre) / 2 }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle() : { display: 'contents' }}>
+        <div aria-hidden={open ? 'true' : undefined} data-armory-hero={open ? '' : undefined} style={open ? (grid ? { position: 'absolute', left: '50%', marginLeft: -centre / 2, top: PHONE_ARMORY_GRID.top } : { position: 'absolute', left: (extent - centre) / 2, top: (extent - centre) / 2 }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle(bandPhoneShape(scope ? scope.width : null)) : { display: 'contents' }}>
           <HubAgentFormContext.Provider value={heroRead}>
-            <HubAgentForm size={open ? centre : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandSizesOf(bandPhoneShape(scope ? scope.width : null)).figure : hero.size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} phone createdAttemptId={createdAttemptId} />
+            <HubAgentForm size={open ? centre : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandPhoneShape(scope ? scope.width : null), null, bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : hero.size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} phone createdAttemptId={createdAttemptId} />
           </HubAgentFormContext.Provider>
         </div>
         {open ? <PhoneArmoryRing scope={scope} /> : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (

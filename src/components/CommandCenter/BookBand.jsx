@@ -32,6 +32,14 @@
 // in the band (its children are the grid's), and the figure's cell is placed by its area. The desktop keeps the names beside the
 // figures. No name or role is hyphenated or broken inside a word unless the word alone is wider than its half, and "short-term slot"
 // is kept together (hub/bandModel.js bandKeepWhole, drawn as one inline block). Nothing measures.
+// The pulse slice (Amendment H, the founder's live check of 2 Dec): on the phone, tablet and stacked compositions each half centres its
+// name, role, figure and status down the middle of its own half (PH-85); the figures are 76, 116 and 172 px (PH-86; 148 px on a desktop
+// hub under 1140 px, the build prompt's ST-4), and the agent's form is drawn larger than its box, clipped to it, so it fills its box as
+// the archetype's armoured form fills its own; both halves always draw their chevron (PH-91); on the desktop a long name takes a smaller
+// size by its length (PH-90). The archetype's phone rate is the one setting hub/hubFlags.js BAND_ARCHETYPE_PHONE (PH-89). And the band
+// draws the pulse (BandPulse.jsx, PH-87): to let its filaments run past the band's edge and down the page while the band still clips its
+// own parts, the band is no longer a positioned box (the filaments' box is the hub's root), and it is its own stacking context, so the
+// halos sit under everything it draws. The pulse's beat and its pause come through BookBandOpenContext with the open handlers.
 
 import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
@@ -39,10 +47,12 @@ import { formForArchetype, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
 import { HubAgentFormContext } from './HubAgentForm';
 import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
-import { BAND_SHAPES, bandArchetypeRate, bandChevronOf, bandHalfAreasOf, bandKeepWhole, bandOf, bandOpensOf, bandSizesOf } from './hub/bandModel';
+import { BAND_SHAPES, bandArchetypeRate, bandBeatOf, bandHalfAreasOf, bandKeepWhole, bandNameSizeOf, bandOf, bandOpensOf, bandSizesOf } from './hub/bandModel';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
+import { BAND_ARCHETYPE_PHONE } from './hub/hubFlags';
 import { C, HAIR, HAIR_2, MONO, tint } from './hub/hubStyle';
 import { Icon } from './HubParts';
+import BandPulse from './BandPulse';
 
 /**
  * Slice 4: the band's two open handlers, `{ agent, archetype }`, or null: the scope the shell provides around its stage (it lives in
@@ -73,10 +83,14 @@ function bandBackground() {
   return `radial-gradient(ellipse at 10% 36%, ${tint('teal', 0.07)}, transparent 46%), radial-gradient(ellipse at 90% 36%, ${tint('gold', 0.06)}, transparent 46%), ${C.surface}`;
 }
 
-/** The band's section, in place of the stage's: on the phone it is the band's grid; on the wide compositions its row is. */
+/**
+ * The band's section, in place of the stage's: on the phone it is the band's grid; on the wide compositions its row is. The pulse slice
+ * (PH-87): no `position` — the pulse's filaments are placed against the hub's root, so they run past the band's edge unclipped while
+ * `overflow: hidden` still clips everything the band lays out — and `isolation: isolate`, so the halos, under it, never cover a word.
+ */
 export function bandSectionStyle(shape, phone) {
   const s = bandSizesOf(shape);
-  const frame = { position: 'relative', borderRadius: 20, overflow: 'hidden', border: `1px solid ${HAIR}`, background: bandBackground(), minWidth: 0 };
+  const frame = { isolation: 'isolate', borderRadius: 20, overflow: 'hidden', border: `1px solid ${HAIR}`, background: bandBackground(), minWidth: 0 };
   if (phone) {
     return { ...frame, padding: '10px 10px 0', display: 'grid', gridTemplateColumns: HALVES, gridTemplateAreas: ABOVE_AREAS, columnGap: s.halves };
   }
@@ -95,17 +109,30 @@ export function bandBoxStyle() {
  * The wide stage's row, as the band's grid: the desktop puts the bar between the halves, the names beside the figures; the narrower
  * compositions (tablet, stacked) take PH-75's grid, as the phone does: names, then figures, then statuses, then the bar.
  */
-export function bandRowStyle(shape) {
-  const s = bandSizesOf(shape);
+export function bandRowStyle(shape, width = null) {
+  const s = bandSizesOf(shape, width);
   if (shape === BAND_SHAPES.DESK) {
-    return { position: 'relative', display: 'grid', gridTemplateColumns: `${s.figure}px minmax(0, 1fr) 400px minmax(0, 1fr) ${s.figure}px`, gridTemplateAreas: '"afig atext bar xtext xfig"', columnGap: s.gap, alignItems: 'start' };
+    return { display: 'grid', gridTemplateColumns: `${s.figure}px minmax(0, 1fr) 400px minmax(0, 1fr) ${s.figure}px`, gridTemplateAreas: '"afig atext bar xtext xfig"', columnGap: s.gap, alignItems: 'start' };
   }
-  return { position: 'relative', display: 'grid', gridTemplateColumns: HALVES, gridTemplateAreas: ABOVE_AREAS, columnGap: s.halves };
+  return { display: 'grid', gridTemplateColumns: HALVES, gridTemplateAreas: ABOVE_AREAS, columnGap: s.halves };
 }
 
-/** The agent's figure cell (the wide stage's, and since PH-75 the phone's): the agent's figure, at its half's left edge. */
-export function bandFigureCellStyle() {
-  return { gridArea: 'afig', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 };
+/**
+ * The agent's figure cell (the wide stage's, and since PH-75 the phone's): the figure's own box, at the middle of its half off the
+ * desktop (PH-85) and in its own column on the desktop. The agent's form is drawn larger than this box (PH-86, hub/bandModel.js
+ * bandAgentDrawSize), centred on it and clipped to it (BandSheet below). A positioned box, for the pulse's halo behind it.
+ */
+export function bandFigureCellStyle(shape, width = null) {
+  const figure = bandSizesOf(shape, width).figure;
+  return { gridArea: 'afig', justifySelf: 'center', position: 'relative', width: figure, height: figure, display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0 };
+}
+
+/**
+ * PH-86: the band's own sheet — the agent's form, drawn larger than its box, clipped to the box it sits centred on (`figure` px), so the
+ * drawing grows and the box does not; nothing past the box covers a name. A plain string beside the band, never the hub's shared style.
+ */
+export function bandSheetCss(figure) {
+  return `[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${figure / 2}px)); }`;
 }
 
 /** Today's status line, kept as the hub's one live region in the band, off screen (its words are the deploy's; none says "Shadow"). */
@@ -153,17 +180,22 @@ const WHOLE_WORDS = { hyphens: 'none', overflowWrap: 'break-word' };
  * the old split of a two-word name over both lines is gone). A name too long for its half wraps between its words, never cut. Off the
  * desktop the block sits above its figure: no top padding, a gap under it.
  */
-function BandName({ shape, who, name, role, right = false, area, chevron = false, hidden = false, children }) {
+function BandName({ shape, who, name, role, right = false, area, hidden = false, children }) {
   const s = bandSizesOf(shape);
-  const nameStyle = { fontSize: s.name, fontWeight: 700, letterSpacing: '-0.015em', color: C.ink, ...WHOLE_WORDS };
-  // Slice 4: the design's chevron beside the first line (a down chevron: the half opens a sheet), drawn only where the design draws it.
-  const mark = chevron ? (
+  // PH-90: on the desktop a long name takes a smaller size, chosen by its length alone; its line heights stay the shape's.
+  const nameStyle = { fontSize: bandNameSizeOf(shape, name), fontWeight: 700, letterSpacing: '-0.015em', color: C.ink, ...WHOLE_WORDS };
+  // Slice 4: the design's chevron beside the first line (a down chevron: the half opens a sheet). Amendment H PH-91: both halves draw it,
+  // for every name, at every width.
+  const mark = (
     <span aria-hidden="true" data-hub-band-chevron={who} style={{ display: 'inline-flex', verticalAlign: 'middle', color: C.ink3, margin: right ? '0 4px 0 0' : '0 0 0 4px' }}>
       <Icon name="chevD" size={shape === BAND_SHAPES.DESK ? 15 : 12} />
     </span>
-  ) : null;
+  );
+  // PH-85: off the desktop each half's words sit down the middle of the half; the desktop keeps them beside the figures, as built.
+  const centred = shape !== BAND_SHAPES.DESK;
+  const align = centred ? 'center' : right ? 'flex-end' : 'flex-start';
   return (
-    <div data-hub-band-name={who} aria-hidden={hidden ? 'true' : undefined} style={{ gridArea: area, minWidth: 0, paddingTop: s.textTop, paddingBottom: s.textGap, display: 'flex', flexDirection: 'column', alignItems: right ? 'flex-end' : 'flex-start', textAlign: right ? 'right' : 'left' }}>
+    <div data-hub-band-name={who} aria-hidden={hidden ? 'true' : undefined} style={{ gridArea: area, minWidth: 0, paddingTop: s.textTop, paddingBottom: s.textGap, display: 'flex', flexDirection: 'column', alignItems: align, textAlign: centred ? 'center' : right ? 'right' : 'left' }}>
       <div style={{ ...nameStyle, lineHeight: `${s.line1}px`, minHeight: s.line1, maxWidth: '100%' }}><Whole text={name} before={right ? mark : null} after={right ? null : mark} /></div>
       <div style={{ fontSize: s.role, color: C.ink2, lineHeight: `${s.line2}px`, textWrap: 'balance', maxWidth: '100%', ...WHOLE_WORDS }}>
         <span aria-hidden="true" style={{ fontSize: s.name, fontWeight: 700 }}>{String.fromCharCode(0x200b)}</span>
@@ -183,8 +215,9 @@ function BandStatus({ shape, who, text, tone, right = false, area, hidden = fals
       data-hub-band-status={who}
       aria-hidden={hidden ? 'true' : undefined}
       style={{
-        gridArea: area, display: 'flex', flexDirection: right ? 'row-reverse' : 'row', alignItems: 'flex-start', gap: 6, minWidth: 0,
-        fontSize: s.status, color: C.ink2, lineHeight: 1.35, minHeight: s.statusMin, marginTop: desk ? 8 : 6, textAlign: right ? 'right' : 'left',
+        // PH-85: off the desktop the dot and the line sit down the middle of the half.
+        gridArea: area, display: 'flex', flexDirection: right ? 'row-reverse' : 'row', justifyContent: desk ? 'flex-start' : 'center', alignItems: 'flex-start', gap: 6, minWidth: 0,
+        fontSize: s.status, color: C.ink2, lineHeight: 1.35, minHeight: s.statusMin, marginTop: desk ? 8 : 6, textAlign: desk ? (right ? 'right' : 'left') : 'center',
       }}
     >
       {text ? <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, marginTop: desk ? 6 : 5, background: tone }} /> : null}
@@ -204,8 +237,9 @@ function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, 
   const [reported, setReported] = useState(null);
   const formStatus = reported && reported.key === codeId ? reported.status : (hasWebGL() ? 'loading' : 'unavailable');
   const still = reducedMotion || rate === 'still' || formStatus !== 'live';
-  // At its half's outer edge (PH-75: off the desktop its cell is the half's full width; on the desktop the cell is the figure's own).
-  const box = { gridArea: area, justifySelf: 'end', width: size, height: size, flexShrink: 0 };
+  // At the middle of its half (PH-85: off the desktop its cell is the half's full width; on the desktop the cell is the figure's own). A
+  // positioned box, for the pulse's halo behind it.
+  const box = { gridArea: area, justifySelf: 'center', position: 'relative', width: size, height: size, flexShrink: 0 };
   if (!codeId || formForArchetype(codeId) === 'none') return <div aria-hidden="true" data-hub-band-figure="archetype" style={box} />;
   const { coreStage, armorStage } = getAgentGrowth(null);
   return (
@@ -301,7 +335,7 @@ function BandHalfButton({ who, area, label, onOpen }) {
 /** The phone: the agent's name and role, in the hero's box, placed by the grid above the agent's figure (PH-75). */
 export function BandAgentText({ shape }) {
   const band = useBandModel();
-  return <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} chevron={bandChevronOf(shape, band.archetype.name)} hidden={bandOpensOf(use(BookBandOpenContext))} />;
+  return <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} hidden={bandOpensOf(use(BookBandOpenContext))} />;
 }
 
 /**
@@ -310,17 +344,22 @@ export function BandAgentText({ shape }) {
  */
 export function BandRest({ shape, phone = false, paused = false, reducedMotion = false, live = null }) {
   const band = useBandModel();
-  const s = bandSizesOf(shape);
   // Slice 4: the halves' buttons, when the shell hands their handlers; each half's drawn words are then read once, in its button's name.
+  // The pulse slice: the same scope carries the hub's width (the desktop's figure step, ST-4), the render's market read (the beat) and
+  // whether a sheet is open (the pulse's pause).
   const open = use(BookBandOpenContext);
+  const s = bandSizesOf(shape, open?.width ?? null);
   const asButtons = bandOpensOf(open);
   const areas = bandHalfAreasOf(shape, phone);
-  const chevron = bandChevronOf(shape, band.archetype.name);
   const agentButton = asButtons ? <BandHalfButton who={HALF.AGENT} area={areas.agent} label={BOOK.band.openHalf(band.agent.name, band.agent.role, band.agent.status)} onOpen={open.agent} /> : null;
   const archetypeButton = asButtons ? <BandHalfButton who={HALF.ARCHETYPE} area={areas.archetype} label={BOOK.band.openHalf(band.archetype.name, band.archetype.role, band.archetype.status)} onOpen={open.archetype} /> : null;
   const press = asButtons ? <style data-hub-band-press="">{BAND_PRESS_CSS}</style> : null;
+  // PH-86's clip, and PH-87's pulse: the plain beat while the market is open, the fainter one otherwise; held while the figures are
+  // paused (the deploy's ceremony, the armory) or any sheet is open; nothing under reduced motion.
+  const sheet = <style data-hub-band-sheet="">{bandSheetCss(s.figure)}</style>;
+  const pulse = <BandPulse wide={shape === BAND_SHAPES.DESK} beat={bandBeatOf(open?.market ?? null)} paused={paused || open?.sheetOpen === true} reducedMotion={reducedMotion} />;
   const figure = (area) => (
-    <BandArchetypeFigure area={area} size={s.figure} codeId={band.archetype.codeId} name={band.archetype.name} rate={bandArchetypeRate(phone)} paused={paused} reducedMotion={reducedMotion} hidden={asButtons} />
+    <BandArchetypeFigure area={area} size={s.figure} codeId={band.archetype.codeId} name={band.archetype.name} rate={bandArchetypeRate(phone, BAND_ARCHETYPE_PHONE)} paused={paused} reducedMotion={reducedMotion} hidden={asButtons} />
   );
   const agentStatus = (area) => <BandStatus shape={shape} who={HALF.AGENT} area={area} text={band.agent.status} tone={C.teal} hidden={asButtons} />;
   const archetypeStatus = (area) => <BandStatus shape={shape} who={HALF.ARCHETYPE} area={area} text={band.archetype.status} tone={C.gold} right hidden={asButtons} />;
@@ -333,10 +372,12 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
         {archetypeButton}
         {/* PH-75: the name, then the figure, in the order they are drawn (the archetype's figure is the band's own: moving it moves nothing
             that was on screen before the book). */}
-        <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right chevron={chevron} hidden={asButtons} />
+        <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right hidden={asButtons} />
         {figure(AREA.XFIG)}
         {archetypeStatus(AREA.XSTAT)}
         <BandBar shape={shape} split={band.split} area={AREA.BAR} />
+        {sheet}
+        {pulse}
         <BandLive>{live}</BandLive>
       </>
     );
@@ -346,11 +387,13 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
       <>
         {press}
         {agentButton}
-        <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} chevron={chevron} hidden={asButtons}>{agentStatus(undefined)}</BandName>
+        <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} hidden={asButtons}>{agentStatus(undefined)}</BandName>
         <BandBar shape={shape} split={band.split} area={AREA.BAR} />
         {archetypeButton}
-        <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right chevron={chevron} hidden={asButtons}>{archetypeStatus(undefined)}</BandName>
+        <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right hidden={asButtons}>{archetypeStatus(undefined)}</BandName>
         {figure(AREA.XFIG)}
+        {sheet}
+        {pulse}
         <BandLive>{live}</BandLive>
       </>
     );
@@ -359,13 +402,15 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
     <>
       {press}
       {agentButton}
-      <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} chevron={chevron} hidden={asButtons} />
+      <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={band.agent.name} role={band.agent.role} hidden={asButtons} />
       {agentStatus(AREA.ASTAT)}
       {archetypeButton}
-      <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right chevron={chevron} hidden={asButtons} />
+      <BandName shape={shape} who={HALF.ARCHETYPE} area={AREA.XTEXT} name={band.archetype.name} role={band.archetype.role} right hidden={asButtons} />
       {figure(AREA.XFIG)}
       {archetypeStatus(AREA.XSTAT)}
       <BandBar shape={shape} split={band.split} area={AREA.BAR} />
+      {sheet}
+      {pulse}
       <BandLive>{live}</BandLive>
     </>
   );

@@ -294,6 +294,10 @@ const GUARDED_FILES = [
   // (hazard 34).
   'src/components/CommandCenter/BookBand.jsx',
   'src/components/CommandCenter/hub/bandModel.js',
+  // The portfolio hub's pulse slice (Amendment H PH-87, PH-88): the pulse — its motion is the founder's one signed exception, CSS
+  // keyframes animating only opacity and transform (the hub's mount guard holds it to exactly that), no Framer Motion transition and zero
+  // raw transition literals, registered in the commit that introduces it (hazard 34).
+  'src/components/CommandCenter/BandPulse.jsx',
   // The portfolio hub's slice 4 (spec 20261126 §4 slice 4; Amendment D PH-50 to PH-52): the Ideas tab and the book layout's three
   // sheets — no motion of their own (a sheet's is HubSheet's, through motionToken), zero raw transition literals, registered in the
   // commit that introduces them (hazard 34).

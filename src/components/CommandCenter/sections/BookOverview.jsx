@@ -57,7 +57,18 @@ function needsYouActionStyle(canAct) {
  * "Deploy", because a tap does nothing on a hold. Its screen-reader name and its "Locked in" are HubHold's, as on the card. Every other
  * kind's action is the design's text action beside "Later" (PH-76).
  */
-export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring = null, holding = null }) {
+/**
+ * Amendment H PH-92 (the cleanup's Q-4): below this hub width the strip puts its action and "Later" on their own row under the title, at
+ * every kind; at it and wider the title gives way beside them (PH-76). The width is the hub's own, handed in; nothing measures.
+ */
+export const NEEDS_YOU_ROW_BELOW = 390;
+
+/** PH-92: whether a hub this wide puts the strip's actions on their own row (a width not known yet reads as not). */
+export function needsYouRowBelow(width) {
+  return typeof width === 'number' && width > 0 && width < NEEDS_YOU_ROW_BELOW;
+}
+
+export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring = null, holding = null, rowBelow = false }) {
   const candidate = nextAction?.status === 'ready' ? nextAction.candidate : null;
   if (!candidate) return null;
   const isDeploy = candidate.key === NEXT_ACTION_KINDS.DEPLOY;
@@ -75,7 +86,8 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
           the title wrapping beside the action, as the design's NeedStrip4 draws the strip); narrower, the actions take a row of their own
           under the title, as before. The first deployment's hold is wider, so its title keeps today's 150 px (the review's B3): beside the
           hold a 120 px title would take three lines. */}
-      <span data-hub-needs-you-title="" style={{ flex: isDeploy ? '1 1 150px' : '1 1 120px', minWidth: 0, fontSize: 13, fontWeight: 600, color: C.ink, lineHeight: 1.3, textWrap: 'pretty' }}>
+      {/* PH-92: below 390 the title takes the strip's whole first row, so the actions take their own row under it. */}
+      <span data-hub-needs-you-title="" style={{ flex: rowBelow ? '1 1 100%' : isDeploy ? '1 1 150px' : '1 1 120px', minWidth: 0, fontSize: 13, fontWeight: 600, color: C.ink, lineHeight: 1.3, textWrap: 'pretty' }}>
         {candidate.title}
       </span>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, marginLeft: 'auto' }}>
@@ -102,7 +114,7 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
  * @param {object} props.actions  the shell's actions
  * @param {(desk: string) => void} props.onDesk  a desk row's tap: its desk id
  */
-export default function BookOverview({ view, layout, sections, actions, onDesk }) {
+export default function BookOverview({ view, layout, sections, actions, onDesk, width = null }) {
   const [open, setOpen] = useState(null);
   return (
     <div data-hub-book-overview="" style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
@@ -114,6 +126,7 @@ export default function BookOverview({ view, layout, sections, actions, onDesk }
         onLater={actions.laterNextAction}
         holdWiring={actions.nextActionHold}
         holding={actions.nextActionHolding}
+        rowBelow={needsYouRowBelow(width)}
       />
       <IdeaBookPartsOptions.Provider value={HUB_PARTS}>
         <Strip items={view.strip} onDesk={onDesk} />

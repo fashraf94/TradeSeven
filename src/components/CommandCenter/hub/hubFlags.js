@@ -83,3 +83,12 @@ export const PHONE_SHADOW = 'canvas';
  * (ruling R-S7-2). Tablet, desktop and stacked draw 'live'. Pinned by hubFlags.test.js.
  */
 export const AGENT_FORM_PHONE = 'live';
+
+/**
+ * The portfolio hub's pulse slice (Amendment H PH-89; spec PH-15, Amendment G PH-77): the rate the PHONE draws the band's ARCHETYPE
+ * figure at — 'still' (its designed still), 'half' (every other frame) or 'live' (every frame). 'still' until the band timing page
+ * (src/screens/HubBandTiming.jsx, `?hubBandTiming=1`) times both band figures on the founder's phone; its verdict, by PH-15's rule, is
+ * this one value. Read by the band alone (BookBand.jsx, through hub/bandModel.js bandArchetypeRate); tablet, desktop and stacked draw
+ * 'live', and the agent's figure keeps AGENT_FORM_PHONE. Pinned by hubFlags.test.js.
+ */
+export const BAND_ARCHETYPE_PHONE = 'still';

@@ -702,21 +702,21 @@ describe('the band: each half one button named as the design names it; the split
     // The live region stays outside both buttons, the band's last part.
     const live = document.querySelector('[data-hub-band-live]');
     for (const b of buttons) expect(b.contains(live)).toBe(false);
-    // The design's chevron: on the desktop always; at 390 for a two-word archetype name; never at 320.
+    // The design's chevron, one per half (Amendment H PH-91: both halves, for every name, at every width — 320 included).
     const chevrons = document.querySelectorAll('[data-hub-band-chevron]').length;
-    expect(chevrons).toBe(where === 'mobile320' ? 0 : 2);
+    expect(chevrons).toBe(2);
   });
 
-  it('a one-word archetype name off the desktop: no chevron (the design draws it only when the name takes both lines)', async () => {
+  it('a one-word archetype name: both chevrons all the same, on the phone and the desktop (Amendment H PH-91; the cleanup\'s Q-3)', async () => {
     const view = viewOf('settledToday');
     view.archetype = { ...view.archetype, name: 'Speculator' };
     net.answer = { status: 200, body: { book: view } };
-    await render('mobile');
-    expect(document.querySelectorAll('[data-hub-band-chevron]')).toHaveLength(0);
-    for (const x of mounted) x.unmount();
-    mounted = [];
-    await render('desktop');
-    expect(document.querySelectorAll('[data-hub-band-chevron]')).toHaveLength(2);
+    for (const where of ['mobile', 'mobile320', 'desktop']) {
+      await render(where);
+      expect([...document.querySelectorAll('[data-hub-band-chevron]')].map((el) => el.getAttribute('data-hub-band-chevron')), where).toEqual(['agent', 'archetype']);
+      for (const x of mounted) x.unmount();
+      mounted = [];
+    }
   });
 
   it('a player with no book: today\'s hero, and no band button', async () => {
