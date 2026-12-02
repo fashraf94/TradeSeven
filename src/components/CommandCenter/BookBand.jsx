@@ -86,11 +86,13 @@ function bandBackground() {
 /**
  * The band's section, in place of the stage's: on the phone it is the band's grid; on the wide compositions its row is. The pulse slice
  * (PH-87): no `position` — the pulse's filaments are placed against the hub's root, so they run past the band's edge unclipped while
- * `overflow: hidden` still clips everything the band lays out — and `isolation: isolate`, so the halos, under it, never cover a word.
+ * the band still clips everything it lays out — and `isolation: isolate`, so the halos, under it, never cover a word. It clips with
+ * `overflow: clip`, not `hidden`: on the desktop the archetype's halo reaches a few px past the band's padding (measured in Edge), which
+ * would give a hidden box a scrollable area a focus could shift; a clipped box has none.
  */
 export function bandSectionStyle(shape, phone) {
   const s = bandSizesOf(shape);
-  const frame = { isolation: 'isolate', borderRadius: 20, overflow: 'hidden', border: `1px solid ${HAIR}`, background: bandBackground(), minWidth: 0 };
+  const frame = { isolation: 'isolate', borderRadius: 20, overflow: 'clip', border: `1px solid ${HAIR}`, background: bandBackground(), minWidth: 0 };
   if (phone) {
     return { ...frame, padding: '10px 10px 0', display: 'grid', gridTemplateColumns: HALVES, gridTemplateAreas: ABOVE_AREAS, columnGap: s.halves };
   }
@@ -128,11 +130,15 @@ export function bandFigureCellStyle(shape, width = null) {
 }
 
 /**
- * PH-86: the band's own sheet — the agent's form, drawn larger than its box, clipped to the box it sits centred on (`figure` px), so the
- * drawing grows and the box does not; nothing past the box covers a name. A plain string beside the band, never the hub's shared style.
+ * PH-86: the band's own sheet — the agent's form, drawn larger than its box, kept to the box it sits centred on (`figure` px), so the
+ * drawing grows and the box does not; nothing past the box covers a name. Drawn that large, the form crosses the engine's 160 px bloom
+ * threshold, and a glow cut at the box's edge drew a hard square (seen in headless Edge): so the form fades out from 42 % of the box to
+ * nothing at its edge (a mask), and the clip only bounds what the fade already hides. A plain string beside the band, never the hub's
+ * shared style.
  */
 export function bandSheetCss(figure) {
-  return `[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${figure / 2}px)); }`;
+  const fade = `radial-gradient(circle at center, ${tint('scrim', 1)} ${Math.round(figure * 0.42)}px, ${tint('scrim', 0)} ${figure / 2}px)`;
+  return `[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${figure / 2}px)); -webkit-mask-image: ${fade}; mask-image: ${fade}; }`;
 }
 
 /** Today's status line, kept as the hub's one live region in the band, off screen (its words are the deploy's; none says "Shadow"). */

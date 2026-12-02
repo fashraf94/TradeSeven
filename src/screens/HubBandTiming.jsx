@@ -24,7 +24,7 @@ import { loadAgentFormEngine } from '../components/AgentForm/loadEngine';
 import useIdeaBook from '../components/PracticeField/useIdeaBook';
 import { useAuthIdentity } from '../services/authIdentity';
 import { cssVar } from '../theme/cssTokens';
-import { TIMING_FIGURE, timingAgentDrawSize, timingPulseCss } from './hubBandTimingPulse';
+import { TIMING_FIGURE, timingAgentDrawSize, timingPulseCss, timingSheetCss } from './hubBandTimingPulse';
 import { TIMING_RUN_MS, timingReading } from './hubBandTimingVerdict';
 
 /** The page's words. */
@@ -59,7 +59,7 @@ function TimingBand({ codeId }) {
   const cell = { position: 'relative', justifySelf: 'center', width: TIMING_FIGURE, height: TIMING_FIGURE, display: 'flex', alignItems: 'center', justifyContent: 'center' };
   return (
     <>
-      <style data-hub-band-timing-sheet="">{`[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${TIMING_FIGURE / 2}px)); }\n${timingPulseCss({ wide: false, beat: 'open', paused: false })}`}</style>
+      <style data-hub-band-timing-sheet="">{`${timingSheetCss(TIMING_FIGURE)}\n${timingPulseCss({ wide: false, beat: 'open', paused: false })}`}</style>
       <section data-hub-stage="timing" aria-label="The band, timed" style={{ isolation: 'isolate', borderRadius: 20, overflow: 'hidden', border: `1px solid ${C.hair}`, background: C.surface, padding: '10px 10px 0', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', columnGap: 10, rowGap: 6 }}>
         <div style={cell}>
           <div data-hub-agent-form="" style={{ width: drawn, height: drawn, flexShrink: 0 }}>

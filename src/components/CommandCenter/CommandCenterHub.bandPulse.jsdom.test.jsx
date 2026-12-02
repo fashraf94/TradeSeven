@@ -269,7 +269,7 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
     expect(band().style.isolation).toBe('isolate');
     // The band is no positioned box (so the filaments, placed against the hub's root, run past its edge), and it still clips its parts.
     expect(band().style.position).toBe('');
-    expect(band().style.overflow).toBe('hidden');
+    expect(band().style.overflow).toBe('clip');
     const row = [...band().children].find((el) => el.style.gridTemplateAreas);
     if (row && row !== band()) expect(row.style.position).toBe('');
     // Each halo's box is its figure's own positioned box.

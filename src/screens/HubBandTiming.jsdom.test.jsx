@@ -31,8 +31,9 @@ vi.mock('../services/authIdentity', () => ({ useAuthIdentity: () => gate.identit
 vi.mock('../components/PracticeField/useIdeaBook', () => ({ default: (args) => { gate.args = args; return gate.read; } }));
 
 import HubBandTiming, { TIMING_COPY } from './HubBandTiming';
-import { TIMING_AGENT_FILL, TIMING_AGENT_FILL_DEFAULT, TIMING_FIGURE, timingAgentDrawSize, timingPulseCss } from './hubBandTimingPulse';
+import { TIMING_AGENT_FILL, TIMING_AGENT_FILL_DEFAULT, TIMING_FIGURE, timingAgentDrawSize, timingPulseCss, timingSheetCss } from './hubBandTimingPulse';
 import { bandPulseCss } from '../components/CommandCenter/BandPulse';
+import { bandSheetCss } from '../components/CommandCenter/BookBand';
 import { BAND_AGENT_FILL, BAND_AGENT_FILL_DEFAULT, bandAgentDrawSize, bandSizesOf } from '../components/CommandCenter/hub/bandModel';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,7 +105,8 @@ describe('what it draws: both band figures live at the phone\'s band size, and t
       expect([p.rate, p.paused, p.reducedMotion, p.bloom, p.batched, p.clip]).toEqual(['live', false, false, 'css', true, true]);
     }
     expect(host.querySelector('[data-hub-agent-form]').parentElement.style.width).toBe('116px');
-    expect(host.querySelector('style').textContent).toContain('[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - 58px)); }');
+    expect(host.querySelector('style').textContent).toContain(bandSheetCss(116));
+    expect(timingSheetCss(116)).toBe(bandSheetCss(116));
   });
 
   it('the pulse: the hub\'s own sheet, at the phone\'s shape and the plain beat, and its parts', async () => {

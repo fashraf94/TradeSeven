@@ -55,7 +55,7 @@ import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__
 import { byRole, click, injectTokens, installFakeLayout, mount, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 import useIdeaBook, { REFOCUS_QUIET_MS } from '../PracticeField/useIdeaBook';
 import HubAgentForm, { HubAgentFormContext } from './HubAgentForm';
-import { BandRest } from './BookBand';
+import { BandRest, bandSheetCss } from './BookBand';
 import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -176,8 +176,11 @@ describe('the band: the agent at the left, the archetype at the right, each with
     expect([agentCell.style.width, agentCell.style.height, archetypeBox.style.width, archetypeBox.style.height]).toEqual([`${size}px`, `${size}px`, `${size}px`, `${size}px`]);
     expect([agentBox.style.width, agentBox.style.height]).toEqual([`${drawn}px`, `${drawn}px`]);
     expect([agentCell.style.display, agentCell.style.alignItems, agentCell.style.justifyContent]).toEqual(['flex', 'center', 'center']);
-    // ...and clipped to that box by the band's own sheet: nothing of the larger drawing reaches past it.
-    expect(band().querySelector('style[data-hub-band-sheet]').textContent).toBe(`[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${size / 2}px)); }`);
+    // ...and kept to that box by the band's own sheet: it fades out to nothing at the box's edge, and the box clips what is past it.
+    expect(band().querySelector('style[data-hub-band-sheet]').textContent).toBe(bandSheetCss(size));
+    expect(bandSheetCss(size)).toContain(`clip-path: inset(calc(50% - ${size / 2}px));`);
+    expect(bandSheetCss(size)).toContain(`mask-image: radial-gradient(circle at center, rgba(var(--ft-scrim-rgb), 1) ${Math.round(size * 0.42)}px, rgba(var(--ft-scrim-rgb), 0) ${size / 2}px);`);
+    expect(bandSheetCss(size)).toContain('-webkit-mask-image: radial-gradient(');
     // The status lines: each desk's own strip text, matched by its desk id.
     expect(statusOf('agent').textContent).toBe('held 3 · passed on 3 drafts');
     expect(statusOf('archetype').textContent).toBe('held 2');

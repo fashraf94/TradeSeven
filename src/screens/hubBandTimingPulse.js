@@ -75,6 +75,12 @@ export const TIMING_FIGURE = 116;
 export const TIMING_AGENT_FILL = Object.freeze({ momentum_chaser: 1.75, contrarian: 1.65, degen: 1.45, guardian: 1.65, diversifier: 1.6, analyst: 1.6 });
 export const TIMING_AGENT_FILL_DEFAULT = 1.6;
 
+/** The hub's band sheet (src/components/CommandCenter/BookBand.jsx bandSheetCss), copied: the agent's form kept to its box. */
+export function timingSheetCss(figure) {
+  const fade = `radial-gradient(circle at center, ${tint('scrim', 1)} ${Math.round(figure * 0.42)}px, ${tint('scrim', 0)} ${figure / 2}px)`;
+  return `[data-hub-stage] [data-hub-agent-form] { clip-path: inset(calc(50% - ${figure / 2}px)); -webkit-mask-image: ${fade}; mask-image: ${fade}; }`;
+}
+
 /** The size the page draws the agent's form at for the book's archetype `codeId` (the hub's bandAgentDrawSize at the 390 shape). */
 export function timingAgentDrawSize(codeId) {
   const fill = typeof codeId === 'string' && Object.hasOwn(TIMING_AGENT_FILL, codeId) ? TIMING_AGENT_FILL[codeId] : TIMING_AGENT_FILL_DEFAULT;
