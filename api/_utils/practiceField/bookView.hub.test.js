@@ -67,7 +67,7 @@ describe('B5-1: the archetype the book runs under — the epoch\'s code id and t
       const name = getArchetypeDefinition(codeId).displayName;
       const v = view('sample', { archetypeCodeId: codeId });
       expect(v.archetype, codeId).toEqual({ codeId, name });
-      expect(v.desks.find((d) => d.desk === 'archetype'), codeId).toMatchObject({ deskName: `${name}’s desk`, lane: `${name} · Short` });
+      expect(v.desks.find((d) => d.desk === 'archetype'), codeId).toMatchObject({ deskName: `${name}’s desk`, lane: `${name} · Short-term` });
       expect(group(v, 'short').deskName, codeId).toBe(`${name}’s desk`);
       // Through the store: the agent document says 'degen' (its battle archetype); the view says the epoch's.
       const stored = await read(hubSceneDocs('sample', { archetypeCodeId: codeId }));
@@ -81,7 +81,7 @@ describe('B5-1: the archetype the book runs under — the epoch\'s code id and t
     epoch.archetypeCodeId = 'retired_archetype';
     const v = await read(hubSceneDocs('sample', { epoch }));
     expect(v.archetype).toEqual({ codeId: 'retired_archetype', name: null });
-    expect(v.desks.find((d) => d.desk === 'archetype')).toMatchObject({ deskName: 'Your archetype’s desk', lane: 'Short' });
+    expect(v.desks.find((d) => d.desk === 'archetype')).toMatchObject({ deskName: 'Your archetype’s desk', lane: 'Short-term' });
     // The shares are still the epoch's.
     expect(v.split.parts.map((p) => p.share.text)).toEqual(['70%', '20%', '10%']);
   });
@@ -224,7 +224,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
   it('a named agent: "Atlas’s desk" in the strip, the groups, the open slot, the calls, the Desks tab, History and the bylines', () => {
     const sample = view('sample');
     expect(sample.strip.map((s) => s.deskName)).toEqual(['Trend Follower’s desk', 'Atlas’s desk']);
-    expect(group(sample, 'long').text).toBe('Long · open · Atlas’s desk looks tonight.');
+    expect(group(sample, 'long').text).toBe('Long-term · open · Atlas’s desk looks tonight.');
     expect(group(sample, 'medium').call.deskName).toBe('Atlas’s desk');
     expect(sample.desks.find((d) => d.desk === 'shadow').calls.find((c) => c.state === 'open').text).toBe('Open. Atlas’s desk looks for an idea at tonight’s close.');
     const history = view('history');
@@ -236,7 +236,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
     for (const agentName of [null, '', '   ', 42, { name: 'x' }]) {
       const v = view('sample', { agentName });
       expect(group(v, 'medium').deskName, String(agentName)).toBe('Your agent’s desk');
-      expect(group(v, 'long').text, String(agentName)).toBe('Long · open · your agent’s desk looks tonight.');
+      expect(group(v, 'long').text, String(agentName)).toBe('Long-term · open · your agent’s desk looks tonight.');
       expect(v.desks.find((d) => d.desk === 'shadow').calls.find((c) => c.state === 'open').text).toBe('Open. Your agent’s desk looks for an idea at tonight’s close.');
     }
     // The archetype's fallback, inside the open short slot's sentence.
@@ -244,7 +244,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
     epoch.archetypeCodeId = 'retired_archetype';
     const input = hubSceneInput('newBook', { epoch });
     expect(input.archetype).toEqual({ codeId: 'retired_archetype', name: null });
-    expect(group(buildBookView(input), 'short').text).toBe('Short · open · your archetype’s desk looks tonight.');
+    expect(group(buildBookView(input), 'short').text).toBe('Short-term · open · your archetype’s desk looks tonight.');
   });
 
   it(`a name at the limit (${AGENT_GIVEN_NAME_MAX} code points) is used; one past it falls back; the count is of code points`, () => {
@@ -281,7 +281,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
     const invisible = [cp(0x200d), cp(0x200d, 0x200d, 0x200d), cp(0x200c), cp(0x3164), cp(0x115f), cp(0xffa0), cp(0x2800), cp(0x0301), cp(0xfe0f), cp(0x034f), `${cp(0x3164)} ${cp(0x2800)}`];
     for (const bad of invisible) {
       expect(plainGivenName(bad), JSON.stringify(bad)).toBeNull();
-      expect(group(view('sample', { agentName: bad }), 'long').text).toBe('Long · open · your agent’s desk looks tonight.');
+      expect(group(view('sample', { agentName: bad }), 'long').text).toBe('Long-term · open · your agent’s desk looks tonight.');
     }
     // A name that draws something stays, however it is spelled: Persian with its zero-width non-joiner, an emoji sequence.
     const persian = `${cp(0x0646, 0x06cc, 0x06a9)}${cp(0x200c)}${cp(0x0646, 0x0627, 0x0645)}`;
@@ -309,7 +309,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
     const add = (v) => {
       if (typeof v === 'string') fixed.push(v);
       else if (typeof v === 'function') {
-        for (const args of [['X', 'Y', true], ['Atlas'], [null], ['Short', 'your agent’s desk', true]]) {
+        for (const args of [['X', 'Y', true], ['Atlas'], [null], ['Short-term', 'your agent’s desk', true]]) {
           try { const out = v(...args); if (typeof out === 'string') fixed.push(out); else add(out); } catch { /* a function that needs other arguments */ }
         }
       } else if (v && typeof v === 'object') Object.values(v).forEach(add);
@@ -339,7 +339,7 @@ describe('B5-3: the desks by their names, finished by the server', () => {
         .split('open · Trend Follower’s desk').join('open · your archetype’s desk')
         .split('Atlas’s desk').join('Your agent’s desk')
         .split('Trend Follower’s desk').join('Your archetype’s desk')
-        .split('Trend Follower · Short').join('Short');
+        .split('Trend Follower · Short-term').join('Short-term');
       const { archetype: a0, split: s0, ...fallback } = buildBookView(sceneInput(n));
       expect([a0, s0], n).toEqual([null, null]);
       expect(back, n).toBe(JSON.stringify(fallback));

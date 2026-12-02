@@ -181,7 +181,7 @@ const OLD_DESK_NAME = new RegExp(String.raw`(?<=(?<![A-Za-z0-9_])(_*))(?:the${GA
 /** A character an idea id may hold (ideas are `idea_` and hex: admission.js ideaIdFor): an id is matched only whole. */
 const ID_CHAR = /^[A-Za-z0-9_]$/;
 const isIdChar = (c) => typeof c === 'string' && ID_CHAR.test(c);
-/** "the " right before an id, on the id's own line (GAP): replaced with it, so "the idea_…" never reads "the the medium idea". */
+/** "the " right before an id, on the id's own line (GAP): replaced with it, so "the idea_…" never reads "the the medium-term idea". */
 const THE_BEFORE = new RegExp(String.raw`\bthe${GAP}$`, 'i');
 /** Is `index` the head of a sentence: the text's start, or after a sentence's end (. ! ? …, then any closing quote or
  *  bracket, then a space) or a line break — then any opening quote or bracket. B5's casing rule (bookViewCopy.js

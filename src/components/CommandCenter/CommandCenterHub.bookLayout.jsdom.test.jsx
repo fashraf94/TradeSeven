@@ -645,13 +645,13 @@ describe('the table: the Idea book\'s own, every state it draws, with no Cash ro
     click(header);
     await flush();
     expect(byRole(table, 'region', `${symbol} detail`)).toEqual([]);
-    const ideaPanel = byRole(group, 'region', 'Medium idea detail')[0];
+    const ideaPanel = byRole(group, 'region', 'Medium-term idea detail')[0];
     expect(ideaPanel).toBeTruthy();
     expect(group.contains(ideaPanel)).toBe(true);
     expect(precedes(header, ideaPanel)).toBe(true);
     click(header);
     await flush();
-    expect(byRole(table, 'region', 'Medium idea detail')).toEqual([]);
+    expect(byRole(table, 'region', 'Medium-term idea detail')).toEqual([]);
   });
 
   it.each(['mobile', 'desktop'])('%s: a desk row opens Setups for the archetype\'s desk and Ideas for the agent\'s, and focus moves to that tab (review S3W-1)', async (where) => {

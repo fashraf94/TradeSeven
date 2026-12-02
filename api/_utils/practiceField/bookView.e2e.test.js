@@ -182,7 +182,7 @@ describe('the view after every close of the B2 history agrees with the stored ro
         const shown = Object.fromEntries(v.desks.map((dk) => [dk.desk, dk.note?.text ?? null]));
         if (stored.shadow?.source === 'model') {
           expect(stored.shadow.note, date).toMatch(/^Shadow desk, /);
-          expect(shown.shadow, date).toBe(stored.shadow.note.replace(/^Shadow desk/, 'Atlas’s desk').replace(/ I hold (.*)\.$/, (_, ids) => ` I hold ${ids.split(' and ').map((id) => `the ${c.db._get(`${base}/ideas/${id}`).contract.slot} idea`).join(' and ')}.`));
+          expect(shown.shadow, date).toBe(stored.shadow.note.replace(/^Shadow desk/, 'Atlas’s desk').replace(/ I hold (.*)\.$/, (_, ids) => ` I hold ${ids.split(' and ').map((id) => `the ${c.db._get(`${base}/ideas/${id}`).contract.slot}-term idea`).join(' and ')}.`));
           wordsSeen.shadow += 1;
         }
         if (stored.archetype?.source === 'model') {
@@ -192,7 +192,7 @@ describe('the view after every close of the B2 history agrees with the stored ro
             const call = v.groups.find((g) => g.call && g.slot === 'short')?.call;
             if (call && a.ideaId === book.slots.short) {
               expect(a.reason, date).toContain(a.ideaId);
-              expect(call.text, date).toBe(a.reason.split(a.ideaId).join('the short idea').replace(/^the short idea/, 'The short idea'));
+              expect(call.text, date).toBe(a.reason.split(a.ideaId).join('the short-term idea').replace(/^the short-term idea/, 'The short-term idea'));
               wordsSeen.reasons += 1;
             }
           }
@@ -228,7 +228,7 @@ describe('the view after every close of the B2 history agrees with the stored ro
     expect(at('2026-11-23').history.items[0]).toMatchObject({ namesText: 'XOM', ended: 'Settled early by the manager', endedOn: '23 Nov', notMeasurable: null });
     expect(at('2026-11-23').history.items[0].columns.map((col) => col.label)).toEqual(['Lines', 'Result', 'Process', 'Evidence', 'Adoption']);
     // B6-3 in History: the exit's reason quoted the idea's id; History says "the short idea".
-    expect(at('2026-11-23').history.items[0].lastCall).toMatchObject({ kind: 'Exit', text: 'The breakout failed on the short idea; the setup no longer holds.', deskName: 'Trend Follower’s desk' });
+    expect(at('2026-11-23').history.items[0].lastCall).toMatchObject({ kind: 'Exit', text: 'The breakout failed on the short-term idea; the setup no longer holds.', deskName: 'Trend Follower’s desk' });
     expect(at(FAIL_SESSION).strip.find((s) => s.desk === 'shadow')).toMatchObject({ failed: true });
     expect(at(EARLY_CLOSE).day).toBe('Fri 27 Nov');
     expect(at(days[0]).groups.find((g) => g.slot === 'medium').names.every((n) => n.isNew)).toBe(true);

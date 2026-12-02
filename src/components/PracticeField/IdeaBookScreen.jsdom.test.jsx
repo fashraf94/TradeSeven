@@ -51,7 +51,7 @@ describe('the states draw their fixed copy (the design of record\'s ten, and the
   it('the sample day: the book line, the strip, the table\'s columns, the open slot, cash and the timestamp', () => {
     const v = viewOf('sample');
     const m = screen('sample');
-    for (const s of [v.line.value, v.line.cash, PAPER_MONEY, 'Positions', 'Desks', 'History', 'Symbol', 'Mark', 'P/L Open', 'P/L Day', 'Long · open · Atlas’s desk looks tonight.', 'Marks as of the close, 27 Nov.', 'Trend Follower’s desk', 'held 2', 'held 3 · passed on 3 drafts']) {
+    for (const s of [v.line.value, v.line.cash, PAPER_MONEY, 'Positions', 'Desks', 'History', 'Symbol', 'Mark', 'P/L Open', 'P/L Day', 'Long-term · open · Atlas’s desk looks tonight.', 'Marks as of the close, 27 Nov.', 'Trend Follower’s desk', 'held 2', 'held 3 · passed on 3 drafts']) {
       expect(text(m), s).toContain(s);
     }
     expect(m.host.querySelector('[data-ib="cash"]').textContent).toContain(v.cash);
@@ -104,7 +104,7 @@ describe('the states draw their fixed copy (the design of record\'s ten, and the
   });
   it('winding down, the agent off, bought today and an unobserved close each draw their own words', () => {
     expect(text(screen('windingDown'))).toContain('Winding down');
-    expect(text(screen('agentOff'))).toContain('Long · open');
+    expect(text(screen('agentOff'))).toContain('Long-term · open');
     expect(text(screen('boughtToday'))).toContain('Bought today · first mark at tonight’s close');
     expect(text(screen('unobserved'))).toContain('No close was recorded for 27 Nov; marks are carried from the last one.');
   });
@@ -136,7 +136,7 @@ describe('10 · tap to expand: one row open at a time, in place on the phone, an
   it('an idea header opens the whole idea: every name, both gaps, sessions left and the call', () => {
     const m = screen('sample');
     click(header(m, 'medium'));
-    const panel = m.host.querySelector('[role="region"][aria-label="Medium idea detail"]');
+    const panel = m.host.querySelector('[role="region"][aria-label="Medium-term idea detail"]');
     for (const s of ['JPM', 'BAC', 'GS', 'Gap', 'vs XLF', 'vs SPY', '26 sessions left']) expect(panel.textContent, s).toContain(s);
   });
   it('opening another row closes the first: only one open', () => {
@@ -151,7 +151,7 @@ describe('10 · tap to expand: one row open at a time, in place on the phone, an
   it('on the desktop the open row shows in the side panel, not in place', () => {
     const m = screen('full', { width: 1236 });
     click(header(m, 'medium'));
-    const panel = m.host.querySelector('[role="region"][aria-label="Medium idea detail"]');
+    const panel = m.host.querySelector('[role="region"][aria-label="Medium-term idea detail"]');
     expect(panel.closest('aside')).not.toBeNull();
     expect(text(m)).toContain('To its line');
   });
@@ -179,7 +179,7 @@ describe('the tabs, the strip and History', () => {
   });
   it('Desks: the note quoted and dated, the calls, the drafts with their outcome and reason', () => {
     const m = screen('desksAdmit', { initial: { tab: 'desks', desk: 'archetype' } });
-    for (const s of ['Trend Follower’s desk', 'Trend Follower · Short', 'written after the close, 24 Nov', '3 drafts · 1 admitted · 1 not chosen · 1 refused', 'Not chosen', 'Refused: the name is not on the price list']) {
+    for (const s of ['Trend Follower’s desk', 'Trend Follower · Short-term', 'written after the close, 24 Nov', '3 drafts · 1 admitted · 1 not chosen · 1 refused', 'Not chosen', 'Refused: the name is not on the price list']) {
       expect(text(m), s).toContain(s);
     }
   });
@@ -235,7 +235,7 @@ describe('the review\'s fixes on the screen, each pinned', () => {
   });
   it('C4: a settled-today group says "Last call", never "Today\'s call"', () => {
     const m = screen('settledToday', { initial: { open: 'long' } });
-    const panel = m.host.querySelector('[role="region"][aria-label="Long idea detail"]');
+    const panel = m.host.querySelector('[role="region"][aria-label="Long-term idea detail"]');
     expect(panel.textContent).toContain('Last call');
     expect(panel.textContent).not.toContain('Today’s call');
   });

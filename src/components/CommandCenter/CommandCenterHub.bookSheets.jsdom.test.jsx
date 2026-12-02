@@ -653,7 +653,7 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(sheet.textContent.split(BOOK_COPY.band.archetypeRole)).toHaveLength(2);
     expect(sheet.textContent.split(BOOK_COPY.archetypeSheet.title)).toHaveLength(2);
     const desk = viewOf('settledToday').desks.find((d) => d.desk === 'archetype');
-    expect(desk.lane).toBe('Trend Follower · Short');
+    expect(desk.lane).toBe('Trend Follower · Short-term');
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe(desk.deskName);
     expect(textOf(sheet.querySelector('[data-hub-book-desk-line="archetype"]'))).toBe('Trend Follower’s desk');
     // R-7: the desk's mark is hidden from screen readers here too.

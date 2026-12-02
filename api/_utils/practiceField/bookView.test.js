@@ -163,7 +163,7 @@ describe('the states (the design of record\'s ten, and the ones it does not draw
     const v = view('sample');
     expect(v.day).toBe('Fri 27 Nov');
     expect(v.groups.map((g) => [g.slot, g.state])).toEqual([['short', 'holding'], ['medium', 'holding'], ['long', 'open']]);
-    expect(group(v, 'long').text).toBe('Long · open · Atlas’s desk looks tonight.');
+    expect(group(v, 'long').text).toBe('Long-term · open · Atlas’s desk looks tonight.');
     expect(v.asOf).toEqual({ session: '27 Nov', text: MARKS_AS_OF('27 Nov') });
     expect(group(v, 'medium')).toMatchObject({ desk: 'shadow', deskName: 'Atlas’s desk', source: 'Entered by the founder', gap: { vs: 'XLF', text: '+$84.20', pct: '+0.34%', spy: { text: '+$31.05' } } });
     expect(group(v, 'short').gap).toMatchObject({ vs: 'XLE', text: '−$22.40', dir: -1 });
@@ -250,19 +250,19 @@ describe('the states (the design of record\'s ten, and the ones it does not draw
     expect(v.line).toMatchObject({ paused: true, statusLine: PAUSED_LINE });
     expect(v.strip).toEqual([]);
     expect(v.groups.filter((g) => g.state === 'holding').every((g) => g.call === null)).toBe(true);
-    expect(group(v, 'long').text).toBe('Long · open');
+    expect(group(v, 'long').text).toBe('Long-term · open');
   });
 
   it('winding down: its own line, and no desk looks (not drawn by the mock-up)', () => {
     const v = view('windingDown');
     expect(v.line).toMatchObject({ windingDown: true, statusLine: WINDING_DOWN_LINE });
-    expect(group(v, 'long').text).toBe('Long · open');
+    expect(group(v, 'long').text).toBe('Long-term · open');
   });
 
   it('the agent switch off (production today): no strip, no notes, no calls, and nobody looks tonight', () => {
     const v = view('agentOff');
     expect(v.strip).toEqual([]);
-    expect(group(v, 'long').text).toBe('Long · open');
+    expect(group(v, 'long').text).toBe('Long-term · open');
     expect(v.desks.map((d) => d.note)).toEqual([null, null]);
     expect(v.desks.flatMap((d) => d.calls).filter((c) => c.state === 'open').map((c) => c.text)).toEqual(['Open.']);
   });
@@ -283,7 +283,7 @@ describe('the states (the design of record\'s ten, and the ones it does not draw
     expect(group(v, 'medium').call).toMatchObject({ kind: 'Hold', deskName: 'Atlas’s desk' });
     expect(v.desks.find((d) => d.desk === 'shadow').note).toMatchObject({ failed: false, text: expect.any(String) });
     // The forward-looking line follows the switch: no desk looks tonight.
-    expect(group(v, 'long').text).toBe('Long · open');
+    expect(group(v, 'long').text).toBe('Long-term · open');
     expect(v.desks.flatMap((d) => d.calls).filter((c) => c.state === 'open').map((c) => c.text)).toEqual(['Open.']);
     // With the agent off, a later close records no desk work: its row has none, and the page is empty of it.
     const later = { ...sceneInput('sample'), agentOn: false };
@@ -364,8 +364,8 @@ describe('the strip (B3 §1): the close row\'s agent block, and code\'s own fact
 describe('the Desks tab: each desk\'s note, its calls, and the drafts it passed on with a plain reason (B3-5)', () => {
   it('the day an idea was admitted: note, the entering call, three drafts with all three outcomes', () => {
     const arch = view('desksAdmit').desks.find((d) => d.desk === 'archetype');
-    expect(arch).toMatchObject({ deskName: 'Trend Follower’s desk', lane: 'Trend Follower · Short', note: { failed: false, date: '24 Nov' } });
-    expect(arch.calls).toEqual([{ slot: 'short', slotName: 'Short', namesText: 'XOM · CVX', state: 'entering', text: BUYS_NEXT_WINDOW }]);
+    expect(arch).toMatchObject({ deskName: 'Trend Follower’s desk', lane: 'Trend Follower · Short-term', note: { failed: false, date: '24 Nov' } });
+    expect(arch.calls).toEqual([{ slot: 'short', slotName: 'Short-term', namesText: 'XOM · CVX', state: 'entering', text: BUYS_NEXT_WINDOW }]);
     expect(arch.passed.tally).toBe('3 drafts · 1 admitted · 1 not chosen · 1 refused');
     expect(arch.passed.drafts.map((d) => [d.names, d.outcome, d.why])).toEqual([
       ['XOM · CVX', 'Admitted', null], ['NVDA · AMD', 'Not chosen', null], ['ZIM', 'Refused', 'the name is not on the price list'],
