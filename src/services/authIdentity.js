@@ -25,6 +25,8 @@
 import { useSyncExternalStore } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase/config';
+// Practice Field build B7 (ruling B7-2): the idea book's view kept on the device goes whenever the identity becomes nobody.
+import { clearStoredIdeaBook } from '../components/PracticeField/ideaBookStore';
 
 const UNRESOLVED = Object.freeze({ resolved: false, uid: null, authEpoch: 0 });
 
@@ -38,6 +40,8 @@ const uidOf = (user) => (typeof user?.uid === 'string' && user.uid.length > 0 ? 
 function onAuthUser(user) {
   const uid = uidOf(user);
   if (snapshot.resolved && snapshot.uid === uid) return;
+  // B7-2: signed out — here, in another tab, or a session that ended on its own (this tab learns of those only here).
+  if (uid === null) clearStoredIdeaBook();
   snapshot = Object.freeze({ resolved: true, uid, authEpoch: snapshot.authEpoch + 1 });
   for (const listener of [...listeners]) listener();
 }

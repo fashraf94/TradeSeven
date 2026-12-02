@@ -13,6 +13,8 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './config';
+// Practice Field build B7 (ruling B7-2): the idea book's view kept on the device is removed at sign-out itself.
+import { clearStoredIdeaBook } from '../components/PracticeField/ideaBookStore';
 
 /**
  * Sign up a new user
@@ -175,6 +177,9 @@ export async function signOut() {
   } catch (error) {
     console.error('❌ Sign out error:', error);
     throw new Error('Failed to sign out. Please try again.');
+  } finally {
+    // B7-2: after Firebase has signed out (or failed to), so a book read still out at sign-out can never write it back.
+    clearStoredIdeaBook();
   }
 }
 
