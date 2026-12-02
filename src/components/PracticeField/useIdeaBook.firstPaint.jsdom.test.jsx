@@ -168,12 +168,15 @@ describe('B7-1: a stored view of the player\'s own book is the first render, the
   });
 
   it('exactly 7 days old is still drawn; one millisecond more is not (and is removed)', async () => {
-    putRecord(recordOf({ savedAt: NOW - IDEA_BOOK_STORE_MAX_AGE_MS }));
+    // The limit as the ruling says it, not as the module says it (battery X06): 7 days, to the millisecond.
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    expect(IDEA_BOOK_STORE_MAX_AGE_MS).toBe(SEVEN_DAYS_MS);
+    putRecord(recordOf({ savedAt: NOW - SEVEN_DAYS_MS }));
     held({ status: 200, body: { book: viewOf('sample') } });
     mountSync(<Probe />);
     expect(renders[0]).toMatchObject({ status: 'ready', seeded: true });
     act(() => mounted.pop().root.unmount());
-    putRecord(recordOf({ savedAt: NOW - IDEA_BOOK_STORE_MAX_AGE_MS - 1 }));
+    putRecord(recordOf({ savedAt: NOW - SEVEN_DAYS_MS - 1 }));
     held({ status: 200, body: { book: viewOf('sample') } });
     mountSync(<Probe />);
     expect(renders.every((r) => r.book === null)).toBe(true);
@@ -241,6 +244,7 @@ describe('B7-2: every removal case, one row each, with the storage checked after
   it.each([
     ['the record is another version', () => ({ ...recordOf(), version: 2, view: { ...viewOf('sample'), version: 2 } })],
     ['the view inside is another version', () => ({ ...recordOf(), view: { ...viewOf('sample'), version: 2 } })],
+    ['the record says another version while its view says 3 (battery X02)', () => ({ ...recordOf(), version: 2 })],
     ['the text is not JSON', () => '{"uid":"owner-1",'],
     ['the record carries a field more (a token)', () => ({ ...recordOf(), token: 'x' })],
     ['the record lacks the time', () => { const r = recordOf(); delete r.savedAt; return r; }],
