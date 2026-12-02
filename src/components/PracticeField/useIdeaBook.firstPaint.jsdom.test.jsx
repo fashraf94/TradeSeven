@@ -446,6 +446,63 @@ describe('the record: written only for the identity that asked, and only while n
     expect(stored().uid).toBe('owner-1');
   });
 
+  it('review A1: an answer the page cannot draw (its render throws, nothing commits) is never kept; the next load reads afresh', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    class Boundary extends React.Component {
+      constructor(p) { super(p); this.state = { failed: false }; }
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <span data-failed="" /> : this.props.children; }
+    }
+    function Drawer() {
+      const { read } = useIdeaBook({ enabled: true });
+      if (read.book?.poison) throw new Error('cannot draw this view');
+      return read.book ? <span data-drawn={read.book.line.value} /> : null;
+    }
+    const good = recordOf();
+    putRecord(good);
+    state.answer = { status: 200, body: { book: { ...viewOf('full'), poison: true } } };
+    mountSync(<Boundary><Drawer /></Boundary>);
+    await flush();
+    expect(appRoot.querySelector('[data-failed]')).not.toBeNull();
+    // The answer that could not be drawn was never kept: the record is still the earlier, drawable one.
+    expect(stored()).toEqual(good);
+    act(() => mounted.pop().root.unmount());
+    // The next load (a new page: a new epoch, nothing in memory) draws the kept view and asks again.
+    state.identity = { resolved: true, uid: 'owner-1', authEpoch: 2 };
+    state.answer = { status: 200, body: { book: viewOf('full') } };
+    state.calls = [];
+    mountSync(<Boundary><Drawer /></Boundary>);
+    expect(appRoot.querySelector('[data-drawn]').getAttribute('data-drawn')).toBe(good.view.line.value);
+    await flush();
+    expect(state.calls).toHaveLength(1);
+    expect(appRoot.querySelector('[data-drawn]').getAttribute('data-drawn')).toBe(viewOf('full').line.value);
+    expect(stored().view).toEqual(viewOf('full'));
+  });
+
+  it('review A1: with nothing kept before, an answer that cannot be drawn leaves nothing behind', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    class Boundary extends React.Component {
+      constructor(p) { super(p); this.state = { failed: false }; }
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? null : this.props.children; }
+    }
+    function Drawer() { const { read } = useIdeaBook({ enabled: true }); if (read.book?.poison) throw new Error('cannot draw'); return null; }
+    state.answer = { status: 200, body: { book: { ...viewOf('sample'), poison: true } } };
+    mountSync(<Boundary><Drawer /></Boundary>);
+    await flush();
+    expect(localStorage.getItem(IDEA_BOOK_STORE_KEY)).toBeNull();
+  });
+
+  it('review A1: an answer that lands after the reader unmounted is never kept', async () => {
+    const h = held({ status: 200, body: { book: viewOf('full') } });
+    const m = mountSync(<Probe />);
+    act(() => m.root.unmount());
+    mounted.pop();
+    h.release();
+    await flush();
+    expect(localStorage.getItem(IDEA_BOOK_STORE_KEY)).toBeNull();
+  });
+
   it('one record at most, whoever reads: owner-2\'s answer replaces owner-1\'s', async () => {
     mountSync(<Probe />);
     await flush();

@@ -16,8 +16,9 @@
 //     (another uid's, another version's, not JSON, not the record's shape, saved more than 7 days ago or in the future);
 //     the route refusing the view as another version;
 //   - the app's sign-out path (firebase/authService.js signOut), whatever the screen's switch says;
-//   - the identity source (services/authIdentity.js), whenever the identity becomes nobody: a sign-out in another tab or a
-//     session that ended on its own reaches this tab only there.
+//   - the identity source (services/authIdentity.js), on every identity change, through keepStoredIdeaBookOnlyFor: it
+//     goes when the identity becomes nobody (a sign-out in another tab, or a session that ended on its own, reaches this
+//     tab only there) or another player (review A2: one player to another with no sign-out between, as Firebase can answer).
 // Every removal also moves a counter (the generation): a read that began before a removal never writes after it, so a read
 // still out at sign-out cannot put the book back.
 //
@@ -59,6 +60,34 @@ export function clearStoredIdeaBook() {
   } catch {
     // Storage that throws keeps nothing this module could remove.
   }
+}
+
+/**
+ * The identity source's one call, on every identity change (review A2): the record is kept only for `uid`, the player now
+ * signed in. Nobody signed in, another player's record, or a record that cannot be read: removed. The owner's own sign-in
+ * keeps it (the first paint reads it next). Reads nothing else and never throws.
+ * @param {string|null} uid
+ */
+export function keepStoredIdeaBookOnlyFor(uid) {
+  if (typeof uid !== 'string' || uid.length === 0) {
+    clearStoredIdeaBook();
+    return;
+  }
+  let text = null;
+  try {
+    text = storage()?.getItem(IDEA_BOOK_STORE_KEY) ?? null;
+  } catch {
+    return;
+  }
+  if (text === null) return;
+  let rec = null;
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    clearStoredIdeaBook();
+    return;
+  }
+  if (!isPlain(rec) || rec.uid !== uid) clearStoredIdeaBook();
 }
 
 /** Is this record one the reader may draw for this uid and version, now? */

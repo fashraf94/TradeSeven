@@ -145,13 +145,50 @@ describe('the identity source removes it whenever the identity becomes nobody', 
     stop();
   });
 
-  it('the owner signing in keeps it — the first paint reads it next; another uid is the reader\'s to remove, never to draw', () => {
+  it('the owner signing in keeps it — the first paint reads it next', () => {
+    putRecord('owner-1');
+    const stop = subscribeAuthIdentity(() => {});
+    authAnswers({ uid: 'owner-1' });
+    expect(storedUid()).toBe('owner-1');
+    stop();
+  });
+
+  it('review A2: another player signed in with no sign-out between (owner-1, then owner-2): gone, with no reader mounted', () => {
     putRecord('owner-1');
     const stop = subscribeAuthIdentity(() => {});
     authAnswers({ uid: 'owner-1' });
     expect(storedUid()).toBe('owner-1');
     authAnswers({ uid: 'owner-2' });
-    expect(storedUid()).toBe('owner-1');
+    expect(readAuthIdentity()).toMatchObject({ resolved: true, uid: 'owner-2' });
+    expect(localStorage.getItem(IDEA_BOOK_STORE_KEY)).toBeNull();
+    stop();
+  });
+
+  it('review A2: a page opened by another player (the first answer is owner-2) removes owner-1\'s record; an unreadable one goes too', () => {
+    putRecord('owner-1');
+    let stop = subscribeAuthIdentity(() => {});
+    authAnswers({ uid: 'owner-2' });
+    expect(localStorage.getItem(IDEA_BOOK_STORE_KEY)).toBeNull();
+    stop();
+    resetAuthIdentityForTests();
+    h.listeners = [];
+    localStorage.setItem(IDEA_BOOK_STORE_KEY, '{"uid":');
+    stop = subscribeAuthIdentity(() => {});
+    authAnswers({ uid: 'owner-1' });
+    expect(localStorage.getItem(IDEA_BOOK_STORE_KEY)).toBeNull();
+    stop();
+  });
+
+  it('review A2: the identity source never throws when storage does', () => {
+    putRecord('owner-1');
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('SecurityError'); });
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('SecurityError'); });
+    const stop = subscribeAuthIdentity(() => {});
+    expect(() => authAnswers({ uid: 'owner-2' })).not.toThrow();
+    expect(() => authAnswers(null)).not.toThrow();
+    expect(readAuthIdentity()).toMatchObject({ resolved: true, uid: null });
+    get.mockRestore();
+    remove.mockRestore();
     stop();
   });
 });

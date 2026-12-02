@@ -18,7 +18,10 @@
 // most, under one fixed key, holding exactly the uid, the view's version, when it was saved and the view), so the hub can
 // draw the book at its first paint and then refresh as before:
 //   - WRITTEN after a read that answers `ready` with a book, for the identity that asked, once the stale-answer drop has let
-//     it through, and never when a removal came after the read began. Never for { book: null }, a 404 or an error.
+//     it through, and never when a removal came after the read began. Never for { book: null }, a 404 or an error. Review
+//     A1: written only once the render that draws that answer has COMMITTED (an effect), so an answer the page cannot draw —
+//     its render throws, nothing commits — is never kept to be seeded again on every load; nor is one that lands after the
+//     reader has unmounted.
 //   - SEEDED only once the identity is known: when its uid is the stored uid, the version is this reader's
 //     (IDEA_BOOK_VIEW_VERSION) and it was saved at most 7 days ago. The read starts `ready` with that view, marked
 //     `seeded: true`, and reads at once; the answer replaces it and the mark goes. The seed is put in state during the
@@ -28,7 +31,8 @@
 //   - REMOVED (B7-2) when the route answers { book: null } or 404; when the identity resolves to nobody; when the stored
 //     record is another uid's, another version's, not JSON, not the record's shape, saved more than 7 days ago or in the
 //     future; and when the route refuses the view as another version (`view_version`: it could never be refreshed). Also at
-//     sign-out itself, by the app's sign-out path, and whenever the identity source sees the identity become nobody.
+//     sign-out itself, by the app's sign-out path, and whenever the identity source sees the identity become nobody or
+//     another player (review A2).
 //   - While the identity is not known yet, nothing is read and nothing is removed. Storage that is missing, full or throws
 //     leaves this reader exactly as it was before B7.
 
@@ -104,6 +108,8 @@ export default function useIdeaBook({ enabled, fetcher = fetchIdeaBook }) {
   const lastRef = useRef(0);
   // A 404 is settled for this owner and epoch: the window regaining focus does not ask again (review A5).
   const offRef = useRef(null);
+  // B7 review A1: the answer to keep, once the render that draws it has committed (the effect below).
+  const keepRef = useRef(null);
 
   const load = useCallback(async () => {
     if (!key) return;
@@ -119,10 +125,12 @@ export default function useIdeaBook({ enabled, fetcher = fetchIdeaBook }) {
       if (out.status === 'off') offRef.current = key;
       LAST_GOOD.clear();
       if (out.status === 'ready') LAST_GOOD.set(key, next);
-      // B7-1, B7-2: a book is kept for the uid that asked; any other answer ({ book: null }, "not for you") removes it.
+      // B7-1, B7-2: a book is kept for the uid that asked, once drawn (review A1); any other answer ({ book: null }, "not for
+      // you") removes it now.
       if (next.status === 'ready' && next.book !== null) {
-        storeIdeaBook({ uid, version: IDEA_BOOK_VIEW_VERSION, view: next.book, since, now: Date.now() });
+        keepRef.current = { read: next, uid, since };
       } else {
+        keepRef.current = null;
         clearStoredIdeaBook();
       }
       setRead(next);
@@ -135,6 +143,16 @@ export default function useIdeaBook({ enabled, fetcher = fetchIdeaBook }) {
         : { ...IDLE, key, status: 'error', error: err?.message || 'read_failed' }));
     }
   }, [key, uid, fetcher]);
+
+  // B7 review A1: the answer is kept only after the render that draws it has committed. If that render throws (an answer the
+  // page cannot draw), nothing commits and this never runs, so the next load reads afresh, as before B7; an answer that lands
+  // after the reader unmounted is never kept either. The generation the read began at still refuses a write after a removal.
+  useEffect(() => {
+    const keep = keepRef.current;
+    if (!keep || keep.read !== read) return;
+    keepRef.current = null;
+    storeIdeaBook({ uid: keep.uid, version: IDEA_BOOK_VIEW_VERSION, view: keep.read.book, since: keep.since, now: Date.now() });
+  }, [read]);
 
   useEffect(() => {
     if (!key) {
