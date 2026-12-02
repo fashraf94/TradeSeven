@@ -1326,8 +1326,9 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
   // Amendment H PH-88: motion in every other spelling (the review's A2–A5). Beyond the two above, kept as they were: a CSS property in any
   // case, vendor prefix or longhand (`animation-name:`, `-webkit-transition-duration:`, `ANIMATION:`), a quoted motion key, a keyframes
   // rule in any case or prefix, SVG's own animation (SMIL), a Web Animations call, framer's frame and imperative hooks, and a utility class
-  // that animates (`animate-…`, `animate-[…]`). The refuter's round adds the plausible rest: a quoted or computed key (`['animation']:`),
-  // Tailwind's motion utilities in a class (`transition-opacity`, `duration-500`), a style sheet imported into a hub file (no guard reads
+  // that animates (Tailwind's animate utilities, an arbitrary value's included). The refuter's round adds the plausible rest: a quoted or
+  // computed key (`['animation']:`), Tailwind's transition, duration, easing and delay utilities in a class, a style sheet imported into a
+  // hub file (no guard reads
   // .css), and a style written through a ref (`el.style.animation =`, `setProperty('animation', …)`). No hub file but the pulse's matches
   // any of them. Deliberate obfuscation (a CSS escape such as `anim\61tion`) is ruled out of scope, not patterned: the report's reading.
   const MOTION_ANY = Object.freeze([
@@ -1486,6 +1487,12 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
     }
   });
 
+  /**
+   * A utility class built at run time from its parts: Tailwind scans every file under src/ — tests and comments included — and mints CSS for
+   * any utility it reads, so a class written out here would change every build's style sheet (the way back caught it).
+   */
+  const tw = (...parts) => parts.join('-');
+
   it('PH-88: the rows bite — every other motion in the pulse\'s file, and any motion in another hub file, fails (the review\'s A2–A5)', () => {
     const raw = read(PULSE_FILE);
     const at = (from, to) => { expect(raw.split(from).length - 1, `the plant's anchor: ${from.slice(0, 60)}`).toBe(1); return raw.replace(from, () => to); };
@@ -1493,7 +1500,7 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
     const plants = {
       'a third keyframes': at('@keyframes hubBandHalo {', '@keyframes hubBandOther { 0% { opacity: 0; } }\n@keyframes hubBandHalo {'),
       'an animation naming another keyframes': at('animation: hubBandHalo ', 'animation: hubBandOther '),
-      'a second animation after a comma (A2)': at('ms infinite; animation-play-state: ${state};\n}', 'ms infinite, card-select-pulse 2s ease-in-out infinite; animation-play-state: ${state};\n}'),
+      'a second animation after a comma (A2)': at('ms infinite; animation-play-state: ${state};\n}', 'ms infinite, card-select-pulse 2s linear infinite; animation-play-state: ${state};\n}'),
       'a second animation through ${…} (A2)': at('ms infinite; animation-play-state: ${state};\n}', 'ms infinite${ALSO}; animation-play-state: ${state};\n}'),
       'a keyframe animating filter': at('{ opacity: 0.57; }', '{ opacity: 0.57; filter: brightness(1.8); }'),
       'a keyframe animating box-shadow': at('0% { opacity: 0; transform: translateY(-45px); }', '0% { opacity: 0; box-shadow: 0 0 4px 0 red; }'),
@@ -1511,7 +1518,7 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
       'a frame loop (A3)': at('  if (reducedMotion) return null;', '  useAnimationFrame(() => {});\n  if (reducedMotion) return null;'),
       'a Web Animations call through a ref (A3)': at(ELEMENT, '<span aria-hidden="true" data-hub-band-tick="agent" ref={(el) => el?.animate([{ opacity: 0 }], { iterations: Infinity })} />'),
       'SMIL (A3)': at(ELEMENT, `${ELEMENT}<svg><rect><animate attributeName="height" values="0;9" dur="1s" repeatCount="indefinite" /></rect></svg>`),
-      'a utility class that animates (A3)': at(ELEMENT, '<span aria-hidden="true" data-hub-band-tick="agent" className="animate-pulse-glow" />'),
+      'a utility class that animates (A3)': at(ELEMENT, `<span aria-hidden="true" data-hub-band-tick="agent" className="${tw('animate', 'pulse', 'glow')}" />`),
       'a style sheet imported (A3)': at("import React from 'react';", "import React from 'react';\nimport './hubBandGlow.css';"),
       'a second animation after a line break (the refuter\'s NEW-2)': at('ms infinite; animation-play-state: ${state};\n}', 'ms infinite\n, pulse-glow 2s infinite; animation-play-state: ${state};\n}'),
       'a computed motion key': at(ELEMENT, '<span aria-hidden="true" data-hub-band-tick="agent" {...{ [\'animation\']: 1 }} />'),
@@ -1529,15 +1536,15 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
       "const s = { 'transition': 'opacity 1s' };",
       "const X = 'a { TRANSITION: opacity 1s; }';",
       "const X = '@-webkit-keyframes x { 0% { opacity: 0; } }';",
-      'const el = <span className="animate-pulse-glow" />;',
+      `const el = <span className="${tw('animate', 'pulse', 'glow')}" />;`,
       'const el = <svg><animate attributeName="x" /></svg>;',
       'node.animate([{ opacity: 0 }], 300);',
       'useAnimationFrame(() => {});',
       // The refuter's NEW-3: Tailwind's motion utilities, an arbitrary animation class, a style sheet imported, a style written through
       // a ref, a computed key.
-      'const el = <span className="transition-opacity duration-500" />;',
-      "const el = <span className={'ease-in-out delay-100'} />;",
-      'const el = <span className="animate-[pulse-glow_2s_infinite]" />;',
+      `const el = <span className="${tw('transition', 'opacity')} ${tw('duration', '500')}" />;`,
+      `const el = <span className={'${tw('ease', 'in', 'out')} ${tw('delay', '100')}'} />;`,
+      `const el = <span className="${tw('animate', '[pulse')}${tw('', 'glow_2s_infinite]')}" />;`,
       "import './hubBandGlow.css';",
       "import glow from './hubBandGlow.module.scss';",
       'const r = (el) => { if (el) el.style.animation = \'pulse-glow 2s infinite\'; };',
