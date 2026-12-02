@@ -25,6 +25,18 @@ const playerStrings = (v, key = null, out = []) => {
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) playerStrings(x, k, out);
   return out;
 };
+/** Where a desk's (or the founder's) own words sit in the view: passed through as written, save B6's two replacements. */
+const OWN_WORDS = new Set(['thesis', 'call', 'note', 'lastCall']);
+/**
+ * The words the VIEW writes: every player string but the desk's and the founder's own words (a thesis, a call's reason, a
+ * desk's note, History's last call, a draft's thesis), which keep what their author wrote.
+ */
+const viewWords = (v, parent = null, key = null, out = []) => {
+  if (typeof v === 'string') { if (key !== 'desk' && key !== 'slot' && !(key === 'text' && OWN_WORDS.has(parent)) && key !== 'thesis') out.push(v); }
+  else if (Array.isArray(v)) v.forEach((x) => viewWords(x, parent, key, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) viewWords(x, key, k, out);
+  return out;
+};
 /** Every scene, with the hub's names and with the fallbacks, the agent on and off: built once, for every row that reads them. */
 let views = null;
 const everyView = () => {
@@ -37,8 +49,14 @@ const everyView = () => {
 };
 /** The rows that build every scene's view. */
 const SLOW = { timeout: 60_000 };
-/** An old slot name used as one: "Short ·", "Medium ·", "Long ·", a bare "Short", or "the short idea". */
-const OLD_SLOT_NAME = /(?:^|[^\w-])(?:Short|Medium|Long)(?: ·|$)|\bthe (?:short|medium|long) idea\b/i;
+/**
+ * An old slot name used as one: a capitalised "Short", "Medium" or "Long" standing alone (at the end, or before " ·" or
+ * punctuation: "Short · Day 2", "· Short", "Short."), or "the short idea" / "the Short slot" in any case. Never "Short-term",
+ * "Shortly", "Long US banks" or "its thesis was too long" (review B5).
+ */
+const OLD_NAME = /(?:^|[^\w-])(?:Short|Medium|Long)(?=$| ·|[.,;:!?)])/;
+const OLD_PHRASE = /\bthe (?:short|medium|long) (?:idea|slot)\b/i;
+const OLD_SLOT_NAME = Object.freeze({ test: (s) => OLD_NAME.test(s) || OLD_PHRASE.test(s) });
 
 describe('B7-3: the slots\' names', () => {
   it('the names, the desks\' lanes and an idea in a desk\'s words; the keys are unchanged', () => {
@@ -54,8 +72,8 @@ describe('B7-3: the slots\' names', () => {
   });
 
   it('the old names as slot names are caught; the new ones are not (the scan below bites)', () => {
-    for (const s of ['Short · Day 2 of 10', 'Long · open', 'Medium', 'Trend Follower · Short', 'I hold the medium idea.', 'The long idea held.']) expect(OLD_SLOT_NAME.test(s), s).toBe(true);
-    for (const s of ['Short-term · 10 sessions', 'Medium-term · Long-term', 'the short-term idea', 'Trend Follower · Short-term', 'Long-term · open', 'short-term only', 'Shortly after the open']) expect(OLD_SLOT_NAME.test(s), s).toBe(false);
+    for (const s of ['Short · Day 2 of 10', 'Long · open', 'Medium', 'Trend Follower · Short', 'Short.', 'Held in Medium, then sold.', 'I hold the medium idea.', 'The long idea held.', 'Runs the Short slot']) expect(OLD_SLOT_NAME.test(s), s).toBe(true);
+    for (const s of ['Short-term · 10 sessions', 'Medium-term · Long-term', 'the short-term idea', 'Trend Follower · Short-term', 'Long-term · open', 'short-term only', 'Shortly after the open', 'Long US banks keep earning', 'its thesis was too long', 'Longer holds']) expect(OLD_SLOT_NAME.test(s), s).toBe(false);
   });
 
   it('every scene (named, fallback, agent off): each group, open-slot line, lane, call and History item says the new names; no old one is left; the keys stay', SLOW, () => {
@@ -79,7 +97,7 @@ describe('B7-3: the slots\' names', () => {
         expect(h.slotLabel.startsWith(`${SLOT_NAMES[h.slot]} · `), n).toBe(true);
         seen.history += 1;
       }
-      for (const s of playerStrings(v)) { expect(s, `${n}: ${s}`).not.toMatch(OLD_SLOT_NAME); seen.strings += 1; }
+      for (const s of viewWords(v)) { expect(OLD_SLOT_NAME.test(s), `${n}: ${s}`).toBe(false); seen.strings += 1; }
     }
     // Not vacuous: every kind of place was reached.
     expect(Object.values(seen).every((x) => x > 0), JSON.stringify(seen)).toBe(true);
@@ -97,6 +115,18 @@ describe('B7-3: the slots\' names', () => {
     const words = { names: deskNamesOf({ agentName: 'Atlas', archetypeName: 'Trend Follower' }), ideaSlots: new Map([['idea_aaa', 'short']]) };
     expect(deskOwnWords('I hold idea_aaa and the medium idea.', words)).toBe('I hold the short-term idea and the medium idea.');
     expect(deskOwnWords('idea_aaa holds.', words)).toBe('The short-term idea holds.');
+  });
+
+  it('the scan of the view\'s own words leaves a desk\'s words out, and they keep what the desk wrote ("the short slot": its prompt, after launch)', SLOW, () => {
+    const full = everyView().find(([n]) => n === 'full named')[1];
+    const notes = full.desks.map((d) => d.note?.text ?? '');
+    expect(notes.some((t) => /the short slot/.test(t)), notes.join(' | ')).toBe(true);
+    // The scan reads the view's words only: the desk's note is not among them, while every view-written string is.
+    const scanned = viewWords(full);
+    for (const t of notes.filter(Boolean)) expect(scanned).not.toContain(t);
+    expect(scanned).toContain(full.groups[0].slotLabel);
+    expect(scanned).toContain(full.desks[0].lane);
+    expect(playerStrings(full).length).toBeGreaterThan(scanned.length);
   });
 });
 
