@@ -348,13 +348,20 @@ describe('the book layout behind the deploy ceremony: both band figures pause (R
     expect(agentFigure()).not.toBeNull();
     expect(archetypeFigure()).not.toBeNull();
     expect(pausedNow()).toEqual([false, false]);
+    // Amendment H PH-87: the pulse holds where the figures do — here, behind the ceremony — and runs again after it.
+    const pulse = () => document.querySelector('style[data-hub-band-pulse]');
+    expect(pulse().getAttribute('data-hub-band-pulse')).not.toBe('paused');
+    expect(pulse().textContent).not.toContain('animation-play-state: paused');
     await deployViaHold(from);
     expect(h.deploy).toHaveBeenCalledTimes(1);
     expect(probe.current.snapshot.overlayOpen).toBe(true);
     expect(pausedNow()).toEqual([true, true]);
+    expect(pulse().getAttribute('data-hub-band-pulse')).toBe('paused');
+    expect(pulse().textContent).not.toContain('animation-play-state: running');
     closeCeremony();
     await flush();
     expect(probe.current.snapshot.overlayOpen).toBe(false);
     expect(pausedNow()).toEqual([false, false]);
+    expect(pulse().getAttribute('data-hub-band-pulse')).not.toBe('paused');
   });
 });
