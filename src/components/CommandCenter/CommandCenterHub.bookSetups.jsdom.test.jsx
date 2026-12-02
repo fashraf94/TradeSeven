@@ -249,8 +249,8 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     expect(textOf(idea, '[data-hub-setups-said]')).toBe(shortCallOf(view).text);
     // An open slot has no names, no day and no call.
     for (const sel of ['[data-hub-setups-names]', '[data-hub-setups-day]', '[data-hub-setups-kind]', '[data-hub-setups-call]']) expect(idea.querySelector(sel), sel).toBeNull();
-    expect(textOf(idea, '[data-hub-setups-slot]')).toBe('Short');
-    expect(idea.textContent).toBe(`Short${OPEN_SLOT.desks(DESK, true)}`);
+    expect(textOf(idea, '[data-hub-setups-slot]')).toBe('Short-term');
+    expect(idea.textContent).toBe(`Short-term${OPEN_SLOT.desks(DESK, true)}`);
   });
 
   it('an open slot no desk looks at tonight (the agent off) reads the built "Open." alone', () => {
@@ -278,7 +278,7 @@ describe('the short slot\'s idea: its names, its day and its call, in the view\'
     const call = shortCallOf(view).call;
     const idea = one(renderPanel(view), '[data-hub-setups="idea"]');
     expect(idea.getAttribute('data-hub-setups-state')).toBe('call');
-    expect(textOf(idea, '[data-hub-setups-slot]')).toBe('Short');
+    expect(textOf(idea, '[data-hub-setups-slot]')).toBe('Short-term');
     expect(textOf(idea, '[data-hub-setups-names]')).toBe('XOM · CVX');
     expect(textOf(idea, '[data-hub-setups-day]')).toBe(shortGroupOf(view).line);
     expect(textOf(idea, '[data-hub-setups-day]')).toBe('Day 2 of 10');
@@ -372,7 +372,7 @@ describe('a failed check and a paused desk: the view\'s own words, nothing inven
     expect(textOf(idea, '[data-hub-setups-said]')).toBe(sentence);
     for (const sel of ['[data-hub-setups-kind]', '[data-hub-setups-call]', '[data-hub-setups-cap]']) expect(idea.querySelector(sel), sel).toBeNull();
     // Every word the panel draws, in order: nothing beyond the view's and the panel's own.
-    expect(root.textContent).toBe([HEADING, RUNS, 'Short', 'XOM · CVX', 'Day 2 of 10', sentence, sentence].join(''));
+    expect(root.textContent).toBe([HEADING, RUNS, 'Short-term', 'XOM · CVX', 'Day 2 of 10', sentence, sentence].join(''));
   });
 
   it.each(['paused', 'agentOff'])('%s: the desk wrote nothing at the close, so the panel shows its idea\'s names and day alone', (scene) => {
@@ -382,7 +382,7 @@ describe('a failed check and a paused desk: the view\'s own words, nothing inven
     expect(deskOf(view).passed).toBeNull();
     const root = renderPanel(view);
     expect(sections(root)).toEqual(['heading', 'runs', 'idea']);
-    expect(root.textContent).toBe([HEADING, RUNS, 'Short', 'XOM · CVX', 'Day 2 of 10'].join(''));
+    expect(root.textContent).toBe([HEADING, RUNS, 'Short-term', 'XOM · CVX', 'Day 2 of 10'].join(''));
   });
 });
 

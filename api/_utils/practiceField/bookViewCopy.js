@@ -43,8 +43,12 @@ export const BOOK_WAITING_REASON = 'The last close’s data is not complete yet.
 /** Ruling B3-12 (review B3-A06): a thesis is signed by who wrote it — the founder, or the desk that drafted it. */
 export const THESIS_BY_FOUNDER = 'The founder';
 
-/** The slots in order, with their names and lengths (the idea record's window table; windows.js slotSessions). */
-export const SLOT_NAMES = Object.freeze({ short: 'Short', medium: 'Medium', long: 'Long' });
+/**
+ * The slots in order, with their names and lengths (the idea record's window table; windows.js slotSessions). Build B7 (ruling
+ * B7-3; the hub's note, item 13): "Short-term", "Medium-term" and "Long-term" in every word this module writes, because
+ * "Short · Day 2 of 10" read like a short sale. The slot keys stay `short`, `medium` and `long`, and are never shown.
+ */
+export const SLOT_NAMES = Object.freeze({ short: 'Short-term', medium: 'Medium-term', long: 'Long-term' });
 
 /**
  * B5-3 (the founder's PH-5) — THE DESKS' NAMES. No player sees the engine's internal word for the agent's desk: the agent's
@@ -67,18 +71,27 @@ export const DESK_NAMES = Object.freeze({
 });
 /**
  * Build B6 (ruling B6-3, the founder's PH-5): an idea's id inside a desk's own words reads as its slot's idea — `mid`
- * inside a sentence ("I hold the medium idea"), `name` at a sentence's head ("The medium idea holds its line"). Only an
- * id of the caller's own book is replaced (bookView.js deskOwnWords).
+ * inside a sentence ("I hold the medium-term idea"), `name` at a sentence's head ("The medium-term idea holds its line").
+ * Only an id of the caller's own book is replaced (bookView.js deskOwnWords). B7-3: by the slots' new names. (The agent's
+ * own prompt still says "the medium idea" (agentPrompt.js); a desk's words may say so until that prompt changes, after launch.)
  */
 export const IDEA_IN_DESK_WORDS = Object.freeze({
-  short: Object.freeze({ name: 'The short idea', mid: 'the short idea' }),
-  medium: Object.freeze({ name: 'The medium idea', mid: 'the medium idea' }),
-  long: Object.freeze({ name: 'The long idea', mid: 'the long idea' }),
+  short: Object.freeze({ name: 'The short-term idea', mid: 'the short-term idea' }),
+  medium: Object.freeze({ name: 'The medium-term idea', mid: 'the medium-term idea' }),
+  long: Object.freeze({ name: 'The long-term idea', mid: 'the long-term idea' }),
 });
-/** Each desk's slots, as the Desks tab says them under its name (agentConfig.js DESKS: the agent's medium and long). */
-export const DESK_LANES = Object.freeze({ shadow: 'Medium · Long', archetype: 'Short' });
+/** Each desk's slots, as the Desks tab says them under its name (agentConfig.js DESKS: the agent's medium and long). B7-3. */
+export const DESK_LANES = Object.freeze({ shadow: 'Medium-term · Long-term', archetype: 'Short-term' });
 /** B5-2: the split's third part. */
 export const SPLIT_CASH_NAME = 'Cash';
+/**
+ * Build B7 (ruling B7-4; the hub's note, item 4): a desk's use, as finished words — "83% in use", or "All in use" when the
+ * desk is at or over its share ("124% in use" read like an error). The dollars beside it stay true ("$24,857 of $19,900").
+ */
+export const SPLIT_USE = Object.freeze({
+  inUse: (pct) => `${pct} in use`,
+  all: 'All in use',
+});
 
 /** Where an idea came from, as its source chip says it (by the contract's origin kind). */
 export const SOURCE_CHIPS = Object.freeze({

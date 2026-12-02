@@ -66,9 +66,9 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
       ['Held. “The archetype desk agrees.”', 'Held. “Your archetype’s desk agrees.”'],
       ['Ahead vs. the archetype desk today.', 'Ahead vs. your archetype’s desk today.'],
       ['Held. the shadow desk waits.', 'Held. your agent’s desk waits.'],
-      ['Held. the idea_aaa waits.', 'Held. the medium idea waits.'],
-      ['Held. The idea_aaa waits.', 'Held. The medium idea waits.'],
-      ['Held. idea_aaa waits.', 'Held. The medium idea waits.'],
+      ['Held. the idea_aaa waits.', 'Held. the medium-term idea waits.'],
+      ['Held. The idea_aaa waits.', 'Held. The medium-term idea waits.'],
+      ['Held. idea_aaa waits.', 'Held. The medium-term idea waits.'],
     ];
     for (const [text, want] of rows) expect(say(text, { names: FALLBACK }), text).toBe(want);
   });
@@ -78,24 +78,24 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
     expect(say(`${longS}hadow desk holds`)).toBe(`${longS}hadow desk holds`);
     // The id and the name open their lines, so each is at a sentence's head (R-4): the id takes `name`, and the desk's own
     // capital keeps the name's.
-    expect(say('I keep the\nidea_aaa and the\nShadow desk agrees.')).toBe('I keep the\nThe medium idea and the\nAtlas’s desk agrees.');
+    expect(say('I keep the\nidea_aaa and the\nShadow desk agrees.')).toBe('I keep the\nThe medium-term idea and the\nAtlas’s desk agrees.');
     expect(say('Held.\nI agree.')).toBe('Held.\nI agree.'); // (a line break outside a replacement is never touched)
-    expect(deskOwnWords('x idea_aaa', { names: NAMED, ideaSlots: new Map([['', 'short'], ['idea_aaa', 'medium']]) })).toBe('x the medium idea');
+    expect(deskOwnWords('x idea_aaa', { names: NAMED, ideaSlots: new Map([['', 'short'], ['idea_aaa', 'medium']]) })).toBe('x the medium-term idea');
   });
 
   it('a note that names both desks and two ideas', () => {
     expect(say('The Shadow desk holds idea_aaa; the archetype desk exits idea_bbb.'))
-      .toBe('Atlas’s desk holds the medium idea; Trend Follower’s desk exits the short idea.');
+      .toBe('Atlas’s desk holds the medium-term idea; Trend Follower’s desk exits the short-term idea.');
   });
 
   it('each id of the caller\'s own book: "the {slot} idea", matched whole, at a sentence\'s head capitalised; "the" before it taken in', () => {
-    expect(say('idea_aaa is near its line.')).toBe('The medium idea is near its line.');
-    expect(say('I hold the idea_ccc; idea_aaa too.')).toBe('I hold the long idea; the medium idea too.');
-    expect(say('Exit idea_bbb. idea_bbb failed.')).toBe('Exit the short idea. The short idea failed.');
-    expect(say('(idea_aaa), "idea_bbb", idea_ccc\'s line')).toBe('(The medium idea), "the short idea", the long idea\'s line');
+    expect(say('idea_aaa is near its line.')).toBe('The medium-term idea is near its line.');
+    expect(say('I hold the idea_ccc; idea_aaa too.')).toBe('I hold the long-term idea; the medium-term idea too.');
+    expect(say('Exit idea_bbb. idea_bbb failed.')).toBe('Exit the short-term idea. The short-term idea failed.');
+    expect(say('(idea_aaa), "idea_bbb", idea_ccc\'s line')).toBe('(The medium-term idea), "the short-term idea", the long-term idea\'s line');
     // Review A4: an id is `idea_` and hex — a hyphen never extends one, so "idea_aaa-style" names the idea.
-    expect(say('I like idea_aaa-style trades.')).toBe('I like the medium idea-style trades.');
-    for (const slot of ['short', 'medium', 'long']) expect(IDEA_IN_DESK_WORDS[slot]).toEqual({ name: `The ${slot} idea`, mid: `the ${slot} idea` });
+    expect(say('I like idea_aaa-style trades.')).toBe('I like the medium-term idea-style trades.');
+    for (const slot of ['short', 'medium', 'long']) expect(IDEA_IN_DESK_WORDS[slot]).toEqual({ name: `The ${slot}-term idea`, mid: `the ${slot}-term idea` });
   });
 
   it('nothing else is touched: an unknown id, a longer token, a bare "Shadow", "desk" or "archetype" — and text with nothing to replace is returned as it is', () => {
@@ -123,8 +123,8 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
     const breaks = ['\n', '\r\n', '\r', '\u2028', '\u2029'];
     // A tab, or a no-break space (R-5: the gap is the white space `\s` holds, on one line), still joins a phrase.
     expect(say('Shadow\tdesk holds; the\tarchetype\tdesk exits; I hold the\tidea_aaa.'))
-      .toBe('Atlas’s desk holds; Trend Follower’s desk exits; I hold the medium idea.');
-    expect(say('I side with the\u00a0Shadow\u00a0desk on the\u00a0idea_aaa.')).toBe('I side with Atlas’s desk on the medium idea.');
+      .toBe('Atlas’s desk holds; Trend Follower’s desk exits; I hold the medium-term idea.');
+    expect(say('I side with the\u00a0Shadow\u00a0desk on the\u00a0idea_aaa.')).toBe('I side with Atlas’s desk on the medium-term idea.');
     for (const br of breaks) {
       // Between the two words of a name: no name, and the text is returned as it is.
       for (const t of [`a long shadow${br}Desk action: hold.`, `the archetype${br}desk exits.`, `Shadow ${br} desk`]) expect(say(t), JSON.stringify(t)).toBe(t);
@@ -133,7 +133,7 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
       for (const t of [`I agree with the${br}Shadow desk.`, `I hold the${br}idea_aaa.`]) {
         const out = say(t, { names: FALLBACK });
         expect(out.startsWith(`I ${t.includes('hold') ? 'hold' : 'agree with'} the${br}`), JSON.stringify(t)).toBe(true);
-        expect(out, JSON.stringify(t)).toMatch(/(?:our agent’s desk|he medium idea)\.$/);
+        expect(out, JSON.stringify(t)).toMatch(/(?:our agent’s desk|he medium-term idea)\.$/);
       }
     }
     // At a line break R-4 knows (LF, and so CRLF), the name or id opening the next line is at a sentence's head: a fallback
@@ -142,14 +142,14 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
     for (const br of ['\n', '\r\n']) {
       expect(say(`I agree with the${br}Shadow desk.`, { names: FALLBACK }), JSON.stringify(br)).toBe(`I agree with the${br}Your agent’s desk.`);
       expect(say(`I agree with the${br}shadow desk.`, { names: FALLBACK }), JSON.stringify(br)).toBe(`I agree with the${br}your agent’s desk.`);
-      expect(say(`I hold the${br}idea_aaa.`), JSON.stringify(br)).toBe(`I hold the${br}The medium idea.`);
+      expect(say(`I hold the${br}idea_aaa.`), JSON.stringify(br)).toBe(`I hold the${br}The medium-term idea.`);
     }
     // CRLF is LF: the head of a line after either reads the same (R-4).
     for (const br of ['\n', '\r\n']) {
       expect(say(`Held.${br}Shadow desk next.`, { names: FALLBACK })).toBe(`Held.${br}Your agent’s desk next.`);
       expect(say(`Holding${br}Shadow desk next`, { names: FALLBACK })).toBe(`Holding${br}Your agent’s desk next`);
       expect(say(`Holding${br}shadow desk next`, { names: FALLBACK })).toBe(`Holding${br}your agent’s desk next`);
-      expect(say(`Holding${br}idea_aaa next`)).toBe(`Holding${br}The medium idea next`);
+      expect(say(`Holding${br}idea_aaa next`)).toBe(`Holding${br}The medium-term idea next`);
     }
   });
 
@@ -172,7 +172,7 @@ describe('B6-3 — deskOwnWords: exactly two replacements', () => {
     for (const t of ['my_Shadow desk_ here', 'x__Archetype desk__ here', 'a _Shadow desk_v2', 'my_the Shadow desk_ here']) expect(say(t), t).toBe(t);
     // The ids' rule is unchanged: an underscore is one of an id's characters, so emphasis around an id is a longer token.
     for (const t of ['_idea_aaa_', '__idea_aaa__']) expect(say(t), t).toBe(t);
-    expect(say('*idea_aaa* holds')).toBe('*the medium idea* holds');
+    expect(say('*idea_aaa* holds')).toBe('*the medium-term idea* holds');
     // Underscores and asterisks case alike at a sentence's head (the place is the name's own first letter).
     expect(say('_Shadow desk_ holds.', { names: FALLBACK })).toBe(say('*Shadow desk* holds.', { names: FALLBACK }).split('*').join('_'));
   });
@@ -246,7 +246,7 @@ describe('B6-3 — in each place a desk\'s words appear', () => {
     const medium = v.groups.find((g) => g.slot === 'medium');
     expect(short.call.text.startsWith(head)).toBe(true);
     expect(medium.call.text.startsWith(head)).toBe(true);
-    expect(short.call.text).toContain('the short idea, the medium idea');
+    expect(short.call.text).toContain('the short-term idea, the medium-term idea');
     const shadowDesk = v.desks.find((d) => d.desk === 'shadow');
     expect(shadowDesk.note.text.startsWith(head)).toBe(true);
     expect(shadowDesk.calls.find((c) => c.slot === 'medium').call.text).toBe(medium.call.text);
@@ -276,7 +276,7 @@ describe('B6-3 — in each place a desk\'s words appear', () => {
     expect(v.groups.find((g) => g.slot === 'medium').thesis.text).toBe(words);
     // (The control: the same words on a desk's own idea are replaced.)
     const own = base.ideas.map((i) => (i.ideaId === 'i_banks' ? { ...i, contract: { ...i.contract, thesis: { text: words, author: 'agent' }, origin: { kind: 'market_scan', initiatedBy: 'agent' } } } : i));
-    expect(buildBookView({ ...base, ideas: own }).groups.find((g) => g.slot === 'medium').thesis.text).toBe('Atlas’s desk manages the medium idea for me.');
+    expect(buildBookView({ ...base, ideas: own }).groups.find((g) => g.slot === 'medium').thesis.text).toBe('Atlas’s desk manages the medium-term idea for me.');
   });
 
   it('History and the slot settled today: a finished idea\'s thesis and its exit\'s reason; History on its own replaces the names and no id', () => {
@@ -296,7 +296,7 @@ describe('B6-3 — in each place a desk\'s words appear', () => {
         expect(g.thesis.text.startsWith('Atlas’s desk and Trend Follower’s desk agree on ')).toBe(true);
         // The ids too: the finished idea's own and the live ones, each as its slot's idea.
         for (const text of [g.lastCall.text, g.thesis.text]) {
-          expect(text).toContain('the long idea');
+          expect(text).toContain('the long-term idea');
           expect(text).not.toMatch(/\b[if]_[a-z]+\b/);
         }
       }
