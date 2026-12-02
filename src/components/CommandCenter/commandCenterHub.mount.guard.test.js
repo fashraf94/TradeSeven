@@ -1326,15 +1326,21 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
   // Amendment H PH-88: motion in every other spelling (the review's A2–A5). Beyond the two above, kept as they were: a CSS property in any
   // case, vendor prefix or longhand (`animation-name:`, `-webkit-transition-duration:`, `ANIMATION:`), a quoted motion key, a keyframes
   // rule in any case or prefix, SVG's own animation (SMIL), a Web Animations call, framer's frame and imperative hooks, and a utility class
-  // that animates (`animate-…`). No hub file but the pulse's matches any of them.
+  // that animates (`animate-…`, `animate-[…]`). The refuter's round adds the plausible rest: a quoted or computed key (`['animation']:`),
+  // Tailwind's motion utilities in a class (`transition-opacity`, `duration-500`), a style sheet imported into a hub file (no guard reads
+  // .css), and a style written through a ref (`el.style.animation =`, `setProperty('animation', …)`). No hub file but the pulse's matches
+  // any of them. Deliberate obfuscation (a CSS escape such as `anim\61tion`) is ruled out of scope, not patterned: the report's reading.
   const MOTION_ANY = Object.freeze([
     /(?:^|[^\w$])-?(?:webkit-|moz-|ms-|o-)?(?:animation|transition)(?:-[a-z]+)*\s*:/i,
-    /['"`]-?(?:webkit-?|moz-?|ms-?)?(?:animation|transition)[\w-]*['"`]\s*:/i,
+    /['"`]-?(?:webkit-?|moz-?|ms-?)?(?:animation|transition)[\w-]*['"`]\s*\]?\s*:/i,
     /@(?:-[a-z]+-)?keyframes\b/i,
     /<(?:animate|animateMotion|animateTransform|set)\b/,
     /\.animate\s*\(/,
     /\buse(?:AnimationFrame|Animate|AnimationControls|Spring)\b/,
-    /\banimate-[a-z]/,
+    /\banimate-[\w[]/,
+    /\bclassName\s*=\s*\{?\s*['"`][^'"`]*\b(?:transition\b|transition-|duration-\d|ease-(?:in|out|linear)|delay-\d)/,
+    /(?:^|[\s;])import\s+(?:[^'";]+\s+from\s+)?['"][^'"]+\.(?:css|s[ac]ss|less|styl)['"]/,
+    /\.style\.(?:webkit|moz|ms)?(?:animation|transition)\w*\s*=|setProperty\(\s*['"`]-?(?:[a-z]+-)?(?:animation|transition)/i,
   ]);
   const motionIn = (code) => CSS_TRANSITION.test(code) || MOTION_KEY.test(code) || MOTION_ANY.some((re) => re.test(code));
   /** PH-88's one file and its keyframes, the only properties those keyframes may animate, and the only modules the file may import. */
@@ -1361,8 +1367,9 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
       const body = blockAt(css, m.index);
       return { prefix: m[1] ?? '', name: m[2], props: [...body.matchAll(/([A-Za-z-]+)\s*:/g)].map((p) => p.at(1).toLowerCase()), interpolated: body.includes('${') };
     }),
-    // A value runs to its `;`, its block's `}` or the line's end, stepping over a `${…}` whole.
-    animations: [...css.matchAll(/(?:^|[^\w$-])(-?(?:[a-z]+-)?animation(?:-[a-z-]+)?)\s*:\s*((?:\$\{[^}]*\}|[^;}\n])*)/gi)].map((m) => ({ prop: m[1].toLowerCase(), value: m[2].trim() })),
+    // A value runs to its `;` or its block's `}` — across line breaks, which CSS ignores (the refuter's NEW-2: a second animation after a
+    // line break) — stepping over a `${…}` whole.
+    animations: [...css.matchAll(/(?:^|[^\w$-])(-?(?:[a-z]+-)?animation(?:-[a-z-]+)?)\s*:\s*((?:\$\{[^}]*\}|[^;}])*)/gi)].map((m) => ({ prop: m[1].toLowerCase(), value: m[2].trim() })),
     transitions: /(?:^|[^\w$-])-?(?:[a-z]+-)?transition(?:-[a-z-]+)?\s*:/i.test(css),
   });
   /** What is wrong with a sheet's motion under PH-88 (`[]` when it is exactly the pulse's): the keyframes, their stops and the animations. */
@@ -1506,6 +1513,8 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
       'SMIL (A3)': at(ELEMENT, `${ELEMENT}<svg><rect><animate attributeName="height" values="0;9" dur="1s" repeatCount="indefinite" /></rect></svg>`),
       'a utility class that animates (A3)': at(ELEMENT, '<span aria-hidden="true" data-hub-band-tick="agent" className="animate-pulse-glow" />'),
       'a style sheet imported (A3)': at("import React from 'react';", "import React from 'react';\nimport './hubBandGlow.css';"),
+      'a second animation after a line break (the refuter\'s NEW-2)': at('ms infinite; animation-play-state: ${state};\n}', 'ms infinite\n, pulse-glow 2s infinite; animation-play-state: ${state};\n}'),
+      'a computed motion key': at(ELEMENT, '<span aria-hidden="true" data-hub-band-tick="agent" {...{ [\'animation\']: 1 }} />'),
     };
     for (const [name, planted] of Object.entries(plants)) expect(pulseMotionProblems(planted), name).not.toEqual([]);
     // Any other hub file: the pulse's own keyframes, its animation, or motion of any spelling fail (the review's A4).
@@ -1524,6 +1533,16 @@ describe('S1 hub side — colour and motion only through the tokens (ruling R-S1
       'const el = <svg><animate attributeName="x" /></svg>;',
       'node.animate([{ opacity: 0 }], 300);',
       'useAnimationFrame(() => {});',
+      // The refuter's NEW-3: Tailwind's motion utilities, an arbitrary animation class, a style sheet imported, a style written through
+      // a ref, a computed key.
+      'const el = <span className="transition-opacity duration-500" />;',
+      "const el = <span className={'ease-in-out delay-100'} />;",
+      'const el = <span className="animate-[pulse-glow_2s_infinite]" />;',
+      "import './hubBandGlow.css';",
+      "import glow from './hubBandGlow.module.scss';",
+      'const r = (el) => { if (el) el.style.animation = \'pulse-glow 2s infinite\'; };',
+      "const r = (el) => el?.style.setProperty('animation-name', 'pulse-glow');",
+      "const s = { ['transition']: 'opacity 1s' };",
     ]) expect(motionIn(`${band}\n${planted}`), planted).toBe(true);
   });
 
