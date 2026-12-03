@@ -256,6 +256,22 @@ describe("planRoom (LV-9; review LV2-1): the plan's room past the last bar", () 
   });
 });
 
+// Review LB2-2: the plan's words keep off every line the chart draws itself — the primitive is handed every drawn price
+// line's price (an idea line hidden by its pill not among them; S/R once shown, a tapped level), read at paint time.
+describe('review LB2-2: the primitive is handed the price lines the chart draws, for the plan\'s words to keep off', () => {
+  it('every drawn price line (record, idea, rung; none at zero), a tapped level; S/R only while shown', () => {
+    render({
+      candleBasis: 'raw', ruleMarks: RULE, activeHighlight: { price: 139.5, type: 'SUPPORT' },
+      priceLines: [{ price: 141.5, group: 'idea' }, { price: 143, group: 'record' }, { price: 144.25, group: 'rung' }, { price: 0, group: 'rung' }],
+    });
+    const p = log.attached.at(-1).primitive;
+    expect(typeof p.linePrices).toBe('function');
+    expect(p.linePrices()).toEqual([139.5, 141.5, 143, 144.25]);
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    expect(log.attached.at(-1).primitive.linePrices()).toEqual([]);
+  });
+});
+
 describe('the control bar with the Rule chip wraps on a phone; without it, as today', () => {
   it('flexWrap only with the chip', () => {
     render({});

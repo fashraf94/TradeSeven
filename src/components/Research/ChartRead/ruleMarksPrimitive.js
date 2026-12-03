@@ -58,6 +58,8 @@ export const PLAN_CHAR_W = 6.2;
 /** A plan tag's fill on the price scale: its colour at this opacity over the paper, mixed to one opaque colour so the scale's
  * own numbers never show through (review LB1-1 / LB2-3); its text in the colour itself (round 7 D). */
 export const PLAN_TAG_ALPHA = 0.22;
+/** A plan word's box keeps this far (px) off another line (review LB2-2). */
+const WORD_CLEAR = 2;
 /** The plan's room past the last bar keeps this much beyond its widest word and the cap (px). */
 const PLAN_ROOM_SPARE = 4;
 
@@ -98,10 +100,11 @@ export function planStartX(plan, { toX, width }) {
  * `under`: the band (the reward side, close → target; the risk side, close → stop), each line from the record's day to the
  * right edge, and its cap; drawn before the marks. `words`: Target above its line, Stop below its own, at the right end and
  * inside the pane under the top inset (else on the line's other side); drawn over the marks' lines, and no square is placed
- * on one. `segments`: the plan's strokes, for the squares to keep off.
+ * on one. `segments`: the plan's strokes, for the squares to keep off. `chartLines`: the ys of the lines the chart draws itself
+ * across the pane (its price lines, today's price line), which a word keeps off (review LB2-2).
  * @param {{ stop: number, target: number|null, close?: number, time: number, words?: { stop?: string, target?: string } } | null} plan
  */
-export function layoutPlan(plan, { toX, toY, width, height = null, top = 0 }) {
+export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, chartLines = null }) {
   const none = { under: [], words: [], segments: [] };
   const W = isNum(width) && width > 0 ? width : null;
   if (!plan || W === null) return none;
@@ -132,6 +135,8 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0 }) {
   }
   const lo = T + PLAN_WORD_H / 2;
   const hi = H === null ? Infinity : Math.max(lo, H - PLAN_WORD_H / 2);
+  const others = Array.isArray(chartLines) ? chartLines.filter(isNum) : [];
+  const planYs = levels.map((l) => l.y);
   const words = [];
   for (const l of levels) {
     if (typeof l.word !== 'string' || !l.word) continue;
@@ -147,6 +152,16 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0 }) {
       const down = prev.y1 + PLAN_WORD_H / 2;
       cy = down <= hi ? down : prev.y0 - PLAN_WORD_H / 2;
       Object.assign(box, { y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 });
+    }
+    // Review LB2-2: a word on another line the chart draws (the idea's lines, S/R, a rung, today's price line) reads as
+    // that line's title. Then the next place — its other side, then a word's height further out, either side — inside the
+    // pane, clear of those lines, the plan's own and the other word; where none is, as above.
+    const cross = (y0, y1, ys) => ys.some((y) => y > y0 - WORD_CLEAR && y < y1 + WORD_CLEAR);
+    if (others.length > 0 && cross(box.y0, box.y1, others)) {
+      const free = [1, 2, 3].flatMap((k) => [l.side, -l.side].map((s) => l.y + s * (PLAN_WORD_OFF + (k - 1) * PLAN_WORD_H)))
+        .find((c) => c >= lo && c <= hi && !cross(c - PLAN_WORD_H / 2, c + PLAN_WORD_H / 2, [...others, ...planYs])
+          && !words.some((o) => o.y0 < c + PLAN_WORD_H / 2 && o.y1 > c - PLAN_WORD_H / 2));
+      if (free !== undefined) { cy = free; Object.assign(box, { y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 }); }
     }
     words.push({ op: 'planText', x: x1 - PLAN_WORD_PAD, y: cy, text: l.word, tone: l.tone, align: 'right', ...box });
   }
@@ -185,12 +200,12 @@ function segmentMeetsSquare(s, x, cy) {
  * @param {{ toX: (time) => number|null, toY: (price) => number|null, spacing: number, width: number, height?: number, top?: number }} at
  * @returns {Array<object>} ops: { op: 'line', x0, x1, y, w } | { op: 'path', points, w } | { op: 'square', x, y, n, lit } | { op: 'text', x, y, text, align }
  */
-export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0 }) {
+export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0, chartLines = null }) {
   const W = isNum(width) && width > 0 ? width : null;
   const H = isNum(height) && height > 0 ? height : null;
   const T = isNum(top) && top > 0 ? top : 0;
-  // LV-9: the plan (absent: nothing, and the marks are laid out exactly as before).
-  const plan = layoutPlan(scene?.plan ?? null, { toX, toY, width: W, height: H, top: T });
+  // LV-9: the plan (absent: nothing, and the marks are laid out exactly as before); its words off the chart's own lines.
+  const plan = layoutPlan(scene?.plan ?? null, { toX, toY, width: W, height: H, top: T, chartLines });
   const lines = [];
   const segments = [...plan.segments]; // { n, x0, x1, y0, y1, w } — every mark's strokes (and the plan's), for the squares to keep off
   const wants = []; // { n, lit, y, sides: [x, …] } — each square's candidate places, in preference
@@ -374,12 +389,14 @@ export function leaderOps(labels, width) {
 export class RuleMarksPrimitive {
   /**
    * `plan`: the plan lines' colours, { stop, target } (LV-9); absent, the ink. `fixedPrices`: () => the prices of the price
-   * lines whose own tags show (review LV2-2), read while the plan is drawn.
+   * lines whose own tags show (review LV2-2), read while the plan is drawn. `linePrices`: () => the prices of every price
+   * line the chart draws across the pane, for the plan's words to keep off (review LB2-2), read while the plan is drawn.
    */
-  constructor({ ink, paper, font, format, plan = null, fixedPrices = null }) {
+  constructor({ ink, paper, font, format, plan = null, fixedPrices = null, linePrices = null }) {
     this.colors = { ink, paper };
     this.planColors = { stop: plan?.stop || ink, target: plan?.target || ink };
     this.fixedPrices = typeof fixedPrices === 'function' ? fixedPrices : null;
+    this.linePrices = typeof linePrices === 'function' ? linePrices : null;
     this.font = font;
     this.format = format;
     this.scene = { items: [], stub: null };
@@ -475,6 +492,17 @@ export class RuleMarksPrimitive {
    * series' last bar) and each price line's own tag — so the tags and the marks' labels stack around them. Else none.
    */
   _fixedYs(toY) {
+    return this._pricedYs(toY, this.fixedPrices);
+  }
+
+  /** Review LB2-2: while the plan is in the scene, the lines the chart draws itself — today's price line (the series' last
+   * bar) and every price line — for the plan's words to keep off. Else none. */
+  _lineYs(toY) {
+    return this._pricedYs(toY, this.linePrices);
+  }
+
+  /** Today's price (the series' last bar) and `more`'s prices as ys — only while the plan is in the scene; else none. */
+  _pricedYs(toY, more) {
     if (!this.scene?.plan) return [];
     const prices = [];
     try {
@@ -483,7 +511,7 @@ export class RuleMarksPrimitive {
       if (isNum(v)) prices.push(v);
     } catch { /* no bar */ }
     try {
-      for (const p of this.fixedPrices?.() || []) if (isNum(p)) prices.push(p);
+      for (const p of more?.() || []) if (isNum(p)) prices.push(p);
     } catch { /* none */ }
     return prices.map(toY).filter(isNum);
   }
@@ -533,7 +561,7 @@ export class RuleMarksPrimitive {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
-      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0 }), ...leaderOps(labels, mediaSize.width)];
+      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), ...leaderOps(labels, mediaSize.width)];
       const { ink, paper } = this.colors;
       const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : ink);
       ctx.save();

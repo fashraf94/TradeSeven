@@ -1146,13 +1146,23 @@ const StockChart = ({
   // library repaints it on every pan, zoom, resize and price-scale drag. Absent props: no library call at all.
   // Review LV2-2: the prices whose own tags the price scale shows (S/R while on, a tapped level, an opened line), for the
   // marks' primitive to stack its labels around while the plan is drawn. A ref, read at paint time; no library call.
+  // Review LB2-2: and the price of every line the chart draws across the pane (S/R while on, a tapped level, each price
+  // line drawn — the idea's while its pill is on), for the plan's words to keep off.
   const axisFixedRef = useRef([]);
+  const linePricesRef = useRef([]);
   useEffect(() => {
     const out = [];
-    if (showSR && levels) for (const l of [...(levels.support || []), ...(levels.resistance || [])]) out.push(l?.price);
-    if (activeHighlight?.price) out.push(activeHighlight.price);
-    for (const l of Array.isArray(priceLines) ? priceLines : []) if (l?.emphasis === true && !(l.group === 'idea' && !showIdea)) out.push(l.price);
-    axisFixedRef.current = out.filter((p) => typeof p === 'number' && Number.isFinite(p));
+    const lines = [];
+    const num = (p) => typeof p === 'number' && Number.isFinite(p);
+    if (showSR && levels) for (const l of [...(levels.support || []), ...(levels.resistance || [])]) { out.push(l?.price); lines.push(l?.price); }
+    if (activeHighlight?.price) { out.push(activeHighlight.price); lines.push(activeHighlight.price); }
+    for (const l of Array.isArray(priceLines) ? priceLines : []) {
+      if (!l || (l.group === 'idea' && !showIdea)) continue;
+      if (l.emphasis === true) out.push(l.price);
+      if (num(l.price) && l.price > 0) lines.push(l.price);
+    }
+    axisFixedRef.current = out.filter(num);
+    linePricesRef.current = lines.filter(num);
   }, [showSR, levels, activeHighlight, priceLines, showIdea]);
   const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
@@ -1170,7 +1180,7 @@ const StockChart = ({
     let cur = ruleMarksRef.current;
     if (!cur) {
       const token = (name, fallback) => { try { return readToken(name) || fallback; } catch { return fallback; } };
-      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') }, fixedPrices: () => axisFixedRef.current });
+      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') }, fixedPrices: () => axisFixedRef.current, linePrices: () => linePricesRef.current });
       try { series.attachPrimitive(primitive); } catch (e) { console.warn('[StockChart] Rule marks error:', e); return; }
       cur = { series, primitive };
       ruleMarksRef.current = cur;

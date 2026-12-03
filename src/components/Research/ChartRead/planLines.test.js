@@ -397,3 +397,40 @@ describe('review LB1-3 — a numbered square never sits on a plan line where a p
     });
   }
 });
+
+// Review LB2-2 (refuter LBV2-2): on a battle mount (look4, 390 × 844) the idea's "wrong below" line ran 16 px under the stop
+// line, and the Stop word — 14 px under its own line, on a paper box — sat on it and hid it there, reading as that line's
+// title. A plan word keeps off every line the chart draws itself (its price lines and today's price line): the next place
+// a word's height further out, either side, inside the pane, off the plan's own lines and the other word.
+describe("review LB2-2 — a plan word never on another line the chart draws", () => {
+  const id = { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20 };
+  const plan = { stop: 107.4, target: 42, close: 90, time: 20, words: WORDS };
+  const word = (out, text) => out.words.find((w) => w.text === text);
+  const crosses = (b, y) => y > b.y0 - 2 && y < b.y1 + 2;
+  it('the battle mount\'s geometry: the idea line 16 px under the stop — Stop goes above its own line, clear of both', () => {
+    expect(crosses(word(layoutPlan(plan, id), 'Stop'), 123.6)).toBe(true); // the premise: where it sat
+    const out = layoutPlan(plan, { ...id, chartLines: [123.6] });
+    const stop = word(out, 'Stop');
+    expect(crosses(stop, 123.6)).toBe(false);
+    expect(crosses(stop, 107.4)).toBe(false);
+    expect(stop.y).toBeCloseTo(107.4 - PLAN_WORD_OFF, 9);
+    expect(word(out, 'Target')).toEqual(word(layoutPlan(plan, id), 'Target'));
+  });
+  it('lines on both sides near: a word\'s height further out; no line near: exactly as before', () => {
+    const out = layoutPlan(plan, { ...id, chartLines: [123.6, 93] });
+    const stop = word(out, 'Stop');
+    for (const y of [123.6, 93, 107.4, 42]) expect(crosses(stop, y)).toBe(false);
+    expect(layoutPlan(plan, { ...id, chartLines: [180, 5] })).toEqual(layoutPlan(plan, id));
+    expect(layoutPlan(plan, { ...id, chartLines: [] })).toEqual(layoutPlan(plan, id));
+  });
+  it('the primitive: the lines the chart draws (today\'s price line and every price line) only while the plan is in the scene', () => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, linePrices: () => [96.5, 140] });
+    const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
+    const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 98, high: 99.5, low: 97.6, close: 99 } : null);
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last }, requestUpdate() {} });
+    p.setScene({ items: [], stub: null });
+    expect(p._lineYs(at.toY)).toEqual([]);
+    p.setScene({ items: [], stub: null, plan: PLAN });
+    expect(p._lineYs(at.toY)).toEqual([at.toY(99), at.toY(96.5), at.toY(140)]);
+  });
+});
