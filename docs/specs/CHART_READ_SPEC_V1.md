@@ -1,8 +1,8 @@
-# The measured read on the Chart view — spec of record V1.1
+# The measured read on the Chart view — spec of record V1.2
 
-**Status:** spec of record, as built. **V1** (Claude Code, 18 Nov 2026): the read, its marks, the sheet, the unadjusted candles. **V1.1** (Claude Code, 19 Nov 2026): the checks on the page under a pinned chart, the Chart view first, today so far, the founder's wording rulings and three mark-drawing fixes.
+**Status:** spec of record, as built. **V1** (Claude Code, 18 Nov 2026): the read, its marks, the sheet, the unadjusted candles. **V1.1** (Claude Code, 19 Nov 2026): the checks on the page under a pinned chart, the Chart view first, today so far, the founder's wording rulings and three mark-drawing fixes. **V1.2** (Claude Code, 2 Dec 2026): the founder's answers to the 19 Nov report, the Chart view's follow-up (FU-1 – FU-7) and the new modal outside a battle for the cockpit allowlist (OB-1 – OB-6).
 
-**Basis:** the build prompt *The measured read on the Chart view* of 18 Nov 2026 and the build prompt *The checks on the page, the Chart view first* of 19 Nov 2026 (the AssetResearch planning chat); Claude Design round 6 (`docs/design/research-modal/Research Modal - Round 6 (standalone).html`), the design of record except where CP-1 replaces its screen B; the spec of record `docs/specs/CHART_EVIDENCE_SPEC_V1.md` (the read route); the founder's rulings ACX-1 – ACX-7 (15 Nov), CR-1 – CR-10 (18 Nov) and CP-1 – CP-6 with the answers to the 18 Nov report (19 Nov). **Built on:** V1 `main` at `2e069d42` (#1086); V1.1 `main` at `eb34d2fd` (#1095). **Reports:** `docs/audits/20261118_BUILD_CHART_READ.md` (V1), `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE.md` (V1.1).
+**Basis:** the build prompt *The measured read on the Chart view* of 18 Nov 2026, the build prompt *The checks on the page, the Chart view first* of 19 Nov 2026 and the build prompt *The Chart view's follow-up, and the new modal outside a battle for the allowlist* of 2 Dec 2026 (the AssetResearch planning chat); Claude Design round 6 (`docs/design/research-modal/Research Modal - Round 6 (standalone).html`), the design of record except where CP-1 replaces its screen B; the spec of record `docs/specs/CHART_EVIDENCE_SPEC_V1.md` (the read route); the founder's rulings ACX-1 – ACX-7 (15 Nov), CR-1 – CR-10 (18 Nov) and CP-1 – CP-6 with the answers to the 18 Nov report (19 Nov), and the answers to the 19 Nov report (2 Dec, §1.5). **Built on:** V1 `main` at `2e069d42` (#1086); V1.1 `main` at `eb34d2fd` (#1095); V1.2 `main` at `d4af2731` (#1145). **Reports:** `docs/audits/20261118_BUILD_CHART_READ.md` (V1), `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE.md` (V1.1), `docs/audits/20261202_BUILD_CHART_FOLLOW_UP.md` (V1.2).
 
 **V1 — three PRs, each with `main` as its base, merged in order A → B → C:**
 
@@ -27,6 +27,25 @@
 - **Wording (FX-1, FX-2, FX-3, FX-6).** The change table's first row, the not-in-an-uptrend second line, three phrases on days without a session, three other-reading lines (§5, §6).
 - **Marks (FX-4, FX-8, PG-3).** 1W with SMA on drops marks 1 – 3; squares never under a line, beside their own mark, inside the pane; lit labels stacked with leaders (§4).
 - **Two older faults at 320 px (FX-10).** The battle mount's control bar wraps; the OHLC row stops before the price scale (§7.1).
+
+**V1.2 — two PRs, each with `main` as its base, merged A then B (no flag changes value):**
+
+| PR | Branch | Holds |
+|---|---|---|
+| A | `claude/chart-read-follow-up` | FU-1 (FX-9 as built, and its 1W twin), FU-2 – FU-7 and R-27 – R-28, their tests; Phase 0's findings in its description |
+| B | `claude/research-modal-outside-a-battle` (contains A) | OB-1 – OB-6 (the viewer's verdict, its route, the modal's gate), this spec, the report, the screenshots |
+
+### What V1.2 changes, in one list
+
+- **Today's candle is the market's (FU-1).** The live 1D candle is dated by the ET session (FX-9, held in V1.1, shipped as built); the live 1W candle is the market's week, not the device's (§7.2). For everyone.
+- **Today so far prints the price of marks 5 and 6 (FU-2, §5.1).**
+- **The Battle chart's checks are plain text (FU-3, §6).** No hint; no tap, focus or lit state.
+- **The whole headline on open (FU-4, §6).** The plot yields the read's measured headline, never under 220 px.
+- **The compact chart gives the marks room (FU-5, §6).** No volume; the last 30 sessions (1D) or 12 weeks (1W); the scale fits them and the marks; the player's range and the volume come back at full height.
+- **No mark under the OHLC row or the note (FU-6, §4).**
+- **The placeholders take the measured control row (FU-7, §6).**
+- **A rebuilt chart keeps the range it meant (R-27, R-28).** On the read's path, unless the player moved it.
+- **The new modal outside a battle, for the allowlist (OB-1 – OB-6, §14).** Under `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`, a player the cockpit allowlist names sees, on every mount outside a battle, exactly what `'on'` shows it. Everyone else sees today's modal.
 
 ---
 
@@ -111,13 +130,43 @@ V1.1 (19 Nov), approve-by-default (R-17, R-19, R-22 and R-24 – R-26 include th
 
 ### 1.4 Held for a ruling
 
-**FX-9 — today's candle dated by the market's day.** Built and tested on its own branch, not shipped: the prompt's stop condition holds. Using the ET session date changes candles for devices in US time zones west of New York each night between midnight ET and the device's midnight (Central 1 h, Mountain 2 h, Pacific 3 h, Alaska 4 h, Hawaii 5 h; Friday evening drops Friday's patch). The report's question Q-1.
+**FX-9 — today's candle dated by the market's day.** *Ruled 2 Dec (Q-1): shipped as built — FU-1 (§7.2).* V1.1 held it because the ET session date changes candles for devices in US time zones west of New York each night between midnight ET and the device's midnight (Central 1 h, Mountain 2 h, Pacific 3 h, Alaska 4 h, Hawaii 5 h; Friday evening drops Friday's patch).
+
+**V1.2 — the first open's loading box (FU-7).** The chart block's loading and error boxes show only before a stock's first bars land (the first open, a new stock). No control row has been measured then, so they take today's 44 px row. On a browse mount the box is 13 px shorter than the chart that replaces it (the read's row with the Rule chip is 56 px): 486 → 499 px at 390 × 844, 264 → 277 at 320 × 640, 405 → 418 at 1280 × 800. On a battle mount the read's headline also lands after the bars, and the plot then yields to it (FU-4): 498 → 466, 273 → 311, 417 → 385. Two ways, neither built: keep the measured row for the page's life (every open after the first is exact), or draw the control row itself while loading. The report's question Q-1.
+
+### 1.5 The answers to the 19 Nov report (adopted 2 Dec 2026, V1.2)
+
+| # | Answer | Built |
+|---|---|---|
+| R-13 – R-26 | **Approved as built.** | — |
+| Q-1 | **Ship the candle-date fix as built.** | FU-1 (§7.2) |
+| Q-2 | **Keep the clause and print the mark's price in it.** | FU-2 (§5.1) |
+| Q-3 | **On the Battle chart, no hint and no lit rows.** | FU-3 (§6) |
+| Q-4 | **The 160 px rule is approved.** | R-17, unchanged |
+| Q-5 | **Accepted, with FU-5.** | FU-5 (§6) |
+| Q-6 | **Approved.** Every row opened from Battle Research opens on Analysis. | R-13, unchanged |
+| Q-7 | **Fix it on the read's path.** | FU-6 (§4) |
+
+New in V1.2: FU-4 and FU-5 (§6), and OB-1 – OB-6 (§14).
+
+### 1.6 Readings made in V1.2 (approve-by-default; the report lists them)
+
+| # | Reading |
+|---|---|
+| R-27 | **A rebuilt chart keeps the range it meant (the read's path).** Each build records the range it set: fitted (an open, a change of timeframe), restored (a same-timeframe rebuild, back from compact) or the compact range. The next rebuild keeps that, unless the player touched this chart in between (a pointer, mouse, touch or wheel on it): then it keeps the range they left. Before, the library's provisional range from before its first layout was saved and restored, so a chart rebuilt as the read's headline landed showed a range it never meant. Off the read's path the save is today's. |
+| R-28 | **A change of timeframe and the compact chart.** A change of timeframe while compact shows the new timeframe's last bars (30 sessions, 12 weeks). Back at full height after it, the chart is fitted, because the range the player kept belonged to the other timeframe. A change at full height fits, as before. |
+| R-29 | **FU-4 applies where the read's headline is shown and measured.** Loading, a hidden read (not admitted, not ranked), a failed read and every view without the read keep today's plot height; so does 💣. jsdom never measures (its rows read today's height); the browser rows measure it. |
+| R-30 | **FU-5 on the Battle chart.** A compact Battle chart draws no volume either: FU-5 names the compact chart, not a timeframe. Its range stays the Battle bars' own; the 30-session and 12-week ranges are 1D's and 1W's. |
+| R-31 | **FU-3: Battle clears a lit check.** A row lit on 1D or 1W is cleared when the Battle pill shows (the Battle chart has no lit state); back on 1D or 1W, nothing is lit. |
+| R-32 | **FU-7 uses the measure where one exists.** The placeholders take the control row as last measured on the read's path (the Rule chip's 56 px, a wrapped battle bar). Before any measure (the first open, §1.4) and off the read's path, today's 44 px. |
+| R-33 | **A battle mount (OB-2) is one of the agent Battle View's three mounts** (`AgentBattleScreen.jsx`, A1 – A3 of the report's table), marked `agentBattleMount`. They keep their battle's own verdict at every value. Every other mount is outside a battle and follows the viewer's verdict, as `'on'` would — the v1 Film Room's and the League's included, though they show a game. |
+| R-34 | **The viewer's verdict is read once per modal, when it opens** (OB-4). A modal opened before the answer lands is today's modal for that open; a sign-out while one is open leaves it as it opened. |
 
 ---
 
 ## 2. Phase 0
 
-V1: the report `20261118_BUILD_CHART_READ.md` §2. V1.1: the report `20261119_BUILD_CHART_READ_ON_THE_PAGE.md` §2 (the eight findings, with the cost of a Chart open).
+V1: the report `20261118_BUILD_CHART_READ.md` §2. V1.1: the report `20261119_BUILD_CHART_READ_ON_THE_PAGE.md` §2 (the eight findings, with the cost of a Chart open). V1.2: the report `20261202_BUILD_CHART_FOLLOW_UP.md` §2 (the eight findings, with the table of every mount and what a stock outside the 228 shows).
 
 ---
 
@@ -157,6 +206,8 @@ A mark exists only when its value is finite (MK-1). **Which marks show (MK-3, PG
 
 **How they are drawn** (`ruleMarksPrimitive.js`): a lightweight-charts 5 series primitive on the candle series. The library calls its pane view in its own render pass; the view places each mark with `timeToCoordinate` / `priceToCoordinate` at that moment, so the marks stay on their bars through pan, zoom, resize, rotation, price-scale drags and the chart's change of height (measured, the reports' browser sections). Neutral ink, solid, never dashed; a tick seven bars wide centred on its bar; the number in a 13 px square; a lit mark 2.4 px with a filled square and its value on the price scale. **FX-8 (V1.1):** every line and bracket is drawn before every square (no line across a number); each square is placed by R-19; a square and a bracket stay inside the pane (never under the price scale); lit labels closer than a label's height are stacked by R-20 with a leader from each price. Re-attached when the chart rebuilds its series; lit / unlit is `setScene` + `requestUpdate`. 1D and 1W only (`placeMarks.js`); on the Battle chart only the 20-day stub at the right edge, *20-day · daily · {Tue} close* (MK-5). The idea line, 💣's rungs, the entry line and the S/R lines are unchanged; no stop is drawn (MK-6).
 
+**FU-6 (V1.2, Q-7) — no mark under the OHLC row.** Where marks are drawn, the price scale's top margin is at least the lower of the OHLC row's bottom (measured; it wraps on a narrow plot, FX-10) and the *prices unadjusted* note's, plus one square; the series' own margins are kept (`StockChart.jsx`'s `autoscaleInfoProvider`). No square is placed above that height (the primitive's top inset). With no mark drawn, the scale is today's. On the read's path only (`OHLCDisplay`'s opt-in `rowRef`).
+
 ---
 
 ## 5. The read (§5)
@@ -184,7 +235,7 @@ The date: *as of Tue Nov 17 close*; behind (**FX-3**): *As of Mon Nov 16 close (
 
 `todayLineOf` (`chartRead.js`), one line under the second line (under the lead on the Battle chart):
 
-*Today so far: {price} — {above | below | at} {Wed}'s 20-day (1), {above | below | at} {Wed}'s 50-day (2). Today's own numbers are read after the close.* — with *, above {Wed}'s 20-session high (5)* only when the price is above mark 5, and *, below {Wed}'s 20-session low (6)* only when it is below mark 6.
+*Today so far: {price} — {above | below | at} {Wed}'s 20-day (1), {above | below | at} {Wed}'s 50-day (2). Today's own numbers are read after the close.* — with *, above {Wed}'s 20-session high ({price}) (5)* only when the price is above mark 5, and *, below {Wed}'s 20-session low ({price}) (6)* only when it is below mark 6. **FU-2 (V1.2, Q-2):** the price is the mark's own value through the marks' formatter (`format.js formatPrice`); marks 1 and 2 print none here, because their prices are already on the page.
 
 - **When (TD-1):** the read shows its checks; today (ET) is a trading session later than the record's; today's regular session has opened (`getSessionForDate(todayEt).openMs`, early closes and holidays included); the header has a price. A mark that does not exist drops its clause; with neither 1 nor 2, no line.
 - **The price (TD-2):** the header's own digits through the header's own formatter (`ChartHeader`: `$` + `priceText(enrichedAsset.price)`), handed in by the modal; it follows the header. "At" by R-15.
@@ -204,12 +255,15 @@ The date: *as of Tue Nov 17 close*; behind (**FX-3**): *As of Mon Nov 16 close (
 
 - **PG-1 — no layer.** No dialog role, no focus trap, no Escape handling of its own; the action row and the Technical content stay. The V1 sheet (`ChartReadSheet.jsx`, the 42 % plot, the hidden action row, `readSheetFor`) is removed.
 - **PG-2 — two heights.** Where the view has room to pin (R-17; on a short view the chart is not pinned and keeps its full height): at the top of the view, the shell's height; once the player scrolls into the checks (R-17), compact: a third of the view's height, never under 180 px (`min(shellChartH, max(180, round(view / 3)))`), still pinned; back at the top, full again. One change of height (one chart rebuild), never a resize per scroll frame; the page under the chart eases into place by the difference (R-18). Scroll anchoring off while the checks show. Never compact in a quiet state.
+- **FU-4 — the whole headline on open (V1.2).** At the top of the Chart view, with the chart at its full height, the read's headline sits above the action row without scrolling: on a battle mount the record-day chips, then the eyebrow and its date, the change chip, the whole lead and the first line of today so far. The plot is the view's height less the measured control row and the measured headline, never under 220 px and never taller than the shell's height (`readFullH`, `AssetResearchModal.jsx`). Where both do not fit, the plot keeps 220 px and the page scrolls. Only while a read is shown and measured (R-29); otherwise today's height. The compact height is a third of the view, never under 180 px and never over the full height.
+- **FU-5 — the compact chart (V1.2).** While compact (`StockChart`'s `compact`, handed only on the read's path): no volume series; on 1D the last 30 sessions and on 1W the last 12 weeks, or all the bars when there are fewer (`COMPACT_BARS`); the price scale fits those bars and every shown mark (the primitive's autoscale). Back at full height the range the player had returns, with the volume. A pan or a zoom while compact lasts while compact. The marks stay on their bars through each change (measured: the report's browser section). See R-27, R-28 and R-30.
+- **FU-7 — the placeholders (V1.2).** The chart block's loading box, error box and Battle's loading box take the plot's height plus the control row as last measured on the read's path. Before any measure, and off the read's path, today's 44 px (R-32; §1.4).
 - **PG-3 — which marks show:** §4.
 - **PG-4 — a tap** lights the row's marks and scrolls nothing; a second tap clears them; moving to another stock (or leaving the Chart view) clears it, collapses the patterns again and restores the full height.
 - **PG-5 — the read opens nothing.** *Open the checks*, *Close the checks* and the sheet's own head are gone.
 - **PG-6 — when the uptrend fails**, the pattern groups collapse to *Entry patterns are read only in an uptrend.*; a tap expands them (SH-3).
 - **PG-7 — the quiet states** (unknown, refused, no record, an unknown rule set, a record that can't be shown, a failed read): one line, no checks, the chart at its full height, never pinned.
-- **PG-8 — the Battle chart** keeps the read as built (the lead, the Battle note, today so far); the checks stay on the page; no mark but the one stub (MK-5).
+- **PG-8 — the Battle chart** keeps the read as built (the lead, the Battle note, today so far); the checks stay on the page; no mark but the one stub (MK-5). **FU-3 (V1.2, Q-3):** there the checks have no hint, and every row is plain text: no button role, no tap, no focus, no lit state. A row lit on 1D or 1W is cleared when Battle shows (R-31). 1D and 1W as built.
 - **PG-10 — one column** at every width; at 1280 the checks span the modal's width.
 - **Focus order:** R-22.
 
@@ -234,16 +288,20 @@ Each row: its name, both sides with their numbers, its plain definition, its mar
 
 These change what a player sees with `CHART_READ_MODE` off. **The control bar** of a battle mount (1D · 1W · Battle · SMA · S/R · Idea) wraps and never runs past the screen, with or without the read (`StockChart.jsx`: wrap whenever the bar carries the Battle pill). **The OHLC row** stops 8 px before the price scale and wraps (R-21; `OHLCDisplay`'s opt-in `right`, its one importer `StockChart`). No golden moved.
 
+### 7.2 Today's candle is the market's (FU-1; V1.2)
+
+These change what a player sees with `CHART_READ_MODE` off. **1D (FX-9, as built):** the live candle is dated by the ET session date, not the device's (`useResearchData.js`). **1W:** the live week is the Monday of the ET session date's week, the way the server dates weekly bars; crypto keeps the device's week. Before, a device east of UTC dated the current week's bar Sunday for 16 hours each week and opened the new week up to 34 hours early, and a device west of New York opened it up to 5 hours late (the report §2, point 2). Rows: six clocks × seven instants for each (`useResearchData.marketDay.jsdom.test.jsx`). No golden moved.
+
 ---
 
 ## 8. Flags and the one opening constant
 
 | Flag | Where | Value |
 |---|---|---|
-| `CHART_READ_MODE` | `src/config/researchModalFlags.js`, resolved at call time by `resolveChartReadMode()` | `'allowlist'` (unchanged in V1.1) |
+| `CHART_READ_MODE` | `src/config/researchModalFlags.js`, resolved at call time by `resolveChartReadMode()` | `'allowlist'` (unchanged in V1.1 and V1.2) |
 | `RESEARCH_MODAL_OPENING_VIEW` (V1.1, OV-4) | beside the flags in `researchModalFlags.js`, resolved by `resolveOpeningView()` (`Sheet/shellView.js`; any other value or a missing export reads `'analysis'`); pinned by `researchModalOpeningView.test.js` | `'chart'` |
 
-`'off'`: no request, no element, no wrapper, no listener, no library call; the Chart view and the opening view as before. `'allowlist'`: the route admits a player `isCockpitOwnerAllowlisted` names — the same players the shell's per-battle verdict admits at `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`; the client asks and shows a slot only on a 200. From search the read appears once the shell itself is on for everyone (`RESEARCH_MODAL_SHEET_MODE = 'on'`, a separate founder flip). `'on'` is a later one-line founder PR.
+`'off'`: no request, no element, no wrapper, no listener, no library call; the Chart view and the opening view as before. `'allowlist'`: the route admits a player `isCockpitOwnerAllowlisted` names — the same players the shell's per-battle verdict admits at `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`; the client asks and shows a slot only on a 200. **V1.2:** from search, and every other mount outside a battle, the read appears now for the allowlist's players, because the shell is on there for them (OB-1, §14). It appears for everyone once `RESEARCH_MODAL_SHEET_MODE` is `'on'` (a separate founder flip). `'on'` is a later one-line founder PR. No flag changes value in V1.2, and the viewer's verdict is not a flag (§14).
 
 ---
 
@@ -255,13 +313,15 @@ One field, one formatter: a mark's price, the lead's and the checks' are one str
 
 ## 10. Tests and guards
 
-Pure: `marks.test.js`, `chartRead.test.js` (every state from evaluator-made records, RD-7 and FX-2 for each combination of failed checks and a downtrend, every printed number to the cent, the 64-pair change matrix with FX-1's row, FX-3, FX-6, today so far — every clause, equality to the cent, a missing mark, each of TD-1's conditions alone, TD-4 – TD-6 — and the honesty sweep), `format.test.js`, `placeMarks.test.js` (placement; FX-8's three faults and the compact scene as Edge drew it), `chartProps.test.js` (PG-3, FX-4), `smaAgreement.test.js`, `chartUtils.basis.test.js`. Route: `setup-read.test.js`, `projection.test.js`. Screen (jsdom): `AssetResearchModal.chartRead.jsdom.test.jsx` (off means off; the read and today so far; the checks on the page; the two heights; the marks; FX-4; the opening view; display agreement), `AssetResearchModal.shell.jsdom.test.jsx` (the opening view on the Battle View's mounts), `StockChart.ruleMarks.jsdom.test.jsx`, `StockChart.narrow.jsdom.test.jsx` (FX-10), `useChartRead.jsdom.test.jsx`, `AgentBattleScreen.battleResearch.jsdom.test.jsx` (`openedFromResearch`). Guards: `chartRead.guards.test.js` (no colour literal, no inline motion), `sheetCopy.honesty.test.jsx` (the chart read's copy and today so far's sweep), `setupRead.test.js`, `setupEvidenceImportGuard.test.js`, `flagPinGuard.test.js`, `researchModalOpeningView.test.js` and `chartReadFlag.test.js` (the pins). Real browser: the reports' browser sections (Edge at 390, 320 and 1280; screenshots in `docs/audits/20261118_BUILD_CHART_READ/` and `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE/`).
+Pure: `marks.test.js`, `chartRead.test.js` (every state from evaluator-made records, RD-7 and FX-2 for each combination of failed checks and a downtrend, every printed number to the cent, the 64-pair change matrix with FX-1's row, FX-3, FX-6, today so far — every clause, equality to the cent, a missing mark, each of TD-1's conditions alone, TD-4 – TD-6 — and the honesty sweep), `format.test.js`, `placeMarks.test.js` (placement; FX-8's three faults and the compact scene as Edge drew it), `chartProps.test.js` (PG-3, FX-4), `smaAgreement.test.js`, `chartUtils.basis.test.js`. Route: `setup-read.test.js`, `projection.test.js`. Screen (jsdom): `AssetResearchModal.chartRead.jsdom.test.jsx` (off means off; the read and today so far; the checks on the page; the two heights; the marks; FX-4; the opening view; display agreement), `AssetResearchModal.shell.jsdom.test.jsx` (the opening view on the Battle View's mounts), `StockChart.ruleMarks.jsdom.test.jsx`, `StockChart.narrow.jsdom.test.jsx` (FX-10), `useChartRead.jsdom.test.jsx`, `AgentBattleScreen.battleResearch.jsdom.test.jsx` (`openedFromResearch`). Guards: `chartRead.guards.test.js` (no colour literal, no inline motion), `sheetCopy.honesty.test.jsx` (the chart read's copy and today so far's sweep), `setupRead.test.js`, `setupEvidenceImportGuard.test.js`, `flagPinGuard.test.js`, `researchModalOpeningView.test.js` and `chartReadFlag.test.js` (the pins). Real browser: the reports' browser sections (Edge at 390, 320 and 1280; screenshots in `docs/audits/20261118_BUILD_CHART_READ/`, `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE/` and `docs/audits/20261202_BUILD_CHART_FOLLOW_UP/`).
+
+**V1.2:** `useResearchData.marketDay.jsdom.test.jsx` (FU-1, 1D and 1W); `chartRead.test.js` and `sheetCopy.honesty.test.jsx` (FU-2); `AssetResearchModal.chartFollowUp.jsdom.test.jsx` (FU-3, FU-4, FU-7); `StockChart.compact.jsdom.test.jsx` (FU-5, FU-6, R-27, R-28); `placeMarks.test.js` (FU-6's inset); `AssetResearchModal.sheetViewer.jsdom.test.jsx` (OB-1, OB-2, OB-4, OB-5: every mount's trace against `'on'` and `'off'`, with positive controls); `sheetViewer.test.js` and `SheetViewerAsk.jsdom.test.jsx` (OB-4); `api/research/sheet-viewer.test.js` (OB-3); `AssetResearchModal.chartRead.jsdom.test.jsx` (OB-6); `AgentBattleScreen.sheetMounts.static.test.js` (the three battle mounts, and only they, marked).
 
 ---
 
 ## 11. Out of scope
 
-The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's fit group, identity check or rank (CP-4); a plan card, a stop, a target, reward against risk or game points (CP-5); a second detector; any change to the evaluator, its thresholds, the store, the sweep or the read route; a side-by-side layout on wide screens; the Technical content's own levels beyond the one line; the Battle chart's day label and the missing company names; any flag's value; any fenced file.
+The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's fit group, identity check or rank (CP-4); a plan card, a stop, a target, reward against risk or game points (CP-5); a second detector; any change to the evaluator, its thresholds, the store, the sweep or the read route; a side-by-side layout on wide screens; the Technical content's own levels beyond the one line; the Battle chart's day label and the missing company names; any flag's value; any fenced file. **V1.2:** a read for stocks the game does not rank (the report §2, point 7, reports only); a view for the Ideas book or for Explore inside the modal; the Battle Research follow-up.
 
 ---
 
@@ -278,9 +338,22 @@ The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's f
 
 `openingView({ opensOnBomb, onChart })` with `onChart = shellOn && opensOnChart({ chartReadMode: resolveChartReadMode(), fromBattleResearch })` (`Sheet/shellView.js`, decided once at open):
 
-- **OV-1, OV-3:** a stock opens on the Chart view at 1D wherever the shell is on and the read is not `'off'` — at today's flags, the agent Battle View's mounts whose per-battle verdict is true (the read route admits the same players); every browse mount once `RESEARCH_MODAL_SHEET_MODE` is `'on'`.
+- **OV-1, OV-3:** a stock opens on the Chart view at 1D wherever the shell is on and the read is not `'off'` — at today's flags, the agent Battle View's mounts whose per-battle verdict is true (the read route admits the same players) and, for a player the cockpit allowlist names, every mount outside a battle (V1.2, §14); every browse mount for everyone once `RESEARCH_MODAL_SHEET_MODE` is `'on'`.
 - **OV-2:** 💣's openings come first (FQ-9 in a zone, BD-7's door, BS-1's own defaultTab / defaultTimeframe); a row opened from Battle Research opens on Analysis (R-13); crypto, an index and a sector fund are not in the shell. A late shell appearance keeps `viewOnShellAppear` (R-14).
 - **OV-4:** `RESEARCH_MODAL_OPENING_VIEW` — one line puts it back to Analysis.
 - **OV-5:** with `CHART_READ_MODE` `'off'`, every mount opens exactly as before.
 
 **What it costs (Phase 0):** every shell open already fetches the 1D/400-day daily series (one request; the 1D window and the series behind the Technical content are the same request). A Chart open adds the read route (the route's memory cache or 1 – 3 Firestore reads; `private, no-store`; never the provider) and the sector-rank document (one Firestore read). Provider requests per open: Analysis 0 warm / 1 cold; Chart 0 warm / 1 cold.
+
+---
+
+## 14. Outside a battle, for the allowlist (OB-1 – OB-6; V1.2)
+
+- **OB-1 — what changes.** Under `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`, a stock opened outside a battle shows the new modal to a player the cockpit allowlist names. It shows exactly what `'on'` shows that mount: the same views, tabs, action row, read and opening view. The modal asks the gate with `'on'` (`sheetModeOn`) when the viewer's verdict is yes and the mount is not a battle mount (`AssetResearchModal.jsx`).
+- **OB-2 — nobody else.** A player off the list, a player signed out, and a player whose answer has not landed see today's modal, byte for byte, on every mount. `'off'` and `'on'` are the flag's own, whatever answer the page holds. The agent Battle View's three mounts (`agentBattleMount`, R-33) keep their battle's own verdict (`useSheetModeForBattle` → the `sheetContext` they hand) at every value.
+- **OB-3 — the verdict's route.** No answer the client already held says it (the report §2, point 6), so there is one read-only route: `GET /api/research/sheet-viewer` (`api/research/sheet-viewer.js`) → `{ allowlisted: boolean }` for the caller's own verified uid. The answer is `isCockpitOwnerAllowlisted`: the environment list read at call time, the same read as cockpit-status's `allowlisted`, the read route's admission and the Ask gate. In order: the security middleware with its per-IP limit (60 a minute); `Cache-Control: private, no-store` on every answer from there on; GET only (405); signed in (401); the per-user limit (30 a minute, 429). It reads and writes nothing (no Firestore, no provider, no model) and says nothing about anyone else.
+- **OB-4 — when it is asked.** `SheetViewerAsk` (mounted once at the app root, inside `UserProvider`, `src/main.jsx`) hands the signed-in uid to `startSheetViewerVerdict` (`Sheet/sheetViewer.js`). It makes one request per uid per page life, and only while the flag reads `'allowlist'`: none under `'off'` or `'on'`, none signed out. A second caller shares the ask in flight, then the kept answer; an account switch asks again; a sign-out drops the answer. The answer is true only on a 200 saying `allowlisted: true`; a refusal or a failure reads false. The modal reads it once, when it opens (R-34).
+- **OB-5 — which mounts.** Every mount `'on'` turns on: the v1 Film Room; Search and Explore (Markets, Rankings, Institutional, the screener, the search overlay); the news feed and a story; the Forge's Discover and watchlist analysis; the League's draft room and pre-open pod. The mounts with no live entry today (the BaggerBomb and snake-draft families, the old dashboard watchlist) are included too. Each keeps its own action row. Crypto, an index and a sector fund keep today's modal (the shell spec's R-35).
+- **OB-6 — the read and the opening view follow their own flags.** The read route admits the same players with no battle (`CHART_READ_MODE = 'allowlist'`), so on a ranked stock the read shows and the modal opens on Chart (OV-1). `CHART_READ_MODE` `'off'` opens on Analysis with no read; `RESEARCH_MODAL_OPENING_VIEW = 'analysis'` opens on Analysis. A stock the game does not rank: the route refuses the symbol (400 `invalid_symbol`), so there is no read slot (R-2), and the chart, the Technical content and the Analysis tabs show as they do under `'on'` (the report §2, point 7).
+
+**Not a flag.** The viewer's verdict changes no flag's value and reads no flag but `RESEARCH_MODAL_SHEET_MODE`. At `'on'` the request stops (OB-4) and every mount is on for everyone; at `'off'` the request stops and nothing changes.
