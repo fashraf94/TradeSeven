@@ -375,7 +375,7 @@ Every request returned 10 results, all dated inside its window.
 
 ## 11. Questions for the founder
 
-Only where a number forces a choice.
+**In plain terms:** three choices only the founder can make, each forced by a number in this report.
 
 - **Q-1. The Clear line.**
   - At 0.1, "Nothing new against this idea" is said for 2 of 60 lines, and for none of 10 questions that are certainly false (0.14 to 0.275).
@@ -403,6 +403,8 @@ Only where a number forces a choice.
 ---
 
 ## 13. Code called (none edited)
+
+**In plain terms:** the run uses three pieces of the product's own code and round 1's helpers as they are, and changes none of them.
 
 | Called | Where | How |
 |---|---|---|
