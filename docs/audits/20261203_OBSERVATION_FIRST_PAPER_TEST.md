@@ -41,7 +41,7 @@
   - 82 model calls (cap 100).
 
   None failed, and none was refused by a cap or by the leak scan.
-- **Work time:** from 1:31 to 3:22 pm and from 5:10 pm to the report's commit, about 2 h 20 min in all. The rule-10 wait is not counted (cap: 3.5 hours).
+- **Work time:** from 1:31 to 3:22 pm and from 5:10 to 5:25 pm, when the draft PR opened: about 2 h 5 min in all. The rule-10 wait is not counted (cap: 3.5 hours).
 
 ---
 
