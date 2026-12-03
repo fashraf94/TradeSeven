@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, alphaHex, planRoomPx, RuleMarksPrimitive,
+  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, mixHex, planRoomPx, RuleMarksPrimitive,
   PLAN_LINE, PLAN_CAP, PLAN_WORD_OFF, PLAN_WORD_H, PLAN_WORD_PAD, PLAN_CHAR_W, PLAN_BAND_ALPHA, PLAN_TAG_ALPHA, SQUARE, AXIS_LABEL_H, TICK_BARS,
 } from './ruleMarksPrimitive.js';
 import { placePlan } from './placeMarks.js';
@@ -209,8 +209,8 @@ describe('RuleMarksPrimitive with a plan', () => {
     const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { calls.push([k, ...a]); return k === 'measureText' ? { width: 30 } : undefined; }), set: (t, k, v) => { t[k] = v; calls.push([`=${String(k)}`, v]); return true; } });
     return { ctx, calls };
   };
-  const attach = (plan = COLORS) => {
-    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, plan });
+  const attach = (plan = COLORS, paper = 'black') => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper, font: 'monospace', format: formatPriceBare, plan });
     const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
     p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY }, requestUpdate() {} });
     return p;
@@ -231,11 +231,20 @@ describe('RuleMarksPrimitive with a plan', () => {
     calls.forEach((c, i) => { if (c[0] === 'fillText') fills.push([c[1], calls.slice(0, i).filter((x) => x[0] === '=fillStyle').at(-1)?.[1]]); });
     expect(fills.slice(0, 2)).toEqual([['Target', '#3ddc97'], ['Stop', '#ff4d5e']]);
   });
-  it('the tags: the level\'s colour at PLAN_TAG_ALPHA behind its price, the text in the colour; the marks\' labels as before', () => {
-    const p = attach();
+  // Review LB1-1 / LB2-3: the library paints its own scale numbers first and the tags over them, so a translucent tag let
+  // "190.00" print through "193.49". A tag is opaque: the level's colour at PLAN_TAG_ALPHA mixed over the paper (round 7 D's
+  // dark tint), its text in the colour; where the paper is not a hex colour, the colour itself with paper text.
+  it('the tags (review LB1-1 / LB2-3): opaque — the level\'s colour mixed over the paper at PLAN_TAG_ALPHA, the text in the colour; the marks\' labels as before', () => {
+    const p = attach(COLORS, '#0d0e12');
     p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
     const views = p.priceAxisViews().map((v) => [v.text(), v.textColor(), v.backColor()]);
-    expect(views).toEqual([['106.00', '#3ddc97', alphaHex('#3ddc97', PLAN_TAG_ALPHA)], ['106.00', 'black', 'white'], ['96.00', '#ff4d5e', alphaHex('#ff4d5e', PLAN_TAG_ALPHA)]]);
+    // #3ddc97 over #0d0e12 at 0.22: 13 + 48 × 0.22 → 24, 14 + 206 × 0.22 → 59, 18 + 133 × 0.22 → 47; #ff4d5e: 66, 28, 35.
+    expect(views).toEqual([['106.00', '#3ddc97', '#183b2f'], ['106.00', '#0d0e12', 'white'], ['96.00', '#ff4d5e', '#421c23']]);
+    expect(PLAN_TAG_ALPHA).toBe(0.22);
+    for (const v of [views[0], views[2]]) expect(v[2]).toMatch(/^#[0-9a-f]{6}$/); // the plan's tags: no alpha byte
+    const q = attach();
+    q.setScene({ items: [], stub: null, plan: PLAN });
+    expect(q.priceAxisViews().map((v) => [v.text(), v.textColor(), v.backColor()])).toEqual([['106.00', 'black', '#3ddc97'], ['96.00', 'black', '#ff4d5e']]);
   });
   it('autoscaleInfo takes in both levels while the record\'s day is not past the right edge', () => {
     const p = attach();
@@ -250,11 +259,13 @@ describe('RuleMarksPrimitive with a plan', () => {
     const p = attach(null);
     expect(p.planColors).toEqual({ stop: 'white', target: 'white' });
   });
-  it('alphaHex: six and three digits; any other form → null', () => {
-    expect(alphaHex('#3ddc97', 0.22)).toBe('#3ddc9738');
-    expect(alphaHex('#abc', 1)).toBe('#aabbccff');
-    expect(alphaHex('white', 0.5)).toBeNull();
-    expect(alphaHex(null, 0.5)).toBeNull();
+  it('mixHex: six and three digits, one opaque colour; any other form → null', () => {
+    expect(mixHex('#3ddc97', '#0d0e12', 0.22)).toBe('#183b2f');
+    expect(mixHex('#abc', '#000', 1)).toBe('#aabbcc');
+    expect(mixHex('#abc', '#000', 0)).toBe('#000000');
+    expect(mixHex('white', '#000', 0.5)).toBeNull();
+    expect(mixHex('#3ddc97', 'black', 0.5)).toBeNull();
+    expect(mixHex(null, '#000', 0.5)).toBeNull();
   });
 });
 

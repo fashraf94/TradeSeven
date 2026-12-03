@@ -55,7 +55,8 @@ export const PLAN_WORD_OFF = 14;
 export const PLAN_WORD_H = 14;
 export const PLAN_WORD_PAD = 3;
 export const PLAN_CHAR_W = 6.2;
-/** A plan tag's fill on the price scale: its colour at this opacity, its text in the colour itself (round 7 D). */
+/** A plan tag's fill on the price scale: its colour at this opacity over the paper, mixed to one opaque colour so the scale's
+ * own numbers never show through (review LB1-1 / LB2-3); its text in the colour itself (round 7 D). */
 export const PLAN_TAG_ALPHA = 0.22;
 /** The plan's room past the last bar keeps this much beyond its widest word and the cap (px). */
 const PLAN_ROOM_SPARE = 4;
@@ -63,15 +64,23 @@ const PLAN_ROOM_SPARE = 4;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
-/** A '#rrggbb' (or '#rgb') colour with an alpha byte appended, or null for any other form. Pure. */
-export function alphaHex(color, alpha) {
-  if (typeof color !== 'string' || !isNum(alpha)) return null;
+/** A '#rrggbb' (or '#rgb') colour's three channels, or null for any other form. */
+const rgbOf = (color) => {
+  if (typeof color !== 'string') return null;
   const s = color.trim();
   const long = /^#([0-9a-f]{6})$/i.exec(s);
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(s);
   const hex = long ? long[1] : short ? `${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : null;
-  if (!hex) return null;
-  return `#${hex}${Math.round(clamp(alpha, 0, 1) * 255).toString(16).padStart(2, '0')}`;
+  return hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null;
+};
+
+/** `color` at `alpha` over `under` (each '#rrggbb' or '#rgb') as one opaque '#rrggbb', or null for any other form. Pure. */
+export function mixHex(color, under, alpha) {
+  const a = rgbOf(color);
+  const b = rgbOf(under);
+  if (!a || !b || !isNum(alpha)) return null;
+  const t = clamp(alpha, 0, 1);
+  return `#${a.map((v, i) => Math.round(b[i] + (v - b[i]) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** Where the plan's lines start — the record's day's bar, kept inside the pane — or null when no plan line is in view. Pure. */
@@ -445,10 +454,11 @@ export class RuleMarksPrimitive {
     return prices.map(toY).filter(isNum);
   }
 
-  /** A plan tag's colours (LV-9): the tone's colour at PLAN_TAG_ALPHA, its text in the colour; else filled, paper text. */
+  /** A plan tag's colours (LV-9; review LB1-1): opaque — the tone's colour at PLAN_TAG_ALPHA over the paper, its text in the
+   * colour; else (a paper or colour that is not hex) filled with the colour, paper text. */
   _tagColors(tone) {
     const c = this.planColors[tone] || this.colors.ink;
-    const back = alphaHex(c, PLAN_TAG_ALPHA);
+    const back = mixHex(c, this.colors.paper, PLAN_TAG_ALPHA);
     return back ? { textColor: c, backColor: back } : { textColor: this.colors.paper, backColor: c };
   }
 
