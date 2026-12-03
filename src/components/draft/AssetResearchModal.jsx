@@ -606,6 +606,8 @@ const AssetResearchModal = ({
   // PG-4: moving to another stock clears the tapped check (review L2-3); its patterns collapse again and the chart is
   // full height again.
   if (readFor !== (currentAsset?.symbol ?? null)) { setReadFor(currentAsset?.symbol ?? null); setReadLit(null); setReadExpanded(false); setReadCompact(false); }
+  // FU-3 (founder Q-3): the Battle chart has no lit state — a row lit on 1D or 1W is cleared when Battle shows.
+  if (battleShown && readLit) setReadLit(null);
   const chartViewRef = useRef(null);
   const chartPinRef = useRef(null);
   const readChecksRef = useRef(null);
@@ -1144,6 +1146,8 @@ const AssetResearchModal = ({
                 onRow={(row) => setReadLit((l) => (l?.key === row.key ? null : { key: row.key, marks: row.marks }))}
                 expanded={readExpanded}
                 onExpand={() => setReadExpanded(true)}
+                // FU-3: on the Battle chart, no hint and no lit rows (rows are plain text there).
+                battle={battleShown}
                 // FX-4: on 1W with SMA on, one quiet line in the checks' head says where marks 1 – 3 went.
                 // Only once the weeks are drawn (review L1-6: while 1W loads, the daily bars and averages are still on screen).
                 note={!battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W') ? CHART_READ_COPY.weeklyAveragesNote : null}

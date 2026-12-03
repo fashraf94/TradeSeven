@@ -38,10 +38,11 @@ export function MarkNumber({ n, lit }) {
   );
 }
 
-function Row({ row, litKey, onRow, first, scrollMarginTop }) {
+function Row({ row, litKey, onRow, first, scrollMarginTop, battle }) {
   const [glyph, color] = GLYPH[row.result] || GLYPH.unknown;
-  const lit = litKey === row.key;
-  const interactive = row.marks.length > 0;
+  // FU-3 (founder Q-3): on the Battle chart a row is plain text — no tap, no focus, no lit state.
+  const lit = !battle && litKey === row.key;
+  const interactive = !battle && row.marks.length > 0;
   const El = interactive ? 'button' : 'div';
   return (
     <El
@@ -71,17 +72,21 @@ function Row({ row, litKey, onRow, first, scrollMarginTop }) {
  *   note?: string|null, scrollMarginTop?: number }} p
  *   `note`: one quiet line under the hint (FX-4: on 1W with SMA on, where marks 1 – 3 went), the copy module's words;
  *   `scrollMarginTop`: the pinned chart's height, so a row Tab reaches is brought out from under it (focus order, §8)
+ *   `battle`: FU-3 (founder Q-3) — the Battle chart shows: no hint, and every row is plain text (no tap, no focus, no
+ *   lit state); the Battle chart draws no rule marks, so a row has nothing to light there
  */
-const ChartReadChecks = React.forwardRef(function ChartReadChecks({ body, symbol, litKey, onRow, expanded, onExpand, note = null, scrollMarginTop = 0 }, ref) {
+const ChartReadChecks = React.forwardRef(function ChartReadChecks({ body, symbol, litKey, onRow, expanded, onExpand, note = null, scrollMarginTop = 0, battle = false }, ref) {
   const { data } = useTechnicalScore(symbol);
   const model = checksOf(body, { sector: sectorOf(data), expanded });
   if (!model) return null;
   return (
     <section ref={ref} aria-label={C.checksLabel} data-chart-read-checks={model.state} style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 16px 20px', borderBottom: `1px solid ${ST.hair}` }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span data-chart-read-hint style={mono(10.5, ST.ink2)}>{model.hint}</span>
-        {note && <span data-chart-read-weekly-note style={mono(10.5, ST.ink3)}>{note}</span>}
-      </div>
+      {(!battle || note) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {!battle && <span data-chart-read-hint style={mono(10.5, ST.ink2)}>{model.hint}</span>}
+          {note && <span data-chart-read-weekly-note style={mono(10.5, ST.ink3)}>{note}</span>}
+        </div>
+      )}
       {model.groups.map((g) => (g.collapsed ? (
         <button key={g.key} type="button" data-check-group="patterns" data-collapsed onClick={onExpand} aria-expanded="false" style={{ ...bare, cursor: 'pointer', minHeight: 44, display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 0', borderTop: `1px solid ${ST.hair}`, scrollMarginTop }}>
           <span style={{ fontSize: 13.5, color: ST.ink2, lineHeight: 1.45 }}>{g.line}</span>
@@ -94,7 +99,7 @@ const ChartReadChecks = React.forwardRef(function ChartReadChecks({ body, symbol
             {g.sub && <span style={mono(10.5, ST.ink3)}>{g.sub}</span>}
             {g.count && <span data-check-count style={{ ...mono(10.5, g.quiet ? ST.ink3 : ST.ink2), marginLeft: 'auto' }}>{g.count}</span>}
           </span>
-          {g.rows.map((r, i) => <Row key={r.key} row={r} litKey={litKey} onRow={onRow} first={i === 0} scrollMarginTop={scrollMarginTop} />)}
+          {g.rows.map((r, i) => <Row key={r.key} row={r} litKey={litKey} onRow={onRow} first={i === 0} scrollMarginTop={scrollMarginTop} battle={battle} />)}
         </section>
       )))}
       <section data-check-group="context" style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingTop: 14, borderTop: `1px solid ${ST.hair}` }}>
