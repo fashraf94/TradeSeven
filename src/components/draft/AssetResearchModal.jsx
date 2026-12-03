@@ -726,8 +726,10 @@ const AssetResearchModal = ({
   }, [pinned]);
   // FU-7 / FU-4: the chart's control row, measured whenever the chart block shows a chart (StockChart's root is the
   // pin's first child, its control row that root's first child; a placeholder carries data-shell-chart-state). Kept for
-  // the modal's life, per chart (1D / 1W, Battle), so a placeholder that replaces a chart takes that chart's row.
-  const chartStateKey = `${chartRead.status}|${readCtrlKind}|${battleShown ? battleSeries.status : researchData.timeframe}|${currentAsset?.symbol ?? ''}|${plotH}`;
+  // the modal's life, per chart (1D / 1W, Battle), so a placeholder that replaces a chart takes that chart's row. The key
+  // names the 1D / 1W block's own state too: where the read lands before the bars, nothing else changes when the chart
+  // replaces the loading box, and its row went unmeasured until the next change (the final re-measure, Q-1).
+  const chartStateKey = `${chartRead.status}|${readCtrlKind}|${battleShown ? battleSeries.status : `${researchData.timeframe}|${chartShown ? 'chart' : 'placeholder'}`}|${currentAsset?.symbol ?? ''}|${plotH}`;
   React.useLayoutEffect(() => {
     if (chartRead.status === 'off') return undefined;
     const root = chartPinRef.current?.firstElementChild;
