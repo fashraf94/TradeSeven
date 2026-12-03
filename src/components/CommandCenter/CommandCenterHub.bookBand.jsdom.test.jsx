@@ -335,8 +335,8 @@ describe('the band: the agent at the left, the archetype at the right, each with
   });
 
   it.each(['mobile320', 'mobile', 'desktop'])('%s: a hyphenated agent name is one inline block that can still wrap between its words, never held on one line (review B1)', async (where) => {
-    r.agent = agentReady('Mary-Kate Washington');
-    // The view names the agent too (Amendment J PH-107: the view's agent.name comes first).
+    // The view names the agent (Amendment J PH-107: the view's agent.name comes first); the hub's own agent has another name.
+    r.agent = agentReady('Atlas');
     net.answer = { status: 200, body: { book: viewOf('sample', { agentName: 'Mary-Kate Washington' }) } };
     await render(where);
     const kept = [...nameBlock('agent').children[0].querySelectorAll('[data-hub-band-keep]')];

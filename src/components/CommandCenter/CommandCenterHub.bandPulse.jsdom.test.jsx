@@ -371,8 +371,9 @@ describe('a long name\'s size on the desktop, chosen by its length (Amendment H 
   });
 
   it('a long agent name takes it too; off the desktop the shape\'s own size stays', async () => {
-    r.agent = agentReady('Mary-Kate Washington');
-    // The view names the agent too (Amendment J PH-107: the view's agent.name comes first).
+    // The view names the agent (Amendment J PH-107: the view's agent.name comes first); the hub's own agent has another name, so the
+    // size is the view's name's.
+    r.agent = agentReady('Atlas');
     net.answer = { status: 200, body: { book: viewNamed('Fundamental Investor', { agentName: 'Mary-Kate Washington' }) } };
     await render('desktop');
     expect(nameBlock('agent').children[0].style.fontSize).toBe('18px');

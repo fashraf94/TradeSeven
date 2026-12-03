@@ -88,7 +88,8 @@ export default function HubAgentForm({ size, status = 'ambient', selectedArea = 
   const stepped = stepBloom(bloom.memo, { areaEvent, createdAttemptId });
   if (stepped !== bloom.memo) setBloom({ memo: stepped, part: hubResponsePart({ created: stepped.seen !== bloom.memo.seen, area: sel, armored }) });
   // The portfolio hub's slice 2 (Amendment C PH-38; Amendment B PH-29): in the book layout this figure is the band's agent figure
-  // (BookBand.jsx), named for the hub's own agent with no "Shadow". A literal ternary on the switch, so with it off the label is today's.
+  // (BookBand.jsx), named by the band's rule with no "Shadow" (since Amendment J PH-107 the view's agent.name first, then the hub's own
+  // agent's). A literal ternary on the switch, so with it off the label is today's.
   // The round before the flip (the slice 4 report's R-7): while the band's halves are buttons the figure is decorative (`null`, AgentForm's
   // own rule): the agent half's button already says the name, the role and the status, so the name is heard once.
   const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (bandOpensOf(use(BookBandOpenContext)) ? null : bandAgentFigureLabel(use(HubAgentFormContext), state, use(HubBookReadContext)?.read?.book)) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);

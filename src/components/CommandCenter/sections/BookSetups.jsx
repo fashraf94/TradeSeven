@@ -6,7 +6,7 @@
 //   1. the heading line: "{the archetype}’s desk: what it holds, what it wrote and what it considered." The name is the band's (the view's
 //      `archetype.name`, else the band's fallback; hub/bandModel.js bandArchetypeOf), which is the server's own desk name;
 //   2. who runs the short-term slot: "Runs your short-term slot · {the archetype}" (Amendment F PH-68);
-//   3. the short slot's idea, in the view's words: the desk's own call row for its slot (the view's `desks`, the archetype's desk) — its
+//   3. the short-term slot's idea, in the view's words: the desk's own call row for its slot (the view's `desks`, the archetype's desk) — its
 //      slot, its names, its call's word, the call itself and who wrote it when, an Exit code did not carry out, the sale — and its day,
 //      the slot's group line (the view's `groups`). An open slot reads as the built open-slot sentence, word for word; an entering one as
 //      the built sentence for when it buys; a failed check as the built failed-check sentence. Nothing is counted, formatted or invented;
@@ -47,7 +47,7 @@ const card = (padding) => ({ borderRadius: 16, background: C.surface, border: `1
 /** The book's own sentences (functions, not module-level objects: a table reading the style's values would ship with the switch off). */
 const sentence = () => ({ margin: 0, fontSize: 13, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' });
 
-/** 3. The short slot's idea: the desk's call row for it (`row`), with its day from its group (`group`). */
+/** 3. The short-term slot's idea: the desk's call row for it (`row`), with its day from its group (`group`). */
 function ShortIdea({ row, group }) {
   const open = row.state === 'open';
   const c = row.state === 'call' ? row.call : null;

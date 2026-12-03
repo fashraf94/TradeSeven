@@ -16,6 +16,7 @@ import { huddleStatusOf } from './hub/huddleView';
 // The portfolio hub's slice 4 (Amendment D PH-50): in the book layout the sheet's eyebrow names the agent, by the band's rule, from the hub's
 // own agent read as the loadout scope holds it. A literal ternary on the switch at the eyebrow, so with it off the eyebrow is today's. The
 // scope is read only while per-game loadouts are on (DeploySection.jsx's rule), so their kill switch (build A2) ships nothing of it here.
+// Since Amendment J PH-107 the view's agent.name comes first, then the hub's own agent read, then "your agent".
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { HubBookReadContext } from './hub/hubBookRead';

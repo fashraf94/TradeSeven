@@ -868,7 +868,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
 describe('slice 5: the Setups tab\'s words and the header\'s market state, exactly (spec §5; Amendment D PH-45, PH-49)', () => {
   const S = PORTFOLIO_HUB_COPY.setups;
   const H = PORTFOLIO_HUB_COPY.header;
-  it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
+  it('the heading line and who runs the short-term slot, with a real archetype name and with the band\'s fallback', () => {
     // The round before the flip (integration Q-1): the call's caption left this table; the panel draws IDEA_BOOK_COPY.afterClose itself.
     expect(Object.keys(S).sort()).toEqual(['heading', 'runsLabel', 'runsSep']);
     expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
@@ -964,9 +964,11 @@ describe('PH-68: the archetype\'s role is "short-term slot" wherever the hub wri
 // Amendment J PH-106 (Practice Field B7): the split bar draws each desk's `use.text` as the server wrote it ("83% in use", "All in use").
 // The hub's own "in use" is gone, and the hub composes no words around the server's text (the build prompt's §2). The drawn rows
 // (CommandCenterHub.bookBand.jsdom.test.jsx, "Amendment J PH-106") pin the words on screen whatever the code's shape; these two pin the
-// source: no hub string says "in use", and every read of a desk's `use.text` is drawn bare. An alias (`const t = part.use.text`) or a
-// destructure is outside this scan, by design: the drawn rows are the guard for those.
-describe('Amendment J PH-106: no hub string says "in use", and no hub file composes words around a desk\'s use.text', () => {
+// source: no hub string says "in use", and every read of a desk's `use.text` is drawn alone, the only child of its element. A read held
+// anywhere else (a template, a "+", a call, an attribute, a variable such as `const t = part.use.text`) is caught by its holder. Outside
+// this scan: a read through an alias of the use object (`const u = p.use; u.text`, as the band's model reads it to check it) or a
+// destructure; the drawn rows are the guard for those (the review's B7F-L3-5).
+describe('Amendment J PH-106: no hub string says "in use", and every read of a desk\'s use.text is drawn alone', () => {
   const IN_USE = /\bin use\b/i;
   it('no string in any hub file or copy table says "in use": the words are the view\'s', () => {
     const files = [...hubSourceFiles(), ...COPY_TABLES];
@@ -992,7 +994,9 @@ describe('Amendment J PH-106: no hub string says "in use", and no hub file compo
         const holder = parents[i];
         const grand = parents[i - 1];
         const bare = holder?.type === 'JSXExpressionContainer' && (grand?.type === 'JSXElement' || grand?.type === 'JSXFragment');
-        out.push(bare ? 'JSX child' : holder?.type ?? 'none');
+        // Alone: every other child of its element is white space only (no words or values drawn beside it).
+        const alone = bare && grand.children.every((c) => c === holder || (c.type === 'JSXText' && !c.value.trim()));
+        out.push(bare ? (alone ? 'JSX child' : 'JSX child beside others') : holder?.type ?? 'none');
       }
       for (const [k, v] of Object.entries(node)) {
         if (k === 'start' || k === 'end' || k === 'loc') continue;
@@ -1004,7 +1008,7 @@ describe('Amendment J PH-106: no hub string says "in use", and no hub file compo
     return out;
   };
 
-  it('every read of a desk\'s use.text in a hub file is a bare JSX child: no template, no "+", no copy function around it', () => {
+  it('every read of a desk\'s use.text in a hub file is a JSX child alone: no template, no "+", no copy function, no words beside it', () => {
     const reads = hubSourceFiles().flatMap((rel) => useTextReads(read(rel)).map((where) => `${rel}: ${where}`));
     // Reached: the split bar's own line reads it (a scan that finds no read proves nothing).
     expect(reads).toContain(`${DIR}/BookBand.jsx: JSX child`);
@@ -1016,5 +1020,11 @@ describe('Amendment J PH-106: no hub string says "in use", and no hub file compo
     expect(useTextReads('const d = <span aria-label={part.use.text} />;')).toEqual(['JSXExpressionContainer']);
     expect(useTextReads('const e = <span>{part.use?.text}</span>;')).toEqual(['JSX child']);
     expect(useTextReads('const f = <span>{part.use.text}</span>;')).toEqual(['JSX child']);
+    expect(useTextReads('const g = <span>\n  {part.use.text}\n</span>;')).toEqual(['JSX child']);
+    // Words or values beside it in its element are caught (the review's B7F-L3-5), as is a held variable.
+    expect(useTextReads('const h = <span>{part.use.text}{COPY.x}</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const i = <span>{BOOK.prefix} {part.use.text}</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const j = <span>{part.use.text} in use</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const t = part.use.text;')).toEqual(['VariableDeclarator']);
   });
 });

@@ -10,7 +10,10 @@
 //   - PH-108: at 320 with a 20-letter agent name, every slot word ("Short-term", "Medium-term", "Long-term", and the hub's own
 //     "short-term slot") starts a box of its own on every surface a book owner reaches, so the only place a line can break before it is
 //     the box's edge, and the browser never breaks it at its hyphen while it fits its line. jsdom lays nothing out: this row pins the
-//     structure; the real browser's census is slotWords.browser.test.js.
+//     structure; the real browser's census is slotWords.browser.test.js. The structural rule's limits (the review's B7F-L3-4): it reads
+//     inline styles only; it takes a flex or grid item as a box that fits its line, though a shrunk item narrower than its word could
+//     still break it at the hyphen; and it does not model `text-wrap: pretty` or `balance`. Those are the browser census's to see, at the
+//     widths it measures.
 // The Huddle reader is mocked here (the flag on, the service stubbed, as CommandCenterHub.bookLayoutHuddle.jsdom.test.jsx does).
 // The views are the server's own (buildBookView over the B5 scenes), never hand-written JSON.
 
@@ -260,31 +263,43 @@ describe('Amendment J PH-108: at 320 with a 20-letter agent name, every slot wor
   const NAMES = ['Constantinopolitanus', 'Mary-Kate Washington'];
   const SCENES = ['sample', 'full', 'settledToday', 'history', 'desksAdmit'];
 
+  // Each surface is read under its own root (the band, the open tab's panel, the sheet opened by name), so a slot word the band always
+  // draws ("runs your short-term slot") cannot stand in for a tab or a sheet that drew none (the review's B7F-L3-1 and L3-2). What the
+  // scene's view holds says what must be reached: its slot groups, its considered drafts and its finished ideas (L3-3).
   it.each(NAMES.flatMap((name) => SCENES.map((scene) => [name, scene])))('%s, %s: the page, each slot opened, every tab, the result, the agent\'s and the archetype\'s sheets', async (name, scene) => {
     expect([...name]).toHaveLength(20);
-    r.agent = agentReady(name);
+    // The hub's own agent has another name: the view's comes first (PH-107), so the 20-letter name is the one drawn.
+    r.agent = agentReady('Atlas');
     net.book = viewOf(scene, { agentName: name });
+    const view = net.book;
     await render('mobile320');
     expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
     const seen = [];
-    const look = (state, root = document.querySelector('[data-hub-layout="book"]')) => {
+    const look = (state, root) => {
+      expect(root, state).toBeTruthy();
       for (const w of slotWords(root)) seen.push({ state, ...w });
     };
+    const panel = (id) => document.querySelector(`[data-hub-book-panel="${id}"]`);
     const tab = async (id) => { click(document.querySelector(`[data-hub-book-tabs] [data-hub-book-tab="${id}"]`)); await flush(); };
-    look('overview');
-    const groups = () => [...document.querySelectorAll('[data-ib="positions"] [data-ib-group] > button[aria-expanded]')];
+    look('the band', document.querySelector('[data-hub-stage]'));
+    look('overview', panel('overview'));
+    const groups = () => [...document.querySelectorAll('[data-hub-book-panel="overview"] [data-ib="positions"] [data-ib-group] > button[aria-expanded]')];
+    // The slot headers: at least one per slot group the view holds (a group's own rows open too).
+    expect(groups().length, 'the slot headers').toBeGreaterThanOrEqual(view.groups.length);
     for (let i = 0; i < groups().length; i += 1) {
       click(groups()[i]);
       await flush();
-      look(`overview, slot ${i} open`);
+      look(`overview, slot ${i} open`, panel('overview'));
       click(groups()[i]);
       await flush();
     }
     await tab('ideas');
-    look('ideas');
+    look('ideas', panel('ideas'));
     const considered = document.querySelector('[data-hub-book-considered-toggle]');
-    if (considered) { click(considered); await flush(); look('ideas, considered open'); }
+    expect(Boolean(considered), 'the considered drafts').toBe(view.desks.some((d) => (d.passed?.drafts ?? []).length > 0));
+    if (considered) { click(considered); await flush(); look('ideas, considered open', panel('ideas')); }
     const finished = document.querySelector('[data-hub-book-ideas-section="finished"] button');
+    expect(Boolean(finished), 'a finished idea').toBe(view.history.items.length > 0);
     if (finished) {
       click(finished);
       await flush();
@@ -292,22 +307,21 @@ describe('Amendment J PH-108: at 320 with a 20-letter agent name, every slot wor
       await closeAll();
     }
     await tab('setups');
-    look('setups');
+    look('setups', panel('setups'));
     await tab('partnership');
-    look('partnership');
-    for (const who of ['agent', 'archetype']) {
+    look('partnership', panel('partnership'));
+    for (const [who, title] of [['agent', BOOK_COPY.agentSheet.title], ['archetype', BOOK_COPY.archetypeSheet.title]]) {
       click(half(who));
       await flush();
-      look(`the ${who}'s sheet`, dialogs()[0]);
+      look(`the ${who}'s sheet`, dialogNamed(title));
       await closeAll();
     }
-    // Reached: every surface Fix 3 names draws a slot word in this scene (a census that finds none proves nothing).
+    // Reached: every surface Fix 3 names draws a slot word in this scene, under its own root (a census that finds none proves nothing).
     const states = new Set(seen.map((s) => s.state));
-    for (const state of ['overview', 'ideas', 'setups', 'the agent\'s sheet', 'the archetype\'s sheet']) expect(states.has(state), state).toBe(true);
-    if (finished) expect(states.has('the result sheet')).toBe(true);
+    for (const state of ['the band', 'overview', 'ideas', 'setups', 'the agent\'s sheet', 'the archetype\'s sheet', ...(finished ? ['the result sheet'] : [])]) expect(states.has(state), state).toBe(true);
     const bad = seen.filter((s) => !s.starts || !s.capped).map((s) => `${s.state} | ${s.where} | ${s.word} | ${s.starts ? '' : 'not at its box\'s start '}${s.capped ? '' : 'uncapped '}| ${s.line}`);
     expect(bad).toEqual([]);
-  });
+  }, 15_000);
 
   // The census bites: a slot word mid-line in a block, one after other words in an uncapped inline block, and one in a kept part are
   // told apart.
