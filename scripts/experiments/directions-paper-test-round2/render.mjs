@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { die, writeVerbGrep, scrubberOf } from '../directions-paper-test/lib.mjs';
 import { quotesModel } from '../directions-paper-test/render.mjs';
-import { countsOf } from './counts.mjs';
+import { countsOf, rejudgeForm } from './counts.mjs';
 import { levelWords } from './arms.mjs';
 import { HERE, runFolder2 } from './run.mjs';
 
@@ -112,7 +112,8 @@ function main() {
   const run = process.argv[process.argv.indexOf('--run') + 1];
   if (!process.argv.includes('--run') || !run) die('--run <name> is required');
   const dir = runFolder2(run);
-  const results = JSON.parse(readFileSync(path.join(dir, 'results.json'), 'utf8'));
+  const stored = JSON.parse(readFileSync(path.join(dir, 'results.json'), 'utf8'));
+  const results = process.argv.includes('--as-committed') ? stored : rejudgeForm(stored);
   const inputs = JSON.parse(readFileSync(path.join(dir, 'inputs.json'), 'utf8'));
   const countsText = `${JSON.stringify(countsOf(results, inputs), null, 1)}\n`;
   if (quotesModel(countsText, modelTexts(results))) die('counts.json would quote the model: nothing written');

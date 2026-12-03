@@ -45,9 +45,12 @@ const keyOf = (names) => [...names].map(sym).sort().join(',');
 const tally = (list) => list.reduce((o, k) => ({ ...o, [k]: (o[k] || 0) + 1 }), {});
 const share = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
 
-/** A bounded text: null when fine, else the reason. */
+/**
+ * A bounded text: null when fine, else the reason. An optional field that is absent, or an empty or blank string, is
+ * absent (fixed after the run, report §5.1: as committed, an empty optional string read as missing).
+ */
 export function textProblem(v, max, { optional = false } = {}) {
-  if ((v === undefined || v === null) && optional) return null;
+  if (optional && (v === undefined || v === null || (typeof v === 'string' && v.trim().length === 0))) return null;
   if (typeof v !== 'string' || v.trim().length === 0) return 'missing';
   if ([...v.trim()].length > max) return 'too_long';
   if (hasLoneSurrogate(v)) return 'broken_character';
@@ -266,6 +269,26 @@ export function judgeB(input, ctx) {
   const problems = answerProblems(input, raws.length);
   if (!(plans.length === 0 ? pick === -1 || pick === null : pick !== null && pick >= 0 && pick < plans.length)) problems.push('pick:invalid');
   return { answer: input?.answer ?? null, plans, pick, pickOk, whole: whole.ok ? 'ok' : whole.reason, answerProblems: problems, text: answerTextMeasures(input, ctx) };
+}
+
+/**
+ * Round 2's form checks, re-derived from the stored answers (report §5.1). Round 1's checks (`checked`) are as stored;
+ * only the form problems, the pass, arm A's pick and the answer problems are recomputed. Returns a new results object.
+ */
+export function rejudgeForm(results) {
+  const answers = results.answers.map((r) => {
+    if (r.outcome !== 'answered' || !r.judged) return r;
+    const raws = Array.isArray(r.input?.drafts) ? r.input.drafts : [];
+    const plans = r.judged.plans.map((p, i) => {
+      const form = planFormProblems(raws[i], r.arm === 'B');
+      if (r.arm === 'B' && p.names.some((n) => !(r.shortlist?.names ?? []).includes(n))) form.push('name_not_shortlisted');
+      return { ...p, form, pass: p.checked.pass && form.length === 0 };
+    });
+    const kept = r.judged.answerProblems.filter((x) => x.startsWith('pick:'));
+    const answerProblemsNow = [...answerProblems(r.input, raws.length), ...kept];
+    return { ...r, judged: { ...r.judged, plans, pick: r.arm === 'A' ? armAPick(plans) : r.judged.pick, answerProblems: answerProblemsNow } };
+  });
+  return { ...results, answers };
 }
 
 // ── The counting (report §2.5–§2.7) ─────────────────────────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ import {
   timingReadOf, packOf, packText, armALine, armAEntry, armAComparison, armAPick, armATool, shortlistTool, armBTool, READS, COMMON_SECTION,
 } from './arms.mjs';
 import {
-  judgeA, judgeB, shortlistOf, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE,
+  judgeA, judgeB, shortlistOf, rejudgeForm, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE,
 } from './counts.mjs';
 import { HERE, CAP_CALLS, CAP_USD } from './run.mjs';
 import { modelTexts } from './render.mjs';
@@ -130,6 +130,15 @@ describe('arm B, judged', () => {
     expect(p.pass).toBe(true);
     expect(p.citations).toMatchObject({ comparison: true, timeFrame: true, line: true, entry: true });
     expect(p.agrees).toBe(true);
+  });
+  it('an empty reason is absent on a chart-level line, and missing on an own line (fixed after the run)', () => {
+    expect(judgeB(bAnswer([bPlan({ lines: [{ symbol: 'AAPL', level: 'low_20_bar', distancePct: 0.08, reason: '' }] })]), ctx).plans[0].form).toEqual([]);
+    expect(judgeB(bAnswer([bPlan({ lines: [{ symbol: 'AAPL', level: 'own', distancePct: 0.08, reason: ' ' }] })]), ctx).plans[0].form).toContain('line.reason:missing');
+    const stored = { answers: [{ arm: 'B', outcome: 'answered', shortlist: { names: ['AAPL'] }, input: bAnswer([bPlan({ lines: [{ symbol: 'AAPL', level: 'low_20_bar', distancePct: 0.08, reason: '' }] })]),
+      judged: { ...judgeB(bAnswer([bPlan()]), ctx), answerProblems: ['pick:invalid'] } }] };
+    stored.answers[0].judged.plans[0] = { ...stored.answers[0].judged.plans[0], form: ['line.reason:missing'], pass: false };
+    const again = rejudgeForm(stored).answers[0].judged;
+    expect([again.plans[0].form, again.plans[0].pass, again.answerProblems]).toEqual([[], true, ['pick:invalid']]);
   });
   it('fails a name off the shortlist, and each citation that does not match the pack', () => {
     expect(judgeB(bAnswer([bPlan({ names: ['JPM'], lines: [{ symbol: 'JPM', level: 'low_20_bar', distancePct: 0.08 }] })]), ctx).plans[0].form).toContain('name_not_shortlisted');
