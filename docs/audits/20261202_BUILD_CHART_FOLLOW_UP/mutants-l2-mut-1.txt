@@ -1,0 +1,24 @@
+
+== AM1 L2-1: a mark taken in only while its own bar is in view (the old rule): RAN; exit 1; 1 of 135 failed
+   x review L2-8 / L2-5: coincident squares step aside; the scale takes in the shown marks in view and the stub review L2-1 (follow-up build): a mark whose tick or bracket reaches into view is taken in, though its own bar is 
+
+== AM2 L2-1: the touch taken in as a tick (no bracket branch): RAN; exit 1; 1 of 135 failed
+   x review L2-8 / L2-5: coincident squares step aside; the scale takes in the shown marks in view and the stub review L2-1 (follow-up build): a mark whose tick or bracket reaches into view is taken in, though its own bar is 
+
+== AM3 L2-1: half the reach (TICK_BARS / 4): RAN; exit 1; 1 of 135 failed
+   x review L2-8 / L2-5: coincident squares step aside; the scale takes in the shown marks in view and the stub review L2-1 (follow-up build): a mark whose tick or bracket reaches into view is taken in, though its own bar is 
+
+== AM4 L2-2: one row for every chart (the 1D row stands in for Battle's): RAN; exit 1; 1 of 135 failed
+   x FU-7: the placeholders take the measured control row on the read's path compact, Battle's first loading box takes today's 44 px row, not 1D's; the Battle chart lands at the same plot
+
+== AM5 L2-2: an unmeasured Battle row borrows 1D's: RAN; exit 1; 1 of 135 failed
+   x FU-7: the placeholders take the measured control row on the read's path compact, Battle's first loading box takes today's 44 px row, not 1D's; the Battle chart lands at the same plot
+
+== AM6 L2-2: the plot's fallback row 56 again, the box's 44: RAN; exit 1; 2 of 135 failed
+   x FU-7: the placeholders take the measured control row on the read's path Battle's loading box after the 1D chart measured a wrapped 91 px row: the plot and that row
+   x FU-7: the placeholders take the measured control row on the read's path full height, Battle's first loading box is the height of the Battle chart that replaces it (its plot and its own row)
+
+== AM7 L2-3: the compact range on bars that are not the timeframe's: RAN; exit 1; 1 of 135 failed
+   x FU-5: the compact chart — no volume, the last sessions in view, the player's range kept for full height review L2-3: 1W while compact — the daily bars in between are fitted (as main), never zoomed to their last 12
+
+== AM8 L2-3: the kept full-height range survives a change of timeframe made on the bars in between: RAN; exit 0; 0 of 135 failed

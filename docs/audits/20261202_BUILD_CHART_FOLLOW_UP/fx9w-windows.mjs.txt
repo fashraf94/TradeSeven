@@ -1,0 +1,41 @@
+process.env.TZ = process.argv[2];
+// FU-1 Phase 0 point 2: today's 1W live-candle rule (useResearchData.js, non-controlled) vs the ET week (weekStartOf(sessionDateOf)).
+const ET = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+const etHM = (ms) => new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hour12: false, weekday: 'short', month: 'short', day: 'numeric' });
+const HOLIDAYS = new Set(['2026-11-26']);
+const isSession = (d) => { const dow = new Date(`${d}T12:00:00Z`).getUTCDay(); return dow !== 0 && dow !== 6 && !HOLIDAYS.has(d); };
+const weekStartOf = (k) => { const d = new Date(`${k}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+function lastDaily(ms) {
+  let d = ET.format(new Date(ms));
+  const etH = Number(new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false })) % 24;
+  if (!(isSession(d) && etH >= 16)) { do { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() - 1); d = t.toISOString().slice(0, 10); } while (!isSession(d)); }
+  return d;
+}
+// The server dates each weekly bar by its week's Monday (api/stocks/historical.js aggregateToWeekly).
+const lastWeekly = (ms) => weekStartOf(lastDaily(ms));
+function today(lastKey, nowMs) {
+  const [wy, wm, wd] = lastKey.split('-').map(Number);
+  const lastDate = new Date(wy, wm - 1, wd);
+  const monday = new Date(nowMs);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  if (lastDate < monday) return `append ${monday.toISOString().split('T')[0]}`;
+  return `patch ${lastKey}`;
+}
+function etRule(lastKey, nowMs) {
+  const ws = weekStartOf(ET.format(new Date(nowMs)));
+  return lastKey < ws ? `append ${ws}` : `patch ${lastKey}`;
+}
+const start = Date.parse('2026-11-16T05:00:00Z'); // Mon Nov 16 00:00 ET
+const rows = [];
+let run = null;
+for (let h = 0; h < 24 * 15; h++) {
+  const ms = start + h * 3600_000 + 30 * 60_000;
+  const lk = lastWeekly(ms);
+  const a = today(lk, ms); const b = etRule(lk, ms);
+  if (a !== b) { if (!run) run = { from: etHM(ms), a, b, n: 0 }; run.n++; run.to = etHM(ms); run.lastA = a; run.lastB = b; }
+  else if (run) { rows.push(run); run = null; }
+}
+if (run) rows.push(run);
+console.log(process.env.TZ, rows.length ? '' : 'no difference');
+for (const r of rows) console.log(`  ${r.from} .. ${r.to} ET (${r.n} h): today ${r.a} | ET ${r.b}${r.lastA !== r.a ? ` … ${r.lastA} | ${r.lastB}` : ''}`);

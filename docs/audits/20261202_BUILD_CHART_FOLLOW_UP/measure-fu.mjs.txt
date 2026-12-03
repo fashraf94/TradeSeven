@@ -1,0 +1,274 @@
+// The chart-read follow-up (FU-3..FU-7) in a real browser: headless Edge on the scratch tree's fixture page. SCRATCH.
+// node measure-fu.mjs <shots dir> <port> [only-overlays]  → prints a JSON summary, writes report.json and PNGs.
+import { chromium } from 'file:///C:/Users/fashr/portfolio-duel/node_modules/playwright-core/index.mjs';
+import fs from 'node:fs';
+const OUT = process.argv[2];
+const BASE = `http://127.0.0.1:${process.argv[3] || 5199}`;
+const ONLY_OVERLAYS = process.argv[4] === 'only-overlays';
+fs.mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+const report = { rows: [], fails: [] };
+const ok = (name, pass, detail) => { report.rows.push({ name, pass: !!pass, detail }); if (!pass) report.fails.push(name); };
+const SQUARE = 13;
+
+async function open(code, { w, h, reduced = false, mobile = true, delay = '' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/?chartReadFixture=${code}${delay ? `&delay=${delay}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForSelector('[data-shell-view]', { timeout: 120000 });
+  await page.waitForTimeout(700);
+  if (!(await page.$('[data-shell-scroll="chart"]')) || (await page.evaluate(() => document.querySelector('[data-shell-view]').dataset.shellView)) !== 'chart') await page.locator('[data-shell-pill="chart"]').click();
+  await page.waitForSelector('[data-chart-read]', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  return { ctx, page };
+}
+// Geometry of the page at this moment: the view, the pin, the plot, the band's headline, the action row, the OHLC row,
+// the basis note, the chart's series and range, the marks' layout against the plot's top.
+const state = (page) => page.evaluate(() => {
+  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
+  const q = (s) => document.querySelector(s);
+  const view = q('[data-shell-scroll="chart"]');
+  const pin = q('[data-chart-pin]');
+  const ohlc = [...document.querySelectorAll('[data-shell-scroll="chart"] div')].find((d) => /^O\s/.test(d.innerText || '') && d.style.position === 'absolute');
+  const plot = ohlc?.parentElement ?? null;
+  const note = q('[data-basis-note]');
+  const band = q('[data-chart-read]');
+  const today = q('[data-chart-read-today]');
+  let todayFirst = null;
+  if (today) { const cs = getComputedStyle(today); const lh = parseFloat(cs.lineHeight); todayFirst = today.getBoundingClientRect().top + (String(cs.lineHeight).endsWith('px') && lh > 0 ? lh : parseFloat(cs.fontSize) * 1.45); }
+  const action = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add to Watchlist');
+  const p = window.__probe;
+  let series = null; let range = null; let len = null; let pane = null; let scale = null;
+  if (p) {
+    try { series = p.chart.panes().flatMap((pn) => pn.getSeries().map((s) => s.seriesType())); } catch { series = 'n/a'; }
+    range = p.chart.timeScale().getVisibleLogicalRange();
+    len = p.series.data().length;
+    pane = p.chart.paneSize();
+    try { scale = p.chart.priceScale('right').options().scaleMargins; } catch { scale = null; }
+  }
+  const sw = document.documentElement.scrollWidth;
+  return {
+    iw: innerWidth, ih: innerHeight, sw, viewSW: view?.scrollWidth, viewCW: view?.clientWidth, scrollTop: view?.scrollTop, scrollH: view?.scrollHeight, viewH: view?.clientHeight,
+    view: box(view), pin: box(pin), pinMode: pin?.dataset.chartPin ?? null, plot: box(plot), ohlc: box(ohlc), note: box(note), band: box(band),
+    lead: box(q('[data-chart-read-lead]')), change: box(q('[data-chart-read-change]')), asOf: box(q('[data-chart-read-asof]')), today: box(today), todayFirst,
+    action: box(action), series, range, len, pane, topInset: window.__topInset ?? null,
+    ops: (window.__ops || []).filter((o) => o.op === 'square' || o.op === 'line' || o.op === 'path').map((o) => ({ op: o.op, n: o.n, x: o.x, y: o.y, w: o.w, pts: o.points })),
+    hint: !!q('[data-chart-read-hint]'), pressed: [...document.querySelectorAll('[data-check-row]')].filter((b) => b.getAttribute('aria-pressed') !== null).length,
+    rowButtons: [...document.querySelectorAll('[data-chart-read-checks] button[data-check-row]')].length,
+    smaLines: p ? (() => { try { return p.chart.panes().flatMap((pn) => pn.getSeries()).filter((s) => s.seriesType() === 'Line').length; } catch { return null; } })() : null,
+  };
+});
+const alignment = (page) => page.evaluate(() => {
+  const p = window.__probe;
+  if (!p || !window.__lastDraw) return { ok: false, why: 'no draw' };
+  const ts = p.chart.timeScale();
+  const rows = window.__lastDraw.map((m) => ({ n: m.n, dx: Math.abs((ts.timeToCoordinate(m.time) ?? NaN) - m.x), dy: Math.abs((p.series.priceToCoordinate(m.value) ?? NaN) - m.y) }));
+  return { ok: rows.length > 0 && rows.every((r) => r.dx < 0.01 && r.dy < 0.01), n: rows.map((r) => r.n), draws: window.__draws };
+});
+// FU-5: every visible bar's high and low and every mark inside the pane (the price scale fits them).
+const fits = (page) => page.evaluate(() => {
+  const p = window.__probe; const pane = p.chart.paneSize(); const r = p.chart.timeScale().getVisibleLogicalRange();
+  const data = p.series.data(); const from = Math.max(0, Math.ceil(r.from)); const to = Math.min(data.length - 1, Math.floor(r.to));
+  const out = [];
+  for (let i = from; i <= to; i++) { const b = data[i]; const yh = p.series.priceToCoordinate(b.high); const yl = p.series.priceToCoordinate(b.low); if (!(yh >= -0.5 && yl <= pane.height + 0.5)) out.push({ i, yh, yl }); }
+  const marks = (window.__lastDraw || []).filter((m) => !(m.y >= -0.5 && m.y <= pane.height + 0.5)).map((m) => m.n);
+  return { ok: out.length === 0 && marks.length === 0, barsOut: out.slice(0, 4), marksOut: marks, visible: to - from + 1, pane };
+});
+// FU-6: no square, tick or line of a mark above the OHLC row's / note's bottom (plot coordinates = pane coordinates).
+const clearOfHeader = (S) => {
+  if (!S.plot || !S.ohlc) return { ok: false, why: 'no plot' };
+  const clear = Math.max(S.ohlc.bottom - S.plot.y, S.note ? S.note.bottom - S.plot.y : 0);
+  const bad = [];
+  for (const o of S.ops) {
+    if (o.op === 'square' && o.y - SQUARE / 2 < clear - 0.5) bad.push(`sq${o.n}@${o.y.toFixed(1)}`);
+    if (o.op === 'line' && o.y - (o.w || 1) / 2 < clear - 0.5) bad.push(`line${o.n}@${o.y.toFixed(1)}`);
+    if (o.op === 'path' && o.pts.some(([, y]) => y < clear - 0.5)) bad.push(`path${o.n}`);
+  }
+  return { ok: bad.length === 0, clear, bad, topInset: S.topInset, squares: S.ops.filter((o) => o.op === 'square').length };
+};
+async function wheelTo(page, wantMode, dir) {
+  const v = await page.locator('[data-shell-scroll="chart"]').boundingBox();
+  for (let i = 0; i < 60; i++) {
+    const s = await page.evaluate(() => ({ mode: document.querySelector('[data-chart-pin]')?.dataset.chartPin, top: document.querySelector('[data-shell-scroll="chart"]').scrollTop }));
+    if (dir > 0 ? s.mode === wantMode : s.top <= 0) break;
+    await page.mouse.move(v.x + v.width / 2, v.y + v.height - 20);
+    await page.mouse.wheel(0, dir > 0 ? 80 : -120);
+    await page.waitForTimeout(80);
+  }
+  await page.waitForTimeout(800);
+}
+const tfBtn = (page, t) => page.locator('[data-shell-scroll="chart"] button', { hasText: new RegExp(`^${t}$`) }).first();
+async function panChart(page, frac) {
+  const cv = await page.locator('[data-shell-scroll="chart"] canvas').first().boundingBox();
+  await page.mouse.move(cv.x + cv.width * 0.5, cv.y + cv.height * 0.45);
+  await page.mouse.down();
+  await page.mouse.move(cv.x + cv.width * (0.5 + frac), cv.y + cv.height * 0.45, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+const VIEWS = [[390, 844, true], [320, 640, true], [1280, 800, false]];
+const near = (a, b, e = 0.6) => Math.abs(a - b) <= e;
+
+if (!ONLY_OVERLAYS) for (const [w, h, mobile] of VIEWS) {
+  for (const code of ['A', 'C', 'EXT', 'F1']) {
+    const { ctx, page } = await open(code, { w, h, mobile });
+    const T = await state(page);
+    await page.screenshot({ path: `${OUT}/FU4-${code}-${w}-open.png` });
+    // FU-4 — the headline on open, above the action row; the plot never under 220 px.
+    const headBottom = T.todayFirst ?? T.lead?.bottom;
+    const floor = Math.min(T.view.bottom, T.action ? T.action.y : Infinity);
+    const visible = T.band.y >= T.view.y - 0.5 && headBottom <= floor + 0.5;
+    const fullPlot = T.plot.h;
+    ok(`FU-4 ${code}@${w}: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor`, visible || near(fullPlot, 220, 1), { visible, headBottom, floor, band: T.band, plotH: fullPlot, view: T.view, today: !!T.today });
+    ok(`FU-4 ${code}@${w}: the plot is never under 220 px`, fullPlot >= 219.5, { plotH: fullPlot });
+    ok(`${code}@${w}: no sideways scroll`, T.sw <= T.iw && T.viewSW <= T.viewCW + 1, { sw: T.sw, iw: T.iw, viewSW: T.viewSW, viewCW: T.viewCW });
+    ok(`R-27 ${code}@${w}: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild`, T.range && T.range.from <= 0.5 && T.range.to >= T.len - 1.5, { range: T.range, len: T.len });
+    // FU-6 at full height
+    const c0 = clearOfHeader(T);
+    ok(`FU-6 ${code}@${w} (full height): no mark under the OHLC row or the note`, c0.ok, c0);
+    const a0 = await alignment(page);
+    ok(`${code}@${w}: full height, the marks on their bars`, a0.ok, a0);
+    // FU-5 — the player's own range first (a pan at full height), then into the checks: compact.
+    const vol0 = Array.isArray(T.series) ? T.series.filter((s) => s === 'Histogram').length : T.series;
+    await panChart(page, 0.18);
+    const R0 = (await state(page)).range;
+    await wheelTo(page, 'compact', +1);
+    const C = await state(page);
+    await page.screenshot({ path: `${OUT}/FU5-${code}-${w}-compact.png` });
+    const vol1 = Array.isArray(C.series) ? C.series.filter((s) => s === 'Histogram').length : C.series;
+    ok(`FU-5 ${code}@${w}: compact — no volume bars (at full height: ${vol0})`, C.pinMode === 'compact' && vol0 === 1 && vol1 === 0, { mode: C.pinMode, vol0, vol1, series: C.series });
+    const n = code === 'F1' ? 30 : 30;
+    const wantSpan = Math.min(n, C.len);
+    ok(`FU-5 ${code}@${w}: compact — the last ${n} sessions on 1D (all bars if fewer)`, C.range && near(C.range.to - C.range.from, wantSpan, 0.6) && near(C.range.to, C.len - 0.5, 0.6), { range: C.range, len: C.len });
+    const f1 = await fits(page);
+    ok(`FU-5 ${code}@${w}: compact — the price scale fits those bars and every mark`, f1.ok, f1);
+    const a1 = await alignment(page);
+    ok(`FU-5 ${code}@${w}: compact — the marks on their bars`, a1.ok && a1.draws > a0.draws, a1);
+    const c1 = clearOfHeader(C);
+    ok(`FU-6 ${code}@${w} (compact): no mark under the OHLC row or the note`, c1.ok, c1);
+    // a pan while compact, then back to the top: the player's range and the volume return
+    await panChart(page, -0.15);
+    await wheelTo(page, 'full', -1);
+    const F = await state(page);
+    const vol2 = Array.isArray(F.series) ? F.series.filter((s) => s === 'Histogram').length : F.series;
+    ok(`FU-5 ${code}@${w}: back at full height — the volume and the player's range return (the compact pan forgotten)`, F.pinMode === 'full' && vol2 === 1 && R0 && F.range && near(F.range.from, R0.from, 0.05) && near(F.range.to, R0.to, 0.05), { mode: F.pinMode, vol2, R0, range: F.range });
+    const a2 = await alignment(page);
+    ok(`${code}@${w}: back at full height, the marks on their bars`, a2.ok, a2);
+    await ctx.close();
+  }
+}
+
+// FU-5 on 1W: a timeframe change while compact → the last 12 weeks; back to 1D compact → the last 30.
+if (!ONLY_OVERLAYS) for (const [w, h, mobile] of [[390, 844, true], [320, 640, true]]) {
+  const { ctx, page } = await open('A', { w, h, mobile });
+  await wheelTo(page, 'compact', +1);
+  await tfBtn(page, '1W').click();
+  await page.waitForTimeout(1500);
+  const W = await state(page);
+  await page.screenshot({ path: `${OUT}/FU5-A-${w}-compact-1W.png` });
+  ok(`FU-5 A@${w}: 1W while compact — the last 12 weeks (all if fewer), no volume`, W.pinMode === 'compact' && W.range && near(W.range.to - W.range.from, Math.min(12, W.len), 0.6) && near(W.range.to, W.len - 0.5, 0.6) && Array.isArray(W.series) && !W.series.includes('Histogram'), { range: W.range, len: W.len, series: W.series, mode: W.pinMode });
+  const fw = await fits(page);
+  ok(`FU-5 A@${w}: 1W compact — the price scale fits the weeks and every mark`, fw.ok, fw);
+  const aw = await alignment(page);
+  ok(`FU-5 A@${w}: 1W compact — the marks on their bars`, aw.ok, aw);
+  await tfBtn(page, '1D').click();
+  await page.waitForTimeout(1500);
+  const D = await state(page);
+  ok(`FU-5 A@${w}: back on 1D while compact — the last 30 sessions`, D.range && near(D.range.to - D.range.from, Math.min(30, D.len), 0.6), { range: D.range, len: D.len });
+  await ctx.close();
+}
+
+// FU-3 on the Battle chart (F1): no hint, no lit rows, rows not buttons; 1D keeps them.
+if (!ONLY_OVERLAYS) for (const [w, h] of [[390, 844], [320, 640]]) {
+  const { ctx, page } = await open('F1', { w, h });
+  const D = await state(page);
+  await page.locator('[data-chart-pill="battle"]').click();
+  await page.waitForTimeout(2200);
+  const B = await state(page);
+  await page.screenshot({ path: `${OUT}/FU3-F1-${w}-battle.png` });
+  ok(`FU-3 F1@${w}: on 1D the hint and the row buttons are there; on Battle neither (no lit state)`, D.hint && D.rowButtons > 0 && !B.hint && B.rowButtons === 0 && B.pressed === 0, { d: { hint: D.hint, rows: D.rowButtons }, b: { hint: B.hint, rows: B.rowButtons, pressed: B.pressed } });
+  const c = clearOfHeader(B);
+  ok(`FU-6 F1@${w} (Battle): the stub clear of the OHLC row`, c.ok, c);
+  await ctx.close();
+}
+
+// R-27 untouched: open, no pan, compact, back — the open fit returns.
+if (!ONLY_OVERLAYS) for (const [w, h, mobile] of VIEWS) {
+  const { ctx, page } = await open('A', { w, h, mobile });
+  const R0 = (await state(page)).range;
+  await wheelTo(page, 'compact', +1);
+  await wheelTo(page, 'full', -1);
+  const F = await state(page);
+  ok(`R-27 A@${w}: untouched — compact and back, the open fit returns`, R0 && F.range && near(F.range.from, R0.from, 0.05) && near(F.range.to, R0.to, 0.05) && F.pinMode === 'full', { R0, range: F.range });
+  await ctx.close();
+}
+
+// FU-7 — the placeholder takes the block that replaces it: Battle's loading box against the Battle chart once its bars
+// land (F1, the 30-minute bars held 6 s); FU-4's headline in view under Battle too. The browse loading box (no bars
+// yet) is recorded: on first open nothing has been measured (stopped on a ruling).
+const block = (page) => page.evaluate(() => { const pin = document.querySelector('[data-chart-pin]'); const root = pin?.firstElementChild; if (!root) return null; const st = root.hasAttribute('data-shell-chart-state') ? root.dataset.shellChartState : 'chart'; return { state: st, h: root.getBoundingClientRect().height, rowH: st === 'chart' ? root.firstElementChild.getBoundingClientRect().height : null }; });
+report.info = [];
+if (!ONLY_OVERLAYS) for (const [w, h, mobile] of VIEWS) {
+  {
+    const { ctx, page } = await open('F1', { w, h, mobile, delay: '30m:6000' });
+    const d1 = await block(page);
+    await page.locator('[data-chart-pill="battle"]').click();
+    await page.waitForTimeout(400);
+    const P = await block(page);
+    await page.screenshot({ path: `${OUT}/FU7-F1-${w}-battle-loading.png` });
+    await page.waitForTimeout(7000);
+    const B = await block(page);
+    const S = await state(page);
+    await page.screenshot({ path: `${OUT}/FU7-F1-${w}-battle-landed.png` });
+    ok(`FU-7 F1@${w}: Battle's loading box is the height of the Battle chart that replaces it (no jump when the bars land)`, P?.state === 'battle-loading' && B?.state === 'chart' && near(P.h, B.h, 1), { d1, placeholder: P, landed: B });
+    const headBottom = S.todayFirst ?? S.lead?.bottom;
+    const visible = S.band && S.band.y >= S.view.y - 0.5 && headBottom <= S.view.bottom + 0.5;
+    ok(`FU-4 F1@${w} (Battle, bars landed): the whole headline in view — or the plot at its 220 px floor`, visible || near(S.plot?.h ?? 0, 220, 1), { visible, headBottom, viewBottom: S.view.bottom, plotH: S.plot?.h });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/?chartReadFixture=A&delay=1d:6000`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.waitForSelector('[data-shell-chart-state="loading"]', { timeout: 60000 });
+    await page.waitForTimeout(300);
+    const P = await block(page);
+    await page.waitForSelector('[data-chart-read]', { timeout: 60000 });
+    await page.waitForTimeout(2500);
+    const B = await block(page);
+    report.info.push({ name: `FU-7 A@${w}: first-open loading box vs the chart block once the bars land`, placeholder: P, landed: B });
+    await ctx.close();
+  }
+}
+
+// The overlays across a change of height (pre-existing on main: a height-only rebuild drops them).
+for (const [w, h] of [[390, 844]]) {
+  const { ctx, page } = await open('A', { w, h });
+  await tfBtn(page, 'SMA').click();
+  await page.waitForTimeout(800);
+  const s0 = (await state(page)).smaLines;
+  await wheelTo(page, 'compact', +1);
+  const s1 = (await state(page)).smaLines;
+  await wheelTo(page, 'full', -1);
+  const s2 = (await state(page)).smaLines;
+  await page.screenshot({ path: `${OUT}/OVL-A-${w}-sma-after.png` });
+  ok(`overlays A@${w}: SMA lines across compact and back (full ${s0} → compact ${s1} → full ${s2})`, s0 > 0 && s1 === s0 && s2 === s0, { s0, s1, s2 });
+  await ctx.close();
+}
+
+// Reduced motion (the ease's delta is now readFullH − compact): eases without, moves at once with.
+if (!ONLY_OVERLAYS) for (const reduced of [false, true]) {
+  const { ctx, page } = await open('A', { w: 390, h: 844, reduced });
+  await page.evaluate(() => { window.__frames = []; const tick = () => { const s = document.querySelector('[data-chart-read-page]'); if (s) window.__frames.push(getComputedStyle(s).transform); if (window.__frames.length < 40) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  await wheelTo(page, 'compact', +1);
+  const frames = await page.evaluate(() => window.__frames);
+  const moved = frames.some((t) => t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)');
+  ok(`reduced motion ${reduced ? 'on' : 'off'}: the page under the chart ${reduced ? 'moves at once' : 'eases'} into place`, reduced ? !moved : moved, { frames: frames.filter((t) => t !== 'none').slice(0, 4) });
+  await ctx.close();
+}
+
+await browser.close();
+fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
+console.log(JSON.stringify({ total: report.rows.length, fails: report.fails.length }, null, 1));
+for (const r of report.rows) if (!r.pass) console.log('FAIL', r.name, JSON.stringify(r.detail).slice(0, 900));
+for (const i of report.info || []) console.log('INFO', JSON.stringify(i));

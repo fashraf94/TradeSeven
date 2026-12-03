@@ -1,0 +1,54 @@
+// Mutation / fail-first harness for PR B. Usage: node ob-mut.mjs <specs.json> <test file>[,<test file>...]
+// Each spec: { name, file, mode: 'replace' | 'head', find, repl }. 'head' swaps the file for `git show <rev>:<file>`.
+// For each: save the file, apply, run vitest (json reporter), list failed row names, restore, and check the bytes.
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+const ROOT = 'C:/Users/fashr/portfolio-duel/.claude/worktrees/chart-follow-up-modal-allowlist-eed4b7';
+const VITEST = 'C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs';
+const specs = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const tests = process.argv[3].split(',');
+const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+const out = path.join(path.dirname(process.argv[2]), 'mut-out.json');
+
+for (const sp of specs) {
+  if (only && !only.has(sp.name)) continue;
+  const abs = path.join(ROOT, sp.file);
+  const saved = readFileSync(abs);
+  const before = sha(saved);
+  let status = 'RAN';
+  try {
+    if (sp.mode === 'head') {
+      const b = execFileSync('git', ['-C', ROOT, '-c', 'core.autocrlf=false', 'show', `${sp.rev}:${sp.file}`]);
+      writeFileSync(abs, b);
+    } else {
+      const s = saved.toString('utf8');
+      const crlf = s.includes('\r\n');
+      const find = crlf ? sp.find.replace(/\r?\n/g, '\r\n') : sp.find;
+      const repl = crlf ? sp.repl.replace(/\r?\n/g, '\r\n') : sp.repl;
+      const i = s.indexOf(find);
+      if (i < 0 || s.indexOf(find, i + 1) >= 0) { status = i < 0 ? 'SKIPPED (anchor not found)' : 'SKIPPED (anchor twice)'; throw new Error(status); }
+      writeFileSync(abs, s.slice(0, i) + repl + s.slice(i + find.length));
+    }
+    if (existsSync(out)) rmSync(out);
+    const r = spawnSync(process.execPath, [VITEST, 'run', ...tests, '--reporter=json', `--outputFile=${out}`], { cwd: ROOT, encoding: 'utf8', timeout: 600000 });
+    if (!existsSync(out)) { status = `BROKEN (no report; exit ${r.status})`; throw new Error(status); }
+    const j = JSON.parse(readFileSync(out, 'utf8'));
+    const all = j.testResults.flatMap((f) => f.assertionResults);
+    const failed = all.filter((a) => a.status === 'failed').map((a) => a.fullName);
+    const fileErr = j.testResults.filter((f) => f.status === 'failed' && f.assertionResults.length === 0).map((f) => f.message);
+    if (all.length === 0 || fileErr.length) status = `BROKEN (load failure: ${fileErr.join(' | ').slice(0, 300)})`;
+    console.log(`\n== ${sp.name}: ${status}; exit ${r.status}; ${failed.length} of ${all.length} failed`);
+    for (const n of failed) console.log(`   x ${n.slice(0, 220)}`);
+  } catch (e) {
+    if (!status.startsWith('SKIPPED') && !status.startsWith('BROKEN')) status = `ERROR ${e.message}`;
+    console.log(`\n== ${sp.name}: ${status}`);
+  } finally {
+    writeFileSync(abs, saved);
+    const after = sha(readFileSync(abs));
+    if (after !== before) { console.log(`!! RESTORE MISMATCH ${sp.file}`); process.exit(2); }
+  }
+}

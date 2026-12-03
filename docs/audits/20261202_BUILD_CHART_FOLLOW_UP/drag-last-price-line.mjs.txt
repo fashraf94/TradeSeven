@@ -1,0 +1,18 @@
+// The dotted line after a pan: the series' last-price line? y of the last close before and after the drag, and the
+// shot with priceLineVisible off.
+import { launch, open, wheelTo } from '../L2-notes/lib.mjs';
+const OUT = 'C:/Users/fashr/AppData/Local/Temp/claude/0969e8033b6c2859/da59bf76-47b4-4063-a9a1-d790ee6a0d8e/scratchpad/rv/R2-notes';
+const browser = await launch();
+const { ctx, page } = await open(browser, 'EXT', { w: 390, h: 844, mobile: true, port: 5196 });
+await wheelTo(page, 'compact', +1);
+const probe = () => page.evaluate(() => { const s = window.__probe.series; const d = s.data(); const last = d[d.length - 1]; return { lastClose: last.close, y: s.priceToCoordinate(last.close), opts: { priceLineVisible: s.options().priceLineVisible, priceLineStyle: s.options().priceLineStyle } }; });
+console.log('before', JSON.stringify(await probe()));
+const cv = await page.locator('[data-shell-scroll="chart"] canvas').first().boundingBox();
+const x0 = cv.x + cv.width * 0.2, y0 = cv.y + cv.height * 0.6;
+await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x0 + 43, y0, { steps: 10 }); await page.mouse.up();
+await page.mouse.move(5, 5); await page.waitForTimeout(500);
+console.log('after', JSON.stringify(await probe()));
+await page.evaluate(() => window.__probe.series.applyOptions({ priceLineVisible: false }));
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/xh-4-dragged-no-price-line.png`, clip: { x: cv.x, y: cv.y, width: cv.width, height: 120 } });
+await ctx.close(); await browser.close();

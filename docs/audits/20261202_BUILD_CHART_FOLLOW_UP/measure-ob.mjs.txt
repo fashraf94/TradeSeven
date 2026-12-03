@@ -1,0 +1,190 @@
+// PR B in a real browser: headless Edge on tree-B's fixture page — Search / Explore's mount (D1), the shipped flags
+// ('allowlist'), the viewer's own answer stubbed and asked through the real sheetViewer.js. SCRATCH.
+// node measure-ob.mjs <shots dir> <port>  → prints a summary, writes report.json and PNGs.
+import { chromium } from 'file:///C:/Users/fashr/portfolio-duel/node_modules/playwright-core/index.mjs';
+import fs from 'node:fs';
+const OUT = process.argv[2];
+const BASE = `http://127.0.0.1:${process.argv[3] || 5197}`;
+fs.mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+const report = { rows: [], fails: [], info: [] };
+const ok = (name, pass, detail) => { report.rows.push({ name, pass: !!pass, detail }); if (!pass) report.fails.push(name); };
+const TABS = ['moving', 'ranks', 'smartMoney', 'sector'];
+const VIEWS = [[390, 844, true], [320, 640, true], [1280, 800, false]];
+
+async function page0(code, { w, h, mobile, viewer = 'yes', reduced = false }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${BASE}/?chartReadFixture=${code}&viewer=${viewer}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  return { ctx, page, errors };
+}
+const fetchesOf = (page) => page.evaluate(() => window.__fetches.slice());
+const count = (list, path) => list.filter((u) => u.startsWith(path)).length;
+// Sideways scroll: the document and every scroller the shell draws.
+const sideways = (page) => page.evaluate(() => {
+  const out = { doc: { sw: document.documentElement.scrollWidth, iw: innerWidth } };
+  for (const el of document.querySelectorAll('[data-shell-scroll]')) {
+    if (getComputedStyle(el).display === 'none') continue;
+    out[el.dataset.shellScroll] = { sw: el.scrollWidth, cw: el.clientWidth };
+  }
+  out.ok = out.doc.sw <= out.doc.iw && Object.entries(out).every(([k, v]) => k === 'doc' || k === 'ok' || v.sw <= v.cw + 1);
+  return out;
+});
+// Every control the player can tap that is drawn now (inside the modal), with its box.
+const taps = (page) => page.evaluate(() => {
+  const root = document.querySelector('[data-shell-view]')?.closest('[role="dialog"]') ?? document.body;
+  const els = [...root.querySelectorAll('button, [role="tab"], [role="button"], a[href], input, select')];
+  const seen = new Set();
+  const out = [];
+  for (const el of els) {
+    if (seen.has(el)) continue; seen.add(el);
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (getComputedStyle(el).visibility === 'hidden') continue;
+    let hiddenBy = el.closest('[aria-hidden="true"], [inert]');
+    if (hiddenBy) continue;
+    const scroller = el.closest('[data-shell-scroll]');
+    if (scroller && getComputedStyle(scroller).display === 'none') continue;
+    const name = (el.getAttribute('aria-label') || el.innerText || el.dataset.shellPill || el.dataset.shellTab || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 48);
+    const tag = Object.keys(el.dataset).slice(0, 2).join(',');
+    out.push({ name, tag, w: +r.width.toFixed(1), h: +r.height.toFixed(1) });
+  }
+  return out;
+});
+const small = (list) => list.filter((t) => t.w < 44 - 0.01 || t.h < 44 - 0.01);
+// The chart view's controls under 44 px on MAIN's shell (taps-main.mjs on tree-main, flags forced on): StockChart's
+// toolbar chips, TechnicalTabV2's four section headers, the chart library's logo link. Widths of the headers follow
+// the viewport. This build changes none of them (pre-existing; today's modal draws the same chart and sections).
+const MAIN_SMALL = (w) => [['1D', 42.5, 28], ['1W', 46, 28], ['SMA', 57.6, 28], ['S/R', 48.7, 28], ['A', 35, 19], ...['PRICE LEVELS ▶', 'MOMENTUM SIGNALS ▶', 'VOLUME & RANGE ▶', 'SECTOR CONTEXT ▶'].map((n) => [n, { 390: 356, 320: 286, 1280: 868 }[w], 40])];
+const beyondMain = (list, w) => small(list).filter((t) => !MAIN_SMALL(w).some(([n, mw, mh]) => n === t.name && Math.abs(mw - t.w) < 0.05 && Math.abs(mh - t.h) < 0.05));
+const sameAsMain = (list, w) => { const a = small(list).map((t) => `${t.name}|${t.w}|${t.h}`).sort(); const b = MAIN_SMALL(w).map(([n, mw, mh]) => `${n}|${mw}|${mh}`).sort(); return JSON.stringify(a) === JSON.stringify(b); };
+async function wheelTo(page, wantMode, dir) {
+  const v = await page.locator('[data-shell-scroll="chart"]').boundingBox();
+  for (let i = 0; i < 60; i++) {
+    const s = await page.evaluate(() => ({ mode: document.querySelector('[data-chart-pin]')?.dataset.chartPin, top: document.querySelector('[data-shell-scroll="chart"]').scrollTop }));
+    if (dir > 0 ? s.mode === wantMode : s.top <= 0) break;
+    await page.mouse.move(v.x + v.width / 2, v.y + v.height - 20);
+    await page.mouse.wheel(0, dir > 0 ? 80 : -120);
+    await page.waitForTimeout(80);
+  }
+  await page.waitForTimeout(800);
+}
+const alignment = (page) => page.evaluate(() => {
+  const p = window.__probe;
+  if (!p || !window.__lastDraw) return { ok: false, why: 'no draw' };
+  const ts = p.chart.timeScale();
+  const rows = window.__lastDraw.map((m) => ({ n: m.n, dx: Math.abs((ts.timeToCoordinate(m.time) ?? NaN) - m.x), dy: Math.abs((p.series.priceToCoordinate(m.value) ?? NaN) - m.y) }));
+  return { ok: rows.length > 0 && rows.every((r) => r.dx < 0.01 && r.dy < 0.01), n: rows.map((r) => r.n) };
+});
+
+for (const [w, h, mobile] of VIEWS) {
+  // ── The viewer says yes: the new modal from Search / Explore ──
+  {
+    const { ctx, page, errors } = await page0('A', { w, h, mobile });
+    await page.waitForSelector('[data-shell-view]', { timeout: 120000 });
+    const first = await page.evaluate(() => ({ view: document.querySelector('[data-shell-view]').dataset.shellView, asked: window.__verdictAsked, kept: window.__verdictKept }));
+    ok(`D1@${w}: the viewer's yes held before the open (asked through sheetViewer.js)`, first.asked === true && first.kept === true, first);
+    ok(`D1@${w}: opens on Chart`, first.view === 'chart', first);
+    await page.waitForSelector('[data-chart-read]', { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const read = await page.evaluate(() => ({
+      band: document.querySelector('[data-chart-read]')?.innerText.split('\n').slice(0, 3).join(' · '),
+      rows: document.querySelectorAll('[data-chart-read-checks] [data-check-row]').length,
+      checks: !!document.querySelector('[data-chart-read-checks]'),
+      hint: !!document.querySelector('[data-chart-read-hint]'),
+      marks: (window.__lastDraw || []).length,
+    }));
+    ok(`D1@${w}: the read's band is drawn (${read.band})`, !!read.band, read);
+    ok(`D1@${w}: the checks are drawn (${read.rows} rows)`, read.checks && read.rows > 0, read);
+    const al = await alignment(page);
+    ok(`D1@${w}: the rule's marks drawn on their bars`, read.marks > 0 && al.ok, { marks: read.marks, ...al });
+    const f0 = await fetchesOf(page);
+    ok(`D1@${w}: one viewer request; the read asked once for the stock`, count(f0, '/api/research/sheet-viewer') === 1 && count(f0, '/api/research/setup-read') === 1, { viewer: count(f0, '/api/research/sheet-viewer'), read: count(f0, '/api/research/setup-read') });
+    const s0 = await sideways(page);
+    ok(`D1@${w}: open — no sideways scroll`, s0.ok, s0);
+    const t0 = await taps(page);
+    report.info.push({ name: `D1@${w}: open — every tap target drawn`, taps: t0 });
+    ok(`D1@${w}: open — every tap target at least 44 × 44 px (the founder's rule, literally)`, small(t0).length === 0, { small: small(t0), n: t0.length });
+    ok(`D1@${w}: open — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link`, beyondMain(t0, w).length === 0, { beyond: beyondMain(t0, w), n: t0.length });
+    ok(`D1@${w}: open — the controls under 44 px are exactly main's shell's (names and sizes)`, sameAsMain(t0, w), { small: small(t0) });
+    await page.screenshot({ path: `${OUT}/OB-D1-${w}-open.png` });
+    // Into the checks
+    await wheelTo(page, 'compact', +1);
+    const s1 = await sideways(page);
+    ok(`D1@${w}: in the checks — no sideways scroll`, s1.ok, s1);
+    const t1 = await taps(page);
+    ok(`D1@${w}: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)`, small(t1).length === 0, { small: small(t1), n: t1.length });
+    ok(`D1@${w}: in the checks — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link`, beyondMain(t1, w).length === 0, { beyond: beyondMain(t1, w), n: t1.length });
+    ok(`D1@${w}: in the checks — the controls under 44 px are exactly main's shell's`, sameAsMain(t1, w), { small: small(t1) });
+    await page.screenshot({ path: `${OUT}/OB-D1-${w}-checks.png` });
+    // Analysis and its tabs
+    await page.locator('[data-shell-pill="analysis"]').click();
+    await page.waitForSelector('[data-shell-tabs]', { timeout: 30000 });
+    await page.waitForTimeout(700);
+    const av = await page.evaluate(() => document.querySelector('[data-shell-view]').dataset.shellView);
+    ok(`D1@${w}: Analysis opens`, av === 'analysis', { view: av });
+    for (const t of TABS) {
+      await page.locator(`[data-shell-tab="${t}"]`).first().click();
+      await page.waitForTimeout(900);
+      const st = await page.evaluate((tab) => ({ body: !!document.querySelector(`[data-shell-tab-body="${tab}"]`), sel: document.querySelector(`[data-shell-tab="${tab}"]`)?.getAttribute('aria-selected') }), t);
+      const s2 = await sideways(page);
+      const t2 = await taps(page);
+      ok(`D1@${w}: Analysis · ${t} — the tab's body shows, no sideways scroll`, st.body && st.sel === 'true' && s2.ok, { ...st, ...s2 });
+      ok(`D1@${w}: Analysis · ${t} — every tap target at least 44 × 44 px`, small(t2).length === 0, { small: small(t2), n: t2.length });
+      if (w !== 1280 || t === 'moving') await page.screenshot({ path: `${OUT}/OB-D1-${w}-analysis-${t}.png` });
+    }
+    // Back to Chart: the read is still there
+    await page.locator('[data-shell-pill="chart"]').click();
+    await page.waitForTimeout(900);
+    const back = await page.evaluate(() => ({ view: document.querySelector('[data-shell-view]').dataset.shellView, band: !!document.querySelector('[data-chart-read]') }));
+    const f1 = await fetchesOf(page);
+    ok(`D1@${w}: back on Chart — the read still drawn, still one viewer request`, back.view === 'chart' && back.band && count(f1, '/api/research/sheet-viewer') === 1, { ...back, viewer: count(f1, '/api/research/sheet-viewer') });
+    ok(`D1@${w}: no page error`, errors.length === 0, { errors });
+    report.info.push({ name: `D1@${w}: requests`, fetches: [...new Set(f1.map((u) => u.split('?')[0]))] });
+    await ctx.close();
+  }
+  // ── The positive control: the viewer says no → today's modal on the same mount ──
+  {
+    const { ctx, page, errors } = await page0('A', { w, h, mobile, viewer: 'no' });
+    await page.waitForFunction(() => window.__verdictAsked !== undefined, null, { timeout: 120000 });
+    await page.waitForTimeout(4000);
+    const st = await page.evaluate(() => ({ shell: !!document.querySelector('[data-shell-view]'), drawer: !!document.querySelector('[data-drawer-root]'), kept: window.__verdictKept }));
+    const f = await fetchesOf(page);
+    ok(`D1@${w} (control): the viewer's no → today's modal (no shell, no read request), one viewer request`, !st.shell && st.drawer && st.kept === false && count(f, '/api/research/setup-read') === 0 && count(f, '/api/research/sheet-viewer') === 1, { ...st, read: count(f, '/api/research/setup-read'), viewer: count(f, '/api/research/sheet-viewer') });
+    ok(`D1@${w} (control): no page error`, errors.length === 0, { errors });
+    await page.screenshot({ path: `${OUT}/OB-D1-${w}-viewer-no.png` });
+    await ctx.close();
+  }
+}
+
+// ── Reduced motion, from the same mount: the Analysis fade and the page under the chart ──
+for (const reduced of [false, true]) {
+  const { ctx, page } = await page0('A', { w: 390, h: 844, mobile: true, reduced });
+  await page.waitForSelector('[data-chart-read]', { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  // the Analysis view's fade: opacity sampled every frame from the tap
+  await page.evaluate(() => { window.__op = []; });
+  await page.locator('[data-shell-pill="analysis"]').click();
+  await page.evaluate(() => new Promise((res) => { let n = 0; const tick = () => { const s = document.querySelector('[data-shell-scroll="analysis"]'); if (s) window.__op.push(+getComputedStyle(s).opacity); if (++n < 30) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); }));
+  const op = await page.evaluate(() => window.__op);
+  const faded = op.some((o) => o < 0.99);
+  ok(`reduced motion ${reduced ? 'on' : 'off'} (D1@390): Analysis ${reduced ? 'shows at once' : 'fades in'}`, reduced ? !faded : faded, { first: op.slice(0, 6) });
+  // back to Chart, then the page under the chart into the checks
+  await page.locator('[data-shell-pill="chart"]').click();
+  await page.waitForSelector('[data-chart-read]', { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { window.__frames = []; const tick = () => { const s = document.querySelector('[data-chart-read-page]'); if (s) window.__frames.push(getComputedStyle(s).transform); if (window.__frames.length < 40) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  await wheelTo(page, 'compact', +1);
+  const frames = await page.evaluate(() => window.__frames);
+  const moved = frames.some((t) => t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)');
+  ok(`reduced motion ${reduced ? 'on' : 'off'} (D1@390): the page under the chart ${reduced ? 'moves at once' : 'eases'} into place`, reduced ? !moved : moved, { frames: frames.filter((t) => t !== 'none').slice(0, 4) });
+  await ctx.close();
+}
+
+await browser.close();
+fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
+console.log(JSON.stringify({ total: report.rows.length, fails: report.fails.length }, null, 1));
+for (const r of report.rows) if (!r.pass) console.log('FAIL', r.name, JSON.stringify(r.detail).slice(0, 1200));
+for (const r of report.rows) if (r.pass) console.log('pass', r.name);

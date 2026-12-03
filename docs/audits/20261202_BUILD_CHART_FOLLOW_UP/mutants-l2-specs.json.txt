@@ -1,0 +1,58 @@
+[
+  {
+    "name": "AM1 L2-1: a mark taken in only while its own bar is in view (the old rule)",
+    "file": "src/components/Research/ChartRead/ruleMarksPrimitive.js",
+    "mode": "replace",
+    "find": "      if (hi >= start && lo <= end) values.push(m.value);\n",
+    "repl": "      if (i >= start && i <= end) values.push(m.value);\n"
+  },
+  {
+    "name": "AM2 L2-1: the touch taken in as a tick (no bracket branch)",
+    "file": "src/components/Research/ChartRead/ruleMarksPrimitive.js",
+    "mode": "replace",
+    "find": "      if (m.kind === 'bracket') {\n",
+    "repl": "      if (false && m.kind === 'bracket') {\n"
+  },
+  {
+    "name": "AM3 L2-1: half the reach (TICK_BARS / 4)",
+    "file": "src/components/Research/ChartRead/ruleMarksPrimitive.js",
+    "mode": "replace",
+    "find": "      let lo = i - TICK_BARS / 2;\n      let hi = i + TICK_BARS / 2;\n",
+    "repl": "      let lo = i - TICK_BARS / 4;\n      let hi = i + TICK_BARS / 4;\n"
+  },
+  {
+    "name": "AM4 L2-2: one row for every chart (the 1D row stands in for Battle's)",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "mode": "replace",
+    "find": "  const readCtrlKind = battleShown ? 'battle' : 'bars';\n",
+    "repl": "  const readCtrlKind = 'bars';\n"
+  },
+  {
+    "name": "AM5 L2-2: an unmeasured Battle row borrows 1D's",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "mode": "replace",
+    "find": "  const readCtrlH = readCtrlHs[readCtrlKind];\n",
+    "repl": "  const readCtrlH = readCtrlHs[readCtrlKind] ?? readCtrlHs.bars;\n"
+  },
+  {
+    "name": "AM6 L2-2: the plot's fallback row 56 again, the box's 44",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "mode": "replace",
+    "find": "shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 44) - readHeadH))\n",
+    "repl": "shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 56) - readHeadH))\n"
+  },
+  {
+    "name": "AM7 L2-3: the compact range on bars that are not the timeframe's",
+    "file": "src/components/Research/StockChart.jsx",
+    "mode": "replace",
+    "find": "    const compactRanged = barsOwnTimeframe && !isBombView",
+    "repl": "    const compactRanged = readPathChart && !isBombView"
+  },
+  {
+    "name": "AM8 L2-3: the kept full-height range survives a change of timeframe made on the bars in between",
+    "file": "src/components/Research/StockChart.jsx",
+    "mode": "replace",
+    "find": "    if (isTimeframeChange) fullRangeRef.current = null;\n",
+    "repl": "\n"
+  }
+]

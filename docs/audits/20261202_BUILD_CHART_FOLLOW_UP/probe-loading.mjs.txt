@@ -1,0 +1,22 @@
+// Ad-hoc: the first-open loading box (bars held 4 s) against the chart block once the bars land. node probe-loading.mjs <port>
+import { chromium } from 'file:///C:/Users/fashr/portfolio-duel/node_modules/playwright-core/index.mjs';
+const BASE = `http://127.0.0.1:${process.argv[2]}`;
+const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+const block = (page) => page.evaluate(() => { const pin = document.querySelector('[data-chart-pin]'); const root = pin?.firstElementChild; if (!root) return null; const st = root.hasAttribute('data-shell-chart-state') ? root.dataset.shellChartState : 'chart'; return { state: st, h: root.getBoundingClientRect().height, rowH: st === 'chart' ? root.firstElementChild.getBoundingClientRect().height : null, plotH: st === 'chart' ? root.lastElementChild?.getBoundingClientRect().height : null }; });
+for (const [w, h, mobile] of [[390, 844, true], [320, 640, true], [1280, 800, false]]) {
+  for (const code of ['A', 'F1']) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/?chartReadFixture=${code}&delay=1d:4000`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    if (code === 'F1') { await page.waitForSelector('[data-shell-pill="chart"]', { timeout: 60000 }); await page.locator('[data-shell-pill="chart"]').click(); }
+    await page.waitForSelector('[data-shell-chart-state="loading"]', { timeout: 60000 });
+    await page.waitForTimeout(200);
+    const P = await block(page);
+    await page.waitForFunction(() => !document.querySelector('[data-shell-chart-state]'), null, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    const B = await block(page);
+    console.log(JSON.stringify({ code, w, placeholder: P.h, landed: B.h, row: B.rowH, short: +(B.h - P.h).toFixed(1) }));
+    await ctx.close();
+  }
+}
+await browser.close();

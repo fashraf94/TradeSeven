@@ -1,0 +1,73 @@
+
+== FF0 the modal as at 528e15b3 (no viewer gate): RAN; exit 1; 22 of 73 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount a walk of src/ (tests and fixtures excluded) finds agentBattleMount in AgentBattleScreen.jsx and the modal that reads it, nowhere else
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount B1 BaggerBomb battle view (BaggerBombBattleView.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount B2 BaggerBomb free-agent bar (FreeAgentBar.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount B3 BaggerBomb portfolio builder (AssetPickerModal.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount C1 the v1 Film Room (FilmRoomScreen.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D1 Search / Explore (SearchDiscover.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D2 the news feed (FantasyTimesFeed.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D3 a news story (StoryDetail.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D4 Forge Discover (DiscoverPanel.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D5 Forge watchlist analysis (WatchlistAnalysisView.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount D6 old dashboard watchlist (WatchlistContainer.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount E1 League draft room (DraftBoardRoom.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount E2 League pod before the open (AwaitingOpenPodView.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount F1 classic snake draft room (DraftRoomScreen.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount F2 snake draft console (CommandConsole.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount F3 snake draft top performers (TopPerformersModal.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount F4 snake draft free agency (FreeAgencyResearchModal.jsx): the viewer's yes is the 'on' trace, step for step
+   x OB-1: under 'allowlist', a player the server calls allowlisted sees exactly what 'on' shows that mount the trace holds the read: on a browse mount the new modal opens on Chart and the read's request and scene are in it
+   x the positive controls: each differential above can fail on a browse stock the viewer's yes and no DIFFER, from the first step
+   x the positive controls: each differential above can fail the Battle View mount: the same props WITHOUT agentBattleMount follow the viewer's yes (the prop is what holds it)
+   x OB-4: the verdict is read once, when the modal opens a modal opened before the answer lands is today's modal and stays so while open; the next one opened is the new modal
+   x OB-4: the verdict is read once, when the modal opens a modal opened on the yes keeps the new modal while open, whatever the page's answer does after (a sign-out drops it)
+
+== M1 the gate ignores agentBattleMount: RAN; exit 1; 1 of 73 failed
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict A Battle View mount whose battle said no (no sheetContext) is today's modal under the viewer's yes — the 'off' trace
+
+== M2 the gate ignores the battle's sheetContext: RAN; exit 0; 0 of 73 failed
+
+== M3 the verdict read live on every render: RAN; exit 1; 2 of 73 failed
+   x OB-4: the verdict is read once, when the modal opens a modal opened before the answer lands is today's modal and stays so while open; the next one opened is the new modal
+   x OB-4: the verdict is read once, when the modal opens a modal opened on the yes keeps the new modal while open, whatever the page's answer does after (a sign-out drops it)
+
+== M4 the gate ignores the flag's value: RAN; exit 1; 1 of 73 failed
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict 'off' and 'on' are the flag's own whatever answer the page holds: a kept yes under 'off' is the 'off' trace; a kept no
+
+== M5 the gate's mode is 'on' for everyone off the list too: RAN; exit 1; 22 of 73 failed
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B1 BaggerBomb battle view (BaggerBombBattleView.jsx): the viewer's no is the 'off' trace (today's modal), step for ste
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B2 BaggerBomb free-agent bar (FreeAgentBar.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B3 BaggerBomb portfolio builder (AssetPickerModal.jsx): the viewer's no is the 'off' trace (today's modal), step for s
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict C1 the v1 Film Room (FilmRoomScreen.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D1 Search / Explore (SearchDiscover.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D2 the news feed (FantasyTimesFeed.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D3 a news story (StoryDetail.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D4 Forge Discover (DiscoverPanel.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D5 Forge watchlist analysis (WatchlistAnalysisView.jsx): the viewer's no is the 'off' trace (today's modal), step for 
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D6 old dashboard watchlist (WatchlistContainer.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict E1 League draft room (DraftBoardRoom.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict E2 League pod before the open (AwaitingOpenPodView.jsx): the viewer's no is the 'off' trace (today's modal), step for 
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F1 classic snake draft room (DraftRoomScreen.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F2 snake draft console (CommandConsole.jsx): the viewer's no is the 'off' trace (today's modal), step for step
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F3 snake draft top performers (TopPerformersModal.jsx): the viewer's no is the 'off' trace (today's modal), step for s
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F4 snake draft free agency (FreeAgencyResearchModal.jsx): the viewer's no is the 'off' trace (today's modal), step for
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict no answer yet (the ask still out): today's modal, the 'off' trace
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict never asked (signed out): today's modal, the 'off' trace
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict A Battle View mount whose battle said no (no sheetContext) is today's modal under the viewer's yes — the 'off' trace
+   x the positive controls: each differential above can fail on a browse stock the viewer's yes and no DIFFER, from the first step
+   x OB-4: the verdict is read once, when the modal opens a modal opened before the answer lands is today's modal and stays so while open; the next one opened is the new modal
+   x OB-4: the verdict is read once, when the modal opens a modal opened on the yes keeps the new modal while open, whatever the page's answer does after (a sign-out drops it)
+
+== M6 the yes skips the asset check (the browse shell asked as a battle): RAN; exit 1; 3 of 73 failed
+   x OB-5: a crypto, an index and a sector fund keep today's modal under the viewer's yes a crypto: the viewer's yes is the 'off' trace
+   x OB-5: a crypto, an index and a sector fund keep today's modal under the viewer's yes an index: the viewer's yes is the 'off' trace
+   x OB-5: a crypto, an index and a sector fund keep today's modal under the viewer's yes a sector fund: the viewer's yes is the 'off' trace
+
+== M7 the Battle View's live mount drops agentBattleMount: RAN; exit 1; 1 of 73 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once
+
+== M8 the non-held gated mount drops agentBattleMount: RAN; exit 1; 1 of 73 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once
+
+== M9 a browse mount (Search) marks itself a battle mount: SKIPPED (anchor not found)

@@ -1,0 +1,65 @@
+
+== SV1 it asks under every flag value: RAN; exit 1; 4 of 31 failed
+   x when it asks under 'off' it asks nothing — not even with a uid — and the verdict stays false
+   x when it asks under 'on' it asks nothing — not even with a uid — and the verdict stays false
+   x under 'off' no request, signed in or not
+   x under 'on' no request, signed in or not
+
+== SV2 no per-uid cache (asks every time): RAN; exit 1; 3 of 31 failed
+   x once per uid per page life a second caller while the ask is out shares it; once it lands, the kept answer — one request in all
+   x once per uid per page life a no is kept too: the same uid never asks again
+   x under 'allowlist' a signed-in player: one request when the app loads; re-renders and a remount ask nothing more
+
+== SV3 a truthy answer counts as a yes: RAN; exit 1; 3 of 31 failed
+   x true only on a yes the ask answering true reads false
+   x true only on a yes the ask answering 1 reads false
+   x true only on a yes the ask answering {} reads false
+
+== SV4 a failed ask is not caught: RAN; exit 1; 2 of 31 failed
+   x true only on a yes a failed ask (it throws, or rejects) reads false and never throws
+   x the request itself (OB-3's route) a network failure reads false
+
+== SV5 a late answer for the old uid is kept: RAN; exit 1; 1 of 31 failed
+   x once per uid per page life a new uid asks again, and a late answer for the old uid is dropped
+
+== SV6 the route's body read loosely: RAN; exit 1; 1 of 31 failed
+   x the request itself (OB-3's route) a 200 saying allowlisted: 'true' (a string) reads false
+
+== SV7 a refused answer's body is read: RAN; exit 1; 2 of 31 failed
+   x the request itself (OB-3's route) a 401 whose body says allowlisted: true reads false
+   x the request itself (OB-3's route) a 429 whose body says allowlisted: true reads false
+
+== SV8 the request may be cached: RAN; exit 1; 1 of 31 failed
+   x the request itself (OB-3's route) one GET to the route through the auth fetch, never stored; a 200 saying allowlisted: true is the yes
+
+== SV9 signing out keeps the answer: RAN; exit 1; 1 of 31 failed
+   x when it asks signing out drops the kept answer; signing back in asks again
+
+== SV10 the verdict is any landed answer: RAN; exit 1; 16 of 31 failed
+   x once per uid per page life a new uid asks again, and a late answer for the old uid is dropped
+   x true only on a yes the ask answering false reads false
+   x true only on a yes the ask answering true reads false
+   x true only on a yes the ask answering 1 reads false
+   x true only on a yes the ask answering {} reads false
+   x true only on a yes the ask answering null reads false
+   x true only on a yes the ask answering undefined reads false
+   x true only on a yes a failed ask (it throws, or rejects) reads false and never throws
+   x the request itself (OB-3's route) a 200 saying allowlisted: false reads false
+   x the request itself (OB-3's route) a 200 saying allowlisted: 'true' (a string) reads false
+   x the request itself (OB-3's route) a 200 with no body reads false
+   x the request itself (OB-3's route) a 401 whose body says allowlisted: true reads false
+   x the request itself (OB-3's route) a 429 whose body says allowlisted: true reads false
+   x the request itself (OB-3's route) no response reads false
+   x the request itself (OB-3's route) a network failure reads false
+   x under 'allowlist' signed out: nothing; signing in asks once; an account switch asks again; signing out drops the answer
+
+== SA1 the root asks once, never on an account switch: RAN; exit 1; 1 of 31 failed
+   x under 'allowlist' signed out: nothing; signing in asks once; an account switch asks again; signing out drops the answer
+
+== SA2 the root asks on every render: RAN; exit 0; 0 of 31 failed
+
+== SA3 main.jsx does not mount it: RAN; exit 1; 1 of 31 failed
+   x the app root mounts it once, inside UserProvider (src/main.jsx) one <SheetViewerAsk />, after <UserProvider> opens and before it closes; imported from this folder
+
+== SA4 main.jsx mounts it outside UserProvider: RAN; exit 1; 1 of 31 failed
+   x the app root mounts it once, inside UserProvider (src/main.jsx) one <SheetViewerAsk />, after <UserProvider> opens and before it closes; imported from this folder

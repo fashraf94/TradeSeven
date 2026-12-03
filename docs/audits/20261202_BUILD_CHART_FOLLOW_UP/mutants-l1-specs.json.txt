@@ -1,0 +1,36 @@
+[
+  {
+    "name": "LM1 the ask goes out whoever holds the token",
+    "file": "src/components/Research/Sheet/sheetViewer.js",
+    "mode": "replace",
+    "find": ".then(() => (tokenUid() === id ? request() : false))",
+    "repl": ".then(() => request())"
+  },
+  {
+    "name": "LM2 a kept yes reads true under any Firebase user",
+    "file": "src/components/Research/Sheet/sheetViewer.js",
+    "mode": "replace",
+    "find": "return state.verdict === true && tokenUid() === state.uid;",
+    "repl": "return state.verdict === true;"
+  },
+  {
+    "name": "LM3 a kept yes reads true under any signed-in Firebase user",
+    "file": "src/components/Research/Sheet/sheetViewer.js",
+    "mode": "replace",
+    "find": "return state.verdict === true && tokenUid() === state.uid;",
+    "repl": "return state.verdict === true && tokenUid() !== null;"
+  },
+  {
+    "name": "LM4 the ask checks only that someone is signed in",
+    "file": "src/components/Research/Sheet/sheetViewer.js",
+    "mode": "replace",
+    "find": ".then(() => (tokenUid() === id ? request() : false))",
+    "repl": ".then(() => (tokenUid() !== null ? request() : false))"
+  },
+  {
+    "name": "LM5 the whole fix out (the commit before it)",
+    "file": "src/components/Research/Sheet/sheetViewer.js",
+    "mode": "head",
+    "rev": "HEAD"
+  }
+]

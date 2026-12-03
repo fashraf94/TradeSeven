@@ -1,0 +1,6 @@
+{"code":"A","w":390,"placeholder":498,"landed":498,"row":57,"short":0}
+{"code":"F1","w":390,"placeholder":510,"landed":466,"row":91,"short":-44}
+{"code":"A","w":320,"placeholder":273,"landed":277,"row":57,"short":4}
+{"code":"F1","w":320,"placeholder":285,"landed":311,"row":91,"short":26}
+{"code":"A","w":1280,"placeholder":417,"landed":417,"row":57,"short":0}
+{"code":"F1","w":1280,"placeholder":429,"landed":385,"row":57,"short":-44}

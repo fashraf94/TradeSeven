@@ -1,0 +1,23 @@
+#!/bin/bash
+# Usage: golden-gen.sh <main sha> [<main sha> …]  — the L1-6 golden made at each main, one JSON each, then compared.
+set -u
+export PATH=/home/flashash/.cache/baggerbomb-pr958-ci-20261013/runtime/node-v20.20.2-linux-x64/bin:$PATH
+WT=$HOME/pd-ci-fu
+S=/mnt/c/Users/fashr/AppData/Local/Temp/claude/0969e8033b6c2859/da59bf76-47b4-4063-a9a1-d790ee6a0d8e/scratchpad/wsl
+OUT=$S/golden-out
+mkdir -p "$OUT"
+SRC=/mnt/c/Users/fashr/portfolio-duel/.claude/worktrees/chart-follow-up-modal-allowlist-eed4b7/src/components/draft/AssetResearchModal.sheetViewer.jsdom.test.jsx
+node "$S/golden-make.mjs" "$SRC" "$OUT/golden-gen.jsdom.test.jsx" || exit 3
+cd "$WT" && [ "$(git rev-parse --show-toplevel)" = "$WT" ] || { echo "not in $WT"; exit 4; }
+T=src/components/draft/AssetResearchModal.offListGolden.jsdom.test.jsx
+for SHA in "$@"; do
+  (cd ~/pd-ci && git fetch -q /mnt/c/Users/fashr/portfolio-duel "$SHA") || { echo "fetch $SHA failed"; exit 2; }
+  git checkout -q --detach "$SHA" && git reset -q --hard "$SHA" && git clean -fdq -e node_modules || exit 5
+  [ -e src/components/Research/Sheet/sheetViewer.js ] && { echo "$SHA has sheetViewer.js: not main"; exit 6; }
+  cp "$OUT/golden-gen.jsdom.test.jsx" "$T" || exit 7
+  GENERATE_OFF_LIST_GOLDEN_TO="$OUT/golden-$SHA.json" TZ=UTC npx vitest run "$T" > "$OUT/golden-$SHA.log" 2>&1
+  echo "$SHA exit=$? $(sed 's/\x1b\[[0-9;]*m//g' "$OUT/golden-$SHA.log" | grep -E '^ +Tests ')"
+  rm -f "$T"; git checkout -q -- .; git status --short | head -3
+done
+ls -la "$OUT"/golden-*.json
+sha256sum "$OUT"/golden-*.json
