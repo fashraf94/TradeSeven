@@ -8,7 +8,8 @@
 //   - PH-87: the pulse — its sheet, the two filaments and their ticks — while the market is open, the fainter beat otherwise, nothing under
 //     reduced motion, held behind any sheet and wherever the figures pause, covering nothing a player reads (the pixels are checked in
 //     headless Edge: the build report §7);
-//   - PH-89: the archetype's phone mode, one setting: 'half' and 'live' draw its figure moving on the phone;
+//   - PH-89: the archetype's phone mode, one setting: 'half' and 'live' draw its figure moving on the phone ('live' as shipped since
+//     Amendment I PH-96), 'still' its still;
 //   - PH-91: both chevrons, for every catalogue name, at every composition;
 //   - PH-90: on the desktop a long name takes a smaller size, by its length; ST-4: the desktop's figures step down on a narrow desktop hub.
 
@@ -305,11 +306,20 @@ describe('the pulse (Amendment H PH-87): the design\'s two side filaments, a bea
 
 // ── PH-89: the archetype's phone mode ───────────────────────────────────────────────────────────────────────────────────────
 
-describe('the archetype\'s phone mode (Amendment H PH-89): one setting, \'still\' until measured', () => {
-  it('shipped: a still on the phone', async () => {
+describe('the archetype\'s phone mode (Amendment H PH-89): one setting, \'live\' since the founder\'s timing (Amendment I PH-96)', () => {
+  it('shipped: the phone draws the archetype\'s figure moving, every frame', async () => {
     await render('mobile');
+    expect(propsOf(archetypeFigure()).rate).toBe('live');
+    expect(band().querySelector('[data-hub-band-figure="archetype"]').getAttribute('data-hub-band-figure-state')).toBe('ambient');
+    expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
+  });
+
+  it.each(['mobile', 'mobile320'])('%s: set to \'still\', the phone still draws the archetype\'s figure as a still (the way back is this one value)', async (where) => {
+    phone.mode = 'still';
+    await render(where);
     expect(propsOf(archetypeFigure()).rate).toBe('still');
     expect(band().querySelector('[data-hub-band-figure="archetype"]').getAttribute('data-hub-band-figure-state')).toBe('still');
+    expect(propsOf(archetypeFigure()).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
   });
 
   it.each(['half', 'live'])('set to \'%s\': the phone draws the archetype\'s figure moving at that rate', async (mode) => {

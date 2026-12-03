@@ -86,9 +86,11 @@ export const AGENT_FORM_PHONE = 'live';
 
 /**
  * The portfolio hub's pulse slice (Amendment H PH-89; spec PH-15, Amendment G PH-77): the rate the PHONE draws the band's ARCHETYPE
- * figure at — 'still' (its designed still), 'half' (every other frame) or 'live' (every frame). 'still' until the band timing page
- * (src/screens/HubBandTiming.jsx, `?hubBandTiming=1`) times both band figures on the founder's phone; its verdict, by PH-15's rule, is
- * this one value. Read by the band alone (BookBand.jsx, through hub/bandModel.js bandArchetypeRate); tablet, desktop and stacked draw
- * 'live', and the agent's figure keeps AGENT_FORM_PHONE. Pinned by hubFlags.test.js.
+ * figure at — 'still' (its designed still), 'half' (every other frame) or 'live' (every frame). The band timing page
+ * (src/screens/HubBandTiming.jsx, `?hubBandTiming=1`) timed both band figures on the founder's iPhone, on production, on 2 Dec 2026:
+ * "Band timing on the phone: 60.0 fps, p95 7.00 ms, late 0.0%, 60 s → live". By PH-15's rule that is 'live' (Amendment I PH-96): the
+ * archetype's figure moves on phones. The other two rates stay reachable through this one value. Read by the band alone (BookBand.jsx,
+ * through hub/bandModel.js bandArchetypeRate); tablet, desktop and stacked draw 'live', and the agent's figure keeps AGENT_FORM_PHONE.
+ * Pinned by hubFlags.test.js.
  */
-export const BAND_ARCHETYPE_PHONE = 'still';
+export const BAND_ARCHETYPE_PHONE = 'live';

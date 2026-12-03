@@ -687,13 +687,13 @@ describe('no "Shadow" in the band or the bar: no word, region name or figure lab
 
 // ── 6. Behind the armory ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('behind the armory, both band figures pause (PH-40); the phone\'s archetype figure is a still (PH-15)', () => {
-  it('mobile: the agent\'s figure live and the archetype\'s a still at rest; both paused while the armory\'s sheet is open; neither after Escape', async () => {
+describe('behind the armory, both band figures pause (PH-40); the phone\'s archetype figure moves (Amendment I PH-96)', () => {
+  it('mobile: both figures live at rest (Amendment I PH-96); both paused while the armory\'s sheet is open; neither after Escape', async () => {
     await render('mobile');
     const a = agentFigure();
     const x = archetypeFigure();
-    expect(propsOf(x).rate).toBe('still');
-    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.still));
+    expect(propsOf(x).rate).toBe('live');
+    expect(propsOf(x).label).toBe(BOOK_COPY.band.archetypeFigure('Trend Follower', COPY.shadow.states.ambient));
     expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
     click(byRole(document.querySelector('[data-hub-strip]'), 'button', /Open loadout$/)[0]);
     await flush();
