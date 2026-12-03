@@ -141,7 +141,7 @@ export const BAND_PHONE_MODES = /* @__PURE__ */ Object.freeze(['still', 'half', 
 
 /**
  * The archetype figure's rate (spec PH-15; Amendment H PH-89): on the phone, the archetype's phone mode — the one setting the timing
- * page's verdict moves (hub/hubFlags.js BAND_ARCHETYPE_PHONE, 'still' until it is measured), handed in, so this module stays pure;
+ * page's verdict moves (hub/hubFlags.js BAND_ARCHETYPE_PHONE, 'live' since the founder's timing: Amendment I PH-96), handed in, so this module stays pure;
  * anything that is not one of BAND_PHONE_MODES draws the still. Live on the desktop site's compositions. The agent's figure keeps today's
  * hero rate (HubAgentForm.jsx hubFormRate).
  */

@@ -108,7 +108,8 @@ describe('AGENT_FORM_ARMORY_ENABLED — the pin (BUILD_RULES §2), a kill switch
       // A1 carry AR-5: the armory's sheet context (the opener) around LoadoutSheets, at both shells.
       '{runtime.live && (AGENT_FORM_ARMORY_ENABLED ? (',
       `const [area, setArea] = useState(COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext) ? (use(HubBookReadContext).loadoutCarry.entry ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : ${A2} ? () => (takeLoadoutEntry() ? HUB_AREAS.ARCHETYPE : DEFAULT_AREA) : DEFAULT_AREA);`,
-      'paused={AGENT_FORM_ARMORY_ENABLED ? coverOpen || sheet.sheet === HUB_SHEETS.ARCHETYPE : coverOpen}',
+      // The portfolio hub's Amendment I PH-96: in the book layout the band's figures pause behind any sheet; today's read is the off arm.
+      'paused={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet !== null : AGENT_FORM_ARMORY_ENABLED ? coverOpen || sheet.sheet === HUB_SHEETS.ARCHETYPE : coverOpen}',
       `const panel = ${A2} ? (`,
       `deploy: ${A2} ? (`,
       '{runtime.live && (AGENT_FORM_ARMORY_ENABLED ? (',
