@@ -12,7 +12,8 @@
 //     the box's edge, and the browser never breaks it at its hyphen while it fits its line. jsdom lays nothing out: this row pins the
 //     structure; the real browser's census is slotWords.browser.test.js. The structural rule's limits (the review's B7F-L3-4): it reads
 //     inline styles only; it takes a flex or grid item as a box that fits its line, though a shrunk item narrower than its word could
-//     still break it at the hyphen; and it does not model `text-wrap: pretty` or `balance`. Those are the browser census's to see, at the
+//     still break it at the hyphen; and it does not model the pretty or balanced wrapping a style may ask for (its property is not
+//     written here: Tailwind reads test files, and would mint it into the app's CSS). Those are the browser census's to see, at the
 //     widths it measures.
 // The Huddle reader is mocked here (the flag on, the service stubbed, as CommandCenterHub.bookLayoutHuddle.jsdom.test.jsx does).
 // The views are the server's own (buildBookView over the B5 scenes), never hand-written JSON.
