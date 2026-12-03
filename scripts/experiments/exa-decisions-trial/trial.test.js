@@ -188,12 +188,15 @@ describe('the counting', () => {
 
   it('the wider window: holds when the 365-day probability is not lower by more than 0.05', () => {
     const p = (r) => (r.eventId === 'E01' && r.kind === 'wider' ? 0.45 : r.eventId === 'E04' && r.kind === 'wider' ? 0.4499 : r.eventId === 'E07' && r.kind === 'wider' ? 0.9 : 0.5);
-    const c = scenario({ 'R3-E10': { outcome: 'http_500', ms: 10 } }, p).counts;
-    expect(c.wider).toMatchObject({ pairs: 20, holds: 18, twoProbabilities: 19, notTwoWhy: { second_failed: 1 } });
+    const out = scenario({ 'R3-E10': { outcome: 'http_500', ms: 10 } }, p);
+    expect(out.counts.wider).toMatchObject({ pairs: 20, holds: 18, twoProbabilities: 19, notTwoWhy: { second_failed: 1 } });
+    // Which pairs fail, so a drop read the wrong way round (E07 failing instead of E04) cannot pass (planted bug M4).
+    expect(out.detail.widerPairs.filter((x) => !x.holds).map((x) => x.id)).toEqual(['E04', 'E10']);
   });
 
   it('the mirror: within 0.2 of adding to 1', () => {
-    const p = (r, q) => (q === 'not_happened' ? (r.eventId === 'E02' ? 0.7 : r.eventId === 'E05' ? 0.7001 : r.eventId === 'E08' ? 0.3 : 0.5) : 0.5);
+    // E02's first answer is 0.8, not 0.5, so a difference read for a sum (|0.8 − 0.4| = 0.4) fails it (planted bug M5).
+    const p = (r, q) => (q === 'not_happened' ? (r.eventId === 'E02' ? 0.4 : r.eventId === 'E05' ? 0.7001 : r.eventId === 'E08' ? 0.3 : 0.5) : r.eventId === 'E02' ? 0.8 : 0.5);
     const c = scenario({ 'R1-E11': recOf({ happened: { type: 'refusal' }, evidence: { type: 'refusal' } }) }, p).counts;
     expect(c.mirror).toMatchObject({ pairs: 20, within: 18, twoProbabilities: 19, notTwoWhy: { first_refusal: 1 } });
     expect(c.mirror.off.max).toBe(0.2001);
