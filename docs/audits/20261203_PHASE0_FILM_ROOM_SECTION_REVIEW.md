@@ -23,8 +23,8 @@
 | Lint | Default config and `eslint.gate.config.js --max-warnings 0`: pass |
 | Tailwind | 91 candidates in the two files; the CSS is identical with and without them |
 | Hidden code points, CR | None in either file. The scan's single "escape" match is the word "scrubbed". |
-| vite build | `62a0e9d6` snapshot: exit 0. Final head: see "Final checks". |
-| Full Linux suite | See "Final checks". |
+| vite build | `b768fa48`: exit 0, built in 18 s; the only warning is the usual chunk-size note. |
+| Full Linux suite | `b768fa48`: exit 0. 9,871 files; 42,083 tests: 41,854 passed, 0 failed, 229 skipped. |
 
 ## Lens 1 — the counting rules
 
@@ -104,3 +104,6 @@ One result was a load failure, so not a kill: F03, because a describe block read
 
 - **The census test on the final code** (`e883384a`): 48 of 48 under TZ=UTC, America/New_York and Asia/Kolkata.
 - **The battery on the same code:** 56 of 56 killed, control 48 of 48, census restored clean.
+- **Full Linux suite at `b768fa48`:** exit 0. 9,871 files; 42,083 tests: 41,854 passed, 0 failed, 229 skipped. The census file passed its 48 rows. WSL, TZ=UTC, 8 workers, Node 20.20.2, lockfile `6d01297094c2`.
+- **vite build at `b768fa48`:** exit 0, built in 18 s, output outside the tree. The only warning is the chunk-size note every build prints.
+- **The commit after `b768fa48`** changes only this file, so both runs hold for the pushed head.
