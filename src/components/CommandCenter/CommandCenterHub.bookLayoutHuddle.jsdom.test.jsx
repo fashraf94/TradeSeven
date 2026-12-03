@@ -146,9 +146,11 @@ describe('the Huddle sheet\'s eyebrow names the agent for a book owner, and stay
     expect(shadowIn(document.body)).toEqual([]);
   });
 
-  // Review S4T-I (M60): with no usable name the eyebrow takes the fallback, never "Shadow".
-  it.each(['mobile', 'desktop'])('%s: with no usable agent name the eyebrow says "your agent", and no "Shadow"', async (site) => {
+  // Review S4T-I (M60): with no usable name the eyebrow takes the fallback, never "Shadow". Since Amendment J PH-107 the view's
+  // agent.name comes first, so here the view names none either.
+  it.each(['mobile', 'desktop'])('%s: with no usable agent name, the view\'s or the hub\'s, the eyebrow says "your agent", and no "Shadow"', async (site) => {
     r.agent = { ...r.agent, agent: { ...r.agent.agent, name: '   ' } };
+    net.book = JSON.parse(JSON.stringify(buildBookView(hubSceneInput('sample', { agentName: null }))));
     await render(site);
     await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
     const dialog = huddleDialog();

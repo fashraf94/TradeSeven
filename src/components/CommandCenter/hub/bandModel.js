@@ -3,15 +3,18 @@
 // The portfolio hub's slice 2 — THE BAND'S MODEL, pure (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §4
 // slice 2, §5; Amendment C, docs/specs/20261127_COMMAND_CENTER_PORTFOLIO_HUB_SPEC_V1_AMENDMENT_C.md, PH-37 to PH-41). What the two-agent
 // band and its split bar draw (BookBand.jsx), from the book scope's view and the hub's own agent read, and nothing else:
-//   - the agent's name: the hub's own agent's (PH-38), shown only when it is usable by the rule the view's server uses for the desks'
-//     names (B5 report §2: trimmed, 1 to 20 code points, plain text that draws something; api/_utils/practiceField/bookView.js
-//     plainGivenName, mirrored here and pinned equal by bandModel.test.js), else "Your agent";
+//   - the agent's name (Amendment J PH-107, completing PH-77): the view's own `agent.name` (Practice Field B7), then the hub's own
+//     agent's (PH-38), each shown only when it is usable by the rule the view's server uses for the desks' names (B5 report §2:
+//     trimmed, 1 to 20 code points, plain text that draws something; api/_utils/practiceField/bookView.js plainGivenName, mirrored
+//     here and pinned equal by bandModel.test.js), else "Your agent";
 //   - the archetype's name: the view's `archetype.name`, the archetype the book runs under, never the battle archetype; else
 //     "Your archetype". Its figure is the view's `archetype.codeId`;
 //   - each status line: that desk's own strip text, matched by the desk's id (the view's `strip[].desk`; the ids are the one table,
 //     hub/bookTabs.js BOOK_DESK_IDS, since the cleanup after the flip). Nothing is counted (PH-41);
 //   - the split (PH-39): the view's `split.parts`, matched by `key`, never by position. A part's width is its `share.number`, a desk's
-//     fill its `use.bar`, and every word and figure is the server's text. A split that cannot be drawn whole is no split.
+//     fill its `use.bar`, and every word and figure is the server's text: the line under a desk is its `use.text` as given ("35% in
+//     use", "All in use"; Amendment J PH-106, completing PH-76), empty with none. A split that cannot be drawn whole is no split;
+//   - a server line's parts between its " · " separators (Amendment J PH-108), each kept whole where the hub draws a slot word in it.
 // The layout's sizes are the design's (Band6, ccp6-parts.jsx) by shape: the phone under 360 px, the phone and the compositions the
 // design draws no band for (tablet, stacked), and the desktop. The width is the hub's own, handed in; nothing here measures.
 // Reads only its arguments. No clock, no I/O.
@@ -48,6 +51,21 @@ export function bandAgentNameOf(agentRead) {
   return agent ? bandAgentName(agent.name) : null;
 }
 
+/** Amendment J PH-107: the agent's name the view gives (`agent.name`, Practice Field B7), by the same rule, or null. */
+export function bandViewAgentNameOf(book) {
+  const agent = book && typeof book === 'object' && book.agent && typeof book.agent === 'object' ? book.agent : null;
+  return agent ? bandAgentName(agent.name) : null;
+}
+
+/**
+ * Amendment J PH-107: the agent's name everywhere the band's rule is used — the view's `agent.name`, then the hub's own agent's name
+ * (`hubName`, the raw name the caller holds), each by the rule; null with neither, for the caller's own fallback ("Your agent", or
+ * "your agent" mid-sentence).
+ */
+export function bandAgentNameFor(book, hubName) {
+  return bandViewAgentNameOf(book) ?? bandAgentName(hubName);
+}
+
 /** The view's archetype (the book's epoch's), as the band reads it: its catalogue id and its name, each or null. */
 export function bandArchetypeOf(book) {
   const a = book && typeof book === 'object' && book.archetype && typeof book.archetype === 'object' ? book.archetype : null;
@@ -67,14 +85,18 @@ export function bandStatusOf(book, deskId) {
 const isShareNumber = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
 const isText = (s) => typeof s === 'string' && s.length > 0;
 
-/** One part of the split by its key, as the bar draws it, or null. A desk's `use` is null when the view gives none (B3-11). */
+/**
+ * One part of the split by its key, as the bar draws it, or null. A desk's `use` is null when the view gives none (B3-11). Amendment J
+ * PH-106: a use is its fill, `use.bar`, and its words, `use.text` as given, or null with none (the line is then empty); the percent
+ * figure is not read.
+ */
 function splitPartOf(parts, key, desk) {
   const p = parts.find((x) => x && typeof x === 'object' && x.key === key);
   if (!p || !isText(p.name) || !p.share || typeof p.share !== 'object' || !isText(p.share.text) || !isShareNumber(p.share.number)) return null;
   const part = { name: p.name, share: { text: p.share.text, number: p.share.number } };
   if (!desk) return part;
   const u = p.use && typeof p.use === 'object' ? p.use : null;
-  const use = u && isText(u.pct) && typeof u.bar === 'number' && Number.isFinite(u.bar) && u.bar >= 0 ? { pct: u.pct, bar: u.bar } : null;
+  const use = u && typeof u.bar === 'number' && Number.isFinite(u.bar) && u.bar >= 0 ? { text: isText(u.text) ? u.text : null, bar: u.bar } : null;
   return { ...part, use };
 }
 
@@ -95,7 +117,7 @@ export function bandSplitOf(book) {
 export function bandOf({ book = null, agentRead = null } = {}) {
   const archetype = bandArchetypeOf(book);
   return {
-    agent: { name: bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: bandStatusOf(book, BOOK_DESK_IDS.agent) },
+    agent: { name: bandAgentNameFor(book, bandAgentNameOf(agentRead)) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: bandStatusOf(book, BOOK_DESK_IDS.agent) },
     archetype: { codeId: archetype.codeId, name: archetype.name ?? BOOK.band.archetypeFallback, role: BOOK.band.archetypeRole, status: bandStatusOf(book, BOOK_DESK_IDS.archetype) },
     split: bandSplitOf(book),
   };
@@ -107,12 +129,15 @@ export function bandOf({ book = null, agentRead = null } = {}) {
  */
 export function bandRegionLabel(scope, agentRead) {
   const book = scope && scope.read ? scope.read.book : null;
-  return BOOK.band.label(bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, bandArchetypeOf(book).name ?? BOOK.band.archetypeFallbackMid);
+  return BOOK.band.label(bandAgentNameFor(book, bandAgentNameOf(agentRead)) ?? BOOK.band.agentFallback, bandArchetypeOf(book).name ?? BOOK.band.archetypeFallbackMid);
 }
 
-/** The agent figure's accessible name in the band (HubAgentForm.jsx): its name and its state, with no "Shadow" (PH-29). */
-export function bandAgentFigureLabel(agentRead, state) {
-  return BOOK.band.agentFigure(bandAgentNameOf(agentRead) ?? BOOK.band.agentFallback, state);
+/**
+ * The agent figure's accessible name in the band (HubAgentForm.jsx): its name and its state, with no "Shadow" (PH-29). `book` is the
+ * view, whose `agent.name` comes first (Amendment J PH-107).
+ */
+export function bandAgentFigureLabel(agentRead, state, book = null) {
+  return BOOK.band.agentFigure(bandAgentNameFor(book, bandAgentNameOf(agentRead)) ?? BOOK.band.agentFallback, state);
 }
 
 /**
@@ -249,6 +274,17 @@ export const BAND_BEATS = /* @__PURE__ */ Object.freeze({ OPEN: 'open', QUIET: '
  */
 export function bandBeatOf(market) {
   return market && typeof market === 'object' && market.state === 'OPEN' ? BAND_BEATS.OPEN : BAND_BEATS.QUIET;
+}
+
+/** A server line's separator: the one the view writes between a line's parts ("Short-term · 10 sessions", "Medium-term · Long-term"). */
+export const LINE_PART_SEP = ' · ';
+
+/**
+ * Amendment J PH-108: a server line's parts between its " · " separators, in order; joined by the separator they are the line, character
+ * for character. Where the hub draws a line holding a slot word it keeps each part whole (BookBand.jsx KeptParts): nothing is reworded.
+ */
+export function linePartsOf(text) {
+  return typeof text === 'string' && text ? text.split(LINE_PART_SEP) : [];
 }
 
 /** A hyphenated word, and the word after it when there is one: the run a name or role keeps on one line. */

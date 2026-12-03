@@ -728,10 +728,11 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   /** A desk row's screen-reader name in the hub: the row's own words, then the tab it opens (the screen's says "Open Desks"). */
   deskRowLabel: (deskName, text, tabName) => `${deskName} · ${text}. Open ${tabName}`,
   /**
-   * Slice 2 (spec §5; Amendment C PH-37 to PH-41): the two-agent band, the design's Band6 (ccp6-parts.jsx). The names are the hub's
-   * agent's and the view's `archetype.name` (PH-38), else these fallbacks; each status line is that desk's own strip text, the server's.
-   * The split bar's names and figures are the view's `split` text (PH-39); "in use" is the one word the hub puts beside a use. Each
-   * figure's accessible name says what it shows and whether it moves (spec V1.2 §10's states), with no "Shadow" (PH-29).
+   * Slice 2 (spec §5; Amendment C PH-37 to PH-41): the two-agent band, the design's Band6 (ccp6-parts.jsx). The names are the view's
+   * `agent.name`, else the hub's agent's (Amendment J PH-107), and the view's `archetype.name` (PH-38), else these fallbacks; each status
+   * line is that desk's own strip text, the server's. The split bar's names, figures and use lines are the view's `split` text (PH-39;
+   * each use line its `use.text` as given since Amendment J PH-106: the hub's own "in use" is gone). Each figure's accessible name says
+   * what it shows and whether it moves (spec V1.2 §10's states), with no "Shadow" (PH-29).
    */
   band: Object.freeze({
     label: (agentName, archetypeName) => `${agentName} and ${archetypeName}`,
@@ -743,7 +744,6 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     archetypeRole: 'runs your short-term slot',
     agentFigure: (name, state) => `${name} — ${state}`,
     archetypeFigure: (name, state) => `${name} in its armor — ${state}`,
-    inUse: (pct) => `${pct} in use`,
     /**
      * Slice 4 (spec §4 slice 4; the design's Band6): each half is one button, named as the design names it — the name, the role unless
      * a two-word name takes both lines, the desk's own status when it has one — and ending "Open". The split bar stays plain (PH-39).
@@ -804,7 +804,8 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
   /**
    * Slice 4 (Amendment D PH-50; the founder's PH-5 in full): in the book layout no string in the hub says "Shadow". Today's three that a
    * book owner reaches — the Deploy card's title, the armory dialog's centre label and the Huddle sheet's eyebrow — name the agent by the
-   * band's own rule (hub/bandModel.js bandAgentNameOf), or "your agent" with no usable name. Today's words stay today's.
+   * band's own rule (hub/bandModel.js bandAgentNameFor: the view's `agent.name`, then the hub's agent's, since Amendment J PH-107), or
+   * "your agent" with no usable name. Today's words stay today's.
    */
   named: Object.freeze({
     agentFallback: 'your agent',
