@@ -27,7 +27,7 @@
 - **No "against" or "for" rests on an analyst's view or a rumour: 0 of 43.** All 4 items resting on one were "watch".
 - **The reading is steady: the same telling in 16 of 16 repeats, and the same first source in 15 of 16.** But no week said "nothing", so agreement on silence was never tested.
 - **Cost: $0.0486 per idea-week, all in (round 1: $0.0153).** That is about $0.63 a month for a book of three ideas (round 1: $0.20). **Bars: 3 of 5 met.** The two not met are bar 1 (the text-number reading) and bar 3 (the outage).
-- **All 1,280 search results came back dated inside the week asked for, and no story was told in two different weeks** of one idea: 0 links and 0 key events.
+- **All 1,280 search results came back dated inside the week asked for.** By the counts, no story was told in two different weeks of one idea: 0 links and 0 key events.
 
 **Whether what the player would have been told is right, and worth telling, is not a bar.** That is the founder's judgement, made from the readable file (§13), which has two lines to mark under each idea.
 
