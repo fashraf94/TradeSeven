@@ -81,6 +81,9 @@ const ALLOWED_OUTSIDE = new Set([
   // never deployed. Each by exact filename.
   'scripts/experiments/setup-frequency/storeReplay.mjs', // requestWindowOf, EVIDENCE_SOURCE, classifyEvidence and sessionAt.js around the pure adapter + evaluator, on a local slice of fetched bars; no acquire path, no store read or write
   'scripts/experiments/setup-frequency/exportProduction.mjs', // field-masked reads of setupEvidence records through a restricted reader; no write
+  // The Directions paper test (2 Dec 2026; docs/audits/20261202_DIRECTIONS_PAPER_TEST.md): a read-only experiment, never
+  // deployed. By exact filename.
+  'scripts/experiments/directions-paper-test/run.mjs', // readSnapshot only (never getOrAcquireSnapshot or the claims), through a get-only proxy
 ]);
 const isListed = (file) => ALLOWED_OUTSIDE.has(file);
 
