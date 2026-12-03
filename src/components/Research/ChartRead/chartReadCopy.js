@@ -97,6 +97,32 @@ export const CHART_READ_COPY = Object.freeze({
   edgeNext: (name) => `Next: ${name}`,
   // ST-10: the bar under the pills once the plot and the strip are scrolled away.
   backToChart: 'Back to the chart',
+  // The setup's levels (build prompt of 3 Dec 2026, LV-4 – LV-7, LV-9, LV-11; §5's rule, setupLevels.js). The card's words
+  // and the plan lines' labels. LV-11: never will, likely, should, buy, sell, odds, win or live (the honesty sweep scans
+  // these too). The card is the one place a stop and a target sit beside a price (spec V1.3, the RD-13 exception).
+  levels: Object.freeze({
+    title: 'The setup’s levels',
+    stop: 'Stop',
+    target: 'Target',
+    // The marks each level cites: "below ④", "at ⑤" (the square is drawn beside the word).
+    below: 'below',
+    at: 'at',
+    risk: (price, pct) => `risk ${price} · ${pct}`,
+    reward: (price, pct) => `reward ${price} · ${pct}`,
+    ratio: 'Reward against risk',
+    belowOne: 'Below 1:1 at this close.',
+    // LV-5 (R7-2): from the header's price, where today so far shows — never the card's own numbers.
+    fromToday: (price, x) => `From today’s ${price} so far: ${x}`,
+    todayStopped: (price) => `Today’s ${price} so far is at or below the stop.`,
+    todayReached: (price) => `Today’s ${price} so far has reached the target.`,
+    // LV-6: in place of the target, the ratio and LV-5's line.
+    priorHigh: 'Prior high already reached',
+    // LV-7: the card's one line.
+    unavailable: 'Levels unavailable for this record.',
+    foot: 'Pullback and Resume · levels v0.1 · the shape of the bet, not a recommendation',
+    // The wide screen's card under the chart (LV-10) is a region; this names it for assistive tech.
+    label: 'The setup’s levels, under the chart',
+  }),
   // ST-9: the plot's top line at rest, the short form of today so far (TD-5 holds: no glyph, nothing about the check).
   topLine: Object.freeze({ lead: 'Today so far' }),
   // The chart (CR-5, CR-7, MK-5).

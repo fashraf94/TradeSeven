@@ -111,7 +111,7 @@ describe('every template of the copy module', () => {
 // The Chart view's read (RD-13): never "will", "likely", "should buy", "live", and never a stop or a target beside
 // a price — on top of every term the sheet's own copy is held to.
 const CHART_READ_FORBIDDEN = [...ALL, 'will', 'likely', 'should buy', 'live'];
-const CR_ARG = { day: 'Tue Nov 17', weekday: 'Tue', why: 'a split or dividend inside the window', ruleSet: 'tf-setup-v2', asOf: 'as of Tue Nov 17 close', n: 73, of: 3, time: 'Wed 1:44 PM ET', names: '20-day, 50-day', sma: '$141.10', high: '$148.90', x: '1.6', parts: ['closed below its 20-day ($141.10)', 'the 50-day is falling'], fact: 'the close', facts: 'the 50-day and the close', avg: '5.3M', many: true, price: '$361.78', side: 'above', group: 'Uptrend', name: 'Close above the 20-day' };
+const CR_ARG = { day: 'Tue Nov 17', weekday: 'Tue', why: 'a split or dividend inside the window', ruleSet: 'tf-setup-v2', asOf: 'as of Tue Nov 17 close', n: 73, of: 3, time: 'Wed 1:44 PM ET', names: '20-day, 50-day', sma: '$141.10', high: '$148.90', x: '1.6', parts: ['closed below its 20-day ($141.10)', 'the 50-day is falling'], fact: 'the close', facts: 'the 50-day and the close', avg: '5.3M', many: true, price: '$361.78', side: 'above', group: 'Uptrend', name: 'Close above the 20-day', pct: '3.4%' };
 // CP-3 (TD-5): the "today so far" line never reads as a result — on top of every term above, never these.
 const TODAY_FORBIDDEN = ['holds', 'hold', 'passes', 'pass', 'would', 'count', 'counts', 'confirmed', 'valid', 'signal'];
 function chartReadTemplates() {
@@ -182,7 +182,26 @@ describe('the Chart view\'s read: every template and every literal of its copy m
     }
     expect(hit('The check holds today.', 'holds')).toBe(true); // the sweep bites
   });
+  it('LV-11 (build prompt of 3 Dec 2026): every line of the setup\'s levels — never will, likely, should, buy, sell, odds, win or live, apart from "not its odds"', () => {
+    const outs = chartReadTemplates().filter(([k]) => k.startsWith('chartRead.levels.')).map(([, s]) => s);
+    // Every template once more with LV-5's other sides (the price at the stop, at the target).
+    const L = CHART_READ_COPY.levels;
+    outs.push(L.fromToday('$96.00', '0.1'), L.todayStopped('$96.00'), L.todayReached('$106.00'));
+    expect(outs.length).toBeGreaterThanOrEqual(18);
+    const allowed = (s) => s.replace(/\bnot its odds\b/gi, '');
+    for (const s of outs) {
+      for (const term of [...CHART_READ_FORBIDDEN, ...LEVELS_FORBIDDEN]) expect(hit(allowed(s), term), `${term}: ${s}`).toBe(false);
+    }
+    // The sweep bites, and the one exception is only that phrase.
+    expect(hit(allowed('The odds favour it.'), 'odds')).toBe(true);
+    expect(hit(allowed('The shape of the bet, not its odds.'), 'odds')).toBe(false);
+    expect(hit('A buy here.', 'buy')).toBe(true);
+    expect(hit('Inside the window.', 'win')).toBe(false); // a word boundary, not a substring
+  });
 });
+
+// LV-11: the levels card's own forbidden words, on top of the read's.
+const LEVELS_FORBIDDEN = ['will', 'likely', 'should', 'buy', 'sell', 'odds', 'win', 'live'];
 
 describe('the sheet components hold no words of their own — every string is the copy module\'s', () => {
   it.each(['AnalysisSheet.jsx', 'AskReply.jsx', 'ShellTabs.jsx', 'WhatsMoving.jsx'])('%s has no JSX text or string child with letters', (file) => {
