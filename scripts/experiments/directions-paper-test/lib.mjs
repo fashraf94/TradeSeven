@@ -21,7 +21,6 @@ import { priceUsage } from '../../../api/_utils/modelPriceTable.js';
 import {
   PRACTICE_FIELD_AGENT_MODEL, AGENT_TOOL_OVERHEAD_TOKENS, AGENT_MAX_OUTPUT_TOKENS,
 } from '../../../api/_utils/practiceField/agentConfig.js';
-import { UID_SHAPE } from '../trader-game-replay/exportReplay.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PROJECT_ROOT = path.resolve(HERE, '..', '..', '..');
@@ -29,6 +28,12 @@ export const MAIN_ENV = 'C:/Users/fashr/portfolio-duel/.env.local';
 export const LABELS_DUMP = 'C:/Users/fashr/Documents/FantasyTrades/reads-raw-archive/cockpit-live-week1-read-d5abe2/reads-raw/cockpit-week1/cockpit-week1-raw.json';
 export const CAP_CALLS = 60;
 export const CAP_USD = 3;
+
+/**
+ * The account-id shape the replay export scans for (trader-game-replay/exportReplay.mjs:54 UID_SHAPE), restated because
+ * that file opens with a hashbang, which vitest cannot import. directions.test.js pins the two sources equal.
+ */
+export const UID_SHAPE = /(?<![A-Za-z0-9])[A-Za-z0-9]{28}(?![A-Za-z0-9])/g;
 
 export function die(msg) {
   console.error(`\nFATAL: ${msg}`);
