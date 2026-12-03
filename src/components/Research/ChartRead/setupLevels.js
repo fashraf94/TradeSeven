@@ -13,6 +13,8 @@
 //   H20 ≤ Close                                       → no target and no ratio (LV-6)
 //   an input missing, not a number or not positive,
 //   Stop ≥ Close, or Stop ≤ 0                         → no levels at all (LV-7)
+//   the lows not three, the newest not on the record's
+//   day, or their lowest not mark 4's value            → the same (review LB1-4: L3 as §5 defines it is missing)
 //
 // Every comparison is made on the record's own numbers at full precision; only the card rounds, for display (the card's
 // lines from today's price compare printed values, levelsCard.js, BUILD_RULES §9). The levels are the shape of the bet as
@@ -33,17 +35,23 @@ export function levelsApply(read) {
   return !!read && read.verdict === 'valid' && Array.isArray(read.patternsSatisfied) && read.patternsSatisfied.includes('pullback_resume');
 }
 
-/** L3: the lowest of the three lows the touch read — or null when any of them is not a positive number. */
+/**
+ * L3: the lowest of the three lows the touch read — the three completed sessions ending on the record's day, newest
+ * first, as the evaluator writes them — or null when they are not exactly three positive numbers, the newest is not on
+ * the record's own day, or their lowest is not the pullback_touch check's lhs (mark 4's value): the card's stop and mark
+ * 4 read one low, never two copies that differ (review LB1-4; chartRead.js copiesAgree does the same for the read).
+ */
 export function lowestPullbackLow(read) {
   const lows = Array.isArray(read?.pullbackLows) ? read.pullbackLows : null;
-  if (!lows || lows.length === 0) return null;
+  if (!lows || lows.length !== 3 || typeof read.session !== 'string' || lows[0]?.date !== read.session) return null;
   let min = null;
   for (const p of lows) {
     const low = p && typeof p === 'object' ? p.low : undefined;
     if (!positive(low)) return null;
     if (min === null || low < min) min = low;
   }
-  return min;
+  const touch = Array.isArray(read.checks) ? read.checks.find((c) => c && c.id === 'pullback_touch') : undefined;
+  return touch && touch.lhs === min ? min : null;
 }
 
 /**

@@ -25,7 +25,7 @@ beforeAll(async () => {
 const hand = (o = {}) => {
   const pick = (k, d) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : d);
   return {
-    body: { read: { session: SESSION, verdict: 'valid', patternsSatisfied: ['pullback_resume'], facts: { C: pick('C', 100), ATR: pick('ATR', 4), swingHigh: pick('H', 106) }, pullbackLows: pick('lows', [99, 97, 98]).map((low) => ({ low })) } },
+    body: { read: { session: SESSION, verdict: 'valid', patternsSatisfied: ['pullback_resume'], facts: { C: pick('C', 100), ATR: pick('ATR', 4), swingHigh: pick('H', 106) }, pullbackLows: pick('lows', [99, 97, 98]).map((low, i) => ({ date: [SESSION, '2026-11-16', '2026-11-13'][i], low })), checks: [{ id: 'pullback_touch', lhs: Math.min(...pick('lows', [99, 97, 98]).filter((v) => typeof v === 'number' && v > 0)) }] } },
     line: { hasChecks: true, marks: [{ n: 1 }, { n: 2 }, { n: 4 }, { n: 5 }], today: pick('today', null) },
   };
 };

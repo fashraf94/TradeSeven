@@ -13,12 +13,19 @@ import { formatPrice, formatRatio } from './format.js';
 
 /** A record with §5's inputs only (the vector's shape): close, the three lows, ATR, the 20-session high. A key given as
  *  undefined stays undefined (a missing input), so no default parameters here. */
+// As the evaluator writes them (review LB1-4): the lows newest first, the first on the record's own day, and the
+// pullback_touch check's lhs their lowest (mark 4's value).
+const DAYS = ['2026-11-17', '2026-11-16', '2026-11-13'];
+const lowest = (lows) => { const ok = lows.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0); return ok.length ? Math.min(...ok) : null; };
 const rec = (o = {}) => {
   const pick = (k, d) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : d);
+  const lows = pick('lows', [99, 97, 98]);
+  const dates = pick('dates', DAYS);
   return {
-    verdict: pick('verdict', 'valid'), patternsSatisfied: pick('patterns', ['pullback_resume']),
+    session: pick('session', '2026-11-17'), verdict: pick('verdict', 'valid'), patternsSatisfied: pick('patterns', ['pullback_resume']),
     facts: { C: pick('C', 100), ATR: pick('ATR', 4), swingHigh: pick('H', 106) },
-    pullbackLows: pick('lows', [99, 97, 98]).map((low, i) => ({ date: `2026-11-1${5 + i}`, low })),
+    pullbackLows: lows.map((low, i) => ({ date: dates[i], low })),
+    checks: [{ id: 'pullback_touch', lhs: pick('touch', lowest(lows)) }],
   };
 };
 
@@ -104,6 +111,33 @@ describe('LV-2: the card exists only on a valid record with Pullback and Resume 
   it('no record', () => {
     expect(levelsApply(null)).toBe(false);
     expect(levelsApply(undefined)).toBe(false);
+  });
+});
+
+// Review LB1-4 (refuter LBV1-4): §5's L3 is "the lowest of pullbackLows — the three completed sessions ending on the record
+// day (mark 4)". The evaluator writes exactly that, but a stored record with two lows, lows from another day, or a lowest
+// that is not mark 4's value got levels (with two lows mark 4 is not drawn, and the card printed a stop citing no ④). Any
+// of those is an input §5 defines that is missing, so LV-7: no levels.
+describe('review LB1-4: L3 is mark 4\'s own low — three lows ending on the record\'s day, their lowest the touch check\'s lhs; else LV-7', () => {
+  it('two lows, or four: no levels', () => {
+    expect(setupLevelsOf({ ...rec(), pullbackLows: rec().pullbackLows.slice(0, 2) })).toBeNull();
+    expect(setupLevelsOf({ ...rec(), pullbackLows: [...rec().pullbackLows, { date: '2026-11-12', low: 98 }] })).toBeNull();
+    expect(lowestPullbackLow({ ...rec(), pullbackLows: rec().pullbackLows.slice(0, 2) })).toBeNull();
+  });
+  it('the newest low not on the record\'s day (lows a month earlier), or a record with no session: no levels', () => {
+    expect(setupLevelsOf(rec({ dates: ['2026-10-16', '2026-10-15', '2026-10-14'] }))).toBeNull();
+    expect(setupLevelsOf(rec({ dates: ['2026-11-16', '2026-11-17', '2026-11-13'] }))).toBeNull();
+    expect(setupLevelsOf(rec({ session: undefined }))).toBeNull();
+  });
+  it('their lowest not the touch check\'s lhs (a split pair), or no touch check: no levels', () => {
+    expect(setupLevelsOf(rec({ touch: 48.5 }))).toBeNull();
+    expect(setupLevelsOf(rec({ touch: 97.0000001 }))).toBeNull();
+    expect(setupLevelsOf({ ...rec(), checks: [] })).toBeNull();
+    expect(setupLevelsOf({ ...rec(), checks: undefined })).toBeNull();
+  });
+  it('as the evaluator writes them: levels (the vector)', () => {
+    expect(setupLevelsOf(rec()).stop).toBe(96);
+    expect(lowestPullbackLow(rec())).toBe(97);
   });
 });
 
