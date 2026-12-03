@@ -4338,6 +4338,7 @@ export default function AgentBattleScreen({ battle, user, onBack, onOpenFilmRoom
             showActionButton={false}
             isGameContext={true}
             version={2}
+            agentBattleMount
             defaultTab="baggerbomb"
             defaultTimeframe="bomb"
             controlledQuote={heldResearch.controlledQuote}
@@ -4352,6 +4353,7 @@ export default function AgentBattleScreen({ battle, user, onBack, onOpenFilmRoom
             showActionButton={false}
             isGameContext={true}
             version={2}
+            agentBattleMount
             defaultTab="baggerbomb"
             defaultTimeframe="bomb"
             wsPrice={effectivePrices[stableResearchAsset?.symbol]}
@@ -4368,6 +4370,7 @@ export default function AgentBattleScreen({ battle, user, onBack, onOpenFilmRoom
           showActionButton={false}
           isGameContext={true}
           version={2}
+          agentBattleMount
           defaultTab="baggerbomb"
           defaultTimeframe="bomb"
           wsPrice={effectivePrices[stableResearchAsset?.symbol]}

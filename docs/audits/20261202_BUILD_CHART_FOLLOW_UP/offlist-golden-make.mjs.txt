@@ -1,0 +1,23 @@
+// Builds the L1-6 golden's generator for main's tree from PR B's own OB jsdom file: its header (mocks, mounts, trace)
+// and its review-L1-6 section, nothing else; sheetViewer.js is imported only if it exists (main has none).
+// Usage: node golden-make.mjs <PR B's AssetResearchModal.sheetViewer.jsdom.test.jsx> <out.jsx>
+import { readFileSync, writeFileSync } from 'node:fs';
+const [src, out] = process.argv.slice(2);
+const s0 = readFileSync(src, 'utf8').replace(/\r\n/g, '\n');
+const cut = s0.indexOf("describe('OB-1:");
+const sec = s0.indexOf('// ── Review L1-6 (the follow-up build)');
+if (cut < 0 || sec < cut) { console.error('anchors'); process.exit(2); }
+let s = s0.slice(0, cut) + s0.slice(sec);
+const IMPORT = "import { startSheetViewerVerdict, resetSheetViewerVerdict, SHEET_VIEWER_PATH } from '../Research/Sheet/sheetViewer.js';";
+const i = s.indexOf(IMPORT);
+if (i < 0 || s.indexOf(IMPORT, i + 1) >= 0) { console.error('import anchor'); process.exit(3); }
+const DYN = [
+  "const SV = await (async () => { try { const p = '../Research/Sheet/' + 'sheetViewer.js'; return await import(/* @vite-ignore */ p); } catch { return null; } })();",
+  'const startSheetViewerVerdict = SV ? SV.startSheetViewerVerdict : async () => undefined;',
+  'const resetSheetViewerVerdict = SV ? SV.resetSheetViewerVerdict : () => {};',
+  "const SHEET_VIEWER_PATH = '/api/research/sheet-viewer';",
+  "if (SV) throw new Error('the golden is made at main only: sheetViewer.js exists in this tree');",
+].join('\n');
+s = s.slice(0, i) + DYN + s.slice(i + IMPORT.length);
+writeFileSync(out, s);
+console.log('wrote', out, s.length);

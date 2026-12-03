@@ -85,6 +85,34 @@ describe('every other mount is unchanged: no file but the Battle View hands the 
   });
 });
 
+// The research modal outside a battle (the follow-up build of 2 Dec 2026, OB-2): under 'allowlist' the viewer's own
+// verdict turns the new modal on for every mount OUTSIDE a battle; the Battle View's mounts keep their battle's own
+// verdict (the sheetContext spread above), so each of the three says it is one. Two of them render only behind
+// SHADOW_CPU_QUOTE_INTEGRITY_ENABLED, so the source is the check (the jsdom rows: AssetResearchModal.sheetViewer.jsdom).
+describe('OB-2 — the Battle View\'s three mounts, and only they, are marked agentBattleMount', () => {
+  it('each of the three research mounts carries the bare prop agentBattleMount, once', () => {
+    const m = mounts();
+    expect(m).toHaveLength(3);
+    for (const mount of m) expect(mount.match(/\bagentBattleMount\b/g)).toEqual(['agentBattleMount']);
+    for (const mount of m) expect(mount).not.toMatch(/agentBattleMount=/);
+  });
+  it('a walk of src/ (tests and fixtures excluded) finds agentBattleMount in AgentBattleScreen.jsx and the modal that reads it, nowhere else', async () => {
+    const { readdirSync } = await import('node:fs');
+    const SRC_ROOT = path.join(HERE, '..');
+    const files = [];
+    const walk = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '__fixtures__' && e.name !== 'smoke') walk(p); } else if (/\.(js|jsx)$/.test(e.name) && !/\.test\./.test(e.name)) files.push(p);
+      }
+    };
+    walk(SRC_ROOT);
+    expect(files.length).toBeGreaterThan(500);
+    const naming = files.filter((f) => /\bagentBattleMount\b/.test(readFileSync(f, 'utf8'))).map((f) => path.relative(SRC_ROOT, f).replace(/\\/g, '/')).sort();
+    expect(naming).toEqual(['components/draft/AssetResearchModal.jsx', 'screens/AgentBattleScreen.jsx']);
+  });
+});
+
 describe('BC-11 — the bench door, and only the bench door, carries the incumbent', () => {
   it('the bench sheet\'s research door is the incumbent handler when the sheet is on, the shared door otherwise', () => {
     expect(SRC).toContain('onResearch={sheetModeOn ? handleCockpitBenchResearch : handleCockpitSymbol}');

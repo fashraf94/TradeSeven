@@ -1,0 +1,16 @@
+[
+  {
+    "name": "PG1 a planted attribute in today's drawer (a change to what a player off the list sees)",
+    "file": "src/components/Research/AnalysisDrawer.jsx",
+    "mode": "replace",
+    "find": "      data-drawer-root\n",
+    "repl": "      data-drawer-root\n      data-planted=\"\"\n"
+  },
+  {
+    "name": "PG2 the gate takes the viewer's no for a yes (the new modal off the list)",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "mode": "replace",
+    "find": "viewerAllowlisted === true",
+    "repl": "viewerAllowlisted !== undefined"
+  }
+]

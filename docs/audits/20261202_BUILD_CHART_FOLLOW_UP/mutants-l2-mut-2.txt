@@ -1,0 +1,6 @@
+
+== AM7 L2-3: the compact range on bars that are not the timeframe's: RAN; exit 1; 1 of 135 failed
+   x FU-5: the compact chart — no volume, the last sessions in view, the player's range kept for full height review L2-3: 1W while compact — the daily bars in between are fitted (as main), never zoomed to their last 12
+
+== AM8 L2-3: the kept full-height range survives a change of timeframe made on the bars in between: RAN; exit 1; 1 of 135 failed
+   x FU-5: the compact chart — no volume, the last sessions in view, the player's range kept for full height review L2-3: 1W while compact — the daily bars in between are fitted (as main), never zoomed to their last 12

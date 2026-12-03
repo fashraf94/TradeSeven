@@ -40,6 +40,10 @@ function offReference(name, actual, expected) {
     writeFileSync(path.join(CAPTURE_DIR, `screen.${name}.json`), JSON.stringify(actual, null, 1));
     return;
   }
+  // Check, then strip (the follow-up build, R-33): every research render recorded since the row began came
+  // from one of the Battle View's mounts, marked `agentBattleMount: true` at every flag value; the recorder
+  // leaves that one key out of `seen.research`, and everything else must still equal the reference.
+  expect(seen.researchMarks, `OFF reference ${name}: every research render is marked agentBattleMount (R-33)`).toEqual(seen.researchMarks.map(() => true));
   expect(actual, `OFF reference ${name} (captured at ${OFF_REFERENCE_SHA})`).toEqual(expected);
 }
 
@@ -171,13 +175,16 @@ vi.mock('framer-motion', async () => {
 });
 
 // ── Recorders for the consumers whose own behaviour has its own suites ──────
-const seen = vi.hoisted(() => ({ research: [], breakdown: [], presence: [], chatPayload: { symbol: 'TSLA' }, admission: null, closeResearch: null, researchMounts: 0 }));
+const seen = vi.hoisted(() => ({ research: [], researchMarks: [], breakdown: [], presence: [], chatPayload: { symbol: 'TSLA' }, admission: null, closeResearch: null, researchMounts: 0 }));
 vi.mock('../components/draft/AssetResearchModal', () => ({
   default: function ResearchModalRecorder(props) {
     // The admission callback is recorded only when supplied (gated non-held
     // views), so every legacy entry serializes exactly as captured.
+    // The follow-up build's battle-mount mark (R-33) is checked apart (after every row, and in offReference)
+    // and left out here, so every entry serializes exactly as captured at the pre-build SHA.
+    seen.researchMarks.push(props.agentBattleMount);
     seen.research.push(JSON.parse(JSON.stringify({
-      ...props,
+      ...Object.fromEntries(Object.entries(props).filter(([k]) => k !== 'agentBattleMount')),
       onClose: typeof props.onClose,
       ...(props.onNavigateAdmission ? { onNavigateAdmission: 'function' } : {}),
     })));
@@ -278,6 +285,7 @@ beforeEach(() => {
   wsBox.args.length = 0;
   framerSeen.bars.length = 0;
   seen.research.length = 0;
+  seen.researchMarks.length = 0;
   seen.breakdown.length = 0;
   seen.presence.length = 0;
   faceBox.seq = 0;
@@ -301,6 +309,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   delete globalThis.fetch;
+});
+// The follow-up build (R-33): every research render in this file comes from one of the Battle View's three mounts,
+// each marked `agentBattleMount: true` at every flag value — checked after every row, not only the reference rows
+// (the recorder leaves the mark out of `seen.research`). Skipped while capturing at the pre-build SHA.
+afterEach(() => {
+  if (CAPTURE_DIR) return;
+  expect(seen.researchMarks, 'every research render is marked agentBattleMount (R-33)').toEqual(seen.researchMarks.map(() => true));
 });
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────

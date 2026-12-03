@@ -1,0 +1,3 @@
+
+== M9 a browse mount (Search) marks itself a battle mount: RAN; exit 1; 1 of 12 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount a walk of src/ (tests and fixtures excluded) finds agentBattleMount in AgentBattleScreen.jsx and the modal that reads it, nowhere else

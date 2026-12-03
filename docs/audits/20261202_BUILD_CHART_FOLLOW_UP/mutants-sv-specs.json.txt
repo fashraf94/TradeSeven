@@ -1,0 +1,16 @@
+[
+  { "name": "SV1 it asks under every flag value", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "  if (resolveSheetMode() !== 'allowlist') return Promise.resolve(undefined);\n", "repl": "" },
+  { "name": "SV2 no per-uid cache (asks every time)", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "  if (state.uid === id) return state.pending ?? Promise.resolve(state.verdict);\n", "repl": "" },
+  { "name": "SV3 a truthy answer counts as a yes", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "    .then((v) => v === true)", "repl": "    .then((v) => !!v)" },
+  { "name": "SV4 a failed ask is not caught", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "    .catch(() => false)\n", "repl": "" },
+  { "name": "SV5 a late answer for the old uid is kept", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "      if (state.uid === id) { state.verdict = v; state.pending = null; }", "repl": "      state.verdict = v; state.pending = null;" },
+  { "name": "SV6 the route's body read loosely", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "  return body?.allowlisted === true;", "repl": "  return !!body?.allowlisted;" },
+  { "name": "SV7 a refused answer's body is read", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "  if (!res || res.ok !== true) return false;\n", "repl": "  if (!res) return false;\n" },
+  { "name": "SV8 the request may be cached", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "{ method: 'GET', cache: 'no-store' }", "repl": "{ method: 'GET' }" },
+  { "name": "SV9 signing out keeps the answer", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "    state.uid = null; state.verdict = undefined; state.pending = null;\n    return Promise.resolve(undefined);", "repl": "    return Promise.resolve(undefined);" },
+  { "name": "SV10 the verdict is any landed answer", "file": "src/components/Research/Sheet/sheetViewer.js", "find": "  return state.verdict === true;", "repl": "  return state.verdict !== undefined;" },
+  { "name": "SA1 the root asks once, never on an account switch", "file": "src/components/Research/Sheet/SheetViewerAsk.jsx", "find": "  }, [uid]);", "repl": "    // eslint-disable-next-line react-hooks/exhaustive-deps\n  }, []);" },
+  { "name": "SA2 the root asks on every render", "file": "src/components/Research/Sheet/SheetViewerAsk.jsx", "find": "  }, [uid]);", "repl": "  });" },
+  { "name": "SA3 main.jsx does not mount it", "file": "src/main.jsx", "find": "          <SheetViewerAsk />\r\n", "repl": "" },
+  { "name": "SA4 main.jsx mounts it outside UserProvider", "file": "src/main.jsx", "find": "        <UserProvider>\r\n          <SheetViewerAsk />\r\n", "repl": "        <SheetViewerAsk />\r\n        <UserProvider>\r\n" }
+]

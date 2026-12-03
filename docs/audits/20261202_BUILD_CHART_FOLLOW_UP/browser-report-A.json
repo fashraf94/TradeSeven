@@ -1,0 +1,2460 @@
+{
+ "rows": [
+  {
+   "name": "FU-4 A@390: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 751.01875,
+    "floor": 760,
+    "band": {
+     "x": 1,
+     "y": 608,
+     "w": 388,
+     "h": 189.359375,
+     "right": 389,
+     "bottom": 797.359375
+    },
+    "plotH": 441,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 388,
+     "h": 650,
+     "right": 389,
+     "bottom": 760
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 A@390: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 441
+   }
+  },
+  {
+   "name": "A@390: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 390,
+    "iw": 390,
+    "viewSW": 388,
+    "viewCW": 388
+   }
+  },
+  {
+   "name": "R-27 A@390: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 A@390 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "A@390: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 A@390: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 A@390: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 A@390: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 188,
+     "width": 330
+    }
+   }
+  },
+  {
+   "name": "FU-5 A@390: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 19
+   }
+  },
+  {
+   "name": "FU-6 A@390 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 A@390: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    },
+    "range": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    }
+   }
+  },
+  {
+   "name": "A@390: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 33
+   }
+  },
+  {
+   "name": "FU-4 C@390: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 751.01875,
+    "floor": 760,
+    "band": {
+     "x": 1,
+     "y": 608,
+     "w": 388,
+     "h": 206.03125,
+     "right": 389,
+     "bottom": 814.03125
+    },
+    "plotH": 441,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 388,
+     "h": 650,
+     "right": 389,
+     "bottom": 760
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 C@390: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 441
+   }
+  },
+  {
+   "name": "C@390: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 390,
+    "iw": 390,
+    "viewSW": 388,
+    "viewCW": 388
+   }
+  },
+  {
+   "name": "R-27 C@390: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 C@390 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 3
+   }
+  },
+  {
+   "name": "C@390: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 C@390: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick",
+     "Line"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 C@390: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 C@390: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 188,
+     "width": 330
+    }
+   }
+  },
+  {
+   "name": "FU-5 C@390: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 C@390 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 C@390: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    },
+    "range": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    }
+   }
+  },
+  {
+   "name": "C@390: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 EXT@390: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 751.45625,
+    "floor": 760,
+    "band": {
+     "x": 1,
+     "y": 607,
+     "w": 388,
+     "h": 207.46875,
+     "right": 389,
+     "bottom": 814.46875
+    },
+    "plotH": 440,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 388,
+     "h": 650,
+     "right": 389,
+     "bottom": 760
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 EXT@390: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 440
+   }
+  },
+  {
+   "name": "EXT@390: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 390,
+    "iw": 390,
+    "viewSW": 388,
+    "viewCW": 388
+   }
+  },
+  {
+   "name": "R-27 EXT@390: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 EXT@390 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 2
+   }
+  },
+  {
+   "name": "EXT@390: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 EXT@390: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 EXT@390: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 EXT@390: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 188,
+     "width": 330
+    }
+   }
+  },
+  {
+   "name": "FU-5 EXT@390: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 EXT@390 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 EXT@390: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    },
+    "range": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    }
+   }
+  },
+  {
+   "name": "EXT@390: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 F1@390: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 763.01875,
+    "floor": 772,
+    "band": {
+     "x": 1,
+     "y": 620,
+     "w": 388,
+     "h": 189.359375,
+     "right": 389,
+     "bottom": 809.359375
+    },
+    "plotH": 375,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 388,
+     "h": 662,
+     "right": 389,
+     "bottom": 772
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 F1@390: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 375
+   }
+  },
+  {
+   "name": "F1@390: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 390,
+    "iw": 390,
+    "viewSW": 388,
+    "viewCW": 388
+   }
+  },
+  {
+   "name": "R-27 F1@390: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 F1@390 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "F1@390: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 F1@390: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 F1@390: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 F1@390: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 192,
+     "width": 330
+    }
+   }
+  },
+  {
+   "name": "FU-5 F1@390: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 19
+   }
+  },
+  {
+   "name": "FU-6 F1@390 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 F1@390: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    },
+    "range": {
+     "from": -11.045454545454547,
+     "to": 68.95454545454545
+    }
+   }
+  },
+  {
+   "name": "F1@390: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 33
+   }
+  },
+  {
+   "name": "FU-4 A@320: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 551.01875,
+    "floor": 556,
+    "band": {
+     "x": 1,
+     "y": 387,
+     "w": 318,
+     "h": 210.359375,
+     "right": 319,
+     "bottom": 597.359375
+    },
+    "plotH": 220,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 318,
+     "h": 446,
+     "right": 319,
+     "bottom": 556
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 A@320: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 220
+   }
+  },
+  {
+   "name": "A@320: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 320,
+    "iw": 320,
+    "viewSW": 318,
+    "viewCW": 318
+   }
+  },
+  {
+   "name": "R-27 A@320: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 A@320 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "A@320: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 A@320: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 A@320: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 A@320: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 260
+    }
+   }
+  },
+  {
+   "name": "FU-5 A@320: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 A@320 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 6
+   }
+  },
+  {
+   "name": "FU-5 A@320: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    },
+    "range": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    }
+   }
+  },
+  {
+   "name": "A@320: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 33
+   }
+  },
+  {
+   "name": "FU-4 C@320: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": false,
+    "headBottom": 570.58125,
+    "floor": 556,
+    "band": {
+     "x": 1,
+     "y": 387,
+     "w": 318,
+     "h": 246.59375,
+     "right": 319,
+     "bottom": 633.59375
+    },
+    "plotH": 220,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 318,
+     "h": 446,
+     "right": 319,
+     "bottom": 556
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 C@320: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 220
+   }
+  },
+  {
+   "name": "C@320: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 320,
+    "iw": 320,
+    "viewSW": 318,
+    "viewCW": 318
+   }
+  },
+  {
+   "name": "R-27 C@320: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 C@320 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 3
+   }
+  },
+  {
+   "name": "C@320: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 C@320: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick",
+     "Line"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 C@320: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 C@320: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 260
+    }
+   }
+  },
+  {
+   "name": "FU-5 C@320: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 C@320 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 C@320: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    },
+    "range": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    }
+   }
+  },
+  {
+   "name": "C@320: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 EXT@320: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 547.45625,
+    "floor": 556,
+    "band": {
+     "x": 1,
+     "y": 403,
+     "w": 318,
+     "h": 207.46875,
+     "right": 319,
+     "bottom": 610.46875
+    },
+    "plotH": 236,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 318,
+     "h": 446,
+     "right": 319,
+     "bottom": 556
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 EXT@320: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 236
+   }
+  },
+  {
+   "name": "EXT@320: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 320,
+    "iw": 320,
+    "viewSW": 318,
+    "viewCW": 318
+   }
+  },
+  {
+   "name": "R-27 EXT@320: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 EXT@320 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 2
+   }
+  },
+  {
+   "name": "EXT@320: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 EXT@320: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 EXT@320: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 EXT@320: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 260
+    }
+   }
+  },
+  {
+   "name": "FU-5 EXT@320: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 EXT@320 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 6
+   }
+  },
+  {
+   "name": "FU-5 EXT@320: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    },
+    "range": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    }
+   }
+  },
+  {
+   "name": "EXT@320: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 F1@320: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": false,
+    "headBottom": 629.01875,
+    "floor": 568,
+    "band": {
+     "x": 1,
+     "y": 465,
+     "w": 318,
+     "h": 210.359375,
+     "right": 319,
+     "bottom": 675.359375
+    },
+    "plotH": 220,
+    "view": {
+     "x": 1,
+     "y": 110,
+     "w": 318,
+     "h": 458,
+     "right": 319,
+     "bottom": 568
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 F1@320: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 220
+   }
+  },
+  {
+   "name": "F1@320: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 320,
+    "iw": 320,
+    "viewSW": 318,
+    "viewCW": 318
+   }
+  },
+  {
+   "name": "R-27 F1@320: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 F1@320 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "F1@320: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 F1@320: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 F1@320: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 F1@320: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 260
+    }
+   }
+  },
+  {
+   "name": "FU-5 F1@320: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 F1@320 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 6
+   }
+  },
+  {
+   "name": "FU-5 F1@320: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    },
+    "range": {
+     "from": -10.90384615384616,
+     "to": 69.09615384615384
+    }
+   }
+  },
+  {
+   "name": "F1@320: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 A@1280: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 668.45625,
+    "floor": 677,
+    "band": {
+     "x": 190,
+     "y": 566,
+     "w": 900,
+     "h": 115.453125,
+     "right": 1090,
+     "bottom": 681.453125
+    },
+    "plotH": 360,
+    "view": {
+     "x": 190,
+     "y": 149,
+     "w": 900,
+     "h": 528,
+     "right": 1090,
+     "bottom": 677
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 A@1280: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 360
+   }
+  },
+  {
+   "name": "A@1280: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 1280,
+    "iw": 1280,
+    "viewSW": 900,
+    "viewCW": 900
+   }
+  },
+  {
+   "name": "R-27 A@1280: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 A@1280 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "A@1280: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 A@1280: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 A@1280: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 A@1280: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 842
+    }
+   }
+  },
+  {
+   "name": "FU-5 A@1280: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 A@1280 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 A@1280: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    },
+    "range": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    }
+   }
+  },
+  {
+   "name": "A@1280: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 33
+   }
+  },
+  {
+   "name": "FU-4 C@1280: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 668.45625,
+    "floor": 677,
+    "band": {
+     "x": 190,
+     "y": 566,
+     "w": 900,
+     "h": 132.125,
+     "right": 1090,
+     "bottom": 698.125
+    },
+    "plotH": 360,
+    "view": {
+     "x": 190,
+     "y": 149,
+     "w": 900,
+     "h": 528,
+     "right": 1090,
+     "bottom": 677
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 C@1280: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 360
+   }
+  },
+  {
+   "name": "C@1280: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 1280,
+    "iw": 1280,
+    "viewSW": 900,
+    "viewCW": 900
+   }
+  },
+  {
+   "name": "R-27 C@1280: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 C@1280 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 3
+   }
+  },
+  {
+   "name": "C@1280: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 C@1280: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick",
+     "Line"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 C@1280: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 C@1280: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 842
+    }
+   }
+  },
+  {
+   "name": "FU-5 C@1280: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 19
+   }
+  },
+  {
+   "name": "FU-6 C@1280 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 C@1280: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    },
+    "range": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    }
+   }
+  },
+  {
+   "name": "C@1280: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3
+    ],
+    "draws": 33
+   }
+  },
+  {
+   "name": "FU-4 EXT@1280: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 668.45625,
+    "floor": 677,
+    "band": {
+     "x": 190,
+     "y": 566,
+     "w": 900,
+     "h": 132.125,
+     "right": 1090,
+     "bottom": 698.125
+    },
+    "plotH": 360,
+    "view": {
+     "x": 190,
+     "y": 149,
+     "w": 900,
+     "h": 528,
+     "right": 1090,
+     "bottom": 677
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 EXT@1280: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 360
+   }
+  },
+  {
+   "name": "EXT@1280: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 1280,
+    "iw": 1280,
+    "viewSW": 900,
+    "viewCW": 900
+   }
+  },
+  {
+   "name": "R-27 EXT@1280: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 EXT@1280 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 2
+   }
+  },
+  {
+   "name": "EXT@1280: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 EXT@1280: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 EXT@1280: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 EXT@1280: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 842
+    }
+   }
+  },
+  {
+   "name": "FU-5 EXT@1280: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 EXT@1280 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 EXT@1280: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    },
+    "range": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    }
+   }
+  },
+  {
+   "name": "EXT@1280: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     7
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-4 F1@1280: the whole headline in view on open (eyebrow → first line of today so far), above the action row — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 680.45625,
+    "floor": 689,
+    "band": {
+     "x": 190,
+     "y": 578,
+     "w": 900,
+     "h": 115.453125,
+     "right": 1090,
+     "bottom": 693.453125
+    },
+    "plotH": 328,
+    "view": {
+     "x": 190,
+     "y": 149,
+     "w": 900,
+     "h": 540,
+     "right": 1090,
+     "bottom": 689
+    },
+    "today": true
+   }
+  },
+  {
+   "name": "FU-4 F1@1280: the plot is never under 220 px",
+   "pass": true,
+   "detail": {
+    "plotH": 328
+   }
+  },
+  {
+   "name": "F1@1280: no sideways scroll",
+   "pass": true,
+   "detail": {
+    "sw": 1280,
+    "iw": 1280,
+    "viewSW": 900,
+    "viewCW": 900
+   }
+  },
+  {
+   "name": "R-27 F1@1280: at open every bar is in view (the fit, as on main) — never a provisional range kept by FU-4's rebuild",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 0,
+     "to": 80
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-6 F1@1280 (full height): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 4
+   }
+  },
+  {
+   "name": "F1@1280: full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 4
+   }
+  },
+  {
+   "name": "FU-5 F1@1280: compact — no volume bars (at full height: 1)",
+   "pass": true,
+   "detail": {
+    "mode": "compact",
+    "vol0": 1,
+    "vol1": 0,
+    "series": [
+     "Candlestick"
+    ]
+   }
+  },
+  {
+   "name": "FU-5 F1@1280: compact — the last 30 sessions on 1D (all bars if fewer)",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 F1@1280: compact — the price scale fits those bars and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 30,
+    "pane": {
+     "height": 152,
+     "width": 842
+    }
+   }
+  },
+  {
+   "name": "FU-5 F1@1280: compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 18
+   }
+  },
+  {
+   "name": "FU-6 F1@1280 (compact): no mark under the OHLC row or the note",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 40,
+    "bad": [],
+    "topInset": 40,
+    "squares": 7
+   }
+  },
+  {
+   "name": "FU-5 F1@1280: back at full height — the volume and the player's range return (the compact pan forgotten)",
+   "pass": true,
+   "detail": {
+    "mode": "full",
+    "vol2": 1,
+    "R0": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    },
+    "range": {
+     "from": -10.966745843230399,
+     "to": 69.0332541567696
+    }
+   }
+  },
+  {
+   "name": "F1@1280: back at full height, the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ],
+    "draws": 32
+   }
+  },
+  {
+   "name": "FU-5 A@390: 1W while compact — the last 12 weeks (all if fewer), no volume",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 4.5,
+     "to": 16.5
+    },
+    "len": 17,
+    "series": [
+     "Candlestick"
+    ],
+    "mode": "compact"
+   }
+  },
+  {
+   "name": "FU-5 A@390: 1W compact — the price scale fits the weeks and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 12,
+    "pane": {
+     "height": 188,
+     "width": 330
+    }
+   }
+  },
+  {
+   "name": "FU-5 A@390: 1W compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 10
+   }
+  },
+  {
+   "name": "FU-5 A@390: back on 1D while compact — the last 30 sessions",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-5 A@320: 1W while compact — the last 12 weeks (all if fewer), no volume",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 4.5,
+     "to": 16.5
+    },
+    "len": 17,
+    "series": [
+     "Candlestick"
+    ],
+    "mode": "compact"
+   }
+  },
+  {
+   "name": "FU-5 A@320: 1W compact — the price scale fits the weeks and every mark",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "barsOut": [],
+    "marksOut": [],
+    "visible": 12,
+    "pane": {
+     "height": 152,
+     "width": 260
+    }
+   }
+  },
+  {
+   "name": "FU-5 A@320: 1W compact — the marks on their bars",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "n": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "draws": 10
+   }
+  },
+  {
+   "name": "FU-5 A@320: back on 1D while compact — the last 30 sessions",
+   "pass": true,
+   "detail": {
+    "range": {
+     "from": 50.5,
+     "to": 80.5
+    },
+    "len": 81
+   }
+  },
+  {
+   "name": "FU-3 F1@390: on 1D the hint and the row buttons are there; on Battle neither (no lit state)",
+   "pass": true,
+   "detail": {
+    "d": {
+     "hint": true,
+     "rows": 7
+    },
+    "b": {
+     "hint": false,
+     "rows": 0,
+     "pressed": 0
+    }
+   }
+  },
+  {
+   "name": "FU-6 F1@390 (Battle): the stub clear of the OHLC row",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 21,
+    "bad": [],
+    "topInset": 21,
+    "squares": 0
+   }
+  },
+  {
+   "name": "FU-3 F1@320: on 1D the hint and the row buttons are there; on Battle neither (no lit state)",
+   "pass": true,
+   "detail": {
+    "d": {
+     "hint": true,
+     "rows": 7
+    },
+    "b": {
+     "hint": false,
+     "rows": 0,
+     "pressed": 0
+    }
+   }
+  },
+  {
+   "name": "FU-6 F1@320 (Battle): the stub clear of the OHLC row",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "clear": 36,
+    "bad": [],
+    "topInset": 36,
+    "squares": 0
+   }
+  },
+  {
+   "name": "R-27 A@390: untouched — compact and back, the open fit returns",
+   "pass": true,
+   "detail": {
+    "R0": {
+     "from": 0,
+     "to": 80
+    },
+    "range": {
+     "from": 0,
+     "to": 80
+    }
+   }
+  },
+  {
+   "name": "R-27 A@320: untouched — compact and back, the open fit returns",
+   "pass": true,
+   "detail": {
+    "R0": {
+     "from": 0,
+     "to": 80
+    },
+    "range": {
+     "from": 0,
+     "to": 80
+    }
+   }
+  },
+  {
+   "name": "R-27 A@1280: untouched — compact and back, the open fit returns",
+   "pass": true,
+   "detail": {
+    "R0": {
+     "from": 0,
+     "to": 80
+    },
+    "range": {
+     "from": 0,
+     "to": 80
+    }
+   }
+  },
+  {
+   "name": "FU-7 F1@390: Battle's loading box is the height of the Battle chart that replaces it (no jump when the bars land)",
+   "pass": true,
+   "detail": {
+    "d1": {
+     "state": "chart",
+     "h": 466,
+     "rowH": 91
+    },
+    "placeholder": {
+     "state": "battle-loading",
+     "h": 556,
+     "rowH": null
+    },
+    "landed": {
+     "state": "chart",
+     "h": 556,
+     "rowH": 41
+    }
+   }
+  },
+  {
+   "name": "FU-4 F1@390 (Battle, bars landed): the whole headline in view — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 763.89375,
+    "viewBottom": 772,
+    "plotH": 515
+   }
+  },
+  {
+   "name": "FU-7 F1@320: Battle's loading box is the height of the Battle chart that replaces it (no jump when the bars land)",
+   "pass": true,
+   "detail": {
+    "d1": {
+     "state": "chart",
+     "h": 311,
+     "rowH": 91
+    },
+    "placeholder": {
+     "state": "battle-loading",
+     "h": 331,
+     "rowH": null
+    },
+    "landed": {
+     "state": "chart",
+     "h": 331,
+     "rowH": 75
+    }
+   }
+  },
+  {
+   "name": "FU-4 F1@320 (Battle, bars landed): the whole headline in view — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 559.89375,
+    "viewBottom": 568,
+    "plotH": 256
+   }
+  },
+  {
+   "name": "FU-7 F1@1280: Battle's loading box is the height of the Battle chart that replaces it (no jump when the bars land)",
+   "pass": true,
+   "detail": {
+    "d1": {
+     "state": "chart",
+     "h": 385,
+     "rowH": 57
+    },
+    "placeholder": {
+     "state": "battle-loading",
+     "h": 455,
+     "rowH": null
+    },
+    "landed": {
+     "state": "chart",
+     "h": 455,
+     "rowH": 41
+    }
+   }
+  },
+  {
+   "name": "FU-4 F1@1280 (Battle, bars landed): the whole headline in view — or the plot at its 220 px floor",
+   "pass": true,
+   "detail": {
+    "visible": true,
+    "headBottom": 680.89375,
+    "viewBottom": 689,
+    "plotH": 414
+   }
+  },
+  {
+   "name": "overlays A@390: SMA lines across compact and back (full 2 → compact 2 → full 2)",
+   "pass": true,
+   "detail": {
+    "s0": 2,
+    "s1": 2,
+    "s2": 2
+   }
+  },
+  {
+   "name": "reduced motion off: the page under the chart eases into place",
+   "pass": true,
+   "detail": {
+    "frames": [
+     "matrix(1, 0, 0, 1, 0, 216.515)",
+     "matrix(1, 0, 0, 1, 0, 197.258)",
+     "matrix(1, 0, 0, 1, 0, 185.684)",
+     "matrix(1, 0, 0, 1, 0, 166.823)"
+    ]
+   }
+  },
+  {
+   "name": "reduced motion on: the page under the chart moves at once into place",
+   "pass": true,
+   "detail": {
+    "frames": []
+   }
+  }
+ ],
+ "fails": [],
+ "info": [
+  {
+   "name": "FU-7 A@390: first-open loading box vs the chart block once the bars land",
+   "placeholder": {
+    "state": "loading",
+    "h": 498,
+    "rowH": null
+   },
+   "landed": {
+    "state": "loading",
+    "h": 498,
+    "rowH": null
+   }
+  },
+  {
+   "name": "FU-7 A@320: first-open loading box vs the chart block once the bars land",
+   "placeholder": {
+    "state": "loading",
+    "h": 273,
+    "rowH": null
+   },
+   "landed": {
+    "state": "loading",
+    "h": 273,
+    "rowH": null
+   }
+  },
+  {
+   "name": "FU-7 A@1280: first-open loading box vs the chart block once the bars land",
+   "placeholder": {
+    "state": "loading",
+    "h": 417,
+    "rowH": null
+   },
+   "landed": {
+    "state": "loading",
+    "h": 417,
+    "rowH": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+#!/bin/bash
+# Usage: [PARTS="suite lint build main diff"] final.sh <main sha> <A sha> <B sha>
+# The final checks on the merged heads, one at a time in ~/pd-ci-fu: per head the full suite (TZ=UTC, 8 workers,
+# flock), lint:gate and a vite build (outside the tree, placeholder Firebase values); main's build for the CSS; then
+# the cross-tree differential (main vs B, A vs B, with its planted controls). PARTS picks the steps (default: all).
+set -u
+export PATH=/home/flashash/.cache/baggerbomb-pr958-ci-20261013/runtime/node-v20.20.2-linux-x64/bin:$PATH
+MAIN=$1; A=$2; B=$3
+WT=$HOME/pd-ci-fu
+S=/mnt/c/Users/fashr/AppData/Local/Temp/claude/0969e8033b6c2859/da59bf76-47b4-4063-a9a1-d790ee6a0d8e/scratchpad/wsl
+OUT=$S/final-out
+mkdir -p "$OUT"
+cd ~/pd-ci && git fetch -q /mnt/c/Users/fashr/portfolio-duel "$MAIN" "$A" "$B" || { echo "fetch failed"; exit 2; }
+cd "$WT" && [ "$(git rev-parse --show-toplevel)" = "$WT" ] || { echo "not in $WT"; exit 4; }
+# The placeholder Firebase values go to the build ONLY. The first run exported them for the whole script, and the
+# suite's scripts/ws1-observe-walk.test.js reads VITE_FIREBASE_API_KEY from the environment: one false red.
+FB="VITE_FIREBASE_API_KEY=placeholder VITE_FIREBASE_AUTH_DOMAIN=placeholder.local VITE_FIREBASE_PROJECT_ID=placeholder VITE_FIREBASE_STORAGE_BUCKET=placeholder.local VITE_FIREBASE_MESSAGING_SENDER_ID=0 VITE_FIREBASE_APP_ID=placeholder"
+unset VITE_FIREBASE_API_KEY FIREBASE_API_KEY FIREBASE_WEB_API_KEY
+PARTS=${PARTS:-"suite lint build main diff"}
+has() { case " $PARTS " in *" $1 "*) return 0;; esac; return 1; }
+at() { git checkout -q --detach "$1" && git reset -q --hard "$1" && git clean -fdq -e node_modules && [ "$(git rev-parse HEAD)" = "$1" ] || { echo "checkout $1 failed"; exit 5; }; }
+build() { # <label>
+  rm -rf "/tmp/pdbuild-$1"
+  env $FB npx vite build --outDir "/tmp/pdbuild-$1" --emptyOutDir > "$OUT/build-$1.log" 2>&1
+  echo "build $1 exit=$? css: $(cd /tmp/pdbuild-$1/assets 2>/dev/null && sha256sum *.css | cut -c1-16 | tr '\n' ' ')"
+}
+for pair in "A $A" "B $B"; do
+  set -- $pair; L=$1; SHA=$2
+  at "$SHA"
+  T0=$(date +%s)
+  if has suite; then
+    flock /tmp/pd-suite.lock env TZ=UTC npx vitest run --maxWorkers=8 > "$OUT/suite-$L.log" 2>&1
+    echo "suite $L ($SHA) exit=$? secs=$(( $(date +%s) - T0 )) $(sed 's/\x1b\[[0-9;]*m//g' "$OUT/suite-$L.log" | grep -E '^ +(Test Files|Tests) ' | tr -s ' ' | tr '\n' ' ')"
+  fi
+  if has lint; then npm run -s lint:gate > "$OUT/lint-$L.log" 2>&1; echo "lint:gate $L exit=$?"; fi
+  if has build; then build "$L"; fi
+done
+if has main; then at "$MAIN"; build main; fi
+git status --short | head -3
+has diff || { echo DONE; exit 0; }
+echo "== differential"
+OBDIFF_OUT=final-obdiff-main bash "$S/obdiff.sh" "$MAIN" "$B" > "$OUT/obdiff-main.txt" 2>&1
+OBDIFF_OUT=final-obdiff-A bash "$S/obdiff.sh" "$A" "$B" > "$OUT/obdiff-A.txt" 2>&1
+grep -E "^(main|build|buildPOFF|buildPYES) " "$OUT/obdiff-main.txt" "$OUT/obdiff-A.txt" | cut -c1-400
+echo DONE

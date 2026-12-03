@@ -1,0 +1,30 @@
+
+== LM1 the ask goes out whoever holds the token: RAN; exit 1; 5 of 44 failed
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-3: the context still on X while Firebase holds Y (on the list): nothing is asked for X, and X opens today's modal
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y signs in (another tab) while X's user document is still being read: nothing is asked with Y's token for X; Y's own ask follows
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y's document lands first (UserContext then stays on X — pre-existing): the kept answer is Y's own, and it is not read as X's
+   x the answer is the token's owner's (review L1-2, L1-3) asked for one uid while the auth fetch would send another player's token: nothing is asked, and it reads false
+   x the answer is the token's owner's (review L1-2, L1-3) signed out in Firebase while the context still holds a uid: nothing is asked
+
+== LM2 a kept yes reads true under any Firebase user: RAN; exit 1; 2 of 44 failed
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-2: a modal mounting in the SAME commit as X → Y is today's modal (the root has not handed over Y yet)
+   x the answer is the token's owner's (review L1-2, L1-3) a kept yes reads false while the signed-in Firebase user is another player, and true again once it is the same
+
+== LM3 a kept yes reads true under any signed-in Firebase user: RAN; exit 1; 2 of 44 failed
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-2: a modal mounting in the SAME commit as X → Y is today's modal (the root has not handed over Y yet)
+   x the answer is the token's owner's (review L1-2, L1-3) a kept yes reads false while the signed-in Firebase user is another player, and true again once it is the same
+
+== LM4 the ask checks only that someone is signed in: RAN; exit 1; 4 of 44 failed
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-3: the context still on X while Firebase holds Y (on the list): nothing is asked for X, and X opens today's modal
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y signs in (another tab) while X's user document is still being read: nothing is asked with Y's token for X; Y's own ask follows
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y's document lands first (UserContext then stays on X — pre-existing): the kept answer is Y's own, and it is not read as X's
+   x the answer is the token's owner's (review L1-2, L1-3) asked for one uid while the auth fetch would send another player's token: nothing is asked, and it reads false
+
+== LM5 the whole fix out (the commit before it): RAN; exit 1; 7 of 44 failed
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-2: a modal mounting in the SAME commit as X → Y is today's modal (the root has not handed over Y yet)
+   x the modal outside a battle across a change of account (allowlisted X, then Y off the list) review L1-3: the context still on X while Firebase holds Y (on the list): nothing is asked for X, and X opens today's modal
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y signs in (another tab) while X's user document is still being read: nothing is asked with Y's token for X; Y's own ask follows
+   x the viewer's verdict across a change of account (the real UserContext and auth fetch) Y's document lands first (UserContext then stays on X — pre-existing): the kept answer is Y's own, and it is not read as X's
+   x the answer is the token's owner's (review L1-2, L1-3) asked for one uid while the auth fetch would send another player's token: nothing is asked, and it reads false
+   x the answer is the token's owner's (review L1-2, L1-3) signed out in Firebase while the context still holds a uid: nothing is asked
+   x the answer is the token's owner's (review L1-2, L1-3) a kept yes reads false while the signed-in Firebase user is another player, and true again once it is the same

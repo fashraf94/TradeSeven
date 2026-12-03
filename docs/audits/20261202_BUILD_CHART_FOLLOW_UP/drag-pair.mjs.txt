@@ -1,0 +1,59 @@
+// R2 / L2-1: a REAL mouse drag (no setVisibleLogicalRange) on the compact or full chart; then where is each drawn
+// tick and square relative to the OHLC row's and the basis note's actual boxes (DOM rects, same frame), and is the
+// square beside its tick? Usage: node r1-drag.mjs <port> <code> <w> <h> <mode compact|full> <bars,...> [shot]
+import { launch, open, wheelTo } from '../L2-notes/lib.mjs';
+const [port, code, w, h, mode, barsArg, shot] = process.argv.slice(2);
+const OUT = 'C:/Users/fashr/AppData/Local/Temp/claude/0969e8033b6c2859/da59bf76-47b4-4063-a9a1-d790ee6a0d8e/scratchpad/rv/R2-notes';
+const browser = await launch();
+const measure = (page) => page.evaluate(() => {
+  const p = window.__probe;
+  const cv = [...document.querySelectorAll('[data-shell-scroll="chart"] canvas')].map((c) => c.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const ohlc = [...document.querySelectorAll('[data-shell-scroll="chart"] div')].find((d) => /^O\s/.test(d.innerText || '') && d.style.position === 'absolute');
+  const plot = ohlc?.parentElement;
+  const pr = plot.getBoundingClientRect();
+  const rel = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x0: +(r.left - pr.left).toFixed(1), x1: +(r.right - pr.left).toFixed(1), y0: +(r.top - pr.top).toFixed(1), y1: +(r.bottom - pr.top).toFixed(1) }; };
+  // every text-bearing child of the OHLC row, with its box (the words a tick could sit on)
+  const words = ohlc ? [...ohlc.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim()).map((e) => ({ t: e.textContent.trim(), ...rel(e) })) : [];
+  const pane = p.chart.paneSize();
+  const ts = p.chart.timeScale();
+  const range = ts.getVisibleLogicalRange();
+  const spacing = Math.abs(ts.logicalToCoordinate(1) - ts.logicalToCoordinate(0));
+  const ops = (window.__ops || []);
+  const lines = ops.filter((o) => o.op === 'line' && o.n !== 'stub' && o.x1 > 0 && o.x0 < pane.width).map((o) => ({ n: o.n, y: +o.y.toFixed(1), x0: +Math.max(0, o.x0).toFixed(0), x1: +Math.min(pane.width, o.x1).toFixed(0) }));
+  const squares = ops.filter((o) => o.op === 'square').map((o) => ({ n: o.n, y: +o.y.toFixed(1), x: +o.x.toFixed(0) }));
+  const marks = (window.__lastDraw || []).map((m) => ({ n: m.n, idx: ts.timeToIndex ? ts.timeToIndex(m.time, false) : null, y: m.y == null ? null : +m.y.toFixed(1) }));
+  return { canvasTopVsPlot: +(cv.top - pr.top).toFixed(1), pane, range: { from: +range.from.toFixed(2), to: +range.to.toFixed(2) }, len: p.series.data().length, spacing: +spacing.toFixed(2), topInset: window.__topInset, ohlc: rel(ohlc), note: rel(document.querySelector('[data-basis-note]')), words, lines, squares, marks, pin: document.querySelector('[data-chart-pin]')?.dataset.chartPin };
+});
+const { ctx, page } = await open(browser, code, { w: +w, h: +h, mobile: true, port: +port });
+if (mode === 'compact') await wheelTo(page, 'compact', +1);
+const before = await measure(page);
+console.log(`${code} @${w}x${h} port ${port} ${mode} pin=${before.pin} len=${before.len} range0=${JSON.stringify(before.range)} spacing=${before.spacing} pane=${before.pane.width}x${before.pane.height} canvasTop-plotTop=${before.canvasTopVsPlot} topInset=${before.topInset}`);
+console.log(`  ohlc=${JSON.stringify(before.ohlc)} note=${JSON.stringify(before.note)}`);
+for (const bars of barsArg.split(',').map(Number)) {
+  // a fresh drag from the state after the previous one: drag right by `bars` bars (content moves right = older bars)
+  const cvs = await page.locator('[data-shell-scroll="chart"] canvas').first().boundingBox();
+  const sp = (await measure(page)).spacing;
+  const x0 = cvs.x + cvs.width * 0.4; const y0 = cvs.y + cvs.height * 0.6;
+  await page.mouse.move(x0, y0); await page.mouse.down();
+  await page.mouse.move(x0 + bars * sp, y0, { steps: 10 });
+  await page.mouse.up();
+  await page.mouse.move(5, 5); // leave the chart (no crosshair)
+  await page.waitForTimeout(600);
+  const m = await measure(page);
+  const clear = Math.max(m.ohlc?.y1 ?? 0, m.note?.y1 ?? 0);
+  const bad = m.lines.filter((l) => l.y - 1.2 < clear).map((l) => `tick${l.n} y${l.y} x[${l.x0},${l.x1}]`);
+  const sqBad = m.squares.filter((s) => s.y - 6.5 < clear).map((s) => `sq${s.n} y${s.y}`);
+  const apart = m.squares.map((s) => { const l = m.lines.find((q) => q.n === s.n); return { s, l, dy: l ? s.y - l.y : null }; }).filter((o) => o.dy === null || Math.abs(o.dy) > 15).map((o) => (o.l ? `sq${o.s.n} dy=${o.dy.toFixed(1)}` : `sq${o.s.n} (no tick in pane)`));
+  console.log(`  drag ${bars} bars -> range ${JSON.stringify(m.range)} clear=${clear} | ticks under header: ${bad.join(', ') || 'none'} | squares under header: ${sqBad.join(', ') || 'none'} | squares >15px from own tick: ${apart.join(', ') || 'none'}`);
+  console.log(`     lines=${JSON.stringify(m.lines)}`);
+  console.log(`     squares=${JSON.stringify(m.squares)}`);
+  console.log(`     marks(idx,y)=${JSON.stringify(m.marks)}`);
+  const hitWords = m.words.filter((wd) => m.lines.some((l) => l.y >= wd.y0 - 1 && l.y <= wd.y1 + 1 && l.x1 >= wd.x0 && l.x0 <= wd.x1));
+  console.log(`     ohlc words crossed by a tick: ${hitWords.map((x) => `${x.t}[${x.x0}-${x.x1},${x.y0}-${x.y1}]`).join(' ') || 'none'}`);
+  if (shot) {
+    const plotBox = await page.evaluate(() => { const o = [...document.querySelectorAll('[data-shell-scroll="chart"] div')].find((d) => /^O\s/.test(d.innerText || '') && d.style.position === 'absolute'); const r = o.parentElement.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, 120) }; });
+    await page.screenshot({ path: `${OUT}/${shot}-${port}-${code}-${w}-${mode}-d${bars}.png`, clip: plotBox });
+  }
+}
+console.log('  errors:', page.__errs || 'none');
+await ctx.close(); await browser.close();

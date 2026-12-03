@@ -1,0 +1,54 @@
+
+== GS1 legacy mount unmarked: RAN; exit 1; 10 of 297 failed
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF paneDesktopActive: production layout, both sides priced, poll, research and breakdown
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF chatResearch: a non-held chat symbol and a held one open the legacy builder payload
+   x OFF-5 (F15) — a mid-session swap, flag off OFF swapTransition: breakdown and research open across a swap; the poll restarts for the incoming symbol; a later poll
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once
+
+== GS2 legacy mount marked with a string: RAN; exit 1; 10 of 297 failed
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF paneDesktopActive: production layout, both sides priced, poll, research and breakdown
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF chatResearch: a non-held chat symbol and a held one open the legacy builder payload
+   x OFF-5 (F15) — a mid-session swap, flag off OFF swapTransition: breakdown and research open across a swap; the poll restarts for the incoming symbol; a later poll
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once
+
+== GS3 legacy mount, a second new prop beside the mark: RAN; exit 1; 10 of 297 failed
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF paneDesktopActive: production layout, both sides priced, poll, research and breakdown
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF chatResearch: a non-held chat symbol and a held one open the legacy builder payload
+   x the kill switch — AGENT_FORM_BATTLE_ENABLED false: the production layout is the pre-build capture desktop: the arena header, both sides priced, poll, research and breakdown
+   x OFF-5 (F15) — a mid-session swap, flag off OFF swapTransition: breakdown and research open across a swap; the poll restarts for the incoming symbol; a later poll
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+
+== GS4 legacy mount, the mark kept and isGameContext dropped: RAN; exit 1; 10 of 297 failed
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x mode off: the Battle View renders and hands research exactly what main does (Build A spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF paneDesktopActive: production layout, both sides priced, poll, research and breakdown
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF chatResearch: a non-held chat symbol and a held one open the legacy builder payload
+   x the kill switch — AGENT_FORM_BATTLE_ENABLED false: the production layout is the pre-build capture desktop: the arena header, both sides priced, poll, research and breakdown
+   x OFF-5 (F15) — a mid-session swap, flag off OFF swapTransition: breakdown and research open across a swap; the poll restarts for the incoming symbol; a later poll
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) held_measured_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) cpu_only_chip — same markup, same modal props
+   x sheet mode off: the Battle View renders and hands research exactly what main does (Build C spec §4.2, §6) legacy_unstamped_chip — same markup, same modal props
+
+== GS5 held mount unmarked: RAN; exit 1; 1 of 297 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once
+
+== GS6 non-held mount unmarked: RAN; exit 1; 1 of 297 failed
+   x OB-2 — the Battle View's three mounts, and only they, are marked agentBattleMount each of the three research mounts carries the bare prop agentBattleMount, once

@@ -1,0 +1,49 @@
+#!/bin/bash
+# Usage: obdiff.sh <main sha> <build sha>
+# The OB-2 cross-tree differential: one trace file per tree (and per planted control on the build's tree), compared.
+set -u
+export PATH=/home/flashash/.cache/baggerbomb-pr958-ci-20261013/runtime/node-v20.20.2-linux-x64/bin:$PATH
+MAIN=$1
+BUILD=$2
+WT=$HOME/pd-ci-fu
+S=/mnt/c/Users/fashr/AppData/Local/Temp/claude/0969e8033b6c2859/da59bf76-47b4-4063-a9a1-d790ee6a0d8e/scratchpad/wsl
+OUT=$S/${OBDIFF_OUT:-obdiff-out}
+mkdir -p "$OUT"
+cd ~/pd-ci && git fetch -q /mnt/c/Users/fashr/portfolio-duel "$MAIN" "$BUILD" || { echo "fetch failed"; exit 2; }
+cd "$WT" && [ "$(git rev-parse --show-toplevel)" = "$WT" ] || { echo "not in $WT"; exit 4; }
+T=src/components/draft/AssetResearchModal.obdiff.jsdom.test.jsx
+# The test is made once, from the BUILD tree's OB file, and copied into each tree as is.
+git show "$BUILD":src/components/draft/AssetResearchModal.sheetViewer.jsdom.test.jsx > "$OUT/ob-src.jsx" || exit 3
+node "$S/obdiff-make.mjs" "$OUT/ob-src.jsx" "$S/obdiff-body.txt" "$OUT/obdiff.jsdom.test.jsx" >/dev/null || exit 3
+run() { # <sha> <label> [plant] [env]
+  git checkout -q --detach "$1" && git reset -q --hard "$1" && git clean -fdq -e node_modules || exit 5
+  cp "$OUT/obdiff.jsdom.test.jsx" "$T" || exit 6
+  if [ "${3:-}" = "POFF" ]; then
+    node -e '
+      const fs=require("fs");const f="src/components/Research/AnalysisDrawer.jsx";const s=fs.readFileSync(f,"utf8");
+      const a="      data-drawer-root\n";const i=s.indexOf(a);
+      if(i<0||s.indexOf(a,i+1)>=0){console.error("PLANT ANCHOR");process.exit(3);}
+      fs.writeFileSync(f,s.slice(0,i)+"      data-drawer-root\n      data-planted=\"\"\n"+s.slice(i+a.length));' || exit 7
+  fi
+  env ${4:-} OFF_DIFF_OUT="$OUT/$2.json" TZ=UTC npx vitest run "$T" > "$OUT/$2.log" 2>&1
+  RC=$?
+  echo "$2 head=$(git rev-parse --short HEAD) exit=$RC $(sed 's/\x1b\[[0-9;]*m//g' "$OUT/$2.log" | grep -E '^ +Tests ' )"
+  rm -f "$T"; git checkout -q -- . ; git status --short | head -3
+}
+run "$MAIN" main
+run "$BUILD" build "" "OB_EXPECT_SV=1"
+run "$BUILD" buildPOFF POFF "OB_EXPECT_SV=1"
+run "$BUILD" buildPYES "" "OB_EXPECT_SV=1 OB_PLANT=YES"
+node -e '
+const fs=require("fs");const d=process.argv[1];const r=(n)=>JSON.parse(fs.readFileSync(d+"/"+n+".json","utf8"));
+// The fixture mints a fresh input id (a UUID) and its receipt hash per run: masked in both traces, nothing else is.
+const mask=(v)=>JSON.stringify(v??null).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,"UUID").replace(/\b[0-9a-f]{64}\b/g,"HASH64");
+const m=r("main");
+for (const n of ["build","buildPOFF","buildPYES"]) { let b; try { b=r(n); } catch { console.log(n, "NO TRACE"); continue; }
+  const diff=[]; let steps=0;
+  for (let t=0;t<Math.max(m.length,b.length);t++){ const A=m[t], B=b[t]; if ((A?.label)!==(B?.label)) { diff.push("label#"+t); continue; }
+    steps+=A.steps.length; let d=null;
+    for (let i=0;i<Math.max(A.steps.length,B.steps.length)&&!d;i++){ for (const k of ["name","html","lib","net","focus"]) { if (mask(A.steps[i]?.[k])!==mask(B.steps[i]?.[k])) { d=(A.steps[i]?.name??B.steps[i]?.name)+":"+k; break; } } }
+    if (d) diff.push(A.label+" @ "+d); }
+  console.log(n, "traces", b.length, "vs main", m.length, "steps", steps, diff.length? "DIFFERS in "+diff.length+": "+diff.slice(0,40).join(" | ") : "IDENTICAL"); }
+' "$OUT"

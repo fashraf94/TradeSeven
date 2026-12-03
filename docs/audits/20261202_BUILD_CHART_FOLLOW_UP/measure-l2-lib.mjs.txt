@@ -1,0 +1,104 @@
+// L2 review harness helpers (scratch). Headless Edge against the running fixture servers.
+import { chromium } from 'file:///C:/Users/fashr/portfolio-duel/node_modules/playwright-core/index.mjs';
+export const SQUARE = 13;
+export const VIEWS = [[390, 844, true], [320, 640, true], [1280, 800, false]];
+export async function launch() { return chromium.launch({ headless: true, channel: 'msedge' }); }
+
+export async function open(browser, code, { w, h, mobile = true, reduced = false, delay = '', port = 5199, extra = '' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => { (page.__errs ||= []).push(String(e)); });
+  await page.goto(`http://127.0.0.1:${port}/?chartReadFixture=${code}${delay ? `&delay=${delay}` : ''}${extra}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForSelector('[data-shell-view]', { timeout: 120000 });
+  await page.waitForTimeout(700);
+  if ((await page.evaluate(() => document.querySelector('[data-shell-view]').dataset.shellView)) !== 'chart') await page.locator('[data-shell-pill="chart"]').click();
+  await page.waitForSelector('[data-chart-read]', { timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  return { ctx, page };
+}
+
+export const state = (page) => page.evaluate(() => {
+  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), right: +r.right.toFixed(1), bottom: +r.bottom.toFixed(1) }; };
+  const q = (s) => document.querySelector(s);
+  const view = q('[data-shell-scroll="chart"]');
+  const pin = q('[data-chart-pin]');
+  const ohlc = [...document.querySelectorAll('[data-shell-scroll="chart"] div')].find((d) => /^O\s/.test(d.innerText || '') && d.style.position === 'absolute');
+  const plot = ohlc?.parentElement ?? null;
+  const note = q('[data-basis-note]');
+  const band = q('[data-chart-read]');
+  const today = q('[data-chart-read-today]');
+  let todayFirst = null;
+  if (today) { const cs = getComputedStyle(today); const lh = parseFloat(cs.lineHeight); todayFirst = today.getBoundingClientRect().top + (String(cs.lineHeight).endsWith('px') && lh > 0 ? lh : parseFloat(cs.fontSize) * 1.45); }
+  const action = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add to Watchlist');
+  const p = window.__probe;
+  let series = null; let range = null; let len = null; let pane = null;
+  if (p) {
+    try { series = p.chart.panes().flatMap((pn) => pn.getSeries().map((s) => s.seriesType())); } catch { series = 'n/a'; }
+    try { range = p.chart.timeScale().getVisibleLogicalRange(); len = p.series.data().length; pane = p.chart.paneSize(); } catch { range = 'disposed'; }
+  }
+  const pinRoot = pin?.firstElementChild;
+  const ctrl = pinRoot && !pinRoot.hasAttribute('data-shell-chart-state') ? pinRoot.firstElementChild : null;
+  return {
+    iw: innerWidth, ih: innerHeight, sw: document.documentElement.scrollWidth, viewSW: view?.scrollWidth, viewCW: view?.clientWidth, scrollTop: view?.scrollTop, viewH: view?.clientHeight,
+    shellView: q('[data-shell-view]')?.dataset.shellView,
+    view: box(view), pin: box(pin), pinMode: pin?.dataset.chartPin ?? null, plot: box(plot), ohlc: box(ohlc), note: box(note), band: box(band), ctrl: box(ctrl),
+    placeholder: pinRoot?.getAttribute('data-shell-chart-state') ?? null,
+    lead: box(q('[data-chart-read-lead]')), today: box(today), todayFirst, action: box(action), series, range, len, pane, topInset: window.__topInset ?? null,
+    ops: (window.__ops || []).filter((o) => o.op === 'square' || o.op === 'line' || o.op === 'path' || o.op === 'text').map((o) => ({ op: o.op, n: o.n, x: o.x, x0: o.x0, x1: o.x1, y: o.y, w: o.w, pts: o.points, text: o.text })),
+    hint: !!q('[data-chart-read-hint]'), pressed: [...document.querySelectorAll('[data-check-row]')].filter((b) => b.getAttribute('aria-pressed') === 'true').length,
+    rowButtons: [...document.querySelectorAll('[data-chart-read-checks] button[data-check-row]')].length,
+    rows: [...document.querySelectorAll('[data-chart-read-checks] [data-check-row]')].length,
+    tf: [...document.querySelectorAll('[data-shell-scroll="chart"] button')].filter((b) => /^(1D|1W|Battle)$/.test(b.textContent.trim()) && /0, 217, 255, 0.5/.test(b.style.border)).map((b) => b.textContent.trim()),
+    lastDraw: window.__lastDraw, draws: window.__draws, tsLogN: (window.__tsLog || []).length,
+  };
+});
+
+export const clearOfHeader = (S) => {
+  if (!S.plot || !S.ohlc) return { ok: false, why: 'no plot/ohlc' };
+  const clear = Math.max(S.ohlc.bottom - S.plot.y, S.note ? S.note.bottom - S.plot.y : 0);
+  const bad = [];
+  for (const o of S.ops) {
+    if (o.op === 'square' && o.y - SQUARE / 2 < clear - 0.5) bad.push(`sq${o.n}@${o.y.toFixed(1)}`);
+    if (o.op === 'line' && o.y - (o.w || 1) / 2 < clear - 0.5 && o.x1 > 0 && o.x0 < (S.pane?.width ?? 1e9)) bad.push(`line${o.n}@${o.y.toFixed(1)}[${o.x0?.toFixed(0)},${o.x1?.toFixed(0)}]`);
+    if (o.op === 'path' && o.pts.some(([, y]) => y < clear - 0.5)) bad.push(`path${o.n}`);
+    if (o.op === 'text' && o.y - 7 < clear - 0.5) bad.push(`text@${o.y.toFixed(1)}`);
+  }
+  return { ok: bad.length === 0, clear: +clear.toFixed(1), bad, topInset: S.topInset };
+};
+
+export const fits = (page) => page.evaluate(() => {
+  const p = window.__probe; const pane = p.chart.paneSize(); const r = p.chart.timeScale().getVisibleLogicalRange();
+  const data = p.series.data(); const from = Math.max(0, Math.ceil(r.from)); const to = Math.min(data.length - 1, Math.floor(r.to));
+  const out = [];
+  for (let i = from; i <= to; i++) { const b = data[i]; const yh = p.series.priceToCoordinate(b.high); const yl = p.series.priceToCoordinate(b.low); if (!(yh >= -0.5 && yl <= pane.height + 0.5)) out.push({ i, yh, yl }); }
+  const marks = (window.__lastDraw || []).filter((m) => !(m.y >= -0.5 && m.y <= pane.height + 0.5)).map((m) => ({ n: m.n, y: m.y, x: m.x }));
+  return { ok: out.length === 0 && marks.length === 0, barsOut: out.slice(0, 4), marksOut: marks, visible: to - from + 1, range: r, len: data.length, pane };
+});
+
+export async function wheelTo(page, wantMode, dir) {
+  const v = await page.locator('[data-shell-scroll="chart"]').boundingBox();
+  for (let i = 0; i < 80; i++) {
+    const s = await page.evaluate(() => ({ mode: document.querySelector('[data-chart-pin]')?.dataset.chartPin, top: document.querySelector('[data-shell-scroll="chart"]').scrollTop }));
+    if (dir > 0 ? s.mode === wantMode : s.top <= 0) break;
+    await page.mouse.move(v.x + v.width / 2, v.y + v.height - 20);
+    await page.mouse.wheel(0, dir > 0 ? 80 : -120);
+    await page.waitForTimeout(80);
+  }
+  await page.waitForTimeout(900);
+}
+// Scroll by setting scrollTop (no pointer over the chart: never "touches" it).
+export async function scrollTo(page, top) {
+  await page.evaluate((t) => { const v = document.querySelector('[data-shell-scroll="chart"]'); v.scrollTop = t; v.dispatchEvent(new Event('scroll')); }, top);
+  await page.waitForTimeout(900);
+}
+export const tfBtn = (page, t) => page.locator('[data-shell-scroll="chart"] button', { hasText: new RegExp(`^${t}$`) }).first();
+export async function panChart(page, frac) {
+  const cv = await page.locator('[data-shell-scroll="chart"] canvas').first().boundingBox();
+  await page.mouse.move(cv.x + cv.width * 0.5, cv.y + cv.height * 0.45);
+  await page.mouse.down();
+  await page.mouse.move(cv.x + cv.width * (0.5 + frac), cv.y + cv.height * 0.45, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+}
+export const near = (a, b, e = 0.6) => Math.abs(a - b) <= e;
+export const rng = (r) => (r && typeof r === 'object' ? `{${r.from.toFixed(2)},${r.to.toFixed(2)}}` : String(r));

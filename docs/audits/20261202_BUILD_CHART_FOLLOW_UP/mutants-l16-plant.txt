@@ -1,0 +1,97 @@
+
+== PG1 a planted attribute in today's drawer (a change to what a player off the list sees): RAN; exit 1; 40 of 103 failed
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B1 BaggerBomb battle view (BaggerBombBattleV
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B1 BaggerBomb battle view (BaggerBombBattleView.jsx
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B2 BaggerBomb free-agent bar (FreeAgentBar.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B2 BaggerBomb free-agent bar (FreeAgentBar.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B3 BaggerBomb portfolio builder (AssetPicker
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B3 BaggerBomb portfolio builder (AssetPickerModal.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · C1 the v1 Film Room (FilmRoomScreen.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · C1 the v1 Film Room (FilmRoomScreen.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D1 Search / Explore (SearchDiscover.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D1 Search / Explore (SearchDiscover.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D2 the news feed (FantasyTimesFeed.jsx): eve
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D2 the news feed (FantasyTimesFeed.jsx): every step
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D3 a news story (StoryDetail.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D3 a news story (StoryDetail.jsx): every step as ma
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D4 Forge Discover (DiscoverPanel.jsx): every
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D4 Forge Discover (DiscoverPanel.jsx): every step a
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D5 Forge watchlist analysis (WatchlistAnalys
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D5 Forge watchlist analysis (WatchlistAnalysisView.
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D6 old dashboard watchlist (WatchlistContain
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D6 old dashboard watchlist (WatchlistContainer.jsx)
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · E1 League draft room (DraftBoardRoom.jsx): e
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · E1 League draft room (DraftBoardRoom.jsx): every st
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · E2 League pod before the open (AwaitingOpenP
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · E2 League pod before the open (AwaitingOpenPodView.
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F1 classic snake draft room (DraftRoomScreen
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F1 classic snake draft room (DraftRoomScreen.jsx): 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F2 snake draft console (CommandConsole.jsx):
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F2 snake draft console (CommandConsole.jsx): every 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F3 snake draft top performers (TopPerformers
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F3 snake draft top performers (TopPerformersModal.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F4 snake draft free agency (FreeAgencyResear
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F4 snake draft free agency (FreeAgencyResearchModal
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · A3 Battle View, its battle said no: every st
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says yes · A3 Battle View, its battle said no: every s
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · crypto from Search / Explore: every step as 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says yes · crypto from Search / Explore: every step as
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · index from Search / Explore: every step as m
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says yes · index from Search / Explore: every step as 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · sector fund from Search / Explore: every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says yes · sector fund from Search / Explore: every st
+
+== PG2 the gate takes the viewer's no for a yes (the new modal off the list): RAN; exit 1; 53 of 103 failed
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B1 BaggerBomb battle view (BaggerBombBattleVie
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B2 BaggerBomb free-agent bar (FreeAgentBar.jsx
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict B3 BaggerBomb portfolio builder (AssetPickerMo
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict C1 the v1 Film Room (FilmRoomScreen.jsx): the 
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D1 Search / Explore (SearchDiscover.jsx): the 
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D2 the news feed (FantasyTimesFeed.jsx): the v
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D3 a news story (StoryDetail.jsx): the viewer'
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D4 Forge Discover (DiscoverPanel.jsx): the vie
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D5 Forge watchlist analysis (WatchlistAnalysis
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict D6 old dashboard watchlist (WatchlistContainer
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict E1 League draft room (DraftBoardRoom.jsx): the
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict E2 League pod before the open (AwaitingOpenPod
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F1 classic snake draft room (DraftRoomScreen.j
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F2 snake draft console (CommandConsole.jsx): t
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F3 snake draft top performers (TopPerformersMo
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict F4 snake draft free agency (FreeAgencyResearch
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict no answer yet (the ask still out): today's mod
+   x OB-2: off the list — today's modal, byte for byte; a Battle View mount keeps its own battle's verdict never asked (signed out): today's modal, the '
+   x the positive controls: each differential above can fail on a browse stock the viewer's yes and no DIFFER, from the first step
+   x OB-4: the verdict is read once, when the modal opens a modal opened before the answer lands is today's modal and stays so while open; the next one ope
+   x OB-4: the verdict is read once, when the modal opens a modal opened on the yes keeps the new modal while open, whatever the page's answer does after (
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B1 BaggerBomb battle view (BaggerBombBattleV
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B1 BaggerBomb battle view (BaggerBombBattleView.jsx
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B2 BaggerBomb free-agent bar (FreeAgentBar.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B2 BaggerBomb free-agent bar (FreeAgentBar.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · B3 BaggerBomb portfolio builder (AssetPicker
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · B3 BaggerBomb portfolio builder (AssetPickerModal.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · C1 the v1 Film Room (FilmRoomScreen.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · C1 the v1 Film Room (FilmRoomScreen.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D1 Search / Explore (SearchDiscover.jsx): ev
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D1 Search / Explore (SearchDiscover.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D2 the news feed (FantasyTimesFeed.jsx): eve
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D2 the news feed (FantasyTimesFeed.jsx): every step
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D3 a news story (StoryDetail.jsx): every ste
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D3 a news story (StoryDetail.jsx): every step as ma
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D4 Forge Discover (DiscoverPanel.jsx): every
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D4 Forge Discover (DiscoverPanel.jsx): every step a
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D5 Forge watchlist analysis (WatchlistAnalys
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D5 Forge watchlist analysis (WatchlistAnalysisView.
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · D6 old dashboard watchlist (WatchlistContain
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · D6 old dashboard watchlist (WatchlistContainer.jsx)
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · E1 League draft room (DraftBoardRoom.jsx): e
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · E1 League draft room (DraftBoardRoom.jsx): every st
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · E2 League pod before the open (AwaitingOpenP
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · E2 League pod before the open (AwaitingOpenPodView.
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F1 classic snake draft room (DraftRoomScreen
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F1 classic snake draft room (DraftRoomScreen.jsx): 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F2 snake draft console (CommandConsole.jsx):
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F2 snake draft console (CommandConsole.jsx): every 
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F3 snake draft top performers (TopPerformers
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F3 snake draft top performers (TopPerformersModal.j
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) the viewer says no · F4 snake draft free agency (FreeAgencyResear
+   x review L1-6: off the list, today's modal as MAIN renders it (a golden made at main) never asked · F4 snake draft free agency (FreeAgencyResearchModal

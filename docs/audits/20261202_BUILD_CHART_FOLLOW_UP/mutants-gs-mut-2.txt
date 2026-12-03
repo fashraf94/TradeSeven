@@ -1,0 +1,57 @@
+
+== GS1b legacy mount unmarked (the every-row check): RAN; exit 1; 4 of 277 failed
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF paneDesktopActive: production layout, both sides priced, poll, research and breakdown
+   x OFF-5/OFF-6 — flag off: the whole legacy lifecycle is unchanged OFF chatResearch: a non-held chat symbol and a held one open the legacy builder payload
+   x the kill switch — AGENT_FORM_BATTLE_ENABLED false: the production layout is the pre-build capture desktop: the arena header, both sides priced, poll, research and breakdown
+   x OFF-5 (F15) — a mid-session swap, flag off OFF swapTransition: breakdown and research open across a swap; the poll restarts for the incoming symbol; a later poll
+
+== GS5b held mount unmarked (the every-row check): RAN; exit 1; 39 of 277 failed
+   x ON-F2a — a held symbol click on either side valid (player): the controlled view — qualified current, separate entry, same-observation extremes, no wsPrice, no builder, no request
+   x ON-F2a — a held symbol click on either side valid (CPU, and crypto): the CPU position, its own entry; crypto extremes carry no open (V-11)
+   x ON-F2b — open while good, update, failure, recovery a same-position quote updates in place; a failure closes before any stale render; recovery does not reopen; a click uses the recovered value
+   x ON-F2b — open while good, update, failure, recovery battle A→B with the same symbol: the view closes, and B never reopens it
+   x ON-F2b — open while good, update, failure, recovery a same-symbol swap at an identical price (re-entry) is a new position: the view closes
+   x ON-F2b — open while good, update, failure, recovery leaving and re-entering a position (CPU side): the view closes on leaving and stays closed on re-entry
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification a symbol held on both sides: player row → player, CPU row → CPU, untagged chat → player, CPU-tagged chat → CPU
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification non-held → held navigation re-enters admission; unheld → unheld stays legacy
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification held ↔ non-held transitions close the open view
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns R1 strictly older (both timed) → R2 kept
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns R1 newer → R1 adopted
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns equal times → R1 adopted (latest arrival)
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns R1 untimed → adopted with no time
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns R1 "NA" time → adopted with no time
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns an older valid-time record keeps being rejected on every later (cache-served) arrival; no extra requests
+   x ON-F3 — R1 starts, R2 starts and returns 110-style, then R1 returns a failed later request does not poison an earlier success that arrives after it
+   x ON-TIME — market time is evidence about the value it is attached to [A-7/V-9] a time later than the browser clock fails as a TIME only: the price stays usable, untimed
+   x ON-F4a — controller-off opening prop OLD, subscribed snapshot NEW [A-5/V-8] the exact nightly rewrite is a NEW position generation: observations dropped, details closed, entry falls to the start price else 0
+   x §7.2 item 4 — the controlled extremes are TODAY's only a genuine current timed in a previous session stays usable, but its high/low/open are withheld from today's slot
+   x ON-F2a (F7) — the CPU side: every unqualified state, including STALE stale (CPU): a good quote, then a failed poll — the CPU row reads the plain status and its click opens NO priced view; the retained tuple is never a de
+   x ON-F2b (F8) — the same lifecycle on the OTHER side of each scenario CPU: a same-position quote updates in place; a failure closes before any stale render; recovery does not reopen; a click uses the recovered value
+   x ON-F2b (F8) — the same lifecycle on the OTHER side of each scenario CPU: battle A→B with the same symbol closes the view, and B never reopens it
+   x ON-F2b (F8) — the same lifecycle on the OTHER side of each scenario CPU: a same-symbol re-entry at an IDENTICAL price (swap identity only) is a NEW position generation — the open view closes, the evidence restarts empty,
+   x ON-F2b (F8) — the same lifecycle on the OTHER side of each scenario player: leaving and re-entering a position closes the view on leaving and keeps it closed on re-entry
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides BTC (player): R1 strictly older (both timed) → R2 kept
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides BTC (player): R1 newer → R1 adopted
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides BTC (player): equal times → R1 adopted (latest arrival)
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides BTC (player): R1 untimed → adopted with no time
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides ETH (cpu): R1 strictly older (both timed) → R2 kept
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides ETH (cpu): R1 newer → R1 adopted
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides ETH (cpu): equal times → R1 adopted (latest arrival)
+   x ON-F3a (F10, parity) — crypto at the screen, on both sides ETH (cpu): R1 untimed → adopted with no time
+   x F2 — the gated path subscribes no symbols of its own; the socket hook still consumes global price events non-held research gets its effective price, a WebSocket price included; held scoring and the controlled view ignore
+   x F1 delta review D-1 — the controlled research view never receives a malformed name a held position whose name is an object: the controlled view's name is "AAPL"
+   x F1 delta review D-1 — the controlled research view never receives a malformed name a held position whose name is a number: the controlled view's name is "AAPL"
+   x F1 delta review D-1 — the controlled research view never receives a malformed name a held position whose name is a string (control): the controlled view's name is "Apple Inc."
+   x R2 — a received disappearance and same-stock return, delivered as one update (and a separately committed control) player: the open controlled research view and the open breakdown of the returning holding close; recovery 
+   x R2 — a received disappearance and same-stock return, delivered as one update (and a separately committed control) cpu: the open controlled research view and the open breakdown of the returning holding close; recovery reo
+   x R2 — a received disappearance and same-stock return, delivered as one update (and a separately committed control) a held research view on an UNCHANGED position stays open through the same update
+
+== GS6b non-held mount unmarked (the every-row check): RAN; exit 1; 7 of 277 failed
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification a non-held chat name opens the legacy builder path even while an unrelated held quote is unavailable
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification non-held → held navigation re-enters admission; unheld → unheld stays legacy
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification non-held → held navigation to an unqualified held name: the notice, no priced view
+   x ON-F2c — non-held research, both-sides resolution, navigation admission, reclassification held ↔ non-held transitions close the open view
+   x F2 — the gated path subscribes no symbols of its own; the socket hook still consumes global price events non-held research gets its effective price, a WebSocket price included; held scoring and the controlled view ignore
+   x R2 — a received disappearance and same-stock return, delivered as one update (and a separately committed control) a whole-battle discontinuity received between identical snapshots — a truncated trade history — invalidate
+   x R2 — a received disappearance and same-stock return, delivered as one update (and a separately committed control) a whole-battle discontinuity received between identical snapshots — the document going missing — invalidat
+plain exit=0

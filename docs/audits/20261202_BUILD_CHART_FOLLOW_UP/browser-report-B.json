@@ -1,0 +1,1969 @@
+{
+ "rows": [
+  {
+   "name": "D1@390: the viewer's yes held before the open (asked through sheetViewer.js)",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@390: opens on Chart",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@390: the read's band is drawn (SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@390: the checks are drawn (8 rows)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@390: the rule's marks drawn on their bars",
+   "pass": true,
+   "detail": {
+    "marks": 4,
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "D1@390: one viewer request; the read asked once for the stock",
+   "pass": true,
+   "detail": {
+    "viewer": 1,
+    "read": 1
+   }
+  },
+  {
+   "name": "D1@390: open — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "chart": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@390: open — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@390: open — the controls under 44 px are exactly main's shell's (names and sizes)",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@390: in the checks — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "chart": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@390: in the checks — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@390: in the checks — the controls under 44 px are exactly main's shell's",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 356,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@390: Analysis opens",
+   "pass": true,
+   "detail": {
+    "view": "analysis"
+   }
+  },
+  {
+   "name": "D1@390: Analysis · moving — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "analysis": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: Analysis · moving — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 9
+   }
+  },
+  {
+   "name": "D1@390: Analysis · ranks — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "analysis": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: Analysis · ranks — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@390: Analysis · smartMoney — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "analysis": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: Analysis · smartMoney — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@390: Analysis · sector — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 390,
+     "iw": 390
+    },
+    "analysis": {
+     "sw": 388,
+     "cw": 388
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@390: Analysis · sector — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@390: back on Chart — the read still drawn, still one viewer request",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "band": true,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@390: no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "D1@390 (control): the viewer's no → today's modal (no shell, no read request), one viewer request",
+   "pass": true,
+   "detail": {
+    "shell": false,
+    "drawer": true,
+    "kept": false,
+    "read": 0,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@390 (control): no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "D1@320: the viewer's yes held before the open (asked through sheetViewer.js)",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@320: opens on Chart",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@320: the read's band is drawn (SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@320: the checks are drawn (8 rows)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@320: the rule's marks drawn on their bars",
+   "pass": true,
+   "detail": {
+    "marks": 4,
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "D1@320: one viewer request; the read asked once for the stock",
+   "pass": true,
+   "detail": {
+    "viewer": 1,
+    "read": 1
+   }
+  },
+  {
+   "name": "D1@320: open — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "chart": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@320: open — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@320: open — the controls under 44 px are exactly main's shell's (names and sizes)",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@320: in the checks — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "chart": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@320: in the checks — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@320: in the checks — the controls under 44 px are exactly main's shell's",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 286,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@320: Analysis opens",
+   "pass": true,
+   "detail": {
+    "view": "analysis"
+   }
+  },
+  {
+   "name": "D1@320: Analysis · moving — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "analysis": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: Analysis · moving — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 9
+   }
+  },
+  {
+   "name": "D1@320: Analysis · ranks — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "analysis": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: Analysis · ranks — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@320: Analysis · smartMoney — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "analysis": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: Analysis · smartMoney — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@320: Analysis · sector — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 320,
+     "iw": 320
+    },
+    "analysis": {
+     "sw": 318,
+     "cw": 318
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@320: Analysis · sector — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@320: back on Chart — the read still drawn, still one viewer request",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "band": true,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@320: no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "D1@320 (control): the viewer's no → today's modal (no shell, no read request), one viewer request",
+   "pass": true,
+   "detail": {
+    "shell": false,
+    "drawer": true,
+    "kept": false,
+    "read": 0,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@320 (control): no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "D1@1280: the viewer's yes held before the open (asked through sheetViewer.js)",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@1280: opens on Chart",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "asked": true,
+    "kept": true
+   }
+  },
+  {
+   "name": "D1@1280: the read's band is drawn (SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@1280: the checks are drawn (8 rows)",
+   "pass": true,
+   "detail": {
+    "band": "SETUP CHECK · DAILY · as of Tue Nov 17 close · Pullback and Resume · present — touched its 20-day ($195.62) and closed back above it.",
+    "rows": 8,
+    "checks": true,
+    "hint": true,
+    "marks": 4
+   }
+  },
+  {
+   "name": "D1@1280: the rule's marks drawn on their bars",
+   "pass": true,
+   "detail": {
+    "marks": 4,
+    "ok": true,
+    "n": [
+     1,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "D1@1280: one viewer request; the read asked once for the stock",
+   "pass": true,
+   "detail": {
+    "viewer": 1,
+    "read": 1
+   }
+  },
+  {
+   "name": "D1@1280: open — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "chart": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@1280: open — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@1280: open — the controls under 44 px are exactly main's shell's (names and sizes)",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@1280: in the checks — no sideways scroll",
+   "pass": true,
+   "detail": {
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "chart": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)",
+   "pass": false,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     }
+    ],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@1280: in the checks — every tap target at least 44 × 44 px but main's own chart toolbar, sections and logo link",
+   "pass": true,
+   "detail": {
+    "beyond": [],
+    "n": 20
+   }
+  },
+  {
+   "name": "D1@1280: in the checks — the controls under 44 px are exactly main's shell's",
+   "pass": true,
+   "detail": {
+    "small": [
+     {
+      "name": "1D",
+      "tag": "",
+      "w": 42.5,
+      "h": 28
+     },
+     {
+      "name": "1W",
+      "tag": "",
+      "w": 46,
+      "h": 28
+     },
+     {
+      "name": "SMA",
+      "tag": "",
+      "w": 57.6,
+      "h": 28
+     },
+     {
+      "name": "S/R",
+      "tag": "",
+      "w": 48.7,
+      "h": 28
+     },
+     {
+      "name": "A",
+      "tag": "dark",
+      "w": 35,
+      "h": 19
+     },
+     {
+      "name": "PRICE LEVELS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "MOMENTUM SIGNALS ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "VOLUME & RANGE ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     },
+     {
+      "name": "SECTOR CONTEXT ▶",
+      "tag": "",
+      "w": 868,
+      "h": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "D1@1280: Analysis opens",
+   "pass": true,
+   "detail": {
+    "view": "analysis"
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · moving — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "analysis": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · moving — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 9
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · ranks — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "analysis": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · ranks — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · smartMoney — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "analysis": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · smartMoney — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · sector — the tab's body shows, no sideways scroll",
+   "pass": true,
+   "detail": {
+    "body": true,
+    "sel": "true",
+    "doc": {
+     "sw": 1280,
+     "iw": 1280
+    },
+    "analysis": {
+     "sw": 900,
+     "cw": 900
+    },
+    "ok": true
+   }
+  },
+  {
+   "name": "D1@1280: Analysis · sector — every tap target at least 44 × 44 px",
+   "pass": true,
+   "detail": {
+    "small": [],
+    "n": 8
+   }
+  },
+  {
+   "name": "D1@1280: back on Chart — the read still drawn, still one viewer request",
+   "pass": true,
+   "detail": {
+    "view": "chart",
+    "band": true,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@1280: no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "D1@1280 (control): the viewer's no → today's modal (no shell, no read request), one viewer request",
+   "pass": true,
+   "detail": {
+    "shell": false,
+    "drawer": true,
+    "kept": false,
+    "read": 0,
+    "viewer": 1
+   }
+  },
+  {
+   "name": "D1@1280 (control): no page error",
+   "pass": true,
+   "detail": {
+    "errors": []
+   }
+  },
+  {
+   "name": "reduced motion off (D1@390): Analysis fades in",
+   "pass": true,
+   "detail": {
+    "first": [
+     0.184466,
+     0.306943,
+     0.422031,
+     0.528812,
+     0.630462,
+     0.71884
+    ]
+   }
+  },
+  {
+   "name": "reduced motion off (D1@390): the page under the chart eases into place",
+   "pass": true,
+   "detail": {
+    "frames": [
+     "matrix(1, 0, 0, 1, 0, 266.019)",
+     "matrix(1, 0, 0, 1, 0, 240.846)",
+     "matrix(1, 0, 0, 1, 0, 222.239)",
+     "matrix(1, 0, 0, 1, 0, 200.419)"
+    ]
+   }
+  },
+  {
+   "name": "reduced motion on (D1@390): Analysis shows at once",
+   "pass": true,
+   "detail": {
+    "first": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "reduced motion on (D1@390): the page under the chart moves at once into place",
+   "pass": true,
+   "detail": {
+    "frames": []
+   }
+  }
+ ],
+ "fails": [
+  "D1@390: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+  "D1@390: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)",
+  "D1@320: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+  "D1@320: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)",
+  "D1@1280: open — every tap target at least 44 × 44 px (the founder's rule, literally)",
+  "D1@1280: in the checks — every tap target at least 44 × 44 px (the founder's rule, literally)"
+ ],
+ "info": [
+  {
+   "name": "D1@390: open — every tap target drawn",
+   "taps": [
+    {
+     "name": "Close",
+     "tag": "shellClose",
+     "w": 44,
+     "h": 44
+    },
+    {
+     "name": "Analysis",
+     "tag": "shellPill",
+     "w": 176,
+     "h": 44
+    },
+    {
+     "name": "Chart",
+     "tag": "shellPill",
+     "w": 176,
+     "h": 44
+    },
+    {
+     "name": "1D",
+     "tag": "",
+     "w": 42.5,
+     "h": 28
+    },
+    {
+     "name": "1W",
+     "tag": "",
+     "w": 46,
+     "h": 28
+    },
+    {
+     "name": "SMA",
+     "tag": "",
+     "w": 57.6,
+     "h": 28
+    },
+    {
+     "name": "S/R",
+     "tag": "",
+     "w": 48.7,
+     "h": 28
+    },
+    {
+     "name": "Rule",
+     "tag": "rulePill",
+     "w": 54,
+     "h": 44
+    },
+    {
+     "name": "A",
+     "tag": "dark",
+     "w": 35,
+     "h": 19
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 117.9
+    },
+    {
+     "name": "✓ 20-day above the 50-day — holds $195.62 20-day",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 81.7
+    },
+    {
+     "name": "✓ 50-day rising over five sessions — holds $188.",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 81.7
+    },
+    {
+     "name": "✓ The touch — holds $194.61 lowest of three lows",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 117.9
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 99.8
+    },
+    {
+     "name": "✓ Within the stretch limit — holds $200.37 close",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 99.8
+    },
+    {
+     "name": "· Close at or above the 20-session high — not pr",
+     "tag": "checkRow,checkResult",
+     "w": 376,
+     "h": 99.8
+    },
+    {
+     "name": "PRICE LEVELS ▶",
+     "tag": "",
+     "w": 356,
+     "h": 40
+    },
+    {
+     "name": "MOMENTUM SIGNALS ▶",
+     "tag": "",
+     "w": 356,
+     "h": 40
+    },
+    {
+     "name": "VOLUME & RANGE ▶",
+     "tag": "",
+     "w": 356,
+     "h": 40
+    },
+    {
+     "name": "SECTOR CONTEXT ▶",
+     "tag": "",
+     "w": 356,
+     "h": 40
+    }
+   ]
+  },
+  {
+   "name": "D1@390: requests",
+   "fetches": [
+    "/api/research/sheet-viewer",
+    "/api/stocks/historical",
+    "/api/stocks/prices",
+    "/api/stocks/fundamentals",
+    "/api/research/setup-read",
+    "/api/stocks/peer-rankings",
+    "/api/stocks/sector-rankings"
+   ]
+  },
+  {
+   "name": "D1@320: open — every tap target drawn",
+   "taps": [
+    {
+     "name": "Close",
+     "tag": "shellClose",
+     "w": 44,
+     "h": 44
+    },
+    {
+     "name": "Analysis",
+     "tag": "shellPill",
+     "w": 141,
+     "h": 44
+    },
+    {
+     "name": "Chart",
+     "tag": "shellPill",
+     "w": 141,
+     "h": 44
+    },
+    {
+     "name": "1D",
+     "tag": "",
+     "w": 42.5,
+     "h": 28
+    },
+    {
+     "name": "1W",
+     "tag": "",
+     "w": 46,
+     "h": 28
+    },
+    {
+     "name": "SMA",
+     "tag": "",
+     "w": 57.6,
+     "h": 28
+    },
+    {
+     "name": "S/R",
+     "tag": "",
+     "w": 48.7,
+     "h": 28
+    },
+    {
+     "name": "Rule",
+     "tag": "rulePill",
+     "w": 54,
+     "h": 44
+    },
+    {
+     "name": "A",
+     "tag": "dark",
+     "w": 35,
+     "h": 19
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 117.9
+    },
+    {
+     "name": "✓ 20-day above the 50-day — holds $195.62 20-day",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 81.7
+    },
+    {
+     "name": "✓ 50-day rising over five sessions — holds $188.",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 98.4
+    },
+    {
+     "name": "✓ The touch — holds $194.61 lowest of three lows",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 170.9
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 99.8
+    },
+    {
+     "name": "✓ Within the stretch limit — holds $200.37 close",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 134.6
+    },
+    {
+     "name": "· Close at or above the 20-session high — not pr",
+     "tag": "checkRow,checkResult",
+     "w": 306,
+     "h": 136.8
+    },
+    {
+     "name": "PRICE LEVELS ▶",
+     "tag": "",
+     "w": 286,
+     "h": 40
+    },
+    {
+     "name": "MOMENTUM SIGNALS ▶",
+     "tag": "",
+     "w": 286,
+     "h": 40
+    },
+    {
+     "name": "VOLUME & RANGE ▶",
+     "tag": "",
+     "w": 286,
+     "h": 40
+    },
+    {
+     "name": "SECTOR CONTEXT ▶",
+     "tag": "",
+     "w": 286,
+     "h": 40
+    }
+   ]
+  },
+  {
+   "name": "D1@320: requests",
+   "fetches": [
+    "/api/research/sheet-viewer",
+    "/api/stocks/historical",
+    "/api/stocks/prices",
+    "/api/stocks/fundamentals",
+    "/api/research/setup-read",
+    "/api/stocks/peer-rankings",
+    "/api/stocks/sector-rankings"
+   ]
+  },
+  {
+   "name": "D1@1280: open — every tap target drawn",
+   "taps": [
+    {
+     "name": "Close",
+     "tag": "shellClose",
+     "w": 44,
+     "h": 44
+    },
+    {
+     "name": "Analysis",
+     "tag": "shellPill",
+     "w": 432,
+     "h": 44
+    },
+    {
+     "name": "Chart",
+     "tag": "shellPill",
+     "w": 432,
+     "h": 44
+    },
+    {
+     "name": "1D",
+     "tag": "",
+     "w": 42.5,
+     "h": 28
+    },
+    {
+     "name": "1W",
+     "tag": "",
+     "w": 46,
+     "h": 28
+    },
+    {
+     "name": "SMA",
+     "tag": "",
+     "w": 57.6,
+     "h": 28
+    },
+    {
+     "name": "S/R",
+     "tag": "",
+     "w": 48.7,
+     "h": 28
+    },
+    {
+     "name": "Rule",
+     "tag": "rulePill",
+     "w": 54,
+     "h": 44
+    },
+    {
+     "name": "A",
+     "tag": "dark",
+     "w": 35,
+     "h": 19
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "✓ 20-day above the 50-day — holds $195.62 20-day",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "✓ 50-day rising over five sessions — holds $188.",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "✓ The touch — holds $194.61 lowest of three lows",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 99.8
+    },
+    {
+     "name": "✓ Close above the 20-day — holds $200.37 close $",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "✓ Within the stretch limit — holds $200.37 close",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "· Close at or above the 20-session high — not pr",
+     "tag": "checkRow,checkResult",
+     "w": 888,
+     "h": 81.7
+    },
+    {
+     "name": "PRICE LEVELS ▶",
+     "tag": "",
+     "w": 868,
+     "h": 40
+    },
+    {
+     "name": "MOMENTUM SIGNALS ▶",
+     "tag": "",
+     "w": 868,
+     "h": 40
+    },
+    {
+     "name": "VOLUME & RANGE ▶",
+     "tag": "",
+     "w": 868,
+     "h": 40
+    },
+    {
+     "name": "SECTOR CONTEXT ▶",
+     "tag": "",
+     "w": 868,
+     "h": 40
+    }
+   ]
+  },
+  {
+   "name": "D1@1280: requests",
+   "fetches": [
+    "/api/research/sheet-viewer",
+    "/api/stocks/historical",
+    "/api/stocks/prices",
+    "/api/stocks/fundamentals",
+    "/api/research/setup-read",
+    "/api/stocks/peer-rankings",
+    "/api/stocks/sector-rankings"
+   ]
+  }
+ ]
+}

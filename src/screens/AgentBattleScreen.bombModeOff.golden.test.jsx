@@ -150,10 +150,15 @@ const chip = symbol => container.querySelector(`[data-cockpit-monitoring-symbol=
 const stable = (s) => s.replace(/[0-9a-f]{64}/g, '<hash>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>');
 // Every prop, functions named by kind only: the KEYS are the contract (no bombContext off).
 const propsRecord = (p) => JSON.parse(stable(JSON.stringify(p, (k, v) => (typeof v === 'function' ? '[function]' : v === undefined ? '[undefined]' : v))));
+// The follow-up build (research modal outside a battle, R-33) marks the Battle View's three mounts
+// `agentBattleMount` at every flag value. Check, then strip: each row below first asserts every
+// props object the screen handed carries `agentBattleMount: true`; only that one key is then left
+// out, and everything else must still equal main's golden. The golden file is not regenerated.
+const unmarked = (p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'agentBattleMount'));
 const snapshot = () => ({
   screen: { sha256: createHash('sha256').update(stable(container.innerHTML)).digest('hex'), length: container.innerHTML.length },
-  modal: OPENED.props.length ? propsRecord(OPENED.props.at(-1)) : null,
-  modalKeys: OPENED.props.length ? Object.keys(OPENED.props.at(-1)).sort() : null,
+  modal: OPENED.props.length ? propsRecord(unmarked(OPENED.props.at(-1))) : null,
+  modalKeys: OPENED.props.length ? Object.keys(unmarked(OPENED.props.at(-1))).sort() : null,
 });
 
 const SCENES = {
@@ -179,6 +184,7 @@ describe('mode off: the Battle View renders and hands research exactly what main
     const got = await SCENES[name]();
     if (GENERATE) { out[name] = got; return; }
     expect(golden, 'golden file missing — it is generated only at the pre-build tree').not.toBeNull();
+    expect(OPENED.props.map((p) => p.agentBattleMount), 'every research mount of the Battle View is marked agentBattleMount (R-33)').toEqual(OPENED.props.map(() => true));
     expect(got.modalKeys).toEqual(golden[name].modalKeys);
     expect(got.modal).toEqual(golden[name].modal);
     expect(got.screen).toEqual(golden[name].screen);

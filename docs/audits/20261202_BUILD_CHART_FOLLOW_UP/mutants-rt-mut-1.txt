@@ -1,0 +1,43 @@
+
+== RT1 no Cache-Control header: RAN; exit 1; 4 of 10 failed
+   x GET /api/research/sheet-viewer a player on the list: 200 { allowlisted: true }, private and never stored
+   x GET /api/research/sheet-viewer signed out: 401 before any answer, still private and never stored
+   x GET /api/research/sheet-viewer a wrong verb: 405 (POST, PUT, DELETE), before auth
+   x GET /api/research/sheet-viewer rate-limited: the caller's own window full → 429; another caller is still answered
+
+== RT2 the header only on a 200: RAN; exit 1; 4 of 10 failed
+   x GET /api/research/sheet-viewer a player on the list: 200 { allowlisted: true }, private and never stored
+   x GET /api/research/sheet-viewer signed out: 401 before any answer, still private and never stored
+   x GET /api/research/sheet-viewer a wrong verb: 405 (POST, PUT, DELETE), before auth
+   x GET /api/research/sheet-viewer rate-limited: the caller's own window full → 429; another caller is still answered
+
+== RT3 any verb is answered: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer a wrong verb: 405 (POST, PUT, DELETE), before auth
+
+== RT4 no sign-in needed (an anonymous no): RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer signed out: 401 before any answer, still private and never stored
+
+== RT5 no per-user limit: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer rate-limited: the caller's own window full → 429; another caller is still answered
+
+== RT6 the limit shared by every caller: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer rate-limited: the caller's own window full → 429; another caller is still answered
+
+== RT7 the answer names the list too: RAN; exit 1; 5 of 10 failed
+   x GET /api/research/sheet-viewer a player on the list: 200 { allowlisted: true }, private and never stored
+   x GET /api/research/sheet-viewer a player off the list: 200 { allowlisted: false }
+   x GET /api/research/sheet-viewer the list is read at call time: removed from the variable, the next answer is false; unset, nobody
+   x GET /api/research/sheet-viewer only ever the caller's own answer: a uid named in the query, the body or a header changes nothing
+   x GET /api/research/sheet-viewer the answer is ONE key, a boolean — nothing about the list or anyone else
+
+== RT8 the answer for a uid the request names: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer only ever the caller's own answer: a uid named in the query, the body or a header changes nothing
+
+== RT9b (with RT9) the answer from the load-time list: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer the list is read at call time: removed from the variable, the next answer is false; unset, nobody
+
+== RT10 a Firestore read for the list: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer never reads or writes: zero database touches on every path, and the source imports only the middleware, auth and the allowlist reader
+
+== RT11 the middleware skipped: RAN; exit 1; 1 of 10 failed
+   x GET /api/research/sheet-viewer the middleware's per-IP limit answers first (its own 429)

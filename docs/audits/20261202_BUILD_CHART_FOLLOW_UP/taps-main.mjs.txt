@@ -1,0 +1,29 @@
+// SCRATCH: the chart view's tap targets on main's shell (tree-main, flags forced on) — are the sub-44 controls main's?
+// node taps-main.mjs <port>
+import { chromium } from 'file:///C:/Users/fashr/portfolio-duel/node_modules/playwright-core/index.mjs';
+const BASE = `http://127.0.0.1:${process.argv[2] || 5198}`;
+const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+for (const [w, h, mobile] of [[390, 844, true], [320, 640, true], [1280, 800, false]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/?chartReadFixture=A`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForSelector('[data-shell-view]', { timeout: 120000 });
+  if ((await page.evaluate(() => document.querySelector('[data-shell-view]').dataset.shellView)) !== 'chart') await page.locator('[data-shell-pill="chart"]').click();
+  await page.waitForSelector('[data-chart-read]', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const small = await page.evaluate(() => {
+    const root = document.querySelector('[data-shell-view]')?.closest('[role="dialog"]') ?? document.body;
+    const out = [];
+    for (const el of root.querySelectorAll('button, [role="tab"], [role="button"], a[href], input, select')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || el.closest('[aria-hidden="true"], [inert]')) continue;
+      const sc = el.closest('[data-shell-scroll]');
+      if (sc && getComputedStyle(sc).display === 'none') continue;
+      if (r.width < 44 || r.height < 44) out.push({ name: (el.getAttribute('aria-label') || el.innerText || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40), w: +r.width.toFixed(1), h: +r.height.toFixed(1) });
+    }
+    return out;
+  });
+  console.log(`main@${w}`, JSON.stringify(small));
+  await ctx.close();
+}
+await browser.close();

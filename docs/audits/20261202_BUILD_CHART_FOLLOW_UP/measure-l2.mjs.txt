@@ -1,0 +1,115 @@
+// SCRATCH — the browser rows for review L2-1..L2-3 (the follow-up build), on A's fixture page (flags forced on).
+// Usage: node measure-l2.mjs <port> <out.json> [<shots dir>]
+//   L2-1  one real held mouse drag (sampled every 2 px while held, then released and the pointer moved away), 8 fixtures
+//         × 390 / 320 × compact / full × right / left: no mark's tick under the OHLC row or the basis note, and every
+//         square within 15 px of its own mark, at every sample and after the release.
+//   L2-2  F1 with the 30m bars held 3 s, Battle tapped on its first visit, compact and full: the box is the plot and
+//         today's 44 px row; the Battle chart lands on the same plot with its own row (full height: no jump at all).
+//   L2-3  A with the 1W bars held 4 s, compact: the bars in between are fitted (never set to their last 12); the weeks
+//         land on their last 12.
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { launch, open, wheelTo, tfBtn } from '../rv/L2-notes/lib.mjs';
+const [port, outFile, shots] = process.argv.slice(2);
+if (shots) mkdirSync(shots, { recursive: true });
+const H = { 390: 844, 320: 640, 1280: 800 };
+const rows = [];
+const row = (name, pass, detail) => { rows.push({ name, pass: !!pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
+const browser = await launch();
+
+// ── L2-1 ──
+const measure = (page) => page.evaluate(() => {
+  const p = window.__probe;
+  const ohlc = [...document.querySelectorAll('[data-shell-scroll="chart"] div')].find((d) => /^O\s/.test(d.innerText || '') && d.style.position === 'absolute');
+  const pr = ohlc.parentElement.getBoundingClientRect();
+  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x0: r.left - pr.left, x1: r.right - pr.left, y1: r.bottom - pr.top }; };
+  const rowB = box(ohlc); const note = box(document.querySelector('[data-basis-note]'));
+  const pane = p.chart.paneSize(); const ts = p.chart.timeScale(); const r = ts.getVisibleLogicalRange();
+  const ops = window.__ops || [];
+  const lines = ops.filter((o) => o.op === 'line' && o.n !== 'stub' && o.x1 > 0 && o.x0 < pane.width && o.y > -1 && o.y < pane.height + 1);
+  const paths = ops.filter((o) => o.op === 'path');
+  const squares = ops.filter((o) => o.op === 'square');
+  const underOf = (y, x0, x1) => (rowB && y < rowB.y1 && x1 > rowB.x0 && x0 < rowB.x1 ? 'row' : null) || (note && y < note.y1 && x1 > note.x0 && x0 < note.x1 ? 'note' : null);
+  // half a pixel's rounding allowed (a stroke's edge exactly on a box's edge)
+  const under = lines.map((o) => ({ o, u: underOf(o.y - o.w / 2 + 0.5, Math.max(0, o.x0), Math.min(pane.width, o.x1)) })).filter((z) => z.u).map(({ o, u }) => `t${o.n}@${o.y.toFixed(1)}[${Math.max(0, o.x0).toFixed(0)}-${Math.min(pane.width, o.x1).toFixed(0)}]<${u}`);
+  const own = (n) => { const pa = paths.find((q) => q.n === n && q.points.length === 4); if (pa) return pa.points[1][1]; const l = lines.find((q) => q.n === n); return l ? l.y : null; };
+  const apart = squares.map((s) => ({ s, y: own(s.n) })).filter(({ s, y }) => y !== null && Math.abs(s.y - y) > 15).map(({ s, y }) => `s${s.n}@${s.y.toFixed(1)}/t@${y.toFixed(1)}`);
+  return { range: [+r.from.toFixed(2), +r.to.toFixed(2)], spacing: Math.abs(ts.logicalToCoordinate(1) - ts.logicalToCoordinate(0)), under, apart, drawn: lines.length };
+});
+for (const w of [390, 320]) for (const code of ['A', 'AW', 'BRK', 'C', 'D', 'DOWN', 'EXT', 'F1']) for (const mode of ['compact', 'full']) for (const dir of [1, -1]) {
+  const { ctx, page } = await open(browser, code, { w, h: H[w], mobile: true, port: +port });
+  if (mode === 'compact') await wheelTo(page, 'compact', +1);
+  const m0 = await measure(page);
+  const cv = await page.locator('[data-shell-scroll="chart"] canvas').first().boundingBox();
+  const x0 = cv.x + cv.width * (dir > 0 ? 0.2 : 0.8); const y0 = cv.y + cv.height * 0.6;
+  await page.mouse.move(x0, y0); await page.mouse.down();
+  const total = 9 * m0.spacing + 14;
+  const bad = new Map(); let n = 0; let last = m0;
+  for (let d = 2; d <= total; d += 2) {
+    await page.mouse.move(x0 + dir * d, y0); await page.waitForTimeout(40);
+    const m = await measure(page); last = m; n++;
+    const key = [...m.under, ...m.apart].join(' ');
+    if (key && !bad.has(key)) bad.set(key, m.range);
+  }
+  await page.mouse.up(); await page.mouse.move(2, 2); await page.waitForTimeout(400);
+  const after = await measure(page);
+  const afterKey = [...after.under, ...after.apart].join(' ');
+  const moved = Math.abs(after.range[0] - m0.range[0]) > 1;
+  row(`L2-1 ${code}@${w} ${mode} drag ${dir > 0 ? 'right' : 'left'}: no tick under the OHLC row or the note, every square by its mark (${n} samples, then released)`,
+    moved && bad.size === 0 && !afterKey, { start: m0.range, end: last.range, released: after.range, moved, during: [...bad].map(([k, r]) => `[${r}] ${k}`).slice(0, 4), after: afterKey || null });
+  if (shots && code === 'EXT' && dir > 0 && mode === 'compact') await page.screenshot({ path: `${shots}/L2-1-EXT-${w}-compact-dragged.png`, clip: { x: 0, y: 0, width: w, height: Math.min(H[w], 430) } });
+  await ctx.close();
+}
+
+// ── L2-2 ──
+for (const [w, h] of [[390, 844], [320, 640], [1280, 800]]) for (const mode of ['compact', 'full']) {
+  const { ctx, page } = await open(browser, 'F1', { w, h, mobile: w < 768, port: +port, delay: '30m:3000' });
+  if (mode === 'compact') await wheelTo(page, 'compact', +1);
+  await page.evaluate(() => {
+    window.__frames = [];
+    const tick = () => {
+      const pin = document.querySelector('[data-chart-pin]'); const root = pin?.firstElementChild;
+      const kind = !root ? null : root.hasAttribute('data-shell-chart-state') ? root.dataset.shellChartState : 'chart';
+      const rowH = kind === 'chart' ? root.firstElementChild?.getBoundingClientRect().height : null;
+      window.__frames.push({ pin: pin?.dataset.chartPin, kind, h: root ? root.getBoundingClientRect().height : null, rowH, lit: [...document.querySelectorAll('[data-chart-pill]')].find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.chartPill ?? null });
+      if (!window.__stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => window.__frames.at(-1));
+  await page.locator('[data-chart-pill="battle"]').click();
+  await page.waitForTimeout(5000);
+  const fr = await page.evaluate(() => { window.__stop = true; return window.__frames; });
+  const box = fr.find((f) => f.kind === 'battle-loading' || f.kind === 'battle-idle');
+  const landed = [...fr].reverse().find((f) => f.kind === 'chart');
+  const plotBox = box ? box.h - 44 : null;
+  const plotLanded = landed?.rowH != null ? landed.h - landed.rowH : null;
+  const jump = box && landed ? +(landed.h - box.h).toFixed(1) : null;
+  const ok = mode === 'full' ? box && landed && Math.abs(jump) <= 1 : box && landed && Math.abs(plotBox - plotLanded) <= 1;
+  row(`L2-2 F1@${w} ${mode}: Battle's first loading box ${mode === 'full' ? 'is the Battle chart\'s height (no jump)' : 'is the plot + today\'s 44 px row; the Battle chart lands on the same plot'}`,
+    ok, { pinBefore: before?.pin, box: box ? +box.h.toFixed(1) : null, landed: landed ? +landed.h.toFixed(1) : null, battleRow: landed?.rowH != null ? +landed.rowH.toFixed(1) : null, jump });
+  await ctx.close();
+}
+
+// ── L2-3 ──
+for (const [w, h] of [[390, 844], [320, 640], [1280, 800]]) {
+  const { ctx, page } = await open(browser, 'A', { w, h, mobile: w < 768, port: +port, delay: '1w:4000' });
+  await wheelTo(page, 'compact', +1);
+  const n0 = await page.evaluate(() => window.__tsLog.length);
+  await tfBtn(page, '1W').click();
+  await page.waitForTimeout(700);
+  const mid = await page.evaluate(() => { const p = window.__probe; const r = p.chart.timeScale().getVisibleLogicalRange(); return { len: p.series.data().length, range: r ? [+r.from.toFixed(2), +r.to.toFixed(2)] : null }; });
+  if (shots && w === 390) await page.screenshot({ path: `${shots}/L2-3-A-390-compact-1W-in-between.png`, clip: { x: 0, y: 0, width: w, height: 430 } });
+  await page.waitForTimeout(4300);
+  const end = await page.evaluate(() => { const p = window.__probe; const r = p.chart.timeScale().getVisibleLogicalRange(); return { len: p.series.data().length, range: r ? [+r.from.toFixed(2), +r.to.toFixed(2)] : null }; });
+  const calls = await page.evaluate((n) => window.__tsLog.slice(n).map((e) => `${e.m}${e.arg ? JSON.stringify(e.arg) : ''}`), n0);
+  const lastTwelveDaily = calls.some((c) => /setVisibleLogicalRange\{"from":39\.5,"to":51\.5\}/.test(c));
+  const weeksLast12 = end.range && Math.abs(end.range[0] - (end.len - 12.5)) < 0.01 && Math.abs(end.range[1] - (end.len - 0.5)) < 0.01;
+  row(`L2-3 A@${w} compact, 1W held: the bars in between fitted (never their last 12); the weeks land on their last 12`, !lastTwelveDaily && weeksLast12, { mid, end, calls: calls.slice(0, 6) });
+  await ctx.close();
+}
+
+await browser.close();
+writeFileSync(outFile, JSON.stringify({ port: +port, at: new Date().toISOString(), rows }, null, 1));
+const failed = rows.filter((r) => !r.pass).length;
+console.log(`\n${rows.length} rows, ${rows.length - failed} pass, ${failed} fail`);

@@ -1,0 +1,50 @@
+Pacific/Auckland 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 15:30 ET (16 h): today append 2026-11-15 | ET append 2026-11-16
+  Sun, Nov 22, 06:30 .. Mon, Nov 23, 15:30 ET (34 h): today append 2026-11-22 | ET patch 2026-11-16
+  Sun, Nov 29, 06:30 .. Mon, Nov 30, 15:30 ET (34 h): today append 2026-11-29 | ET patch 2026-11-23
+Australia/Sydney 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 15:30 ET (16 h): today append 2026-11-15 | ET append 2026-11-16
+  Sun, Nov 22, 08:30 .. Mon, Nov 23, 15:30 ET (32 h): today append 2026-11-22 | ET patch 2026-11-16
+  Sun, Nov 29, 08:30 .. Mon, Nov 30, 15:30 ET (32 h): today append 2026-11-29 | ET patch 2026-11-23
+Asia/Tokyo 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 15:30 ET (16 h): today append 2026-11-15 | ET append 2026-11-16
+  Sun, Nov 22, 10:30 .. Mon, Nov 23, 15:30 ET (30 h): today append 2026-11-22 | ET patch 2026-11-16
+  Sun, Nov 29, 10:30 .. Mon, Nov 30, 15:30 ET (30 h): today append 2026-11-29 | ET patch 2026-11-23
+Asia/Kolkata 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 15:30 ET (16 h): today append 2026-11-15 | ET append 2026-11-16
+  Sun, Nov 22, 13:30 .. Mon, Nov 23, 15:30 ET (27 h): today append 2026-11-22 | ET patch 2026-11-16
+  Sun, Nov 29, 13:30 .. Mon, Nov 30, 15:30 ET (27 h): today append 2026-11-29 | ET patch 2026-11-23
+Europe/Berlin 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 15:30 ET (16 h): today append 2026-11-15 | ET append 2026-11-16
+  Sun, Nov 22, 18:30 .. Mon, Nov 23, 15:30 ET (22 h): today append 2026-11-22 | ET patch 2026-11-16
+  Sun, Nov 29, 18:30 .. Mon, Nov 30, 15:30 ET (22 h): today append 2026-11-29 | ET patch 2026-11-23
+Europe/London 
+  Sun, Nov 22, 19:30 .. Sun, Nov 22, 23:30 ET (5 h): today append 2026-11-23 | ET patch 2026-11-16
+  Sun, Nov 29, 19:30 .. Sun, Nov 29, 23:30 ET (5 h): today append 2026-11-30 | ET patch 2026-11-23
+UTC 
+  Sun, Nov 22, 19:30 .. Sun, Nov 22, 23:30 ET (5 h): today append 2026-11-23 | ET patch 2026-11-16
+  Sun, Nov 29, 19:30 .. Sun, Nov 29, 23:30 ET (5 h): today append 2026-11-30 | ET patch 2026-11-23
+America/Sao_Paulo 
+  Sun, Nov 22, 22:30 .. Sun, Nov 22, 23:30 ET (2 h): today append 2026-11-23 | ET patch 2026-11-16
+  Sun, Nov 29, 22:30 .. Sun, Nov 29, 23:30 ET (2 h): today append 2026-11-30 | ET patch 2026-11-23
+America/New_York no difference
+America/Chicago 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 00:30 ET (1 h): today patch 2026-11-09 | ET append 2026-11-16
+  Mon, Nov 23, 00:30 .. Mon, Nov 23, 00:30 ET (1 h): today patch 2026-11-16 | ET append 2026-11-23
+  Mon, Nov 30, 00:30 .. Mon, Nov 30, 00:30 ET (1 h): today patch 2026-11-23 | ET append 2026-11-30
+America/Denver 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 01:30 ET (2 h): today patch 2026-11-09 | ET append 2026-11-16
+  Mon, Nov 23, 00:30 .. Mon, Nov 23, 01:30 ET (2 h): today patch 2026-11-16 | ET append 2026-11-23
+  Mon, Nov 30, 00:30 .. Mon, Nov 30, 01:30 ET (2 h): today patch 2026-11-23 | ET append 2026-11-30
+America/Los_Angeles 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 02:30 ET (3 h): today patch 2026-11-09 | ET append 2026-11-16
+  Mon, Nov 23, 00:30 .. Mon, Nov 23, 02:30 ET (3 h): today patch 2026-11-16 | ET append 2026-11-23
+  Mon, Nov 30, 00:30 .. Mon, Nov 30, 02:30 ET (3 h): today patch 2026-11-23 | ET append 2026-11-30
+America/Anchorage 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 03:30 ET (4 h): today patch 2026-11-09 | ET append 2026-11-16
+  Mon, Nov 23, 00:30 .. Mon, Nov 23, 03:30 ET (4 h): today patch 2026-11-16 | ET append 2026-11-23
+  Mon, Nov 30, 00:30 .. Mon, Nov 30, 03:30 ET (4 h): today patch 2026-11-23 | ET append 2026-11-30
+Pacific/Honolulu 
+  Mon, Nov 16, 00:30 .. Mon, Nov 16, 04:30 ET (5 h): today patch 2026-11-09 | ET append 2026-11-16
+  Mon, Nov 23, 00:30 .. Mon, Nov 23, 04:30 ET (5 h): today patch 2026-11-16 | ET append 2026-11-23
+  Mon, Nov 30, 00:30 .. Mon, Nov 30, 04:30 ET (5 h): today patch 2026-11-23 | ET append 2026-11-30

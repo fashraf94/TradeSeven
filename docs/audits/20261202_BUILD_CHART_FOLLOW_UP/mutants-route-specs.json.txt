@@ -1,0 +1,68 @@
+[
+  {
+    "name": "RT1 no Cache-Control header",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  res.setHeader('Cache-Control', 'private, no-store');\n",
+    "repl": ""
+  },
+  {
+    "name": "RT2 the header only on a 200",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  res.setHeader('Cache-Control', 'private, no-store');\n",
+    "repl": "  if (req.method === 'GET' && req.headers?.authorization) res.setHeader('Cache-Control', 'private, no-store');\n"
+  },
+  {
+    "name": "RT3 any verb is answered",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed. Use GET.' });\n",
+    "repl": ""
+  },
+  {
+    "name": "RT4 no sign-in needed (an anonymous no)",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  const user = await requireAuth(req, res);\n  if (!user) return;\n",
+    "repl": "  const user = (await requireAuth(req, { status() { return { json() {} }; }, setHeader() {} })) ?? { uid: '' };\n"
+  },
+  {
+    "name": "RT5 no per-user limit",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  if (sheetViewerRateLimited(user.uid)) return res.status(429).json({ error: 'rate_limited' });\n",
+    "repl": ""
+  },
+  {
+    "name": "RT6 the limit shared by every caller",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  if (sheetViewerRateLimited(user.uid)) return",
+    "repl": "  if (sheetViewerRateLimited('all')) return"
+  },
+  {
+    "name": "RT7 the answer names the list too",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  return res.status(200).json({ allowlisted: isCockpitOwnerAllowlisted(user.uid) === true });",
+    "repl": "  return res.status(200).json({ allowlisted: isCockpitOwnerAllowlisted(user.uid) === true, list: process.env.COCKPIT_ALLOWLIST_UIDS ?? '' });"
+  },
+  {
+    "name": "RT8 the answer for a uid the request names",
+    "file": "api/research/sheet-viewer.js",
+    "find": "isCockpitOwnerAllowlisted(user.uid) === true",
+    "repl": "isCockpitOwnerAllowlisted(req.query?.uid ?? user.uid) === true"
+  },
+  {
+    "name": "RT9b (with RT9) the answer from the load-time list",
+    "file": "api/research/sheet-viewer.js",
+    "find": "isCockpitOwnerAllowlisted(user.uid) === true",
+    "repl": "(globalThis.__SV_LIST ??= new Set(String(process.env.COCKPIT_ALLOWLIST_UIDS ?? '').split(',').map((s) => s.trim()).filter(Boolean))).has(user.uid)"
+  },
+  {
+    "name": "RT10 a Firestore read for the list",
+    "file": "api/research/sheet-viewer.js",
+    "find": "import { isCockpitOwnerAllowlisted } from '../_utils/callRecords/mode.js';\n",
+    "repl": "import { isCockpitOwnerAllowlisted } from '../_utils/callRecords/mode.js';\nimport { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';\n"
+  },
+  {
+    "name": "RT11 the middleware skipped",
+    "file": "api/research/sheet-viewer.js",
+    "find": "  if (applySecurityMiddleware(req, res, { rateLimit: { limit: SHEET_VIEWER_IP_RATE_LIMIT.limit, windowMs: SHEET_VIEWER_IP_RATE_LIMIT.windowMs } })) {\n    return;\n  }\n",
+    "repl": ""
+  }
+]

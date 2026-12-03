@@ -1,0 +1,62 @@
+[
+  {
+    "name": "FF0 the modal as at 528e15b3 (no viewer gate)",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "mode": "head",
+    "rev": "528e15b3"
+  },
+  {
+    "name": "M1 the gate ignores agentBattleMount",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": " && agentBattleMount !== true && viewerAllowlisted === true;",
+    "repl": " && viewerAllowlisted === true;"
+  },
+  {
+    "name": "M2 the gate ignores the battle's sheetContext",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": "sheetMode === 'allowlist' && !battleSheet && agentBattleMount",
+    "repl": "sheetMode === 'allowlist' && agentBattleMount"
+  },
+  {
+    "name": "M3 the verdict read live on every render",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": "const [viewerAllowlisted] = useState(() => sheetViewerVerdict());",
+    "repl": "const viewerAllowlisted = sheetViewerVerdict();"
+  },
+  {
+    "name": "M4 the gate ignores the flag's value",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": "const viewerShell = sheetMode === 'allowlist' && !battleSheet",
+    "repl": "const viewerShell = !battleSheet"
+  },
+  {
+    "name": "M5 the gate's mode is 'on' for everyone off the list too",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": "sheetModeOn(viewerShell ? 'on' : sheetMode,",
+    "repl": "sheetModeOn(sheetMode === 'allowlist' ? 'on' : sheetMode,"
+  },
+  {
+    "name": "M6 the yes skips the asset check (the browse shell asked as a battle)",
+    "file": "src/components/draft/AssetResearchModal.jsx",
+    "find": "sheetModeOn(viewerShell ? 'on' : sheetMode, { agentBattle: battleSheet, verdict: battleSheet, asset: shellAsset })",
+    "repl": "(viewerShell || sheetModeOn(sheetMode, { agentBattle: battleSheet, verdict: battleSheet, asset: shellAsset }))"
+  },
+  {
+    "name": "M7 the Battle View's live mount drops agentBattleMount",
+    "file": "src/screens/AgentBattleScreen.jsx",
+    "find": "          version={2}\r\n          agentBattleMount\r\n",
+    "repl": "          version={2}\r\n"
+  },
+  {
+    "name": "M8 the non-held gated mount drops agentBattleMount",
+    "file": "src/screens/AgentBattleScreen.jsx",
+    "find": "            agentBattleMount\r\n            defaultTab=\"baggerbomb\"\r\n            defaultTimeframe=\"bomb\"\r\n            wsPrice=",
+    "repl": "            defaultTab=\"baggerbomb\"\r\n            defaultTimeframe=\"bomb\"\r\n            wsPrice="
+  },
+  {
+    "name": "M9 a browse mount (Search) marks itself a battle mount",
+    "file": "src/components/Search/SearchDiscover.jsx",
+    "find": "          showActionButton={false}\r\n          version={2}\r\n        />",
+    "repl": "          showActionButton={false}\r\n          version={2}\r\n          agentBattleMount\r\n        />"
+  }
+]

@@ -107,6 +107,8 @@ import { STATE_ROWS, bodyFor, previousFor } from '../Research/ChartRead/__fixtur
 import { readLineOf } from '../Research/ChartRead/chartRead.js';
 import { prepareChartData } from '../Research/chartUtils.js';
 import { formatPrice } from '../Research/ChartRead/format.js';
+import { startSheetViewerVerdict, resetSheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
+import { auth } from '../../firebase/config';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -131,6 +133,7 @@ const answer = (status, body) => () => ({ ok: status >= 200 && status < 300, sta
 let container;
 let root;
 beforeEach(() => {
+  auth.currentUser = { uid: 'player-1' }; // the signed-in Firebase user: OB-6's viewer answer is this player's (sheetViewer.js)
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(NOW));
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
@@ -822,5 +825,61 @@ describe('failures and where there is no slot (RD-11, RD-12)', () => {
     if ($('[data-shell-pill="chart"]')) await toChart();
     expect(readCalls()).toEqual([]);
     expect($('[data-chart-read]')).toBeNull();
+  });
+});
+
+// The research modal outside a battle (the follow-up build of 2 Dec 2026, OB-6): under the sheet's 'allowlist', a player
+// the server calls allowlisted gets the new modal on a browse mount (sheetViewer.js; the differential rows are
+// AssetResearchModal.sheetViewer.jsdom.test.jsx) — and the read and the opening view there follow their OWN flags.
+describe('OB-6: a browse stock under the sheet\'s \'allowlist\' and the viewer\'s yes — the read and the opening view follow their own flags', () => {
+  beforeEach(async () => {
+    FLAG.sheet = 'allowlist';
+    resetSheetViewerVerdict();
+    expect(await startSheetViewerVerdict('player-1', { request: async () => true })).toBe(true);
+  });
+  afterEach(() => { resetSheetViewerVerdict(); });
+  it("the read as shipped ('allowlist') and the opening view as shipped ('chart'): it opens on Chart at 1D, the read asked once and shown, its checks and marks drawn", async () => {
+    FLAG.read = 'allowlist';
+    await browse();
+    expect($('[data-shell-view]').dataset.shellView).toBe('chart');
+    expect(net.calls.filter((c) => c[0] === 'history').map((c) => c[2])).toEqual(['1d']);
+    expect(readCalls()).toEqual([['fetchWithAuth', '/api/research/setup-read?symbol=CEG']]);
+    expect(bandText()).toContain('Pullback and Resume');
+    expect($('[data-chart-read-checks]')).toBeTruthy();
+    expect(drawn().length).toBeGreaterThan(0);
+  });
+  it("the read's own 'off': it opens on Analysis and asks no read, Chart included (OV-5)", async () => {
+    FLAG.read = 'off';
+    await browse();
+    expect($('[data-shell-view]').dataset.shellView).toBe('analysis');
+    await toChart();
+    expect(readCalls()).toEqual([]);
+    expect($('[data-chart-read]')).toBeNull();
+  });
+  it("the opening view's own 'analysis': it opens on Analysis; Chart then asks the read and shows it", async () => {
+    FLAG.read = 'allowlist';
+    FLAG.open = 'analysis';
+    await browse();
+    expect($('[data-shell-view]').dataset.shellView).toBe('analysis');
+    expect(readCalls()).toEqual([]);
+    await toChart();
+    expect(readCalls()).toHaveLength(1);
+    expect(bandText()).toContain('Pullback and Resume');
+  });
+  it("the read route not admitting this player (its own allowlist, a 404): the shell stays, with no read slot", async () => {
+    FLAG.read = 'allowlist';
+    net.read = answer(404, { error: 'chart_read_unavailable' });
+    await browse();
+    expect($('[data-shell-view]').dataset.shellView).toBe('chart');
+    expect(readCalls()).toHaveLength(1);
+    expect($('[data-chart-read]')).toBeNull();
+  });
+  it("the positive control — the viewer's no: today's modal, no shell and no read asked", async () => {
+    resetSheetViewerVerdict();
+    expect(await startSheetViewerVerdict('player-1', { request: async () => false })).toBe(false);
+    FLAG.read = 'allowlist';
+    await browse();
+    expect($('[data-shell-view]')).toBeNull();
+    expect(readCalls()).toEqual([]);
   });
 });

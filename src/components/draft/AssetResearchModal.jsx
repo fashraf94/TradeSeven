@@ -42,6 +42,7 @@ import { SHELL_COPY } from '../Research/Sheet/sheetCopy';
 import { visibleViewportHeight } from '../Research/Sheet/sheetViewport';
 import { opensInRedZone } from '../Research/Sheet/sheetOpen';
 import { resolveSheetMode, sheetModeOn } from '../Research/Sheet/sheetMode';
+import { sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchView, seeOnChartTimeframe, isChartTimeframe, isLiveZoneMode, viewOnShellAppear, shellChartHeight } from '../Research/Sheet/shellView';
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
 import { priceText } from '../Research/priceFormat';
@@ -191,6 +192,10 @@ const AssetResearchModal = ({
   // stance, latest sentence, questions, packs, the Ask) — the profile and the
   // preset questions are not shown there. Without it nothing here changes.
   sheetContext = null,
+  // The research modal outside a battle (OB-2): the agent Battle View's three mounts say so. Their shell follows
+  // the battle's own verdict (sheetContext above) at every value of the flag; without this every other mount is
+  // "outside a battle", where the viewer's own allowlist verdict (sheetViewer.js) counts under 'allowlist'.
+  agentBattleMount = false,
 }) => {
   const controlledMode = controlledQuote != null;
   const controlledValid = controlledMode
@@ -241,7 +246,14 @@ const AssetResearchModal = ({
   // verdict; every other mount is browse, on at 'on' only. Off, nothing below changes.
   const shellAsset = isCrypto ? 'crypto' : isIndexAsset ? 'index' : isSectorETF ? 'sectorEtf' : 'stock';
   const battleSheet = sheetContext != null && typeof sheetContext === 'object';
-  const shellOn = version >= 2 && sheetModeOn(resolveSheetMode(), { agentBattle: battleSheet, verdict: battleSheet, asset: shellAsset });
+  // OB-1 – OB-5: outside a battle (no sheetContext, not one of the Battle View's mounts), under 'allowlist', a player the
+  // server calls allowlisted gets exactly what 'on' shows this mount — the gate is asked with 'on' (a crypto, an index or
+  // a sector ETF stays off there too, R-35). The verdict is read ONCE, when the modal opens: one that lands later never
+  // changes an open modal (OB-4). Under 'off' and 'on', and for a battle mount, the mode is the flag's own.
+  const [viewerAllowlisted] = useState(() => sheetViewerVerdict());
+  const sheetMode = resolveSheetMode();
+  const viewerShell = sheetMode === 'allowlist' && !battleSheet && agentBattleMount !== true && viewerAllowlisted === true;
+  const shellOn = version >= 2 && sheetModeOn(viewerShell ? 'on' : sheetMode, { agentBattle: battleSheet, verdict: battleSheet, asset: shellAsset });
   // Build C's content — the archetype's lens on the stock — is the battle mounts' Analysis view.
   const sheetOn = shellOn && battleSheet;
   // FQ-9 (founder ruling 2026-11-08): with Bomb mode also on, a measured held stock
