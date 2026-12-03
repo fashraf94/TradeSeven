@@ -365,3 +365,32 @@ describe('the book layout behind the deploy ceremony: both band figures pause (R
     expect(pulse().getAttribute('data-hub-band-pulse')).not.toBe('paused');
   });
 });
+
+// Amendment I PH-96: the Scouting Board is a sheet too, so both band figures pause behind it, as behind every other sheet the book layout
+// opens (CommandCenterHub.bandPauseSheets.jsdom.test.jsx; the board's rows are here, since it needs the deploy provider this suite mounts).
+describe('the book layout behind the Scouting Board: both band figures pause, and run again once it closes (Amendment I PH-96)', () => {
+  it.each(['mobile', 'desktop'])('%s: both figures run at rest, pause while the board is open, and run again once it closes', async (site) => {
+    renderConnected(site);
+    for (let i = 0; i < 6; i += 1) await flush();
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    const [a, x] = [agentFigure(), archetypeFigure()];
+    expect(pausedNow()).toEqual([false, false]);
+    if (site === 'mobile') {
+      // On the phone the board is opened from the Loadout sheet's Deploy card, and takes the sheet's place (review S4W-1).
+      act(() => { byRole(strip(), 'button', /Open loadout$/)[0].click(); });
+      await flush();
+      const loadout = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getAttribute('aria-label') === 'Loadout');
+      act(() => { byRole(loadout, 'button', COPY.deploy.scoutingBoard)[0].click(); });
+    } else {
+      act(() => { byRole(card(), 'button', COPY.deploy.scoutingBoard)[0].click(); });
+    }
+    await flush();
+    expect(document.querySelector('[data-board]')).not.toBeNull();
+    expect([agentFigure(), archetypeFigure()]).toEqual([a, x]);
+    expect(pausedNow()).toEqual([true, true]);
+    act(() => { document.querySelector('[data-board-close]').click(); });
+    await flush();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(pausedNow()).toEqual([false, false]);
+  });
+});

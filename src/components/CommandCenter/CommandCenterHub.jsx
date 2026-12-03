@@ -495,8 +495,8 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
             // on only while the hub's form is: agentFormFlags.test.js), so ShadowCanvas's tier and still switch go unread.
             // The portfolio hub's slice 3 (PH-17): in the book layout the armory opens in its own sheet (BookLayout.jsx), never in
             // the hero's box. Slice 2 (Amendment C PH-35, PH-40): there the stage is the two-agent band (ShadowStage.jsx, BookBand.jsx),
-            // whose agent figure is this hero, the same element; both band figures are paused behind the armory's sheet, so the phone
-            // draws one live figure, as today.
+            // whose agent figure is this hero, the same element. Both band figures pause behind any sheet, as the pulse does (Amendment I
+            // PH-96), so behind the armory's sheet the phone draws one live figure, the sheet's centre, as today.
             <PhoneArmoryScope open={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? false : sheet.sheet === HUB_SHEETS.ARCHETYPE} agent={runtime.agent} onClose={runtime.closeSheet} opener={sheet.opener} reducedMotion={shared.reducedMotion} width={width}>
               {/* Slice 4: with the switch on the stage sits in the band's open scope in either layout (the hero never remounts). */}
               {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED ? (
@@ -510,7 +510,7 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
                     summaries={shared.summaries}
                     reducedMotion={shared.reducedMotion}
                     createdAttemptId={shared.createdAttemptId}
-                    paused={use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet === BOOK_SHEETS.ARMORY : coverOpen}
+                    paused={use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet !== null : coverOpen}
                     holdPhase={deploy?.holdPhase ?? null}
                     progress={deploy?.progress ?? null}
                   />
@@ -700,7 +700,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers (BookLayout.jsx settleLoadoutEntry).
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED) settleLoadoutEntry(use(HubBookReadContext), sheet, rootRef.current);
   // Slice 3: in the book layout the stage selects no area. Slice 2 keeps that site (review S2G-1): the stage's connector re-measures on
-  // a change of area, so the null also clears today's dotted connector the moment the band takes the stage's place.
+  // a change of area, so the null also clears today's dotted connector the moment the band takes the stage's place. In the book layout
+  // both band figures pause behind any sheet, as the pulse does (Amendment I PH-96); today's hub keeps its own pause.
   const stage = (
     <ShadowStage
       composition={composition}
@@ -716,7 +717,7 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
       reducedMotion={shared.reducedMotion}
       areaEvent={areaEvent}
       createdAttemptId={shared.createdAttemptId}
-      paused={AGENT_FORM_ARMORY_ENABLED ? coverOpen || sheet.sheet === HUB_SHEETS.ARCHETYPE : coverOpen}
+      paused={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? coverOpen || sheet.sheet !== null : AGENT_FORM_ARMORY_ENABLED ? coverOpen || sheet.sheet === HUB_SHEETS.ARCHETYPE : coverOpen}
       holdPhase={deploy?.holdPhase ?? null}
       progress={deploy?.progress ?? null}
     />

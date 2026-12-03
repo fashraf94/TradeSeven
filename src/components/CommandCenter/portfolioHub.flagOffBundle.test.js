@@ -270,9 +270,10 @@ function withoutSwitch(code) {
 // The round before the flip (spec PH-61): the hub file one more, 22 (the phone header's short date, at its own prop).
 // The cleanup after the flip (Amendment G PH-75): ShadowStage.jsx one more, 16 (the phone hero's wrapper, the agent figure's cell in the
 // band's grid, so the name is placed above the figure without moving it in the tree).
+// Amendment I PH-96: the hub file one more, 23 (the desktop stage's pause: in the book layout the band's figures pause behind any sheet).
 const SLICE3_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the switch sites it holds]
-  [HUB, ['default'], 22],
+  [HUB, ['default'], 23],
   ['src/components/CommandCenter/PhoneTabs.jsx', ['PhonePanel', 'PhoneTabRow'], 5],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 16],
   ['src/components/CommandCenter/HubAgentForm.jsx', ['default', 'HubAgentFormContext'], 1],

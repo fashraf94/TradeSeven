@@ -688,7 +688,7 @@ describe('no "Shadow" in the band or the bar: no word, region name or figure lab
 // ── 6. Behind the armory ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('behind the armory, both band figures pause (PH-40); the phone\'s archetype figure moves (Amendment I PH-96)', () => {
-  it('mobile: both figures live at rest (Amendment I PH-96); both paused while the armory\'s sheet is open; neither after Escape', async () => {
+  it('mobile: both figures live at rest (Amendment I PH-96); both paused while the armory\'s sheet is open and on the Loadout sheet it closes back onto; neither once that closes', async () => {
     await render('mobile');
     const a = agentFigure();
     const x = archetypeFigure();
@@ -711,10 +711,17 @@ describe('behind the armory, both band figures pause (PH-40); the phone\'s arche
     press(armory, 'Escape');
     await flush();
     expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    // The armory closes back onto the Loadout sheet (PH-52), a sheet too: both stay paused until it closes (Amendment I PH-96).
+    const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(loadout).not.toBeNull();
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([true, true]);
+    press(loadout, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
     expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
   });
 
-  it('desktop: both figures live at rest, both paused behind the armory dialog, live again after it closes', async () => {
+  it('desktop: both figures live at rest, both paused behind the armory dialog and the Loadout sheet it closes back onto, live again once that closes', async () => {
     await render('desktop');
     const a = agentFigure();
     const x = archetypeFigure();
@@ -730,6 +737,12 @@ describe('behind the armory, both band figures pause (PH-40); the phone\'s arche
     press(armory, 'Escape');
     await flush();
     expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(loadout).not.toBeNull();
+    expect([propsOf(a).paused, propsOf(x).paused]).toEqual([true, true]);
+    press(loadout, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
     expect([propsOf(a).paused, propsOf(x).paused]).toEqual([false, false]);
   });
 
