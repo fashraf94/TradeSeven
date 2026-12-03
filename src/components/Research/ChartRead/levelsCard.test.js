@@ -5,13 +5,31 @@
 // conditions turned off alone, and the card appended to the strip as its last card with its own tab.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { levelsCardOf, levelsTodayLine, withLevels, levelsCardText, LEVELS_CITES } from './levelsCard.js';
+import { levelsCardOf, levelsTodayLine, withLevels, LEVELS_CITES } from './levelsCard.js';
 import { LEVELS_RULE, setupLevelsOf } from './setupLevels.js';
 import { readLineOf } from './chartRead.js';
 import { stripOf } from './strip.js';
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
 import { formatPrice } from './format.js';
 import { bodyFor } from './__fixtures__/chartReadRecords.js';
+
+/** Every line the card shows, in order, as text, for the honesty sweep below (LV-11). The cites' squares as digits. A
+ *  test helper (review LB3-7: it was exported from levelsCard.js with no production caller); the rendered card's own
+ *  words are the copy module's, pinned element by element in AssetResearchModal.levels.jsdom.test.jsx. */
+function levelsCardText(card, { battle = false } = {}) {
+  if (!card) return [];
+  if (card.state === 'unavailable') return [card.line];
+  const lvl = (x) => [x.word, x.price, ...(!battle && x.cite != null ? [`${x.side} ${x.cite}`] : []), x.cost].join(' · ');
+  const out = [`${card.title} · ${card.asOf}`, lvl(card.stop)];
+  if (card.state === 'noTarget') out.push(card.priorHigh);
+  else {
+    out.push(lvl(card.target), `${card.ratioWord} ${card.ratio}`);
+    if (card.belowOne) out.push(card.belowOne);
+    if (card.today) out.push(card.today);
+  }
+  out.push(card.foot);
+  return out;
+}
 
 const SESSION = '2026-11-17';
 // Today so far shows (TD-1): today (ET) a session after the record's, its session open, the header printing a price.

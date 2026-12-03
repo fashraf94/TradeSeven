@@ -101,19 +101,3 @@ export function withLevels(strip, card) {
     tabs: [...strip.tabs, { key: 'levels', label: C.tabs.levels, sub: null, dim: false, index: strip.cards.length }],
   };
 }
-
-/** Every line the card shows, in order, as text (assistive tech, the honesty sweep, tests). The cites' squares as digits. */
-export function levelsCardText(card, { battle = false } = {}) {
-  if (!card) return [];
-  if (card.state === 'unavailable') return [card.line];
-  const lvl = (x) => [x.word, x.price, ...(!battle && x.cite != null ? [`${x.side} ${x.cite}`] : []), x.cost].join(' · ');
-  const out = [`${card.title} · ${card.asOf}`, lvl(card.stop)];
-  if (card.state === 'noTarget') out.push(card.priorHigh);
-  else {
-    out.push(lvl(card.target), `${card.ratioWord} ${card.ratio}`);
-    if (card.belowOne) out.push(card.belowOne);
-    if (card.today) out.push(card.today);
-  }
-  out.push(card.foot);
-  return out;
-}

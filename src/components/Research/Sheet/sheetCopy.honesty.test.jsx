@@ -203,8 +203,13 @@ describe('the Chart view\'s read: every template and every literal of its copy m
 // LV-11: the levels card's own forbidden words, on top of the read's.
 const LEVELS_FORBIDDEN = ['will', 'likely', 'should', 'buy', 'sell', 'odds', 'win', 'live'];
 
+// Review LB1-2 (refuter LBV1-2): the Chart view's read components too — the levels card's words are swept as copy (LV-11),
+// so a word written into a component would pass every sweep; ChartReadCards.jsx's header already claims none is.
 describe('the sheet components hold no words of their own — every string is the copy module\'s', () => {
-  it.each(['AnalysisSheet.jsx', 'AskReply.jsx', 'ShellTabs.jsx', 'WhatsMoving.jsx'])('%s has no JSX text or string child with letters', (file) => {
+  it.each([
+    'AnalysisSheet.jsx', 'AskReply.jsx', 'ShellTabs.jsx', 'WhatsMoving.jsx',
+    '../ChartRead/ChartReadBand.jsx', '../ChartRead/ChartReadCards.jsx', '../ChartRead/ChartReadChecks.jsx', '../ChartRead/ChartReadPage.jsx', '../ChartRead/ChartReadStrip.jsx',
+  ])('%s has no JSX text or string child with letters', (file) => {
     const src = readFileSync(path.join(HERE, file), 'utf8');
     const ast = Parser.extend(acornJsx()).parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
     const bad = [];

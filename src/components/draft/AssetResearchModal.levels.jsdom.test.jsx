@@ -511,6 +511,20 @@ describe('LV-1 — who sees the card', () => {
     expect($('[data-strip-tab="levels"]')).toBeNull();
     expect('plan' in scene()).toBe(false);
   }, 30_000);
+  // Review LB3-1 (refuter LBV3-1): every other 'off' row ran under the read 'on'; main ships the read 'allowlist', where
+  // the read's own answer is the list's yes — so an 'off' read as 'allowlist' there passed every row.
+  it("'off' under CHART_READ_MODE 'allowlist' (main's read), the viewer on the list: no card, no tab, no plan, no wide card (review LB3-1)", async () => {
+    FLAG.levels = 'off'; FLAG.read = 'allowlist'; VIEWER.yes = true;
+    await open('LEVELS_ABOVE_ONE');
+    expect($('[data-strip-tab]')).toBeTruthy(); // the premise: the read shows its checks
+    expect($('[data-strip-tab="levels"]')).toBeNull();
+    expect('plan' in scene()).toBe(false);
+    remount();
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    expect($('[data-check-row]')).toBeTruthy(); // the premise: the column
+    expect($('[data-chart-levels-wide]')).toBeNull();
+    expect('plan' in scene()).toBe(false);
+  }, 30_000);
 });
 
 describe("BC-5 / SB-8 under V1.3 — on a battle mount the only stop in the Chart view is the setup's levels card", () => {
