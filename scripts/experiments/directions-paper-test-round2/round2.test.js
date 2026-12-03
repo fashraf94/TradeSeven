@@ -8,10 +8,11 @@ import { writeVerbGrep } from '../directions-paper-test/lib.mjs';
 import { emptyBook } from '../directions-paper-test/checks.mjs';
 import { quotesModel } from '../directions-paper-test/render.mjs';
 import {
-  timingReadOf, packOf, packText, armALine, armAEntry, armAComparison, armAPick, armATool, shortlistTool, armBTool, READS, COMMON_SECTION,
+  timingReadOf, packOf, packText, armALine, armAEntry, armAComparison, armAPick, armATool, shortlistTool, armBTool, READS, COMMON_SECTION, asPrinted,
 } from './arms.mjs';
 import {
-  judgeA, judgeB, shortlistOf, rejudgeForm, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE,
+  judgeA, judgeB, shortlistOf, rejudgeForm, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, steadyOf, verdictOf, textProblem,
+  MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE,
 } from './counts.mjs';
 import { HERE, CAP_CALLS, CAP_USD } from './run.mjs';
 import { modelTexts } from './render.mjs';
@@ -207,5 +208,48 @@ describe('the counts', () => {
     const texts = modelTexts({ answers: [{ input: { reply: 'A reply the model wrote, long enough to scan.' } }] });
     expect(quotesModel('{"x": "the model wrote, long enough"}', texts)).toBe(true);
     expect(quotesModel('{"x": 1}', texts)).toBe(false);
+  });
+  it('criterion 1 holds at 95% of arm B\'s plans passing, and not at 90%', () => {
+    const steady = { A: steadyOf(results.answers.filter((r) => r.arm === 'A')), B: steadyOf(results.answers.filter((r) => r.arm === 'B')) };
+    const at = (passing, plans) => verdictOf({ ...c, insideTheRules: { ...c.insideTheRules, B: { ...c.insideTheRules.B, passing, plans } } }, steady).comparison.criteria[1].holds;
+    expect([at(19, 20), at(9, 10)]).toEqual([true, false]);
+  });
+});
+
+// Rows added in review (mutation battery, report §14.2): each pins a rule a surviving mutant could change.
+describe('the edges', () => {
+  it('a band edge is inside the band; a fraction is printed to a tenth of a percent', () => {
+    expect(armALine({ levels: { low_20_bar: 0.15, twice_daily_range: 0.2 } })).toEqual({ distancePct: 0.15, rule: 'low_20_bar' });
+    expect(asPrinted(0.0834)).toBe(0.083);
+  });
+  it('the 50-day average reads not rising, or can\'t tell, from the stored check', () => {
+    expect(packOf('AAPL', rec({ checks: [{ id: 'slow_rising', result: false }] }), CANDS[0]).rising).toBe('not rising');
+    expect(packOf('AAPL', rec({ checks: [] }), CANDS[0]).rising).toBe("can't tell");
+  });
+  it('a plan with no names never waits', () => {
+    expect(armAEntry([]).when).toBe('next_open');
+  });
+  it('a text at its limit passes, one character over fails', () => {
+    expect([textProblem('x'.repeat(140), 140), textProblem('x'.repeat(141), 140)]).toEqual([null, 'too_long']);
+  });
+  it('a cited figure off by a tenth fails; a whole percent must sit within half a point of a figure shown', () => {
+    expect(citationOk({ symbol: 'AAPL', what: 'from_50_day_average', value: '+11.2%' }, ['AAPL'], packs)).toBe(false);
+    expect(quotedFigures('It sits 13% above', [packs.AAPL])[0].matched).toBe(false);
+    expect(quotedFigures('It sits 11% above', [packs.AAPL])[0].matched).toBe(true);
+  });
+  it('the price-word screen catches "underperforms"', () => {
+    expect(PRICE_WORDS_RE.test('If it underperforms its fund.')).toBe(true);
+  });
+  it('the menu offers no sector fund for names in two sectors', () => {
+    expect(comparisonOffered({ type: 'sector_fund', symbols: ['XLK'] }, ['AAPL', 'JPM'], ctx.candidates)).toBe(false);
+  });
+  it('the re-judging fails a stored pass whose form now has a problem', () => {
+    const stored = { answers: [{ arm: 'B', outcome: 'answered', shortlist: { names: ['AAPL'] }, input: bAnswer([bPlan({ slot: 'long' })]), judged: judgeB(bAnswer([bPlan()]), ctx) }] };
+    const again = rejudgeForm(stored).answers[0].judged.plans[0];
+    expect([again.form, again.pass]).toEqual([['unknown_field:slot'], false]);
+  });
+  it('a disagreement is reasoned by a citation that checks out, with no "against the read" line', () => {
+    const p = judgeB(bAnswer([bPlan({ names: ['MSFT'], lines: [{ symbol: 'MSFT', level: 'low_20_bar', distancePct: 0.08 }], entry: { when: 'next_open', cites: { symbol: 'MSFT', what: 'from_20_day_average', value: '+5.3%' }, reason: 'It holds above its 20-day average.' } })]), ctx).plans[0];
+    expect([p.agrees, p.againstRead, p.citations.entry, p.disagreementReasoned]).toEqual([false, false, true, true]);
   });
 });
