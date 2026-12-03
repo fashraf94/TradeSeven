@@ -17,8 +17,8 @@
 //     meets the names and the desks' lines first (review S2W-6), and it carries no hold percentage, which belongs beside a visible line
 //     (review S2W-3; the hold control draws its own fill).
 // Words: the model's (hub/bandModel.js) — the hub's agent's name, the view's archetype name, each desk's strip text, the split's text.
-// No "Shadow" in any word, region name or figure label (PH-29). On the phone the archetype's figure is a still (PH-15); both figures
-// take the stage's pause (PH-40). The pulse, the halo and the presets have no built source and are not drawn (PH-41, PH-3).
+// No "Shadow" in any word, region name or figure label (PH-29). On the phone the archetype's figure moves at its setting's rate (PH-89,
+// 'live' since PH-96); both figures take the stage's pause (PH-40), which in the book layout holds them behind any sheet (PH-96). The pulse, the halo and the presets have no built source and are not drawn (PH-41, PH-3).
 // Slice 4 (spec §4 slice 4; the design's Band6): each half is one button, with the design's chevron beside the name, opening its sheet
 // (BookSheets.jsx) — the agent's half the agent's sheet, the archetype's half the archetype's. The button is a sibling laid over the
 // half's grid cells, never a new parent of its parts, so the agent's figure (today's hero, the same element) never remounts; the
@@ -252,8 +252,9 @@ function BandStatus({ shape, who, text, tone, right = false, area, hidden = fals
 }
 
 /**
- * The archetype's figure: the archetype the book runs under, in its armor (the wide armory's centre figure's parts). A still on the
- * phone (PH-15), live elsewhere; paused with the agent's (PH-40). With no archetype the form knows, its box stays empty: no figure has a
+ * The archetype's figure: the archetype the book runs under, in its armor (the wide armory's centre figure's parts). On the phone it
+ * moves at the rate hub/hubFlags.js BAND_ARCHETYPE_PHONE sets ('live' since Amendment I PH-96; PH-15, PH-89), live elsewhere; paused with
+ * the agent's, behind any sheet and the deploy's ceremony (PH-40, PH-96). With no archetype the form knows, its box stays empty: no figure has a
  * source then (PH-41). Its accessible name says which archetype and whether it moves, as the hero's does (spec V1.2 §10). While the half
  * is a button (`hidden`), the figure is hidden from screen readers: the button already says the name, the role and the status, so the name
  * is heard once (the round before the flip; the slice 4 report's R-7).
@@ -380,7 +381,7 @@ export function BandRest({ shape, phone = false, paused = false, reducedMotion =
   const archetypeButton = asButtons ? <BandHalfButton who={HALF.ARCHETYPE} area={areas.archetype} label={BOOK.band.openHalf(band.archetype.name, band.archetype.role, band.archetype.status)} onOpen={open.archetype} /> : null;
   const press = asButtons ? <style data-hub-band-press="">{BAND_PRESS_CSS}</style> : null;
   // PH-86's clip, and PH-87's pulse: the plain beat while the market is open, the fainter one otherwise; held while the figures are
-  // paused (the deploy's ceremony, the armory) or any sheet is open; nothing under reduced motion.
+  // paused (the deploy's ceremony, any sheet: PH-96) or any sheet is open; nothing under reduced motion.
   const sheet = <style data-hub-band-sheet="">{bandSheetCss(s.figure)}</style>;
   const pulse = <BandPulse wide={shape === BAND_SHAPES.DESK} beat={bandBeatOf(open?.market ?? null)} paused={paused || open?.sheetOpen === true} reducedMotion={reducedMotion} />;
   const figure = (area) => (

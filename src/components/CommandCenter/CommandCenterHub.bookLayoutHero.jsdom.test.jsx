@@ -91,7 +91,7 @@ const liveViews = () => all().filter((f) => propsOf(f).rate !== 'still' && !prop
 const dialogNamed = (name) => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.getAttribute('aria-label') === name) ?? null;
 
 describe('the phone armory\'s sheet in the book layout: the hero behind it is paused (one live figure, as today)', () => {
-  it('the hero is live at rest, paused while the armory sheet is open (the sheet\'s centre the one live figure), and live again after Escape', async () => {
+  it('the hero is live at rest, paused while the armory sheet is open (the sheet\'s centre the one live figure), still paused on the Loadout sheet it closes back onto, and live again once that closes', async () => {
     layout.state.hubWidth = 390;
     const x = mount(<CommandCenterHub site="mobile" hub={{ activeBattles: [], activePoll: { epoch: 2, status: 'ready', ownerUid: 'uid-A', ownerEpoch: 2, lastSuccessfulAt: NOW - 30000, error: null, refreshing: false }, refreshActiveBattles: vi.fn(), openGame: vi.fn(), openFilmRoom: vi.fn() }} />);
     mounted.push(x);
@@ -113,6 +113,13 @@ describe('the phone armory\'s sheet in the book layout: the hero behind it is pa
     press(armory, 'Escape');
     await flush();
     expect(dialogNamed(ARMORY_COPY.title)).toBeNull();
+    // The armory closes back onto the Loadout sheet (PH-52), a sheet too: the hero stays paused until it closes (Amendment I PH-96).
+    const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(loadout).not.toBeNull();
+    expect(propsOf(h).paused).toBe(true);
+    press(loadout, 'Escape');
+    await flush();
+    expect(dialogNamed(BOOK_COPY.loadoutSheet)).toBeNull();
     expect(hero()).toBe(h);
     expect(propsOf(h).paused).toBe(false);
     expect(COPY.sheet.close).toBe('Close');
