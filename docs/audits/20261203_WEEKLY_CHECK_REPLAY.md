@@ -13,9 +13,7 @@
 
 ## 1. What the replay found, in plain terms
 
-- **A held idea's player would have been told something in 2 of 32 weeks** (8 held ideas × 4 weeks), about 0.25 weeks in four.
-  - 7 of the 8 held ideas would have heard "nothing new" in all four weeks.
-  - Both of the 2 weeks came before that idea was held. Over the 9 weeks the ideas were actually held, the player would have been told nothing (0 of 9).
+- **A held idea's player would have been told something in 2 of 32 weeks** (8 held ideas × 4 weeks), about 0.25 weeks in four. 7 of the 8 held ideas would have heard "nothing new" in all four weeks, and both told weeks came before that idea was held: over the 9 weeks the ideas were actually held, the player would have been told nothing (0 of 9).
 - **For the ten paper plans: 10 of 40 weeks.** 5 of the 10 plans would have heard nothing in all four weeks.
 - **Across all 72 idea-weeks, the desk said nothing new 60 times,** "for" 7 times, "can't tell" 4 times and "against" once.
 - **A jump in the score did not mark news.** The score rose by 0.2 or more in 7 weeks. The desk called 1 of them "against" and 6 "nothing". The one "against" week did have such a rise, and a score of 0.6 or more.
@@ -232,6 +230,8 @@ These are the rules as committed. The review's fixes (§10.3) narrowed some of t
 
 ## 6. What was counted
 
+**In plain terms:** every number below comes from the run's own records, counted by the rules in §3. Each part says first, in words, what its numbers mean.
+
 ### 6.1 The events
 
 **In plain terms:** the desk wrote one event for each of the 18 ideas. Only 3 passed all four checks. Most failed the "one event" screen, because the desk joined two possibilities with "or" despite being told not to. As the prompt asks, each failing event was still used.
@@ -354,7 +354,7 @@ The first version of this table showed the idea-weeks only (review finding F10c,
 
 ### 6.9 The reading's own checks
 
-**In plain terms:** the desk's readings passed every check but one: some sentences ran a little long.
+**In plain terms:** the desk's readings passed every check but one: some sentences ran a little long. 16 of the 72 sentences ran past 160 characters, by 1 to 15.
 
 | Check, over the 72 first readings | Failed |
 |---|---|
@@ -401,7 +401,7 @@ In the 20 repeats, 4 lines ran over 160 characters and every other check passed.
 
 ## 8. Cost
 
-**In plain terms:** the whole experiment cost about $1.48, well inside both caps.
+**In plain terms:** the whole experiment cost about $1.48, well inside both caps. Exa cost $0.57 of its $2 cap and the model $0.91 of its $4 cap, the refused first call included.
 
 | | Used | Cap |
 |---|---|---|
@@ -447,7 +447,7 @@ Nothing was written anywhere but this branch and the git-ignored `scripts/output
 - **The lint gate** (`eslint.gate.config.js`, no warnings allowed) is clean on the folder.
 - **The full Linux suite** (WSL, `TZ=UTC`, 8 workers, under the suite lock):
   - At `9b9346dd`, with the new scripts in it: 41,704 rows, 41,475 passed, **0 failed** (the rest skipped); 10:33 to 10:43 UTC.
-  - At the final head: {FINALSUITE}
+  - At `00321911`, the final code (the commit after it changes only this report): 41,715 rows, 41,486 passed, **0 failed** (the rest skipped); 11:13 to 11:22 UTC. The 11 more rows than at `9b9346dd` are this branch's new rows.
 - **No guard list was edited.** No import guard named a new script, so rule 2's exception was not used.
 - **No vite build.** Nothing under `src/` or `api/` changed.
 
@@ -466,6 +466,8 @@ Each planted bug is one small change to the counting, applied alone in a snapsho
 - **Final battery, at `54ee2b26`, in a fresh snapshot: 37 of 37 caught.**
   - The 22, four of them re-cut to the fixed lines (M09, M14, M18, M20).
   - One for each review fix (M23 to M37).
+  - On the first pass, the four re-cut bugs did not apply: a slip in the battery's own spec kept their old lines, which no longer exist. The battery reported them as not run, not as caught. Re-run alone with the right lines, all four were caught. So 33 were caught on the first pass, and 4 on the re-run.
+  - The only code change after `54ee2b26` is one comment in `counts.mjs`, correcting how it described finding F9.
 - **Control:** the final test file was also run against the counting, reading and rendering scripts from before the fixes (`3ad37386`).
   - Exactly the 14 new or changed rows fail, and the other 40 pass.
   - So each fix's row tells the fixed code from the old.
@@ -515,7 +517,7 @@ Each planted bug is one small change to the counting, applied alone in a snapsho
 ### 10.3 Review
 
 - **Review scope:** one reviewer and one refuter on the counting script, and one planted bug per count (rule 11). The founder accepted this smaller review on 3 Dec, for experiment branches that change no product code.
-- **The branch's size:** 1,298 lines of scripts and tests, plus this report. That is over the 1,500 lines that would otherwise call for the full review.
+- **The branch's size:** 7 new or changed files and 1,910 lines added: 1,298 of scripts and tests, the rest this report and its index row. That is over the 1,500 lines at which BUILD_RULES makes review mandatory, and the review above is the smaller one the founder accepted for this kind of branch.
 - **What the refuter did:** ruled on every finding, against the code and this run's data.
 
 | # | Finding | Refuter | Reaches this run? | Action |
@@ -560,6 +562,8 @@ The readable file is byte-identical.
 
 ## 12. The readable file
 
+**In plain terms:** everything this report leaves out is in one local file, for the founder to read and mark. It shows, idea by idea and week by week, what the player would have been told and the source behind it.
+
 `scripts/output/weekly-check-replay/run-20261203b/WHAT_YOU_WOULD_HAVE_BEEN_TOLD.md`, local and git-ignored. It holds everything this report leaves out:
 - each idea's names, thesis and the event the desk chose;
 - a row per week: the score, the change, the desk's call, the sentence the player would have been told, and the source (title, site, date and link);
@@ -572,6 +576,8 @@ The held ideas come first, book by book, then the ten paper plans, then the ten 
 
 ## 13. Surprises
 
+**In plain terms:** four results came out unlike what the plan assumed. Each is a count in §6.
+
 - **The certain "no"s score higher than most real weeks.** The ten delisting controls scored 0.115 to 0.32 (median 0.28), while 29 of 72 idea-weeks scored 0.1 or less. A dated one-week question pulled ordinary weeks down, but not the controls.
 - **The score's jumps were mostly not news.** 6 of 7 rises of 0.2 or more were read as "nothing". The largest held-idea rise (+0.625, to 0.75) was one of them.
 - **The desk wrote "or" in 15 of 18 events,** though the instruction said "Never two events joined by 'or'".
@@ -579,13 +585,15 @@ The held ideas come first, book by book, then the ten paper plans, then the ten 
 
 ## 14. Questions for the founder
 
-Only where a number forces a choice:
+**In plain terms:** three counts in this run force a choice before the weekly check is built. Each question names the count behind it.
 
 1. **The score's change did not mark news in this run** (1 of 7 rises called "against"; 6 "nothing"). Should the weekly check lean on the desk's reading alone and keep the score only as a note? Or test the change again over more weeks before deciding?
 2. **15 of 18 events joined two outcomes with "or".** Should code refuse such an event and ask again (one more call per idea, once), or accept the "or" when it offers two forms of one event?
 3. **16 of 72 sentences ran over 160 characters** (by 1 to 15). Cut them in code at a word boundary, or ask once more?
 
 ## 15. Code called (none edited)
+
+**In plain terms:** the run called the product's own code for the books, the search, the desk's seat and the price table, and edited none of it. The earlier experiments' scripts were imported, not copied.
 
 | What | Where |
 |---|---|
