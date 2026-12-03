@@ -4,6 +4,7 @@
 // suites' seams, the book the server's own view of the B5 scene `settledToday`. The page takes `?archName=` (the view's archetype name)
 // and `?agent=` (the hub's agent's name). Every display name in the archetype catalogue (src/data/archetypeDisplay.js), at every width
 // the build prompt names — 320, 360, 375, 390, 393, 430 (the phone), 834 (the desktop site's stacked composition) — and 1024 (its tablet).
+// Since Amendment K PH-115, "the figures level" compares the agent's figure box with the archetype's figure: tops, sizes and middles.
 //
 //   HUB_BAND_URL=http://127.0.0.1:<port>/harness/index.html   (the page)
 //   HUB_BAND_CHANNEL=msedge                                   (optional; empty → Playwright's own Chromium)
@@ -81,11 +82,18 @@ function bandFacts() {
     }
   }
   const nameLine = (who) => band.querySelector(`[data-hub-band-name="${who}"]`).firstElementChild.textContent;
-  const top = (sel) => Math.round(band.querySelector(sel).getBoundingClientRect().top);
+  // Amendment K PH-115: the agent's figure box is the element the hub already addresses as `[data-hub-stage] :has(> [data-hub-agent-form])`
+  // (BandPulse.jsx), compared with the archetype's figure. Since PH-86 the agent's drawing is larger than its box and clipped back to it,
+  // so the drawing's own top is not the figure's top (the R-10 diagnosis).
+  const figure = (sel) => {
+    const b = band.querySelector(sel).getBoundingClientRect();
+    return { top: b.top, width: b.width, height: b.height };
+  };
   return {
     composition: band.getAttribute('data-hub-stage'),
     names: [nameLine('agent'), nameLine('archetype')],
-    figureTops: [top('[data-hub-agent-form]'), top('[data-hub-band-figure="archetype"]')],
+    agentFigureBoxes: band.querySelectorAll('[data-hub-stage] :has(> [data-hub-agent-form])').length,
+    figures: [figure('[data-hub-stage] :has(> [data-hub-agent-form])'), figure('[data-hub-band-figure="archetype"]')],
     outOfHalf,
     broken,
     rules: [...rules],
@@ -116,8 +124,15 @@ describe.skipIf(!BASE)('the band\'s names in a real browser (Amendment G PH-75)'
           expect(f.composition, at).toBe(COMPOSITION[w] ?? 'phone');
           expect(f.broken, at).toEqual([]);
           expect(f.outOfHalf, at).toEqual([]);
-          // PH-75: the two figures share a row whatever the names' lengths.
-          expect(f.figureTops[0], at).toBe(f.figureTops[1]);
+          // PH-75: the two figures share a row whatever the names' lengths. PH-115: the agent's figure box (one of it) and the archetype's
+          // figure have the same top and the same size, and their middles sit within a pixel of each other. The two stand side by side, so
+          // the middles compared are the vertical ones.
+          const [agentFigure, archetypeFigure] = f.figures;
+          const middle = (b) => b.top + b.height / 2;
+          expect(f.agentFigureBoxes, at).toBe(1);
+          expect(Math.round(agentFigure.top), at).toBe(Math.round(archetypeFigure.top));
+          expect([Math.round(agentFigure.width), Math.round(agentFigure.height)], at).toEqual([Math.round(archetypeFigure.width), Math.round(archetypeFigure.height)]);
+          expect(Math.abs(middle(agentFigure) - middle(archetypeFigure)), at).toBeLessThanOrEqual(1);
           expect(f.phraseRows, at).toBe(1);
           expect(f.rules, at).toEqual(['none|break-word']);
           expect(f.pastTheBand, at).toBe(false);
