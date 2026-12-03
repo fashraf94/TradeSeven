@@ -385,7 +385,7 @@ Only where a number forces a choice.
   - 4 of 30 repeated lines changed word within a minute, with nothing new in the world.
   - Should a Flag need a margin or a second week before the player is told, or is a flip from "couldn't tell" to "something has happened" acceptable?
 - **Q-3. The review at this size.**
-  - The branch is about 1,520 lines, over BUILD_RULES §2's 1,500, and ran the prompt's smaller review (§14.4).
+  - The branch is about 1,535 lines, over BUILD_RULES §2's 1,500, and ran the prompt's smaller review (§14.4).
   - Accept it as it stands, or ask for the full multi-lens review before merging?
 
 ---
@@ -478,7 +478,7 @@ The whole test suite passes with the new files in it.
 
 ### 14.4 The review threshold: a conflict, named
 
-The branch's cumulative diff is about 1,520 lines in 7 files. That crosses BUILD_RULES §2's mandatory-review line of 1,500 lines. About 490 of those lines are this report, and about 1,030 are the scripts and their tests.
+The branch's cumulative diff is about 1,535 lines in 7 files. That crosses BUILD_RULES §2's mandatory-review line of 1,500 lines. About 505 of those lines are this report and its index row, and about 1,030 are the scripts and their tests.
 
 The prompt asked for "one reviewer and one refuter on the counting script … No wider review", and that is what ran. The review was:
 - adversarial, with every finding sent to a refuter;
