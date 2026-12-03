@@ -647,7 +647,7 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(sheet).not.toBeNull();
     // The round before the flip (Amendment F PH-74; the Fable cumulative review's CF-8): under the title the archetype's name alone — no
     // role line repeating "Who runs your short-term slot" — and the desk line is the desk's name without the server's lane (whose
-    // "{archetype} · Short" doubled the name: "Trend Follower's desk · Trend Follower · Short").
+    // "{archetype} · Short-term" doubled the name: "Trend Follower's desk · Trend Follower · Short-term").
     expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe('Trend Follower');
     // The role is said once: in the title.
     expect(sheet.textContent.split(BOOK_COPY.band.archetypeRole)).toHaveLength(2);
@@ -789,8 +789,10 @@ describe('no "Shadow" anywhere a book owner can reach in the hub (Amendment D PH
     expect(dialogNamed(ARMORY_COPY.title).textContent).toContain(ARMORY_COPY.centre);
   });
 
-  it('with no usable agent name, the lines say "your agent" (the band\'s rule and fallback)', async () => {
+  // Since Amendment J PH-107 the view's agent.name comes first, so here the view names none either.
+  it('with no usable agent name, the view\'s or the hub\'s, the lines say "your agent" (the band\'s rule and fallback)', async () => {
     r.agent = { ...agentReady(), agent: { ...agentReady().agent, name: '   ' } };
+    net.answer = { status: 200, body: { book: JSON.parse(JSON.stringify(buildBookView(hubSceneInput('settledToday', { agentName: null })))) } };
     await render('desktop');
     expect(document.querySelector('[data-hub-slot="deploy"]').textContent).toContain(BOOK_COPY.named.deployTitle(BOOK_COPY.named.agentFallback));
     click(deployOpener());

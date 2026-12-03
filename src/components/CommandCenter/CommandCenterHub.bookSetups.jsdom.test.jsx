@@ -585,10 +585,13 @@ describe('the round before the flip: Setups draws the Idea book\'s own parts —
     expect(hidden).not.toBeNull();
     expect(hidden.hasAttribute('data-hub-setups-desk-mark')).toBe(true);
     expect(runs.closest('[aria-hidden="true"]')).toBeNull();
-    // Every word of the line sits outside the hidden wrapper.
-    const words = [...runs.querySelectorAll('span')].filter((el) => !el.closest('[data-hub-setups-desk-mark]') && el.children.length === 0 && el.textContent);
-    expect(words.map((el) => el.textContent).join('')).toBe(runs.textContent);
-    for (const el of words) expect(el.closest('[aria-hidden="true"]')).toBeNull();
+    // Every word of the line sits outside the hidden wrapper. (Its text nodes: since Amendment J PH-108 the line's parts are each kept
+    // whole, a part holding the kept "short-term slot" beside its own words.)
+    const words = [];
+    const walker = document.createTreeWalker(runs, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement.closest('[data-hub-setups-desk-mark]') && n.nodeValue) words.push(n);
+    expect(words.map((n) => n.nodeValue).join('')).toBe(runs.textContent);
+    for (const n of words) expect(n.parentElement.closest('[aria-hidden="true"]')).toBeNull();
     // The line's words are unchanged: the mark carries no text.
     expect(runs.textContent).toBe(`${BOOK.setups.runsLabel}${BOOK.setups.runsSep}${view.archetype?.name ?? BOOK.band.archetypeFallback}`);
   });

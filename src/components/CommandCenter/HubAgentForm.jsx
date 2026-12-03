@@ -91,7 +91,7 @@ export default function HubAgentForm({ size, status = 'ambient', selectedArea = 
   // (BookBand.jsx), named for the hub's own agent with no "Shadow". A literal ternary on the switch, so with it off the label is today's.
   // The round before the flip (the slice 4 report's R-7): while the band's halves are buttons the figure is decorative (`null`, AgentForm's
   // own rule): the agent half's button already says the name, the role and the status, so the name is heard once.
-  const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (bandOpensOf(use(BookBandOpenContext)) ? null : bandAgentFigureLabel(use(HubAgentFormContext), state)) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
+  const label = COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (bandOpensOf(use(BookBandOpenContext)) ? null : bandAgentFigureLabel(use(HubAgentFormContext), state, use(HubBookReadContext)?.read?.book)) : armored ? AGENT_FORM_COPY.imageLabel(archetypeLines(archetype).name, state, areaName) : COPY.shadow.imageLabel(state, areaName);
   return (
     <div ref={boxRef} data-shadow-box="" data-hub-agent-form="" data-shadow-status={state} style={{ width: size, height: size, flexShrink: 0 }}>
       <AgentForm

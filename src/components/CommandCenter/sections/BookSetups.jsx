@@ -22,6 +22,8 @@
 // archetype desk). The mount guard pins which hub files take each part. The cleanup after the flip (Amendment G PH-81): the mark sits in
 // its own wrapper hidden from screen readers, as in the band's sheets, because the desk's name is written beside it; and the archetype's
 // desk is found by the one table of desk ids (hub/bookTabs.js BOOK_DESK_IDS).
+// Amendment J PH-108: "Runs your short-term slot", the archetype's name and the slot's name are each kept whole (BookBand.jsx KeptPart
+// and KeptParts), so no slot word breaks inside itself; the words are unchanged.
 
 import React from 'react';
 import { DesksTab } from '../../PracticeField/IdeaBookScreen';
@@ -32,6 +34,7 @@ import { bandArchetypeOf } from '../hub/bandModel';
 import { BOOK_DESK_IDS } from '../hub/bookTabs';
 import { PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO } from '../hub/hubStyle';
+import { KeptPart, KeptParts } from '../BookBand';
 
 /** The view's id for the short-term slot (a key, never shown). The archetype's desk id is the one table's (BOOK_DESK_IDS). */
 const SHORT_SLOT = 'short';
@@ -54,7 +57,7 @@ function ShortIdea({ row, group }) {
   return (
     <div data-hub-setups="idea" data-hub-setups-state={row.state} style={{ ...card('11px 12px 12px'), display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 4, minHeight: 22 }}>
-        <span data-hub-setups-slot="" style={{ fontSize: 13, fontWeight: 700, color: C.ink, lineHeight: 1.25 }}>{row.slotName}</span>
+        <span data-hub-setups-slot="" style={{ fontSize: 13, fontWeight: 700, color: C.ink, lineHeight: 1.25 }}><KeptParts text={row.slotName} /></span>
         {!open && row.namesText ? <span data-hub-setups-names="" style={{ fontFamily: MONO, fontSize: 12, fontWeight: 600, color: C.ink, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{row.namesText}</span> : null}
         {!open && group?.line ? <span data-hub-setups-day="" style={{ fontFamily: MONO, fontSize: 11.5, color: C.ink2, lineHeight: 1.25 }}>{group.line}</span> : null}
         {c?.kind ? <span data-hub-setups-kind="" style={{ marginLeft: 'auto', display: 'inline-flex' }}><CallWord kind={c.kind} /></span> : null}
@@ -86,9 +89,9 @@ export default function BookSetups({ view, layout }) {
       <div data-hub-setups="runs" style={{ ...card('10px 12px'), display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, lineHeight: 1.35, color: C.ink2, overflowWrap: 'anywhere' }}>
         {desk ? <span aria-hidden="true" data-hub-setups-desk-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={desk.desk} deskName={desk.deskName} size={24} /></span> : null}
         <span style={{ minWidth: 0 }}>
-          <span>{BOOK.setups.runsLabel}</span>
+          <KeptPart text={BOOK.setups.runsLabel} />
           <span>{BOOK.setups.runsSep}</span>
-          <span style={{ fontWeight: 700, color: C.ink }}>{name}</span>
+          <span style={{ fontWeight: 700, color: C.ink }}><KeptPart text={name} /></span>
         </span>
       </div>
       {row ? <ShortIdea row={row} group={group} /> : null}

@@ -20,13 +20,13 @@ import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenter
 import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
-import { bandAgentName } from './hub/bandModel';
+import { bandAgentNameFor } from './hub/bandModel';
 import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 
 export default function HuddleSheet({ huddle, phone = false, onClose, opener = null, fallbackFocus = null, reducedMotion = false, ceremonyActive = false }) {
   const huddleRecord = huddle?.read?.huddle ?? null;
   return (
-    <HubSheet title={COPY.huddle.sheetTitle} eyebrow={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.huddleEyebrow((PER_GAME_LOADOUT_ENABLED ? bandAgentName(use(PerGameLoadoutContext)?.agent?.name) : null) ?? BOOK.named.agentFallback) : COPY.huddle.sheetEyebrow} label={COPY.huddle.sheetLabel} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
+    <HubSheet title={COPY.huddle.sheetTitle} eyebrow={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.huddleEyebrow(bandAgentNameFor(use(HubBookReadContext)?.read?.book, PER_GAME_LOADOUT_ENABLED ? use(PerGameLoadoutContext)?.agent?.name : null) ?? BOOK.named.agentFallback) : COPY.huddle.sheetEyebrow} label={COPY.huddle.sheetLabel} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
       <HuddleSheetBody
         copy={COPY.huddle}
         read={huddle?.read ?? null}

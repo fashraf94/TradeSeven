@@ -76,7 +76,7 @@ const UID = 'uid-A';
 const agentReady = (name = 'Atlas') => ({ status: 'ready', agent: { id: 'agent-a', ownerId: UID, name, archetype: 'degen', stats: { gamesPlayed: 3 } }, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() });
 const viewOf = (scene, opts) => JSON.parse(JSON.stringify(buildBookView(hubSceneInput(scene, opts))));
 /** The sample day's view with the archetype the band names given another catalogue name (its figure stays momentum_chaser). */
-const viewNamed = (name) => { const v = viewOf('sample'); v.archetype.name = name; return v; };
+const viewNamed = (name, opts) => { const v = viewOf('sample', opts); v.archetype.name = name; return v; };
 const hubOf = () => ({ activeBattles: [], activePoll: { epoch: 2, status: 'ready', ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 30000, error: null, refreshing: false }, refreshActiveBattles: vi.fn(), openGame: vi.fn(), openFilmRoom: vi.fn() });
 
 let layout;
@@ -372,7 +372,8 @@ describe('a long name\'s size on the desktop, chosen by its length (Amendment H 
 
   it('a long agent name takes it too; off the desktop the shape\'s own size stays', async () => {
     r.agent = agentReady('Mary-Kate Washington');
-    net.answer = { status: 200, body: { book: viewNamed('Fundamental Investor') } };
+    // The view names the agent too (Amendment J PH-107: the view's agent.name comes first).
+    net.answer = { status: 200, body: { book: viewNamed('Fundamental Investor', { agentName: 'Mary-Kate Washington' }) } };
     await render('desktop');
     expect(nameBlock('agent').children[0].style.fontSize).toBe('18px');
     for (const x of mounted) x.unmount();
