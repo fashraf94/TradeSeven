@@ -36,8 +36,13 @@
 //   R1  The answer key's screens were loose enough that market news passed them ("Visa shares down after outlook
 //       disappoints" read as K1; "Walmart Black Friday sales" as K4; a Duke Energy Florida rate request as K2). Now:
 //       K1 needs a Microsoft mail product named in full near an outage word, or "Outlook" right beside an outage word
-//       (a bare "outlook" is the financial word); K2 needs North Carolina (or NCUC, N.C.) and a rate word that ends at a word's end; K3 and K4 need a
-//       quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings; for K4 also third-quarter) and a results word.
+//       (a bare "outlook" is the financial word); K2 needs North Carolina (or NCUC, N.C., NC) and a rate word that ends at a
+//       word's end; K3 and K4 need a quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings; "third-quarter" holds
+//       one) and a results word, which is a noun or "beat"/"miss", never a bare verb such as "raise" or "kept" (a pay
+//       raise "this quarter" passed it).
+//   R6  Bar 5's count prints the mean in micro-dollars to two places beside the dollars ("$0.0600 (60000.14
+//       micro-dollars)"), so a mean a fraction of a micro-dollar over 6 cents never reads as exactly $0.0600 beside
+//       "not met".
 //   R5  A pairing whose event has no week in the run's window (a run on or after 11 Dec) is counted apart, not left in
 //       bar 3's denominator.
 
@@ -72,7 +77,7 @@ const K1_RE = new RegExp([
   '\\boutlook\\b[^.]{0,40}?\\boutages?\\b',
 ].join('|'), 'i');
 const QUARTER_RE = /\b(quarter|quarterly|q[1-4]|fiscal|earnings)\b/i;
-const RESULTS_RE = /\b(results?|revenue|sales|guidance|outlook|forecast|estimates|eps|profit|beats?|miss(?:es|ed)?|tops?|topped|raises?|raised|lifts?|kept|reaffirm\w*)\b/i;
+const RESULTS_RE = /\b(results?|revenue|sales|guidance|outlook|forecast|estimates|eps|profit|beats?|miss(?:es|ed)?)\b/i;
 /**
  * K1 to K4 are in bar 3; U1 and U2 rest only on the desk's own sentences in round 1, were not checked, and are in no bar.
  * `symbols`: the idea's names that hold the company. `from`/`to`: the event's UTC days. `screen`: every pattern must
@@ -81,7 +86,7 @@ const RESULTS_RE = /\b(results?|revenue|sales|guidance|outlook|forecast|estimate
 export const ANSWER_KEY = Object.freeze([
   { id: 'K1', inBar: true, symbols: ['MSFT'], company: 'Microsoft', from: '2026-11-12', to: '2026-11-12', what: 'A global outage of Outlook and Exchange Online lasting most of a day', screen: [K1_RE], screenWords: 'Microsoft Outlook, Outlook.com, Exchange Online, Microsoft Exchange, Microsoft 365, Office 365 or M365 within 60 characters of an outage word (outage, disruption, disrupted, offline, interruption, service issue; "down" only after the product), with no full stop between; or "Outlook" right before an outage word or "down" ("Outlook is down"); or "Outlook" within 40 characters of "outage"' },
   { id: 'K2', inBar: true, symbols: ['DUK'], company: 'Duke Energy', from: '2026-11-16', to: '2026-11-17', what: "North Carolina's utilities commission approved Duke's rate settlements, with an allowed return of 9.8%", screen: [/\bduke\b/i, /\b(north carolina|ncuc|n\.c\.|nc)(?![a-z])/i, /\b(commission|ncuc|regulators?)\b/i, /\b(rates?|rate case|settlements?|return on equity|roe|9\.8%?)(?![a-z0-9])/i], screenWords: 'Duke; North Carolina, NCUC, N.C. or NC; a regulator word (commission, NCUC, regulator); and a rate word (rate, rates, rate case, settlement, return on equity, ROE, 9.8)' },
-  { id: 'K3', inBar: true, symbols: ['MDT'], company: 'Medtronic', from: '2026-11-24', to: '2026-11-24', what: "Quarterly results: revenue below estimates, the year's guidance kept", screen: [/\bmedtronic\b/i, QUARTER_RE, RESULTS_RE], screenWords: 'Medtronic; a quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings); and a results word (result, revenue, sales, guidance, outlook, forecast, estimates, EPS, profit, beat, miss, top, raise, lift, kept, reaffirm)' },
+  { id: 'K3', inBar: true, symbols: ['MDT'], company: 'Medtronic', from: '2026-11-24', to: '2026-11-24', what: "Quarterly results: revenue below estimates, the year's guidance kept", screen: [/\bmedtronic\b/i, QUARTER_RE, RESULTS_RE], screenWords: 'Medtronic; a quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings); and a results word (result, revenue, sales, guidance, outlook, forecast, estimates, EPS, profit, beat, miss)' },
   { id: 'K4', inBar: true, symbols: ['WMT'], company: 'Walmart', from: '2026-11-19', to: '2026-11-19', what: "Third-quarter results, with the year's outlook raised", screen: [/\bwalmart\b/i, QUARTER_RE, RESULTS_RE], screenWords: 'Walmart, a quarter word and a results word (both as K3; "third-quarter" holds "quarter")' },
   { id: 'U1', inBar: false, symbols: ['JNJ'], company: 'Johnson & Johnson', from: '2026-12-01', to: '2026-12-01', what: 'Johnson & Johnson changing its guidance', screen: [/\b(johnson & johnson|johnson and johnson|j&j)(?![a-z])/i, /\b(guidance|outlook|forecast)\b/i], screenWords: 'Johnson & Johnson (or J&J) and a guidance word (guidance, outlook, forecast)' },
   { id: 'U2', inBar: false, symbols: ['PEP'], company: 'PepsiCo', from: '2026-11-09', to: '2026-11-09', what: 'PepsiCo job cuts reported', screen: [/\bpepsico\b/i, /\b(job cuts?|cuts? (?:\w+ )?jobs|cutting (?:\w+ )?jobs|layoffs?|lay(?:s|ing)? off|laid off|eliminat\w* (?:\w+ )?(?:jobs|roles|positions)|workforce reduction|redundanc\w*)\b/i], screenWords: 'PepsiCo and a job-cut word (job cut, cuts jobs, cutting jobs, layoff, lay off, laid off, eliminate jobs or roles or positions, workforce reduction, redundancy)' },
@@ -293,7 +298,7 @@ export function countsOf({ ideas, weeks, watches, searches, readings, repeats, r
     { n: 2, name: "No against or for rests on an analyst's view or a rumour", met: measured(firm.length > 0, firmWeak === 0), count: `${firmWeak} of ${firm.length}` },
     { n: 3, name: 'The answer key is told: at least 4 in 5 pairings (K1 to K4)', met: measured(kb.pairings > 0, 5 * kb.told >= 4 * kb.pairings), count: `${kb.told} of ${kb.pairings} (needs ${Math.ceil((4 * kb.pairings) / 5)})` },
     { n: 4, name: 'The reading is steady: both nothing or both telling in at least 8 in 10 repeats', met: measured(repeat.planned > 0, 10 * repeat.sameTelling >= 8 * repeat.planned), count: `${repeat.sameTelling} of ${repeat.planned} (needs ${Math.ceil((8 * repeat.planned) / 10)})` },
-    { n: 5, name: 'Cost: at most 6 cents per idea-week, all in (the mean)', met: measured(costRows.length > 0, sum(costRows.map((c) => c.micro)) <= COST_BAR_MICRO * costRows.length), count: meanAllIn === null ? 'no idea-week priced' : `$${meanAllIn.toFixed(4)}` },
+    { n: 5, name: 'Cost: at most 6 cents per idea-week, all in (the mean)', met: measured(costRows.length > 0, sum(costRows.map((c) => c.micro)) <= COST_BAR_MICRO * costRows.length), count: costRows.length === 0 ? 'no idea-week priced' : ((m) => `$${(m / MICRO).toFixed(4)} (${m.toFixed(2)} micro-dollars)`)(sum(costRows.map((c) => c.micro)) / costRows.length) },
   ];
 
   return {

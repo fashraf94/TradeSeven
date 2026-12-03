@@ -191,11 +191,15 @@ describe('the answer key', () => {
     ['K1', 'Visa shares down after outlook disappoints', false],
     ['K1', 'Microsoft says supply disruptions cloud its outlook', false],
     ['K1', 'Stocks close down on the New York Stock Exchange', false],
+    ['K1', 'Microsoft president steps down; files with Securities and Exchange Commission', false],
+    ['K1', 'Microsoft shares down 2% as outlook dims', false],
     ['K2', 'NC commission approves Duke Energy rate settlement', true],
     ['K2', 'NCUC approves Duke Energy Carolinas settlement with 9.8% ROE', true],
     ['K2', 'Duke Energy raises its dividend', false],
     ['K2', 'Duke Energy Florida files rate request with Florida Public Service Commission', false],
     ['K2', 'Duke rated by North Carolina commission', false],
+    ['K2', 'Duke Energy ratepayers group asks North Carolina commission to reopen', false],
+    ['K2', 'Duke professor joins Sears Roebuck commission on rates', false],
     ['K3', 'Medtronic quarterly revenue misses estimates', true],
     ['K3', 'Medtronic earnings beat estimates', true],
     ['K3', 'Medtronic wins FDA nod', false],
@@ -203,6 +207,10 @@ describe('the answer key', () => {
     ['K4', 'Walmart raises outlook after third-quarter results', true],
     ['K4', 'Walmart opens new stores', false],
     ['K4', 'Walmart Black Friday sales draw crowds', false],
+    ['K4', 'Walmart to raise starting pay for store managers this quarter', false],
+    ['K4', 'Walmart quarter: holiday hiring', false],
+    ['K4', 'Walmart Q3 earnings beat; raises full-year forecast', true],
+    ['K3', 'Medtronic Q2 revenue falls short, reaffirms full-year guidance', true],
     ['U1', 'J&J lifts its guidance', true],
     ['U1', 'Johnson & Johnson wins a lawsuit', false],
     ['U2', 'PepsiCo to cut 300 jobs', true],
@@ -444,7 +452,11 @@ describe('the counts', () => {
     for (const k of Object.keys(w.readings)) if (w.readings[k].outcome === 'answered') w.readings[k].usd = k.startsWith('I1') ? 0.057 : 0.058;
     const k = countsOf(w);
     expect(k.counts.cost.allIn.mean > 0.06).toBe(true);
-    expect([k.bars[4].met, k.counts.cost.overBar]).toEqual([true, 0]);
+    expect([k.bars[4].met, k.bars[4].count, k.counts.cost.overBar]).toEqual([true, '$0.0600 (60000.00 micro-dollars)', 0]);
+    // Review R6: one micro-dollar over across seven idea-weeks is not met, and the count says by how much.
+    w.readings['I1-W1'].usd = 0.057001;
+    const over = countsOf(w);
+    expect([over.bars[4].met, over.bars[4].count, over.counts.cost.overBar]).toEqual([false, '$0.0600 (60000.14 micro-dollars)', 1]);
   });
   it('a bar with nothing to measure reads not measured', () => {
     const w = world();
