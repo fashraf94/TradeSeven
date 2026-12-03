@@ -45,6 +45,7 @@ import { resolveSheetMode, sheetModeOn } from '../Research/Sheet/sheetMode';
 import { sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchView, seeOnChartTimeframe, isChartTimeframe, isLiveZoneMode, viewOnShellAppear, shellChartHeight } from '../Research/Sheet/shellView';
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
+import { resolveChartLevelsMode, chartLevelsOn } from '../Research/Sheet/chartLevelsMode';
 import { priceText } from '../Research/priceFormat';
 import { motionToken } from '../../theme/motion';
 // The Chart view's read (spec docs/specs/CHART_READ_SPEC_V1.md): the stored setup check under a plot of one height — the
@@ -55,6 +56,8 @@ import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf } from '../Research/ChartRead/format';
 import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
+import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
+import { LevelsCard } from '../Research/ChartRead/ChartReadCards';
 import ChartReadBand from '../Research/ChartRead/ChartReadBand';
 import ChartReadChecks from '../Research/ChartRead/ChartReadChecks';
 import ChartReadStrip, { TopLine } from '../Research/ChartRead/ChartReadStrip';
@@ -605,19 +608,29 @@ const AssetResearchModal = ({
   const readNowMs = readReady ? Date.now() : null;
   const readTodayEt = readReady ? etDateOf(readNowMs) : null;
   const readSession = readReady ? getSessionForDate(readTodayEt) : null;
+  // CP-3 (TD-2): the header's price as the header prints it (ChartHeader: $ + priceText) — one source (§9), for today so
+  // far and for the levels card's line from today's price (LV-5).
+  const readHeaderPrice = readReady && Number(enrichedAsset?.price) > 0 ? priceText(enrichedAsset.price) ?? null : null;
   const readLine = readReady ? readLineOf(chartRead.body, {
     todayEt: readTodayEt, todayIsSession: readSession?.isTradingDay === true, battle: battleShown,
     // CP-3 (TD-1, TD-2): today's regular session has opened (the calendar's own open, early closes and holidays
-    // included), and the header's price as the header prints it (ChartHeader: $ + priceText) — one source (§9).
+    // included), and the header's price.
     sessionOpened: readSession?.isTradingDay === true && Number.isFinite(readSession.openMs) && readNowMs >= readSession.openMs,
-    headerPrice: Number(enrichedAsset?.price) > 0 ? priceText(enrichedAsset.price) ?? null : null,
+    headerPrice: readHeaderPrice,
   }) : null;
   // The rule strip (build prompt of 3 Dec 2026, ST-1 – ST-14; CL-1, CL-2): on a phone the rules are one card at a time
   // under the chart; above the shell's own breakpoint a column beside it (ST-13). Only a read that shows its checks has
   // them (PG-8: on the Battle chart too, as plain text); a quiet state shows its one line (ST-14).
   const checksShown = readReady && readLine?.hasChecks === true && shellView === 'chart';
-  const readStrip = checksShown ? stripOf(chartRead.body, readLine) : null;
   const readWide = !isMobile;
+  // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (the cockpit
+  // allowlist under 'allowlist': the read's own answer while CHART_READ_MODE is 'allowlist', else the viewer's verdict), on
+  // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
+  // the card under the chart (LV-10). Off: nothing here changes a byte (no card, no tab, no plan, no key).
+  const levelsCard = checksShown && chartLevelsOn(resolveChartLevelsMode(), { readMode: resolveChartReadMode(), viewerAllowlisted: viewerAllowlisted === true })
+    ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice })
+    : null;
+  const readStrip = checksShown ? withLevels(stripOf(chartRead.body, readLine), readWide ? null : levelsCard) : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
   const [readLit, setReadLit] = useState(null); // ST-13: the tapped rule on a wide screen — { key, marks } (PG-4)
   const [stripIndex, setStripIndex] = useState(0); // ST-8: the strip's place, kept across 1D / 1W and Chart → Analysis → Chart
@@ -653,8 +666,29 @@ const AssetResearchModal = ({
   // record's count (every chip's count added up); with none, the pill as today. Otherwise today's chips.
   const readDayCount = readAdmitted && battleSpec ? (sheetView?.chart?.days || []).reduce((n, g) => n + (Number(g?.count) > 0 ? Number(g.count) : 0), 0) : 0;
   const readBackLine = checksShown ? backLineOf(readLine) : null;
+  // LV-10: on a wide screen the levels card sits under the chart; while it is in view (half of it at least, in the page's
+  // own scroll) its plan lines are drawn and its marks lit. Where the browser has no IntersectionObserver it counts as in view.
+  const [levelsInView, setLevelsInView] = useState(false);
+  const levelsWideRef = useCallback((el) => {
+    if (!el || typeof IntersectionObserver !== 'function') return undefined;
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      setLevelsInView(!!e && e.isIntersecting && e.intersectionRatio >= 0.5);
+    }, { threshold: [0, 0.5, 1] });
+    io.observe(el);
+    return () => { io.disconnect(); setLevelsInView(false); };
+  }, []);
+  const levelsWideShown = readWide && !!levelsCard && !battleShown && (levelsInView || typeof IntersectionObserver !== 'function');
   // ST-7: the shown card lights its marks (a phone); the tapped rule lights its marks (a wide screen); nothing on Battle.
-  const readLights = battleShown || !readStrip ? [] : readWide ? (readLit?.marks ?? []) : (readStrip.cards[stripAt]?.lit ?? []);
+  // LV-9 / LV-10: the levels card lights marks 4 and 5 — on a wide screen with the tapped rule's, while it is in view.
+  const readLights = battleShown || !readStrip ? [] : readWide
+    ? (levelsWideShown ? [...new Set([...(readLit?.marks ?? []), ...levelsCard.lit])] : (readLit?.marks ?? []))
+    : (readStrip.cards[stripAt]?.lit ?? []);
+  // LV-9: the plan lines while the levels card is shown (a phone: its card in the strip; a wide screen: in view); never on
+  // Battle (chartReadProps draws none there either).
+  const readPlan = battleShown || !levelsCard ? null : readWide
+    ? (levelsWideShown ? levelsCard.plan : null)
+    : (readStrip?.cards[stripAt]?.kind === 'levels' ? levelsCard.plan : null);
   // What the chart is handed (ChartRead/chartProps.js): UC-1's unadjusted 1D candles exactly where the read shows,
   // the Rule chip and the marks on 1D and 1W, the one 20-day stub on Battle; nothing without a read.
   // Only on bars that ARE the timeframe's (review L2-1: the hook keeps the old series until the new one lands).
@@ -662,6 +696,7 @@ const AssetResearchModal = ({
     line: readLine, timeframe: battleShown || barsMatchTimeframe(researchData.ohlcvData, researchData.timeframe) ? researchData.timeframe : null,
     battle: battleShown, ruleOn: readRuleOn, smaOn,
     lit: readLights, dailyDates: (researchData.dailyData || []).map((d) => String(d?.date || '').slice(0, 10)),
+    plan: readPlan,
   });
   const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
@@ -1155,7 +1190,15 @@ const AssetResearchModal = ({
               </div>
             )}
             <div data-chart-read-first style={firstStyle}>
-              <div data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>{chartBlock}</div>
+              <div data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>
+                {chartBlock}
+                {/* LV-10: on a wide screen the setup's levels sit under the chart (screen J). */}
+                {readWide && levelsCard && (
+                  <section ref={levelsWideRef} aria-label={CHART_READ_COPY.levels.label} data-chart-levels-wide="" style={{ padding: '12px 16px 4px', maxWidth: 460 }}>
+                    <LevelsCard card={levelsCard} battle={battleShown} />
+                  </section>
+                )}
+              </div>
               {readStrip && readWide && (
                 <div data-chart-read-column style={{ position: 'relative', minWidth: 0, borderLeft: `1px solid ${ST.hair}` }}>
                   <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain' }}>

@@ -18,7 +18,7 @@ import { motionToken } from '../../../theme/motion.js';
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
 import { tabOfCard } from './strip.js';
 import { WEEKLY_AVERAGES_HIDE } from './chartProps.js';
-import { ReadCard, RuleCard, NotReadCard } from './ChartReadCards.jsx';
+import { ReadCard, RuleCard, NotReadCard, LevelsCard } from './ChartReadCards.jsx';
 
 /** ST-5: a horizontal move at least this long (and longer than it is tall) is a swipe. */
 export const SWIPE_MIN_PX = 40;
@@ -55,6 +55,8 @@ function Card({ card, battle, weeklyHide }) {
   if (card.kind === 'read') return <ReadCard card={card} weeklyNote={weeklyNote} />;
   if (card.kind === 'rule') return <RuleCard card={card} battle={battle} weeklyNote={weeklyNote} />;
   if (card.kind === 'notRead') return <NotReadCard card={card} />;
+  // LV-4: the setup's levels, the strip's last card where it exists (the modal appends it, levelsCard.js withLevels).
+  if (card.kind === 'levels') return <LevelsCard card={card} battle={battle} />;
   return null;
 }
 
