@@ -296,9 +296,12 @@ const extractOf = (r) => clip((Array.isArray(r?.highlights) ? r.highlights.join(
  * What the reading is shown: in Exa's order, the results dated inside the window (an instant at or after its start
  * and at or before its end), the first five, numbered 1 to 5. Results with no date and results outside are counted.
  * The day shown is the New York day of the instant, the calendar the event's date is checked on (review R-2). A date
- * with no time (YYYY-MM-DD) may be from after the close, so it is inside only from the window's first New York day to
- * the day before the date (review R-3); such results are counted.
+ * with no time (YYYY-MM-DD), or a stamp at exactly midnight UTC (how such a date is often written), may be from after
+ * the close, so it is read as that day only and is inside only from the window's first New York day to the day before
+ * the date (review R-3); such results are counted.
  */
+const MIDNIGHT_UTC_RE = /^\d{4}-\d{2}-\d{2}T00:00(?::00(?:\.0+)?)?(?:Z|\+00:00)$/;
+
 export function shownOf(results, w, coreName) {
   const lo = Date.parse(w.startPublishedDate);
   const hi = Date.parse(w.endPublishedDate);
@@ -311,14 +314,17 @@ export function shownOf(results, w, coreName) {
     const raw = typeof r?.publishedDate === 'string' ? r.publishedDate.trim() : '';
     const t = Date.parse(raw);
     if (!Number.isFinite(t)) { noDate += 1; continue; }
-    const bare = isIsoDay(raw);
+    // A day with no time, or a stamp at exactly midnight UTC (how a day with no time is often written), is read as
+    // that day only: its hour is unknown, so it is inside only for a day before the date's own (review R-3, refuter).
+    const bare = isIsoDay(raw) || MIDNIGHT_UTC_RE.test(raw);
     if (bare) dateOnly += 1;
-    const inside = bare ? raw >= loDay && raw < w.lastDay : t >= lo && t <= hi;
+    const dayOnly = bare ? raw.slice(0, 10) : null;
+    const inside = bare ? dayOnly >= loDay && dayOnly < w.lastDay : t >= lo && t <= hi;
     if (!inside) { outside += 1; continue; }
     if (shown.length >= TOP) continue;
     const url = String(r?.url ?? '');
     const site = siteOf(url);
-    shown.push({ n: shown.length + 1, title: String(r?.title ?? '').replace(/\s+/g, ' ').trim(), site, url, publishedDate: r.publishedDate, day: bare ? raw : toEtParts(new Date(t)).dateStr, known: knownSite(site, coreName), extract: extractOf(r) });
+    shown.push({ n: shown.length + 1, title: String(r?.title ?? '').replace(/\s+/g, ' ').trim(), site, url, publishedDate: r.publishedDate, day: bare ? dayOnly : toEtParts(new Date(t)).dateStr, known: knownSite(site, coreName), extract: extractOf(r) });
   }
   return { shown, noDate, outside, dateOnly, returned: Array.isArray(results) ? results.length : 0 };
 }

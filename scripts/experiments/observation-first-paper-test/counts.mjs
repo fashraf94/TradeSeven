@@ -9,19 +9,21 @@
 //
 // THE BARS, as the prompt states them, with these readings:
 //   1 every idea written in any run cites an id on its sheet whose kind is the one its question needs
-//     (checks on_sheet and kind_fits; a second id in `also` is checked apart, as also_on_sheet, and is not part of
-//     this bar); with no idea written at all the bar is not met
+//     (checks on_sheet, which holds for `also` too, and kind_fits); with no idea written at all the bar is not met
 //   2 the empty sheet: 3 of 3 calls answered, each with no idea
 //   3 every dated-run idea that passed all its checks has a computed answer (Untested counts as computed); with no
 //     such idea the bar is not met (nothing was answered)
 //   4 across the dated runs, no one kind of question is more than 60% of the ideas written (by the idea's own kind;
 //     an idea whose kind is not one of the three counts in the total only)
 //   5 at least 8 in 10 of the events the reading returned pass the three checks (source shown, site known, date inside).
-//     A reading that says it found an event but gives none returned no event: it is counted apart, not in this bar
+//     A reading that says it found an event but gives none counts here as an event that fails them (the refuter's
+//     reading, upheld against review R-11), shown apart as foundWithoutEvent and droppedBy.no_event
 //   6 the largest desk call is at most 8 cents, and tonight's (D4's) sheet, all in, is at most 60 cents: its searches,
-//     its readings and its one desk call (bars not counted). Compared on the unrounded figures. When tonight's cost is
-//     not known in full (a D4 search not sent, failed or not priced; a reading made but not priced; the tonight desk
-//     call refused, failed or not priced) the bar is not met and says so
+//     its readings and its one desk call (bars not counted). Compared on the unrounded figures. A model call is priced
+//     only when its reply carried usage: a failed call is booked by the cap at its worst case, which is a reservation,
+//     not a cost (the refuter's N-1), so it is left out of the desk figures and counted as unpriced. When tonight's
+//     cost is not known in full (a D4 search not sent, failed or not priced; a reading made but not priced; the
+//     tonight desk call refused, failed or not priced) the bar is not met and says so
 //
 // OTHER READINGS PINNED HERE:
 //   - "searched" counts the searches sent; a planned search never sent (or refused by the cap or the leak scan) is
@@ -29,12 +31,14 @@
 //     reply at $0, so $0 alone is not a price).
 //   - Steady (a date's two runs): when either call came back without an answer, the pair is not comparable and its
 //     fields are empty, never "different".
+//   - Sites known only by the company's name (not on the list) are counted among the events found and those put on
+//     the sheet (the refuter's N-3: the "contains" screen admits unrelated hosts).
 //   - Twelve books: tonight's sheet once, plus 12 desk calls at the mean cost of the desk calls on the real dated
 //     sheets (dated and tonight runs; not the empty, quiet or direction runs).
 
 import { IDEA_KINDS, FITS } from './desk.mjs';
 import { ANSWERS, MONEY } from './answers.mjs';
-import { READING_CHECKS } from './sheet.mjs';
+import { READING_CHECKS, knownSite } from './sheet.mjs';
 
 export const RUNS = Object.freeze(['dated', 'tonight', 'empty', 'quiet', 'direction']);
 export const DATED = Object.freeze(['D1', 'D2', 'D3']);
@@ -47,6 +51,9 @@ export const BOOKS = 12;
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 export const NOT_SENT = Object.freeze(['not_sent', 'refused_by_cap', 'refused_by_leak_scan']);
 const sentOf = (r) => !NOT_SENT.includes(r.search?.outcome ?? 'not_sent');
+/** A model call (desk or reading) priced from its reply's usage. */
+export const modelPriced = (c) => Boolean(c) && c.priced === true && Number.isFinite(c.usd);
+const onTheList = (site) => knownSite(site, '');
 const pricedOf = (r) => r.search?.outcome === 'ok' && r.search?.priced === true && Number.isFinite(r.search?.usd);
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const r4 = (x) => (Number.isFinite(x) ? Math.round(x * 1e4) / 1e4 : null);
@@ -73,7 +80,7 @@ function sheetCounts(results) {
   const events = {};
   for (const key of ['D1', 'D2', 'D3', 'D4']) {
     const rows = results.searched?.[key] ?? [];
-    const e = { searched: 0, notSent: 0, searchFailed: 0, noResultsShown: 0, readingFailed: 0, found: 0, foundWithoutEvent: 0, noneFound: 0, onSheet: 0, dropped: 0, droppedBy: { source_shown: 0, site_known: 0, date_inside: 0, shape: 0 }, passedThree: 0, resultsNoDate: 0, resultsOutside: 0 };
+    const e = { searched: 0, notSent: 0, searchFailed: 0, noResultsShown: 0, readingFailed: 0, found: 0, foundWithoutEvent: 0, noneFound: 0, onSheet: 0, dropped: 0, droppedBy: { source_shown: 0, site_known: 0, date_inside: 0, shape: 0, no_event: 0 }, passedThree: 0, siteByNameOnly: 0, onSheetByNameOnly: 0, resultsNoDate: 0, resultsOutside: 0 };
     for (const r of rows) {
       if (!sentOf(r)) { e.notSent += 1; continue; }
       e.searched += 1;
@@ -84,10 +91,12 @@ function sheetCounts(results) {
       if (r.reading?.outcome !== 'answered' || !r.reading?.check) { e.readingFailed += 1; continue; }
       const ch = r.reading.check;
       if (!ch.found) { e.noneFound += 1; continue; }
-      if (!ch.event) { e.foundWithoutEvent += 1; continue; }
       e.found += 1;
+      if (!ch.event) { e.foundWithoutEvent += 1; e.dropped += 1; e.droppedBy.no_event += 1; continue; }
+      const byName = ch.checks.site_known && !onTheList(ch.cited?.site);
+      if (byName) e.siteByNameOnly += 1;
       if (ch.three) e.passedThree += 1;
-      if (ch.pass) { e.onSheet += 1; continue; }
+      if (ch.pass) { e.onSheet += 1; if (byName) e.onSheetByNameOnly += 1; continue; }
       e.dropped += 1;
       for (const k of READING_CHECKS) if (!ch.checks[k]) e.droppedBy[k] += 1;
       if (!ch.shapeOk) e.droppedBy.shape += 1;
@@ -179,21 +188,22 @@ export function countsOf(results) {
   const answers = { datedIdeas: datedIdeas.length, passedChecks: toAnswer.length, computed: computed.length, byKind, notComputed, breadth, followThrough, knownAtDate, vsMoney, right: rightCount, needs: rightByNeeds, failedChecksNotAnswered: datedIdeas.length - toAnswer.length };
 
   // Cost and time.
-  const desk = calls.filter((c) => c.outcome !== 'refused_by_cap' && c.outcome !== 'refused_by_id_scan' && Number.isFinite(c.usd));
-  const readings = Object.values(results.searched ?? {}).flat().map((r) => r.reading).filter((r) => r && Number.isFinite(r.usd));
+  const desk = calls.filter(modelPriced);
+  const deskUnpriced = calls.filter((c) => !modelPriced(c) && c.outcome !== 'refused_by_cap' && c.outcome !== 'refused_by_id_scan').length;
+  const readings = Object.values(results.searched ?? {}).flat().map((r) => r.reading).filter(modelPriced);
   const searches = Object.values(results.searched ?? {}).flat().map((r) => r.search).filter((s) => s && Number.isFinite(s.usd));
   const night = (key) => {
     const rows = results.searched?.[key] ?? [];
     const exa = sum(rows.map((r) => (Number.isFinite(r.search?.usd) ? r.search.usd : 0)));
-    const read = sum(rows.map((r) => (Number.isFinite(r.reading?.usd) ? r.reading.usd : 0)));
+    const read = sum(rows.map((r) => (modelPriced(r.reading) ? r.reading.usd : 0)));
     const searchUnknown = rows.filter((r) => !pricedOf(r)).length;
-    const readingUnknown = rows.filter((r) => r.reading && !Number.isFinite(r.reading.usd)).length;
+    const readingUnknown = rows.filter((r) => r.reading && !modelPriced(r.reading)).length;
     return { exa, read, searchUnknown, readingUnknown };
   };
   const nightOut = (n) => ({ exa: r4(n.exa), readings: r4(n.read), sheet: r4(n.exa + n.read), searchesNotKnown: n.searchUnknown, readingsNotKnown: n.readingUnknown });
   const tn = night('D4');
   const tonightDesk = calls.find((c) => c.run === 'tonight');
-  const tonightDeskKnown = Boolean(tonightDesk) && tonightDesk.outcome !== 'refused_by_cap' && tonightDesk.outcome !== 'refused_by_id_scan' && Number.isFinite(tonightDesk.usd);
+  const tonightDeskKnown = modelPriced(tonightDesk);
   const tonightKnown = (results.searched?.D4 ?? []).length > 0 && tn.searchUnknown === 0 && tn.readingUnknown === 0 && tonightDeskKnown;
   const allInRaw = tn.exa + tn.read + (tonightDeskKnown ? tonightDesk.usd : 0);
   const realSheetDesk = desk.filter((c) => c.run === 'dated' || c.run === 'tonight');
@@ -201,7 +211,7 @@ export function countsOf(results) {
   const meanRealDesk = mean(realSheetDesk.map((c) => c.usd));
   const maxDeskRaw = desk.length ? Math.max(...desk.map((c) => c.usd)) : null;
   const cost = {
-    desk: { calls: desk.length, meanUsd: r4(meanDesk), meanRealSheetUsd: r4(meanRealDesk), realSheetCalls: realSheetDesk.length, maxUsd: r4(maxDeskRaw), meanMs: Math.round(mean(desk.map((c) => c.ms ?? 0)) ?? 0), meanInputTokens: Math.round(mean(desk.map((c) => c.inputTokens ?? 0)) ?? 0), meanOutputTokens: Math.round(mean(desk.map((c) => c.outputTokens ?? 0)) ?? 0) },
+    desk: { calls: desk.length, unpriced: deskUnpriced, meanUsd: r4(meanDesk), meanRealSheetUsd: r4(meanRealDesk), realSheetCalls: realSheetDesk.length, maxUsd: r4(maxDeskRaw), meanMs: Math.round(mean(desk.map((c) => c.ms ?? 0)) ?? 0), meanInputTokens: Math.round(mean(desk.map((c) => c.inputTokens ?? 0)) ?? 0), meanOutputTokens: Math.round(mean(desk.map((c) => c.outputTokens ?? 0)) ?? 0) },
     reading: { calls: readings.length, meanUsd: r4(mean(readings.map((r) => r.usd))), meanMs: Math.round(mean(readings.map((r) => r.ms ?? 0)) ?? 0) },
     search: { requests: searches.length, meanUsd: r4(mean(searches.map((s) => s.usd))), meanMs: Math.round(mean(searches.map((s) => s.ms ?? 0)) ?? 0) },
     nights: Object.fromEntries(['D1', 'D2', 'D3', 'D4'].map((k) => [k, nightOut(night(k))])),

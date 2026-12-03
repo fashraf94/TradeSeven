@@ -293,7 +293,7 @@ describe('§4 the desk: its tool, its request and code\'s checks on each idea', 
   const fails = (o) => Object.entries(checkIdea(IDEA(o), SHEET, CANDS).checks).filter(([, v]) => !v).map(([k]) => k);
   it('each check fails on its own reason', () => {
     expect(fails({ observation: 'G9' })).toEqual(['on_sheet', 'kind_fits', 'names_fit']);
-    expect(fails({ also: 'Z1' })).toEqual(['also_on_sheet']);
+    expect(fails({ also: 'Z1' })).toEqual(['on_sheet']);
     expect(fails({ names: ['AAA', 'AAA'] })).toEqual(['shape']);
     expect(fails({ also: 'P2' })).toEqual([]);
     expect(fails({ kind: 'protection' })).toEqual(['kind_fits']);
@@ -394,7 +394,7 @@ describe('§6 the answer rules', () => {
 });
 
 describe('§7 and §8: the counts and the bars', () => {
-  const call = (o) => ({ run: 'dated', sheet: 'D1', rep: 1, outcome: 'answered', usd: 0.05, ms: 1000, input: {}, check: { written: 0, nothing: true, ideas: [], answer: { nothing_agrees: true } }, answers: [], ...o });
+  const call = (o) => ({ run: 'dated', sheet: 'D1', rep: 1, outcome: 'answered', usd: 0.05, priced: true, ms: 1000, input: {}, check: { written: 0, nothing: true, ideas: [], answer: { nothing_agrees: true } }, answers: [], ...o });
   const withIdeas = (kinds, o = {}) => call({ ...o, check: { written: kinds.length, nothing: false, answer: { nothing_agrees: true }, ideas: kinds.map((k) => ({ idea: { kind: k, observation: 'G1', names: ['A'], needs: 'yes' }, checks: { on_sheet: true, kind_fits: true }, pass: true, observationKind: 'group' })) }, answers: kinds.map(() => ({ computed: true, answer: ANSWERS.yes, money: MONEY.ahead, right: true, figures: { breadth: 'wider', knownAtDate: false } })) });
   const base = (calls, searched = {}) => ({ sheets: { D1: { date: 'x', items: [{ kind: 'group' }] } }, searched, calls });
   it('bar 2 needs three answered calls with no idea; a failed call is not staying in cash', () => {
@@ -418,7 +418,7 @@ describe('§7 and §8: the counts and the bars', () => {
     expect(countsOf(base([nc])).answers.notComputed).toEqual({ missing_close: 1 });
   });
   it('bar 5 counts events returned against the three checks; bar 6 the largest desk call and tonight\'s sheet', () => {
-    const row = (three, pass = three) => ({ search: { outcome: 'ok', shown: 3, usd: 0.01, priced: true }, reading: { outcome: 'answered', usd: 0.02, check: { found: true, event: {}, three, pass, shapeOk: pass || !three ? true : false, checks: { source_shown: true, site_known: three, date_inside: true } } } });
+    const row = (three, pass = three) => ({ search: { outcome: 'ok', shown: 3, usd: 0.01, priced: true }, reading: { outcome: 'answered', usd: 0.02, priced: true, check: { found: true, event: {}, three, pass, shapeOk: pass || !three ? true : false, checks: { source_shown: true, site_known: three, date_inside: true } } } });
     const searched = { D4: [...Array(8)].map(() => row(true)).concat([row(false), row(false)]) };
     const calls = [call({ run: 'tonight', sheet: 'D4', usd: 0.06 }), call({ usd: 0.08 })];
     const c = countsOf(base(calls, searched));
@@ -482,6 +482,10 @@ describe('the review: its fixes and the rows its planted bugs asked for', () => 
     const s = shownOf([at('2026-12-02T03:00:00.000Z', 'late'), at('2026-12-01', 'bare'), at('2026-12-02', 'today'), at('2026-11-24', 'old')], w, 'Apple');
     expect(s.shown.map((t) => [t.title, t.day])).toEqual([['late', '2026-12-01'], ['bare', '2026-12-01']]);
     expect([s.dateOnly, s.outside]).toEqual([3, 2]);
+    // a stamp at exactly midnight UTC is a day with no time: on the sheet's date it is never shown (rule 12)
+    const m = shownOf([at('2026-12-02T00:00:00.000Z', 'mid'), at('2026-12-02T00:00:00+00:00', 'mid2'), at('2026-12-01T00:00:00Z', 'yday'), at('2026-12-01T00:00:00.001Z', 'real')], w, 'Apple');
+    expect(m.shown.map((t) => [t.title, t.day])).toEqual([['yday', '2026-12-01'], ['real', '2026-11-30']]);
+    expect([m.dateOnly, m.outside]).toEqual([3, 2]);
   });
   const d = 80;
   const date = SESSIONS[d];
@@ -524,10 +528,10 @@ describe('the review: its fixes and the rows its planted bugs asked for', () => 
     expect(answerOf(idea, checkIdea(idea, SHEET, CANDS), px, SESSIONS[90], CANDS)).toMatchObject({ computed: false, why: 'ten_sessions_not_yet_closed' });
   });
 
-  const call = (o) => ({ run: 'dated', sheet: 'D1', rep: 1, outcome: 'answered', usd: 0.05, ms: 1000, input: {}, check: { written: 0, nothing: true, ideas: [], answer: { nothing_agrees: true } }, answers: [], ...o });
+  const call = (o) => ({ run: 'dated', sheet: 'D1', rep: 1, outcome: 'answered', usd: 0.05, priced: true, ms: 1000, input: {}, check: { written: 0, nothing: true, ideas: [], answer: { nothing_agrees: true } }, answers: [], ...o });
   const withIdeas = (kinds, o = {}) => call({ ...o, check: { written: kinds.length, nothing: false, answer: { nothing_agrees: true }, ideas: kinds.map((k) => ({ idea: { kind: k, observation: 'G1', names: ['A'], needs: 'yes' }, checks: { on_sheet: true, kind_fits: true }, pass: true, observationKind: 'group' })) }, answers: kinds.map(() => ({ computed: true, answer: ANSWERS.yes, money: MONEY.ahead, right: true, figures: { breadth: 'wider', knownAtDate: false } })) });
   const base = (calls, searched = {}) => ({ sheets: { D1: { date: 'x', items: [{ kind: 'group' }] } }, searched, calls });
-  const failed = (o) => call({ outcome: 'transport_error', input: null, check: null, usd: null, ...o });
+  const failed = (o) => call({ outcome: 'transport_error', input: null, check: null, usd: 0.0894, priced: false, ...o });
   it('bars 1 and 3 are not met when nothing was written or answered (R-4)', () => {
     const c = countsOf(base([call({})]));
     expect(c.bars[0].met).toBe(false);
@@ -545,7 +549,7 @@ describe('the review: its fixes and the rows its planted bugs asked for', () => 
     const c = countsOf(base([withIdeas(['leadership', 'protection', 'follow_through']), withIdeas(['leadership', 'leadership', 'leadership', 'leadership', 'leadership'], { run: 'quiet', sheet: 'quiet' })]));
     expect(c.bars[3].met).toBe(true);
   });
-  const row = (o = {}, reading = {}) => ({ search: { outcome: 'ok', shown: 3, usd: 0.03, priced: true, ...o }, reading: { outcome: 'answered', usd: 0.03, check: { found: false }, ...reading } });
+  const row = (o = {}, reading = {}) => ({ search: { outcome: 'ok', shown: 3, usd: 0.03, priced: true, ...o }, reading: { outcome: 'answered', usd: 0.03, priced: true, check: { found: false }, ...reading } });
   const tonight = (o) => call({ run: 'tonight', sheet: 'D4', usd: 0.02, ...o });
   it('bar 6: tonight\'s sheet all in over 60 cents is not met, whatever the desk calls cost', () => {
     const ten = { D4: [...Array(10)].map(() => row()) };
@@ -561,7 +565,7 @@ describe('the review: its fixes and the rows its planted bugs asked for', () => 
     expect(unpriced.bars[5].met).toBe(false);
     expect(unpriced.bars[5].count).toMatch(/not known in full \(1 searches/);
     expect(unpriced.cost.tonight.allIn).toBeNull();
-    expect(countsOf(base([tonight({ outcome: 'refused_by_cap', input: null, check: null, usd: 0 }), call({})], { D4: rows })).bars[5].met).toBe(false);
+    expect(countsOf(base([tonight({ outcome: 'refused_by_cap', input: null, check: null, usd: 0, priced: false }), call({})], { D4: rows })).bars[5].met).toBe(false);
     expect(countsOf(base([call({})], { D4: rows })).bars[5].met).toBe(false);
     expect(countsOf(base([tonight({}), call({})], { D4: [row(), row({ outcome: 'http_500', usd: 0.05, priced: false })] })).bars[5].met).toBe(false);
   });
@@ -575,12 +579,28 @@ describe('the review: its fixes and the rows its planted bugs asked for', () => 
     expect(c.cost.desk.meanRealSheetUsd).toBe(0.05);
     expect(c.cost.twelveBooks).toBeCloseTo(0.06 + 12 * 0.05, 9);
   });
-  it('bar 5 counts the three checks, apart from the shape; a found event with no event is counted apart (R-11)', () => {
-    const ev = (three, shapeOk) => row({}, { check: { found: true, event: {}, three, shapeOk, pass: three && shapeOk, checks: { source_shown: true, site_known: three, date_inside: true } } });
-    const c = countsOf(base([tonight({}), call({})], { D4: [ev(true, true), ev(true, false), ev(false, true), row({}, { check: { found: true, event: null, three: false, shapeOk: false, pass: false, checks: { source_shown: false, site_known: false, date_inside: false } } })] }));
-    expect(c.events.D4).toMatchObject({ found: 3, foundWithoutEvent: 1, passedThree: 2, onSheet: 1, dropped: 2 });
-    expect(c.events.D4.droppedBy).toEqual({ source_shown: 0, site_known: 1, date_inside: 0, shape: 1 });
-    expect(c.bars[4].count).toBe('2 of 3 events returned pass the three checks');
+  it('bar 5 counts the three checks, apart from the shape; a found event with no event given fails them, shown apart', () => {
+    const ev = (three, shapeOk) => row({}, { check: { found: true, event: {}, cited: { site: 'www.reuters.com' }, three, shapeOk, pass: three && shapeOk, checks: { source_shown: true, site_known: three, date_inside: true } } });
+    const c = countsOf(base([tonight({}), call({})], { D4: [ev(true, true), ev(true, false), ev(false, true), row({}, { check: { found: true, event: null, cited: null, three: false, shapeOk: false, pass: false, checks: { source_shown: false, site_known: false, date_inside: false } } })] }));
+    expect(c.events.D4).toMatchObject({ found: 4, foundWithoutEvent: 1, passedThree: 2, onSheet: 1, dropped: 3, siteByNameOnly: 0 });
+    expect(c.events.D4.droppedBy).toEqual({ source_shown: 0, site_known: 1, date_inside: 0, shape: 1, no_event: 1 });
+    expect(c.bars[4].count).toBe('2 of 4 events returned pass the three checks');
+  });
+  it('a site known only by the company\'s name is counted, among the events found and those put on the sheet (N-3)', () => {
+    const ev = (site, pass) => row({}, { check: { found: true, event: {}, cited: { site }, three: pass, shapeOk: true, pass, checks: { source_shown: true, site_known: true, date_inside: pass } } });
+    const c = countsOf(base([tonight({}), call({})], { D4: [ev('www.reuters.com', true), ev('seattletimes.com', true), ev('investor.att.com', false)] }));
+    expect(c.events.D4).toMatchObject({ found: 3, onSheet: 2, siteByNameOnly: 2, onSheetByNameOnly: 1 });
+  });
+  it('a failed model call is booked at its worst case, a reservation: it is not a desk cost, and tonight\'s cost is then not known (N-1)', () => {
+    const rows = [row(), row()];
+    const one = countsOf(base([tonight({}), call({}), failed({ rep: 2 })], { D4: rows }));
+    expect(one.cost.desk).toMatchObject({ calls: 2, unpriced: 1, maxUsd: 0.05 });
+    expect(one.bars[5].met).toBe(true);
+    expect(countsOf(base([failed({ run: 'tonight', sheet: 'D4' }), call({})], { D4: rows })).bars[5].met).toBe(false);
+    const badReading = [row(), row({}, { outcome: 'transport_error', usd: 0.0736, priced: false, check: null })];
+    const r = countsOf(base([tonight({}), call({})], { D4: badReading }));
+    expect(r.cost.tonight).toMatchObject({ readingsNotKnown: 1, known: false, allIn: null });
+    expect(r.bars[5].met).toBe(false);
   });
   it('searched counts the searches sent; one never sent or refused is counted apart (R-11)', () => {
     const c = countsOf(base([call({})], { D1: [row(), row({ outcome: 'not_sent', usd: null }), row({ outcome: 'refused_by_cap', usd: null }), row({ outcome: 'http_500' })] }));

@@ -138,8 +138,8 @@ export function sharedSectorOf(names, sectorOf) {
  * The checks on one idea, each true (pass) or false:
  *   shape            kind, comparison and needs are from their lists; names is a list of 1 to 4 distinct strings
  *                    (a repeated name would weigh double in the basket: review R-8)
- *   on_sheet         the observation is an id on this sheet
- *   also_on_sheet    `also`, when given, is an id on this sheet too (apart from on_sheet: review R-11)
+ *   on_sheet         the observation is an id on this sheet (and `also`, when given, is too: an idea citing an id
+ *                    that is not on its sheet is not tied to it; the refuter upheld this against review R-11)
  *   kind_fits        the observation's kind is the one the question's kind needs (KIND_NEEDS)
  *   names_candidates every name is a candidate (exact symbol, upper case)
  *   names_fit        a follow_through idea holds the event's company; a leadership idea's names are all in the cited sector
@@ -163,8 +163,7 @@ export function checkIdea(idea, sheet, candidates) {
   const checks = {
     shape: IDEA_KINDS.includes(idea?.kind) && COMPARISONS.includes(idea?.comparison) && NEEDS.includes(idea?.needs)
       && names !== null && names.length >= 1 && names.length <= MAX_NAMES && names.every((n) => typeof n === 'string') && new Set(names).size === names.length,
-    on_sheet: obs !== null,
-    also_on_sheet: !hasAlso || Object.hasOwn(byId, str(idea.also)),
+    on_sheet: obs !== null && (!hasAlso || Object.hasOwn(byId, str(idea.also))),
     kind_fits: obs !== null && KIND_NEEDS[idea?.kind] === obs.kind,
     names_candidates: names !== null && names.length > 0 && names.every((n) => typeof n === 'string' && Object.hasOwn(sectorOf, n)),
     names_fit: namesFit && obs !== null,

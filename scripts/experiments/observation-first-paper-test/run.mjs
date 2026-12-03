@@ -183,13 +183,15 @@ async function main() {
   const transport = fake ? fakeModel() : (content) => callWithTimeout(seamTransport, { modelSeat: AGENT_MODEL_SEAT, content });
   const capped = costCapped(transport, { capCalls: CAP_CALLS, capUsd: CAP_MODEL_USD });
   const callModel = async (label, content, toolName) => {
-    if (leaks(JSON.stringify(content)).length > 0) return { label, outcome: 'refused_by_id_scan', input: null, usd: 0, ms: 0 };
+    if (leaks(JSON.stringify(content)).length > 0) return { label, outcome: 'refused_by_id_scan', input: null, usd: 0, priced: false, ms: 0 };
     const out = await capped.call(label, content);
     const log = capped.state.log.filter((l) => l.label === label).at(-1) ?? {};
-    if (out.refused) return { label, outcome: 'refused_by_cap', input: null, usd: 0, ms: 0 };
-    if (out.error) return { label, outcome: 'transport_error', input: null, usd: log.usd ?? null, ms: log.ms ?? null, error: log.error ?? 'error' };
+    if (out.refused) return { label, outcome: 'refused_by_cap', input: null, usd: 0, priced: false, ms: 0 };
+    // Priced only when the reply carried usage; otherwise the cap booked its worst case, a reservation (refuter N-1).
+    const priced = Number.isFinite(log.inputTokens) && Number.isFinite(log.usd);
+    if (out.error) return { label, outcome: 'transport_error', input: null, usd: log.usd ?? null, priced, ms: log.ms ?? null, error: log.error ?? 'error' };
     const ex = toolInputOf(out.response, toolName);
-    return { label, outcome: ex.ok ? 'answered' : 'no_tool', input: ex.ok ? ex.input : null, usd: log.usd ?? null, ms: log.ms ?? null, stopReason: log.stopReason ?? null, inputTokens: log.inputTokens ?? null, outputTokens: log.outputTokens ?? null };
+    return { label, outcome: ex.ok ? 'answered' : 'no_tool', input: ex.ok ? ex.input : null, usd: log.usd ?? null, priced, ms: log.ms ?? null, stopReason: log.stopReason ?? null, inputTokens: log.inputTokens ?? null, outputTokens: log.outputTokens ?? null };
   };
   const searched = { D1: [], D2: [], D3: [], D4: [] };
   const readJob = (r) => async () => {
