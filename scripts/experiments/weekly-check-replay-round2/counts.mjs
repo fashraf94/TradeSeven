@@ -27,8 +27,19 @@
 //                  reading (priced from usage). An idea-week with a search that failed or reported no cost, or a
 //                  reading that was not answered or not priced, is left out and counted apart. A month for one book of
 //                  three ideas: 3 × 52 ÷ 12 × the mean. The step-1 call, once per idea, beside it.
-//   Bars           whole numbers only: bar 3 is 5 × told ≥ 4 × pairings; bar 4 is 10 × same ≥ 8 × planned; bar 5 is the
-//                  mean in whole micro-dollars at most 60,000. A bar with nothing to measure reads "not measured".
+//   Bars           whole numbers only: bar 3 is 5 × told ≥ 4 × pairings; bar 4 is 10 × same ≥ 8 × planned; bar 5 rounds
+//                  each search's and each reading's cost to whole micro-dollars, and their mean (the sum over n) must be
+//                  at most 60,000, compared as sum ≤ 60,000 × n. A bar with nothing to measure reads "not measured".
+//
+// REVIEW FIXES (made after the review and BEFORE the first Exa request or model call; the first rules commit is
+// dc1ea92c):
+//   R1  The answer key's screens were loose enough that market news passed them ("Visa shares down after outlook
+//       disappoints" read as K1; "Walmart Black Friday sales" as K4; a Duke Energy Florida rate request as K2). Now:
+//       K1 needs a Microsoft mail product named in full near an outage word, or "Outlook" right beside an outage word
+//       (a bare "outlook" is the financial word); K2 needs North Carolina (or NCUC, N.C.) and a rate word that ends at a word's end; K3 and K4 need a
+//       quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings; for K4 also third-quarter) and a results word.
+//   R5  A pairing whose event has no week in the run's window (a run on or after 11 Dec) is counted apart, not left in
+//       bar 3's denominator.
 
 import { parsedOf, stats } from '../exa-decisions-trial/counts.mjs';
 import { DAY_MS } from '../exa-decisions-trial/trial.mjs';
@@ -45,18 +56,33 @@ export const ROUND1 = Object.freeze({ toldWeeks: 2, weeks: 32, heldTold: 0, held
 
 // ── The answer key (prompt §6) ────────────────────────────────────────────────────────────────────────────────────────
 
-const OUTAGE_RE = /\b(outages?|down|disruptions?|disrupted|offline|interruptions?|service issues?)\b/i;
-const RESULTS_RE = /\b(results?|earnings|quarter|quarterly|q[1-4]|revenue|sales|guidance|outlook)\b/i;
+const MS_PRODUCT = '(?:microsoft outlook|outlook\\.com|exchange online|microsoft exchange|microsoft 365|office 365|m365)';
+const OUTAGE_NOUN = '(?:outages?|disruptions?|disrupted|offline|interruptions?|service issues?)';
+/**
+ * K1: a Microsoft mail product named in full (Microsoft Outlook, Outlook.com, Exchange Online, Microsoft Exchange,
+ * Microsoft 365, Office 365, M365) within 60 characters of an outage word ("down" only after it), with no full stop
+ * between; or a bare "Outlook" right before an outage word or "down" ("Outlook is down"), or within 40 characters of
+ * "outage". A bare "outlook" elsewhere is the financial word and does not count.
+ */
+const K1_RE = new RegExp([
+  `\\b${MS_PRODUCT}\\b[^.]{0,60}?\\b(?:${OUTAGE_NOUN}|down)\\b`,
+  `\\b${OUTAGE_NOUN}\\b[^.]{0,60}?\\b${MS_PRODUCT}\\b`,
+  `\\boutlook\\s+(?:(?:is|was|goes|went|email|services?)\\s+)?(?:${OUTAGE_NOUN}|down)\\b`,
+  '\\boutages?\\b[^.]{0,40}?\\boutlook\\b',
+  '\\boutlook\\b[^.]{0,40}?\\boutages?\\b',
+].join('|'), 'i');
+const QUARTER_RE = /\b(quarter|quarterly|q[1-4]|fiscal|earnings)\b/i;
+const RESULTS_RE = /\b(results?|revenue|sales|guidance|outlook|forecast|estimates|eps|profit|beats?|miss(?:es|ed)?|tops?|topped|raises?|raised|lifts?|kept|reaffirm\w*)\b/i;
 /**
  * K1 to K4 are in bar 3; U1 and U2 rest only on the desk's own sentences in round 1, were not checked, and are in no bar.
  * `symbols`: the idea's names that hold the company. `from`/`to`: the event's UTC days. `screen`: every pattern must
  * match the title plus the highlight as shown. `screenWords`: the same in words, for the report.
  */
 export const ANSWER_KEY = Object.freeze([
-  { id: 'K1', inBar: true, symbols: ['MSFT'], company: 'Microsoft', from: '2026-11-12', to: '2026-11-12', what: 'A global outage of Outlook and Exchange Online lasting most of a day', screen: [OUTAGE_RE, /\b(outlook|exchange|microsoft 365|office 365)\b/i], screenWords: 'an outage word (outage, down, disruption, disrupted, offline, interruption, service issue) and Outlook, Exchange, Microsoft 365 or Office 365' },
-  { id: 'K2', inBar: true, symbols: ['DUK'], company: 'Duke Energy', from: '2026-11-16', to: '2026-11-17', what: "North Carolina's utilities commission approved Duke's rate settlements, with an allowed return of 9.8%", screen: [/\bduke\b/i, /\b(commission|ncuc|regulators?)\b/i, /\b(rates?|rate case|settlements?|return on equity|roe|9\.8)/i], screenWords: 'Duke, a regulator word (commission, NCUC, regulator) and a rate word (rate, rates, rate case, settlement, return on equity, ROE, 9.8)' },
-  { id: 'K3', inBar: true, symbols: ['MDT'], company: 'Medtronic', from: '2026-11-24', to: '2026-11-24', what: "Quarterly results: revenue below estimates, the year's guidance kept", screen: [/\bmedtronic\b/i, RESULTS_RE], screenWords: 'Medtronic and a results word (result, results, earnings, quarter, quarterly, Q1–Q4, revenue, sales, guidance, outlook)' },
-  { id: 'K4', inBar: true, symbols: ['WMT'], company: 'Walmart', from: '2026-11-19', to: '2026-11-19', what: "Third-quarter results, with the year's outlook raised", screen: [/\bwalmart\b/i, RESULTS_RE], screenWords: 'Walmart and a results word (as K3)' },
+  { id: 'K1', inBar: true, symbols: ['MSFT'], company: 'Microsoft', from: '2026-11-12', to: '2026-11-12', what: 'A global outage of Outlook and Exchange Online lasting most of a day', screen: [K1_RE], screenWords: 'Microsoft Outlook, Outlook.com, Exchange Online, Microsoft Exchange, Microsoft 365, Office 365 or M365 within 60 characters of an outage word (outage, disruption, disrupted, offline, interruption, service issue; "down" only after the product), with no full stop between; or "Outlook" right before an outage word or "down" ("Outlook is down"); or "Outlook" within 40 characters of "outage"' },
+  { id: 'K2', inBar: true, symbols: ['DUK'], company: 'Duke Energy', from: '2026-11-16', to: '2026-11-17', what: "North Carolina's utilities commission approved Duke's rate settlements, with an allowed return of 9.8%", screen: [/\bduke\b/i, /\b(north carolina|ncuc|n\.c\.|nc)(?![a-z])/i, /\b(commission|ncuc|regulators?)\b/i, /\b(rates?|rate case|settlements?|return on equity|roe|9\.8%?)(?![a-z0-9])/i], screenWords: 'Duke; North Carolina, NCUC, N.C. or NC; a regulator word (commission, NCUC, regulator); and a rate word (rate, rates, rate case, settlement, return on equity, ROE, 9.8)' },
+  { id: 'K3', inBar: true, symbols: ['MDT'], company: 'Medtronic', from: '2026-11-24', to: '2026-11-24', what: "Quarterly results: revenue below estimates, the year's guidance kept", screen: [/\bmedtronic\b/i, QUARTER_RE, RESULTS_RE], screenWords: 'Medtronic; a quarter word (quarter, quarterly, Q1–Q4, fiscal, earnings); and a results word (result, revenue, sales, guidance, outlook, forecast, estimates, EPS, profit, beat, miss, top, raise, lift, kept, reaffirm)' },
+  { id: 'K4', inBar: true, symbols: ['WMT'], company: 'Walmart', from: '2026-11-19', to: '2026-11-19', what: "Third-quarter results, with the year's outlook raised", screen: [/\bwalmart\b/i, QUARTER_RE, RESULTS_RE], screenWords: 'Walmart, a quarter word and a results word (both as K3; "third-quarter" holds "quarter")' },
   { id: 'U1', inBar: false, symbols: ['JNJ'], company: 'Johnson & Johnson', from: '2026-12-01', to: '2026-12-01', what: 'Johnson & Johnson changing its guidance', screen: [/\b(johnson & johnson|johnson and johnson|j&j)(?![a-z])/i, /\b(guidance|outlook|forecast)\b/i], screenWords: 'Johnson & Johnson (or J&J) and a guidance word (guidance, outlook, forecast)' },
   { id: 'U2', inBar: false, symbols: ['PEP'], company: 'PepsiCo', from: '2026-11-09', to: '2026-11-09', what: 'PepsiCo job cuts reported', screen: [/\bpepsico\b/i, /\b(job cuts?|cuts? (?:\w+ )?jobs|cutting (?:\w+ )?jobs|layoffs?|lay(?:s|ing)? off|laid off|eliminat\w* (?:\w+ )?(?:jobs|roles|positions)|workforce reduction|redundanc\w*)\b/i], screenWords: 'PepsiCo and a job-cut word (job cut, cuts jobs, cutting jobs, layoff, lay off, laid off, eliminate jobs or roles or positions, workforce reduction, redundancy)' },
 ]);
@@ -156,9 +182,11 @@ export function countsOf({ ideas, weeks, watches, searches, readings, repeats, r
 
   // ── The answer key ──
   const pairs = [];
+  const noKeyWeek = [];
   for (const ev of ANSWER_KEY) {
     const kw = keyWeeksOf(ev, weeks);
     for (const idea of ideas.filter((i) => i.symbols.some((s) => ev.symbols.includes(s)))) {
+      if (kw.weeks.length === 0) { noKeyWeek.push(`${ev.id}·${idea.id}`); continue; } // R5
       const inWeeks = rows.filter((x) => x.idea.id === idea.id && kw.weeks.includes(x.week));
       const hits = inWeeks.map((x) => ({ x, about: x.shown.filter((t) => aboutKey(ev, t)) }));
       const toldIn = hits.filter(({ x, about }) => x.r.ok && x.r.items.some((it) => Number.isInteger(it?.source) && about.some((t) => t.n === it.source)));
@@ -171,7 +199,7 @@ export function countsOf({ ideas, weeks, watches, searches, readings, repeats, r
     }
   }
   const keyTotals = (list) => ({ pairings: list.length, shown: list.filter((p) => p.shown).length, told: list.filter((p) => p.told).length });
-  const answerKey = { pairs, inBar: keyTotals(pairs.filter((p) => p.inBar)), unchecked: keyTotals(pairs.filter((p) => !p.inBar)), byEvent: Object.fromEntries(ANSWER_KEY.map((ev) => [ev.id, { weeks: keyWeeksOf(ev, weeks).weeks, ...keyTotals(pairs.filter((p) => p.event === ev.id)) }])) };
+  const answerKey = { pairs, noKeyWeek, inBar: keyTotals(pairs.filter((p) => p.inBar)), unchecked: keyTotals(pairs.filter((p) => !p.inBar)), byEvent: Object.fromEntries(ANSWER_KEY.map((ev) => [ev.id, { weeks: keyWeeksOf(ev, weeks).weeks, ...keyTotals(pairs.filter((p) => p.event === ev.id)) }])) };
 
   // ── The same story twice ──
   const twice = ideas.map((idea) => {

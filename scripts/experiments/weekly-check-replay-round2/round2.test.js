@@ -184,13 +184,25 @@ describe('the answer key', () => {
   it.each([
     ['K1', 'Microsoft Outlook down for thousands', true],
     ['K1', 'Exchange Online outage', true],
+    ['K1', 'Outlook is down for users worldwide', true],
+    ['K1', 'Massive Microsoft 365 outage hits Teams and Outlook', true],
+    ['K1', "Microsoft's Outlook suffers a global outage", true],
     ['K1', 'Microsoft Outlook adds a new feature', false],
+    ['K1', 'Visa shares down after outlook disappoints', false],
+    ['K1', 'Microsoft says supply disruptions cloud its outlook', false],
+    ['K1', 'Stocks close down on the New York Stock Exchange', false],
     ['K2', 'NC commission approves Duke Energy rate settlement', true],
+    ['K2', 'NCUC approves Duke Energy Carolinas settlement with 9.8% ROE', true],
     ['K2', 'Duke Energy raises its dividend', false],
+    ['K2', 'Duke Energy Florida files rate request with Florida Public Service Commission', false],
+    ['K2', 'Duke rated by North Carolina commission', false],
     ['K3', 'Medtronic quarterly revenue misses estimates', true],
+    ['K3', 'Medtronic earnings beat estimates', true],
     ['K3', 'Medtronic wins FDA nod', false],
+    ['K3', 'Medtronic sales of insulin pumps grow', false],
     ['K4', 'Walmart raises outlook after third-quarter results', true],
     ['K4', 'Walmart opens new stores', false],
+    ['K4', 'Walmart Black Friday sales draw crowds', false],
     ['U1', 'J&J lifts its guidance', true],
     ['U1', 'Johnson & Johnson wins a lawsuit', false],
     ['U2', 'PepsiCo to cut 300 jobs', true],
@@ -198,7 +210,7 @@ describe('the answer key', () => {
     ['U2', 'PepsiCo launches a drink', false],
   ])('the %s screen on "%s": %s', (id, title, hit) => expect(aboutKey(KEY(id), { title, highlight: '', publishedDate: `${KEY(id).to}T12:00:00.000Z` })).toBe(hit));
   it('about it: dated on or after the first day; the highlight counts', () => {
-    const t = { title: 'Medtronic results', highlight: '', publishedDate: '2026-11-24T00:00:00.000Z' };
+    const t = { title: 'Medtronic quarterly results', highlight: '', publishedDate: '2026-11-24T00:00:00.000Z' };
     expect(aboutKey(KEY('K3'), t)).toBe(true);
     expect(aboutKey(KEY('K3'), { ...t, publishedDate: '2026-11-23T23:59:59.000Z' })).toBe(false);
     expect(aboutKey(KEY('K3'), { ...t, publishedDate: null })).toBe(false);
@@ -228,7 +240,7 @@ function world() {
       const withResults = ss.map((s, i) => {
         let first = r(`${key} ${s.about} news`, `https://e.com/${key}/${i}`, at(w.week, 30));
         if (key === 'I1-W2' && i === 0) first = r('Microsoft Outlook outage', 'https://e.com/k1', at(2, 30));
-        if (key === 'I2-W3' && i === 0) first = r('Walmart raises outlook on results', 'https://e.com/k4', at(3, 30));
+        if (key === 'I2-W3' && i === 0) first = r('Walmart raises outlook on third-quarter results', 'https://e.com/k4', at(3, 30));
         const results = [first, r(`${key} old`, `https://e.com/${key}/${i}/old`, '2026-10-01T00:00:00.000Z')];
         searches[s.label] = { key, group: s.group, about: s.about, body: s.body, rec: rec(results) };
         return { ...s, results };
@@ -296,6 +308,19 @@ describe('the counts', () => {
     const w2 = world();
     w2.readings['I1-W2'] = { ...w2.readings['I1-W2'], input: { nothing: false, items: [itemOf(2)] } };
     expect(countsOf(w2).counts.answerKey.pairs.find((x) => x.event === 'K1')).toMatchObject({ shown: true, told: false });
+    // Review F3: the K1 result shown and cited in week 4, which is outside K1's weeks (1, 2, 3), tells nothing.
+    const w3 = world();
+    w3.readings['I1-W2'] = { ...w3.readings['I1-W2'], input: { nothing: false, items: [itemOf(2)] } };
+    const k1r = w3.readings['I1-W2'].shown[0];
+    w3.readings['I1-W4'] = { ...w3.readings['I1-W4'], shown: [...w3.readings['I1-W4'].shown, { ...k1r, n: 99 }], input: { nothing: false, items: [itemOf(99)] } };
+    expect(countsOf(w3).counts.answerKey.pairs.find((x) => x.event === 'K1')).toMatchObject({ shown: true, told: false, shownWeeks: [2], toldWeeks: [] });
+  });
+  it('the answer key: a run whose four weeks miss an event counts that pairing apart, not in bar 3 (review F5)', () => {
+    const k = countsOf({ ...world(), weeks: weeksOf('2026-12-11T10:00:00.000Z') }).counts.answerKey;
+    expect(k.noKeyWeek).toEqual(['K1·I1']);
+    expect(k.pairs.map((x) => `${x.event}-${x.ideaId}`).sort()).toEqual(['K2-I1', 'K4-I2']);
+    expect(k.inBar.pairings).toBe(2);
+    expect(k.byEvent.K1).toMatchObject({ weeks: [], pairings: 0 });
   });
   it('the same story twice: a link, or a key event, cited in two different weeks of one idea', () => {
     expect(c.sameStory).toMatchObject({ links: 0, events: 0 });
@@ -305,6 +330,15 @@ describe('the counts', () => {
     w.readings['I1-W4'] = { ...w.readings['I1-W4'], shown: shown4, input: { nothing: false, items: [itemOf(99)] } };
     w.readings['I1-W4'].check = checkReading(w.readings['I1-W4'].input, w.ideas[0], shown4, W[3]);
     expect(countsOf(w).counts.sameStory).toMatchObject({ links: 1, ideasWithLinks: 1, events: 1, eventPairs: ['K1·I1'] });
+  });
+  it('the same story twice: a result the screen matches but dated before the event is not the event (review F7)', () => {
+    const w = world();
+    const old = { n: 98, url: 'https://e.com/old-outage', title: 'Microsoft Outlook outage', site: 'e.com', highlight: '', publishedDate: '2026-11-05T12:00:00.000Z' };
+    const shown1 = [...w.readings['I1-W1'].shown, old];
+    w.readings['I1-W1'] = { ...w.readings['I1-W1'], shown: shown1, input: { nothing: false, items: [itemOf(98)] } };
+    w.readings['I1-W1'].check = checkReading(w.readings['I1-W1'].input, w.ideas[0], shown1, W[0]);
+    const s = countsOf(w).counts.sameStory;
+    expect(s).toMatchObject({ links: 0, events: 0, eventPairs: [] });
   });
   it("the reading's checks, by how many readings fail each", () => {
     expect(c.checks).toEqual({ readings: 7, failedBy: { weak_is_watch: 1, nothing_agrees: 2, coming_up_after: 1 }, passAll: 3, machineryOther: 0 });
@@ -323,12 +357,28 @@ describe('the counts', () => {
     expect(c.cost.ideaWeeks).toBe(7);
     expect(c.cost.leftOut).toEqual({ searches: 0, readings: 1 });
     expect(c.cost.allIn.mean).toBeCloseTo((4 * (3 * 0.006 + 0.01) + 3 * (2 * 0.006 + 0.01)) / 7, 10);
-    expect(c.cost.monthPerBook).toBeCloseTo(3 * WEEKS_PER_MONTH * c.cost.allIn.mean, 10);
+    expect(c.cost.monthPerBook).toBeCloseTo(3 * (52 / 12) * c.cost.allIn.mean, 10);
+    expect(WEEKS_PER_MONTH).toBe(52 / 12);
     expect(c.cost.watchPerIdea.n).toBe(1);
     const w = world();
     const s = Object.values(w.searches).find((x) => x.key === 'I1-W1');
     s.rec = { ...s.rec, responseText: JSON.stringify({ results: [] }) };
     expect(countsOf(w).counts.cost).toMatchObject({ ideaWeeks: 6, leftOut: { searches: 1, readings: 1 } });
+    // Review F4: a reading the cap refused (usd 0, no `priced` field) is left out, not priced at nothing.
+    const w2 = world();
+    w2.readings['I1-W1'] = { outcome: 'refused_by_cap', input: null, shown: w2.readings['I1-W1'].shown, usd: 0 };
+    expect(countsOf(w2).counts.cost).toMatchObject({ ideaWeeks: 6, leftOut: { searches: 0, readings: 2 } });
+  });
+  it('edges: a week whose last day is the entry day is held; an answered call charged its reservation is left out of the cost; a search with no results', () => {
+    const w = world();
+    w.ideas[0] = { ...w.ideas[0], entryDate: W[2].lastDayIso };
+    w.readings['I1-W1'] = { ...w.readings['I1-W1'], priced: false };
+    const s = Object.values(w.searches).find((x) => x.key === 'I1-W2' && x.group === 'idea');
+    s.rec = rec([]);
+    const k = countsOf(w);
+    expect(k.detail.filter((x) => x.ideaId === 'I1').map((x) => x.held)).toEqual([false, false, true, true]);
+    expect(k.counts.cost).toMatchObject({ ideaWeeks: 6, leftOut: { searches: 0, readings: 2 } });
+    expect(k.counts.sources.idea).toMatchObject({ requests: 8, resultsTotal: 14, insideTotal: 7, noResults: 1, allInside: 0 });
   });
   it('the bars, each against its count', () => {
     const b = Object.fromEntries(out.bars.map((x) => [x.n, x]));
@@ -344,6 +394,11 @@ describe('the counts', () => {
     expect(one(99)).toMatchObject({ met: false, count: '5 of 6' });
     expect(one(2)).toMatchObject({ met: false, count: '5 of 6' });
   });
+  it("bar 2 counts a 'for' that rests on an analyst's view, as well as a rumour (review F7)", () => {
+    const w = world();
+    w.readings['I2-W1'] = { ...w.readings['I2-W1'], input: { nothing: false, items: [itemOf(1, { about: 'Walmart', bearing: 'for', kind: 'analyst_view' })] } };
+    expect(countsOf(w).bars[1]).toMatchObject({ met: false, count: '2 of 4' });
+  });
   it('bar 3 at its edges: 4 of 5 and 5 of 6 met, 4 of 6 not', () => {
     const at = (told, of) => {
       const w = world();
@@ -351,7 +406,7 @@ describe('the counts', () => {
       w.readings = {};
       w.searches = {};
       w.ideas.forEach((idea, i) => {
-        const shown = [{ n: 1, url: `m${i}`, title: 'Medtronic results', highlight: '', publishedDate: '2026-11-24T12:00:00.000Z' }];
+        const shown = [{ n: 1, url: `m${i}`, title: 'Medtronic quarterly results', highlight: '', publishedDate: '2026-11-24T12:00:00.000Z' }];
         const input = { nothing: false, items: [itemOf(i < told ? 1 : 2)] };
         w.readings[`M${i}-W3`] = { outcome: 'answered', input, shown, usd: 0.01, priced: true, check: checkReading(input, idea, shown, W[2]) };
       });
@@ -383,6 +438,14 @@ describe('the counts', () => {
     expect([out2.bars[4].met, out2.counts.cost.overBar]).toEqual([true, 0]);
     expect(priceAt(0.050001).bars[4].met).toBe(false);
   });
+  it('bar 5: a mean that is 6 cents in whole micro-dollars but a hair over in floating point is met (review F7)', () => {
+    const w = world();
+    for (const s of Object.values(w.searches)) s.rec = rec([], 0.001);
+    for (const k of Object.keys(w.readings)) if (w.readings[k].outcome === 'answered') w.readings[k].usd = k.startsWith('I1') ? 0.057 : 0.058;
+    const k = countsOf(w);
+    expect(k.counts.cost.allIn.mean > 0.06).toBe(true);
+    expect([k.bars[4].met, k.counts.cost.overBar]).toEqual([true, 0]);
+  });
   it('a bar with nothing to measure reads not measured', () => {
     const w = world();
     for (const k of Object.keys(w.readings)) w.readings[k] = { outcome: 'no_results', shown: [] };
@@ -396,12 +459,18 @@ it('the readable file: every check computed again; two lines to mark under each 
   const dir = mkdtempSync(path.join(os.tmpdir(), 'wcr2-render-'));
   try {
     const w = world();
-    const stale = { ...w.readings['I2-W1'], check: { checks: { all: true }, pass: true, cited: [] } };
+    // Review F2: a stale "pass" with no citations planted over I1-W3, a reading that fails weak_is_watch and whose
+    // rumour 'for' fails bar 2; the render must compute the check again, so its checks and bars match a fresh count.
+    const stale = { ...w.readings['I1-W3'], check: { checks: { all: true }, pass: true, cited: [] } };
     writeFileSync(path.join(dir, 'inputs.json'), JSON.stringify({ runName: 'r', fake: true, startIso: START, weeks: W, ideas: w.ideas, left: 0, books: [{ label: "the founder's book" }], repeatKeys: w.repeatKeys, reads: {} }));
     writeFileSync(path.join(dir, 'exchanges.json'), JSON.stringify({ exa: {}, searches: w.searches }));
-    writeFileSync(path.join(dir, 'calls.json'), JSON.stringify({ watches: w.watches, readings: { ...w.readings, 'I2-W1': stale }, repeats: w.repeats, model: {} }));
+    writeFileSync(path.join(dir, 'calls.json'), JSON.stringify({ watches: w.watches, readings: { ...w.readings, 'I1-W3': stale }, repeats: w.repeats, model: {} }));
     const out = render(dir);
-    expect(out.counts.checks).toEqual(countsOf(w).counts.checks);
+    const fresh = countsOf(w);
+    expect(out.counts.checks).toEqual(fresh.counts.checks);
+    expect(out.counts.checks.failedBy.weak_is_watch).toBe(1);
+    expect(out.bars).toEqual(fresh.bars);
+    expect(out.counts.sameStory).toEqual(fresh.counts.sameStory);
     const text = readFileSync(path.join(dir, FILE), 'utf8');
     expect(text.match(/\*\*Worth telling\? yes \/ no \/ some of it\*\*/g).length).toBe(2);
     expect(text.match(/\*\*Too much, too little, or about right\?\*\*/g).length).toBe(2);
