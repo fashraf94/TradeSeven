@@ -8,7 +8,7 @@ import OHLCDisplay from '../shared/OHLCDisplay';
 import { getDailyHL } from '../../services/websocketService';
 import { priceDecimals } from './priceFormat';
 import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
-import { placeMarks } from './ChartRead/placeMarks.js';
+import { placeMarks, placePlan } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
 import { readToken } from '../../theme/cssTokens.js';
 
@@ -99,7 +99,8 @@ const StockChart = ({
   //   candleBasis  'raw' — the candles as traded (prepareChartData's one option, UC-1 – UC-2), 1D only by the caller.
   //   ruleMarks    { marks, shown, lit, dailyDates } — the read's marks (ChartRead/marks.js), the numbers to draw
   //                and to light, and the daily series' dates; placed on THIS chart's bars (ChartRead/placeMarks.js)
-  //                and drawn by a series primitive on 1D and 1W (MK-4 – MK-6).
+  //                and drawn by a series primitive on 1D and 1W (MK-4 – MK-6). With `plan` (LV-9, while the levels card is
+  //                shown): the setup's plan lines from the record's day's bar, drawn by the same primitive (placePlan).
   //   dailyStub    { value, label } — the Battle chart's one stub at the right edge (MK-5).
   //   ruleChip     { on, onToggle } — the "Rule" chip beside SMA · S/R · Idea (CR-5, MK-7).
   //   readPath     true while the read is asked for (build prompt of 3 Dec 2026): every control of the bar a phone's tap
@@ -1108,7 +1109,7 @@ const StockChart = ({
   // whenever the series is rebuilt (this effect carries the chart effect's dependencies, as the markers' does —
   // review C1/D4), updated in place otherwise (lit / unlit: setScene + requestUpdate, never a rebuild). The
   // library repaints it on every pan, zoom, resize and price-scale drag. Absent props: no library call at all.
-  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && ruleMarks.shown.length > 0) || (dailyStub != null && typeof dailyStub === 'object');
+  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
     const series = candleSeriesRef.current;
     const held = ruleMarksRef.current;
@@ -1124,13 +1125,15 @@ const StockChart = ({
     let cur = ruleMarksRef.current;
     if (!cur) {
       const token = (name, fallback) => { try { return readToken(name) || fallback; } catch { return fallback; } };
-      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare });
+      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') } });
       try { series.attachPrimitive(primitive); } catch (e) { console.warn('[StockChart] Rule marks error:', e); return; }
       cur = { series, primitive };
       ruleMarksRef.current = cur;
     }
     const onDaily = (timeframe === '1D' || timeframe === '1W') && !isBattleView;
     const items = onDaily && ruleMarks ? placeMarks({ ...ruleMarks, barTimes: chartData.map((b) => b.time), timeframe }) : [];
+    // LV-9: the setup's plan lines, on 1D and 1W only (never the Battle chart); no plan, no key in the scene.
+    const plan = onDaily && ruleMarks?.plan ? placePlan({ plan: ruleMarks.plan, barTimes: chartData.map((b) => b.time), timeframe, words: ruleMarks.plan.words }) : null;
     // FU-6: no mark under the OHLC row or the basis note. Where marks are drawn, the price scale's top margin is at
     // least that height and a square (the series' own margins kept — the markers' among them); with none drawn the
     // scale is the base one. The squares themselves keep below it too (the primitive's top inset).
@@ -1140,7 +1143,7 @@ const StockChart = ({
       cur.provider = (base) => {
         const r = base();
         const sc = primitive.scene || {};
-        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub;
+        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan;
         const clear = overlayClearRef.current.px;
         if (!r || !primitive.attachedTo || !drawn || !(clear > 0)) return r;
         let h = null;
@@ -1153,7 +1156,7 @@ const StockChart = ({
       try { series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* the base scale stays */ }
     }
     cur.primitive.setTopInset?.(overlayClearRef.current.px);
-    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null });
+    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}) });
   }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so

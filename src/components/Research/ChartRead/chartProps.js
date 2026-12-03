@@ -9,6 +9,8 @@
 //   no read (off, loading, hidden, failed, a quiet state)  nothing at all — today's chart
 // ST-7 (build prompt of 3 Dec 2026): the shown card lights its marks. With the Rule chip on every mark that exists is
 // drawn, unlit unless the card lights it; with it off only the card's own marks are drawn, lit.
+// LV-9: while the levels card is shown, its plan ({ stop, target, close, day }, levelsCard.js) rides with the marks on 1D
+// and 1W — `ruleMarks.plan`, with the words that label its lines — and never on the Battle chart. No plan, no key.
 
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
 import { weekdayShort } from './format.js';
@@ -34,11 +36,12 @@ export const weeklyAveragesHideMarks = ({ timeframe, smaOn }) => timeframe === '
 
 /**
  * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, lit: number[], dailyDates: string[],
- *   smaOn?: boolean }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks the shown card
- *   (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4)
+ *   smaOn?: boolean, plan?: object|null }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks
+ *   the shown card (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4);
+ *   `plan` the levels card's plan while that card is shown (LV-9, LV-10), else null
  * @returns {object|null} StockChart's read props, or null
  */
-export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDates, smaOn = false }) {
+export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDates, smaOn = false, plan = null }) {
   if (!line || line.hasChecks !== true) return line ? rawOnly(line, timeframe, battle) : null;
   if (battle) {
     const m1 = line.marks.find((m) => m.n === 1);
@@ -54,8 +57,9 @@ export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDate
     const base = ruleOn === true ? exist : [];
     const keep = weeklyAveragesHideMarks({ timeframe, smaOn }) ? (n) => !WEEKLY_AVERAGES_HIDE.includes(n) : () => true;
     const shown = [...new Set([...base, ...lights])].sort((a, b) => a - b).filter(keep);
-    if (shown.length > 0) {
-      out.ruleMarks = { marks: line.marks, shown, lit: lights.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [] };
+    const withPlan = plan && typeof plan === 'object' ? { plan: { ...plan, words: { stop: C.levels.stop, target: C.levels.target } } } : {};
+    if (shown.length > 0 || withPlan.plan) {
+      out.ruleMarks = { marks: line.marks, shown, lit: lights.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [], ...withPlan };
     }
   }
   return out;

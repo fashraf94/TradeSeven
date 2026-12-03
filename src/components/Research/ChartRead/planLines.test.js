@@ -1,0 +1,265 @@
+// src/components/Research/ChartRead/planLines.test.js
+//
+// The setup's plan lines (build prompt of 3 Dec 2026, LV-9; round 7 D, E): the primitive's geometry for them — solid, from the
+// record's day's bar to the right edge, labelled, a band between them split at the close, a tag on the price scale — and
+// what keeps them apart from the measured marks: a plan line is never a numbered square, a mark never carries a plan word,
+// no square sits on a plan word, and a scene without a plan is laid out exactly as before. Also placePlan (its bar) and
+// chartReadProps (the plan rides with the marks on 1D and 1W, never on the Battle chart).
+
+import { describe, it, expect, beforeAll } from 'vitest';
+import {
+  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, alphaHex, RuleMarksPrimitive,
+  PLAN_LINE, PLAN_CAP, PLAN_WORD_OFF, PLAN_WORD_H, PLAN_BAND_ALPHA, PLAN_TAG_ALPHA, SQUARE, AXIS_LABEL_H, TICK_BARS,
+} from './ruleMarksPrimitive.js';
+import { placePlan } from './placeMarks.js';
+import { chartReadProps } from './chartProps.js';
+import { readLineOf } from './chartRead.js';
+import { levelsCardOf } from './levelsCard.js';
+import { formatPriceBare } from './format.js';
+import { formatTime } from '../chartUtils.js';
+import { bodyFor } from './__fixtures__/chartReadRecords.js';
+
+const WORDS = { stop: 'Stop', target: 'Target' };
+// 10 px a bar, 1 px a cent... 4 px a dollar around $100, a 400 × 300 pane.
+const at = { toX: (t) => t * 10, toY: (p) => 600 - p * 4, spacing: 10, width: 400, height: 300 };
+const PLAN = { stop: 96, target: 106, close: 100, time: 30, words: WORDS };
+const box = (o) => ({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 });
+const sqBox = (s) => ({ x0: s.x, x1: s.x + SQUARE, y0: s.y - SQUARE / 2, y1: s.y + SQUARE / 2 });
+const meet = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+describe('layoutPlan — LV-9\'s drawing', () => {
+  it('two solid lines from the record\'s day\'s bar to the right edge, each with its cap; the band split at the close; Target above its line, Stop below', () => {
+    const { under, words } = layoutPlan(PLAN, at);
+    const [yT, yC, yS] = [600 - 424, 600 - 400, 600 - 384];
+    expect(under).toEqual([
+      { op: 'band', x0: 300, x1: 400, y0: yT, y1: yC, tone: 'target' },
+      { op: 'band', x0: 300, x1: 400, y0: yC, y1: yS, tone: 'stop' },
+      { op: 'planLine', x0: 300, x1: 400, y: yT, w: PLAN_LINE, tone: 'target' },
+      { op: 'planCap', x: 300, y0: yT - PLAN_CAP / 2, y1: yT + PLAN_CAP / 2, w: PLAN_LINE, tone: 'target' },
+      { op: 'planLine', x0: 300, x1: 400, y: yS, w: PLAN_LINE, tone: 'stop' },
+      { op: 'planCap', x: 300, y0: yS - PLAN_CAP / 2, y1: yS + PLAN_CAP / 2, w: PLAN_LINE, tone: 'stop' },
+    ]);
+    expect(words.map((w) => [w.text, w.tone, w.y, w.align])).toEqual([['Target', 'target', yT - PLAN_WORD_OFF, 'right'], ['Stop', 'stop', yS + PLAN_WORD_OFF, 'right']]);
+    for (const w of words) expect(w.x1).toBeLessThanOrEqual(400);
+  });
+  it('LV-6 — no target: the stop line, its cap and its word, no band', () => {
+    const { under, words } = layoutPlan({ ...PLAN, target: null }, at);
+    expect(under.map((o) => [o.op, o.tone])).toEqual([['planLine', 'stop'], ['planCap', 'stop']]);
+    expect(words.map((w) => w.text)).toEqual(['Stop']);
+  });
+  it('the record\'s day panned off the left: the lines span the pane, no cap; off the right: nothing at all; no bar: nothing', () => {
+    const left = layoutPlan({ ...PLAN, time: -5 }, at);
+    expect(left.under.filter((o) => o.op === 'planLine').map((o) => o.x0)).toEqual([0, 0]);
+    expect(left.under.filter((o) => o.op === 'planCap')).toEqual([]);
+    expect(layoutPlan({ ...PLAN, time: 41 }, at)).toEqual({ under: [], words: [], segments: [] });
+    expect(layoutPlan(PLAN, { ...at, toX: () => null })).toEqual({ under: [], words: [], segments: [] });
+    expect(planStartX(PLAN, at)).toBe(300);
+    expect(planStartX({ ...PLAN, time: 41 }, at)).toBeNull();
+  });
+  it('a word stays inside the pane under the top inset: a target near the top puts its word under its line; a stop near the bottom, over its own', () => {
+    const high = layoutPlan({ ...PLAN, target: 147 }, { ...at, top: 20 }); // the target at y 12, under a 20 px inset
+    const t = high.words.find((w) => w.tone === 'target');
+    // under its line (12 + 14 = 26), then kept whole under the inset: its box's top at 20, its centre at 27
+    expect(t.y).toBe(Math.max(600 - 147 * 4 + PLAN_WORD_OFF, 20 + PLAN_WORD_H / 2));
+    expect(t.y0).toBe(20);
+    expect(t.y).toBeGreaterThan(600 - 147 * 4);
+    const low = layoutPlan({ ...PLAN, stop: 76, close: 80, target: 90 }, at); // the stop at y 296
+    const s = low.words.find((w) => w.tone === 'stop');
+    expect(s.y).toBe(296 - PLAN_WORD_OFF);
+    expect(s.y1).toBeLessThanOrEqual(300);
+  });
+  it('two words never on one another (the levels a few pixels apart, each word pushed in from an edge)', () => {
+    const tight = layoutPlan({ stop: 145.5, target: 147, close: 146, time: 30, words: WORDS }, { ...at, top: 20 });
+    const [a, b] = tight.words;
+    expect(meet(box(a), box(b))).toBe(false);
+  });
+  it('a plan with no words draws its lines and no word', () => {
+    expect(layoutPlan({ ...PLAN, words: undefined }, at).words).toEqual([]);
+  });
+});
+
+describe('layoutRuleMarks with a plan: the plan is not a mark', () => {
+  // Marks 4 and 5 on the record's day (bar 30) at the touch's low and the 20-session high, lit, as the levels card lights
+  // them, with mark 1 and 7 close by: the squares must find room beside the plan's words.
+  const items = [
+    { n: 1, kind: 'tick', time: 30, value: 99, lit: false },
+    { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] },
+    { n: 5, kind: 'tick', time: 30, value: 106, lit: true },
+    { n: 7, kind: 'tick', time: 30, value: 107.5, lit: false },
+  ];
+  it('without a plan the marks are laid out exactly as before (no plan, null, undefined: the same ops)', () => {
+    const before = layoutRuleMarks({ items, stub: null }, at);
+    expect(layoutRuleMarks({ items, stub: null, plan: null }, at)).toEqual(before);
+    expect(layoutRuleMarks({ items, stub: null, plan: undefined }, at)).toEqual(before);
+    expect(before.some((o) => /^(band|plan)/.test(o.op))).toBe(false);
+  });
+  it('drawn under the marks; words over the marks\' lines; squares last — and a square is only ever a mark\'s number', () => {
+    const ops = layoutRuleMarks({ items, stub: null, plan: PLAN }, at);
+    const kinds = ops.map((o) => o.op);
+    const last = (k) => kinds.lastIndexOf(k);
+    const first = (k) => kinds.indexOf(k);
+    expect(last('planCap')).toBeLessThan(first('line'));
+    expect(last('line')).toBeLessThan(first('planText'));
+    expect(last('planText')).toBeLessThan(first('square'));
+    expect(ops.filter((o) => o.op === 'square').map((o) => o.n).sort()).toEqual([1, 4, 5, 7]);
+    // A mark never carries a plan word, and a plan word is never a mark's: only planText ops hold them.
+    expect(ops.filter((o) => o.op !== 'planText' && (o.text === 'Stop' || o.text === 'Target'))).toEqual([]);
+  });
+  it('no square on a plan word — across panes, zooms and record days', () => {
+    let scenes = 0;
+    for (const width of [180, 260, 400]) {
+      for (const spacing of [2, 5, 10]) {
+        for (const day of [width / 10 - 1, width / 10 - 3, 12]) {
+          const pane = { toX: (t) => t * spacing + (width - (width / 10) * spacing), toY: at.toY, spacing, width, height: 300, top: 18 };
+          const shifted = items.map((m) => ({ ...m, time: day, times: m.times ? [day - 2, day - 1, day] : undefined }));
+          const ops = layoutRuleMarks({ items: shifted, stub: null, plan: { ...PLAN, time: day } }, pane);
+          const words = ops.filter((o) => o.op === 'planText');
+          const squares = ops.filter((o) => o.op === 'square');
+          if (words.length) scenes += 1;
+          for (const w of words) for (const s of squares) expect(meet(box(w), sqBox(s)), `${width}/${spacing}/${day}: ${s.n} on ${w.text}`).toBe(false);
+        }
+      }
+    }
+    expect(scenes).toBeGreaterThan(20);
+  });
+  it('a square keeps off the plan\'s lines where it has room (mark 7 just over the target, its first place on the line)', () => {
+    const ops = layoutRuleMarks({ items: [{ n: 7, kind: 'tick', time: 34, value: 106.5, lit: false }], stub: null, plan: { ...PLAN, time: 30 } }, at);
+    const sq = ops.find((o) => o.op === 'square');
+    const line = ops.find((o) => o.op === 'planLine' && o.tone === 'target');
+    const on = sq.x < line.x1 && sq.x + SQUARE > line.x0 && sq.y - SQUARE / 2 < line.y + PLAN_LINE && sq.y + SQUARE / 2 > line.y - PLAN_LINE;
+    expect(on).toBe(false);
+    expect(TICK_BARS).toBe(7);
+  });
+});
+
+describe('the plan\'s tags on the price scale', () => {
+  const scene = { items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }, { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] }], plan: PLAN };
+  it('a tag for each level while its lines are in view, its text the price as the card prints it; the target over mark 5\'s label at one price, both stacked with leaders', () => {
+    const labels = axisLabels(scene, { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 });
+    expect(labels.map((l) => [l.n, l.text, l.tone ?? null])).toEqual([['target', '106.00', 'target'], [5, '106.00', null], [4, '97.00', null], ['stop', '96.00', 'stop']]);
+    const [t, five] = labels;
+    expect(t.y).toBe(five.y);
+    expect(five.labelY - t.labelY).toBe(AXIS_LABEL_H);
+    const leaders = leaderOps(labels, 400);
+    expect(leaders.filter((l) => l.n === 'target' || l.n === 5)).toHaveLength(2);
+    expect(leaders.find((l) => l.n === 'target').tone).toBe('target');
+    expect(leaders.find((l) => l.n === 5).tone).toBeUndefined();
+  });
+  it('no plan line in view, no tag; no plan, the labels are the marks\' alone, as before', () => {
+    expect(axisLabels({ ...scene, plan: { ...PLAN, time: 41 } }, { toY: at.toY, format: formatPriceBare, toX: at.toX, width: 400 }).map((l) => l.n)).toEqual([5, 4]);
+    const before = axisLabels({ items: scene.items }, { toY: at.toY, format: formatPriceBare, height: 300 });
+    expect(axisLabels({ items: scene.items, plan: null }, { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 })).toEqual(before);
+  });
+});
+
+describe('RuleMarksPrimitive with a plan', () => {
+  const COLORS = { stop: '#ff4d5e', target: '#3ddc97' };
+  const fakeCtx = () => {
+    const calls = [];
+    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { calls.push([k, ...a]); return k === 'measureText' ? { width: 30 } : undefined; }), set: (t, k, v) => { t[k] = v; calls.push([`=${String(k)}`, v]); return true; } });
+    return { ctx, calls };
+  };
+  const attach = (plan = COLORS) => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, plan });
+    const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY }, requestUpdate() {} });
+    return p;
+  };
+  it('draws the plan solid, in its own colours: the band at its tint, the lines and caps, the words — never a dash', () => {
+    const p = attach();
+    p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
+    const { ctx, calls } = fakeCtx();
+    p.paneViews()[0].renderer().draw({ useMediaCoordinateSpace: (fn) => fn({ context: ctx, mediaSize: { width: 400, height: 300 } }) });
+    expect(calls.filter((c) => c[0] === 'setLineDash')).toEqual([['setLineDash', []]]);
+    expect(calls.filter((c) => c[0] === '=strokeStyle').map((c) => c[1])).toEqual(expect.arrayContaining(['#ff4d5e', '#3ddc97', 'white']));
+    expect(calls.some((c) => c[0] === '=globalAlpha' && c[1] === PLAN_BAND_ALPHA)).toBe(true);
+    expect(calls.filter((c) => c[0] === 'fillRect')).toHaveLength(2 + 2); // two bands, two word boxes
+    const texts = calls.filter((c) => c[0] === 'fillText').map((c) => c[1]);
+    expect(texts).toEqual(['Target', 'Stop', '5']); // the words before the square
+    // Each word in its own colour: the fill set just before it.
+    const fills = [];
+    calls.forEach((c, i) => { if (c[0] === 'fillText') fills.push([c[1], calls.slice(0, i).filter((x) => x[0] === '=fillStyle').at(-1)?.[1]]); });
+    expect(fills.slice(0, 2)).toEqual([['Target', '#3ddc97'], ['Stop', '#ff4d5e']]);
+  });
+  it('the tags: the level\'s colour at PLAN_TAG_ALPHA behind its price, the text in the colour; the marks\' labels as before', () => {
+    const p = attach();
+    p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
+    const views = p.priceAxisViews().map((v) => [v.text(), v.textColor(), v.backColor()]);
+    expect(views).toEqual([['106.00', '#3ddc97', alphaHex('#3ddc97', PLAN_TAG_ALPHA)], ['106.00', 'black', 'white'], ['96.00', '#ff4d5e', alphaHex('#ff4d5e', PLAN_TAG_ALPHA)]]);
+  });
+  it('autoscaleInfo takes in both levels while the record\'s day is not past the right edge', () => {
+    const p = attach();
+    p.setScene({ items: [], stub: null, plan: PLAN });
+    expect(p.autoscaleInfo(10, 40)).toEqual({ priceRange: { minValue: 96, maxValue: 106 } });
+    expect(p.autoscaleInfo(31, 40)).toEqual({ priceRange: { minValue: 96, maxValue: 106 } }); // the day left of the range: the lines span it
+    expect(p.autoscaleInfo(10, 29)).toBeNull(); // the day right of the range: no line in view
+    p.setScene({ items: [], stub: null, plan: { ...PLAN, target: null } });
+    expect(p.autoscaleInfo(10, 40)).toEqual({ priceRange: { minValue: 96, maxValue: 96 } });
+  });
+  it('no plan colours handed in: the ink (never undefined)', () => {
+    const p = attach(null);
+    expect(p.planColors).toEqual({ stop: 'white', target: 'white' });
+  });
+  it('alphaHex: six and three digits; any other form → null', () => {
+    expect(alphaHex('#3ddc97', 0.22)).toBe('#3ddc9738');
+    expect(alphaHex('#abc', 1)).toBe('#aabbccff');
+    expect(alphaHex('white', 0.5)).toBeNull();
+    expect(alphaHex(null, 0.5)).toBeNull();
+  });
+});
+
+describe('placePlan — the bar of the record\'s day', () => {
+  // Weekdays 2 Nov – 20 Nov 2026, oldest first, as the chart's times.
+  const days = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17', '2026-11-18'];
+  const daily = days.map((d) => formatTime(d, false));
+  const weekly = ['2026-11-02', '2026-11-09', '2026-11-16'].map((d) => formatTime(d, false));
+  const plan = { stop: 96, target: 106, close: 100, day: '2026-11-17' };
+  it('1D: the day\'s own bar; 1W: the week bar holding it; the words ride along', () => {
+    expect(placePlan({ plan, barTimes: daily, timeframe: '1D', words: WORDS })).toEqual({ stop: 96, target: 106, close: 100, time: daily[11], words: WORDS });
+    expect(placePlan({ plan, barTimes: weekly, timeframe: '1W', words: WORDS }).time).toBe(weekly[2]);
+  });
+  it('no bar for the day, the Battle chart, no plan: null (never a nearest guess)', () => {
+    expect(placePlan({ plan: { ...plan, day: '2026-11-19' }, barTimes: daily, timeframe: '1D', words: WORDS })).toBeNull();
+    expect(placePlan({ plan, barTimes: daily, timeframe: 'battle', words: WORDS })).toBeNull();
+    expect(placePlan({ plan: null, barTimes: daily, timeframe: '1D', words: WORDS })).toBeNull();
+  });
+});
+
+describe('chartReadProps — the plan rides with the marks, on 1D and 1W only', () => {
+  let body;
+  let line;
+  let card;
+  beforeAll(async () => {
+    body = await bodyFor('LEVELS_ABOVE_ONE', { session: '2026-11-17' });
+    line = readLineOf(body, {});
+    card = levelsCardOf(body, line);
+  });
+  const props = (o) => chartReadProps({ line, timeframe: '1D', battle: false, ruleOn: false, lit: card.lit, dailyDates: [], ...o });
+  it('the levels card shown: marks 4 and 5 lit and the plan, with its words', () => {
+    const p = props({ plan: card.plan });
+    expect(p.ruleMarks.lit).toEqual([4, 5]);
+    expect(p.ruleMarks.plan).toEqual({ ...card.plan, words: { stop: 'Stop', target: 'Target' } });
+    expect(props({ timeframe: '1W', plan: card.plan }).ruleMarks.plan).toBeTruthy();
+  });
+  it('no plan: no key at all (the props are what they were)', () => {
+    expect(props({ plan: null })).toEqual(props({}));
+    expect('plan' in props({}).ruleMarks).toBe(false);
+  });
+  it('the Battle chart: the stub alone, never a plan', () => {
+    const p = chartReadProps({ line, timeframe: 'battle', battle: true, ruleOn: true, lit: [4, 5], dailyDates: [], plan: card.plan });
+    expect(Object.keys(p)).toEqual(['dailyStub']);
+  });
+  it('the plan alone (the Rule chip off and no mark lit) still reaches the chart', () => {
+    const p = props({ lit: [], plan: card.plan });
+    expect(p.ruleMarks.shown).toEqual([]);
+    expect(p.ruleMarks.plan).toBeTruthy();
+  });
+  it('display agreement: the card\'s printed levels are the tags\' text with the dollar sign', () => {
+    expect(card.stop.price).toBe(`$${formatPriceBare(card.plan.stop)}`);
+    expect(card.target.price).toBe(`$${formatPriceBare(card.plan.target)}`);
+  });
+});
+
+it('PLAN_WORD_H is the word box\'s height the squares keep off', () => {
+  expect(PLAN_WORD_H).toBe(14);
+});
