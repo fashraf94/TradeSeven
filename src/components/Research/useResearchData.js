@@ -731,14 +731,27 @@ export default function useResearchData(symbol, { currentPrice, isCrypto, initia
       }
     } else if (timeframe === '1W') {
       // Weekly: append if last candle is from a previous week
-      // Parse as local date to avoid UTC-midnight shift (same fix as 1D)
-      const [wy, wm, wd] = lastDateStr.substring(0, 10).split('-').map(Number);
-      const lastDate = new Date(wy, wm - 1, wd);
-      const monday = new Date();
-      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)); // This Monday
-      monday.setHours(0, 0, 0, 0);
-      if (lastDate < monday) {
-        const mondayStr = monday.toISOString().split('T')[0];
+      let append;
+      let mondayStr;
+      if (!isCrypto) {
+        // FU-1 (the 1W twin of FX-9): a stock's week is the MARKET's — the Monday of the ET session date's week, as the
+        // controlled path's (weekStartOf) and as the server dates its weekly bars — never the device's. The device's
+        // Monday midnight dated the bar by that midnight's UTC date (east of UTC: Sunday) and opened the week early east of
+        // New York and late west of it.
+        mondayStr = weekStartOf(sessionDateOf(Date.now(), false));
+        append = lastDateStr.substring(0, 10) < mondayStr;
+      } else {
+        // Crypto (24/7): the device's own week, as before.
+        // Parse as local date to avoid UTC-midnight shift (same fix as 1D)
+        const [wy, wm, wd] = lastDateStr.substring(0, 10).split('-').map(Number);
+        const lastDate = new Date(wy, wm - 1, wd);
+        const monday = new Date();
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7)); // This Monday
+        monday.setHours(0, 0, 0, 0);
+        append = lastDate < monday;
+        mondayStr = monday.toISOString().split('T')[0];
+      }
+      if (append) {
         result = [...result, {
           date: mondayStr,
           open: lastCandle.close,
