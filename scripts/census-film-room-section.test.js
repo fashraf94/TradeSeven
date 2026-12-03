@@ -500,7 +500,7 @@ describe('the census over several games', () => {
   it('owners are labelled by order of appearance, not by id; the fullest cell under FQ-2\'s three rules', () => {
     expect(r.owners.map((o) => o.label)).toEqual(['owner #1', 'owner #2']);
     expect(r.owners[0]).toMatchObject({ finishedGames: 1, swaps: 3 });
-    expect(r.owners[0].fullest[LEGACY][10]).toEqual({ cell: 'Behind · stall rule', places: { a: 3, b: 3, c: 2 }, notCurrent: 0, swaps: 3 });
+    expect(r.owners[0].fullest[LEGACY][10]).toEqual({ cell: 'Behind · stall rule', places: { a: 2, b: 3, c: 3 }, notCurrent: 0, swaps: 3 });
     expect(r.owners[1]).toMatchObject({ finishedGames: 2, battles: 3, swaps: 6 });
     expect(r.owners[1].fullest[LEGACY][10]).toEqual({ cell: 'Ahead · its own', places: { a: 2, b: 2, c: 2 }, notCurrent: 0, swaps: 4 });
     const text = renderSectionCensus(r);
@@ -522,14 +522,14 @@ describe('the fullest cell and the spread (review L3-10)', () => {
       act({ tickSeq: 3, at: '2026-10-14T15:15:05.000Z' }),
     ] });
     const [o] = computeSectionCensus({ tapes: [doc('b-1', t)] }).owners;
-    expect(o.fullest[LEGACY][10]).toMatchObject({ cell: 'Ahead · its own', places: { a: 1 }, swaps: 1 });
+    expect(o.fullest[LEGACY][10]).toMatchObject({ cell: 'Ahead · its own', places: { c: 1 }, swaps: 1 });
     // a tie: one answered swap Behind (own) and one Ahead (stall rule); Behind reads first
     const u = tape({ checks: [chk(2, '2026-10-14T15:00:20.000Z', 0, 60), chk(3, '2026-10-14T15:15:20.000Z', 60, 0)], actions: [
       act(), act({ tickSeq: 3, at: '2026-10-14T15:15:05.000Z', mechanism: 'archetype_rotation', exitReason: 'stagnation' }),
     ] });
     const [p] = computeSectionCensus({ tapes: [doc('b-2', u)] }).owners;
-    expect(p.fullest[LEGACY][10]).toMatchObject({ cell: 'Behind · its own', places: { a: 1 } });
-    expect(placesOf({ beat: 2, trailed: 1, even: 1, fromPathPartial: 1, fromOutsidePartial: 2 })).toEqual({ a: 4, b: 3, c: 1 });
+    expect(p.fullest[LEGACY][10]).toMatchObject({ cell: 'Behind · its own', places: { c: 1 } });
+    expect(placesOf({ beat: 2, trailed: 1, even: 1, fromPathPartial: 1, fromOutsidePartial: 2 })).toEqual({ a: 1, b: 3, c: 4 });
   });
 
   it('an even count of games takes the mean of the two middles', () => {
@@ -587,8 +587,8 @@ describe('the scoring stamp, missing days and whole points', () => {
     expect(r.byStamp[LEGACY].gap.measured).toBe(1);
     const [o] = r.owners;
     expect(Object.keys(o.fullest).sort()).toEqual([LEGACY, CORRECTED].sort());
-    expect(o.fullest[CORRECTED][25]).toMatchObject({ cell: 'Close · its own', places: { a: 4 } });
-    expect(o.fullest[LEGACY][25]).toMatchObject({ cell: 'Close · its own', places: { a: 1 } });
+    expect(o.fullest[CORRECTED][25]).toMatchObject({ cell: 'Close · its own', places: { c: 4 } });
+    expect(o.fullest[LEGACY][25]).toMatchObject({ cell: 'Close · its own', places: { c: 1 } });
     const text = renderSectionCensus(r);
     expect(text).toMatch(new RegExp(`### ${CORRECTED} · Close = within 25\\n- Behind · its own: 0 swaps`));
     expect(text).toMatch(/### legacy \(no stamp\) — 1 measured/);

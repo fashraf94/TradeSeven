@@ -325,10 +325,14 @@ const spread = (list) => {
   const s = [...list].sort((a, b) => a - b);
   return { n: s.length, least: s.length ? s[0] : null, middle: middleOf(s), p90: s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * 0.9) - 1)] : null, most: s.length ? s[s.length - 1] : null };
 };
-/** The places a cell fills under FQ-2's three rules: (a) every answer, (b) all but a missing path sample, (c) complete replays only. */
-export const placesOf = (c) => {
-  const a = c.beat + c.trailed + c.even;
-  return { a, b: a - c.fromPathPartial, c: a - c.fromPathPartial - c.fromOutsidePartial };
+/**
+ * The places a cell fills under FQ-2's three rules, lettered as the report's
+ * FQ-2: (a) a complete replay only, (b) also a partial one missing only inputs
+ * outside the two paths, (c) any replay with a gap.
+ */
+export const placesOf = (cell) => {
+  const any = cell.beat + cell.trailed + cell.even;
+  return { a: any - cell.fromPathPartial - cell.fromOutsidePartial, b: any - cell.fromPathPartial, c: any };
 };
 
 /**
@@ -480,7 +484,7 @@ export function computeSectionCensus({ tapes, closeRules = CLOSE_RULES }) {
           for (const t of TRACKS) {
             const c = grids[r][st][t];
             const p = placesOf(c);
-            if (best === null || p.a > best.places.a) best = { cell: `${WORDS[st]} · ${WORDS[t]}`, places: p, notCurrent: c.fromNotCurrent, swaps: c.swaps };
+            if (best === null || p.c > best.places.c) best = { cell: `${WORDS[st]} · ${WORDS[t]}`, places: p, notCurrent: c.fromNotCurrent, swaps: c.swaps };
           }
         }
         fullest[stamp][r] = best;
@@ -540,7 +544,7 @@ export function renderSectionCensus(r) {
   }
   L.push(`## 9. tempo at swaps — desired: ${kv(r.tempo.desired)}`);
   L.push(`   multiplier at the swap's tick: ${kv(r.tempo.multiplier)}`);
-  L.push('## 10. each owner, by order of appearance (finished taped games · swaps · per stamp, the fullest of the six cells: places filled under FQ-2 (a) every answer, (b) all but a missing path sample, (c) complete replays only)');
+  L.push('## 10. each owner, by order of appearance (finished taped games · swaps · per stamp, the fullest of the six cells: places filled under FQ-2 (a) a complete replay only, (b) also a partial one missing only inputs outside the paths, (c) any replay with a gap)');
   for (const o of r.owners) {
     L.push(`- ${o.label}: games ${o.finishedGames} (taped battles ${o.battles}) · swaps ${o.swaps}`);
     for (const st of Object.keys(o.fullest).sort()) {
