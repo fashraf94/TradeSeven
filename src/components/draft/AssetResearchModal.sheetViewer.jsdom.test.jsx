@@ -22,6 +22,10 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 vi.hoisted(() => { process.env.TZ = 'UTC'; });
 const FLAG = vi.hoisted(() => ({ sheet: 'allowlist', bomb: 'on', read: 'allowlist', open: 'chart' }));
@@ -375,5 +379,61 @@ describe('OB-4: the verdict is read once, when the modal opens', () => {
     remount();
     await browse();
     expect($('[data-shell-view]')).toBeNull();
+  });
+});
+
+// ── Review L1-6 (the follow-up build): OB-2 against MAIN, in the repo ────────────────────────────────────────────────
+// The rows above compare this tree with itself (the viewer's no is this tree's 'off' trace). This golden pins today's
+// modal, for a viewer the allowlist does not name, against MAIN: GENERATED at main d4af2731 (before this build) by this
+// same harness — the file's header and this section, run in main's tree under the shipped flags (sheetViewer.js absent
+// there, so every answer is a no-op) — and identical at main b8f1389c. Each step of each trace (open, Chart, 1W,
+// Analysis, 💣) is kept as four hashes (sha256, 16 hex digits): its DOM (React's ids renumbered), the chart library's
+// calls, every request and the focus, the fixture's minted ids masked. A difference here is a change to what a player
+// off the list sees. Never regenerate it from a build's tree.
+const OFF_LIST_GOLDEN = path.join(path.dirname(fileURLToPath(import.meta.url)), '__goldens__', 'AssetResearchModal.offList.golden.json');
+const OFF_LIST_GENERATE = process.env.GENERATE_OFF_LIST_GOLDEN_TO || null; // a path outside the tree; at main only
+const OFF_LIST_ASSETS = [
+  ['crypto', { symbol: 'BTC-USD', name: 'Bitcoin', price: 67000, percentChange: 0.6, isCrypto: true }],
+  ['index', { symbol: 'SPY', name: 'SPDR S&P 500', price: 500, percentChange: 0.6 }],
+  ['sector fund', { symbol: 'XLK', name: 'Technology Select Sector SPDR', price: 230, percentChange: 0.6 }],
+];
+const said = (v) => (v === null ? 'never asked' : `the viewer says ${v ? 'yes' : 'no'}`);
+/** [label, the viewer's answer (null: never asked), props, asset ('held': the Battle View's held stock)] */
+const OFF_LIST_CASES = [
+  ...MOUNT_NAMES.flatMap((n) => [false, null].map((v) => [`${said(v)} · ${n}`, v, MOUNTS[n], undefined])),
+  ...[false, true].map((v) => [`${said(v)} · A3 Battle View, its battle said no`, v, battleMount({ sheet: false }), 'held']),
+  ...OFF_LIST_ASSETS.flatMap(([k, a]) => [false, true].map((v) => [`${said(v)} · ${k} from Search / Explore`, v, BROWSE, a])),
+];
+const maskMinted = (s) => String(s ?? '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID').replace(/\b[0-9a-f]{64}\b/g, 'HASH64');
+const hash16 = (s) => createHash('sha256').update(maskMinted(s)).digest('hex').slice(0, 16);
+const digest = (steps) => steps.map((s) => ({ name: s.name, html: hash16(s.html), lib: hash16(s.lib), net: hash16(s.net), focus: hash16(s.focus) }));
+async function offListTrace(verdict, props, asset) {
+  FLAG.sheet = 'allowlist';
+  resetSheetViewerVerdict();
+  if (verdict !== null) {
+    const got = await startSheetViewerVerdict('player-1', { request: async () => verdict });
+    if (!OFF_LIST_GENERATE) expect(got).toBe(verdict); // on this tree the answer is held (main has none to hold)
+  }
+  return trace(props, asset === 'held' ? heldAsset() : asset);
+}
+
+describe('review L1-6: off the list, today\'s modal as MAIN renders it (a golden made at main)', () => {
+  const golden = OFF_LIST_GENERATE ? null : JSON.parse(readFileSync(OFF_LIST_GOLDEN, 'utf8'));
+  const made = {};
+  afterAll(() => { if (OFF_LIST_GENERATE) writeFileSync(OFF_LIST_GENERATE, `${JSON.stringify(made, null, 1)}\n`); });
+  it('the golden holds every case, and nothing else', () => {
+    if (OFF_LIST_GENERATE) return;
+    expect(Object.keys(golden).sort()).toEqual(OFF_LIST_CASES.map(([l]) => l).sort());
+  });
+  it.each(OFF_LIST_CASES.map(([l]) => [l]))('%s: every step as main', async (label) => {
+    const [, verdict, props, asset] = OFF_LIST_CASES.find(([l]) => l === label);
+    const got = digest(await offListTrace(verdict, props, asset));
+    if (OFF_LIST_GENERATE) { made[label] = got; return; }
+    expect(got).toEqual(golden[label]);
+  });
+  it('the positive control: the viewer\'s yes on Search / Explore is not the golden (the new modal), from the first step', async () => {
+    if (OFF_LIST_GENERATE) return;
+    const yes = digest(await offListTrace(true, BROWSE, undefined));
+    expect(yes[0].html).not.toBe(golden[`${said(false)} · D1 Search / Explore (SearchDiscover.jsx)`][0].html);
   });
 });
