@@ -187,6 +187,21 @@ describe('FU-5: the compact chart — no volume, the last sessions in view, the 
     render({ height: 200, compact: true, timeframe: '1D' });
     expect(chart().ts.calls).toEqual([['set', { from: 29.5, to: 59.5 }]]);
   });
+  // Review L2-3 (follow-up build): the hook slices the daily bars to 52 under 1W until the weeks land. Taking those for
+  // weeks put the last 12 DAILY bars in view under a lit 1W pill; main fits them. Fitted, as main, until the weeks land.
+  it('review L2-3: 1W while compact — the daily bars in between are fitted (as main), never zoomed to their last 12', () => {
+    const W = weekly(40);
+    render({ height: 400, compact: false });
+    pan({ from: 20, to: 50 }); // the player's own range at full height: kept for 1D's full height, never for 1W's
+    render({ height: 200, compact: true });
+    render({ height: 200, compact: true, timeframe: '1W', ohlcvData: D60.slice(-52) }); // the switch: 52 daily bars
+    expect(chart().ts.calls).toEqual(['fit']);
+    expect(kinds()).toEqual(['Candlestick']); // still compact: no volume
+    render({ height: 200, compact: true, timeframe: '1W', ohlcvData: W });
+    expect(chart().ts.calls).toEqual([['set', { from: 27.5, to: 39.5 }]]); // the weeks: their last 12
+    render({ height: 400, compact: false, timeframe: '1W', ohlcvData: W });
+    expect(chart().ts.calls.at(-1)).toBe('fit'); // back at full height after a change of timeframe: fitted (R-28)
+  });
   it('R-28: 1W at full height — the weekly bars fitted, never the daily range kept across the switch', () => {
     const W = weekly(40);
     render({ height: 400, compact: false });

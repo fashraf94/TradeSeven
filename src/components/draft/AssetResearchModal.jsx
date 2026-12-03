@@ -616,7 +616,11 @@ const AssetResearchModal = ({
   // 180 px) once the player scrolls into the checks. Never compact in a quiet state (PG-7).
   // FU-4 / FU-7 (build prompt of 2 Dec 2026), on the read's path only: the chart's control row and the read's headline,
   // as measured in the page (null until measured; jsdom never measures).
-  const [readCtrlH, setReadCtrlH] = useState(null);
+  // Review L2-2 (follow-up build): one measure per chart — 1D and 1W share a control row, the Battle chart has its own (no
+  // Rule chip; it wraps at another width) — so a placeholder standing in for the Battle chart never takes 1D's row.
+  const [readCtrlHs, setReadCtrlHs] = useState({ bars: null, battle: null });
+  const readCtrlKind = battleShown ? 'battle' : 'bars';
+  const readCtrlH = readCtrlHs[readCtrlKind];
   const [readHeadH, setReadHeadH] = useState(null);
   // FU-4: the whole headline is in view on open, above the action row — the eyebrow, its date, the change chip, the whole
   // lead and the first line of today so far (on a battle mount the record-day chips above them). The peek under the
@@ -625,7 +629,7 @@ const AssetResearchModal = ({
   // hidden read, a failed one and every view without the read keep today's height (shellChartH; 💣 always does).
   const readHeadShown = readReady && readLine != null && shellView === 'chart';
   const readFullH = readHeadShown && shellBodyHeight > 0 && readHeadH > 0
-    ? Math.max(220, Math.min(shellChartH, shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 56) - readHeadH))
+    ? Math.max(220, Math.min(shellChartH, shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 44) - readHeadH))
     : shellChartH;
   const compactChartH = Math.min(readFullH, Math.max(180, Math.round(shellBodyHeight / 3)));
   // Review L2B-3: the chart pins only where the view holds the compact chart (its control row, 56 px with the Rule chip, and
@@ -636,8 +640,9 @@ const AssetResearchModal = ({
   // The chart block's plot at its height now: the chart and its own placeholders (loading, error, Battle's) alike (L2B-2).
   const plotH = compact ? compactChartH : readFullH;
   // FU-7: the chart's placeholders (loading, error, Battle's loading box) stand in for the whole chart block — on the
-  // read's path its control row as last measured (the Rule chip, a wrapped battle row); before any measure, and off
-  // the read's path, today's 44 px.
+  // read's path the control row of the chart they stand in for, as last measured (the Rule chip, a wrapped battle row);
+  // before that chart's first measure, and off the read's path, today's 44 px. The plot above (readFullH) takes the same
+  // row, so at full height a placeholder is the height of the chart that replaces it, whatever the row (review L2-2).
   const ctrlRowH = chartRead.status !== 'off' && readCtrlH > 0 ? readCtrlH : 44;
   // What the chart is handed (ChartRead/chartProps.js): UC-1's unadjusted 1D candles exactly where the read shows,
   // the Rule chip and the marks on 1D and 1W, the one 20-day stub on Battle; nothing without a read.
@@ -721,14 +726,15 @@ const AssetResearchModal = ({
   }, [pinned]);
   // FU-7 / FU-4: the chart's control row, measured whenever the chart block shows a chart (StockChart's root is the
   // pin's first child, its control row that root's first child; a placeholder carries data-shell-chart-state). Kept for
-  // the modal's life, so a placeholder that replaces the chart (Battle's loading box) takes the row it stands in for.
-  const chartStateKey = `${chartRead.status}|${battleShown ? battleSeries.status : researchData.timeframe}|${currentAsset?.symbol ?? ''}|${plotH}`;
+  // the modal's life, per chart (1D / 1W, Battle), so a placeholder that replaces a chart takes that chart's row.
+  const chartStateKey = `${chartRead.status}|${readCtrlKind}|${battleShown ? battleSeries.status : researchData.timeframe}|${currentAsset?.symbol ?? ''}|${plotH}`;
   React.useLayoutEffect(() => {
     if (chartRead.status === 'off') return undefined;
     const root = chartPinRef.current?.firstElementChild;
     const row = root && !root.hasAttribute('data-shell-chart-state') ? root.firstElementChild : null;
     if (!row) return undefined;
-    const measure = () => { const h = row.offsetHeight; if (h > 0) setReadCtrlH((p) => (p === h ? p : h)); };
+    const kind = readCtrlKind;
+    const measure = () => { const h = row.offsetHeight; if (h > 0) setReadCtrlHs((p) => (p[kind] === h ? p : { ...p, [kind]: h })); };
     measure();
     if (typeof ResizeObserver !== 'function') return undefined;
     const ro = new ResizeObserver(measure);

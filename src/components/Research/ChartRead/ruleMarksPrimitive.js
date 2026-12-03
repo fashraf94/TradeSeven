@@ -219,17 +219,31 @@ export class RuleMarksPrimitive {
   updateAllViews() {}
 
   /**
-   * The price scale takes in the shown marks whose bars are in view, and the Battle stub always (review L2-5: a value
+   * The price scale takes in the shown marks that are drawn in view, and the Battle stub always (review L2-5: a value
    * outside the bars' own range was drawn off the pane — the stub vanished). The Battle chart's scale already takes in
    * its entry and rung lines the same way (StockChart BC2-5).
+   *
+   * Review L2-1 of the follow-up build (2 Dec 2026): a mark is drawn while any of its strokes is in view — a tick spans
+   * TICK_BARS bars centred on its own bar, the touch its three sessions' bracket and its low tick — so the scale takes it
+   * in for exactly as long. Taking in only marks whose OWN bar was in view left a tick half in view after a pan drawn
+   * off the scale (under the OHLC row, FU-6), and its square pushed down below the inset, apart from it.
    */
   autoscaleInfo(start, end) {
     const a = this.attachedTo;
     const ts = a?.chart?.timeScale?.();
+    const index = (t) => (ts && typeof ts.timeToIndex === 'function' ? ts.timeToIndex(t, false) : null);
     const values = [];
     for (const m of this.scene.items || []) {
-      const i = ts && typeof ts.timeToIndex === 'function' ? ts.timeToIndex(m.time, false) : null;
-      if (isNum(m.value) && isNum(i) && i >= start && i <= end) values.push(m.value);
+      const i = index(m.time);
+      if (!isNum(m.value) || !isNum(i)) continue;
+      let lo = i - TICK_BARS / 2;
+      let hi = i + TICK_BARS / 2;
+      if (m.kind === 'bracket') {
+        const js = (m.times || []).map(index).filter(isNum);
+        lo = Math.min(i - LOW_TICK_BARS / 2, ...js.map((j) => j - 0.5));
+        hi = Math.max(i + LOW_TICK_BARS / 2, ...js.map((j) => j + 0.5));
+      }
+      if (hi >= start && lo <= end) values.push(m.value);
     }
     if (this.scene.stub && isNum(this.scene.stub.value)) values.push(this.scene.stub.value);
     return values.length ? { priceRange: { minValue: Math.min(...values), maxValue: Math.max(...values) } } : null;

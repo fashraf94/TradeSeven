@@ -134,6 +134,22 @@ describe('review L2-8 / L2-5: coincident squares step aside; the scale takes in 
     p.setScene({ items: [], stub: { value: 100.75, label: 'x' } });
     expect(p.autoscaleInfo(0, 10)).toEqual({ priceRange: { minValue: 100.75, maxValue: 100.75 } });
   });
+  it('review L2-1 (follow-up build): a mark whose tick or bracket reaches into view is taken in, though its own bar is off the edge', () => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare });
+    p.attached({ chart: { timeScale: () => ({ timeToIndex: (t) => t }) }, series: {}, requestUpdate() {} });
+    const half = TICK_BARS / 2; // a tick spans its bar ± 3.5 bars
+    const one = (time, value) => { p.setScene({ items: [{ n: 7, kind: 'tick', time, value }], stub: null }); return p.autoscaleInfo(40, 60); };
+    // Past the right edge by up to half a tick: drawn in view, so in the scale; one bar further: not drawn, not in it.
+    expect(one(60 + half, 215)).toEqual({ priceRange: { minValue: 215, maxValue: 215 } });
+    expect(one(61 + half, 215)).toBeNull();
+    // The same at the left edge (a drag the other way).
+    expect(one(40 - half, 99.5)).toEqual({ priceRange: { minValue: 99.5, maxValue: 99.5 } });
+    expect(one(39 - half, 99.5)).toBeNull();
+    // The touch: its bracket under three sessions reaches half a bar past the last of them.
+    p.setScene({ items: [{ n: 5, kind: 'bracket', time: 64, times: [62, 63, 64], value: 180.25 }], stub: null });
+    expect(p.autoscaleInfo(40, 61.5)).toEqual({ priceRange: { minValue: 180.25, maxValue: 180.25 } });
+    expect(p.autoscaleInfo(40, 61)).toBeNull();
+  });
 });
 
 // FX-8 — the three faults of the founder's PANW screenshot (19 Nov), each reproduced on a fixture first: the 50-day

@@ -172,12 +172,15 @@ const browse = async () => {
   await flush();
 };
 const PAGE_TOP = 520;
-/** Lends the page a layout; returns its undo. `today`: the first line of today so far, px under the page's top (null: none). */
+/**
+ * Lends the page a layout; returns its undo. `today`: the first line of today so far, px under the page's top (null: none).
+ * `ctrl`: the chart's control row, px — or a function, read at each measure (the 1D and Battle charts' rows differ).
+ */
 function layout({ view = 662, ctrl = 56, today = 180, leadBottom = 150 } = {}) {
   const saved = ['clientHeight', 'offsetHeight'].map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
   const savedRect = Element.prototype.getBoundingClientRect;
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-shell-view') ? view : 0; } });
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { const p = this.parentElement; return p && p.parentElement?.hasAttribute('data-chart-pin') && p.firstElementChild === this ? ctrl : 0; } });
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { const p = this.parentElement; return p && p.parentElement?.hasAttribute('data-chart-pin') && p.firstElementChild === this ? (typeof ctrl === 'function' ? ctrl() : ctrl) : 0; } });
   Element.prototype.getBoundingClientRect = function rect() {
     const box = (top, height) => ({ top, bottom: top + height, height, left: 0, right: 390, width: 390, x: 0, y: top });
     if (this.hasAttribute('data-chart-read-page')) return box(PAGE_TOP, 800);
@@ -191,6 +194,16 @@ function layout({ view = 662, ctrl = 56, today = 180, leadBottom = 150 } = {}) {
   };
 }
 const plotHeight = () => rec.charts.at(-1)?.opts?.height ?? null;
+/** Scrolls the Chart view into the checks (PG-2): they reach the pinned chart's lower edge, so the chart goes compact. */
+const intoChecks = async () => {
+  const view = $('[data-shell-scroll="chart"]');
+  Object.defineProperty(view, 'scrollTop', { configurable: true, writable: true, value: 260 });
+  const at = (top, height) => () => ({ top, bottom: top + height, left: 0, right: 390, width: 390, height, x: 0, y: top });
+  $('[data-chart-read-checks]').getBoundingClientRect = at(270, 600);
+  $('[data-chart-pin]').getBoundingClientRect = at(0, 284);
+  await act(async () => { view.dispatchEvent(new Event('scroll')); });
+  await flush();
+};
 // today's line box: the band's mono 11.5 px at line-height 1.45 (jsdom reports the unitless 1.45: 11.5 × 1.45)
 const headFor = (today) => Math.ceil(today + 11.5 * 1.45) + 8;
 const shellChartH = (view) => Math.max(240, Math.min(560, view - 44 - 72));
@@ -272,6 +285,47 @@ describe('FU-7: the placeholders take the measured control row on the read\'s pa
       expect(box).toBeTruthy();
       expect(box.style.height).toBe(`${plot + 91}px`);
       release();
+    } finally { undo(); }
+  });
+  // Review L2-2: the Battle chart's row is not 1D's (no Rule chip: 41 px here against 1D's wrapped 91). The compact plot
+  // does not give way to the row, so a box taking 1D's row stood 50 px taller than the Battle chart that replaced it.
+  it('compact, Battle\'s first loading box takes today\'s 44 px row, not 1D\'s; the Battle chart lands at the same plot', async () => {
+    const row = { h: 91 };
+    const undo = layout({ view: 662, ctrl: () => row.h, today: 230 });
+    try {
+      let release;
+      net.intradayGate = new Promise((r) => { release = r; });
+      await open();
+      await toChart();
+      await intoChecks();
+      const compactPlot = plotHeight();
+      expect(compactPlot).toBe(Math.round(662 / 3)); // compact: a third of the view
+      row.h = 41; // the Battle chart's own row, measured only once it lands
+      await click(chartPill('battle'));
+      const box = $('[data-shell-chart-state^="battle-"]');
+      expect(box).toBeTruthy();
+      expect(box.style.height).toBe(`${compactPlot + 44}px`); // not compactPlot + 91
+      await act(async () => { release(); });
+      await flush();
+      expect($('[data-shell-chart-state^="battle-"]')).toBeNull();
+      expect(plotHeight()).toBe(compactPlot); // the block: compactPlot + 41, 3 px under the box (as main)
+    } finally { undo(); }
+  });
+  it('full height, Battle\'s first loading box is the height of the Battle chart that replaces it (its plot and its own row)', async () => {
+    const row = { h: 91 };
+    const undo = layout({ view: 662, ctrl: () => row.h, today: 230 });
+    try {
+      let release;
+      net.intradayGate = new Promise((r) => { release = r; });
+      await open();
+      await toChart();
+      row.h = 41;
+      await click(chartPill('battle'));
+      const boxH = parseFloat($('[data-shell-chart-state^="battle-"]').style.height);
+      await act(async () => { release(); });
+      await flush();
+      expect($('[data-shell-chart-state^="battle-"]')).toBeNull();
+      expect(boxH).toBe(plotHeight() + 41);
     } finally { undo(); }
   });
   it('the read off: Battle\'s loading box keeps today\'s 44 px row', async () => {
