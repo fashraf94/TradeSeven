@@ -1,0 +1,125 @@
+// src/components/Research/Sheet/sheetViewer.test.js
+//
+// THE VIEWER'S OWN VERDICT (the follow-up build of 2 Dec 2026, OB-4): sheetViewer.js asks
+// GET /api/research/sheet-viewer for the signed-in player —
+//   · only while RESEARCH_MODAL_SHEET_MODE reads 'allowlist' (never under 'off' or 'on');
+//   · never signed out (and signing out drops the kept answer);
+//   · once per uid per page life: a second caller shares the ask in flight, then the kept answer; a new uid asks again,
+//     and a late answer for the old uid is dropped;
+//   · true only on a 200 whose body says `allowlisted: true` — anything else, a refusal or a failure, reads false.
+// The modal's side (read once, when it opens) is AssetResearchModal.sheetViewer.jsdom.test.jsx.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const FLAG = vi.hoisted(() => ({ sheet: 'allowlist' }));
+vi.mock('../../../config/researchModalFlags.js', () => ({
+  get RESEARCH_MODAL_SHEET_MODE() { return FLAG.sheet; },
+  RESEARCH_MODAL_SHEET_MODES: Object.freeze(['off', 'allowlist', 'on']),
+}));
+const net = vi.hoisted(() => ({ calls: [], answer: null }));
+vi.mock('../../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (u, o) => { net.calls.push([u, o]); return net.answer(); },
+}));
+
+const { startSheetViewerVerdict, sheetViewerVerdict, resetSheetViewerVerdict, SHEET_VIEWER_PATH } = await import('./sheetViewer.js');
+
+const ok = (body) => () => ({ ok: true, status: 200, json: async () => body });
+const gate = () => { let land; const p = new Promise((r) => { land = r; }); return { p, land }; };
+
+beforeEach(() => {
+  FLAG.sheet = 'allowlist';
+  net.calls.length = 0;
+  net.answer = ok({ allowlisted: true });
+  resetSheetViewerVerdict();
+});
+
+describe('when it asks', () => {
+  it.each(['off', 'on'])("under '%s' it asks nothing — not even with a uid — and the verdict stays false", async (mode) => {
+    FLAG.sheet = mode;
+    const request = vi.fn(async () => true);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBeUndefined();
+    expect(await startSheetViewerVerdict('player-1')).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+    expect(net.calls).toEqual([]);
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+  it.each([[null], [undefined], [''], [42]])('signed out (%s): it asks nothing', async (uid) => {
+    const request = vi.fn(async () => true);
+    expect(await startSheetViewerVerdict(uid, { request })).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+  it('signing out drops the kept answer; signing back in asks again', async () => {
+    const request = vi.fn(async () => true);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(true);
+    expect(sheetViewerVerdict()).toBe(true);
+    await startSheetViewerVerdict(null, { request });
+    expect(sheetViewerVerdict()).toBe(false);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('once per uid per page life', () => {
+  it('a second caller while the ask is out shares it; once it lands, the kept answer — one request in all', async () => {
+    const g = gate();
+    const request = vi.fn(() => g.p);
+    const first = startSheetViewerVerdict('player-1', { request });
+    const second = startSheetViewerVerdict('player-1', { request });
+    expect(sheetViewerVerdict()).toBe(false); // nothing has landed
+    g.land(true);
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sheetViewerVerdict()).toBe(true);
+  });
+  it('a no is kept too: the same uid never asks again', async () => {
+    const request = vi.fn(async () => false);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(false);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('a new uid asks again, and a late answer for the old uid is dropped', async () => {
+    const g = gate();
+    const old = startSheetViewerVerdict('player-1', { request: () => g.p });
+    expect(await startSheetViewerVerdict('player-2', { request: async () => false })).toBe(false);
+    g.land(true);
+    expect(await old).toBe(true); // the old caller hears its own answer…
+    expect(sheetViewerVerdict()).toBe(false); // …but the page keeps player-2's
+  });
+});
+
+describe('true only on a yes', () => {
+  it.each([[false], ['true'], [1], [{}], [null], [undefined]])('the ask answering %s reads false', async (v) => {
+    expect(await startSheetViewerVerdict('player-1', { request: async () => v })).toBe(false);
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+  it('a failed ask (it throws, or rejects) reads false and never throws', async () => {
+    expect(await startSheetViewerVerdict('player-1', { request: () => { throw new Error('down'); } })).toBe(false);
+    resetSheetViewerVerdict();
+    expect(await startSheetViewerVerdict('player-1', { request: () => Promise.reject(new Error('down')) })).toBe(false);
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+});
+
+describe('the request itself (OB-3\'s route)', () => {
+  it('one GET to the route through the auth fetch, never stored; a 200 saying allowlisted: true is the yes', async () => {
+    expect(await startSheetViewerVerdict('player-1')).toBe(true);
+    expect(net.calls).toEqual([[SHEET_VIEWER_PATH, { method: 'GET', cache: 'no-store' }]]);
+    expect(SHEET_VIEWER_PATH).toBe('/api/research/sheet-viewer');
+  });
+  it.each([
+    ['a 200 saying allowlisted: false', ok({ allowlisted: false })],
+    ["a 200 saying allowlisted: 'true' (a string)", ok({ allowlisted: 'true' })],
+    ['a 200 with no body', () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('no body'); } })],
+    ['a 401 whose body says allowlisted: true', () => ({ ok: false, status: 401, json: async () => ({ allowlisted: true }) })],
+    ['a 429 whose body says allowlisted: true', () => ({ ok: false, status: 429, json: async () => ({ allowlisted: true }) })],
+    ['no response', () => null],
+    ['a network failure', () => { throw new TypeError('Failed to fetch'); }],
+  ])('%s reads false', async (_, answer) => {
+    net.answer = answer;
+    expect(await startSheetViewerVerdict('player-1')).toBe(false);
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+});

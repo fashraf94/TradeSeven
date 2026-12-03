@@ -78,8 +78,9 @@ export const RESEARCH_MODAL_SHEET_MODES = Object.freeze(['off', 'allowlist', 'on
  *
  * A STRING TRI-STATE ('off' | 'allowlist' | 'on'), resolved at CALL time by
  * resolveSheetMode() (src/components/Research/Sheet/sheetMode.js — the client
- * gate sheetGate.js and the server's Ask gate api/_utils/researchAsk.js both
- * read it), which maps any value outside RESEARCH_MODAL_SHEET_MODES to 'off'.
+ * gate sheetGate.js, the viewer's verdict sheetViewer.js and the server's Ask
+ * gate api/_utils/researchAsk.js read it), which maps any value outside
+ * RESEARCH_MODAL_SHEET_MODES to 'off'.
  * Every v2 mount resolves through sheetModeOn() there. Never read at module scope.
  *
  *   'off'        the modal is today's modal byte for byte, on every mount: the
@@ -89,15 +90,21 @@ export const RESEARCH_MODAL_SHEET_MODES = Object.freeze(['off', 'allowlist', 'on
  *                Ask (403 research_ask_off, before any read or charge). The
  *                battle screen builds no sheet context and the pack builder is
  *                never called.
- *   'allowlist'  PER AGENT BATTLE: the shell for an allowlisted owner's agent
- *                Battle View mounts only — on when the existing
+ *   'allowlist'  PER AGENT BATTLE in the agent Battle View, PER VIEWER
+ *                everywhere else. The Battle View's three mounts: the shell for
+ *                an allowlisted owner only — on when the existing
  *                GET /api/agent/cockpit-status answers `allowlisted` for the
  *                caller's own battle, through the Film Room gate's cached
  *                verdict (the same cache Bomb mode reads; this verdict is
- *                unchanged). Every mount with no agent battle — browse, draft,
- *                search — keeps today's modal. chat.js admits a sheet Ask only
- *                from an owner the same allowlist names
- *                (isCockpitOwnerAllowlisted, read at call time).
+ *                unchanged). Every other mount — browse, search, the news, the
+ *                Forge, the Film Room, the League (chart-read spec V1.2 §14,
+ *                OB-1 – OB-6, 2 Dec 2026): the shell exactly as 'on' shows it
+ *                to a signed-in player the same allowlist names (asked once per
+ *                page life, GET /api/research/sheet-viewer, by
+ *                Research/Sheet/sheetViewer.js), and today's modal, byte for
+ *                byte, to everyone else. chat.js admits a sheet Ask only from
+ *                an owner the same allowlist names (isCockpitOwnerAllowlisted,
+ *                read at call time).
  *   'on'         the shell on every v2 mount, browse included: the agent
  *                Battle View's three mounts (and the cockpit bench door
  *                through them) with the archetype's Analysis view, every other
@@ -106,7 +113,8 @@ export const RESEARCH_MODAL_SHEET_MODES = Object.freeze(['off', 'allowlist', 'on
  * RUNWAY: 'off' shipped with the shell build (PR #1045, dark; Build C shipped
  * 'off' and never left it). CURRENT: 'allowlist' (the founder's flip PR,
  * 2026-11-13), the shell for the cockpit allowlist's owners in their agent
- * battles. 'on' is another one-line founder PR, after one clean live session
+ * battles — and, since the chart-read follow-up of 2 Dec 2026 (no flag
+ * change), for the same players on every mount outside a battle. 'on' is another one-line founder PR, after one clean live session
  * on the allowlist. Never a build PR; each step moves the first row of
  * researchModalSheetFlag.test.js in the same commit (BUILD_RULES §2).
  * ROLLBACK: a kill switch: roll back one step at a time ('on' → 'allowlist'
