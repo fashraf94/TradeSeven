@@ -10,7 +10,7 @@ import path from 'node:path';
 import {
   SPY, SECTOR_FUNDS, FUND_OF_SECTOR, calendarSessions, seriesOf, sliceTo, retOver, participationAt, groupReadingsOf, groupsOnSheet,
   downDaysIn, downDayReadingOf, eventPicksOf, sheetInputsOf, newsWindowOf, searchBodyOf, KNOWN_SITES, knownSite, shownOf, readingTool,
-  readingRequest, checkReading, sheetOf, emptySheetOf, quietSheetOf, companyNameOf, isIsoDay,
+  readingRequest, checkReading, sheetOf, emptySheetOf, quietSheetOf, companyNameOf, isIsoDay, participationPair,
 } from './sheet.mjs';
 import { deskTool, deskRequest, checkIdea, checkAnswer, DIRECTIONS, KIND_NEEDS, sharedSectorOf } from './desk.mjs';
 import { answerOf, basketPath, sessionOnOrAfter, moneyWordOf, ANSWERS, MONEY } from './answers.mjs';
@@ -293,7 +293,8 @@ describe('§4 the desk: its tool, its request and code\'s checks on each idea', 
   const fails = (o) => Object.entries(checkIdea(IDEA(o), SHEET, CANDS).checks).filter(([, v]) => !v).map(([k]) => k);
   it('each check fails on its own reason', () => {
     expect(fails({ observation: 'G9' })).toEqual(['on_sheet', 'kind_fits', 'names_fit']);
-    expect(fails({ also: 'Z1' })).toEqual(['on_sheet']);
+    expect(fails({ also: 'Z1' })).toEqual(['also_on_sheet']);
+    expect(fails({ names: ['AAA', 'AAA'] })).toEqual(['shape']);
     expect(fails({ also: 'P2' })).toEqual([]);
     expect(fails({ kind: 'protection' })).toEqual(['kind_fits']);
     expect(fails({ names: ['AAA', 'ZZZ'] })).toEqual(['names_candidates', 'names_fit', 'comparison_ok']);
@@ -417,7 +418,7 @@ describe('§7 and §8: the counts and the bars', () => {
     expect(countsOf(base([nc])).answers.notComputed).toEqual({ missing_close: 1 });
   });
   it('bar 5 counts events returned against the three checks; bar 6 the largest desk call and tonight\'s sheet', () => {
-    const row = (three, pass = three) => ({ search: { outcome: 'ok', shown: 3, usd: 0.01 }, reading: { outcome: 'answered', usd: 0.02, check: { found: true, three, pass, shapeOk: pass || !three ? true : false, checks: { source_shown: true, site_known: three, date_inside: true } } } });
+    const row = (three, pass = three) => ({ search: { outcome: 'ok', shown: 3, usd: 0.01, priced: true }, reading: { outcome: 'answered', usd: 0.02, check: { found: true, event: {}, three, pass, shapeOk: pass || !three ? true : false, checks: { source_shown: true, site_known: three, date_inside: true } } } });
     const searched = { D4: [...Array(8)].map(() => row(true)).concat([row(false), row(false)]) };
     const calls = [call({ run: 'tonight', sheet: 'D4', usd: 0.06 }), call({ usd: 0.08 })];
     const c = countsOf(base(calls, searched));
@@ -425,13 +426,174 @@ describe('§7 and §8: the counts and the bars', () => {
     expect(c.events.D4.droppedBy.site_known).toBe(2);
     expect(c.cost.tonight.allIn).toBeCloseTo(0.1 + 0.2 + 0.06, 9);
     expect(c.bars[5].met).toBe(true);
-    expect(countsOf(base([call({ usd: 0.0801 })], searched)).bars[5].met).toBe(false);
+    expect(countsOf(base([calls[0], call({ usd: 0.0801 })], searched)).bars[5].met).toBe(false);
   });
   it('steady compares the first idea of each date\'s two runs', () => {
     const a = withIdeas(['leadership'], { rep: 1 });
     const b = withIdeas(['leadership'], { rep: 2 });
     b.check.ideas[0].idea = { ...b.check.ideas[0].idea, names: ['B'] };
     expect(countsOf(base([a, b])).steady.D1).toMatchObject({ sameObservation: true, sameKind: true, namesInCommon: 0 });
+  });
+});
+
+describe('the review: its fixes and the rows its planted bugs asked for', () => {
+  const N = 99;
+  it('participation "then" is exactly 10 sessions back, over the members with a figure at both ends (R-1)', () => {
+    // A: one +5% day at session N-10, otherwise -0.1% a day: it beats SPY over 20 sessions at N-10 and at N, not at N-11.
+    const px = pricesOf({ [SPY]: flat, ...allFunds(), A: (i) => (i === N - 10 ? 0.05 : -0.001), B: () => -0.001, C: () => 0.001 });
+    delete px.close.C[SESSIONS[N - 30]]; // C has no 20-session figure at N-10, one at N
+    const tech = groupReadingsOf(sliceTo(px, SESSIONS[N]), ['A', 'B', 'C'].map((symbol) => ({ symbol, sector: 'Technology' }))).find((g) => g.fund === 'XLK');
+    expect(tech).toMatchObject({ partThenAbove: 1, partThenOf: 2, partNowAbove: 1, partNowOf: 2, partLeft: 1, partMovePts: 0 });
+    const pair = participationPair(px, N - 10, N, ['A', 'B', 'C']);
+    expect([pair.first.of, pair.second.of, pair.left]).toEqual([2, 2, 1]);
+  });
+  it('the last 10 sessions leave out the session exactly 10 back', () => {
+    const D = 80;
+    const days = [D - 59, D - 40, D - 30, D - 20, D - 10, D];
+    const px = pricesOf({ [SPY]: (i) => (days.includes(i) ? -0.01 : 0.001), A: flat });
+    expect(downDayReadingOf(sliceTo(px, SESSIONS[D]), [{ symbol: 'A', sector: 'X' }])).toMatchObject({ down60: 6, down10: 1 });
+  });
+  it('a candidate missing a move on any down day has no down-day figure and is not listed', () => {
+    const days = [70, 72, 74, 76, 78, 80];
+    const px = pricesOf({ [SPY]: (i) => (days.includes(i) ? -0.01 : 0), A: flat, B: flat });
+    delete px.close.B[SESSIONS[74]];
+    const r = downDayReadingOf(sliceTo(px, SESSIONS[80]), [{ symbol: 'A', sector: 'X' }, { symbol: 'B', sector: 'X' }]);
+    expect(r.names.map((n) => n.symbol)).toEqual(['A']);
+    expect(r.figured).toBe(1);
+  });
+  it('a three-character core name is matched; the sheet\'s own date is inside the window', () => {
+    expect(knownSite('ir.ibm.com', 'IBM')).toBe(true);
+    const w = newsWindowOf('2026-12-02');
+    const shown = [{ n: 1, site: 'www.reuters.com', day: '2026-12-02' }];
+    const r = checkReading({ event_found: true, event: { kind: 'results', date: '2026-12-02', direction: 'good', line: 'It reported.', source: 1 } }, shown, w, 'Apple');
+    expect(r.checks.date_inside).toBe(true);
+    expect(r.pass).toBe(true);
+  });
+  it('results past the fifth shown are still counted when undated or outside the window', () => {
+    const w = newsWindowOf('2026-12-02');
+    const inside = Array.from({ length: 6 }, (_, k) => ({ title: `t${k}`, url: `https://x${k}.com/a`, publishedDate: '2026-12-01T12:00:00Z' }));
+    const s = shownOf([...inside, { title: 'u', url: 'https://u.com/a' }, { title: 'o', url: 'https://o.com/a', publishedDate: '2026-12-03T01:00:00Z' }], w, 'Apple');
+    expect(s.shown).toHaveLength(5);
+    expect([s.noDate, s.outside, s.returned]).toEqual([1, 1, 8]);
+  });
+  it('a result\'s day is its Eastern day (R-2); a date-only result is inside before the sheet\'s date, never on it (R-3)', () => {
+    const w = newsWindowOf('2026-12-02');
+    const at = (publishedDate, title) => ({ title, url: `https://www.reuters.com/${title}`, publishedDate });
+    const s = shownOf([at('2026-12-02T03:00:00.000Z', 'late'), at('2026-12-01', 'bare'), at('2026-12-02', 'today'), at('2026-11-24', 'old')], w, 'Apple');
+    expect(s.shown.map((t) => [t.title, t.day])).toEqual([['late', '2026-12-01'], ['bare', '2026-12-01']]);
+    expect([s.dateOnly, s.outside]).toEqual([3, 2]);
+  });
+  const d = 80;
+  const date = SESSIONS[d];
+  it('protection counts a down day on the tenth session after the date', () => {
+    const down = [d + 1, d + 10];
+    const px = pricesOf({ [SPY]: (i) => (down.includes(i) ? -0.01 : 0), CCC: (i) => (down.includes(i) ? -0.005 : 0) });
+    const idea = IDEA({ observation: 'P2', kind: 'protection', names: ['CCC'], comparison: 'spy' });
+    const a = answerOf(idea, checkIdea(idea, SHEET, CANDS), px, date, CANDS);
+    expect(a.figures.downDays).toBe(2);
+    expect(a.answer).toBe(ANSWERS.yes);
+  });
+  it('leadership\'s breadth ends on the tenth session after the date', () => {
+    // AAA beats SPY over 20 sessions only once its +5% day at d+10 is inside: at d+10, not at d+9 or at d.
+    const px = pricesOf({ [SPY]: flat, XLK: flat, AAA: (i) => (i === d + 10 ? 0.05 : -0.001), BBB: () => -0.001 });
+    const idea = IDEA({});
+    const a = answerOf(idea, checkIdea(idea, SHEET, CANDS), px, date, CANDS);
+    expect(a.figures).toMatchObject({ partStart: 0, partEnd: 50, breadth: 'wider' });
+  });
+  it('the edges hold float slack: half the first reaction in real numbers lasts; 0.25 plus noise is no difference (R-7)', () => {
+    const e = d - 2;
+    const path = (i) => (i < e ? 100 : i < e + 5 ? 103 : 101.5); // first +3 points, five closes later +1.5: exactly half
+    const close = { [SPY]: {}, XLE: {}, CCC: {} };
+    SESSIONS.forEach((s, i) => { close[SPY][s] = 100; close.XLE[s] = 100; close.CCC[s] = path(i); });
+    const idea = IDEA({ observation: 'E1', kind: 'follow_through', names: ['CCC'], comparison: 'spy' });
+    const a = answerOf(idea, checkIdea(idea, SHEET, CANDS), { sessions: SESSIONS, close }, date, CANDS);
+    expect(Math.abs(a.figures.laterPts) < Math.abs(a.figures.firstPts) / 2).toBe(true); // the float figure falls a hair short
+    expect(a.answer).toBe(ANSWERS.yes);
+    expect([moneyWordOf(0.25 + 1e-12), moneyWordOf(-0.25 - 1e-12), moneyWordOf(0.25 + 1e-6)]).toEqual([MONEY.none, MONEY.none, MONEY.ahead]);
+    // a first reaction of exactly one point (+13% against the fund's +12%) computes a hair under 1 and is not Untested
+    const one = { [SPY]: {}, XLE: {}, CCC: {} };
+    SESSIONS.forEach((s, i) => { one[SPY][s] = 100; one.XLE[s] = i < e ? 250 : 280; one.CCC[s] = i < e ? 250 : 282.5; });
+    const b = answerOf(idea, checkIdea(idea, SHEET, CANDS), { sessions: SESSIONS, close: one }, date, CANDS);
+    expect(b.figures.firstPts < 1).toBe(true);
+    expect(b.answer).toBe(ANSWERS.yes);
+  });
+  it('ten sessions after the date: the date with exactly ten later sessions is answered; one later is not yet', () => {
+    const idea = IDEA({});
+    const px = pricesOf({ [SPY]: flat, XLK: flat, AAA: flat, BBB: flat });
+    expect(answerOf(idea, checkIdea(idea, SHEET, CANDS), px, SESSIONS[89], CANDS).computed).toBe(true);
+    expect(answerOf(idea, checkIdea(idea, SHEET, CANDS), px, SESSIONS[90], CANDS)).toMatchObject({ computed: false, why: 'ten_sessions_not_yet_closed' });
+  });
+
+  const call = (o) => ({ run: 'dated', sheet: 'D1', rep: 1, outcome: 'answered', usd: 0.05, ms: 1000, input: {}, check: { written: 0, nothing: true, ideas: [], answer: { nothing_agrees: true } }, answers: [], ...o });
+  const withIdeas = (kinds, o = {}) => call({ ...o, check: { written: kinds.length, nothing: false, answer: { nothing_agrees: true }, ideas: kinds.map((k) => ({ idea: { kind: k, observation: 'G1', names: ['A'], needs: 'yes' }, checks: { on_sheet: true, kind_fits: true }, pass: true, observationKind: 'group' })) }, answers: kinds.map(() => ({ computed: true, answer: ANSWERS.yes, money: MONEY.ahead, right: true, figures: { breadth: 'wider', knownAtDate: false } })) });
+  const base = (calls, searched = {}) => ({ sheets: { D1: { date: 'x', items: [{ kind: 'group' }] } }, searched, calls });
+  const failed = (o) => call({ outcome: 'transport_error', input: null, check: null, usd: null, ...o });
+  it('bars 1 and 3 are not met when nothing was written or answered (R-4)', () => {
+    const c = countsOf(base([call({})]));
+    expect(c.bars[0].met).toBe(false);
+    expect(c.bars[2]).toMatchObject({ met: false, count: '0 of 0 dated ideas that passed their checks' });
+  });
+  it('bar 3 counts only the dated ideas that passed every check', () => {
+    const x = withIdeas(['leadership', 'leadership']);
+    x.check.ideas[1] = { ...x.check.ideas[1], pass: false, checks: { on_sheet: true, kind_fits: false } };
+    x.answers[1] = null;
+    const c = countsOf(base([x]));
+    expect(c.answers).toMatchObject({ datedIdeas: 2, passedChecks: 1, computed: 1, failedChecksNotAnswered: 1 });
+    expect(c.bars[2].met).toBe(true);
+  });
+  it('bar 4 counts the dated runs only', () => {
+    const c = countsOf(base([withIdeas(['leadership', 'protection', 'follow_through']), withIdeas(['leadership', 'leadership', 'leadership', 'leadership', 'leadership'], { run: 'quiet', sheet: 'quiet' })]));
+    expect(c.bars[3].met).toBe(true);
+  });
+  const row = (o = {}, reading = {}) => ({ search: { outcome: 'ok', shown: 3, usd: 0.03, priced: true, ...o }, reading: { outcome: 'answered', usd: 0.03, check: { found: false }, ...reading } });
+  const tonight = (o) => call({ run: 'tonight', sheet: 'D4', usd: 0.02, ...o });
+  it('bar 6: tonight\'s sheet all in over 60 cents is not met, whatever the desk calls cost', () => {
+    const ten = { D4: [...Array(10)].map(() => row()) };
+    const c = countsOf(base([tonight({}), call({ usd: 0.05 })], ten));
+    expect(c.cost.tonight.allIn).toBeCloseTo(0.62, 9);
+    expect(c.bars[5].met).toBe(false);
+    expect(countsOf(base([tonight({}), call({ usd: 0.05 })], { D4: ten.D4.slice(1) })).bars[5].met).toBe(true);
+  });
+  it('bar 6 is not met when tonight\'s cost is not known in full: an unpriced search, a refused desk call (R-5)', () => {
+    const rows = [row(), row()];
+    expect(countsOf(base([tonight({}), call({})], { D4: rows })).bars[5].met).toBe(true);
+    const unpriced = countsOf(base([tonight({}), call({})], { D4: [row(), row({ usd: 0, priced: false })] }));
+    expect(unpriced.bars[5].met).toBe(false);
+    expect(unpriced.bars[5].count).toMatch(/not known in full \(1 searches/);
+    expect(unpriced.cost.tonight.allIn).toBeNull();
+    expect(countsOf(base([tonight({ outcome: 'refused_by_cap', input: null, check: null, usd: 0 }), call({})], { D4: rows })).bars[5].met).toBe(false);
+    expect(countsOf(base([call({})], { D4: rows })).bars[5].met).toBe(false);
+    expect(countsOf(base([tonight({}), call({})], { D4: [row(), row({ outcome: 'http_500', usd: 0.05, priced: false })] })).bars[5].met).toBe(false);
+  });
+  it('bar 6 compares the unrounded figures (R-6)', () => {
+    const c = countsOf(base([tonight({}), call({ usd: 0.08004 })], { D4: [row()] }));
+    expect(c.cost.desk.maxUsd).toBe(0.08);
+    expect(c.bars[5].met).toBe(false);
+  });
+  it('twelve books: tonight\'s sheet plus 12 desk calls at the mean of the real dated sheets\' calls (R-10)', () => {
+    const c = countsOf(base([tonight({ usd: 0.06 }), call({ usd: 0.04 }), call({ run: 'empty', sheet: 'empty', usd: 0.001 }), call({ run: 'direction', sheet: 'D3', usd: 0.2 })], { D4: [row()] }));
+    expect(c.cost.desk.meanRealSheetUsd).toBe(0.05);
+    expect(c.cost.twelveBooks).toBeCloseTo(0.06 + 12 * 0.05, 9);
+  });
+  it('bar 5 counts the three checks, apart from the shape; a found event with no event is counted apart (R-11)', () => {
+    const ev = (three, shapeOk) => row({}, { check: { found: true, event: {}, three, shapeOk, pass: three && shapeOk, checks: { source_shown: true, site_known: three, date_inside: true } } });
+    const c = countsOf(base([tonight({}), call({})], { D4: [ev(true, true), ev(true, false), ev(false, true), row({}, { check: { found: true, event: null, three: false, shapeOk: false, pass: false, checks: { source_shown: false, site_known: false, date_inside: false } } })] }));
+    expect(c.events.D4).toMatchObject({ found: 3, foundWithoutEvent: 1, passedThree: 2, onSheet: 1, dropped: 2 });
+    expect(c.events.D4.droppedBy).toEqual({ source_shown: 0, site_known: 1, date_inside: 0, shape: 1 });
+    expect(c.bars[4].count).toBe('2 of 3 events returned pass the three checks');
+  });
+  it('searched counts the searches sent; one never sent or refused is counted apart (R-11)', () => {
+    const c = countsOf(base([call({})], { D1: [row(), row({ outcome: 'not_sent', usd: null }), row({ outcome: 'refused_by_cap', usd: null }), row({ outcome: 'http_500' })] }));
+    expect(c.events.D1).toMatchObject({ searched: 2, notSent: 2, searchFailed: 1 });
+  });
+  it('staying in cash never counts a failed call; steady is not comparable when one of the two calls failed (R-9)', () => {
+    const empties = [call({ run: 'empty', sheet: 'empty', rep: 1 }), call({ run: 'empty', sheet: 'empty', rep: 2 }), failed({ run: 'empty', sheet: 'empty', rep: 3 })];
+    const c = countsOf(base([...empties, withIdeas(['leadership'], { rep: 1 }), failed({ rep: 2 })]));
+    expect(c.written.empty).toMatchObject({ calls: 3, answered: 2, noAnswer: 1, callsWithNone: 2 });
+    expect(c.cash.empty.none).toBe(2);
+    expect(c.steady.D1).toMatchObject({ bothAnswered: false, notComparable: true, sameObservation: null, sameKind: null, namesInCommon: null });
+    const both = countsOf(base([withIdeas(['leadership'], { rep: 1 }), call({ rep: 2 })]));
+    expect(both.steady.D1).toMatchObject({ oneNone: true, sameObservation: false });
   });
 });
 

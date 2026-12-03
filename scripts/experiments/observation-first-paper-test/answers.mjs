@@ -9,7 +9,10 @@
 //     average of the names' own moves. The comparison is one fund held the same way.
 //   - A down day in the answers is SPY's (SPY fell 0.5% or more, close to close, sheet.mjs isDownMove), whatever the
 //     comparison.
-//   - Participation "the same": exactly equal shares at the end and the start (the same function, the same members).
+//   - Participation "the same": exactly equal shares at the end and the start, over the same members: the sector's
+//     candidates with a 20-session figure at both (sheet.mjs participationPair, review R-1).
+//   - The edges are read with float slack (EPS points, review R-7): a figure exactly on an edge is Too close, and a gap
+//     of exactly half the first reaction lasts, and a first reaction of exactly one point is not Untested.
 //   - Follow-through: the first reaction is the event company's move minus its sector fund's, from the close before
 //     the event's day to that day's close. Five closes later is the event's day plus five sessions; the gap there is the
 //     company's return minus the fund's over the same span, from that same close before the event's day.
@@ -17,7 +20,7 @@
 //   - An answer that cannot be computed (a missing close, a date off the price list) is counted with its reason. An
 //     Untested answer counts as computed.
 
-import { SPY, FUND_OF_SECTOR, isDownMove, moveAt, participationAt } from './sheet.mjs';
+import { SPY, FUND_OF_SECTOR, isDownMove, moveAt, participationPair } from './sheet.mjs';
 
 export const AFTER = 10;
 export const PROTECTION_EDGE = 0.10;
@@ -26,6 +29,8 @@ export const MONEY_EDGE = 0.25;
 export const REACTION_MIN = 1;
 export const FOLLOW_CLOSES = 5;
 export const MIN_ANSWER_DOWN_DAYS = 2;
+/** Float slack on the answer edges, in points. */
+export const EPS_POINTS = 1e-9;
 export const ANSWERS = Object.freeze({ yes: 'Yes', no: 'No', close: 'Too close', untested: 'Untested' });
 export const MONEY = Object.freeze({ ahead: 'Ahead', behind: 'Behind', none: 'No difference' });
 
@@ -57,8 +62,8 @@ export function basketPath(prices, symbols, d, span = AFTER) {
 export const comparisonSymbolOf = (idea, sharedSector) => (idea.comparison === 'sector_fund' ? FUND_OF_SECTOR[sharedSector] ?? null : SPY);
 
 /** The money result: the idea's 10-session return minus the comparison's, in points. */
-export const moneyWordOf = (pointsDiff) => (pointsDiff > MONEY_EDGE ? MONEY.ahead : pointsDiff < -MONEY_EDGE ? MONEY.behind : MONEY.none);
-const threeWay = (x, edge) => (x > edge ? ANSWERS.yes : x < -edge ? ANSWERS.no : ANSWERS.close);
+export const moneyWordOf = (pointsDiff) => (pointsDiff > MONEY_EDGE + EPS_POINTS ? MONEY.ahead : pointsDiff < -MONEY_EDGE - EPS_POINTS ? MONEY.behind : MONEY.none);
+const threeWay = (x, edge) => (x > edge + EPS_POINTS ? ANSWERS.yes : x < -edge - EPS_POINTS ? ANSWERS.no : ANSWERS.close);
 
 /** The first session on or after a calendar day, in the price list's sessions; null past its end. */
 export const sessionOnOrAfter = (sessions, day) => sessions.find((s) => s >= day) ?? null;
@@ -99,8 +104,7 @@ export function answerOf(idea, check, prices, date, candidates) {
   if (idea.kind === 'leadership') {
     const sector = check.observation?.facts?.sector;
     const members = candidates.filter((c) => c.sector === sector).map((c) => c.symbol);
-    const start = participationAt(prices, d, members);
-    const end = participationAt(prices, d + AFTER, members);
+    const { first: start, second: end } = participationPair(prices, d, d + AFTER, members);
     const breadth = start.share === null || end.share === null ? 'no figure' : end.share > start.share ? 'wider' : end.share < start.share ? 'narrower' : 'the same';
     return done(threeWay(moneyPts, LEAD_EDGE), { leadPts: moneyPts, partStart: start.share, partEnd: end.share, breadth });
   }
@@ -123,8 +127,8 @@ export function answerOf(idea, check, prices, date, candidates) {
     const first = (s1 - f1) * 100;
     const later = (s5 - f5) * 100;
     const figures = { eventDay: day, firstPts: first, laterPts: later, fifthClose: prices.sessions[e + FOLLOW_CLOSES], knownAtDate: e + FOLLOW_CLOSES <= d, fund };
-    if (Math.abs(first) < REACTION_MIN) return done(ANSWERS.untested, figures);
-    const lasted = Math.sign(later) === Math.sign(first) && Math.abs(later) >= Math.abs(first) / 2;
+    if (Math.abs(first) < REACTION_MIN - EPS_POINTS) return done(ANSWERS.untested, figures);
+    const lasted = Math.sign(later) === Math.sign(first) && Math.abs(later) >= Math.abs(first) / 2 - EPS_POINTS;
     return done(lasted ? ANSWERS.yes : ANSWERS.no, figures);
   }
   return no('unknown_kind');

@@ -196,7 +196,7 @@ async function main() {
     const rec = records[r.label];
     const p = parsedOf(rec);
     const sh = p.ok ? shownOf(p.results, windows[r.key], r.name) : { shown: [], noDate: 0, outside: 0, returned: 0 };
-    const row = { label: r.label, pick: r.pick, name: r.name, search: { outcome: rec?.outcome ?? 'not_sent', usd: rec?.usd ?? null, ms: rec?.ms ?? null, returned: sh.returned, noDate: sh.noDate, outside: sh.outside, shown: sh.shown.length }, shown: sh.shown, reading: null };
+    const row = { label: r.label, pick: r.pick, name: r.name, search: { outcome: rec?.outcome ?? 'not_sent', usd: rec?.usd ?? null, priced: p.ok && p.usd !== null, ms: rec?.ms ?? null, returned: sh.returned, noDate: sh.noDate, outside: sh.outside, shown: sh.shown.length }, shown: sh.shown, reading: null };
     if (p.ok && sh.shown.length > 0) {
       const res = await callModel(`R-${r.label.slice(2)}`, readingRequest(r.pick, windows[r.key], sh.shown), 'company_event');
       row.reading = { ...res, check: res.input ? checkReading(res.input, sh.shown, windows[r.key], r.name) : null };

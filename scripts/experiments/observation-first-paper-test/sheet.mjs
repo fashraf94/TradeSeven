@@ -16,7 +16,7 @@
 // company names (exa-decisions-trial/trial.mjs); round 2's company core name and company query
 // (weekly-check-replay-round2/round2.mjs); the desk's fixed shadow brief and its banned words.
 
-import { mapDailyRows } from '../../../api/_utils/marketDataCache.js';
+import { mapDailyRows, toEtParts } from '../../../api/_utils/marketDataCache.js';
 import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
 import { shadowIdentity } from '../../../api/_utils/practiceField/agentPrompt.js';
 import { PRACTICE_FIELD_FUNDS, PRACTICE_FIELD_BROAD_MARKET, PRACTICE_FIELD_BENCHMARK_SYMBOL } from '../../../src/data/practiceFieldFunds.js';
@@ -137,6 +137,15 @@ export function participationAt(px, i, members) {
 }
 
 /**
+ * Participation at two sessions over THE SAME MEMBERS (review R-1): the sector's candidates with a 20-session return at
+ * both, so a missing bar or a recent listing never makes a move that did not happen. `[a, b]` are session indices.
+ */
+export function participationPair(px, a, b, members) {
+  const both = members.filter((s) => retOver(px, s, a, GROUP_SESSIONS) !== null && retOver(px, s, b, GROUP_SESSIONS) !== null);
+  return { first: participationAt(px, a, both), second: participationAt(px, b, both), left: members.length - both.length };
+}
+
+/**
  * All eleven sectors' readings at the last session of `px` (already sliced to the date). Rank 1 is the highest fund
  * return against SPY's; a sector with no figure is unranked. Ties break by the fund's symbol.
  */
@@ -146,14 +155,13 @@ export function groupReadingsOf(px, candidates) {
   const all = SECTOR_FUNDS.map(({ fund, sector }) => {
     const f = retOver(px, fund, i, GROUP_SESSIONS);
     const members = candidates.filter((c) => c.sector === sector).map((c) => c.symbol);
-    const now = participationAt(px, i, members);
-    const then = participationAt(px, i - PART_BACK, members);
+    const { first: then, second: now, left: partLeft } = participationPair(px, i - PART_BACK, i, members);
     const leaders = members.map((s) => ({ symbol: s, r: retOver(px, s, i, GROUP_SESSIONS) })).filter((x) => x.r !== null)
       .sort((a, b) => b.r - a.r || (a.symbol < b.symbol ? -1 : 1)).slice(0, LEADERS).map((x) => ({ symbol: x.symbol, ret20Pts: pts(x.r) }));
     return {
       sector, fund, fundRelPts: f !== null && spy !== null ? pts(f - spy) : null, rank: null, of: null,
       partNow: now.share, partNowOf: now.of, partNowAbove: now.above, partThen: then.share, partThenOf: then.of, partThenAbove: then.above,
-      partMovePts: now.share !== null && then.share !== null ? now.share - then.share : null, members: members.length, leaders,
+      partMovePts: now.share !== null && then.share !== null ? now.share - then.share : null, members: members.length, partLeft, leaders,
     };
   });
   const ranked = all.filter((g) => g.fundRelPts !== null).sort((a, b) => b.fundRelPts - a.fundRelPts || (a.fund < b.fund ? -1 : 1));
@@ -287,23 +295,32 @@ const extractOf = (r) => clip((Array.isArray(r?.highlights) ? r.highlights.join(
 /**
  * What the reading is shown: in Exa's order, the results dated inside the window (an instant at or after its start
  * and at or before its end), the first five, numbered 1 to 5. Results with no date and results outside are counted.
+ * The day shown is the New York day of the instant, the calendar the event's date is checked on (review R-2). A date
+ * with no time (YYYY-MM-DD) may be from after the close, so it is inside only from the window's first New York day to
+ * the day before the date (review R-3); such results are counted.
  */
 export function shownOf(results, w, coreName) {
   const lo = Date.parse(w.startPublishedDate);
   const hi = Date.parse(w.endPublishedDate);
+  const loDay = toEtParts(new Date(lo)).dateStr;
   const shown = [];
   let noDate = 0;
   let outside = 0;
+  let dateOnly = 0;
   for (const r of Array.isArray(results) ? results : []) {
-    const t = Date.parse(typeof r?.publishedDate === 'string' ? r.publishedDate : '');
+    const raw = typeof r?.publishedDate === 'string' ? r.publishedDate.trim() : '';
+    const t = Date.parse(raw);
     if (!Number.isFinite(t)) { noDate += 1; continue; }
-    if (t < lo || t > hi) { outside += 1; continue; }
+    const bare = isIsoDay(raw);
+    if (bare) dateOnly += 1;
+    const inside = bare ? raw >= loDay && raw < w.lastDay : t >= lo && t <= hi;
+    if (!inside) { outside += 1; continue; }
     if (shown.length >= TOP) continue;
     const url = String(r?.url ?? '');
     const site = siteOf(url);
-    shown.push({ n: shown.length + 1, title: String(r?.title ?? '').replace(/\s+/g, ' ').trim(), site, url, publishedDate: r.publishedDate, day: new Date(t).toISOString().slice(0, 10), known: knownSite(site, coreName), extract: extractOf(r) });
+    shown.push({ n: shown.length + 1, title: String(r?.title ?? '').replace(/\s+/g, ' ').trim(), site, url, publishedDate: r.publishedDate, day: bare ? raw : toEtParts(new Date(t)).dateStr, known: knownSite(site, coreName), extract: extractOf(r) });
   }
-  return { shown, noDate, outside, returned: Array.isArray(results) ? results.length : 0 };
+  return { shown, noDate, outside, dateOnly, returned: Array.isArray(results) ? results.length : 0 };
 }
 
 // ── The reading (one call per company searched) ──────────────────────────────────────────────────────────────────────
