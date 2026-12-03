@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   WRITE_PATTERN, GATED_FILES, writeCallsIn, computeSectionCensus, renderSectionCensus,
-  makerOf, MAKER_OF_MECHANISM, MAKERS, scoreAtSwap, stateOf, replayStateOf, readsPaths, verdictOf, inLastHour, tempoAtSwap, wholePoints, stampOf,
+  makerOf, MAKER_OF_MECHANISM, MAKERS, scoreAtSwap, stateOf, replayStateOf, readsPaths, verdictOf, inLastHour, tempoAtSwap, wholePoints, stampOf, argsOf, USAGE,
   CLOSE_RULES, GAP_STEPS, censusErrorLine,
 } from './census-film-room-section.mjs';
 import { EXIT_MECHANISMS } from '../src/constants/filmTape.js';
@@ -65,9 +65,19 @@ describe('the write-grep gate (the B1 census\'s, imported)', () => {
     const main = src.slice(src.indexOf('async function main()'));
     expect(main.indexOf('writeCallsIn(')).toBeGreaterThan(-1);
     expect(main.indexOf('writeCallsIn(')).toBeLessThan(main.indexOf('loadEnv()'));
+    expect(main.indexOf('argsOf(process.argv')).toBeGreaterThan(main.indexOf('writeCallsIn('));
+    expect(main.indexOf('if (!args) stop(USAGE')).toBeLessThan(main.indexOf('loadEnv()'));
+    expect(main.indexOf('if (!args) stop(USAGE')).toBeGreaterThan(main.indexOf('argsOf(process.argv'));
     expect(main.indexOf('loadEnv()')).toBeLessThan(main.indexOf('getFirestore('));
     expect(main.match(/await db\./g)).toHaveLength(1);
     expect(main).not.toMatch(/getAll|\.doc\(/);
+  });
+
+  it('takes no argument or --json and a path; anything else, --help included, is a usage error', () => {
+    expect(argsOf([])).toEqual({ json: null });
+    expect(argsOf(['--json', 'out.json'])).toEqual({ json: 'out.json' });
+    for (const bad of [['--help'], ['-h'], ['--json'], ['--json', ''], ['--json', '--help'], ['--json', 'a', 'b'], ['out.json'], ['--dry-run']]) expect(argsOf(bad), bad.join(' ')).toBe(null);
+    expect(USAGE.startsWith('usage: node scripts/census-film-room-section.mjs [--json <path>]')).toBe(true);
   });
 
   it('a failure line carries no id, address or key (the B1 census\'s sanitiser)', () => {

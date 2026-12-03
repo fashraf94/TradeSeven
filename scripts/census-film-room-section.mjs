@@ -70,17 +70,31 @@
 //
 // USAGE (repo root; the founder or a session with the credential):
 //   node scripts/census-film-room-section.mjs [--json <path>]
+// Those are the only arguments. Anything else (--help included) prints this
+// usage and stops before any credential is read: the B1 census's parser
+// ignores an unknown argument and runs, which is how this script was once run
+// against production by mistake (report, preamble).
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { WRITE_PATTERN, writeCallsIn, censusErrorLine, registerNeverPrinted, parseArgs, tapeIdsOf } from './census-film-room-b1.mjs';
+import { WRITE_PATTERN, writeCallsIn, censusErrorLine, registerNeverPrinted, tapeIdsOf } from './census-film-room-b1.mjs';
 import { EXIT_MECHANISMS, CANDLE_SELECTABLE_STATUSES, CANDLE_TERMINAL_STATUSES } from '../src/constants/filmTape.js';
 import { sessionFor, toMs } from '../api/_utils/filmTape/tapeTime.js';
 import { replayLogicVersionOf, REPLAY_LOGIC_VERSION } from '../api/_utils/filmTape/candleInputs.js';
 import { tapeDocumentBytes, firestoreValueBytes } from '../api/_utils/filmTape/tapeSize.js';
 
-export { WRITE_PATTERN, writeCallsIn, censusErrorLine, registerNeverPrinted, parseArgs };
+export { WRITE_PATTERN, writeCallsIn, censusErrorLine, registerNeverPrinted };
+
+export const USAGE = 'usage: node scripts/census-film-room-section.mjs [--json <path>]  (reads every tape document once; prints counts only)';
+
+/** The only arguments: none, or --json and a path. Anything else is null: a usage error, decided before any credential is read. */
+export function argsOf(argv) {
+  const list = Array.isArray(argv) ? argv : [];
+  if (list.length === 0) return { json: null };
+  if (list.length === 2 && list[0] === '--json' && typeof list[1] === 'string' && list[1] !== '' && !list[1].startsWith('-')) return { json: list[1] };
+  return null;
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -487,7 +501,8 @@ async function main() {
     if (hits.length) stop(`write-grep gate: ${rel} has ${hits.length} line(s) matching a write call (${hits.map(([n]) => n).join(', ')}) — refusing to run`, 3);
   }
   console.log(`[census-section] gate: ${GATED_FILES.join(', ')} — no write call`);
-  const args = parseArgs(process.argv.slice(2));
+  const args = argsOf(process.argv.slice(2));
+  if (!args) stop(USAGE, 2);
   const env = loadEnv();
   let sa = null;
   try { sa = env.FIREBASE_ADMIN_CREDENTIALS ? JSON.parse(env.FIREBASE_ADMIN_CREDENTIALS) : null; } catch { sa = null; }
