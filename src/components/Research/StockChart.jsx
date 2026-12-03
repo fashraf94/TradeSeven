@@ -41,6 +41,12 @@ const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? 
 // LV-9 (review LV2-1): the plan's room (px past the last bar) a chart keeps — only on 1D and 1W (so never on Battle's bars,
 // a bomb's or a spectated chart); 0 when there is none.
 const planRoomOf = (room, timeframe) => (typeof room === 'number' && room > 0 && (timeframe === '1D' || timeframe === '1W') ? room : 0);
+// Review LB2-5: where a range sits against the bars (`last` = the last bar's index) when the plan's room comes or goes —
+// 'all' (every bar in view: fitted, so fitted again with the room; no range yet reads so too), 'edge' (the reader zoomed at
+// the latest bars: the zoom kept, the last bar given the room) or 'back' (the reader moved back from them: kept exactly).
+const rangeAt = (r, last) => (!r || (r.from <= 0.5 && r.to >= last - 0.5) ? 'all' : r.to >= last - 0.5 ? 'edge' : 'back');
+// The same span of bars moved right by a change of room (px) on a time scale `width` px wide: the zoom kept.
+const roomShifted = (r, px, width) => { const bars = width > 0 ? (px * (r.to - r.from)) / width : 0; return { from: r.from + bars, to: r.to + bars }; };
 // A phone's tap target around a pill (the Rule chip's since review L3-3; every control on the read's path, ST-12).
 const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
@@ -134,8 +140,10 @@ const StockChart = ({
   const isHoveringCandleRef = useRef(false);
   const savedRangeRef = useRef(null);
   // LV-9 (review LV2-1): the plan's room each chart was built with, and the room a saved range was taken with — a range
-  // saved without the room is not restored onto a chart built with it (the chart is fitted with the room instead).
+  // saved without the room is not restored onto a chart built with it (the chart is fitted with the room instead) unless the
+  // reader moved it (review LB2-5: the saved range's last bar index and time-scale width tell where it sat).
   const savedRoomRef = useRef(0);
+  const savedBarsRef = useRef({ last: -1, width: 0 });
   const builtRoomRef = useRef({ chart: null, room: 0 });
   const planRoomRef = useRef(null);
   const lastTimeframeRef = useRef(null);
@@ -733,10 +741,14 @@ const StockChart = ({
         }
       });
       savedRangeRef.current = null;
-    } else if (!isTimeframeChange && savedRangeRef.current && savedRoomRef.current === roomAtBuild) {
-      // Same timeframe, data-only update — restore user's zoom/pan position (taken with the same plan room: LV2-1)
+    } else if (!isTimeframeChange && savedRangeRef.current && (savedRoomRef.current === roomAtBuild || rangeAt(savedRangeRef.current, savedBarsRef.current.last) !== 'all')) {
+      // Same timeframe, data-only update — restore user's zoom/pan position. Taken with another plan room (LV2-1, LB2-5): a
+      // fitted range is fitted with this one (below); a range moved back is restored exactly; one at the latest bars keeps
+      // its zoom, shifted by the change of room.
+      const saved = savedRangeRef.current;
+      const range = savedRoomRef.current === roomAtBuild || rangeAt(saved, savedBarsRef.current.last) === 'back' ? saved : roomShifted(saved, roomAtBuild - savedRoomRef.current, savedBarsRef.current.width);
       try {
-        chart.timeScale().setVisibleLogicalRange(savedRangeRef.current);
+        chart.timeScale().setVisibleLogicalRange(range);
       } catch {
         chart.timeScale().fitContent();
       }
@@ -829,6 +841,9 @@ const StockChart = ({
         if (chartRef.current) {
           savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
           savedRoomRef.current = builtRoomRef.current.chart === chart ? builtRoomRef.current.room : 0;
+          // LB2-5: where the range sat; the width read only where a plan room is in play (no new call anywhere else).
+          const roomInPlay = savedRoomRef.current > 0 || planRoomOf(planRoomRef.current, timeframe) > 0;
+          savedBarsRef.current = { last: chartData.length - 1, width: roomInPlay && typeof chart.timeScale().width === 'function' ? chart.timeScale().width() : 0 };
         }
       } catch { /* chart may already be disposed */ }
       resizeObserver.disconnect();
@@ -1201,12 +1216,16 @@ const StockChart = ({
     const room = planRoomOf(planRoom, timeframe);
     if (room === built.room) return;
     // The room came or went on a chart built without it (or with it): handed to the same chart. A fitted range (or one not
-    // yet laid out) is fitted again with it, every bar still shown; a range the reader moved keeps its bars.
+    // yet laid out) is fitted again with it, every bar still shown. The library moves the range's right edge to the room
+    // (review LB2-5): a range the reader moved back from the latest bars is put back exactly; one at the latest bars keeps
+    // its zoom, the last bar given the room.
     try {
       const ts = chart.timeScale();
       const r = ts.getVisibleLogicalRange();
+      const at = rangeAt(r, chartData.length - 1);
       ts.applyOptions({ rightOffsetPixels: room });
-      if (!r || r.from < 0.5) ts.fitContent();
+      if (at === 'all') ts.fitContent();
+      else if (at === 'back') ts.setVisibleLogicalRange(r);
       built.room = room;
     } catch { /* the range as it is */ }
   }, [planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);

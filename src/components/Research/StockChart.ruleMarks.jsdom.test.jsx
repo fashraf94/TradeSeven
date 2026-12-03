@@ -26,7 +26,7 @@ vi.mock('lightweight-charts', () => {
     createChart: (_el, opts) => {
       const chart = {
         opts, series: [], addSeries(kind) { const s = makeSeries(kind, chart); chart.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
-        timeScale() { return { applyOptions(o) { log.ts.push([chart, 'opt', o]); }, fitContent() { log.ts.push([chart, 'fit']); }, scrollToRealTime() {}, setVisibleLogicalRange(r) { log.ts.push([chart, 'set', r]); }, getVisibleLogicalRange() { return log.range; }, timeToCoordinate: (t) => t / 1000, logicalToCoordinate: (l) => l * 8 }; },
+        timeScale() { return { applyOptions(o) { log.ts.push([chart, 'opt', o]); }, fitContent() { log.ts.push([chart, 'fit']); }, scrollToRealTime() {}, setVisibleLogicalRange(r) { log.ts.push([chart, 'set', r]); }, getVisibleLogicalRange() { return log.range; }, width: () => 320, timeToCoordinate: (t) => t / 1000, logicalToCoordinate: (l) => l * 8 }; },
         applyOptions() {}, remove() {},
       };
       log.charts.push(chart);
@@ -164,8 +164,8 @@ describe("planRoom (LV-9; review LV2-1): the plan's room past the last bar", () 
     expect(after(c2)).toEqual(['fit']);
     expect(handed()).toEqual([]);
   });
-  it('a data update: a range saved without the room is fitted again on the chart built with it; one saved with the room is restored', () => {
-    log.range = { from: 12, to: 40 };
+  it('a data update: a fitted range saved without the room is fitted again on the chart built with it; one saved with the room is restored', () => {
+    log.range = { from: 0, to: 3 };
     render({ candleBasis: 'raw', ruleMarks: RULE });
     const c1 = log.charts.at(-1);
     expect(built(c1)).toBeUndefined();
@@ -196,6 +196,48 @@ describe("planRoom (LV-9; review LV2-1): the plan's room past the last bar", () 
     const c2 = log.charts.at(-1);
     render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52 });
     expect(after(c2)).toEqual(['fit', { rightOffsetPixels: 52 }]);
+  });
+  // Review LB2-5: the library's applyOptions({ rightOffsetPixels }) moves the range's right edge to the room, and a rebuild
+  // with a different room used to fit — so a range the reader moved before the read landed was thrown away (headless Edge:
+  // 1D -29.21..50.79 → 0..95.15; 1W -18.75..32.25 → 0..19.18). Four bars here (DAILY): the last bar's index is 3.
+  it('review LB2-5: the room comes on a chart whose range the reader moved back — that range kept exactly; at the latest bars the zoom kept', () => {
+    log.range = { from: -2, to: 1.5 };
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    const c1 = log.charts.at(-1);
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52 });
+    expect(log.charts.at(-1)).toBe(c1);
+    expect(after(c1)).toEqual(['fit', { rightOffsetPixels: 52 }, ['set', { from: -2, to: 1.5 }]]);
+    act(() => root.unmount()); root = createRoot(container); log.ts.length = 0;
+    log.range = { from: 0.8, to: 2 };
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    const c2 = log.charts.at(-1);
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52 });
+    expect(after(c2)).toEqual(['fit', { rightOffsetPixels: 52 }, ['set', { from: 0.8, to: 2 }]]);
+    act(() => root.unmount()); root = createRoot(container); log.ts.length = 0;
+    log.range = { from: 1, to: 3 };
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    const c3 = log.charts.at(-1);
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52 });
+    expect(after(c3)).toEqual(['fit', { rightOffsetPixels: 52 }]);
+  });
+  it('review LB2-5: a data update onto a chart built with the room — a range moved back restored exactly; one at the latest bars keeps its zoom, the last bar given the room', () => {
+    log.range = { from: 0.8, to: 2 };
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52, ohlcvData: MORE });
+    const c2 = log.charts.at(-1);
+    expect(built(c2)).toBe(52);
+    expect(after(c2)).toEqual([['set', { from: 0.8, to: 2 }]]);
+    act(() => root.unmount()); root = createRoot(container); log.ts.length = 0;
+    log.range = { from: 1, to: 3 };
+    render({ candleBasis: 'raw', ruleMarks: RULE });
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52, ohlcvData: MORE });
+    const c4 = log.charts.at(-1);
+    const moves = after(c4);
+    expect(moves.length).toBe(1);
+    expect(moves[0][0]).toBe('set');
+    // 52 px over a 320 px time scale showing 2 bars: 0.325 bars further right, the span (the zoom) unchanged.
+    expect(moves[0][1].from).toBeCloseTo(1.325, 9);
+    expect(moves[0][1].to).toBeCloseTo(3.325, 9);
   });
   it('the room taken back on the same chart: rightOffsetPixels 0; never built or handed on the Battle chart or the bomb view', () => {
     log.range = { from: 12, to: 40 };
