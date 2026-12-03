@@ -113,6 +113,7 @@ import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartRea
 import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { startSheetViewerVerdict, resetSheetViewerVerdict, SHEET_VIEWER_PATH } from '../Research/Sheet/sheetViewer.js';
+import { auth } from '../../firebase/config';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -133,6 +134,7 @@ afterAll(() => { if (oldKey === undefined) delete process.env.EODHD_API_KEY; els
 
 let container, root;
 beforeEach(() => {
+  auth.currentUser = { uid: 'player-1' }; // the signed-in Firebase user: the viewer's answer is this player's (sheetViewer.js)
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(SHEET_NOW));
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);

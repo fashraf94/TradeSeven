@@ -20,15 +20,34 @@
 // keeps that for its life — a modal opened before the answer lands shows
 // today's modal and never changes while open.
 //
+// WHOSE ANSWER (review L1-2, L1-3): the route answers for the token's owner, and
+// the auth fetch sends the token of whoever Firebase holds NOW — which can be
+// ahead of UserContext's uid (another tab signs in while the context's user
+// document is read). So it asks only when Firebase's user is the uid it asks
+// about, and a kept yes reads true only while that uid is still Firebase's user
+// (a modal mounting in the same render as a change of account, before the
+// root's effect hands over the new uid, reads no).
+//
 // Client only (it imports the auth fetch); the server reads the flag through
 // sheetMode.js and the list through callRecords/mode.js, never this file.
 
 import { resolveSheetMode } from './sheetMode.js';
 import { fetchWithAuth } from '../../../utils/fetchWithAuth';
+import { auth } from '../../../firebase/config';
 
 export const SHEET_VIEWER_PATH = '/api/research/sheet-viewer';
 
 const state = { uid: null, verdict: undefined, pending: null };
+
+/** The signed-in Firebase user's uid — whose token the auth fetch sends — or null. */
+function tokenUid() {
+  try {
+    const uid = auth?.currentUser?.uid;
+    return typeof uid === 'string' && uid.length > 0 ? uid : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The one request: true only on a 200 whose body says `allowlisted: true`. */
 async function requestSheetViewer() {
@@ -57,7 +76,7 @@ export function startSheetViewerVerdict(uid, { request = requestSheetViewer } = 
   if (state.uid === id) return state.pending ?? Promise.resolve(state.verdict);
   state.uid = id; state.verdict = undefined;
   const p = Promise.resolve()
-    .then(() => request())
+    .then(() => (tokenUid() === id ? request() : false))
     .then((v) => v === true)
     .catch(() => false)
     .then((v) => {
@@ -68,9 +87,12 @@ export function startSheetViewerVerdict(uid, { request = requestSheetViewer } = 
   return p;
 }
 
-/** The signed-in player's verdict as it stands now: true only once a yes has landed. */
+/**
+ * The signed-in player's verdict as it stands now: true only once a yes has landed,
+ * and only while the uid it was asked for is still the signed-in Firebase user.
+ */
 export function sheetViewerVerdict() {
-  return state.verdict === true;
+  return state.verdict === true && tokenUid() === state.uid;
 }
 
 /** Tests only: forget the page's answer. */

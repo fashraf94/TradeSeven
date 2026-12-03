@@ -7,7 +7,11 @@
 //   · once per uid per page life: a second caller shares the ask in flight, then the kept answer; a new uid asks again,
 //     and a late answer for the old uid is dropped;
 //   · true only on a 200 whose body says `allowlisted: true` — anything else, a refusal or a failure, reads false.
-// The modal's side (read once, when it opens) is AssetResearchModal.sheetViewer.jsdom.test.jsx.
+//   · the answer is the TOKEN's owner's (the route answers for the verified caller): it asks only when the auth fetch
+//     will send the token of the uid it asks about, and a kept yes holds only while that uid is still the signed-in
+//     Firebase user (review L1-2, L1-3).
+// The modal's side (read once, when it opens) is AssetResearchModal.sheetViewer.jsdom.test.jsx; across an account
+// switch, AssetResearchModal.sheetViewerSwitch.jsdom.test.jsx and sheetViewer.authSwitch.jsdom.test.jsx.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -21,6 +25,9 @@ vi.mock('../../../utils/fetchWithAuth', () => ({
   fetchWithAuth: async (u, o) => { net.calls.push([u, o]); return net.answer(); },
 }));
 
+// The app's one Firebase auth (the redirect mock: `auth.currentUser` is the test's to set) — whose token the auth fetch sends.
+vi.mock('../../../firebase/config');
+const { auth } = await import('../../../firebase/config');
 const { startSheetViewerVerdict, sheetViewerVerdict, resetSheetViewerVerdict, SHEET_VIEWER_PATH } = await import('./sheetViewer.js');
 
 const ok = (body) => () => ({ ok: true, status: 200, json: async () => body });
@@ -31,6 +38,7 @@ beforeEach(() => {
   net.calls.length = 0;
   net.answer = ok({ allowlisted: true });
   resetSheetViewerVerdict();
+  auth.currentUser = { uid: 'player-1' };
 });
 
 describe('when it asks', () => {
@@ -82,7 +90,11 @@ describe('once per uid per page life', () => {
   });
   it('a new uid asks again, and a late answer for the old uid is dropped', async () => {
     const g = gate();
-    const old = startSheetViewerVerdict('player-1', { request: () => g.p });
+    const oldRequest = vi.fn(() => g.p);
+    const old = startSheetViewerVerdict('player-1', { request: oldRequest });
+    await Promise.resolve(); await Promise.resolve(); // player-1's ask goes out, with player-1's token
+    expect(oldRequest).toHaveBeenCalledTimes(1);
+    auth.currentUser = { uid: 'player-2' };
     expect(await startSheetViewerVerdict('player-2', { request: async () => false })).toBe(false);
     g.land(true);
     expect(await old).toBe(true); // the old caller hears its own answer…
@@ -121,5 +133,33 @@ describe('the request itself (OB-3\'s route)', () => {
     net.answer = answer;
     expect(await startSheetViewerVerdict('player-1')).toBe(false);
     expect(sheetViewerVerdict()).toBe(false);
+  });
+});
+
+describe("the answer is the token's owner's (review L1-2, L1-3)", () => {
+  it("asked for one uid while the auth fetch would send another player's token: nothing is asked, and it reads false", async () => {
+    auth.currentUser = { uid: 'player-2' }; // the context still says player-1; Firebase already holds player-2
+    const request = vi.fn(async () => true);
+    expect(await startSheetViewerVerdict('player-1', { request })).toBe(false);
+    expect(await startSheetViewerVerdict('player-1')).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(net.calls).toEqual([]);
+    expect(sheetViewerVerdict()).toBe(false);
+  });
+  it('signed out in Firebase while the context still holds a uid: nothing is asked', async () => {
+    auth.currentUser = null;
+    expect(await startSheetViewerVerdict('player-1')).toBe(false);
+    expect(net.calls).toEqual([]);
+  });
+  it('a kept yes reads false while the signed-in Firebase user is another player, and true again once it is the same', async () => {
+    expect(await startSheetViewerVerdict('player-1')).toBe(true);
+    expect(sheetViewerVerdict()).toBe(true);
+    auth.currentUser = { uid: 'player-2' }; // a modal mounting before the root's effect has handed over the new uid
+    expect(sheetViewerVerdict()).toBe(false);
+    auth.currentUser = null;
+    expect(sheetViewerVerdict()).toBe(false);
+    auth.currentUser = { uid: 'player-1' };
+    expect(sheetViewerVerdict()).toBe(true);
+    expect(net.calls).toHaveLength(1);
   });
 });

@@ -108,6 +108,7 @@ import { readLineOf } from '../Research/ChartRead/chartRead.js';
 import { prepareChartData } from '../Research/chartUtils.js';
 import { formatPrice } from '../Research/ChartRead/format.js';
 import { startSheetViewerVerdict, resetSheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
+import { auth } from '../../firebase/config';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,6 +133,7 @@ const answer = (status, body) => () => ({ ok: status >= 200 && status < 300, sta
 let container;
 let root;
 beforeEach(() => {
+  auth.currentUser = { uid: 'player-1' }; // the signed-in Firebase user: OB-6's viewer answer is this player's (sheetViewer.js)
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(NOW));
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);

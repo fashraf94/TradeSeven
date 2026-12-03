@@ -26,6 +26,9 @@ vi.mock('../../../utils/fetchWithAuth', () => ({
 const USER = vi.hoisted(() => ({ value: { user: null, loading: false } }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => USER.value }));
 
+// The app's one Firebase auth (the redirect mock): whose token the auth fetch sends; each render sets it to the context's player.
+vi.mock('../../../firebase/config');
+import { auth } from '../../../firebase/config';
 import SheetViewerAsk from './SheetViewerAsk.jsx';
 import { sheetViewerVerdict, resetSheetViewerVerdict, SHEET_VIEWER_PATH } from './sheetViewer.js';
 
@@ -42,6 +45,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); resetSheetViewe
 const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 const render = async (user) => {
   USER.value = { user, loading: false };
+  auth.currentUser = user ? { uid: user.uid } : null;
   await act(async () => { root.render(<SheetViewerAsk />); });
   await settle();
 };
