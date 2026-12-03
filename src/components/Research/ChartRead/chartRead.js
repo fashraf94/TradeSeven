@@ -158,7 +158,7 @@ function unknownWhy(read, words) {
   return REFUSAL_WORDS.missing_fact;
 }
 
-const lineOf = (state, fields) => ({ state, glyph: 'none', lead: null, rest: '', second: null, today: null, hasChecks: false, ...fields });
+const lineOf = (state, fields) => ({ state, glyph: 'none', lead: null, rest: '', second: null, today: null, top: null, hasChecks: false, ...fields });
 
 // ---------------------------------------------------------------- today so far (CP-3)
 
@@ -187,32 +187,73 @@ function comparePrinted(a, b) {
  * @param {{ todayEt?: string|null, todayIsSession?: boolean, sessionOpened?: boolean, headerPrice?: string|null }} ctx
  *   `headerPrice`: the digits the header prints, without the "$" (priceFormat.js priceText)
  */
-export function todayLineOf(line, { todayEt = null, todayIsSession = false, sessionOpened = false, headerPrice = null } = {}) {
+export function todayLineOf(line, ctx = {}) {
+  const t = todaySidesOf(line, ctx);
+  if (!t) return null;
+  const T = C.today;
+  const day = weekdayShort(line.session);
+  const parts = [];
+  if (t.sides[1]) parts.push(T.fast(t.sides[1], day));
+  if (t.sides[2]) parts.push(T.slow(t.sides[2], day));
+  // FU-2: the price is the mark's own value through the marks' formatter (format.js formatPrice: half up, two places);
+  // a side was found, so the value prints.
+  if (t.sides[5]) parts.push(T.high(day, formatPrice(t.values[5])));
+  if (t.sides[6]) parts.push(T.low(day, formatPrice(t.values[6])));
+  return `${T.lead(t.price)}${parts.join(', ')}${T.tail}`;
+}
+
+/**
+ * TD-1 – TD-3, once for both of today's lines: the header's printed price against marks 1 and 2 (above, below, at), mark 5
+ * only when above it and mark 6 only when below it — or null when the line does not show (TD-1, or neither mark 1 nor 2).
+ * Compared exactly as printed ("at" is equal to the cent). Sides are the copy's words (C.today.above / below / at).
+ */
+function todaySidesOf(line, { todayEt = null, todayIsSession = false, sessionOpened = false, headerPrice = null } = {}) {
   if (!line || !CHECK_STATES.includes(line.state)) return null;
   if (todayIsSession !== true || sessionOpened !== true || typeof todayEt !== 'string' || typeof line.session !== 'string' || !(line.session < todayEt)) return null;
   if (typeof headerPrice !== 'string' || !CENT_RE.test(headerPrice)) return null;
   const T = C.today;
-  const day = weekdayShort(line.session);
   const mark = (n) => line.marks.find((m) => m.n === n) ?? null;
   const sideOf = (m) => {
+    if (!m) return null;
     const c = comparePrinted(headerPrice, decimalString(m.value, 2));
     return c === null ? null : c > 0 ? T.above : c < 0 ? T.below : T.at;
   };
-  const parts = [];
-  for (const [n, words] of [[1, T.fast], [2, T.slow]]) {
-    const m = mark(n);
-    const side = m && sideOf(m);
-    if (side) parts.push(words(side, day));
-  }
-  if (!parts.length) return null;
-  const high = mark(5);
-  // FU-2: the price is the mark's own value through the marks' formatter (format.js formatPrice: half up, two places);
-  // a side was found, so the value prints.
-  if (high && sideOf(high) === T.above) parts.push(T.high(day, formatPrice(high.value)));
-  const low = mark(6);
-  if (low && sideOf(low) === T.below) parts.push(T.low(day, formatPrice(low.value)));
-  return `${T.lead(`$${headerPrice}`)}${parts.join(', ')}${T.tail}`;
+  const sides = { 1: sideOf(mark(1)), 2: sideOf(mark(2)), 5: null, 6: null };
+  if (!sides[1] && !sides[2]) return null;
+  if (sideOf(mark(5)) === T.above) sides[5] = T.above;
+  if (sideOf(mark(6)) === T.below) sides[6] = T.below;
+  return { price: `$${headerPrice}`, sides, values: { 5: mark(5)?.value ?? null, 6: mark(6)?.value ?? null } };
 }
+
+/**
+ * ST-9 (build prompt of 3 Dec 2026): the plot's top line at rest — the short form of today so far — or null where today
+ * so far does not show (TD-1). `{ lead, price, time, clauses: [{ side, marks }] }`: marks 1 and 2 in one clause when on
+ * one side ("above ①②"), apart when not ("above ① · below ②"); marks 5 and 6 each their own clause, as TD-3 adds them.
+ * `time` only where the caller holds the price's own time (R7-4): a label, or null — never made up here.
+ */
+export function todayTopLineOf(line, ctx = {}, { time = null } = {}) {
+  const t = todaySidesOf(line, ctx);
+  if (!t) return null;
+  const clauses = [];
+  const { 1: s1, 2: s2, 5: s5, 6: s6 } = t.sides;
+  if (s1 && s2 && s1 === s2) clauses.push({ side: s1, marks: [1, 2] });
+  else {
+    if (s1) clauses.push({ side: s1, marks: [1] });
+    if (s2) clauses.push({ side: s2, marks: [2] });
+  }
+  if (s5) clauses.push({ side: s5, marks: [5] });
+  if (s6) clauses.push({ side: s6, marks: [6] });
+  return { lead: C.topLine.lead, price: t.price, time: typeof time === 'string' && time ? time : null, clauses };
+}
+
+/**
+ * ST-10: the back bar's second part — the lead's first clause (the read card's bold line, its closing stop dropped), or
+ * null without one. Pure.
+ */
+export const backLineOf = (line) => (line && typeof line.lead === 'string' && line.lead ? line.lead.replace(/[.\s]+$/, '') : null);
+
+/** ST-9's top line as one string (assistive tech, tests): "Today so far $361.78 · above ①②" with the squares as digits. */
+export const topLineText = (top) => (top ? [`${top.lead} ${top.price}`, ...(top.time ? [top.time] : []), ...top.clauses.map((c) => `${c.side} ${c.marks.join('')}`)].join(' · ') : null);
 
 /** The lead, its rest and the second line for a state that shows its checks; null when a number it prints is missing. */
 function leadOf(state, read, words) {
@@ -247,7 +288,8 @@ function leadOf(state, read, words) {
 }
 
 /**
- * The read's line (§5): { state, eyebrow, asOf, change, glyph, lead, rest, second, notes[], opensSheet, marks, shown }.
+ * The read's line (§5): { state, eyebrow, asOf, change, glyph, lead, rest, second, today, top, notes[], opensSheet, marks,
+ * shown } — `today` the full sentence of today so far (CP-3), `top` its short form for the plot's top line (ST-9).
  * @param {object} body the route's answer
  * @param {{ todayEt?: string, todayIsSession?: boolean, battle?: boolean, sessionOpened?: boolean, headerPrice?: string }} ctx
  *   today's ET date and whether it is a trading session (src/utils/marketCalendar.js getSessionForDate), whether the
@@ -279,10 +321,12 @@ export function readLineOf(body, { todayEt = null, todayIsSession = false, battl
   const marks = marksOf(read);
   // CP-3: today so far, on the Battle chart too (TD-6); it replaces RD-8's footnote whenever it shows (TD-4).
   const today = todayLineOf({ state, marks, session: read.session }, { todayEt, todayIsSession, sessionOpened, headerPrice });
+  // ST-9: its short form for the plot's top line, from the same sides (no mount holds the price's own time, R7-4).
+  const top = todayTopLineOf({ state, marks, session: read.session }, { todayEt, todayIsSession, sessionOpened, headerPrice });
   return {
     ...base, state, ...lead,
     second: battle ? null : lead.second,
-    today,
+    today, top,
     change: changeOf(read, body.previous ?? null),
     notes: today && sessionNoteDue && !battle ? notes.filter((n) => n !== C.sessionNote(weekdayLong(read.session))) : notes,
     hasChecks: true, marks, shown: shownMarkNumbers(state, marks),
@@ -308,9 +352,11 @@ function row(key, spec, { lhs, rhs, lhsLabel, rhsLabel, result, marks }, exist, 
 /**
  * The checks (§6, CR-3, SH-1 – SH-5; on the page under the chart since CP-1), for a state that shows them; null otherwise.
  * @param {object} body the route's answer
- * @param {{ sector?: { percentile: number, updatedAtMs: number } | null, expanded?: boolean }} ctx
+ * Outside an uptrend (`regime`) the pattern groups are not read (ST-3): they are returned, and `notRead` says not to show
+ * them as results.
+ * @param {{ sector?: { percentile: number, updatedAtMs: number } | null }} ctx
  */
-export function checksOf(body, { sector = null, expanded = false } = {}) {
+export function checksOf(body, { sector = null } = {}) {
   const line = readLineOf(body);
   if (!line || !CHECK_STATES.includes(line.state)) return null;
   const { state } = line;
@@ -351,16 +397,12 @@ export function checksOf(body, { sector = null, expanded = false } = {}) {
     row('volumeFloor', W.volumeFloor, { lhs: volume(bvol.lhs), rhs: volume(bvol.rhs), rhsLabel: W.volumeFloor.rhs(volume(f.V_avg)), result: bvol.result, marks: [] }, exist, quietBreakout),
   ];
 
-  const groups = [{ key: 'uptrend', title: words.groups.uptrend, count: C.groupCount(count(uptrend), 3), rows: uptrend }];
-  // SH-3: when the uptrend fails, the pattern groups collapse to one line; a tap expands them.
-  const collapsed = state === 'regime' && !expanded;
-  if (collapsed) {
-    groups.push({ key: 'patterns', collapsed: true, line: C.collapsed, expand: C.expand });
-  } else {
-    groups.push({ key: 'pullback_resume', title: words.groups.pullback_resume, sub: other === 'pullback_resume' ? C.theOtherPattern : null, count: quietPullback ? C.notPresent : C.groupCount(count(pullbackRows), 2), quiet: quietPullback, rows: pullbackRows });
-    groups.push({ key: 'stretch', title: words.groups.stretch, count: null, rows: stretchRows });
-    groups.push({ key: 'breakout', title: words.groups.breakout, sub: other === 'breakout' ? C.theOtherPattern : null, count: quietBreakout ? C.notPresent : C.groupCount(count(breakoutRows), 2), quiet: quietBreakout, rows: breakoutRows });
-  }
+  const groups = [
+    { key: 'uptrend', title: words.groups.uptrend, count: C.groupCount(count(uptrend), 3), rows: uptrend },
+    { key: 'pullback_resume', title: words.groups.pullback_resume, sub: other === 'pullback_resume' ? C.theOtherPattern : null, count: quietPullback ? C.notPresent : C.groupCount(count(pullbackRows), 2), quiet: quietPullback, rows: pullbackRows },
+    { key: 'stretch', title: words.groups.stretch, count: null, rows: stretchRows },
+    { key: 'breakout', title: words.groups.breakout, sub: other === 'breakout' ? C.theOtherPattern : null, count: quietBreakout ? C.notPresent : C.groupCount(count(breakoutRows), 2), quiet: quietBreakout, rows: breakoutRows },
+  ];
 
   const pct = sector && isNum(sector.percentile) ? decimalString(sector.percentile, 0) : null;
   const at = sector && isNum(sector.updatedAtMs) ? etTimeLabel(sector.updatedAtMs) : null;
@@ -372,7 +414,7 @@ export function checksOf(body, { sector = null, expanded = false } = {}) {
     state,
     hint: C.checksHint,
     groups,
-    collapsed,
+    notRead: state === 'regime',
     context,
     other: [{ title: C.otherReadingTitle, text: otherReading.reading }, { title: C.separatesTitle, text: otherReading.separates(weekdayShort(read.session)) }],
     foot: [words.footRuleSet, C.footBasis(day), C.footProvenance],

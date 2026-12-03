@@ -47,14 +47,18 @@ import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchVi
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
 import { priceText } from '../Research/priceFormat';
 import { motionToken } from '../../theme/motion';
-// The Chart view's read (spec docs/specs/CHART_READ_SPEC_V1.md V1.1): the stored setup check under a pinned plot.
+// The Chart view's read (spec docs/specs/CHART_READ_SPEC_V1.md): the stored setup check under a plot of one height — the
+// rule strip on a phone, a rules column beside the chart on a wide screen (build prompt of 3 Dec 2026).
 import { useChartRead } from '../Research/ChartRead/useChartRead';
-import { readLineOf } from '../Research/ChartRead/chartRead';
+import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf } from '../Research/ChartRead/format';
-import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks } from '../Research/ChartRead/chartProps';
+import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H } from '../Research/ChartRead/chartProps';
+import { stripOf } from '../Research/ChartRead/strip';
 import ChartReadBand from '../Research/ChartRead/ChartReadBand';
 import ChartReadChecks from '../Research/ChartRead/ChartReadChecks';
+import ChartReadStrip, { TopLine } from '../Research/ChartRead/ChartReadStrip';
+import ChartReadPage from '../Research/ChartRead/ChartReadPage';
 import { getSessionForDate } from '../../utils/marketCalendar';
 
 /**
@@ -608,143 +612,49 @@ const AssetResearchModal = ({
     sessionOpened: readSession?.isTradingDay === true && Number.isFinite(readSession.openMs) && readNowMs >= readSession.openMs,
     headerPrice: Number(enrichedAsset?.price) > 0 ? priceText(enrichedAsset.price) ?? null : null,
   }) : null;
-  // CP-1: the checks sit on the page under the chart, which is pinned at the top of the view while they show.
+  // The rule strip (build prompt of 3 Dec 2026, ST-1 – ST-14; CL-1, CL-2): on a phone the rules are one card at a time
+  // under the chart; above the shell's own breakpoint a column beside it (ST-13). Only a read that shows its checks has
+  // them (PG-8: on the Battle chart too, as plain text); a quiet state shows its one line (ST-14).
   const checksShown = readReady && readLine?.hasChecks === true && shellView === 'chart';
+  const readStrip = checksShown ? stripOf(chartRead.body, readLine) : null;
+  const readWide = !isMobile;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
-  const [readLit, setReadLit] = useState(null); // { key, marks } — the tapped check (PG-4)
-  const [readExpanded, setReadExpanded] = useState(false); // PG-6 (SH-3)
-  const [readCompact, setReadCompact] = useState(false); // PG-2: the pinned chart at its compact height
+  const [readLit, setReadLit] = useState(null); // ST-13: the tapped rule on a wide screen — { key, marks } (PG-4)
+  const [stripIndex, setStripIndex] = useState(0); // ST-8: the strip's place, kept across 1D / 1W and Chart → Analysis → Chart
+  const [readBack, setReadBack] = useState(false); // ST-10: the back bar shows (the plot and the strip scrolled out of view)
   const [readFor, setReadFor] = useState(currentAsset?.symbol ?? null);
-  // PG-4: moving to another stock clears the tapped check (review L2-3); its patterns collapse again and the chart is
-  // full height again.
-  if (readFor !== (currentAsset?.symbol ?? null)) { setReadFor(currentAsset?.symbol ?? null); setReadLit(null); setReadExpanded(false); setReadCompact(false); }
-  // FU-3 (founder Q-3): the Battle chart has no lit state — a row lit on 1D or 1W is cleared when Battle shows.
+  // ST-8 / PG-4: another stock returns the strip to its read card and clears a tapped rule (review L2-3).
+  if (readFor !== (currentAsset?.symbol ?? null)) { setReadFor(currentAsset?.symbol ?? null); setReadLit(null); setStripIndex(0); setReadBack(false); }
+  // FU-3 (founder Q-3) / ST-11: the Battle chart has no lit state — a rule lit on 1D or 1W is cleared when Battle shows.
   if (battleShown && readLit) setReadLit(null);
+  const stripAt = readStrip ? Math.min(Math.max(0, stripIndex), readStrip.cards.length - 1) : 0;
   const chartViewRef = useRef(null);
-  const chartPinRef = useRef(null);
-  const readChecksRef = useRef(null);
-  const readAfterRef = useRef(null);
-  // PG-2: the chart has two heights — the shell's at the top of the view; about a third of the view's height (never under
-  // 180 px) once the player scrolls into the checks. Never compact in a quiet state (PG-7).
-  // FU-4 / FU-7 (build prompt of 2 Dec 2026), on the read's path only: the chart's control row and the read's headline,
-  // as measured in the page (null until measured; jsdom never measures).
-  // Review L2-2 (follow-up build): one measure per chart — 1D and 1W share a control row, the Battle chart has its own (no
-  // Rule chip; it wraps at another width) — so a placeholder standing in for the Battle chart never takes 1D's row.
+  const stripRef = useRef(null);
+  // Admission ("never … change anything for a player off the allowlist"): under 'allowlist' the client learns that a
+  // player is admitted only from the read's own answer — a read (ready), or a failure only an admitted player gets
+  // (failed: a 5xx or a malformed 200, useChartRead L3-2). Until then (loading), and for a read with no slot (hidden),
+  // everything the player sees is today's: the plot's height, the record-day chips, the control row, the Technical
+  // headers. Once known it is kept for the modal's life, so Try again or another stock's loading moves nothing; only
+  // invisible wrappers differ from 'off' (so the chart never remounts when the read lands).
+  const [readAdmittedOnce, setReadAdmittedOnce] = useState(false);
+  const readAnswered = chartRead.status === 'ready' || chartRead.status === 'failed';
+  if (readAnswered && !readAdmittedOnce) setReadAdmittedOnce(true);
+  const readAdmitted = readAnswered || (chartRead.status === 'loading' && readAdmittedOnce);
+  // ST-1 (CL-1): the plot is one height, set by the view — never by a scroll, a tab or a card. For an admitted player a
+  // phone's is PHONE_PLOT_H (quiet and failed reads alike) and a wide screen keeps the shell's; otherwise today's. A
+  // placeholder is the plot and one control row.
+  const plotH = readAdmitted && !readWide ? PHONE_PLOT_H : shellChartH;
+  // FU-7 (kept): a placeholder stands in for the whole chart block — on the read's path the control row of the chart it
+  // stands in for, as last measured (1D / 1W and Battle each their own, review L2-2), READ_CONTROL_ROW_H before the first
+  // measure; before admission and off the read's path, today's 44 px. Measured only with a layout (jsdom never measures).
   const [readCtrlHs, setReadCtrlHs] = useState({ bars: null, battle: null });
   const readCtrlKind = battleShown ? 'battle' : 'bars';
-  const readCtrlH = readCtrlHs[readCtrlKind];
-  const [readHeadH, setReadHeadH] = useState(null);
-  // FU-4: the whole headline is in view on open, above the action row — the eyebrow, its date, the change chip, the whole
-  // lead and the first line of today so far (on a battle mount the record-day chips above them). The peek under the
-  // chart grows from 72 px to the headline's measured height; the plot takes what is left, never under 220 px and never
-  // taller than today's; where both do not fit, the page scrolls. Only while a read is shown and measured — loading, a
-  // hidden read, a failed one and every view without the read keep today's height (shellChartH; 💣 always does).
-  const readHeadShown = readReady && readLine != null && shellView === 'chart';
-  const readFullH = readHeadShown && shellBodyHeight > 0 && readHeadH > 0
-    ? Math.max(220, Math.min(shellChartH, shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 44) - readHeadH))
-    : shellChartH;
-  const compactChartH = Math.min(readFullH, Math.max(180, Math.round(shellBodyHeight / 3)));
-  // Review L2B-3: the chart pins only where the view holds the compact chart (its control row, 56 px with the Rule chip, and
-  // its plot) AND a page under it; on a short view (a phone on its side, a short window) it scrolls away with the page at
-  // its full height, never compact. Before the view is measured (0), as designed: pinned.
-  const pinned = checksShown && (!(shellBodyHeight > 0) || shellBodyHeight - (56 + compactChartH) >= 160);
-  const compact = pinned && readCompact;
-  // The chart block's plot at its height now: the chart and its own placeholders (loading, error, Battle's) alike (L2B-2).
-  const plotH = compact ? compactChartH : readFullH;
-  // FU-7: the chart's placeholders (loading, error, Battle's loading box) stand in for the whole chart block — on the
-  // read's path the control row of the chart they stand in for, as last measured (the Rule chip, a wrapped battle row);
-  // before that chart's first measure, and off the read's path, today's 44 px. The plot above (readFullH) takes the same
-  // row, so at full height a placeholder is the height of the chart that replaces it, whatever the row (review L2-2).
-  const ctrlRowH = chartRead.status !== 'off' && readCtrlH > 0 ? readCtrlH : 44;
-  // What the chart is handed (ChartRead/chartProps.js): UC-1's unadjusted 1D candles exactly where the read shows,
-  // the Rule chip and the marks on 1D and 1W, the one 20-day stub on Battle; nothing without a read.
-  // Only on bars that ARE the timeframe's (review L2-1: the hook keeps the old series until the new one lands); a
-  // tapped check's marks always, lit (PG-3).
-  const readChartBase = chartReadProps({
-    line: readLine, timeframe: battleShown || barsMatchTimeframe(researchData.ohlcvData, researchData.timeframe) ? researchData.timeframe : null,
-    battle: battleShown, ruleOn: readRuleOn, compact, smaOn,
-    lit: checksShown ? readLit?.marks ?? [] : [], dailyDates: (researchData.dailyData || []).map((d) => String(d?.date || '').slice(0, 10)),
-  });
-  const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
-  // PG-2: ONE change of height, never a resize per scroll frame — compact once the checks reach the pinned chart's lower
-  // edge; full again only back at the top of the view (the two thresholds apart, so a change never undoes itself). The
-  // checks are measured where they sit in the page, not where the ease is drawing them (review L2B-5), and the height is
-  // decided on every scroll AND once when the pinned checks first show (review L2B-6: a read that lands after the player
-  // has scrolled). Read through refs: the effect below runs with this render's values.
-  const readPinState = useRef({ pinned: false, compact: false });
-  readPinState.current = { pinned, compact: readCompact };
-  const decideCompact = () => {
-    const view = chartViewRef.current;
-    if (!readPinState.current.pinned || !view) return;
-    if (!readPinState.current.compact) {
-      const pin = chartPinRef.current;
-      const checks = readChecksRef.current;
-      if (!pin || !checks || !(view.scrollTop > 0)) return;
-      let easing = 0;
-      try {
-        const t = readAfterRef.current ? getComputedStyle(readAfterRef.current).transform : 'none';
-        if (t && t !== 'none' && typeof DOMMatrixReadOnly === 'function') easing = new DOMMatrixReadOnly(t).m42;
-      } catch { easing = 0; }
-      if (checks.getBoundingClientRect().top - easing <= pin.getBoundingClientRect().bottom + 0.5) setReadCompact(true);
-    } else if (view.scrollTop <= 0) {
-      setReadCompact(false);
-    }
-  };
-  const onChartScroll = () => decideCompact();
-  React.useLayoutEffect(() => { if (pinned) decideCompact(); }, [pinned]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the pinned checks appear
-  // Focus order (review L2B-4): anything under the pinned chart that the keyboard focuses — a record-day chip, the
-  // Technical content's sections, a check — is brought out from under it. Keyboard focus only (:focus-visible): a tap
-  // scrolls nothing (PG-4). The chart's own controls never move the page.
-  const onChartFocus = (e) => {
-    const view = e.currentTarget;
-    const pin = chartPinRef.current;
-    const target = e.target;
-    if (!readPinState.current.pinned || !pin || !target || pin.contains(target)) return;
-    let keyboard = false;
-    try { keyboard = target.matches(':focus-visible'); } catch { keyboard = false; }
-    if (!keyboard) return;
-    const over = pin.getBoundingClientRect().bottom + 8 - target.getBoundingClientRect().top;
-    if (over > 0) view.scrollTop -= over;
-  };
-  // The height changes at once (one chart rebuild); the page under the pinned chart eases into its new place by the
-  // difference (BUILD_RULES §11 'smooth'; reduced motion: at once).
-  const readCompactWasRef = useRef(false);
+  const ctrlRowH = readAdmitted ? (readCtrlHs[readCtrlKind] > 0 ? readCtrlHs[readCtrlKind] : READ_CONTROL_ROW_H) : 44;
+  const readPlotRef = useRef(null);
+  const chartStateKey = `${chartRead.status}|${readAdmitted}|${readCtrlKind}|${battleShown ? battleSeries.status : `${researchData.timeframe}|${chartShown ? 'chart' : 'placeholder'}`}|${currentAsset?.symbol ?? ''}|${plotH}|${readWide}`;
   React.useLayoutEffect(() => {
-    const was = readCompactWasRef.current;
-    readCompactWasRef.current = compact;
-    const el = readAfterRef.current;
-    if (was === compact || !el) return undefined;
-    const delta = readFullH - compactChartH;
-    let controls = null;
-    try {
-      controls = animate(el, { y: [compact ? delta : -delta, 0] }, motionToken('smooth', { reducedMotion }));
-    } catch {
-      el.style.transform = 'none';
-    }
-    return () => { if (controls && typeof controls.stop === 'function') controls.stop(); };
-  }, [compact]); // eslint-disable-line react-hooks/exhaustive-deps -- acts on the change of height only
-  // Focus order (no layer now): a row Tab reaches is brought out from under the pinned chart — the chart block's own
-  // measured height (its control row grows with the Rule chip, and wraps on a narrow battle mount), never a guess.
-  const [readPinH, setReadPinH] = useState(null);
-  React.useLayoutEffect(() => {
-    const el = chartPinRef.current;
-    if (!pinned || !el) return undefined;
-    const measure = () => setReadPinH((h) => (h === el.offsetHeight ? h : el.offsetHeight));
-    measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [pinned]);
-  // FU-7 / FU-4: the chart's control row, measured whenever the chart block shows a chart (StockChart's root is the
-  // pin's first child, its control row that root's first child; a placeholder carries data-shell-chart-state). Kept for
-  // the modal's life, per chart (1D / 1W, Battle), so a placeholder that replaces a chart takes that chart's row. The key
-  // names the 1D / 1W block's own state too: where the read lands before the bars, nothing else changes when the chart
-  // replaces the loading box, and its row went unmeasured until the next change (the final re-measure, Q-1).
-  const chartStateKey = `${chartRead.status}|${readCtrlKind}|${battleShown ? battleSeries.status : `${researchData.timeframe}|${chartShown ? 'chart' : 'placeholder'}`}|${currentAsset?.symbol ?? ''}|${plotH}`;
-  React.useLayoutEffect(() => {
-    if (chartRead.status === 'off') return undefined;
-    const root = chartPinRef.current?.firstElementChild;
+    if (!readAdmitted) return undefined;
+    const root = readPlotRef.current?.firstElementChild;
     const row = root && !root.hasAttribute('data-shell-chart-state') ? root.firstElementChild : null;
     if (!row) return undefined;
     const kind = readCtrlKind;
@@ -755,39 +665,40 @@ const AssetResearchModal = ({
     ro.observe(row);
     return () => ro.disconnect();
   }, [chartStateKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the key names every change of the chart block
-  // FU-4: the headline's height under the chart, where it sits in the page — from the page's own top (the record-day
-  // chips' top on a battle mount) to the first line of today so far, or to the lead's last line without one — and a
-  // little air. Only the FIRST line of today so far: the live price in it never moves the chart. Measured only with a
-  // layout (a box with a height): jsdom keeps today's height.
-  const readHeadKey = readHeadShown ? `${readLine.state}|${readLine.change ?? ''}|${readLine.lead ?? ''}|${readLine.rest ?? ''}|${readLine.second ?? ''}|${readLine.today != null}` : null;
-  React.useLayoutEffect(() => {
-    const page = readAfterRef.current;
-    if (readHeadKey === null || !page) return undefined;
-    const measure = () => {
-      const box = page.getBoundingClientRect();
-      if (!(box.height > 0)) return;
-      const today = page.querySelector('[data-chart-read-today]');
-      let bottom = null;
-      if (today) {
-        const cs = getComputedStyle(today);
-        const lh = parseFloat(cs.lineHeight);
-        const fs = parseFloat(cs.fontSize);
-        const line = String(cs.lineHeight).endsWith('px') && lh > 0 ? lh : fs > 0 ? fs * 1.45 : 0;
-        bottom = today.getBoundingClientRect().top + line;
-      } else {
-        const lead = page.querySelector('[data-chart-read-lead]');
-        if (lead) bottom = lead.getBoundingClientRect().bottom;
-      }
-      if (bottom === null) return;
-      const h = Math.ceil(bottom - box.top) + 8;
-      if (h > 0) setReadHeadH((p) => (p === h ? p : h));
-    };
-    measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const ro = new ResizeObserver(measure);
-    ro.observe(page);
-    return () => ro.disconnect();
-  }, [readHeadKey]);
+  // R7-5 / ST-11: for an admitted player, in a battle on 1D and 1W, the record-day chips fold into the Battle pill as the
+  // record's count (every chip's count added up); with none, the pill as today. Otherwise today's chips.
+  const readDayCount = readAdmitted && battleSpec ? (sheetView?.chart?.days || []).reduce((n, g) => n + (Number(g?.count) > 0 ? Number(g.count) : 0), 0) : 0;
+  const readBackLine = checksShown ? backLineOf(readLine) : null;
+  // ST-7: the shown card lights its marks (a phone); the tapped rule lights its marks (a wide screen); nothing on Battle.
+  const readLights = battleShown || !readStrip ? [] : readWide ? (readLit?.marks ?? []) : (readStrip.cards[stripAt]?.lit ?? []);
+  // What the chart is handed (ChartRead/chartProps.js): UC-1's unadjusted 1D candles exactly where the read shows,
+  // the Rule chip and the marks on 1D and 1W, the one 20-day stub on Battle; nothing without a read.
+  // Only on bars that ARE the timeframe's (review L2-1: the hook keeps the old series until the new one lands).
+  const readChartBase = chartReadProps({
+    line: readLine, timeframe: battleShown || barsMatchTimeframe(researchData.ohlcvData, researchData.timeframe) ? researchData.timeframe : null,
+    battle: battleShown, ruleOn: readRuleOn, smaOn,
+    lit: readLights, dailyDates: (researchData.dailyData || []).map((d) => String(d?.date || '').slice(0, 10)),
+  });
+  const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
+  // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
+  const readWeeklyHide = !battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W');
+  // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). No mount
+  // hands the modal the price's own time, so none is printed (R7-4). Not on 1W with SMA on: the marks it names are not
+  // drawn there, so the row is O/H/L/C as elsewhere (the full sentence stays in the page).
+  const readTop = checksShown && !battleShown && !readWeeklyHide ? (readLine.top ?? null) : null;
+  // ST-10: once the plot and the strip are scrolled out of view, one bar under the pills goes back to the top. A scroll
+  // only shows or hides that bar: it never changes the chart.
+  const onReadScroll = () => {
+    const view = chartViewRef.current;
+    const strip = stripRef.current;
+    const away = !!(view && strip && view.scrollTop > 0 && strip.getBoundingClientRect().bottom <= view.getBoundingClientRect().top + 0.5);
+    setReadBack((b) => (b === away ? b : away));
+  };
+  const onReadBack = () => {
+    const view = chartViewRef.current;
+    if (view) { try { view.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' }); } catch { view.scrollTop = 0; } }
+    setReadBack(false);
+  };
   // (Build C's drawer geometry — the shorter chart above the drawer, its mid snap and
   // footer — is replaced by the shell, R-28: the sheet now lives only in the shell.)
 
@@ -845,7 +756,7 @@ const AssetResearchModal = ({
     if (shownView === 'chart' && to !== 'chart') { setSrOn(false); setSmaOn(false); } // the chart unmounts with its S/R and SMA pills
     // BC2-4: the Chart view opened on its own starts on its 1D / 1W pill (§3), never on Battle.
     if (to === 'chart' && shownView !== 'chart') setBattleOn(false);
-    if (to !== 'chart') { setReadLit(null); setReadCompact(false); } // a tapped check and the compact chart go with the Chart view
+    if (to !== 'chart') setReadLit(null); // a tapped rule (a wide screen) goes with the Chart view; the strip keeps its place (ST-8)
     setShellView(next.view);
   };
   // The chart's own pills: Battle is the modal's (its bars are not the research hook's); 1D and 1W the hook's.
@@ -1126,10 +1037,7 @@ const AssetResearchModal = ({
           </div>
         </div>
         {shownView === 'chart' && (
-          // PG-2: while the checks show, no scroll anchoring — when the pinned chart changes height the page under it moves
-          // by the difference (the browser's anchoring would undo that by moving the scroll position instead, to the top,
-          // and the chart would change height straight back: measured in Edge, 240 → 0 → full → compact).
-          <motion.div key="chart" ref={chartViewRef} data-shell-scroll="chart" {...fadeIn} style={pinned ? { ...viewScroll, overflowAnchor: 'none' } : viewScroll} {...(chartRead.status !== 'off' ? { onScroll: onChartScroll, onFocus: onChartFocus } : {})}>
+          <motion.div key="chart" ref={chartViewRef} data-shell-scroll="chart" {...fadeIn} style={viewScroll} {...(readStrip && !readWide ? { onScroll: onReadScroll } : {})}>
             {(() => {
               const chartBlock = (<>
             {battleShown && battleSeries.status !== 'ready' && (
@@ -1177,8 +1085,7 @@ const AssetResearchModal = ({
                 levels={chartLevels}
                 smaData={battleShown ? null : researchData.smaData}
                 activeHighlight={chartHighlight}
-                // The Chart view's read: the shell's own height at the top of the view; compact once the player scrolls
-                // into the checks (PG-2).
+                // ST-1 (CL-1): one height, set by the view — never by a scroll (a phone on the read's path: PHONE_PLOT_H).
                 height={plotH}
                 // 💣 is a view of its own here (the header's pill), never a pill inside the chart;
                 // with Bomb mode rolled back the legacy bomb chart keeps its pill (bombData).
@@ -1190,61 +1097,16 @@ const AssetResearchModal = ({
                 onToggleSR={setSrOn}
                 onToggleSMA={setSmaOn}
                 {...(sheetView?.chart ? { markers: sheetView.chart.markers, priceLines: sheetView.chart.priceLines } : {})}
-                {...(battleSpec ? { battlePill: { label: SHELL_COPY.timeBattle }, onMarkerTap: (id) => { if (typeof id === 'string' && id.startsWith('day:')) onRecordDay(); } } : {})}
+                {...(battleSpec ? { battlePill: { label: readDayCount > 0 ? SHELL_COPY.timeBattleCount(readDayCount) : SHELL_COPY.timeBattle }, onMarkerTap: (id) => { if (typeof id === 'string' && id.startsWith('day:')) onRecordDay(); } } : {})}
                 {...(readChart || {})}
-                // FU-5: the read's path hands its compact state (true or false); every other chart is handed none.
-                {...(chartRead.status !== 'off' ? { compact } : {})}
+                // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
+                // where today so far shows; every other chart is handed neither.
+                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}) } : {})}
               />
             )}
               </>);
-              // The read's pin (PG-2): with the read asked for, the chart block sits in one wrapper from the start (the
-              // chart never remounts when the read lands); it pins only while the checks show. Off: today's markup.
-              if (chartRead.status === 'off') return chartBlock;
-              return (
-                <div ref={chartPinRef} data-chart-pin={pinned ? (compact ? 'compact' : 'full') : 'none'} style={pinned ? { position: 'sticky', top: 0, zIndex: 3, background: ST.bg } : undefined}>
-                  {chartBlock}
-                </div>
-              );
-            })()}
-            {(() => {
-              const after = (<>
-            {/* BC2-3: on 1D and 1W, each day of the record with its count — a tap opens Battle (a phone's tap
-                target; the counted marker itself also takes a tap). */}
-            {battleSpec && !battleShown && chartShown && sheetView?.chart?.days?.length > 0 && (
-              <div data-shell-record-days aria-label={SHELL_COPY.dayChipsLabel} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '8px 12px 0' }}>
-                {sheetView.chart.days.map((g) => (
-                  <button key={g.day} type="button" data-record-day={g.day} onClick={onRecordDay}
-                    style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', minHeight: 36, padding: '0 12px', borderRadius: 999, border: `1px solid ${ST.hair}`, color: ST.teal, display: 'inline-flex', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600 }}>{g.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {/* The Chart view's read (§5): after the record-day chips, before the Technical content (round 6 F). */}
-            {(readReady || chartRead.status === 'failed') && (
-              <ChartReadBand line={readLine} status={chartRead.status} onRetry={chartRead.retry} />
-            )}
-            {/* CP-1: the checks, on the page, in the order of §6 (CR-3); one hint above them (PG-5). */}
-            {checksShown && (
-              <ChartReadChecks
-                ref={readChecksRef}
-                body={chartRead.body}
-                symbol={currentAsset?.symbol}
-                litKey={readLit?.key ?? null}
-                onRow={(row) => setReadLit((l) => (l?.key === row.key ? null : { key: row.key, marks: row.marks }))}
-                expanded={readExpanded}
-                onExpand={() => setReadExpanded(true)}
-                // FU-3: on the Battle chart, no hint and no lit rows (rows are plain text there).
-                battle={battleShown}
-                // FX-4: on 1W with SMA on, one quiet line in the checks' head says where marks 1 – 3 went.
-                // Only once the weeks are drawn (review L1-6: while 1W loads, the daily bars and averages are still on screen).
-                note={!battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W') ? CHART_READ_COPY.weeklyAveragesNote : null}
-                // Tab never leaves a row under the pinned chart: the chart block's measured height (before the first
-                // measure, its 44 px control row and plot), and a little air.
-                scrollMarginTop={pinned ? (readPinH > 0 ? readPinH : ctrlRowH + plotH) + 8 : 0}
-              />
-            )}
-            {/* SQ-1: today's Technical tab, below the chart in the same scroll; a level tapped here still lights on the chart */}
+              // SQ-1: today's Technical tab, below the chart in the same scroll; a level tapped here still lights on the chart.
+              const technical = (
             <div data-shell-technical style={{ padding: '16px 16px 28px' }}>
               <TechnicalTabV2
                 asset={shownAsset}
@@ -1254,12 +1116,76 @@ const AssetResearchModal = ({
                 sessionDate={sessionDateOf(Date.now(), !!isCrypto)}
                 onLevelHighlight={setHighlightedLevel}
                 {...(readReady ? { levelsNote: CHART_READ_COPY.levelsApart } : {})}
+                {...(readAdmitted ? { tapTargets: true } : {})}
               />
             </div>
+              );
+              // BC2-3: on 1D and 1W, each day of the record with its count — a tap opens Battle. Folded into the Battle pill
+              // for an admitted player (R7-5).
+              const chips = battleSpec && !battleShown && chartShown && sheetView?.chart?.days?.length > 0 && (
+            <div data-shell-record-days aria-label={SHELL_COPY.dayChipsLabel} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '8px 12px 0' }}>
+              {sheetView.chart.days.map((g) => (
+                <button key={g.day} type="button" data-record-day={g.day} onClick={onRecordDay}
+                  style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', minHeight: 36, padding: '0 12px', borderRadius: 999, border: `1px solid ${ST.hair}`, color: ST.teal, display: 'inline-flex', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>{g.label}</span>
+                </button>
+              ))}
+            </div>
+              );
+              // Off: today's markup — the chart, the record-day chips, the Technical content.
+              if (chartRead.status === 'off') return (<>{chartBlock}{chips}{technical}</>);
+              // The read's path: one structure on a phone and a wide screen, before and after the read lands, so the chart
+              // keeps its place in the tree and never remounts. A quiet state or a failed read: its one line under the
+              // chart, no strip, no tabs (ST-14).
+              const band = (readReady && !checksShown) || chartRead.status === 'failed'
+                ? <ChartReadBand line={readLine} status={chartRead.status} onRetry={chartRead.retry} />
+                : null;
+              const stripped = readStrip && !readWide;
+              // ST-1 / ST-2 (CL-1, CL-2): on a phone the chart at one height, then the strip, which takes what the view
+              // leaves above the action row (never less than its tallest card needs: then the page scrolls). ST-13: on a
+              // wide screen the rules column beside the chart; it scrolls inside, so it never makes the row taller.
+              const firstStyle = readStrip && readWide
+                ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(240px, 34%)' }
+                : stripped && shellBodyHeight > 0 ? { minHeight: `${shellBodyHeight}px`, display: 'flex', flexDirection: 'column' } : undefined;
+              return (<>
+            {readBack && stripped && (
+              // ST-10: once the plot and the strip are scrolled out of view, one bar under the pills goes back to the top
+              // — a button, never a chart. It takes no room in the page (it sits over the page's top edge).
+              <div data-chart-read-back-wrap style={{ position: 'sticky', top: 0, zIndex: 4, height: 0 }}>
+                <button type="button" data-chart-read-back onClick={onReadBack}
+                  style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', background: ST.surface, borderBottom: `1px solid ${ST.hair}` }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: ST.teal, whiteSpace: 'nowrap' }}>{CHART_READ_COPY.backToChart}</span>
+                  {readBackLine && <span data-chart-read-back-line style={{ fontSize: 12.5, color: ST.ink2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{readBackLine}</span>}
+                </button>
+              </div>
+            )}
+            <div data-chart-read-first style={firstStyle}>
+              <div ref={readPlotRef} data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>{chartBlock}</div>
+              {readStrip && readWide && (
+                <div data-chart-read-column style={{ position: 'relative', minWidth: 0, borderLeft: `1px solid ${ST.hair}` }}>
+                  <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain' }}>
+                    <ChartReadChecks
+                      body={chartRead.body}
+                      readCard={readStrip.cards[0]}
+                      litKey={readLit?.key ?? null}
+                      onRow={(row) => setReadLit((l) => (l?.key === row.key ? null : { key: row.key, marks: row.marks }))}
+                      battle={battleShown}
+                      note={readWeeklyHide ? CHART_READ_COPY.weeklyAveragesNote : null}
+                    />
+                  </div>
+                </div>
+              )}
+              {!readAdmitted && chips}
+              {band}
+              {stripped && (
+                <ChartReadStrip ref={stripRef} strip={readStrip} index={stripAt} onIndex={setStripIndex} battle={battleShown}
+                  weeklyHide={readWeeklyHide} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
+              )}
+            </div>
+            {/* ST-10: the page — the other reading and what separates them, today so far, the context, the footer. */}
+            {checksShown && <ChartReadPage body={chartRead.body} symbol={currentAsset?.symbol} today={readLine.today} />}
+            {technical}
               </>);
-              // The page under the pinned chart, in one box from the start whenever the read is asked for (it eases into
-              // place when the chart changes height, PG-2, and never remounts when the read lands); off: today's markup.
-              return chartRead.status !== 'off' ? <div ref={readAfterRef} data-chart-read-page>{after}</div> : after;
             })()}
           </motion.div>
         )}

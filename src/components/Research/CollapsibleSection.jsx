@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
  * CollapsibleSection — Chevron-only accordion for Research modal.
  * Simplified version of BaggerBomb/AccordionSection (no status indicators).
  */
-const CollapsibleSection = ({ title, icon, defaultOpen = false, children }) => {
+// tapMin (the Chart view's read, ST-12): the header is a 44 px tap target at least; without it, today's header.
+const CollapsibleSection = ({ title, icon, defaultOpen = false, tapMin = false, children }) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
@@ -25,6 +26,7 @@ const CollapsibleSection = ({ title, icon, defaultOpen = false, children }) => {
           border: 'none',
           cursor: 'pointer',
           textAlign: 'left',
+          ...(tapMin ? { minHeight: '44px' } : {}),
         }}
       >
         {/* Icon */}

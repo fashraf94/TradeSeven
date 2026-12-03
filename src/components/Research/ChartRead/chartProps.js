@@ -3,16 +3,26 @@
 // The Chart view's read — WHAT THE CHART IS HANDED (build prompt §4, §7, MK-5, MK-7, UC-1 – UC-5, CR-5, CR-7; spec
 // docs/specs/CHART_READ_SPEC_V1.md). One pure function, so the modal holds no logic of its own and every case is
 // a row:
-//   1D with the read      candleBasis 'raw' + the note "prices unadjusted" (UC-1, UC-3); the Rule chip; the marks
-//   1W with the read      the Rule chip and the marks (1W bars are raw already, UC-5: no basis, no note)
+//   1D with the read      candleBasis 'raw' (UC-1; the basis is said in the read's eyebrow, R7-3); the Rule chip; the marks
+//   1W with the read      the Rule chip and the marks (1W bars are raw already, UC-5: no basis)
 //   Battle with the read  one stub for the 20-day at the right edge, nothing else (MK-5; no chip, MK-7)
 //   no read (off, loading, hidden, failed, a quiet state)  nothing at all — today's chart
-// The marks follow the Rule chip (on by default); with the chart compact every mark that exists shows (PG-3), and a tapped
-// check's marks always show, lit — with the Rule chip off too (PG-3).
+// ST-7 (build prompt of 3 Dec 2026): the shown card lights its marks. With the Rule chip on every mark that exists is
+// drawn, unlit unless the card lights it; with it off only the card's own marks are drawn, lit.
 
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
-import { shownMarkNumbers } from './marks.js';
 import { weekdayShort } from './format.js';
+
+/**
+ * ST-1 (build prompt of 3 Dec 2026, CL-1): the plot's one height on a phone on the read's path — set by the view, never
+ * by a scroll, a tab or a card. The strip under it takes what the view leaves above the action row.
+ */
+export const PHONE_PLOT_H = 240;
+/**
+ * The chart's control row on the read's path before it is first measured: the pills and the Rule chip in one row of
+ * 44 px tap targets (ST-12), as measured at 390 wide (Phase 0: 57 px). A placeholder is the plot and this row.
+ */
+export const READ_CONTROL_ROW_H = 57;
 
 /** FX-4 (founder Q-4): the marks the weekly averages would contradict — the 20-day, the 50-day, the 50-day five sessions ago. */
 export const WEEKLY_AVERAGES_HIDE = Object.freeze([1, 2, 3]);
@@ -23,32 +33,29 @@ export const WEEKLY_AVERAGES_HIDE = Object.freeze([1, 2, 3]);
 export const weeklyAveragesHideMarks = ({ timeframe, smaOn }) => timeframe === '1W' && smaOn === true;
 
 /**
- * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, compact: boolean,
- *   lit: number[], dailyDates: string[], smaOn?: boolean }} p   `line` is readLineOf's, or null when there is no read
- *   to show; `compact` the pinned chart's compact height (PG-2); `lit` the tapped check's marks; `smaOn` the chart's
- *   SMA pill as it reports it (FX-4)
+ * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, lit: number[], dailyDates: string[],
+ *   smaOn?: boolean }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks the shown card
+ *   (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4)
  * @returns {object|null} StockChart's read props, or null
  */
-export function chartReadProps({ line, timeframe, battle, ruleOn, compact, lit, dailyDates, smaOn = false }) {
+export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDates, smaOn = false }) {
   if (!line || line.hasChecks !== true) return line ? rawOnly(line, timeframe, battle) : null;
   if (battle) {
     const m1 = line.marks.find((m) => m.n === 1);
     return m1 ? { dailyStub: { value: m1.value, label: C.dailyStub(weekdayShort(m1.session)) } } : null;
   }
   if (timeframe !== '1D' && timeframe !== '1W') return null;
-  const out = timeframe === '1D' ? { candleBasis: 'raw', basisNote: C.basisNote } : {};
+  const out = timeframe === '1D' ? { candleBasis: 'raw' } : {};
   if (line.marks.length > 0) {
-    // Compact, every mark shows, so the chip reads pressed and cannot turn them off (review L3-7's rule, PG-3).
-    out.ruleChip = { on: ruleOn === true || compact === true, label: C.ruleChip, disabled: compact === true };
-    const exist = new Set(line.marks.map((m) => m.n));
-    const tapped = (Array.isArray(lit) ? lit : []).filter((n) => exist.has(n));
-    // PG-3: compact — every mark that exists; full height — the state's default set with the Rule chip on, none with it
-    // off; and a tapped check's marks always, lit.
-    const base = compact === true ? shownMarkNumbers(line.state, line.marks, { compact: true }) : ruleOn === true ? line.shown : [];
+    out.ruleChip = { on: ruleOn === true, label: C.ruleChip };
+    const exist = [...new Set(line.marks.map((m) => m.n))].sort((a, b) => a - b);
+    const lights = (Array.isArray(lit) ? lit : []).filter((n) => exist.includes(n));
+    // ST-7: the Rule chip on — every mark that exists; off — the card's own marks; the card's marks always lit.
+    const base = ruleOn === true ? exist : [];
     const keep = weeklyAveragesHideMarks({ timeframe, smaOn }) ? (n) => !WEEKLY_AVERAGES_HIDE.includes(n) : () => true;
-    const shown = [...new Set([...base, ...tapped])].sort((a, b) => a - b).filter(keep);
-    if (base.length > 0 || tapped.length > 0) {
-      out.ruleMarks = { marks: line.marks, shown, lit: tapped.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [] };
+    const shown = [...new Set([...base, ...lights])].sort((a, b) => a - b).filter(keep);
+    if (shown.length > 0) {
+      out.ruleMarks = { marks: line.marks, shown, lit: lights.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [] };
     }
   }
   return out;
@@ -71,5 +78,5 @@ export function barsMatchTimeframe(bars, timeframe) {
 
 /** A read that shows no checks (unknown, refused, absent, …) still shows: the 1D candles are unadjusted under it (CR-7). */
 function rawOnly(line, timeframe, battle) {
-  return !battle && timeframe === '1D' ? { candleBasis: 'raw', basisNote: C.basisNote } : null;
+  return !battle && timeframe === '1D' ? { candleBasis: 'raw' } : null;
 }

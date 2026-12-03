@@ -17,7 +17,8 @@ import { priceText, priceDecimals } from './priceFormat';
  * `sessionDate` is the current trading session's date (YYYY-MM-DD: ET for
  * stocks, UTC for crypto — useResearchData's sessionDateOf).
  */
-const TechnicalTabV2 = ({ asset, dailyData, indicators, levels, sessionDate, onLevelHighlight, levelsNote = null }) => {
+// tapTargets (the Chart view's read, ST-12): each section's header is a 44 px tap target; without it, today's headers.
+const TechnicalTabV2 = ({ asset, dailyData, indicators, levels, sessionDate, onLevelHighlight, levelsNote = null, tapTargets = false }) => {
   const price = asset?.price || 0;
   // One precision for the asset's prices: its shown price's (without one, each
   // price prints by its own size).
@@ -25,10 +26,10 @@ const TechnicalTabV2 = ({ asset, dailyData, indicators, levels, sessionDate, onL
 
   return (
     <div>
-      <PriceLevelsSection levels={levels} price={price} decimals={decimals} onLevelHighlight={onLevelHighlight} levelsNote={levelsNote} />
-      <MomentumSection indicators={indicators} price={price} />
-      <VolumeRangeSection dailyData={dailyData} price={price} decimals={decimals} sessionDate={sessionDate} />
-      <SectorContextSection asset={asset} />
+      <PriceLevelsSection levels={levels} price={price} decimals={decimals} onLevelHighlight={onLevelHighlight} levelsNote={levelsNote} tapMin={tapTargets} />
+      <MomentumSection indicators={indicators} price={price} tapMin={tapTargets} />
+      <VolumeRangeSection dailyData={dailyData} price={price} decimals={decimals} sessionDate={sessionDate} tapMin={tapTargets} />
+      <SectorContextSection asset={asset} tapMin={tapTargets} />
     </div>
   );
 };
@@ -78,7 +79,7 @@ const describeMacd = (macd, histogram, dates) => {
 // shown price there is nothing to measure from.
 // levelsNote (the Chart view's read; round 6): one line saying these levels are their own calculation, not the
 // rule's 20-session high and low. Absent (every caller but the read's), nothing is added.
-const PriceLevelsSection = ({ levels, price, decimals, onLevelHighlight, levelsNote = null }) => {
+const PriceLevelsSection = ({ levels, price, decimals, onLevelHighlight, levelsNote = null, tapMin = false }) => {
   const sided = sideLevelsAt(levels, price);
   const support = sided?.support || [];
   const resistance = sided?.resistance || [];
@@ -142,7 +143,7 @@ const PriceLevelsSection = ({ levels, price, decimals, onLevelHighlight, levelsN
   };
 
   return (
-    <CollapsibleSection title="Price Levels" icon={<Target size={14} color="#00d9ff" />} defaultOpen>
+    <CollapsibleSection title="Price Levels" icon={<Target size={14} color="#00d9ff" />} defaultOpen tapMin={tapMin}>
       {levelsNote && (
         <div data-levels-note style={{ color: 'rgba(255,255,255,0.55)', fontSize: '11px', lineHeight: 1.45, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', padding: '0 0 8px' }}>
           {levelsNote}
@@ -180,10 +181,10 @@ const PriceLevelsSection = ({ levels, price, decimals, onLevelHighlight, levelsN
 // ============================
 // Section B: Momentum Signals
 // ============================
-const MomentumSection = ({ indicators, price }) => {
+const MomentumSection = ({ indicators, price, tapMin = false }) => {
   if (!indicators) {
     return (
-      <CollapsibleSection title="Momentum Signals" icon={<Zap size={14} color={HOLO_COLORS.amber} />} defaultOpen>
+      <CollapsibleSection title="Momentum Signals" icon={<Zap size={14} color={HOLO_COLORS.amber} />} defaultOpen tapMin={tapMin}>
         <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '12px', padding: '8px 0' }}>
           Loading indicators...
         </div>
@@ -210,7 +211,7 @@ const MomentumSection = ({ indicators, price }) => {
   const ma50Diff = sma50 && price ? ((price - sma50) / sma50 * 100) : null;
 
   return (
-    <CollapsibleSection title="Momentum Signals" icon={<Zap size={14} color={HOLO_COLORS.amber} />} defaultOpen>
+    <CollapsibleSection title="Momentum Signals" icon={<Zap size={14} color={HOLO_COLORS.amber} />} defaultOpen tapMin={tapMin}>
       {/* RSI Gauge */}
       <div style={{ marginBottom: '12px' }}>
         <div style={{
@@ -301,7 +302,7 @@ const barTime = (c) => {
 const shortDate = (dateKey) => new Date(`${dateKey}T00:00:00Z`)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-const VolumeRangeSection = ({ dailyData, price, decimals, sessionDate }) => {
+const VolumeRangeSection = ({ dailyData, price, decimals, sessionDate, tapMin = false }) => {
   const stats = useMemo(() => {
     if (!dailyData || dailyData.length < 5) return null;
     const bars = [...dailyData].reverse(); // oldest-first
@@ -355,7 +356,7 @@ const VolumeRangeSection = ({ dailyData, price, decimals, sessionDate }) => {
   };
 
   return (
-    <CollapsibleSection title="Volume & Range" icon={<BarChart3 size={14} color={HOLO_COLORS.purple} />} defaultOpen>
+    <CollapsibleSection title="Volume & Range" icon={<BarChart3 size={14} color={HOLO_COLORS.purple} />} defaultOpen tapMin={tapMin}>
       {!stats ? (
         <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '12px', padding: '8px 0' }}>
           Insufficient data
@@ -465,7 +466,7 @@ const VolumeBar = ({ label, value, maxValue, formatted, ratio }) => {
 // ============================
 // Section D: Sector Context
 // ============================
-const SectorContextSection = ({ asset }) => {
+const SectorContextSection = ({ asset, tapMin = false }) => {
   const [sectorData, setSectorData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -504,6 +505,7 @@ const SectorContextSection = ({ asset }) => {
       title="Sector Context"
       icon={<Globe size={14} color="#00d9ff" />}
       defaultOpen={false}
+      tapMin={tapMin}
     >
       {/* Detect when section opens to trigger lazy fetch */}
       <SectorExpandDetector onExpand={() => setExpanded(true)} />

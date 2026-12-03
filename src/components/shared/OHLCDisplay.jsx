@@ -22,7 +22,21 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // screen. Absent, the output is unchanged.
 // `rowRef` (opt-in; StockChart passes it only while the Chart view's read draws its marks — FU-6, 2 Dec 2026): the row's
 // element, so the price scale can keep its height clear of the marks. A ref renders nothing: the output is unchanged.
-const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = null }) => {
+// `line` (opt-in; StockChart passes it only on the Chart view's read path while no bar is touched — ST-9, 3 Dec 2026):
+// a node drawn in the row's own box in place of O / H / L / C. Absent, the output is unchanged.
+const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = null, line = null }) => {
+  if (line != null) {
+    const boundLine = isNum(right) && right >= 0;
+    return (
+      <div ref={rowRef} data-plot-top-line style={{
+        position: 'absolute', top: '8px', left: '8px', ...(boundLine ? { right: `${right}px` } : {}),
+        zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '5px', rowGap: '2px',
+        fontSize: '11px', fontFamily: 'monospace', color: labelStyle.color, pointerEvents: 'none',
+      }}>
+        {line}
+      </div>
+    );
+  }
   if (!data) return null;
   const isGreen = data.close >= data.open;
   const changeColor = showUnavailable && !(isNum(data.open) && isNum(data.close))
