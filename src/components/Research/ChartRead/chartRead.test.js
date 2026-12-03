@@ -112,7 +112,7 @@ describe('the eight states of §5, each from an evaluator-made record', () => {
       VALID_PULLBACK: 'valid_pullback', VALID_BREAKOUT: 'valid_breakout', NO_SETUP: 'no_setup', EXTENDED: 'extended', UNKNOWN_V: 'unknown',
       NO_ADJUSTMENT: 'valid_pullback', SPLIT: 'refused', REGIME_A: 'regime', REGIME_B: 'regime', REGIME_C: 'regime', REGIME_AB: 'regime',
       REGIME_AC: 'regime', REGIME_BC: 'regime', REGIME_ABC_FLAT: 'regime', DOWNTREND: 'regime',
-      PULLBACK_NO_V: 'valid_pullback', EXTENDED_BREAKOUT: 'extended',
+      PULLBACK_NO_V: 'valid_pullback', EXTENDED_BREAKOUT: 'extended', LEVELS_ABOVE_ONE: 'valid_pullback', BOTH_PATTERNS: 'valid_breakout',
     });
     for (const s of Object.values(seen)) expect(READ_STATES).toContain(s);
     expect(CHECK_STATES).toEqual(['valid_pullback', 'valid_breakout', 'regime', 'no_setup', 'extended']);
