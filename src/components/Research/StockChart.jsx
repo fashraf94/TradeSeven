@@ -39,7 +39,7 @@ const weekStartOf = (dateKey) => {
 };
 const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 // A phone's tap target around a pill (the Rule chip's since review L3-3; every control on the read's path, ST-12).
-const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
+const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
 const SCALE_TOP = 0.2;
 
@@ -130,14 +130,11 @@ const StockChart = ({
   // ST-9: is a bar touched (the crosshair on a bar)? Kept as state only where a top line is handed (the ref below), so
   // every other chart renders as today.
   const [overBar, setOverBar] = useState(false);
-  // R-27 / R-28 (kept from the compact build): on the read's path a rebuilt chart keeps a range only the player moved.
-  // A ref, so the rebuild that comes as the read lands (the plot's one change of height, at admission) is covered too.
-  const readPathRef = useRef(readPath);
-  readPathRef.current = readPath;
   const topLineWantedRef = useRef(false);
   topLineWantedRef.current = topLine != null;
   // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
   const ohlcRowRef = useRef(null);
+  const ohlcGhostRef = useRef(null);
   const overlayClearRef = useRef({ key: null, px: 0 });
 
   const [ohlcData, setOhlcData] = useState(null);
@@ -431,17 +428,6 @@ const StockChart = ({
     if (!chartContainerRef.current || chartData.length === 0) return;
 
     const container = chartContainerRef.current;
-    // R-27 / R-28 (the read's path): a chart rebuilt in the frame it was made (its height settles as the read lands) never
-    // laid its range out, so reading it back would keep a provisional range; and a switch of timeframe renders once with
-    // the previous timeframe's bars (the data hook keeps them while it asks), whose range is not the new bars'. There the
-    // build's own range — fitted or restored — is kept unless the player touched this chart (a press, a touch or a wheel
-    // on it): only a range the player moved is read back. The listeners only note a touch; off the read's path the range
-    // is read back as today.
-    let touched = false;
-    let intent;
-    const touch = () => { touched = true; };
-    const TOUCH_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'wheel'];
-    for (const ev of TOUCH_EVENTS) container.addEventListener(ev, touch, { capture: true, passive: true });
 
     const accentColor = isBombView ? 'rgba(245, 158, 11, ' : 'rgba(0, 255, 255, ';
 
@@ -729,18 +715,15 @@ const StockChart = ({
       savedRangeRef.current = null;
     } else if (!isTimeframeChange && savedRangeRef.current) {
       // Same timeframe, data-only update — restore user's zoom/pan position
-      intent = savedRangeRef.current;
       try {
         chart.timeScale().setVisibleLogicalRange(savedRangeRef.current);
       } catch {
         chart.timeScale().fitContent();
-        intent = null;
       }
     } else {
       // Initial load or timeframe change — auto-fit to show all data
       chart.timeScale().fitContent();
       savedRangeRef.current = null;
-      intent = null;
     }
 
     // OHLC: set default to latest candle (bomb view: daily aggregate)
@@ -824,10 +807,9 @@ const StockChart = ({
       // Save visible range before destruction so data-only updates can restore it
       try {
         if (chartRef.current) {
-          savedRangeRef.current = readPathRef.current && !touched && intent !== undefined ? intent : chart.timeScale().getVisibleLogicalRange();
+          savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
         }
       } catch { /* chart may already be disposed */ }
-      for (const ev of TOUCH_EVENTS) container.removeEventListener(ev, touch, { capture: true });
       resizeObserver.disconnect();
       smaSeriesRefs.current = [];
       trendlineSeriesRef.current = [];
@@ -835,6 +817,10 @@ const StockChart = ({
       highlightLineRef.current = null;
       bombPriceLinesRef.current = [];
       volumeSeriesRef.current = null;
+      // ST-9 (review RS2-2): no bar is touched on a chart that is going. A phone's crosshair outlives the lift and the
+      // library unsubscribes its handlers before it removes the chart, so no leave event comes: the top line is reset
+      // here. (overBar is only ever true where a top line is handed, so elsewhere this sets false to false: no render.)
+      setOverBar(false);
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -1178,8 +1164,9 @@ const StockChart = ({
     const row = ohlcRowRef.current;
     const width = chartContainerRef.current?.clientWidth ?? 0;
     const key = `${height}|${width}`;
-    const rowBottom = row ? row.offsetTop + row.offsetHeight : 0;
-    const px = rowBottom;
+    const bottomOf = (el) => (el ? el.offsetTop + el.offsetHeight : 0);
+    // review RS2-3: at rest beside the top line, the O/H/L/C row a touch will show (laid out unseen) counts too
+    const px = Math.max(bottomOf(row), bottomOf(ohlcGhostRef.current));
     const held = overlayClearRef.current;
     const next = held.key === key ? Math.max(held.px, px) : px;
     if (held.key === key && next === held.px) return;
@@ -1283,7 +1270,10 @@ const StockChart = ({
         {/* OHLC overlay — hidden in spectate view (back button uses same position). ST-9: where a top line is handed it
             stands in the row's place while no bar is touched; a touched bar's O / H / L / C as today. */}
         {!isSpectateView && (topLine != null && !overBar
-          ? <OHLCDisplay line={topLine} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} {...(wantsRuleMarks ? { rowRef: ohlcRowRef } : {})} />
+          ? <>
+            <OHLCDisplay line={topLine} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} {...(wantsRuleMarks ? { rowRef: ohlcRowRef } : {})} />
+            {wantsRuleMarks && <OHLCDisplay ghost data={displayOhlc} showUnavailable={controlled} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} rowRef={ohlcGhostRef} />}
+          </>
           : <OHLCDisplay data={displayOhlc} showUnavailable={controlled} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} {...(wantsRuleMarks ? { rowRef: ohlcRowRef } : {})} />)}
 
         {/* Build C: the open pin's label, bottom-left above the time axis, clear of the

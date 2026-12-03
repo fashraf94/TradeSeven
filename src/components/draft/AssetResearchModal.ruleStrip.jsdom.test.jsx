@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // THE RULE STRIP ON A PHONE, AND THE BATTLE MOUNT (build prompt of 3 Dec 2026: ST-1, ST-3, ST-5 – ST-12, ST-14, R7-5;
-// CL-1, CL-2; spec docs/specs/CHART_READ_SPEC_V1.md), with the follow-up rows of 2 Dec that still apply (FU-3, FU-7):
+// CL-1, CL-2; spec docs/specs/CHART_READ_SPEC_V1.md), with the follow-up rows of 2 Dec that still apply (FU-3; FU-7 with one constant row):
 // the real modal, the real StockChart, the real read (useChartRead → the client read) and the real Battle chart, on a
 // browse mount and on the Agent Battle View's mount (a sheetContext from the measured sheet battle). The network and the
 // chart library are faked and recorded; GET /api/research/setup-read answers bodies made by the store's own evaluator
@@ -108,6 +108,7 @@ import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead.js';
 import { stripOf } from '../Research/ChartRead/strip.js';
+import ChartReadStrip from '../Research/ChartRead/ChartReadStrip.jsx';
 import { PHONE_PLOT_H, READ_CONTROL_ROW_H } from '../Research/ChartRead/chartProps.js';
 import AssetResearchModal from './AssetResearchModal';
 
@@ -204,8 +205,8 @@ const swipe = async (dx, dy = 0, el = $('[data-strip-cards]')) => {
 const goTo = async (key) => { for (let i = 0; i < 12 && shown() !== key; i++) await click(edge('next')); expect(shown()).toBe(key); };
 
 // ── a layout: jsdom has none ─────────────────────────────────────────────────────────────────────────────────────────
-// The view's height (the shell measures [data-shell-view]) and the chart's control row (the plot wrapper's chart root's
-// first child, which the modal measures for its placeholders, FU-7). `ctrl` may be a function, read at each measure.
+// The view's height (the shell measures [data-shell-view]) and the chart's control row as it would measure (the plot
+// wrapper's chart root's first child), which the modal no longer reads (review RS3-2: a placeholder's row is constant).
 function layout({ view = 662, ctrl = 57 } = {}) {
   const saved = ['clientHeight', 'offsetHeight'].map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-shell-view') ? view : 0; } });
@@ -308,6 +309,57 @@ describe('ST-1 / CL-1: the plot is one height, set by the view; the strip takes 
       expect(rec.technical.at(-1).tapTargets).toBeUndefined();
     } finally { undo(); }
   });
+  it('review RS3-4: under \'allowlist\' a 5xx proves nothing (a gateway or a crash answers before the route\'s admission check) — today\'s height, targets and chips', async () => {
+    FLAG.read = 'allowlist';
+    net.read = answer(504, { error: 'gateway' });
+    const undo = layout({ view: 662 });
+    try {
+      await browse();
+      expect(plotHeight()).toBe(shellChartH(662));
+      expect(rec.technical.at(-1).tapTargets).toBeUndefined();
+      expect(strip()).toBeNull();
+      // the failed line and Try again stay, as on main; Try again answered with a read admits: one rebuild, to 240
+      expect($('[data-chart-read]')?.dataset.chartRead).toBe('failed');
+      net.read = answer(200, RB.VALID_PULLBACK);
+      const built = rec.charts.length;
+      await click($('[data-chart-read-retry]'));
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      expect(rec.charts.length).toBe(built + 1);
+      expect(strip()).toBeTruthy();
+      remount();
+      net.read = answer(502, { error: 'gateway' });
+      await open();
+      await toChart();
+      expect($('[data-shell-record-days]')).toBeTruthy(); // the chips as today
+      expect(chartPill('battle').textContent).toBe('Battle'); // no count folded into the pill
+      // under 'on' every player is admitted: a 5xx is an admitted player's failed read (its one line, the phone's plot)
+      remount();
+      FLAG.read = 'on';
+      net.read = answer(500, { error: 'down' });
+      await browse();
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+    } finally { undo(); }
+  });
+  it('review RS3-6: once a read has admitted the player it is kept for the modal\'s life — a later 429, a network failure or another stock\'s answer moves nothing', async () => {
+    FLAG.read = 'allowlist';
+    const undo = layout({ view: 662 });
+    try {
+      await browse();
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      const built = rec.charts.length;
+      net.read = answer(429, { error: 'slow_down' });
+      await browse({ symbol: 'MSFT', name: 'Microsoft' });
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      expect(rec.technical.at(-1).tapTargets).toBe(true);
+      net.read = () => { throw new TypeError('Failed to fetch'); };
+      await browse({ symbol: 'NVDA', name: 'Nvidia' });
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      net.read = answer(400, { error: 'not_ranked' }); // a stock the read does not cover: the plot keeps its height (a reading)
+      await browse({ symbol: 'ZZZZ', name: 'Unranked' });
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      expect(rec.charts.filter((c, i) => i >= built).every((c) => c.opts.height === PHONE_PLOT_H)).toBe(true);
+    } finally { undo(); }
+  });
 });
 
 describe('ST-5 / ST-6: an edge or a swipe moves one card; a tab jumps to its group', () => {
@@ -326,6 +378,38 @@ describe('ST-5 / ST-6: an edge or a swipe moves one card; a tab jumps to its gro
     expect(at()).toBe(s.cards.length - 1);
     expect(edge('next')).toBeNull();
     expect(edge('prev')).toBeTruthy();
+  });
+  it('review RS2-4 / RS2-5: a missing edge keeps its 44 px, so the card\'s cell is one width on every card; an edge\'s chevron and number sit at its top', async () => {
+    await browse();
+    const s = stripOf(RB.VALID_PULLBACK, readLineOf(RB.VALID_PULLBACK, CTX));
+    const slots = () => [...$('[data-strip-track]').children].map((c) => (c.hasAttribute('data-strip-cards') ? 'cell' : c.style.flex));
+    expect(slots()).toEqual(['0 0 44px', 'cell', '0 0 44px']);
+    // a short phone's fold cuts the card's lower half (320 × 640, the battle's 1D card): the edge's words are at its top
+    expect([edge('next').firstElementChild.style.justifyContent, edge('next').firstElementChild.style.paddingTop]).toEqual(['flex-start', '10px']);
+    await click(edge('next'));
+    expect(slots()).toEqual(['0 0 44px', 'cell', '0 0 44px']);
+    await goTo(s.cards.at(-1).key);
+    expect(slots()).toEqual(['0 0 44px', 'cell', '0 0 44px']);
+    expect(edge('prev').firstElementChild.style.justifyContent).toBe('flex-start');
+  });
+  it('review RS2-7: stepping onto the last (or the first) card with its edge focused hands the focus to the edge that stays', async () => {
+    await browse();
+    const s = stripOf(RB.VALID_PULLBACK, readLineOf(RB.VALID_PULLBACK, CTX));
+    await goTo(s.cards.at(-2).key);
+    edge('next').focus();
+    await click(edge('next'));
+    expect(at()).toBe(s.cards.length - 1);
+    expect(document.activeElement).toBe(edge('prev'));
+    for (let i = s.cards.length - 1; i > 1; i--) await click(edge('prev'));
+    expect(at()).toBe(1);
+    edge('prev').focus();
+    await click(edge('prev'));
+    expect(at()).toBe(0);
+    expect(document.activeElement).toBe(edge('next'));
+    // a tap with nothing focused moves no focus
+    edge('next').blur();
+    await click(edge('next'));
+    expect(document.activeElement).toBe(document.body);
   });
   it('a swipe: left moves on, right moves back; too short, mostly vertical, or past either end moves nothing; the cards pan only vertically', async () => {
     await browse();
@@ -361,8 +445,8 @@ describe('ST-5 / ST-6: an edge or a swipe moves one card; a tab jumps to its gro
   });
   it('ST-4: the tabs and their counts; a tap jumps to the group\'s first card and marks its tab; each tab is a 44 × 44 target', async () => {
     await browse();
-    expect($$('[data-strip-tab]').map((t) => t.textContent)).toEqual(['Read', 'Uptrend3 of 3', 'Pullback2 of 2', 'Stretch1 of 1', 'Breakoutnot present']);
-    expect($$('[data-strip-tab-dim]').map((t) => t.dataset.stripTab)).toEqual(['breakout']);
+    expect($$('[data-strip-tab]').map((t) => t.textContent)).toEqual(['Read', 'Uptrend3 of 3', 'Pullback2 of 2', 'Stretch1 of 1', 'Breakout0 of 2']);
+    expect($$('[data-strip-tab-dim]')).toEqual([]); // only "not read" dims (ST-3)
     expect(selectedTabs()).toEqual(['read']);
     await click(tab('breakout'));
     expect(shown()).toBe('breakoutClose');
@@ -478,7 +562,17 @@ describe('ST-3 on a phone: not in an uptrend', () => {
       await click(tab('read'));
       await click(tab(k));
       expect(shown(), k).toBe('notRead');
+      expect(selectedTabs(), k).toEqual([k]); // review RS1-6: the tab just tapped is the one marked
     }
+    // arriving by an edge or a swipe marks the first pattern tab (strip.js tabOfCard); a tap on the read tab and back
+    await click(tab('read'));
+    await goTo('notRead');
+    expect(selectedTabs()).toEqual(['pullback_resume']);
+    await click(tab('breakout'));
+    expect(selectedTabs()).toEqual(['breakout']);
+    await click(edge('prev'));
+    await click(edge('next'));
+    expect(selectedTabs()).toEqual(['pullback_resume']);
     const card = $('[data-strip-shown] [data-strip-card-kind="notRead"]');
     expect(card.textContent).toBe('Entry patterns · not read' + 'Entry patterns are read only in an uptrend. Not read is not a fail.');
     expect(card.querySelector('[role="img"], [data-check-result]')).toBeNull();
@@ -508,7 +602,7 @@ describe('ST-9: the plot\'s top line', () => {
     expect($('[data-strip-card-kind="read"]').textContent).toContain('Setup check · daily · unadjusted');
     expect($('[data-basis-note]')).toBeNull();
   });
-  it('none where today so far has none: before the open; on 1W with SMA on; on the Battle chart; for a quiet state', async () => {
+  it('none where today so far has none: before the open; on the Battle chart; for a quiet state — on 1W with SMA on it stays (review RS1-8)', async () => {
     vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z')); // Wed 8:00 AM ET
     await browse();
     expect($('[data-plot-top-line]')).toBeNull();
@@ -518,7 +612,8 @@ describe('ST-9: the plot\'s top line', () => {
     await click(chartBtn('1W'));
     expect($('[data-plot-top-line]')).toBeTruthy();
     await click(chartBtn('SMA'));
-    expect($('[data-plot-top-line]')).toBeNull();
+    // ST-9 ties the row to TD-1 alone: today so far shows on 1W with SMA on (the page's line), so the row does too
+    expect($('[data-plot-top-line]')?.textContent.startsWith('Today so far')).toBe(true);
     remount();
     await open();
     await toChart();
@@ -552,9 +647,40 @@ describe('ST-10: the back bar', () => {
       await click(bar);
       expect(view.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
       expect($('[data-chart-read-back]')).toBeNull();
-      await scrollView(700, 60);
+      await scrollView(800, 40); // the player scrolls on, down
       expect($('[data-chart-read-back]')).toBeTruthy();
       await scrollView(0, 760);
+      expect($('[data-chart-read-back]')).toBeNull();
+    } finally { undo(); }
+  });
+  it('review RS2-1: the smooth scroll back never brings the bar up again on its way to the top', async () => {
+    const undo = layout({ view: 662 });
+    try {
+      await browse();
+      const view = $('[data-shell-scroll="chart"]');
+      view.scrollTo = vi.fn();
+      await scrollView(900, 40);
+      await click($('[data-chart-read-back]'));
+      // the smooth scroll's own events, the strip still out of view
+      for (const [top, bottom] of [[700, 60], [450, 80], [200, 90]]) {
+        await scrollView(top, bottom);
+        expect($('[data-chart-read-back]'), `scrollTop ${top}`).toBeNull();
+      }
+      await scrollView(0, 760);
+      expect($('[data-chart-read-back]')).toBeNull();
+      await scrollView(700, 60); // down again from the top: the bar comes back
+      expect($('[data-chart-read-back]')).toBeTruthy();
+    } finally { undo(); }
+  });
+  it('review RS1-1 / RS2-1: Chart → Analysis → Chart with the bar up — the Chart view comes back at its top, the bar gone', async () => {
+    const undo = layout({ view: 662 });
+    try {
+      await browse();
+      await scrollView(900, 40);
+      expect($('[data-chart-read-back]')).toBeTruthy();
+      await click(shellPill('analysis'));
+      await click(shellPill('chart'));
+      expect($('[data-shell-scroll="chart"]').scrollTop).toBe(0);
       expect($('[data-chart-read-back]')).toBeNull();
     } finally { undo(); }
   });
@@ -659,8 +785,23 @@ describe('ST-14: a quiet state or a failed read on a phone — its one line; no 
   });
 });
 
+describe('review RS1-4 (refuted; its nit fixed): the strip draws its own three kinds of card and nothing else', () => {
+  it('a card of another kind draws nothing, and nothing it carries is called (no hook for a card this PR does not have)', async () => {
+    const s = stripOf(RB.VALID_PULLBACK, readLineOf(RB.VALID_PULLBACK, CTX));
+    const render = vi.fn(() => <p data-foreign-card>foreign</p>);
+    const withForeign = { cards: [...s.cards, { kind: 'other', key: 'other', group: 'other', name: 'Other', tag: 'X', lit: [], render }], tabs: s.tabs };
+    await act(async () => { root.render(<ChartReadStrip strip={withForeign} index={s.cards.length} onIndex={() => {}} />); });
+    await flush();
+    expect(strip()).toBeTruthy();
+    expect(render).not.toHaveBeenCalled();
+    expect($('[data-foreign-card]')).toBeNull();
+  });
+});
+
 // ── FU-7 (2 Dec, kept): a placeholder stands in for the whole chart block ─────────────────────────────────────────────
-describe('FU-7: the placeholders take the read path\'s control row', () => {
+// (FU-7's measure came out with the compact chart, Phase 0 point 1: the placeholder's row is one constant.)
+
+describe('FU-7: the placeholders take the read path\'s one constant control row', () => {
   it('the first open, the read before the bars: the loading box is the plot and the read path\'s row before any measure; the chart lands at that plot', async () => {
     const undo = layout({ view: 662, ctrl: 57 });
     try {
@@ -686,6 +827,16 @@ describe('FU-7: the placeholders take the read path\'s control row', () => {
       expect(plotHeight()).toBe(PHONE_PLOT_H);
       await click(chartPill('battle'));
       expect($('[data-shell-chart-state^="battle-"]').style.height).toBe(`${PHONE_PLOT_H + READ_CONTROL_ROW_H}px`); // not 240 + 101
+    } finally { undo(); }
+  });
+  it('review RS3-2: a placeholder is the plot and ONE constant control row, never a measured one (Phase 0 point 1: "the placeholders\' measured rows" come out)', async () => {
+    const undo = layout({ view: 662, ctrl: 101 }); // the control row as it would measure, wrapped
+    try {
+      await browse();
+      expect(plotHeight()).toBe(PHONE_PLOT_H);
+      net.dailyGate = new Promise(() => {}); // the next stock's bars never land
+      await browse({ symbol: 'MSFT', name: 'Microsoft' });
+      expect($('[data-shell-chart-state="loading"]').style.height).toBe(`${PHONE_PLOT_H + READ_CONTROL_ROW_H}px`); // not 240 + 101
     } finally { undo(); }
   });
   it('the read off: Battle\'s loading box keeps today\'s 44 px row under today\'s plot', async () => {

@@ -631,40 +631,24 @@ const AssetResearchModal = ({
   const chartViewRef = useRef(null);
   const stripRef = useRef(null);
   // Admission ("never … change anything for a player off the allowlist"): under 'allowlist' the client learns that a
-  // player is admitted only from the read's own answer — a read (ready), or a failure only an admitted player gets
-  // (failed: a 5xx or a malformed 200, useChartRead L3-2). Until then (loading), and for a read with no slot (hidden),
-  // everything the player sees is today's: the plot's height, the record-day chips, the control row, the Technical
-  // headers. Once known it is kept for the modal's life, so Try again or another stock's loading moves nothing; only
-  // invisible wrappers differ from 'off' (so the chart never remounts when the read lands).
+  // player is admitted only from the read's own answer — a read (ready). A failed read proves it only under 'on', where
+  // every player is admitted: under 'allowlist' a 5xx can come from the platform before the route's admission check (a
+  // gateway, a cold start, a crash; review RS3-4). Until then everything the player sees is today's: the plot's height,
+  // the record-day chips, the control row, the Technical headers. Once known it is kept for the modal's life (review
+  // RS3-6), so Try again, another stock's loading or answer, a 429 or a network failure moves nothing; only invisible
+  // wrappers differ from 'off' (so the chart never remounts when the read lands).
   const [readAdmittedOnce, setReadAdmittedOnce] = useState(false);
-  const readAnswered = chartRead.status === 'ready' || chartRead.status === 'failed';
+  const readAnswered = chartRead.status === 'ready' || (chartRead.status === 'failed' && resolveChartReadMode() === 'on');
   if (readAnswered && !readAdmittedOnce) setReadAdmittedOnce(true);
-  const readAdmitted = readAnswered || (chartRead.status === 'loading' && readAdmittedOnce);
+  const readAdmitted = chartRead.status !== 'off' && (readAnswered || readAdmittedOnce);
   // ST-1 (CL-1): the plot is one height, set by the view — never by a scroll, a tab or a card. For an admitted player a
   // phone's is PHONE_PLOT_H (quiet and failed reads alike) and a wide screen keeps the shell's; otherwise today's. A
   // placeholder is the plot and one control row.
   const plotH = readAdmitted && !readWide ? PHONE_PLOT_H : shellChartH;
-  // FU-7 (kept): a placeholder stands in for the whole chart block — on the read's path the control row of the chart it
-  // stands in for, as last measured (1D / 1W and Battle each their own, review L2-2), READ_CONTROL_ROW_H before the first
-  // measure; before admission and off the read's path, today's 44 px. Measured only with a layout (jsdom never measures).
-  const [readCtrlHs, setReadCtrlHs] = useState({ bars: null, battle: null });
-  const readCtrlKind = battleShown ? 'battle' : 'bars';
-  const ctrlRowH = readAdmitted ? (readCtrlHs[readCtrlKind] > 0 ? readCtrlHs[readCtrlKind] : READ_CONTROL_ROW_H) : 44;
-  const readPlotRef = useRef(null);
-  const chartStateKey = `${chartRead.status}|${readAdmitted}|${readCtrlKind}|${battleShown ? battleSeries.status : `${researchData.timeframe}|${chartShown ? 'chart' : 'placeholder'}`}|${currentAsset?.symbol ?? ''}|${plotH}|${readWide}`;
-  React.useLayoutEffect(() => {
-    if (!readAdmitted) return undefined;
-    const root = readPlotRef.current?.firstElementChild;
-    const row = root && !root.hasAttribute('data-shell-chart-state') ? root.firstElementChild : null;
-    if (!row) return undefined;
-    const kind = readCtrlKind;
-    const measure = () => { const h = row.offsetHeight; if (h > 0) setReadCtrlHs((p) => (p[kind] === h ? p : { ...p, [kind]: h })); };
-    measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const ro = new ResizeObserver(measure);
-    ro.observe(row);
-    return () => ro.disconnect();
-  }, [chartStateKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the key names every change of the chart block
+  // A placeholder stands in for the whole chart block: the plot and one control row — on the read's path the constant
+  // READ_CONTROL_ROW_H (Phase 0 point 1: the placeholders' measured rows came out with the compact chart, review
+  // RS3-2); before admission and off the read's path, today's 44 px.
+  const ctrlRowH = readAdmitted ? READ_CONTROL_ROW_H : 44;
   // R7-5 / ST-11: for an admitted player, in a battle on 1D and 1W, the record-day chips fold into the Battle pill as the
   // record's count (every chip's count added up); with none, the pill as today. Otherwise today's chips.
   const readDayCount = readAdmitted && battleSpec ? (sheetView?.chart?.days || []).reduce((n, g) => n + (Number(g?.count) > 0 ? Number(g.count) : 0), 0) : 0;
@@ -683,19 +667,28 @@ const AssetResearchModal = ({
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
   const readWeeklyHide = !battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W');
   // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). No mount
-  // hands the modal the price's own time, so none is printed (R7-4). Not on 1W with SMA on: the marks it names are not
-  // drawn there, so the row is O/H/L/C as elsewhere (the full sentence stays in the page).
-  const readTop = checksShown && !battleShown && !readWeeklyHide ? (readLine.top ?? null) : null;
+  // hands the modal the price's own time, so none is printed (R7-4). On 1W with SMA on too: ST-9 ties the row to TD-1
+  // alone, and today so far shows there (review RS1-8; the marks 1 – 3 it may name are not drawn there — a question).
+  const readTop = checksShown && !battleShown ? (readLine.top ?? null) : null;
   // ST-10: once the plot and the strip are scrolled out of view, one bar under the pills goes back to the top. A scroll
   // only shows or hides that bar: it never changes the chart.
+  // Review RS2-1: after a tap the smooth scroll's own events never bring the bar back on their way up; the player
+  // scrolling down again, or the strip back in view, ends that.
+  const readReturnRef = useRef({ on: false, top: 0 });
   const onReadScroll = () => {
     const view = chartViewRef.current;
     const strip = stripRef.current;
     const away = !!(view && strip && view.scrollTop > 0 && strip.getBoundingClientRect().bottom <= view.getBoundingClientRect().top + 0.5);
+    const ret = readReturnRef.current;
+    const top = view ? view.scrollTop : 0;
+    if (ret.on && away && top <= ret.top) { ret.top = top; return; }
+    ret.on = false;
+    ret.top = top;
     setReadBack((b) => (b === away ? b : away));
   };
   const onReadBack = () => {
     const view = chartViewRef.current;
+    readReturnRef.current = { on: true, top: view ? view.scrollTop : 0 };
     if (view) { try { view.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' }); } catch { view.scrollTop = 0; } }
     setReadBack(false);
   };
@@ -756,7 +749,9 @@ const AssetResearchModal = ({
     if (shownView === 'chart' && to !== 'chart') { setSrOn(false); setSmaOn(false); } // the chart unmounts with its S/R and SMA pills
     // BC2-4: the Chart view opened on its own starts on its 1D / 1W pill (§3), never on Battle.
     if (to === 'chart' && shownView !== 'chart') setBattleOn(false);
-    if (to !== 'chart') setReadLit(null); // a tapped rule (a wide screen) goes with the Chart view; the strip keeps its place (ST-8)
+    // A tapped rule (a wide screen) goes with the Chart view; the strip keeps its place (ST-8). The back bar goes too: the
+    // Chart view comes back at its top (review RS1-1 / RS2-1).
+    if (to !== 'chart') { setReadLit(null); setReadBack(false); readReturnRef.current = { on: false, top: 0 }; }
     setShellView(next.view);
   };
   // The chart's own pills: Battle is the modal's (its bars are not the research hook's); 1D and 1W the hook's.
@@ -1153,14 +1148,14 @@ const AssetResearchModal = ({
               // — a button, never a chart. It takes no room in the page (it sits over the page's top edge).
               <div data-chart-read-back-wrap style={{ position: 'sticky', top: 0, zIndex: 4, height: 0 }}>
                 <button type="button" data-chart-read-back onClick={onReadBack}
-                  style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', background: ST.surface, borderBottom: `1px solid ${ST.hair}` }}>
+                  style={{ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', background: ST.surface, borderBottom: `1px solid ${ST.hair}` }}>
                   <span style={{ fontSize: 13, fontWeight: 700, color: ST.teal, whiteSpace: 'nowrap' }}>{CHART_READ_COPY.backToChart}</span>
                   {readBackLine && <span data-chart-read-back-line style={{ fontSize: 12.5, color: ST.ink2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{readBackLine}</span>}
                 </button>
               </div>
             )}
             <div data-chart-read-first style={firstStyle}>
-              <div ref={readPlotRef} data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>{chartBlock}</div>
+              <div data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>{chartBlock}</div>
               {readStrip && readWide && (
                 <div data-chart-read-column style={{ position: 'relative', minWidth: 0, borderLeft: `1px solid ${ST.hair}` }}>
                   <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain' }}>

@@ -24,7 +24,9 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // element, so the price scale can keep its height clear of the marks. A ref renders nothing: the output is unchanged.
 // `line` (opt-in; StockChart passes it only on the Chart view's read path while no bar is touched — ST-9, 3 Dec 2026):
 // a node drawn in the row's own box in place of O / H / L / C. Absent, the output is unchanged.
-const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = null, line = null }) => {
+// `ghost` (opt-in; StockChart passes it only beside a top line while the read's marks are drawn — review RS2-3): the
+// O / H / L / C row laid out but not seen and not read, so its height is measured at rest. Absent, the output is unchanged.
+const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = null, line = null, ghost = false }) => {
   if (line != null) {
     const boundLine = isNum(right) && right >= 0;
     return (
@@ -46,7 +48,8 @@ const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = nul
   const bound = isNum(right) && right >= 0;
 
   return (
-    <div ref={rowRef} style={{
+    <div ref={rowRef} {...(ghost ? { 'aria-hidden': true, 'data-ohlc-ghost': '' } : {})} style={{
+      ...(ghost ? { visibility: 'hidden' } : {}),
       position: 'absolute',
       top: '8px',
       left: '8px',

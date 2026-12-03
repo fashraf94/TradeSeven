@@ -11,7 +11,7 @@
 // (ST-1). The swipe is the card's own pointer events with `touch-action: pan-y` — the page still scrolls vertically, and a
 // swipe here never reaches the chart (ST-6). Every word is the model's (strip.js → chartReadCopy.js).
 
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { animate } from 'framer-motion';
 import { ST, MONO } from '../Sheet/sheetTheme.js';
 import { motionToken } from '../../../theme/motion.js';
@@ -24,7 +24,8 @@ import { ReadCard, RuleCard, NotReadCard } from './ChartReadCards.jsx';
 export const SWIPE_MIN_PX = 40;
 /** ST-5: an edge's tap target. */
 export const EDGE_PX = 44;
-const bare = { all: 'unset', boxSizing: 'border-box' };
+// `outline: revert` after `all: unset`: the browser's own focus ring comes back on :focus-visible (review RS2-8).
+const bare = { all: 'unset', boxSizing: 'border-box', outline: 'revert' };
 
 function Chevron({ dir }) {
   return (
@@ -35,11 +36,12 @@ function Chevron({ dir }) {
 }
 
 function Edge({ dir, card, onStep }) {
-  if (!card) return <span aria-hidden="true" style={{ flex: '0 0 12px' }} />;
+  // No neighbour: the edge's room is kept, so the card's cell is one width on every card and never re-wraps (review RS2-4).
+  if (!card) return <span aria-hidden="true" style={{ flex: `0 0 ${EDGE_PX}px` }} />;
   return (
-    <button type="button" data-strip-edge={dir < 0 ? 'prev' : 'next'} aria-label={dir < 0 ? C.edgePrevious(card.name) : C.edgeNext(card.name)} onClick={onStep}
+    <button type="button" data-strip-edge={dir < 0 ? 'prev' : 'next'} aria-label={dir < 0 ? C.edgePrevious(card.name) : C.edgeNext(card.name)} onClick={(e) => onStep(e.currentTarget === document.activeElement)}
       style={{ ...bare, cursor: 'pointer', flex: `0 0 ${EDGE_PX}px`, minHeight: 44, display: 'flex', justifyContent: dir < 0 ? 'flex-start' : 'flex-end', color: ST.ink2 }}>
-      <span style={{ width: 36, borderRadius: dir < 0 ? '0 12px 12px 0' : '12px 0 0 12px', background: ST.surface, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+      <span style={{ width: 36, borderRadius: dir < 0 ? '0 12px 12px 0' : '12px 0 0 12px', background: ST.surface, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', paddingTop: 10, gap: 4 }}>
         <Chevron dir={dir} />
         <span data-strip-edge-tag style={{ fontFamily: MONO, fontSize: 9, lineHeight: '11px', color: ST.ink2, textAlign: 'center', overflowWrap: 'anywhere' }}>{card.tag}</span>
       </span>
@@ -53,7 +55,7 @@ function Card({ card, battle, weeklyHide }) {
   if (card.kind === 'read') return <ReadCard card={card} weeklyNote={weeklyNote} />;
   if (card.kind === 'rule') return <RuleCard card={card} battle={battle} weeklyNote={weeklyNote} />;
   if (card.kind === 'notRead') return <NotReadCard card={card} />;
-  return card.render ? card.render({ battle }) : null;
+  return null;
 }
 
 /**
@@ -80,6 +82,19 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
   }, [at, reducedMotion]);
 
   const go = (i) => { if (i >= 0 && i < cards.length && i !== at) onIndex(i); };
+  // A focused edge that goes (the first or the last card) hands the focus to the edge that stays (review RS2-7).
+  const handoffRef = useRef(null);
+  useLayoutEffect(() => {
+    const d = handoffRef.current;
+    handoffRef.current = null;
+    const section = shownRef.current?.closest('[data-chart-read-strip]');
+    if (d == null || !section || section.querySelector(`[data-strip-edge="${d < 0 ? 'prev' : 'next'}"]`)) return;
+    section.querySelector(`[data-strip-edge="${d < 0 ? 'next' : 'prev'}"]`)?.focus();
+  }, [at]);
+  // ST-4: the tab just tapped is the one marked — outside an uptrend the three pattern tabs share the not-read card, so
+  // the card alone cannot say which (review RS1-6). An edge or a swipe forgets it; the card's own tab is marked then.
+  const [picked, setPicked] = useState(null);
+  const step = (i) => { setPicked(null); go(i); };
   const swipe = useRef(null);
   const onPointerDown = (e) => { swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
   const onPointerUp = (e) => {
@@ -89,10 +104,11 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= Math.abs(dy)) return;
-    go(dx < 0 ? at + 1 : at - 1);
+    step(dx < 0 ? at + 1 : at - 1);
   };
   const onPointerCancel = () => { swipe.current = null; };
-  const tabKey = tabOfCard(strip, at);
+  const pickedTab = picked ? tabs.find((t) => t.key === picked) : null;
+  const tabKey = pickedTab && pickedTab.index === at ? picked : tabOfCard(strip, at);
 
   return (
     <section ref={ref} aria-label={C.stripLabel} data-chart-read-strip="" data-strip-index={at} style={{ display: 'flex', flexDirection: 'column', ...(style || {}) }}>
@@ -100,7 +116,7 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
         {tabs.map((t) => {
           const on = t.key === tabKey;
           return (
-            <button key={t.key} type="button" role="tab" aria-selected={on} data-strip-tab={t.key} {...(t.dim ? { 'data-strip-tab-dim': '' } : {})} onClick={() => go(t.index)}
+            <button key={t.key} type="button" role="tab" aria-selected={on} data-strip-tab={t.key} {...(t.dim ? { 'data-strip-tab-dim': '' } : {})} onClick={() => { setPicked(t.key); go(t.index); }}
               style={{ ...bare, cursor: 'pointer', flex: '1 1 auto', minWidth: 44, minHeight: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0 2px', boxShadow: on ? `inset 0 -2px 0 ${ST.teal}` : 'none' }}>
               <span style={{ fontSize: 11.5, fontWeight: on ? 700 : 600, lineHeight: '15px', color: t.dim ? ST.ink3 : on ? ST.ink : ST.ink2, whiteSpace: 'nowrap' }}>{t.label}</span>
               {t.sub && <span data-strip-tab-sub style={{ fontFamily: MONO, fontSize: 9.5, lineHeight: '13px', color: t.dim ? ST.ink3 : ST.ink2, whiteSpace: 'nowrap' }}>{t.sub}</span>}
@@ -109,7 +125,7 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
         })}
       </div>
       <div data-strip-track style={{ flex: '1 0 auto', display: 'flex', alignItems: 'stretch', padding: '8px 0' }}>
-        <Edge dir={-1} card={cards[at - 1]} onStep={() => go(at - 1)} />
+        <Edge dir={-1} card={cards[at - 1]} onStep={(focused) => { if (focused) handoffRef.current = -1; step(at - 1); }} />
         <div data-strip-cards onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
           style={{ flex: 1, minWidth: 0, display: 'grid', touchAction: 'pan-y' }}>
           {cards.map((c, i) => {
@@ -122,7 +138,7 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
             );
           })}
         </div>
-        <Edge dir={1} card={cards[at + 1]} onStep={() => go(at + 1)} />
+        <Edge dir={1} card={cards[at + 1]} onStep={(focused) => { if (focused) handoffRef.current = 1; step(at + 1); }} />
       </div>
     </section>
   );

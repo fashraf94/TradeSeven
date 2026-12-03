@@ -30,15 +30,6 @@ export const MARK_TABLES = Object.freeze({
   ]),
 });
 
-/** MK-3: the marks shown by default, by the read's state (chartRead.js readStateOf). */
-export const DEFAULT_MARKS = Object.freeze({
-  valid_pullback: Object.freeze([1, 4, 5, 6]),
-  valid_breakout: Object.freeze([1, 5]),
-  regime: Object.freeze([1, 2, 3]),
-  no_setup: Object.freeze([1, 4, 5]),
-  extended: Object.freeze([1, 7]),
-});
-
 /** Mark 3 sits this many sessions before the record's day (SMA_slow_5ago: the 50-day as of bar 5). */
 export const SLOW_5AGO_SESSIONS_BACK = 5;
 
@@ -98,8 +89,3 @@ export function marksOf(read) {
 /** A mark's citation (spec §12): "tf-setup-v1 · 2026-11-17 · touch_low". */
 export const markCitation = (mark) => `${mark.ruleSet} · ${mark.session} · ${mark.id}`;
 
-/** MK-3: the numbers shown by default for a state. */
-export function shownMarkNumbers(state, marks) {
-  const exist = new Set(marks.map((m) => m.n));
-  return (DEFAULT_MARKS[state] || []).filter((n) => exist.has(n));
-}

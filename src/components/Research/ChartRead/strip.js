@@ -95,8 +95,10 @@ export function stripOf(body, line) {
       continue;
     }
     if (!g) continue;
-    const pass = g.rows.filter((r) => r.result === 'pass').length;
-    tabs.push({ key, label: C.tabs[key], sub: g.quiet ? C.notPresent : C.groupCount(pass, g.rows.length), dim: g.quiet === true, index: indexOf(key) });
+    // ST-4: "{n} of {total}" for every group that was read — a valid read's other pattern too (its column says "not
+    // present"; its tab counts as the letter says), n from the record's own results (its rows read 'quiet' there).
+    const passed = (r) => (g.quiet ? (CHECK_IDS[r.key] ? checkOf(read, CHECK_IDS[r.key]).result === true : false) : r.result === 'pass');
+    tabs.push({ key, label: C.tabs[key], sub: C.groupCount(g.rows.filter(passed).length, g.rows.length), dim: false, index: indexOf(key) });
   }
   return { cards, tabs };
 }

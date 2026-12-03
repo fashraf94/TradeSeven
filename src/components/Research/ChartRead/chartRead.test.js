@@ -414,7 +414,7 @@ describe('the review (docs/audits/20261118_BUILD_CHART_READ.md §4, lens 1): eac
     for (const k of ['VALID_PULLBACK', 'VALID_BREAKOUT', 'NO_SETUP', 'EXTENDED', 'REGIME_A']) {
       const b = clone(B[k]);
       b.read.checks.find((c) => c.id === 'pullback_close').rhs = 1;
-      expect(readLineOf(b), k).toMatchObject({ state: 'unshown', hasChecks: false, marks: [], shown: [] });
+      expect(readLineOf(b), k).toMatchObject({ state: 'unshown', hasChecks: false, marks: [] });
       expect(checksOf(b), k).toBeNull();
     }
   });

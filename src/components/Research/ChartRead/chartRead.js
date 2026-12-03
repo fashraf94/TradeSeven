@@ -17,7 +17,7 @@
 // Pure and Node-clean: no React, no clock (the caller hands in today's ET date), no I/O.
 
 import { CHART_READ_COPY as C, RULE_SET_COPY, REFUSAL_WORDS, REFUSAL_FALLBACK, joinNouns } from './chartReadCopy.js';
-import { marksOf, ruleSetOf, hasMarkTable, shownMarkNumbers } from './marks.js';
+import { marksOf, ruleSetOf, hasMarkTable } from './marks.js';
 import { formatPrice, formatRatio, formatVolume, dayLabel, weekdayShort, weekdayLong, monthDay, decimalString, etTimeLabel } from './format.js';
 
 /** Every state the read can be in. The first five show the checks and draw marks. */
@@ -299,7 +299,7 @@ export function readLineOf(body, { todayEt = null, todayIsSession = false, battl
   let state = readStateOf(body);
   if (!state) return null;
   const read = body.read || null;
-  const base = { eyebrow: C.eyebrow, asOf: null, change: null, notes: [], marks: [], shown: [] };
+  const base = { eyebrow: C.eyebrow, asOf: null, change: null, notes: [], marks: [] };
   if (read && typeof read.session === 'string') base.asOf = read.behind === true ? C.asOfBehind(dayLabel(read.session)) : C.asOf(dayLabel(read.session));
   if (state === 'absent') return lineOf(state, { ...base, asOf: null, rest: C.absent });
   if (state === 'refused') return lineOf(state, { ...base, lead: C.refusedLead, rest: C.refusedRest(REFUSAL_WORDS[read.reason] ?? REFUSAL_FALLBACK) });
@@ -329,7 +329,7 @@ export function readLineOf(body, { todayEt = null, todayIsSession = false, battl
     today, top,
     change: changeOf(read, body.previous ?? null),
     notes: today && sessionNoteDue && !battle ? notes.filter((n) => n !== C.sessionNote(weekdayLong(read.session))) : notes,
-    hasChecks: true, marks, shown: shownMarkNumbers(state, marks),
+    hasChecks: true, marks,
   };
 }
 

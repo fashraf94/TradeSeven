@@ -111,10 +111,20 @@ describe('ST-3: not in an uptrend — the uptrend\'s three rules, then "Entry pa
 });
 
 describe('ST-4: the tabs — Read · Uptrend {n} of 3 · Pullback {n} of 2 · Stretch {n} of 1 · Breakout {n} of 2', () => {
-  it('valid · Pullback: the counts from the checks, a group with no pattern present dimmed as "not present"', () => {
+  it('valid · Pullback: the counts from the checks; the other pattern counted too — never "not present", never dimmed (ST-4)', () => {
     expect(strip('VALID_PULLBACK').tabs.map((t) => [t.label, t.sub, t.dim])).toEqual([
-      ['Read', null, false], ['Uptrend', '3 of 3', false], ['Pullback', '2 of 2', false], ['Stretch', '1 of 1', false], ['Breakout', 'not present', true],
+      ['Read', null, false], ['Uptrend', '3 of 3', false], ['Pullback', '2 of 2', false], ['Stretch', '1 of 1', false], ['Breakout', '0 of 2', false],
     ]);
+    // its column still says "not present" in quiet ink (the spec's rule); only the tab counts
+    expect(checksOf(B.VALID_PULLBACK).groups.find((g) => g.key === 'breakout')).toMatchObject({ quiet: true, count: 'not present' });
+  });
+  it('valid · Breakout: the other pattern counted from the record\'s own results, though its rows read quiet', () => {
+    const g = checksOf(B.VALID_BREAKOUT).groups.find((x) => x.key === 'pullback_resume');
+    const raw = ['pullback_touch', 'pullback_close'].filter((id) => B.VALID_BREAKOUT.read.checks.find((c) => c.id === id)?.result === true).length;
+    expect(g.quiet).toBe(true);
+    expect(g.rows.map((r) => r.result)).toEqual(['quiet', 'quiet']);
+    expect(raw).toBeGreaterThan(0); // the fixture passes a pullback rule: a count from the quiet rows would read 0
+    expect(strip('VALID_BREAKOUT').tabs.find((t) => t.key === 'pullback_resume')).toMatchObject({ sub: `${raw} of 2`, dim: false });
   });
   it('no setup and stretched: failed rules lower the count; nothing dimmed', () => {
     expect(strip('NO_SETUP').tabs.map((t) => t.sub)).toEqual([null, '3 of 3', '1 of 2', '1 of 1', '0 of 2']);

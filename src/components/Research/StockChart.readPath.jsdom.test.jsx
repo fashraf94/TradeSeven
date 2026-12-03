@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 //
-// The Chart view's read — STOCKCHART ON THE READ'S PATH (build prompt of 3 Dec 2026, ST-1, ST-9, ST-12; FU-6 and
-// R-27 / R-28 kept from the 2 Dec build; spec docs/specs/CHART_READ_SPEC_V1.md), on the real StockChart with a faked
+// The Chart view's read — STOCKCHART ON THE READ'S PATH (build prompt of 3 Dec 2026, ST-1, ST-9, ST-12; FU-6 kept
+// from the 2 Dec build, R-27 / R-28 fallen away with the compact chart; spec docs/specs/CHART_READ_SPEC_V1.md), on the real StockChart with a faked
 // library whose time scale KEEPS its range (setVisibleLogicalRange stores it, getVisibleLogicalRange reads it back), so a
 // range kept, restored or forgotten shows.
 //   ST-1     one height: the volume bars stay (the compact chart went); the overlays (SMA, S/R) re-apply to a chart
 //            rebuilt for its height (a turned phone).
-//   R-27/28  on the read's path a rebuilt chart keeps only a range the player moved — the rebuild as the read lands
-//            (handed `readPath` from that render on) included; off it, the range read back, as today.
+//   R-27/28  fell away (§1): a rebuilt chart reads its range back as today, read's path or not, and no listener sits on
+//            the chart's box (review RS3-1 / RS3-2).
 //   ST-9     `topLine`: drawn in the O/H/L/C row's place at rest; a bar touched shows its O/H/L/C; leaving the bars brings
 //            the line back (never dropped by the crosshair's throttle).
 //   ST-12    `readPath`: each control-row pill a 44 × 44 tap target with today's look inside; without it, today's pills.
@@ -102,11 +102,6 @@ const base = { rawData: null, onTimeframeChange: () => {}, levels: null, smaData
 const render = (props) => act(() => { root.render(<StockChart {...base} {...props} />); });
 const chart = () => log.charts.at(-1);
 const kinds = (c = chart()) => c.series.map((s) => s.kind);
-const lastSet = (c = chart()) => [...c.ts.calls].reverse().find((x) => Array.isArray(x))?.[1] ?? null;
-// The library's chart is rebuilt (a new createChart) on every change of height or data, as today; `len` for the fake fit.
-// The player's own pan or zoom: a press on the chart (the read's path keeps a range only the player moved), then the range.
-const pan = (range) => { act(() => { chart().el.dispatchEvent(new Event('pointerdown')); }); chart().ts.setVisibleLogicalRange(range); };
-const withLen = () => { for (const c of log.charts) c.len = c.len || (c.series.find((s) => s.kind === 'Candlestick')?.data?.length ?? 0); };
 
 describe('ST-1: one height — the volume stays; the overlays re-apply to a chart rebuilt for its height', () => {
   it('off the read\'s path the chart is today\'s: volume bars, the range fitted', () => {
@@ -140,34 +135,35 @@ describe('ST-1: one height — the volume stays; the overlays re-apply to a char
   });
 });
 
-describe('R-27 / R-28 (kept): on the read\'s path a rebuilt chart keeps only a range the player moved', () => {
-  // R-27 (measured in Edge): a chart rebuilt in the frame it was made never laid out its fit; reading its range back kept
-  // a provisional one (bars 16 – 80 of 81 at 390 px). The read now changes the plot's height once — as it lands, the
-  // first render handed readPath — so that rebuild must keep the fit too.
-  it('the rebuild as the read lands (today\'s height → 240, readPath from that render on): the fit, never the provisional range', () => {
+describe('R-27 / R-28 fell away with the compact chart (§1): a rebuilt chart reads its range back as today, read\'s path or not', () => {
+  // Review RS3-1 / RS3-2: the compact build's touch-and-intent guard is gone — no listener on the chart's box (main had
+  // four capture listeners on the read's path; this build had put them on every chart, today's modal included).
+  const CAPTURED = ['pointerdown', 'mousedown', 'touchstart', 'wheel'];
+  it('no capture listener on the chart\'s box: on the read\'s path, off it, and across a rebuild', () => {
+    const seen = [];
+    const add = HTMLElement.prototype.addEventListener;
+    const spy = vi.spyOn(HTMLElement.prototype, 'addEventListener').mockImplementation(function (type, fn, opts) {
+      if (CAPTURED.includes(type) && opts && typeof opts === 'object' && opts.capture === true) seen.push(type);
+      return add.call(this, type, fn, opts);
+    });
+    try {
+      render({ height: 400 });
+      render({ height: 240, readPath: true });
+      render({ height: 300, readPath: true, timeframe: '1W', ohlcvData: weekly(40) });
+    } finally { spy.mockRestore(); }
+    expect(seen).toEqual([]);
+  });
+  it('the rebuild as the read lands (today\'s height → 240): the range read back from the chart, as every other rebuild', () => {
     render({ height: 534 });
-    chart().ts.range = { from: 16.33, to: 80 }; // the library's provisional range before its first layout (no press)
+    chart().ts.range = { from: 16.33, to: 80 };
     render({ height: 240, readPath: true });
-    expect(chart().ts.calls).toEqual(['fit']);
-    pan({ from: 20, to: 50 }); // a press, then the player's own range: that one is kept
-    render({ height: 300, readPath: true });
-    expect(chart().ts.getVisibleLogicalRange()).toEqual({ from: 20, to: 50 });
+    expect(chart().ts.calls).toEqual([['set', { from: 16.33, to: 80 }]]);
   });
   it('off the read\'s path the range read back is kept, as today (no press needed)', () => {
     render({ height: 400 });
     chart().ts.range = { from: 16.33, to: 80 };
     render({ height: 360 });
     expect(chart().ts.getVisibleLogicalRange()).toEqual({ from: 16.33, to: 80 });
-  });
-  // R-28 (measured in Edge): a switch of timeframe renders once with the previous timeframe's bars (the hook keeps them
-  // while it asks); that untouched render's range is never kept for the new bars.
-  it('1W on the read\'s path: the weekly bars fitted, never the daily range kept across the switch', () => {
-    const W = weekly(40);
-    render({ height: 240, readPath: true });
-    render({ height: 240, readPath: true, timeframe: '1W' }); // the switch's first render: still the daily bars
-    chart().ts.range = { from: 2, to: 59.5 };
-    render({ height: 240, readPath: true, timeframe: '1W', ohlcvData: W });
-    expect(chart().ts.calls).toEqual(['fit']);
   });
 });
 
@@ -189,6 +185,19 @@ describe('ST-9: the plot\'s top line — today so far at rest, the bar\'s O/H/L/
     // within the crosshair's 50 ms throttle: leaving the bars is never dropped
     act(() => { vi.setSystemTime(new Date('2026-11-18T18:45:00.010Z')); c.crosshair({ time: undefined, seriesData: new Map() }); });
     expect(row().textContent).toBe('Today so far $201.17 · above 12');
+    expect(ohlc()).toBe(false);
+  });
+  it('review RS2-2: a bar touched, then the chart rebuilt (1D → 1W) with no leave event — the top line is back at rest', () => {
+    render({ height: 240, readPath: true, topLine: TOP });
+    const c = chart();
+    const cs = c.series.find((s) => s.kind === 'Candlestick');
+    act(() => { vi.setSystemTime(new Date('2026-11-18T18:45:00.000Z')); c.crosshair({ time: cs.data.at(-3).time, seriesData: new Map([[cs, cs.data.at(-3)]]) }); });
+    expect(row()).toBeNull();
+    // a phone's crosshair stays after the lift (the library's exitMode OnNextTap); the 1W pill rebuilds the chart, and the
+    // library unsubscribes its crosshair handlers before it goes, so no leave event ever comes
+    render({ height: 240, readPath: true, topLine: TOP, timeframe: '1W', ohlcvData: weekly(40) });
+    expect(chart()).not.toBe(c);
+    expect(row()?.textContent).toBe('Today so far $201.17 · above 12');
     expect(ohlc()).toBe(false);
   });
   it('without a top line (where today so far does not show, the Battle chart, every other chart): the O/H/L/C row as today', () => {
@@ -268,6 +277,34 @@ describe('FU-6: where marks are drawn, the price scale keeps the plot\'s top lin
       expect(provider()(() => r).margins.above).toBe(25);
       expect(log.attached.at(-1).primitive.topInset).toBe(52); // the squares keep under it too
     });
+  });
+  it('review RS2-3: at rest the clearance already holds the O/H/L/C row (it wraps at 320 when the top line does not), so the first touch never moves the scale', () => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    // the top line one line (15 px), the O/H/L/C row wrapped to two (28 px) — Phase 0's measure at 320
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
+      if (!(this.style?.top === '8px' && this.style?.position === 'absolute')) return 0;
+      return this.hasAttribute('data-plot-top-line') ? 15 : 28;
+    } });
+    try {
+      render({ height: 120, readPath: true, candleBasis: 'raw', ruleMarks: RULE, topLine: <span>Today so far $160.62 · above 1</span> });
+      const r = { priceRange: { minValue: 1, maxValue: 2 } };
+      const rest = provider()(() => r).margins.above;
+      expect(rest).toBeCloseTo(28 + 13 - 24, 6); // 0.2 × 120 = 24 px of the library's own margin
+      expect(container.querySelector('[data-plot-top-line]')).toBeTruthy(); // the top line is what shows
+      const ghost = container.querySelector('[data-ohlc-ghost]'); // the row a touch will show: laid out, unseen, unread
+      expect([ghost?.style.visibility, ghost?.getAttribute('aria-hidden')]).toEqual(['hidden', 'true']);
+      const c = chart();
+      const cs = c.series.find((s) => s.kind === 'Candlestick');
+      act(() => { vi.setSystemTime(new Date('2026-11-18T18:45:00.000Z')); c.crosshair({ time: cs.data.at(-3).time, seriesData: new Map([[cs, cs.data.at(-3)]]) }); });
+      expect(container.querySelector('[data-plot-top-line]')).toBeNull();
+      expect(provider()(() => r).margins.above).toBe(rest);
+      expect(container.querySelector('[data-ohlc-ghost]')).toBeNull(); // touched: the row itself shows, no copy
+      // no marks drawn, or off the read's path: no copy at all
+      render({ height: 120, readPath: true, topLine: <span>Today so far $160.62 · above 1</span> });
+      expect(container.querySelector('[data-ohlc-ghost]')).toBeNull();
+      render({ height: 120 });
+      expect(container.querySelector('[data-ohlc-ghost]')).toBeNull();
+    } finally { if (desc) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc); else delete HTMLElement.prototype.offsetHeight; }
   });
   it('the Rule chip off (no mark drawn, the primitive detached): the provider hands the base back', () => {
     render({ height: 200, readPath: true, candleBasis: 'raw', ruleMarks: RULE });
