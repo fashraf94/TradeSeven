@@ -1,7 +1,11 @@
 # The Exa Decisions trial: typed answers on sixty "would change our mind" lines
 
 **Date:** 3 Dec 2026 · **Read against:** `main` at `b8f1389c` (fetched 07:25 UTC) · **Branch:** `claude/exa-decisions-trial`
-**Status:** PRE-REGISTRATION. The scripts, the counting rules (§4) and the bars (§4.4) are committed before the first Exa request. A dry run with a fake Exa came first (§5). Results follow in a later commit. No product code changes.
+**Status:** RESULTS.
+- **Before the run:** the scripts, the counting rules (§4) and the bars (§4.4) were committed at `327a2df5` and pushed at 07:40 UTC, before the first Exa request. A dry run with a fake Exa came first (§5).
+- **The run:** `run-20261203`, 150 requests from 07:40:06 to 07:40:53 UTC, at that commit.
+- **No counting fix came after the run.** The review changed tests only (§14).
+- No product code changed.
 
 **One deviation, stated up front.** The product's Exa client, `queryExa` (`api/helpers/exaClient.js:21`, VERIFIED), sends the body it is given unchanged, but returns only `results`, `costDollars`, `searchType` and `requestId` (`exaClient.js:48-53`, VERIFIED). It drops the response's `decisions`, which hold the answers this trial is about. The client is called and not edited. To read the answers, the run wraps `fetch` for its own process only (`scripts/experiments/exa-decisions-trial/trial.mjs` `tappedFetch`). The wrapper:
 
@@ -17,7 +21,18 @@ It also passes `timeoutMs: 60000`, the client's own option, because the default 
 
 ## 1. What the trial found, in plain terms
 
-*Pending: written after the run.*
+- **4 of the 6 bars met: steady, the wider window, the mirror and cost.** Not met: the two ends and usable.
+- **Answered: 110 of 110 "has this happened" questions came back as a probability.** There were 0 refusals and 0 unrecognised answers, and 0 of 150 requests failed.
+- **The two ends:**
+  - 10 of 10 certainly-true questions came back at 0.9 or more.
+  - **0 of 10 certainly-false questions came back at 0.1 or less.** All ten bankruptcy questions landed between 0.14 and 0.275 (§6.6).
+- **Usable: 15 of 60 lines land Flag or Clear (13 Flag, 2 Clear).** The other 45 are Can't tell, every one a probability between 0.1 and 0.9. The median line is at 0.72.
+- **Steady: 30 of 30 repeated pairs are within 0.15, with 0 Flag-and-Clear pairs.** The median difference is 0.0275 and the largest 0.125. **The word still changed in 4 of 30 pairs**, each a line sitting near 0.9.
+- **The wider window holds in 19 of 20. The mirror is within 0.2 of adding to 1 in 19 of 20.**
+- **Evidence: all 13 Flags rest on "a reported fact"; 0 rest on an analyst's view or a rumour.** All 1,500 results came from inside the window asked for.
+- **Cost: $0.007 per line checked; the whole trial was $1.05 for 150 requests.** A check took a median 0.41 seconds.
+
+**Whether any Flag or Clear is right was not checked by this run.** Nobody holds the truth for these lines. The founder's grading sheet (20 lines, §12) is for that.
 
 ---
 
@@ -185,3 +200,218 @@ Request 1 for the first line is sent alone. On a non-2xx status, a timeout, a ne
 - **Totals:** 150 requests, $1.05 at the fake's $0.007 each, none refused by the cap or the leak scan, 0 failed.
 - **What it showed:** `render.mjs` wrote the counts and a readable file with the grading sheet (20 lines), the two ends (20) and the other 40 lines.
 - **What it does not show:** its numbers are the fake's and mean nothing.
+
+---
+
+## 6. What came back (prompt §5)
+
+**In plain terms:** Exa answered every question with a number, quickly and cheaply. The numbers hang together: asking twice gives nearly the same number, a wider window gives a higher or similar number, and "has it happened" and "has it not happened" add up to about 1. But the numbers sit mostly in the middle, and Exa never says a firm "no", even when the answer is certainly no.
+
+The run: `run-20261203`, at `327a2df5`, started 07:40:06 UTC. 150 requests: none refused by the cap, none by the leak scan, 0 failed, 0 unpriced.
+
+### 6.1 Answered
+
+| Question | Asked | Probability or choice | Refusal | Unrecognised | Failed or missing |
+|---|---|---|---|---|---|
+| `happened` (requests 1, 2 and 3) | 110 | 110 | 0 | 0 | 0 |
+| `not_happened` (request 4) | 20 | 20 | 0 | 0 | 0 |
+| `evidence` (requests 1 and 2) | 90 | 90 | 0 | 0 | 0 |
+| `control` (request 5) | 20 | 20 | 0 | 0 | 0 |
+
+No response carried a `DECISIONS_UNAVAILABLE` warning, or any warning or notice.
+
+### 6.2 Usable (request 1, the 60 lines)
+
+| | Flag | Clear | Can't tell | Lines |
+|---|---|---|---|---|
+| All lines | 13 | 2 | 45 (all "between") | 60 |
+| Lines that name one of their companies | 3 | 1 | 17 | 21 |
+| Lines that name none | 10 | 1 | 28 | 39 |
+
+**The spread of the 60 probabilities:** least 0.055, median 0.72, most 0.995. Count by tenth:
+
+| 0–0.1 | 0.1–0.2 | 0.2–0.3 | 0.3–0.4 | 0.4–0.5 | 0.5–0.6 | 0.6–0.7 | 0.7–0.8 | 0.8–0.9 | 0.9–1 |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 2 | 3 | 3 | 8 | 6 | 4 | 6 | 13 | 13 |
+
+(Each tenth includes its lower edge; 0.9 to 1 includes 1.)
+
+### 6.3 Steady (requests 1 and 2, 30 lines)
+
+- **Within 0.15:** 30 of 30. All 30 pairs have two probabilities.
+- **Difference:** median 0.0275, largest 0.125.
+- **The same word:** 26 of 30. **Flag-and-Clear pairs:** 0.
+- **The 4 word changes:** each is a line near 0.9 that crossed it one way or the other (§10).
+- **Search results:** 15 of the 30 pairs got the same results in the same order. None of those 15 gave the same probability twice (median difference 0.025, largest 0.1). So the judging itself varies, not only the search.
+- **Evidence kind:** the same in 30 of 30.
+
+### 6.4 The wider window (requests 1 and 3, 20 lines)
+
+- **Holds in 19 of 20.** The 365-day probability is not lower than the 30-day one by more than 0.05.
+- **The drop from 30 days to 365 days:** median −0.16 (the 365-day answer is usually higher, as it should be); least −0.49; most 0.51.
+- **The one failure (line 49):** 0.78 for the last 30 days, 0.27 for the last 365.
+
+### 6.5 The mirror (requests 1 and 4, 20 lines)
+
+- **Within 0.2 of adding to 1: 19 of 20.** The distance from 1 is a median 0.035, largest 0.235.
+- **The one outside (line 26):** "has happened" 0.645 and "has not happened" 0.59, so both lean yes.
+- **The `not_happened` answers:** least 0.04, median 0.32, most 0.93.
+
+### 6.6 The two ends (request 5)
+
+| | Asked | As expected | The probabilities |
+|---|---|---|---|
+| Certainly false: "Has {company} filed for bankruptcy protection in the last 30 days?" | 10 | **0** at 0.1 or less | 0.14, 0.175, 0.175, 0.19, 0.205, 0.205, 0.21, 0.245, 0.26, 0.275 |
+| Certainly true: "Is {company} a company whose shares trade on a United States stock exchange?" | 10 | **10** at 0.9 or more | 1 for all ten |
+
+None of the certainly-false ten would have been a Flag; each would have been a Can't tell.
+
+### 6.7 Evidence kind (request 1, the 60 lines)
+
+| | A company's own statement | A reported fact | An analyst's view | A rumour | Nothing relevant |
+|---|---|---|---|---|---|
+| All 60 lines | 4 | 44 | 9 | 0 | 3 |
+| The 13 Flags | 0 | 13 | 0 | 0 | 0 |
+| The 2 Clears | 1 | 0 | 0 | 0 | 1 |
+| The 45 Can't tells | 3 | 31 | 9 | 0 | 2 |
+
+- **Flags resting on an analyst's view or a rumour:** 0 of 13.
+- **The evidence answer's own `confidence`:** least 0.27, median 0.63, most 0.98 (an extra; not a §5 measure).
+
+### 6.8 Sources
+
+| Request | Requests | Results | Inside the window asked for | No date |
+|---|---|---|---|---|
+| 1. The check | 60 | 600 | 600 | 0 |
+| 2. The repeat | 30 | 300 | 300 | 0 |
+| 3. The wider window | 20 | 200 | 200 | 0 |
+| 4. The mirror | 20 | 200 | 200 | 0 |
+| 5. Certainly false | 10 | 100 | 100 | 0 |
+| 5. Certainly true | 10 | 100 | 100 | 0 |
+| **All** | **150** | **1,500** | **1,500** | **0** |
+
+Every request returned 10 results, all dated inside its window.
+
+### 6.9 Cost and time
+
+| Request | Sent | Reported cost each | Seconds (median, most) |
+|---|---|---|---|
+| 1. The check | 60 | $0.007 | 0.41, 1.68 |
+| 2. The repeat | 30 | $0.007 | 0.34, 1.25 |
+| 3. The wider window | 20 | $0.007 | 1.29, 4.68 |
+| 4. The mirror | 20 | $0.007 | 0.36, 0.50 |
+| 5. Certainly false | 10 | $0.007 | 0.66, 1.79 |
+| 5. Certainly true | 10 | $0.007 | 1.32, 2.21 |
+| **All** | **150** | **$1.05 in all** | **0.41, 4.68** |
+
+- **Per line checked** (request 1's mean): **$0.0070.**
+- **All-in** (the whole trial over 60 lines): $0.0175.
+- **The cost breakdown:** every response reported `costDollars` as a search charge only, $0.007, which is Exa's list price for an `auto` search. The highlights and the decisions added nothing.
+- **Exa's own `searchTime` on a check:** median 226 ms.
+
+---
+
+## 7. The bars (prompt §6)
+
+**In plain terms:** four of the six bars are met. The two that are not met are about the same thing: Exa rarely gives a number low enough to say "nothing new". On questions certain to be false it gave 0.14 to 0.275, never the 0.1 a Clear needs.
+
+| # | The bar | The count | Verdict |
+|---|---|---|---|
+| 1 | The two ends | 0 of 10 certainly-false at 0.1 or less; 10 of 10 certainly-true at 0.9 or more | **Not met** |
+| 2 | Steady | 30 of 30 pairs within 0.15; 0 Flag-and-Clear pairs | **Met** |
+| 3 | The wider window | 19 of 20 | **Met** |
+| 4 | The mirror | 19 of 20 within 0.2 of adding to 1 | **Met** |
+| 5 | Usable | 15 of 60 lines land Flag or Clear | **Not met** |
+| 6 | Cost | $0.0070 mean per line checked | **Met** |
+
+**Whether a Flag or a Clear is right is not a bar.** It was not checked: see the grading sheet (§12).
+
+---
+
+## 8. Cost
+
+**In plain terms:** the trial cost $1.05 of the $5 cap. A weekly check of one line would cost about 0.7 cents.
+
+- **The run:** 150 requests of the 180 allowed, $1.05 of $5, as each response reported it.
+- **Nothing refused:** none by the cap, none by the leak scan.
+- **No retries.** The dry run cost nothing.
+
+---
+
+## 9. Limits
+
+**In plain terms:** this run shows how Exa's answers behave. It does not show whether they are right, and it is one small sample taken on one day.
+
+- **No answer was checked against the truth by this run.** A Flag might rest on news that does not bear on the line, and a Can't tell might hide a real event. The grading sheet is the only check, and it covers 20 lines.
+- **The events are one day's plans:** the sixty lines round 2's desk wrote on 2 Dec 2026, for 11 directions. Lines written another day, for other ideas, may behave differently.
+- **A query built by a template may search worse than one written with care.** Each query is the line plus the company names. 39 of the 60 lines name none of their companies, and the question itself carries only the line.
+- **The feature was one day old when this ran** (added 2 Dec 2026). Exa may change how it judges.
+- **The repeat ran under a minute after the check, not a week later.** In a week the news itself moves, so the weekly sentence will be less steady than §6.3 shows.
+- **The controls are two kinds of question,** both about a company's existence. They show where Exa's "certainly no" and "certainly yes" sit, not how it treats lines like the desk's.
+- **The cost is Exa's own estimate in each response** ("not an invoice record", in its API description).
+- **Answers were read through a fetch wrapper,** because the product's client drops them (top of this report). The product would need a client that keeps `decisions`.
+
+---
+
+## 10. Surprises
+
+**In plain terms:** four things were not expected.
+
+1. **Exa's "no" sits at about 0.2, not near 0.**
+   - Ten questions that are certainly false came back between 0.14 and 0.275.
+   - Only 2 of the 60 lines came back at 0.1 or less, and 4 at 0.2 or less.
+   - So with a Clear line at 0.1, "Nothing new against this idea" would almost never be said. Exa's page warns of this: "when the results say little about the subject, the probabilities spread across the options instead of landing on one."
+2. **No refusals at all.** The instruction says "if the results do not cover the question, say so". Exa never refused, in 150 requests and 240 questions. Uncovered questions land in the middle instead.
+3. **The word flips near 0.9.**
+   - 4 of the 30 repeated lines changed word between two requests under a minute apart: one went from 0.89 to 0.915, the others crossed 0.9 the other way.
+   - The probabilities moved by at most 0.055 in these four, but the sentence to the player would change.
+   - In 15 pairs the search results were identical and the probability still moved, so the judging itself varies.
+4. **Lines joining two events flag more.**
+   - 11 of the 13 Flags are among the 42 lines that join two events with ", or" (26%); 2 are among the other 18 (11%).
+   - A line that can be true two ways has two chances to have happened.
+   - Lines that name their company did no better than lines that say "its" (4 of 21 Flag or Clear, against 11 of 39).
+
+---
+
+## 11. Questions for the founder
+
+Only where a number forces a choice.
+
+- **Q-1. The Clear line.**
+  - At 0.1, "Nothing new against this idea" is said for 2 of 60 lines, and for none of 10 questions that are certainly false (0.14 to 0.275).
+  - Keep 0.1, and the weekly sentence will nearly always be "something has happened" or "couldn't tell"?
+  - Or test a higher Clear line in a new run, with new controls? Choosing the line from these same numbers would fit it to them.
+- **Q-2. Flags near 0.9.**
+  - 4 of 30 repeated lines changed word within a minute, with nothing new in the world.
+  - Should a Flag need a margin or a second week before the player is told, or is a flip from "couldn't tell" to "something has happened" acceptable?
+
+---
+
+## 12. The readable file
+
+**In plain terms:** the founder's own file holds the lines, Exa's answers and the sources in full, with a grading sheet to mark. It is local and not committed.
+
+`scripts/output/exa-decisions-trial/run-20261203/ANSWERS_FOR_THE_FOUNDER.md` (git-ignored) holds:
+- **"How to read this":** half a page.
+- **The grading sheet: 20 lines chosen by code** (§3.3): 7 Flags, 2 Clears and 11 Can't tells. **Clear was 5 short**: there are only 2, and the gap was filled from the lines left over. Each line has where it came from, the line itself, the probability and word, the evidence kind, up to three sources (title, site, date, link) and a blank "Right? yes / no / can't tell".
+- **The two ends,** all twenty, as one table.
+- **Every other line** (40), as one table.
+
+---
+
+## 13. Code called (none edited)
+
+| Called | Where | How |
+|---|---|---|
+| `queryExa` | `api/helpers/exaClient.js:21` | Every request, with `timeoutMs: 60000`, under the run's fetch wrapper |
+| `GAME_COMPANY_NAMES` | `api/_utils/sharedResearch/gameCompanyNames.js:17` | Symbol to company name, all 42 resolved |
+| `namesCompany` | `api/_utils/sharedResearch/companies.js:89` | Whether a line names one of its companies |
+| `scrubberOf`, `UID_SHAPE`, `parseEnv`, `MAIN_ENV`, `LABELS_DUMP` | `scripts/experiments/directions-paper-test/lib.mjs` | The leak scan, the key, the founder's id |
+
+No fenced file is called or edited. Nothing under `api/` or `src/`, no flag, no rule and no test outside the new folder changed.
+
+---
+
+## 14. Tests and review
+
+*Filled in below as each check finishes.*
