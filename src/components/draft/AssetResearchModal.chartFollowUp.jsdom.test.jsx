@@ -26,14 +26,14 @@ const FLAGS = vi.hoisted(() => ({
 vi.mock('../../config/researchModalFlags', () => FLAGS);
 vi.mock('../../config/researchModalFlags.js', () => FLAGS);
 
-const net = vi.hoisted(() => ({ calls: [], daily: null, intraday: null, intradayGate: null, read: null }));
+const net = vi.hoisted(() => ({ calls: [], daily: null, dailyGate: null, intraday: null, intradayGate: null, read: null }));
 const rec = vi.hoisted(() => ({ prims: [], charts: [] }));
 vi.mock('../../services/eodhdAPI', () => ({
   fetchHistoricalOHLCV: (symbol, timeframe, opts) => {
     net.calls.push(['history', symbol, timeframe, opts ?? null]);
     if (timeframe === '5m' || timeframe === '30m') return net.intradayGate ? net.intradayGate.then(() => net.intraday(timeframe)) : Promise.resolve(net.intraday(timeframe));
     if (timeframe === '1w') return Promise.resolve([]);
-    return Promise.resolve(net.daily);
+    return net.dailyGate ? net.dailyGate.then(() => net.daily) : Promise.resolve(net.daily);
   },
   getStockPrice: (symbol) => { net.calls.push(['quote', symbol]); return Promise.resolve({ symbol, price: 0 }); },
 }));
@@ -128,7 +128,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(SHEET_NOW));
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
-  net.calls.length = 0; net.daily = STATE_ROWS.VALID_PULLBACK(SESSION); net.intradayGate = null; net.read = answer(200, RB.VALID_PULLBACK);
+  net.calls.length = 0; net.daily = STATE_ROWS.VALID_PULLBACK(SESSION); net.dailyGate = null; net.intradayGate = null; net.read = answer(200, RB.VALID_PULLBACK);
   net.intraday = (tf) => bars(tf === '5m' ? 5 : 30, ['2026-10-13', '2026-10-14']);
   rec.prims.length = 0; rec.charts.length = 0;
   FLAG.sheet = 'on'; FLAG.bomb = 'on'; FLAG.read = 'on'; FLAG.open = 'chart';
@@ -272,6 +272,26 @@ describe('FU-4: the whole headline is in view on open — the plot takes what is
 });
 
 describe('FU-7: the placeholders take the measured control row on the read\'s path', () => {
+  // Found by the final browser re-measure (Q-1): the row was measured only when the measure's key changed, and the key
+  // named nothing that changes when the 1D bars replace the loading box. Where the read lands first (its headline
+  // measured, the bars still loading), the chart landed on the 44 px fallback and kept it until the next change: its
+  // block 12 px taller than FU-4 leaves it (the browser: 498 → 511 px at 390 × 844).
+  it('the first open, the read before the bars: the chart that replaces the loading box takes its own measured row', async () => {
+    const undo = layout({ view: 662, ctrl: 56, today: 180 });
+    try {
+      let release;
+      net.dailyGate = new Promise((r) => { release = r; });
+      await browse();
+      const box = $('[data-shell-chart-state="loading"]');
+      expect(box).toBeTruthy();
+      expect($('[data-chart-read-today]')).toBeTruthy(); // the read's headline, measured before the bars land
+      expect(box.style.height).toBe(`${662 - headFor(180)}px`); // a plot on today's 44 px row, and that row
+      await act(async () => { release(); });
+      await flush();
+      expect($('[data-shell-chart-state="loading"]')).toBeNull();
+      expect(plotHeight()).toBe(662 - 56 - headFor(180)); // FU-4's plot with the row measured: the block is the box's height
+    } finally { undo(); }
+  });
   it('Battle\'s loading box after the 1D chart measured a wrapped 91 px row: the plot and that row', async () => {
     const undo = layout({ view: 662, ctrl: 91, today: 230 });
     try {
