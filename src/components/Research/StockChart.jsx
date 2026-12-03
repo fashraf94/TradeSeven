@@ -10,6 +10,7 @@ import { priceDecimals } from './priceFormat';
 import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
+import { barsMatchTimeframe } from './ChartRead/chartProps.js';
 import { readToken } from '../../theme/cssTokens.js';
 
 const TIMEFRAMES = [
@@ -135,6 +136,9 @@ const StockChart = ({
   const readPathChart = compact != null;
   const lastCompactRef = useRef(false);
   const fullRangeRef = useRef(null);
+  // Review L2-3 (follow-up build): are the bars the timeframe's own yet? The hook flips its timeframe at once and keeps
+  // the previous series until the new one lands (1W over 52 daily bars). Only the read's path asks.
+  const barsOwnTimeframe = useMemo(() => readPathChart && barsMatchTimeframe(ohlcvData, timeframe), [readPathChart, ohlcvData, timeframe]);
   // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
   const ohlcRowRef = useRef(null);
   const overlayClearRef = useRef({ key: null, px: 0 });
@@ -718,7 +722,10 @@ const StockChart = ({
     // (each rebuild restores it); back at full height the kept range returns (fitted after a change of timeframe).
     const wasCompact = lastCompactRef.current;
     lastCompactRef.current = isCompact;
-    const compactRanged = !isBombView && !isSpectateView && (timeframe === '1D' || timeframe === '1W');
+    // Review L2-3: never on bars that are not the timeframe's yet — those are fitted, as main does, and the bars that land
+    // get their own range. A change of timeframe drops the kept full-height range whatever the bars (R-28).
+    const compactRanged = barsOwnTimeframe && !isBombView && !isSpectateView && (timeframe === '1D' || timeframe === '1W');
+    if (isTimeframeChange) fullRangeRef.current = null;
     const lastBars = () => {
       const n = COMPACT_BARS[timeframe];
       const len = chartData.length;
@@ -869,7 +876,7 @@ const StockChart = ({
       chartRef.current = null;
       candleSeriesRef.current = null;
     };
-  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact, readPathChart]);
+  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact, readPathChart, barsOwnTimeframe]);
 
   // The read's path (FU-4, FU-5): the chart is rebuilt when its height changes (the read's headline, the compact chart);
   // the overlays below re-apply to the new chart then. Off the read's path (null) their dependencies are today's.
