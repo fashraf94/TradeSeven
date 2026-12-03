@@ -148,43 +148,40 @@ describe('Amendment J PH-107: the agent\'s sheet, the Deploy card, the armory an
     expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
   }
 
-  it.each(['mobile', 'desktop'])('%s: the agent\'s sheet\'s eyebrow, in each case of the rule ("Your agent" with neither)', async (where) => {
-    for (const c of CASES) {
-      await renderCase(where, c);
-      const [label, , , expected] = c;
-      click(half('agent'));
-      await flush();
-      const sheet = dialogNamed(BOOK_COPY.agentSheet.title);
-      expect(sheet, label).not.toBeNull();
-      expect(sheet.textContent.startsWith(`${expected ?? BOOK_COPY.band.agentFallback}${BOOK_COPY.agentSheet.title}`), label).toBe(true);
-    }
+  // One row per site and case: each row mounts the whole hub once, so a row stays well inside the default row timeout under load.
+  const ROWS = (sites) => sites.flatMap((where) => CASES.map((c) => [where, c[0], c]));
+
+  it.each(ROWS(['mobile', 'desktop']))('%s: the agent\'s sheet\'s eyebrow, %s ("Your agent" with neither)', async (where, label, c) => {
+    await renderCase(where, c);
+    const [, , , expected] = c;
+    click(half('agent'));
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.agentSheet.title);
+    expect(sheet, label).not.toBeNull();
+    expect(sheet.textContent.startsWith(`${expected ?? BOOK_COPY.band.agentFallback}${BOOK_COPY.agentSheet.title}`), label).toBe(true);
   });
 
-  it('desktop: the Deploy card\'s title and the armory\'s centre label, in each case of the rule ("your agent", "Your agent" with neither)', async () => {
-    for (const c of CASES) {
-      await renderCase('desktop', c);
-      const [label, , , expected] = c;
-      expect(document.querySelector('[data-hub-slot="deploy"]').textContent, label).toContain(BOOK_COPY.named.deployTitle(expected ?? BOOK_COPY.named.agentFallback));
-      click(deployOpener());
-      await flush();
-      click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
-      await flush();
-      const armory = dialogNamed(ARMORY_COPY.title);
-      expect(armory, label).not.toBeNull();
-      expect(armory.textContent, label).toContain(BOOK_COPY.named.armoryCentre(expected ?? BOOK_COPY.band.agentFallback));
-      await closeAll();
-    }
+  it.each(ROWS(['desktop']))('%s: the Deploy card\'s title and the armory\'s centre label, %s ("your agent", "Your agent" with neither)', async (where, label, c) => {
+    await renderCase(where, c);
+    const [, , , expected] = c;
+    expect(document.querySelector('[data-hub-slot="deploy"]').textContent, label).toContain(BOOK_COPY.named.deployTitle(expected ?? BOOK_COPY.named.agentFallback));
+    click(deployOpener());
+    await flush();
+    click(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
+    await flush();
+    const armory = dialogNamed(ARMORY_COPY.title);
+    expect(armory, label).not.toBeNull();
+    expect(armory.textContent, label).toContain(BOOK_COPY.named.armoryCentre(expected ?? BOOK_COPY.band.agentFallback));
+    await closeAll();
   });
 
-  it.each(['mobile', 'desktop'])('%s: the Huddle sheet\'s eyebrow, in each case of the rule ("your agent" with neither)', async (where) => {
-    for (const c of CASES) {
-      await renderCase(where, c);
-      const [label, , , expected] = c;
-      await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
-      const dialog = huddleDialog();
-      expect(dialog, label).toBeTruthy();
-      expect(dialog.textContent, label).toContain(BOOK_COPY.named.huddleEyebrow(expected ?? BOOK_COPY.named.agentFallback));
-    }
+  it.each(ROWS(['mobile', 'desktop']))('%s: the Huddle sheet\'s eyebrow, %s ("your agent" with neither)', async (where, label, c) => {
+    await renderCase(where, c);
+    const [, , , expected] = c;
+    await act(async () => { click(document.querySelector('[data-hub-huddle-chip] button')); await Promise.resolve(); });
+    const dialog = huddleDialog();
+    expect(dialog, label).toBeTruthy();
+    expect(dialog.textContent, label).toContain(BOOK_COPY.named.huddleEyebrow(expected ?? BOOK_COPY.named.agentFallback));
   });
 });
 
@@ -216,6 +213,16 @@ function boxOf(node) {
   }
   return document.body;
 }
+/** Block-level displays: the line box a word sits in ends at the nearest element drawn with one (or a block tag drawn as itself). */
+const BLOCK_LEVEL = new Set(['block', 'flex', 'grid', '-webkit-box']);
+/** Every inline block between a text node and its line's block is capped at its line (max-width 100%), or one could run past it. */
+function cappedUp(node) {
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    if (el.style.display === 'inline-block' && el.style.maxWidth !== '100%') return false;
+    if (BLOCK_LEVEL.has(el.style.display) || (BLOCK_TAGS.has(el.tagName) && !el.style.display)) return true;
+  }
+  return true;
+}
 const hidden = (el) => {
   for (let n = el; n; n = n.parentElement) if (n.style?.display === 'none' || n.hidden) return true;
   return false;
@@ -242,7 +249,7 @@ function slotWords(root) {
       const inBox = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       for (let t = inBox.nextNode(); t && t !== n; t = inBox.nextNode()) before += t.nodeValue;
       before += n.nodeValue.slice(0, m.index);
-      const capped = box.style.display !== 'inline-block' || box.style.maxWidth === '100%';
+      const capped = cappedUp(n);
       out.push({ word: m[0], where: where(n.parentElement), starts: /^\s*$/.test(before), capped, line: box.textContent.replace(/\s+/g, ' ').trim().slice(0, 80) });
     }
   }
@@ -317,6 +324,8 @@ describe('Amendment J PH-108: at 320 with a 20-letter agent name, every slot wor
       // A box of no box of its own: its child is the flex row's item; and a div drawn as no box is not the word's box.
       '<div id="g" style="display: flex;"><div style="display: contents;"><span>Medium-term</span></div><span>XOM</span></div>',
       '<div id="h"><span>Finished · </span><div style="display: contents;">Long-term</div></div>',
+      // A capped box inside an uncapped one: the outer could still run past its line.
+      '<div id="i"><span style="display: inline-block;"><span style="display: inline-block; max-width: 100%;">Short-term</span> · 10 sessions</span></div>',
     ].join('');
     const at = (id) => slotWords(host.querySelector(`#${id}`)).map((w) => [w.word, w.starts, w.capped]);
     expect(at('a')).toEqual([['Short-term', false, true]]);
@@ -327,6 +336,7 @@ describe('Amendment J PH-108: at 320 with a 20-letter agent name, every slot wor
     expect(at('f')).toEqual([]);
     expect(at('g')).toEqual([['Medium-term', true, true]]);
     expect(at('h')).toEqual([['Long-term', false, true]]);
+    expect(at('i')).toEqual([['Short-term', true, false]]);
     host.remove();
   });
 });
