@@ -493,11 +493,34 @@ describe('CP-3: today so far — the header\'s price against the record\'s marks
     expect(l.today).toBe(`Today so far: $${priced(plus(p1, 1))} — above Tue’s 20-day (1), ${two} Tue’s 50-day (2). Today’s own numbers are read after the close.`);
     // above the 20-session high: its clause appears; below the 20-session low: its clause appears
     const hi = readLineOf(B[k], { ...ON, headerPrice: priced(plus(at(k, 5), 1)) }).today;
-    expect(hi.endsWith(', above Tue’s 20-session high (5). Today’s own numbers are read after the close.')).toBe(true);
+    // FU-2 (founder Q-2): the clause prints the high it is above — the record's own value, as the marks print it
+    expect(hi.endsWith(`, above Tue’s 20-session high ($${at(k, 5)}) (5). Today’s own numbers are read after the close.`)).toBe(true);
     expect(readLineOf(B[k], { ...ON, headerPrice: at(k, 5) }).today).not.toContain('(5)'); // AT the high: no clause
     const lo = readLineOf(B[k], { ...ON, headerPrice: priced(plus(at(k, 6), -1)) }).today;
-    expect(lo).toContain(', below Tue’s 20-session low (6).');
+    expect(lo).toContain(`, below Tue’s 20-session low ($${at(k, 6)}) (6).`);
     expect(readLineOf(B[k], { ...ON, headerPrice: at(k, 6) }).today).not.toContain('(6)');
+  });
+  it('FU-2: the high and low clauses print the record\'s own value through the marks\' formatter (half up, two places)', () => {
+    const b = clone(B.VALID_PULLBACK);
+    const r = b.read;
+    // re-point the record's high and low (every copy, so the record still agrees with itself): a high with a third
+    // decimal of 5 (prints half up), a low with one decimal (prints padded to two)
+    const H = Number(`${r.facts.swingHigh.toFixed(2)}5`);
+    const L = Number(r.facts.swingLow.toFixed(1));
+    r.facts.swingHigh = H; r.swingHigh.value = H;
+    for (const c of r.checks) if (c.id === 'breakout_close') c.rhs = H;
+    r.facts.swingLow = L; r.swingLow.value = L;
+    const line = readLineOf(b);
+    expect(line.marks.find((m) => m.n === 5).value).toBe(H);
+    expect(line.marks.find((m) => m.n === 6).value).toBe(L);
+    const hiPrinted = `$${((Math.round(Number(H.toFixed(3).slice(0, -1)) * 100) + 1) / 100).toFixed(2)}`; // half up
+    const hi = readLineOf(b, { ...ON, headerPrice: '9999.00' }).today;
+    expect(hi).toContain(`, above Tue’s 20-session high (${hiPrinted}) (5).`);
+    const lo = readLineOf(b, { ...ON, headerPrice: '1.00' }).today;
+    expect(lo).toContain(`, below Tue’s 20-session low ($${L.toFixed(2)}) (6).`);
+    expect(L.toFixed(2).endsWith('0')).toBe(true);
+    // the 20-day and 50-day clauses still print no price: only the high and the low gained one
+    expect(hi).toMatch(/ — above Tue’s 20-day \(1\), above Tue’s 50-day \(2\), above Tue’s 20-session high \(\$/);
   });
   it('"at" is equal to the cent, as both are printed; a cent either side is above or below', () => {
     const k = 'REGIME_B';
@@ -532,7 +555,7 @@ describe('CP-3: today so far — the header\'s price against the record\'s marks
     noSlow.read.facts.SMA_slow = null;
     expect(readLineOf(noSlow).marks.some((m) => m.n === 2)).toBe(false);
     const t = readLineOf(noSlow, { ...ON, headerPrice: '1.00' }).today;
-    expect(t).toBe('Today so far: $1.00 — below Tue’s 20-day (1), below Tue’s 20-session low (6). Today’s own numbers are read after the close.');
+    expect(t).toBe(`Today so far: $1.00 — below Tue’s 20-day (1), below Tue’s 20-session low ($${at('VALID_PULLBACK', 6)}) (6). Today’s own numbers are read after the close.`);
     const line = readLineOf(B.VALID_PULLBACK);
     expect(todayLineOf({ ...line, marks: line.marks.filter((m) => m.n !== 1 && m.n !== 2), session: SESSION }, { ...ON, headerPrice: '1.00' })).toBeNull();
   });

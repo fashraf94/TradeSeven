@@ -171,7 +171,9 @@ describe('the Chart view\'s read: every template and every literal of its copy m
     const T = CHART_READ_COPY.today;
     const outs = [];
     for (const side of [T.above, T.below, T.at]) outs.push(T.lead('$361.78'), T.fast(side, 'Wed'), T.slow(side, 'Wed'));
-    outs.push(T.high('Wed'), T.low('Wed'), T.tail);
+    outs.push(T.high('Wed', '$366.70'), T.low('Wed', '$347.45'), T.tail); // FU-2: the clauses print their price
+    expect(T.high('Wed', '$366.70')).toContain('($366.70) (5)');
+    expect(T.low('Wed', '$347.45')).toContain('($347.45) (6)');
     expect(outs.length).toBe(12);
     for (const s of outs) {
       for (const term of [...CHART_READ_FORBIDDEN, ...TODAY_FORBIDDEN]) expect(hit(s, term), `${term}: ${s}`).toBe(false);

@@ -371,6 +371,19 @@ describe('flag on: the candles and the marks (§4, §7)', () => {
     await scrollView(0);
     expect($('[data-chart-pin]').dataset.chartPin).toBe('full');
   });
+  it('FU-5: the compact chart is handed to the chart — no volume bars while compact; at the top again the volume is back', async () => {
+    await browse();
+    await toChart();
+    const chartsNow = () => [...new Set(rec.series.map((s) => s.chart))];
+    const volumeOn = (c) => rec.series.some((s) => s.chart === c && s.kind === 'Histogram');
+    expect(volumeOn(chartsNow().at(-1))).toBe(true);
+    await intoChecks();
+    expect($('[data-chart-pin]').dataset.chartPin).toBe('compact');
+    expect(volumeOn(chartsNow().at(-1))).toBe(false);
+    await scrollView(0);
+    expect($('[data-chart-pin]').dataset.chartPin).toBe('full');
+    expect(volumeOn(chartsNow().at(-1))).toBe(true);
+  });
   it('review L2-3 (mutant Y7): leaving the Chart view clears the tapped check; back on it no mark is lit and the chart is full height', async () => {
     await browse();
     await toChart();

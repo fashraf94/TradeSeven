@@ -206,9 +206,11 @@ export function todayLineOf(line, { todayEt = null, todayIsSession = false, sess
   }
   if (!parts.length) return null;
   const high = mark(5);
-  if (high && sideOf(high) === T.above) parts.push(T.high(day));
+  // FU-2: the price is the mark's own value through the marks' formatter (format.js formatPrice: half up, two places);
+  // a side was found, so the value prints.
+  if (high && sideOf(high) === T.above) parts.push(T.high(day, formatPrice(high.value)));
   const low = mark(6);
-  if (low && sideOf(low) === T.below) parts.push(T.low(day));
+  if (low && sideOf(low) === T.below) parts.push(T.low(day, formatPrice(low.value)));
   return `${T.lead(`$${headerPrice}`)}${parts.join(', ')}${T.tail}`;
 }
 

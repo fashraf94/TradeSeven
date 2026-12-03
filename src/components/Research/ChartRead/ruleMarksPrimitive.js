@@ -54,12 +54,15 @@ function segmentMeetsSquare(s, x, cy) {
  * neither another square nor ANOTHER mark's line — else it steps left from its first side inside the pane until it is
  * clear (review L2-8's rule); a square and a bracket never leave the pane (a square under the price scale is cut off).
  * @param {{ items: Array<{ n, kind: 'tick'|'bracket', time, value, lit, times?: number[] }>, stub?: { value, label } | null }} scene
- * @param {{ toX: (time) => number|null, toY: (price) => number|null, spacing: number, width: number, height?: number }} at
+ * FU-6 (build prompt of 2 Dec 2026): `top`, the height under the pane's top edge that the chart's own overlays cover (the
+ * OHLC row, the basis note) — no square is placed above it.
+ * @param {{ toX: (time) => number|null, toY: (price) => number|null, spacing: number, width: number, height?: number, top?: number }} at
  * @returns {Array<object>} ops: { op: 'line', x0, x1, y, w } | { op: 'path', points, w } | { op: 'square', x, y, n, lit } | { op: 'text', x, y, text, align }
  */
-export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null }) {
+export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0 }) {
   const W = isNum(width) && width > 0 ? width : null;
   const H = isNum(height) && height > 0 ? height : null;
+  const T = isNum(top) && top > 0 ? top : 0;
   const lines = [];
   const segments = []; // { n, x0, x1, y0, y1, w } — every mark's strokes, for the squares to keep off
   const wants = []; // { n, lit, y, sides: [x, …] } — each square's candidate places, in preference
@@ -101,7 +104,7 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   }
   const placed = [];
   const STEP = SQUARE + 2;
-  const fit = (y) => (H === null ? y : clamp(y, SQUARE / 2, H - SQUARE / 2));
+  const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + SQUARE / 2) : y) : clamp(y, T + SQUARE / 2, H - SQUARE / 2));
   const inside = (x) => x >= 0 && (W === null || x + SQUARE <= W);
   const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP);
   const squares = wants.map((s) => {
@@ -205,20 +208,42 @@ export class RuleMarksPrimitive {
     if (this.attachedTo && typeof this.attachedTo.requestUpdate === 'function') this.attachedTo.requestUpdate();
   }
 
+  /** FU-6: the height under the pane's top edge that the chart's overlays cover; no square is placed above it. */
+  setTopInset(px) {
+    const next = isNum(px) && px > 0 ? px : 0;
+    if (next === (this.topInset || 0)) return;
+    this.topInset = next;
+    if (this.attachedTo && typeof this.attachedTo.requestUpdate === 'function') this.attachedTo.requestUpdate();
+  }
+
   updateAllViews() {}
 
   /**
-   * The price scale takes in the shown marks whose bars are in view, and the Battle stub always (review L2-5: a value
+   * The price scale takes in the shown marks that are drawn in view, and the Battle stub always (review L2-5: a value
    * outside the bars' own range was drawn off the pane — the stub vanished). The Battle chart's scale already takes in
    * its entry and rung lines the same way (StockChart BC2-5).
+   *
+   * Review L2-1 of the follow-up build (2 Dec 2026): a mark is drawn while any of its strokes is in view — a tick spans
+   * TICK_BARS bars centred on its own bar, the touch its three sessions' bracket and its low tick — so the scale takes it
+   * in for exactly as long. Taking in only marks whose OWN bar was in view left a tick half in view after a pan drawn
+   * off the scale (under the OHLC row, FU-6), and its square pushed down below the inset, apart from it.
    */
   autoscaleInfo(start, end) {
     const a = this.attachedTo;
     const ts = a?.chart?.timeScale?.();
+    const index = (t) => (ts && typeof ts.timeToIndex === 'function' ? ts.timeToIndex(t, false) : null);
     const values = [];
     for (const m of this.scene.items || []) {
-      const i = ts && typeof ts.timeToIndex === 'function' ? ts.timeToIndex(m.time, false) : null;
-      if (isNum(m.value) && isNum(i) && i >= start && i <= end) values.push(m.value);
+      const i = index(m.time);
+      if (!isNum(m.value) || !isNum(i)) continue;
+      let lo = i - TICK_BARS / 2;
+      let hi = i + TICK_BARS / 2;
+      if (m.kind === 'bracket') {
+        const js = (m.times || []).map(index).filter(isNum);
+        lo = Math.min(i - LOW_TICK_BARS / 2, ...js.map((j) => j - 0.5));
+        hi = Math.max(i + LOW_TICK_BARS / 2, ...js.map((j) => j + 0.5));
+      }
+      if (hi >= start && lo <= end) values.push(m.value);
     }
     if (this.scene.stub && isNum(this.scene.stub.value)) values.push(this.scene.stub.value);
     return values.length ? { priceRange: { minValue: Math.min(...values), maxValue: Math.max(...values) } } : null;
@@ -268,7 +293,7 @@ export class RuleMarksPrimitive {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height });
-      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height }), ...leaderOps(labels, mediaSize.width)];
+      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0 }), ...leaderOps(labels, mediaSize.width)];
       const { ink, paper } = this.colors;
       ctx.save();
       ctx.lineCap = 'round';

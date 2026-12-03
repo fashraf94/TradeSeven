@@ -57,8 +57,9 @@ export const CHART_READ_COPY = Object.freeze({
     at: 'at',
     fast: (side, day) => `${side} ${day}’s 20-day (1)`,
     slow: (side, day) => `${side} ${day}’s 50-day (2)`,
-    high: (day) => `above ${day}’s 20-session high (5)`,
-    low: (day) => `below ${day}’s 20-session low (6)`,
+    // FU-2 (founder Q-2): the high and the low print their price — the record's own value, as the marks print it.
+    high: (day, price) => `above ${day}’s 20-session high (${price}) (5)`,
+    low: (day, price) => `below ${day}’s 20-session low (${price}) (6)`,
     tail: '. Today’s own numbers are read after the close.',
   }),
   groupCount: (n, of) => `${n} of ${of}`,
