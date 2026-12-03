@@ -434,3 +434,19 @@ describe("review LB2-2 — a plan word never on another line the chart draws", (
     expect(p._lineYs(at.toY)).toEqual([at.toY(99), at.toY(96.5), at.toY(140)]);
   });
 });
+
+// Review LB3-5 (refuter LBV3-5): the price-scale views read the pane's width for the plan on every paint, plan or none —
+// one library read PR A never made. Without a plan, one paneSize() read per call (the height), as in PR A.
+it('review LB3-5: no plan — the price-scale views read the pane once (its height), as before; with a plan, its width too', () => {
+  let reads = 0;
+  const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare });
+  const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
+  p.attached({ chart: { timeScale: () => ts, paneSize: () => { reads += 1; return { width: 400, height: 300 }; } }, series: { priceToCoordinate: at.toY }, requestUpdate() {} });
+  p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null });
+  p.priceAxisViews();
+  expect(reads).toBe(1);
+  reads = 0;
+  p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
+  p.priceAxisViews();
+  expect(reads).toBe(2);
+});

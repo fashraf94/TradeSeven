@@ -533,9 +533,10 @@ export class RuleMarksPrimitive {
     const a = this.attachedTo;
     if (!a) return [];
     const toY = (p) => a.series.priceToCoordinate(p);
+    // The time scale and the pane's width only for the plan (review LB3-5: no read PR A never made, while off).
     const ts = this.scene.plan ? a.chart?.timeScale?.() : null;
     const toX = ts && typeof ts.timeToCoordinate === 'function' ? (t) => ts.timeToCoordinate(t) : null;
-    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight(), toX, width: this._paneWidth(), fixed: this._fixedYs(toY) }).map((l) => {
+    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight(), toX, width: this.scene.plan ? this._paneWidth() : null, fixed: this._fixedYs(toY) }).map((l) => {
       const c = l.tone ? this._tagColors(l.tone) : { textColor: this.colors.paper, backColor: this.colors.ink };
       return {
         coordinate: () => l.labelY, fixedCoordinate: () => l.labelY, text: () => l.text, textColor: () => c.textColor, backColor: () => c.backColor,
