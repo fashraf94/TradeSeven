@@ -12,6 +12,9 @@ import { countsOf, tenthsOf, scoreOf, readingOf, WEEKS_PER_MONTH } from './count
 import { limitBreaches } from '../exa-decisions-trial/trial.mjs';
 import { writeVerbGrep, HERE as ROUND1_HERE } from '../directions-paper-test/lib.mjs';
 import path from 'node:path';
+import os from 'node:os';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { render, FILE } from './render.mjs';
 
 const START = '2026-12-03T10:00:00.000Z';
 const W = weeksOf(START);
@@ -74,6 +77,9 @@ describe('step 1: the event', () => {
     ['no_price', { ...good, event: 'Apple stock falls after the report' }],
     ['no_price', { ...good, event: 'Apple shares trail the sector fund' }],
     ['no_price', { ...good, event: 'Apple cuts its prices in China' }],
+    ['no_price', { ...good, event: 'Apple stock sank after the recall' }],
+    ['no_price', { ...good, event: 'Apple shares surged on the deal' }],
+    ['no_price', { ...good, event: 'Apple stock plummets as the FDA acts' }],
   ])('fails %s', (check, input) => {
     const r = checkEvent(input);
     expect(r.pass).toBe(false);
@@ -82,6 +88,8 @@ describe('step 1: the event', () => {
   it('160 characters pass; a dated question is screened', () => {
     expect(checkEvent({ ...good, event: 'x'.repeat(160) }).checks.length).toBe(true);
     expect(checkEvent({ ...good, question: 'Did the FDA reject it in December 2026?' }).questionUndated).toBe(false);
+    for (const q of ['Will the FDA act in March?', 'Does it file by 5 May?', 'Does it file on May 12?', 'Does it report in Q3?']) expect(checkEvent({ ...good, question: q }).questionUndated, q).toBe(false);
+    for (const q of ['Does Merck say it may march on?', 'Did the FDA say it may reject the application?']) expect(checkEvent({ ...good, question: q }).questionUndated, q).toBe(true);
   });
   it('the request: the desk\'s identity and our instruction, our tool, the desk\'s own tool choice', () => {
     const r = eventRequest({ symbols: ['MRK'], companies: ['Merck'], thesis: 'T', changeMind: 'L' });
@@ -183,7 +191,7 @@ function world() {
     'B01-W1': { outcome: 'no_event' }, 'B01-W2': { outcome: 'no_event' }, 'B01-W3': { outcome: 'no_event' }, 'B01-W4': { outcome: 'no_event' },
   };
   const repeats = { 'A01-W1': read('against', 2), 'A01-W3': read('nothing'), 'A02-W1': read('cant_tell'), 'A02-W4': read('for') };
-  const controls = [rec(0.1), rec(0.0999), rec(0.1001), rec(0, { kind: 'refusal' }), { outcome: 'http_500' }];
+  const controls = [rec(0.1, { results: [{ url: 'c1', publishedDate: inW(4) }, { url: 'c2', publishedDate: inW(1) }] }), rec(0.0999), rec(0.1001), rec(0, { kind: 'refusal' }), { outcome: 'http_500' }];
   return { ideas, weeks: W, events, searches, controls, readings, repeats, repeatKeys: ['A01-W1', 'A01-W3', 'A02-W1', 'A02-W4'] };
 }
 
@@ -196,7 +204,7 @@ describe('the counts', () => {
   it('told: not `nothing`, readings only; per held idea; over held weeks', () => {
     expect(c.told.calls.A).toEqual({ ideaWeeks: 8, against: 4, for: 1, nothing: 1, cant_tell: 1, noReading: { transport_error: 1 } });
     expect(c.told.calls.B.noReading).toEqual({ no_event: 4 });
-    expect(c.told.A).toEqual({ ideas: 2, toldWeeks: 6, weeks: 8, byIdea: { 0: 0, 1: 0, 2: 0, 3: 2, 4: 0 }, heldOnly: { toldWeeks: 3, weeks: 5, beforeHeld: 3 } });
+    expect(c.told.A).toEqual({ ideas: 2, toldWeeks: 6, weeks: 8, byIdea: { 0: 0, 1: 0, 2: 0, 3: 2, 4: 0 }, heldOnly: { toldWeeks: 3, weeks: 5, beforeHeld: 3 }, unread: 1 });
     expect(c.told.B).toMatchObject({ ideas: 1, toldWeeks: 0, byIdea: { 0: 1 } });
   });
   it('jumps: a rise is 0.2 or more on two scores; week 1 and a missing score give no change', () => {
@@ -210,13 +218,14 @@ describe('the counts', () => {
   });
   it('spread: by tenth, lower edge in, 1 in the last', () => {
     expect(tenthsOf([0, 0.0999, 0.1, 0.2, 0.9, 1, 0.8999])).toEqual([2, 1, 1, 0, 0, 0, 0, 0, 1, 2]);
-    expect(c.spread).toMatchObject({ n: 7, min: 0.1, max: 0.8499, notScored: { refusal: 1, failed: 4 } });
+    expect(c.spread).toMatchObject({ n: 7, min: 0.1, max: 0.8499, notScored: { refusal: 1, not_searched: 4 } });
   });
   it('repeats: same call and same source only when both are readings', () => {
     expect(c.repeat).toEqual({ planned: 4, bothRead: 3, sameCall: 2, sameSource: 1, notBoth: 1 });
   });
   it('sources: results returned, dated inside the week, a link seen in two weeks', () => {
-    expect(c.sources).toMatchObject({ requests: 8, resultsTotal: 3, insideTotal: 2, requestsAllInside: 7, urlsInTwoWeeks: 1, ideasWithSuch: 1 });
+    expect(c.sources).toMatchObject({ requests: 8, resultsTotal: 3, insideTotal: 2, requestsAllInside: 1, requestsNoResults: 6, urlsInTwoWeeks: 1, ideasWithSuch: 1 });
+    expect(c.sources.controls).toEqual({ requests: 4, resultsTotal: 2, insideTotal: 1, requestsNoResults: 3 });
   });
   it('evidence by call; against on a rumour or an analyst\'s view', () => {
     expect(c.evidence.byCall.against).toEqual({ reported_fact: 3, rumour: 1 });
@@ -250,11 +259,92 @@ describe('the counts', () => {
     w.searches['A01-W4'] = rec(0.7, { usd: 0.25 });
     expect(countsOf(w).bars[4].met).toBe(false);
   });
+  it('edges: a week ending on the entry day is held; an against at exactly 0.6 is high', () => {
+    const w = world();
+    w.ideas[0] = { ...w.ideas[0], entryDate: W[2].lastDayIso };
+    w.searches['A01-W3'] = rec(0.6);
+    const out2 = countsOf(w);
+    expect(out2.detail.find((x) => x.key === 'A01-W3').held).toBe(true);
+    expect(out2.detail.find((x) => x.key === 'A01-W2').held).toBe(false);
+    expect(out2.counts.jumps.A.againstHigh).toBe(2);
+  });
+  it('bar 2 at its edge: 18 of 20 met, 17 of 20 not', () => {
+    const at = (same) => {
+      const w = world();
+      w.repeatKeys = Array.from({ length: 20 }, (_, i) => `X${i}`);
+      for (let i = 0; i < 20; i += 1) { w.readings[`X${i}`] = read('for'); w.repeats[`X${i}`] = read(i < same ? 'for' : 'against'); }
+      return countsOf(w).bars.find((b) => b.n === 2);
+    };
+    expect([at(18).met, at(18).count]).toEqual([true, '18 of 20 (needs 18)']);
+    expect(at(17).met).toBe(false);
+  });
+  it('review F3: a search that reported no cost, and a call charged its reservation, are left out of the cost and counted apart', () => {
+    const w = world();
+    const noCost = JSON.parse(w.searches['A01-W1'].responseText);
+    delete noCost.costDollars;
+    w.searches['A01-W1'] = { ...w.searches['A01-W1'], usd: 0, responseText: JSON.stringify(noCost) };
+    w.readings['A01-W2'] = { ...read('against'), usd: 0.066, priced: false };
+    const k = countsOf(w).counts.cost;
+    expect([k.ideaWeeks, k.unpriced]).toEqual([5, { searches: 1, readings: 1 }]);
+    expect(k.allIn.mean).toBeCloseTo((4 * 0.012 + 0.035) / 5, 10);
+  });
+  it('review F4: the event cost covers calls that were sent and priced', () => {
+    const w = world();
+    w.events.B01 = { outcome: 'refused_by_cap', input: null, usd: 0 };
+    expect(countsOf(w).counts.cost.eventPerIdea.n).toBe(2);
+    w.events.A02 = { ...w.events.A02, priced: false };
+    expect(countsOf(w).counts.cost.eventPerIdea.n).toBe(1);
+  });
+  it('review F5: bar 5 at exactly 3 cents is met, in whole micro-dollars (0.005 + 0.025 is over 0.03 as floats)', () => {
+    expect(0.005 + 0.025 > 0.03).toBe(true);
+    const w = world();
+    for (const k of Object.keys(w.searches)) w.searches[k] = rec(0.5, { usd: 0.005 });
+    for (const k of Object.keys(w.readings)) if (w.readings[k].outcome === 'answered') w.readings[k] = { ...w.readings[k], usd: 0.025 };
+    const out2 = countsOf(w);
+    expect([out2.bars[4].met, out2.counts.cost.overBar, out2.counts.cost.ideaWeeks]).toEqual([true, 0, 7]);
+    for (const k of Object.keys(w.readings)) if (w.readings[k].outcome === 'answered') w.readings[k] = { ...w.readings[k], usd: 0.025001 };
+    const out3 = countsOf(w);
+    expect([out3.bars[4].met, out3.counts.cost.overBar]).toEqual([false, 7]);
+  });
+  it('review F8: a bar with nothing to measure reads not measured; bar 4 needs all ten controls asked', () => {
+    const w = world();
+    for (const k of Object.keys(w.readings)) w.readings[k] = { outcome: 'no_event' };
+    w.repeatKeys = [];
+    w.controls = [];
+    const b = countsOf(w).bars.map((x) => x.met);
+    expect(b).toEqual([null, null, null, null, null]);
+    w.controls = Array.from({ length: 9 }, () => rec(0.05));
+    expect(countsOf(w).bars[3].met).toBe(false);
+    w.controls.push(rec(0.05));
+    expect(countsOf(w).bars[3].met).toBe(true);
+  });
+  it('review F10: a repeat has the same source only when both sources are numbers', () => {
+    const w = world();
+    w.readings['A01-W1'] = read('against', 1.5);
+    w.repeats['A01-W1'] = read('against', 'two');
+    expect(countsOf(w).counts.repeat).toMatchObject({ sameCall: 2, sameSource: 1 });
+  });
   it('a reading needs the tool and one of the four calls', () => {
     expect(readingOf({ outcome: 'answered', input: null }).why).toBe('no_tool_use');
     expect(readingOf({ outcome: 'answered', input: { call: 'maybe' } }).why).toBe('call_not_one_of_four');
-    expect(scoreOf(undefined).p).toBe(null);
+    expect(scoreOf(undefined)).toMatchObject({ p: null, kind: 'not_searched', usd: null });
   });
+});
+
+it('review F11: the readable file says an event answered without the tool was not written through the tool', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'wcr-render-'));
+  try {
+    const idea = { id: 'A01', group: 'A', book: "the founder's book", slot: 'medium', symbols: ['MRK'], companies: ['Merck'], thesis: 'T', entryDate: '2026-11-01', entered: true, changeMind: null };
+    writeFileSync(path.join(dir, 'inputs.json'), JSON.stringify({ runName: 'r', fake: true, startIso: START, weeks: W, ideas: [idea], books: [{ label: "the founder's book" }], directions: [], missingPlans: [], repeatKeys: [], reads: {} }));
+    writeFileSync(path.join(dir, 'exchanges.json'), JSON.stringify({ exa: {}, searches: {}, controls: [] }));
+    writeFileSync(path.join(dir, 'calls.json'), JSON.stringify({ events: { A01: { outcome: 'answered', input: null } }, readings: Object.fromEntries(W.map((w) => [`A01-W${w.week}`, { outcome: 'no_event' }])), repeats: {}, model: {} }));
+    render(dir);
+    const text = readFileSync(path.join(dir, FILE), 'utf8');
+    expect(text).toContain('**No event was written** (no answer through the tool)');
+    expect(text).not.toContain('(answered)');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 it('no file in this folder holds a write verb as a call, and none imports the Admin SDK but run.mjs', () => {

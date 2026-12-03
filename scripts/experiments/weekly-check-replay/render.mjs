@@ -56,7 +56,11 @@ function ideaSection(L, idea, inputs, calls, rows) {
     const failed = Object.entries(ev.check.checks).filter(([, ok]) => !ok).map(([k]) => k.replace(/_/g, ' '));
     L.push(`- **The event the desk chose:** ${cell(ev.input.event)} *(actor: ${cell(ev.input.actor)})*${failed.length ? ` — failed the check: ${failed.join(', ')}` : ''}`);
     L.push(`- **As a question:** ${cell(ev.input.question)}`);
-  } else L.push(`- **No event was written** (${WHY_WORDS[ev?.outcome] ?? ev?.outcome ?? 'not sent'}): nothing was searched for this idea.`);
+  } else {
+    // Review fix F11 (after the run): an answer without the tool reads as such, not as "answered".
+    const why = ev?.outcome === 'answered' ? 'no_tool_use' : ev?.outcome;
+    L.push(`- **No event was written** (${WHY_WORDS[why] ?? why ?? 'not sent'}): nothing was searched for this idea.`);
+  }
   L.push('', '| Week | Score | Change | The desk\'s call | What the player would be told | Source |', '|---|---|---|---|---|---|');
   for (const w of inputs.weeks) {
     const x = rows.find((r) => r.ideaId === idea.id && r.week === w.week);

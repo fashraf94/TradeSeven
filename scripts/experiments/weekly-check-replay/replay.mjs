@@ -133,10 +133,18 @@ export function toolInputOf(response, name) {
 
 /** The "or" screen: a word list, not a parse. It fails on "or", "either" and "and/or" anywhere in the event. */
 export const OR_SCREEN_RE = /\b(or|either)\b|and\/or/i;
-/** The price screen: a word list, not a judgement. Round 2's price words, plus price, prices, priced, a share or stock moving, and line. */
-export const EVENT_PRICE_RE = /\b(prices?|priced|lines?|(?:shares?|stock|stocks) (?:falls?|fell|drops?|dropped|rises?|rose|jumps?|jumped|slides?|slid|plunges?|plunged|soars?|soared|declines?|declined|gains?|gained|tumbles?|tumbled|rall(?:y|ies|ied)))\b/i;
-/** A date in a question, by screen: a month's name, a four-digit year, or a quarter like Q3. */
-export const DATE_SCREEN_RE = /\b(january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\d{2}|q[1-4])\b/i;
+/**
+ * The price screen: a word list, not a judgement. Round 2's price words, plus price, prices, priced, a share or stock
+ * moving, and line. Review fix F7 (after the run): sinks, sank, sunk, slumps, plummets, tanks and surges added as moves.
+ */
+export const EVENT_PRICE_RE = /\b(prices?|priced|lines?|(?:shares?|stock|stocks) (?:falls?|fell|drops?|dropped|rises?|rose|jumps?|jumped|slides?|slid|plunges?|plunged|soars?|soared|declines?|declined|gains?|gained|tumbles?|tumbled|rall(?:y|ies|ied)|sinks?|sank|sunk|slumps?|slumped|plummets?|plummeted|tanks?|tanked|surges?|surged))\b/i;
+const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december)';
+/**
+ * A date in a question, by screen: a four-digit year, a quarter like Q3, or a month's name beside a day number or after
+ * a time word (in, by, before, after, during, until, through, from, since, on, of, early, mid, late, end). Review fix F7
+ * (after the run): a bare month's name no longer counts, so "may" and "march" as words are not dates.
+ */
+export const DATE_SCREEN_RE = new RegExp(`\\b(?:(?:in|by|before|after|during|until|till|through|from|since|on|of|early|mid|late|end)[\\s-]+${MONTH}|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}|(?:19|20)\\d{2}|q[1-4])\\b`, 'i');
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 

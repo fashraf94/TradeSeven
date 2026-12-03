@@ -124,9 +124,13 @@ async function main() {
   const ids = [[founderUid, 'the-founder']];
   const books = [];
   let other = 1;
+  let founders = 0;
   for (const line of listing.result.books) {
-    const label = line.ownerUid === founderUid ? "the founder's book" : `book ${(other += 1)}`;
-    const slug = label === "the founder's book" ? 'the-founders-book' : `book-${other}`;
+    // Review fix F11 (after the run): a second founder's book gets its own label, so two never share one.
+    const mine = line.ownerUid === founderUid;
+    if (mine) founders += 1;
+    const label = mine ? (founders === 1 ? "the founder's book" : `the founder's book ${founders}`) : `book ${(other += 1)}`;
+    const slug = mine ? (founders === 1 ? 'the-founders-book' : `the-founders-book-${founders}`) : `book-${other}`;
     ids.push([line.bookId, slug], [line.ownerUid, `${slug}-owner`]);
     const book = (await ro.collection('mandates').doc(line.bookId).get()).data() ?? {};
     ids.push([book.attributionAgentId, `${slug}-agent`], [book.currentEpochId, `${slug}-epoch`]);
@@ -167,9 +171,11 @@ async function main() {
     const out = await capped.call(label, content);
     const log = capped.state.log.filter((l) => l.label === label).at(-1) ?? {};
     if (out.refused) return { label, outcome: 'refused_by_cap', input: null, usd: 0, ms: 0 };
-    if (out.error) return { label, outcome: 'transport_error', input: null, usd: log.usd ?? null, ms: log.ms ?? null, error: log.error ?? 'error' };
+    // Review fix F3 (after the run): `priced` says the usd is the call's priced usage, not its charged reservation.
+    const priced = log.inputTokens != null;
+    if (out.error) return { label, outcome: 'transport_error', input: null, usd: log.usd ?? null, priced, ms: log.ms ?? null, error: log.error ?? 'error' };
     const ex = toolInputOf(out.response, toolName);
-    return { label, outcome: 'answered', input: ex.ok ? ex.input : null, usd: log.usd ?? null, ms: log.ms ?? null, stopReason: log.stopReason ?? null };
+    return { label, outcome: 'answered', input: ex.ok ? ex.input : null, usd: log.usd ?? null, priced, ms: log.ms ?? null, stopReason: log.stopReason ?? null };
   };
 
   const events = {};

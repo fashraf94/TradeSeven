@@ -21,9 +21,22 @@
 //   Cost           per idea-week, all in: that week's search (its reported cost) plus its first reading (its priced
 //                  usage). Mean, median and most over idea-weeks with both sent. A month of weekly checks for one book
 //                  of three ideas: 3 × 52 / 12 × the mean. The event calls are once per idea, given beside.
+//
+// REVIEW FIXES (made after the run, from the review and the refuter; none moves a count or a bar of run-20261203b,
+// which the report shows by re-rendering it). Each fix only narrows what counts where a record is missing or unpriced:
+//   F3  A search's cost is the cost it reported (parsedOf); a search that reported none is left out of the cost, not
+//       counted at $0. A call charged its reservation (`priced: false`) is left out likewise. Both are counted apart.
+//   F4  The event calls' cost covers calls that were sent; a call refused before sending is not a $0 call.
+//   F5  Bar 5 and "over the bar" compare in whole micro-dollars, so a week at exactly 3 cents is at the bar.
+//   F8  A bar with nothing to measure reads "not measured" (met: null), never "met". Bar 4 needs all ten controls asked.
+//   F10 A week never searched is "not_searched", not "failed". A request with no results is not "all inside". The
+//       controls' sources are counted beside the idea-weeks'. A repeat has the same source only when both are numbers.
+//   F2  The weeks without a reading are counted beside the alert rate (`unread`).
+// Kept as committed, and stated in the report: bar 2's denominator is every planned repeat (F1); the alert rate is
+// over each idea's four weeks (F2); a held week is judged by whole days (F6); the reading sees the top five (F9).
 
 import { parsedOf, answerOf, stats, round4 } from '../exa-decisions-trial/counts.mjs';
-import { CALLS, WEEKS, insideWeek } from './replay.mjs';
+import { CALLS, CONTROLS, WEEKS, insideWeek } from './replay.mjs';
 
 export const RISE_AT = 0.2;
 export const HIGH_SCORE_AT = 0.6;
@@ -31,6 +44,8 @@ export const CONTROL_CLEAR_AT = 0.1;
 export const CONTROLS_NEEDED = 8;
 export const STEADY_SHARE = 0.9;
 export const COST_BAR_USD = 0.03;
+const MICRO = 1e6;
+const COST_BAR_MICRO = Math.round(COST_BAR_USD * MICRO);
 export const WEEKS_PER_MONTH = 52 / 12;
 export const BOOK_IDEAS = 3;
 const WEAK_EVIDENCE = new Set(['analyst_view', 'rumour']);
@@ -40,13 +55,22 @@ export const TRIAL = Object.freeze({ controlLow: 0.14, controlHigh: 0.275, sprea
 const tally = (list) => list.reduce((acc, k) => { acc[k] = (acc[k] ?? 0) + 1; return acc; }, {});
 const usdOf = (x) => (Number.isFinite(x) ? x : null);
 const sum = (xs) => xs.reduce((s, x) => s + x, 0);
+const microOf = (u) => Math.round(u * MICRO);
+/** A model call's cost when it is priced usage; a call charged its reservation (`priced: false`) has none (F3). */
+const callUsdOf = (r) => (r && r.priced !== false ? usdOf(r.usd) : null);
+/** A model call that was sent: answered or failed in transport. Refused calls were never sent (F4). */
+const wasSent = (r) => r?.outcome === 'answered' || r?.outcome === 'transport_error';
 
-/** The score of a search record: { p } for a probability, else { p: null, kind }. Also its evidence key, when a choice. */
+/**
+ * The score of a search record: { p } for a probability, else { p: null, kind }. Also its evidence key, when a choice,
+ * and its reported cost (`usd`, null when none was reported). A week never searched is kind `not_searched` (F10).
+ */
 export function scoreOf(rec) {
+  if (!rec) return { p: null, kind: 'not_searched', evidence: null, results: [], ok: false, usd: null };
   const parsed = parsedOf(rec);
   const a = answerOf(parsed, 'happened');
   const e = answerOf(parsed, 'evidence', 'choice');
-  return { p: a.kind === 'probability' ? round4(a.p) : null, kind: a.kind, evidence: e.kind === 'choice' ? e.choice : null, results: parsed.ok ? parsed.results : [], ok: parsed.ok };
+  return { p: a.kind === 'probability' ? round4(a.p) : null, kind: a.kind, evidence: e.kind === 'choice' ? e.choice : null, results: parsed.ok ? parsed.results : [], ok: parsed.ok, usd: parsed.ok ? parsed.usd : null };
 }
 
 /** By tenth: [0, 0.1), …, [0.8, 0.9), [0.9, 1]. */
@@ -112,6 +136,7 @@ export function countsOf({ ideas, weeks, events, searches, controls, readings, r
     return {
       ideas: all.length, toldWeeks: sum(all.map((x) => x.told)), weeks: sum(all.map((x) => x.of)), byIdea: distribution(all),
       heldOnly: { toldWeeks: sum(held.map((x) => x.told)), weeks: sum(held.map((x) => x.of)), beforeHeld: rows.filter((x) => x.idea.group === g && !x.held).length },
+      unread: rows.filter((x) => x.idea.group === g && x.r.call === null).length,
     };
   };
   const told = { calls: { all: callTally(groupRows('all')), A: callTally(groupRows('A')), B: callTally(groupRows('B')) }, A: alertOf('A'), B: alertOf('B') };
@@ -142,7 +167,7 @@ export function countsOf({ ideas, weeks, events, searches, controls, readings, r
   // ── The desk's reading, repeated ──
   const pairs = repeatKeys.map((k) => ({ a: readingOf(readings[k]), b: readingOf(repeats[k]) }));
   const both = pairs.filter((p) => p.a.call !== null && p.b.call !== null);
-  const repeat = { planned: repeatKeys.length, bothRead: both.length, sameCall: both.filter((p) => p.a.call === p.b.call).length, sameSource: both.filter((p) => p.a.source === p.b.source).length, notBoth: pairs.length - both.length };
+  const repeat = { planned: repeatKeys.length, bothRead: both.length, sameCall: both.filter((p) => p.a.call === p.b.call).length, sameSource: both.filter((p) => Number.isInteger(p.a.source) && p.a.source === p.b.source).length, notBoth: pairs.length - both.length };
 
   // ── Sources ──
   const sent = rows.filter((x) => x.s.ok);
@@ -152,9 +177,13 @@ export function countsOf({ ideas, weeks, events, searches, controls, readings, r
     for (const x of sent.filter((y) => y.idea.id === i.id)) for (const r of x.s.results) if (typeof r?.url === 'string') seen[r.url] = new Set([...(seen[r.url] ?? []), x.week]);
     return Object.values(seen).filter((s) => s.size >= 2).length;
   });
+  const lastWeek = weekOf.get(WEEKS);
+  const ctlPer = ctl.filter((c) => c.ok).map((c) => ({ n: c.results.length, inside: c.results.filter((r) => insideWeek(r?.publishedDate, lastWeek)).length }));
   const sources = {
     requests: sent.length, results: stats(per.map((p) => p.n)), resultsTotal: sum(per.map((p) => p.n)), insideTotal: sum(per.map((p) => p.inside)),
-    requestsAllInside: per.filter((p) => p.inside === p.n).length, urlsInTwoWeeks: sum(repeatsAcrossWeeks), ideasWithSuch: repeatsAcrossWeeks.filter((n) => n > 0).length,
+    requestsAllInside: per.filter((p) => p.n > 0 && p.inside === p.n).length, requestsNoResults: per.filter((p) => p.n === 0).length,
+    urlsInTwoWeeks: sum(repeatsAcrossWeeks), ideasWithSuch: repeatsAcrossWeeks.filter((n) => n > 0).length,
+    controls: { requests: ctlPer.length, resultsTotal: sum(ctlPer.map((p) => p.n)), insideTotal: sum(ctlPer.map((p) => p.inside)), requestsNoResults: ctlPer.filter((p) => p.n === 0).length },
   };
 
   // ── Evidence kind, by the desk's call ──
@@ -162,13 +191,16 @@ export function countsOf({ ideas, weeks, events, searches, controls, readings, r
   const againstWeak = rows.filter((x) => x.r.call === 'against' && WEAK_EVIDENCE.has(x.s.evidence)).length;
 
   // ── Cost and time ──
-  const costRows = rows.filter((x) => x.rec?.outcome === 'ok' && x.reading?.outcome === 'answered' && usdOf(x.rec.usd) !== null && usdOf(x.reading.usd) !== null);
-  const allIn = costRows.map((x) => x.rec.usd + x.reading.usd);
+  const bothSent = rows.filter((x) => x.rec?.outcome === 'ok' && x.reading?.outcome === 'answered');
+  const costRows = bothSent.filter((x) => x.s.usd !== null && callUsdOf(x.reading) !== null);
+  const allIn = costRows.map((x) => x.s.usd + callUsdOf(x.reading));
+  const allInMicro = costRows.map((x) => microOf(x.s.usd) + microOf(callUsdOf(x.reading)));
   const meanAllIn = allIn.length ? sum(allIn) / allIn.length : null;
-  const eventUsd = ideas.map((i) => usdOf(events[i.id]?.usd)).filter((u) => u !== null);
+  const eventUsd = ideas.map((i) => events[i.id]).filter(wasSent).map(callUsdOf).filter((u) => u !== null);
   const cost = {
-    ideaWeeks: costRows.length, allIn: { ...stats(allIn), mean: meanAllIn }, overBar: allIn.filter((u) => u > COST_BAR_USD).length,
-    search: stats(costRows.map((x) => x.rec.usd)), reading: stats(costRows.map((x) => x.reading.usd)),
+    ideaWeeks: costRows.length, allIn: { ...stats(allIn), mean: meanAllIn }, overBar: allInMicro.filter((m) => m > COST_BAR_MICRO).length,
+    unpriced: { searches: bothSent.filter((x) => x.s.usd === null).length, readings: bothSent.filter((x) => callUsdOf(x.reading) === null).length },
+    search: stats(costRows.map((x) => x.s.usd)), reading: stats(costRows.map((x) => callUsdOf(x.reading))),
     ms: stats(costRows.map((x) => (x.rec.ms ?? 0) + (x.reading.ms ?? 0))),
     eventPerIdea: { ...stats(eventUsd), mean: eventUsd.length ? sum(eventUsd) / eventUsd.length : null },
     monthPerBook: meanAllIn === null ? null : BOOK_IDEAS * WEEKS_PER_MONTH * meanAllIn,
@@ -178,12 +210,14 @@ export function countsOf({ ideas, weeks, events, searches, controls, readings, r
   const cites = rows.filter((x) => x.r.call === 'against' || x.r.call === 'for');
   const citeFails = cites.filter((x) => !(x.reading.check.checks.source_shown && x.reading.check.checks.source_in_week && x.r.source >= 1)).length;
   const steadyNeed = Math.ceil(STEADY_SHARE * repeat.planned);
+  // F8: a bar with nothing to measure is "not measured" (met: null). F5: bar 5 compares whole micro-dollars.
+  const measured = (has, ok) => (has ? ok : null);
   const bars = [
-    { n: 1, name: 'Every against and for call cites a source shown and dated inside its week', met: citeFails === 0, count: `${cites.length - citeFails} of ${cites.length}` },
-    { n: 2, name: 'The same call in at least 9 in 10 repeats', met: repeat.planned > 0 && repeat.sameCall >= steadyNeed, count: `${repeat.sameCall} of ${repeat.planned} (needs ${steadyNeed})` },
-    { n: 3, name: 'No against call rests on a rumour or an analyst\'s view', met: againstWeak === 0, count: `${againstWeak} of ${jumps.all.against}` },
-    { n: 4, name: 'At least 8 of the 10 controls at 0.1 or less', met: controlCounts.atOrBelow >= CONTROLS_NEEDED, count: `${controlCounts.atOrBelow} of ${controlCounts.asked}` },
-    { n: 5, name: 'At most 3 cents per idea-week, all in (the mean)', met: meanAllIn !== null && meanAllIn <= COST_BAR_USD, count: meanAllIn === null ? 'no idea-week priced' : `$${meanAllIn.toFixed(4)}` },
+    { n: 1, name: 'Every against and for call cites a source shown and dated inside its week', met: measured(cites.length > 0, citeFails === 0), count: `${cites.length - citeFails} of ${cites.length}` },
+    { n: 2, name: 'The same call in at least 9 in 10 repeats', met: measured(repeat.planned > 0, repeat.sameCall >= steadyNeed), count: `${repeat.sameCall} of ${repeat.planned} (needs ${steadyNeed})` },
+    { n: 3, name: 'No against call rests on a rumour or an analyst\'s view', met: measured(jumps.all.against > 0, againstWeak === 0), count: `${againstWeak} of ${jumps.all.against}` },
+    { n: 4, name: 'At least 8 of the 10 controls at 0.1 or less', met: measured(controlCounts.asked > 0, controlCounts.asked === CONTROLS && controlCounts.atOrBelow >= CONTROLS_NEEDED), count: `${controlCounts.atOrBelow} of ${controlCounts.asked}` },
+    { n: 5, name: 'At most 3 cents per idea-week, all in (the mean)', met: measured(allInMicro.length > 0, sum(allInMicro) <= COST_BAR_MICRO * allInMicro.length), count: meanAllIn === null ? 'no idea-week priced' : `$${meanAllIn.toFixed(4)}` },
   ];
 
   const readCheckFails = tally(rows.flatMap((x) => (x.r.call !== null ? Object.entries(x.reading.check.checks).filter(([, ok]) => !ok).map(([k]) => k) : [])));
