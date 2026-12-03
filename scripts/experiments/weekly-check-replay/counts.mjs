@@ -33,7 +33,8 @@
 //       controls' sources are counted beside the idea-weeks'. A repeat has the same source only when both are numbers.
 //   F2  The weeks without a reading are counted beside the alert rate (`unread`).
 // Kept as committed, and stated in the report: bar 2's denominator is every planned repeat (F1); the alert rate is
-// over each idea's four weeks (F2); a held week is judged by whole days (F6); the reading sees the top five (F9).
+// over each idea's four weeks (F2); a held week is judged by whole days (F6); the repeats are chosen by position, which
+// can bunch into some weeks when the step is 2 or 4 (F9; this run's step is 3, five repeats a week).
 
 import { parsedOf, answerOf, stats, round4 } from '../exa-decisions-trial/counts.mjs';
 import { CALLS, CONTROLS, WEEKS, insideWeek } from './replay.mjs';
