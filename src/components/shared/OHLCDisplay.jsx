@@ -20,7 +20,9 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // gap \u2014 FX-10, 19 Nov 2026): the row stops that far from the right edge and
 // wraps, so its last field never runs under the price scale on a narrow
 // screen. Absent, the output is unchanged.
-const OHLCDisplay = ({ data, showUnavailable = false, right = null }) => {
+// `rowRef` (opt-in; StockChart passes it only while the Chart view's read draws its marks — FU-6, 2 Dec 2026): the row's
+// element, so the price scale can keep its height clear of the marks. A ref renders nothing: the output is unchanged.
+const OHLCDisplay = ({ data, showUnavailable = false, right = null, rowRef = null }) => {
   if (!data) return null;
   const isGreen = data.close >= data.open;
   const changeColor = showUnavailable && !(isNum(data.open) && isNum(data.close))
@@ -30,7 +32,7 @@ const OHLCDisplay = ({ data, showUnavailable = false, right = null }) => {
   const bound = isNum(right) && right >= 0;
 
   return (
-    <div style={{
+    <div ref={rowRef} style={{
       position: 'absolute',
       top: '8px',
       left: '8px',

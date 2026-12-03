@@ -163,6 +163,131 @@ describe('the harness (premise): a battle mount with the read on shows the check
   });
 });
 
+// ── FU-4 and FU-7: the heights, measured ─────────────────────────────────────────────────────────────────────────────
+// jsdom has no layout. Each row lends the page a layout: the view's height (the shell measures [data-shell-view]), the
+// chart's control row (the pin's chart root's first child), and where the read's page, its lead and its first line of
+// today so far sit. The plot's height is what the modal hands the chart (the library's createChart height).
+const browse = async () => {
+  await act(async () => { root.render(<AssetResearchModal asset={{ symbol: 'AAPL', name: 'Apple Inc', price: 103.2, percentChange: 0.6 }} onClose={() => {}} version={2} actionConfig={{ label: 'Add to Watchlist', onClick: () => {}, variant: 'primary' }} />); });
+  await flush();
+};
+const PAGE_TOP = 520;
+/** Lends the page a layout; returns its undo. `today`: the first line of today so far, px under the page's top (null: none). */
+function layout({ view = 662, ctrl = 56, today = 180, leadBottom = 150 } = {}) {
+  const saved = ['clientHeight', 'offsetHeight'].map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+  const savedRect = Element.prototype.getBoundingClientRect;
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-shell-view') ? view : 0; } });
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { const p = this.parentElement; return p && p.parentElement?.hasAttribute('data-chart-pin') && p.firstElementChild === this ? ctrl : 0; } });
+  Element.prototype.getBoundingClientRect = function rect() {
+    const box = (top, height) => ({ top, bottom: top + height, height, left: 0, right: 390, width: 390, x: 0, y: top });
+    if (this.hasAttribute('data-chart-read-page')) return box(PAGE_TOP, 800);
+    if (this.hasAttribute('data-chart-read-today') && today !== null) return box(PAGE_TOP + today, 34);
+    if (this.hasAttribute('data-chart-read-lead')) return box(PAGE_TOP + leadBottom - 42, 42);
+    return box(0, 0);
+  };
+  return () => {
+    for (const [k, d] of saved) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
+    Element.prototype.getBoundingClientRect = savedRect;
+  };
+}
+const plotHeight = () => rec.charts.at(-1)?.opts?.height ?? null;
+// today's line box: the band's mono 11.5 px at line-height 1.45 (jsdom reports the unitless 1.45: 11.5 × 1.45)
+const headFor = (today) => Math.ceil(today + 11.5 * 1.45) + 8;
+const shellChartH = (view) => Math.max(240, Math.min(560, view - 44 - 72));
+
+describe('FU-4: the whole headline is in view on open — the plot takes what is left, never under 220 px', () => {
+  it('browse, a 662 px view: the plot is the view less the control row and the headline (eyebrow … first line of today)', async () => {
+    const undo = layout({ view: 662, ctrl: 56, today: 180 });
+    try {
+      await browse();
+      expect($('[data-chart-read-today]')).toBeTruthy();
+      expect(plotHeight()).toBe(662 - 56 - headFor(180));
+      expect(plotHeight()).toBeLessThan(shellChartH(662)); // today's 546 px left the headline under the action row
+    } finally { undo(); }
+  });
+  it('no line of today so far (before the open): the headline ends at the lead\'s last line', async () => {
+    vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z')); // Wed 8:00 AM ET: the session has not opened
+    const undo = layout({ view: 662, ctrl: 56, today: 180, leadBottom: 150 });
+    try {
+      await browse();
+      expect($('[data-chart-read-today]')).toBeNull();
+      expect(plotHeight()).toBe(662 - 56 - (150 + 8));
+    } finally { undo(); }
+  });
+  it('a short view: never under 220 px — the page scrolls for the rest', async () => {
+    const undo = layout({ view: 420, ctrl: 56, today: 180 });
+    try {
+      await browse();
+      expect(plotHeight()).toBe(220);
+    } finally { undo(); }
+  });
+  it('a tall view: never taller than today\'s plot', async () => {
+    const undo = layout({ view: 1200, ctrl: 56, today: 180 });
+    try {
+      await browse();
+      expect(plotHeight()).toBe(shellChartH(1200));
+    } finally { undo(); }
+  });
+  it('the battle mount: its measured control row (a wrapped battle bar) and the record-day chips inside the headline', async () => {
+    const undo = layout({ view: 662, ctrl: 91, today: 230 });
+    try {
+      await open();
+      await toChart();
+      expect(plotHeight()).toBe(662 - 91 - headFor(230));
+    } finally { undo(); }
+  });
+  it('no read shown — the read off, still loading, or failed — keeps today\'s height', async () => {
+    for (const setup of [
+      () => { FLAG.read = 'off'; },
+      () => { net.read = () => new Promise(() => {}); },
+      () => { net.read = answer(500, { error: 'down' }); },
+    ]) {
+      setup();
+      const undo = layout({ view: 662, ctrl: 56, today: 180 });
+      try {
+        await browse();
+        await toChart(); // the read off opens on Analysis (OV-5)
+        expect($('[data-chart-read-today]')).toBeNull();
+        expect(plotHeight()).toBe(shellChartH(662));
+      } finally {
+        undo();
+        act(() => root.unmount()); container.remove(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
+        FLAG.read = 'on'; net.read = answer(200, RB.VALID_PULLBACK); rec.charts.length = 0;
+      }
+    }
+  });
+});
+
+describe('FU-7: the placeholders take the measured control row on the read\'s path', () => {
+  it('Battle\'s loading box after the 1D chart measured a wrapped 91 px row: the plot and that row', async () => {
+    const undo = layout({ view: 662, ctrl: 91, today: 230 });
+    try {
+      let release;
+      net.intradayGate = new Promise((r) => { release = r; });
+      await open();
+      await toChart();
+      const plot = plotHeight();
+      await click(chartPill('battle'));
+      const box = $('[data-shell-chart-state^="battle-"]');
+      expect(box).toBeTruthy();
+      expect(box.style.height).toBe(`${plot + 91}px`);
+      release();
+    } finally { undo(); }
+  });
+  it('the read off: Battle\'s loading box keeps today\'s 44 px row', async () => {
+    FLAG.read = 'off';
+    const undo = layout({ view: 662, ctrl: 91, today: 230 });
+    try {
+      net.intradayGate = new Promise(() => {});
+      await open();
+      await toChart();
+      const plot = plotHeight();
+      await click(chartPill('battle'));
+      expect($('[data-shell-chart-state^="battle-"]').style.height).toBe(`${plot + 44}px`);
+    } finally { undo(); }
+  });
+});
+
 describe('FU-3 (founder Q-3): on the Battle chart, no hint and no lit rows; 1D and 1W stay as built', () => {
   it('on 1D the battle mount keeps the hint and the tappable rows (as built)', async () => {
     await open();

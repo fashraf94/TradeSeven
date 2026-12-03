@@ -614,14 +614,31 @@ const AssetResearchModal = ({
   const readAfterRef = useRef(null);
   // PG-2: the chart has two heights — the shell's at the top of the view; about a third of the view's height (never under
   // 180 px) once the player scrolls into the checks. Never compact in a quiet state (PG-7).
-  const compactChartH = Math.min(shellChartH, Math.max(180, Math.round(shellBodyHeight / 3)));
+  // FU-4 / FU-7 (build prompt of 2 Dec 2026), on the read's path only: the chart's control row and the read's headline,
+  // as measured in the page (null until measured; jsdom never measures).
+  const [readCtrlH, setReadCtrlH] = useState(null);
+  const [readHeadH, setReadHeadH] = useState(null);
+  // FU-4: the whole headline is in view on open, above the action row — the eyebrow, its date, the change chip, the whole
+  // lead and the first line of today so far (on a battle mount the record-day chips above them). The peek under the
+  // chart grows from 72 px to the headline's measured height; the plot takes what is left, never under 220 px and never
+  // taller than today's; where both do not fit, the page scrolls. Only while a read is shown and measured — loading, a
+  // hidden read, a failed one and every view without the read keep today's height (shellChartH; 💣 always does).
+  const readHeadShown = readReady && readLine != null && shellView === 'chart';
+  const readFullH = readHeadShown && shellBodyHeight > 0 && readHeadH > 0
+    ? Math.max(220, Math.min(shellChartH, shellBodyHeight - (readCtrlH > 0 ? readCtrlH : 56) - readHeadH))
+    : shellChartH;
+  const compactChartH = Math.min(readFullH, Math.max(180, Math.round(shellBodyHeight / 3)));
   // Review L2B-3: the chart pins only where the view holds the compact chart (its control row, 56 px with the Rule chip, and
   // its plot) AND a page under it; on a short view (a phone on its side, a short window) it scrolls away with the page at
   // its full height, never compact. Before the view is measured (0), as designed: pinned.
   const pinned = checksShown && (!(shellBodyHeight > 0) || shellBodyHeight - (56 + compactChartH) >= 160);
   const compact = pinned && readCompact;
   // The chart block's plot at its height now: the chart and its own placeholders (loading, error, Battle's) alike (L2B-2).
-  const plotH = compact ? compactChartH : shellChartH;
+  const plotH = compact ? compactChartH : readFullH;
+  // FU-7: the chart's placeholders (loading, error, Battle's loading box) stand in for the whole chart block — on the
+  // read's path its control row as last measured (the Rule chip, a wrapped battle row); before any measure, and off
+  // the read's path, today's 44 px.
+  const ctrlRowH = chartRead.status !== 'off' && readCtrlH > 0 ? readCtrlH : 44;
   // What the chart is handed (ChartRead/chartProps.js): UC-1's unadjusted 1D candles exactly where the read shows,
   // the Rule chip and the marks on 1D and 1W, the one 20-day stub on Battle; nothing without a read.
   // Only on bars that ARE the timeframe's (review L2-1: the hook keeps the old series until the new one lands); a
@@ -680,7 +697,7 @@ const AssetResearchModal = ({
     readCompactWasRef.current = compact;
     const el = readAfterRef.current;
     if (was === compact || !el) return undefined;
-    const delta = shellChartH - compactChartH;
+    const delta = readFullH - compactChartH;
     let controls = null;
     try {
       controls = animate(el, { y: [compact ? delta : -delta, 0] }, motionToken('smooth', { reducedMotion }));
@@ -702,6 +719,55 @@ const AssetResearchModal = ({
     ro.observe(el);
     return () => ro.disconnect();
   }, [pinned]);
+  // FU-7 / FU-4: the chart's control row, measured whenever the chart block shows a chart (StockChart's root is the
+  // pin's first child, its control row that root's first child; a placeholder carries data-shell-chart-state). Kept for
+  // the modal's life, so a placeholder that replaces the chart (Battle's loading box) takes the row it stands in for.
+  const chartStateKey = `${chartRead.status}|${battleShown ? battleSeries.status : researchData.timeframe}|${currentAsset?.symbol ?? ''}|${plotH}`;
+  React.useLayoutEffect(() => {
+    if (chartRead.status === 'off') return undefined;
+    const root = chartPinRef.current?.firstElementChild;
+    const row = root && !root.hasAttribute('data-shell-chart-state') ? root.firstElementChild : null;
+    if (!row) return undefined;
+    const measure = () => { const h = row.offsetHeight; if (h > 0) setReadCtrlH((p) => (p === h ? p : h)); };
+    measure();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [chartStateKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the key names every change of the chart block
+  // FU-4: the headline's height under the chart, where it sits in the page — from the page's own top (the record-day
+  // chips' top on a battle mount) to the first line of today so far, or to the lead's last line without one — and a
+  // little air. Only the FIRST line of today so far: the live price in it never moves the chart. Measured only with a
+  // layout (a box with a height): jsdom keeps today's height.
+  const readHeadKey = readHeadShown ? `${readLine.state}|${readLine.change ?? ''}|${readLine.lead ?? ''}|${readLine.rest ?? ''}|${readLine.second ?? ''}|${readLine.today != null}` : null;
+  React.useLayoutEffect(() => {
+    const page = readAfterRef.current;
+    if (readHeadKey === null || !page) return undefined;
+    const measure = () => {
+      const box = page.getBoundingClientRect();
+      if (!(box.height > 0)) return;
+      const today = page.querySelector('[data-chart-read-today]');
+      let bottom = null;
+      if (today) {
+        const cs = getComputedStyle(today);
+        const lh = parseFloat(cs.lineHeight);
+        const fs = parseFloat(cs.fontSize);
+        const line = String(cs.lineHeight).endsWith('px') && lh > 0 ? lh : fs > 0 ? fs * 1.45 : 0;
+        bottom = today.getBoundingClientRect().top + line;
+      } else {
+        const lead = page.querySelector('[data-chart-read-lead]');
+        if (lead) bottom = lead.getBoundingClientRect().bottom;
+      }
+      if (bottom === null) return;
+      const h = Math.ceil(bottom - box.top) + 8;
+      if (h > 0) setReadHeadH((p) => (p === h ? p : h));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(page);
+    return () => ro.disconnect();
+  }, [readHeadKey]);
   // (Build C's drawer geometry — the shorter chart above the drawer, its mid snap and
   // footer — is replaced by the shell, R-28: the sheet now lives only in the shell.)
 
@@ -1048,7 +1114,7 @@ const AssetResearchModal = ({
               const chartBlock = (<>
             {battleShown && battleSeries.status !== 'ready' && (
               // BC2-1: the Battle bars' own states — loading, a refused or failed request (Retry is a tap), none yet.
-              <div data-shell-chart-state={`battle-${battleSeries.status}`} style={{ height: `${plotH + 44}px`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', background: ST.bg }}>
+              <div data-shell-chart-state={`battle-${battleSeries.status}`} style={{ height: `${plotH + ctrlRowH}px`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', background: ST.bg }}>
                 {battleSeries.status === 'loading' || battleSeries.status === 'idle'
                   ? <div style={{ width: '90%', height: `${Math.max(60, plotH - 24)}px`, borderRadius: '8px', background: ST.surface }} />
                   : <span style={{ color: ST.ink2, fontSize: '14px', textAlign: 'center', padding: '0 16px' }}>{battleSeries.status === 'empty' ? SHELL_COPY.battleEmpty : SHELL_COPY.battleUnavailable}</span>}
@@ -1068,12 +1134,12 @@ const AssetResearchModal = ({
               </div>
             )}
             {!battleShown && researchData.loading && !researchData.ohlcvData && (
-              <div data-shell-chart-state="loading" style={{ height: `${plotH + 44}px`, display: 'flex', alignItems: 'center', justifyContent: 'center', background: ST.bg }}>
+              <div data-shell-chart-state="loading" style={{ height: `${plotH + ctrlRowH}px`, display: 'flex', alignItems: 'center', justifyContent: 'center', background: ST.bg }}>
                 <div style={{ width: '90%', height: `${Math.max(60, plotH - 24)}px`, borderRadius: '8px', background: ST.surface }} />
               </div>
             )}
             {!battleShown && researchData.error && !researchData.ohlcvData && (
-              <div data-shell-chart-state="error" style={{ height: `${plotH + 44}px`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', background: ST.bg }}>
+              <div data-shell-chart-state="error" style={{ height: `${plotH + ctrlRowH}px`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', background: ST.bg }}>
                 <span style={{ color: ST.ink2, fontSize: '14px' }}>{SHELL_COPY.chartUnavailable}</span>
                 <button type="button" onClick={researchData.retry} style={{ padding: '6px 16px', borderRadius: '6px', border: `1px solid ${ST.hair}`, background: ST.surface, color: ST.teal, fontWeight: 600, cursor: 'pointer' }}>
                   <span style={{ fontSize: '12px' }}>{SHELL_COPY.chartRetry}</span>
@@ -1106,6 +1172,8 @@ const AssetResearchModal = ({
                 {...(sheetView?.chart ? { markers: sheetView.chart.markers, priceLines: sheetView.chart.priceLines } : {})}
                 {...(battleSpec ? { battlePill: { label: SHELL_COPY.timeBattle }, onMarkerTap: (id) => { if (typeof id === 'string' && id.startsWith('day:')) onRecordDay(); } } : {})}
                 {...(readChart || {})}
+                // FU-5: the read's path hands its compact state (true or false); every other chart is handed none.
+                {...(chartRead.status !== 'off' ? { compact } : {})}
               />
             )}
               </>);
@@ -1153,7 +1221,7 @@ const AssetResearchModal = ({
                 note={!battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W') ? CHART_READ_COPY.weeklyAveragesNote : null}
                 // Tab never leaves a row under the pinned chart: the chart block's measured height (before the first
                 // measure, its 44 px control row and plot), and a little air.
-                scrollMarginTop={pinned ? (readPinH > 0 ? readPinH : 44 + plotH) + 8 : 0}
+                scrollMarginTop={pinned ? (readPinH > 0 ? readPinH : ctrlRowH + plotH) + 8 : 0}
               />
             )}
             {/* SQ-1: today's Technical tab, below the chart in the same scroll; a level tapped here still lights on the chart */}

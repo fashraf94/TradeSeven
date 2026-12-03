@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { createChart, createSeriesMarkers, CandlestickSeries, HistogramSeries, LineSeries, AreaSeries } from 'lightweight-charts';
 import { HOLO_COLORS } from '../../constants/holoTheme';
 import { barTimeOf } from './Sheet/battleChart.js';
@@ -7,7 +7,7 @@ import { detectTrendlines } from './trendlineDetection';
 import OHLCDisplay from '../shared/OHLCDisplay';
 import { getDailyHL } from '../../services/websocketService';
 import { priceDecimals } from './priceFormat';
-import { RuleMarksPrimitive } from './ChartRead/ruleMarksPrimitive.js';
+import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
 import { readToken } from '../../theme/cssTokens.js';
@@ -38,6 +38,13 @@ const weekStartOf = (dateKey) => {
   return d.toISOString().slice(0, 10);
 };
 const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+// The read's basis note (UC-3): its place under the OHLC row — the style below and FU-6's clearance read the same numbers.
+const BASIS_NOTE_TOP = 26;
+const BASIS_NOTE_H = 14;
+// FU-5: the compact chart's range — the last 30 sessions on 1D, the last 12 weeks on 1W (all bars if fewer).
+export const COMPACT_BARS = Object.freeze({ '1D': 30, '1W': 12 });
+// FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
+const SCALE_TOP = 0.2;
 
 /**
  * StockChart - Interactive candlestick chart with volume, timeframe selector, and overlays.
@@ -99,11 +106,16 @@ const StockChart = ({
   //                and drawn by a series primitive on 1D and 1W (MK-4 – MK-6).
   //   dailyStub    { value, label } — the Battle chart's one stub at the right edge (MK-5).
   //   ruleChip     { on, onToggle } — the "Rule" chip beside SMA · S/R · Idea (CR-5, MK-7).
+  //   compact      the read's path (build prompt of 2 Dec 2026, FU-5): handed — true or false — only while the read is
+  //                asked for; absent (null) everywhere else. true: the pinned chart at its compact height — no volume
+  //                bars, the last 30 sessions (1D) or 12 weeks (1W) in view; back at full height the player's own range
+  //                and the volume return, and a pan or zoom made while compact is forgotten.
   candleBasis = null,
   basisNote = null,
   ruleMarks = null,
   dailyStub = null,
   ruleChip = null,
+  compact = null,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -118,6 +130,13 @@ const StockChart = ({
   const isHoveringCandleRef = useRef(false);
   const savedRangeRef = useRef(null);
   const lastTimeframeRef = useRef(null);
+  // FU-5: was the last build compact, and the player's full-height range from before it went compact.
+  const isCompact = compact === true;
+  const lastCompactRef = useRef(false);
+  const fullRangeRef = useRef(null);
+  // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
+  const ohlcRowRef = useRef(null);
+  const overlayClearRef = useRef({ key: null, px: 0 });
 
   const [ohlcData, setOhlcData] = useState(null);
   // FX-10: the right price scale's width as the library measures it (null until it can say).
@@ -654,8 +673,8 @@ const StockChart = ({
         console.error('[StockChart] setData error:', err);
       }
 
-      // Volume histogram
-      try {
+      // Volume histogram — FU-5: none while compact (the crosshair reads the bar's own volume instead)
+      if (!isCompact) try {
         const volumeSeries = chart.addSeries(HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: 'volume',
@@ -682,8 +701,39 @@ const StockChart = ({
 
     const isTimeframeChange = lastTimeframeRef.current !== timeframe;
     lastTimeframeRef.current = timeframe;
+    // FU-5: the compact chart's own range on 1D and 1W. Going compact keeps the player's full-height range (the one the
+    // last build's cleanup saved) and shows the last COMPACT_BARS bars; a pan or zoom while compact lasts while compact
+    // (each rebuild restores it); back at full height the kept range returns (fitted after a change of timeframe).
+    const wasCompact = lastCompactRef.current;
+    lastCompactRef.current = isCompact;
+    const compactRanged = !isBombView && !isSpectateView && (timeframe === '1D' || timeframe === '1W');
+    const lastBars = () => {
+      const n = COMPACT_BARS[timeframe];
+      const len = chartData.length;
+      if (len > n) chart.timeScale().setVisibleLogicalRange({ from: len - n - 0.5, to: len - 0.5 });
+      else chart.timeScale().fitContent();
+    };
 
-    if (isSpectateView) {
+    if (compactRanged && isCompact) {
+      if (!wasCompact) {
+        fullRangeRef.current = isTimeframeChange ? null : savedRangeRef.current;
+        lastBars();
+      } else if (isTimeframeChange || !savedRangeRef.current) {
+        fullRangeRef.current = isTimeframeChange ? null : fullRangeRef.current;
+        lastBars();
+      } else {
+        try { chart.timeScale().setVisibleLogicalRange(savedRangeRef.current); } catch { lastBars(); }
+      }
+    } else if (compactRanged && wasCompact) {
+      const full = isTimeframeChange ? null : fullRangeRef.current;
+      fullRangeRef.current = null;
+      if (full) {
+        try { chart.timeScale().setVisibleLogicalRange(full); } catch { chart.timeScale().fitContent(); }
+      } else {
+        chart.timeScale().fitContent();
+      }
+      savedRangeRef.current = null;
+    } else if (isSpectateView) {
       // Spectate: wider candles, right margin, fit all returned candles
       // barSpacing 12+ makes hourly fallback candles large and readable
       chart.timeScale().applyOptions({ barSpacing: 12, rightOffset: 3 });
@@ -733,7 +783,7 @@ const StockChart = ({
         if (candle) {
           const vol = volumeSeriesRef.current
             ? param.seriesData.get(volumeSeriesRef.current)
-            : null;
+            : (isCompact ? { value: chartData.find((c) => c.time === param.time)?.volume || 0 } : null);
           isHoveringCandleRef.current = true;
           setOhlcData({
             // B-10 / E-1 item 4: the scaffold's open is rendering only.
@@ -800,7 +850,11 @@ const StockChart = ({
       chartRef.current = null;
       candleSeriesRef.current = null;
     };
-  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]);
+
+  // The read's path (FU-4, FU-5): the chart is rebuilt when its height changes (the read's headline, the compact chart);
+  // the overlays below re-apply to the new chart then. Off the read's path (null) their dependencies are today's.
+  const overlayRebuild = compact != null ? `${height}|${isCompact ? 1 : 0}` : null;
 
   // Bomb view: subtle style enhancement when price is within 0.5% of a threshold
   // No animation — just thicker line + brighter color to signal proximity
@@ -881,7 +935,7 @@ const StockChart = ({
         console.warn(`[StockChart] SMA ${key} error:`, e);
       }
     });
-  }, [showSMA, smaData, chartData, ohlcvData, isBombView]);
+  }, [showSMA, smaData, chartData, ohlcvData, isBombView, overlayRebuild]);
 
   // S/R level overlay
   useEffect(() => {
@@ -917,7 +971,7 @@ const StockChart = ({
         console.warn('[StockChart] Level line error:', e);
       }
     });
-  }, [showSR, levels, chartData, isBombView]);
+  }, [showSR, levels, chartData, isBombView, overlayRebuild]);
 
   // Trendline overlay (auto-drawn, 1D and 1W only)
   useEffect(() => {
@@ -950,7 +1004,7 @@ const StockChart = ({
         console.warn('[StockChart] Trendline error:', e);
       }
     });
-  }, [trendlines, chartData]);
+  }, [trendlines, chartData, overlayRebuild]);
 
   // Active highlight line (from TechnicalTabV2 tap)
   useEffect(() => {
@@ -977,7 +1031,7 @@ const StockChart = ({
     } catch (e) {
       console.warn('[StockChart] Highlight line error:', e);
     }
-  }, [activeHighlight, chartData, isBombView]);
+  }, [activeHighlight, chartData, isBombView, overlayRebuild]);
 
   // Build C (BC-8, BC-9): the record's price lines — the measured entry, the
   // idea's conditions behind the Idea pill, a tapped pack item's price. Absent
@@ -1029,7 +1083,7 @@ const StockChart = ({
         console.warn('[StockChart] Sheet line error:', e);
       }
     }
-  }, [priceLines, showIdea, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [priceLines, showIdea, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]);
 
   // Build C (BC-8): the record as dots, 1D only (1W draws the price pins only),
   // through createSeriesMarkers — re-applied whenever the series is rebuilt
@@ -1064,7 +1118,7 @@ const StockChart = ({
     } catch (e) {
       console.warn('[StockChart] Markers error:', e);
     }
-  }, [markers, chartData, height, timeframe, isBombView, isBattleView, battlePill, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]); // eslint-disable-line react-hooks/exhaustive-deps -- markerBarTime reads chartData, timeframe and isBattleView, all listed
+  }, [markers, chartData, height, timeframe, isBombView, isBattleView, battlePill, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]); // eslint-disable-line react-hooks/exhaustive-deps -- markerBarTime reads chartData, timeframe and isBattleView, all listed
 
   // A tap on a marker (BC2-3: the 1D / 1W counted marker opens Battle): the library's own hit test.
   useEffect(() => {
@@ -1073,7 +1127,7 @@ const StockChart = ({
     const onClick = (param) => { if (typeof param?.hoveredObjectId === 'string') onMarkerTap(param.hoveredObjectId); };
     chart.subscribeClick(onClick);
     return () => { try { chart.unsubscribeClick(onClick); } catch { /* the chart is gone */ } };
-  }, [onMarkerTap, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [onMarkerTap, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]);
 
   // The Chart view's read (MK-4 – MK-6): the rule's marks, as one series primitive on the candle series, re-attached
   // whenever the series is rebuilt (this effect carries the chart effect's dependencies, as the markers' does —
@@ -1102,8 +1156,50 @@ const StockChart = ({
     }
     const onDaily = (timeframe === '1D' || timeframe === '1W') && !isBattleView;
     const items = onDaily && ruleMarks ? placeMarks({ ...ruleMarks, barTimes: chartData.map((b) => b.time), timeframe }) : [];
+    // FU-6: no mark under the OHLC row or the basis note. Where marks are drawn, the price scale's top margin is at
+    // least that height and a square (the series' own margins kept — the markers' among them); with none drawn the
+    // scale is the base one. The squares themselves keep below it too (the primitive's top inset).
+    if (!cur.provider) {
+      const primitive = cur.primitive;
+      const chart = chartRef.current;
+      cur.provider = (base) => {
+        const r = base();
+        const sc = primitive.scene || {};
+        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub;
+        const clear = overlayClearRef.current.px;
+        if (!r || !primitive.attachedTo || !drawn || !(clear > 0)) return r;
+        let h = null;
+        try { h = chart?.paneSize?.()?.height ?? null; } catch { h = null; }
+        if (!(typeof h === 'number' && h > 0)) return r;
+        const need = Math.max(0, clear + SQUARE - SCALE_TOP * h);
+        const m = r.margins || null;
+        return { priceRange: r.priceRange, margins: { above: Math.max(m?.above ?? 0, need), below: m?.below ?? 0 } };
+      };
+      try { series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* the base scale stays */ }
+    }
+    cur.primitive.setTopInset?.(overlayClearRef.current.px);
     cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null });
-  }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]);
+
+  // FU-6: the height the price scale keeps clear — the bottom of the OHLC row (it wraps on a narrow plot, FX-10) or of
+  // the basis note, whichever is lower; held at its largest for this plot's height and width, so a crosshair that
+  // changes the row's words never moves the scale. Measured only while the read's marks are wanted.
+  useLayoutEffect(() => {
+    if (!wantsRuleMarks) return;
+    const row = ohlcRowRef.current;
+    const width = chartContainerRef.current?.clientWidth ?? 0;
+    const key = `${height}|${width}`;
+    const rowBottom = row ? row.offsetTop + row.offsetHeight : 0;
+    const px = Math.max(rowBottom, basisNote ? BASIS_NOTE_TOP + BASIS_NOTE_H : 0);
+    const held = overlayClearRef.current;
+    const next = held.key === key ? Math.max(held.px, px) : px;
+    if (held.key === key && next === held.px) return;
+    overlayClearRef.current = { key, px: next };
+    const cur = ruleMarksRef.current;
+    if (!cur) return;
+    cur.primitive.setTopInset?.(next);
+    if (cur.provider) { try { cur.series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* ok */ } }
+  });
 
   // The open marker's label (BC-8: one open label), when its marker has a bar on the chart.
   const openPin = (() => {
@@ -1205,12 +1301,12 @@ const StockChart = ({
         />
 
         {/* OHLC overlay — hidden in spectate view (back button uses same position) */}
-        {!isSpectateView && <OHLCDisplay data={displayOhlc} showUnavailable={controlled} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} />}
+        {!isSpectateView && <OHLCDisplay data={displayOhlc} showUnavailable={controlled} {...(axisWidth !== null ? { right: axisWidth + 8 } : {})} {...(wantsRuleMarks ? { rowRef: ohlcRowRef } : {})} />}
 
         {/* The Chart view's read (UC-3): the candles' basis, once, right-aligned under the OHLC row (a phone's OHLC row fills
             its width), left of the price scale */}
         {basisNote && (
-          <div data-basis-note style={{ position: 'absolute', top: 26, right: 64, zIndex: 2, pointerEvents: 'none', fontSize: 10, lineHeight: '14px', height: 14, padding: '0 4px', borderRadius: 4, background: HOLO_COLORS.bgDeep, color: HOLO_COLORS.textSecondary, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', whiteSpace: 'nowrap' }}>
+          <div data-basis-note style={{ position: 'absolute', top: BASIS_NOTE_TOP, right: 64, zIndex: 2, pointerEvents: 'none', fontSize: 10, lineHeight: `${BASIS_NOTE_H}px`, height: BASIS_NOTE_H, padding: '0 4px', borderRadius: 4, background: HOLO_COLORS.bgDeep, color: HOLO_COLORS.textSecondary, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', whiteSpace: 'nowrap' }}>
             {basisNote}
           </div>
         )}

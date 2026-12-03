@@ -92,6 +92,18 @@ describe('layoutRuleMarks — the primitive\'s geometry (MK-4, CR-4)', () => {
     expect(path.points[2]).toEqual([320 + 5, 1000 - 140.7 + BRACKET_DROP]);
     expect(ops.filter((o) => o.op === 'line' && o.n !== 'stub')).toHaveLength(1);
   });
+  it('FU-6: no square above the top inset (the OHLC row and the note) — a crowded square steps down, never under them', () => {
+    // three ticks within a few dollars near the top of a 300 px pane: their squares would stack a square above the first
+    const crowd = { items: [1, 2, 3].map((n) => ({ n, kind: 'tick', time: 20, value: 1000 - 52 - n * 0.4, lit: false })) };
+    const pane = { ...at, toY: (p) => 1000 - p, height: 300 };
+    const free = layoutRuleMarks(crowd, pane).filter((o) => o.op === 'square');
+    expect(Math.min(...free.map((o) => o.y - SQUARE / 2))).toBeLessThan(40); // without the inset one sits under 40 px
+    const inset = layoutRuleMarks(crowd, { ...pane, top: 40 }).filter((o) => o.op === 'square');
+    expect(inset).toHaveLength(3);
+    for (const o of inset) expect(o.y - SQUARE / 2).toBeGreaterThanOrEqual(40);
+    // no inset (0, absent) is today's layout exactly
+    expect(layoutRuleMarks(crowd, { ...pane, top: 0 })).toEqual(layoutRuleMarks(crowd, pane));
+  });
   it('a mark off the price scale or off the time scale is not drawn (the library answers null)', () => {
     const ops = layoutRuleMarks({ items: [{ n: 1, kind: 'tick', time: 20, value: 1, lit: false }, { n: 2, kind: 'tick', time: 99, value: 1, lit: false }] }, { ...at, toY: () => null });
     expect(ops).toEqual([]);
