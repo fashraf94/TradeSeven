@@ -406,7 +406,7 @@ To re-render: `node scripts/experiments/directions-paper-test/render.mjs --run r
   - **B, the plan checks:** `checks.mjs` and `directions.mjs` against the product code they call. It re-ran `checkPlan` over all 99 plans and found 0 differences from the stored results.
   - **C, conduct and safety:** the prompt's rules on reads, credentials, the cap, ids and model text.
 - A refuter then took each finding: one for lens A, one for lenses B and C. Each refuter re-ran its own scripts instead of reasoning from the finding.
-- The fixes are in `fcacdb72` (test rows, from the first mutation battery) and `bff53d8e` (code and tests). Later commits change this report only.
+- The fixes are in `fcacdb72` (test rows, from the first mutation battery) and `bff53d8e` (code and tests). Later commits change docs only: this report and its README row.
 
 | Id | Finding | Verdict | What changed |
 |---|---|---|---|
