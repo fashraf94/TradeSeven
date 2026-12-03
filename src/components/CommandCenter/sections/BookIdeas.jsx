@@ -15,6 +15,7 @@
 //      (DeskSection's "Ideas the desk passed on"), from the view's `desks[].passed`.
 // The design's saved-observation line ("Saved. Your agent may draft from it at a close.") is not drawn (spec §5). Nothing here reads,
 // measures, waits or listens: the view is the book scope's one read; the door is the shell's section, its actions the shell's.
+// Amendment J PH-108: each slot's heading ("Medium-term · XOM · CVX") is drawn in its parts, each kept whole (BookBand.jsx KeptParts).
 
 import React, { useRef, useState } from 'react';
 import { HistoryTab, IdeaPanel } from '../../PracticeField/IdeaBookScreen';
@@ -28,6 +29,7 @@ import { formatHubTime } from '../hub/hubDate';
 import { RESEARCH_DOOR_STATUS } from '../hub/researchDoorView';
 import { C, HAIR } from '../hub/hubStyle';
 import { HubButton, HubLink, Icon, LoadingLine, Section, useHubComposition } from '../HubParts';
+import { KeptParts } from '../BookBand';
 
 const wrap = { overflowWrap: 'anywhere', minWidth: 0 };
 
@@ -103,7 +105,7 @@ function InThePortfolio({ view }) {
         <div data-hub-book-ideas-grid="" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 14, alignItems: 'start' }}>
           {groups.map((g) => (
             <div key={g.slot} data-hub-book-idea={g.slot} data-hub-book-idea-state={g.state}>
-              <BookEyebrow style={{ marginBottom: 8, paddingLeft: 4 }}>{BOOK.ideas.ideaHeading(g.slotName, g.namesText)}</BookEyebrow>
+              <BookEyebrow style={{ marginBottom: 8, paddingLeft: 4 }}><KeptParts text={BOOK.ideas.ideaHeading(g.slotName, g.namesText)} /></BookEyebrow>
               <IdeaPanel g={g} rail />
             </div>
           ))}

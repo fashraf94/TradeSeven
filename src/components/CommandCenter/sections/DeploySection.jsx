@@ -36,11 +36,12 @@ import { DeployLoadoutLine } from '../LoadoutCards';
 // own agent read as the loadout scope holds it (the same read the band's name is from). A literal ternary on the switch at the title, so
 // with it off the title is today's. (Not HubAgentForm.jsx's context: importing that module here would move it in the hub chunk.) The loadout
 // scope is read only while per-game loadouts are on, as Armory.jsx reads it, so their kill switch (build A2) ships nothing of it here; with
-// them off the title says "your agent".
+// them off the hub's own name is not read. Since Amendment J PH-107 the view's agent.name comes first (the book read's own view), then
+// the hub's own agent read, then "your agent".
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../../config/commandCenterPortfolioFlags';
 import { HubBookReadContext } from '../hub/hubBookRead';
 import { HUB_LAYOUTS } from '../hub/hubLayout';
-import { bandAgentName } from '../hub/bandModel';
+import { bandAgentNameFor } from '../hub/bandModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 
 const LINE_ICON_COLOR = { lock: C.ink3, info: C.copper, check: C.pos };
@@ -172,7 +173,7 @@ export default function DeploySection({ deploy, loadoutLine, onDeploy, onOpenLoa
         data-hub-deploy={display.displayState}
         style={{ background: tinted ? `linear-gradient(135deg, ${tint('blue-action', 0.1)}, ${C.surface} 70%)` : C.surface }}
       >
-        <div style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.deployTitle((PER_GAME_LOADOUT_ENABLED ? bandAgentName(use(PerGameLoadoutContext)?.agent?.name) : null) ?? BOOK.named.agentFallback) : COPY.deploy.title}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.deployTitle(bandAgentNameFor(use(HubBookReadContext)?.read?.book, PER_GAME_LOADOUT_ENABLED ? use(PerGameLoadoutContext)?.agent?.name : null) ?? BOOK.named.agentFallback) : COPY.deploy.title}</div>
         {PER_GAME_LOADOUT_ENABLED && AGENT_FORM_ARMORY_ENABLED ? <DeployLoadoutLine onOpen={onOpenLoadout} /> : (
         <div style={{ fontSize: 12.5, color: C.ink2, marginTop: 4, lineHeight: 1.5 }}>
           <span>{loadoutLine}</span>

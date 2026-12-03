@@ -258,17 +258,20 @@ describe('the band: the agent at the left, the archetype at the right, each with
     }
   });
 
-  it('the agent\'s name is the hub\'s own agent\'s, not the view\'s: the hub\'s agent "Orion" over a book whose desks the server named for "Atlas"', async () => {
+  // Amendment J PH-107 (the B7 fields build) replaces PH-38's "the hub's own agent's name": the view's `agent.name` comes first, so the
+  // band's name and the desks' names the server wrote ("Atlas’s desk") always agree.
+  it('the agent\'s name is the view\'s agent.name first (PH-107): a book the server named for "Atlas" reads "Atlas" over the hub\'s agent "Orion"', async () => {
     r.agent = agentReady('Orion');
     await render('mobile');
     const view = viewOf('sample');
+    expect(view.agent).toEqual({ name: 'Atlas' });
     expect(view.split.parts[0].name).toBe('Atlas’s desk');
-    expect(nameBlock('agent').textContent).toContain('Orion');
-    expect(nameBlock('agent').textContent).not.toContain('Atlas');
+    expect(nameBlock('agent').firstElementChild.textContent).toBe('Atlas');
+    expect(nameBlock('agent').textContent).not.toContain('Orion');
     // The round before the flip (the slice 4 report's R-7): the half is a button, which carries the name; the figure is decorative.
     expect(propsOf(agentFigure()).label).toBeNull();
-    expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Orion', BOOK_COPY.band.agentRole, statusOf('agent').textContent));
-    expect(band().getAttribute('aria-label')).toBe('Orion and Trend Follower');
+    expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label')).toBe(BOOK_COPY.band.openHalf('Atlas', BOOK_COPY.band.agentRole, statusOf('agent').textContent));
+    expect(band().getAttribute('aria-label')).toBe('Atlas and Trend Follower');
   });
 
   // PH-75: each half draws its name, then its role, at every composition: a two-word name is no longer split over the two lines with its
@@ -332,7 +335,9 @@ describe('the band: the agent at the left, the archetype at the right, each with
   });
 
   it.each(['mobile320', 'mobile', 'desktop'])('%s: a hyphenated agent name is one inline block that can still wrap between its words, never held on one line (review B1)', async (where) => {
-    r.agent = agentReady('Mary-Kate Washington');
+    // The view names the agent (Amendment J PH-107: the view's agent.name comes first); the hub's own agent has another name.
+    r.agent = agentReady('Atlas');
+    net.answer = { status: 200, body: { book: viewOf('sample', { agentName: 'Mary-Kate Washington' }) } };
     await render(where);
     const kept = [...nameBlock('agent').children[0].querySelectorAll('[data-hub-band-keep]')];
     expect(kept.map((el) => el.textContent)).toEqual(['Mary-Kate Washington']);
@@ -422,9 +427,11 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     ['an empty name', '   '],
     ['a name with a bidi override', `Atl${String.fromCodePoint(0x202e)}as`],
     ['a name over 20 code points', 'A'.repeat(21)],
-  ])('%s: the agent reads "Your agent", in the band and in its half\'s spoken name', async (_, name) => {
+  ])('%s, and no name in the view (Amendment J PH-107): the agent reads "Your agent", in the band and in its half\'s spoken name', async (_, name) => {
     r.agent = agentReady(name);
     if (name === undefined) delete r.agent.agent.name;
+    // PH-107: the view's own name comes first, so these rows hand a book the server built with no usable agent name.
+    net.answer = { status: 200, body: { book: viewOf('sample', { agentName: null }) } };
     await render('mobile');
     expect(said('agent')).toContain(BOOK_COPY.band.agentFallback);
     // The round before the flip (R-7): the half's button says it; the figure is decorative.
@@ -432,8 +439,9 @@ describe('the fallbacks (PH-38): no usable agent name, no archetype, an archetyp
     expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label').startsWith(`${BOOK_COPY.band.agentFallback}, `)).toBe(true);
   });
 
-  it('the agent\'s read not ready yet: "Your agent" until it is', async () => {
+  it('the agent\'s read not ready yet, and no name in the view (PH-107): "Your agent" until it is', async () => {
     r.agent = { status: 'loading', agent: null, ownerUid: UID, ownerEpoch: 2, readError: null, retry: vi.fn() };
+    net.answer = { status: 200, body: { book: viewOf('sample', { agentName: null }) } };
     await render('desktop');
     expect(said('agent')).toContain(BOOK_COPY.band.agentFallback);
   });
@@ -516,8 +524,8 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     expect(fill('agent').style.width).toBe(`${view.split.parts[0].use.bar * 100}%`);
     expect(partText('agent')).toBe('Atlas’s desk 70%35% in use');
     expect(partText('cash')).toBe('Cash 10%');
-    expect(partText('archetype')).toBe('Trend Follower’s desk 20%124% in use');
-    expect(BOOK_COPY.band.inUse('35%')).toBe('35% in use');
+    // Amendment J PH-106: each desk's second line is its `use.text`, as the server wrote it ("All in use" at or over its share).
+    expect(partText('archetype')).toBe('Trend Follower’s desk 20%All in use');
     // The labels under the bar in the same order as its segments (review S2T).
     expect([...bar().querySelectorAll('[data-hub-band-part]')].map((el) => el.getAttribute('data-hub-band-part'))).toEqual(['agent', 'cash', 'archetype']);
     // The design's colours: the agent's desk teal, the archetype's gold, each status dot its own desk's.
@@ -530,9 +538,11 @@ describe('the split bar (PH-39): widths from share.number, fills from use.bar, e
     expect(precedes(bar(), where === 'desktop' ? nameBlock('archetype') : document.querySelector('[data-hub-book-tabs]'))).toBe(true);
   });
 
-  it('a desk above 100%: the server\'s "124%" as given, and a full bar that stops at its segment\'s edge', async () => {
+  it('a desk above 100%: the server\'s "All in use" as given (Amendment J PH-106), and a full bar that stops at its segment\'s edge', async () => {
     await render('mobile');
-    expect(partText('archetype')).toContain('124% in use');
+    expect(viewOf('sample').split.parts.find((p) => p.key === 'archetype').use).toMatchObject({ pct: '124%', bar: 1, text: 'All in use' });
+    expect(partText('archetype')).toBe('Trend Follower’s desk 20%All in use');
+    expect(bar().textContent).not.toContain('124%');
     const f = fill('archetype');
     expect(f.style.width).toBe('100%');
     expect(f.style.maxWidth).toBe('100%');
@@ -850,5 +860,109 @@ describe('today\'s dotted connector leaves the moment the band takes the stage (
     expect(book()).toBe('today');
     expect(document.querySelectorAll('[data-hub-area]')).toHaveLength(3);
     expect(document.querySelector('[data-hub-connector]')).not.toBeNull();
+  });
+});
+
+// ── Amendment J (the B7 fields build): the bar draws `use.text` (PH-106); the agent's name is the view's first (PH-107) ────────────────
+
+describe('Amendment J PH-106: each desk\'s second line under the bar is its use.text, word for word; the hub adds no words', () => {
+  const lineOf = (key) => bar().querySelector(`[data-hub-band-use="${key}"]`);
+  const fillOf = (key) => bar().querySelector(`[data-hub-band-fill="${key}"]`);
+  const partOf = (view, key) => view.split.parts.find((p) => p.key === key);
+  const inUseCount = (s) => (String(s).match(/in use/g) ?? []).length;
+
+  it.each(['mobile', 'desktop'].flatMap((w) => ['sample', 'full', 'settledToday', 'history', 'desksAdmit', 'newBook'].map((s) => [w, s])))('%s, the %s scene: each desk\'s line is its use.text exactly, and "in use" appears only as often as the server wrote it', async (where, scene) => {
+    const view = viewOf(scene);
+    net.answer = { status: 200, body: { book: view } };
+    await render(where);
+    for (const key of ['agent', 'archetype']) {
+      const p = partOf(view, key);
+      expect(typeof p.use.text, key).toBe('string');
+      expect(lineOf(key)?.textContent, key).toBe(p.use.text);
+      expect(partText(key), key).toBe(`${p.name} ${p.share.text}${p.use.text}`);
+    }
+    expect(inUseCount(bar().textContent)).toBe(inUseCount(`${partOf(view, 'agent').use.text} ${partOf(view, 'archetype').use.text}`));
+  });
+
+  it.each([['null', null], ['absent', undefined], ['empty', '']])('a desk whose use has no text (%s): its second line is drawn empty, its fill still from use.bar', async (_, text) => {
+    const view = viewOf('sample');
+    const agent = partOf(view, 'agent');
+    if (text === undefined) delete agent.use.text;
+    else agent.use.text = text;
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    expect(lineOf('agent')).not.toBeNull();
+    expect(lineOf('agent').textContent).toBe('');
+    expect(partText('agent')).toBe('Atlas’s desk 70%');
+    expect(fillOf('agent').style.width).toBe(`${agent.use.bar * 100}%`);
+    // The other desk keeps its own words.
+    expect(lineOf('archetype').textContent).toBe('All in use');
+  });
+
+  it('the hub reads no percent of its own: a use whose pct says otherwise still draws its use.text, and the pct is nowhere', async () => {
+    const view = viewOf('sample');
+    partOf(view, 'agent').use.pct = '99%';
+    partOf(view, 'archetype').use.pct = '7%';
+    net.answer = { status: 200, body: { book: view } };
+    await render('desktop');
+    expect(lineOf('agent').textContent).toBe('35% in use');
+    expect(lineOf('archetype').textContent).toBe('All in use');
+    expect(bar().textContent).not.toMatch(/99%|7%/);
+  });
+
+  it('a book worth nothing (pct and text null, bar 0): each desk draws an empty fill and an empty second line', async () => {
+    const view = viewOf('newBook');
+    for (const key of ['agent', 'archetype']) partOf(view, key).use = { ...partOf(view, key).use, pct: null, bar: 0, text: null };
+    net.answer = { status: 200, body: { book: view } };
+    await render('mobile');
+    for (const key of ['agent', 'archetype']) {
+      expect(fillOf(key)?.style.width, key).toBe('0%');
+      expect(lineOf(key)?.textContent, key).toBe('');
+    }
+    expect(bar().textContent).not.toMatch(/in use|%.*%.*%.*%/);
+  });
+});
+
+describe('Amendment J PH-107: the band names the agent by the view\'s agent.name, then the hub\'s own agent\'s name, then "Your agent"', () => {
+  /** The rule's cases, in order: the view's name, the view's unusable name, no name in the view, an older view with no `agent`. */
+  const CASES = [
+    ['the view\'s name over the hub\'s', (v) => v, 'Atlas', 'Nova', { agentName: 'Nova' }],
+    ['the view\'s name unusable by the rule: the hub\'s', (v) => ({ ...v, agent: { name: 'A'.repeat(21) } }), 'Atlas', 'Atlas', {}],
+    ['no name in the view: the hub\'s', (v) => v, 'Atlas', 'Atlas', { agentName: null }],
+    ['no agent field in the view: the hub\'s', (v) => { const { agent: _a, ...rest } = v; return rest; }, 'Atlas', 'Atlas', {}],
+    ['neither usable: "Your agent"', (v) => v, '   ', BOOK_COPY.band.agentFallback, { agentName: null }],
+  ];
+  async function renderCase(where, [, shape, hubName, , opts]) {
+    for (const x of mounted) x.unmount();
+    mounted = [];
+    localStorage.clear();
+    r.agent = agentReady(hubName);
+    net.answer = { status: 200, body: { book: shape(viewOf('sample', opts)) } };
+    await render(where);
+  }
+
+  it.each(ALL_SITES)('%s: the name line, the half\'s spoken name and the band region\'s name, in each case of the rule', async (where) => {
+    for (const c of CASES) {
+      await renderCase(where, c);
+      const [label, , , expected] = c;
+      expect(nameBlock('agent').firstElementChild.textContent, label).toBe(expected);
+      expect(band().querySelector('[data-hub-band-open="agent"]').getAttribute('aria-label').startsWith(`${expected}, `), label).toBe(true);
+      expect(band().getAttribute('aria-label'), label).toBe(BOOK_COPY.band.label(expected, 'Trend Follower'));
+    }
+  });
+
+  it('outside a shell (no buttons), the agent figure\'s own name follows the rule: the view\'s name, then the hub\'s, then "Your agent"', () => {
+    for (const [label, shape, hubName, expected, opts] of CASES) {
+      const scope = { layout: 'book', read: { status: 'ready', book: shape(viewOf('sample', opts)) } };
+      const x = mount(
+        <HubBookReadContext.Provider value={scope}>
+          <HubAgentFormContext.Provider value={agentReady(hubName)}>
+            <HubAgentForm size={96} />
+          </HubAgentFormContext.Provider>
+        </HubBookReadContext.Provider>,
+      );
+      expect(propsOf(agentFigure()).label, label).toBe(BOOK_COPY.band.agentFigure(expected, COPY.shadow.states.ambient));
+      x.unmount();
+    }
   });
 });

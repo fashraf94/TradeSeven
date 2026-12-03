@@ -4,10 +4,10 @@
 //
 // The portfolio hub's slice 5 — THE SETUPS TAB (spec docs/specs/20261126_COMMAND_CENTER_PORTFOLIO_HUB_BUILD_SPEC_V1.md §4 slice 5, §5,
 // PH-7, PH-11; Amendment D PH-45). In the book layout the Setups tab is the archetype desk's own panel, drawn from the view alone, top to
-// bottom: the heading line; who runs the short slot; the short slot's idea (its names, its day and its call, in the view's words — an open
+// bottom: the heading line; who runs the short-term slot; the short-term slot's idea (its names, its day and its call, in the view's words — an open
 // slot as the built open-slot sentence); then the desk's note with its date and what it considered, which are the Idea book's own Desks
 // content (DesksTab), with its head and its calls turned off through the parts' options (the panel draws those itself, in its own order).
-//   1. the sections in order, at every site, on a held short slot, an entering one and an open one;
+//   1. the sections in order, at every site, on a held short-term slot, an entering one and an open one;
 //   2. the open slot: the built sentence, word for word, with the desk's name; and the idea in each state, in the view's words;
 //   3. a failed check and a paused desk: the view's own words, nothing invented;
 //   4. no word spec §5 bars and no "Shadow" in the panel, over every scene;
@@ -150,7 +150,7 @@ const RUNS = `Runs your short-term slot · ${ARCHETYPE}`;
 // ── 1. The sections, top to bottom ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('the Setups panel, top to bottom, at every site (spec §4 slice 5)', () => {
-  // [scene, the short slot's state, whether the desk wrote a note, whether it considered drafts]
+  // [scene, the short-term slot's state, whether the desk wrote a note, whether it considered drafts]
   const SCENES = [
     ['full', 'call', true, false],
     ['desksAdmit', 'entering', true, true],
@@ -236,10 +236,10 @@ describe('the Setups panel, top to bottom, at every site (spec §4 slice 5)', ()
   });
 });
 
-// ── 2. The short slot's idea, in the view's words ────────────────────────────────────────────────────────────────────────────────────
+// ── 2. The short-term slot's idea, in the view's words ────────────────────────────────────────────────────────────────────────────────────
 
-describe('the short slot\'s idea: its names, its day and its call, in the view\'s words', () => {
-  it('an open short slot reads as the built open-slot sentence, word for word, with the desk\'s name', () => {
+describe('the short-term slot\'s idea: its names, its day and its call, in the view\'s words', () => {
+  it('an open short-term slot reads as the built open-slot sentence, word for word, with the desk\'s name', () => {
     const view = viewOf('newBook');
     const root = renderPanel(view);
     const idea = one(root, '[data-hub-setups="idea"]');
@@ -585,10 +585,13 @@ describe('the round before the flip: Setups draws the Idea book\'s own parts —
     expect(hidden).not.toBeNull();
     expect(hidden.hasAttribute('data-hub-setups-desk-mark')).toBe(true);
     expect(runs.closest('[aria-hidden="true"]')).toBeNull();
-    // Every word of the line sits outside the hidden wrapper.
-    const words = [...runs.querySelectorAll('span')].filter((el) => !el.closest('[data-hub-setups-desk-mark]') && el.children.length === 0 && el.textContent);
-    expect(words.map((el) => el.textContent).join('')).toBe(runs.textContent);
-    for (const el of words) expect(el.closest('[aria-hidden="true"]')).toBeNull();
+    // Every word of the line sits outside the hidden wrapper. (Its text nodes: since Amendment J PH-108 the line's parts are each kept
+    // whole, a part holding the kept "short-term slot" beside its own words.)
+    const words = [];
+    const walker = document.createTreeWalker(runs, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement.closest('[data-hub-setups-desk-mark]') && n.nodeValue) words.push(n);
+    expect(words.map((n) => n.nodeValue).join('')).toBe(runs.textContent);
+    for (const n of words) expect(n.parentElement.closest('[aria-hidden="true"]')).toBeNull();
     // The line's words are unchanged: the mark carries no text.
     expect(runs.textContent).toBe(`${BOOK.setups.runsLabel}${BOOK.setups.runsSep}${view.archetype?.name ?? BOOK.band.archetypeFallback}`);
   });

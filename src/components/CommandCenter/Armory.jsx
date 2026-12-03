@@ -67,7 +67,7 @@ import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenter
 // literal ternary at the label, so with the switch off it is today's).
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
-import { bandAgentName } from './hub/bandModel';
+import { bandAgentNameFor } from './hub/bandModel';
 
 /**
  * The six sets, clockwise from the top, in the locked Identity Contract order (ArchetypePicker.jsx ARCHETYPE_ORDER, which
@@ -445,7 +445,7 @@ function ArmoryDialog({ onClose, agent }) {
             <div aria-hidden="true" style={{ position: 'absolute', left: cx - ring.centre / 2 - 10, top: cy - ring.centre / 2 - 10, width: ring.centre + 20, height: ring.centre + 20, borderRadius: '50%', background: `radial-gradient(circle, ${tint('teal', 0.1)}, transparent 70%)` }} />
             <RingLine cx={cx} cy={cy} radius={ring.radius} />
             <div style={{ position: 'absolute', left: cx - ring.centre / 2, top: cy - ring.centre / 2, width: ring.centre, textAlign: 'center' }}>
-              <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: C.teal, display: 'block', marginBottom: -14, position: 'relative', zIndex: 1 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.armoryCentre(bandAgentName(agent?.name) ?? BOOK.band.agentFallback) : ARMORY_COPY.centre}</span>
+              <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: C.teal, display: 'block', marginBottom: -14, position: 'relative', zIndex: 1 }}>{COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? BOOK.named.armoryCentre(bandAgentNameFor(use(HubBookReadContext)?.read?.book, agent?.name) ?? BOOK.band.agentFallback) : ARMORY_COPY.centre}</span>
               <CentreFigure archetype={previewed} size={ring.centre} reducedMotion={reducedMotion} />
             </div>
             <div role="listbox" aria-label={ARMORY_COPY.sets} aria-orientation="horizontal" onKeyDown={onKeyDown} data-armory-listbox="" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>

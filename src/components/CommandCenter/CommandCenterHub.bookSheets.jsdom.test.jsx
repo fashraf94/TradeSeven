@@ -540,7 +540,7 @@ describe('the result sheet: a hub sheet hosting the finished idea\'s result (Pha
 
 // ── 4–6. The agent's sheet and the archetype's sheet ─────────────────────────────────────────────────────────────────────
 
-describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exploring, its desk; the archetype\'s sheet: who runs the short slot, its desk', () => {
+describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exploring, its desk; the archetype\'s sheet: who runs the short-term slot, its desk', () => {
   it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the agent\'s sheet holds the brief, "Worth exploring" for a research-admitted player and its desk; Open Ideas lands on Ideas', async (where) => {
     f.research = 'on';
     await render(where);
@@ -638,7 +638,7 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(document.querySelectorAll('[data-hub-section="brief"]')).toHaveLength(0);
   });
 
-  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the archetype\'s sheet: who runs the short slot and its desk, nothing else; Open Setups lands on Setups, Escape gives focus back', async (where) => {
+  it.each(['mobile', 'desktop', 'tablet', 'stacked'])('%s: the archetype\'s sheet: who runs the short-term slot and its desk, nothing else; Open Setups lands on Setups, Escape gives focus back', async (where) => {
     await render(where);
     const opener = half('archetype');
     click(opener);
@@ -647,7 +647,7 @@ describe('the agent\'s sheet (the band\'s agent half): today\'s brief, worth exp
     expect(sheet).not.toBeNull();
     // The round before the flip (Amendment F PH-74; the Fable cumulative review's CF-8): under the title the archetype's name alone — no
     // role line repeating "Who runs your short-term slot" — and the desk line is the desk's name without the server's lane (whose
-    // "{archetype} · Short" doubled the name: "Trend Follower's desk · Trend Follower · Short").
+    // "{archetype} · Short-term" doubled the name: "Trend Follower's desk · Trend Follower · Short-term").
     expect(textOf(sheet.querySelector('[data-hub-book-runs]'))).toBe('Trend Follower');
     // The role is said once: in the title.
     expect(sheet.textContent.split(BOOK_COPY.band.archetypeRole)).toHaveLength(2);
@@ -789,8 +789,10 @@ describe('no "Shadow" anywhere a book owner can reach in the hub (Amendment D PH
     expect(dialogNamed(ARMORY_COPY.title).textContent).toContain(ARMORY_COPY.centre);
   });
 
-  it('with no usable agent name, the lines say "your agent" (the band\'s rule and fallback)', async () => {
+  // Since Amendment J PH-107 the view's agent.name comes first, so here the view names none either.
+  it('with no usable agent name, the view\'s or the hub\'s, the lines say "your agent" (the band\'s rule and fallback)', async () => {
     r.agent = { ...agentReady(), agent: { ...agentReady().agent, name: '   ' } };
+    net.answer = { status: 200, body: { book: JSON.parse(JSON.stringify(buildBookView(hubSceneInput('settledToday', { agentName: null })))) } };
     await render('desktop');
     expect(document.querySelector('[data-hub-slot="deploy"]').textContent).toContain(BOOK_COPY.named.deployTitle(BOOK_COPY.named.agentFallback));
     click(deployOpener());
@@ -1104,7 +1106,7 @@ describe('where slices 4 and 5 meet: the sheets, the band and the brief beside t
   // The round before the flip (PH-61): the phone shell's book header (the one with the account circle) takes the short date.
   const bookEyebrow = () => COPY.header.eyebrow(header().querySelector('[data-hub-profile]') ? formatHubShortDate(new Date(Date.now())) : formatHubDate(new Date(Date.now())), BOOK_COPY.header.marketOpen);
   const todayEyebrow = () => COPY.header.eyebrow(formatHubDate(new Date(Date.now())), headerName(userState.user));
-  /** Slice 5's panel is the one drawn: its heading for the archetype's desk, who runs the short slot, and the short slot's idea. */
+  /** Slice 5's panel is the one drawn: its heading for the archetype's desk, who runs the short-term slot, and the short-term slot's idea. */
   const expectSetupsPanel = () => {
     expect(panel().getAttribute('data-hub-book-panel')).toBe('setups');
     expect(textOf(setups().querySelector('[data-hub-setups="heading"]'))).toBe(BOOK_COPY.setups.heading('Trend Follower'));

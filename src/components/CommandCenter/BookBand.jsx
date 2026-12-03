@@ -16,7 +16,8 @@
 //     "Shadow"), off screen, since the band's status lines are the desks' own words. It sits at the end of the band, so a screen reader
 //     meets the names and the desks' lines first (review S2W-6), and it carries no hold percentage, which belongs beside a visible line
 //     (review S2W-3; the hold control draws its own fill).
-// Words: the model's (hub/bandModel.js) — the hub's agent's name, the view's archetype name, each desk's strip text, the split's text.
+// Words: the model's (hub/bandModel.js) — the view's agent name, else the hub's agent's name (Amendment J PH-107), the view's archetype
+// name, each desk's strip text, the split's text (each desk's use line its `use.text` as given: PH-106).
 // No "Shadow" in any word, region name or figure label (PH-29). On the phone the archetype's figure moves at its setting's rate (PH-89,
 // 'live' since PH-96); both figures take the stage's pause (PH-40), which in the book layout holds them behind any sheet (PH-96). The pulse, the halo and the presets have no built source and are not drawn (PH-41, PH-3).
 // Slice 4 (spec §4 slice 4; the design's Band6): each half is one button, with the design's chevron beside the name, opening its sheet
@@ -40,6 +41,9 @@
 // draws the pulse (BandPulse.jsx, PH-87): to let its filaments run past the band's edge and down the page while the band still clips its
 // own parts, the band is no longer a positioned box (the filaments' box is the hub's root), and it is its own stacking context, so the
 // halos sit under everything it draws. The pulse's beat and its pause come through BookBandOpenContext with the open handlers.
+// Amendment J PH-108 (Practice Field B7's slot names, "Short-term", "Medium-term", "Long-term"): KeptParts draws a server line that holds a
+// slot word in its parts between its " · " separators, each part one inline block kept whole, for the hub's sheets and tabs; Whole is
+// shared with them for the hub's own role words ("short-term slot").
 
 import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
@@ -47,7 +51,7 @@ import { formForArchetype, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
 import { HubAgentFormContext } from './HubAgentForm';
 import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
-import { BAND_SHAPES, bandArchetypeRate, bandBeatOf, bandHalfAreasOf, bandKeepWhole, bandNameSizeOf, bandOf, bandOpensOf, bandSizesOf } from './hub/bandModel';
+import { BAND_SHAPES, LINE_PART_SEP, bandArchetypeRate, bandBeatOf, bandHalfAreasOf, bandKeepWhole, bandNameSizeOf, bandOf, bandOpensOf, bandSizesOf, linePartsOf } from './hub/bandModel';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { BAND_ARCHETYPE_PHONE } from './hub/hubFlags';
 import { C, HAIR, HAIR_2, MONO, tint } from './hub/hubStyle';
@@ -157,7 +161,7 @@ function useBandModel() {
  * half — never held on one line, so a long hyphenated agent name cannot run out of its half (the cleanup's review, B1). The rest wraps
  * only between words.
  */
-function Whole({ text, before = null, after = null }) {
+export function Whole({ text, before = null, after = null }) {
   const parts = bandKeepWhole(text);
   const last = parts.length - 1;
   // A mark drawn before the first word or after the last (the half's chevron) rides inside a kept run that starts or ends the text: a
@@ -175,6 +179,27 @@ function Whole({ text, before = null, after = null }) {
       {trail}
     </>
   );
+}
+
+/**
+ * Amendment J PH-108: a server line that holds a slot word ("Finished · Short-term · 10 sessions", a desk's lane "Medium-term · Long-term"),
+ * drawn in its parts between its " · " separators (hub/bandModel.js linePartsOf). Each part is one inline block, capped at its line's
+ * width, so it moves whole to the next line rather than break inside itself; inside it a hyphenated word keeps the word after it (Whole),
+ * so a part wider than its line breaks between words, never in a slot word. The parts and separators drawn are the line exactly.
+ */
+export function KeptParts({ text }) {
+  // The parts of one line, in order: their index is a stable key.
+  return linePartsOf(text).map((part, i) => (
+    <React.Fragment key={i}>
+      {i ? LINE_PART_SEP : null}
+      <KeptPart text={part} />
+    </React.Fragment>
+  ));
+}
+
+/** One part kept whole: an inline block capped at its line, its hyphenated words kept with the word after them. */
+export function KeptPart({ text }) {
+  return <span data-hub-keep="" style={{ display: 'inline-block', maxWidth: '100%' }}><Whole text={text} /></span>;
 }
 
 /** PH-75: a name or role line is never hyphenated, and a word breaks only when it alone is wider than its half (the last resort). */
@@ -294,7 +319,8 @@ function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, 
 /**
  * The split bar (PH-39): three segments in the design's order — the agent's desk, cash, the archetype's desk — each as wide as its
  * share, each desk's filled to its use and no further. Under them each part's name and share, and each desk's use, as the server wrote
- * them. Not a control. With no split, nothing; with no use, the shares alone.
+ * them: its `use.text` word for word ("35% in use", "All in use"), the hub adding nothing (Amendment J PH-106); with no text the line is
+ * empty. Not a control. With no split, nothing; with no use, the shares alone.
  */
 function BandBar({ shape, split, area }) {
   if (!split) return null;
@@ -311,7 +337,7 @@ function BandBar({ shape, split, area }) {
       <span style={{ color: C.ink2 }}>{part.name}</span>
       {' '}
       <span style={{ color: C.ink, fontWeight: 700 }}>{part.share.text}</span>
-      {part.use ? <span style={{ display: 'block', color: C.ink3 }}>{BOOK.band.inUse(part.use.pct)}</span> : null}
+      {part.use ? <span data-hub-band-use={key} style={{ display: 'block', color: C.ink3 }}>{part.use.text}</span> : null}
     </span>
   );
   return (
