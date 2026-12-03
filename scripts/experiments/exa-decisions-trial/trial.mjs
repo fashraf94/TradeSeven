@@ -186,12 +186,14 @@ export function tappedFetch(realFetch, { leaks, capRequests = CAP_REQUESTS, capU
     state.reservedUsd -= reserveUsd;
     let cost = null;
     try { cost = rec.responseText ? JSON.parse(rec.responseText)?.costDollars?.total : null; } catch { cost = null; }
+    // A 2xx whose body could not be read (a timeout or a cut connection mid-body) is a failure, not an answer (review C1).
+    const okBody = resp?.ok === true && caught === null;
     if (Number.isFinite(cost)) rec.usd = cost;
-    else if (resp?.ok) { rec.usd = 0; state.unpriced += 1; } // 2xx with no reported cost: the request cap alone holds
+    else if (okBody) { rec.usd = 0; state.unpriced += 1; } // 2xx with no reported cost: the request cap alone holds
     else rec.usd = reserveUsd; // failed with no reported cost: charged its reservation
     state.spentUsd += rec.usd;
-    rec.outcome = resp?.ok ? 'ok' : (resp ? `http_${resp.status}` : 'transport_error');
-    if (!resp?.ok) state.failed += 1;
+    rec.outcome = okBody ? 'ok' : caught ? 'transport_error' : `http_${resp.status}`;
+    if (!okBody) state.failed += 1;
     if (caught) throw caught;
     return resp;
   }

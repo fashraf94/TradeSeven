@@ -254,6 +254,86 @@ describe('the counting', () => {
   });
 });
 
+// ── The review's findings (docs/audits/20261203_EXA_DECISIONS_TRIAL.md §14): each row fails under the defect it names. ──
+describe('the review', () => {
+  it('C1: a 2xx whose body breaks off is a failed request, charged its reservation, not an answer', async () => {
+    const cut = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"res')); c.error(new Error('cut')); } }), { status: 200 });
+    const tap = tappedFetch(async () => cut(), { leaks: () => [], reserveUsd: 0.05 });
+    await expect(tap.als.run({ label: 'a' }, () => tap.fetchTap(EXA_SEARCH_URL, { body: '{}' }))).rejects.toThrow();
+    expect(tap.state.records.get('a')).toMatchObject({ outcome: 'transport_error', usd: 0.05 });
+    expect(tap.state).toMatchObject({ failed: 1, unpriced: 0, spentUsd: 0.05 });
+  });
+
+  it('C2 and N1: a probability is a number from 0 to 1; decisions without the question is "missing"', () => {
+    const k = (answers) => answerOf(parsedOf(recOf(answers)), 'happened').kind;
+    expect(k({ happened: noul(1.2) })).toBe('unrecognised');
+    expect(k({ happened: noul(-0.1) })).toBe('unrecognised');
+    expect(k({ happened: noul(0) })).toBe('probability');
+    expect(k({ happened: noul(1) })).toBe('probability');
+    expect(answerOf(parsedOf({ outcome: 'ok', responseText: '{"decisions":{}}' }), 'happened').kind).toBe('missing');
+    expect(answerOf(parsedOf({ outcome: 'ok', responseText: '{"results":[]}' }), 'happened').kind).toBe('no_decisions');
+  });
+
+  it('C3, N3 and C6: bar 6 at exactly $0.02 is met, float noise and all; bar 3 at exactly 9 in 10 is met; the labels', () => {
+    const base = scenario().counts;
+    const b = (c) => barsOf(c);
+    expect(b({ ...base, cost: { ...base.cost, perEventCheckedMeanUsd: 0.02 } })[5].verdict).toBe('met');
+    expect(b({ ...base, cost: { ...base.cost, perEventCheckedMeanUsd: 0.02000000000000001 } })[5].verdict).toBe('met');
+    expect(b({ ...base, cost: { ...base.cost, perEventCheckedMeanUsd: 0.020001 } })[5].verdict).toBe('not met');
+    expect(b({ ...base, cost: { ...base.cost, perEventCheckedMeanUsd: null } })[5].count).toBe('no request-1 cost reported');
+    expect(b({ ...base, wider: { ...base.wider, holds: 18 } })[2].verdict).toBe('met');
+  });
+
+  it('C6: steady and the mirror take the size of a difference; the wider window rounds before comparing', () => {
+    const p = (r, q) => {
+      if (r.eventId === 'E09') return r.kind === 'check' ? 0.5 : 0.8; // steady: R2 above R1 by 0.3
+      if (r.eventId === 'E11' && q === 'not_happened') return 0.4; // mirror: 0.3 + 0.4 is 0.3 short of 1
+      if (r.eventId === 'E11') return 0.3;
+      if (r.eventId === 'E13') return r.kind === 'wider' ? 0.75 : 0.8; // wider: 0.8 − 0.75 is 0.05 only after rounding
+      return 0.5;
+    };
+    const out = scenario({}, p);
+    expect(out.detail.steadyPairs.filter((x) => !x.within).map((x) => x.id)).toEqual(['E09']);
+    expect(out.counts.steady.diff.min).toBe(0);
+    expect(out.detail.mirrorPairs.filter((x) => !x.within).map((x) => x.id)).toEqual(['E11']);
+    expect(out.counts.mirror.off.min).toBe(0);
+    expect(out.detail.widerPairs.find((x) => x.id === 'E13').holds).toBe(true);
+  });
+
+  it('C6 and N2: the false end includes 0.1; buckets put 1 in the top tenth; Can\'t-tell reasons keep each kind apart', () => {
+    const p = (r) => (r.kind === 'control_false' ? 0.1 : r.eventId === 'E15' && r.kind === 'check' ? 1 : 0.5);
+    const out = scenario({
+      'R1-E17': recOf({ happened: { type: 'refusal' }, evidence: { type: 'refusal' } }, { warnings: [{ code: 'DECISIONS_UNAVAILABLE' }] }),
+      'R1-E19': recOf({ happened: { type: 'refusal' }, evidence: { type: 'refusal' } }),
+      'R2-E21': recOf({ happened: { type: 'refusal' } }, { warnings: [{ code: 'DECISIONS_UNAVAILABLE' }] }),
+    }, p).counts;
+    expect(out.twoEnds.falseLow).toBe(10);
+    expect(out.usable.buckets[9]).toBe(1);
+    expect(out.usable.cantTellWhy).toEqual({ between: 57, refusal_unavailable: 1, refusal: 1 }); // E15 at 1 is a Flag
+    expect(out.steady.notTwoWhy).toEqual({ first_refusal_unavailable: 1, first_refusal: 1, second_refusal_unavailable: 1 }); // E17, E19, E21: all repeat lines
+  });
+
+  it('C6: answered counts every question in its own place', () => {
+    const c = scenario({ 'R4-E02': recOf({ not_happened: { type: 'refusal' } }), 'R2-E01': recOf({ happened: noul(0.5), evidence: { type: 'refusal' } }), 'R5-T-PG': recOf({ control: { type: 'refusal' } }) }).counts;
+    expect(c.answered.notHappened).toEqual({ asked: 20, probability: 19, refusal: 1 });
+    expect(c.answered.evidence).toEqual({ asked: 90, choice: 89, refusal: 1 });
+    expect(c.answered.control).toEqual({ asked: 20, probability: 19, refusal: 1 });
+  });
+
+  it('C6: a result dated exactly at either end of its window is inside it', () => {
+    const r1 = reqs.find((r) => r.label === 'R1-E01');
+    const c = scenario({ 'R1-E01': recOf({ happened: noul(0.5) }, { results: [{ publishedDate: r1.body.startPublishedDate }, { publishedDate: r1.body.endPublishedDate }] }) }).counts;
+    expect(c.sources.byKind.check).toEqual({ requests: 60, results: 179, inside: 61, undated: 59 });
+  });
+
+  it('C7: the grading sheet takes ⌊i × n / k⌋ within each word, and fills the gap the same way', () => {
+    const pe = (w, n, off) => Array.from({ length: n }, (_, i) => ({ id: `E${String(off + i).padStart(2, '0')}`, word: w }));
+    expect(gradingOf([...pe('flag', 3, 1), ...pe('clear', 20, 4), ...pe('cant_tell', 37, 24)]).ids).toEqual([
+      'E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E09', 'E12', 'E15', 'E18', 'E21', 'E22', 'E24', 'E30', 'E35', 'E36', 'E42', 'E48', 'E49', 'E54',
+    ]);
+  });
+});
+
 describe('the grading sheet and the folder', () => {
   it('spreads 7 Flags, 7 Clears and 6 Can\'t tells, and fills a short word from the rest', () => {
     const pe = (w, n, off) => Array.from({ length: n }, (_, i) => ({ id: `E${String(off + i).padStart(2, '0')}`, word: w }));

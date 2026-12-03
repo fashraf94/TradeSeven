@@ -34,7 +34,7 @@ export function parsedOf(rec) {
   try { data = JSON.parse(rec.responseText); } catch { return { ok: false, why: 'unreadable' }; }
   return {
     ok: true,
-    answers: data?.decisions?.answers ?? null,
+    answers: data?.decisions ? (data.decisions.answers ?? {}) : null, // review N1: decisions without the question is "missing"
     warnings: (Array.isArray(data?.warnings) ? data.warnings : []).map((w) => w?.code).filter(Boolean),
     results: Array.isArray(data?.results) ? data.results : [],
     usd: Number.isFinite(data?.costDollars?.total) ? data.costDollars.total : null,
@@ -48,7 +48,7 @@ export function answerOf(parsed, name, expect = 'noul') {
   const a = parsed.answers[name];
   if (!a) return { kind: 'missing' };
   if (a.type === 'refusal') return { kind: 'refusal', unavailable: parsed.warnings.includes('DECISIONS_UNAVAILABLE') };
-  if (expect === 'noul' && a.type === 'noul' && Number.isFinite(a.noul)) return { kind: 'probability', p: a.noul };
+  if (expect === 'noul' && a.type === 'noul' && Number.isFinite(a.noul) && a.noul >= 0 && a.noul <= 1) return { kind: 'probability', p: a.noul };
   if (expect === 'choice' && a.type === 'choice' && typeof a.choice === 'string') return { kind: 'choice', choice: a.choice, confidence: a.confidence ?? null };
   return { kind: 'unrecognised', type: a.type ?? null };
 }
@@ -57,7 +57,8 @@ export function answerOf(parsed, name, expect = 'noul') {
 export const wordOf = (ans) => (ans.kind !== 'probability' ? 'cant_tell' : ans.p >= FLAG_AT ? 'flag' : ans.p <= CLEAR_AT ? 'clear' : 'cant_tell');
 
 const tally = (list, key) => list.reduce((acc, x) => { const k = key(x); acc[k] = (acc[k] ?? 0) + 1; return acc; }, {});
-const whyOf = (a, b) => (a.kind !== 'probability' ? `first_${a.kind}` : `second_${b.kind}`);
+const kindOf = (a) => (a.kind === 'refusal' && a.unavailable ? 'refusal_unavailable' : a.kind);
+const whyOf = (a, b) => (a.kind !== 'probability' ? `first_${kindOf(a)}` : `second_${kindOf(b)}`);
 
 /**
  * `exchanges`: [{ label, kind, eventId?, symbol?, body, rec }] — every planned request, sent or not.
@@ -70,7 +71,7 @@ export function countsOf({ events, subsets, exchanges }) {
 
   // ── Answered: every `happened` question (requests 1, 2 and 3); the others beside it. ──
   const happenedLabels = exchanges.filter((x) => ['check', 'repeat', 'wider'].includes(x.kind)).map((x) => x.label);
-  const kindsOf = (labels, name, expect) => tally(labels.map((l) => q(l, name, expect)), (a) => (a.kind === 'refusal' && a.unavailable ? 'refusal_unavailable' : a.kind));
+  const kindsOf = (labels, name, expect) => tally(labels.map((l) => q(l, name, expect)), kindOf);
   const answered = {
     happened: { asked: happenedLabels.length, ...kindsOf(happenedLabels, 'happened') },
     notHappened: { asked: subsets.mirror.length, ...kindsOf(subsets.mirror.map((id) => `R4-${id}`), 'not_happened') },
@@ -85,7 +86,7 @@ export function countsOf({ events, subsets, exchanges }) {
   const buckets = Array.from({ length: 10 }, (_, i) => probs.filter((p) => Math.min(9, Math.floor(p * 10)) === i).length);
   const usable = {
     ...words(perEvent),
-    cantTellWhy: tally(perEvent.filter((x) => x.word === 'cant_tell'), (x) => (x.a.kind === 'probability' ? 'between' : x.a.kind)),
+    cantTellWhy: tally(perEvent.filter((x) => x.word === 'cant_tell'), (x) => (x.a.kind === 'probability' ? 'between' : kindOf(x.a))),
     namesACompany: words(perEvent.filter((x) => x.namesACompany)),
     namesNoCompany: words(perEvent.filter((x) => !x.namesACompany)),
     spread: stats(probs), buckets,
@@ -191,6 +192,7 @@ export function barsOf(c) {
     { n: 3, name: 'The wider window', count: `${c.wider.holds} of ${c.wider.pairs}`, verdict: met(c.wider.holds * 10 >= 9 * c.wider.pairs, c.wider.pairs > 0) },
     { n: 4, name: 'The mirror', count: `${c.mirror.within} of ${c.mirror.pairs} within 0.2 of adding to 1`, verdict: met(c.mirror.within * 10 >= 8 * c.mirror.pairs, c.mirror.pairs > 0) },
     { n: 5, name: 'Usable', count: `${c.usable.flag + c.usable.clear} of ${c.usable.n} events land Flag or Clear`, verdict: met((c.usable.flag + c.usable.clear) * 2 >= c.usable.n, c.usable.n > 0) },
-    { n: 6, name: 'Cost', count: costMean === null ? 'no cost reported' : `$${costMean.toFixed(4)} mean per event checked`, verdict: met(costMean !== null && costMean <= COST_BAR_USD, costMean !== null) },
+    // Review C3: compared in whole micro-dollars, so sixty answers of exactly $0.02 are "at most $0.02".
+    { n: 6, name: 'Cost', count: costMean === null ? 'no request-1 cost reported' : `$${costMean.toFixed(4)} mean per event checked`, verdict: met(costMean !== null && Math.round(costMean * 1e6) <= Math.round(COST_BAR_USD * 1e6), costMean !== null) },
   ];
 }
