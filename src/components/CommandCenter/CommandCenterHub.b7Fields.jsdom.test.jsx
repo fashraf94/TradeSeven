@@ -6,7 +6,8 @@
 // in the connected hub, switch on, for a book owner (the decision 'book'):
 //   - PH-107: the agent's name is the view's `agent.name`, then the hub's own agent's name, then the fallback, in the places outside the
 //     band that use the band's rule: the agent's sheet, the Deploy card's title, the armory's centre label and the Huddle sheet's eyebrow
-//     (the band, its spoken names and the agent figure's name are in CommandCenterHub.bookBand.jsdom.test.jsx);
+//     (the band, its spoken names and the agent figure's name are in CommandCenterHub.bookBand.jsdom.test.jsx); and, since Amendment K
+//     PH-113, the Loadout sheet's identity row where it opens from the book layout (today's Loadout, with no book, draws as before);
 //   - PH-108: at 320 with a 20-letter agent name, every slot word ("Short-term", "Medium-term", "Long-term", and the hub's own
 //     "short-term slot") starts a box of its own on every surface a book owner reaches, so the only place a line can break before it is
 //     the box's edge, and the browser never breaks it at its hyphen while it fits its line. jsdom lays nothing out: this row pins the
@@ -51,7 +52,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({
 }));
 
 import CommandCenterHub from './CommandCenterHub';
-import { ARMORY_COPY, PORTFOLIO_HUB_COPY as BOOK_COPY } from './hub/hubCopy';
+import { ARMORY_COPY, HUB_COPY, PORTFOLIO_HUB_COPY as BOOK_COPY } from './hub/hubCopy';
 import { LOADOUT_COPY } from '../../constants/loadoutCopy';
 import { buildBookView } from '../../../api/_utils/practiceField/bookView.js';
 import { hubSceneInput } from '../../../api/_utils/practiceField/__testsupport__/bookViewScenesHub.js';
@@ -186,6 +187,66 @@ describe('Amendment J PH-107: the agent\'s sheet, the Deploy card, the armory an
     const dialog = huddleDialog();
     expect(dialog, label).toBeTruthy();
     expect(dialog.textContent, label).toContain(BOOK_COPY.named.huddleEyebrow(expected ?? BOOK_COPY.named.agentFallback));
+  });
+});
+
+// ── Amendment K PH-113: the Loadout sheet's identity row ──────────────────────────────────────────────────────────────────────
+
+describe('Amendment K PH-113: the Loadout sheet\'s identity row names the agent by PH-107\'s rule from the book layout, and as before without a book', () => {
+  // The hub's own agent's name is given with spaces round it, so a row that draws the hub's name as stored (main's row) and one that takes
+  // it by the band's rule (trimmed) draw different words: each case below tells the two apart. The fallback is the row's own, with its
+  // own case ("Your agent", HUB_COPY.loadout.agentFallback), not the band's.
+  const HUB_NAME = '  Atlas  ';
+  const CASES = [
+    ['the view\'s name over the hub\'s', (v) => v, HUB_NAME, 'Nova', { agentName: 'Nova' }],
+    ['the view\'s name unusable by the rule: the hub\'s', (v) => ({ ...v, agent: { name: 'A'.repeat(21) } }), HUB_NAME, 'Atlas', {}],
+    ['no name in the view: the hub\'s', (v) => v, HUB_NAME, 'Atlas', { agentName: null }],
+    ['no agent field in the view: the hub\'s', (v) => { const { agent: _a, ...rest } = v; return rest; }, HUB_NAME, 'Atlas', {}],
+    ['neither usable (the hub\'s past 20 code points): the row\'s own fallback', (v) => v, 'B'.repeat(21), null, { agentName: null }],
+  ];
+  /** The Loadout sheet's opener: the strip's status button on the phone, the Deploy card's loadout line on the desktop (PH-17). */
+  const loadoutOpener = (where) => (where === 'mobile' ? byRole(document.querySelector('[data-hub-strip]'), 'button', /Open loadout$/)[0] : deployOpener());
+  /** The identity row's drawn name, and the names of its record buttons. */
+  const identityOf = (root) => {
+    const rows = [...root.querySelectorAll('[data-hub-loadout-identity]')];
+    expect(rows).toHaveLength(1);
+    return { name: rows[0].firstElementChild.textContent, buttons: byRole(rows[0], 'button').map((b) => b.getAttribute('aria-label')) };
+  };
+
+  it.each(['mobile', 'desktop'].flatMap((where) => CASES.map((c) => [where, c[0], c])))('%s, from the book layout: %s', async (where, label, [, shape, hubName, expected, opts]) => {
+    r.agent = agentReady(hubName);
+    net.book = shape(viewOf('sample', opts));
+    await rerender(where);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('book');
+    click(loadoutOpener(where));
+    await flush();
+    const sheet = dialogNamed(BOOK_COPY.loadoutSheet);
+    expect(sheet, label).not.toBeNull();
+    const name = expected ?? HUB_COPY.loadout.agentFallback;
+    expect(identityOf(sheet), label).toEqual({ name, buttons: [HUB_COPY.loadout.recordLabel(name)] });
+  });
+
+  // Without a book (the switch on, the read answered with none), today's Loadout tab and area draw the row as main does: the hub's name
+  // as stored, spaces and all, even past the band's 20 code points; "Your agent" only when it holds nothing.
+  const TODAY = [
+    ['a plain name', 'Atlas', 'Atlas'],
+    ['a name with spaces round it, as stored', HUB_NAME, HUB_NAME],
+    ['a name past 20 code points, as stored', 'B'.repeat(21), 'B'.repeat(21)],
+    ['a blank name: "Your agent"', '   ', null],
+  ];
+  it.each(['mobile', 'desktop'].flatMap((where) => TODAY.map((c) => [where, c[0], c])))('%s, no book: today\'s Loadout draws %s', async (where, label, [, hubName, expected]) => {
+    r.agent = agentReady(hubName);
+    net.book = null;
+    await rerender(where);
+    expect(document.querySelector('[data-hub-layout]').getAttribute('data-hub-layout')).toBe('today');
+    if (where === 'mobile') {
+      click(byRole(document, 'tab', HUB_COPY.phoneTabs.loadout)[0]);
+      await flush();
+    }
+    const panel = document.querySelector('[data-hub-panel="loadout"]');
+    expect(panel, label).not.toBeNull();
+    const name = expected ?? HUB_COPY.loadout.agentFallback;
+    expect(identityOf(panel), label).toEqual({ name, buttons: [HUB_COPY.loadout.recordLabel(name)] });
   });
 });
 

@@ -35,6 +35,7 @@ import React, { use, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../theme/motion';
 import { BOOK_SHEETS, BOOK_TAB_ORDER, BOOK_TABS, bookFinishedOf, bookLoadoutShown, bookPartsLayoutOf, bookTabForDesk, bookTabOf } from './hub/bookTabs';
+import { bandAgentNameFor } from './hub/bandModel';
 import { DISPLAY_ACTIONS } from './hub/deployDisplay';
 import { finishedKeyOf } from '../PracticeField/ideaBookCopy';
 import { HUB_AREAS, HUB_COMPOSITIONS, rovingIndex } from './hub/composition';
@@ -239,8 +240,22 @@ function retryClosing(onAction, onClose) {
 }
 
 /**
+ * Amendment K PH-113: the hub's sections with the Loadout's identity row named by PH-107's rule (hub/bandModel.js bandAgentNameFor): the
+ * view's `agent.name`, then the hub's own agent's (the name the row holds), each by the band's rule; with neither, null, so the row draws
+ * its own fallback in its own case (panels/LoadoutPanel.jsx, "Your agent"). Only the name changes, and only for the book layout's sheet:
+ * today's Loadout tab and area (no book) draw the panel from the hub's sections as they are. A loadout with no identity (still loading,
+ * none, failed) is handed on as it is.
+ */
+function namedLoadoutSections(sections, book) {
+  const identity = sections.loadout?.identity ?? null;
+  if (!identity) return sections;
+  return { ...sections, loadout: { ...sections.loadout, identity: { ...identity, name: bandAgentNameFor(book, identity.name) } } };
+}
+
+/**
  * The loadout's sheet (PH-17): today's Loadout area, whole. The phone's Deploy card first, as its Loadout tab drew it. Slice 4 (PH-52):
- * a sheet opened from a control inside it opens over it, and it stays, so that sheet's close lands back on that control.
+ * a sheet opened from a control inside it opens over it, and it stays, so that sheet's close lands back on that control. Amendment K
+ * PH-113: its identity row names the agent by PH-107's rule.
  */
 export function BookLoadoutSheet({ phone = false, sections, actions, lists, onClose, opener, fallbackFocus, reducedMotion }) {
   const body = (
@@ -250,7 +265,7 @@ export function BookLoadoutSheet({ phone = false, sections, actions, lists, onCl
           <PhoneDeployCard deploy={sections.deploy} onAction={retryClosing(actions.deployAction, onClose)} onOpenBoard={actions.openBoard} idea={sections.deployingWith ?? null} reconfirm={actions.reconfirmHuddle ? { onReconfirm: actions.reconfirmHuddle } : null} />
         </div>
       ) : null}
-      <AreaBody area={HUB_AREAS.ARCHETYPE} sections={sections} actions={actions} />
+      <AreaBody area={HUB_AREAS.ARCHETYPE} sections={namedLoadoutSections(sections, use(HubBookReadContext)?.read?.book ?? null)} actions={actions} />
     </>
   );
   return (
