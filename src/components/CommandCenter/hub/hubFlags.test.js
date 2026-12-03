@@ -115,10 +115,10 @@ describe('AGENT_FORM_PHONE — the phone rate of the armored agent is one consta
 });
 
 // ── The portfolio hub's pulse slice (Amendment H PH-89): the band's archetype figure's phone rate is one setting ─────────
-describe('BAND_ARCHETYPE_PHONE — the phone rate of the band\'s archetype figure is one setting, \'still\' until the timing page decides', () => {
-  it('ships as "still": the archetype\'s figure stays a still on phones until it is measured (PH-15, Amendment G PH-77)', async () => {
+describe('BAND_ARCHETYPE_PHONE — the phone rate of the band\'s archetype figure is one setting, \'live\' since the founder\'s timing', () => {
+  it('ships as "live": the founder\'s timing on his iPhone, on production, 2 Dec 2026 (60.0 fps, p95 7.00 ms, late 0.0%; Amendment I PH-96)', async () => {
     const { BAND_ARCHETYPE_PHONE } = await vi.importActual('./hubFlags');
-    expect(BAND_ARCHETYPE_PHONE).toBe('still');
+    expect(BAND_ARCHETYPE_PHONE).toBe('live');
   });
 
   it('is one of the engine\'s three rates; only the band reads it, through the model\'s rate; the agent\'s figure keeps its own', async () => {
