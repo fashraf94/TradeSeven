@@ -63,7 +63,11 @@ function weekBlock(L, idea, w, calls, row) {
       L.push(`${k + 1}. **${BEARING_WORDS[it?.bearing] ?? cell(it?.bearing)}** · about ${it?.about === THE_IDEA ? 'the idea as a whole' : cell(it?.about)} · rests on ${KIND_WORDS[it?.kind] ?? cell(it?.kind)}`);
       L.push(`   - **What happened:** ${cell(it?.line)}`);
       L.push(`   - **Why it bears on the idea:** ${cell(it?.why)}`);
-      L.push(`   - **Source:** ${sourceText(c)}`);
+      // Post-run display fix (after run-20261203): a number the desk wrote as text ("2") is shown with the result it
+      // names, flagged; the counts still treat it as not shown.
+      const src = typeof it?.source === 'string' ? it.source.trim() : '';
+      const asText = c === null && /^\d+$/.test(src) ? (rec.shown ?? []).find((t) => t.n === Number(src)) ?? null : null;
+      L.push(`   - **Source:** ${asText ? `${sourceText(asText)} *(the desk wrote its number as text, so the counts treat it as not shown)*` : sourceText(c)}`);
     });
     if (items.length > 0) L.push('');
     const cu = rec.input.comingUp;

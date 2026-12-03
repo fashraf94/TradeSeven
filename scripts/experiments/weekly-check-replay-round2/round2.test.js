@@ -496,6 +496,28 @@ it('the readable file: every check computed again; two lines to mark under each 
   }
 });
 
+it('the readable file (post-run display fix): a source number written as text shows the result it names, flagged; the counts treat it as not shown', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'wcr2-render-'));
+  try {
+    const w = world();
+    const rec = w.readings['I1-W2'];
+    const input = { nothing: false, items: [itemOf('1', { about: 'Microsoft', bearing: 'against', kind: 'company_statement' })] };
+    w.readings['I1-W2'] = { ...rec, input, check: checkReading(input, w.ideas[0], rec.shown, W[1]) };
+    writeFileSync(path.join(dir, 'inputs.json'), JSON.stringify({ runName: 'r', fake: true, startIso: START, weeks: W, ideas: w.ideas, left: 0, books: [{ label: "the founder's book" }], repeatKeys: w.repeatKeys, reads: {} }));
+    writeFileSync(path.join(dir, 'exchanges.json'), JSON.stringify({ exa: {}, searches: w.searches }));
+    writeFileSync(path.join(dir, 'calls.json'), JSON.stringify({ watches: w.watches, readings: w.readings, repeats: w.repeats, model: {} }));
+    const out = render(dir);
+    expect(out.bars).toEqual(countsOf(w).bars);
+    expect([out.counts.checks.failedBy.shape, out.bars[0].count]).toEqual([1, '5 of 6']);
+    const text = readFileSync(path.join(dir, FILE), 'utf8');
+    expect(text).toContain('**Source:** Microsoft Outlook outage · e.com · ');
+    expect(text).toContain('*(the desk wrote its number as text, so the counts treat it as not shown)*');
+    expect(text).not.toContain('(not one of the results shown)');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it('no file in this folder holds a write verb as a call, and none imports the Admin SDK but run.mjs', () => {
   const g = writeVerbGrep(HERE);
   expect(g.files).toEqual(['counts.mjs', 'render.mjs', 'round2.mjs', 'run.mjs']);

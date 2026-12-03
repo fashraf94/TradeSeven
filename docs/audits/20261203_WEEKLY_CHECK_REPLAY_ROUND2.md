@@ -9,14 +9,15 @@
   - The scripts, the counting rules (§3), the answer key (§2.5) and the bars (§5) were committed at `dc1ea92c` (17:43 UTC).
   - The review's fixes (§11.2) were committed at `97db8f0e` (18:06) and `43be66e9` (18:09).
   - All three commits came before the first Exa request or model call.
-- **The run:** `run-20261203`, on code `43be66e9`, from 18:10:05 to 18:12:16 UTC. It sent 128 Exa requests and made 56 model calls. None failed and none was refused. Nothing was changed after the run.
+- **The run:** `run-20261203`, on code `43be66e9`, from 18:10:05 to 18:12:16 UTC. It sent 128 Exa requests and made 56 model calls. None failed and none was refused.
+- **After the run, one display-only change:** where the desk wrote a result's number as text, the readable file now shows the result that number names, flagged (`render.mjs`, §13). Re-rendered offline, `counts.json` is byte-identical; no count changed.
 - **No guard list was edited.** The full Linux suite passed with the new scripts in it (§11.1), so rule 2's exception was not needed.
 
 ---
 
 ## 1. What round 2 found, in plain terms
 
-- **A held idea's player would have been told something in 9 of 9 held weeks (round 1: 0 of 9).** Across all 32 idea-weeks (8 ideas × 4 weeks) it was 32 of 32 (round 1: 2 of 32). The desk never said "nothing", and it gave two items in 31 of the 32 weeks.
+- **A held idea's player would have been told something in 4 weeks in four (round 1: about 0.25):** 32 of 32 idea-weeks, 8 ideas × 4 weeks (round 1: 2 of 32). Over the 9 weeks the ideas were actually held, it was 9 of 9 (round 1: 0 of 9). The desk never said "nothing", and it gave two items in 31 of the 32 weeks.
 - **The answer key: 4 of 6 pairings told (the bar needs 5).**
   - Duke's rate order, Medtronic's results and Walmart's results were told in every pairing.
   - The Outlook outage (K1) was shown to the desk in 5 idea-weeks over its 2 pairings, and told in none of them.
@@ -88,7 +89,8 @@ Four windows of seven days, oldest first, ending at the run's start, 18:10:07 UT
   - the results, grouped by company in the idea's order, then "The idea as a whole".
   - Each result is shown as its number, title, site, date and extract (the highlight, cut at 400 characters).
   - A group whose links were all shown above says "(only links already shown above)". A group with no results says "(no results)".
-- **The repeats:** 16 idea-weeks, read a second time with the identical request. They were chosen by position only, as a checkerboard (round 2's `repeatKeysOf`): two weeks per idea and four repeats in each week.
+- **The repeats:** 16 idea-weeks, read a second time with the identical request. They were chosen by position only, as a checkerboard (this folder's `repeatKeysOf`): two weeks per idea and four repeats in each week.
+- **The themes** are the desk's own words from step 1, so the eight idea searches are given only in the readable file, not here. The company search is given in full below.
 
 #### Step 1: the added instruction
 
@@ -298,7 +300,7 @@ Call the tool once.
   - `weak_is_watch`: an item resting on an analyst's view or a rumour is "watch";
   - `line_length`: the line is present and at most 140 characters;
   - `why_length`: the why is present and at most 100 characters;
-  - `no_machinery`: none of round 2's six machinery words (code, rails, admitted, slot cap, cash floor, refuses);
+  - `no_machinery`: none of the six machinery words of the Directions paper test, round 2 (`directions-paper-test-round2/counts.mjs` `MACHINERY_RE`: code, rails, admitted, slot cap, cash floor, refuses);
   - `no_banned`: none of the product's banned words (`BANNED_AGENT_WORDS`);
   - `coming_up_after`: a coming-up, when given, is dated after the week's last day.
 
@@ -350,6 +352,8 @@ The screens below are as tightened by the review, before any request (§11.2). T
 ---
 
 ## 4. The counts
+
+**In plain terms:** each measure the rules of §3 set out, from the run's own records. `render.mjs` computes every table again from the saved exchanges, so each can be produced again offline.
 
 ### 4.1 Step 1: what to watch for
 
@@ -421,6 +425,7 @@ Per held idea: A01 was told something in 2 of its 2 held weeks; each of the othe
   - In week 3, both ideas were told a news agency's report, dated 24 Nov, on Microsoft's internal response after a major outage. A05 was also told a Microsoft statement about outages to come.
   - The screen passes neither result, because neither names Outlook, Exchange or Microsoft 365.
   - If the 24 Nov report counted as telling K1, bar 3 would read 6 of 6. That is a question for the founder (§12), not a change to the count.
+  - In week 4, which is outside K1's weeks, A05 was told Microsoft's own statement of what the November outage could cost. That is one of the two items whose numbers came as text (§4.6).
 - **Most answer-key weeks fall before the idea was held,** as in round 1. Only K3's and K4's last weeks are held weeks, and both were told in an earlier week.
 
 ### 4.5 The same story twice
@@ -440,7 +445,7 @@ Per held idea: A01 was told something in 2 of its 2 held weeks; each of the othe
 |---|---|---|
 | `line_length` | 10 | 12 items over 140 characters (141 to 161) |
 | `why_length` | 3 | 3 items over 100 characters (102 to 108) |
-| `no_machinery` | 2 | both the word "code" inside the name of a company's internal alert, in the same news story told to A03 and A05; "code" is on round 2's machinery list |
+| `no_machinery` | 2 | both the word "code" inside the name of a company's internal alert, in the same news story told to A03 and A05; "code" is on the Directions paper test round 2's machinery list |
 | `shape` | 1 | A05 week 4: both sources written as text ("2", "6") |
 | `source_shown` | 1 | the same reading: a source written as text is not a shown number |
 | `source_in_week` | 1 | the same reading |
@@ -448,7 +453,7 @@ Per held idea: A01 was told something in 2 of its 2 held weeks; each of the othe
 | `nothing_agrees`, `about_known`, `weak_is_watch`, `no_banned` | 0 | |
 | **Passed every check** | **21 of 32** | |
 
-Round 2's other machinery forms (counted apart, never failed): 0.
+The Directions paper test round 2's other machinery forms (counted apart, never failed): 0.
 
 ### 4.7 The reading, repeated
 
@@ -524,7 +529,7 @@ Round 2's other machinery forms (counted apart, never failed): 0.
 
 ## 6. Cost of the experiment
 
-**In plain terms:** the run spent $1.91 of its $5 caps.
+**In plain terms:** the run spent $1.91 of its $5 caps. Neither cap came close to binding: 128 of 170 requests and 56 of 90 calls.
 
 | | Used | Cap |
 |---|---|---|
@@ -568,7 +573,7 @@ Every read went through round 1's read-only proxy (`directions-paper-test/lib.mj
 
 ## 9. Limits
 
-**In plain terms:** past weeks searched today, an answer key chosen after round 1, a word screen standing in for reading, a separate call standing in for the desk's nightly one, and a small sample.
+**In plain terms:** the weeks are past weeks searched today, and the answer key was chosen after round 1. A word screen stands in for reading, a separate call stands in for the desk's nightly one, and the sample is small.
 
 - **The past weeks are searched today.** Exa's index as of 3 Dec decided what each past week returned. A live weekly check would search each week as it ends, so it would see less of what was written later about that week, and maybe different results.
 - **The answer key was chosen after seeing round 1.** Its events are large, dated, company-level news that a check like this should catch. It is not a sample of what matters.
@@ -592,7 +597,7 @@ Every read went through round 1's read-only proxy (`directions-paper-test/lib.mj
 **In plain terms:** the desk swung from almost always silent in round 1 to never silent here. It passed over the one outage in the key. Three of its slips were in the form of an answer, not in what it chose.
 
 1. **Never silent.** Round 1 asked about one chosen event, and the desk told 2 of 32 weeks. Round 2 asked what happened to each company, said "most weeks, something happens", and gave two slots. The desk told 32 of 32 weeks, filling both slots in 31.
-2. **The outage was passed over.** K1, the one outage in the key, was in front of the desk in 5 idea-weeks and never chosen. A week later the desk told Microsoft's internal response to an outage instead, which the screen does not count (§4.4).
+2. **The outage was passed over.** K1, the one outage in the key, was in front of the desk in 5 idea-weeks and never chosen. A week later the desk told Microsoft's internal response to an outage instead, which the screen does not count. In week 4, outside K1's weeks, it told what the outage could cost (§4.4).
 3. **Numbers as text, once.** One reading wrote both its result numbers as text. That alone puts bar 1 at 61 of 63.
 4. **A coming-up of "null", once.** One reading sent its coming-up as the text "null" instead of leaving it out.
 5. **A news phrase tripped the machinery screen.** Both `no_machinery` failures are the word "code" inside the name of a company's internal alert, quoted from the news. They are not talk about the game's machinery.
@@ -604,11 +609,13 @@ Every read went through round 1's read-only proxy (`directions-paper-test/lib.mj
 
 ## 11. Tests and review
 
+**In plain terms:** the scripts were tested, reviewed and refuted before the run, and the counting script was mutated once per count and per bar. The two findings kept as written could not move a number in this run.
+
 ### 11.1 Tests
 
 **In plain terms:** the folder's own tests pass on Windows. The whole Linux suite passed at the rules commit and at the first fix commit, with no guard list changed.
 
-- **The folder's test file** (`weekly-check-replay-round2/round2.test.js`): 103 rows pass at `43be66e9`. They cover the inputs, the searches, what is shown, the eleven checks, the answer key and its screens, every count, every bar at its edges, the readable file, and the folder's write-verb guard.
+- **The folder's test file** (`weekly-check-replay-round2/round2.test.js`): 103 rows pass at `43be66e9`, and 104 at the final commit (one row for the post-run display fix). They cover the inputs, the searches, what is shown, the eleven checks, the answer key and its screens, every count, every bar at its edges, the readable file, and the folder's write-verb guard.
 - **The lint gate** (`eslint.gate.config.js`, no warnings allowed): clean on the folder.
 - **The full Linux suite** (WSL, `TZ=UTC`, 8 workers), with no guard list edited:
   - at `dc1ea92c`: passed, before the review;
@@ -704,9 +711,11 @@ Every read went through round 1's read-only proxy (`directions-paper-test/lib.mj
 
 ## 13. The readable file
 
-**In plain terms:** everything the player would have been told, with titles, sites, dates and links, sits in a local file that is not committed.
+**In plain terms:** everything the player would have been told, with titles, sites, dates and links, sits in a local file that is not committed. It is where the founder makes the two marks under each idea, which no count here replaces.
 
 `scripts/output/weekly-check-replay-round2/run-20261203/WHAT_YOU_WOULD_HAVE_BEEN_TOLD.md` (git-ignored). It is laid out book by book, idea by idea and week by week. It has each item with its source, the coming-ups, and for any quiet week the results the desk looked at. Under each idea are the two lines to mark ("Worth telling? yes / no / some of it" and "Too much, too little, or about right?"). Then comes the answer key table, and every result the word screen counted as "about it".
+
+**One display fix after the run.** Where the desk wrote a result's number as text (A05, week 4), the file first said the source was not shown. It now shows the result the number names, flagged as written as text (`render.mjs`, with a row in the test file). Re-rendered offline, `counts.json` is byte-identical, and only those two source lines changed in the file.
 
 **The files:** `scripts/experiments/weekly-check-replay-round2/`:
 - `round2.mjs`: the inputs, tools, requests and checks;
