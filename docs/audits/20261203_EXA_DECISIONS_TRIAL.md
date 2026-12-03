@@ -4,7 +4,7 @@
 **Status:** RESULTS.
 - **Before the run:** the scripts, the counting rules (§4) and the bars (§4.4) were committed at `327a2df5` and pushed at 07:40 UTC, before the first Exa request. A dry run with a fake Exa came first (§5).
 - **The run:** `run-20261203`, 150 requests from 07:40:06 to 07:40:53 UTC, at that commit.
-- **No counting fix came after the run.** The review changed tests only (§14).
+- **Counting fixes after the run:** six latent defects the review found, all fixed at `af06f1d7` (§14.3). This run's data reaches none of them. Re-rendered with the fixed code, `counts.json` and the readable file are byte-identical to the ones the run produced, so no number in this report moved.
 - No product code changed.
 
 **One deviation, stated up front.** The product's Exa client, `queryExa` (`api/helpers/exaClient.js:21`, VERIFIED), sends the body it is given unchanged, but returns only `results`, `costDollars`, `searchType` and `requestId` (`exaClient.js:48-53`, VERIFIED). It drops the response's `decisions`, which hold the answers this trial is about. The client is called and not edited. To read the answers, the run wraps `fetch` for its own process only (`scripts/experiments/exa-decisions-trial/trial.mjs` `tappedFetch`). The wrapper:
@@ -384,6 +384,9 @@ Only where a number forces a choice.
 - **Q-2. Flags near 0.9.**
   - 4 of 30 repeated lines changed word within a minute, with nothing new in the world.
   - Should a Flag need a margin or a second week before the player is told, or is a flip from "couldn't tell" to "something has happened" acceptable?
+- **Q-3. The review at this size.**
+  - The branch is about 1,520 lines, over BUILD_RULES §2's 1,500, and ran the prompt's smaller review (§14.4).
+  - Accept it as it stands, or ask for the full multi-lens review before merging?
 
 ---
 
@@ -414,4 +417,85 @@ No fenced file is called or edited. Nothing under `api/` or `src/`, no flag, no 
 
 ## 14. Tests and review
 
-*Filled in below as each check finishes.*
+**In plain terms:** the counting was checked three ways, and every check came out clean:
+- an independent recount, which matched every number;
+- one reviewer and one refuter, who found six defects that this run never hit, now fixed;
+- 30 deliberately planted bugs, all caught by the tests.
+
+The whole test suite passes with the new files in it.
+
+### 14.1 Tests
+
+- **`scripts/experiments/exa-decisions-trial/trial.test.js`:** 29 rows, no network. One row calls the real `queryExa` through the wrapper with a fake `fetch`, and shows the client still reads the response while the wrapper keeps the `decisions` the client drops.
+- **The full suite on Linux** (WSL, `TZ=UTC`, 8 workers, under the shared suite lock):
+  - **at `327a2df5`, the commit the run used:** 1,742 files passed and 15 skipped; 41,358 tests passed, 227 skipped, 0 failed; 486 s;
+  - **at the final head `af06f1d7`:** 1,742 files passed and 15 skipped; 41,366 tests passed, 227 skipped, 0 failed; 412 s. The 8 more tests are the review's new rows.
+- **No import guard fired** on the new scripts, so no guard's list was edited. Rule 2's exception was not needed.
+- **`npm run lint:gate`:** exit 0 at both commits.
+- **No `vite build`:** nothing under `src/` or `api/` changed, and the app bundles none of the new files.
+- **`main` did not move** during the session: `origin/main` was still `b8f1389c` when fetched before the final checks. So the final head is the merged tree.
+
+### 14.2 Planted bugs
+
+- **One per count, at the committed tests (`327a2df5`):** 9 planted, 7 caught.
+  - **Survived:** M4, the wider window's drop read the wrong way round, and M5, the mirror's sum read as a difference. The fixture's first answers sat at 0.5, so both pass.
+  - **The fix:** the tests now name which pairs fail, and give one mirror line a first answer of 0.8 (`bd28b28e`). After that, 9 of 9 were caught.
+- **The final battery at `af06f1d7`:** 30 defined, 30 run, **30 caught**; 0 survived, 0 crashed, 0 skipped.
+  - the nine above;
+  - the 13 mutants the reviewer and refuter found alive (C6);
+  - each of the five review fixes undone;
+  - three changes to how the grading sheet is chosen (C7).
+- **The rule for "caught":** the test run exits non-zero and reports at least one failed row.
+
+### 14.3 Review: one reviewer, one refuter
+
+**Setup:** the reviewer worked on a read-only `git archive` tree of `327a2df5`; the refuter on a separate tree of `bd28b28e`. Neither touched the repository.
+
+**The reviewer's independent recount,** in its own script, matched `counts.json` on every number:
+- the words;
+- steady, the wider window and the mirror;
+- the two ends;
+- evidence;
+- sources;
+- the cost.
+
+| # | Finding | Refuter | What was done |
+|---|---|---|---|
+| C1 | A 2xx response whose body breaks off mid-read (a timeout or a cut connection) was recorded as answered and unpriced | CONFIRMED (a local server that hangs mid-body) | Fixed: a failed request, charged its $0.05 reservation |
+| C2 | Any finite `noul` counted as a probability, even 1.2 or −0.1 (Exa's own schema bounds it 0 to 1) | CONFIRMED | Fixed: 0 to 1, else unrecognised |
+| C3 | Bar 6 compared a raw float mean, so sixty answers of exactly $0.02 read "not met" | CONFIRMED | Fixed: compared in whole micro-dollars |
+| C4 | "The same word" counts pairs without two probabilities | REFUTED: it is a side count, not one of §4.3's tests; its reading (a refusal beside 0.5 is the same word) was pinned before the run; no bar reads it | Kept. This run: all 30 pairs had two probabilities |
+| C5 | The wider window's drop read the wrong way round passes the tests | REFUTED at the head: already caught after `bd28b28e` (§14.2) | None needed |
+| C6 | 13 more mutants pass the tests (signs, bounds, rounding, buckets, reasons, answered places) | CONFIRMED: all 13 survived at `bd28b28e`; none changes a bar of this run | Tests added; all 13 caught |
+| C7 | Which 20 lines reach the grading sheet is not pinned (rounding up or to nearest, or filling the gap by slicing, would pass) | CONFIRMED; the sheet at the head does follow §3.3's rule | Test pins the exact sheet for a fixture |
+| C8 | Where the `DECISIONS_UNAVAILABLE` warning sits is checked only against our own fixture | REFUTED: Exa's API description puts it in the response's top-level `warnings[].code`, where the code reads it | None needed |
+| N1 | `decisions: {}` counted as "no decisions" rather than "missing" | CONFIRMED (outside Exa's contract) | Fixed |
+| N2 | An unavailable refusal was not kept apart in the Can't-tell reasons | CONFIRMED, small | Fixed |
+| N3 | Bar 6's label said "no cost reported" when only request 1 lacked one | CONFIRMED, wording | Fixed |
+| N4 | Bar 1 checks a fixed 9, not 9 in 10 of those asked | REFUTED: the rule says "at least 9 of the 10", and ten are always asked here | None needed |
+
+**8 CONFIRMED** (C1, C2, C3, C6, C7, N1, N2, N3) and **4 REFUTED** (C4, C5, C8, N4). Every fix is latent: the refuter's own harness reproduced this run's counts and all six bars at `bd28b28e`. Re-rendering with the fixed code gives a byte-identical `counts.json` and readable file.
+
+### 14.4 The review threshold: a conflict, named
+
+The branch's cumulative diff is about 1,520 lines in 7 files. That crosses BUILD_RULES §2's mandatory-review line of 1,500 lines. About 490 of those lines are this report, and about 1,030 are the scripts and their tests.
+
+The prompt asked for "one reviewer and one refuter on the counting script … No wider review", and that is what ran. The review was:
+- adversarial, with every finding sent to a refuter;
+- independently verified, including a recount;
+- mutation-checked: 30 of 30 planted bugs caught;
+- written down here.
+
+It was **not multi-lens:** one reviewer, on the counting, not several dimensions. And no `vite build` ran, because no app file changed. **Whether this suffices at this size is the founder's call.** It is not decided here.
+
+### 14.5 The quote scan
+
+The report and its `docs/README.md` row were scanned against:
+- every 3-word run of the 60 lines;
+- every 4-word run of the 1,500 result titles;
+- every result link and site;
+- every request and result id.
+
+**What it found:** two fragments of a desk line in §3.1, now replaced. Two hits remain, and neither is a quote:
+- "a Flag or a Clear", which is this report's own wording;
+- `exa.ai`, which is the address of the documentation page §2 cites (one search result also came from that site).
