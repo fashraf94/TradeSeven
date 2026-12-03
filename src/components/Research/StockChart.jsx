@@ -132,6 +132,7 @@ const StockChart = ({
   const lastTimeframeRef = useRef(null);
   // FU-5: was the last build compact, and the player's full-height range from before it went compact.
   const isCompact = compact === true;
+  const readPathChart = compact != null;
   const lastCompactRef = useRef(false);
   const fullRangeRef = useRef(null);
   // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
@@ -429,6 +430,17 @@ const StockChart = ({
     if (!chartContainerRef.current || chartData.length === 0) return;
 
     const container = chartContainerRef.current;
+    // The read's path (FU-4, FU-5): a chart rebuilt in the frame it was made (its height settles as the read lands)
+    // never laid its range out, so reading it back would keep a provisional range; and a switch of timeframe renders once
+    // with the previous timeframe's bars (the data hook keeps them while it asks), whose range is not the new bars'.
+    // There the build's own range — fitted, restored or the last bars — is kept unless the player touched this chart
+    // (a press, a touch or a wheel on it): only a range the player moved is read back.
+    const readPath = readPathChart;
+    let touched = false;
+    let intent;
+    const touch = () => { touched = true; };
+    const TOUCH_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'wheel'];
+    if (readPath) for (const ev of TOUCH_EVENTS) container.addEventListener(ev, touch, { capture: true, passive: true });
 
     const accentColor = isBombView ? 'rgba(245, 158, 11, ' : 'rgba(0, 255, 255, ';
 
@@ -712,6 +724,7 @@ const StockChart = ({
       const len = chartData.length;
       if (len > n) chart.timeScale().setVisibleLogicalRange({ from: len - n - 0.5, to: len - 0.5 });
       else chart.timeScale().fitContent();
+      intent = null;
     };
 
     if (compactRanged && isCompact) {
@@ -722,13 +735,15 @@ const StockChart = ({
         fullRangeRef.current = isTimeframeChange ? null : fullRangeRef.current;
         lastBars();
       } else {
+        intent = savedRangeRef.current;
         try { chart.timeScale().setVisibleLogicalRange(savedRangeRef.current); } catch { lastBars(); }
       }
     } else if (compactRanged && wasCompact) {
       const full = isTimeframeChange ? null : fullRangeRef.current;
       fullRangeRef.current = null;
+      intent = full;
       if (full) {
-        try { chart.timeScale().setVisibleLogicalRange(full); } catch { chart.timeScale().fitContent(); }
+        try { chart.timeScale().setVisibleLogicalRange(full); } catch { chart.timeScale().fitContent(); intent = null; }
       } else {
         chart.timeScale().fitContent();
       }
@@ -747,15 +762,18 @@ const StockChart = ({
       savedRangeRef.current = null;
     } else if (!isTimeframeChange && savedRangeRef.current) {
       // Same timeframe, data-only update — restore user's zoom/pan position
+      intent = savedRangeRef.current;
       try {
         chart.timeScale().setVisibleLogicalRange(savedRangeRef.current);
       } catch {
         chart.timeScale().fitContent();
+        intent = null;
       }
     } else {
       // Initial load or timeframe change — auto-fit to show all data
       chart.timeScale().fitContent();
       savedRangeRef.current = null;
+      intent = null;
     }
 
     // OHLC: set default to latest candle (bomb view: daily aggregate)
@@ -836,9 +854,10 @@ const StockChart = ({
       // Save visible range before destruction so data-only updates can restore it
       try {
         if (chartRef.current) {
-          savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
+          savedRangeRef.current = readPath && !touched && intent !== undefined ? intent : chart.timeScale().getVisibleLogicalRange();
         }
       } catch { /* chart may already be disposed */ }
+      if (readPath) for (const ev of TOUCH_EVENTS) container.removeEventListener(ev, touch, { capture: true });
       resizeObserver.disconnect();
       smaSeriesRefs.current = [];
       trendlineSeriesRef.current = [];
@@ -850,7 +869,7 @@ const StockChart = ({
       chartRef.current = null;
       candleSeriesRef.current = null;
     };
-  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact]);
+  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime, isCompact, readPathChart]);
 
   // The read's path (FU-4, FU-5): the chart is rebuilt when its height changes (the read's headline, the compact chart);
   // the overlays below re-apply to the new chart then. Off the read's path (null) their dependencies are today's.

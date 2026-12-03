@@ -25,7 +25,7 @@ vi.mock('lightweight-charts', () => {
     return s;
   };
   return {
-    createChart: (_el, opts) => {
+    createChart: (el, opts) => {
       const ts = {
         range: null, calls: [],
         applyOptions() {}, scrollToRealTime() {},
@@ -36,7 +36,7 @@ vi.mock('lightweight-charts', () => {
         subscribeVisibleLogicalRangeChange() {},
       };
       const chart = {
-        opts, len: 0, series: [], removed: [],
+        el, opts, len: 0, series: [], removed: [],
         addSeries(kind, o) { const s = makeSeries(kind, chart, o); chart.series.push(s); return s; },
         removeSeries(s) { chart.removed.push(s); }, subscribeCrosshairMove(fn) { chart.crosshair = fn; },
         timeScale() { return ts; }, ts, paneSize: () => ({ width: 360, height: chart.opts.height }),
@@ -98,6 +98,8 @@ const chart = () => log.charts.at(-1);
 const kinds = (c = chart()) => c.series.map((s) => s.kind);
 const lastSet = (c = chart()) => [...c.ts.calls].reverse().find((x) => Array.isArray(x))?.[1] ?? null;
 // The library's chart is rebuilt (a new createChart) on every change of height or data, as today; `len` for the fake fit.
+// The player's own pan or zoom: a press on the chart (the read's path keeps a range only the player moved), then the range.
+const pan = (range) => { act(() => { chart().el.dispatchEvent(new Event('pointerdown')); }); chart().ts.setVisibleLogicalRange(range); };
 const withLen = () => { for (const c of log.charts) c.len = c.len || (c.series.find((s) => s.kind === 'Candlestick')?.data?.length ?? 0); };
 
 describe('FU-5: the compact chart — no volume, the last sessions in view, the player\'s range kept for full height', () => {
@@ -133,10 +135,10 @@ describe('FU-5: the compact chart — no volume, the last sessions in view, the 
   });
   it('the player\'s range comes back at full height; a pan while compact lasts only while compact', async () => {
     render({ height: 400, compact: false });
-    chart().ts.setVisibleLogicalRange({ from: 12, to: 41 }); // the player's own zoom at full height
+    pan({ from: 12, to: 41 }); // the player's own zoom at full height
     render({ height: 200, compact: true });
     expect(lastSet()).toEqual({ from: 29.5, to: 59.5 });
-    chart().ts.setVisibleLogicalRange({ from: 40, to: 52 }); // a pan while compact
+    pan({ from: 40, to: 52 }); // a pan while compact
     render({ height: 200, compact: true, ohlcvData: [...D60.slice(0, -1), { ...D60.at(-1), close: D60.at(-1).close + 0.21 }] }); // a live tick: rebuilt
     expect(chart().ts.getVisibleLogicalRange()).toEqual({ from: 40, to: 52 }); // kept while compact
     render({ height: 400, compact: false });
@@ -148,11 +150,52 @@ describe('FU-5: the compact chart — no volume, the last sessions in view, the 
   it('a change of timeframe while compact: the new timeframe\'s last bars; back at full height, fitted (the old range is the other timeframe\'s)', () => {
     const W = weekly(40);
     render({ height: 400, compact: false });
-    chart().ts.setVisibleLogicalRange({ from: 12, to: 41 });
+    pan({ from: 12, to: 41 });
     render({ height: 200, compact: true });
     render({ height: 200, compact: true, timeframe: '1W', ohlcvData: W });
     expect(lastSet()).toEqual({ from: 27.5, to: 39.5 });
     render({ height: 400, compact: false, timeframe: '1W', ohlcvData: W });
+    expect(chart().ts.calls.at(-1)).toBe('fit');
+  });
+  // R-27 (measured in Edge, follow-up review): a chart rebuilt in the frame it was made — its height settles as the read
+  // lands (FU-4) — never laid out its fit; reading its range back kept a provisional one (bars 16–80 of 81 at 390 px).
+  it('R-27: an untouched chart rebuilt for its height keeps the range it meant (the fit), never the range read back from it', () => {
+    render({ height: 400, compact: false });
+    chart().ts.range = { from: 16.33, to: 80 }; // the library's provisional range before its first layout (no press)
+    render({ height: 360, compact: false }); // FU-4: the read lands, the plot gives way
+    expect(chart().ts.calls).toEqual(['fit']);
+    pan({ from: 20, to: 50 }); // a press, then the player's own range: that one is kept
+    render({ height: 340, compact: false });
+    expect(chart().ts.getVisibleLogicalRange()).toEqual({ from: 20, to: 50 });
+  });
+  it('R-27: off the read\'s path the range read back is kept, as today (no press needed)', () => {
+    render({ height: 400 });
+    chart().ts.range = { from: 16.33, to: 80 };
+    render({ height: 360 });
+    expect(chart().ts.getVisibleLogicalRange()).toEqual({ from: 16.33, to: 80 });
+  });
+  // R-28 (measured in Edge): a switch of timeframe renders once with the previous timeframe's bars (the hook keeps them
+  // while it asks). On the read's path that untouched render's range is never kept; the new bars get their own.
+  it('R-28: 1W while compact — the daily bars\' render in between moves nothing; the weekly bars draw their last 12 weeks', () => {
+    const W = weekly(40);
+    render({ height: 400, compact: false });
+    render({ height: 200, compact: true });
+    render({ height: 200, compact: true, timeframe: '1W' }); // the switch's first render: still the daily bars
+    render({ height: 200, compact: true, timeframe: '1W', ohlcvData: W });
+    expect(chart().ts.calls).toEqual([['set', { from: 27.5, to: 39.5 }]]);
+    render({ height: 200, compact: true, timeframe: '1D', ohlcvData: W }); // and back: the weekly bars' render in between
+    render({ height: 200, compact: true, timeframe: '1D' });
+    expect(chart().ts.calls).toEqual([['set', { from: 29.5, to: 59.5 }]]);
+  });
+  it('R-28: 1W at full height — the weekly bars fitted, never the daily range kept across the switch', () => {
+    const W = weekly(40);
+    render({ height: 400, compact: false });
+    render({ height: 400, compact: false, timeframe: '1W' });
+    render({ height: 400, compact: false, timeframe: '1W', ohlcvData: W });
+    expect(chart().ts.calls).toEqual(['fit']);
+    render({ height: 200, compact: true, timeframe: '1W', ohlcvData: W }); // then compact: the last 12 weeks
+    expect(lastSet()).toEqual({ from: 27.5, to: 39.5 });
+    render({ height: 400, compact: false, timeframe: '1W', ohlcvData: W }); // and back: fitted (nothing the player moved)
     expect(chart().ts.calls.at(-1)).toBe('fit');
   });
   it('while compact the crosshair still reads the bar\'s own volume (no volume series to read it from)', () => {
