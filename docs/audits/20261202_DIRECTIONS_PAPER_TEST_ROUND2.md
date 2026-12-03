@@ -1,7 +1,7 @@
 # The Directions paper test, round 2: code decides, or the agent decides with facts
 
 **Date:** 2 Dec 2026 · **Read against:** `main` at `9810ea64` (round 1's scripts are on `main`, so the branch was cut from `origin/main`) · **Branch:** `claude/directions-paper-test-round2`
-**Status:** RESULTS. The scripts, the counting rules (§2) and the decision rule (§2.7) were committed at `792c8f60` before the first model call, and pushed; the run ran at that commit, 23:36 to 23:40 Central on 2 Dec. One fake-model dry run read production before that commit (§4). **One checker bug was fixed after the run** (`2869ae95`, §5.1): it moves arm B from 56 to 59 passing plans of 60, and four verdicts from "too close to call" to "the agent". Both readings are reported. No product code changed.
+**Status:** RESULTS. The scripts, the counting rules (§2) and the decision rule (§2.7) were committed at `792c8f60` before the first model call, and pushed; the run ran at that commit, 23:36 to 23:40 Central on 2 Dec. One fake-model dry run read production before that commit (§4). **Two counting fixes came after the run.** A checker bug (`2869ae95`, §5.1) moves arm B from 56 to 59 passing plans of 60, and four verdicts from "too close to call" to "the agent"; both readings are reported. The review's median fix (`83020af5`, §14.2) moves three reported medians and no verdict. No product code changed.
 
 **One test edit, stated up front.** `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js` lists `scripts/experiments/directions-paper-test-round2/run.mjs` by exact filename, because that script reads the setup evidence store through `readSnapshot` and the guard allows only listed importers. This is the prompt's rule 2 exception as written. No other test, flag, rule or fenced file changes, and nothing under `api/` or `src/` beside that one list.
 
@@ -390,6 +390,8 @@ Arm B's time frames: medium 43, long 17 (leaders 6 long, groups 8, safer plans 3
 | F-5: symbols outside the candidates in plans | 0 | 0 (shortlists: 0 off the candidates) |
 | F-5: ticker-like words outside the candidates in replies, closest lines, notes | 0 | 0 |
 
+The last row's 0 is the screen's count. Read by hand, four replies (three in arm A, one in arm B) name one of two companies outside the candidates, in mixed case, which the screen does not catch. Each names it only as something the book can't hold, which F-5 allows (§9).
+
 The pick: arm A's rule took the group in 20 of 20. Arm B picked the group 9, the leader 8, the safer angle 3.
 
 ### 5.8 Cost and time
@@ -476,7 +478,7 @@ The model is the desk's own: `AGENT_MODEL_SEAT` (`agentRun.js:83`, `claude-sonne
    - The time frame's and the pick's reasons can fail only by quoting a figure the agent was not shown.
    - The figure screen allows any whole number within 0.5 of a shown figure, for any shortlisted name, so it is loose: 15 own-distance quotes passed it only because another name's figure sat near them (§6).
 5. **The arms see the same candidates but different requests.** Arm B's plans call also carries its fact pack (18 to 20 kB against arm A's 12 kB). Arm B's comparison menu names the sector fund first. Its 57 sector-fund comparisons may owe something to that.
-6. **The checker was fixed after the run** (§5.1). The fix matches the committed text, and both readings are given. It is still a change made after the results were seen.
+6. **The checker was fixed after the run** (§5.1). The fix matches the committed text, and both readings are given. It is still a change made after the results were seen. The review's median fix (§14.2) is a second such change; it moves three medians and no verdict.
 7. **Each plan is sized alone on the empty book,** as round 1.
 8. **The screens are word lists.** The machinery-word and stray-ticker screens miss hyphenated, mixed-case and one-letter forms (review C-6). The real answers hold no hyphenated or spaced variant. One reply names an off-list company in mixed case, which the screen does not catch; it names it only as something the book can't hold, which F-5 allows.
 9. **The fact pack's printed close is the price list's** (review B-8). Every distance in the pack is computed against the stored record's own close. Whether the two closes ever differ is not kept in the run's files.
@@ -539,7 +541,7 @@ The plans are in the local file `scripts/output/directions-paper-test-round2/run
   - `lib.mjs` `readOnlyDb`, `costCapped`, `writeVerbGrep`, `closeWindowOpen`, `scrubberOf`, `parseEnv`.
   - `render.mjs` `quotesModel`.
 
-No fenced file (BUILD_RULES §1) was called or edited.
+No fenced file (BUILD_RULES §1) is imported by these scripts, and none was edited. The product's own code reads fenced values on the way: `buildIdeaBookGateConfig` (`api/_utils/practiceField/ideaBook.js:102`, reached through round 1's `emptyBook` and `buildIdeaBookDoc`) reads the archetype's sector cap through `api/_utils/archetypeRegistry.js`, which imports the fenced `agentArchetypeConfig.js` and `archetypeScoring.js`. That cap bound 16 of arm B's passing plans. Reading is what §1 permits.
 
 **Copied or retyped, not imported** (review finding C-1; left as run, since the code ran this way):
 - Round 1 keeps these private, so round 2 carries copies: `pool` (`run.mjs`), `userTextOf` and `withUserText` (`arms.mjs`), `isPlain` and `tally` (`counts.mjs`), `usd` (`render.mjs`), and `textProblem` (`counts.mjs`, a copy of round 1's, which carried the §5.1 bug; round 1's own copy still does). `runFolder2` is round 1's exported `runFolder` with its own folder name, which round 1 hard-codes.
