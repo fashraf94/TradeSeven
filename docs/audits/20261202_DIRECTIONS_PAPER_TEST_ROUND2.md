@@ -568,7 +568,8 @@ To re-render: `node scripts/experiments/directions-paper-test-round2/render.mjs 
   - All 8 come from packages missing in that machine's install (`unpdf`, `three`; its lockfile differs from the branch's).
   - The same 7 files, run on `main` (`9810ea64`) in the same tree, fail the same 8 tests the same way. None touches this branch's files.
 - **In that suite:** `round2.test.js` 21 of 21, round 1's `directions.test.js` 35 of 35, `setupEvidenceImportGuard.test.js` 74 of 74.
-- **The fix commit** `2869ae95` added one test row (the empty optional reason, and `rejudgeForm`). It was run on its own: see §14.2 for the run on the final commit.
+- **The full Linux suite on the final code** (`d6cd82d7`: this branch with `origin/main` at `d4af2731` merged in), the same way: 41,235 passed, and the same 8 failed in the same 7 files, in 556 s. `round2.test.js` 33 of 33, round 1's `directions.test.js` 35 of 35, the guard 74 of 74.
+- Between the two runs, the branch added test rows only (`2869ae95`, `8b5aba31`, and one with the median fix), plus the median fix itself.
 
 ### 14.2 Review
 
@@ -608,11 +609,11 @@ Every finding went to a separate refuter on a fresh snapshot, who reproduced it 
 | C-8 | §4.1 named the close snapshot's document by its date key | Partly | Now `{id}`, as in §8 |
 
 **The other checks.**
-- **Vite build:** `main` at `9810ea64` and the head at `5d3d4e64`, each from an LF archive, built to the same 129 files, every hash identical. No file under `src/` changed.
-- **`lint:gate`:** exit 0 on the head snapshot. The default ESLint config gives 0 on the changed files.
+- **Vite build:** `main` at `9810ea64` and the head at `5d3d4e64`, each from an LF archive, built to the same 129 files, every hash identical. On the final code the same holds: `origin/main` at `d4af2731` and `d6cd82d7` build to the same 129 files. No file under `src/` changed.
+- **`lint:gate`:** exit 0 on the head snapshot and on the final code. The default ESLint config gives 0 on the changed files.
 - **Mutation battery:** 26 planted faults in `arms.mjs` and `counts.mjs`, each judged by `round2.test.js`'s exit code and a failed row.
   - At `5d3d4e64`, 14 were killed and 12 survived. The survivors: the band's upper edge, the "not rising" words, the printed rounding, a plan with no names, the text limit, the citation tolerance, the whole-number figure tolerance, "underperform", the menu for two sectors, criterion 1's share, the re-judging's form, and criterion 3's citation leg.
-  - Ten test rows were added (`8b5aba31`), and one more with the median fix. Re-run, all 26 are killed.
+  - Ten test rows were added (`8b5aba31`), and one more with the median fix. Re-run on the final code with a 27th fault (the median's upper middle value), all 27 are killed.
   - The post-run fix's own fault (reverting it) was killed both times.
 - **Also confirmed by the reviewers:**
   - Both counts files rebuild byte for byte from the stored answers.
