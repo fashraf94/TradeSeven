@@ -85,6 +85,10 @@ async function main() {
   if (grep.hits.length > 0) die(`write-verb grep failed:\n  ${grep.hits.join('\n  ')}`);
   const argv = process.argv;
   const fake = argv.includes('--fake');
+  // Calls spent by an earlier attempt of this experiment (its first call refused, HTTP 400): the caps cover the whole experiment.
+  const priorCalls = argv.includes('--prior-calls') ? Number(argv[argv.indexOf('--prior-calls') + 1]) : 0;
+  const priorUsd = argv.includes('--prior-usd') ? Number(argv[argv.indexOf('--prior-usd') + 1]) : 0;
+  if (!(Number.isInteger(priorCalls) && priorCalls >= 0 && Number.isFinite(priorUsd) && priorUsd >= 0)) die('bad --prior-calls or --prior-usd');
   const runName = argv.includes('--run') ? argv[argv.indexOf('--run') + 1] : `${fake ? 'dry' : 'run'}-${new Date().toISOString().replace(/[-:.]/g, '').slice(0, 13)}`;
   const startIso = new Date().toISOString();
   const weeks = weeksOf(startIso);
@@ -149,7 +153,7 @@ async function main() {
   const plannedRequests = ideaWeeks.length + controlsOf.length;
   const plannedCalls = ideas.length + ideaWeeks.length + repeatKeys.length;
   console.log(`planned: ${plannedRequests} Exa requests (cap ${CAP_REQUESTS}), ${plannedCalls} model calls (cap ${CAP_CALLS}); controls ${controlsOf.length}; repeats ${repeatKeys.length}`);
-  if (plannedRequests > CAP_REQUESTS || plannedCalls > CAP_CALLS) die('the plan is over a cap: nothing is sent');
+  if (plannedRequests > CAP_REQUESTS || plannedCalls > CAP_CALLS - priorCalls) die('the plan is over a cap: nothing is sent');
 
   const leaks = leakScanOf(ids.map(([id]) => id).filter((id) => typeof id === 'string'));
   const { scrub, leaks: idLeaks } = scrubberOf(ids.filter(([id]) => typeof id === 'string'));
@@ -157,7 +161,7 @@ async function main() {
 
   // ── The model, capped. ──
   const transport = fake ? fakeModel() : (content) => callWithTimeout(seamTransport, { modelSeat: AGENT_MODEL_SEAT, content });
-  const capped = costCapped(transport, { capCalls: CAP_CALLS, capUsd: CAP_MODEL_USD });
+  const capped = costCapped(transport, { capCalls: CAP_CALLS - priorCalls, capUsd: CAP_MODEL_USD - priorUsd });
   const callModel = async (label, content, toolName) => {
     if (idLeaks(JSON.stringify(content)).ids > 0) return { label, outcome: 'refused_by_id_scan', input: null, usd: 0, ms: 0 };
     const out = await capped.call(label, content);
@@ -177,7 +181,7 @@ async function main() {
   let exaState = null;
   const write = () => {
     const files = [
-      ['inputs.json', { runName, fake, startIso, weeks, round2Place: found.tried, directions, missingPlans: paper.missing, books: bookSummary, ideas, controls: controlsOf, ideaWeeks: ideaWeeks.length, repeatKeys, planned: { requests: plannedRequests, calls: plannedCalls }, caps: { requests: CAP_REQUESTS, exaUsd: CAP_EXA_USD, calls: CAP_CALLS, modelUsd: CAP_MODEL_USD }, reads, grep: grep.files }],
+      ['inputs.json', { runName, fake, startIso, weeks, round2Place: found.tried, directions, missingPlans: paper.missing, books: bookSummary, ideas, controls: controlsOf, ideaWeeks: ideaWeeks.length, repeatKeys, planned: { requests: plannedRequests, calls: plannedCalls }, caps: { requests: CAP_REQUESTS, exaUsd: CAP_EXA_USD, calls: CAP_CALLS, modelUsd: CAP_MODEL_USD, priorCalls, priorUsd }, reads, grep: grep.files }],
       ['exchanges.json', { exa: exaState, searches, controls }],
       ['calls.json', { events, readings, repeats, model: { ...capped.state, log: undefined } }],
     ];

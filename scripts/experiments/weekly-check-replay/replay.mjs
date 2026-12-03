@@ -11,6 +11,7 @@
 
 import { shadowIdentity } from '../../../api/_utils/practiceField/agentPrompt.js';
 import { BANNED_AGENT_WORDS } from '../../../api/_utils/practiceField/agentConfig.js';
+import { AGENT_TOOL_CHOICE } from '../../../api/_utils/practiceField/agentTool.js';
 import { DECISION_PROMPT, EVIDENCE_CRITERIA, companyOf, clip, QUERY_EVENT_CHARS, DAY_MS } from '../exa-decisions-trial/trial.mjs';
 import { MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE } from '../directions-paper-test-round2/counts.mjs';
 
@@ -103,6 +104,13 @@ export function eventTool() {
   };
 }
 
+/**
+ * The desk's own tool choice (agentTool.js AGENT_TOOL_CHOICE: auto, one tool call at a time). A forced choice was refused by
+ * this model (HTTP 400, "tool_choice: type tool and any are not supported for this model") on the run's first call; an
+ * answer without the tool is counted as no answer through the tool.
+ */
+export const TOOL_CHOICE = Object.freeze({ ...AGENT_TOOL_CHOICE });
+
 const systemOf = (instruction) => [{ type: 'text', text: `${shadowIdentity().text}\n\n${instruction}` }];
 
 export function eventUserText(idea) {
@@ -113,7 +121,7 @@ export function eventUserText(idea) {
 
 export function eventRequest(idea) {
   const tool = eventTool();
-  return { system: systemOf(EVENT_INSTRUCTION), messages: [{ role: 'user', content: eventUserText(idea) }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } };
+  return { system: systemOf(EVENT_INSTRUCTION), messages: [{ role: 'user', content: eventUserText(idea) }], tools: [tool], tool_choice: { ...TOOL_CHOICE } };
 }
 
 /** The tool's input from a raw response, or why there is none. */
@@ -265,7 +273,7 @@ export function readUserText(idea, event, w, { score, evidence, top }) {
 
 export function readRequest(idea, event, w, seen) {
   const tool = readTool();
-  return { system: systemOf(READ_INSTRUCTION), messages: [{ role: 'user', content: readUserText(idea, event, w, seen) }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } };
+  return { system: systemOf(READ_INSTRUCTION), messages: [{ role: 'user', content: readUserText(idea, event, w, seen) }], tools: [tool], tool_choice: { ...TOOL_CHOICE } };
 }
 
 /** Inside a week: a published date at or after its start and at or before its end (both instants, as sent to Exa). */

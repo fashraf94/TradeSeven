@@ -83,11 +83,11 @@ describe('step 1: the event', () => {
     expect(checkEvent({ ...good, event: 'x'.repeat(160) }).checks.length).toBe(true);
     expect(checkEvent({ ...good, question: 'Did the FDA reject it in December 2026?' }).questionUndated).toBe(false);
   });
-  it('the request: the desk\'s identity and our instruction, our tool forced', () => {
+  it('the request: the desk\'s identity and our instruction, our tool, the desk\'s own tool choice', () => {
     const r = eventRequest({ symbols: ['MRK'], companies: ['Merck'], thesis: 'T', changeMind: 'L' });
     expect(Object.keys(r).sort()).toEqual(['messages', 'system', 'tool_choice', 'tools']);
     expect(r.system[0].text.endsWith(EVENT_INSTRUCTION)).toBe(true);
-    expect(r.tool_choice).toEqual({ type: 'tool', name: 'checkable_event' });
+    expect(r.tool_choice).toEqual({ type: 'auto', disable_parallel_tool_use: true });
     expect(r.messages[0].content).toContain('"would change our mind" line: L');
     expect(toolInputOf({ content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name: 'checkable_event', input: good }] }, 'checkable_event')).toEqual({ ok: true, input: good });
     expect(toolInputOf({ content: [{ type: 'tool_use', name: 'other', input: good }] }, 'checkable_event').ok).toBe(false);
