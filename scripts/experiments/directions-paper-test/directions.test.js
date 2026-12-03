@@ -160,18 +160,29 @@ describe('the plan checks', () => {
     expect(checkPlan(good, ctx(PRINTED))).toMatchObject({ pass: true, failed: [], permittedMaxUsd: 30000, binding: ['slot_cap'], atRiskUsd: 3000 });
     expect(checkPlan(waitOn({ symbol: 'AAPL', measure: 'from_50_day_average', value: 4.2 }), ctx(PRINTED)).pass).toBe(true);
   });
+  // Each row names the check of this file that must fail, not only a code: the product's normaliser emits several of
+  // the same codes, so a code alone would pass with this file's own check switched off.
+  const FIVE = ['AAPL', 'MSFT', 'JPM', 'KO', 'PG'];
   it.each([
-    ['a name outside the candidates', { names: ['NVDA'], lines: [{ symbol: 'NVDA', distancePct: 0.1 }] }, PRINTED, 'name_not_a_candidate'],
-    ['a fund as a name', { names: ['SPY'], lines: [{ symbol: 'SPY', distancePct: 0.1 }] }, PRINTED, 'etf_not_a_name'],
-    ['the short slot', { slot: 'short' }, PRINTED, 'slot_not_medium_or_long'],
-    ['a line outside the band', { lines: [{ symbol: 'AAPL', distancePct: 0.3 }] }, PRINTED, 'line_distance_out_of_band'],
-    ['a fund not on the list', { comparison: { type: 'sector_fund', symbols: ['ZZZZ'] } }, PRINTED, 'comparison_fund_unknown'],
-    ['a missing line', { names: ['AAPL', 'MSFT'] }, PRINTED, 'lines_invalid'],
-    ['a long subject', { subject: 'x'.repeat(41) }, PRINTED, 'subject:too_long'],
-  ])('fails %s', (_, change, printed, code) => {
-    const out = checkPlan({ ...good, ...change }, ctx(printed));
+    ['a name outside the candidates', { names: ['NVDA'], lines: [{ symbol: 'NVDA', distancePct: 0.1 }] }, [], 'candidates', 'name_not_a_candidate'],
+    ['a fund as a name, even one on the candidate list', { names: ['SPY'], lines: [{ symbol: 'SPY', distancePct: 0.1 }] }, ['SPY'], 'candidates', 'etf_not_a_name'],
+    ['five names', { names: FIVE, lines: FIVE.map((symbol) => ({ symbol, distancePct: 0.1 })) }, FIVE, 'names_rail', 'names_count_invalid'],
+    ['the short slot', { slot: 'short' }, [], 'slot', 'slot_not_medium_or_long'],
+    ['a line outside the band', { lines: [{ symbol: 'AAPL', distancePct: 0.3 }] }, [], 'line_band', 'line_distance_out_of_band'],
+    ['a fund not on the list', { comparison: { type: 'sector_fund', symbols: ['ZZZZ'] } }, [], 'comparison', 'comparison_fund_unknown'],
+    ['a missing line', { names: ['AAPL', 'MSFT'] }, [], 'normalises', 'lines_invalid'],
+    ['a long subject', { subject: 'x'.repeat(41) }, [], 'added_fields', 'subject:too_long'],
+  ])('fails %s', (_, change, extra, check, code) => {
+    const c = ctx(PRINTED);
+    const out = checkPlan({ ...good, ...change }, { ...c, candidates: new Set([...c.candidates, ...extra]) });
     expect(out.pass).toBe(false);
+    expect(out.failed).toContain(check);
     expect(out.codes).toContain(code);
+  });
+  it('leaves out a capital limit at the probe, as drafting does, and sizes at the permitted maximum', () => {
+    const c = ctx(PRINTED);
+    const small = { ...c.sizing, book: { ...c.sizing.book, treasury: { ...c.sizing.book.treasury, unreservedCash: 2000 } } };
+    expect(checkPlan(good, { ...c, sizing: small })).toMatchObject({ pass: true, permittedMaxUsd: 600, binding: ['slot_cap'], atRiskUsd: 60 });
   });
   it.each([
     ['in arm 1, where no figure was printed', { symbol: 'AAPL', measure: 'from_50_day_average', value: 4.2 }, null, 'wait_without_figures_in_message'],
