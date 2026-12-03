@@ -377,6 +377,18 @@ const DARK_BY_DESIGN = {
   //   filled records and the Chart view's read is built. Each step moves the
   //   pin row in chartReadFlag.test.js in the same commit (BUILD_RULES §2).
   //   Rollback: one step back with its pin row.
+  // CHART_LEVELS_MODE intentionally ABSENT, and it must stay absent: the setup's
+  // levels (build prompt of 3 Dec 2026, LV-1; spec docs/specs/
+  // CHART_READ_SPEC_V1.md V1.3) is a STRING TRI-STATE ('off' | 'allowlist' |
+  // 'on') beside CHART_READ_MODE in src/config/researchModalFlags.js, so
+  // buildFlagMap never sees it and the integrity test below would fail the key
+  // outright. Noted HERE so a flip is loud in the place a reader looks for the
+  // dark runway; chartLevelsFlag.test.js asserts both halves.
+  //   Runway: 'off' ships with the levels build (PR B, dark): no card, no Levels
+  //   tab, no plan line. 'allowlist' (the cockpit allowlist) is that build's PR C;
+  //   'on' a later one-line founder PR, never a build PR. Each step moves the pin
+  //   row in chartLevelsFlag.test.js in the same commit (BUILD_RULES §2).
+  //   Rollback: one step back with its pin row.
   // SHARED_RESEARCH_MODE intentionally ABSENT, and it must stay absent: Shared
   // Research "Work an idea" (spec docs/specs/
   // 20261109_SHARED_RESEARCH_B1_B2_BUILD_SPEC_V1_2.md §6.1, §6.2) is a STRING
