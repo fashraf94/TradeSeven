@@ -449,7 +449,7 @@ Every confirmed finding has a test row. The review's fixes are at `e7c46e7b` and
 - **The desk wrote no idea that needed a no.** All 12 answered ideas, and all 18 dated ones, bet that the thing seen would go on. So "right" and "Yes" are the same count here.
 - **Company websites carried half the events.** 14 of 27 rested on a site known only because its name contains the company's name, 11 of them on the sheets. This session read those 14 hosts: each was the company's own site or newsroom, so the refuter's worry about unrelated hosts did not happen this run.
 - **One direction reply left out a required field** (`nothing`). A field marked required in the tool is not guaranteed to come back.
-- **24 of the 640 search results came back dated outside the window, and were left out.** Round 2 of the weekly check had 0 of 1,280. The run did not keep how many of the 24 were day-only stamps on the date itself, which the rules leave out because their hour is unknown, and how many fell outside the dates asked for.
+- **24 of the 640 search results were left out as outside the window.** This run's rule also leaves out a day-only stamp on the date itself, since its hour is unknown, so the count is not like for like with round 2 of the weekly check (0 of 1,280). The run did not keep how many of the 24 were such stamps and how many fell outside the dates asked for.
 
 ---
 
