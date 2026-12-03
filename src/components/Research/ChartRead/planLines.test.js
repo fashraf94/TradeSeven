@@ -167,6 +167,35 @@ describe("review LV2-2 — the tags and the marks' labels stack around the label
     // each label keeps its own price (y), so a moved one gets its leader from there
     expect(labels.map((l) => l.y)).toEqual([at.toY(106), at.toY(106), at.toY(97), at.toY(96)]);
   });
+  // Review LB2-4 (refuter LBV2-4): a run holding a pin was laid at pin ± k × 22 — no clamp to the pane, and around its
+  // first pin only. Prices as y here (toY = identity), a 212 px pane as on a phone.
+  const id = { toY: (p) => p, format: formatPriceBare, toX: at.toX, width: 400 };
+  const inPane = (labels, H) => labels.every((l) => l.labelY - AXIS_LABEL_H / 2 >= -1e-9 && l.labelY + AXIS_LABEL_H / 2 <= H + 1e-9);
+  const offPins = (labels, pins) => labels.every((l) => pins.every((p) => Math.abs(l.labelY - p) >= AXIS_LABEL_H - 1e-9));
+  const inOrder = (labels) => labels.every((l, i) => i === 0 || l.labelY - labels[i - 1].labelY >= AXIS_LABEL_H - 1e-9);
+  it('review LB2-4: today\'s price just under a target at the top of the scale — every label inside the pane, off the pin, in order', () => {
+    const sc = { items: [{ n: 5, kind: 'tick', time: 30, value: 42.4, lit: true }], plan: { stop: 160, target: 42.4, close: 100, time: 30, words: WORDS } };
+    const labels = axisLabels(sc, { ...id, height: 212, fixed: [47] });
+    expect(labels.map((l) => l.n)).toEqual(['target', 5, 'stop']);
+    expect(inPane(labels, 212)).toBe(true);
+    expect(offPins(labels, [47])).toBe(true);
+    expect(inOrder(labels)).toBe(true);
+  });
+  it('review LB2-4: today\'s price just over mark 4 and the stop at the foot of the scale — inside the pane, off the pin, in order', () => {
+    const sc = { items: [{ n: 4, kind: 'bracket', time: 30, value: 184.8, lit: true, times: [28, 29, 30] }], plan: { stop: 190.8, target: 60, close: 100, time: 30, words: WORDS } };
+    const labels = axisLabels(sc, { ...id, height: 212, fixed: [172.8] });
+    expect(labels.map((l) => l.n)).toEqual(['target', 4, 'stop']);
+    expect(inPane(labels, 212)).toBe(true);
+    expect(offPins(labels, [172.8])).toBe(true);
+    expect(inOrder(labels)).toBe(true);
+  });
+  it('review LB2-4: two pins in one run (today and an S/R tag) — the stop tag a full label from each', () => {
+    const sc = { items: [], plan: { stop: 106, target: 20, close: 60, time: 30, words: WORDS } };
+    const labels = axisLabels(sc, { ...id, height: 300, fixed: [100, 112] });
+    expect(inPane(labels, 300)).toBe(true);
+    expect(offPins(labels, [100, 112])).toBe(true);
+    expect(inOrder(labels)).toBe(true);
+  });
   it('a pin far from every label moves none; no labels, nothing returned', () => {
     expect(axisLabels(scene, { ...opts, fixed: [290] })).toEqual(axisLabels(scene, opts));
     expect(axisLabels({ items: [] }, { ...opts, fixed: [204] })).toEqual([]);

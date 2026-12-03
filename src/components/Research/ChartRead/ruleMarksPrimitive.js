@@ -307,23 +307,53 @@ export function axisLabels(scene, { toY, format, height = null, toX = null, widt
   const pinned = out.length > 0 && Array.isArray(fixed) ? fixed.filter(isNum).map((y) => ({ y, labelY: y, pinned: true })) : [];
   const all = [...out, ...pinned].sort((a, b) => a.y - b.y);
   let groups = all.map((l) => [l]);
-  const lay = (g) => {
-    // A run holding a label the library draws keeps that one where it is, and the rest stack a full label away from it.
-    const pin = g.findIndex((l) => l.pinned);
-    if (pin >= 0) {
-      g.forEach((l, i) => { if (!l.pinned) l.labelY = g[pin].y + (i - pin) * AXIS_LABEL_H; });
-      return;
-    }
-    const mean = g.reduce((s, l) => s + l.y, 0) / g.length;
-    let top = mean - ((g.length - 1) * AXIS_LABEL_H) / 2;
-    if (H !== null) top = clamp(top, AXIS_LABEL_H / 2, Math.max(AXIS_LABEL_H / 2, H - AXIS_LABEL_H / 2 - (g.length - 1) * AXIS_LABEL_H));
-    g.forEach((l, i) => { l.labelY = g.length === 1 && H === null ? l.y : top + i * AXIS_LABEL_H; });
+  const S = AXIS_LABEL_H;
+  // A run holding labels the library draws keeps every one of them where it is (review LV2-2); the rest go into the gaps
+  // between them and the pane's edges, in order, a full label apart — the split over the gaps that moves them least
+  // (review LB2-4: they were laid a full label from the first pin alone, with no clamp to the pane). False where no
+  // split fits.
+  const layPinned = (g) => {
+    const pins = g.filter((l) => l.pinned).map((l) => l.y).sort((a, b) => a - b);
+    const free = g.filter((l) => !l.pinned);
+    const gaps = [];
+    let from = H === null ? -Infinity : S / 2;
+    for (const p of pins) { gaps.push([from, p - S]); from = p + S; }
+    gaps.push([from, H === null ? Infinity : H - S / 2]);
+    let best = null;
+    const place = (k, start, ys, cost) => {
+      if (k === gaps.length) { if (start === free.length && (best === null || cost < best.cost)) best = { cost, ys }; return; }
+      for (let n = 0; start + n <= free.length; n++) {
+        if (n === 0) { place(k + 1, start, ys, cost); continue; }
+        const [a, b] = gaps[k];
+        const span = (n - 1) * S;
+        if (b - a < span - 1e-9) break;
+        const run = free.slice(start, start + n);
+        const top = clamp(run.reduce((s, l) => s + l.y, 0) / n - span / 2, a, b - span);
+        const at = run.map((_, i) => top + i * S);
+        place(k + 1, start + n, [...ys, ...at], cost + run.reduce((s, l, i) => s + Math.abs(at[i] - l.y), 0));
+      }
+    };
+    place(0, 0, [], 0);
+    if (!best) return false;
+    free.forEach((l, i) => { l.labelY = best.ys[i]; });
+    return true;
   };
+  const lay = (g) => {
+    if (g.some((l) => l.pinned) && layPinned(g)) return;
+    // Stacked about their mean, inside the pane (a pinned label, where no split fits, is passed over).
+    const m = g.filter((l) => !l.pinned);
+    if (m.length === 0) return;
+    const mean = m.reduce((s, l) => s + l.y, 0) / m.length;
+    let top = mean - ((m.length - 1) * S) / 2;
+    if (H !== null) top = clamp(top, S / 2, Math.max(S / 2, H - S / 2 - (m.length - 1) * S));
+    m.forEach((l, i) => { l.labelY = m.length === 1 && H === null ? l.y : top + i * S; });
+  };
+  const ends = (g) => { const ys = g.map((l) => l.labelY); return [Math.min(...ys), Math.max(...ys)]; };
   for (let merged = true; merged;) {
     merged = false;
     groups.forEach(lay);
     for (let i = 0; i + 1 < groups.length; i++) {
-      if (groups[i].at(-1).labelY + AXIS_LABEL_H > groups[i + 1][0].labelY) {
+      if (ends(groups[i])[1] + S > ends(groups[i + 1])[0]) {
         groups = [...groups.slice(0, i), [...groups[i], ...groups[i + 1]], ...groups.slice(i + 2)];
         merged = true;
         break;
