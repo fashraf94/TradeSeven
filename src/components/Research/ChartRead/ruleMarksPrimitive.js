@@ -249,10 +249,14 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     const far = at(Array.from({ length: 40 }, (_, k) => [-1, 0, 1].map((v) => [a + (k + 3) * out, v])).flat());
     const clear = ([px, py]) => inside(px) && !onSquare(px, py) && !onLine(px, py);
     const noSquare = ([px, py]) => inside(px) && !onSquare(px, py);
+    // Review LB1-3: clear of every square and of the plan's strokes (another mark's line may still pass under it).
+    const offPlan = ([px, py]) => noSquare([px, py]) && !plan.segments.some((g) => segmentMeetsSquare(g, px, py));
     // Nearby and clear of every square and every other mark's line; else nearby and clear of every square (a line then
-    // passes UNDER it — the squares are drawn last, so no line is ever drawn across a number); else further out. With no
-    // room left anywhere, no square — never one on another square (review L2B-1).
-    const spot = near.find(clear) ?? near.find(noSquare) ?? far.find(clear) ?? far.find(noSquare) ?? null;
+    // passes UNDER it — the squares are drawn last, so no line is ever drawn across a number); else further out. A square
+    // sits on a plan line only where no place, near or further out, keeps it off one (review LB1-3); with no plan the
+    // order is exactly as before. With no room left anywhere, no square — never one on another square (review L2B-1).
+    const spot = near.find(clear) ?? near.find(offPlan) ?? far.find(clear) ?? far.find(offPlan)
+      ?? near.find(noSquare) ?? far.find(noSquare) ?? null;
     if (!spot) return null;
     const [x, cy] = spot;
     placed.push({ x, y: cy });

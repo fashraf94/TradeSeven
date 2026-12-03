@@ -17,7 +17,7 @@ import { readLineOf } from './chartRead.js';
 import { levelsCardOf } from './levelsCard.js';
 import { formatPriceBare } from './format.js';
 import { formatTime } from '../chartUtils.js';
-import { bodyFor } from './__fixtures__/chartReadRecords.js';
+import { bodyFor, STATE_ROWS } from './__fixtures__/chartReadRecords.js';
 
 const WORDS = { stop: 'Stop', target: 'Target' };
 // 10 px a bar, 1 px a cent... 4 px a dollar around $100, a 400 × 300 pane.
@@ -330,4 +330,41 @@ describe('chartReadProps — the plan rides with the marks, on 1D and 1W only', 
 
 it('PLAN_WORD_H is the word box\'s height the squares keep off', () => {
   expect(PLAN_WORD_H).toBe(14);
+});
+
+// Review LB1-3 (refuter LBV1-3): at the 390 × 844 shot's geometry (look4: pane 330 × 212, the record's day at x 271.9, 3.42 px a
+// bar, the stop at y 93.7 and the target at 42.4, LEVELS_ABOVE_ONE) square ④ was put ON the stop line — the nearby place
+// "clear of every square" ignored the plan — though a nearby place clear of the plan existed. A square keeps off the plan's
+// lines wherever any place does; with no plan the layout is as before (the rows above).
+describe('review LB1-3 — a numbered square never sits on a plan line where a place clear of the plan exists', () => {
+  const SESSION = '2026-11-17';
+  let B;
+  beforeAll(async () => { B = await bodyFor('LEVELS_ABOVE_ONE', { session: SESSION }); });
+  const GEOM = {
+    '390x844': { W: 330, H: 212, xRec: 271.9, pitch: 3.42, yStop: 93.7, yTarget: 42.4, top: 20 },
+    '1280x800': { W: 536, H: 384, xRec: 474, pitch: 5.97, yStop: 170, yTarget: 76.8, top: 20 },
+  };
+  const meets = (l, s) => { const half = l.w / 2 + 1; return l.x0 - half < s.x + SQUARE && l.x1 + half > s.x && l.y - half < s.y + SQUARE / 2 && l.y + half > s.y - SQUARE / 2; };
+  for (const [size, g] of Object.entries(GEOM)) {
+    it(`${size}: no square on the stop or the target line; every square still beside its own mark's row`, () => {
+      const rows = STATE_ROWS.LEVELS_ABOVE_ONE(SESSION); // newest first: a row's index = sessions back from the record's day
+      const index = new Map(rows.map((r, i) => [r.date, i]));
+      const back = (d) => index.get(d);
+      const line = readLineOf(B, {});
+      const plan = levelsCardOf(B, line).plan;
+      const k = (g.yStop - g.yTarget) / (plan.target - plan.stop);
+      const toY = (p) => g.yStop - (p - plan.stop) * k;
+      const items = line.marks.map((m) => ({
+        n: m.n, kind: m.kind, value: m.value, lit: m.n === 4 || m.n === 5,
+        time: back(m.day) + (m.sessionsBack || 0), ...(m.days ? { times: m.days.map(back) } : {}),
+      }));
+      const scene = { items, stub: null, plan: { stop: plan.stop, target: plan.target, close: plan.close, time: 0, words: WORDS } };
+      const ops = layoutRuleMarks(scene, { toX: (t) => g.xRec - t * g.pitch, toY, spacing: g.pitch, width: g.W, height: g.H, top: g.top });
+      const squares = ops.filter((o) => o.op === 'square');
+      const lines = ops.filter((o) => o.op === 'planLine');
+      expect(lines).toHaveLength(2);
+      expect(squares.map((s) => s.n).sort()).toEqual(items.map((m) => m.n).sort());
+      expect(squares.filter((s) => lines.some((l) => meets(l, s))).map((s) => s.n)).toEqual([]);
+    });
+  }
 });
