@@ -299,7 +299,13 @@ const firstOfAngle = (r, angle) => (answered(r) ? r.judged.plans.find((p) => p.a
 const pickedOf = (r) => (answered(r) && Number.isInteger(r.judged.pick) && r.judged.pick >= 0 ? r.judged.plans[r.judged.pick] ?? null : null);
 const sameComparison = (a, b) => a.draft.comparison?.type === b.draft.comparison?.type && keyOf(a.draft.comparison?.symbols ?? []) === keyOf(b.draft.comparison?.symbols ?? []);
 const lineOf = (p, s) => (Array.isArray(p.draft.lines) ? p.draft.lines.find((l) => sym(l?.symbol) === s)?.distancePct : undefined);
-const stats = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); return v.length === 0 ? null : { n: v.length, min: v[0], median: v[Math.floor(v.length / 2)], max: v[v.length - 1] }; };
+/** n, min, median (the mean of the two middle values for an even count: fixed in review, report §14.2), max. */
+export const stats = (xs) => {
+  const v = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  if (v.length === 0) return null;
+  const mid = Math.floor(v.length / 2);
+  return { n: v.length, min: v[0], median: v.length % 2 === 1 ? v[mid] : Math.round(((v[mid - 1] + v[mid]) / 2) * 1e6) / 1e6, max: v[v.length - 1] };
+};
 
 /** Steadiness over each direction's two runs of one arm (§2.5). */
 export function steadyOf(runs) {

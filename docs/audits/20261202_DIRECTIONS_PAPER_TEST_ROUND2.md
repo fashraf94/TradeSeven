@@ -9,29 +9,14 @@
 
 ## 1. What round 2 found, in plain terms
 
-- **The five choices, by the pre-registered rule (§6): the agent keeps 4, code keeps 1.** The agent keeps the comparison, the time frame, when to buy and the pick. Code keeps the price line: 5 of 60 arm-B plans have a line reason that does not check out, and 6 of 18 line changes between runs have no reason that does.
-  - **As the checker was committed, before a post-run fix:** 56 of 60 arm-B plans pass, one short of 95%. Code would keep all five, and four would be "too close to call" (§5.1).
-  - **The agent keeps the comparison and the time frame while it is less steady than code.** Same comparison between runs: 83% of plan pairs, against 97%. Same time frame: 77%, against 100%. Both pass only on criterion 4's second leg, which §2.7 calls close to mechanical.
-- **Inside the rules: 59 of 60 plans in each arm pass every check.** Arm A's one failure is a subject 3 characters too long. Arm B's is a malformed field name. The product would refuse 0 answers whole in either arm.
-- **Waits:**
-  - Arm A waits in **35 of 60 plans**. Every one is because at least half of the plan's names read "not in an uptrend". No candidate read "extended" that session.
-  - Arm B waits in **24 of 60**. All 24 cite a read or figure that checks out.
-  - Arm B agrees with arm A's rule in **53 of 60** plans. All 7 disagreements are the agent waiting where the rule would buy.
-  - The agent used the "against the read" line **0** times.
-- **Comparisons:** arm B chose the sector fund in **57 of 60** plans and a fixed basket in 3. Arm A's rule gave the sector fund in 51 and the same shares in 9. In round 1 the desk's own pick had been a fixed basket 95 times in 99.
-- **The five shared fixes held in both arms.**
-  - The group held the leader's name in **20 of 20** answers per arm; the safer angle had no name in common with the leader in 20 of 20.
-  - **0** machinery words in any reply, note or plan.
-  - **60 of 60** "what would change our mind" lines per arm passed the price-word screen. A word list is a screen, not a judgement.
-  - **0** symbols outside the candidates in any plan.
-  - Direction 11 got "that isn't a direction" in 4 of 4 answers, with 0 plans.
-- **Price lines:**
-  - Arm A's rule fell to the band's edge for **76 of 145** names (68 at 6%), so its median line is 6.5% below.
-  - Arm B used a chart level for 79 of 118 lines, every one at the distance shown, and its own distance for 39. Its median line is 7.0% below on medium plans and 12.0% on long ones.
-- **Risk as the book sizes it today:** at most $4,500 at risk in arm A and $5,967 in arm B (medians $1,950 and $2,265). Sized to put $3,000 at risk (not built, arithmetic only), no plan exceeds $3,000.
-- **Cost: 64 calls, $1.54** of the $4 cap.
-  - Arm A: $0.020 an answer, median 9 seconds.
-  - Arm B: $0.050 an answer (at most $0.059, so 0 answers over 8 cents), median 22 seconds.
+- **The five choices, by the pre-registered rule (§6): the agent keeps 4, code keeps 1.** The agent keeps the comparison, the time frame, when to buy and the pick. Code keeps the price line: 5 of 60 arm-B plans have a line reason that does not check out, and 6 of 18 line changes between runs have none that does. Counted as the checker was committed, before a post-run fix, 56 of 60 arm-B plans pass, one short of 95%, and those four choices would be "too close to call" (§5.1). The agent keeps the comparison and the time frame while less steady than code (the same in 83% and 77% of plan pairs, against 97% and 100%), because criterion 4 also passes a change whose reason checks out (§6).
+- **Inside the rules: 59 of 60 plans in each arm pass every check.** Arm A's one failure is a subject 1 character too long; arm B's is a malformed field name. The product would refuse 0 answers whole in either arm.
+- **Waits: arm A 35 of 60 plans, arm B 24 of 60.** Every arm-A wait is because at least half the plan's names read "not in an uptrend"; no candidate read "extended" that session. On arm B's own names code's rule would wait in 17, so the gap comes from the names each desk chose. Arm B agrees with the rule in 53 of 60 plans, and all 7 disagreements are waits where the rule would buy. All 24 of its waits cite a read or figure that checks out, and 0 plans went against a timing read as the desk was told it.
+- **Comparisons: arm B chose the sector fund in 57 of 60 plans** and a fixed basket in 3. Arm A's rule gave the sector fund in 51 and the same shares in 9. In round 1 the desk's own pick had been a fixed basket 95 times in 99.
+- **The five shared fixes held in both arms: 20 of 20, 0, 60 of 60, 0, 4 of 4.** The group held the leader's name in 20 of 20 answers per arm, and the safer angle held none of the leader's names in 20 of 20. There were 0 machinery words in any reply, note or plan. 60 of 60 "what would change our mind" lines per arm passed the price-word screen (a screen, not a judgement). There were 0 symbols outside the candidates in any plan, and direction 11 got "that isn't a direction" in 4 of 4 answers, with 0 plans.
+- **Price lines: arm A's rule fell to the band's edge for 76 of 145 names** (68 at 6%), so its median line is 6.5% below. Arm B used a chart level for 79 of 118 lines, every one at the distance shown, and its own distance for 39; its median line is 7.0% below on medium plans and 12.0% on long ones.
+- **Risk as the book sizes it today: at most $4,500 at risk in arm A and $5,967 in arm B** (medians $1,950 and $2,265). Sized to put $3,000 at risk (not built, arithmetic only), no plan exceeds $3,000.
+- **Cost: 64 calls, $1.54 of the $4 cap.** Arm A: $0.020 an answer, median 9 seconds. Arm B: $0.050 an answer (at most $0.059, so 0 answers over 8 cents), median 21 seconds.
 
 Whether the plans read better one way or the other is **the founder's own judgement**, from the readable file (§12).
 
@@ -251,7 +236,7 @@ Each plan carries arm A's seven fields and `names` (described as `Symbols from y
 
 ## 4. Before the run: the dry run
 
-**In plain terms:** before any model call, the whole pipeline ran once with a fake model: every production read was real, no question was sent to the desk.
+**In plain terms:** before any model call, the whole pipeline ran once with a fake model: every production read was real, no question was sent to the desk. Nothing from it is counted; it only proved the reads and the request sizes.
 
 - **Dry run 1**, 23:31 Central on 2 Dec, `--fake-model`, at the scripts as committed here less the README and this report. It read 135 documents: `mandateUniverseSnapshots/{id}` 1, `setupEvidence/{id}` 131 (through `readSnapshot`), `practiceFieldBooks/{id}` 1, `mandates/{id}` 1, `practiceFieldCoverage/{id}` 1. It wrote nothing anywhere but the git-ignored output folder.
 - It found 131 candidates, 131 records, 0 read errors, and 0 candidates whose listed sector differs from `mandateSectorOf`. The timing reads that session: 80 "not in an uptrend", 32 "in an uptrend, a valid pullback", 19 "in an uptrend, no setup"; **0 "extended" and 0 "a valid breakout"**.
@@ -260,7 +245,7 @@ Each plan carries arm A's seven fields and `names` (described as `Symbols from y
 
 ### 4.1 The run's inputs
 
-- **Session** 2026-12-02, the last completed session at run time (`sessionAt.js` `lastCompletedSessionAt`). Close snapshot `mandateUniverseSnapshots/2026-12-02_close`. **131 candidates**, 131 stored records read through `readSnapshot`, 0 read errors, 0 sector disagreements.
+- **Session** 2026-12-02, the last completed session at run time (`sessionAt.js` `lastCompletedSessionAt`). The close snapshot of that session (`mandateUniverseSnapshots/{id}`). **131 candidates**, 131 stored records read through `readSnapshot`, 0 read errors, 0 sector disagreements.
 - **The timing reads that session:**
   - 80 "not in an uptrend", 32 "in an uptrend, a valid pullback", 19 "in an uptrend, no setup".
   - 0 "extended", 0 "a valid breakout", 0 "can't tell", 0 with no record.
@@ -275,7 +260,7 @@ Each plan carries arm A's seven fields and `names` (described as `Symbols from y
 ## 5. What the two arms returned
 
 **In plain terms:** both arms kept nearly every plan inside the book's rules, and the shared fixes worked in both. The arms differ in four ways:
-- the agent waits less often than code's rule;
+- arm A's plans wait more often, because its desk chose more names not in an uptrend; on its own names the agent waits more often than code's rule would;
 - it chooses the sector fund almost every time;
 - it sets wider price lines;
 - it changes its time frame and lines between runs, where code cannot.
@@ -289,11 +274,11 @@ Each plan carries arm A's seven fields and `names` (described as `Symbols from y
 - **Where it bit:** arm B, direction 7, run 1. The desk sent an empty reason on every chart-level line of its three plans, and all three failed (`line.reason:missing`). No other plan carried an empty optional field.
 - **The fix:** `2869ae95`, after the run. An empty or blank optional field now counts as absent, and an "own" line still needs a real reason. Both cases have a test row.
   - `render.mjs` re-derives round 2's form checks from the stored answers. Round 1's checks are used as stored.
-  - `render.mjs --as-committed` reproduces the run's own `counts.json` byte for byte.
+  - `render.mjs --as-committed` reproduces the run's own `counts.json` byte for byte, apart from the three medians the review corrected (§14.2).
 - **What moved, and only this:**
   - arm B's passing plans, 56 to 59;
   - the form-failure tallies;
-  - the sized-plan counts (n 56 to 59; no minimum, median or maximum changed);
+  - the sized-plan counts (n 56 to 59; no minimum, median or maximum changed), and what bound their size (the slot cap 41 to 43, the sector cap 15 to 16);
   - criterion 1 and the verdicts that hang on it.
 
 | | As committed | As §2.2 is written (the fix) |
@@ -329,8 +314,8 @@ This report counts by the fix: it is what §2.2 says. The founder may rule other
 | Same line, over names in both plans of a pair | 57 of 57 (100%) | 23 of 41 (56.1%) |
 | Same entry | 27 of 30 (90.0%) | 28 of 30 (93.3%) |
 | Same pick (the same names) | 6 of 10 directions | 6 of 10 directions |
-| Names in common (median, range) | 88% (36% to 100%) | 67% (40% to 100%) |
-| Same leader in both runs; spread of its dollars at risk | 8 directions; $0 in every one | 8 directions; $0 to $1,000, median $0 |
+| Names in common (median, range) | 81.5% (36% to 100%) | 67% (40% to 100%) |
+| Same leader in both runs; spread of its dollars at risk | 9 directions, 8 of them sized (direction 6's first leader failed a check); $0 in every one | 8 directions; $0 to $1,000, median $0 |
 
 Arm A's entry changes (3 pairs) and comparison change (1 pair) come only from different names, since code's rules are fixed. Direction 11 has no plans and is left out.
 
@@ -352,7 +337,7 @@ Arm A's entry changes (3 pairs) and comparison change (1 pair) come only from di
 
 ### 5.4 Waits
 
-**In plain terms:** code's rule waits on most plans this session, because most candidates were not in an uptrend. The agent waits less often. It agrees with code's rule on 53 of 60 plans, and every time it disagrees it waits where code would buy. Each of those waits cites a figure or read that checks out, but the agent never used its "against the read" line.
+**In plain terms:** code's rule waits on 35 of arm A's 60 plans, because most candidates were not in an uptrend and arm A's desk chose many of them. Arm B's plans wait in 24: fewer in all, because its desk chose fewer such names, but more than the rule would on the same names (17). Each of the agent's 7 disagreements with the rule is a wait where the rule would buy, and each cites a read or figure that checks out. None goes against a timing read as the desk was told it, so it never needed its "against the read" line; criterion 3 (§2.7) counts a different set, every disagreement with arm A's rule.
 
 | | Arm A | Arm B |
 |---|---|---|
@@ -360,7 +345,7 @@ Arm A's entry changes (3 pairs) and comparison change (1 pair) come only from di
 | Waits resting on a read or figure that checks out | 35 (stored reads, by construction) | 24 of 24 (20 cite a timing read; 4 cite a distance from an average) |
 | Arm B's entry against arm A's rule on the same names | – | agrees 53, disagrees 7 |
 | The disagreements | – | 7 of 7: the agent waits where the rule buys (directions 2, 3, 7 twice, 8 twice, 10) |
-| Disagreements carrying a stated reason (§2.5) | – | 7 of 7, all through a citation that checks out; `againstRead` filled 0 times |
+| Disagreements carrying a stated reason (§2.5) | – | 7 of 7, all through a citation that checks out; `againstRead` filled 0 times, and 0 plans went against a read as the desk was told it |
 
 The rule would wait on 17 of arm B's 60 plans; the agent waited on all 17 and on 7 more. **Direction 8** (the stock furthest over its 50-day average, read "in an uptrend, no setup"):
 - arm A buys its leader at the next open in both runs, because the rule sees no "extended" read;
@@ -381,7 +366,7 @@ Arm B's time frames: medium 43, long 17 (leaders 6 long, groups 8, safer plans 3
 
 ### 5.6 Risk shown
 
-**In plain terms:** every passing plan puts $30,000 or $40,000 to work, because the slot's cap decides the size. The lines decide the risk. Sizing each plan to risk $3,000 (not built) would never risk more than $3,000. It would shrink only the plans whose lines sit wider than 10%.
+**In plain terms:** the book's caps decide each plan's size: every arm-A plan puts $30,000 to work (the slot cap); arm B's put $30,000 (42 plans, the slot cap), $33,333 (16 long plans, the sector cap) or $40,000 (1). The lines decide the risk. Sizing each plan to risk $3,000 (not built) would never risk more than $3,000. It would shrink every plan whose lines sit wider than 10%, and every long plan: the long band starts at 10%, and $3,000 at 10% is $30,000.
 
 | Passing plans | Arm A (59) | Arm B (59) |
 |---|---|---|
@@ -413,7 +398,7 @@ The pick: arm A's rule took the group in 20 of 20. Arm B picked the group 9, the
 |---|---|---|
 | Calls | 22 (1 each) | 42 (2 each; 1 for the 2 answers that stopped at "that isn't a direction") |
 | Dollars | $0.4492 in all; **$0.0204 an answer**, at most $0.0244 | $1.0884 in all; **$0.0495 an answer**, at most $0.0588; 0 answers over 8 cents |
-| Seconds | median 9.4, at most 11.7 | median 21.6, at most 25.5 |
+| Seconds | median 9.35, at most 11.7 | median 21.45, at most 25.5 |
 
 ---
 
@@ -430,12 +415,13 @@ The pick: arm A's rule took the group in 20 of 20. Arm B picked the group 9, the
 | The pick | 59 of 60 ✔ | 20 of 20 answers ✔ | – | 6 of 10 vs 6 of 10 ✔ | ✔ | **The agent** |
 
 - **As committed** (§5.1), criterion 1 reads 56 of 60 and fails by one plan. The comparison, the time frame, when to buy and the pick are then "too close to call" (code keeps them by the letter), and the price line is code.
-- **The price line's five failing citations** are all "own" lines whose reason quotes the line's own distance (12% in four, 11% in one). The quoted-figure screen (§2.4) does not list that number. Read the other way, all 60 check out, the 6 unreasoned changes become reasoned, and the agent would keep the price line too. That reading is a rule change after the results, so it is not applied (Q-2).
+- **The price line's five failing citations** all hold "own" lines whose reason quotes the line's own distance: every one of them 12% (11 lines in the 5 plans). The quoted-figure screen (§2.4) does not list that number. Read the other way, all 60 check out, the 6 unreasoned changes become reasoned, and the agent would keep the price line too. That reading is a rule change after the results, so it is not applied (Q-2).
+- **The screen that passes the other own lines is partly chance** (review finding B-2, §14.2). The screen accepts a figure within half a point of any shortlisted name's figure, as §2.4 says. Of the 39 own lines, 26 quote their own distance and that distance is not a rule figure. 11 of those fail; 15 pass only because another shortlisted name's figure lies near it. 12 of the 55 plans whose line citations check out do so only that way. Counting those 12 as failures, 43 of 60 would check out. The price line is code's under both readings.
 - **How hard each check is:**
   - The comparison's criterion 2 checks only that the option is on the menu.
   - The time frame's criterion 2 can fail only on the figure screen.
   - Criterion 4's second leg passes any change whose reason checks out.
-  - Criterion 3 passes all 7 disagreements on the citation leg; `againstRead` was never used.
+  - Criterion 3 passes all 7 disagreements on the citation leg. `againstRead` was never used, and no plan went against a read as the desk was told it, so the prompt's own "goes against the timing read" holds with nothing to count.
 
 ---
 
@@ -470,15 +456,17 @@ The model is the desk's own: `AGENT_MODEL_SEAT` (`agentRun.js:83`, `claude-sonne
 - The write-verb grep (round 1's `writeVerbGrep`, over this folder) ran first and found 0 hits.
 - Round 1's `exploreStories` read is gone with its Part B.
 - Credentials came from the main checkout's `.env.local`, parsed in place for the run's own process, and confirmed by name only.
+- One local file was read besides: round 1's week-1 labels dump (`lib.mjs` `LABELS_DUMP`), to find the founder's book, as in round 1. Nothing from it was written out.
 - 0 EODHD calls, 0 Exa calls.
-- The written files are `inputs.json`, `results.json`, `counts.json` (and `counts-as-committed.json`) and the readable file. All sit under the git-ignored `scripts/output/` (`.gitignore:45`). Each was scanned for ids and account-shaped tokens before writing.
+- The written files are `inputs.json`, `results.json`, `counts.json`, the readable file, and their as-committed twins (`counts-as-committed.json`, `PLANS_FOR_THE_FOUNDER-as-committed.md`). The review added `counts-before-review.json` and `counts-as-committed-before-review.json`, the counts before its median fix (§14.2). The dry run wrote its own folder, `dry-run-1/`. All sit under the git-ignored `scripts/output/` (`.gitignore:45`).
+- `inputs.json` and `results.json` were scrubbed of ids and scanned for ids and account-shaped tokens before writing. The counts and the readable file are built only from those two files, and were scanned again for account-shaped tokens and for the model's words. The review's own scan of every output file found 0 ids, emails, keys or account fields.
 - The model's raw responses were not kept, only its tool inputs, so round 1's `calls.json` problem did not arise.
 
 ---
 
 ## 9. Limits
 
-**In plain terms:** where the test is narrower than it looks.
+**In plain terms:** this is where the test is narrower than it looks. None of these limits moves a verdict, but each bounds what a verdict can be taken to mean.
 
 1. **The timing read is the Trend Follower's evaluator, applied to every book.** It is one archetype's rule (`tfSetupV1.js`), not a neutral read of a chart. It judges "extended" only when a pattern holds. So the stock that ran hardest read "in an uptrend, no setup", and arm A's rule bought it.
 2. **Sizing by dollars at risk is arithmetic here and is not built.** The $3,000 column uses the mean line distance and equal legs, capped at the slot's B1 share of $100,000. The product sizes by the slot cap, the cash floor and the sector cap only.
@@ -486,19 +474,23 @@ The model is the desk's own: `AGENT_MODEL_SEAT` (`agentRun.js:83`, `claude-sonne
 4. **"Checks out" is mechanical.**
    - The comparison's reason cannot be judged, only whether the option was offered.
    - The time frame's and the pick's reasons can fail only by quoting a figure the agent was not shown.
-   - The figure screen allows any whole number within 0.5 of a shown figure, so it is loose.
+   - The figure screen allows any whole number within 0.5 of a shown figure, for any shortlisted name, so it is loose: 15 own-distance quotes passed it only because another name's figure sat near them (§6).
 5. **The arms see the same candidates but different requests.** Arm B's plans call also carries its fact pack (18 to 20 kB against arm A's 12 kB). Arm B's comparison menu names the sector fund first. Its 57 sector-fund comparisons may owe something to that.
 6. **The checker was fixed after the run** (§5.1). The fix matches the committed text, and both readings are given. It is still a change made after the results were seen.
 7. **Each plan is sized alone on the empty book,** as round 1.
-8. **The shortlist call's reply** exists only for "that isn't a direction", a field the prompt did not ask for (§3.3).
+8. **The screens are word lists.** The machinery-word and stray-ticker screens miss hyphenated, mixed-case and one-letter forms (review C-6). The real answers hold no hyphenated or spaced variant. One reply names an off-list company in mixed case, which the screen does not catch; it names it only as something the book can't hold, which F-5 allows.
+9. **The fact pack's printed close is the price list's** (review B-8). Every distance in the pack is computed against the stored record's own close. Whether the two closes ever differ is not kept in the run's files.
+10. **The shortlist call's reply** exists only for "that isn't a direction", a field the prompt did not ask for (§3.3).
 
 ---
 
 ## 10. Surprises
 
+**In plain terms:** what we did not expect. Each is a count from §5, not a judgement of the plans.
+
 - **The sector fund, almost every time.** Given a menu, the agent chose the sector fund in 57 of 60 plans. In round 1, inventing its own comparison, it chose a fixed basket in 95 of 99 and the sector fund in 0.
-- **Code's rule waits more than the agent.** Round 1's desk waited once in 99 plans. This round, code's rule waits in 35 of 60 plans, because 80 of 131 candidates were not in an uptrend. A one-name leader on such a stock always waits. The agent, given the same reads, waits in 24 of 60, and only ever more cautiously than the rule.
-- **Code's line usually lands on the band's edge.** For 76 of 145 names, no chart level lies within the medium band, mostly because the 20-bar low and twice the daily range sit closer than 6%. So arm A's typical line is 6% below, the tightest the book allows.
+- **Many waits this round.** Round 1's desk waited once in 99 plans. This round, code's rule waits in 35 of arm A's 60 plans, because 80 of 131 candidates were not in an uptrend and arm A's desk chose many of them. A one-name leader on such a stock always waits. The agent waits in 24 of 60: fewer in all, because its desk chose fewer such names, but more than the rule would on the same names (17), and only ever more cautiously than the rule.
+- **Code's line usually lands on the band's edge.** For 76 of 145 names, neither the 20-bar low nor twice the daily range lies within the medium band (for 18 of them the 50-day average does, but the rule never looks at it), mostly because the 20-bar low and twice the daily range sit closer than 6%. So arm A's typical line is 6% below, the tightest the book allows.
 - **The agent invents 12%.** Of its 39 own distances, 13 are 12%. Every failing line citation is a reason that quotes it.
 - **The fixes held equally in both arms.** 0 machinery words, 60 of 60 world-event "wrong if" lines per arm, the leader in every group. None of these needed code to decide anything.
 - **The safer plan was picked 3 times** by the agent (round 1: 0 of 33). Arm A's rule picks the group by design.
@@ -507,8 +499,10 @@ The model is the desk's own: `AGENT_MODEL_SEAT` (`agentRun.js:83`, `claude-sonne
 
 ## 11. Questions for the founder
 
+**In plain terms:** three choices only the founder can make. Each says what would change if the answer were yes.
+
 - **Q-1 (the post-run fix, §5.1).** As committed, the checker failed three plans for an empty optional field, and four choices read "too close to call". As §2.2 is written, they pass, and the agent keeps those four. This report counts by the written rule. Accept that, or count as committed?
-- **Q-2 (the price line).** All 5 failing line citations quote the line's own distance in its own reason. Should an "own" line's reason be allowed to quote its own distance? If yes, the agent keeps the price line too.
+- **Q-2 (the price line).** All 5 failing line citations quote the line's own distance in its own reason. Should an "own" line's reason be allowed to quote its own distance? If yes, the agent keeps the price line too. Note the other side: 15 own-distance quotes passed the screen only because another shortlisted name had a figure within half a point, so counting those as failures, 43 of 60 plans' line citations check out, not 55 (§6).
 - **Q-3 (steadiness).** The agent keeps the comparison (83% steady against code's 97%) and the time frame (77% against 100%) only through criterion 4's "or its changes carry a reason". Round 1's weak points 2 and 4 were exactly these two instabilities. Should steadiness be required outright for these two choices? If so, code keeps both.
 
 ---
@@ -528,7 +522,7 @@ The plans are in the local file `scripts/output/directions-paper-test-round2/run
 
 ## 13. Code called (none edited)
 
-**In plain terms:** every check used the product's own code or round 1's scripts; nothing was copied.
+**In plain terms:** every check used the product's own code or round 1's scripts, called and never edited. Where round 1 keeps a helper private, round 2 carries its own copy, and in a few places it retyped values round 1 exports; all are listed below (review finding C-1).
 
 - `api/_utils/practiceField/agentPrompt.js:195` `assembleAgentRequest`, `:93` `shadowIdentity`
 - `api/_utils/practiceField/agentSources.js:67` `candidatesOf`
@@ -547,6 +541,11 @@ The plans are in the local file `scripts/output/directions-paper-test-round2/run
 
 No fenced file (BUILD_RULES §1) was called or edited.
 
+**Copied or retyped, not imported** (review finding C-1; left as run, since the code ran this way):
+- Round 1 keeps these private, so round 2 carries copies: `pool` (`run.mjs`), `userTextOf` and `withUserText` (`arms.mjs`), `isPlain` and `tally` (`counts.mjs`), `usd` (`render.mjs`), and `textProblem` (`counts.mjs`, a copy of round 1's, which carried the §5.1 bug; round 1's own copy still does). `runFolder2` is round 1's exported `runFolder` with its own folder name, which round 1 hard-codes.
+- Round 1 exports these, and round 2 retyped them instead of importing: the angle and kind lists (`ANGLES`, `KINDS`), and the reply, closest-line and wrong-if limits (280, 200, 200, from `LIMITS`). The values are identical.
+- The fact pack's distances from the 20-day and 50-day averages restate round 1's `figuresOf`: the same arithmetic on the same stored facts, rounded to one decimal, instead of a call to it.
+
 **The scripts,** `scripts/experiments/directions-paper-test-round2/`:
 - `arms.mjs`: the fact pack, arm A's rules, the added text, the tools.
 - `counts.mjs`: the checks, the counts, the verdict.
@@ -560,7 +559,7 @@ To re-render: `node scripts/experiments/directions-paper-test-round2/render.mjs 
 
 ## 14. Tests and review
 
-**In plain terms:** the checks this branch ran on itself, and the independent review required by BUILD_RULES §2.
+**In plain terms:** the checks this branch ran on itself, and the independent review required by BUILD_RULES §2. The review found 26 things to fix or disclose; none moved a verdict. The fixes changed a few reported numbers: three medians, one character count, one direction count and how the five failing line citations split.
 
 ### 14.1 Tests
 
@@ -573,7 +572,56 @@ To re-render: `node scripts/experiments/directions-paper-test-round2/render.mjs 
 
 ### 14.2 Review
 
-*To follow in this section.*
+**How it ran.** Three reviewers each worked on their own snapshot of `5d3d4e64`: a `git archive` extraction with the run's output files copied in, read-only on git.
+- Lens A checked the counts and numbers.
+- Lens B checked the checks and the arms against the pre-registration and the product code.
+- Lens C checked conduct and safety.
+
+Every finding went to a separate refuter on a fresh snapshot, who reproduced it with their own scripts. 26 findings were reported; the refuters confirmed 21, partly confirmed 5 and refuted none. None moves a verdict.
+
+| Id | Finding | Refuter | What was done |
+|---|---|---|---|
+| R2A-1 | §1 said the failing subject was 3 characters too long; it is 1 (41 against 40) | Confirmed | Corrected |
+| R2A-2 = B-1 | §6 said the failing line citations quote "12% in four, 11% in one"; all five fail on 12% (the 11% passes) | Confirmed | Corrected |
+| R2A-3 | `stats()` took the upper middle value as the median for an even count | Confirmed | **Code fixed** (`counts.mjs` `stats`, a test row). Three medians moved: arm A's names in common 88% to 81.5%; seconds per answer 9.4 to 9.35 (arm A) and 21.6 to 21.45 (arm B). No verdict uses a median. The counts from before the fix are kept locally |
+| R2A-4 | §5.6 said every plan puts $30,000 or $40,000 to work, by the slot cap; 16 arm-B long plans put $33,333, by the sector cap | Confirmed | Corrected |
+| R2A-5 | §5.6 said $3,000 sizing shrinks only lines wider than 10%; it shrinks every long plan too | Confirmed | Corrected |
+| R2A-6 | §10 said no chart level lies in the band for the 76 band-edge names; the 50-day average does for 18 (the rule never reads it) | Confirmed | Corrected |
+| R2A-7 | "The agent waits less often than code's rule" compared different names; on its own names the agent waits more (24 against 17) | Confirmed | §1, §5, §5.4, §10 and the README reworded |
+| R2A-8 | The README said "5 of 60 line reasons"; it is 5 of 60 plans | Confirmed | Corrected |
+| R2A-9 | Arm A's same leader in both runs is 9 directions, not 8 (one is unsized) | Confirmed | Corrected |
+| R2A-10 = B-4 nit | §5.1's list of what moved left out the binding tallies (slot cap 41 to 43, sector cap 15 to 16) | Partly | Added |
+| B-2 | The figure screen passes 15 own-distance quotes only because another shortlisted name's figure sits near them; 12 of the 55 passing line citations rest on that | Confirmed | Disclosed in §6, §9 and Q-2: 43 of 60 if counted as failures; the price line stays code's either way |
+| B-3 | 0 uses of "against the read" is right: 0 plans went against a read as the desk was told it; criterion 3 counts a different set | Confirmed | §1, §5.4, §6 reworded |
+| B-4 | Named finding: the post-run fix (`2869ae95`). It matches §2.2 as committed at `792c8f60`, loosens no required field, and changes only `form` and `pass` on direction 7 run 1's three plans | Confirmed correct | None needed |
+| B-5 | The price-word screen holds more words than §2.6 lists (broader, never looser); 0 of 120 lines fail under either list | Confirmed | Disclosed here |
+| B-6 | Round 2's form check reads only a plan's top-level fields; 0 nested extras in the run, and the product draft never carries them | Confirmed | Disclosed here |
+| B-7 = C-6 part | A fund used as a plan name is left out of the outside-the-candidates count; 0 in the run, and such a plan fails its checks anyway | Confirmed | Disclosed here |
+| B-8 | The fact pack's printed close is the price list's, not the stored record's; every distance uses the record's close | Confirmed | Disclosed in §9 |
+| C-1 | §13 said nothing was copied; round 2 copies round 1's private helpers and retyped some exported values | Confirmed | §13 lists them; the code is left as run |
+| C-2 | §1 credited "close to mechanical" to §2.7; the pre-registration says it of criterion 3's leg (§2.5) | Confirmed | §1 reworded |
+| C-3 | §8 did not list the local week-1 labels dump that `run.mjs` reads to find the founder's book | Confirmed | Added to §8 |
+| C-4 | §8's file list was incomplete, and its "scanned for ids" claim holds only for `inputs.json` and `results.json` | Partly | §8 corrected; the review's scan of every output file found 0 ids or keys |
+| C-5 | §10 and §11 had no "In plain terms" opener, four openers were one sentence, and §1 nested 15 bullets under its 8 | Partly | Openers added or extended; §1 is now 8 flat bullets |
+| C-6 | The machinery-word and stray-ticker screens miss hyphenated and mixed-case forms. One reply names an off-list company in mixed case, only as something the book can't hold, which F-5 allows | Partly | Disclosed in §9 |
+| C-7 | A malformed credential would echo up to about 20 characters in the parse error. The code is round 1's, as rule 5 asks, and it did not fire | Confirmed | Disclosed; a fix for a later round |
+| C-8 | §4.1 named the close snapshot's document by its date key | Partly | Now `{id}`, as in §8 |
+
+**The other checks.**
+- **Vite build:** `main` at `9810ea64` and the head at `5d3d4e64`, each from an LF archive, built to the same 129 files, every hash identical. No file under `src/` changed.
+- **`lint:gate`:** exit 0 on the head snapshot. The default ESLint config gives 0 on the changed files.
+- **Mutation battery:** 26 planted faults in `arms.mjs` and `counts.mjs`, each judged by `round2.test.js`'s exit code and a failed row.
+  - At `5d3d4e64`, 14 were killed and 12 survived. The survivors: the band's upper edge, the "not rising" words, the printed rounding, a plan with no names, the text limit, the citation tolerance, the whole-number figure tolerance, "underperform", the menu for two sectors, criterion 1's share, the re-judging's form, and criterion 3's citation leg.
+  - Ten test rows were added (`8b5aba31`), and one more with the median fix. Re-run, all 26 are killed.
+  - The post-run fix's own fault (reverting it) was killed both times.
+- **Also confirmed by the reviewers:**
+  - Both counts files rebuild byte for byte from the stored answers.
+  - Round 1's checks, re-run on all 120 stored plans, match the stored results in 120 of 120.
+  - Arm A's lines, waits, comparisons and picks, recomputed from the prompt's own words, differ in 0 places.
+  - The tools and added text match §3 word for word.
+  - Every production read goes through the read-only wrapper.
+  - Credentials appear by name only.
+  - The caps held, and the quote scan holds (§14.3).
 
 ### 14.3 The quote scan
 

@@ -11,7 +11,7 @@ import {
   timingReadOf, packOf, packText, armALine, armAEntry, armAComparison, armAPick, armATool, shortlistTool, armBTool, READS, COMMON_SECTION, asPrinted,
 } from './arms.mjs';
 import {
-  judgeA, judgeB, shortlistOf, rejudgeForm, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, steadyOf, verdictOf, textProblem,
+  judgeA, judgeB, shortlistOf, rejudgeForm, riskSizing, quotedFigures, citationOk, comparisonOffered, countsOf, steadyOf, verdictOf, textProblem, stats,
   MACHINERY_RE, MACHINERY_OTHER_RE, PRICE_WORDS_RE,
 } from './counts.mjs';
 import { HERE, CAP_CALLS, CAP_USD } from './run.mjs';
@@ -236,6 +236,9 @@ describe('the edges', () => {
     expect(citationOk({ symbol: 'AAPL', what: 'from_50_day_average', value: '+11.2%' }, ['AAPL'], packs)).toBe(false);
     expect(quotedFigures('It sits 13% above', [packs.AAPL])[0].matched).toBe(false);
     expect(quotedFigures('It sits 11% above', [packs.AAPL])[0].matched).toBe(true);
+  });
+  it('a median of an even count is the mean of its two middle values (fixed in review)', () => {
+    expect([stats([4, 1, 3, 2]).median, stats([3, 1, 2]).median, stats([])]).toEqual([2.5, 2, null]);
   });
   it('the price-word screen catches "underperforms"', () => {
     expect(PRICE_WORDS_RE.test('If it underperforms its fund.')).toBe(true);
