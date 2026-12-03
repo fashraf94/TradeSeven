@@ -2,13 +2,16 @@
 //
 // The portfolio hub's slice 2 — the band's pure model (hub/bandModel.js; spec 20261126 §4 slice 2; Amendment C PH-38, PH-39, PH-41).
 // The views are the server's own (buildBookView over the B5 scenes); the agent-name rule is pinned equal to the server's.
+// Amendment J (Practice Field B7): PH-106 the split's use is the view's `use.text` and `use.bar`; PH-107 the name is the view's
+// `agent.name` first; PH-108 a server line's parts between its " · " separators.
 
 import { describe, expect, it } from 'vitest';
 import {
   BAND_AGENT_NAME_MAX, BAND_SHAPES, bandAgentName, bandAgentNameOf, bandArchetypeOf, bandArchetypeRate, bandKeepWhole, bandOf,
   bandPhoneShape, bandRegionLabel, bandShapeOf, bandSizesOf, bandSplitOf, bandStatusOf, bandAgentFigureLabel, bandHalfAreasOf,
   bandOpensOf, bandNameSizeOf, bandAgentDrawSize, bandBeatOf, BAND_AGENT_FILL, BAND_AGENT_FILL_DEFAULT, BAND_BEATS, BAND_DESK_ROW_FIXED,
-  BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX, bandDeskFigure, BAND_PHONE_MODES,
+  BAND_DESK_NAME_COLUMN, BAND_DESK_FIGURE_MIN, BAND_DESK_FIGURE_MAX, bandDeskFigure, BAND_PHONE_MODES, bandViewAgentNameOf, bandAgentNameFor,
+  LINE_PART_SEP, linePartsOf,
 } from './bandModel';
 import * as BAND_MODEL from './bandModel';
 import { BOOK_DESK_IDS } from './bookTabs';
@@ -43,7 +46,42 @@ describe('the agent\'s name (PH-38): the hub\'s own agent\'s, by the rule the se
     expect(bandAgentNameOf({ status: 'loading', agent: { name: 'Atlas' } })).toBeNull();
     expect(bandAgentNameOf({ status: 'ready', agent: null })).toBeNull();
     expect(bandAgentNameOf(null)).toBeNull();
-    expect(bandOf({ book: viewOf('sample'), agentRead: ready(`Atl${cp(0x202e)}as`) }).agent.name).toBe(BOOK.band.agentFallback);
+    // A view that names no agent (Amendment J PH-107: the view's name comes first), so the hub's unusable name is the fallback.
+    expect(bandOf({ book: viewOf('sample', { agentName: null }), agentRead: ready(`Atl${cp(0x202e)}as`) }).agent.name).toBe(BOOK.band.agentFallback);
+  });
+});
+
+// Amendment J PH-107 (Practice Field B7): the view's `agent.name`, then the hub's own agent's name, then "Your agent", each by the
+// server's rule. The view's name is the one its desks are named with, so the band and the desks never disagree.
+describe('the agent\'s name (Amendment J PH-107): the view\'s agent.name first, then the hub\'s agent\'s, then "Your agent"', () => {
+  it('the view\'s name, by the same rule: a usable name, trimmed; anything else none', () => {
+    expect(bandViewAgentNameOf(viewOf('sample'))).toBe('Atlas');
+    expect(bandViewAgentNameOf({ agent: { name: ' Nova ' } })).toBe('Nova');
+    for (const book of [null, undefined, {}, { agent: null }, { agent: 'Nova' }, { agent: { name: null } }, { agent: { name: '   ' } }, { agent: { name: 'A'.repeat(21) } }, { agent: { name: `No${cp(0x202e)}va` } }, { agent: { name: ['Nova'] } }]) {
+      expect(bandViewAgentNameOf(book), JSON.stringify(book)).toBeNull();
+    }
+  });
+
+  it('the order: the view\'s, then the hub\'s, then none (the caller\'s fallback)', () => {
+    const CASES = [
+      [{ agent: { name: 'Nova' } }, 'Atlas', 'Nova'],
+      [{ agent: { name: 'Nova' } }, null, 'Nova'],
+      [{ agent: { name: null } }, 'Atlas', 'Atlas'],
+      [{ agent: { name: 'A'.repeat(21) } }, 'Atlas', 'Atlas'],
+      [{}, '  Atlas ', 'Atlas'],
+      [null, 'Atlas', 'Atlas'],
+      [{ agent: { name: '   ' } }, '   ', null],
+      [null, null, null],
+      [null, `At${cp(0x200b)}las`, null],
+    ];
+    for (const [book, hub, expected] of CASES) expect(bandAgentNameFor(book, hub), JSON.stringify([book, hub])).toBe(expected);
+  });
+
+  it('the band whole: its name is the view\'s over the hub\'s, and "Your agent" with neither', () => {
+    expect(bandOf({ book: { ...viewOf('sample'), agent: { name: 'Nova' } }, agentRead: ready('Atlas') }).agent.name).toBe('Nova');
+    expect(bandOf({ book: { ...viewOf('sample'), agent: { name: null } }, agentRead: ready('Atlas') }).agent.name).toBe('Atlas');
+    expect(bandOf({ book: { ...viewOf('sample'), agent: { name: null } }, agentRead: null }).agent.name).toBe(BOOK.band.agentFallback);
+    expect(bandOf({ book: viewOf('sample'), agentRead: null }).agent.name).toBe('Atlas');
   });
 });
 
@@ -79,8 +117,9 @@ describe('the split (PH-39): the view\'s parts by key, every word and figure the
   it('the sample day: the three parts as the view gives them', () => {
     const view = viewOf('sample');
     const split = bandSplitOf(view);
-    expect(split.agent).toEqual({ name: 'Atlas’s desk', share: { text: '70%', number: 0.7 }, use: { pct: '35%', bar: view.split.parts[0].use.bar } });
-    expect(split.archetype).toEqual({ name: 'Trend Follower’s desk', share: { text: '20%', number: 0.2 }, use: { pct: '124%', bar: 1 } });
+    // Amendment J PH-106: a desk's use is the view's words and its fill, `{ text, bar }`; the percent figure is not read.
+    expect(split.agent).toEqual({ name: 'Atlas’s desk', share: { text: '70%', number: 0.7 }, use: { text: '35% in use', bar: view.split.parts[0].use.bar } });
+    expect(split.archetype).toEqual({ name: 'Trend Follower’s desk', share: { text: '20%', number: 0.2 }, use: { text: 'All in use', bar: 1 } });
     expect(split.cash).toEqual({ name: 'Cash', share: { text: '10%', number: 0.1 } });
   });
 
@@ -96,17 +135,45 @@ describe('the split (PH-39): the view\'s parts by key, every word and figure the
     const badUse = JSON.parse(JSON.stringify(view));
     badUse.split.parts[0].use.bar = Number.NaN;
     expect(bandSplitOf(badUse).agent.use).toBeNull();
-    // Review S2T: a negative share is no split; a negative or endless bar, or a use with no percent, is no use.
+    // Review S2T: a negative share is no split; a negative or endless bar is no use. (Amendment J PH-106: the percent is not read, so a
+    // use with no percent is still a use: the next row.)
     const negShare = JSON.parse(JSON.stringify(view));
     negShare.split.parts[1].share.number = -0.1;
     expect(bandSplitOf(negShare)).toBeNull();
-    for (const spoil of [(u) => { u.bar = -0.1; }, (u) => { u.bar = Infinity; }, (u) => { delete u.pct; }]) {
+    for (const spoil of [(u) => { u.bar = -0.1; }, (u) => { u.bar = Infinity; }, (u) => { delete u.bar; }, (u) => { u.bar = '0.3'; }]) {
       const v = JSON.parse(JSON.stringify(view));
       spoil(v.split.parts[0].use);
       expect(bandSplitOf(v).agent.use).toBeNull();
     }
     const reversed = { split: { parts: [...view.split.parts].reverse() } };
     expect(bandSplitOf(reversed)).toEqual(bandSplitOf(view));
+  });
+
+  // Amendment J PH-106: the line under a desk is its `use.text`, word for word; with none it is empty, and the fill still follows the bar.
+  it('PH-106: the use\'s words are the view\'s text as given, or null with none; the percent is never read, the fill always the bar', () => {
+    const view = viewOf('sample');
+    for (const [text, expected] of [['All in use', 'All in use'], ['83% in use', '83% in use'], [' 7% in use ', ' 7% in use '], [null, null], ['', null], [42, null], [undefined, null]]) {
+      const v = JSON.parse(JSON.stringify(view));
+      if (text === undefined) delete v.split.parts[0].use.text;
+      else v.split.parts[0].use.text = text;
+      expect(bandSplitOf(v).agent.use, JSON.stringify(text)).toEqual({ text: expected, bar: view.split.parts[0].use.bar });
+    }
+    // The percent figure is not the hub's to draw: changed or gone, the use is the same.
+    for (const pct of ['99%', null]) {
+      const v = JSON.parse(JSON.stringify(view));
+      v.split.parts[1].use.pct = pct;
+      expect(bandSplitOf(v).archetype.use).toEqual({ text: 'All in use', bar: 1 });
+    }
+    // A $0 desk the server gives no words for still has its (empty) fill.
+    const zero = JSON.parse(JSON.stringify(view));
+    zero.split.parts[0].use = { amount: null, of: null, pct: null, bar: 0, text: null };
+    expect(bandSplitOf(zero).agent.use).toEqual({ text: null, bar: 0 });
+    // Every scene the hub draws: the model's words are the view's, exactly.
+    for (const scene of ['sample', 'full', 'settledToday', 'history', 'desksAdmit', 'newBook']) {
+      const v = viewOf(scene);
+      const split = bandSplitOf(v);
+      for (const key of ['agent', 'archetype']) expect(split[key].use.text, `${scene} ${key}`).toBe(v.split.parts.find((p) => p.key === key).use.text);
+    }
   });
 });
 
@@ -118,6 +185,13 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandRegionLabel({ read: { book: { archetype: { codeId: 'x', name: null } } } }, ready('Atlas'))).toBe('Atlas and your archetype');
     expect(bandAgentFigureLabel(ready('Atlas'), 'still')).toBe('Atlas — still');
     expect(bandAgentFigureLabel(null, 'ambient')).toBe('Your agent — ambient');
+    // Amendment J PH-107: the view's agent.name first, in the region's name and the figure's.
+    const nova = { ...viewOf('sample'), agent: { name: 'Nova' } };
+    expect(bandRegionLabel({ read: { book: nova } }, ready('Atlas'))).toBe('Nova and Trend Follower');
+    expect(bandRegionLabel({ read: { book: nova } }, null)).toBe('Nova and Trend Follower');
+    expect(bandAgentFigureLabel(ready('Atlas'), 'still', nova)).toBe('Nova — still');
+    expect(bandAgentFigureLabel(null, 'still', nova)).toBe('Nova — still');
+    expect(bandAgentFigureLabel(ready('Atlas'), 'still', { agent: { name: null } })).toBe('Atlas — still');
   });
 
   // The round before the flip (review, test lens T2): the halves are buttons, and the figures' names hidden, only with BOTH handlers.
@@ -215,6 +289,21 @@ describe('the labels, the shapes and the sizes', () => {
     expect(bandKeepWhole('')).toEqual([]);
     // Every part joined is the text, character for character.
     for (const t of ['runs your short-term slot', 'a short-term and long-term view', '  two  spaces-here  ']) expect(bandKeepWhole(t).map((p) => p.text).join('')).toBe(t);
+  });
+
+  // Amendment J PH-108: a server line that holds a slot word is drawn in its parts between its " · " separators, each kept whole
+  // (BookBand.jsx KeptParts). The parts joined by the separator are the line, character for character: no text changes.
+  it('PH-108: a line\'s parts between its " · " separators; joined again they are the line exactly', () => {
+    expect(LINE_PART_SEP).toBe(' · ');
+    expect(linePartsOf('Short-term · 10 sessions')).toEqual(['Short-term', '10 sessions']);
+    expect(linePartsOf('Finished · Medium-term · 20 sessions')).toEqual(['Finished', 'Medium-term', '20 sessions']);
+    expect(linePartsOf('Long-term')).toEqual(['Long-term']);
+    expect(linePartsOf('Long-term · XOM · CVX')).toEqual(['Long-term', 'XOM', 'CVX']);
+    // A middle dot with no spaces is not a separator.
+    expect(linePartsOf('A·B · C')).toEqual(['A·B', 'C']);
+    expect(linePartsOf('')).toEqual([]);
+    for (const v of [null, undefined, 42, {}]) expect(linePartsOf(v)).toEqual([]);
+    for (const t of ['Short-term · 10 sessions', ' · lead', 'trail · ', 'a ·  · b', 'Constantinopolitanus’s desk · Short-term']) expect(linePartsOf(t).join(LINE_PART_SEP)).toBe(t);
   });
 });
 

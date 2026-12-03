@@ -15,6 +15,9 @@
 //     desk's name and lane), with a door to the Ideas tab.
 //   - BookArchetypeSheet: the band's archetype half (the design's ArchSheet): who runs the short-term slot (the view's archetype, by the band's
 //     name rule), its desk in one line, the view's words, and a door to the Setups tab. Nothing else (PH-11: no list of archetypes).
+// Amendment J (Practice Field B7): the agent's sheet names the agent by the view's `agent.name` first (PH-107; hub/bandModel.js
+// bandAgentNameFor); the agent's desk line, the archetype's sheet's title and the result's eyebrow keep each slot word whole (PH-108;
+// BookBand.jsx KeptParts and Whole), their words unchanged.
 // No effect, timer, listener or observer (commandCenterHub.mount.guard.test.js scans this file): HubSheet's registration is its own.
 
 import React, { use } from 'react';
@@ -22,11 +25,12 @@ import { CallWord, DeskMark, Eyebrow as BookEyebrow, Quote } from '../PracticeFi
 import { IB, HAIR as IB_HAIR, BOOK_TEXT, mono, signColor } from '../PracticeField/ideaBookStyle';
 import { IDEA_BOOK_COPY, thesisCapOf } from '../PracticeField/ideaBookCopy';
 import { BOOK_DESK_IDS, WORTH_EXPLORING_LIMIT, bookDeskOf } from './hub/bookTabs';
-import { bandArchetypeOf, bandAgentNameOf } from './hub/bandModel';
+import { bandArchetypeOf, bandAgentNameFor, bandAgentNameOf } from './hub/bandModel';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C } from './hub/hubStyle';
 import { HubAgentFormContext } from './HubAgentForm';
+import { KeptParts, Whole } from './BookBand';
 import HubSheet from './HubSheet';
 import { Row, Section } from './HubParts';
 import BriefSection from './sections/BriefSection';
@@ -36,7 +40,7 @@ const wrap = { overflowWrap: 'anywhere', minWidth: 0 };
 /** A finished idea's result, in a hub sheet. `f` is one of the view's `history.items`. */
 export function BookResultSheet({ f, phone = false, onClose, opener, fallbackFocus, reducedMotion }) {
   return (
-    <HubSheet title={f.namesText} eyebrow={BOOK.result.eyebrow(f.slotLabel)} label={BOOK.result.label} phone={phone} width={560} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
+    <HubSheet title={f.namesText} eyebrow={<KeptParts text={BOOK.result.eyebrow(f.slotLabel)} />} label={BOOK.result.label} phone={phone} width={560} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
       <div data-hub-book-result="" style={{ color: IB.ink, marginTop: -12 }}>
         <div data-hub-book-result-ended="" style={{ ...BOOK_TEXT, fontSize: 13, color: IB.ink }}>{BOOK.result.ended(f.ended, f.endedOn)}</div>
         {f.columns ? (
@@ -66,9 +70,10 @@ export function BookResultSheet({ f, phone = false, onClose, opener, fallbackFoc
 }
 
 /**
- * A desk in one line, the view's words: its mark, its name and, where `lane` is on, its lane ("Atlas’s desk · Medium · Long"). Nothing when
- * the view has none. The archetype's sheet draws it without the lane (the round before the flip; Amendment F PH-74, review CF-8): the
- * server's archetype lane is "{archetype} · Short", which beside the desk's name said the archetype twice.
+ * A desk in one line, the view's words: its mark, its name and, where `lane` is on, its lane ("Atlas’s desk · Medium-term · Long-term").
+ * Nothing when the view has none. The archetype's sheet draws it without the lane (the round before the flip; Amendment F PH-74, review
+ * CF-8): the server's archetype lane is "{archetype} · Short-term", which beside the desk's name said the archetype twice. The name and
+ * the lane are drawn in their parts, each kept whole (Amendment J PH-108: a slot word never breaks inside itself).
  */
 function DeskLine({ desk, lane = true }) {
   if (!desk) return null;
@@ -78,8 +83,8 @@ function DeskLine({ desk, lane = true }) {
           in the line beside it ("Atlas’s desk mark", then "Atlas’s desk", before). */}
       <span aria-hidden="true" data-hub-book-desk-mark="" style={{ display: 'flex', flexShrink: 0 }}><DeskMark desk={desk.desk} deskName={desk.deskName} size={28} /></span>
       <div style={{ fontSize: 13.5, lineHeight: 1.4, color: C.ink, textWrap: 'pretty', ...wrap }}>
-        <span style={{ fontWeight: 600 }}>{desk.deskName}</span>
-        {lane && desk.lane ? <span style={{ color: C.ink2 }}>{COPY.sep}{desk.lane}</span> : null}
+        <span style={{ fontWeight: 600 }}><KeptParts text={desk.deskName} /></span>
+        {lane && desk.lane ? <span style={{ color: C.ink2 }}>{COPY.sep}<KeptParts text={desk.lane} /></span> : null}
       </div>
     </div>
   );
@@ -91,7 +96,8 @@ function DeskLine({ desk, lane = true }) {
  */
 export function BookAgentSheet({ phone = false, sections, actions, stories = null, onWork, onOpenIdeas, onClose, opener, fallbackFocus, reducedMotion }) {
   const view = use(HubBookReadContext)?.read?.book ?? null;
-  const name = bandAgentNameOf(use(HubAgentFormContext)) ?? BOOK.band.agentFallback;
+  // Amendment J PH-107: the view's agent.name, then the hub's own agent's, then "Your agent".
+  const name = bandAgentNameFor(view, bandAgentNameOf(use(HubAgentFormContext))) ?? BOOK.band.agentFallback;
   const shown = Array.isArray(stories) ? stories.slice(0, WORTH_EXPLORING_LIMIT) : [];
   return (
     <HubSheet title={BOOK.agentSheet.title} eyebrow={name} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
@@ -132,7 +138,7 @@ export function BookArchetypeSheet({ phone = false, onOpenSetups, onClose, opene
   const view = use(HubBookReadContext)?.read?.book ?? null;
   const name = bandArchetypeOf(view).name ?? BOOK.band.archetypeFallback;
   return (
-    <HubSheet title={BOOK.archetypeSheet.title} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
+    <HubSheet title={<Whole text={BOOK.archetypeSheet.title} />} label={BOOK.archetypeSheet.title} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
       <div data-hub-book-sheet="archetype" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div data-hub-book-runs="" style={{ minWidth: 0 }}>
           <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em', color: C.ink, lineHeight: 1.25, ...wrap }}>{name}</div>

@@ -737,8 +737,8 @@ describe('slice 3: the book layout\'s words, exactly (spec §5)', () => {
 // PH-41): the band's own words, exactly. Everything else the band draws is the server's (the view's names, strip text and split text).
 describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-39)', () => {
   const BAND = PORTFOLIO_HUB_COPY.band;
-  it('the fallbacks, the two roles, the region\'s and the figures\' names, and the one word beside a use', () => {
-    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'inUse', 'label', 'openHalf']);
+  it('the fallbacks, the two roles, and the region\'s and the figures\' names; no word beside a use (Amendment J PH-106)', () => {
+    expect(Object.keys(BAND).sort()).toEqual(['agentFallback', 'agentFigure', 'agentRole', 'archetypeFallback', 'archetypeFallbackMid', 'archetypeFigure', 'archetypeRole', 'label', 'openHalf']);
     expect(BAND.agentFallback).toBe('Your agent');
     expect(BAND.archetypeFallback).toBe('Your archetype');
     expect(BAND.archetypeFallbackMid).toBe('your archetype');
@@ -750,21 +750,21 @@ describe('slice 2: the band\'s words, exactly (spec §5; Amendment C PH-38, PH-3
     expect(BAND.label('Atlas', 'Trend Follower')).toBe('Atlas and Trend Follower');
     expect(BAND.agentFigure('Atlas', HUB_COPY.shadow.states.ambient)).toBe('Atlas — ambient');
     expect(BAND.archetypeFigure('Trend Follower', HUB_COPY.shadow.states.still)).toBe('Trend Follower in its armor — still');
-    // The server's percent, as written: never "all in use", which would be a switch the hub computes at 100% (PH-39, PH-41).
-    expect(BAND.inUse('124%')).toBe('124% in use');
-    expect(BAND.inUse('0%')).toBe('0% in use');
+    // Amendment J PH-106: the split bar draws each desk's `use.text` as given ("83% in use", "All in use"); the hub's own "in use" is gone.
+    expect(Object.hasOwn(BAND, 'inUse')).toBe(false);
   });
 
   // PH-4: the band may put the agent's name beside counts and states of ideas the book backs; no sentence says the agent reads, learns
   // from or uses ideas. The fences above sample the copy with placeholder arguments, which cannot see a real name, so this row calls
   // every band string with one — the hub's agent "Atlas", the book's "Trend Follower" — and with the fallbacks.
-  // ("in use" is the split's money in use, so "uses" is caught by the idea word itself: the band's copy names no idea.)
+  // (The split's "in use" is the view's own `use.text` since Amendment J PH-106, not the band's copy; "uses" is caught by the idea word
+  // itself: the band's copy names no idea.)
   const CLAIM = /\b(?:learn(?:s|ed|ing)?|reads?|studies|remembers?)\b/i;
   it('with a real agent name and the fallbacks: no "Shadow", no word the build never uses, no banned claim, and no sentence about ideas at all', () => {
     const sample = [];
     for (const [agent, archetype] of [['Atlas', 'Trend Follower'], [BAND.agentFallback, BAND.archetypeFallback]]) {
       for (const state of Object.values(HUB_COPY.shadow.states)) sample.push(BAND.agentFigure(agent, state), BAND.archetypeFigure(archetype, state));
-      sample.push(BAND.label(agent, archetype), BAND.inUse('35%'));
+      sample.push(BAND.label(agent, archetype));
     }
     sample.push(BAND.agentRole, BAND.archetypeRole, BAND.agentFallback, BAND.archetypeFallback, BAND.archetypeFallbackMid, BAND.label('Atlas', BAND.archetypeFallbackMid));
     expect(sample.filter((s) => s.includes('Atlas')).length).toBeGreaterThan(3);
@@ -787,9 +787,10 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
     expect(BOOK.ideas.explore).toBe('Explore');
     // Amendment G PH-79: "In the portfolio" with nothing held.
     expect(BOOK.ideas.inPortfolioEmpty).toBe('Nothing held right now.');
-    // The idea's heading over its built detail: the Idea book's own side panel's ("{slot} · {names}").
-    expect(BOOK.ideas.ideaHeading('Medium', 'XOM · CVX')).toBe('Medium · XOM · CVX');
-    expect(BOOK.ideas.ideaHeading('Long', '')).toBe('Long');
+    // The idea's heading over its built detail: the Idea book's own side panel's ("{slot} · {names}"), with the server's slot names
+    // since Practice Field B7 ("Medium-term", "Long-term").
+    expect(BOOK.ideas.ideaHeading('Medium-term', 'XOM · CVX')).toBe('Medium-term · XOM · CVX');
+    expect(BOOK.ideas.ideaHeading('Long-term', '')).toBe('Long-term');
     // "Work an idea" is today's research door's own word, not a second one.
     expect(HUB_COPY.research.door.work).toBe('Work an idea');
     expect(Object.keys(BOOK.partnership)).toEqual(['history']);
@@ -799,7 +800,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
   it('the result sheet: the Idea book\'s ResultSheet\'s own words — its name, its eyebrow, its ended line and "Not measurable"', () => {
     expect(Object.keys(BOOK.result).sort()).toEqual(['ended', 'eyebrow', 'label', 'notMeasurable']);
     expect(BOOK.result.label).toBe('Finished idea result');
-    expect(BOOK.result.eyebrow('Short · 10 sessions')).toBe('Finished · Short · 10 sessions');
+    expect(BOOK.result.eyebrow('Short-term · 10 sessions')).toBe('Finished · Short-term · 10 sessions');
     expect(BOOK.result.ended('Ran its 10 sessions', '16 Dec')).toBe('Ran its 10 sessions · 16 Dec');
     expect(BOOK.result.ended('Settled early by the manager', null)).toBe('Settled early by the manager');
     expect(BOOK.result.notMeasurable).toBe('Not measurable');
@@ -849,7 +850,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
       sample.push(BOOK.named.deployTitle(name), BOOK.named.armoryCentre(name), BOOK.named.huddleEyebrow(name), BOOK.band.openHalf(name, BOOK.band.agentRole, 'held 6'));
     }
     sample.push(...strings(BOOK.ideas), ...strings(BOOK.partnership), ...strings(BOOK.result), ...strings(BOOK.agentSheet), ...strings(BOOK.archetypeSheet));
-    sample.push(BOOK.ideas.ideaHeading('Medium', 'XOM · CVX'), BOOK.result.eyebrow('Short · 10 sessions'), BOOK.result.ended('Ran its 10 sessions', '16 Dec'));
+    sample.push(BOOK.ideas.ideaHeading('Medium-term', 'XOM · CVX'), BOOK.result.eyebrow('Short-term · 10 sessions'), BOOK.result.ended('Ran its 10 sessions', '16 Dec'));
     expect(sample.filter((s) => s.includes('Atlas')).length).toBe(4);
     const NEVER = [/\bshadow\b/i, /\bstops?\b/i, /\btargets?\b/i, /\bplans?\b/i, /\bstrateg(y|ies)\b/i, /\btests?\b/i, /\bprogress mark\b/i];
     expect(sample.filter((s) => NEVER.some((re) => re.test(s)))).toEqual([]);
@@ -867,7 +868,7 @@ describe('slice 4: the Ideas and Partnership tabs\' words, the sheets\' and the 
 describe('slice 5: the Setups tab\'s words and the header\'s market state, exactly (spec §5; Amendment D PH-45, PH-49)', () => {
   const S = PORTFOLIO_HUB_COPY.setups;
   const H = PORTFOLIO_HUB_COPY.header;
-  it('the heading line and who runs the short slot, with a real archetype name and with the band\'s fallback', () => {
+  it('the heading line and who runs the short-term slot, with a real archetype name and with the band\'s fallback', () => {
     // The round before the flip (integration Q-1): the call's caption left this table; the panel draws IDEA_BOOK_COPY.afterClose itself.
     expect(Object.keys(S).sort()).toEqual(['heading', 'runsLabel', 'runsSep']);
     expect(S.heading('Trend Follower')).toBe('Trend Follower’s desk: what it holds, what it wrote and what it considered.');
@@ -917,26 +918,27 @@ describe('slice 5: the Setups tab\'s words and the header\'s market state, exact
 });
 
 // The round before the flip (Amendment F PH-68, the founder's walk): wherever the hub writes the archetype's role it says "short-term slot",
-// never "short slot" ("short" alone reads as short selling). The server's slot names ("Short", "Medium", "Long") are the Practice Field's
-// and are not the hub's strings.
-describe('PH-68: the archetype\'s role is "short-term slot" wherever the hub writes it, and no hub string says "short slot"', () => {
-  /** Every string a module holds: its literals, its template parts and its JSX text, from the parse (so a comment never counts). */
-  const stringsOf = (code) => {
-    const out = [];
-    const walk = (node) => {
-      if (!node || typeof node.type !== 'string') return;
-      if (node.type === 'Literal' && typeof node.value === 'string') out.push(node.value);
-      if (node.type === 'TemplateElement') out.push(node.value.cooked ?? node.value.raw);
-      if (node.type === 'JSXText') out.push(node.value);
-      for (const [k, v] of Object.entries(node)) {
-        if (k === 'start' || k === 'end' || k === 'loc') continue;
-        if (Array.isArray(v)) v.forEach(walk);
-        else if (v && typeof v.type === 'string') walk(v);
-      }
-    };
-    walk(parseModule(code));
-    return out;
+// never "short slot" ("short" alone reads as short selling). The server's slot names ("Short-term", "Medium-term", "Long-term" since
+// Practice Field B7) are the Practice Field's and are not the hub's strings.
+/** Every string a module holds: its literals, its template parts and its JSX text, from the parse (so a comment never counts). */
+const stringsOf = (code) => {
+  const out = [];
+  const walk = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'Literal' && typeof node.value === 'string') out.push(node.value);
+    if (node.type === 'TemplateElement') out.push(node.value.cooked ?? node.value.raw);
+    if (node.type === 'JSXText') out.push(node.value);
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'start' || k === 'end' || k === 'loc') continue;
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v.type === 'string') walk(v);
+    }
   };
+  walk(parseModule(code));
+  return out;
+};
+
+describe('PH-68: the archetype\'s role is "short-term slot" wherever the hub writes it, and no hub string says "short slot"', () => {
   const SHORT_SLOT = /\bshort slot\b/i;
 
   it('every hub string that names the archetype\'s role, word for word: the band, the archetype\'s sheet, the Setups line, the half\'s spoken name', () => {
@@ -956,5 +958,73 @@ describe('PH-68: the archetype\'s role is "short-term slot" wherever the hub wri
     expect(stringsOf('const b = (n) => `${n} runs your Short slot`;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(1);
     expect(stringsOf('const c = <p>Who runs your short slot</p>;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(1);
     expect(stringsOf('// who runs the short slot\nconst d = 1;').filter((s) => SHORT_SLOT.test(s))).toHaveLength(0);
+  });
+});
+
+// Amendment J PH-106 (Practice Field B7): the split bar draws each desk's `use.text` as the server wrote it ("83% in use", "All in use").
+// The hub's own "in use" is gone, and the hub composes no words around the server's text (the build prompt's §2). The drawn rows
+// (CommandCenterHub.bookBand.jsdom.test.jsx, "Amendment J PH-106") pin the words on screen whatever the code's shape; these two pin the
+// source: no hub string says "in use", and every read of a desk's `use.text` is drawn alone, the only child of its element. A read held
+// anywhere else (a template, a "+", a call, an attribute, a variable such as `const t = part.use.text`) is caught by its holder. Outside
+// this scan: a read through an alias of the use object (`const u = p.use; u.text`, as the band's model reads it to check it) or a
+// destructure; the drawn rows are the guard for those (the review's B7F-L3-5).
+describe('Amendment J PH-106: no hub string says "in use", and every read of a desk\'s use.text is drawn alone', () => {
+  const IN_USE = /\bin use\b/i;
+  it('no string in any hub file or copy table says "in use": the words are the view\'s', () => {
+    const files = [...hubSourceFiles(), ...COPY_TABLES];
+    expect(files.length).toBeGreaterThan(50);
+    const hits = files.flatMap((rel) => stringsOf(read(rel)).filter((s) => IN_USE.test(s)).map((s) => `${rel}: ${clip(s)}`));
+    expect(hits).toEqual([]);
+    // The scan bites: the old copy function's template, a literal and JSX text are each found; a comment is not.
+    expect(stringsOf('const a = { inUse: (pct) => `${pct} in use` };').filter((s) => IN_USE.test(s))).toHaveLength(1);
+    expect(stringsOf("const b = 'All in use';").filter((s) => IN_USE.test(s))).toHaveLength(1);
+    expect(stringsOf('const c = <span>{pct} in use</span>;').filter((s) => IN_USE.test(s))).toHaveLength(1);
+    expect(stringsOf('// 83% in use\nconst d = 1;').filter((s) => IN_USE.test(s))).toHaveLength(0);
+  });
+
+  /** Every read of a desk's use text (`….use.text` or `….use?.text`) in a module, each named by what holds it. */
+  const useTextReads = (code) => {
+    const out = [];
+    const isProp = (node, name) => node?.type === 'MemberExpression' && !node.computed && node.property?.type === 'Identifier' && node.property.name === name;
+    const walk = (node, parents) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (isProp(node, 'text') && isProp(node.object, 'use')) {
+        let i = parents.length - 1;
+        while (i >= 0 && parents[i].type === 'ChainExpression') i -= 1;
+        const holder = parents[i];
+        const grand = parents[i - 1];
+        const bare = holder?.type === 'JSXExpressionContainer' && (grand?.type === 'JSXElement' || grand?.type === 'JSXFragment');
+        // Alone: every other child of its element is white space only (no words or values drawn beside it).
+        const alone = bare && grand.children.every((c) => c === holder || (c.type === 'JSXText' && !c.value.trim()));
+        out.push(bare ? (alone ? 'JSX child' : 'JSX child beside others') : holder?.type ?? 'none');
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end' || k === 'loc') continue;
+        if (Array.isArray(v)) v.forEach((c) => walk(c, [...parents, node]));
+        else if (v && typeof v.type === 'string') walk(v, [...parents, node]);
+      }
+    };
+    walk(parseModule(code), []);
+    return out;
+  };
+
+  it('every read of a desk\'s use.text in a hub file is a JSX child alone: no template, no "+", no copy function, no words beside it', () => {
+    const reads = hubSourceFiles().flatMap((rel) => useTextReads(read(rel)).map((where) => `${rel}: ${where}`));
+    // Reached: the split bar's own line reads it (a scan that finds no read proves nothing).
+    expect(reads).toContain(`${DIR}/BookBand.jsx: JSX child`);
+    expect(reads.filter((r) => !r.endsWith(': JSX child'))).toEqual([]);
+    // The scan bites: a template, a "+", a copy function and a spoken label are each caught; the bare child, optional or not, is not.
+    expect(useTextReads('const a = <span>{`${part.use.text} in use`}</span>;')).toEqual(['TemplateLiteral']);
+    expect(useTextReads("const b = <span>{part.use.text + ' now'}</span>;")).toEqual(['BinaryExpression']);
+    expect(useTextReads('const c = <span>{COPY.inUse(part.use?.text)}</span>;')).toEqual(['CallExpression']);
+    expect(useTextReads('const d = <span aria-label={part.use.text} />;')).toEqual(['JSXExpressionContainer']);
+    expect(useTextReads('const e = <span>{part.use?.text}</span>;')).toEqual(['JSX child']);
+    expect(useTextReads('const f = <span>{part.use.text}</span>;')).toEqual(['JSX child']);
+    expect(useTextReads('const g = <span>\n  {part.use.text}\n</span>;')).toEqual(['JSX child']);
+    // Words or values beside it in its element are caught (the review's B7F-L3-5), as is a held variable.
+    expect(useTextReads('const h = <span>{part.use.text}{COPY.x}</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const i = <span>{BOOK.prefix} {part.use.text}</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const j = <span>{part.use.text} in use</span>;')).toEqual(['JSX child beside others']);
+    expect(useTextReads('const t = part.use.text;')).toEqual(['VariableDeclarator']);
   });
 });
