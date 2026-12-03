@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   WRITE_PATTERN, GATED_FILES, writeCallsIn, computeSectionCensus, renderSectionCensus,
-  makerOf, MAKER_OF_MECHANISM, MAKERS, scoreAtSwap, stateOf, replayStateOf, readsPaths, verdictOf, inLastHour, tempoAtSwap,
+  makerOf, MAKER_OF_MECHANISM, MAKERS, scoreAtSwap, stateOf, replayStateOf, readsPaths, verdictOf, inLastHour, tempoAtSwap, wholePoints, stampOf,
   CLOSE_RULES, GAP_STEPS, censusErrorLine,
 } from './census-film-room-section.mjs';
 import { EXIT_MECHANISMS } from '../src/constants/filmTape.js';
@@ -275,5 +275,49 @@ describe('the census over several games', () => {
     expect(r.owners[1]).toMatchObject({ finishedGames: 2, swaps: 6 });
     const text = renderSectionCensus(r);
     for (const id of ['owner-zzz', 'owner-aaa', 'b-zz1', 'b-aa2', 'b-aa3', 'b-aa4', 'b-aa5']) expect(text.includes(id), id).toBe(false);
+  });
+});
+
+describe('the scoring stamp and whole points', () => {
+  it('whole points round half away from zero and never give -0', () => {
+    expect([10.4, 10.5, 10.6, -10.5, -10.4, 0.3, -0.3, 0].map(wholePoints)).toEqual([10, 11, 11, -11, -10, 0, 0, 0]);
+    expect(Object.is(wholePoints(-0.3), 0)).toBe(true);
+    expect(wholePoints(null)).toBe(null);
+    expect(wholePoints(Number.NaN)).toBe(null);
+  });
+
+  it('the stamp is the battle block\'s stock model route, else legacy', () => {
+    expect(stampOf(tape({ battle: { status: 'completed', stockModel: { route: 'corrected', modelId: 'm' } } }))).toBe('measured stock model, corrected');
+    expect(stampOf(tape({ battle: { status: 'completed', stockModel: { route: 'unavailable' } } }))).toBe('measured stock model, unavailable');
+    expect(stampOf(tape())).toBe('legacy (no stamp)');
+    expect(stampOf(tape({ battle: { status: 'completed', stockModel: {} } }))).toBe('legacy (no stamp)');
+    expect(stampOf({})).toBe('legacy (no stamp)');
+  });
+
+  const stamped = tape({
+    etDate: '2026-10-20', battle: { status: 'completed', stockModel: { route: 'corrected' } },
+    checks: [chk(2, '2026-10-20T15:00:20.000Z', 10.4, 0), chk(3, '2026-10-20T15:15:20.000Z', 10.6, 0), chk(4, '2026-10-20T15:30:20.000Z', 0, 10.5)],
+    actions: [
+      act({ tickSeq: 2, at: '2026-10-20T15:00:05.000Z', replay: rep(0.3) }),
+      act({ tickSeq: 2, at: '2026-10-20T15:00:06.000Z', replay: rep(0) }),
+      act({ tickSeq: 3, at: '2026-10-20T15:15:05.000Z', replay: rep(-0.5) }),
+      act({ tickSeq: 4, at: '2026-10-20T15:30:05.000Z', replay: rep(-0.49) }),
+    ],
+  });
+  const legacy = tape({ etDate: '2026-10-21', actions: [] });
+  const r = computeSectionCensus({ tapes: [doc('b-st1', stamped), doc('b-lg1', legacy)] });
+
+  it('counts finished games and their swaps by stamp', () => {
+    expect(r.stamp.finishedGames).toEqual({ 'measured stock model, corrected': 1, 'legacy (no stamp)': 1 });
+    expect(r.stamp.swaps).toEqual({ 'measured stock model, corrected': 4, 'legacy (no stamp)': 0 });
+  });
+
+  it('counts replay results that read 0 at whole points, and the states that move (10.4 moves; 10.6 and -10.5 do not)', () => {
+    expect(r.whole).toEqual({ replayReadsZero: 3, replayReadsZeroNotExact: 2, stateMoves: { 10: 2, 25: 0, 50: 0 } });
+    const text = renderSectionCensus(r);
+    expect(text).toMatch(/results that read 0 at whole points: 3 \(not exactly 0 in hundredths: 2\)/);
+    expect(text).toMatch(/state moves if the score gap is read at whole points: within 10: 2 · within 25: 0 · within 50: 0/);
+    expect(text).toMatch(/by scoring stamp \(BB-13: never compared across stamps\): /);
+    for (const id of ['b-st1', 'b-lg1', 'owner-one']) expect(text.includes(id), id).toBe(false);
   });
 });

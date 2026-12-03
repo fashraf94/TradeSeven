@@ -43,6 +43,16 @@
 //              close by the calendar of record (a half day closes early).
 //   tempo      the tape's tags: tags.inputs.tempoDesired (one per battle) and
 //              the multiplier on the perCheck row of the swap's own tick.
+//   stamp      the scoring stamp on the tape's battle block (battle.stockModel,
+//              present only on a battle stamped with the measured stock model);
+//              none is "legacy". BB-13: battles under different stamps are
+//              never compared, so finished games and their swaps are counted
+//              by stamp.
+//   whole      the mock-up draws points as whole numbers. Counted apart: replay
+//              results that read 0 at whole points (half away from zero), and
+//              the swaps whose state moves when the score gap is read at whole
+//              points instead of the recorded hundredths (10.4 is Ahead of
+//              "within 10" in hundredths, Close at whole points).
 //
 // READ-ONLY BY CONSTRUCTION, behind the B1 census's write-grep gate (imported,
 // never copied: scripts/census-film-room-b1.mjs WRITE_PATTERN): before
@@ -194,6 +204,19 @@ export function verdictOf(gap) {
   return gap > 0 ? 'beat' : gap < 0 ? 'trailed' : 'even';
 }
 
+/** A number in whole points, as the mock-up draws it: half away from zero, never -0. Null for a non-number. */
+export function wholePoints(v) {
+  if (!isNum(v)) return null;
+  const w = Math.sign(v) * Math.round(Math.abs(v));
+  return w === 0 ? 0 : w;
+}
+
+/** The scoring stamp on a tape's battle block: the measured stock model's route, else legacy. */
+export function stampOf(tape) {
+  const sm = isObj(tape?.battle) && isObj(tape.battle.stockModel) ? tape.battle.stockModel : null;
+  return sm && typeof sm.route === 'string' && sm.route ? `measured stock model, ${sm.route}` : 'legacy (no stamp)';
+}
+
 /** Is the swap inside the session's last hour (calendar of record; the replay's close as a fallback)? Null when unknowable. */
 export function inLastHour(etDate, at, closeAtFallback = null) {
   const atMs = toMs(at);
@@ -247,6 +270,8 @@ export function computeSectionCensus({ tapes, closeRules = CLOSE_RULES }) {
     perGame: null,
     lastHour: { swaps: 0, unknown: 0, cell: blankCell(), byTrack: Object.fromEntries(TRACKS.map((t) => [t, { lastHour: blankCell(), earlier: blankCell() }])) },
     tempo: { desired: {}, multiplier: {} },
+    stamp: { finishedGames: {}, swaps: {} },
+    whole: { replayReadsZero: 0, replayReadsZeroNotExact: 0, stateMoves: Object.fromEntries(closeRules.map((r) => [r, 0])) },
     owners: [],
   };
   const ownerLabel = {};
@@ -281,6 +306,7 @@ export function computeSectionCensus({ tapes, closeRules = CLOSE_RULES }) {
     o.battles[battle] = true;
     if (!has(games, battle)) games[battle] = { owner, finished: false, swaps: 0, summary: { result: null, final: null, swaps: [], lines: [] } };
     const g = games[battle];
+    g.stamp = stampOf(tape);
     if (tape.battle?.status === 'completed') {
       g.finished = true;
       g.summary.result = tape.battle?.result?.value ?? null;
@@ -323,7 +349,12 @@ export function computeSectionCensus({ tapes, closeRules = CLOSE_RULES }) {
           if (st === null) continue;
           tally(out.cells[r][st][maker], s);
           tally(o.grids[r][st][maker], s);
+          if (stateOf(wholePoints(score.gap), r) !== st) out.whole.stateMoves[r] += 1;
         }
+      }
+      if (replay.gap !== null && wholePoints(replay.gap) === 0) {
+        out.whole.replayReadsZero += 1;
+        if (replay.gap !== 0) out.whole.replayReadsZeroNotExact += 1;
       }
 
       const lh = inLastHour(v.etDate, a.at, a.replay?.closeAt);
@@ -347,6 +378,7 @@ export function computeSectionCensus({ tapes, closeRules = CLOSE_RULES }) {
   out.size.tapeBytes = spread(tapeBytes);
   out.size.gameSummaryBytes = spread(finished.map((g) => firestoreValueBytes(g.summary)));
   out.perGame = { ...spread(finished.map((g) => g.swaps)), withNoSwap: finished.filter((g) => g.swaps === 0).length };
+  for (const g of finished) { bump(out.stamp.finishedGames, g.stamp); bump(out.stamp.swaps, g.stamp, g.swaps); }
 
   for (const o of Object.values(owners)) {
     const mine = finished.filter((g) => g.owner === o.label);
@@ -379,18 +411,21 @@ export function renderSectionCensus(r) {
   L.push(`written tape days ${r.tapes.written} (by mode: ${kv(r.tapes.writtenByMode)}) · ET dates ${r.tapes.etDates} · taped battles ${r.tapes.battles} · finished taped battles ${r.tapes.finishedBattles} · owners ${r.tapes.owners}`);
   L.push(`a written tape day's estimated size, bytes: ${sp(r.size.tapeBytes)}`);
   L.push(`a finished game's summary (result, swaps, the two score lines), estimated bytes: ${sp(r.size.gameSummaryBytes)}`);
+  L.push(`finished taped games by scoring stamp (BB-13: never compared across stamps): ${kv(r.stamp.finishedGames)} · their swaps: ${kv(r.stamp.swaps)}`);
   L.push('');
   L.push(`## 2. swaps — ${r.swaps.total} · by maker: ${kv(r.swaps.byMaker)}`);
   L.push(`## 3. replay coverage — ${kv(r.replay.byState)}`);
   L.push(`   partial, why: ${kv(r.replay.partialReasons)}`);
   L.push(`   unavailable, why: ${kv(r.replay.unavailableReasons)}`);
   L.push(`   built by an earlier replay logic (no sale split): ${r.replay.builtByEarlierLogic}`);
+  L.push(`   results that read 0 at whole points: ${r.whole.replayReadsZero} (not exactly 0 in hundredths: ${r.whole.replayReadsZeroNotExact})`);
   L.push(`## 4. no opponent score at the swap's check — ${r.opponent.without} of ${r.swaps.total} · why: ${kv(r.opponent.withoutReasons)}`);
   L.push(`   the check used: ${kv(r.opponent.checkBasis)}`);
   L.push(`## 5. the gap between the two scores at a swap (${r.gap.measured} measured; cumulative, inclusive)`);
   L.push(`   ${Object.entries(r.gap.within).map(([n, c]) => `within ${n}: ${c}`).join(' · ')} · beyond ${GAP_STEPS[GAP_STEPS.length - 1]}: ${r.gap.beyond}`);
   L.push(`   the agent behind ${r.gap.behind} · ahead ${r.gap.ahead} · level ${r.gap.level}`);
   L.push('## 6. the six cells, for three provisional rules for Close (within N points, inclusive)');
+  L.push(`   swaps whose state moves if the score gap is read at whole points: ${Object.entries(r.whole.stateMoves).map(([n, c]) => `within ${n}: ${c}`).join(' · ')}`);
   for (const [rule, grid] of Object.entries(r.cells)) {
     L.push(`### Close = within ${rule}`);
     for (const st of STATES) for (const t of TRACKS) L.push(`- ${WORDS[st]} · ${WORDS[t]}: ${cellText(grid[st][t])}`);
