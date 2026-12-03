@@ -79,11 +79,12 @@ vi.mock('lightweight-charts', () => {
         opts,
         addSeries: (k, o) => { const s = series(k, o); s.chart = chart; rec.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
         subscribeClick() {}, unsubscribeClick() {},
-        timeScale() { return { applyOptions() {}, fitContent() { rec.range.push('fit'); }, scrollToRealTime() { rec.range.push('realtime'); }, setVisibleLogicalRange(r) { rec.range.push(['set', r]); }, getVisibleLogicalRange() { return null; }, timeToCoordinate: (t) => t / 1000, timeToIndex: (t) => t, logicalToCoordinate: (l) => l * 8 }; },
+        timeScale() { return { applyOptions(o) { rec.range.push(['ts', o]); }, fitContent() { rec.range.push('fit'); }, scrollToRealTime() { rec.range.push('realtime'); }, setVisibleLogicalRange(r) { rec.range.push(['set', r]); }, getVisibleLogicalRange() { return null; }, timeToCoordinate: (t) => t / 1000, timeToIndex: (t) => t, logicalToCoordinate: (l) => l * 8 }; },
         paneSize: () => ({ width: 2_000_000_000, height: 400 }),
         applyOptions(o) { if (o && 'height' in o) rec.range.push(['height', o.height]); }, remove() {},
       };
       rec.charts.push(chart);
+      rec.range.push(['built', JSON.parse(JSON.stringify(opts?.timeScale ?? {}))]);
       return chart;
     },
     createSeriesMarkers: () => ({ setMarkers() {}, detach() {} }),
@@ -360,6 +361,51 @@ describe('LV-9 — the plan lines only while the card is shown; nothing on the B
     await toLevelsCard();
     expect(scene().plan).toBeTruthy();
     expect(litNs()).toEqual(expect.arrayContaining([4, 5]));
+  }, 30_000);
+});
+
+describe("LV-9 / review LV2-1 — the plan's room past the last bar: the same range on every card", () => {
+  // Each chart as it is built ('built', its time-scale options) and each option handed after ('ts'): the room the chart
+  // in front keeps now, every room seen, and the rooms handed to a chart already built.
+  const roomNow = () => rec.range.reduce((cur, r) => (Array.isArray(r) && r[0] === 'built' ? r[1].rightOffsetPixels ?? 0 : Array.isArray(r) && r[0] === 'ts' && 'rightOffsetPixels' in r[1] ? r[1].rightOffsetPixels : cur), 0);
+  const seen = () => rec.range.filter((r) => Array.isArray(r) && ((r[0] === 'built' && 'rightOffsetPixels' in r[1]) || (r[0] === 'ts' && 'rightOffsetPixels' in r[1]))).map((r) => r[1].rightOffsetPixels);
+  const handed = () => rec.range.filter((r) => Array.isArray(r) && r[0] === 'ts' && 'rightOffsetPixels' in r[1]).map((r) => r[1].rightOffsetPixels);
+  it('a phone: 1D keeps the room and a step through every card hands nothing more; 1W and back to 1D are built with it; the Battle chart has none', async () => {
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
+    expect(roomNow()).toBe(52);
+    expect(new Set(seen())).toEqual(new Set([52]));
+    const n = rec.range.length;
+    for (let i = 0; i < 14 && $('[data-strip-edge="next"]'); i++) await click($('[data-strip-edge="next"]'));
+    expect(shownKey()).toBe('levels');
+    expect(rec.range.length).toBe(n);
+    rec.range.length = 0;
+    await click(chartBtn('1W'));
+    expect(roomNow()).toBe(52);
+    expect(handed()).toEqual([]);
+    rec.range.length = 0;
+    await click(chartBtn('battle'));
+    expect(rec.range.some((r) => Array.isArray(r) && r[0] === 'built')).toBe(true);
+    expect(seen()).toEqual([]);
+    rec.range.length = 0;
+    await click(chartBtn('1D'));
+    expect(roomNow()).toBe(52);
+    expect(handed()).toEqual([]);
+  }, 30_000);
+  it('LV-7 (no levels) and a record without the card: no room', async () => {
+    const body = structuredClone(RB.LEVELS_ABOVE_ONE);
+    body.read.facts.ATR = null;
+    await open('LEVELS_ABOVE_ONE', { body });
+    expect($('[data-strip-tab="levels"]')).toBeTruthy();
+    expect(seen()).toEqual([]);
+    remount();
+    await open('VALID_BREAKOUT');
+    expect(seen()).toEqual([]);
+  }, 30_000);
+  it('a wide screen: the room whether or not the card is in view', async () => {
+    globalThis.IntersectionObserver = IOStub;
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    expect('plan' in scene()).toBe(false);
+    expect(roomNow()).toBe(52);
   }, 30_000);
 });
 

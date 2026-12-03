@@ -697,6 +697,8 @@ const AssetResearchModal = ({
     battle: battleShown, ruleOn: readRuleOn, smaOn,
     lit: readLights, dailyDates: (researchData.dailyData || []).map((d) => String(d?.date || '').slice(0, 10)),
     plan: readPlan,
+    // The plan's room past the last bar whenever the card has a plan (shown or not), so a step never moves the range.
+    planRoom: !battleShown && !!levelsCard?.plan,
   });
   const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.

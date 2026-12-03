@@ -8,8 +8,8 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, alphaHex, RuleMarksPrimitive,
-  PLAN_LINE, PLAN_CAP, PLAN_WORD_OFF, PLAN_WORD_H, PLAN_BAND_ALPHA, PLAN_TAG_ALPHA, SQUARE, AXIS_LABEL_H, TICK_BARS,
+  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, alphaHex, planRoomPx, RuleMarksPrimitive,
+  PLAN_LINE, PLAN_CAP, PLAN_WORD_OFF, PLAN_WORD_H, PLAN_WORD_PAD, PLAN_CHAR_W, PLAN_BAND_ALPHA, PLAN_TAG_ALPHA, SQUARE, AXIS_LABEL_H, TICK_BARS,
 } from './ruleMarksPrimitive.js';
 import { placePlan } from './placeMarks.js';
 import { chartReadProps } from './chartProps.js';
@@ -152,6 +152,56 @@ describe('the plan\'s tags on the price scale', () => {
   });
 });
 
+describe("review LV2-2 — the tags and the marks' labels stack around the labels the library draws itself", () => {
+  // Today's price at 99 (y 204) sits between mark 5 / the target (y 176) and mark 4 / the stop (y 212 / 216): stacked by
+  // their own means alone, mark 4's label and the stop tag would ride up onto it.
+  const scene = { items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }, { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] }], plan: PLAN };
+  const opts = { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 };
+  const clear = (labels, y) => labels.every((l) => Math.abs(l.labelY - y) >= AXIS_LABEL_H - 1e-9);
+  it("no label within a label's height of today's price; the labels a full label apart, in order; the pinned label never returned", () => {
+    expect(clear(axisLabels(scene, opts), at.toY(99))).toBe(false); // the premise: without it they cover today's price
+    const labels = axisLabels(scene, { ...opts, fixed: [at.toY(99)] });
+    expect(labels.map((l) => l.n)).toEqual(['target', 5, 4, 'stop']);
+    expect(clear(labels, at.toY(99))).toBe(true);
+    for (let i = 1; i < labels.length; i++) expect(labels[i].labelY - labels[i - 1].labelY).toBeGreaterThanOrEqual(AXIS_LABEL_H - 1e-9);
+    // each label keeps its own price (y), so a moved one gets its leader from there
+    expect(labels.map((l) => l.y)).toEqual([at.toY(106), at.toY(106), at.toY(97), at.toY(96)]);
+  });
+  it('a pin far from every label moves none; no labels, nothing returned', () => {
+    expect(axisLabels(scene, { ...opts, fixed: [290] })).toEqual(axisLabels(scene, opts));
+    expect(axisLabels({ items: [] }, { ...opts, fixed: [204] })).toEqual([]);
+  });
+  it("the primitive pins today's price (the series' last bar) and the price lines' own tags only while the plan is in the scene", () => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, fixedPrices: () => [150] });
+    const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
+    const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 98, high: 99.5, low: 97.6, close: 99 } : null);
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last }, requestUpdate() {} });
+    p.setScene({ items: scene.items, stub: null });
+    expect(p._fixedYs(at.toY)).toEqual([]);
+    expect(p.priceAxisViews().map((v) => v.coordinate())).toEqual(axisLabels({ items: scene.items }, { toY: at.toY, format: formatPriceBare, height: 300 }).map((l) => l.labelY));
+    p.setScene({ items: scene.items, stub: null, plan: PLAN });
+    expect(p._fixedYs(at.toY)).toEqual([at.toY(99), at.toY(150)]);
+    expect(p.priceAxisViews().every((v) => Math.abs(v.coordinate() - at.toY(99)) >= AXIS_LABEL_H - 1e-9)).toBe(true);
+  });
+});
+
+describe("review LV2-1 — the plan's room past the last bar", () => {
+  it("planRoomPx: the widest word with its padding, the cap's half and a little spare — 52 px for Stop and Target", () => {
+    expect(planRoomPx(['Stop', 'Target'])).toBe(Math.ceil(6 * PLAN_CHAR_W + 2 * PLAN_WORD_PAD + PLAN_CAP / 2 + 4));
+    expect(planRoomPx(['Stop', 'Target'])).toBe(52);
+    expect(planRoomPx([])).toBe(0);
+    expect(planRoomPx(null)).toBe(0);
+  });
+  it("with the record's day on the last bar and that room past it, the words sit right of the cap, clear of every candle", () => {
+    const room = planRoomPx(['Stop', 'Target']);
+    const { under, words } = layoutPlan({ ...PLAN, time: (400 - room) / 10 }, at); // the last bar, `room` px from the edge
+    const cap = under.find((o) => o.op === 'planCap');
+    expect(cap.x).toBe(400 - room);
+    for (const w of words) expect(w.x0).toBeGreaterThan(cap.x + PLAN_CAP / 2);
+    for (const l of under.filter((o) => o.op === 'planLine')) expect(l.x1 - l.x0).toBe(room);
+  });
+});
+
 describe('RuleMarksPrimitive with a plan', () => {
   const COLORS = { stop: '#ff4d5e', target: '#3ddc97' };
   const fakeCtx = () => {
@@ -253,6 +303,13 @@ describe('chartReadProps — the plan rides with the marks, on 1D and 1W only', 
     const p = props({ lit: [], plan: card.plan });
     expect(p.ruleMarks.shown).toEqual([]);
     expect(p.ruleMarks.plan).toBeTruthy();
+  });
+  it('review LV2-1: planRoom asked for — the room in px on 1D and 1W, beside the marks; never on the Battle chart; not asked, no key', () => {
+    expect(props({ planRoom: true }).planRoom).toBe(planRoomPx(['Stop', 'Target']));
+    expect(props({ timeframe: '1W', planRoom: true }).planRoom).toBe(52);
+    expect('planRoom' in props({})).toBe(false);
+    expect(props({ planRoom: false })).toEqual(props({}));
+    expect(Object.keys(chartReadProps({ line, timeframe: 'battle', battle: true, ruleOn: true, lit: [], dailyDates: [], planRoom: true }))).toEqual(['dailyStub']);
   });
   it('display agreement: the card\'s printed levels are the tags\' text with the dollar sign', () => {
     expect(card.stop.price).toBe(`$${formatPriceBare(card.plan.stop)}`);

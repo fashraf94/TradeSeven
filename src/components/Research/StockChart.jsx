@@ -38,6 +38,10 @@ const weekStartOf = (dateKey) => {
   return d.toISOString().slice(0, 10);
 };
 const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+// LV-9 (review LV2-1): the plan's room (px past the last bar) a chart keeps — only on 1D and 1W, never on Battle's bars,
+// a bomb's or a spectated chart; 0 when there is none.
+const planRoomOf = (room, { timeframe, isBattleView, isBombView, isSpectateView }) =>
+  (typeof room === 'number' && room > 0 && (timeframe === '1D' || timeframe === '1W') && !isBattleView && !isBombView && !isSpectateView ? room : 0);
 // A phone's tap target around a pill (the Rule chip's since review L3-3; every control on the read's path, ST-12).
 const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
@@ -108,12 +112,15 @@ const StockChart = ({
   //                a new height. Absent (false) everywhere else: today's bar.
   //   topLine      ST-9: a node drawn in the OHLC row's place while no bar is touched (today so far, short); while a
   //                bar is touched the OHLC row shows that bar, as today. Absent (null): the OHLC row, as today.
+  //   planRoom     LV-9: px the 1D / 1W range leaves past the last bar while the setup's levels can be drawn (the same
+  //                on every card). Absent (null): no call to the time scale — the range as today.
   candleBasis = null,
   ruleMarks = null,
   dailyStub = null,
   ruleChip = null,
   readPath = false,
   topLine = null,
+  planRoom = null,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -127,6 +134,11 @@ const StockChart = ({
   const lastCrosshairUpdateRef = useRef(0);
   const isHoveringCandleRef = useRef(false);
   const savedRangeRef = useRef(null);
+  // LV-9 (review LV2-1): the plan's room each chart was built with, and the room a saved range was taken with — a range
+  // saved without the room is not restored onto a chart built with it (the chart is fitted with the room instead).
+  const savedRoomRef = useRef(0);
+  const builtRoomRef = useRef({ chart: null, room: 0 });
+  const planRoomRef = useRef(null);
   const lastTimeframeRef = useRef(null);
   // ST-9: is a bar touched (the crosshair on a bar)? Kept as state only where a top line is handed (the ref below), so
   // every other chart renders as today.
@@ -424,11 +436,17 @@ const StockChart = ({
     return ohlcData;
   }, [ohlcData, isBombView, isBattleView, bombDailyOhlc, todayDailyCandle, controlled, controlledCrypto, chartData, timeframe, scaffoldTime]);
 
+  // LV-9 (review LV2-1): the room the chart setup reads as it builds a chart (synced before any passive effect runs).
+  useLayoutEffect(() => { planRoomRef.current = planRoom; }, [planRoom]);
+
   // Main chart setup
   useEffect(() => {
     if (!chartContainerRef.current || chartData.length === 0) return;
 
     const container = chartContainerRef.current;
+    // LV-9 (V1.3's reading; review LV2-1): on 1D and 1W, while the setup's levels can be drawn, the chart is built with the
+    // plan's room past its last bar (px), so every fit — at once or once the chart has its width — keeps it.
+    const roomAtBuild = planRoomOf(planRoomRef.current, { timeframe, isBattleView, isBombView, isSpectateView });
 
     const accentColor = isBombView ? 'rgba(245, 158, 11, ' : 'rgba(0, 255, 255, ';
 
@@ -464,6 +482,7 @@ const StockChart = ({
         },
       } : {}),
       timeScale: {
+        ...(roomAtBuild > 0 ? { rightOffsetPixels: roomAtBuild } : {}),
         borderColor: accentColor + '0.15)',
         timeVisible: timeframe === '1D' || isBombView || isBattleView,
         secondsVisible: false,
@@ -493,6 +512,7 @@ const StockChart = ({
     });
 
     chartRef.current = chart;
+    builtRoomRef.current = { chart, room: roomAtBuild };
 
     if (isBombView) {
       // Bomb view: Background zones between bomb levels (added first for z-order)
@@ -714,8 +734,8 @@ const StockChart = ({
         }
       });
       savedRangeRef.current = null;
-    } else if (!isTimeframeChange && savedRangeRef.current) {
-      // Same timeframe, data-only update — restore user's zoom/pan position
+    } else if (!isTimeframeChange && savedRangeRef.current && savedRoomRef.current === roomAtBuild) {
+      // Same timeframe, data-only update — restore user's zoom/pan position (taken with the same plan room: LV2-1)
       try {
         chart.timeScale().setVisibleLogicalRange(savedRangeRef.current);
       } catch {
@@ -809,6 +829,7 @@ const StockChart = ({
       try {
         if (chartRef.current) {
           savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
+          savedRoomRef.current = builtRoomRef.current.chart === chart ? builtRoomRef.current.room : 0;
         }
       } catch { /* chart may already be disposed */ }
       resizeObserver.disconnect();
@@ -1109,6 +1130,16 @@ const StockChart = ({
   // whenever the series is rebuilt (this effect carries the chart effect's dependencies, as the markers' does —
   // review C1/D4), updated in place otherwise (lit / unlit: setScene + requestUpdate, never a rebuild). The
   // library repaints it on every pan, zoom, resize and price-scale drag. Absent props: no library call at all.
+  // Review LV2-2: the prices whose own tags the price scale shows (S/R while on, a tapped level, an opened line), for the
+  // marks' primitive to stack its labels around while the plan is drawn. A ref, read at paint time; no library call.
+  const axisFixedRef = useRef([]);
+  useEffect(() => {
+    const out = [];
+    if (showSR && levels) for (const l of [...(levels.support || []), ...(levels.resistance || [])]) out.push(l?.price);
+    if (activeHighlight?.price) out.push(activeHighlight.price);
+    for (const l of Array.isArray(priceLines) ? priceLines : []) if (l?.emphasis === true && !(l.group === 'idea' && !showIdea)) out.push(l.price);
+    axisFixedRef.current = out.filter((p) => typeof p === 'number' && Number.isFinite(p));
+  }, [showSR, levels, activeHighlight, priceLines, showIdea]);
   const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
     const series = candleSeriesRef.current;
@@ -1125,7 +1156,7 @@ const StockChart = ({
     let cur = ruleMarksRef.current;
     if (!cur) {
       const token = (name, fallback) => { try { return readToken(name) || fallback; } catch { return fallback; } };
-      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') } });
+      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') }, fixedPrices: () => axisFixedRef.current });
       try { series.attachPrimitive(primitive); } catch (e) { console.warn('[StockChart] Rule marks error:', e); return; }
       cur = { series, primitive };
       ruleMarksRef.current = cur;
@@ -1158,6 +1189,28 @@ const StockChart = ({
     cur.primitive.setTopInset?.(overlayClearRef.current.px);
     cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}) });
   }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the 1D / 1W range leaves the plan its room
+  // past the last bar — on every card alike, so a step of the strip never moves the range — and the plan lines run from
+  // the record's day into it, their words clear of the candles (round 7 D, J). A chart is built with the room (the chart
+  // setup above); this hands it to a chart already built when the room comes or goes without a rebuild (the read
+  // arriving, the card going). Absent on a chart built without it: no call at all — the range as before.
+  useEffect(() => {
+    const chart = chartRef.current;
+    const built = builtRoomRef.current;
+    if (!chart || built.chart !== chart) return;
+    const room = planRoomOf(planRoom, { timeframe, isBattleView, isBombView, isSpectateView });
+    if (room === built.room) return;
+    // The room came or went on a chart built without it (or with it): handed to the same chart. A fitted range (or one not
+    // yet laid out) is fitted again with it, every bar still shown; a range the reader moved keeps its bars.
+    try {
+      const ts = chart.timeScale();
+      const r = ts.getVisibleLogicalRange();
+      ts.applyOptions({ rightOffsetPixels: room });
+      if (!r || r.from < 0.5) ts.fitContent();
+      built.room = room;
+    } catch { /* the range as it is */ }
+  }, [planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that

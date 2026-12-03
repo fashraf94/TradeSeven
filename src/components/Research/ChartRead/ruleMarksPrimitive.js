@@ -57,6 +57,8 @@ export const PLAN_WORD_PAD = 3;
 export const PLAN_CHAR_W = 6.2;
 /** A plan tag's fill on the price scale: its colour at this opacity, its text in the colour itself (round 7 D). */
 export const PLAN_TAG_ALPHA = 0.22;
+/** The plan's room past the last bar keeps this much beyond its widest word and the cap (px). */
+const PLAN_ROOM_SPARE = 4;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -140,6 +142,17 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0 }) {
     words.push({ op: 'planText', x: x1 - PLAN_WORD_PAD, y: cy, text: l.word, tone: l.tone, align: 'right', ...box });
   }
   return { under, words, segments };
+}
+
+/**
+ * LV-9 (V1.3's reading, review LV2-1): the room the 1D / 1W range leaves past its last bar while the record's levels can
+ * be drawn (px) — the widest word with its padding, the cap's half and a little spare — so the plan lines run from the
+ * record's day into it and their words sit there, clear of the candles. Round 7 D and J draw that margin. Pure.
+ * @param {string[]} words  the plan's words (chartReadCopy.js: Stop, Target)
+ */
+export function planRoomPx(words) {
+  const n = Math.max(0, ...(Array.isArray(words) ? words : []).filter((w) => typeof w === 'string').map((w) => w.length));
+  return n > 0 ? Math.ceil(n * PLAN_CHAR_W + 2 * PLAN_WORD_PAD + PLAN_CAP / 2 + PLAN_ROOM_SPARE) : 0;
 }
 
 /** Does an axis-aligned segment, drawn `w` wide, meet a square at (x, cy)? (FX-8 fault 1) */
@@ -255,8 +268,12 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
  * then points at no price). So each run of close labels is stacked here, a full label apart and centred on its prices'
  * mean, kept inside the pane's height; `y` stays the value's own coordinate, and a moved label gets a leader from it
  * (leaderOps), so each label still points at its own price.
+ *
+ * `fixed` (review LV2-2): the coordinates of labels the library draws itself and never moves — today's price (the series'
+ * last value), and any price line's own tag. Handed only while the plan is in the scene: a run of labels that reaches
+ * one is laid around it (that label keeps its place), so no tag or mark's label covers today's price. Never returned.
  */
-export function axisLabels(scene, { toY, format, height = null, toX = null, width = null }) {
+export function axisLabels(scene, { toY, format, height = null, toX = null, width = null, fixed = null }) {
   const H = isNum(height) && height > 0 ? height : null;
   const out = [];
   // LV-9: the plan's tags, while its lines are in view — first, so at one price (the target IS mark 5's value) the tag
@@ -274,8 +291,16 @@ export function axisLabels(scene, { toY, format, height = null, toX = null, widt
     if (isNum(y)) out.push({ n: m.n, y, labelY: y, text: format(m.value) });
   }
   out.sort((a, b) => a.y - b.y);
-  let groups = out.map((l) => [l]);
+  const pinned = out.length > 0 && Array.isArray(fixed) ? fixed.filter(isNum).map((y) => ({ y, labelY: y, pinned: true })) : [];
+  const all = [...out, ...pinned].sort((a, b) => a.y - b.y);
+  let groups = all.map((l) => [l]);
   const lay = (g) => {
+    // A run holding a label the library draws keeps that one where it is, and the rest stack a full label away from it.
+    const pin = g.findIndex((l) => l.pinned);
+    if (pin >= 0) {
+      g.forEach((l, i) => { if (!l.pinned) l.labelY = g[pin].y + (i - pin) * AXIS_LABEL_H; });
+      return;
+    }
     const mean = g.reduce((s, l) => s + l.y, 0) / g.length;
     let top = mean - ((g.length - 1) * AXIS_LABEL_H) / 2;
     if (H !== null) top = clamp(top, AXIS_LABEL_H / 2, Math.max(AXIS_LABEL_H / 2, H - AXIS_LABEL_H / 2 - (g.length - 1) * AXIS_LABEL_H));
@@ -304,10 +329,14 @@ export function leaderOps(labels, width) {
 
 /** The library's interface. One instance per candle series; setScene + requestUpdate, never a rebuild. */
 export class RuleMarksPrimitive {
-  /** `plan`: the plan lines' colours, { stop, target } (LV-9); absent, the ink. */
-  constructor({ ink, paper, font, format, plan = null }) {
+  /**
+   * `plan`: the plan lines' colours, { stop, target } (LV-9); absent, the ink. `fixedPrices`: () => the prices of the price
+   * lines whose own tags show (review LV2-2), read while the plan is drawn.
+   */
+  constructor({ ink, paper, font, format, plan = null, fixedPrices = null }) {
     this.colors = { ink, paper };
     this.planColors = { stop: plan?.stop || ink, target: plan?.target || ink };
+    this.fixedPrices = typeof fixedPrices === 'function' ? fixedPrices : null;
     this.font = font;
     this.format = format;
     this.scene = { items: [], stub: null };
@@ -398,6 +427,24 @@ export class RuleMarksPrimitive {
     }
   }
 
+  /**
+   * Review LV2-2: while the plan is in the scene, where the labels the library draws itself sit — today's price (the
+   * series' last bar) and each price line's own tag — so the tags and the marks' labels stack around them. Else none.
+   */
+  _fixedYs(toY) {
+    if (!this.scene?.plan) return [];
+    const prices = [];
+    try {
+      const last = this.attachedTo?.series?.dataByIndex?.(Number.MAX_SAFE_INTEGER, -1);
+      const v = last && (isNum(last.close) ? last.close : last.value);
+      if (isNum(v)) prices.push(v);
+    } catch { /* no bar */ }
+    try {
+      for (const p of this.fixedPrices?.() || []) if (isNum(p)) prices.push(p);
+    } catch { /* none */ }
+    return prices.map(toY).filter(isNum);
+  }
+
   /** A plan tag's colours (LV-9): the tone's colour at PLAN_TAG_ALPHA, its text in the colour; else filled, paper text. */
   _tagColors(tone) {
     const c = this.planColors[tone] || this.colors.ink;
@@ -416,7 +463,7 @@ export class RuleMarksPrimitive {
     const toY = (p) => a.series.priceToCoordinate(p);
     const ts = this.scene.plan ? a.chart?.timeScale?.() : null;
     const toX = ts && typeof ts.timeToCoordinate === 'function' ? (t) => ts.timeToCoordinate(t) : null;
-    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight(), toX, width: this._paneWidth() }).map((l) => {
+    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight(), toX, width: this._paneWidth(), fixed: this._fixedYs(toY) }).map((l) => {
       const c = l.tone ? this._tagColors(l.tone) : { textColor: this.colors.paper, backColor: this.colors.ink };
       return {
         coordinate: () => l.labelY, fixedCoordinate: () => l.labelY, text: () => l.text, textColor: () => c.textColor, backColor: () => c.backColor,
@@ -441,7 +488,7 @@ export class RuleMarksPrimitive {
     const at = { toX: (t) => ts.timeToCoordinate(t), toY: (p) => a.series.priceToCoordinate(p), spacing: this._spacing() };
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
-      const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width });
+      const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
       const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0 }), ...leaderOps(labels, mediaSize.width)];
       const { ink, paper } = this.colors;
       const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : ink);
