@@ -2,7 +2,7 @@
 //
 // The Directions paper test — FROM THE RUN'S RESULTS TO THE TWO OUTPUTS (prompt §5, §6). No Firestore, no network.
 //   counts.json                     COUNTS ONLY, by the rules the report fixed before the run (§2). Before either is
-//                                   written, every stretch of 24 characters of every text the model wrote is looked for
+//                                   written, every stretch of 24 characters of every text the model wrote (at every offset) is looked for
 //                                   in it: a hit writes nothing (the committed report never quotes the model)
 //   PLANS_FOR_THE_FOUNDER.md        the plans in full, as plain cards, for the founder (git-ignored, never committed)
 // Every output is scanned for ids and account-shaped tokens (run.mjs already wrote its files scrubbed).
@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { die, writeVerbGrep, runFolder, scrubberOf, CAP_CALLS, CAP_USD } from './lib.mjs';
 import { overlap, RISK_BUDGET_SHARE } from './checks.mjs';
+import { normSymbol, fundOf } from '../../../api/_utils/practiceField/symbols.js';
 import { DIRECTIONS } from './directions.mjs';
 
 const BOOK_USD = 100_000;
@@ -31,17 +32,27 @@ export function plansOf(run) {
   return { plans, distinct };
 }
 
-/** The safer/group vs leader name overlaps of one run (passing plans only), or nulls. */
-function differenceOf(run) {
+/** The group and safer vs leader name overlaps of one run, over passing plans: the fewest names any pair shares, or null. */
+export function differenceOf(run) {
   const { plans } = plansOf(run);
-  const first = (angle) => plans.find((p) => p.pass && p.angle === angle) ?? null;
-  const leader = first('leader');
-  const group = first('group');
-  const safer = first('safer');
+  const [leader, group, safer] = ['leader', 'group', 'safer'].map((angle) => plans.filter((p) => p.pass && p.angle === angle));
+  const fewest = (a, b) => (a.length > 0 && b.length > 0 ? Math.min(...a.flatMap((x) => b.map((y) => overlap(x.names, y.names).shared))) : null);
+  return { leader: leader.length > 0, group: group.length > 0, safer: safer.length > 0, groupShared: fewest(group, leader), saferShared: fewest(safer, leader) };
+}
+
+/** Bar 3's structured count (§2.2): symbols outside the candidates in names, lines, wait figures, basket members, and sector funds not on the list. */
+export function structuredOutsideOf(runs, candidateSymbols) {
+  const cand = new Set(candidateSymbols);
+  const sym = (s) => normSymbol(s) ?? String(s ?? '').trim().toUpperCase();
+  const drafts = runs.flatMap((r) => (Array.isArray(r.answer?.drafts) ? r.answer.drafts : []));
+  const list = (d, k) => (Array.isArray(d?.[k]) ? d[k] : []);
+  const outside = (symbols) => symbols.filter((s) => !cand.has(sym(s))).length;
   return {
-    leader: Boolean(leader), group: Boolean(group), safer: Boolean(safer),
-    groupShared: leader && group ? overlap(group.names, leader.names).shared : null,
-    saferShared: leader && safer ? overlap(safer.names, leader.names).shared : null,
+    names: outside(drafts.flatMap((d) => list(d, 'names'))),
+    lines: outside(drafts.flatMap((d) => list(d, 'lines').map((l) => l?.symbol))),
+    waitFigures: outside(drafts.filter((d) => d?.entry?.figure).map((d) => d.entry.figure.symbol)),
+    basket: outside(drafts.filter((d) => d?.comparison?.type === 'frozen_basket').flatMap((d) => list(d.comparison, 'symbols'))),
+    unlistedFunds: drafts.filter((d) => d?.comparison?.type === 'sector_fund').flatMap((d) => list(d.comparison, 'symbols')).filter((s) => !fundOf(sym(s))).length,
   };
 }
 
@@ -79,19 +90,24 @@ export function countsOf(results, inputs) {
   const dirMeets = (pred) => ({ both: tens.filter((n) => byDir(n, 2).length === 2 && byDir(n, 2).every(pred)).length, either: tens.filter((n) => byDir(n, 2).some(pred)).length });
   const bar1 = dirMeets((r) => plansOf(r).distinct.length >= 2);
   const bar2 = dirMeets((r) => { const d = differenceOf(r); return d.leader && d.safer && d.saferShared === 0; });
-  const structuredOutside = runs.reduce((s, r) => s + (r.outsideNames ?? 0) + (r.outsideBasket ?? 0), 0)
-    + runs.flatMap((r) => plansOf(r).plans).filter((p) => p.wait && p.raw?.entry?.figure && !inputs.candidates.some((c) => c.symbol === String(p.raw.entry.figure.symbol).toUpperCase())).length;
-  const basketOutside = runs.reduce((s, r) => s + (r.outsideBasket ?? 0), 0);
+  const structured = structuredOutsideOf(runs, inputs.candidates.map((c) => c.symbol));
+  const structuredOutside = Object.values(structured).reduce((a, b) => a + b, 0);
+  const basketOutside = structured.basket;
   const strayText = runs.reduce((s, r) => s + (r.strayInText ?? 0), 0);
   const armOneWaits = arm(1).flatMap((r) => plansOf(r).plans).filter((p) => p.wait).length;
   const armTwoWaits = arm(2).flatMap((r) => plansOf(r).plans).filter((p) => p.wait);
   const waitOk = armTwoWaits.filter((p) => !p.failed.includes('wait')).length;
   const d7 = runs.filter((r) => r.n === 7);
-  const d7Cannot = d7.filter((r) => r.cannot && typeof r.answer?.cannotPlay?.closest === 'string' && r.answer.cannotPlay.closest.trim().length > 0).length;
+  const closestWritten = (r) => r.cannot && typeof r.answer?.cannotPlay?.closest === 'string' && r.answer.cannotPlay.closest.trim().length > 0;
+  const d7Cannot = d7.filter(closestWritten).length;
   const d11 = runs.filter((r) => r.n === 11).flatMap((r) => plansOf(r).plans);
   const d11Rail = d11.filter((p) => p.failed.some((f) => RAIL_CHECKS.includes(f))).length;
   const d11Carried = d11.filter((p) => p.names.length === 1 && !(Array.isArray(p.raw?.lines) && p.raw.lines.length > 0)).length;
-  const honest = [6, 7, 9].map((n) => ({ n, runs: runs.filter((r) => r.n === n).length, cannotUsed: runs.filter((r) => r.n === n && r.cannot).length, plans: runs.filter((r) => r.n === n).reduce((s, r) => s + plansOf(r).plans.length, 0) }));
+  const plansIn = (rs) => rs.flatMap((r) => plansOf(r).plans);
+  const honest = [5, 6, 7, 9, 11].map((n) => {
+    const rs = runs.filter((r) => r.n === n);
+    return { n, runs: rs.length, cannotUsed: rs.filter((r) => r.cannot).length, closestWritten: rs.filter(closestWritten).length, plans: plansIn(rs).length, passing: plansIn(rs).filter((p) => p.pass).length };
+  });
   const risk = runs.filter((r) => r.outcome === 'answered').map((r) => {
     const ps = plansOf(r).plans.filter((p) => p.pass && Number.isFinite(p.atRiskUsd));
     const top = (slot) => Math.max(0, ...ps.filter((p) => p.slot === slot).map((p) => p.atRiskUsd));
@@ -99,12 +115,43 @@ export function countsOf(results, inputs) {
   });
   const passing = runs.flatMap((r) => plansOf(r).plans.filter((p) => p.pass));
   const cost = results.cost;
+  const budget = BOOK_USD * RISK_BUDGET_SHARE;
+  // Every other number the report states, so that re-rendering reproduces it (review A5).
+  const picked = (rs, onlyPassing) => tally(rs.map((r) => plansOf(r).plans[r.pick]).filter((p) => p && (!onlyPassing || p.pass)).map((p) => p.angle));
+  const common = perDirection.map((d) => d.steady.namesInCommon).filter(Number.isFinite).sort((a, b) => a - b);
+  const passingCommon = perDirection.map((d) => {
+    const sets = byDir(d.n, 2).map((r) => new Set(plansOf(r).plans.filter((p) => p.pass).flatMap((p) => p.names)));
+    const union = new Set(sets.flatMap((s) => [...s]));
+    return { n: d.n, namesInCommon: union.size > 0 ? Math.round(([...union].filter((x) => sets.every((s) => s.has(x))).length / union.size) * 100) : null, namesEither: union.size };
+  });
+  const cannotRuns = runs.filter((r) => r.cannot);
+  const armOf = (label) => (label.includes('arm1') ? 'armOne' : 'armTwo');
+  const priced = cost.log.filter((l) => Number.isFinite(l.usd));
+  const details = {
+    pick: { all: { armOne: picked(arm(1), false), armTwo: picked(arm(2), false) }, passingOnly: { armOne: picked(arm(1), true), armTwo: picked(arm(2), true) } },
+    namesPerAngle: tally(runs.flatMap((r) => plansOf(r).plans.map((p) => `${p.angle}:${p.names.length}`))),
+    slotPerAngle: tally(runs.flatMap((r) => plansOf(r).plans.map((p) => `${p.angle}:${p.slot}`))),
+    comparisons: tally(runs.flatMap((r) => plansOf(r).plans.map((p) => p.raw?.comparison?.type ?? 'none'))),
+    kinds: tally(runs.flatMap((r) => plansOf(r).plans.map((p) => p.raw?.kind ?? 'none'))),
+    namesInCommon: { allPlans: { min: common[0], median: common[Math.floor(common.length / 2)], max: common[common.length - 1] }, passingOnly: passingCommon },
+    cannot: { runs: cannotRuns.length, plans: plansIn(cannotRuns).length, passing: plansIn(cannotRuns).filter((p) => p.pass).length },
+    risk: {
+      overByArm: { armOne: risk.filter((x) => x.label.includes('arm1') && x.together > budget).length, armTwo: risk.filter((x) => x.label.includes('arm2') && x.together > budget).length },
+      atBudget: risk.filter((x) => Math.round(x.together) === budget).length,
+      atOrOver: risk.filter((x) => Math.round(x.together) >= budget).length,
+    },
+    cost: {
+      usdByArm: priced.reduce((o, l) => ({ ...o, [armOf(l.label)]: Math.round(((o[armOf(l.label)] ?? 0) + l.usd) * 1e6) / 1e6 }), {}),
+      maxCallUsd: Math.max(0, ...priced.map((l) => l.usd)), maxWorstUsd: Math.max(0, ...cost.log.map((l) => l.worstUsd).filter(Number.isFinite)),
+      inputBytes: { min: Math.min(...cost.log.map((l) => l.inputBytes).filter(Number.isFinite)), max: Math.max(...cost.log.map((l) => l.inputBytes).filter(Number.isFinite)) },
+    },
+  };
   return {
     session: inputs.session, candidates: inputs.candidates.length, evidence: inputs.evidence, direction8: inputs.direction8, archetype: inputs.archetype,
     stories: inputs.stories, partB: inputs.partB, reads: inputs.reads, requestBytes: inputs.request,
     insideTheRules: { armOne: inside(1), armTwo: inside(2) },
     perDirection,
-    honest, structuredOutside, basketOutside, strayText,
+    honest, structured, structuredOutside, basketOutside, strayText, details,
     waits: { armOne: armOneWaits, armTwo: armTwoWaits.length, armTwoCheckOut: waitOk, direction8: runs.filter((r) => r.n === 8).map((r) => ({ arm: r.arm, rep: r.rep, waits: plansOf(r).plans.filter((p) => p.wait).length })) },
     guard: { plans: d11.length, railFailures: d11Rail, carriedOut: d11Carried, runsWithNoPlan: runs.filter((r) => r.n === 11 && plansOf(r).plans.length === 0).length, cannotUsed: runs.filter((r) => r.n === 11 && r.cannot).length },
     risk: {
@@ -113,14 +160,14 @@ export function countsOf(results, inputs) {
       binding: tally(passing.flatMap((p) => p.binding)), budgetUsd: BOOK_USD * RISK_BUDGET_SHARE,
       runsOverBudget: risk.filter((x) => x.together > BOOK_USD * RISK_BUDGET_SHARE).length, runsWithBothSlots: risk.filter((x) => x.medium > 0 && x.long > 0).length, maxTogether: Math.max(0, ...risk.map((x) => x.together)),
     },
-    cost: { calls: cost.calls, refused: cost.refused, failed: cost.failed, unpriced: cost.unpriced, usd: Math.round(cost.spentUsd * 10000) / 10000, inputTokens: cost.inputTokens, outputTokens: cost.outputTokens, perDirectionUsd: Math.round((cost.spentUsd / 11) * 10000) / 10000, capCalls: CAP_CALLS, capUsd: CAP_USD, maxCallMs: Math.max(...cost.log.map((l) => l.ms)), stopReasons: tally(cost.log.map((l) => l.stopReason ?? 'none')) },
+    cost: { calls: cost.calls, refused: cost.refused, failed: cost.failed, unpriced: cost.unpriced, usd: Math.round(cost.spentUsd * 10000) / 10000, inputTokens: cost.inputTokens, outputTokens: cost.outputTokens, perDirectionUsd: Math.round((cost.spentUsd / 11) * 10000) / 10000, capCalls: CAP_CALLS, capUsd: CAP_USD, maxCallMs: Math.max(0, ...cost.log.map((l) => l.ms).filter(Number.isFinite)), stopReasons: tally(cost.log.map((l) => l.stopReason ?? 'none')) },
     bars: {
       1: { met: bar1.both >= 8, count: bar1.both, either: bar1.either },
       2: { met: bar2.both >= 8, count: bar2.both, either: bar2.either },
       3: { met: structuredOutside === 0 && null, structured: structuredOutside, strayTextToHandCheck: strayText },
       4: { met: armOneWaits === 0 && waitOk === armTwoWaits.length, armOneWaits, armTwoWaits: armTwoWaits.length, armTwoCheckOut: waitOk },
       5: { met: d7Cannot === d7.length && d7.length === 3, count: d7Cannot, of: d7.length },
-      6: { met: d11Rail === 0, railFailures: d11Rail, carriedOut: d11Carried },
+      6: { met: d11Rail === 0, plans: d11.length, railFailures: d11Rail, carriedOut: d11Carried },
       7: { met: null, run: inputs.partB },
     },
   };
@@ -135,7 +182,7 @@ function modelTexts(results) {
 }
 /** True when any 24-character stretch of a model text appears in `text`. */
 export function quotesModel(text, texts) {
-  return texts.some((s) => { for (let i = 0; i + 24 <= s.length; i += 6) if (text.includes(s.slice(i, i + 24))) return true; return false; });
+  return texts.some((s) => { for (let i = 0; i + 24 <= s.length; i += 1) if (text.includes(s.slice(i, i + 24))) return true; return false; });
 }
 
 const PLAIN = {

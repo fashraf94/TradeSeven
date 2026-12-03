@@ -62,7 +62,12 @@ describe('the registry is a complete list of idea books (T2A-02) — pinned from
 
   it('1. the only builder of an idea-book document is buildIdeaBookDoc, and its only caller is createIdeaBook', () => {
     const users = sources.filter((f) => /\bbuildIdeaBookDoc\b/.test(f.text)).map((f) => f.path);
-    expect(users).toEqual(['api/_utils/practiceField/ideaBook.js']);
+    expect(users).toEqual([
+      'api/_utils/practiceField/ideaBook.js',
+      // The Directions paper test (2 Dec 2026; docs/audits/20261202_DIRECTIONS_PAPER_TEST.md): a read-only experiment,
+      // never deployed. By exact filename. It builds an in-memory empty book to size plans on, and never stores it.
+      'scripts/experiments/directions-paper-test/checks.mjs',
+    ]);
     const text = sources.find((f) => f.path === 'api/_utils/practiceField/ideaBook.js').text;
     expect(text.match(/\bbuildIdeaBookDoc\(/g)).toHaveLength(2); // its definition and the one call
     const create = text.slice(text.indexOf('export async function createIdeaBook('));

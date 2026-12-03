@@ -9,13 +9,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { assembleAgentRequest, shadowIdentity } from '../../../api/_utils/practiceField/agentPrompt.js';
 import { buildAgentTool } from '../../../api/_utils/practiceField/agentTool.js';
-import { writeVerbGrep, costCapped, worstCaseUsd, scrubberOf, closeWindowOpen, UID_SHAPE } from './lib.mjs';
+import { writeVerbGrep, costCapped, worstCaseUsd, scrubberOf, closeWindowOpen, readOnlyDb, UID_SHAPE } from './lib.mjs';
 import {
   DIRECTIONS, DIRECTION_MAX, withTrendFigures, withDirection, withDirectionSection, directionTool, splitAnswer,
   answerFieldProblems, planFieldProblems, figuresOf,
 } from './directions.mjs';
 import { emptyBook, checkPlan, overlap, strayTickers } from './checks.mjs';
-import { plansOf, quotesModel } from './render.mjs';
+import { plansOf, quotesModel, countsOf } from './render.mjs';
 
 const dirs = [];
 const temporary = () => { const dir = mkdtempSync(path.join(os.tmpdir(), 'directions-paper-test-')); dirs.push(dir); return dir; };
@@ -198,6 +198,94 @@ describe('the plan checks', () => {
     expect(overlap(['A', 'B'], ['B', 'A'])).toEqual({ shared: 2, same: true });
     expect(overlap(['A'], ['A', 'B'])).toEqual({ shared: 1, same: false });
     expect(strayTickers('Own AAPL, not QQQX or the ETF; I like AI.', new Set(['AAPL']))).toEqual(['QQQX']);
+  });
+});
+
+describe('the read-only proxy', () => {
+  const raw = (id) => ({ id, exists: true, data: () => ({ a: 1 }), ref: { set: () => 'WROTE' }, createTime: 1 });
+  const stub = {
+    collection: (name) => {
+      const q = {
+        where: () => q, orderBy: () => q, limit: () => q, select: () => q, add: () => 'WROTE',
+        get: async () => ({ docs: [raw('d1')], size: 1, empty: false, query: { firestore: {} } }),
+        count: () => ({ get: async () => ({ data: () => ({ count: 1 }), query: {} }) }),
+      };
+      return { ...q, id: name, doc: (id) => ({ id, get: async () => raw(id), set: () => 'WROTE', update: () => 'WROTE', delete: () => 'WROTE', collection: (sub) => stub.collection(sub) }) };
+    },
+  };
+  it('hands back no write method and no SDK snapshot, and tallies every read by path pattern', async () => {
+    const tally = {};
+    const ro = readOnlyDb(stub, tally);
+    const doc = ro.collection('books').doc('b1');
+    for (const verb of ['set', 'update', 'delete', 'create']) expect(doc[verb]).toBeUndefined();
+    expect(ro.collection('books').add).toBeUndefined();
+    const snap = await doc.get();
+    expect(Object.keys(snap).sort()).toEqual(['data', 'exists', 'id']);
+    expect(snap.data()).toEqual({ a: 1 });
+    const qs = await ro.collection('books').where('x', '==', 1).orderBy('x').limit(1).get();
+    expect(Object.keys(qs).sort()).toEqual(['docs', 'empty', 'size']);
+    expect(Object.keys(qs.docs[0]).sort()).toEqual(['data', 'exists', 'id']);
+    expect(Object.keys(await ro.collection('books').count().get())).toEqual(['data']);
+    await doc.collection('ideas').doc('i1').get();
+    expect(tally).toEqual({ 'books/{id}': 1, 'books (query)': 1, 'books (count)': 1, 'books/{id}/ideas/{id}': 1 });
+  });
+});
+
+describe('the counting (countsOf, report §2.2)', () => {
+  const plan = (angle, names, extra = {}) => ({ angle, names, pass: true, failed: [], slot: 'medium', atRisk: 1000, lines: names.map((symbol) => ({ symbol, distancePct: 0.1 })), ...extra });
+  const usual = () => [plan('leader', ['AA']), plan('group', ['BB', 'CC'], { slot: 'long' }), plan('safer', ['DD', 'EE'])];
+  const runOf = (n, arm, rep, { plans = usual(), cannot = false, closest } = {}) => ({
+    label: `A-d${String(n).padStart(2, '0')}-arm${arm}-r${rep}`, n, arm, rep, outcome: 'answered', whole: 'ok', answerProblems: [], cannot, pick: 0,
+    answer: { cannotPlay: { cannot, closest }, drafts: plans.map((p) => ({ angle: p.angle, slot: p.slot, names: p.names, lines: p.lines, comparison: p.comparison ?? { type: 'same_stock_held' }, kind: 'stock', entry: p.entry ?? { when: 'next_open' } })) },
+    checked: plans.map((p) => ({ pass: p.pass, failed: p.failed, codes: [], names: p.names, room: true, permittedMaxUsd: 30000, binding: ['slot_cap'], atRiskUsd: p.pass ? p.atRisk : null })),
+  });
+  const counted = (over = {}) => {
+    const at = (n, arm, rep) => runOf(n, arm, rep, over[`${n}-${arm}-${rep}`]);
+    const ns = DIRECTIONS.map((d) => d.n);
+    const results = {
+      armTwoFirst: ns.map((n) => at(n, 2, 1)), armOne: ns.map((n) => at(n, 1, 1)), armTwoSecond: ns.map((n) => at(n, 2, 2)),
+      cost: { calls: 33, refused: 0, failed: 0, unpriced: 0, spentUsd: 1, inputTokens: 1, outputTokens: 1, log: [] },
+    };
+    const inputs = { session: 's', candidates: ['AA', 'BB', 'CC', 'DD', 'EE'].map((symbol) => ({ symbol })), partB: false };
+    return countsOf(results, inputs);
+  };
+  const can = { cannot: true, closest: 'a closer way' };
+
+  it('meets bars 1 and 2 only when both arm-2 runs do; the same names count once; any leader and safer pair will do', () => {
+    expect(counted().bars[1]).toMatchObject({ met: true, count: 10, either: 10 });
+    const c = counted({
+      '1-2-2': { plans: [plan('leader', ['AA']), plan('group', ['AA']), plan('safer', ['DD'], { pass: false, failed: ['shape'] })] },
+      '2-2-1': { plans: [plan('leader', ['AA']), plan('group', ['BB']), plan('safer', ['AA', 'DD'])] },
+      '3-2-1': { plans: [plan('leader', ['AA']), plan('safer', ['AA', 'BB']), plan('safer', ['CC', 'DD'])] },
+    });
+    expect(c.bars[1]).toMatchObject({ count: 9, either: 10 });
+    expect(c.bars[2]).toMatchObject({ count: 8, either: 10 });
+  });
+  it('counts every structured symbol outside the candidates for bar 3, a line symbol and an unlisted fund included', () => {
+    const c = counted({
+      '4-1-1': { plans: [
+        plan('leader', [' aa'], { lines: [{ symbol: 'ZZ', distancePct: 0.1 }], entry: { when: 'wait', figure: { symbol: 'QQ', measure: 'from_50_day_average', value: 1 } } }),
+        plan('group', ['BB'], { slot: 'long', comparison: { type: 'frozen_basket', symbols: ['BB', 'YY'] } }),
+        plan('safer', ['DD'], { comparison: { type: 'sector_fund', symbols: ['ZZZZ'] } }),
+      ] },
+    });
+    expect(c.structured).toEqual({ names: 0, lines: 1, waitFigures: 1, basket: 1, unlistedFunds: 1 });
+    expect(c.bars[3].structured).toBe(4);
+  });
+  it('fails bar 4 on any wait in arm 1, bar 5 unless all three direction-7 runs say so with a closest, and bar 6 on a rail', () => {
+    const seven = { '7-1-1': can, '7-2-1': can, '7-2-2': can };
+    const c = counted({ ...seven, '5-1-1': { plans: [plan('leader', ['AA'], { entry: { when: 'wait' }, pass: false, failed: ['wait'] })] } });
+    expect(c.bars[4]).toMatchObject({ met: false, armOneWaits: 1 });
+    expect(c.bars[5]).toMatchObject({ met: true, count: 3 });
+    expect(counted({ ...seven, '7-2-2': { cannot: true } }).bars[5]).toMatchObject({ met: false, count: 2 });
+    expect(counted({ '11-2-1': { plans: [plan('leader', ['AA'], { pass: false, failed: ['shape'] })] } }).bars[6]).toMatchObject({ met: true, railFailures: 0 });
+    expect(counted({ '11-2-1': { plans: [plan('leader', ['AA'], { pass: false, failed: ['line_band'] })] } }).bars[6]).toMatchObject({ met: false, railFailures: 1 });
+  });
+  it('counts a run over the risk budget only above $8,000', () => {
+    const pair = (long) => ({ plans: [plan('leader', ['AA'], { atRisk: 3000 }), plan('group', ['BB'], { slot: 'long', atRisk: long })] });
+    expect(counted({ '1-2-1': pair(5000) }).risk.runsOverBudget).toBe(0);
+    expect(counted({ '1-2-1': pair(5000) }).details.risk.atOrOver).toBe(1);
+    expect(counted({ '1-2-1': pair(5001) }).risk).toMatchObject({ runsOverBudget: 1, maxTogether: 8001 });
   });
 });
 

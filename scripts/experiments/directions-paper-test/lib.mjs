@@ -4,10 +4,12 @@
 //   writeVerbGrep   every script runs it first: no file in this folder holds a Firestore write verb as a call, and only
 //                   run.mjs imports the Admin SDK (a lexical check; readOnlyDb below is the structural guard)
 //   readOnlyDb      the only Firestore surface the reads see: collection / doc / where / orderBy / limit / select / get /
-//                   count().get(). Any other method is absent, so calling it throws
+//                   count().get(). Any other method is absent, so calling it throws; snapshots come back wrapped
+//                   (since the review: the run itself got the SDK's own snapshots, see readOnlyDb)
 //   costCapped      the cap on model calls (prompt §1 rule 6): 60 calls and 3 US dollars. Before each call it RESERVES
 //                   the most that call can cost; a call that would take spend past the cap is refused and never sent.
-//                   A call with no readable usage is charged its whole reservation. One attempt; no retry
+//                   A call with no readable usage is charged its whole reservation. One attempt; no retry, AT THIS
+//                   LAYER: the model SDK beneath the desk's transport keeps its own default retries (review C2)
 //   runFolder       the git-ignored output folder; the run stops if git does not ignore it
 //   closeWindowOpen the run is refused from 3:15 pm to 5 pm Central on a trading day
 //   scrubberOf      every id read is replaced by a label before any file is written, then the text is scanned
@@ -55,18 +57,24 @@ export function writeVerbGrep(dir = HERE) {
   return { files, hits };
 }
 
-/** The only Firestore surface the reads are handed. Absent methods (every write) throw when called. */
+/**
+ * The only Firestore surface the reads are handed. Absent methods (every write) throw when called. Snapshots come back
+ * wrapped (id, exists, data; docs, size, empty), never the SDK's own objects, whose `.ref` and `.firestore` reach every
+ * write. Added after the run (review C1): the run's snapshots were the SDK's own; no code it ran touched `.ref`.
+ */
 export function readOnlyDb(db, tally = {}) {
   const seen = (pat) => { tally[pat] = (tally[pat] || 0) + 1; };
+  const docSnap = (s) => Object.freeze({ id: s.id, exists: s.exists, data: () => s.data() });
+  const querySnap = (s) => Object.freeze({ docs: Object.freeze(s.docs.map(docSnap)), size: s.size, empty: s.empty });
   const query = (q, pat) => ({
     where: (...a) => query(q.where(...a), pat),
     orderBy: (...a) => query(q.orderBy(...a), pat),
     limit: (n) => query(q.limit(n), pat),
     select: (...f) => query(q.select(...f), pat),
-    get: () => { seen(`${pat} (query)`); return q.get(); },
-    count: () => ({ get: () => { seen(`${pat} (count)`); return q.count().get(); } }),
+    get: () => { seen(`${pat} (query)`); return q.get().then(querySnap); },
+    count: () => ({ get: () => { seen(`${pat} (count)`); return q.count().get().then((s) => Object.freeze({ data: () => s.data() })); } }),
   });
-  const docOf = (d, pat) => ({ id: d.id, get: () => { seen(pat); return d.get(); }, collection: (name) => collectionOf(d.collection(name), `${pat}/${name}`) });
+  const docOf = (d, pat) => ({ id: d.id, get: () => { seen(pat); return d.get().then(docSnap); }, collection: (name) => collectionOf(d.collection(name), `${pat}/${name}`) });
   const collectionOf = (c, pat) => ({ ...query(c, pat), id: c.id, doc: (id) => docOf(c.doc(id), `${pat}/{id}`) });
   return Object.freeze({ collection: (name) => collectionOf(db.collection(name), name) });
 }
