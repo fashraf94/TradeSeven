@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, planStartX, mixHex, planRoomPx, RuleMarksPrimitive,
+  layoutRuleMarks, layoutPlan, axisLabels, leaderOps, withLeaders, planStartX, mixHex, planRoomPx, RuleMarksPrimitive,
   PLAN_LINE, PLAN_CAP, PLAN_WORD_OFF, PLAN_WORD_H, PLAN_WORD_PAD, PLAN_CHAR_W, PLAN_BAND_ALPHA, PLAN_TAG_ALPHA, SQUARE, AXIS_LABEL_H, TICK_BARS,
 } from './ruleMarksPrimitive.js';
 import { placePlan } from './placeMarks.js';
@@ -449,4 +449,24 @@ it('review LB3-5: no plan — the price-scale views read the pane once (its heig
   p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
   p.priceAxisViews();
   expect(reads).toBe(2);
+});
+
+// Review LB2-10 (refuter LBV2-10): (a) with the price scale dragged so a plan line is off the pane, its word was clamped in
+// and shown with no line; (b) a moved tag's leader was drawn after the words, through its own word's box.
+describe('review LB2-10 — a word only with its line in the pane; the leaders under the words', () => {
+  const id = { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20 };
+  it('(a) a line above or below the pane: no word for it; the other line keeps its word', () => {
+    const up = layoutPlan({ stop: 150, target: -30, close: 100, time: 20, words: WORDS }, id);
+    expect(up.words.map((w) => w.text)).toEqual(['Stop']);
+    const down = layoutPlan({ stop: 240, target: 60, close: 100, time: 20, words: WORDS }, id);
+    expect(down.words.map((w) => w.text)).toEqual(['Target']);
+    expect(layoutPlan({ stop: 150, target: 60, close: 100, time: 20, words: WORDS }, id).words.map((w) => w.text)).toEqual(['Target', 'Stop']);
+  });
+  it('(b) withLeaders: the leaders before the first plan word (its paper box over them); with no plan word, last as before', () => {
+    const ops = [{ op: 'band' }, { op: 'line' }, { op: 'planText', text: 'Target' }, { op: 'planText', text: 'Stop' }, { op: 'square' }];
+    const leaders = [{ op: 'path', n: 'target' }];
+    expect(withLeaders(ops, leaders).map((o) => o.op)).toEqual(['band', 'line', 'path', 'planText', 'planText', 'square']);
+    const plain = [{ op: 'line' }, { op: 'square' }];
+    expect(withLeaders(plain, leaders)).toEqual([...plain, ...leaders]);
+  });
 });

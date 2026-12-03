@@ -140,6 +140,8 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, char
   const words = [];
   for (const l of levels) {
     if (typeof l.word !== 'string' || !l.word) continue;
+    // Review LB2-10 (a): a line off the pane (the price scale dragged) has no word — never one pulled in with no line.
+    if (H !== null && (l.y < 0 || l.y > H)) continue;
     let cy = l.y + l.side * PLAN_WORD_OFF;
     if (cy < lo || cy > hi) cy = l.y - l.side * PLAN_WORD_OFF;
     cy = clamp(cy, lo, hi);
@@ -385,6 +387,15 @@ export function leaderOps(labels, width) {
     .map((l) => ({ op: 'path', points: [[width - LEADER, l.y], [width - LEADER / 2, l.y], [width, l.labelY]], w: 1, n: l.n, ...(l.tone ? { tone: l.tone } : {}) }));
 }
 
+/**
+ * The draw order with the leaders (review LB2-10 b): before the first plan word, so a word's paper box sits over a leader
+ * that runs under it; with no plan word, last, as before. Pure.
+ */
+export function withLeaders(ops, leaders) {
+  const i = ops.findIndex((o) => o.op === 'planText');
+  return i < 0 ? [...ops, ...leaders] : [...ops.slice(0, i), ...leaders, ...ops.slice(i)];
+}
+
 /** The library's interface. One instance per candle series; setScene + requestUpdate, never a rebuild. */
 export class RuleMarksPrimitive {
   /**
@@ -562,7 +573,7 @@ export class RuleMarksPrimitive {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
-      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), ...leaderOps(labels, mediaSize.width)];
+      const ops = withLeaders(layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), leaderOps(labels, mediaSize.width));
       const { ink, paper } = this.colors;
       const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : ink);
       ctx.save();
