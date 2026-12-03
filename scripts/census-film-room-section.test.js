@@ -102,6 +102,8 @@ describe('the write-grep gate (the B1 census\'s, imported)', () => {
     // review L2-3: the --json target is checked before any credential is read, and written only as a new file
     expect(main.indexOf('jsonTargetProblem(args.json)')).toBeGreaterThan(main.indexOf('if (!args) stop(USAGE'));
     expect(main.indexOf('jsonTargetProblem(args.json)')).toBeLessThan(main.indexOf('loadEnv()'));
+    expect(main.indexOf('if (jsonProblem) stop(jsonProblem, 2);')).toBeGreaterThan(main.indexOf('jsonTargetProblem(args.json)'));
+    expect(main.indexOf('if (jsonProblem) stop(jsonProblem, 2);')).toBeLessThan(main.indexOf('loadEnv()'));
     expect(main).toMatch(/writeFileSync\(args\.json, jsonOf\(result\), \{ flag: 'wx' \}\)/);
     expect(main.match(/writeFileSync\(/g)).toHaveLength(1);
     // review L2-4 and the credential question: the failure line is the scrubbed one; the run names its credential's source and target
@@ -298,11 +300,11 @@ describe('Behind, Close and Ahead', () => {
   it('the gap distribution: which side, level, and beyond the last step (review L3-5)', () => {
     const at = (total, opponent, tickSeq) => chk(tickSeq, `2026-10-14T15:0${tickSeq}:20.000Z`, total, opponent);
     const t = tape({
-      checks: [at(0, 40, 1), at(40, 0, 2), at(5, 5, 3), at(0, 100, 4), at(100.01, 0, 5)],
+      checks: [at(0, 40, 1), at(0, 30, 2), at(5, 5, 3), at(0, 100, 4), at(100.01, 0, 5)],
       actions: [1, 2, 3, 4, 5].map((n) => act({ tickSeq: n, at: `2026-10-14T15:0${n}:05.000Z` })),
     });
     const { gap } = computeSectionCensus({ tapes: [doc('b-1', t)] }).byStamp[LEGACY];
-    expect(gap).toEqual({ measured: 5, within: { 10: 1, 25: 1, 50: 3, 100: 4 }, beyond: 1, behind: 2, ahead: 2, level: 1 });
+    expect(gap).toEqual({ measured: 5, within: { 10: 1, 25: 1, 50: 3, 100: 4 }, beyond: 1, behind: 3, ahead: 1, level: 1 });
   });
 });
 
@@ -468,7 +470,8 @@ describe('the census over several games', () => {
   const skipped = { ownerId: 'owner-aaa', etDate: '2026-10-14', gameMode: 'baggerbomb_tournament', passes: { close: { status: 'skipped_mode' } } };
   const tapes = [doc('b-zz1', g1), doc('b-aa2', g2), doc('b-aa3', g3a), doc('b-aa3', g3b), doc('b-aa4', unfinished), doc('b-aa5', skipped), { path: 'elsewhere/x/tape/2026-10-14', data: g2 }];
   const r = computeSectionCensus({ tapes });
-  const cells = r.byStamp[LEGACY].cells;
+  // read inside each row, so a census that lacks the stamp fails a row, not the file's collection
+  const cells = () => r.byStamp[LEGACY].cells;
 
   it('counts written days only, and an invalid path apart', () => {
     expect(r.tapes).toMatchObject({ read: 7, invalidPath: 1, written: 5, battles: 4, finishedBattles: 3, owners: 2, etDates: 4 });
@@ -481,10 +484,10 @@ describe('the census over several games', () => {
   });
 
   it('a cell adds up, with each partial kind and the last hour\'s two buckets apart', () => {
-    expect(cells[10].behind.stall_rule).toEqual({ swaps: 3, beat: 1, trailed: 1, even: 1, noAnswer: 0, fromPathPartial: 0, fromOutsidePartial: 1, fromNotCurrent: 0 });
-    expect(cells[10].ahead.own).toEqual({ swaps: 4, beat: 2, trailed: 0, even: 0, noAnswer: 2, fromPathPartial: 0, fromOutsidePartial: 0, fromNotCurrent: 0 });
-    expect(cells[10].close.own).toMatchObject({ swaps: 1, beat: 1 });
-    expect(cells[50].close.stall_rule).toMatchObject({ swaps: 3 });
+    expect(cells()[10].behind.stall_rule).toEqual({ swaps: 3, beat: 1, trailed: 1, even: 1, noAnswer: 0, fromPathPartial: 0, fromOutsidePartial: 1, fromNotCurrent: 0 });
+    expect(cells()[10].ahead.own).toEqual({ swaps: 4, beat: 2, trailed: 0, even: 0, noAnswer: 2, fromPathPartial: 0, fromOutsidePartial: 0, fromNotCurrent: 0 });
+    expect(cells()[10].close.own).toMatchObject({ swaps: 1, beat: 1 });
+    expect(cells()[50].close.stall_rule).toMatchObject({ swaps: 3 });
     expect(r.replay.partialReasons).toEqual({ outside_the_paths_only: 1 });
     expect(r.replay.unavailableReasons).toEqual({ crypto: 1, no_replay_written: 1 });
     // every swap here is at 11:00 ET: the "earlier" buckets hold them all (review L3-10)
