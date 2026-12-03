@@ -4,9 +4,9 @@
 //
 // The portfolio hub, Amendment I PH-96 (docs/specs/20261202_COMMAND_CENTER_PORTFOLIO_HUB_SPEC_V1_AMENDMENT_I.md): in the book layout
 // both band figures pause behind any sheet, as the band's pulse does, and move again once the last sheet closes. One row per sheet the
-// book layout can open, on the phone and on the desktop; the Scouting Board's rows are CommandCenterHub.bookCeremony.jsdom.test.jsx's,
-// which mounts the deploy provider the board needs. Behind the armory the sheet's own centre figure stays live. A player with no book
-// keeps today's pause. The figures are seen through a probe of the AgentForm wrapper, as CommandCenterHub.bookBand.jsdom.test.jsx sees
+// book layout can open (the Loadout sheet's own four included: the armory, the record, the book picker, the traits), on the phone and
+// on the desktop; the Scouting Board's rows are CommandCenterHub.bookCeremony.jsdom.test.jsx's, which mounts the deploy provider the
+// board needs. Behind the armory the sheet's own centre figure stays live. A player with no book keeps today's pause. The figures are seen through a probe of the AgentForm wrapper, as CommandCenterHub.bookBand.jsdom.test.jsx sees
 // them: its props are what each figure draws, the pause included.
 
 import React, { Component, act } from 'react';
@@ -38,6 +38,15 @@ vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async (
 vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
 vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: vi.fn(async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] })) }));
 vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+// The Loadout sheet's own sheets (the record, the book, the traits): a traits slot draws the adjustments card, and the record's and the
+// traits sheet's data hooks stand still on their loading state, as CommandCenterHub.realSheets.jsdom.test.jsx stands them.
+vi.mock('../../utils/equipSlots', async (importOriginal) => ({ ...(await importOriginal()), getEquipSlots: () => [{ id: 'archetype', filled: true }, { id: 'watchlist', filled: true }, { id: 'traits', filled: false }] }));
+vi.mock('../../hooks/useMasteryProfile', () => ({ default: () => null }));
+vi.mock('../../hooks/useForge', () => ({ useForge: () => ({ loading: true }) }));
+vi.mock('../../hooks/useTraits', () => ({
+  BATTLE_LOCK_MSG: 'locked',
+  useTraits: () => ({ equippedTraits: [], equipTrait: vi.fn(), unequipTrait: vi.fn(), getGroupSlotUsage: () => ({}), canEquip: () => false, loading: true }),
+}));
 const svc = vi.hoisted(() => ({ fetchFeed: vi.fn(), fetchSharedResearchRecords: vi.fn(), load: vi.fn() }));
 vi.mock('../../services/fantasyTimesClient', () => ({ fetchFeed: svc.fetchFeed }));
 vi.mock('../../services/sharedResearchRecords', () => ({ fetchSharedResearchRecords: svc.fetchSharedResearchRecords }));
@@ -154,6 +163,8 @@ const archetypeFigure = () => all().find((f) => !('responsePart' in propsOf(f)) 
 const paused = () => [propsOf(agentFigure()).paused, propsOf(archetypeFigure()).paused];
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
 const dialogNamed = (name) => dialogs().find((d) => d.getAttribute('aria-label') === name) ?? null;
+/** A sheet named by its title (the Loadout's own sheets take their name from aria-labelledby). */
+const dialogTitled = (title) => dialogs().find((d) => document.getElementById(d.getAttribute('aria-labelledby'))?.textContent === title) ?? null;
 const panel = () => document.querySelector('[data-hub-book-panel]');
 const ideas = () => panel().querySelector('[data-hub-book-ideas]');
 async function tap(el) {
@@ -168,21 +179,25 @@ const loadoutOpener = (where) => (where === 'mobile'
   ? byRole(document.querySelector('[data-hub-strip]'), 'button', /Open loadout$/)[0]
   : byRole(document.querySelector('[data-hub-slot="deploy"]'), 'button', LOADOUT_COPY.openCard)[0]);
 
+/** Open the Loadout sheet, then one of its own sheets by its control's name. */
+const fromLoadout = (name) => async (where) => {
+  await tap(loadoutOpener(where));
+  await tap(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', name)[0]);
+};
+
 /**
  * Every sheet the book layout opens (the Scouting Board's rows are the ceremony suite's): how a player opens it on either shell, and
- * the sheet that is then open. The armory opens from the Loadout sheet and closes back onto it (PH-52).
+ * the sheet that is then open. The armory, the record, the book and the traits sheet open from the Loadout sheet and close back onto
+ * it (PH-52).
  */
 const SHEETS = {
   'the agent\'s sheet': { open: () => tap(document.querySelector('[data-hub-band-open="agent"]')), sheet: () => dialogNamed(BOOK_COPY.agentSheet.title) },
   'the archetype\'s sheet': { open: () => tap(document.querySelector('[data-hub-band-open="archetype"]')), sheet: () => dialogNamed(BOOK_COPY.archetypeSheet.title) },
   'the Loadout sheet': { open: (where) => tap(loadoutOpener(where)), sheet: () => dialogNamed(BOOK_COPY.loadoutSheet) },
-  'the armory': {
-    open: async (where) => {
-      await tap(loadoutOpener(where));
-      await tap(byRole(dialogNamed(BOOK_COPY.loadoutSheet), 'button', LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb))[0]);
-    },
-    sheet: () => dialogNamed(ARMORY_COPY.title),
-  },
+  'the armory': { open: fromLoadout(LOADOUT_COPY.changeArmor(LOADOUT_COPY.games.baggerbomb)), sheet: () => dialogNamed(ARMORY_COPY.title), overLoadout: true },
+  'the agent\'s record': { open: fromLoadout(COPY.loadout.recordLabel('Atlas')), sheet: () => dialogTitled('Atlas'), overLoadout: true },
+  'the book picker': { open: fromLoadout(LOADOUT_COPY.changeBook(LOADOUT_COPY.games.baggerbomb)), sheet: () => dialogTitled(LOADOUT_COPY.bookTitle(LOADOUT_COPY.games.baggerbomb)), overLoadout: true },
+  'the traits sheet': { open: fromLoadout(COPY.loadout.changeAdjustments), sheet: () => dialogTitled('Traits'), overLoadout: true },
   'a finished idea\'s result': {
     open: async () => {
       await openTab('Ideas');
@@ -213,7 +228,8 @@ describe('in the book layout both band figures pause behind any sheet, and move 
     expect(dialogs()).toHaveLength(0);
     expect(paused()).toEqual([false, false]);
     await SHEETS[name].open(where);
-    expect(SHEETS[name].sheet()).toBeTruthy();
+    const opened = SHEETS[name].sheet();
+    expect(opened).toBeTruthy();
     // The same two figures, held: neither remounts behind the sheet.
     expect([agentFigure(), archetypeFigure()]).toEqual([a, x]);
     expect(paused()).toEqual([true, true]);
@@ -223,13 +239,19 @@ describe('in the book layout both band figures pause behind any sheet, and move 
       expect(live).toHaveLength(1);
       expect([a, x]).not.toContain(live[0]);
     }
-    // Close every sheet, top first: a sheet opened over the Loadout sheet closes back onto it, and the figures stay paused until the last.
-    for (let n = 0; dialogs().length > 0; n += 1) {
-      expect(n).toBeLessThan(3);
+    // Close the sheet. One opened over the Loadout sheet closes back onto it (PH-52), and the figures stay paused until that closes too.
+    press(opened, 'Escape');
+    await flush();
+    if (SHEETS[name].overLoadout) {
+      const loadout = dialogNamed(BOOK_COPY.loadoutSheet);
+      expect(loadout).toBeTruthy();
+      expect(loadout.closest('[inert]')).toBeNull();
       expect(paused()).toEqual([true, true]);
-      press(dialogs().at(-1), 'Escape');
+      press(loadout, 'Escape');
       await flush();
     }
+    // No sheet is left open. The one just closed may still be in its exit, which jsdom never finishes (it runs no animation frame).
+    expect(dialogs().filter((d) => d !== opened)).toHaveLength(0);
     expect(paused()).toEqual([false, false]);
   });
 });
