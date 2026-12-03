@@ -38,10 +38,9 @@ const weekStartOf = (dateKey) => {
   return d.toISOString().slice(0, 10);
 };
 const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-// LV-9 (review LV2-1): the plan's room (px past the last bar) a chart keeps — only on 1D and 1W, never on Battle's bars,
-// a bomb's or a spectated chart; 0 when there is none.
-const planRoomOf = (room, { timeframe, isBattleView, isBombView, isSpectateView }) =>
-  (typeof room === 'number' && room > 0 && (timeframe === '1D' || timeframe === '1W') && !isBattleView && !isBombView && !isSpectateView ? room : 0);
+// LV-9 (review LV2-1): the plan's room (px past the last bar) a chart keeps — only on 1D and 1W (so never on Battle's bars,
+// a bomb's or a spectated chart); 0 when there is none.
+const planRoomOf = (room, timeframe) => (typeof room === 'number' && room > 0 && (timeframe === '1D' || timeframe === '1W') ? room : 0);
 // A phone's tap target around a pill (the Rule chip's since review L3-3; every control on the read's path, ST-12).
 const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
@@ -446,7 +445,7 @@ const StockChart = ({
     const container = chartContainerRef.current;
     // LV-9 (V1.3's reading; review LV2-1): on 1D and 1W, while the setup's levels can be drawn, the chart is built with the
     // plan's room past its last bar (px), so every fit — at once or once the chart has its width — keeps it.
-    const roomAtBuild = planRoomOf(planRoomRef.current, { timeframe, isBattleView, isBombView, isSpectateView });
+    const roomAtBuild = planRoomOf(planRoomRef.current, timeframe);
 
     const accentColor = isBombView ? 'rgba(245, 158, 11, ' : 'rgba(0, 255, 255, ';
 
@@ -1199,7 +1198,7 @@ const StockChart = ({
     const chart = chartRef.current;
     const built = builtRoomRef.current;
     if (!chart || built.chart !== chart) return;
-    const room = planRoomOf(planRoom, { timeframe, isBattleView, isBombView, isSpectateView });
+    const room = planRoomOf(planRoom, timeframe);
     if (room === built.room) return;
     // The room came or went on a chart built without it (or with it): handed to the same chart. A fitted range (or one not
     // yet laid out) is fitted again with it, every bar still shown; a range the reader moved keeps its bars.

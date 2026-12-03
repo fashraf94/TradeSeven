@@ -181,12 +181,15 @@ describe("planRoom (LV-9; review LV2-1): the plan's room past the last bar", () 
     expect(after(c3)).toEqual([['set', { from: 3, to: 44 }]]);
     expect(handed()).toEqual([]);
   });
-  it('the room comes on a chart built without it (the read arriving): handed in px; a fitted range fitted again, a moved range kept', () => {
+  it('the room comes on a chart built without it (the read arriving): handed in px; a fitted range fitted again, a moved range kept; and goes again', () => {
     render({ candleBasis: 'raw', ruleMarks: RULE });
     const c1 = log.charts.at(-1);
     render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: 52 });
     expect(log.charts.at(-1)).toBe(c1);
     expect(after(c1)).toEqual(['fit', { rightOffsetPixels: 52 }, 'fit']);
+    render({ candleBasis: 'raw', ruleMarks: RULE, planRoom: null });
+    expect(log.charts.at(-1)).toBe(c1);
+    expect(after(c1)).toEqual(['fit', { rightOffsetPixels: 52 }, 'fit', { rightOffsetPixels: 0 }, 'fit']);
     act(() => root.unmount()); root = createRoot(container); log.ts.length = 0;
     log.range = { from: 12, to: 40 };
     render({ candleBasis: 'raw', ruleMarks: RULE });
