@@ -31,7 +31,9 @@
   - the census's two added counts (the scoring stamp; whole points);
   - the argument fix;
   - the prompt and the mock-up;
-  - this report.
+  - this report;
+  - the review's fixes to the census and its test (three commits);
+  - the review record, and this report's amendments.
 - **The fence (BUILD_RULES §1).**
   - No fenced file was edited, and the census calls no fenced function.
   - The census imports `api/_utils/filmTape/tapeSize.js`. That file loads `tapeAssemble.js`, which imports `flattenPortfolioServer` from the fenced `api/_utils/agentScoring.js`. The function is loaded, not called.
@@ -39,23 +41,27 @@
   - **VERIFIED** means the cited line was read.
   - **INFERRED** means the claim follows from what was read but was not seen directly.
 - **Review.** The branch passes the BUILD_RULES §2 threshold (1,500 lines, counting the verbatim prompt and mock-up), so the census code had the multi-lens adversarial review. It is recorded in `docs/audits/20261203_PHASE0_FILM_ROOM_SECTION_REVIEW.md`.
+  - Three lenses: the counting rules, read-only safety and output, and test integrity. Each lens's findings went to its own refuter.
+  - **It changed this report.** C2 was wrong for stamped battles. There, the score at a swap is taken after the tick's swaps, not before the decision. FQ-13 is new.
+  - **It changed the census.** It now reads only the swap's own tick, never an earlier check. Everything that reads a score is split by scoring stamp. Each cell keeps FQ-2's partial kinds apart. `--json` writes only a new file.
+  - **It changed the tests.** The first 31 rows let 30 of the reviewer's mutants through. There are now 48 rows, and all 56 planted defects are caught.
 
 ## Verdict
 
 | Question | Verdict |
 |---|---|
-| Can the BaggerBomb tab be made from today's tape? | **Mostly.** A swap's maker, its score at that moment, its result against holding, its time of day and the tempo are all on the tape. **Missing:** the leans in force, and any date a setting changed. |
+| Can the BaggerBomb tab be made from today's tape? | **Mostly.** A swap's maker, its result against holding, its time of day and the tempo are all on the tape. So is its score at that moment on a legacy battle. **Missing:** the leans in force, any date a setting changed, and, on a battle stamped with the measured stock model, the score from before the swap (C2, FQ-13). |
 | Can the nav show "Film Room" to a named list? | **Not without new work.** No nav entry today is decided per player. Today's allowlist answer needs a battle id, and the nav has none. |
 | Should the phone read the tapes? | **No.** A phone cannot search tapes across battles. It would read 20–180 documents for 10–30 games. Recommended instead: a view the server builds on request, from one search that already exists in the code. |
 | Does the first build need a new store? | **No**, if it uses that on-request view, the device's seen mark, and a tempo-only divider. |
 | What will the trader game change? | **The tab's unit.** Trader v1 sells to cash instead of swapping, so an exit has no bought side to compare. No trader v1 spec exists yet. Part I reads its rulings. |
-| Is the census ready for you to run? | **Yes.** It has 31 test rows, all passing, and all 15 planted defects are caught. Both lint configs pass, and it adds no CSS. (See the Deviations above.) |
+| Is the census ready for you to run? | **Yes.** It has 48 test rows, all passing. All 56 planted defects are caught, each by a named row and judged by vitest's exit code. Both lint configs pass, and it adds no CSS. It was reviewed and refuted on three lenses. (See the Deviations above.) |
 
 ## 1. In plain terms
 
 **Ready.** Every BaggerBomb game already writes a "tape": one record per trading day. The tab can be built from it.
 
-- For each swap, the tape says who made it (the agent itself, or the stall rule) and the score of both sides at that moment.
+- For each swap, the tape says who made it (the agent itself, or the stall rule) and the score of both sides at that moment. On a battle stamped with the measured stock model, the score is taken just after the swap instead (see 5 below).
 - A replay on the tape says whether the swap beat simply holding the stock it sold, in points, by that day's close.
 - The tape also records the time of the swap and the tempo the agent ran at.
 - The bars, their numbers ("Bar 2") and lines like "First 10: beat holding 3" can be counted from the swaps each time. Nothing new needs saving.
@@ -67,6 +73,7 @@
 2. **A per-player switch on the nav.** Today's allowlist check needs a battle to ask about.
 3. **Leans.** The tape does not record which leans were on. In BaggerBomb games a lean may not even be in force: those games run on a copy of the agent with the BaggerBomb slot's archetype, and a lean from another archetype is dropped.
 4. **The date of a setting's change.** It is not recorded. The tempo can't change during a game at all, so a change only shows from one game to the next.
+5. **The score before the swap, on a stamped battle.** On a battle stamped with the measured stock model, the tape's score for the swap's tick is taken after the tick's swaps. Whether the game was "close" when the agent swapped can then be read only on legacy battles, until the tape records the earlier score (FQ-13).
 
 **The one thing most likely to change the design: the trader game.** Its rulings say a stop or target exit sells to cash, and a new stock is bought later, if at all. The tab's unit is "a swap that beat holding". Such an exit has no bought stock, so there is nothing on the other side to compare. That unit needs a ruling before trader v1 battles reach the tab.
 
@@ -226,10 +233,10 @@ A search over one owner's tapes already exists on the server. VERIFIED:
 | Part | Fields |
 |---|---|
 | The game | date(s), result, final scores, scoring stamp |
-| Each swap | date, time, tick, maker, both scores at the swap, replay state, `gapPoints`, last hour yes/no, tempo |
+| Each swap | date and time, tick, maker, both scores at the swap, replay state, `gapPoints`, last hour yes/no, tempo |
 | The score lines | the two lines at one point per check |
 
-The census measures this shape on the Sep 23 fixture at **1,724 bytes** (`firestoreValueBytes`, `scripts/census-film-room-section.mjs`, `computeSectionCensus`). That is about 52 KB for 30 games.
+The census measures this shape on the Sep 23 fixture at **1,873 bytes** (`firestoreValueBytes`, `scripts/census-film-room-section.mjs`, `computeSectionCensus`; a test row pins it). That is about 56 KB for 30 games. (An earlier draft gave 1,724 bytes. That figure left out the dates, the stamp, the tick and the replay state; review L1-9.)
 
 | Way | Who writes, when | Reads per open | New store, rule, index |
 |---|---|---|---|
@@ -251,18 +258,24 @@ The census measures this shape on the Sep 23 fixture at **1,724 bytes** (`firest
 - Anything else is unrecorded. VERIFIED.
 - **Do not reuse the screen's `exitMakerOf`.** It folds the stall rule into "platform": `PLATFORM_MECHANISMS` includes `'archetype_rotation'` (`src/screens/filmRoomV2/filmRoomModel.js:468`, read at `:475`). VERIFIED. The census keeps the five makers apart (`MAKER_OF_MECHANISM`), and a test row checks every mechanism value.
 
-**C2. The score at that moment.**
-- The check whose `tickSeq` equals the action's.
-- Its scores are taken at the tick's `scores_marked` stage, before the risk pass and the decision (`api/cron/agent-evaluate.js:1577-1585`). VERIFIED.
-- So the score is the one the swap was decided on.
+**C2. The score at that moment.** *(Amended after the review: the first draft said this held for every battle. It holds for legacy battles only.)*
+- **Which check:** the one whose `tickSeq` equals the action's, and no other. Only tick rows carry a `tickSeq`. Evaluation and run rows keep `blankRow`'s null (`tapeAssemble.js:247-250`; `tickRow` `:252-258`; `entryRow` `:278`). VERIFIED.
 - Both totals are `checks[].scores.total` and `checks[].scores.opponent` (`tapeAssemble.js:213-219`, `:252-282`). VERIFIED.
-- An action with no `tickSeq` falls back to the last scored check at or before its time. The census counts these apart.
-- The opponent's score is null when:
-  - the battle was created without a CPU opponent (`opponentBasisOf`, `tapeAssemble.js:203`; note at `:1068`);
-  - the check was rebuilt from the entry;
-  - the tape was written before the opponent was copied.
-  
-  VERIFIED. Such a swap has no state and fills no Behind/Close/Ahead place.
+- **On a legacy battle,** the check's scores are captured at the tick's `scores_marked` stage, before the risk pass and the decision. The capture at `api/cron/agent-evaluate.js:1580` runs only `if (!correctedStockGame)` (`:1577-1585`). So the score is the one the swap was decided on. VERIFIED.
+- **On a battle stamped with the measured stock model,** the check holds the frame of the tick's last corrected commit. That frame comes after the tick's swaps. VERIFIED, in four links:
+  - every battle update that touches `scoreState.*` goes to `commitStockFrame` (`agent-evaluate.js:1043-1046`);
+  - `commitStockFrame` re-captures the scores after each commit (`:1557-1565`; `onCommitted`, `api/_utils/stockThresholdAdmission.js:221`);
+  - each capture replaces the last (`api/_utils/tickCapture/captureContext.js:233`);
+  - the suite pins the outcome. On all six swap routes, the tick's `scores.total` equals the battle's final stored score (`api/cron/agent-evaluate.stockThresholds.test.js:205-215`).
+- So on a stamped battle, the sold stock's points are already banked, and the bought stock is scored from its fill. The tape holds no score from before the decision. See FQ-13.
+- **How many battles are stamped.** Stamping is gated by a runtime control document. Only full-day `baggerbomb_agent` games with an opponent qualify (`src/utils/stockThresholdModel.js:30`), which is exactly this tab's population. The latest report found gives an allowlist of two owners (`docs/audits/BAGGERBOMB_THRESHOLDS_CLEANUP_BUILD_REPORT_20261028.md:40`). INFERRED: today's state needs a Firestore read. The census counts finished games and swaps by stamp.
+- **No gap,** and so no Behind/Close/Ahead place, when:
+  - the swap is keyed to no tick (a trade-only or receipt-only row, `tapeAssemble.js:539-541`);
+  - its tick has no check row;
+  - the check is unscored (a stamped frame without a quote: `stockThresholdAdmission.js:171-175`, `tapeAssemble.js:213`);
+  - the check has no opponent score: the battle has none (`opponentBasisOf`, `tapeAssemble.js:203`), the tape was written before the opponent was copied, or the read gave none (`opponentReader`, `:225-230`).
+
+  VERIFIED. The census never falls back to an earlier check. An earlier check is a different moment, and the same tick's evaluation row never carries the opponent. It counts each reason (review L1-1, L1-2).
 
 **C3. Beat holding, and by how much** (`api/_utils/filmTape/tapeReplay.js:1-66`). VERIFIED.
 - **Unit:** BaggerBomb points.
@@ -275,16 +288,17 @@ The census measures this shape on the Sep 23 fixture at **1,724 bytes** (`firest
 
 The coverage states use the candle pass's own rule (`api/_utils/filmTape/candlePass.js:235-260`). VERIFIED.
 - **Complete:** `gapPoints` set and `missingInputs` empty (`:240`).
-- **Partial:** a gap or a leg exists, but something is missing (`:251`). The census splits it three ways:
-  - no gap;
+- **Partial:** a gap or a leg exists, but something is missing (`:251`). The census splits it three ways, and keeps the two answered kinds apart in every cell:
+  - no gap (one leg built, or none of the gap's inputs);
   - a sample of either path missing (the answer itself is unsure);
-  - only comparables missing, i.e. market and sector (the answer stands).
+  - only inputs outside the two paths missing: the market and sector comparables, and the sale's split (the answer stands).
 - **Unavailable:**
   - a crypto leg (`replayReason`, `tapeAssemble.js:570`);
-  - the candle pass still to come or closed (`filmTape.js:105`, `:107`);
+  - the candle pass still to come, or closed (`filmTape.js:105`, `:107`);
+  - the candle pass skipped, outside its window (`status: 'skipped'`, `tapeAssemble.js:1472`);
   - no replay written;
   - a replay with neither leg.
-- **Built by an earlier replay logic:** `REPLAY_LOGIC_VERSION = 2`, `candleInputs.js:234-240`. The census flags these.
+- **Current:** the candle pass also calls a replay complete only while it is current: built from the inputs the tape holds now, by the current logic (`candlePass.js:244-250`; stale test `:563-576`; `REPLAY_LOGIC_VERSION = 2`, `candleInputs.js:234-240`). VERIFIED. The census applies the candle pass's own test (`replayBuiltFrom`, `replayBuiltFromV1`). It counts stored replays as current, stale or built by the earlier logic, and counts answers from a replay that is not current in every cell (review L1-10).
 
 **C4. The last hour.**
 - The swap's `at` falls within 60 minutes before the close by the market calendar (`sessionFor`, `api/_utils/filmTape/tapeTime.js:30`).
@@ -297,7 +311,8 @@ VERIFIED.
   - `tags.inputs.tempoDesired`, one per battle;
   - `tags.inputs.perCheck[]`, with `tempoMultiplier` per check (`:228`).
 - Its basis is one of `tick_controls`, `battle_frozen` or `archetype_default` (`:100`).
-- When the tags are unavailable, the tempo is unknown. The Sep 23 fixture is such a tape (`src/screens/filmRoomV2/__fixtures__/sep23.tape.json:225-226`).
+- When the tags are unavailable, the tempo is unknown. The Sep 23 fixture is such a tape (`src/screens/filmRoomV2/__fixtures__/sep23.tape.json:225-226`). Its `tags.inputs` holds only `archetypeCodeId`: the tagger ran but could not tag (`tapeTags.js:451-455`).
+- The census tells "tags not recorded" (no tags section) apart from "tags unavailable" (the tagger could not tag, or threw; review L1-7).
 
 VERIFIED.
 
@@ -317,29 +332,36 @@ VERIFIED.
   - It follows the B1 census: the write-grep gate first, then the credential lookup, the sanitised error line and the usage line.
   - It reads every tape document with one collection-group query, and nothing else.
   - It prints counts only, labelled by order of appearance.
-- **Test:** `scripts/census-film-room-section.test.js`, 31 rows:
-  - the gate on the real files and on a planted write;
-  - the order inside `main()`: gate, then arguments, then credentials, then one read;
-  - each counting rule at its boundaries;
-  - the Sep 23 tape;
-  - a several-game fixture;
+- **Read-only, held by four things,** none of them a proof on its own (review L2-1):
+  - the B1 census's write-grep gate over this file and the B1 module, before anything else (it refuses with exit 3);
+  - the handle, made inside `main()` and used once, for the one read (a row counts its uses);
+  - the core, handed plain data only. One loaded module can write (`api/_utils/marketDataCache.js`, imported for its pure `isCryptoSymbol`), and a row runs the core with firebase-admin watched and sees no call;
+  - no other read.
+- **Output safety** (review L2-2 to L2-4):
+  - raw tape strings print through closed vocabularies (`other` for anything else);
+  - `--json` writes only a new file in a folder that exists, checked before any credential is read;
+  - the failure line also drops a Windows path;
+  - the run names where its credential came from, and whether `FIRESTORE_EMULATOR_HOST` is set (names only).
+- **Test:** `scripts/census-film-room-section.test.js`, 48 rows:
+  - the gate on the real files, and its refusal on a planted write in either file;
+  - the order inside `main()`: gate, then arguments, then the `--json` check, then credentials, then one read;
+  - the `--json` text and the failure line, with no id;
+  - each counting rule, including the boundary and wrong-side cases the review's mutants needed;
+  - the Sep 23 tape, cell by cell;
+  - a several-game fixture, in either input order;
+  - two stamps never pooled;
   - no id in the printed text.
-- **Mutation check:** 15 planted defects, each caught by a named row:
-  - an exclusive Close boundary;
-  - the stall rule folded into platform;
-  - games with no swap dropped;
-  - prototype names read as makers;
-  - skipped days counted;
-  - zero counted as beat;
-  - owners labelled by id;
-  - the whole-point rounding, two ways;
-  - the stamp ignored;
-  - and others.
+- **Mutation check:** 56 planted defects, each caught by a named row and judged by vitest's exit code. None was caught by a load failure. The battery is listed in the review record. It covers:
+  - this session's first 15;
+  - 21 of lens 3's mutants, re-anchored, plus one more on the new gate helper. Six of lens 3's others target code the review removed. Two (M16, M25) are recorded in the review as unreachable in practice.
+  - 19 for the review's fixes.
 - **Lint:** both configs pass.
-- **Tailwind:** the files add no CSS (64 candidates, CSS identical).
-- **Two counts beyond the ten asked for:**
+- **Tailwind:** the files add no CSS (91 candidates, CSS identical).
+- **Counts beyond the ten asked for:**
   - finished games and swaps by scoring stamp (FQ-7);
-  - results that read 0 at whole points, and swaps whose state moves at whole points (FQ-6).
+  - results that read 0 at whole points, and swaps whose state moves at whole points (FQ-6);
+  - finished games missing a taped day;
+  - replays by currency.
 
 ### Part E — the settings a breakdown points to
 
@@ -546,7 +568,7 @@ Each slice is one session and one review, INFERRED from its file count. S2 is th
 
 **FQ-1. Where does "Close" end?**
 - **Choice:** within 10, 25 or 50 points of the opponent at the swap (inclusive), or another number.
-- **Recommendation:** choose after your census run (section 6 of its output). Pick the rule under which Close holds a real share of swaps on both tracks, so all three sub-tabs fill.
+- **Recommendation:** choose after your census run (sections 5 and 6 of its output, which are per scoring stamp). Pick the rule under which Close holds a real share of swaps on both tracks, so all three sub-tabs fill. Read the legacy block first. On a stamped battle the gap is taken after the swap (C2, FQ-13).
 - **Cost:** one constant. The bars are counted, not stored, so a later change re-sorts them with no migration.
 
 **FQ-2. Does a swap with a partial replay fill a place?**
@@ -555,7 +577,10 @@ Each slice is one session and one review, INFERRED from its file count. S2 is th
   - (b) also a partial one whose missing inputs are outside the two paths, i.e. the market and sector comparables (the answer stands);
   - (c) any replay with a gap.
 - **Recommendation:** (b). Also: a swap whose replay is still to come holds its place as "pending", so a late answer never shifts later places (F1).
-- **Cost:** one rule in the model. The census counts each kind ("answered from a partial replay").
+- **Cost:** one rule in the model.
+  - Every cell of the census keeps the two answered partial kinds apart, plus answers from a replay that is not current. So all three rules can be read off section 6.
+  - Section 10 prints each owner's fullest cell under (a), (b) and (c).
+  - An earlier draft said "counts each kind", but the first census pooled them per cell (review L1-5).
 
 **FQ-3. Does a game with no tape appear in the strip?**
 - **Choice:**
@@ -573,7 +598,7 @@ Each slice is one session and one review, INFERRED from its file count. S2 is th
 - **Cost:**
   - one endpoint;
   - one read per tape day in the window, per open;
-  - about 1.7 KB per game to the phone.
+  - about 1.9 KB per game to the phone (1,873 bytes on Sep 23, B4).
 
 **FQ-5. Where does a setting's change date come from?**
 - **Choice:**
@@ -605,7 +630,7 @@ Each slice is one session and one review, INFERRED from its file count. S2 is th
   - (a) one bar across stamps;
   - (b) a new stamp starts a new bar, drawn like a divider.
 - **Recommendation:** (b). Trader v1 will be a third stamp.
-- **Cost:** one field in the view. The census counts games by stamp.
+- **Cost:** one field in the view. The census counts games, and everything that reads a score, by stamp.
 
 **FQ-8. How does the nav learn the player is on the list?**
 - **Choice:**
@@ -646,6 +671,20 @@ Each slice is one session and one review, INFERRED from its file count. S2 is th
 - **Recommendation:** rule on it in the trader v1 spec, not in this build. Until then the tab shows legacy and measured battles, behind the adapter, and trader v1 starts a new bar (FQ-7).
 - **Cost:** none now; the adapter later.
 
+**FQ-13. On a stamped battle, which score places a swap in Behind, Close or Ahead?** *(New after the review.)*
+- **The facts:**
+  - On a battle stamped with the measured stock model, the tape's check for the swap's tick holds the score after the tick's swaps (C2). VERIFIED.
+  - On a legacy battle, it holds the score the decision saw.
+  - No other field on a stamped battle's tape holds the pre-decision score. INFERRED from C2's capture chain; the tape writer copies only the tick's last capture.
+- **Choice:**
+  - (a) place stamped swaps by the after-swap score, and word it so;
+  - (b) the tick capture also records the pre-decision frame on stamped battles, and the tape carries it;
+  - (c) until (b), a stamped swap fills no Behind/Close/Ahead place. It still counts in its bar's "beat holding".
+- **Recommendation:** (b), with (c) until it lands. The tab asks "was it close when the agent swapped?", and (a) answers a different question.
+- **Cost:**
+  - (b): a capture change in `agent-evaluate.js`, beside the `if (!correctedStockGame)` capture at `:1580`. Plus a new tape field, its census, and its tests. INFERRED. `agent-evaluate.js` is not on the §1 fence list (`docs/BUILD_RULES.md:12-24`). The change records a score and does not alter one, so the scoring-engine concept fence is not touched. VERIFIED (the list was read).
+  - (c): one condition in the model.
+
 ## 4. The census
 
 From the repository root, on this branch, in PowerShell:
@@ -662,33 +701,35 @@ git switch claude/film-room-section-phase0
 node scripts/census-film-room-section.mjs --json "$env:USERPROFILE\Documents\film-room-section-census.json"
 ```
 
-- `--json <path>` is optional. Keep the file outside the repository.
+- `--json <path>` is optional. Keep the file outside the repository. It must be a new file in a folder that exists. The census never replaces a file, and it checks this before reading the credential.
 - **What it does:** it reads every tape document in production once, with one search. That covers every battle's every day, tournament stubs included. Firestore bills one read per document.
+- **Its first lines say** where the credential came from (the environment, this tree's `.env.local`, or the primary checkout's) and whether `FIRESTORE_EMULATOR_HOST` is set. Names only, never values. If the target line does not say "the service account's project", stop and check.
 - **Bytes:** at the measured 10–114 KB per written tape, a few MB in all (B3).
-- **It writes nothing.** It refuses to run if its own file or the B1 module holds a write call.
+- **It writes nothing to Firestore.** It refuses to run if its own file or the B1 module holds a write call.
 - **It stops on any other argument**, before reading the credential.
 
 | # | Printed count | Value |
 |---|---|---|
 | 1 | Tape documents read; by close status; invalid paths | |
-| 1 | Written tape days; by mode; ET dates; taped battles; finished taped battles; owners | |
+| 1 | Written tape days; by mode; ET dates; taped battles; finished taped battles (missing a taped day); owners | |
 | 1 | A written tape day's size (least, middle, p90, most) | |
-| 1 | A finished game's summary size (least, middle, p90, most) | |
+| 1 | A finished game's summary size, with its dates, stamp, swaps and score lines (least, middle, p90, most) | |
 | 1 | Finished games and their swaps, by scoring stamp | |
 | 2 | Swaps in all; by maker (own, stall rule, platform, game plan, unrecorded) | |
 | 3 | Replay coverage: complete, partial, unavailable | |
-| 3 | Partial, why; unavailable, why; built by an earlier logic | |
+| 3 | Partial, why; unavailable, why (crypto, to come, closed, skipped, none written, no leg) | |
+| 3 | Stored replays by currency: current, stale, built by the earlier logic, unknown | |
 | 3 | Results that read 0 at whole points (not exactly 0) | |
-| 4 | No opponent score at the swap's check; why; the check used | |
-| 5 | Score gap at a swap: within 10, 25, 50, 100; beyond; behind, ahead, level | |
+| 4 | No gap at the swap; why (no tick, no check for its tick, check unscored, no opponent, tape before the opponent was copied, opponent not recorded) | |
+| 5 | Per stamp: score gap at a swap, within 10, 25, 50, 100; beyond; behind, ahead, level | |
 | 6 | Swaps whose state moves at whole points, per rule | |
-| 6 | Close = within 10: the six cells (swaps, beat, trailed, even, no answer, from a partial replay) | |
-| 6 | Close = within 25: the six cells | |
-| 6 | Close = within 50: the six cells | |
+| 6 | Per stamp, Close = within 10: the six cells (swaps, beat, trailed, even, no answer; answered from a partial replay, path sample missing / outside only; from a replay not current) | |
+| 6 | Per stamp, Close = within 25: the six cells | |
+| 6 | Per stamp, Close = within 50: the six cells | |
 | 7 | Swaps a finished game: least, middle, p90, most; games with none | |
-| 8 | Last-hour swaps (time unknown); beat holding; by track, last hour and earlier | |
-| 9 | Tempo at swaps: desired values; multiplier at the tick | |
-| 10 | Each owner, in order: finished games, swaps, the fullest cell per rule | |
+| 8 | Per stamp: last-hour swaps (time unknown); beat holding; by track, last hour and earlier | |
+| 9 | Tempo at swaps: desired values; multiplier at the tick ("tags not recorded" apart from "tags unavailable") | |
+| 10 | Each owner, in order: finished games, swaps; per stamp and rule, the fullest cell with its places under FQ-2 (a), (b), (c) | |
 
 ## 5. Found outside the task
 
@@ -712,12 +753,16 @@ node scripts/census-film-room-section.mjs --json "$env:USERPROFILE\Documents\fil
 10. **The Sep 23 fixture cannot test the tempo.** Its tags are unavailable, so it cannot exercise the tempo or the Set link (`sep23.tape.json:225-226`).
 11. **The screen's `exitMakerOf` names the stall rule "platform".** VERIFIED (`filmRoomModel.js:468`, `:475`). The section must not reuse it for its two tracks (C1).
 12. **A mock-up sentence fails the copy sweep.** "Ten swaps. Too few to tell." uses a spelled-out number that the sweep bans (G2).
+13. **B1's failure line keeps a Windows path.** `censusErrorLine`'s path rule takes only forward slashes (`scripts/census-film-room-b1.mjs:416`). A backslash path, and the user name in it, survives. Not an id, an email or a secret. The section census scrubs it locally (`errorLineOf`). Report only. (Review L2-4.)
+14. **B1's write pattern misses `.batch (` with a space** (`scripts/census-film-room-b1.mjs:71`; `.set`, `.update` and the rest allow the space). A batch writes only through gated mutators, so this alone commits nothing. Report only. (Review L2-6.)
+15. **B1's counter has no own-key guard** (`scripts/census-film-room-b1.mjs:81`). A raw value named `constructor` would print native-code text. B1's inputs are server literals, so this is unreachable today. The section census guards it. Report only. (Review L2-5.)
+16. **A stamped battle's tape has no pre-decision score.** See C2 and FQ-13. It matters beyond this tab: any reader of a stamped tape's check scores gets the after-swap frame.
 
 ## Files on this branch
 
 - `docs/design/20261203_DISCOVERY_PROMPT_FILM_ROOM_SECTION_BAGGERBOMB_TAB.md`: the prompt, verbatim.
 - `docs/design/20261202_FILM_ROOM_SECTION_MOCKUP.html`: the design of record, byte for byte.
 - `scripts/census-film-room-section.mjs`: the census, read-only.
-- `scripts/census-film-room-section.test.js`: its 31 rows.
+- `scripts/census-film-room-section.test.js`: its 48 rows.
 - `docs/audits/20261203_PHASE0_FILM_ROOM_SECTION.md`: this report.
 - `docs/audits/20261203_PHASE0_FILM_ROOM_SECTION_REVIEW.md`: the review of the census code.
