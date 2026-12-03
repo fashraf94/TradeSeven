@@ -1,6 +1,6 @@
 # Build report — the Chart view's follow-up, and the new modal outside a battle
 
-**Date:** Wednesday 2 – Thursday 3 December 2026. **Built by:** Claude Code (Opus), from the build prompt *The Chart view's follow-up, and the new modal outside a battle for the allowlist* (the AssetResearch planning chat, 2 Dec 2026). **Spec of record:** `docs/specs/CHART_READ_SPEC_V1.md`, amended to V1.2 in PR B. **Base:** `origin/main` at `d4af2731` (#1145), fetched first. @@REFETCH@@
+**Date:** Wednesday 2 – Thursday 3 December 2026. **Built by:** Claude Code (Opus), from the build prompt *The Chart view's follow-up, and the new modal outside a battle for the allowlist* (the AssetResearch planning chat, 2 Dec 2026). **Spec of record:** `docs/specs/CHART_READ_SPEC_V1.md`, amended to V1.2 in PR B. **Base:** `origin/main` at `d4af2731` (#1145), fetched first. `main` moved twice during the build and was merged each time, no rebase: `b8f1389c` (#1146; into A as `1518dc6c`) and, fetched again before pushing on 3 Dec, `c3934c6c` (#1147, #1148; into A as `c5aed3c6`, and A into B as `774faea2`). Neither touches a file this build changes; the final checks (§9) ran on the merged heads.
 
 ## 1. Verdict
 
@@ -14,8 +14,8 @@
 | **Never** | A model call, a provider call, a write, a production read. No uid or email anywhere. No fenced file edited or called. |
 | **Review** | Two lenses (who sees what; the chart and the layout), each with a refuter on a read-only snapshot (BUILD_RULES §2). 12 findings: **5 fixed in code**, each with a row that failed first (L1-2, L1-3 on B; L2-1, L2-2, L2-3 on A); **1 closed with rows and a golden made at `main`** (L1-6); **2 held as questions** (Q-3, Q-4); **2 refuted** (L1-4 → §11, L1-7); **2 left as ruled or trivial** (L1-5, L1-8). After both lenses the full suite on the merged heads found the Battle View's mode-off references red on B: fixed in those harnesses (check, then strip). §4. |
 | **Mutation** | Seven batteries, 56 mutants: **54 caught**; 2 survive as equivalent, each argued (M2, SA2). §4.1. |
-| **Real browser** | Headless Edge at 390 × 844, 320 × 640 and 1280 × 800, on the heads pushed. **A:** 180 rows and review L2's 73, 0 failing (the headline on open, the compact chart, the marks on their bars, held drags, the Battle chart's rows, placeholders, reduced motion). **B, from Search / Explore's mount:** 85 rows — opens on Chart, the read, the checks, Analysis and its four tabs, no sideways scroll, reduced motion, and the viewer's *no* (today's modal) — 79 pass; the 6 that fail are the literal 44 px tap rule, failed by controls that are on `main`'s shell at the same sizes (Q-2). §5. |
-| **Checks** | @@CHECKS@@ |
+| **Real browser** | Headless Edge at 390 × 844, 320 × 640 and 1280 × 800, on the code heads before `main`'s last merge (which touches only the hub; §5). **A:** 180 rows and review L2's 73, 0 failing (the headline on open, the compact chart, the marks on their bars, held drags, the Battle chart's rows, placeholders, reduced motion). **B, from Search / Explore's mount:** 85 rows — opens on Chart, the read, the checks, Analysis and its four tabs, no sideways scroll, reduced motion, and the viewer's *no* (today's modal) — 79 pass; the 6 that fail are the literal 44 px tap rule, failed by controls that are on `main`'s shell at the same sizes (Q-2). §5. |
+| **Checks** | On the merged heads (A `c5aed3c6`, B `774faea2`, `main` `c3934c6c`): the full suite in Linux (`TZ=UTC`, 8 workers) **green on both** (A 1,746 files, 41,568 rows; B 1,752 files, 41,734 rows; 0 failed); `lint:gate` clean on both; `vite build` on A, B and `main` with identical CSS; the differential A vs B 71 of 71 identical; the build's 17 test files on Windows, 827 rows. The first final run's reds (10 on B from the new battle mark in old references, 1 on each from the check script's environment) were fixed before this run. §9. |
 | **For the founder** | Four questions (§8), readings R-27 – R-34 and R-36 (§7), the live checklist (§10). |
 
 ## 2. Phase 0 — the eight findings
@@ -137,7 +137,7 @@ Each mutant was planted in a scratch copy of the file, its test files run (Windo
 
 ## 5. The real browser
 
-Headless Edge (playwright-core) on scratch fixture pages, fixtures from the store's own evaluator (`fixture-gen.test.js.txt`). The final run is on the heads these PRs push: A's tree at `38003b9b` (the FU-7 measure fix, §4), B's at its merge of it, product code byte-identical to the heads.
+Headless Edge (playwright-core) on scratch fixture pages, fixtures from the store's own evaluator (`fixture-gen.test.js.txt`). The final run is on A's tree at `38003b9b` (the FU-7 measure fix, §4) and B's at its merge of it (`7dd2744a`). `main` moved after that (`c3934c6c`, #1147 and #1148) and was merged into both: it changes only the portfolio hub (`src/components/CommandCenter/`), a flags test's census lines and an experiment's scripts, none of which the modal or its fixture pages import, so the browser rows were not re-run; the suites, lint, builds and the differential were (§9).
 
 **PR A** — a snapshot of A's head with the two research flags forced on in that tree only (`fixture-page-A.jsx.txt`).
 - `measure-fu.mjs.txt`: **180 rows, 0 failing** (`browser-report-A.json`). The headline on open (A valid · Pullback, C not in an uptrend, EXT stretched, F1 a battle mount) above the action row with the plot ≥ 220 px; the compact chart (no volume, the last 30 sessions or 12 weeks, every bar and mark inside the pane, the marks on their bars before and after); back at full height the player's range and the volume; FU-6 at full height and compact; FU-3 on the Battle chart; R-27 untouched; Battle's loading box the height of the Battle chart; reduced motion. Its first run found R-27 and R-28 (4 real fails), fixed with rows that failed first.
@@ -158,8 +158,8 @@ Screenshots in this folder: A — the headline on open (`FU4-*-open`), compact (
 
 | Trees | Result |
 |---|---|
-| A's head @@AHEAD@@ vs B's head @@BHEAD@@ | @@AVB@@ |
-| `main` @@MAINHEAD@@ vs B | @@MVB@@ |
+| A's head `c5aed3c6` vs B's head `774faea2` | **71 of 71 identical** |
+| `main` `c3934c6c` vs B | 53 identical (every trace where the shell is off); 18 differ — the 17 `'on'` traces and the battle that says yes, all carrying A's changes (identical A vs B) |
 | Control: `data-planted` in today's drawer, B's tree | vs A: 53 differ; vs `main`: 71 differ |
 | Control: the *no* traces given a yes, B's tree | vs A: 16 differ (exactly the *viewer says no* traces) |
 
@@ -194,7 +194,19 @@ Screenshots in this folder: A — the headline on open (`FU4-*-open`), compact (
 
 ## 9. Checks
 
-@@CHECKSTABLE@@
+On the merged heads — A `c5aed3c6`, B `774faea2`, `main` `c3934c6c` — in WSL (`~/pd-ci`'s worktree, Node 20), one step at a time, no browser running (`final.sh.txt`).
+
+| Check | A `c5aed3c6` | B `774faea2` |
+|---|---|---|
+| Full suite, Linux (`TZ=UTC`, `--maxWorkers=8`, under `flock`) | **green**: 1,746 files passed, 16 skipped; 41,568 rows passed, 229 skipped; 0 failed (411 s) | **green**: 1,752 files passed, 16 skipped; 41,734 rows passed, 229 skipped; 0 failed (717 s) |
+| `npm run lint:gate` | exit 0 | exit 0 |
+| `vite build` (outside the tree, placeholder Firebase values for the build only) | exit 0; CSS `2e862c0e132993a8` | exit 0; CSS `2e862c0e132993a8` — the same as `main`'s (`c3934c6c`): no CSS minted |
+| Cross-tree differential (§6, `obdiff-results.txt`) | — | vs A: **71 of 71 identical**; vs `main`: 53 identical, 18 differ (the 17 `'on'` traces and the battle that says yes); both planted controls caught in each pair |
+| The build's 17 test files, Windows (`TZ=UTC`, the CRLF worktree) | — | 17 files, 827 rows passed |
+
+**The first final run** (A `1518dc6c`, B `10a68977`, before the harness fix and the FU-7 measure fix): A 1 red, B 11 red. Ten were the Battle View's mode-off references meeting the new `agentBattleMount` key (B only; fixed in the harnesses, check then strip, `a1ada817`); one on each head was `scripts/ws1-observe-walk.test.js` reading the check script's own placeholder `VITE_FIREBASE_API_KEY` (the script's, fixed in the script). Both in §4. The final browser re-measure after that run found the FU-7 measure gap (`38003b9b`, §4). This run is after all three and after `main`'s last merge: 0 red.
+
+The checks ran on B's code and docs head `774faea2` (which holds the spec and this report with the results still blank). The one commit after it fills in this report's results and refreshes `obdiff-results.txt`; it changes no other file.
 
 ## 10. Live checklist (founder, on a phone, after A and B merge and deploy)
 
