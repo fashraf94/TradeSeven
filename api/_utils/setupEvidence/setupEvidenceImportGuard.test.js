@@ -86,6 +86,9 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/experiments/directions-paper-test/run.mjs', // readSnapshot only (never getOrAcquireSnapshot or the claims), through a get-only proxy
   // Its round 2 (2 Dec 2026; the experiment prompt's rule 2 exception): the same read, the same proxy. By exact filename.
   'scripts/experiments/directions-paper-test-round2/run.mjs', // readSnapshot only, through round 1's get-only proxy
+  // The two base cards, first measurement (3 Dec 2026; the experiment prompt's rule 2 exception): a field-masked query of
+  // the stored records through round 1's read-only proxy. By exact filename.
+  'scripts/experiments/base-cards-first-measurement/readProduction.mjs', // one field-masked query of setupEvidence; no write
 ]);
 const isListed = (file) => ALLOWED_OUTSIDE.has(file);
 

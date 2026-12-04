@@ -87,7 +87,17 @@ describe('the registry is a complete list of idea books (T2A-02) — pinned from
 
   it('2. the registry is written at TWO sites: createIdeaBook keeps every entry; the close removes only the book it sets closed, in that transaction', () => {
     const named = sources.filter((f) => /PRACTICE_FIELD_BOOK_REGISTRY_ID|['"`]_registry['"`]/.test(f.text)).map((f) => f.path).sort();
-    expect(named).toEqual(['api/_utils/practiceField/caParseReport.js', 'api/_utils/practiceField/close.js', 'api/_utils/practiceField/constants.js', 'api/_utils/practiceField/ideaBook.js', 'api/_utils/practiceField/sweep.js', 'scripts/practice-field-founder.mjs']);
+    expect(named).toEqual([
+      'api/_utils/practiceField/caParseReport.js', 'api/_utils/practiceField/close.js', 'api/_utils/practiceField/constants.js', 'api/_utils/practiceField/ideaBook.js', 'api/_utils/practiceField/sweep.js',
+      // The base cards first measurement (3 Dec 2026; docs/audits/20261203_BASE_CARDS_FIRST_MEASUREMENT.md, Q-2 as ruled by
+      // the founder): a read-only experiment, never deployed. By exact filename. It READS the registry, to know which books
+      // are live, and never writes it (pinned below).
+      'scripts/experiments/base-cards-first-measurement/readProduction.mjs',
+      'scripts/practice-field-founder.mjs',
+    ]);
+    const baseCards = sources.find((f) => f.path === 'scripts/experiments/base-cards-first-measurement/readProduction.mjs').text;
+    expect(baseCards).not.toMatch(/registry[^\n]*\.(set|update|create|delete)\(/i);
+    expect(baseCards).toMatch(/\.doc\('_registry'\)\.get\(\)/);
     const sweep = sources.find((f) => f.path === 'api/_utils/practiceField/sweep.js').text;
     expect(sweep).not.toMatch(/registry[^\n]*\.(set|update|create|delete)\(/i); // sweep.js only reads it
     // Build B4: the founder script's `books` READS the registry (the list of open books) and never writes it — the script
