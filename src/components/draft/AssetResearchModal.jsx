@@ -46,6 +46,7 @@ import { sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchView, seeOnChartTimeframe, isChartTimeframe, isLiveZoneMode, viewOnShellAppear, shellChartHeight } from '../Research/Sheet/shellView';
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
 import { resolveChartLevelsMode, chartLevelsOn } from '../Research/Sheet/chartLevelsMode';
+import { dayToneOf } from '../Research/Sheet/ShellHeader';
 import { priceText } from '../Research/priceFormat';
 import { motionToken } from '../../theme/motion';
 // The Chart view's read (spec docs/specs/CHART_READ_SPEC_V1.md): the stored setup check under a plot of one height — the
@@ -707,6 +708,9 @@ const AssetResearchModal = ({
   // hands the modal the price's own time, so none is printed (R7-4). On 1W with SMA on too: ST-9 ties the row to TD-1
   // alone, and today so far shows there (review RS1-8; the marks 1 – 3 it may name are not drawn there — a question).
   const readTop = checksShown && !battleShown ? (readLine.top ?? null) : null;
+  // SE-5 (build prompt of 4 Dec 2026): on the read's path, the chart's last-price tag follows the day's change the header
+  // prints (the same value: researchData.dailyChange, ▲ / ▼) — on 1D and 1W, never on the Battle chart (a reading).
+  const readTone = readAdmitted && !battleShown ? dayToneOf(researchData.dailyChange) : null;
   // ST-10: once the plot and the strip are scrolled out of view, one bar under the pills goes back to the top. A scroll
   // only shows or hides that bar: it never changes the chart.
   // Review RS2-1: after a tap the smooth scroll's own events never bring the bar back on their way up; the player
@@ -1133,7 +1137,7 @@ const AssetResearchModal = ({
                 {...(readChart || {})}
                 // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
                 // where today so far shows; every other chart is handed neither.
-                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}) } : {})}
+                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}), ...(readTone ? { lastPriceTone: readTone } : {}) } : {})}
               />
             )}
               </>);

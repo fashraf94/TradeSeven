@@ -233,3 +233,54 @@ describe('SE-1: the read\'s 1D and 1W charts open on their last N bars (N = the 
     expect(chart().ts.calls).toEqual(['fit']);
   });
 });
+
+describe('SE-5: the last-price tag\'s colour follows the day\'s change (the header\'s ▲ / ▼), not the last candle', () => {
+  const RED_LAST = [...D60.slice(0, -1), { ...D60.at(-1), open: D60.at(-1).close + 0.8 }]; // today's candle red (close < open)
+  const GREEN_LAST = [...D60.slice(0, -1), { ...D60.at(-1), open: D60.at(-1).close - 0.8 }]; // green (close > open)
+  const tagColours = (c = chart()) => seriesOf('Candlestick', c)[0].applied.filter((o) => 'priceLineColor' in o).map((o) => o.priceLineColor);
+  it('an up day with a red last candle: the tag is the candles\' up colour (HOLO green)', async () => {
+    const { HOLO_COLORS } = await import('../../constants/holoTheme');
+    render({ ohlcvData: RED_LAST, lastPriceTone: 'up' });
+    expect(tagColours()).toEqual([HOLO_COLORS.green]);
+  });
+  it('a down day with a green last candle: the tag is the candles\' down colour', () => {
+    render({ ohlcvData: GREEN_LAST, lastPriceTone: 'down' });
+    expect(tagColours()).toEqual(['#ff4757']);
+    expect(seriesOf('Candlestick')[0].added.downColor).toBe('#ff4757');
+  });
+  it('1W too; a rebuilt chart (a new height) is handed the tone again', () => {
+    render({ ohlcvData: RED_LAST, timeframe: '1W', lastPriceTone: 'down' });
+    expect(tagColours()).toEqual(['#ff4757']);
+    render({ ohlcvData: RED_LAST, timeframe: '1W', lastPriceTone: 'down', height: 300 });
+    expect(log.charts).toHaveLength(2);
+    expect(tagColours()).toEqual(['#ff4757']);
+  });
+  it('the change no longer known (null): the series goes back to the library\'s own colour (\'\'), once', () => {
+    render({ ohlcvData: RED_LAST, lastPriceTone: 'up' });
+    render({ ohlcvData: RED_LAST, lastPriceTone: null });
+    render({ ohlcvData: RED_LAST, lastPriceTone: null });
+    expect(tagColours()).toEqual([expect.any(String), '']);
+  });
+  it('without a tone (off the read\'s path, every chart today), on the Battle chart and the bomb views: no colour handed', () => {
+    render({ ohlcvData: RED_LAST });
+    expect(tagColours()).toEqual([]);
+    render({ ohlcvData: RED_LAST, timeframe: 'battle', battlePill: { label: 'Battle' }, lastPriceTone: 'up' });
+    expect(tagColours()).toEqual([]);
+    render({ ohlcvData: RED_LAST, timeframe: 'bomb', bombData: { threshold: 2.5, baselinePrice: 150 }, lastPriceTone: 'up' });
+    expect(seriesOf('Candlestick').every((s) => s.applied.every((o) => !('priceLineColor' in o)))).toBe(true);
+  });
+  it('one source with the header: dayToneOf reads the header\'s own ▲ / ▼ for every change', async () => {
+    const { default: ShellHeader, dayToneOf } = await import('./Sheet/ShellHeader.jsx');
+    for (const change of [0.14, 0, -0, -0.14, -2.5, 3.1]) {
+      render({});
+      act(() => { root.render(<ShellHeader asset={{ symbol: 'DIS', name: 'Walt Disney', price: 130.14 }} onClose={() => {}} shell={{ views: ['analysis', 'chart'], active: 'chart', onView: () => {}, warm: false, change }} />); });
+      const arrow = container.querySelector('[data-shell-change]').textContent.trim()[0];
+      expect([change, dayToneOf(change)]).toEqual([change, arrow === '▲' ? 'up' : 'down']);
+    }
+    for (const change of [null, undefined, NaN, Infinity, '0.4']) {
+      act(() => { root.render(<ShellHeader asset={{ symbol: 'DIS', name: 'Walt Disney', price: 130.14 }} onClose={() => {}} shell={{ views: ['analysis', 'chart'], active: 'chart', onView: () => {}, warm: false, change }} />); });
+      expect(container.querySelector('[data-shell-change]')).toBeNull();
+      expect(dayToneOf(change)).toBeNull();
+    }
+  });
+});

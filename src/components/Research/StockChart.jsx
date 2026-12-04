@@ -57,6 +57,8 @@ const SCALE_TOP = 0.2;
 // the pane: the founder's DIS screenshot shows today's zero-volume live bar as a red "0" tag over the scale's own numbers.
 // No helper series carries a label on the price scale or a price line, on any chart (the SMA and trend lines already did not).
 const HELPER_SERIES = Object.freeze({ lastValueVisible: false, priceLineVisible: false });
+// SE-5: the last-price tag's colours — the candles' own up and down colours (the normal view's series below).
+const TAG_TONE = Object.freeze({ up: HOLO_COLORS.green, down: '#ff4757' });
 
 /**
  * StockChart - Interactive candlestick chart with volume, timeframe selector, and overlays.
@@ -128,6 +130,9 @@ const StockChart = ({
   //   recentBars   SE-1 (build prompt of 4 Dec 2026): true on the read's 1D and 1W charts — on open and on a change of
   //                timeframe the chart shows its last N bars (chartProps.recentRange), unless the player has moved the
   //                range by then; a range the player sets is kept. Absent (false): the range as today.
+  //   lastPriceTone  SE-5: 'up' or 'down' — the day's change as the header's ▲ / ▼ reads it (ShellHeader.dayToneOf); on
+  //                1D and 1W the last-price tag and its line take the candles' up or down colour from it, not from the
+  //                last candle's open. Absent (null): the library's own (the last candle's), as today.
   candleBasis = null,
   ruleMarks = null,
   dailyStub = null,
@@ -136,6 +141,7 @@ const StockChart = ({
   topLine = null,
   planRoom = null,
   recentBars = false,
+  lastPriceTone = null,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -1285,6 +1291,21 @@ const StockChart = ({
     frame = requestAnimationFrame(settle);
     return () => { if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame); };
   }, [recentBars, planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // SE-5 (build prompt of 4 Dec 2026; Phase 0 point 4): the last-price tag's colour follows the day's change — the header's
+  // ▲ / ▼ (ShellHeader.dayToneOf), handed as `lastPriceTone` — not the last candle's open (the library's default, which on
+  // the founder's DIS screen read red at ▲ 0.14 %). On 1D and 1W only; handed to each chart as it is built. A tone that goes
+  // (the change no longer known) hands the series back to the library's own colour.
+  const toneSeriesRef = useRef(null);
+  useEffect(() => {
+    const series = candleSeriesRef.current;
+    if (!series) return;
+    const tone = (timeframe === '1D' || timeframe === '1W') && (lastPriceTone === 'up' || lastPriceTone === 'down') ? TAG_TONE[lastPriceTone] : null;
+    try {
+      if (tone) { series.applyOptions({ priceLineColor: tone }); toneSeriesRef.current = series; }
+      else if (toneSeriesRef.current === series) { series.applyOptions({ priceLineColor: '' }); toneSeriesRef.current = null; }
+    } catch { /* the library's own colour */ }
+  }, [lastPriceTone, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that
