@@ -209,7 +209,18 @@ PR B (the viewer's own verdict):
 
 ## 9. Checks
 
-*Pending: the full suite on Linux for each head, the lint gate and the build (filled before the push).*
+The table's checks ran on each PR's head, each in a fresh worktree of its commit, against `main` at `01825bcc` (fetched again before the push: unmoved). PR B's pushed head is one commit past `e7952532`: it fills the report's §9 (these checks), and nothing else.
+
+| Check | PR A at `58bb5374` | PR B at `e7952532` |
+|---|---|---|
+| Full suite on Linux (WSL Ubuntu, Node 20.20.2, `TZ=UTC`, 8 workers) | exit 0: 1,785 files (1,769 passed, 16 skipped); 42,700 rows (42,471 passed, 229 skipped) | exit 0: 1,786 files (1,770 passed, 16 skipped); 42,733 rows (42,504 passed, 229 skipped) |
+| The lint gate (`eslint . --config eslint.gate.config.js --max-warnings 0`) | exit 0 | exit 0 |
+| The build (`vite build`) | exit 0 | exit 0 |
+
+- **On Windows, during the review fixes:** `src/components/Research` and the modal's own tests, 4 workers, `TZ=UTC`: A 2,526 passed (31 skipped), B 2,559 passed (31 skipped).
+- **Windows-only reds:** `shadowCpuQuoteIntegrityFlags.test.js` and `AgentBattleScreen.controller.test.jsx` read a CRLF checkout on Windows; both pass on Linux (10 and 18 rows).
+- **Not run:** the rules suite (`test:rules`), because neither PR touches `firestore.rules`, `api/` or any store. No provider call and no model call anywhere.
+- **The real browser:** headless Edge at five sizes on PR A's merged head `7f3d88ce` (the report's §5; screenshots in PR A).
 
 ---
 
