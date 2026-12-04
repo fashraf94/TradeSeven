@@ -291,11 +291,13 @@ function leadOf(state, read, words) {
  * The read's line (§5): { state, eyebrow, asOf, change, glyph, lead, rest, second, today, top, notes[], opensSheet, marks,
  * shown } — `today` the full sentence of today so far (CP-3), `top` its short form for the plot's top line (ST-9).
  * @param {object} body the route's answer
- * @param {{ todayEt?: string, todayIsSession?: boolean, battle?: boolean, sessionOpened?: boolean, headerPrice?: string }} ctx
- *   today's ET date and whether it is a trading session (src/utils/marketCalendar.js getSessionForDate), whether the
- *   Battle chart shows, whether today's regular session has opened, and the header's printed price (CP-3)
+ * @param {{ todayEt?: string, todayIsSession?: boolean, battle?: boolean, sessionOpened?: boolean, headerPrice?: string,
+ *   time?: string }} ctx today's ET date and whether it is a trading session (src/utils/marketCalendar.js
+ *   getSessionForDate), whether the Battle chart shows, whether today's regular session has opened, the header's printed
+ *   price (CP-3), and that price's own time where the caller holds it (FA-4: the held battle mount's accepted quote), else
+ *   null — the top line's only (the sentence has none)
  */
-export function readLineOf(body, { todayEt = null, todayIsSession = false, battle = false, sessionOpened = false, headerPrice = null } = {}) {
+export function readLineOf(body, { todayEt = null, todayIsSession = false, battle = false, sessionOpened = false, headerPrice = null, time = null } = {}) {
   let state = readStateOf(body);
   if (!state) return null;
   const read = body.read || null;
@@ -321,8 +323,9 @@ export function readLineOf(body, { todayEt = null, todayIsSession = false, battl
   const marks = marksOf(read);
   // CP-3: today so far, on the Battle chart too (TD-6); it replaces RD-8's footnote whenever it shows (TD-4).
   const today = todayLineOf({ state, marks, session: read.session }, { todayEt, todayIsSession, sessionOpened, headerPrice });
-  // ST-9: its short form for the plot's top line, from the same sides (no mount holds the price's own time, R7-4).
-  const top = todayTopLineOf({ state, marks, session: read.session }, { todayEt, todayIsSession, sessionOpened, headerPrice });
+  // ST-9: its short form for the plot's top line, from the same sides; the price's own time only where the caller holds
+  // it (R7-4; FA-4: the held battle mount).
+  const top = todayTopLineOf({ state, marks, session: read.session }, { todayEt, todayIsSession, sessionOpened, headerPrice }, { time });
   return {
     ...base, state, ...lead,
     second: battle ? null : lead.second,

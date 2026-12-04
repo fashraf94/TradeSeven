@@ -54,7 +54,7 @@ import { motionToken } from '../../theme/motion';
 import { useChartRead } from '../Research/ChartRead/useChartRead';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
-import { etDateOf } from '../Research/ChartRead/format';
+import { etDateOf, etClockLabel } from '../Research/ChartRead/format';
 import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
 import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
@@ -160,13 +160,16 @@ const AssetResearchModal = ({
   // docs/audits/20261002_SHADOW_CPU_QUOTE_INTEGRITY_BUILD_REVIEW.md). Both
   // are supplied only by the gated battle screen; absent, nothing changes.
   //
-  // controlledQuote: { posKey, symbol, price, extremes } for a HELD position
+  // controlledQuote: { posKey, symbol, price, extremes, marketTimeMs } for a HELD position
   //   whose current quote qualified. The modal then shows exactly the parent's
   //   payload (no symbol-keyed saved price), never fetches a price (both fill
   //   effects and the hook's extremes poll are off), ignores wsPrice, hands
   //   the session-qualified extremes to the research hook, allows no internal
   //   navigation or back history, and sends "Why is it moving?" the hook's
   //   daily change only when finite. A malformed contract fails closed.
+  //   `marketTimeMs` (FA-4): the accepted quote's own time — the read's top
+  //   line prints it beside the price while it is today in ET; never checked
+  //   for validity (absent or malformed, no time is printed).
   // onNavigateAdmission(symbol, name) → boolean: for a NON-held view; every
   //   internal navigation (forward or back) asks first. `false` means the
   //   screen took the held name through its own admission — the modal stays
@@ -612,12 +615,18 @@ const AssetResearchModal = ({
   // CP-3 (TD-2): the header's price as the header prints it (ChartHeader: $ + priceText) — one source (§9), for today so
   // far and for the levels card's line from today's price (LV-5).
   const readHeaderPrice = readReady && Number(enrichedAsset?.price) > 0 ? priceText(enrichedAsset.price) ?? null : null;
+  // FA-4 (build prompt of 4 Dec 2026, founder Q-5): on the held battle mount the header's price is the accepted quote's
+  // (controlledPrice, §9) — that quote's own time beside it on the top line, while the time is today in ET. No other mount
+  // holds the price's own time, so none prints one (R7-4).
+  const readQuoteMs = readReady && controlledValid && Number.isFinite(controlledQuote.marketTimeMs) ? controlledQuote.marketTimeMs : null;
+  const readTime = readQuoteMs != null && etDateOf(readQuoteMs) === readTodayEt ? etClockLabel(readQuoteMs) : null;
   const readLine = readReady ? readLineOf(chartRead.body, {
     todayEt: readTodayEt, todayIsSession: readSession?.isTradingDay === true, battle: battleShown,
     // CP-3 (TD-1, TD-2): today's regular session has opened (the calendar's own open, early closes and holidays
     // included), and the header's price.
     sessionOpened: readSession?.isTradingDay === true && Number.isFinite(readSession.openMs) && readNowMs >= readSession.openMs,
     headerPrice: readHeaderPrice,
+    time: readTime,
   }) : null;
   // The rule strip (build prompt of 3 Dec 2026, ST-1 – ST-14; CL-1, CL-2): on a phone the rules are one card at a time
   // under the chart; above the shell's own breakpoint a column beside it (ST-13). Only a read that shows its checks has

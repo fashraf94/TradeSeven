@@ -194,7 +194,14 @@ const openBrowse = async (price = 103.2) => {
 const toChart = async () => { if ($('[data-shell-view]')?.dataset.shellView !== 'chart') await click($('[data-shell-pill="chart"]')); };
 /** SE-1: a read held back until the row lets it go (`hold.go()`), as a phone's read lands after the chart is built. */
 const hold = { go: null };
-const open = async (state, { width = 390, mount = 'browse', price, body, held = false } = {}) => {
+/** FA-4: the held battle mount (A1, the Battle View's gated mount): bound to the accepted quote — its price and its time. */
+const openHeld = async (quote) => {
+  const battle = oneDay();
+  const q = { posKey: 'position-agent', symbol: 'AAPL', price: 103.2, extremes: null, ...quote };
+  await act(async () => { root.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} agentBattleMount defaultTab="fundamental" controlledQuote={q} sheetContext={ctx(battle)} bombContext={{ kind: 'agent', battleId: 'stock-battle', held: true, record: selectBombRecord(battle, 'AAPL', SHEET_NOW) }} />); });
+  await flush();
+};
+const open = async (state, { width = 390, mount = 'browse', price, body, held = false, quote = {} } = {}) => {
   reset(state, body);
   if (held) {
     const answer = body ?? RB[state];
@@ -202,7 +209,7 @@ const open = async (state, { width = 390, mount = 'browse', price, body, held = 
     net.read = () => gate.then(() => ({ ok: true, status: 200, json: async () => structuredClone(answer) }));
   }
   setWidth(width);
-  if (mount === 'browse') await openBrowse(price); else await openBattle();
+  if (mount === 'browse') await openBrowse(price); else if (mount === 'held') await openHeld(quote); else await openBattle();
   await toChart();
 };
 
@@ -437,6 +444,42 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     expect(shape(shownCard()).cols).toBe('1');
     await resize(390);
     expect(shape(shownCard()).cols).toBe('2');
+  }, 30_000);
+});
+
+describe('FA-4 — the held battle mount: the accepted quote\'s time beside the header\'s price on the top line; no other mount prints one', () => {
+  const topRow = () => $('[data-plot-top-line]');
+  const AT = SHEET_NOW - 180_000; // Wed 14 Oct, 1:04 PM ET: the quote the Battle View accepted
+  it('A1 on 1D: "Today so far $103.20 · 1:04 PM ET · below ①② · below ⑥" — the header\'s price and that quote\'s time; on 1W too', async () => {
+    await open('VALID_PULLBACK', { mount: 'held', quote: { marketTimeMs: AT } });
+    expect(topRow()?.textContent).toBe('Today so far$103.20· 1:04 PM ET· below12· below6');
+    expect($$('[data-plot-top-line] [data-top-line-clause]').length).toBeGreaterThan(0);
+    await click(chartBtn('1W'));
+    expect(topRow()?.textContent.startsWith('Today so far$103.20· 1:04 PM ET· ')).toBe(true);
+  }, 30_000);
+  it('A1 with a quote from another day, or without a time: the top line without one', async () => {
+    await open('VALID_PULLBACK', { mount: 'held', quote: { marketTimeMs: AT - 86_400_000 } });
+    expect(topRow()?.textContent).toBe('Today so far$103.20· below12· below6');
+    act(() => root.unmount()); container.remove(); fresh();
+    await open('VALID_PULLBACK', { mount: 'held', quote: {} });
+    expect(topRow()?.textContent).toBe('Today so far$103.20· below12· below6');
+    act(() => root.unmount()); container.remove(); fresh();
+    await open('VALID_PULLBACK', { mount: 'held', quote: { marketTimeMs: null } });
+    expect(topRow()?.textContent).toBe('Today so far$103.20· below12· below6');
+  }, 30_000);
+  it('a browse mount and the battle mounts without the accepted quote: no time', async () => {
+    await open('VALID_PULLBACK');
+    expect(topRow()?.textContent).toBe('Today so far$103.20· below12· below6');
+    act(() => root.unmount()); container.remove(); fresh();
+    await open('VALID_PULLBACK', { mount: 'battle' });
+    await click(chartBtn('1D'));
+    expect(topRow()?.textContent).toBe('Today so far$103.20· below12· below6');
+  }, 30_000);
+  it('CHART_READ_MODE \'off\' on A1: no top line at all', async () => {
+    FLAG.read = 'off';
+    await open('VALID_PULLBACK', { mount: 'held', quote: { marketTimeMs: AT } });
+    expect(topRow()).toBeNull();
+    expect(document.body.textContent).not.toContain('1:04 PM ET');
   }, 30_000);
 });
 

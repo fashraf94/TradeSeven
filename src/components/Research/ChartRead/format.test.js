@@ -4,7 +4,7 @@
 // never by the double's binary; the ratio to one decimal; volumes short; dates by the session's calendar date.
 
 import { describe, it, expect } from 'vitest';
-import { decimalString, formatPrice, formatPriceBare, formatRatio, formatVolume, dayLabel, weekdayShort, weekdayLong, monthDay, etTimeLabel, etDateOf } from './format.js';
+import { decimalString, formatPrice, formatPriceBare, formatRatio, formatVolume, dayLabel, weekdayShort, weekdayLong, monthDay, etTimeLabel, etDateOf, etClockLabel } from './format.js';
 
 // An independent half-up: shift the decimal string by an exponent, round, shift back.
 const ref = (v, places) => (Math.round(Number(`${String(v)}e${places}`)) / 10 ** places).toFixed(places);
@@ -78,5 +78,12 @@ describe('dates', () => {
     expect(etTimeLabel(Date.parse('2026-07-15T13:30:00Z'))).toBe('Wed 9:30 AM ET');
     expect(etTimeLabel(null)).toBeNull();
     expect(etDateOf(Date.parse('2026-11-18T03:00:00Z'))).toBe('2026-11-17');
+  });
+  it('FA-4 (build prompt of 4 Dec 2026): the clock alone, "h:mm AM ET", either side of the clock change; null when not an instant', () => {
+    expect(etClockLabel(Date.parse('2026-10-14T17:07:00Z'))).toBe('1:07 PM ET');
+    expect(etClockLabel(Date.parse('2026-11-18T14:31:00Z'))).toBe('9:31 AM ET');
+    expect(etClockLabel(Date.parse('2026-07-15T16:00:00Z'))).toBe('12:00 PM ET');
+    expect(etClockLabel(Date.parse('2026-11-18T05:05:00Z'))).toBe('12:05 AM ET');
+    for (const v of [null, undefined, Number.NaN, Infinity, '1760461620000']) expect(etClockLabel(v), String(v)).toBeNull();
   });
 });
