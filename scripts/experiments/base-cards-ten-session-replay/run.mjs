@@ -291,8 +291,8 @@ async function main() {
     const hasFund = Boolean(fund && fund !== k.symbol && SECTOR_FUNDS.includes(fund));
     extras[key] = {
       src: k.rec.src, sma20: typeof sma20 === 'number' ? sma20 : null, atr: k.rec.facts.A, hasFund,
-      fundReturn: hasFund ? benchmarkReturn({ trade, payload: payloads[fund], candles: candles[fund] || null }) : null,
-      spyReturn: benchmarkReturn({ trade, payload: payloads[SPY], candles: candles[SPY] || null }),
+      fundReturn: hasFund ? benchmarkReturn({ trade, payload: payloads[fund], candles: candles[fund] || null, basisChangedOn: basisOf(fund) }) : null,
+      spyReturn: benchmarkReturn({ trade, payload: payloads[SPY], candles: candles[SPY] || null, basisChangedOn: basisOf(SPY) }),
     };
   }
   say(`trades followed: ${Object.keys(followed).length} distinct entries; signal-side check on rebuilt levels: ${JSON.stringify(signalCheck)}`);
@@ -302,14 +302,22 @@ async function main() {
   const groups = {};
   for (const g of GROUPS) {
     const gp = plans.filter((p) => p.group === g.id);
-    const entries = { plans: gp.length, trade: 0, not_measurable: 0, close_not_qualified: 0, no_entry_price: 0, window_not_qualified: 0 };
+    const blank = () => ({ plans: 0, trade: 0, not_measurable: 0, close_not_qualified: 0, no_entry_price: 0, window_not_qualified: 0 });
+    const entries = blank();
+    const entriesBySource = { stored: blank(), rebuilt: blank() }; // A6, review R-5
     const noEntryPriceWhy = {};
-    for (const p of gp) { const c = byKey[p.key].cls; entries[c.kind] += 1; if (c.kind === 'no_entry_price') noEntryPriceWhy[c.why] = (noEntryPriceWhy[c.why] || 0) + 1; }
+    for (const p of gp) {
+      const c = byKey[p.key].cls;
+      entries.plans += 1; entries[c.kind] += 1;
+      const side = entriesBySource[byKey[p.key].rec?.src];
+      if (side) { side.plans += 1; side[c.kind] += 1; }
+      if (c.kind === 'no_entry_price') noEntryPriceWhy[c.why] = (noEntryPriceWhy[c.why] || 0) + 1;
+    }
     const items = gp.filter((p) => followed[p.key]).map((p) => ({ plan: p, trade: followed[p.key], extra: extras[p.key] }));
     itemsByGroup[g.id] = items;
     const splitSrc = (fn) => ({ stored: fn(items.filter((x) => x.extra.src === 'stored')), rebuilt: fn(items.filter((x) => x.extra.src === 'rebuilt')), all: fn(items) });
     groups[g.id] = {
-      entries, noEntryPriceWhy,
+      entries, entriesBySource, noEntryPriceWhy,
       bySource: bySource(items), onePerStock: bySource(onePerStock(items)),
       aboveAverage: splitSrc(aboveAverage), atrBands: splitSrc(atrBands), readings: readingsOf(items),
     };
@@ -318,10 +326,11 @@ async function main() {
   const nightsFor = (pick) => records.map((r) => {
     const o = pick(r);
     const passing = Object.entries(o.outcomes).filter(([, v]) => v === 'pass').map(([s]) => s);
-    const closeClass = {}; const result = {};
-    for (const s of passing) { const c = closeCheck(r, s); closeClass[s] = c?.levels === 'measurable' ? c.close.cls : null; const v = resultOf(r.night, s); if (v !== undefined) result[s] = v; }
-    return { passing, watchlist: o.watchlist, closeClass, result };
+    const closeClass = {}; const result = {}; const src = {};
+    for (const s of passing) { const c = closeCheck(r, s); closeClass[s] = c?.levels === 'measurable' ? c.close.cls : null; src[s] = r.names[s]?.src ?? null; const v = resultOf(r.night, s); if (v !== undefined) result[s] = v; }
+    return { passing, watchlist: o.watchlist, closeClass, result, src };
   });
+  const bySrc = (nightsList) => ({ stored: rankingCost(nightsList, 'stored'), rebuilt: rankingCost(nightsList, 'rebuilt'), all: rankingCost(nightsList, 'all') });
   const counts = {
     meta: {
       L, nights: { first: nights[0], last: nights[NIGHTS - 1], count: NIGHTS }, deadlineSessions: DEADLINE_SESSIONS, dry,
@@ -331,7 +340,7 @@ async function main() {
       lastBars: { spy: lastBarOn(SPY) }, elapsedMs: Date.now() - t0,
     },
     groups,
-    rankingCost: { trend: rankingCost(nightsFor((r) => r.trend)), cash: rankingCost(nightsFor((r) => r.cash)) },
+    rankingCost: { trend: bySrc(nightsFor((r) => r.trend)), cash: bySrc(nightsFor((r) => r.cash)) },
   };
   writeJson(path.join(runDir, 'counts.json'), counts);
   writeJson(path.join(runDir, 'trades.json'), Object.fromEntries(Object.entries(followed).map(([k, t]) => [k, { ...t, extra: extras[k] }])));

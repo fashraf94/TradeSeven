@@ -98,6 +98,21 @@ export function sizeOf({ fill, S, exactS }, { riskUsd, capUsd }) {
   return { shares, limit: byRisk <= byCap ? 'risk' : 'cap', byRisk, byCap, usdAtRisk: shares * toNumber(perShare), usdInvested: shares * fill };
 }
 
+/**
+ * A3: the stop's distance in average ranges, (fill − S) ÷ the signal day's ATR, as a band, compared EXACTLY (review
+ * R-3: a float ratio puts an exact 0.5, 1 or 2 in the wrong band). Bands: under 0.5; 0.5 up to (not incl.) 1; 1 to 2
+ * inclusive; over 2 (tally.mjs ATR_BANDS). Null when the ATR is not a positive number.
+ */
+export function stopDistanceBandOf({ fill, exactS, A }) {
+  if (!isPrice(A)) return null;
+  const dist = subtractDecimal(D(fill), exactS);
+  const a = D(A);
+  if (compareDecimal(dist, multiplyDecimal(a, HALF)) < 0) return 'under_0_5';
+  if (compareDecimal(dist, a) < 0) return '0_5_to_1';
+  if (compareDecimal(dist, multiplyDecimal(a, D(2))) <= 0) return '1_to_2';
+  return 'over_2';
+}
+
 /** A sale at a session's first window, else (labelled) its official open, else nothing. */
 function saleAt(session, { candles, payload }) {
   const fw = firstWindowPrice(candles, session);
@@ -134,7 +149,10 @@ export function followTrade({ entrySession, fill, facts, payload, candles, L, ba
   const sessions = holdingSessions(entrySession);
   const daily = rawDailyOf(payload);
   const dueSession = sessions ? sessions[DEADLINE_SESSIONS] : null;
-  const base = { entrySession, fill, S, T, halfway: toNumber(M), riskPerShare: risk, dueSession, liquidationSession: dueSession ? sessionAfter(dueSession, 1) : null };
+  const base = {
+    entrySession, fill, S, T, halfway: toNumber(M), riskPerShare: risk, stopDistanceBand: stopDistanceBandOf({ fill, exactS, A: facts.A }),
+    dueSession, liquidationSession: dueSession ? sessionAfter(dueSession, 1) : null,
+  };
   if (!sessions) return { ...base, status: 'not_graded', why: 'off_calendar' };
 
   const sizes = Object.fromEntries(SIZE_SETTINGS.map((s) => [s.id, sizeOf({ fill, S, exactS }, s)]));
@@ -149,7 +167,7 @@ export function followTrade({ entrySession, fill, facts, payload, candles, L, ba
   for (let i = 0; i < sessions.length; i += 1) {
     const session = sessions[i];
     const n = i + 1; // the prompt's numbering: session 1 is the entry session
-    if (session > L) return ended({ status: 'running', why: 'deadline_after_L', lastSeen: path.length ? path[path.length - 1].session : null });
+    if (session > L) break; // nothing dated after L is read; the trade is still running (below)
     if (i > 0) {
       const basis = basisChangedOn(session);
       if (basis === true) return notGraded('split', session);
@@ -170,10 +188,20 @@ export function followTrade({ entrySession, fill, facts, payload, candles, L, ba
     }
   }
 
+  // STILL RUNNING (prompt §3: "a trade whose ten sessions are not complete at L"): the due session is after L, whatever
+  // the walk saw on the way. A close below S seen by L is kept beside it (`stoppedByL`) and enters no average: grading
+  // the stopped ones alone would count the last nights' losers and not their winners (review R-1). When the due session
+  // is on or before L, every sale here (the stop's, a twin's) is on or before it, so none falls after L.
+  if (dueSession > L) {
+    return ended({
+      status: 'running', why: 'deadline_after_L', lastSeen: path.length ? path[path.length - 1].session : null,
+      ...(stop ? { stoppedByL: { n: stop.n, session: stop.session, saleSession: stop.saleSession } } : {}),
+    });
+  }
+
   // The card's exit.
   let exit;
   if (stop) {
-    if (stop.saleSession > L) return ended({ status: 'running', why: 'stop_sale_after_L', stop });
     const basis = basisChangedOn(stop.saleSession);
     if (basis === true) return notGraded('split', stop.saleSession);
     if (basis !== false) return notGraded('basis_unknown', stop.saleSession);
@@ -183,7 +211,14 @@ export function followTrade({ entrySession, fill, facts, payload, candles, L, ba
   } else {
     const last = path[path.length - 1];
     const liquidation = sessionAfter(last.session, 1);
-    const settlementSale = liquidation && liquidation <= L ? saleAt(liquidation, { candles, payload }) : { price: null, source: 'after_L' };
+    // The settlement sale is split-checked like every other sale (review R-2); a changed or unknown basis leaves it
+    // without a price, labelled. It is recorded beside the result and never changes it.
+    const inData = Boolean(liquidation && liquidation <= L);
+    const saleBasis = inData ? basisChangedOn(liquidation) : null;
+    const settlementSale = !inData ? { price: null, source: 'after_L' }
+      : saleBasis === true ? { price: null, source: 'split' }
+        : saleBasis !== false ? { price: null, source: 'basis_unknown' }
+          : saleAt(liquidation, { candles, payload });
     exit = {
       kind: 'deadline', session: last.session, moment: 'close', price: last.close,
       dueCloseBelowStop: compareDecimal(D(last.close), exactS) < 0,
@@ -228,13 +263,19 @@ export function followTrade({ entrySession, fill, facts, payload, candles, L, ba
 /**
  * A benchmark's percent return over the trade's own two moments (prompt §5, "Against the market"): from the entry
  * session's first window to the exit's moment — a first window, an official open (when the trade's own sale fell back
- * to it) or the due session's close — all raw. Null when either price is missing.
+ * to it) or the due session's close — all raw. Null when either price is missing, or when the benchmark's own split
+ * check (`basisChangedOn`, as the trade's) finds a split, or cannot be run, on any session after the entry up to the
+ * exit's (review R-6: a fund's split would otherwise read as a real loss).
  */
-export function benchmarkReturn({ trade, payload, candles }) {
+export function benchmarkReturn({ trade, payload, candles, basisChangedOn }) {
   if (trade.status !== 'finished') return null;
+  const e = trade.exit;
+  const sessions = holdingSessions(trade.entrySession);
+  const upTo = sessions ? sessions.indexOf(e.session) : -1;
+  if (upTo < 0) return null;
+  for (let i = 1; i <= upTo; i += 1) if (basisChangedOn(sessions[i]) !== false) return null;
   const entry = firstWindowPrice(candles, trade.entrySession);
   const daily = rawDailyOf(payload);
-  const e = trade.exit;
   let out = null;
   if (e.moment === 'first_window') out = firstWindowPrice(candles, e.session);
   else if (e.moment === 'official_open') out = officialOpen(payload, e.session);

@@ -32,17 +32,20 @@ function perGroupTable(counts, title, cols, cellsOf, { variant = 'bySource' } = 
 export function renderReportTables(counts) {
   const out = [];
   const entryCols = ['Plans', 'Not measurable', 'Under 1 to 1 at the close', 'No first-window price', 'Fell out at the first window', 'Trades'];
-  out.push('### The plans and the trades', '', head(['Group', ...entryCols]));
+  out.push('### The plans and the trades', '', head(['Group', 'Levels', ...entryCols]));
   for (const g of GROUPS) {
-    const e = counts.groups[g.id].entries;
-    out.push(row([g.label, e.plans, e.not_measurable, e.close_not_qualified, e.no_entry_price, e.window_not_qualified, e.trade]));
+    const by = counts.groups[g.id].entriesBySource;
+    for (const [k, label] of SOURCES) {
+      const e = k === 'all' ? counts.groups[g.id].entries : by[k];
+      out.push(row([g.label, label, e.plans, e.not_measurable, e.close_not_qualified, e.no_entry_price, e.window_not_qualified, e.trade]));
+    }
   }
   out.push('', '**No first-window price, by kind** (never a trade):', '', head(['Group', 'Kind', 'Plans']));
   for (const g of GROUPS) for (const [k, v] of Object.entries(counts.groups[g.id].noEntryPriceWhy).sort()) out.push(row([g.label, k, v]));
 
   out.push('', '### The trades', '', perGroupTable(counts, 'Followed, finished, still running, not graded',
-    ['Followed', 'Finished', 'Still running', 'Not graded', 'Not graded, why', 'Exit price missing (open used)'],
-    (m) => [m.trades.followed, m.trades.finished, m.trades.running, m.trades.notGraded, Object.entries(m.trades.notGradedWhy).map(([k, v]) => `${k} ${v}`).join(', ') || '–', m.trades.exitPriceMissing]));
+    ['Followed', 'Finished', 'Still running', 'Of those, closed below S by L (in no average)', 'Not graded', 'Not graded, why', 'Exit price missing (open used)', 'Twin sale price missing (open used: trim / target)'],
+    (m) => [m.trades.followed, m.trades.finished, m.trades.running, m.trades.runningStoppedByL, m.trades.notGraded, Object.entries(m.trades.notGradedWhy).map(([k, v]) => `${k} ${v}`).join(', ') || '–', m.trades.exitPriceMissing, `${m.trades.twinExitPriceMissing.trim} / ${m.trades.twinExitPriceMissing.target}`]));
 
   out.push('', '### How they ended', '', perGroupTable(counts, 'The card, and each twin by its own sale (finished trades)',
     ['Finished', 'By the stop', 'At the deadline', 'Deadline close below S (E7)', 'Trim twin trimmed', 'Target-sale twin sold at target', 'Twin not graded (trim / target)'],
@@ -57,8 +60,8 @@ export function renderReportTables(counts) {
     (m) => [m.settlementSale.deadlineTrades, m.settlementSale.withSalePrice, f2(m.settlementSale.median), avg(m.settlementSale.average)]));
 
   out.push('', '### Against the market', '', perGroupTable(counts, 'The trade\'s percent return minus its benchmark\'s, over the same two moments (percentage points)',
-    ['vs sector fund: trades', 'median', 'average', 'vs SPY: trades', 'median', 'average', 'No sector fund'],
-    (m) => [m.market.vsFund.n, pp(m.market.vsFund.median), avg(m.market.vsFund.average, pp), m.market.vsSpy.n, pp(m.market.vsSpy.median), avg(m.market.vsSpy.average, pp), m.market.noFund]));
+    ['vs sector fund: trades', 'median', 'average', 'vs SPY: trades', 'median', 'average', 'No sector fund', 'Without a fund return (no fund, no price or a split)', 'Without a SPY return'],
+    (m) => [m.market.vsFund.n, pp(m.market.vsFund.median), avg(m.market.vsFund.average, pp), m.market.vsSpy.n, pp(m.market.vsSpy.median), avg(m.market.vsSpy.average, pp), m.market.noFund, m.market.vsFund.missing, m.market.vsSpy.missing]));
 
   out.push('', '### Losses against the plan (A5)', '', perGroupTable(counts, 'Trades ended by the stop',
     ['Stopped', 'Median', 'Worst', 'Lost more than the planned risk', 'Share'],
@@ -89,12 +92,14 @@ export function renderReportTables(counts) {
 
   // A1
   out.push('', '### A1. The ranking\'s cost', '');
-  out.push(head(['Card', 'All names passing the gates: at least 1 to 1 at the close', 'The watchlist: the same', 'Nights with more than five passing', 'Top five: at least 1 to 1', 'Left off: at least 1 to 1', 'Top five trades: finished, median, average', 'Left-off trades: finished, median, average']));
+  out.push(head(['Card', 'Levels', 'All names passing the gates: at least 1 to 1 at the close', 'The watchlist: the same', 'Nights with more than five passing', 'Top five: at least 1 to 1', 'Left off: at least 1 to 1', 'Top five trades: finished, median, average', 'Left-off trades: finished, median, average']));
   for (const g of GROUPS.filter((x) => counts.rankingCost[x.id])) {
-    const a = counts.rankingCost[g.id];
-    const rr = (r) => `${r.n}, ${f2(r.median)}, ${avg(r.average)}`;
-    out.push(row([g.label, `${a.allPass.atLeast1to1} of ${a.allPass.measurable} (${pct(a.allPass.atLeast1to1, a.allPass.measurable)})`, `${a.watch.atLeast1to1} of ${a.watch.measurable} (${pct(a.watch.atLeast1to1, a.watch.measurable)})`, a.crowdedNights,
-      `${a.top.atLeast1to1} of ${a.top.measurable} (${pct(a.top.atLeast1to1, a.top.measurable)})`, `${a.left.atLeast1to1} of ${a.left.measurable} (${pct(a.left.atLeast1to1, a.left.measurable)})`, rr(a.topResult), rr(a.leftResult)]));
+    for (const [k, label] of SOURCES) {
+      const a = counts.rankingCost[g.id][k];
+      const rr = (r) => `${r.n}, ${f2(r.median)}, ${avg(r.average)}`;
+      out.push(row([g.label, label, `${a.allPass.atLeast1to1} of ${a.allPass.measurable} (${pct(a.allPass.atLeast1to1, a.allPass.measurable)})`, `${a.watch.atLeast1to1} of ${a.watch.measurable} (${pct(a.watch.atLeast1to1, a.watch.measurable)})`, a.crowdedNights,
+        `${a.top.atLeast1to1} of ${a.top.measurable} (${pct(a.top.atLeast1to1, a.top.measurable)})`, `${a.left.atLeast1to1} of ${a.left.measurable} (${pct(a.left.atLeast1to1, a.left.measurable)})`, rr(a.topResult), rr(a.leftResult)]));
+    }
   }
 
   // A2
@@ -173,7 +178,7 @@ export function tradeLine(x) {
 function groupPage(g, m, readings) {
   const r = m.result;
   const lines = [`## ${g.label}`, ''];
-  lines.push(`- **Trades:** ${m.trades.followed} plans became trades. ${m.trades.finished} finished, ${m.trades.running} are still running, ${m.trades.notGraded} could not be graded.`);
+  lines.push(`- **Trades:** ${m.trades.followed} plans became trades. ${m.trades.finished} finished, ${m.trades.running} are still running, ${m.trades.notGraded} could not be graded.${m.trades.runningStoppedByL ? ` Of the still-running trades, ${m.trades.runningStoppedByL} had already closed below the stop by L; like every still-running trade, they are in no average.` : ''}`);
   if (m.trades.finished > 0) {
     lines.push(`- **How they ended:** ${m.ended.stop} by the stop, ${m.ended.deadline} at the deadline.`);
     lines.push(`- **Share that gained:** ${pct(r.gained, r.n)} (${r.gained} of ${r.n}).`);

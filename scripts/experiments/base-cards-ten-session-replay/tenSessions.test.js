@@ -11,7 +11,7 @@ import { sessionAfter } from '../../../api/_utils/practiceField/windows.js';
 import { windowBarStart } from '../base-cards-first-measurement/prices.mjs';
 import { checkName } from '../base-cards-first-measurement/stage2.mjs';
 import { levelsOf } from '../base-cards-first-measurement/cards.mjs';
-import { followTrade, holdingSessions, halfwayOf, sizeOf, benchmarkReturn, rawDailyOf, DEADLINE_SESSIONS, SIZE_SETTINGS } from './follow.mjs';
+import { followTrade, holdingSessions, halfwayOf, sizeOf, benchmarkReturn, rawDailyOf, stopDistanceBandOf, DEADLINE_SESSIONS, SIZE_SETTINGS } from './follow.mjs';
 import { plansOf, entryClassOf, onePerStock, heldThrough, closeQualifiedSymbols } from './trades.mjs';
 import { resampleRange, averageCell, measuresOf, readingsOf, rankingCost, aboveAverage, atrBands, TOO_FEW } from './tally.mjs';
 import { renderReportTables, examplesOf } from './render.mjs';
@@ -63,11 +63,35 @@ describe('the deadline: the book\'s own clock (windows.js:231–245; settlement.
     expect(t.exit.dueCloseBelowStop).toBe(true);
     expect(t.r).toBeCloseTo((97 - 100.6) / 3, 10);
   });
-  it('the due session after L: still running; a stop whose sale window is after L: still running', () => {
-    expect(follow({ fill: 100.6, payload: payloadOf(flat(101)), candles: candlesOf(flat(101)), L: sess(9) })).toMatchObject({ status: 'running', why: 'deadline_after_L' });
+  it('the due session after L: still running, whatever the walk saw; a close below S seen by L is kept beside it (review R-1)', () => {
+    const open = follow({ fill: 100.6, payload: payloadOf(flat(101)), candles: candlesOf(flat(101)), L: sess(9) });
+    expect(open).toMatchObject({ status: 'running', why: 'deadline_after_L', lastSeen: sess(9) });
+    expect(open.stoppedByL).toBeUndefined();
     const closes = flat(101); closes[3] = 97;
-    expect(follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(flat(101)), L: sess(3) })).toMatchObject({ status: 'running', why: 'stop_sale_after_L' });
-    expect(follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(flat(101)), L: sess(4) }).status).toBe('finished');
+    const at = (L) => follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(flat(101)), L });
+    // The stop's own session, its sale window, and every session to the one before the due session: still running.
+    for (const k of [3, 4, 9]) expect(at(sess(k))).toMatchObject({ status: 'running', why: 'deadline_after_L', stoppedByL: { n: 4, session: sess(3), saleSession: sess(4) } });
+    expect(at(sess(10))).toMatchObject({ status: 'finished', exit: { kind: 'stop', session: sess(4) } });
+    // The review's case: two trades entered the same day, one stopped, one not, are counted alike while running.
+    const m = measuresOf([at(sess(4)), open].map((trade) => ({ plan: {}, trade, extra: {} })));
+    expect(m.trades).toMatchObject({ followed: 2, finished: 0, running: 2, runningStoppedByL: 1 });
+    expect(m.result.n).toBe(0);
+    expect(m.ended.stop).toBe(0);
+    // One trade per stock: the stopped one frees its stock after the stop's sale window; the other holds it past L.
+    expect(heldThrough(at(sess(4)))).toBe(sess(4));
+    expect(heldThrough(open)).toBe('9999-12-31');
+  });
+  it('the settlement sale is split-checked like every sale: a split or an unknown basis leaves it without a price, and the result stands (review R-2)', () => {
+    const closes = flat(101); closes[10] = 102;
+    const fw = flat(101); fw[11] = 51;
+    const t = follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(fw), basisChangedOn: (s) => s === sess(11) });
+    expect(t.status).toBe('finished');
+    expect(t.r).toBeCloseTo((102 - 100.6) / 3, 10);
+    expect(t.exit.settlementSale).toMatchObject({ session: sess(11), price: null, source: 'split', r: null });
+    const u = follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(fw), basisChangedOn: (s) => (s === sess(11) ? null : false) });
+    expect(u.exit.settlementSale).toMatchObject({ price: null, source: 'basis_unknown' });
+    const v = follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(fw) });
+    expect(v.exit.settlementSale).toMatchObject({ price: 51, source: 'first_window' });
   });
 });
 
@@ -151,6 +175,17 @@ describe('the two paper twins, on the same entry', () => {
     expect(t.twins.trim).toMatchObject({ graded: true, trimmed: true, shares: 198, sold: 99, session: sess(3), price: 102.4 });
     expect(t.twins.trim.r).toBeCloseTo((h * (102.4 - 100.6) + (N - h) * (100 - 100.6)) / (N * 3), 10);
   });
+  it('an odd share count trims half ROUNDED DOWN', () => {
+    // S = 108.5 − 0.25 × 0.4 = 108.4; a fill at 109 risks 0.60 a share: the risk allows 1,116 shares, the cap
+    // floor(20,000 ÷ 109) = 183, an odd count. Half rounded down is 91; rounded up would be 92.
+    const facts = { C: 109, L: 108.5, A: 0.4, H: 120 };
+    const closes = flat(109.5); closes[2] = 115;
+    const fw = flat(109.5); fw[3] = 114;
+    const t = follow({ facts, fill: 109, payload: payloadOf(closes), candles: candlesOf(fw) });
+    expect(t.sizes.one_place).toMatchObject({ shares: 183, limit: 'cap' });
+    expect(t.twins.trim).toMatchObject({ trimmed: true, shares: 183, sold: 91 });
+    expect(t.twins.trim.r).toBeCloseTo((91 * (114 - 109) + 92 * (109.5 - 109)) / (183 * (109 - 108.4)), 9);
+  });
   it('a stop before the halfway close leaves no trim; a halfway close on the due session leaves no trim (E7)', () => {
     const a = flat(101); a[2] = 97; a[4] = 103;
     const ta = follow({ fill: 100.6, payload: payloadOf(a), candles: candlesOf(flat(101)) });
@@ -219,12 +254,31 @@ describe('no look-ahead (prompt rule 9)', () => {
 describe('benchmarks: the same two moments the stock used', () => {
   it('first window to the due close for a deadline trade; first window to first window for a stop; the open when the stock fell back to it', () => {
     const t = follow({ fill: 100.6, payload: payloadOf(flat(101)), candles: candlesOf(flat(101)) });
-    const fund = payloadOf(flat(50).map((v, k) => (k === 10 ? 55 : v)));
-    expect(benchmarkReturn({ trade: t, payload: fund, candles: candlesOf(flat(50)) })).toBeCloseTo(0.1, 12);
+    const fund = payloadOf(flat(50).map((v, k) => (k === 10 ? 55 : v)), { opens: { 10: 52 } }); // the due close, not its open
+    expect(benchmarkReturn({ trade: t, payload: fund, candles: candlesOf(flat(50)), basisChangedOn: noSplit })).toBeCloseTo(0.1, 12);
     const closes = flat(101); closes[2] = 97;
     const ts = follow({ fill: 100.6, payload: payloadOf(closes, { opens: { 3: 96 } }), candles: candlesOf(flat(101), { skip: [3] }) });
     expect(ts.exit.moment).toBe('official_open');
-    expect(benchmarkReturn({ trade: ts, payload: payloadOf(flat(50), { opens: { 3: 45 } }), candles: candlesOf(flat(50)) })).toBeCloseTo(-0.1, 12);
+    expect(benchmarkReturn({ trade: ts, payload: payloadOf(flat(50), { opens: { 3: 45 } }), candles: candlesOf(flat(50)), basisChangedOn: noSplit })).toBeCloseTo(-0.1, 12);
+  });
+  it('a benchmark split, or an unknown basis, on any session after the entry up to the exit leaves no return (review R-6)', () => {
+    const t = follow({ fill: 100.6, payload: payloadOf(flat(101)), candles: candlesOf(flat(101)) });
+    const fund = payloadOf(flat(50).map((v, k) => (k >= 5 ? 25 : v)));
+    expect(benchmarkReturn({ trade: t, payload: fund, candles: candlesOf(flat(50)), basisChangedOn: (s) => s === sess(5) })).toBeNull();
+    expect(benchmarkReturn({ trade: t, payload: fund, candles: candlesOf(flat(50)), basisChangedOn: (s) => (s === sess(10) ? null : false) })).toBeNull();
+    // A split after the exit is not this trade's: the return stands.
+    const closes = flat(101); closes[2] = 97;
+    const ts = follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(flat(101)) });
+    expect(benchmarkReturn({ trade: ts, payload: payloadOf(flat(50)), candles: candlesOf(flat(50)), basisChangedOn: (s) => s > sess(3) })).toBeCloseTo(0, 12);
+    expect(benchmarkReturn({ trade: ts, payload: payloadOf(flat(50)), candles: candlesOf(flat(50)), basisChangedOn: (s) => s === sess(3) })).toBeNull();
+  });
+  it("a twin's sale that fell back to the official open is counted apart (review R-7)", () => {
+    const closes = flat(101); closes[2] = 104.5;
+    const t = follow({ fill: 100.6, payload: payloadOf(closes, { opens: { 3: 104.9 } }), candles: candlesOf(flat(101), { skip: [3] }) });
+    expect(t.twins.target).toMatchObject({ graded: true, endedBy: 'target_sale', moment: 'official_open', price: 104.9 });
+    const m = measuresOf([{ plan: {}, trade: t, extra: {} }]);
+    expect(m.trades.exitPriceMissing).toBe(0);
+    expect(m.trades.twinExitPriceMissing).toEqual({ trim: 1, target: 1 });
   });
 });
 
@@ -271,11 +325,11 @@ describe('which plans become trades (prompt §2)', () => {
 // ── tally.mjs ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A finished trade item with result r. */
-const item = (r, { kind = 'deadline', src = 'rebuilt', trim = r, target = r, fill = 100, sma20 = 99, atr = 2, risk = 1, fundReturn = null, spyReturn = null } = {}) => ({
+const item = (r, { kind = 'deadline', src = 'rebuilt', trim = r, target = r, fill = 100, sma20 = 99, atr = 2, risk = 1, band = '1_to_2', fundReturn = null, spyReturn = null } = {}) => ({
   plan: { symbol: 'ZZZQ', night: '2026-11-02', book: null },
   extra: { src, sma20, atr, hasFund: fundReturn !== null, fundReturn, spyReturn },
   trade: {
-    status: 'finished', r, fill, riskPerShare: risk, entrySession: E,
+    status: 'finished', r, fill, riskPerShare: risk, stopDistanceBand: band, entrySession: E,
     exit: { kind, price: fill + r * risk, moment: kind === 'stop' ? 'first_window' : 'close', session: E, dueCloseBelowStop: false, settlementSale: { session: E, r: null } },
     observed: { halfway: null, target: null, touch: null }, bestCloseR: r, worstCloseR: r,
     twins: { trim: { graded: true, trimmed: trim !== r, r: trim }, target: { graded: true, endedBy: target !== r ? 'target_sale' : kind, r: target } },
@@ -315,8 +369,24 @@ describe('the counting (prompt §5)', () => {
     const a = aboveAverage(items);
     expect(a).toMatchObject({ finished: 3, unknown: 1 });
     expect(a.above.n).toBe(1); expect(a.notAbove.n).toBe(1);
-    const b = atrBands([item(1, { risk: 0.99, atr: 2 }), item(1, { risk: 1, atr: 2 }), item(1, { risk: 2, atr: 2 }), item(1, { risk: 4, atr: 2 }), item(1, { risk: 4.01, atr: 2 })]);
+    const b = atrBands(['under_0_5', '0_5_to_1', '1_to_2', '1_to_2', 'over_2', null].map((band) => item(1, { band })));
+    expect(b).toMatchObject({ finished: 6, unknown: 1 });
     expect(Object.fromEntries(Object.entries(b.bands).map(([k, v]) => [k, v.n]))).toEqual({ under_0_5: 1, '0_5_to_1': 1, '1_to_2': 2, over_2: 1 });
+  });
+  it("A3's band is decided exactly: (fill − S) at exactly 0.5, 1 and 2 ATR lands in the band that holds it (review R-3)", () => {
+    const band = (facts, fill) => followTrade({ entrySession: E, L: L_FAR, basisChangedOn: noSplit, facts, fill, payload: payloadOf(flat(fill)), candles: candlesOf(flat(fill)) }).stopDistanceBand;
+    expect(band({ C: 3.01, L: 3, A: 0.4, H: 4 }, 3.3)).toBe('1_to_2'); // S 2.9: 0.4 = 1 ATR (a float ratio gave 0.9999…)
+    expect(band({ C: 3.01, L: 3, A: 0.6, H: 4 }, 3.15)).toBe('0_5_to_1'); // S 2.85: 0.3 = 0.5 ATR (0.4999…)
+    expect(band({ C: 3.01, L: 3, A: 0.4, H: 4 }, 3.7)).toBe('1_to_2'); // 0.8 = 2 ATR (2.0000…4)
+    expect(band({ C: 3.01, L: 3, A: 0.4, H: 4 }, 3.71)).toBe('over_2');
+    expect(band({ C: 3.01, L: 3, A: 0.6, H: 4 }, 3.14)).toBe('under_0_5');
+    const exactS = levelsOf(NONDYADIC).exact.s; // 4.22
+    expect(stopDistanceBandOf({ fill: 4.77, exactS, A: 2.2 })).toBe('under_0_5'); // 0.55 < 1.1
+    expect(stopDistanceBandOf({ fill: 5.32, exactS, A: 2.2 })).toBe('0_5_to_1'); // 1.10 = 0.5 ATR
+    expect(stopDistanceBandOf({ fill: 6.42, exactS, A: 2.2 })).toBe('1_to_2'); // 2.20 = 1 ATR
+    expect(stopDistanceBandOf({ fill: 8.62, exactS, A: 2.2 })).toBe('1_to_2'); // 4.40 = 2 ATR
+    expect(stopDistanceBandOf({ fill: 8.63, exactS, A: 2.2 })).toBe('over_2');
+    expect(stopDistanceBandOf({ fill: 4.77, exactS, A: null })).toBeNull();
   });
   it('A1: the ranking\'s cost, across all passing names, the watchlist, and the crowded nights\' top five against the rest', () => {
     const passing = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
@@ -328,6 +398,17 @@ describe('the counting (prompt §5)', () => {
     expect(r.top).toEqual({ measurable: 5, atLeast1to1: 1 });
     expect(r.left).toEqual({ measurable: 1, atLeast1to1: 1 });
     expect(r.topResult.n).toBe(1); expect(r.leftResult.n).toBe(1);
+  });
+  it('A1 by source (A6): only the names of that source count, and a night is crowded by all its passing names', () => {
+    const passing = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const src = { A: 'stored', B: 'rebuilt', C: 'rebuilt', D: 'rebuilt', E: 'rebuilt', F: 'stored' };
+    const closeClass = Object.fromEntries(passing.map((s) => [s, 'qualifies']));
+    const nights = [{ passing, watchlist: ['A', 'B', 'C', 'D', 'E'], closeClass, result: { A: 1, F: 2 }, src }];
+    const stored = rankingCost(nights, 'stored');
+    expect(stored).toMatchObject({ crowdedNights: 1, allPass: { measurable: 2 }, watch: { measurable: 1 }, top: { measurable: 1 }, left: { measurable: 1 } });
+    expect(stored.leftResult.n).toBe(1);
+    expect(rankingCost(nights, 'rebuilt')).toMatchObject({ crowdedNights: 1, allPass: { measurable: 4 }, left: { measurable: 0 } });
+    expect(rankingCost(nights)).toMatchObject({ allPass: { measurable: 6 } });
   });
 });
 
@@ -348,6 +429,17 @@ describe('the five readings (prompt §6), each true / not true / too few', () =>
     expect(readingsOf(many(20, 1, { target: 1.11, trim: 0.89 }))[4].verdict).toBe('true');
     expect(readingsOf(many(20, 1, { target: 1.05, trim: 0.95 }))[3].verdict).toBe('not true');
   });
+  it('3 to 5: a gap exactly at the threshold is not beyond it, whatever the float sums print (review R-4)', () => {
+    expect(readingsOf(many(20, 1.2, { target: 1.3, trim: 1.3 }))[3]).toMatchObject({ verdict: 'not true' });
+    expect(readingsOf(many(20, 2.2, { target: 2.3, trim: 2.3 }))[4]).toMatchObject({ verdict: 'not true' });
+    expect(readingsOf(many(20, 1.3, { target: 1.2, trim: 1.2 }))[3]).toMatchObject({ verdict: 'not true' });
+    expect(readingsOf(many(20, 1.2, { target: 1.3000001 }))[3]).toMatchObject({ verdict: 'true' });
+    const rest = (r) => many(20, r, { fill: 100, sma20: 99 });
+    const below = (r) => many(20, r, { fill: 98, sma20: 99 });
+    expect(readingsOf([...below(1.1), ...rest(1.3)])[5]).toMatchObject({ verdict: 'not true' });
+    expect(readingsOf([...below(0.1), ...rest(0.3)])[5]).toMatchObject({ verdict: 'not true' });
+    expect(readingsOf([...below(0.1), ...rest(0.3000001)])[5]).toMatchObject({ verdict: 'true' });
+  });
   it('5: below the average doing worse by more than 0.20; too few when either side is under 20', () => {
     const below = many(20, 0, { fill: 98, sma20: 99 }); const rest = many(20, 0.3, { fill: 100, sma20: 99 });
     expect(readingsOf([...below, ...rest])[5]).toMatchObject({ verdict: 'true', below: 20, rest: 20 });
@@ -361,11 +453,13 @@ describe('the outputs', () => {
     const m = { bySource: { stored: measuresOf([]), rebuilt: measuresOf([item(1)]), all: measuresOf([item(1)]) } };
     const g = {
       entries: { plans: 1, trade: 1, not_measurable: 0, close_not_qualified: 0, no_entry_price: 0, window_not_qualified: 0 }, noEntryPriceWhy: {},
+      entriesBySource: { stored: { plans: 0, trade: 0, not_measurable: 0, close_not_qualified: 0, no_entry_price: 0, window_not_qualified: 0 }, rebuilt: { plans: 1, trade: 1, not_measurable: 0, close_not_qualified: 0, no_entry_price: 0, window_not_qualified: 0 } },
       bySource: m.bySource, onePerStock: m.bySource,
       aboveAverage: { stored: aboveAverage([]), rebuilt: aboveAverage([item(1)]), all: aboveAverage([item(1)]) },
       atrBands: { stored: atrBands([]), rebuilt: atrBands([item(1)]), all: atrBands([item(1)]) }, readings: readingsOf([item(1)]),
     };
-    const counts = { groups: { trend: g, cash: g, books: g, field: g }, rankingCost: { trend: rankingCost([]), cash: rankingCost([]) } };
+    const rc = { stored: rankingCost([]), rebuilt: rankingCost([]), all: rankingCost([]) };
+    const counts = { groups: { trend: g, cash: g, books: g, field: g }, rankingCost: { trend: rc, cash: rc } };
     const text = renderReportTables(counts);
     expect(text).toContain('too few to tell');
     expect(text).not.toMatch(/ZZZQ/);

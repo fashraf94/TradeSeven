@@ -72,8 +72,9 @@ export function closeQualifiedSymbols(records, checksOf) {
  * held by that group (per book, for the book-nights) is not entered again until it is sold. A trade holds its stock
  * from its entry session THROUGH the session its sale fills: the stop's sale session, or the deadline's settlement sale
  * (the liquidation session, E17). A plan whose entry falls on that sale's own window is skipped too: the stock is
- * being sold at that moment, not yet sold. A still-running trade holds its stock past L. A not-graded trade holds it
- * through its liquidation session (the latest it could be held), unless its stop was seen.
+ * being sold at that moment, not yet sold. A still-running trade holds its stock past L, unless it had closed below S
+ * by L: then through the stop's sale window. A not-graded trade holds it through its liquidation session (the latest
+ * it could be held), unless its stop was seen.
  * @param {Array<{ plan, trade }>} items
  */
 export function onePerStock(items) {
@@ -93,7 +94,9 @@ export function onePerStock(items) {
 /** The last session a trade holds its stock (see onePerStock). '9999-12-31' for "past L". */
 export function heldThrough(trade) {
   if (trade.status === 'finished') return trade.exit.kind === 'stop' ? trade.exit.session : (trade.exit.settlementSale.session ?? '9999-12-31');
-  if (trade.status === 'running') return '9999-12-31';
+  // A still-running trade holds its stock past L, unless it had closed below S by L: the card sold it at the stop's
+  // sale window then, and the stock is free after that session (review R-1).
+  if (trade.status === 'running') return trade.stoppedByL?.saleSession ?? '9999-12-31';
   if (trade.stop?.saleSession) return trade.stop.saleSession;
   return trade.liquidationSession ?? '9999-12-31';
 }

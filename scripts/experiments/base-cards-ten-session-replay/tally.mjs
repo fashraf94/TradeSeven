@@ -34,13 +34,23 @@ export const RESAMPLE_DRAWS = 10_000;
 export const RESAMPLE_SEED = 20261204;
 export const RESAMPLE_LEVEL = 0.9;
 export const READING_THRESHOLDS = Object.freeze({ beyondPlanShare: 1 / 3, twinGap: 0.10, belowAverageGap: 0.20 });
-/** A3 bands of (fill − S) ÷ the signal day's ATR: under 0.5; 0.5 up to (not incl.) 1; 1 to 2 inclusive; over 2. */
+/**
+ * A3 bands of (fill − S) ÷ the signal day's ATR: under 0.5; 0.5 up to (not incl.) 1; 1 to 2 inclusive; over 2. Each
+ * trade's band is decided exactly where its exact S lives (follow.mjs stopDistanceBandOf, review R-3).
+ */
 export const ATR_BANDS = Object.freeze([
-  Object.freeze({ id: 'under_0_5', label: 'under 0.5', test: (x) => x < 0.5 }),
-  Object.freeze({ id: '0_5_to_1', label: '0.5 to 1', test: (x) => x >= 0.5 && x < 1 }),
-  Object.freeze({ id: '1_to_2', label: '1 to 2', test: (x) => x >= 1 && x <= 2 }),
-  Object.freeze({ id: 'over_2', label: 'over 2', test: (x) => x > 2 }),
+  Object.freeze({ id: 'under_0_5', label: 'under 0.5' }),
+  Object.freeze({ id: '0_5_to_1', label: '0.5 to 1' }),
+  Object.freeze({ id: '1_to_2', label: '1 to 2' }),
+  Object.freeze({ id: 'over_2', label: 'over 2' }),
 ]);
+/**
+ * Readings 3 to 5 compare a gap between two averages with a threshold. The averages are float sums, so a gap that is
+ * exactly at the threshold can print a hair above or below it; the gap is rounded to GAP_DECIMALS places first, and
+ * only a gap strictly beyond the threshold reads "true" (review R-4).
+ */
+export const GAP_DECIMALS = 9;
+const roundedGap = (g) => Number(g.toFixed(GAP_DECIMALS));
 
 const fmix32 = (h) => {
   let x = h >>> 0;
@@ -121,7 +131,7 @@ export function measuresOf(items) {
 
   const market = (field) => {
     const v = fin.filter((x) => typeof x.extra?.[field] === 'number').map((x) => (x.trade.exit.price / x.trade.fill - 1) - x.extra[field]);
-    return { n: v.length, median: median(v), average: averageCell(v) };
+    return { n: v.length, missing: fin.length - v.length, median: median(v), average: averageCell(v) };
   };
 
   const sizeRows = {};
@@ -141,9 +151,14 @@ export function measuresOf(items) {
     trades: {
       followed: items.length, finished: fin.length,
       running: count(trades, (t) => t.status === 'running'),
+      runningStoppedByL: count(trades, (t) => t.status === 'running' && Boolean(t.stoppedByL)),
       notGraded: ng.length,
       notGradedWhy: ng.reduce((o, x) => { o[x.trade.why] = (o[x.trade.why] || 0) + 1; return o; }, {}),
       exitPriceMissing: count(fin, (x) => x.trade.exit.moment === 'official_open'),
+      twinExitPriceMissing: {
+        trim: count(fin, (x) => x.trade.twins.trim.graded && x.trade.twins.trim.trimmed && x.trade.twins.trim.moment === 'official_open'),
+        target: count(fin, (x) => x.trade.twins.target.graded && x.trade.twins.target.endedBy === 'target_sale' && x.trade.twins.target.moment === 'official_open'),
+      },
     },
     ended: {
       stop: stopped.length, deadline: count(fin, (x) => x.trade.exit.kind === 'deadline'),
@@ -197,9 +212,9 @@ export function aboveAverage(items) {
 /** A3: the stop's distance in average ranges, (fill − S) ÷ ATR, results by band. */
 export function atrBands(items) {
   const fin = items.filter((x) => x.trade.status === 'finished');
-  const known = fin.filter((x) => typeof x.extra.atr === 'number' && x.extra.atr > 0);
+  const known = fin.filter((x) => typeof x.trade.stopDistanceBand === 'string');
   const out = { finished: fin.length, unknown: fin.length - known.length, bands: {} };
-  for (const b of ATR_BANDS) out.bands[b.id] = resultOf(known.filter((x) => b.test(x.trade.riskPerShare / x.extra.atr)).map((x) => x.trade.r));
+  for (const b of ATR_BANDS) out.bands[b.id] = resultOf(known.filter((x) => x.trade.stopDistanceBand === b.id).map((x) => x.trade.r));
   return out;
 }
 
@@ -211,7 +226,9 @@ export function atrBands(items) {
  *   on nights with more than five passing names: the top five (the watchlist) against the names left off, on that
  *   share and on the trades' results
  */
-export function rankingCost(nights) {
+// `source` ('stored' | 'rebuilt' | 'all', A6) counts only the names whose levels have that source (`n.src[symbol]`);
+// a night is "crowded" by ALL its passing names, whatever their source, so the split never changes which nights count.
+export function rankingCost(nights, source = 'all') {
   const tally = () => ({ measurable: 0, atLeast1to1: 0 });
   const allPass = tally(); const watch = tally(); const top = tally(); const left = tally();
   const topR = []; const leftR = [];
@@ -219,11 +236,13 @@ export function rankingCost(nights) {
   const add = (t, cls) => { if (cls) { t.measurable += 1; if (cls === 'qualifies') t.atLeast1to1 += 1; } };
   for (const n of nights) {
     const onList = new Set(n.watchlist);
-    for (const s of n.passing) add(allPass, n.closeClass[s]);
-    for (const s of n.watchlist) add(watch, n.closeClass[s]);
+    const counted = (s) => source === 'all' || n.src?.[s] === source;
+    for (const s of n.passing) if (counted(s)) add(allPass, n.closeClass[s]);
+    for (const s of n.watchlist) if (counted(s)) add(watch, n.closeClass[s]);
     if (n.passing.length > 5) {
       crowded += 1;
       for (const s of n.passing) {
+        if (!counted(s)) continue;
         const mine = onList.has(s);
         add(mine ? top : left, n.closeClass[s]);
         if (typeof n.result[s] === 'number') (mine ? topR : leftR).push(n.result[s]);
@@ -256,7 +275,7 @@ export function readingsOf(items) {
     if (paired.length < TOO_FEW) out[k] = { verdict: 'too few to tell', n: paired.length };
     else {
       const twin = mean(paired.map((x) => x.trade.twins[id].r)); const card = mean(paired.map((x) => x.trade.r));
-      out[k] = { verdict: verdict(Math.abs(twin - card) > READING_THRESHOLDS.twinGap), n: paired.length, twin, card, gap: twin - card };
+      out[k] = { verdict: verdict(Math.abs(roundedGap(twin - card)) > READING_THRESHOLDS.twinGap), n: paired.length, twin, card, gap: twin - card };
     }
   }
   const known = fin.filter((x) => typeof x.extra.sma20 === 'number');
@@ -265,7 +284,7 @@ export function readingsOf(items) {
   if (below.length < TOO_FEW || rest.length < TOO_FEW) out[5] = { verdict: 'too few to tell', below: below.length, rest: rest.length };
   else {
     const gap = mean(rest) - mean(below);
-    out[5] = { verdict: verdict(gap > READING_THRESHOLDS.belowAverageGap), below: below.length, rest: rest.length, meanBelow: mean(below), meanRest: mean(rest), gap };
+    out[5] = { verdict: verdict(roundedGap(gap) > READING_THRESHOLDS.belowAverageGap), below: below.length, rest: rest.length, meanBelow: mean(below), meanRest: mean(rest), gap };
   }
   return out;
 }
