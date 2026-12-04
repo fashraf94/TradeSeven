@@ -2,8 +2,9 @@
 //
 // OB-4 — the one ask, at the app root (src/main.jsx, inside UserProvider): when
 // the signed-in uid it sees changes (sign-in, an account switch, sign-out) it
-// hands it to startSheetViewerVerdict (sheetViewer.js), which asks only under
-// RESEARCH_MODAL_SHEET_MODE 'allowlist' and only once per uid per page life.
+// hands it to startSheetViewerVerdict (sheetViewer.js), which asks only while
+// RESEARCH_MODAL_SHEET_MODE or CHART_LEVELS_MODE reads 'allowlist' (VW-2) and
+// only once per uid per page life.
 // It renders nothing.
 
 import { useEffect } from 'react';

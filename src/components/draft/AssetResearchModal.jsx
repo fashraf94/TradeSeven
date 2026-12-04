@@ -637,11 +637,11 @@ const AssetResearchModal = ({
   const readWide = viewportW >= READ_WIDE_MIN;
   // FA-8 (founder Q-9): from LEVELS_TWO_COL_MIN wide the levels card sets the stop and the target side by side.
   const levelsTwoCol = viewportW >= LEVELS_TWO_COL_MIN;
-  // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (the cockpit
-  // allowlist under 'allowlist': the read's own answer while CHART_READ_MODE is 'allowlist', else the viewer's verdict), on
-  // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
-  // the card under the chart (LV-10). Off: nothing here changes a byte (no card, no tab, no plan, no key).
-  const levelsCard = checksShown && chartLevelsOn(resolveChartLevelsMode(), { readMode: resolveChartReadMode(), viewerAllowlisted: viewerAllowlisted === true })
+  // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (under 'allowlist'
+  // the viewer's own verdict, read when the modal opened, on every mount — VW-1, VW-3), on a read that shows its checks,
+  // where the record carries the card (LV-2). A phone: the strip's last card; a wide screen: the card under the chart
+  // (LV-10). Off: nothing here changes a byte (no card, no tab, no plan, no key).
+  const levelsCard = checksShown && chartLevelsOn(resolveChartLevelsMode(), { viewerAllowlisted: viewerAllowlisted === true })
     // FA-1 (build prompt of 4 Dec 2026): on a battle mount (the sheet's context), the agent the action row names.
     ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null })
     : null;

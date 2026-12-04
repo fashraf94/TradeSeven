@@ -15,10 +15,12 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const FLAG = vi.hoisted(() => ({ sheet: 'allowlist' }));
+const FLAG = vi.hoisted(() => ({ sheet: 'allowlist', levels: 'off' }));
 vi.mock('../../../config/researchModalFlags.js', () => ({
   get RESEARCH_MODAL_SHEET_MODE() { return FLAG.sheet; },
   RESEARCH_MODAL_SHEET_MODES: Object.freeze(['off', 'allowlist', 'on']),
+  get CHART_LEVELS_MODE() { return FLAG.levels; },
+  CHART_LEVELS_MODES: Object.freeze(['off', 'allowlist', 'on']),
 }));
 const net = vi.hoisted(() => ({ calls: [], answer: null }));
 vi.mock('../../../utils/fetchWithAuth', () => ({
@@ -35,6 +37,7 @@ const gate = () => { let land; const p = new Promise((r) => { land = r; }); retu
 
 beforeEach(() => {
   FLAG.sheet = 'allowlist';
+  FLAG.levels = 'off';
   net.calls.length = 0;
   net.answer = ok({ allowlisted: true });
   resetSheetViewerVerdict();
@@ -65,6 +68,33 @@ describe('when it asks', () => {
     expect(sheetViewerVerdict()).toBe(false);
     expect(await startSheetViewerVerdict('player-1', { request })).toBe(true);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('VW-2 (build prompt of 4 Dec 2026): it asks whenever the sheet flag or the levels flag reads \'allowlist\'', () => {
+  const MODES = ['off', 'allowlist', 'on'];
+  const PAIRS = MODES.flatMap((sheet) => MODES.map((levels) => [sheet, levels]));
+  it.each(PAIRS)("sheet '%s', levels '%s': one ask when either reads 'allowlist', else none", async (sheet, levels) => {
+    FLAG.sheet = sheet; FLAG.levels = levels;
+    const due = sheet === 'allowlist' || levels === 'allowlist';
+    const got = await startSheetViewerVerdict('player-1');
+    expect(net.calls.map(([u]) => u)).toEqual(due ? [SHEET_VIEWER_PATH] : []);
+    expect(got).toBe(due ? true : undefined);
+    expect(sheetViewerVerdict()).toBe(due);
+    // Once per uid per page life, whichever flag asked.
+    await startSheetViewerVerdict('player-1');
+    expect(net.calls.length).toBe(due ? 1 : 0);
+  });
+  it("the levels' flag read at call time: a value outside the walked states reads 'off' (no ask)", async () => {
+    FLAG.sheet = 'off';
+    for (const levels of ['ALLOWLIST', '', null, undefined, 1]) {
+      FLAG.levels = levels;
+      expect(await startSheetViewerVerdict('player-1')).toBeUndefined();
+    }
+    expect(net.calls).toEqual([]);
+    FLAG.levels = 'allowlist';
+    expect(await startSheetViewerVerdict('player-1')).toBe(true);
+    expect(net.calls.length).toBe(1);
   });
 });
 
@@ -133,6 +163,16 @@ describe('the request itself (OB-3\'s route)', () => {
     net.answer = answer;
     expect(await startSheetViewerVerdict('player-1')).toBe(false);
     expect(sheetViewerVerdict()).toBe(false);
+  });
+  // Review L2-2: a failed ask is kept like a no (OB-4, VW-2: once per page life) — the same uid never asks again, though the
+  // server would now say yes; a sign-out or another uid asks afresh.
+  it('a 503 is kept: the server answering yes later is never asked for the same uid', async () => {
+    net.answer = () => ({ ok: false, status: 503, json: async () => ({ error: 'unavailable' }) });
+    expect(await startSheetViewerVerdict('player-1')).toBe(false);
+    net.answer = ok({ allowlisted: true });
+    expect(await startSheetViewerVerdict('player-1')).toBe(false);
+    expect(sheetViewerVerdict()).toBe(false);
+    expect(net.calls).toHaveLength(1);
   });
 });
 

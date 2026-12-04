@@ -18,9 +18,9 @@ import { backingPreviewRequested } from './components/League/backing/backingPrev
 // nothing of its own; while the flag is dark and the answer is false, the app
 // renders exactly as today.
 import BackingLitProvider from './components/League/backing/BackingLitProvider';
-// The research modal outside a battle (OB-4): ONE ask of GET /api/research/sheet-viewer per signed-in uid per page
-// life, and only while RESEARCH_MODAL_SHEET_MODE reads 'allowlist' (src/components/Research/Sheet/sheetViewer.js).
-// Renders nothing; under 'off' or 'on' it asks nothing.
+// The viewer's own verdict (OB-4; VW-2): ONE ask of GET /api/research/sheet-viewer per signed-in uid per page life, and
+// only while RESEARCH_MODAL_SHEET_MODE or CHART_LEVELS_MODE reads 'allowlist' (src/components/Research/Sheet/sheetViewer.js).
+// Renders nothing; while both read 'off' or 'on' it asks nothing.
 import SheetViewerAsk from './components/Research/Sheet/SheetViewerAsk';
 
 // Initialize Firebase on app startup
