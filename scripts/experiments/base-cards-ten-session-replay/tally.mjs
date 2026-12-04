@@ -170,7 +170,10 @@ export function measuresOf(items) {
     settlementSale: (() => {
       const dl = fin.filter((x) => x.trade.exit.kind === 'deadline');
       const v = dl.map((x) => x.trade.exit.settlementSale.r).filter((r) => typeof r === 'number');
-      return { deadlineTrades: dl.length, withSalePrice: v.length, median: median(v), average: averageCell(v) };
+      // Where each sale's price came from (refuter): first_window, official_open (labelled), or none: after_L, split,
+      // basis_unknown, none.
+      const sources = dl.reduce((o, x) => { const k = x.trade.exit.settlementSale.source; o[k] = (o[k] || 0) + 1; return o; }, {});
+      return { deadlineTrades: dl.length, withSalePrice: v.length, sources, median: median(v), average: averageCell(v) };
     })(),
     market: { vsFund: market('fundReturn'), vsSpy: market('spyReturn'), noFund: count(fin, (x) => x.extra?.hasFund === false) },
     losses: {

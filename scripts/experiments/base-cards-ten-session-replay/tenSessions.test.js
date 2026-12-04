@@ -92,6 +92,11 @@ describe('the deadline: the book\'s own clock (windows.js:231–245; settlement.
     expect(u.exit.settlementSale).toMatchObject({ price: null, source: 'basis_unknown' });
     const v = follow({ fill: 100.6, payload: payloadOf(closes), candles: candlesOf(fw) });
     expect(v.exit.settlementSale).toMatchObject({ price: 51, source: 'first_window' });
+    // Each sale price's source is counted (refuter): the open fallback is labelled and counted, not silent.
+    const o = follow({ fill: 100.6, payload: payloadOf(closes, { opens: { 11: 101.5 } }), candles: candlesOf(fw, { skip: [11] }) });
+    expect(o.exit.settlementSale).toMatchObject({ price: 101.5, source: 'official_open' });
+    const m = measuresOf([t, u, v, o].map((trade) => ({ plan: {}, trade, extra: {} })));
+    expect(m.settlementSale).toMatchObject({ deadlineTrades: 4, withSalePrice: 2, sources: { split: 1, basis_unknown: 1, first_window: 1, official_open: 1 } });
   });
 });
 

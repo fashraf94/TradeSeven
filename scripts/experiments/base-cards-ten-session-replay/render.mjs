@@ -56,8 +56,8 @@ export function renderReportTables(counts) {
     (m) => [m.result.n, pct(m.result.gained, m.result.n), f2(m.result.median), avg(m.result.average), rangeOf(m.result.average), f2(m.result.best), f2(m.result.worst)]));
 
   out.push('', perGroupTable(counts, 'Beside it: the deadline trades graded at the settlement sale\'s fill (the liquidation session\'s first window, E17) instead of the due close',
-    ['Deadline trades', 'With a sale price by L', 'Median', 'Average'],
-    (m) => [m.settlementSale.deadlineTrades, m.settlementSale.withSalePrice, f2(m.settlementSale.median), avg(m.settlementSale.average)]));
+    ['Deadline trades', 'With a sale price by L', 'Where the price came from', 'Median', 'Average'],
+    (m) => [m.settlementSale.deadlineTrades, m.settlementSale.withSalePrice, Object.entries(m.settlementSale.sources).sort().map(([k, v]) => `${k} ${v}`).join(', ') || '–', f2(m.settlementSale.median), avg(m.settlementSale.average)]));
 
   out.push('', '### Against the market', '', perGroupTable(counts, 'The trade\'s percent return minus its benchmark\'s, over the same two moments (percentage points)',
     ['vs sector fund: trades', 'median', 'average', 'vs SPY: trades', 'median', 'average', 'No sector fund', 'Without a fund return (no fund, no price or a split)', 'Without a SPY return'],
@@ -86,8 +86,8 @@ export function renderReportTables(counts) {
   }
 
   out.push('### One trade per stock', '', perGroupTable(counts, 'The same counts when a stock already held by that group is not entered again until it is sold',
-    ['Followed', 'Finished', 'Still running', 'Not graded', 'By the stop', 'At the deadline', 'Share that gained', 'Median', 'Average', '90% range', 'Stopped, lost more than planned', 'Trim twin average', 'Target twin average'],
-    (m) => [m.trades.followed, m.trades.finished, m.trades.running, m.trades.notGraded, m.ended.stop, m.ended.deadline, pct(m.result.gained, m.result.n), f2(m.result.median), avg(m.result.average), rangeOf(m.result.average), `${m.losses.beyondPlan} of ${m.losses.stopped}`, avg(m.twins.trim.twin.average), avg(m.twins.target.twin.average)],
+    ['Followed', 'Finished', 'Still running', 'Of those, closed below S by L', 'Not graded', 'By the stop', 'At the deadline', 'Share that gained', 'Median', 'Average', '90% range', 'Stopped, lost more than planned', 'Trim twin average', 'Target twin average'],
+    (m) => [m.trades.followed, m.trades.finished, m.trades.running, m.trades.runningStoppedByL, m.trades.notGraded, m.ended.stop, m.ended.deadline, pct(m.result.gained, m.result.n), f2(m.result.median), avg(m.result.average), rangeOf(m.result.average), `${m.losses.beyondPlan} of ${m.losses.stopped}`, avg(m.twins.trim.twin.average), avg(m.twins.target.twin.average)],
     { variant: 'onePerStock' }));
 
   // A1
