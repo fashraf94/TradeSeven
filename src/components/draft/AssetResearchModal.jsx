@@ -34,7 +34,7 @@ import BombSheet from '../Research/BombMode/BombSheet';
 import { isZoneMode } from '../Research/BombMode/redZone';
 import useSheetView from '../Research/Sheet/useSheetView';
 import useBattleSeries from '../Research/Sheet/useBattleSeries';
-import { SheetActionRow, AnalysisBlocks, battleBlocks, browseBlocks, WallStLine, BrowseAsk } from '../Research/Sheet/AnalysisSheet';
+import { SheetActionRow, AnalysisBlocks, battleBlocks, browseBlocks, WallStLine, BrowseAsk, voiceName } from '../Research/Sheet/AnalysisSheet';
 import ShellTabs from '../Research/Sheet/ShellTabs';
 import { BR_COPY } from '../Research/BattleResearch/battleResearchCopy.js';
 import { ST, MONO as SHEET_MONO } from '../Research/Sheet/sheetTheme';
@@ -46,6 +46,7 @@ import { sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchView, seeOnChartTimeframe, isChartTimeframe, isLiveZoneMode, viewOnShellAppear, shellChartHeight } from '../Research/Sheet/shellView';
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
 import { resolveChartLevelsMode, chartLevelsOn } from '../Research/Sheet/chartLevelsMode';
+import { dayToneOf } from '../Research/Sheet/ShellHeader';
 import { priceText } from '../Research/priceFormat';
 import { motionToken } from '../../theme/motion';
 // The Chart view's read (spec docs/specs/CHART_READ_SPEC_V1.md): the stored setup check under a plot of one height — the
@@ -53,8 +54,8 @@ import { motionToken } from '../../theme/motion';
 import { useChartRead } from '../Research/ChartRead/useChartRead';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
-import { etDateOf } from '../Research/ChartRead/format';
-import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H } from '../Research/ChartRead/chartProps';
+import { etDateOf, etClockLabel } from '../Research/ChartRead/format';
+import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
 import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
 import { LevelsCard } from '../Research/ChartRead/ChartReadCards';
@@ -159,13 +160,16 @@ const AssetResearchModal = ({
   // docs/audits/20261002_SHADOW_CPU_QUOTE_INTEGRITY_BUILD_REVIEW.md). Both
   // are supplied only by the gated battle screen; absent, nothing changes.
   //
-  // controlledQuote: { posKey, symbol, price, extremes } for a HELD position
+  // controlledQuote: { posKey, symbol, price, extremes, marketTimeMs } for a HELD position
   //   whose current quote qualified. The modal then shows exactly the parent's
   //   payload (no symbol-keyed saved price), never fetches a price (both fill
   //   effects and the hook's extremes poll are off), ignores wsPrice, hands
   //   the session-qualified extremes to the research hook, allows no internal
   //   navigation or back history, and sends "Why is it moving?" the hook's
   //   daily change only when finite. A malformed contract fails closed.
+  //   `marketTimeMs` (FA-4): the accepted quote's own time — the read's top
+  //   line prints it beside the price while it is today in ET; never checked
+  //   for validity (absent or malformed, no time is printed).
   // onNavigateAdmission(symbol, name) → boolean: for a NON-held view; every
   //   internal navigation (forward or back) asks first. `false` means the
   //   screen took the held name through its own admission — the modal stays
@@ -310,7 +314,7 @@ const AssetResearchModal = ({
   const [v2ContainerHeight, setV2ContainerHeight] = useState(600);
   const v2ContainerRef = useRef(null);
   const isInternalNavRef = useRef(false);
-  const { isMobile, isTablet } = useIsMobile();
+  const { isMobile, isTablet, width: viewportW } = useIsMobile();
 
   // A new symbol gets a new chart (key) with S/R off and nothing tapped, so the
   // old symbol's S/R state and tapped level are dropped in the same render,
@@ -611,24 +615,35 @@ const AssetResearchModal = ({
   // CP-3 (TD-2): the header's price as the header prints it (ChartHeader: $ + priceText) — one source (§9), for today so
   // far and for the levels card's line from today's price (LV-5).
   const readHeaderPrice = readReady && Number(enrichedAsset?.price) > 0 ? priceText(enrichedAsset.price) ?? null : null;
+  // FA-4 (build prompt of 4 Dec 2026, founder Q-5): on the held battle mount the header's price is the accepted quote's
+  // (controlledPrice, §9) — that quote's own time beside it on the top line, while the time is today in ET. No other mount
+  // holds the price's own time, so none prints one (R7-4).
+  const readQuoteMs = readReady && controlledValid && Number.isFinite(controlledQuote.marketTimeMs) ? controlledQuote.marketTimeMs : null;
+  const readTime = readQuoteMs != null && etDateOf(readQuoteMs) === readTodayEt ? etClockLabel(readQuoteMs) : null;
   const readLine = readReady ? readLineOf(chartRead.body, {
     todayEt: readTodayEt, todayIsSession: readSession?.isTradingDay === true, battle: battleShown,
     // CP-3 (TD-1, TD-2): today's regular session has opened (the calendar's own open, early closes and holidays
     // included), and the header's price.
     sessionOpened: readSession?.isTradingDay === true && Number.isFinite(readSession.openMs) && readNowMs >= readSession.openMs,
     headerPrice: readHeaderPrice,
+    time: readTime,
   }) : null;
   // The rule strip (build prompt of 3 Dec 2026, ST-1 – ST-14; CL-1, CL-2): on a phone the rules are one card at a time
   // under the chart; above the shell's own breakpoint a column beside it (ST-13). Only a read that shows its checks has
   // them (PG-8: on the Battle chart too, as plain text); a quiet state shows its one line (ST-14).
   const checksShown = readReady && readLine?.hasChecks === true && shellView === 'chart';
-  const readWide = !isMobile;
+  // FA-5 (build prompt of 4 Dec 2026, founder Q-6): the rules column and the levels card under the chart from READ_WIDE_MIN
+  // (the window's width, followed as it changes); below it the phone's strip, in the modal's box from 431 to 699.
+  const readWide = viewportW >= READ_WIDE_MIN;
+  // FA-8 (founder Q-9): from LEVELS_TWO_COL_MIN wide the levels card sets the stop and the target side by side.
+  const levelsTwoCol = viewportW >= LEVELS_TWO_COL_MIN;
   // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (the cockpit
   // allowlist under 'allowlist': the read's own answer while CHART_READ_MODE is 'allowlist', else the viewer's verdict), on
   // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
   // the card under the chart (LV-10). Off: nothing here changes a byte (no card, no tab, no plan, no key).
   const levelsCard = checksShown && chartLevelsOn(resolveChartLevelsMode(), { readMode: resolveChartReadMode(), viewerAllowlisted: viewerAllowlisted === true })
-    ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice })
+    // FA-1 (build prompt of 4 Dec 2026): on a battle mount (the sheet's context), the agent the action row names.
+    ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null })
     : null;
   const readStrip = checksShown ? withLevels(stripOf(chartRead.body, readLine), readWide ? null : levelsCard) : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
@@ -666,15 +681,18 @@ const AssetResearchModal = ({
   // record's count (every chip's count added up); with none, the pill as today. Otherwise today's chips.
   const readDayCount = readAdmitted && battleSpec ? (sheetView?.chart?.days || []).reduce((n, g) => n + (Number(g?.count) > 0 ? Number(g.count) : 0), 0) : 0;
   const readBackLine = checksShown ? backLineOf(readLine) : null;
-  // LV-10: on a wide screen the levels card sits under the chart; while it is in view (half of it at least, in the page's
-  // own scroll) its plan lines are drawn and its marks lit. Where the browser has no IntersectionObserver it counts as in view.
+  // LV-10: on a wide screen the levels card sits under the chart; while it is in view (FA-2, build prompt of 4 Dec 2026: any
+  // part of it, in the page's own scroll — was half) its plan lines are drawn and its marks lit. Where the browser has no
+  // IntersectionObserver it counts as in view.
   const [levelsInView, setLevelsInView] = useState(false);
   const levelsWideRef = useCallback((el) => {
     if (!el || typeof IntersectionObserver !== 'function') return undefined;
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
-      setLevelsInView(!!e && e.isIntersecting && e.intersectionRatio >= 0.5);
-    }, { threshold: [0, 0.5, 1] });
+      // Review L1-5: whether it intersects, never its ratio — a card edge to edge with the view is reported intersecting at
+      // ratio 0, and scrolling it in crosses no threshold of [0], so no further entry comes.
+      setLevelsInView(!!e && e.isIntersecting);
+    }, { threshold: [0] });
     io.observe(el);
     return () => { io.disconnect(); setLevelsInView(false); };
   }, []);
@@ -699,14 +717,18 @@ const AssetResearchModal = ({
     plan: readPlan,
     // The plan's room past the last bar whenever the card has a plan (shown or not), so a step never moves the range.
     planRoom: !battleShown && !!levelsCard?.plan,
+    // FA-9: the same card's stop and target in the price scale on every card, so a step never moves a candle.
+    planScale: !battleShown && levelsCard?.plan ? levelsCard.plan : null,
   });
   const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
   const readWeeklyHide = !battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W');
-  // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). No mount
-  // hands the modal the price's own time, so none is printed (R7-4). On 1W with SMA on too: ST-9 ties the row to TD-1
-  // alone, and today so far shows there (review RS1-8; the marks 1 – 3 it may name are not drawn there — a question).
-  const readTop = checksShown && !battleShown ? (readLine.top ?? null) : null;
+  // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). FA-3 (build
+  // prompt of 4 Dec 2026, founder Q-4): on 1W with SMA on, where marks 1 – 3 are not drawn (FX-4), the O/H/L/C row instead.
+  const readTop = checksShown && !battleShown && !readWeeklyHide ? (readLine.top ?? null) : null;
+  // SE-5 (build prompt of 4 Dec 2026): on the read's path, the chart's last-price tag follows the day's change the header
+  // prints (the same value: researchData.dailyChange, ▲ / ▼) — on 1D and 1W, never on the Battle chart (a reading).
+  const readTone = readAdmitted && !battleShown ? dayToneOf(researchData.dailyChange) : null;
   // ST-10: once the plot and the strip are scrolled out of view, one bar under the pills goes back to the top. A scroll
   // only shows or hides that bar: it never changes the chart.
   // Review RS2-1: after a tap the smooth scroll's own events never bring the bar back on their way up; the player
@@ -1133,7 +1155,7 @@ const AssetResearchModal = ({
                 {...(readChart || {})}
                 // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
                 // where today so far shows; every other chart is handed neither.
-                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}) } : {})}
+                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}), ...(readTone ? { lastPriceTone: readTone } : {}) } : {})}
               />
             )}
               </>);
@@ -1197,7 +1219,7 @@ const AssetResearchModal = ({
                 {/* LV-10: on a wide screen the setup's levels sit under the chart (screen J). */}
                 {readWide && levelsCard && (
                   <section ref={levelsWideRef} aria-label={CHART_READ_COPY.levels.label} data-chart-levels-wide="" style={{ padding: '12px 16px 4px', maxWidth: 460 }}>
-                    <LevelsCard card={levelsCard} battle={battleShown} />
+                    <LevelsCard card={levelsCard} battle={battleShown} twoCol={levelsTwoCol} />
                   </section>
                 )}
               </div>
@@ -1219,7 +1241,7 @@ const AssetResearchModal = ({
               {band}
               {stripped && (
                 <ChartReadStrip ref={stripRef} strip={readStrip} index={stripAt} onIndex={setStripIndex} battle={battleShown}
-                  weeklyHide={readWeeklyHide} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
+                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
               )}
             </div>
             {/* ST-10: the page — the other reading and what separates them, today so far, the context, the footer. */}

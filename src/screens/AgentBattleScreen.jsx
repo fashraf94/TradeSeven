@@ -3209,6 +3209,8 @@ export default function AgentBattleScreen({ battle, user, onBack, onOpenFilmRoom
               symbol: pos.symbol,
               price: q.accepted.price,
               extremes: sessionExtremes(q, { nowMs: Date.now(), crypto }),
+              // FA-4 (build prompt of 4 Dec 2026): the accepted quote's own time, for the read's top line.
+              marketTimeMs: q.accepted.marketTimeMs ?? null,
             },
           };
         }

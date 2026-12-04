@@ -8,7 +8,8 @@
 //                their labels, one plain line — its definition, or the record's "Not met" line when it was not met
 //   NotReadCard  outside an uptrend: "Entry patterns · not read" and why that is not a fail (ST-3)
 //   LevelsCard   the setup's levels (LV-4 – LV-8): the stop and the target with the marks they cite, the reward against
-//                the risk, "Below 1:1 at this close.", the line from today's price, the footer — or LV-6's, or LV-7's one line
+//                the risk, "Below 1:1 at this close.", the line from today's price, the footer — or LV-6's, or LV-7's one line;
+//                from LEVELS_TWO_COL_MIN wide the stop and the target side by side (FA-8)
 // On the Battle chart (ST-11) a card is plain text: no mark numbers, nothing lit.
 
 import React from 'react';
@@ -85,11 +86,17 @@ export function RuleCard({ card, battle = false, weeklyNote = false }) {
   );
 }
 
-/** LV-4: one level — its word (in its plan line's colour), its price and the mark it cites, its risk or reward under it. */
-function LevelRow({ level, tone, battle }) {
+/**
+ * LV-4: one level — its word (in its plan line's colour), its price and the mark it cites, its risk or reward under it.
+ * `column` (FA-8): one of two side by side — the word over the price; else a row, the word beside it.
+ */
+function LevelRow({ level, tone, battle, column = false }) {
+  const word = <span data-levels-word style={{ ...eyebrow(tone === 'stop' ? ST.red : ST.green), fontSize: 10 }}>{level.word}</span>;
   return (
-    <span data-levels-row={tone} style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr)', columnGap: 8, alignItems: 'baseline' }}>
-      <span data-levels-word style={{ ...eyebrow(tone === 'stop' ? ST.red : ST.green), fontSize: 10 }}>{level.word}</span>
+    <span data-levels-row={tone} style={column
+      ? { display: 'flex', flexDirection: 'column', minWidth: 0 }
+      : { display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr)', columnGap: 8, alignItems: 'baseline' }}>
+      {word}
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 6px' }}>
           <b data-levels-price style={{ ...mono(13.5, ST.ink, '18px'), fontWeight: 700 }}>{level.price}</b>
@@ -110,8 +117,11 @@ function LevelRow({ level, tone, battle }) {
  * The setup's levels (build prompt of 3 Dec 2026, LV-4 – LV-8; R7-1): the strip's last card, and on a wide screen the card
  * under the chart (LV-10). Every word is levelsCard.js's (from chartReadCopy.js). No button (LV-11). Laid out in rows that
  * wrap inside the card, so nothing overlaps or is cut at 390 or 320 (LV-8).
+ * `twoCol` (FA-8, founder Q-9): the window is LEVELS_TWO_COL_MIN wide or more — with a target, the stop and the target side
+ * by side (each with its price, cite and risk or reward), then the ratio, LV-5's line and the footer; LV-6 and LV-7 keep
+ * their own shapes.
  */
-export function LevelsCard({ card, battle = false }) {
+export function LevelsCard({ card, battle = false, twoCol = false }) {
   if (card.state === 'unavailable') {
     return (
       <div data-strip-card-kind="levels" data-levels-state="unavailable" style={CARD_BOX}>
@@ -121,25 +131,38 @@ export function LevelsCard({ card, battle = false }) {
   }
   // "Below 1:1 at this close." in the ratio's own type and colour (LV-4): a reading of the number, never a warning.
   const ratioStyle = { ...mono(13.5, ST.ink, '18px'), fontWeight: 700 };
+  const pair = twoCol && !!card.target;
   return (
-    <div data-strip-card-kind="levels" data-levels-state={card.state} style={{ ...CARD_BOX, gap: 6 }}>
+    // FA-8: side by side the card keeps the rule cards' own gap (CARD_BOX's 4), and "Below 1:1 at this close." rides in the
+    // ratio's row (wrapping under it, no gap of its own) — the card no taller than it needs; stacked, as before.
+    <div data-strip-card-kind="levels" data-levels-state={card.state} data-levels-cols={pair ? '2' : '1'} style={{ ...CARD_BOX, gap: pair ? 4 : 6 }}>
       <span style={{ display: 'flex', justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', alignItems: 'baseline' }}>
         <span data-levels-title style={eyebrow(ST.ink2)}>{card.title}</span>
         <span data-levels-asof style={mono(10, ST.ink2, '13px')}>{card.asOf}</span>
       </span>
-      <LevelRow level={card.stop} tone="stop" battle={battle} />
-      {card.target
-        ? <LevelRow level={card.target} tone="target" battle={battle} />
-        : <span data-levels-prior-high style={{ fontSize: 12.5, lineHeight: 1.35, color: ST.ink }}>{card.priorHigh}</span>}
+      {pair ? (
+        <span data-levels-pair style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 10 }}>
+          <LevelRow level={card.stop} tone="stop" battle={battle} column />
+          <LevelRow level={card.target} tone="target" battle={battle} column />
+        </span>
+      ) : (<>
+        <LevelRow level={card.stop} tone="stop" battle={battle} />
+        {card.target
+          ? <LevelRow level={card.target} tone="target" battle={battle} />
+          : <span data-levels-prior-high style={{ fontSize: 12.5, lineHeight: 1.35, color: ST.ink }}>{card.priorHigh}</span>}
+      </>)}
       {card.ratio != null && (
         <span data-levels-ratio-row style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px' }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35, color: ST.ink }}>{card.ratioWord}</span>
           <span data-levels-ratio style={ratioStyle}>{card.ratio}</span>
+          {pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
         </span>
       )}
-      {card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
+      {!pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
       {card.today && <span data-levels-today style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink }}>{card.today}</span>}
       <span data-levels-foot style={{ ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word' }}>{card.foot}</span>
+      {/* FA-1: on a battle mount, whose plan it is not — under the footer. */}
+      {card.agentLine && <span data-levels-agent style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink2, overflowWrap: 'break-word' }}>{card.agentLine}</span>}
     </div>
   );
 }

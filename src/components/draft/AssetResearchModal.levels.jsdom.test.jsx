@@ -13,7 +13,8 @@
 //   LV-6   the prior high already reached; LV-7 levels unavailable
 //   LV-9   the plan lines and marks 4 and 5 lit only while the card is shown, on 1D and 1W; nothing on the Battle chart;
 //          the tags on the price scale say what the card says (BUILD_RULES §9)
-//   LV-10  a wide screen: the card under the chart, the lines drawn while at least half of it is in view
+//   LV-10  a wide screen: the card under the chart, the lines drawn while any part of it is in view (FA-2, build prompt of
+//          4 Dec 2026: was half)
 //   BC-5   on a battle mount the only "stop" in the Chart view is the setup's levels card (V1.3's exception, read there)
 // What the chart draws is read off the live marks primitive the modal hands the library (its scene and its price-scale
 // labels), the levelsOff golden's way.
@@ -114,6 +115,7 @@ import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartRea
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
 import { formatPrice, formatPriceBare, formatRatio } from '../Research/ChartRead/format.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
+import { MARKS_ROOM } from '../Research/ChartRead/chartProps.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -391,15 +393,15 @@ describe("LV-9 / review LV2-1 — the plan's room past the last bar: the same ra
     expect(roomNow()).toBe(52);
     expect(handed()).toEqual([]);
   }, 30_000);
-  it('LV-7 (no levels) and a record without the card: no room', async () => {
+  it('LV-7 (no levels) and a record without the card: no plan room — the marks\' room only (SE-3, build prompt of 4 Dec 2026)', async () => {
     const body = structuredClone(RB.LEVELS_ABOVE_ONE);
     body.read.facts.ATR = null;
     await open('LEVELS_ABOVE_ONE', { body });
     expect($('[data-strip-tab="levels"]')).toBeTruthy();
-    expect(seen()).toEqual([]);
+    expect(new Set(seen())).toEqual(new Set([MARKS_ROOM]));
     remount();
     await open('VALID_BREAKOUT');
-    expect(seen()).toEqual([]);
+    expect(new Set(seen())).toEqual(new Set([MARKS_ROOM]));
   }, 30_000);
   it('a wide screen: the room whether or not the card is in view', async () => {
     globalThis.IntersectionObserver = IOStub;
@@ -409,7 +411,7 @@ describe("LV-9 / review LV2-1 — the plan's room past the last bar: the same ra
   }, 30_000);
 });
 
-describe('LV-10 — a wide screen: the card under the chart, its lines while at least half of it is in view', () => {
+describe('LV-10 / FA-2 — a wide screen: the card under the chart, its lines while any part of it is in view', () => {
   beforeEach(() => { globalThis.IntersectionObserver = IOStub; });
   const see = async (ratio) => {
     const o = io.list.filter((x) => !x.off).at(-1);
@@ -419,7 +421,7 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
     await flush();
   };
 
-  it('browse at 1024: the card sits in the plot cell after the chart, never in the column or the strip; no plan until half of it shows; at half or more the plan and marks 4 and 5 lit (with a tapped rule\'s marks); under half, gone', async () => {
+  it('browse at 1024: the card sits in the plot cell after the chart, never in the column or the strip; no plan until any of it shows; with any part in view the plan and marks 4 and 5 lit (with a tapped rule\'s marks); none of it, gone', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });
     const wide = $('[data-chart-levels-wide]');
     expect(wide).toBeTruthy();
@@ -433,7 +435,8 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
     // Not yet in view.
     expect('plan' in scene()).toBe(false);
     expect(litNs()).not.toContain(5);
-    await see(0.5);
+    // FA-2: a sliver of the card (2 %) is enough
+    await see(0.02);
     expect(scene().plan).toMatchObject({ stop: LV.LEVELS_ABOVE_ONE.stop, target: LV.LEVELS_ABOVE_ONE.target });
     expect(litNs()).toEqual(expect.arrayContaining([4, 5]));
     expect(tags()).toEqual(expect.arrayContaining([formatPriceBare(LV.LEVELS_ABOVE_ONE.stop), formatPriceBare(LV.LEVELS_ABOVE_ONE.target)]));
@@ -444,8 +447,27 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
       expect(litNs()).toEqual(expect.arrayContaining([1, 4, 5]));
     }
     await see(0.49);
+    expect(scene().plan).toBeTruthy(); // under half, still in view (FA-2)
+    await see(0);
     expect('plan' in scene()).toBe(false);
     expect(litNs()).not.toContain(5);
+    // the observer is asked at the card's first pixel (threshold 0), so the sliver is reported
+    expect(io.list.filter((x) => !x.off).at(-1).opts.threshold).toEqual(expect.arrayContaining([0]));
+  }, 30_000);
+
+  // Review L1-5: a card edge to edge with the view is reported intersecting at ratio 0, and scrolling it further in crosses no
+  // threshold of [0], so no further entry comes — the plan must follow isIntersecting alone.
+  it('review L1-5: the card reported intersecting at ratio 0 (edge to edge with the view) — the plan drawn, and gone when it leaves', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    const o = io.list.filter((x) => !x.off).at(-1);
+    expect('plan' in scene()).toBe(false);
+    await act(async () => { o.cb([{ isIntersecting: true, intersectionRatio: 0, target: o.els[0] }]); });
+    await flush();
+    expect(scene().plan).toMatchObject({ stop: LV.LEVELS_ABOVE_ONE.stop, target: LV.LEVELS_ABOVE_ONE.target });
+    expect(litNs()).toEqual(expect.arrayContaining([4, 5]));
+    await act(async () => { o.cb([{ isIntersecting: false, intersectionRatio: 0, target: o.els[0] }]); });
+    await flush();
+    expect('plan' in scene()).toBe(false);
   }, 30_000);
 
   it('a battle mount at 1024: on 1D the card\'s plan while in view; on the Battle chart the card is plain and nothing is drawn', async () => {

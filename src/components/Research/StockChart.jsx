@@ -10,6 +10,7 @@ import { priceDecimals } from './priceFormat';
 import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks, placePlan } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
+import { recentRange } from './ChartRead/chartProps.js';
 import { readToken } from '../../theme/cssTokens.js';
 
 const TIMEFRAMES = [
@@ -51,6 +52,16 @@ const roomShifted = (r, px, width) => { const bars = width > 0 ? (px * (r.to - r
 const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
 const SCALE_TOP = 0.2;
+// SE-4 (build prompt of 4 Dec 2026; Phase 0 point 3): the volume is a helper series on its own overlay scale, and the
+// library draws an overlay series' last value on the RIGHT price scale (its default visible scale) with a price line across
+// the pane: the founder's DIS screenshot shows today's zero-volume live bar as a red "0" tag over the scale's own numbers.
+// No helper series carries a label on the price scale or a price line, on any chart (the SMA and trend lines already did not).
+const HELPER_SERIES = Object.freeze({ lastValueVisible: false, priceLineVisible: false });
+// SE-5: the last-price tag's colours — the candles' own up and down colours (the normal view's series below).
+const TAG_TONE = Object.freeze({ up: HOLO_COLORS.green, down: '#ff4757' });
+// FA-6 (build prompt of 4 Dec 2026, founder Q-7): the library's trackingMode.exitMode values — TrackingModeExitMode.OnTouchEnd
+// (0) and its default OnNextTap (1). Held here as numbers: the suite's factory mocks of lightweight-charts export no enum.
+const TRACKING_EXIT = Object.freeze({ onTouchEnd: 0, onNextTap: 1 });
 
 /**
  * StockChart - Interactive candlestick chart with volume, timeframe selector, and overlays.
@@ -119,6 +130,12 @@ const StockChart = ({
   //                bar is touched the OHLC row shows that bar, as today. Absent (null): the OHLC row, as today.
   //   planRoom     LV-9: px the 1D / 1W range leaves past the last bar while the setup's levels can be drawn (the same
   //                on every card). Absent (null): no call to the time scale — the range as today.
+  //   recentBars   SE-1 (build prompt of 4 Dec 2026): true on the read's 1D and 1W charts — on open and on a change of
+  //                timeframe the chart shows its last N bars (chartProps.recentRange), unless the player has moved the
+  //                range by then; a range the player sets is kept. Absent (false): the range as today.
+  //   lastPriceTone  SE-5: 'up' or 'down' — the day's change as the header's ▲ / ▼ reads it (ShellHeader.dayToneOf); on
+  //                1D and 1W the last-price tag and its line take the candles' up or down colour from it, not from the
+  //                last candle's open. Absent (null): the library's own (the last candle's), as today.
   candleBasis = null,
   ruleMarks = null,
   dailyStub = null,
@@ -126,6 +143,8 @@ const StockChart = ({
   readPath = false,
   topLine = null,
   planRoom = null,
+  recentBars = false,
+  lastPriceTone = null,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -146,12 +165,20 @@ const StockChart = ({
   const savedBarsRef = useRef({ last: -1, width: 0 });
   const builtRoomRef = useRef({ chart: null, room: 0 });
   const planRoomRef = useRef(null);
+  // SE-1: the timeframe the opening range was last settled for (applied, or the player's own range kept); a change of
+  // timeframe unsettles it.
+  const recentRef = useRef({ timeframe: null, settled: false });
   const lastTimeframeRef = useRef(null);
   // ST-9: is a bar touched (the crosshair on a bar)? Kept as state only where a top line is handed (the ref below), so
   // every other chart renders as today.
   const [overBar, setOverBar] = useState(false);
   const topLineWantedRef = useRef(false);
   topLineWantedRef.current = topLine != null;
+  // Review L1-3: on the read's path a crosshair that leaves the bars (FA-6: a lift clears it) is never dropped by the
+  // throttle, top line or not (1W with SMA on, FA-3; the Battle chart), so the O/H/L/C row never keeps a bar the crosshair
+  // has left.
+  const readPathRef = useRef(false);
+  readPathRef.current = readPath === true;
   // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
   const ohlcRowRef = useRef(null);
   const ohlcGhostRef = useRef(null);
@@ -624,6 +651,7 @@ const StockChart = ({
         const volumeSeries = chart.addSeries(HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: 'volume',
+          ...HELPER_SERIES,
         });
         volumeSeriesRef.current = volumeSeries;
         volumeSeries.priceScale().applyOptions({
@@ -705,6 +733,7 @@ const StockChart = ({
         const volumeSeries = chart.addSeries(HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: 'volume',
+          ...HELPER_SERIES,
         });
         volumeSeriesRef.current = volumeSeries;
 
@@ -775,8 +804,9 @@ const StockChart = ({
     // OHLC: update on crosshair move (throttled to ~20fps)
     chart.subscribeCrosshairMove((param) => {
       const now = Date.now();
-      // ST-9: where a top line is handed, leaving a bar is never dropped by the throttle (the top line comes back).
-      if (now - lastCrosshairUpdateRef.current < 50 && !(topLineWantedRef.current && !param.time)) return;
+      // ST-9: where a top line is handed, leaving a bar is never dropped by the throttle (the top line comes back); on the
+      // read's path, never at all (review L1-3).
+      if (now - lastCrosshairUpdateRef.current < 50 && !((topLineWantedRef.current || readPathRef.current) && !param.time)) return;
       lastCrosshairUpdateRef.current = now;
 
       if (param.time && candleSeriesRef.current) {
@@ -1164,7 +1194,7 @@ const StockChart = ({
     axisFixedRef.current = out.filter(num);
     linePricesRef.current = lines.filter(num);
   }, [showSR, levels, activeHighlight, priceLines, showIdea]);
-  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
+  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object') || (ruleMarks.planScale != null && typeof ruleMarks.planScale === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
     const series = candleSeriesRef.current;
     const held = ruleMarksRef.current;
@@ -1189,6 +1219,9 @@ const StockChart = ({
     const items = onDaily && ruleMarks ? placeMarks({ ...ruleMarks, barTimes: chartData.map((b) => b.time), timeframe }) : [];
     // LV-9: the setup's plan lines, on 1D and 1W only (never the Battle chart); no plan, no key in the scene.
     const plan = onDaily && ruleMarks?.plan ? placePlan({ plan: ruleMarks.plan, barTimes: chartData.map((b) => b.time), timeframe, words: ruleMarks.plan.words }) : null;
+    // FA-9: the levels card's stop and target for the price scale on every card (drawn only with `plan`); 1D and 1W only.
+    const scaled = onDaily && ruleMarks?.planScale ? placePlan({ plan: ruleMarks.planScale, barTimes: chartData.map((b) => b.time), timeframe, words: null }) : null;
+    const planScale = scaled ? { stop: scaled.stop, target: scaled.target, time: scaled.time } : null;
     // FU-6: no mark under the OHLC row or the basis note. Where marks are drawn, the price scale's top margin is at
     // least that height and a square (the series' own margins kept — the markers' among them); with none drawn the
     // scale is the base one. The squares themselves keep below it too (the primitive's top inset).
@@ -1198,7 +1231,8 @@ const StockChart = ({
       cur.provider = (base) => {
         const r = base();
         const sc = primitive.scene || {};
-        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan;
+        // FA-9: the levels in the scale count as drawn, so the margin is the same on every card where they exist.
+        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan || !!sc.planScale;
         const clear = overlayClearRef.current.px;
         if (!r || !primitive.attachedTo || !drawn || !(clear > 0)) return r;
         let h = null;
@@ -1211,7 +1245,7 @@ const StockChart = ({
       try { series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* the base scale stays */ }
     }
     cur.primitive.setTopInset?.(overlayClearRef.current.px);
-    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}) });
+    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}), ...(planScale ? { planScale } : {}) });
   }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the 1D / 1W range leaves the plan its room
@@ -1239,6 +1273,65 @@ const StockChart = ({
       built.room = room;
     } catch { /* the range as it is */ }
   }, [planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // SE-1 (build prompt of 4 Dec 2026): on open and on a change of timeframe, the read's 1D and 1W charts show their last N
+  // bars (N = the plot's width ÷ 7 px, at least 30, at most every bar: chartProps.recentRange), the plan's room kept. Once
+  // per timeframe: applied only to a range still showing every bar (the chart's own fit); a range the player has moved is
+  // kept, and so is every range after (a rebuild restores the saved range, the chart setup above). The plot's width is the
+  // time scale's, known only once the chart has laid out — so it is read a frame later. Absent (false): nothing here runs.
+  useEffect(() => {
+    const st = recentRef.current;
+    if (st.timeframe !== timeframe) { st.timeframe = timeframe; st.settled = false; }
+    const chart = chartRef.current;
+    if (!recentBars || st.settled || !chart || (timeframe !== '1D' && timeframe !== '1W') || typeof requestAnimationFrame !== 'function') return undefined;
+    let frame = null;
+    let tries = 0;
+    const settle = () => {
+      frame = null;
+      if (chartRef.current !== chart) return;
+      try {
+        const ts = chart.timeScale();
+        const width = ts.width();
+        // not laid out yet: a few frames more, then the fit stays
+        if (!(Number.isFinite(width) && width > 0)) { if (++tries < 5) frame = requestAnimationFrame(settle); return; }
+        st.settled = true;
+        const last = chartData.length - 1;
+        if (rangeAt(ts.getVisibleLogicalRange(), last) !== 'all') return; // the player's own range
+        const range = recentRange({ count: chartData.length, width, room: builtRoomRef.current.chart === chart ? builtRoomRef.current.room : 0 });
+        if (range) ts.setVisibleLogicalRange(range);
+      } catch { st.settled = true; /* the range as it is */ }
+    };
+    frame = requestAnimationFrame(settle);
+    return () => { if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame); };
+  }, [recentBars, planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // SE-5 (build prompt of 4 Dec 2026; Phase 0 point 4): the last-price tag's colour follows the day's change — the header's
+  // ▲ / ▼ (ShellHeader.dayToneOf), handed as `lastPriceTone` — not the last candle's open (the library's default, which on
+  // the founder's DIS screen read red at ▲ 0.14 %). On 1D and 1W only; handed to each chart as it is built. A tone that goes
+  // (the change no longer known) hands the series back to the library's own colour.
+  const toneSeriesRef = useRef(null);
+  useEffect(() => {
+    const series = candleSeriesRef.current;
+    if (!series) return;
+    const tone = (timeframe === '1D' || timeframe === '1W') && (lastPriceTone === 'up' || lastPriceTone === 'down') ? TAG_TONE[lastPriceTone] : null;
+    try {
+      if (tone) { series.applyOptions({ priceLineColor: tone }); toneSeriesRef.current = series; }
+      else if (toneSeriesRef.current === series) { series.applyOptions({ priceLineColor: '' }); toneSeriesRef.current = null; }
+    } catch { /* the library's own colour */ }
+  }, [lastPriceTone, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // FA-6 (build prompt of 4 Dec 2026, founder Q-7): on the read's path a touch's crosshair leaves when the finger lifts — the
+  // library's own setting (its default keeps it until the next tap, so the top line stayed on a bar's O/H/L/C). Handed to
+  // every chart the read's path builds or reaches; off the path, nothing (the library's default, as today).
+  const trackChartRef = useRef(null);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    try {
+      if (readPath) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onTouchEnd } }); trackChartRef.current = chart; }
+      else if (trackChartRef.current === chart) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onNextTap } }); trackChartRef.current = null; }
+    } catch { /* the library's own */ }
+  }, [readPath, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that

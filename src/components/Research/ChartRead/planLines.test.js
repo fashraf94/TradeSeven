@@ -344,10 +344,11 @@ describe('chartReadProps — the plan rides with the marks, on 1D and 1W only', 
     expect(p.ruleMarks.shown).toEqual([]);
     expect(p.ruleMarks.plan).toBeTruthy();
   });
-  it('review LV2-1: planRoom asked for — the room in px on 1D and 1W, beside the marks; never on the Battle chart; not asked, no key', () => {
+  it('review LV2-1: planRoom asked for — the room in px on 1D and 1W, beside the marks; never on the Battle chart; not asked, the marks\' room (SE-3)', () => {
     expect(props({ planRoom: true }).planRoom).toBe(planRoomPx(['Stop', 'Target']));
     expect(props({ timeframe: '1W', planRoom: true }).planRoom).toBe(52);
-    expect('planRoom' in props({})).toBe(false);
+    // SE-3 (build prompt of 4 Dec 2026; V1.4's reading): a read with marks keeps the marks' room (41 px); the plan's is wider.
+    expect(props({}).planRoom).toBe(41);
     expect(props({ planRoom: false })).toEqual(props({}));
     expect(Object.keys(chartReadProps({ line, timeframe: 'battle', battle: true, ruleOn: true, lit: [], dailyDates: [], planRoom: true }))).toEqual(['dailyStub']);
   });

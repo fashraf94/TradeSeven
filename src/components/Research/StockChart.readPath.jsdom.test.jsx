@@ -200,6 +200,23 @@ describe('ST-9: the plot\'s top line — today so far at rest, the bar\'s O/H/L/
     expect(row()?.textContent).toBe('Today so far $201.17 · above 12');
     expect(ohlc()).toBe(false);
   });
+  // Review L1-3: FA-6 lifts the crosshair on the read's path; where no top line is handed (1W with SMA on, FA-3; the Battle
+  // chart) a lift within the 50 ms throttle of the touch must still bring the row back to the last bar.
+  it.each([['1D', undefined], ['1W', 'weekly']])('review L1-3: the read\'s path without a top line (%s) — a lift within 50 ms of a touch brings the row back to the last bar', (timeframe, w) => {
+    const data = w ? weekly(40) : undefined;
+    render({ height: 240, readPath: true, timeframe, ...(data ? { ohlcvData: data } : {}) });
+    const c = chart();
+    const cs = c.series.find((s) => s.kind === 'Candlestick');
+    const last = cs.data.at(-1);
+    const bar = cs.data.at(-3);
+    const closeShown = () => /C\s*(\d+\.\d\d)/.exec(container.textContent)?.[1];
+    expect(bar.close.toFixed(2)).not.toBe(last.close.toFixed(2));
+    expect(closeShown()).toBe(last.close.toFixed(2));
+    act(() => { vi.setSystemTime(new Date('2026-11-18T18:45:00.000Z')); c.crosshair({ time: bar.time, seriesData: new Map([[cs, bar]]) }); });
+    expect(closeShown()).toBe(bar.close.toFixed(2));
+    act(() => { vi.setSystemTime(new Date('2026-11-18T18:45:00.010Z')); c.crosshair({ time: undefined, seriesData: new Map() }); });
+    expect(closeShown()).toBe(last.close.toFixed(2));
+  });
   it('without a top line (where today so far does not show, the Battle chart, every other chart): the O/H/L/C row as today', () => {
     render({ height: 240, readPath: true });
     expect(row()).toBeNull();
