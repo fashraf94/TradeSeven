@@ -334,7 +334,19 @@ Shots: `strip-*`.
 
 ## 9. Checks
 
-(Filled in after the final runs; see the commit that follows this one.)
+`main` moved during the build (#1154 and #1155: docs and scripts only). `origin/main` at `68ca146f` was merged into A, A was merged into B, and C was cut again from B. `main` was fetched again before the push: unchanged.
+
+How the checks ran: on Linux (WSL Ubuntu, Node 20.20.2, `TZ=UTC`, 8 workers, behind the shared suite lock), each on a detached checkout of the exact commit. The rules suite ran under the Firestore emulator on the same machine.
+
+| | Head tested | Full suite | `lint:gate` | `vite build` | `test:rules` |
+|---|---|---|---|---|---|
+| A | `b968dfe6` (pushed as is) | 42,331 rows in 1,774 files: 42,102 passed, 0 failed, 229 skipped | 0 | built | not run: no flag and no rules change |
+| B | `8d50593e` (the pushed head adds only this section) | 42,523 rows in 1,781 files: 42,294 passed, 0 failed, 229 skipped | 0 | built | 889 of 889 (48 files), `CHART_LEVELS_MODE` `'off'` |
+| C | `7fedc45b` (the pushed head is the same commit on B's pushed head, so it adds only this section) | 42,523 rows in 1,781 files: 42,294 passed, 0 failed, 229 skipped | 0 | built | 889 of 889 (48 files), `'allowlist'` |
+
+- **PR C's dry run:** the literal alone fails exactly the pin's two rows (the value and the docstring's CURRENT line). With the pin moved, they pass.
+- **The real browser:** §5. The levels ran in 18 rows, the room through 14 paths, the moved range at 1D and 1W, and the strip. 0 failures on the final source.
+- **Targeted runs** (Windows, one file at a time) after each fix, on the files that fix touched.
 
 ---
 
