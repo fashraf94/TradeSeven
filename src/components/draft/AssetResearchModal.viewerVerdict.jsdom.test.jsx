@@ -24,7 +24,8 @@ import { createRoot } from 'react-dom/client';
 vi.hoisted(() => { process.env.TZ = 'UTC'; });
 const FLAG = vi.hoisted(() => ({ read: 'on', levels: 'on', sheet: 'on' }));
 // The viewer: on the cockpit allowlist or not (what sheet-viewer and the read's route answer); `gate` holds the answer back.
-const VIEWER = vi.hoisted(() => ({ listed: false, gate: null }));
+// `status`: a failed answer (review L2-2), else 200.
+const VIEWER = vi.hoisted(() => ({ listed: false, gate: null, status: null }));
 // The signed-in Firebase user (whose token the auth fetch sends; sheetViewer.js asks only for that uid).
 const AUTH = vi.hoisted(() => ({ currentUser: null }));
 const FLAGS = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ const fetchWithAuth = vi.hoisted(() => async (u) => {
   net.calls.push(['fetchWithAuth', String(u)]);
   if (String(u).startsWith('/api/research/sheet-viewer')) {
     if (VIEWER.gate) await VIEWER.gate;
+    if (VIEWER.status) return { ok: false, status: VIEWER.status, json: async () => ({ error: 'unavailable' }) };
     return { ok: true, status: 200, json: async () => ({ allowlisted: VIEWER.listed }) };
   }
   // The read's route answers only the cockpit allowlist under 'allowlist' (404 off it).
@@ -166,7 +168,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(SHEET_NOW));
   fresh();
-  FLAG.read = 'on'; FLAG.levels = 'on'; FLAG.sheet = 'on'; VIEWER.listed = false; VIEWER.gate = null; AUTH.currentUser = null; AGENT.name = 'Juno';
+  FLAG.read = 'on'; FLAG.levels = 'on'; FLAG.sheet = 'on'; VIEWER.listed = false; VIEWER.gate = null; VIEWER.status = null; AUTH.currentUser = null; AGENT.name = 'Juno';
   resetSheetViewerVerdict();
   Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -224,11 +226,13 @@ const asksOf = () => net.calls.filter(([k, u]) => k === 'fetchWithAuth' && u.sta
 const levelsShown = () => !!$('[data-strip-tab="levels"]') || !!$('[data-strip-card-kind="levels"]');
 async function render(c) {
   const battle = oneDay();
-  const sheet = sheetHanded(c.S, c.listed) ? { sheetContext: ctx(battle) } : {};
+  // `handed: false`: the battle's own gate said no though the viewer's verdict is yes (review L2-3).
+  const sheet = (c.handed ?? sheetHanded(c.S, c.listed)) ? { sheetContext: ctx(battle) } : {};
   const bomb = { bombContext: { kind: 'agent', battleId: 'stock-battle', held: true, record: selectBombRecord(battle, 'AAPL', SHEET_NOW) } };
   await act(async () => {
     if (c.mount === 'browse') root.render(<AssetResearchModal asset={{ symbol: 'AAPL', name: 'Apple Inc', price: 103.2, percentChange: 0.6 }} onClose={() => {}} version={2} actionConfig={{ label: 'Add to Watchlist', onClick: () => {}, variant: 'primary' }} />);
-    else if (c.mount === 'battle') root.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} defaultTab="fundamental" wsPrice={103.2} {...sheet} {...bomb} />);
+    // Every Battle View mount passes agentBattleMount, the legacy one (wsPrice) too (review L2-3).
+    else if (c.mount === 'battle') root.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} agentBattleMount defaultTab="fundamental" wsPrice={103.2} {...sheet} {...bomb} />);
     else root.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} agentBattleMount defaultTab="fundamental" controlledQuote={{ posKey: 'position-agent', symbol: 'AAPL', price: 103.2, extremes: null }} {...sheet} {...bomb} />);
   });
   await flush();
@@ -294,6 +298,21 @@ describe('VW-5 — the table: every read × sheet × levels mode, an allowlisted
   }, 120_000);
 });
 
+describe('review L2-3 — a Battle View mount whose battle said no is today\'s modal under the viewer\'s yes', () => {
+  // In the table the battle's gate and the viewer's verdict both follow `listed`, so the modal's agentBattleMount clause
+  // never decided a cell. Here they part: the battle hands no context, the viewer is on the list.
+  it.each(['battle', 'held'])('%s: sheet \'allowlist\', no context handed, an allowlisted viewer, read and levels \'on\' — no sheet, no card', async (mount) => {
+    FLAG.read = 'on'; FLAG.sheet = 'allowlist'; FLAG.levels = 'on'; VIEWER.listed = true;
+    AUTH.currentUser = { uid: UID };
+    reset('LEVELS_ABOVE_ONE');
+    await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(true); });
+    setWidth(390);
+    await render({ mount, S: 'allowlist', listed: true, handed: false });
+    expect($('[data-shell-view]')).toBeNull();
+    expect(levelsShown()).toBe(false);
+  }, 60_000);
+});
+
 describe('VW-3 — a modal opened before the answer lands shows no card, and keeps none while it is open', () => {
   // Today's flags are read, sheet and levels all 'allowlist': there the battle mounts (the sheet's context handed by the
   // per-battle gate) are the one place a player sees PR B change — at PR A the read's own answer showed the card before the
@@ -319,6 +338,26 @@ describe('VW-3 — a modal opened before the answer lands shows no card, and kee
     reset('LEVELS_ABOVE_ONE');
     await render({ mount, S, listed: true });
     expect(levelsShown()).toBe(true); // a modal opened after the answer
+  }, 60_000);
+  // Review L2-2: at today's flags a failed ask (a 500, a 429, a network failure) reads false for the page's life (OB-4: no
+  // retry). The read still shows — its own route admits the list — and no modal opened after shows the card until a reload;
+  // before PR B the read's own admission showed it.
+  it.each([['battle', 500], ['held', 500], ['held', 429]])('%s: today\'s flags, the ask fails (%i) — the read shows, no card, and none on a reopen', async (mount, status) => {
+    FLAG.read = 'allowlist'; FLAG.sheet = 'allowlist'; FLAG.levels = 'allowlist'; VIEWER.listed = true; VIEWER.status = status;
+    AUTH.currentUser = { uid: UID };
+    reset('LEVELS_ABOVE_ONE');
+    await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(false); });
+    setWidth(390);
+    await render({ mount, S: 'allowlist', listed: true });
+    expect($('[data-strip-card-kind="read"]')).toBeTruthy();
+    expect(levelsShown()).toBe(false);
+    act(() => root.unmount()); container.remove(); fresh();
+    VIEWER.status = null; // the server would answer now: the page does not ask again
+    await act(async () => { await startSheetViewerVerdict(UID); });
+    expect(asksOf()).toBe(1);
+    reset('LEVELS_ABOVE_ONE');
+    await render({ mount, S: 'allowlist', listed: true });
+    expect(levelsShown()).toBe(false);
   }, 60_000);
   it('signed out: nothing is asked and no card shows, under any mode that would show it to the list', async () => {
     FLAG.read = 'on'; FLAG.sheet = 'on'; FLAG.levels = 'allowlist'; VIEWER.listed = true;
