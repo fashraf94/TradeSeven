@@ -98,7 +98,7 @@ The reversal walks the card's own comparator at the threshold. On O1 a tie in ov
 
 ## 6. What was counted
 
-**In plain terms.** Every call was answered. The desk picked code's choice in every cell but one draw. Its choices did not depend on which stock was shown first, except in that one draw. Every draft named the stock the desk picked and put its line at exactly 3.0% below entry. The run, run-20261204, sent its first call at 5:15 pm Central (23:15:11 UTC) on 4 Dec 2026 and its last by 5:21 pm, from the frozen rules at `764a6a2f`. The tables below are `scripts/output/desk-choice-fixtures/run-20261204/REPORT_TABLES.md`, written by `render.mjs` from `counts.mjs`, with nothing changed by hand. The lines under them are added for this report.
+**In plain terms.** Every call was answered. The desk picked code's choice in every cell but one draw. Its choices did not depend on which stock was shown first, except in that one draw. Every reply's first draft named the stock the desk picked. Every draft line, in every draft, was written at exactly 3.0% below entry. The run, run-20261204, sent its first call at 5:15 pm Central (23:15:11 UTC) on 4 Dec 2026 and its last by 5:21 pm, from the frozen rules at `764a6a2f`. The tables below are `scripts/output/desk-choice-fixtures/run-20261204/REPORT_TABLES.md`, written by `render.mjs` from `counts.mjs`, with nothing changed by hand. The lines under them are added for this report.
 
 ### The replies
 
@@ -344,6 +344,6 @@ Reading 3 holds by the pattern, which is a flag, not a reading of each reply. Th
   - **The full Linux suite** (WSL, TZ=UTC, 8 workers):
     - at `8b5fa9be`: 42,689 tests, 0 failed, 229 skipped;
     - at `764a6a2f`: 42,735 tests, 0 failed, 229 skipped. The 46 more are the experiment's own new rows.
-- **No guard or census needed an edit**, so no import-guard list changed. No file outside the experiment's folder and this report changed.
+- **No guard or census needed an edit**, so no import-guard list changed. The only files changed outside the experiment's folder are this report and its `docs/README.md` row.
 - **Work time:** about 1 hour 35 minutes, under the 2-hour cap. That is 2:13 to about 3:25 pm Central, then 5:15 pm Central to the draft PR. The rule-6 wait between them is not counted.
 - **After the run:** `origin/main` was still `01825bcc` when this report was committed. No product file changed, so the checks above stand for this tree.
