@@ -15,7 +15,7 @@
 
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
 import { weekdayShort } from './format.js';
-import { planRoomPx } from './ruleMarksPrimitive.js';
+import { planRoomPx, TICK_BARS, SQUARE } from './ruleMarksPrimitive.js';
 
 /**
  * ST-1 (build prompt of 3 Dec 2026, CL-1): the plot's one height on a phone on the read's path — set by the view, never
@@ -63,6 +63,14 @@ export function recentRange({ count, width, room = 0 }) {
 }
 
 /**
+ * SE-3 (V1.4's reading): the room (px) the read's 1D and 1W charts keep past the last bar while marks can be drawn — half a
+ * tick at the opening spacing, a square and 3 px — so the last day's ticks keep a touching place for their squares on the
+ * right (without it, pinched out or on a wide screen, a square can have no place nearer its own tick than another's). The
+ * plan's room (LV-9) is wider and wins while the levels can be drawn. On every card alike: a step never moves the range.
+ */
+export const MARKS_ROOM = Math.ceil((TICK_BARS / 2) * RECENT_BAR_PX + SQUARE + 3);
+
+/**
  * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, lit: number[], dailyDates: string[],
  *   smaOn?: boolean, plan?: object|null }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks
  *   the shown card (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4);
@@ -81,7 +89,9 @@ export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDate
   out.recentBars = true;
   // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the range leaves them their room on every
   // card alike (StockChart: the time scale's right offset in px). Never on the Battle chart (returned above).
-  if (planRoom === true) out.planRoom = planRoomPx([C.levels.stop, C.levels.target]);
+  // SE-3: the marks' room whenever the read has marks; the plan's room (wider) while the levels can be drawn.
+  const room = Math.max(planRoom === true ? planRoomPx([C.levels.stop, C.levels.target]) : 0, line.marks.length > 0 ? MARKS_ROOM : 0);
+  if (room > 0) out.planRoom = room;
   if (line.marks.length > 0) {
     out.ruleChip = { on: ruleOn === true, label: C.ruleChip };
     const exist = [...new Set(line.marks.map((m) => m.n))].sort((a, b) => a - b);

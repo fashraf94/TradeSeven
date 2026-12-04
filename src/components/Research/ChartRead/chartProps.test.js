@@ -39,7 +39,7 @@ describe('review L2-1: barsMatchTimeframe', () => {
 describe('chartReadProps', () => {
   it('1D: the raw candles (no note on the plot, R7-3), the Rule chip on, every mark that exists drawn (ST-7)', () => {
     const p = chartReadProps(at());
-    expect(p).toEqual({ candleBasis: 'raw', recentBars: true, ruleChip: { on: true, label: 'Rule' }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: ALL, lit: [], dailyDates: ['2026-11-17'] } });
+    expect(p).toEqual({ candleBasis: 'raw', recentBars: true, planRoom: CP.MARKS_ROOM, ruleChip: { on: true, label: 'Rule' }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: ALL, lit: [], dailyDates: ['2026-11-17'] } });
   });
   it('1W: the chip and the marks; no basis (1W bars are raw already, UC-5)', () => {
     const p = chartReadProps(at({ timeframe: '1W' }));
@@ -48,7 +48,7 @@ describe('chartReadProps', () => {
     expect(p.ruleMarks.shown).toEqual(ALL);
   });
   it('the Rule chip off: the chip stays, the marks go — but the shown card\'s marks stay, lit (ST-7)', () => {
-    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', recentBars: true, ruleChip: { on: false, label: 'Rule' } });
+    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', recentBars: true, planRoom: CP.MARKS_ROOM, ruleChip: { on: false, label: 'Rule' } });
     expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleMarks).toMatchObject({ shown: [1, 4], lit: [4, 1] });
     expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleChip).toEqual({ on: false, label: 'Rule' });
   });
@@ -115,7 +115,7 @@ describe('ST-7: Rule on draws every mark that exists, unlit unless the shown car
     const p = chartReadProps(at({ compact: true, ruleOn: false }));
     expect(p.ruleMarks).toBeUndefined();
     expect(p.ruleChip).toEqual({ on: false, label: 'Rule' });
-    expect(Object.keys(p).sort()).toEqual(['candleBasis', 'recentBars', 'ruleChip']);
+    expect(Object.keys(p).sort()).toEqual(['candleBasis', 'planRoom', 'recentBars', 'ruleChip']);
   });
   it('a tapped mark that does not exist is never lit', () => {
     const regime = chartReadProps(at({ line: L.REGIME_A, lit: [9, 1] }));

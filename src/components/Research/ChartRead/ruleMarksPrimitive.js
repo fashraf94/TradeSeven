@@ -301,8 +301,6 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     segments.push({ n: m.n, x0, x1, y0: y, y1: y, w });
     if (inPane(x0, x1, y, y)) wants.push({ n: m.n, lit: !!m.lit, ...dimmed, y, touch: [[x0 - SQUARE, y], [x1, y]], ends: [[x0, y], [x1, y]] });
   }
-  const placed = [];
-  const hairs = [];
   const STEP = SQUARE + 2;
   const S2 = SQUARE / 2;
   const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + S2) : y) : clamp(y, T + S2, H - S2));
@@ -310,31 +308,28 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   // FA-7 (build prompt of 4 Dec 2026): a square never shares a row with a plan word within WORD_ROW_CLEAR of it (LV-9: the
   // word names a plan line; a square names a mark).
   const nearWord = (x, cy) => plan.words.some((b) => cy - S2 < b.y1 + GAP && cy + S2 > b.y0 - GAP && x < b.x1 + WORD_ROW_CLEAR && x + SQUARE > b.x0 - WORD_ROW_CLEAR);
-  const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP) || nearWord(x, cy);
   const marksOnly = segments.filter((g) => typeof g.n === 'number');
-  // SE-3: the lit marks' squares first (the shown card cites them), so they take the touching places; then the rest in order.
-  const order = [...wants.filter((s) => s.lit), ...wants.filter((s) => !s.lit)];
-  const squares = order.map((s) => {
+  // Each square's places, in preference — none depends on where another square went.
+  const plans = wants.map((s) => {
     const own = marksOnly.filter((g) => g.n === s.n);
     const others = marksOnly.filter((g) => g.n !== s.n);
     const onLine = (x, cy) => segments.some((g) => g.n !== s.n && segmentMeetsSquare(g, x, cy));
-    const noSquare = ([px, py]) => inside(px) && !onSquare(px, py);
-    // Review LB1-3: clear of every square and of the plan's strokes (another mark's line may still pass under it).
-    const offPlan = ([px, py]) => noSquare([px, py]) && !plan.segments.some((g) => segmentMeetsSquare(g, px, py));
-    const clear = ([px, py]) => offPlan([px, py]) && !onLine(px, py);
+    const offPlan = ([px, py]) => inside(px) && !nearWord(px, py) && !plan.segments.some((g) => segmentMeetsSquare(g, px, py));
+    const clear = (p) => offPlan(p) && !onLine(p[0], p[1]);
     // SE-3: never where it could be read as another mark's — no other mark's stroke nearer the square than its own.
     const owned = ([px, py]) => { const d = Math.min(...own.map((g) => rectToSegment(px, py, g))); return others.every((g) => rectToSegment(px, py, g) >= d); };
     // SE-3: touching an end of its own tick, at its height — the far side from a plan word on its row first (FA-7), else the
-    // mark's own first side (a tick: left; the touch's bracket: right). A touching square needs no hairline.
+    // mark's own first side (a tick: left; the touch's bracket: right). A touching square is its own and needs no hairline.
     const row = plan.words.filter((b) => s.y - S2 < b.y1 && s.y + S2 > b.y0);
     const fromWords = ([px]) => Math.min(...row.map((b) => Math.max(b.x0 - (px + SQUARE), px - b.x1, 0)));
     const [ta, tb] = s.touch;
     const touch = (row.length > 0 && fromWords(tb) > fromWords(ta) ? [tb, ta] : [ta, tb]).filter(([, py]) => fit(py) === py);
-    let spot = touch.find(clear);
-    let joined = false;
-    if (!spot) {
-      // Else the nearest place by its distance to an end of the tick, joined to that end by one hairline: out along the row
-      // from either end, then a row above and below (over the tick too), up to four rows off and forty squares out.
+    // Else the nearest place by its distance to an end of the tick, joined to that end by one hairline: out along the row
+    // from either end, then a row above and below (over the tick too), up to four rows off and forty squares out — only
+    // where it is the mark's own and its hairline crosses no other mark's line (it would join the square to that mark).
+    let joinedPlaces = null;
+    const joined = () => {
+      if (joinedPlaces) return joinedPlaces;
       const xl = Math.min(ta[0], tb[0]);
       const xr = Math.max(ta[0], tb[0]);
       const mids = [];
@@ -344,26 +339,54 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
         ...(j === 0 ? [] : mids.map((x) => [x, j])),
       ]).filter(([x, j]) => !(j === 0 && (x === xl || x === xr))).map(([x, j]) => [x, fit(s.y + j * STEP)])
         .filter(([x, cy]) => !touch.some(([tx, ty]) => tx === x && ty === cy));
-      const ranked = around.map((p, i) => ({ p, i, d: Math.min(...s.ends.map((e) => rectToPoint(p[0], p[1], e))) }))
-        .sort((p, q) => p.d - q.d || p.i - q.i).map((c) => c.p);
-      // Its hairline never crosses another mark's line (it would join the square to that mark).
-      const free = (p) => !others.some((g) => hairMeets(hairOf(p, s.ends), g));
-      // Clear of every square, every other mark's line and the plan; else touching with another mark's line under it (the
-      // squares are drawn last, so no line crosses a number); else the nearest owned place with a line under it; else
-      // touching with a plan stroke under it. Never on another square, never near a plan word, never another mark's.
-      spot = ranked.find((p) => clear(p) && owned(p) && free(p)) ?? touch.find(offPlan) ?? ranked.find((p) => offPlan(p) && owned(p) && free(p))
-        // Pinched far out, a pane can hold no place nearer its own tick than another's: then the nearest clear place whose
-        // hairline crosses no other mark, the hairline saying whose it is (never no number for a mark the card cites); a
-        // plan stroke under it only after that.
-        ?? ranked.find((p) => clear(p) && free(p)) ?? ranked.find(clear) ?? touch.find(noSquare) ?? ranked.find(offPlan) ?? null;
-      joined = !!spot && !touch.includes(spot);
+      joinedPlaces = around.map((p, i) => ({ p, i, d: Math.min(...s.ends.map((e) => rectToPoint(p[0], p[1], e))) }))
+        .sort((p, q) => p.d - q.d || p.i - q.i).map((c) => c.p)
+        .filter((p) => offPlan(p) && owned(p) && !others.some((g) => hairMeets(hairOf(p, s.ends), g)))
+        .map((p) => ({ p, clear: clear(p), joined: true }));
+      return joinedPlaces;
+    };
+    // Clear of every square, every other mark's line and the plan (touching, else joined); else with another mark's line
+    // passing under it (the squares are drawn last, so no line crosses a number) — touching, else joined. Never on another
+    // square, never near a plan word, never another mark's: where no such place is left, no square (a question, V1.4).
+    const places = (free) => {
+      const t = touch.filter(([px, py]) => free(px, py)).map((p) => ({ p, clear: clear(p), joined: false }));
+      const touchClear = t.find((c) => c.clear);
+      if (touchClear) return touchClear;
+      const j = joined().filter((c) => free(c.p[0], c.p[1]));
+      // a plan stroke under a touching square only where nothing else is left (review LB1-3)
+      return j.find((c) => c.clear) ?? t.find((c) => offPlan(c.p)) ?? j[0] ?? t.find((c) => inside(c.p[0]) && !nearWord(c.p[0], c.p[1])) ?? null;
+    };
+    return { s, places };
+  });
+  // SE-3: one pass places the squares in an order — the lit marks first (the shown card cites them), then the rest. Where a
+  // pass leaves squares with no place of their own, those go first in the next pass (at most one pass a square): the pass
+  // that leaves fewest squares off (the lit ones first), then fewest hairlines, is drawn.
+  const litFirst = (list) => [...list.filter((p) => p.s.lit), ...list.filter((p) => !p.s.lit)];
+  const pass = (order) => {
+    const placed = [];
+    const free = (x, cy) => !placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP);
+    const out = [];
+    for (const { s, places } of order) {
+      const c = places(free);
+      if (!c) continue;
+      const [x, cy] = c.p;
+      placed.push({ x, y: cy });
+      out.push({ s, x, cy, joined: c.joined });
     }
-    if (!spot) return null;
-    const [x, cy] = spot;
-    placed.push({ x, y: cy });
-    if (joined) hairs.push({ op: 'hair', ...hairOf(spot, s.ends), w: HAIRLINE, n: s.n, ...(s.dim ? { dim: true } : {}) });
-    return { op: 'square', x, y: cy, n: s.n, lit: s.lit, ...(s.dim ? { dim: true } : {}) };
-  }).filter(Boolean).sort((p, q) => wants.findIndex((s) => s.n === p.n) - wants.findIndex((s) => s.n === q.n));
+    const off = order.filter(({ s }) => !out.some((o) => o.s === s));
+    return { out, off, score: [off.filter(({ s }) => s.lit).length, off.length, out.filter((o) => o.joined).length] };
+  };
+  const fewer = (a, b) => { const i = a.score.findIndex((v, k) => v !== b.score[k]); return i >= 0 && a.score[i] < b.score[i]; };
+  let order = litFirst(plans);
+  let best = pass(order);
+  for (let last = best, k = 0; k < plans.length && last.off.length > 0; k += 1) {
+    order = [...last.off, ...order.filter((p) => !last.off.includes(p))];
+    last = pass(order);
+    if (fewer(last, best)) best = last;
+  }
+  const hairs = best.out.filter((o) => o.joined).map(({ s, x, cy }) => ({ op: 'hair', ...hairOf([x, cy], s.ends), w: HAIRLINE, n: s.n, ...(s.dim ? { dim: true } : {}) }));
+  const squares = best.out.map(({ s, x, cy }) => ({ op: 'square', x, y: cy, n: s.n, lit: s.lit, ...(s.dim ? { dim: true } : {}) }))
+    .sort((p, q) => wants.findIndex((s) => s.n === p.n) - wants.findIndex((s) => s.n === q.n));
   // The plan under every mark; the hairlines over the marks' lines, under the plan's words; the squares last (FX-8).
   const ops = [...plan.under, ...lines, ...hairs, ...plan.words, ...squares];
   if (scene?.stub && isNum(scene.stub.value)) {
@@ -510,6 +533,7 @@ export class RuleMarksPrimitive {
 
   setScene(scene) {
     this.scene = scene || { items: [], stub: null };
+    this._layoutCache = null;
     if (this.attachedTo && typeof this.attachedTo.requestUpdate === 'function') this.attachedTo.requestUpdate();
   }
 
@@ -650,6 +674,25 @@ export class RuleMarksPrimitive {
     return isNum(a) && isNum(b) ? Math.abs(b - a) : null;
   }
 
+  /**
+   * SE-3: the layout for this draw — reused while nothing it read has changed (the scene, the pane, the inset, the bars'
+   * spacing, the chart's own lines and every coordinate the layout asked the library for), so a crosshair's move does not
+   * lay the squares out again (pinched out, about 1.5 ms). Any change lays them out afresh. `_layouts` counts the layouts.
+   */
+  _layoutOps(at, width, height, chartLines) {
+    const top = this.topInset || 0;
+    const c = this._layoutCache;
+    const sameLines = (p, q) => p.length === q.length && p.every((v, i) => Object.is(v, q[i]));
+    if (c && c.scene === this.scene && c.width === width && c.height === height && c.top === top && Object.is(c.spacing, at.spacing)
+      && sameLines(c.chartLines, chartLines) && c.calls.every(([f, arg, v]) => Object.is(at[f](arg), v))) return c.ops;
+    const calls = [];
+    const ask = (f) => (arg) => { const v = at[f](arg); calls.push([f, arg, v]); return v; };
+    const ops = layoutRuleMarks(this.scene, { toX: ask('toX'), toY: ask('toY'), spacing: at.spacing, width, height, top, chartLines });
+    this._layouts = (this._layouts || 0) + 1;
+    this._layoutCache = { scene: this.scene, width, height, top, spacing: at.spacing, chartLines: [...chartLines], calls, ops };
+    return ops;
+  }
+
   _draw(target) {
     const a = this.attachedTo;
     if (!a) return;
@@ -658,7 +701,7 @@ export class RuleMarksPrimitive {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
-      const ops = withLeaders(layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), leaderOps(labels, mediaSize.width));
+      const ops = withLeaders(this._layoutOps(at, mediaSize.width, mediaSize.height, this._lineYs(at.toY)), leaderOps(labels, mediaSize.width));
       const { ink, paper } = this.colors;
       // SE-2: an unlit mark's ink while another is lit — mixed over the paper (opaque); where a colour is not hex, at that alpha.
       const faint = mixHex(ink, paper, UNLIT_STRENGTH);

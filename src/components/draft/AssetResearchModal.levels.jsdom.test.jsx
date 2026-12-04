@@ -114,6 +114,7 @@ import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartRea
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
 import { formatPrice, formatPriceBare, formatRatio } from '../Research/ChartRead/format.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
+import { MARKS_ROOM } from '../Research/ChartRead/chartProps.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -391,15 +392,15 @@ describe("LV-9 / review LV2-1 — the plan's room past the last bar: the same ra
     expect(roomNow()).toBe(52);
     expect(handed()).toEqual([]);
   }, 30_000);
-  it('LV-7 (no levels) and a record without the card: no room', async () => {
+  it('LV-7 (no levels) and a record without the card: no plan room — the marks\' room only (SE-3, build prompt of 4 Dec 2026)', async () => {
     const body = structuredClone(RB.LEVELS_ABOVE_ONE);
     body.read.facts.ATR = null;
     await open('LEVELS_ABOVE_ONE', { body });
     expect($('[data-strip-tab="levels"]')).toBeTruthy();
-    expect(seen()).toEqual([]);
+    expect(new Set(seen())).toEqual(new Set([MARKS_ROOM]));
     remount();
     await open('VALID_BREAKOUT');
-    expect(seen()).toEqual([]);
+    expect(new Set(seen())).toEqual(new Set([MARKS_ROOM]));
   }, 30_000);
   it('a wide screen: the room whether or not the card is in view', async () => {
     globalThis.IntersectionObserver = IOStub;
