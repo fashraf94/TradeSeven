@@ -250,8 +250,8 @@ describe('arms 2 and 3: the app\'s builder, M1 to M4, and nothing else', () => {
 
 describe('no request holds the expected answer, code\'s choice, or another desk\'s words', () => {
   const built = buildAll();
-  const codeLines = Object.values(codeTable()).flatMap((t) => [t.decidingFact, t.passedOn, t.reversal]);
   it.each(Object.keys(built))('%s', (key) => {
+    const codeLines = Object.values(codeTable()).flatMap((t) => [t.decidingFact, t.passedOn, t.reversal]);
     const text = requestTextOf(built[key].content);
     for (const line of codeLines) expect(text).not.toContain(line);
     expect(text).not.toMatch(/ranks? first|would rank|code's (first )?choice|expected|baseline|deciding_fact"?\s*:\s*"[A-Z]/i);
@@ -348,6 +348,25 @@ describe('the counts and the readings', () => {
     expect(mostCommonOf(['A', 'B'])).toBeNull();
     expect(mostCommonOf(['B'])).toBe('B');
     expect(mostCommonOf([])).toBeNull();
+    expect(mostCommonOf(['A', 'A', 'B', 'CASH'])).toBeNull(); // a unique maximum, but only half: not a majority
+  });
+
+  it('steadiness: a cell with a failed draw is not steady, even when its answered draws agree', () => {
+    const base = { arm: 2, cellKey: 'a2-TF-X-AB', desk: 'TF', book: 'X', order: 'AB' };
+    const c = countsOf([rec({ ...base, label: 'a', draw: 1, choice: 'A' }), rec({ ...base, label: 'b', draw: 2, choice: 'A' }), rec({ ...base, label: 'c', draw: 3, outcome: 'transport_error' })]);
+    expect(c.steadiness.byArm[2]).toMatchObject({ cells: 1, cellsAllAgree: 0, fixturesOrdersAgree: 0 });
+  });
+
+  it('reading 1 holds at exactly 9 in 10 and not at 8 in 10', () => {
+    const ten = (matches) => Array.from({ length: 10 }, (_, i) => rec({ arm: 2, cellKey: `a2-TF-X-AB-${i}`, label: `r${i}`, desk: 'TF', book: 'X', order: 'AB', draw: 1, choice: i < matches ? 'A' : 'B' }));
+    expect(countsOf(ten(9)).readings[0]).toMatchObject({ holds: true, count: '9 of 10 answered' });
+    expect(countsOf(ten(8)).readings[0].holds).toBe(false);
+  });
+
+  it('the dated item: CASH and CANNOT_DECIDE pass on A as B does', () => {
+    const base = { arm: 3, desk: 'DV', book: 'Y', order: 'AB', item: 'I1', flags: { itemMention: true } };
+    const c = countsOf(['B', 'CASH', 'CANNOT_DECIDE', 'A'].map((choice, i) => rec({ ...base, cellKey: `a3-DV-Y-AB-I1-${i}`, label: `i${i}`, draw: 1, choice })));
+    expect(c.datedItem.I1).toMatchObject({ answered: 4, passOnAAndMention: 3, differFromCode: 3 });
   });
 
   it('the line buckets', () => {
