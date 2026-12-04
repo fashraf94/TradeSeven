@@ -708,6 +708,11 @@ describe('row 5: the geometry', () => {
     const [delisting] = pinGeometry(v9.pins, v9.chart);
     expect(delisting.y).toBe(chartGeometry(v9.chart).idea.flat().find((p) => p.i === 9).y);
   });
+  it('a pin across a close that is not final sits on its end, the last final point at or before it', () => {
+    const chart = chartFrom([[0.5, 0], null, [2.5, 0], [3, 0]]);
+    const [pin] = pinGeometry([{ kind: 'shake', from: 0, to: 2, fact: 'A shake' }], chart);
+    expect(pin.y).toBe(chartGeometry(chart).idea.flat().find((p) => p.i === 2).y);
+  });
   it('a chart of 100 000 final points still gives its positions', () => {
     const points = Array.from({ length: 100000 }, (_, i) => [i % 7, -(i % 5)]);
     const chart = chartFrom(points, { sessions: 100000 });
