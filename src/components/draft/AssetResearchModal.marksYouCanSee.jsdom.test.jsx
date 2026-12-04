@@ -3,6 +3,8 @@
 // MARKS YOU CAN SEE, THROUGH THE MODAL (build prompt of 4 Dec 2026, §3 and §5; spec docs/specs/CHART_READ_SPEC_V1.md V1.4).
 // The real modal on records made by the store's own evaluator (chartReadRecords.js), the read ON and CHART_LEVELS_MODE per
 // row — the levels harness (AssetResearchModal.levels.jsdom.test.jsx), its series also keeping what they are handed:
+//   SE-1   the phone's open as it happens (built before the read lands, rebuilt at the plot's height): the read's 1D chart
+//          lands on its last N bars, the room kept; 1W too where it has more than N; never the Battle chart
 //   SE-5   the chart's last-price tag follows the day's change the header prints, on the read's 1D and 1W; not on Battle
 // What the chart draws is read off the live marks primitive the modal hands the library (its scene and its price-scale
 // labels), the levelsOff golden's way.
@@ -33,6 +35,8 @@ vi.mock('../Research/Sheet/sheetViewer.js', async (importOriginal) => ({ ...(awa
 
 const net = vi.hoisted(() => ({ calls: [], daily: null, weekly: null, intraday: null, read: null }));
 const rec = vi.hoisted(() => ({ prims: [], detached: [], charts: [], series: [], range: [], lines: [] }));
+// SE-1: the time scale's width (the plot's, Phase 0 point 1: 335 px on a 390 px phone); 0 before the library lays it out.
+const PLOT = vi.hoisted(() => ({ w: 335 }));
 vi.mock('../../services/eodhdAPI', () => ({
   fetchHistoricalOHLCV: (symbol, timeframe) => {
     net.calls.push(['history', symbol, timeframe]);
@@ -55,7 +59,7 @@ vi.mock('../../utils/fetchWithAuth.js', () => ({ fetchWithAuth }));
 vi.mock('lightweight-charts', () => {
   const series = (kind, opts) => {
     const s = {
-      kind, opts, applied: [], setData() {}, createPriceLine(o) { rec.lines.push(o); return o; }, removePriceLine() {}, setMarkers() {},
+      kind, opts, applied: [], len: 0, setData(d) { s.len = Array.isArray(d) ? d.length : 0; }, createPriceLine(o) { rec.lines.push(o); return o; }, removePriceLine() {}, setMarkers() {},
       priceScale() { return { applyOptions() {} }; }, applyOptions(o) { s.applied.push(o); }, priceToCoordinate: (p) => 1000 - p,
       attachPrimitive(p) { rec.prims.push({ series: s, primitive: p }); p.attached({ chart: s.chart, series: s, requestUpdate() {} }); },
       detachPrimitive(p) { rec.detached.push(p); p.detached(); },
@@ -68,7 +72,7 @@ vi.mock('lightweight-charts', () => {
         opts,
         addSeries: (k, o) => { const s = series(k, o); s.chart = chart; rec.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
         subscribeClick() {}, unsubscribeClick() {},
-        timeScale() { return { applyOptions(o) { rec.range.push(['ts', o]); }, fitContent() { rec.range.push('fit'); }, scrollToRealTime() { rec.range.push('realtime'); }, setVisibleLogicalRange(r) { rec.range.push(['set', r]); }, getVisibleLogicalRange() { return null; }, timeToCoordinate: (t) => t / 1000, timeToIndex: (t) => t, logicalToCoordinate: (l) => l * 8 }; },
+        timeScale() { return { applyOptions(o) { rec.range.push(['ts', o]); }, fitContent() { rec.range.push('fit'); }, scrollToRealTime() { rec.range.push('realtime'); }, setVisibleLogicalRange(r) { rec.range.push(['set', r]); }, getVisibleLogicalRange() { return null; }, width: () => PLOT.w, timeToCoordinate: (t) => t / 1000, timeToIndex: (t) => t, logicalToCoordinate: (l) => l * 8 }; },
         paneSize: () => ({ width: 2_000_000_000, height: 400 }),
         applyOptions(o) { if (o && 'height' in o) rec.range.push(['height', o.height]); }, remove() {},
       };
@@ -100,6 +104,7 @@ import { selectBombRecord } from '../Research/BombMode/selectBombRecord.js';
 import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
+import { recentRange, recentBarCount, PHONE_PLOT_H } from '../Research/ChartRead/chartProps.js';
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
 import { formatPrice, formatPriceBare, formatRatio } from '../Research/ChartRead/format.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
@@ -183,8 +188,15 @@ const openBrowse = async (price = 103.2) => {
   await flush();
 };
 const toChart = async () => { if ($('[data-shell-view]')?.dataset.shellView !== 'chart') await click($('[data-shell-pill="chart"]')); };
-const open = async (state, { width = 390, mount = 'browse', price, body } = {}) => {
+/** SE-1: a read held back until the row lets it go (`hold.go()`), as a phone's read lands after the chart is built. */
+const hold = { go: null };
+const open = async (state, { width = 390, mount = 'browse', price, body, held = false } = {}) => {
   reset(state, body);
+  if (held) {
+    const answer = body ?? RB[state];
+    const gate = new Promise((go) => { hold.go = go; });
+    net.read = () => gate.then(() => ({ ok: true, status: 200, json: async () => structuredClone(answer) }));
+  }
   setWidth(width);
   if (mount === 'browse') await openBrowse(price); else await openBattle();
   await toChart();
@@ -216,6 +228,74 @@ const bare = (s) => s.replace(/^\$/, '');
 const candle = () => rec.series.filter((s) => s.kind === 'Candlestick').at(-1);
 const tagTone = () => candle()?.applied.filter((o) => 'priceLineColor' in o).map((o) => o.priceLineColor).at(-1) ?? null;
 const arrow = () => $('[data-shell-change]')?.textContent.trim()[0] ?? null;
+
+describe('SE-1 — the phone\'s open as it happens: the read\'s 1D chart lands on its last N bars', () => {
+  // The library's frames, run when a row says so (StockChart applies SE-1 a frame after a build, once the width is known).
+  const raf = { next: 1, q: new Map() };
+  beforeEach(() => {
+    raf.q.clear();
+    vi.stubGlobal('requestAnimationFrame', (cb) => { const id = raf.next++; raf.q.set(id, cb); return id; });
+    vi.stubGlobal('cancelAnimationFrame', (id) => { raf.q.delete(id); });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); PLOT.w = 335; });
+  const frames = async () => {
+    for (let k = 0; k < 10 && raf.q.size > 0; k++) {
+      const now = [...raf.q.values()];
+      raf.q.clear();
+      await act(async () => { for (const f of now) f(0); });
+      await flush();
+    }
+  };
+  const builds = () => rec.range.filter((r) => Array.isArray(r) && r[0] === 'built');
+  const sets = () => rec.range.filter((r) => Array.isArray(r) && r[0] === 'set').map((r) => r[1]);
+  const roomOfLast = () => builds().at(-1)?.[1]?.rightOffsetPixels ?? 0;
+  it('a phone: built before the read lands, rebuilt at the plot\'s height, then the last 47 bars with the room kept — set once, after the last build', async () => {
+    await open('VALID_BREAKOUT', { held: true });
+    await frames();
+    // before the read: the chart as today — built, fitted, nothing set
+    expect(builds().length).toBeGreaterThan(0);
+    expect(sets()).toEqual([]);
+    const before = builds().length;
+    await act(async () => { hold.go(); });
+    await flush();
+    await frames();
+    expect(builds().length).toBeGreaterThan(before); // premise: the read's landing rebuilds the chart
+    expect(rec.charts.at(-1).opts.height).toBe(PHONE_PLOT_H);
+    const want = recentRange({ count: candle().len, width: 335, room: roomOfLast() });
+    expect(recentBarCount(335)).toBe(47);
+    expect(candle().len).toBeGreaterThan(47);
+    expect(sets()).toEqual([want]);
+    const at = rec.range.findIndex((r) => Array.isArray(r) && r[0] === 'set');
+    expect(rec.range.slice(at + 1).filter((r) => Array.isArray(r) && r[0] === 'built')).toEqual([]);
+    // the room the range keeps: the last bar ends `room` px short of the right edge
+    expect(roomOfLast()).toBeGreaterThan(0);
+    expect((want.to - (candle().len - 0.5)) * ((335 - roomOfLast()) / 47)).toBeCloseTo(roomOfLast(), 6);
+  }, 30_000);
+  it('1W with fewer bars than N: fitted as today; the Battle chart: never; back to 1D: its last bars again', async () => {
+    await open('VALID_BREAKOUT', { mount: 'battle' });
+    await frames();
+    rec.range.length = 0;
+    await click(chartBtn('1W'));
+    await frames();
+    // the fixture's 1W has five bars: fewer than N — fitted, as today, and nothing set
+    expect(candle().len).toBeLessThan(recentBarCount(335));
+    expect(sets()).toEqual([]);
+    rec.range.length = 0;
+    await click(chartBtn('battle'));
+    await frames();
+    expect(sets()).toEqual([]);
+    rec.range.length = 0;
+    await click(chartBtn('1D'));
+    await frames();
+    expect(sets()).toEqual([recentRange({ count: candle().len, width: 335, room: roomOfLast() })]);
+  }, 30_000);
+  it('no width yet (the library has not laid the plot out): nothing set, the chart fitted as today', async () => {
+    PLOT.w = 0;
+    await open('VALID_BREAKOUT');
+    await frames();
+    expect(sets()).toEqual([]);
+  }, 30_000);
+});
 
 describe('SE-5 — the last-price tag follows the header\'s ▲ / ▼ on the read\'s 1D and 1W; Battle and today\'s modal untouched', () => {
   it.each([['above', 1, '▲', 'up'], ['below', -1, '▼', 'down']])('the price %s the previous close: the header and the tag agree, on 1D then 1W', async (_k, sign, want, tone) => {
