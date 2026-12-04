@@ -252,7 +252,8 @@ export const CHART_LEVELS_MODES = Object.freeze(['off', 'allowlist', 'on']);
  *                without either, no card (fail closed).
  *   'on'         every player the read is shown to.
  *
- * RUNWAY: 'off' shipped with the levels build (its PR B, dark). CURRENT: 'off'.
+ * RUNWAY: 'off' shipped with the levels build (its PR B, dark). CURRENT: 'allowlist'
+ * (that build's PR C, 3 Dec 2026).
  * 'allowlist' is that build's PR C (one line, with its pin); 'on' a later one-line
  * founder PR, never a build PR, after a clean live session on the allowlist; each
  * step moves the first row of chartLevelsFlag.test.js in the same commit
@@ -266,7 +267,7 @@ export const CHART_LEVELS_MODES = Object.freeze(['off', 'allowlist', 'on']);
  * are shown.
  */
 // Pinned by: chartLevelsFlag.test.js (the pin and this value move together — BUILD_RULES §2).
-export const CHART_LEVELS_MODE = 'off';
+export const CHART_LEVELS_MODE = 'allowlist';
 
 /** The views a stock's research modal can open on when no rule below asks for another (OV-4). */
 export const RESEARCH_MODAL_OPENING_VIEWS = Object.freeze(['analysis', 'chart']);
