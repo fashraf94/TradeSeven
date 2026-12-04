@@ -41,18 +41,7 @@
   },
   "soFar": {
     "label": "So far",
-    "gainOrLoss": {
-      "label": "Gain or loss",
-      "text": "+2.06%",
-      "sub": "+$218.35",
-      "dir": 1
-    },
-    "against": {
-      "label": "Against XLV",
-      "text": "+1.05%",
-      "sub": "+$111.18",
-      "dir": 1
-    }
+    "waiting": "ZVQN has no closing price for 5 Nov yet."
   },
   "shakesLive": true,
   "held": {
@@ -123,39 +112,39 @@
       },
       {
         "i": 10,
-        "idea": 1.2,
-        "context": 0.84,
-        "final": true
+        "idea": null,
+        "context": null,
+        "final": false
       },
       {
         "i": 11,
-        "idea": 1.47,
-        "context": 0.9,
-        "final": true
+        "idea": null,
+        "context": null,
+        "final": false
       },
       {
         "i": 12,
-        "idea": 1.81,
-        "context": 0.93,
-        "final": true
+        "idea": null,
+        "context": null,
+        "final": false
       },
       {
         "i": 13,
-        "idea": 2.06,
-        "context": 1.01,
-        "final": true
+        "idea": null,
+        "context": null,
+        "final": false
       }
     ],
     "sessions": 60,
     "key": {
       "idea": {
         "label": "This idea",
-        "text": "+2.06%",
+        "text": "+1.58%",
         "dir": 1
       },
       "context": {
         "label": "XLV",
-        "text": "+1.01%",
+        "text": "+0.79%",
         "dir": 1
       }
     },
@@ -219,11 +208,7 @@
         "short": "+$259.60",
         "dir": 1
       },
-      "plDay": {
-        "text": "+$26.40",
-        "short": "+$26.40",
-        "dir": 1
-      },
+      "plDay": null,
       "shares": "220",
       "positionValue": "$6,265.60",
       "entry": "27.30",

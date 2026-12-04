@@ -13,7 +13,7 @@
 // null, 2) and one line feed, UTF-8, keys in the order of Appendix A.
 //
 // WHOSE WORDS (RP-4). A line the book has today is made by the book's own exported code: its formatters (bookView.js
-// dayLabel, pctText, signedAmount, moneyText, deskNamesOf, deskOwnWords) and its fixed lines (bookViewCopy.js). Where
+// dayLabel, pctText, signedAmount, moneyText, deskNamesOf, deskOwnWords) and its written lines (bookViewCopy.js). Where
 // the book makes a line in code it does not export, the line is written here in exactly the form that code gives, and
 // marked "Form copied" below; the build report lists every one. A line the book does not have yet takes the spec's §5
 // wording (NEW_LINES).
@@ -147,7 +147,7 @@ function keyOf(label, pct) {
 }
 
 /** One name, every field the book sends for its state (Amendment A IA-11; bookView.js nameView :503-559, groupOf :648). */
-function nameOf(n, dateOf) {
+function nameOf(n, dateOf, dayBase) {
   const entry = priceText(n.avgCost ?? null);
   const line = priceText(n.level ?? null);
   const shares = n.shares === undefined ? undefined : SHARES.format(n.shares);
@@ -178,7 +178,7 @@ function nameOf(n, dateOf) {
         state: 'held',
         mark: priceText(n.mark),
         plOpen: signedAmount(valueCents - costCents),
-        plDay: signedAmount(valueCents - cents(n.shares, n.prevMark)),
+        plDay: dayBase ? signedAmount(valueCents - cents(n.shares, n.prevMark)) : null,
         shares,
         positionValue: moneyText(valueCents),
         entry,
@@ -249,7 +249,7 @@ function pinsOf(spec, dateOf, nights, points) {
     const night = nights.findIndex((n) => n.i === p.to);
     return night >= 0 ? { ...p, night } : p;
   });
-  return { pins, hidden: shakes.length - shown.length, shakeCount: shakes.length };
+  return { pins, notShown: shakes.length - shown.length, shakeCount: shakes.length };
 }
 
 /** The view of one invented idea, keys in the order of Appendix A. */
@@ -264,7 +264,10 @@ function viewOf(spec) {
   };
   const desk = deskOfSlot(spec.slot);
   const running = spec.state === 'holding' || spec.state === 'selling';
-  const names = spec.names.map((n) => nameOf(n, dateOf));
+  // A held name's P/L Day takes the close before as its base: when that close is not final, the book sends no figure
+  // (bookView.js nameView: prevOk, with ledgerHeld of the row before).
+  const beforeLast = spec.points ? spec.points[spec.points.length - 2] : undefined;
+  const names = spec.names.map((n) => nameOf(n, dateOf, beforeLast !== null));
   const thesis = {
     text: spec.thesis.author === 'agent' ? deskOwnWords(spec.thesis.text, { names: DESK_NAMES }) : spec.thesis.text,
     byline: spec.thesis.author === 'agent' ? DESK_NAMES[desk].name : THESIS_BY_FOUNDER,
@@ -319,7 +322,7 @@ function viewOf(spec) {
   } else {
     view.soFar = { label: NEW_LINES.soFar, waiting: QUALITY_REASONS[spec.waiting.quality](spec.waiting.symbol, dayLabel(dateOf(last.i))) };
   }
-  const { pins, hidden, shakeCount } = pinsOf(spec, dateOf, nights, points);
+  const { pins, notShown, shakeCount } = pinsOf(spec, dateOf, nights, points);
   view.shakesLive = spec.shakesLive;
   view.held = spec.shakesLive ? { text: NEW_LINES.held(shakeCount), form: shakeCount === 0 ? 'none' : 'shaken' } : null;
   const chart = {
@@ -337,7 +340,7 @@ function viewOf(spec) {
   view.pinsLegend = ['shake', 'sold_at_line', 'delisted']
     .filter((kind) => pins.some((p) => p.kind === kind))
     .map((kind) => ({ kind, text: NEW_LINES.legend[kind] }));
-  if (hidden > 0) view.morePins = NEW_LINES.morePins(hidden);
+  if (notShown > 0) view.morePins = NEW_LINES.morePins(notShown);
   if (spec.shakesLive && pins.length === 0) view.noPins = NEW_LINES.noPins;
   view.nights = nights;
   view.nightLabels = { call: NEW_LINES.nightCall, last: NEW_LINES.lastNight };
@@ -407,7 +410,7 @@ const SAMPLES = Object.freeze([
     state: 'holding', slot: 'medium', entry: '2026-11-02', source: 'research',
     kind: 'Sector', subject: 'Building materials before the spring season',
     thesis: {
-      author: 'agent', admitted: '2026-10-29',
+      author: 'agent', admitted: '2026-10-30',
       text: 'Builders order brick, ore and lime 3 months before spring. All 4 names trade below last year’s prices while their order books are fuller.',
     },
     comparison: 'XLB',
@@ -531,17 +534,20 @@ const SAMPLES = Object.freeze([
       },
     },
     comparison: 'XLV',
-    points: [[0.18, 0.08], [0.35, 0.20], [0.62, 0.26], [0.70, 0.41], [0.95, 0.47], [1.21, 0.52], [1.10, 0.61], [1.42, 0.66], [1.66, 0.70], [1.58, 0.79], [1.20, 0.84], [1.47, 0.90], [1.81, 0.93], [2.06, 1.01]],
+    // ZVQN's delisting came with no cash at close 10: from then on it has no close of its own, so no close is final
+    // (ledger.js marks it carried forward) and the first mark waits (bookView.js gapOf).
+    points: [[0.18, 0.08], [0.35, 0.20], [0.62, 0.26], [0.70, 0.41], [0.95, 0.47], [1.21, 0.52], [1.10, 0.61], [1.42, 0.66], [1.66, 0.70], [1.58, 0.79], null, null, null, null],
     shakesLive: true,
     shakes: [],
+    waiting: { symbol: 'ZVQN', quality: 'carried_forward' },
     events: [{ kind: 'delisted', symbol: 'ZVQN', at: 10, waiting: true }],
     nights: [
       hold(10, 'ZVQN was delisted when its merger closed; code sells it when a price comes. QBLV holds.'),
       hold(13, 'Visits rose again this month. Holding.'),
     ],
     names: [
-      { symbol: 'QBLV', state: 'held', shares: 220, avgCost: 27.30, mark: 28.48, prevMark: 28.36, level: 25.10 },
-      { symbol: 'ZVQN', state: 'delisted', shares: 75, avgCost: 61.40, level: 56.50, carried: 60.85 },
+      { symbol: 'QBLV', state: 'held', shares: 220, avgCost: 27.30, mark: 28.48, level: 25.10 },
+      { symbol: 'ZVQN', state: 'delisted', shares: 75, avgCost: 61.40, level: 56.50 },
     ],
   },
   {

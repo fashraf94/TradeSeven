@@ -75,6 +75,7 @@ const DEFECTS = [
   { rule: 'C-3', at: 'place', n: 1, why: 'place 0', only: true, plant: (v) => { v.place = 0; } },
   { rule: 'C-3', at: 'place', n: 1, why: 'place 1.5', only: true, plant: (v) => { v.place = 1.5; } },
   { rule: 'C-3', at: 'place', n: 1, why: 'place as words', only: true, plant: (v) => { v.place = '1'; } },
+  { rule: 'C-3', at: 'place', n: 1, why: 'place 2, where version 1 is always 1', only: true, plant: (v) => { v.place = 2; } },
   // C-4: the head's words, the desk, the thesis's own fields
   { rule: 'C-4', at: 'slotLabel', n: 1, why: 'an empty slot label', only: true, plant: (v) => { v.slotLabel = ''; } },
   { rule: 'C-4', at: 'deskName', n: 1, why: 'no desk name', only: true, plant: (v) => del(v, 'deskName') },
@@ -99,6 +100,8 @@ const DEFECTS = [
   { rule: 'C-6', at: 'soFar.gainOrLoss.sub', n: 1, why: 'no amount under the percent', only: true, plant: (v) => del(v.soFar.gainOrLoss, 'sub') },
   { rule: 'C-6', at: 'soFar.against.dir', n: 1, why: 'a colour sent as words', only: true, plant: (v) => { v.soFar.against.dir = '1'; } },
   { rule: 'C-6', at: 'soFar.against.text', n: 1, why: 'an empty percent', only: true, plant: (v) => { v.soFar.against.text = ''; } },
+  { rule: 'C-6', at: 'soFar', n: 5, why: 'the figures while the last close is not final (RP-6)', only: true, plant: (v) => { v.soFar = sample(1).soFar; } },
+  { rule: 'C-6', at: 'soFar', n: 9, why: 'the figures while a delisting leaves the last close not final', only: true, plant: (v) => { v.soFar = sample(1).soFar; } },
   // C-7: the second mark
   { rule: 'C-7', at: 'shakesLive', n: 1, why: 'shakesLive sent as words', only: false, plant: (v) => { v.shakesLive = 'yes'; } },
   { rule: 'C-7', at: 'held', n: 4, why: 'a second mark while shakes are not live', only: true, plant: (v) => { v.held = { text: 'Not shaken yet', form: 'none' }; } },
@@ -127,6 +130,8 @@ const DEFECTS = [
   { rule: 'C-8', at: 'chart.line', n: 1, why: 'a level that is null', only: true, plant: (v) => { v.chart.line = null; } },
   { rule: 'C-8', at: 'chart.line.at', n: 1, why: 'a level sent as words', only: true, plant: (v) => { v.chart.line.at = '-6.5'; } },
   { rule: 'C-8', at: 'chart.line.label', n: 1, why: 'a level with no label', only: true, plant: (v) => { v.chart.line.label = ''; } },
+  { rule: 'C-8', at: 'chart.line', n: 2, why: 'a level for an idea of 3 names', only: true, plant: (v) => { v.chart.line = { label: 'Its line', at: -8 }; } },
+  { rule: 'C-8', at: 'chart.line', n: 4, why: 'a level for an idea of 2 names, 1 of them sold', only: true, plant: (v) => { v.chart.line = { label: 'Its line', at: -8 }; } },
   // C-9: the pins
   { rule: 'C-9', at: 'pins', n: 1, why: 'pins that are null', only: false, plant: (v) => { v.pins = null; } },
   { rule: 'C-9', at: 'pins', n: 10, why: 'six pins', only: false, plant: (v) => { v.pins.push({ ...v.pins[4], from: 19, to: 19 }); } },
@@ -141,6 +146,14 @@ const DEFECTS = [
     plant: (v) => { v.pins.unshift({ kind: 'shake', from: 3, to: 4, fact: 'A shake', tag: 'Fell alone' }); },
   },
   { rule: 'C-9', at: 'pins[0].fact', n: 1, why: 'a pin with no fact', only: true, plant: (v) => { v.pins[0].fact = ''; } },
+  {
+    rule: 'C-9', at: 'pins[1].to', n: 5, why: 'a shake ending on a close that is not final (RP-6)', only: true,
+    plant: (v) => { v.pins.push({ kind: 'shake', from: 9, to: 10, fact: 'A shake', tag: 'Fell alone' }); },
+  },
+  {
+    rule: 'C-9', at: 'pins[0].from', n: 1, why: 'a shake starting on a close that is not final (RP-6)', only: true,
+    plant: (v) => { v.chart.points[5] = { i: 5, idea: null, context: null, final: false }; },
+  },
   { rule: 'C-9', at: 'pins[0].tag', n: 1, why: 'an empty tag', only: true, plant: (v) => { v.pins[0].tag = ''; } },
   { rule: 'C-9', at: 'pins[0]', n: 1, why: 'a pin sent as words', only: false, plant: (v) => { v.pins[0] = 'A shake'; } },
   // C-10: the legend
@@ -176,6 +189,10 @@ const DEFECTS = [
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place below 0', only: true, plant: (v) => { v.pins[0].night = -1; } },
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place of 1.5', only: true, plant: (v) => { v.pins[0].night = 1.5; } },
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place sent as words', only: true, plant: (v) => { v.pins[0].night = '6'; } },
+  {
+    rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place parsed from a file that cannot be compared', only: true,
+    plant: (v) => { v.pins[0].night = JSON.parse('{"toString":null}'); },
+  },
   // C-14: the names
   { rule: 'C-14', at: 'names', n: 1, why: 'no names', only: true, plant: (v) => { v.names = []; } },
   { rule: 'C-14', at: 'names', n: 1, why: 'names that are null', only: true, plant: (v) => { v.names = null; } },
@@ -240,7 +257,9 @@ describe('row 2: every rule can fail, at its path', () => {
 
 const ALLOWED = [
   { why: 'a byline and a date of null', n: 1, plant: (v) => { v.thesis.byline = null; v.thesis.date = null; } },
-  { why: 'no level for an idea of several names', n: 1, plant: (v) => del(v.chart, 'line') },
+  { why: 'no level for an idea of 1 name: its line may be unknown (IA-1)', n: 1, plant: (v) => del(v.chart, 'line') },
+  { why: 'the waiting form while every close is final: the book may hold its figures', n: 1, plant: (v) => { v.soFar = { label: 'So far', waiting: 'Waiting on the book' }; } },
+  { why: 'a sale on a close that is not final (IA-6)', n: 8, plant: (v) => { v.pins = [{ kind: 'sold_at_line', from: 13, to: 13, fact: 'A sale' }]; v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }]; } },
   { why: 'a pin with no tag and no night', n: 1, plant: (v) => { del(v.pins[0], 'tag'); del(v.pins[0], 'night'); } },
   { why: 'a held name with a distance of null (IA-1)', n: 1, plant: (v) => { v.names[0].distance = null; } },
   { why: 'a thesis with one later part gone', n: 9, plant: (v) => del(v.thesis, 'question') },
@@ -342,6 +361,27 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(read.problems.length).toBeGreaterThan(0);
     expect(read.problems).toEqual(checkIdeaView(view).problems);
     expect(read.page).toEqual({ ...clean, ...lost(clean) });
+  });
+
+  // Two checks read another part: the figures against the chart's last close (RP-6), the level against the count of
+  // names. When that other part is itself at fault, it is the one dropped, and the check does not drop this one too.
+  it.each([
+    ['a last point that is not final but holds a value', (v) => { v.chart.points[10].idea = 0.5; }, 'chart.points[10].idea'],
+    ['points that are not a list', (v) => { v.chart.points = 'none'; }, 'chart.points'],
+  ])('sample 5 sent with figures and %s loses its chart, not its first mark', (_why, plant, path) => {
+    const view = planted(5, (v) => { v.soFar = sample(1).soFar; plant(v); });
+    const read = readIdeaView(view);
+    // Its pins lose their points too: every problem is the chart part's, and none is the first mark's.
+    expect(read.problems).toContainEqual({ path, rule: 'C-8' });
+    expect(read.problems.filter((p) => !/^(chart|pins)/.test(p.path))).toEqual([]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.soFar).toEqual(sample(1).soFar);
+  });
+  it('sample 1 sent with names that are not a list loses its names, not its chart or its level', () => {
+    const read = readIdeaView(planted(1, (v) => { v.names = 'QZRV'; }));
+    expect(read.problems).toEqual([{ path: 'names', rule: 'C-14' }]);
+    expect(read.page.names).toBeNull();
+    expect(read.page.chart.line).toEqual(sample(1).chart.line);
   });
 
   // What the page reads from each part, field by field: the view's own values, an absent tag, night, level or exit
@@ -568,20 +608,58 @@ describe('row 5: the geometry', () => {
     expect(pinGeometry(null, sample(1).chart)).toEqual([]);
   });
 
-  it('sample 1: its pin sits at the middle of its 2 sessions, on the idea\'s value at its end', () => {
+  it('sample 1: its pin sits at the middle of its 2 sessions, on the drawn line halfway between them', () => {
     const { v, g } = geometryOf(1);
     const [pin] = pinGeometry(v.pins, v.chart);
+    const start = g.idea.flat().find((p) => p.i === 5);
     const end = g.idea.flat().find((p) => p.i === 6);
-    expect(pin.x).toBeCloseTo((g.idea.flat().find((p) => p.i === 5).x + end.x) / 2, 9);
-    expect(pin.fromX).toBe(g.idea.flat().find((p) => p.i === 5).x);
+    expect(pin.x).toBeCloseTo((start.x + end.x) / 2, 9);
+    expect(pin.fromX).toBe(start.x);
     expect(pin.toX).toBe(end.x);
-    expect(pin.y).toBe(end.y);
+    expect(pin.y).toBeCloseTo((start.y + end.y) / 2, 9);
   });
-  it('a pin ending on a point that is not final sits on the last final point before it', () => {
+  // The drawn line's height at x, read off the runs chartGeometry returns (by x, not by index), or null.
+  const drawnYAt = (g, x) => {
+    for (const run of g.idea) {
+      for (let k = 0; k < run.length; k += 1) {
+        if (Math.abs(run[k].x - x) < 1e-9) return run[k].y;
+        const next = run[k + 1];
+        if (next && run[k].x < x && x < next.x) return run[k].y + (next.y - run[k].y) * ((x - run[k].x) / (next.x - run[k].x));
+      }
+    }
+    return null;
+  };
+  it.each(CHART_SAMPLES)('sample %i: every pin sits on the drawn line wherever the line passes its x (spec §4)', (n) => {
+    const { page } = readIdeaView(sample(n));
+    const g = chartGeometry(page.chart);
+    const pins = pinGeometry(page.pins, page.chart);
+    let onLine = 0;
+    for (const pin of pins) {
+      const y = drawnYAt(g, pin.x);
+      if (y !== null) { expect(pin.y).toBeCloseTo(y, 9); onLine += 1; }
+    }
+    // Every sample's pins but sample 9's delisting (on a close that is not final) have a line under them.
+    expect(onLine).toBe(n === 9 ? pins.length - 1 : pins.length);
+  });
+  it('a pin over 4 sessions sits on the point in its middle', () => {
+    const chart = chartFrom([[0.2, 0], [0.4, 0], [1.1, 0], [0.9, 0], [-1.3, 0], [-0.8, 0], [-2.2, 0]]);
+    const [pin] = pinGeometry([{ kind: 'shake', from: 2, to: 6, fact: 'A shake' }], chart);
+    expect(pin.y).toBe(chartGeometry(chart).idea.flat().find((p) => p.i === 4).y);
+  });
+  it('a pin where no drawn line passes sits on the last final point at or before its end', () => {
     const v = sample(8);
     const [pin] = pinGeometry([{ kind: 'sold_at_line', from: 6, to: 6, fact: 'A sale' }], v.chart);
     const before = chartGeometry(v.chart).idea.flat().find((p) => p.i === 5);
     expect(pin.y).toBe(before.y);
+    const v9 = sample(9);
+    const [delisting] = pinGeometry(v9.pins, v9.chart);
+    expect(delisting.y).toBe(chartGeometry(v9.chart).idea.flat().find((p) => p.i === 9).y);
+  });
+  it('a chart of 100 000 final points still gives its positions', () => {
+    const points = Array.from({ length: 100000 }, (_, i) => [i % 7, -(i % 5)]);
+    const chart = chartFrom(points, { sessions: 100000 });
+    expect(() => chartGeometry(chart)).not.toThrow();
+    expect(allFinite(pinGeometry([{ kind: 'shake', from: 10, to: 20, fact: 'A shake' }], chart))).toBe(true);
   });
   it('a pin with no final point at or before it sits on the zero level', () => {
     const chart = chartFrom([null, null, [1.5, 0.4], [2.1, 0.6]]);
@@ -651,7 +729,7 @@ describe('row 7: the reader makes no string and no figure', () => {
 
 // ── ROW 10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Every module a source names: static imports and re-exports, any `import(` and any `require(`. */
+/** Every module a source names: import and export lines, any `import(` and any `require(`. */
 function importsOf(source) {
   const named = [];
   for (const m of source.matchAll(/^\s*(?:import|export)\s[^;]*?\bfrom\s*['"]([^'"]+)['"]/gm)) named.push(m[1]);

@@ -7,7 +7,7 @@
 //   the reader    readIdeaView: the page's model. A field it does not know is ignored; a part with a problem is dropped
 //                 and the rest is read (RP-10); while shakes are not measured, nothing about them is read (RP-9). It makes
 //                 no string and no figure: every text it returns is the view's own, unchanged (RP-2).
-//   the geometry  chartGeometry and pinGeometry: chart points and pins as positions in the chart's fixed box (RP-3, RP-7).
+//   the geometry  chartGeometry and pinGeometry: chart points and pins as positions in the chart's own box (RP-3, RP-7).
 //
 // PURE AND NODE-CLEAN. No React, no browser API, no import from api/, from src/components/CommandCenter/ or from
 // src/screens/filmRoomV2/ (RP-13). The Practice Field's server tests import this module to check their own view
@@ -16,18 +16,19 @@
 // THE RULES. Each is one row (or a group of rows) of Appendix A as Amendment A left it:
 //   C-1   version is 1                                   C-10  pinsLegend: exactly one entry per kind present in pins
 //   C-2   state is one of the four                       C-11  noPins: sent when, and only when, there is a chart,
-//   C-3   slot is a slot key; place is whole, 1 or more        shakes are live and pins is empty
+//   C-3   slot is a slot key; place is 1                        shakes are live and pins is empty
 //   C-4   the head's words, desk, and the thesis's text,  C-12  nights: rising by i; a call night holds the book's call
 //         byline and date                                       object; a failed or unchecked night holds a text
 //   C-5   each later thesis part: absent, or label + text C-13  a pin's night is a place in the nights list
 //   C-6   soFar: absent before the first close; else the  C-14  names: a symbol, one of the eight states, and the
-//         figures or the waiting form, never both               sentence (a held name: its distance, or null)
-//   C-7   shakesLive is a boolean; held as the state and  C-15  foot: absent before the first close; else day, of,
-//         shakesLive say                                        progress and the sessions-left line
-//   C-8   chart: null before the first close; else its    C-16  source is the book's chip
-//         points, sessions, key, labels and line          C-17  morePins: only with five pins, while shakes are live
-//   C-9   pins: a list of at most five, rising by from,   C-18  nightLabels: the two labels
-//         each from and to the i of a point
+//         figures or the waiting form, never both; the          sentence (a held name: its distance, or null)
+//         figures only when the last close is final       C-15  foot: absent before the first close; else day, of,
+//   C-7   shakesLive is a boolean; held as the state and        progress and the sessions-left line
+//         shakesLive say                                  C-16  source is the book's chip
+//   C-8   chart: null before the first close; else its    C-17  morePins: only with five pins, while shakes are live
+//         points, sessions, key, labels, and the line     C-18  nightLabels: the two labels
+//         (only for an idea of one name)
+//   C-9   pins: a list of at most five, rising by from, each from and to the i of a point (a shake's: final points)
 
 import { PRACTICE_FIELD_SLOT_NAMES } from '../../data/practiceFieldSlots.js';
 
@@ -101,7 +102,8 @@ function checkBase(view) {
 /** The head: C-3, C-4 (its words and `desk`), C-16. */
 function checkHead(v, bad) {
   if (!PRACTICE_FIELD_SLOT_NAMES.includes(v.slot)) bad('slot', 'C-3');
-  if (!(isWhole(v.place) && v.place >= 1)) bad('place', 'C-3');
+  // Appendix A and RP-18: "always 1 in version 1" (the spec wins over the prompt's "1 or more").
+  if (v.place !== 1) bad('place', 'C-3');
   for (const k of HEAD_WORDS) if (!isText(v[k])) bad(k, 'C-4');
   if (!isText(v.desk)) bad('desk', 'C-4');
   if (!isText(v.source)) bad('source', 'C-16');
@@ -128,8 +130,19 @@ function checkSoFar(v, bad) {
     else if (!isText(s.waiting)) bad('soFar.waiting', 'C-6');
     return;
   }
+  // RP-6 and §4 item 2: when the last close isn't final, the reason takes the figures' place. Read only from a last
+  // point that is plainly not final (final false, both values null): a malformed point is the chart's own problem (C-8),
+  // so it does not drop the first mark too (RP-10).
+  if (lastCloseNotFinal(v.chart)) bad('soFar', 'C-6');
   checkFigure(s.gainOrLoss, 'soFar.gainOrLoss', 'C-6', bad, true);
   checkFigure(s.against, 'soFar.against', 'C-6', bad, true);
+}
+
+/** Does the chart's last point say, in good form, that its close is not final? */
+function lastCloseNotFinal(chart) {
+  if (!isPlain(chart) || !Array.isArray(chart.points) || chart.points.length === 0) return false;
+  const last = chart.points[chart.points.length - 1];
+  return isPlain(last) && last.final === false && last.idea === null && last.context === null;
 }
 
 /** The second mark: C-7. */
@@ -145,12 +158,13 @@ function checkHeld(v, bad) {
   if (!HELD_FORMS.includes(h.form)) bad('held.form', 'C-7');
 }
 
-/** The chart itself: C-8. Returns the set of its points' indexes (for the pins, C-9). */
+/** The chart itself: C-8. Returns its points' indexes, and those of its final points (for the pins, C-9). */
 function checkChartBody(v, bad) {
   const indexes = new Set();
+  const finals = new Set();
   const c = v.chart;
-  if (beforeFirstClose(v.state)) { if (c !== null) bad('chart', 'C-8'); return indexes; }
-  if (!isPlain(c)) { bad('chart', 'C-8'); return indexes; }
+  if (beforeFirstClose(v.state)) { if (c !== null) bad('chart', 'C-8'); return { indexes, finals }; }
+  if (!isPlain(c)) { bad('chart', 'C-8'); return { indexes, finals }; }
   const sessionsOk = isWhole(c.sessions) && c.sessions > 0;
   if (!sessionsOk) bad('chart.sessions', 'C-8');
   if (!Array.isArray(c.points) || c.points.length === 0) bad('chart.points', 'C-8');
@@ -162,6 +176,7 @@ function checkChartBody(v, bad) {
       if (!isPlain(p)) { bad(at, 'C-8'); continue; }
       if (!(isWhole(p.i) && p.i > prev && (!sessionsOk || p.i <= c.sessions))) bad(`${at}.i`, 'C-8');
       if (isWhole(p.i)) { indexes.add(p.i); prev = Math.max(prev, p.i); }
+      if (isWhole(p.i) && p.final === true) finals.add(p.i);
       if (p.final === true) {
         if (!isNumber(p.idea)) bad(`${at}.idea`, 'C-8');
         if (!isNumber(p.context)) bad(`${at}.context`, 'C-8');
@@ -179,18 +194,20 @@ function checkChartBody(v, bad) {
   if (!isPlain(c.labels)) bad('chart.labels', 'C-8');
   else for (const k of ['entry', 'today', 'review']) if (!isText(c.labels[k])) bad(`chart.labels.${k}`, 'C-8');
   if (c.line !== undefined) {
-    if (!isPlain(c.line)) bad('chart.line', 'C-8');
+    // Appendix A: the level is for a one-name idea, "otherwise absent". A names field that is not a list is the names'
+    // own problem (C-14), so it does not drop the chart too (RP-10).
+    if (!isPlain(c.line) || (Array.isArray(v.names) && v.names.length > 1)) bad('chart.line', 'C-8');
     else {
       if (!isText(c.line.label)) bad('chart.line.label', 'C-8');
       if (!isNumber(c.line.at)) bad('chart.line.at', 'C-8');
     }
   }
-  return indexes;
+  return { indexes, finals };
 }
 
 /** The chart with its pins: C-8 to C-11, C-13, C-17. */
 function checkChart(v, bad) {
-  const indexes = checkChartBody(v, bad);
+  const { indexes, finals } = checkChartBody(v, bad);
   const live = v.shakesLive === true;
   const pins = v.pins;
   if (!Array.isArray(pins)) bad('pins', 'C-9');
@@ -204,14 +221,16 @@ function checkChart(v, bad) {
       if (!PIN_KINDS.includes(p.kind) || (p.kind === 'shake' && !live)) bad(`${at}.kind`, 'C-9');
       const fromOk = indexes.has(p.from);
       const toOk = indexes.has(p.to);
-      if (!fromOk || p.from < prevFrom) bad(`${at}.from`, 'C-9');
-      if (!toOk || (fromOk && p.from > p.to)) bad(`${at}.to`, 'C-9');
+      // A shake's fact is a figure from its two closes, so both are final (RP-6). A sale or delisting may sit on any point.
+      const shakeOn = (i) => p.kind !== 'shake' || finals.has(i);
+      if (!fromOk || p.from < prevFrom || !shakeOn(p.from)) bad(`${at}.from`, 'C-9');
+      if (!toOk || (fromOk && p.from > p.to) || !shakeOn(p.to)) bad(`${at}.to`, 'C-9');
       if (fromOk) prevFrom = Math.max(prevFrom, p.from);
       if (!isText(p.fact)) bad(`${at}.fact`, 'C-9');
       if (p.tag !== undefined && !isText(p.tag)) bad(`${at}.tag`, 'C-9');
-      if (p.night !== undefined) {
-        const inList = !Array.isArray(v.nights) || p.night < v.nights.length;
-        if (!(isWhole(p.night) && p.night >= 0 && inList)) bad(`${at}.night`, 'C-13');
+      // The night is checked to be whole before it is compared: a value that cannot be compared stays this pin's problem.
+      if (p.night !== undefined && !(isWhole(p.night) && p.night >= 0 && (!Array.isArray(v.nights) || p.night < v.nights.length))) {
+        bad(`${at}.night`, 'C-13');
       }
     }
   }
@@ -487,9 +506,17 @@ function scalesOf(chart) {
   const values = [0];
   for (const p of chart.points) if (p.final === true) values.push(p.idea, p.context);
   if (isPlain(chart.line)) values.push(chart.line.at);
-  const size = Math.max(1, ...values.map(Math.abs));
-  let lo = Math.min(...values) / size;
-  let hi = Math.max(...values) / size;
+  // One pass, not a spread into Math.max: a spread of every value into one call runs out of stack on a long list.
+  let size = 1;
+  let least = values[0];
+  let most = values[0];
+  for (const value of values) {
+    size = Math.max(size, Math.abs(value));
+    least = Math.min(least, value);
+    most = Math.max(most, value);
+  }
+  let lo = least / size;
+  let hi = most / size;
   if (hi - lo < MIN_SPAN / size) {
     const mid = lo / 2 + hi / 2;
     lo = mid - MIN_SPAN / size / 2;
@@ -543,22 +570,54 @@ export function chartGeometry(chart) {
 }
 
 /**
- * EACH PIN'S POSITION on the idea's line: x at the middle of `from` and `to` (fromX and toX at its two ends); y at the
- * idea's value at the last final point at or before `to`, or on the zero level when there is none. In the pins' order.
+ * EACH PIN'S POSITION on the idea's line (spec §4 item 4: "The pins, on the idea's line"). x at the middle of `from` and
+ * `to` (fromX and toX at its two ends). y where the drawn idea line passes that x: on a final point there, or on the
+ * straight stretch between two final points of one run. Where no drawn line passes that x (between runs, or past the
+ * last final close), y is the idea's value at the last final point at or before `to`, or the zero level when there is
+ * none. In the pins' order.
+ * Pass the reader's page.pins and page.chart: a view's own pins may hold the shake claims the reader removes (RP-9).
  */
 export function pinGeometry(pins, chart) {
   if (!Array.isArray(pins) || !isPlain(chart) || !Array.isArray(chart.points) || chart.points.length === 0) return [];
   const { x, y } = scalesOf(chart);
   return pins.map((pin) => {
-    let at = null;
-    for (const p of chart.points) if (p.final === true && p.i <= pin.to) at = p;
-    return { x: x(pin.from / 2 + pin.to / 2), y: at === null ? y(0) : y(at.idea), fromX: x(pin.from), toX: x(pin.to) };
+    const middle = pin.from / 2 + pin.to / 2;
+    let onLine = lineYAt(chart.points, middle, y);
+    if (onLine === null) {
+      let at = null;
+      for (const p of chart.points) if (p.final === true && p.i <= pin.to) at = p;
+      onLine = at === null ? y(0) : y(at.idea);
+    }
+    return { x: x(middle), y: onLine, fromX: x(pin.from), toX: x(pin.to) };
   });
+}
+
+/**
+ * The drawn idea line's y at session index `at`, or null where no run passes it. A run joins neighbouring final points
+ * of the list (chartGeometry); between two of them the line is straight, so y is taken between their two y positions
+ * (each already inside the box, so nothing overflows).
+ */
+function lineYAt(points, at, y) {
+  let before = null;
+  for (const p of points) {
+    if (p.final === true) {
+      if (p.i === at) return y(p.idea);
+      if (before !== null && before.i < at && at < p.i) {
+        const from = y(before.idea);
+        return from + (y(p.idea) - from) * ((at - before.i) / (p.i - before.i));
+      }
+      before = p;
+    } else before = null;
+  }
+  return null;
 }
 
 // ── THE PINS AND THE NIGHTS ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** The pin selected on opening (spec §4 item 4): the greatest `to`, the later in the list on a tie. −1 for none. */
+/**
+ * The pin selected on opening (spec §4 item 4): the greatest `to`, the later in the list on a tie. −1 for none.
+ * Pass the reader's page.pins (see pinGeometry).
+ */
 export function openingPin(pins) {
   if (!Array.isArray(pins)) return -1;
   let best = -1;
