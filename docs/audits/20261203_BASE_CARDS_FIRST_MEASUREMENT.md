@@ -630,7 +630,7 @@ No value, uid or book id was printed, copied, logged or committed. Every written
 
 ## 12. The full suite, the merged tree and the readable file
 
-**In plain terms.** The first full Linux suite had one red row, the registry census. On the founder's ruling (Q-2) the reader is now listed there. `main` had moved by then, so it was merged in. The suite and the lint gate then ran again on the merged tree.
+**In plain terms.** The first full Linux suite had one red row, the registry census. On the founder's ruling (Q-2) the reader is now listed there. `main` had moved by then, so it was merged in. On the merged tree with the listing, the full suite has no failing row.
 
 - **The first full suite** ran on `6f3e3e11` (the commit that added this report), in WSL, with `TZ=UTC` and 8 workers.
   - 42,321 rows: 42,091 passed, 1 failed, 229 pending. It took 408 s.
@@ -644,7 +644,10 @@ No value, uid or book id was printed, copied, logged or committed. Every written
 - **The census listing**, on the founder's ruling:
   - With nothing planted, the census file passes all 10 rows.
   - Each of four planted bugs turned row 2 red: the read turned into a set, a write added beside the read, the read no longer a `.get()`, and the listing removed.
-- **The suite on the merged tree with the listing:** the results are added in the next commit.
+- **The full suite on the merged tree with the listing** ran on `59e5b40f`, in WSL, with `TZ=UTC` and 8 workers.
+  - 42,587 rows: 42,358 passed, **0 failed**, 229 pending. It took 409 s.
+  - The census file passed all 10 of its rows. The experiment's own rows passed too: `baseCards.test.js` (63) and `setupEvidenceImportGuard.test.js` (75).
+- **The commit that adds these results** changes only this report's text, so the suite was not run again. The lint gate ran on that commit before the push.
 
 **The readable file** is local and not committed: `scripts/output/base-cards-first-measurement/run-20261203/BASE_CARDS_FOR_THE_FOUNDER.md`. It names stocks and the founder's book's holdings (rule 11) and has:
 - "How to read this";
