@@ -614,7 +614,7 @@ describe('ST-9: the plot\'s top line', () => {
     await click(chartBtn('1W'));
     expect($('[data-plot-top-line]')).toBeTruthy();
     await click(chartBtn('SMA'));
-    // FA-3 (build prompt of 4 Dec 2026, founder Q-5; was review RS1-8): on 1W with SMA on the top line is the O/H/L/C row —
+    // FA-3 (build prompt of 4 Dec 2026, founder Q-4; was review RS1-8): on 1W with SMA on the top line is the O/H/L/C row —
     // the marks today so far would name (1 – 3) are not drawn there (FX-4)
     expect($('[data-plot-top-line]')).toBeNull();
     expect(ohlcRow()).toBeTruthy();

@@ -455,6 +455,21 @@ describe('LV-10 / FA-2 — a wide screen: the card under the chart, its lines wh
     expect(io.list.filter((x) => !x.off).at(-1).opts.threshold).toEqual(expect.arrayContaining([0]));
   }, 30_000);
 
+  // Review L1-5: a card edge to edge with the view is reported intersecting at ratio 0, and scrolling it further in crosses no
+  // threshold of [0], so no further entry comes — the plan must follow isIntersecting alone.
+  it('review L1-5: the card reported intersecting at ratio 0 (edge to edge with the view) — the plan drawn, and gone when it leaves', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    const o = io.list.filter((x) => !x.off).at(-1);
+    expect('plan' in scene()).toBe(false);
+    await act(async () => { o.cb([{ isIntersecting: true, intersectionRatio: 0, target: o.els[0] }]); });
+    await flush();
+    expect(scene().plan).toMatchObject({ stop: LV.LEVELS_ABOVE_ONE.stop, target: LV.LEVELS_ABOVE_ONE.target });
+    expect(litNs()).toEqual(expect.arrayContaining([4, 5]));
+    await act(async () => { o.cb([{ isIntersecting: false, intersectionRatio: 0, target: o.els[0] }]); });
+    await flush();
+    expect('plan' in scene()).toBe(false);
+  }, 30_000);
+
   it('a battle mount at 1024: on 1D the card\'s plan while in view; on the Battle chart the card is plain and nothing is drawn', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024, mount: 'battle' });
     await see(1);

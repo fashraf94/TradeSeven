@@ -689,7 +689,9 @@ const AssetResearchModal = ({
     if (!el || typeof IntersectionObserver !== 'function') return undefined;
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
-      setLevelsInView(!!e && e.isIntersecting && e.intersectionRatio > 0);
+      // Review L1-5: whether it intersects, never its ratio — a card edge to edge with the view is reported intersecting at
+      // ratio 0, and scrolling it in crosses no threshold of [0], so no further entry comes.
+      setLevelsInView(!!e && e.isIntersecting);
     }, { threshold: [0] });
     io.observe(el);
     return () => { io.disconnect(); setLevelsInView(false); };
@@ -722,7 +724,7 @@ const AssetResearchModal = ({
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
   const readWeeklyHide = !battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W');
   // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). FA-3 (build
-  // prompt of 4 Dec 2026, founder Q-5): on 1W with SMA on, where marks 1 – 3 are not drawn (FX-4), the O/H/L/C row instead.
+  // prompt of 4 Dec 2026, founder Q-4): on 1W with SMA on, where marks 1 – 3 are not drawn (FX-4), the O/H/L/C row instead.
   const readTop = checksShown && !battleShown && !readWeeklyHide ? (readLine.top ?? null) : null;
   // SE-5 (build prompt of 4 Dec 2026): on the read's path, the chart's last-price tag follows the day's change the header
   // prints (the same value: researchData.dailyChange, ▲ / ▼) — on 1D and 1W, never on the Battle chart (a reading).
