@@ -110,14 +110,35 @@ const DESK_NAMES = deskNamesOf({ agentName: AGENT_NAME });
 const MAX_PINS = 5;
 const round2 = (n) => Math.round(n * 100) / 100;
 const cents = (shares, price) => Math.round(shares * price * 100);
+/** Every chart value a sample states must be the one its names give: a difference stops the build, naming both. */
+const DISAGREEMENTS = [];
+function agree(spec, stated, given, where) {
+  if (stated !== given) DISAGREEMENTS.push(`${spec.file}: ${where} is ${stated}, its names give ${given}`);
+}
 
 // ── ONE VIEW ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A figure of the first mark: { label, text, sub, dir }, from a percent and the idea's starting amount. */
-function figureOf(label, pct, startCents) {
+/** A figure of the first mark: { label, text, sub, dir }: the percent, and the amount in whole cents. */
+function figureOf(label, pct, amountCents) {
   const text = pctText(pct);
-  return { label, text, sub: signedAmount(Math.round((startCents * pct) / 100)).text, dir: dirOfText(text, pct) };
+  return { label, text, sub: signedAmount(amountCents).text, dir: dirOfText(text, pct) };
 }
+
+// THE IDEA'S VALUE, FROM ITS NAMES (so the first mark, the chart's last two closes and the name tiles agree, as a real
+// book's would). The starting amount is what the names cost: each sample's book invests its whole reserve. At a close,
+// a held name counts at its mark (`mark` at the last close, `prevMark` at the one before), a sold name at the price it
+// sold for, and a waiting or delisted name at its carried mark. The sale price and the carried mark are invented here
+// and never shown: the book's view does not send them.
+const startCentsOf = (names) => names.reduce((sum, n) => sum + cents(n.shares, n.avgCost ?? n.fill), 0);
+function valueCentsOf(names, field) {
+  return names.reduce((sum, n) => {
+    if (n.state === 'held' || n.state === 'line_hit') return sum + cents(n.shares, n[field]);
+    if (n.state === 'sold_line' || n.state === 'sold') return sum + cents(n.shares, n.salePrice);
+    return sum + cents(n.shares, n.carried);
+  }, 0);
+}
+/** Percent from the starting amount, as the book measures a row's gap (bookViewScenes: gap * 100 / capital). */
+const pctFrom = (amountCents, startCents) => (amountCents * 100) / startCents;
 
 /** A figure of the chart's key: { label, text, dir }. */
 function keyOf(label, pct) {
@@ -203,8 +224,16 @@ function eventFact(event, dateOf) {
   return `${event.symbol} · ${NAME_SENTENCES.closedByDelisting(date)}`;
 }
 
-/** The view's pins (RP-8): every sale and delisting, then the newest shakes, at most five, oldest first. */
-function pinsOf(spec, dateOf, nights) {
+/**
+ * The view's pins (RP-8): every sale and delisting, then the newest shakes, at most five, oldest first. A shake's fall
+ * and its comparison's move are read off the chart's own two closes (both final), in percentage points.
+ */
+function pinsOf(spec, dateOf, nights, points) {
+  const at = (i) => {
+    const p = points.find((q) => q.i === i);
+    if (!p?.final) throw new Error(`${spec.file}: a shake ends on session ${i}, which is not a final close`);
+    return p;
+  };
   const comparison = comparisonNameOf(spec.comparison);
   const events = (spec.events || []).map((e) => ({ kind: e.kind, from: e.at, to: e.at, fact: eventFact(e, dateOf) }));
   const shakes = spec.shakesLive ? [...(spec.shakes || [])].sort((a, b) => a.to - b.to) : [];
@@ -213,7 +242,7 @@ function pinsOf(spec, dateOf, nights) {
     kind: 'shake',
     from: s.from,
     to: s.to,
-    fact: NEW_LINES.shakeFact(rangeOf(dateOf(s.from), dateOf(s.to)), s.fell, comparison, s.move),
+    fact: NEW_LINES.shakeFact(rangeOf(dateOf(s.from), dateOf(s.to)), at(s.from).idea - at(s.to).idea, comparison, at(s.to).context - at(s.from).context),
     tag: s.with ? NEW_LINES.fellWith(s.with) : NEW_LINES.fellAlone,
   }));
   const pins = [...events, ...shakePins].sort((a, b) => (a.from - b.from) || (a.to - b.to)).map((p) => {
@@ -271,15 +300,26 @@ function viewOf(spec) {
   const lastFinal = [...points].reverse().find((p) => p.final);
   const last = points[points.length - 1];
   const comparison = comparisonNameOf(spec.comparison);
-  const startCents = spec.names.reduce((sum, n) => sum + cents(n.shares ?? 0, n.avgCost ?? n.fill ?? 0), 0);
-  view.soFar = last.final
-    ? {
+  if (last.final) {
+    // The last close is final: the first mark's two figures, from the names. The chart's last two closes must say the
+    // same (checked here, so a sample cannot drift from its own names).
+    const startCents = startCentsOf(spec.names);
+    const nowCents = valueCentsOf(spec.names, 'mark');
+    const before = points[points.length - 2];
+    agree(spec, last.idea, round2(pctFrom(nowCents - startCents, startCents)), `point ${last.i}`);
+    if (before?.final) agree(spec, before.idea, round2(pctFrom(valueCentsOf(spec.names, 'prevMark') - startCents, startCents)), `point ${before.i}`);
+    // A sold name counts at its sale price at both closes, so its sale must come before the earlier of the two.
+    for (const n of spec.names) if (Number.isInteger(n.soldAt) && before && n.soldAt >= before.i) agree(spec, n.soldAt, `before ${before.i}`, `${n.symbol}'s sale`);
+    const comparisonCents = Math.round((startCents * (100 + last.context)) / 100);
+    view.soFar = {
       label: NEW_LINES.soFar,
-      gainOrLoss: figureOf(NEW_LINES.gainOrLoss, lastFinal.idea, startCents),
-      against: figureOf(NEW_LINES.against(comparison), lastFinal.idea - lastFinal.context, startCents),
-    }
-    : { label: NEW_LINES.soFar, waiting: QUALITY_REASONS[spec.waiting.quality](spec.waiting.symbol, dayLabel(dateOf(last.i))) };
-  const { pins, hidden, shakeCount } = pinsOf(spec, dateOf, nights);
+      gainOrLoss: figureOf(NEW_LINES.gainOrLoss, last.idea, nowCents - startCents),
+      against: figureOf(NEW_LINES.against(comparison), pctFrom(nowCents - comparisonCents, startCents), nowCents - comparisonCents),
+    };
+  } else {
+    view.soFar = { label: NEW_LINES.soFar, waiting: QUALITY_REASONS[spec.waiting.quality](spec.waiting.symbol, dayLabel(dateOf(last.i))) };
+  }
+  const { pins, hidden, shakeCount } = pinsOf(spec, dateOf, nights, points);
   view.shakesLive = spec.shakesLive;
   view.held = spec.shakesLive ? { text: NEW_LINES.held(shakeCount), form: shakeCount === 0 ? 'none' : 'shaken' } : null;
   const chart = {
@@ -323,7 +363,7 @@ const SAMPLES = Object.freeze([
     comparison: 'XLI',
     points: [[0.42, 0.18], [1.10, 0.35], [1.73, 0.61], [2.05, 0.90], [2.61, 1.02], [2.48, 1.14], [-2.62, 1.54], [-1.20, 1.40], [0.35, 1.62], [1.88, 1.71], [2.95, 1.79], [3.40, 1.85]],
     shakesLive: true,
-    shakes: [{ from: 5, to: 6, fell: 5.1, move: 0.4 }],
+    shakes: [{ from: 5, to: 6 }],
     nights: [
       hold(0, 'Bought at the open. Nothing to do yet but watch the new orders.'),
       hold(1, 'Freight records show the plant shipping again. Holding.'),
@@ -349,7 +389,7 @@ const SAMPLES = Object.freeze([
       text: 'Food costs fell for 3 months while shelf prices held. The grocers with the thinnest margins gain the most from that gap.',
     },
     comparison: 'frozen_basket',
-    points: [[0.12, 0.05], [0.40, 0.22], [0.31, 0.30], [0.66, 0.41], [0.90, 0.38], [1.12, 0.52], [1.05, 0.60], [1.34, 0.71], [1.52, 0.77], [1.71, 0.80]],
+    points: [[0.12, 0.05], [0.40, 0.22], [0.31, 0.30], [0.66, 0.41], [0.90, 0.38], [1.12, 0.52], [1.05, 0.60], [1.34, 0.71], [1.21, 0.77], [1.47, 0.80]],
     shakesLive: true,
     shakes: [],
     nights: [
@@ -371,9 +411,9 @@ const SAMPLES = Object.freeze([
       text: 'Builders order brick, ore and lime 3 months before spring. All 4 names trade below last year’s prices while their order books are fuller.',
     },
     comparison: 'XLB',
-    points: [[0.20, 0.10], [0.55, 0.32], [0.81, 0.45], [0.62, 0.51], [1.15, 0.66], [1.40, 0.72], [1.22, 0.80], [1.30, 0.85], [-2.10, 0.65], [-1.45, 0.70], [-0.80, 0.76], [-0.35, 0.81]],
+    points: [[0.20, 0.10], [0.55, 0.32], [0.81, 0.45], [0.62, 0.51], [1.15, 0.66], [1.40, 0.72], [1.22, 0.80], [1.30, 0.85], [-2.10, 0.65], [-1.45, 0.70], [-1.31, 0.76], [-1.28, 0.81]],
     shakesLive: true,
-    shakes: [{ from: 7, to: 8, fell: 3.4, move: -0.2, with: 'XLB' }],
+    shakes: [{ from: 7, to: 8, with: 'XLB' }],
     events: [{ kind: 'sold_at_line', symbol: 'KQZT', at: 8 }],
     nights: [
       hold(8, 'KQZT sold at its line this morning. The other 3 hold; WQXE is close to its own line.'),
@@ -383,7 +423,7 @@ const SAMPLES = Object.freeze([
       { symbol: 'QJWB', state: 'held', shares: 100, avgCost: 44.00, mark: 46.10, prevMark: 45.80, level: 40.10 },
       { symbol: 'WQXE', state: 'held', shares: 200, avgCost: 31.50, mark: 30.20, prevMark: 30.40, level: 30.00 },
       { symbol: 'YQZL', state: 'held', shares: 150, avgCost: 22.80, mark: 23.05, prevMark: 22.95 },
-      { symbol: 'KQZT', state: 'sold_line', shares: 120, fill: 22.10, level: 20.50, soldAt: 8 },
+      { symbol: 'KQZT', state: 'sold_line', shares: 120, fill: 22.10, level: 20.50, soldAt: 8, salePrice: 20.42 },
     ],
   },
   {
@@ -403,8 +443,8 @@ const SAMPLES = Object.freeze([
       hold(15, 'XQDN has recovered the fall. Holding.'),
     ],
     names: [
-      { symbol: 'XQDN', state: 'held', shares: 120, avgCost: 52.30, mark: 54.10, prevMark: 53.85, level: 47.20 },
-      { symbol: 'QWPL', state: 'sold_line', shares: 160, fill: 36.40, level: 33.80, soldAt: 9 },
+      { symbol: 'XQDN', state: 'held', shares: 120, avgCost: 52.30, mark: 57.14, prevMark: 56.77, level: 47.20 },
+      { symbol: 'QWPL', state: 'sold_line', shares: 160, fill: 36.40, level: 33.80, soldAt: 9, salePrice: 33.71 },
     ],
   },
   {
@@ -418,7 +458,7 @@ const SAMPLES = Object.freeze([
     comparison: 'XLI',
     points: [[0.25, 0.12], [0.61, 0.30], [1.02, 0.44], [1.30, 0.51], [-2.90, 0.81], [-2.10, 0.90], [-1.32, 0.95], [-0.48, 1.01], [0.20, 1.10], [0.77, 1.16], null],
     shakesLive: true,
-    shakes: [{ from: 3, to: 4, fell: 4.2, move: 0.3 }],
+    shakes: [{ from: 3, to: 4 }],
     waiting: { symbol: 'QRVN', quality: 'carried_forward' },
     nights: [
       hold(4, 'The fall followed a weather report, not the company. Holding.'),
@@ -500,8 +540,8 @@ const SAMPLES = Object.freeze([
       hold(13, 'Visits rose again this month. Holding.'),
     ],
     names: [
-      { symbol: 'QBLV', state: 'held', shares: 220, avgCost: 27.30, mark: 28.12, prevMark: 27.95, level: 25.10 },
-      { symbol: 'ZVQN', state: 'delisted', shares: 75, avgCost: 61.40, level: 56.50 },
+      { symbol: 'QBLV', state: 'held', shares: 220, avgCost: 27.30, mark: 28.48, prevMark: 28.36, level: 25.10 },
+      { symbol: 'ZVQN', state: 'delisted', shares: 75, avgCost: 61.40, level: 56.50, carried: 60.85 },
     ],
   },
   {
@@ -516,13 +556,13 @@ const SAMPLES = Object.freeze([
     points: [[0.50, 0.21], [1.42, 0.40], [-1.88, 0.12], [0.80, 0.35], [-2.30, 0.25], [0.60, 0.52], [1.10, 0.61], [-3.00, 0.44], [-0.40, 0.70], [-3.70, 0.60], [-1.10, 0.80], [0.25, 0.92], [-2.85, 0.75], [-1.50, 0.98], [0.90, 1.12], [1.45, 1.20], [-2.15, 1.10], [-0.60, 1.30], [-3.80, 1.10], [-1.25, 1.36]],
     shakesLive: true,
     shakes: [
-      { from: 1, to: 2, fell: 3.3, move: -0.3, with: 'XLK' },
-      { from: 3, to: 4, fell: 3.1, move: -0.1, with: 'XLK' },
-      { from: 6, to: 7, fell: 4.1, move: -0.2, with: 'XLK' },
-      { from: 8, to: 9, fell: 3.3, move: -0.1, with: 'XLK' },
-      { from: 11, to: 12, fell: 3.1, move: -0.2, with: 'XLK' },
-      { from: 15, to: 16, fell: 3.6, move: -0.1, with: 'XLK' },
-      { from: 17, to: 18, fell: 3.2, move: -0.2, with: 'XLK' },
+      { from: 1, to: 2, with: 'XLK' },
+      { from: 3, to: 4, with: 'XLK' },
+      { from: 6, to: 7, with: 'XLK' },
+      { from: 8, to: 9, with: 'XLK' },
+      { from: 11, to: 12, with: 'XLK' },
+      { from: 15, to: 16, with: 'XLK' },
+      { from: 17, to: 18, with: 'XLK' },
     ],
     events: [{ kind: 'sold_at_line', symbol: 'WZQJ', at: 13 }],
     nights: [
@@ -534,9 +574,9 @@ const SAMPLES = Object.freeze([
       hold(19, 'KZVQ holds. The thesis expected these swings.'),
     ],
     names: [
-      { symbol: 'KZVQ', state: 'held', shares: 90, avgCost: 64.00, mark: 63.42, prevMark: 61.80, level: 57.60 },
-      { symbol: 'QPXW', state: 'line_hit', shares: 210, avgCost: 21.30, mark: 19.12, prevMark: 19.70, level: 19.40 },
-      { symbol: 'WZQJ', state: 'sold_line', shares: 130, fill: 33.90, level: 30.50, soldAt: 13 },
+      { symbol: 'KZVQ', state: 'held', shares: 220, avgCost: 64.00, mark: 65.37, prevMark: 62.81, level: 57.60 },
+      { symbol: 'QPXW', state: 'line_hit', shares: 120, avgCost: 21.30, mark: 19.12, prevMark: 19.70, level: 19.40 },
+      { symbol: 'WZQJ', state: 'sold_line', shares: 80, fill: 33.90, level: 30.50, soldAt: 13, salePrice: 30.38 },
     ],
   },
   {
@@ -548,11 +588,11 @@ const SAMPLES = Object.freeze([
       text: 'The 3 brands raised prices in September and lost fewer buyers than they planned for. The next sales report should show it.',
     },
     comparison: 'XLP',
-    points: [[0.10, 0.05], [0.44, 0.18], [0.71, 0.25], [0.95, 0.31], [-1.35, 0.41], [-0.85, 0.46], [-1.95, 0.42], [-1.20, 0.50], [-0.40, 0.58], [-2.70, 0.68], [-1.80, 0.70], [-1.05, 0.74]],
+    points: [[0.10, 0.05], [0.44, 0.18], [0.71, 0.25], [0.95, 0.31], [-1.35, 0.41], [-0.85, 0.46], [-1.95, 0.42], [-1.20, 0.50], [-0.40, 0.58], [-2.70, 0.68], [-1.67, 0.70], [-1.33, 0.74]],
     shakesLive: true,
     shakes: [
-      { from: 3, to: 4, fell: 2.3, move: 0.1 },
-      { from: 8, to: 9, fell: 2.3, move: 0.1 },
+      { from: 3, to: 4 },
+      { from: 8, to: 9 },
     ],
     events: [{ kind: 'delisted', symbol: 'XQJL', at: 6 }],
     nights: [
@@ -564,7 +604,7 @@ const SAMPLES = Object.freeze([
     names: [
       { symbol: 'VZQR', state: 'held', shares: 160, avgCost: 29.50, mark: 29.18, prevMark: 29.02, level: 27.10 },
       { symbol: 'QKWZ', state: 'held', shares: 80, avgCost: 58.20, mark: 57.66, prevMark: 57.40, level: 53.50 },
-      { symbol: 'XQJL', state: 'sold', shares: 100, fill: 41.10, level: 37.80, soldAt: 6 },
+      { symbol: 'XQJL', state: 'sold', shares: 100, fill: 41.10, level: 37.80, soldAt: 6, salePrice: 40.25 },
     ],
   },
   {
@@ -595,15 +635,18 @@ const SAMPLES = Object.freeze([
 
 /**
  * THE TWELVE SAMPLES, each { file, view, text }: `text` is the one canonical form. Throws when a sample names a symbol of
- * the house universe (RP-20).
+ * the house universe (RP-20), or when a sample's chart disagrees with its own names.
  */
 export function buildSampleViews() {
   const house = houseSymbols();
-  return SAMPLES.map((spec) => {
+  DISAGREEMENTS.length = 0;
+  const samples = SAMPLES.map((spec) => {
     for (const n of spec.names) if (house.has(n.symbol)) throw new Error(`${spec.file}: ${n.symbol} is a real symbol`);
     const view = spec.finish ? spec.finish(viewOf(spec)) : viewOf(spec);
     return { file: spec.file, view, text: `${JSON.stringify(view, null, 2)}\n` };
   });
+  if (DISAGREEMENTS.length > 0) throw new Error(`A sample's chart disagrees with its names:\n${DISAGREEMENTS.join('\n')}`);
+  return samples;
 }
 
 // ── THE COMMAND ─────────────────────────────────────────────────────────────────────────────────────────────────────

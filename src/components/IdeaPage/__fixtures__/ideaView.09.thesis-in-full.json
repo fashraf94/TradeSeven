@@ -44,13 +44,13 @@
     "gainOrLoss": {
       "label": "Gain or loss",
       "text": "+2.06%",
-      "sub": "+$218.59",
+      "sub": "+$218.35",
       "dir": 1
     },
     "against": {
       "label": "Against XLV",
       "text": "+1.05%",
-      "sub": "+$111.42",
+      "sub": "+$111.18",
       "dir": 1
     }
   },
@@ -213,25 +213,25 @@
       "symbol": "QBLV",
       "isNew": false,
       "state": "held",
-      "mark": "28.12",
+      "mark": "28.48",
       "plOpen": {
-        "text": "+$180.40",
-        "short": "+$180.40",
+        "text": "+$259.60",
+        "short": "+$259.60",
         "dir": 1
       },
       "plDay": {
-        "text": "+$37.40",
-        "short": "+$37.40",
+        "text": "+$26.40",
+        "short": "+$26.40",
         "dir": 1
       },
       "shares": "220",
-      "positionValue": "$6,186.40",
+      "positionValue": "$6,265.60",
       "entry": "27.30",
       "line": "25.10",
       "distance": {
-        "text": "10.7% away",
+        "text": "11.9% away",
         "near": false,
-        "gauge": 0.4630156472261737
+        "gauge": 0.4066011235955058
       }
     },
     {

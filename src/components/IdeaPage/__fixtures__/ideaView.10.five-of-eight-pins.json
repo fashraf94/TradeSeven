@@ -20,13 +20,13 @@
     "gainOrLoss": {
       "label": "Gain or loss",
       "text": "−1.25%",
-      "sub": "−$183.00",
+      "sub": "−$241.80",
       "dir": -1
     },
     "against": {
       "label": "Against XLK",
       "text": "−2.61%",
-      "sub": "−$382.10",
+      "sub": "−$504.93",
       "dir": -1
     }
   },
@@ -306,25 +306,25 @@
       "symbol": "KZVQ",
       "isNew": false,
       "state": "held",
-      "mark": "63.42",
+      "mark": "65.37",
       "plOpen": {
-        "text": "−$52.20",
-        "short": "−$52.20",
-        "dir": -1
-      },
-      "plDay": {
-        "text": "+$145.80",
-        "short": "+$145.80",
+        "text": "+$301.40",
+        "short": "+$301.40",
         "dir": 1
       },
-      "shares": "90",
-      "positionValue": "$5,707.80",
+      "plDay": {
+        "text": "+$563.20",
+        "short": "+$563.20",
+        "dir": 1
+      },
+      "shares": "220",
+      "positionValue": "$14,381.40",
       "entry": "64.00",
       "line": "57.60",
       "distance": {
-        "text": "9.2% away",
+        "text": "11.9% away",
         "near": false,
-        "gauge": 0.5411542100283822
+        "gauge": 0.4056906837999079
       }
     },
     {
@@ -333,17 +333,17 @@
       "state": "line_hit",
       "mark": "19.12",
       "plOpen": {
-        "text": "−$457.80",
-        "short": "−$457.80",
+        "text": "−$261.60",
+        "short": "−$261.60",
         "dir": -1
       },
       "plDay": {
-        "text": "−$121.80",
-        "short": "−$121.80",
+        "text": "−$69.60",
+        "short": "−$69.60",
         "dir": -1
       },
-      "shares": "210",
-      "positionValue": "$4,015.20",
+      "shares": "120",
+      "positionValue": "$2,294.40",
       "entry": "21.30",
       "line": "19.40",
       "distance": {

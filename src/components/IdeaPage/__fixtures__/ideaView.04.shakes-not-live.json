@@ -20,13 +20,13 @@
     "gainOrLoss": {
       "label": "Gain or loss",
       "text": "+1.24%",
-      "sub": "+$150.04",
+      "sub": "+$150.40",
       "dir": 1
     },
     "against": {
       "label": "Against XLE",
       "text": "−0.47%",
-      "sub": "−$56.87",
+      "sub": "−$56.51",
       "dir": -1
     }
   },
@@ -198,25 +198,25 @@
       "symbol": "XQDN",
       "isNew": false,
       "state": "held",
-      "mark": "54.10",
+      "mark": "57.14",
       "plOpen": {
-        "text": "+$216.00",
-        "short": "+$216.00",
+        "text": "+$580.80",
+        "short": "+$580.80",
         "dir": 1
       },
       "plDay": {
-        "text": "+$30.00",
-        "short": "+$30.00",
+        "text": "+$44.40",
+        "short": "+$44.40",
         "dir": 1
       },
       "shares": "120",
-      "positionValue": "$6,492.00",
+      "positionValue": "$6,856.80",
       "entry": "52.30",
       "line": "47.20",
       "distance": {
-        "text": "12.8% away",
+        "text": "17.4% away",
         "near": false,
-        "gauge": 0.36229205175600754
+        "gauge": 0.13020651032551656
       }
     },
     {

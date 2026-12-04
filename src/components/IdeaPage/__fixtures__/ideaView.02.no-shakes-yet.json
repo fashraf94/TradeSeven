@@ -19,14 +19,14 @@
     "label": "So far",
     "gainOrLoss": {
       "label": "Gain or loss",
-      "text": "+1.71%",
-      "sub": "+$259.75",
+      "text": "+1.47%",
+      "sub": "+$224.00",
       "dir": 1
     },
     "against": {
       "label": "Against its fixed basket",
-      "text": "+0.91%",
-      "sub": "+$138.23",
+      "text": "+0.67%",
+      "sub": "+$102.48",
       "dir": 1
     }
   },
@@ -87,13 +87,13 @@
       },
       {
         "i": 8,
-        "idea": 1.52,
+        "idea": 1.21,
         "context": 0.77,
         "final": true
       },
       {
         "i": 9,
-        "idea": 1.71,
+        "idea": 1.47,
         "context": 0.8,
         "final": true
       }
@@ -102,7 +102,7 @@
     "key": {
       "idea": {
         "label": "This idea",
-        "text": "+1.71%",
+        "text": "+1.47%",
         "dir": 1
       },
       "context": {

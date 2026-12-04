@@ -19,14 +19,14 @@
     "label": "So far",
     "gainOrLoss": {
       "label": "Gain or loss",
-      "text": "−0.35%",
-      "sub": "−$58.70",
+      "text": "−1.28%",
+      "sub": "−$214.10",
       "dir": -1
     },
     "against": {
       "label": "Against XLB",
-      "text": "−1.16%",
-      "sub": "−$194.56",
+      "text": "−2.09%",
+      "sub": "−$349.95",
       "dir": -1
     }
   },
@@ -99,13 +99,13 @@
       },
       {
         "i": 10,
-        "idea": -0.8,
+        "idea": -1.31,
         "context": 0.76,
         "final": true
       },
       {
         "i": 11,
-        "idea": -0.35,
+        "idea": -1.28,
         "context": 0.81,
         "final": true
       }
@@ -114,7 +114,7 @@
     "key": {
       "idea": {
         "label": "This idea",
-        "text": "−0.35%",
+        "text": "−1.28%",
         "dir": -1
       },
       "context": {

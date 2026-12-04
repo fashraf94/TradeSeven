@@ -19,14 +19,14 @@
     "label": "So far",
     "gainOrLoss": {
       "label": "Gain or loss",
-      "text": "−1.05%",
-      "sub": "−$141.60",
+      "text": "−1.33%",
+      "sub": "−$179.40",
       "dir": -1
     },
     "against": {
       "label": "Against XLP",
-      "text": "−1.79%",
-      "sub": "−$241.40",
+      "text": "−2.07%",
+      "sub": "−$279.20",
       "dir": -1
     }
   },
@@ -99,13 +99,13 @@
       },
       {
         "i": 10,
-        "idea": -1.8,
+        "idea": -1.67,
         "context": 0.7,
         "final": true
       },
       {
         "i": 11,
-        "idea": -1.05,
+        "idea": -1.33,
         "context": 0.74,
         "final": true
       }
@@ -114,7 +114,7 @@
     "key": {
       "idea": {
         "label": "This idea",
-        "text": "−1.05%",
+        "text": "−1.33%",
         "dir": -1
       },
       "context": {
