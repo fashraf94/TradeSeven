@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Stock",
+  "subject": "Ravenquist Rail",
+  "namesText": "QRVN",
+  "source": "From the price list",
+  "thesis": {
+    "text": "Ravenquist moves grain for 3 of the largest farm co-ops. The harvest ran late, so its busiest weeks are still ahead.",
+    "byline": "Pellow’s desk",
+    "date": "2 Nov"
+  },
+  "soFar": {
+    "label": "So far",
+    "waiting": "QRVN has no closing price for 17 Nov yet."
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Held through 1 shake",
+    "form": "shaken"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.25,
+        "context": 0.12,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.61,
+        "context": 0.3,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 1.02,
+        "context": 0.44,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 1.3,
+        "context": 0.51,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": -2.9,
+        "context": 0.81,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": -2.1,
+        "context": 0.9,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": -1.32,
+        "context": 0.95,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": -0.48,
+        "context": 1.01,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": 0.2,
+        "context": 1.1,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": 0.77,
+        "context": 1.16,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": null,
+        "context": null,
+        "final": false
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+0.77%",
+        "dir": 1
+      },
+      "context": {
+        "label": "XLI",
+        "text": "+1.16%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "3 Nov",
+      "today": "17 Nov",
+      "review": "Review date · 16 Dec"
+    },
+    "line": {
+      "label": "Its line",
+      "at": -9.34
+    }
+  },
+  "pins": [
+    {
+      "kind": "shake",
+      "from": 3,
+      "to": 4,
+      "fact": "6 to 9 Nov · fell 4.2% · XLI rose 0.3%",
+      "tag": "Fell alone",
+      "night": 0
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "shake",
+      "text": "Shook it"
+    }
+  ],
+  "nights": [
+    {
+      "i": 4,
+      "label": "9 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "The fall followed a weather report, not the company. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "9 Nov"
+      }
+    },
+    {
+      "i": 9,
+      "label": "16 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Loadings are rising as the harvest moves. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "16 Nov"
+      }
+    },
+    {
+      "i": 10,
+      "label": "17 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "No closing price came in today. Nothing changes until it does.",
+        "deskName": "Pellow’s desk",
+        "date": "17 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "QRVN",
+      "isNew": false,
+      "state": "waiting",
+      "text": "Waiting on data",
+      "waitingReason": "QRVN has no closing price for 17 Nov yet.",
+      "mark": null,
+      "entry": "33.20",
+      "line": "30.10",
+      "shares": "180"
+    }
+  ],
+  "foot": {
+    "day": 10,
+    "of": 30,
+    "progress": 0.3333333333333333,
+    "text": "20 sessions left"
+  }
+}

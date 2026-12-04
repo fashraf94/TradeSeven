@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Basket",
+  "subject": "3 grocers on thin margins",
+  "namesText": "ZXLM · JQVA · VQKD",
+  "source": "Entered by the founder",
+  "thesis": {
+    "text": "Food costs fell for 3 months while shelf prices held. The grocers with the thinnest margins gain the most from that gap.",
+    "byline": "The founder",
+    "date": "3 Nov"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "+1.71%",
+      "sub": "+$259.75",
+      "dir": 1
+    },
+    "against": {
+      "label": "Against its fixed basket",
+      "text": "+0.91%",
+      "sub": "+$138.23",
+      "dir": 1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Not shaken yet",
+    "form": "none"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.12,
+        "context": 0.05,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.4,
+        "context": 0.22,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.31,
+        "context": 0.3,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.66,
+        "context": 0.41,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 0.9,
+        "context": 0.38,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 1.12,
+        "context": 0.52,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 1.05,
+        "context": 0.6,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": 1.34,
+        "context": 0.71,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": 1.52,
+        "context": 0.77,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": 1.71,
+        "context": 0.8,
+        "final": true
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+1.71%",
+        "dir": 1
+      },
+      "context": {
+        "label": "its fixed basket",
+        "text": "+0.80%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "4 Nov",
+      "today": "17 Nov",
+      "review": "Review date · 17 Dec"
+    }
+  },
+  "pins": [],
+  "pinsLegend": [],
+  "noPins": "Nothing has shaken it yet.",
+  "nights": [
+    {
+      "i": 8,
+      "label": "16 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "All 3 names are up on the week. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "16 Nov"
+      }
+    },
+    {
+      "i": 9,
+      "label": "17 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Margins reported so far match the thesis. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "17 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "ZXLM",
+      "isNew": false,
+      "state": "held",
+      "mark": "18.55",
+      "plOpen": {
+        "text": "+$105.00",
+        "short": "+$105.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$18.00",
+        "short": "+$18.00",
+        "dir": 1
+      },
+      "shares": "300",
+      "positionValue": "$5,565.00",
+      "entry": "18.20",
+      "line": "16.90",
+      "distance": {
+        "text": "8.9% away",
+        "near": false,
+        "gauge": 0.5552560646900264
+      }
+    },
+    {
+      "symbol": "JQVA",
+      "isNew": false,
+      "state": "held",
+      "mark": "25.71",
+      "plOpen": {
+        "text": "+$62.00",
+        "short": "+$62.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$10.00",
+        "short": "+$10.00",
+        "dir": 1
+      },
+      "shares": "200",
+      "positionValue": "$5,142.00",
+      "entry": "25.40",
+      "line": "23.60",
+      "distance": {
+        "text": "8.2% away",
+        "near": false,
+        "gauge": 0.589653831194088
+      }
+    },
+    {
+      "symbol": "VQKD",
+      "isNew": false,
+      "state": "held",
+      "mark": "31.38",
+      "plOpen": {
+        "text": "+$57.00",
+        "short": "+$57.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$12.00",
+        "short": "+$12.00",
+        "dir": 1
+      },
+      "shares": "150",
+      "positionValue": "$4,707.00",
+      "entry": "31.00",
+      "line": "28.75",
+      "distance": {
+        "text": "8.4% away",
+        "near": false,
+        "gauge": 0.5809432759719568
+      }
+    }
+  ],
+  "foot": {
+    "day": 9,
+    "of": 30,
+    "progress": 0.3,
+    "text": "21 sessions left"
+  }
+}

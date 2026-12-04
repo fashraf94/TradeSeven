@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "state": "entering",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Stock",
+  "subject": "Quarrabel Mills",
+  "namesText": "QXRB",
+  "source": "From the price list",
+  "thesis": {
+    "text": "Quarrabel signed a 5-year supply deal last week. The price moved less than the deal is worth.",
+    "byline": "Pellow’s desk",
+    "date": "17 Nov"
+  },
+  "shakesLive": true,
+  "held": null,
+  "chart": null,
+  "pins": [],
+  "pinsLegend": [],
+  "nights": [],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "QXRB",
+      "state": "entering",
+      "text": "Buys at the next session’s first window",
+      "isNew": false
+    }
+  ]
+}

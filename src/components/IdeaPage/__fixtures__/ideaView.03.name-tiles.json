@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Sector",
+  "subject": "Building materials before the spring season",
+  "namesText": "QJWB · WQXE · YQZL · KQZT",
+  "source": "From your saved thesis",
+  "thesis": {
+    "text": "Builders order brick, ore and lime 3 months before spring. All 4 names trade below last year’s prices while their order books are fuller.",
+    "byline": "Pellow’s desk",
+    "date": "29 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "−0.35%",
+      "sub": "−$58.70",
+      "dir": -1
+    },
+    "against": {
+      "label": "Against XLB",
+      "text": "−1.16%",
+      "sub": "−$194.56",
+      "dir": -1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Held through 1 shake",
+    "form": "shaken"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.2,
+        "context": 0.1,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.55,
+        "context": 0.32,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.81,
+        "context": 0.45,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.62,
+        "context": 0.51,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 1.15,
+        "context": 0.66,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 1.4,
+        "context": 0.72,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 1.22,
+        "context": 0.8,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": 1.3,
+        "context": 0.85,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": -2.1,
+        "context": 0.65,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": -1.45,
+        "context": 0.7,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": -0.8,
+        "context": 0.76,
+        "final": true
+      },
+      {
+        "i": 11,
+        "idea": -0.35,
+        "context": 0.81,
+        "final": true
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "−0.35%",
+        "dir": -1
+      },
+      "context": {
+        "label": "XLB",
+        "text": "+0.81%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "2 Nov",
+      "today": "17 Nov",
+      "review": "Review date · 15 Dec"
+    }
+  },
+  "pins": [
+    {
+      "kind": "shake",
+      "from": 7,
+      "to": 8,
+      "fact": "11 to 12 Nov · fell 3.4% · XLB fell 0.2%",
+      "tag": "Fell with XLB",
+      "night": 0
+    },
+    {
+      "kind": "sold_at_line",
+      "from": 8,
+      "to": 8,
+      "fact": "KQZT sold at its line by code · 12 Nov",
+      "night": 0
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "shake",
+      "text": "Shook it"
+    },
+    {
+      "kind": "sold_at_line",
+      "text": "Sold at its line"
+    }
+  ],
+  "nights": [
+    {
+      "i": 8,
+      "label": "12 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "KQZT sold at its line this morning. The other 3 hold; WQXE is close to its own line.",
+        "deskName": "Pellow’s desk",
+        "date": "12 Nov"
+      }
+    },
+    {
+      "i": 11,
+      "label": "17 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "WQXE is still near its line. Holding the 3 that remain.",
+        "deskName": "Pellow’s desk",
+        "date": "17 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "QJWB",
+      "isNew": false,
+      "state": "held",
+      "mark": "46.10",
+      "plOpen": {
+        "text": "+$210.00",
+        "short": "+$210.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$30.00",
+        "short": "+$30.00",
+        "dir": 1
+      },
+      "shares": "100",
+      "positionValue": "$4,610.00",
+      "entry": "44.00",
+      "line": "40.10",
+      "distance": {
+        "text": "13.0% away",
+        "near": false,
+        "gauge": 0.3492407809110629
+      }
+    },
+    {
+      "symbol": "WQXE",
+      "isNew": false,
+      "state": "held",
+      "mark": "30.20",
+      "plOpen": {
+        "text": "−$260.00",
+        "short": "−$260.00",
+        "dir": -1
+      },
+      "plDay": {
+        "text": "−$40.00",
+        "short": "−$40.00",
+        "dir": -1
+      },
+      "shares": "200",
+      "positionValue": "$6,040.00",
+      "entry": "31.50",
+      "line": "30.00",
+      "distance": {
+        "text": "0.7% away",
+        "near": true,
+        "gauge": 0.9668874172185432
+      }
+    },
+    {
+      "symbol": "YQZL",
+      "isNew": false,
+      "state": "held",
+      "mark": "23.05",
+      "plOpen": {
+        "text": "+$37.50",
+        "short": "+$37.50",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$15.00",
+        "short": "+$15.00",
+        "dir": 1
+      },
+      "shares": "150",
+      "positionValue": "$3,457.50",
+      "entry": "22.80",
+      "line": null,
+      "distance": null
+    },
+    {
+      "symbol": "KQZT",
+      "isNew": false,
+      "state": "sold_line",
+      "text": "Sold at its line by code · 12 Nov",
+      "mark": null,
+      "entry": "22.10",
+      "line": "20.50"
+    }
+  ],
+  "foot": {
+    "day": 11,
+    "of": 30,
+    "progress": 0.36666666666666664,
+    "text": "19 sessions left"
+  }
+}

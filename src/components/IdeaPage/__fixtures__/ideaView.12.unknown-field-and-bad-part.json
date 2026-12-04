@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Stock",
+  "subject": "Wexquam Tools",
+  "namesText": "WQZM",
+  "source": "From the price list",
+  "thesis": {
+    "text": "Wexquam’s new cordless line sold out in 4 weeks. The price has not moved since the launch.",
+    "byline": "Pellow’s desk",
+    "date": "30 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "+2.34%",
+      "sub": "+$234.00",
+      "dir": 2
+    },
+    "against": {
+      "label": "Against XLI",
+      "text": "+0.72%",
+      "sub": "+$72.00",
+      "dir": 1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Not shaken yet",
+    "form": "none"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.22,
+        "context": 0.18,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.48,
+        "context": 0.35,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.91,
+        "context": 0.61,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 1.15,
+        "context": 0.9,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 1.06,
+        "context": 1.02,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 1.52,
+        "context": 1.14,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 1.88,
+        "context": 1.25,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": 2.1,
+        "context": 1.4,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": 2.34,
+        "context": 1.62,
+        "final": true
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+2.34%",
+        "dir": 1
+      },
+      "context": {
+        "label": "XLI",
+        "text": "+1.62%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "2 Nov",
+      "today": "12 Nov",
+      "review": "Review date · 15 Dec"
+    },
+    "line": {
+      "label": "Its line",
+      "at": -6.88
+    }
+  },
+  "pins": [],
+  "pinsLegend": [],
+  "noPins": "Nothing has shaken it yet.",
+  "nights": [
+    {
+      "i": 7,
+      "label": "11 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Restock orders came in above plan. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "11 Nov"
+      }
+    },
+    {
+      "i": 8,
+      "label": "12 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Holding. The line is 9% away.",
+        "deskName": "Pellow’s desk",
+        "date": "12 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "WQZM",
+      "isNew": false,
+      "state": "held",
+      "mark": "51.17",
+      "plOpen": {
+        "text": "+$234.00",
+        "short": "+$234.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$24.00",
+        "short": "+$24.00",
+        "dir": 1
+      },
+      "shares": "200",
+      "positionValue": "$10,234.00",
+      "entry": "50.00",
+      "line": "46.56",
+      "distance": {
+        "text": "9.0% away",
+        "near": false,
+        "gauge": 0.5495407465311707
+      }
+    }
+  ],
+  "foot": {
+    "day": 8,
+    "of": 30,
+    "progress": 0.26666666666666666,
+    "text": "22 sessions left"
+  },
+  "reviewDoor": {
+    "text": "Its review opens in the Film Room when it ends."
+  }
+}

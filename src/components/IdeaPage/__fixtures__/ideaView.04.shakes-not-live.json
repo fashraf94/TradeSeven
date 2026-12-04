@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "long",
+  "place": 1,
+  "slotLabel": "Long-term · 60 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Energy",
+  "subject": "Pipelines after the rate cut",
+  "namesText": "XQDN · QWPL",
+  "source": "From the desk’s earlier ideas",
+  "thesis": {
+    "text": "Pipeline owners carry long debt. A lower rate cuts their costs before it shows in their earnings.",
+    "byline": "Pellow’s desk",
+    "date": "23 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "+1.24%",
+      "sub": "+$150.04",
+      "dir": 1
+    },
+    "against": {
+      "label": "Against XLE",
+      "text": "−0.47%",
+      "sub": "−$56.87",
+      "dir": -1
+    }
+  },
+  "shakesLive": false,
+  "held": null,
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.3,
+        "context": 0.25,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.52,
+        "context": 0.41,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.47,
+        "context": 0.6,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.95,
+        "context": 0.72,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 1.31,
+        "context": 0.95,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 1.08,
+        "context": 1.1,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 0.74,
+        "context": 1.02,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": 0.55,
+        "context": 0.98,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": -0.62,
+        "context": 1.05,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": -1.8,
+        "context": 1.12,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": -1.15,
+        "context": 1.3,
+        "final": true
+      },
+      {
+        "i": 11,
+        "idea": -0.7,
+        "context": 1.41,
+        "final": true
+      },
+      {
+        "i": 12,
+        "idea": -0.21,
+        "context": 1.38,
+        "final": true
+      },
+      {
+        "i": 13,
+        "idea": 0.36,
+        "context": 1.52,
+        "final": true
+      },
+      {
+        "i": 14,
+        "idea": 0.88,
+        "context": 1.6,
+        "final": true
+      },
+      {
+        "i": 15,
+        "idea": 1.24,
+        "context": 1.71,
+        "final": true
+      }
+    ],
+    "sessions": 60,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+1.24%",
+        "dir": 1
+      },
+      "context": {
+        "label": "XLE",
+        "text": "+1.71%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "26 Oct",
+      "today": "16 Nov",
+      "review": "Review date · 22 Jan"
+    }
+  },
+  "pins": [
+    {
+      "kind": "sold_at_line",
+      "from": 9,
+      "to": 9,
+      "fact": "QWPL sold at its line by code · 6 Nov",
+      "night": 0
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "sold_at_line",
+      "text": "Sold at its line"
+    }
+  ],
+  "nights": [
+    {
+      "i": 9,
+      "label": "6 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "QWPL sold at its line. XQDN holds; its own line is 13% away.",
+        "deskName": "Pellow’s desk",
+        "date": "6 Nov"
+      }
+    },
+    {
+      "i": 15,
+      "label": "16 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "XQDN has recovered the fall. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "16 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "XQDN",
+      "isNew": false,
+      "state": "held",
+      "mark": "54.10",
+      "plOpen": {
+        "text": "+$216.00",
+        "short": "+$216.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$30.00",
+        "short": "+$30.00",
+        "dir": 1
+      },
+      "shares": "120",
+      "positionValue": "$6,492.00",
+      "entry": "52.30",
+      "line": "47.20",
+      "distance": {
+        "text": "12.8% away",
+        "near": false,
+        "gauge": 0.36229205175600754
+      }
+    },
+    {
+      "symbol": "QWPL",
+      "isNew": false,
+      "state": "sold_line",
+      "text": "Sold at its line by code · 6 Nov",
+      "mark": null,
+      "entry": "36.40",
+      "line": "33.80"
+    }
+  ],
+  "foot": {
+    "day": 15,
+    "of": 60,
+    "progress": 0.25,
+    "text": "45 sessions left"
+  }
+}
