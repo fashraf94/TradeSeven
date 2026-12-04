@@ -150,6 +150,8 @@ const DEFECTS = [
   { rule: 'C-9', at: 'pins[0].from', n: 1, why: 'a start between two points', only: true, plant: (v) => { v.pins[0].from = 5.5; } },
   { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'a start after its end', only: true, plant: (v) => { v.pins[0].from = 7; } },
   { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'an end on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 30; } },
+  // A shake's end must also be final, which would catch the row above on its own: so a sale's end, too.
+  { rule: 'C-9', at: 'pins[0].to', n: 4, why: 'a sale ending on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 60; } },
   { rule: 'C-9', at: 'pins[1].from', n: 10, why: 'pins out of order', only: true, plant: (v) => { v.pins[1].from = 2; } },
   { rule: 'C-9', at: 'pins[0].kind', n: 1, why: 'a kind not of the three', only: false, plant: (v) => { v.pins[0].kind = 'news'; } },
   {
@@ -614,6 +616,13 @@ describe('row 5: the geometry', () => {
     expect(Math.min(...v.chart.points.map((p) => p.idea), ...v.chart.points.map((p) => p.context))).toBeGreaterThan(v.chart.line.at);
     expect(g.line.y).toBeGreaterThan(g.zeroY);
     expect(g.line.y).toBeLessThan(PLOT.bottom);
+  });
+  it('a chart whose values all sit well above zero still holds the zero level, below every point', () => {
+    // No sample is far enough from zero for its headroom to miss it, so this chart is.
+    const g = chartGeometry(chartFrom([[5, 4], [6, 5], [7, 6]]));
+    expect(g.zeroY).toBeGreaterThan(PLOT.top);
+    expect(g.zeroY).toBeLessThan(PLOT.bottom);
+    for (const p of [...g.idea.flat(), ...g.context.flat()]) expect(p.y).toBeLessThan(g.zeroY);
   });
   it('the level is null for an idea of several names', () => {
     expect(geometryOf(3).g.line).toBeNull();
