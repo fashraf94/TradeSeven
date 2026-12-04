@@ -51,6 +51,11 @@ const roomShifted = (r, px, width) => { const bars = width > 0 ? (px * (r.to - r
 const TAP_TARGET = Object.freeze({ all: 'unset', boxSizing: 'border-box', outline: 'revert', cursor: 'pointer', minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
 // FU-6: the right price scale's own top margin (the library's default scaleMargins.top, never changed here).
 const SCALE_TOP = 0.2;
+// SE-4 (build prompt of 4 Dec 2026; Phase 0 point 3): the volume is a helper series on its own overlay scale, and the
+// library draws an overlay series' last value on the RIGHT price scale (its default visible scale) with a price line across
+// the pane: the founder's DIS screenshot shows today's zero-volume live bar as a red "0" tag over the scale's own numbers.
+// No helper series carries a label on the price scale or a price line, on any chart (the SMA and trend lines already did not).
+const HELPER_SERIES = Object.freeze({ lastValueVisible: false, priceLineVisible: false });
 
 /**
  * StockChart - Interactive candlestick chart with volume, timeframe selector, and overlays.
@@ -624,6 +629,7 @@ const StockChart = ({
         const volumeSeries = chart.addSeries(HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: 'volume',
+          ...HELPER_SERIES,
         });
         volumeSeriesRef.current = volumeSeries;
         volumeSeries.priceScale().applyOptions({
@@ -705,6 +711,7 @@ const StockChart = ({
         const volumeSeries = chart.addSeries(HistogramSeries, {
           priceFormat: { type: 'volume' },
           priceScaleId: 'volume',
+          ...HELPER_SERIES,
         });
         volumeSeriesRef.current = volumeSeries;
 

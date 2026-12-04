@@ -228,6 +228,15 @@ const viewHtml = ({ unwrap = false } = {}) => {
   return renumber((unwrap ? unwrapped(view) : view).outerHTML);
 };
 const take = () => { const calls = rec.calls.slice(); rec.calls.length = 0; return calls; };
+// SE-4 (build prompt of 4 Dec 2026), for everyone: the volume series carries no price-scale label and no price line. Check,
+// then strip: every volume series added must say so; only those two keys are then left out, and every other call and
+// option must still equal the golden made at main (never regenerated).
+const SE4_KEYS = ['lastValueVisible', 'priceLineVisible'];
+const se4Stripped = (calls, where) => calls.map((c) => {
+  if (c[0] !== 'addSeries' || c[1] !== 'Histogram') return c;
+  expect(SE4_KEYS.map((k) => c[2]?.[k]), `${where}: the volume series has no price-scale label and no price line (SE-4)`).toEqual([false, false]);
+  return [c[0], c[1], Object.fromEntries(Object.entries(c[2]).filter(([k]) => !SE4_KEYS.includes(k))), ...c.slice(3)];
+});
 
 /** A window this wide (useIsMobile reads it on mount): a phone (390) or a wide screen (1024). */
 const atWidth = (w) => { Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w }); };
@@ -278,7 +287,7 @@ describe("CHART_READ_MODE 'off': the Chart view is main's, byte for byte", () =>
     for (const mount of Object.keys(want)) {
       for (const scene of Object.keys(want[mount])) {
         expect(got[mount][scene]?.html, `${mount} ${scene}: html`).toBe(want[mount][scene].html);
-        expect(got[mount][scene]?.calls, `${mount} ${scene}: chart calls`).toEqual(want[mount][scene].calls);
+        expect(se4Stripped(got[mount][scene]?.calls ?? [], `${mount} ${scene}`), `${mount} ${scene}: chart calls`).toEqual(want[mount][scene].calls);
       }
       expect(Object.keys(got[mount])).toEqual(Object.keys(want[mount]));
     }
