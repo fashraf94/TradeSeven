@@ -295,8 +295,12 @@ describe('VW-5 — the table: every read × sheet × levels mode, an allowlisted
 });
 
 describe('VW-3 — a modal opened before the answer lands shows no card, and keeps none while it is open', () => {
-  it.each(MOUNTS)('%s: read \'allowlist\', sheet \'on\', levels \'allowlist\', an allowlisted viewer — the answer late', async (mount) => {
-    FLAG.read = 'allowlist'; FLAG.sheet = 'on'; FLAG.levels = 'allowlist'; VIEWER.listed = true;
+  // Today's flags are read, sheet and levels all 'allowlist': there the battle mounts (the sheet's context handed by the
+  // per-battle gate) are the one place a player sees PR B change — at PR A the read's own answer showed the card before the
+  // verdict landed. A browse mount under the sheet's 'allowlist' has no shell before the answer, before PR B or after it.
+  const LATE = [...MOUNTS.map((m) => [m, 'on']), ['battle', 'allowlist'], ['held', 'allowlist']];
+  it.each(LATE)('%s: read \'allowlist\', sheet \'%s\', levels \'allowlist\', an allowlisted viewer — the answer late', async (mount, S) => {
+    FLAG.read = 'allowlist'; FLAG.sheet = S; FLAG.levels = 'allowlist'; VIEWER.listed = true;
     AUTH.currentUser = { uid: UID };
     reset('LEVELS_ABOVE_ONE');
     let land;
@@ -304,7 +308,7 @@ describe('VW-3 — a modal opened before the answer lands shows no card, and kee
     let asked;
     act(() => { asked = startSheetViewerVerdict(UID); });
     setWidth(390);
-    await render({ mount, S: 'on', listed: true });
+    await render({ mount, S, listed: true });
     expect($('[data-strip-card-kind="read"]')).toBeTruthy(); // the read is shown (the route answers the list)
     expect(levelsShown()).toBe(false);
     await act(async () => { land(); await asked; });
@@ -313,7 +317,7 @@ describe('VW-3 — a modal opened before the answer lands shows no card, and kee
     act(() => root.unmount()); container.remove(); fresh();
     VIEWER.gate = null;
     reset('LEVELS_ABOVE_ONE');
-    await render({ mount, S: 'on', listed: true });
+    await render({ mount, S, listed: true });
     expect(levelsShown()).toBe(true); // a modal opened after the answer
   }, 60_000);
   it('signed out: nothing is asked and no card shows, under any mode that would show it to the list', async () => {
