@@ -54,7 +54,7 @@ beforeAll(async () => {
  * The pane at a zoom: the last `visible` bars, `room` px kept past the last one (as the library's rightOffsetPixels), and a
  * price scale like the library's autoscale — the bars and marks in view, inside its margins (0.2 top, 0.1 bottom).
  */
-function paneOf(state, { visible, room = MARKS_ROOM, move3 = 3 }) {
+function paneOf(state, { visible, room = MARKS_ROOM, move3 = 3, moves = null }) {
   const { bars, dates, marks } = FIX[state];
   const times = bars.map((b) => formatTime(b.date, false));
   const first = bars.length - visible;
@@ -64,9 +64,11 @@ function paneOf(state, { visible, room = MARKS_ROOM, move3 = 3 }) {
   const inView = bars.slice(first);
   const lo0 = Math.min(...inView.map((b) => b.low), ...marks.map((m) => m.value));
   const hi0 = Math.max(...inView.map((b) => b.high), ...marks.map((m) => m.value));
-  // Phase 0 point 2: the 50-day and the 50-day five sessions ago a few px apart (mark 3 `move3` px above mark 2).
+  // Phase 0 point 2: the 50-day and the 50-day five sessions ago a few px apart (mark 3 `move3` px above mark 2). `moves`
+  // (review L1-1): any marks moved so, { n: px above mark 2 } — mark 3 then only as it says.
   const m2 = marks.find((m) => m.n === 2);
-  const moved = marks.map((m) => (m.n === 3 && m2 ? { ...m, value: m2.value + (move3 * (hi0 - lo0)) / (0.7 * H) } : m));
+  const by = moves ?? { 3: move3 };
+  const moved = marks.map((m) => (by[m.n] != null && m2 ? { ...m, value: m2.value + (by[m.n] * (hi0 - lo0)) / (0.7 * H) } : m));
   const lo = Math.min(lo0, ...moved.map((m) => m.value));
   const hi = Math.max(hi0, ...moved.map((m) => m.value));
   const toY = (p) => H * 0.2 + ((hi - p) / (hi - lo)) * H * 0.7;
@@ -118,6 +120,73 @@ describe('SE-3 — Phase 0\'s fixture: every square touches its tick or is joine
       expect(se3Faults(ops, at.pane), `move ${move3}`).toEqual([]);
     }
   });
+});
+
+describe('review L1-1, L1-2 — every hairline in plain sight, and no square dropped where a place of its own exists', () => {
+  // A pane of ticks alone, each { n, x, value, lit }, on the phone's plot (335 × 240, the top line's 30 px).
+  const ticks = (list, spacing = 6.2) => {
+    const X = new Map(list.map(([n, x]) => [n, x]));
+    return {
+      scene: { items: list.map(([n, , value, lit]) => ({ n, kind: 'tick', time: n, value, lit: !!lit })) },
+      pane: { toX: (t) => X.get(t) ?? null, toY: (v) => v, spacing, width: PLOT_W, height: H, top: TOP },
+    };
+  };
+  const squaresOf = (ops) => ops.filter((o) => o.op === 'square').map((o) => o.n);
+  it('the fixture\'s rule: a hairline running under another square is a fault', () => {
+    // mark 1's square touches its tick's right end; mark 2's hairline leaves its own right end straight through it
+    const ops = [
+      { op: 'line', x0: 100, x1: 120, y: 100, w: 1.3, n: 1 },
+      { op: 'line', x0: 100, x1: 120, y: 103, w: 1.3, n: 2 },
+      { op: 'hair', x0: 120, y0: 103, x1: 140, y1: 103, w: 1, n: 2 },
+      { op: 'square', x: 120, y: 100, n: 1, lit: false },
+      { op: 'square', x: 140, y: 103, n: 2, lit: false },
+    ];
+    expect(se3Faults(ops, { width: PLOT_W, height: H, top: TOP })).toContain('2: its hairline runs under square 1');
+  });
+  it('L1-1: three ticks a bar apart, 1 px apart in height — mark 3\'s end under square 2 is never where its hairline leaves', () => {
+    const { scene, pane } = ticks([[1, 200, 100], [2, 193.8, 101], [3, 187.6, 102]]);
+    const ops = layoutRuleMarks(scene, pane);
+    expect(squaresOf(ops)).toEqual([1, 2, 3]);
+    expect(se3Faults(ops, pane)).toEqual([]);
+  });
+  it('L1-1: Phase 0\'s fixture at 80 bars with marks 1, 3 and 7 moved beside mark 2, mark 4 lit — no hairline under square 7', () => {
+    const at = paneOf('VALID_PULLBACK', { visible: 80, moves: { 3: -4, 1: -3, 7: -2 } });
+    const scene = sceneOf('VALID_PULLBACK', at, [4]);
+    const ops = layoutRuleMarks(scene, at.pane);
+    expect(squaresOf(ops)).toEqual(scene.items.map((i) => i.n));
+    expect(se3Faults(ops, at.pane)).toEqual([]);
+  });
+  it.each([
+    ['three on one bar, 1 px apart', [[1, 257.9, 100], [2, 257.9, 101], [3, 257.9, 102]], 6.2],
+    ['three on one bar, 1.5 px apart', [[1, 257.9, 100], [2, 257.9, 101.5], [3, 257.9, 103]], 6.2],
+    ['four on one bar, 1 px apart', [[1, 257.9, 100], [2, 257.9, 101], [3, 257.9, 102], [4, 257.9, 103]], 6.2],
+    ['three on one bar, 1 px apart, pinched out (2.7 px a bar)', [[1, 277.15, 100], [2, 277.15, 101], [3, 277.15, 102]], 2.7],
+  ])('L1-2: %s — every square, each touching or joined in plain sight', (_, list, spacing) => {
+    const { scene, pane } = ticks(list, spacing);
+    const ops = layoutRuleMarks(scene, pane);
+    expect(squaresOf(ops)).toEqual(list.map(([n]) => n));
+    expect(se3Faults(ops, pane)).toEqual([]);
+  });
+  it('L1-1: Phase 0\'s fixture crowded — marks 1, 3 and 7 each within 4 px of mark 2, three states, three zooms, three lits: no SE-3 fault; a square is left off only where two marks are one line', () => {
+    let left = 0;
+    for (const state of STATES) for (const visible of [recentBarCount(PLOT_W), 80, FIX[state].bars.length]) {
+      for (const m1 of [-4, -3, -2, 2, 3, 4]) for (const m3 of [-4, -2, 2, 4]) for (const m7 of [-3, -2, 2, 3]) for (const lit of [[], [4], [2, 3]]) {
+        const at = paneOf(state, { visible, moves: { 1: m1, 3: m3, 7: m7 } });
+        const scene = sceneOf(state, at, lit);
+        const ops = layoutRuleMarks(scene, at.pane);
+        const label = `${state} ${visible} bars, moves 1:${m1} 3:${m3} 7:${m7}, lit [${lit}]`;
+        expect(se3Faults(ops, at.pane), label).toEqual([]);
+        const drawn = squaresOf(ops);
+        const off = scene.items.filter((i) => !drawn.includes(i.n));
+        if (off.length > 0) {
+          left += 1;
+          expect(m1, `${label}: left off ${off.map((i) => i.n)}`).toBe(m7); // marks 1 and 7 on one line
+          expect(off.some((i) => i.lit), label).toBe(false);
+        }
+      }
+    }
+    expect(left).toBeGreaterThan(0); // the identical lines do occur in the grid
+  }, 60_000);
 });
 
 describe('SE-2 — while any mark is lit, the unlit marks at reduced strength', () => {

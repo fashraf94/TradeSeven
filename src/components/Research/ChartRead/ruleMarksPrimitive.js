@@ -220,14 +220,41 @@ function hairOf([x, cy], ends) {
   return { x0: ex, y0: ey, x1: clamp(ex, x, x + SQUARE), y1: clamp(ey, cy - SQUARE / 2, cy + SQUARE / 2) };
 }
 
-/** SE-3: does a hairline pass within an axis-aligned segment's drawn width (and a gap)? Checked a pixel at a time. */
+/**
+ * SE-3: does a hairline pass within an axis-aligned segment's drawn width (and a gap)? Checked a pixel at a time. Review
+ * L1-2: along its first (half-width + gap) px — where its own tick's end can sit that close to another mark's stroke — it
+ * may pass beside that stroke, never through it (the drawn width alone); before, such an end could have no hairline at all,
+ * and the mark no square. Review L1-4: a segment whose box the hairline's box does not reach is never sampled.
+ */
 function hairMeets(h, g) {
+  const bare = g.w / 2;
+  const near = bare + GAP;
+  const gx0 = Math.min(g.x0, g.x1); const gx1 = Math.max(g.x0, g.x1);
+  const gy0 = Math.min(g.y0, g.y1); const gy1 = Math.max(g.y0, g.y1);
+  if (Math.max(h.x0, h.x1) <= gx0 - near || Math.min(h.x0, h.x1) >= gx1 + near || Math.max(h.y0, h.y1) <= gy0 - near || Math.min(h.y0, h.y1) >= gy1 + near) return false;
   const len = Math.hypot(h.x1 - h.x0, h.y1 - h.y0);
-  const half = g.w / 2 + GAP;
   for (let i = 0, n = Math.max(1, Math.ceil(len)); i <= n; i += 1) {
     const x = h.x0 + ((h.x1 - h.x0) * i) / n;
     const y = h.y0 + ((h.y1 - h.y0) * i) / n;
-    if (x > Math.min(g.x0, g.x1) - half && x < Math.max(g.x0, g.x1) + half && y > Math.min(g.y0, g.y1) - half && y < Math.max(g.y0, g.y1) + half) return true;
+    const half = (len * i) / n < near ? bare : near;
+    if (x > gx0 - half && x < gx1 + half && y > gy0 - half && y < gy1 + half) return true;
+  }
+  return false;
+}
+
+/**
+ * Review L1-1: does a hairline pass inside a square's box at (x, cy)? The squares are drawn last, so a hairline there is
+ * hidden under another mark's number (or seems to start from it). A hairline's own square's edge is not inside.
+ */
+function hairInSquare(h, x, cy) {
+  const in0 = 0.5;
+  const bx0 = x + in0; const bx1 = x + SQUARE - in0; const by0 = cy - SQUARE / 2 + in0; const by1 = cy + SQUARE / 2 - in0;
+  if (Math.max(h.x0, h.x1) <= bx0 || Math.min(h.x0, h.x1) >= bx1 || Math.max(h.y0, h.y1) <= by0 || Math.min(h.y0, h.y1) >= by1) return false;
+  const n = Math.max(1, Math.ceil(Math.hypot(h.x1 - h.x0, h.y1 - h.y0) * 4));
+  for (let i = 0; i <= n; i += 1) {
+    const px = h.x0 + ((h.x1 - h.x0) * i) / n;
+    const py = h.y0 + ((h.y1 - h.y0) * i) / n;
+    if (px > bx0 && px < bx1 && py > by0 && py < by1) return true;
   }
   return false;
 }
@@ -303,6 +330,9 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   }
   const STEP = SQUARE + 2;
   const S2 = SQUARE / 2;
+  // SE-3's joined places: the rows tried (the mark's own, then one above and below, … four off), and how many squares out.
+  const JOIN_ROWS = [0, -1, 1, -2, 2, -3, 3, -4, 4];
+  const JOIN_OUT = 40;
   const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + S2) : y) : clamp(y, T + S2, H - S2));
   const inside = (x) => x >= 0 && (W === null || x + SQUARE <= W);
   // FA-7 (build prompt of 4 Dec 2026): a square never shares a row with a plan word within WORD_ROW_CLEAR of it (LV-9: the
@@ -327,6 +357,9 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     // Else the nearest place by its distance to an end of the tick, joined to that end by one hairline: out along the row
     // from either end, then a row above and below (over the tick too), up to four rows off and forty squares out — only
     // where it is the mark's own and its hairline crosses no other mark's line (it would join the square to that mark).
+    // Review L1-4: the candidates are ordered once; each is judged (its own, off the plan, its hairline clear of every other
+    // mark) only when a pass reaches it, and the judgment is kept for the next pass. A pan or a pinch lays out again every
+    // frame, and a pass needs only the first few.
     let joinedPlaces = null;
     const joined = () => {
       if (joinedPlaces) return joinedPlaces;
@@ -334,16 +367,30 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
       const xr = Math.max(ta[0], tb[0]);
       const mids = [];
       for (let x = xl + SQUARE + GAP; x + SQUARE <= xr - GAP; x += STEP) mids.push(x);
-      const around = [0, -1, 1, -2, 2, -3, 3, -4, 4].flatMap((j) => [
-        ...Array.from({ length: 40 }, (_, k) => [[xl - k * STEP, j], [xr + k * STEP, j]]).flat(),
-        ...(j === 0 ? [] : mids.map((x) => [x, j])),
-      ]).filter(([x, j]) => !(j === 0 && (x === xl || x === xr))).map(([x, j]) => [x, fit(s.y + j * STEP)])
-        .filter(([x, cy]) => !touch.some(([tx, ty]) => tx === x && ty === cy));
-      joinedPlaces = around.map((p, i) => ({ p, i, d: Math.min(...s.ends.map((e) => rectToPoint(p[0], p[1], e))) }))
-        .sort((p, q) => p.d - q.d || p.i - q.i).map((c) => c.p)
-        .filter((p) => offPlan(p) && owned(p) && !others.some((g) => hairMeets(hairOf(p, s.ends), g)))
-        .map((p) => ({ p, clear: clear(p), joined: true }));
+      const out = [];
+      const add = (x, cy) => {
+        for (const [tx, ty] of touch) if (tx === x && ty === cy) return;
+        let d = Infinity;
+        for (const e of s.ends) d = Math.min(d, rectToPoint(x, cy, e));
+        out.push({ p: [x, cy], i: out.length, d, ok: undefined, hair: null, clear: false, joined: true });
+      };
+      for (const j of JOIN_ROWS) {
+        const cy = fit(s.y + j * STEP);
+        for (let k = 0; k < JOIN_OUT; k += 1) {
+          if (!(j === 0 && k === 0)) { add(xl - k * STEP, cy); add(xr + k * STEP, cy); }
+        }
+        if (j !== 0) for (const x of mids) add(x, cy);
+      }
+      joinedPlaces = out.sort((p, q) => p.d - q.d || p.i - q.i);
       return joinedPlaces;
+    };
+    const judged = (c) => {
+      if (c.ok === undefined) {
+        c.hair = hairOf(c.p, s.ends);
+        c.ok = offPlan(c.p) && owned(c.p) && !others.some((g) => hairMeets(c.hair, g));
+        if (c.ok) c.clear = clear(c.p);
+      }
+      return c.ok;
     };
     // Clear of every square, every other mark's line and the plan (touching, else joined); else with another mark's line
     // passing under it (the squares are drawn last, so no line crosses a number) — touching, else joined. Never on another
@@ -352,9 +399,15 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
       const t = touch.filter(([px, py]) => free(px, py)).map((p) => ({ p, clear: clear(p), joined: false }));
       const touchClear = t.find((c) => c.clear);
       if (touchClear) return touchClear;
-      const j = joined().filter((c) => free(c.p[0], c.p[1]));
+      // The nearest free joined place that is clear; else the first free one (j0), after a touching place off the plan.
+      let j0 = null;
+      for (const c of joined()) {
+        if (!judged(c) || !free(c.p[0], c.p[1], c.hair)) continue;
+        if (c.clear) return c;
+        j0 ??= c;
+      }
       // a plan stroke under a touching square only where nothing else is left (review LB1-3)
-      return j.find((c) => c.clear) ?? t.find((c) => offPlan(c.p)) ?? j[0] ?? t.find((c) => inside(c.p[0]) && !nearWord(c.p[0], c.p[1])) ?? null;
+      return t.find((c) => offPlan(c.p)) ?? j0 ?? t.find((c) => inside(c.p[0]) && !nearWord(c.p[0], c.p[1])) ?? null;
     };
     return { s, places };
   });
@@ -364,13 +417,19 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   const litFirst = (list) => [...list.filter((p) => p.s.lit), ...list.filter((p) => !p.s.lit)];
   const pass = (order) => {
     const placed = [];
-    const free = (x, cy) => !placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP);
+    const hairs = [];
+    // Review L1-1: a place is free when it meets no square placed before it, covers no hairline drawn before it, and — joined
+    // — its own hairline runs under no square placed before it.
+    const free = (x, cy, hair = null) => !placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP)
+      && !hairs.some((h) => hairInSquare(h, x, cy))
+      && !(hair && placed.some((p) => hairInSquare(hair, p.x, p.y)));
     const out = [];
     for (const { s, places } of order) {
       const c = places(free);
       if (!c) continue;
       const [x, cy] = c.p;
       placed.push({ x, y: cy });
+      if (c.joined) hairs.push(hairOf(c.p, s.ends));
       out.push({ s, x, cy, joined: c.joined });
     }
     const off = order.filter(({ s }) => !out.some((o) => o.s === s));

@@ -174,6 +174,11 @@ const StockChart = ({
   const [overBar, setOverBar] = useState(false);
   const topLineWantedRef = useRef(false);
   topLineWantedRef.current = topLine != null;
+  // Review L1-3: on the read's path a crosshair that leaves the bars (FA-6: a lift clears it) is never dropped by the
+  // throttle, top line or not (1W with SMA on, FA-3; the Battle chart), so the O/H/L/C row never keeps a bar the crosshair
+  // has left.
+  const readPathRef = useRef(false);
+  readPathRef.current = readPath === true;
   // FU-6: the OHLC row (measured) and the height under the plot's top edge the price scale keeps clear of marks.
   const ohlcRowRef = useRef(null);
   const ohlcGhostRef = useRef(null);
@@ -799,8 +804,9 @@ const StockChart = ({
     // OHLC: update on crosshair move (throttled to ~20fps)
     chart.subscribeCrosshairMove((param) => {
       const now = Date.now();
-      // ST-9: where a top line is handed, leaving a bar is never dropped by the throttle (the top line comes back).
-      if (now - lastCrosshairUpdateRef.current < 50 && !(topLineWantedRef.current && !param.time)) return;
+      // ST-9: where a top line is handed, leaving a bar is never dropped by the throttle (the top line comes back); on the
+      // read's path, never at all (review L1-3).
+      if (now - lastCrosshairUpdateRef.current < 50 && !((topLineWantedRef.current || readPathRef.current) && !param.time)) return;
       lastCrosshairUpdateRef.current = now;
 
       if (param.time && candleSeriesRef.current) {

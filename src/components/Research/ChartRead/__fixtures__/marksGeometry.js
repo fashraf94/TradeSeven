@@ -50,13 +50,29 @@ export function hairCrosses(h, g) {
   return false;
 }
 
+/**
+ * Does a hairline pass inside a square's box — half a pixel in from its edge, so the hairline's own square's edge, where it
+ * lands, is not inside? Squares are drawn last: a hairline there is hidden under that square, or seems to leave it (review
+ * L1-1). Sampled every quarter pixel.
+ */
+export function hairUnderSquare(h, s) {
+  const n = Math.max(1, Math.ceil(Math.hypot(h.x1 - h.x0, h.y1 - h.y0) * 4));
+  for (let i = 0; i <= n; i += 1) {
+    const x = h.x0 + ((h.x1 - h.x0) * i) / n;
+    const y = h.y0 + ((h.y1 - h.y0) * i) / n;
+    if (x > s.x + 0.5 && x < s.x + SQUARE - 0.5 && y > s.y - SQUARE / 2 + 0.5 && y < s.y + SQUARE / 2 - 0.5) return true;
+  }
+  return false;
+}
+
 /** Does a square touch an end of its own mark, at that end's height (its left edge on the end, or its right edge)? */
 export const touchesOwnEnd = (ops, s) => endsOf(ops, s.n).some(([ex, ey]) => Math.abs(ey - s.y) < EPS
   && (Math.abs(s.x + SQUARE - ex) < EPS || Math.abs(s.x - ex) < EPS));
 
 /**
  * The SE-3 faults of one layout (an empty list: none). For each square: it touches an end of its own mark at that end's
- * height, else exactly one hairline joins an end of its own mark to the square's edge and crosses no other mark's stroke;
+ * height, else exactly one hairline joins an end of its own mark to the square's edge, crosses no other mark's stroke and
+ * runs under no other square (review L1-1);
  * no other mark's stroke is nearer the square than its own nearest (V1.4's ownership measure: the gap between the square
  * and a segment); it lies on no other square; it stays inside the pane (`width`, `height`, below `top`).
  * @returns {string[]}
@@ -80,6 +96,7 @@ export function se3Faults(ops, { width = null, height = null, top = 0 } = {}) {
       if (!ends.some(([ex, ey]) => Math.abs(ex - h.x0) < EPS && Math.abs(ey - h.y0) < EPS)) faults.push(`${s.n}: its hairline leaves no end of its own`);
       if (squareGap(s, { x0: h.x1, x1: h.x1, y0: h.y1, y1: h.y1 }) > EPS) faults.push(`${s.n}: its hairline does not reach its square`);
       for (const g of others) if (hairCrosses(h, g)) faults.push(`${s.n}: its hairline crosses mark ${g.n}`);
+      for (const t of squares) if (t !== s && hairUnderSquare(h, t)) faults.push(`${s.n}: its hairline runs under square ${t.n}`);
     }
     const d = Math.min(...own.map((g) => squareGap(s, g)));
     for (const g of others) if (squareGap(s, g) < d - EPS) faults.push(`${s.n}: nearer mark ${g.n} than its own`);
