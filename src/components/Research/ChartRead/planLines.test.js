@@ -400,8 +400,8 @@ describe('review LB1-3 — a numbered square never sits on a plan line where a p
 
 // Review LB2-2 (refuter LBV2-2): on a battle mount (look4, 390 × 844) the idea's "wrong below" line ran 16 px under the stop
 // line, and the Stop word — 14 px under its own line, on a paper box — sat on it and hid it there, reading as that line's
-// title. A plan word keeps off every line the chart draws itself (its price lines and today's price line): the next place
-// a word's height further out, either side, inside the pane, off the plan's own lines and the other word.
+// title. A plan word keeps off every line the chart draws itself (its price lines and today's price line): its other side,
+// else centred on its own line (the next describe), inside the pane, off the plan's other line and the other word.
 describe("review LB2-2 — a plan word never on another line the chart draws", () => {
   const id = { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20 };
   const plan = { stop: 107.4, target: 42, close: 90, time: 20, words: WORDS };
@@ -416,10 +416,11 @@ describe("review LB2-2 — a plan word never on another line the chart draws", (
     expect(stop.y).toBeCloseTo(107.4 - PLAN_WORD_OFF, 9);
     expect(word(out, 'Target')).toEqual(word(layoutPlan(plan, id), 'Target'));
   });
-  it('lines on both sides near: a word\'s height further out; no line near: exactly as before', () => {
+  it('lines on both sides near: centred on its own line, clear of both; no line near: exactly as before', () => {
     const out = layoutPlan(plan, { ...id, chartLines: [123.6, 93] });
     const stop = word(out, 'Stop');
-    for (const y of [123.6, 93, 107.4, 42]) expect(crosses(stop, y)).toBe(false);
+    for (const y of [123.6, 93, 42]) expect(crosses(stop, y)).toBe(false);
+    expect(stop.y).toBeCloseTo(107.4, 9);
     expect(layoutPlan(plan, { ...id, chartLines: [180, 5] })).toEqual(layoutPlan(plan, id));
     expect(layoutPlan(plan, { ...id, chartLines: [] })).toEqual(layoutPlan(plan, id));
   });
@@ -432,6 +433,40 @@ describe("review LB2-2 — a plan word never on another line the chart draws", (
     expect(p._lineYs(at.toY)).toEqual([]);
     p.setScene({ items: [], stub: null, plan: PLAN });
     expect(p._lineYs(at.toY)).toEqual([at.toY(99), at.toY(96.5), at.toY(140)]);
+  });
+});
+
+// Review LB2-2, after the fix (look4 on the battle fixture): the word stepped a word's height out, past the idea's line, and
+// sat just under it — again that line's title (390 × 844: Stop 28 px under its own line, the dashed line 12.7 px under it;
+// 1280 × 800: 42 px under, past two lines). A word moves only to a place with no line of the chart's between it and its own
+// line; where no such place is clear, it sits centred on its own line, which runs into it.
+describe('review LB2-2 — no line of the chart\'s between a plan word and its own line', () => {
+  const word = (out, text) => out.words.find((w) => w.text === text);
+  const parted = (w, own, ys) => ys.filter((y) => (w.y > own ? y > own && y < w.y0 : y < own && y > w.y1));
+  it('390 × 844, the battle fixture: no clear place beside its line — Stop centred on its own line', () => {
+    const lines = [90.2, 101.6, 112, 122.7];
+    const out = layoutPlan({ stop: 107.4, target: 61.9, close: 90.2, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: lines });
+    const stop = word(out, 'Stop');
+    expect(parted(stop, 107.4, lines)).toEqual([]);
+    expect(stop.y).toBeCloseTo(107.4, 9);
+  });
+  it('1280 × 800, the battle fixture: centred on its own line, clear of every line of the chart\'s', () => {
+    const lines = [154.4, 177.3, 198.4, 220];
+    const out = layoutPlan({ stop: 189, target: 100.2, close: 154.4, time: 40, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 536, height: 396, top: 20, chartLines: lines });
+    const stop = word(out, 'Stop');
+    expect(parted(stop, 189, lines)).toEqual([]);
+    expect(stop.y).toBeCloseTo(189, 9);
+    expect(lines.filter((y) => y > stop.y0 - 2 && y < stop.y1 + 2)).toEqual([]);
+  });
+  it('a line on one side only: the other side, a title\'s place, as before', () => {
+    const out = layoutPlan({ stop: 107.4, target: 42, close: 90, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: [123.6] });
+    expect(word(out, 'Stop').y).toBeCloseTo(107.4 - PLAN_WORD_OFF, 9);
+  });
+  it('a line between the default place and its own line, not under the word: the word still moves (Target, 3 px over its line)', () => {
+    const out = layoutPlan({ stop: 107.4, target: 60, close: 90, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: [57] });
+    const target = word(out, 'Target');
+    expect(parted(target, 60, [57])).toEqual([]);
+    expect(target.y).toBeCloseTo(60 + PLAN_WORD_OFF, 9);
   });
 });
 

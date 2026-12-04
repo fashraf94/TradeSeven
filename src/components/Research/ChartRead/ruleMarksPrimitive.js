@@ -101,7 +101,8 @@ export function planStartX(plan, { toX, width }) {
  * right edge, and its cap; drawn before the marks. `words`: Target above its line, Stop below its own, at the right end and
  * inside the pane under the top inset (else on the line's other side); drawn over the marks' lines, and no square is placed
  * on one. `segments`: the plan's strokes, for the squares to keep off. `chartLines`: the ys of the lines the chart draws itself
- * across the pane (its price lines, today's price line), which a word keeps off (review LB2-2).
+ * across the pane (its price lines, today's price line), which a word keeps off and never has between it and its own line
+ * (review LB2-2).
  * @param {{ stop: number, target: number|null, close?: number, time: number, words?: { stop?: string, target?: string } } | null} plan
  */
 export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, chartLines = null }) {
@@ -155,15 +156,24 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, char
       cy = down <= hi ? down : prev.y0 - PLAN_WORD_H / 2;
       Object.assign(box, { y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 });
     }
-    // Review LB2-2: a word on another line the chart draws (the idea's lines, S/R, a rung, today's price line) reads as
-    // that line's title. Then the next place — its other side, then a word's height further out, either side — inside the
-    // pane, clear of those lines, the plan's own and the other word; where none is, as above.
+    // Review LB2-2: a word on another line the chart draws (the idea's lines, S/R, a rung, today's price line), or with one
+    // between it and its own line, reads as that line's title. Then the first place with none of those lines under it or
+    // between — its other side, centred on its own line, a word's height further out either side — inside the pane, off the
+    // other plan line and the other word; where none is, centred on its own line, which runs into it.
+    const half = PLAN_WORD_H / 2;
     const cross = (y0, y1, ys) => ys.some((y) => y > y0 - WORD_CLEAR && y < y1 + WORD_CLEAR);
-    if (others.length > 0 && cross(box.y0, box.y1, others)) {
-      const free = [1, 2, 3].flatMap((k) => [l.side, -l.side].map((s) => l.y + s * (PLAN_WORD_OFF + (k - 1) * PLAN_WORD_H)))
-        .find((c) => c >= lo && c <= hi && !cross(c - PLAN_WORD_H / 2, c + PLAN_WORD_H / 2, [...others, ...planYs])
-          && !words.some((o) => o.y0 < c + PLAN_WORD_H / 2 && o.y1 > c - PLAN_WORD_H / 2));
-      if (free !== undefined) { cy = free; Object.assign(box, { y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 }); }
+    const parted = (c) => {
+      const [a, b] = c > l.y ? [l.y, c + half + WORD_CLEAR] : c < l.y ? [c - half - WORD_CLEAR, l.y] : [c - half - WORD_CLEAR, c + half + WORD_CLEAR];
+      return others.some((y) => Math.abs(y - l.y) > 0.5 && y > a && y < b);
+    };
+    const onWord = (c) => words.some((o) => o.y0 < c + half && o.y1 > c - half);
+    if (others.length > 0 && parted(cy)) {
+      const planOthers = planYs.filter((y) => y !== l.y);
+      const free = [l.y - l.side * PLAN_WORD_OFF, l.y, ...[2, 3].flatMap((k) => [l.side, -l.side].map((s) => l.y + s * (PLAN_WORD_OFF + (k - 1) * PLAN_WORD_H)))]
+        .find((c) => c >= lo && c <= hi && !parted(c) && !cross(c - half, c + half, planOthers) && !onWord(c));
+      const mid = clamp(l.y, lo, hi);
+      const at = free ?? (onWord(mid) ? undefined : mid);
+      if (at !== undefined) { cy = at; Object.assign(box, { y0: cy - half, y1: cy + half }); }
     }
     words.push({ op: 'planText', x: x1 - PLAN_WORD_PAD, y: cy, text: l.word, tone: l.tone, align: 'right', ...box });
   }
