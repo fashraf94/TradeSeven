@@ -284,3 +284,31 @@ describe('SE-5: the last-price tag\'s colour follows the day\'s change (the head
     }
   });
 });
+
+describe('FA-6: on the read\'s path the crosshair leaves on lift (the library\'s own setting); today\'s chart as it was', () => {
+  // lightweight-charts' TrackingModeExitMode: OnTouchEnd = 0, OnNextTap = 1 (its default).
+  const exitOf = (c = chart()) => [c.opts?.trackingMode, ...c.applied.map((o) => o?.trackingMode)].filter(Boolean).map((t) => t.exitMode).at(-1);
+  const handed = (c = chart()) => !!c.opts?.trackingMode || c.applied.some((o) => o && 'trackingMode' in o);
+  it('the read\'s path, 1D: the crosshair\'s tracking ends on the touch\'s end', () => {
+    render({ readPath: true });
+    expect(exitOf()).toBe(0);
+  });
+  it('a rebuilt chart (1W) keeps it', () => {
+    render({ readPath: true });
+    render({ readPath: true, timeframe: '1W' });
+    expect(log.charts.length).toBeGreaterThan(1);
+    expect(exitOf()).toBe(0);
+  });
+  it('the read\'s path arriving on a chart already built: handed to that chart', () => {
+    render({});
+    const built = chart();
+    expect(handed(built)).toBe(false);
+    render({ readPath: true });
+    expect(exitOf(built)).toBe(0);
+  });
+  it('off the read\'s path (today\'s modal): nothing handed — the library\'s own default', () => {
+    render({});
+    render({ timeframe: '1W' });
+    for (const c of log.charts) expect(handed(c)).toBe(false);
+  });
+});

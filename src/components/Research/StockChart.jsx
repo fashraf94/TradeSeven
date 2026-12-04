@@ -59,6 +59,9 @@ const SCALE_TOP = 0.2;
 const HELPER_SERIES = Object.freeze({ lastValueVisible: false, priceLineVisible: false });
 // SE-5: the last-price tag's colours — the candles' own up and down colours (the normal view's series below).
 const TAG_TONE = Object.freeze({ up: HOLO_COLORS.green, down: '#ff4757' });
+// FA-6 (build prompt of 4 Dec 2026, founder Q-7): the library's trackingMode.exitMode values — TrackingModeExitMode.OnTouchEnd
+// (0) and its default OnNextTap (1). Held here as numbers: the suite's factory mocks of lightweight-charts export no enum.
+const TRACKING_EXIT = Object.freeze({ onTouchEnd: 0, onNextTap: 1 });
 
 /**
  * StockChart - Interactive candlestick chart with volume, timeframe selector, and overlays.
@@ -1185,7 +1188,7 @@ const StockChart = ({
     axisFixedRef.current = out.filter(num);
     linePricesRef.current = lines.filter(num);
   }, [showSR, levels, activeHighlight, priceLines, showIdea]);
-  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
+  const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object') || (ruleMarks.planScale != null && typeof ruleMarks.planScale === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
     const series = candleSeriesRef.current;
     const held = ruleMarksRef.current;
@@ -1210,6 +1213,9 @@ const StockChart = ({
     const items = onDaily && ruleMarks ? placeMarks({ ...ruleMarks, barTimes: chartData.map((b) => b.time), timeframe }) : [];
     // LV-9: the setup's plan lines, on 1D and 1W only (never the Battle chart); no plan, no key in the scene.
     const plan = onDaily && ruleMarks?.plan ? placePlan({ plan: ruleMarks.plan, barTimes: chartData.map((b) => b.time), timeframe, words: ruleMarks.plan.words }) : null;
+    // FA-9: the levels card's stop and target for the price scale on every card (drawn only with `plan`); 1D and 1W only.
+    const scaled = onDaily && ruleMarks?.planScale ? placePlan({ plan: ruleMarks.planScale, barTimes: chartData.map((b) => b.time), timeframe, words: null }) : null;
+    const planScale = scaled ? { stop: scaled.stop, target: scaled.target, time: scaled.time } : null;
     // FU-6: no mark under the OHLC row or the basis note. Where marks are drawn, the price scale's top margin is at
     // least that height and a square (the series' own margins kept — the markers' among them); with none drawn the
     // scale is the base one. The squares themselves keep below it too (the primitive's top inset).
@@ -1219,7 +1225,8 @@ const StockChart = ({
       cur.provider = (base) => {
         const r = base();
         const sc = primitive.scene || {};
-        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan;
+        // FA-9: the levels in the scale count as drawn, so the margin is the same on every card where they exist.
+        const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan || !!sc.planScale;
         const clear = overlayClearRef.current.px;
         if (!r || !primitive.attachedTo || !drawn || !(clear > 0)) return r;
         let h = null;
@@ -1232,7 +1239,7 @@ const StockChart = ({
       try { series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* the base scale stays */ }
     }
     cur.primitive.setTopInset?.(overlayClearRef.current.px);
-    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}) });
+    cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}), ...(planScale ? { planScale } : {}) });
   }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the 1D / 1W range leaves the plan its room
@@ -1306,6 +1313,19 @@ const StockChart = ({
       else if (toneSeriesRef.current === series) { series.applyOptions({ priceLineColor: '' }); toneSeriesRef.current = null; }
     } catch { /* the library's own colour */ }
   }, [lastPriceTone, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // FA-6 (build prompt of 4 Dec 2026, founder Q-7): on the read's path a touch's crosshair leaves when the finger lifts — the
+  // library's own setting (its default keeps it until the next tap, so the top line stayed on a bar's O/H/L/C). Handed to
+  // every chart the read's path builds or reaches; off the path, nothing (the library's default, as today).
+  const trackChartRef = useRef(null);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    try {
+      if (readPath) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onTouchEnd } }); trackChartRef.current = chart; }
+      else if (trackChartRef.current === chart) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onNextTap } }); trackChartRef.current = null; }
+    } catch { /* the library's own */ }
+  }, [readPath, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that

@@ -27,6 +27,11 @@ export const PHONE_PLOT_H = 240;
  * 44 px tap targets (ST-12), as measured at 390 wide (Phase 0: 57 px). A placeholder is the plot and this row.
  */
 export const READ_CONTROL_ROW_H = 57;
+/**
+ * FA-5 (build prompt of 4 Dec 2026, founder Q-6): the window width (px) from which the read uses the rules column beside the
+ * chart and the levels card under it. Below it the phone's strip — on a phone, and from 431 to 699 in the modal's box.
+ */
+export const READ_WIDE_MIN = 700;
 
 /** FX-4 (founder Q-4): the marks the weekly averages would contradict — the 20-day, the 50-day, the 50-day five sessions ago. */
 export const WEEKLY_AVERAGES_HIDE = Object.freeze([1, 2, 3]);
@@ -74,10 +79,11 @@ export const MARKS_ROOM = Math.ceil((TICK_BARS / 2) * RECENT_BAR_PX + SQUARE + 3
  * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, lit: number[], dailyDates: string[],
  *   smaOn?: boolean, plan?: object|null }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks
  *   the shown card (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4);
- *   `plan` the levels card's plan while that card is shown (LV-9, LV-10), else null
+ *   `plan` the levels card's plan while that card is shown (LV-9, LV-10), else null; `planScale` the levels card's plan
+ *   wherever the card exists, shown or not (FA-9: its stop and target in the price scale on every card), else null
  * @returns {object|null} StockChart's read props, or null
  */
-export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDates, smaOn = false, plan = null, planRoom = false }) {
+export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDates, smaOn = false, plan = null, planRoom = false, planScale = null }) {
   if (!line || line.hasChecks !== true) return line ? rawOnly(line, timeframe, battle) : null;
   if (battle) {
     const m1 = line.marks.find((m) => m.n === 1);
@@ -101,8 +107,12 @@ export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDate
     const keep = weeklyAveragesHideMarks({ timeframe, smaOn }) ? (n) => !WEEKLY_AVERAGES_HIDE.includes(n) : () => true;
     const shown = [...new Set([...base, ...lights])].sort((a, b) => a - b).filter(keep);
     const withPlan = plan && typeof plan === 'object' ? { plan: { ...plan, words: { stop: C.levels.stop, target: C.levels.target } } } : {};
-    if (shown.length > 0 || withPlan.plan) {
-      out.ruleMarks = { marks: line.marks, shown, lit: lights.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [], ...withPlan };
+    // FA-9 (build prompt of 4 Dec 2026, founder Q-10): where the levels card exists its stop and target are in the price
+    // scale on every card — with no mark shown too — so a step never moves a candle; its lines only with `plan`.
+    const withScale = planScale && typeof planScale === 'object' && Number.isFinite(planScale.stop)
+      ? { planScale: { stop: planScale.stop, target: Number.isFinite(planScale.target) ? planScale.target : null, day: planScale.day } } : {};
+    if (shown.length > 0 || withPlan.plan || withScale.planScale) {
+      out.ruleMarks = { marks: line.marks, shown, lit: lights.filter(keep), dailyDates: Array.isArray(dailyDates) ? dailyDates : [], ...withPlan, ...withScale };
     }
   }
   return out;

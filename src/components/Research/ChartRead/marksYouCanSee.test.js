@@ -286,3 +286,29 @@ describe('the layout cache: a redraw with nothing changed lays nothing out again
     expect(p._layouts).toBe(6);
   });
 });
+
+describe('FA-9 — the primitive\'s scale: the levels by one rule, drawn or not', () => {
+  const make = (scene) => {
+    const p = new RuleMarksPrimitive({ ink: '#e6edf3', paper: '#0b1016', font: 'monospace', format: formatPriceBare });
+    p.attached({ chart: { timeScale: () => ({ timeToIndex: (t) => t }) }, series: { priceToCoordinate: (v) => 300 - v }, requestUpdate() {} });
+    p.setScene(scene);
+    return p;
+  };
+  const items = [{ n: 1, kind: 'tick', time: 40, value: 150, lit: false }];
+  const LV = { stop: 120, target: 170, time: 45 };
+  it('the levels for the scale with no plan drawn: in the range while the record\'s day is not past the right edge', () => {
+    const p = make({ items, planScale: LV });
+    expect(p.autoscaleInfo(0, 50).priceRange).toEqual({ minValue: 120, maxValue: 170 });
+    expect(p.autoscaleInfo(0, 44).priceRange).toEqual({ minValue: 150, maxValue: 150 }); // the day past the right edge
+  });
+  it('the same range with the plan drawn (the Levels card shown) as without (any other card)', () => {
+    const shown = make({ items, planScale: LV, plan: { ...LV, close: 140, words: { stop: 'Stop', target: 'Target' } } });
+    const other = make({ items, planScale: LV });
+    for (const [a, b] of [[0, 50], [0, 44], [46, 60]]) expect(shown.autoscaleInfo(a, b)).toEqual(other.autoscaleInfo(a, b));
+  });
+  it('the scale\'s levels draw nothing: no line, word or tag', () => {
+    const p = make({ items: [], planScale: LV });
+    expect(p.priceAxisViews()).toEqual([]);
+    expect(layoutRuleMarks({ items: [], planScale: LV }, { toX: (t) => t * 10, toY: (v) => 300 - v, spacing: 10, width: 400, height: 300 })).toEqual([]);
+  });
+});

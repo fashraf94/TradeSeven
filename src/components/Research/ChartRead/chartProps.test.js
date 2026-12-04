@@ -159,3 +159,25 @@ describe('SE-1 (build prompt of 4 Dec 2026): the read\'s 1D and 1W charts open o
     for (const tf of ['bomb', 'spectate', null]) expect(chartReadProps(at({ timeframe: tf }))).toBeNull();
   });
 });
+
+describe('FA-9 (build prompt of 4 Dec 2026): where the levels card exists, its stop and target ride for the price scale on every card', () => {
+  const PLAN = { stop: 193.22, target: 211.61, close: 200.37, day: '2026-11-17' };
+  it('1D and 1W: `planScale` with the card\'s levels, drawn lines only with `plan`', () => {
+    for (const timeframe of ['1D', '1W']) {
+      const p = chartReadProps(at({ timeframe, planScale: PLAN }));
+      expect(p.ruleMarks.planScale).toEqual({ stop: 193.22, target: 211.61, day: '2026-11-17' });
+      expect('plan' in p.ruleMarks).toBe(false);
+      expect(chartReadProps(at({ timeframe, planScale: PLAN, plan: PLAN })).ruleMarks.plan).toMatchObject({ stop: 193.22 });
+    }
+  });
+  it('with no mark shown (the Rule chip off, a card that lights none): the marks\' key still carries the levels', () => {
+    const p = chartReadProps(at({ ruleOn: false, lit: [], planScale: PLAN }));
+    expect(p.ruleMarks).toMatchObject({ shown: [], lit: [], planScale: { stop: 193.22 } });
+    expect(chartReadProps(at({ ruleOn: false, lit: [] })).ruleMarks).toBeUndefined();
+  });
+  it('LV-6 (no target): the stop alone; the Battle chart and no card: none', () => {
+    expect(chartReadProps(at({ planScale: { ...PLAN, target: null } })).ruleMarks.planScale).toEqual({ stop: 193.22, target: null, day: '2026-11-17' });
+    expect(chartReadProps(at({ battle: true, planScale: PLAN }))).not.toHaveProperty('ruleMarks');
+    expect('planScale' in chartReadProps(at({})).ruleMarks).toBe(false);
+  });
+});

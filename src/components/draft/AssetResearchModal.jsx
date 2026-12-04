@@ -55,7 +55,7 @@ import { useChartRead } from '../Research/ChartRead/useChartRead';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf } from '../Research/ChartRead/format';
-import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H } from '../Research/ChartRead/chartProps';
+import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
 import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
 import { LevelsCard } from '../Research/ChartRead/ChartReadCards';
@@ -311,7 +311,7 @@ const AssetResearchModal = ({
   const [v2ContainerHeight, setV2ContainerHeight] = useState(600);
   const v2ContainerRef = useRef(null);
   const isInternalNavRef = useRef(false);
-  const { isMobile, isTablet } = useIsMobile();
+  const { isMobile, isTablet, width: viewportW } = useIsMobile();
 
   // A new symbol gets a new chart (key) with S/R off and nothing tapped, so the
   // old symbol's S/R state and tapped level are dropped in the same render,
@@ -623,7 +623,9 @@ const AssetResearchModal = ({
   // under the chart; above the shell's own breakpoint a column beside it (ST-13). Only a read that shows its checks has
   // them (PG-8: on the Battle chart too, as plain text); a quiet state shows its one line (ST-14).
   const checksShown = readReady && readLine?.hasChecks === true && shellView === 'chart';
-  const readWide = !isMobile;
+  // FA-5 (build prompt of 4 Dec 2026, founder Q-6): the rules column and the levels card under the chart from READ_WIDE_MIN
+  // (the window's width, followed as it changes); below it the phone's strip, in the modal's box from 431 to 699.
+  const readWide = viewportW >= READ_WIDE_MIN;
   // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (the cockpit
   // allowlist under 'allowlist': the read's own answer while CHART_READ_MODE is 'allowlist', else the viewer's verdict), on
   // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
@@ -702,6 +704,8 @@ const AssetResearchModal = ({
     plan: readPlan,
     // The plan's room past the last bar whenever the card has a plan (shown or not), so a step never moves the range.
     planRoom: !battleShown && !!levelsCard?.plan,
+    // FA-9: the same card's stop and target in the price scale on every card, so a step never moves a candle.
+    planScale: !battleShown && levelsCard?.plan ? levelsCard.plan : null,
   });
   const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.

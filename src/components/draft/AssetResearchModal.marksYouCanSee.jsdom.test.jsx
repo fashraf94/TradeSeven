@@ -7,6 +7,9 @@
 //          lands on its last N bars, the room kept; 1W too where it has more than N; never the Battle chart
 //   SE-5   the chart's last-price tag follows the day's change the header prints, on the read's 1D and 1W; not on Battle
 //   FA-1   on a battle mount the Levels card's line under its footer, naming the agent the action row names
+//   FA-5   the rules column and the card under the chart from 700 px wide; from 431 to 699 the phone's strip
+//   FA-9   where the Levels card exists the stop and the target are in the price scale on every card (the range never moves
+//          with a step); the plan lines only while the card is shown
 // What the chart draws is read off the live marks primitive the modal hands the library (its scene and its price-scale
 // labels), the levelsOff golden's way.
 
@@ -107,7 +110,6 @@ import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
 import { recentRange, recentBarCount, PHONE_PLOT_H } from '../Research/ChartRead/chartProps.js';
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
-import { formatPrice, formatPriceBare, formatRatio } from '../Research/ChartRead/format.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
 import AssetResearchModal from './AssetResearchModal';
 
@@ -171,7 +173,6 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); setWidth(1024); delete globalThis.IntersectionObserver; });
-const remount = () => { act(() => root.unmount()); container.remove(); fresh(); };
 const flush = async () => { for (let i = 0; i < 8; i++) await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
 const $ = (sel) => document.body.querySelector(sel);
 const $$ = (sel) => [...document.body.querySelectorAll(sel)];
@@ -212,22 +213,9 @@ const live = () => {
   return e && e.series === candle && !rec.detached.includes(e.primitive) ? e.primitive : null;
 };
 const scene = () => live()?.scene ?? { items: [], stub: null };
-const litNs = () => scene().items.filter((i) => i.lit).map((i) => i.n).sort((a, b) => a - b);
-const tags = () => (live() ? live().priceAxisViews().map((v) => v.text()) : []);
-/** The plan's tags on the price scale: every label less the lit marks' own (jsdom's token colours cannot tell them apart). */
-const planTags = () => tags().length - scene().items.filter((i) => i.lit).length;
 const shownKey = () => $('[data-strip-shown]')?.dataset.stripCard ?? null;
 const shownCard = () => $('[data-strip-shown] [data-strip-card-kind]');
 const toLevelsCard = async () => { await click($('[data-strip-tab="levels"]')); expect(shownKey()).toBe('levels'); };
-/** Every text node under an element, trimmed, in order. */
-const texts = (el) => {
-  const out = [];
-  if (!el) return out;
-  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) { const t = w.currentNode.nodeValue.trim(); if (t) out.push(t); }
-  return out;
-};
-const bare = (s) => s.replace(/^\$/, '');
 const candle = () => rec.series.filter((s) => s.kind === 'Candlestick').at(-1);
 const tagTone = () => candle()?.applied.filter((o) => 'priceLineColor' in o).map((o) => o.priceLineColor).at(-1) ?? null;
 const arrow = () => $('[data-shell-change]')?.textContent.trim()[0] ?? null;
@@ -347,6 +335,89 @@ describe('FA-1 — on a battle mount the Levels card says whose plan it is not',
   it('a wide battle mount: the card under the chart carries it', async () => {
     await open('LEVELS_ABOVE_ONE', { mount: 'battle', width: 1024 });
     expect(agentLine($('[data-chart-levels-wide] [data-strip-card-kind="levels"]'))?.textContent).toBe(C.levels.notAgents('Juno'));
+  }, 30_000);
+});
+
+describe('FA-5 — the column and the card under the chart from 700 px; the phone\'s strip from 431 to 699', () => {
+  const layoutNow = () => ({
+    strip: !!$('[data-strip-shown]'),
+    levelsTab: !!$('[data-strip-tab="levels"]'),
+    column: !!$('[data-chart-read-column]'),
+    cardUnder: !!$('[data-chart-levels-wide]'),
+  });
+  // (The plot's height is not told apart here: jsdom measures no view, and shellChartHeight(0) is PHONE_PLOT_H too — the
+  // 600 × 800 browser run shows it.)
+  const STRIP = { strip: true, levelsTab: true, column: false, cardUnder: false };
+  it.each([[431], [600], [699]])('%i px: the phone\'s strip, its Levels card last', async (w) => {
+    await open('LEVELS_ABOVE_ONE', { width: w });
+    expect(layoutNow()).toEqual(STRIP);
+  }, 30_000);
+  it('700 px: the rules column and the Levels card under the chart', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 700 });
+    expect(layoutNow()).toEqual({ strip: false, levelsTab: false, column: true, cardUnder: true });
+  }, 30_000);
+  it('a window narrowed from 1024 to 600 while open: the strip takes the column\'s place', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    expect(layoutNow().column).toBe(true);
+    setWidth(600);
+    await act(async () => { window.dispatchEvent(new Event('resize')); await vi.advanceTimersByTimeAsync(150); });
+    await flush();
+    expect(layoutNow()).toEqual(STRIP);
+  }, 30_000);
+});
+
+describe('FA-9 — where the Levels card exists, the stop and the target are in the price scale on every card', () => {
+  // The scale the marks' primitive asks of the library, every bar in view (the fake time scale's index is the time).
+  const rangeNow = () => live()?.autoscaleInfo(-1e15, 1e15)?.priceRange ?? null;
+  const walk = async () => {
+    const seen = [];
+    for (let i = 0; i < 16; i++) {
+      seen.push({ key: shownKey(), range: rangeNow(), plan: 'plan' in scene() });
+      if (!$('[data-strip-edge="next"]')) break;
+      await click($('[data-strip-edge="next"]'));
+    }
+    return seen;
+  };
+  const holdsLevels = (r, lv) => !!r && r.minValue <= lv.stop && r.maxValue >= lv.target;
+  // A wider ATR puts the stop (the touch's low less a quarter ATR, §5) below every mark, so only the levels can hold it.
+  const WIDE = () => { const b = structuredClone(RB.LEVELS_ABOVE_ONE); b.read.facts.ATR = 60; return b; };
+  it.each([['1D'], ['1W']])('a phone, %s, the Rule chip on, the stop below every mark: one range on every card, the levels in it; the plan lines only on the Levels card', async (tf) => {
+    const body = WIDE();
+    const lv = setupLevelsOf(body.read);
+    expect(lv.target).not.toBeNull();
+    expect(lv.stop).toBeLessThan(185.62); // premise: below the lowest mark's value on this record
+    await open('LEVELS_ABOVE_ONE', { body });
+    if (tf === '1W') await click(chartBtn('1W'));
+    const seen = await walk();
+    expect(seen.map((s) => s.key)).toContain('levels');
+    expect(seen.length).toBeGreaterThan(3);
+    for (const s of seen) {
+      expect(s.range, s.key).toEqual(seen[0].range);
+      expect(s.plan, s.key).toBe(s.key === 'levels');
+    }
+    expect(holdsLevels(seen[0].range, lv)).toBe(true);
+  }, 60_000);
+  it('the Rule chip off: the levels are in the scale on every card (with a card\'s own marks beside them)', async () => {
+    await open('LEVELS_ABOVE_ONE');
+    await click($('[data-chart-rule-chip]') ?? $$('[data-shell-scroll="chart"] button').find((b) => b.textContent.trim() === 'Rule'));
+    const seen = await walk();
+    expect(seen.length).toBeGreaterThan(3);
+    for (const s of seen) expect(holdsLevels(s.range, LV.LEVELS_ABOVE_ONE), s.key).toBe(true);
+  }, 60_000);
+  it('no Levels card (CHART_LEVELS_MODE \'off\'): no level in the scale — the range as before', async () => {
+    FLAG.levels = 'off';
+    const body = WIDE();
+    await open('LEVELS_ABOVE_ONE', { body });
+    const seen = await walk();
+    for (const s of seen) expect(s.range?.minValue ?? Infinity, s.key).toBeGreaterThan(setupLevelsOf(body.read).stop);
+    expect('planScale' in scene()).toBe(false);
+  }, 30_000);
+  it('the Battle chart: no level in its scale', async () => {
+    const body = WIDE();
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle', body });
+    await click(chartBtn('battle'));
+    expect(rangeNow()?.minValue ?? Infinity).toBeGreaterThan(setupLevelsOf(body.read).stop);
+    expect('planScale' in scene()).toBe(false);
   }, 30_000);
 });
 

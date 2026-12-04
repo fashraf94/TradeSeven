@@ -577,7 +577,9 @@ export class RuleMarksPrimitive {
     if (this.scene.stub && isNum(this.scene.stub.value)) values.push(this.scene.stub.value);
     // LV-9: the plan's lines run from the record's day to the right edge — in view while that day is not past the right
     // edge, and the scale takes in both levels for exactly as long (a target above every bar is never drawn off the pane).
-    const plan = this.scene.plan;
+    // FA-9 (build prompt of 4 Dec 2026): where the levels card exists the scene carries its levels for the scale on every
+    // card (`planScale`), drawn or not — one rule for both, so the range is the same on every card.
+    const plan = this.scene.planScale ?? this.scene.plan;
     if (plan && isNum(plan.stop)) {
       const i = index(plan.time);
       if (isNum(i) && i <= end) values.push(plan.stop, ...(isNum(plan.target) ? [plan.target] : []));
