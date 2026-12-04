@@ -1,0 +1,2451 @@
+{
+ "results": [
+  {
+   "code": "L16",
+   "size": "390x844",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 752,
+      "h": 292,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 760,
+      "h": 650,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 292
+     },
+     "n": 16,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.22",
+      "below",
+      "4",
+      "risk $7.15 · 3.6%",
+      "Target",
+      "$211.61",
+      "at",
+      "5",
+      "reward $11.24 · 5.6%",
+      "Reward against risk",
+      "1.6",
+      "From today’s $201.17 so far: 1.3",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.219275,
+      "target": 211.61
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 42.4,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 93.7,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 28.4,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 107.7,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "211.61@27.5",
+      "211.61@49.5",
+      "194.61@93.5",
+      "193.22@115.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      71.5
+     ],
+     "today": 71.5,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   },
+   "w1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 752,
+      "h": 292,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 760,
+      "h": 650,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 292
+     },
+     "n": 16,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.22",
+      "below",
+      "4",
+      "risk $7.15 · 3.6%",
+      "Target",
+      "$211.61",
+      "at",
+      "5",
+      "reward $11.24 · 5.6%",
+      "Reward against risk",
+      "1.6",
+      "From today’s $201.17 so far: 1.3",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.219275,
+      "target": 211.61
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 268.8,
+       "x1": 330,
+       "len": 61.2,
+       "y": 42.4,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 268.8,
+       "x1": 330,
+       "len": 61.2,
+       "y": 93.7,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 28.4,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 107.7,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "211.61@27.5",
+      "211.61@49.5",
+      "194.61@93.5",
+      "193.22@115.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      71.5
+     ],
+     "today": 71.5,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "A",
+   "size": "390x844",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 752,
+      "h": 292,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 760,
+      "h": 650,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 292
+     },
+     "n": 17,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.49",
+      "below",
+      "4",
+      "risk $6.88 · 3.4%",
+      "Target",
+      "$202.00",
+      "at",
+      "5",
+      "reward $1.63 · 0.8%",
+      "Reward against risk",
+      "0.2",
+      "Below 1:1 at this close.",
+      "From today’s $201.17 so far: 0.1",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.4891,
+      "target": 202
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 50.7,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 78.1,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 36.7,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 92.1,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "202.00@31.4",
+      "202.00@75.4",
+      "194.61@97.4",
+      "193.49@119.4"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      53.4
+     ],
+     "today": 53.4,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "LPH",
+   "size": "390x844",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 752,
+      "h": 292,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 760,
+      "h": 650,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 292
+     },
+     "n": 9,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.48",
+      "below",
+      "4",
+      "risk $8.89 · 4.4%",
+      "Prior high already reached",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.478225,
+      "target": null
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 78.6,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Stop",
+       "y": 92.6,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 0,
+     "caps": 1,
+     "squares": 7,
+     "opKinds": [
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "194.61@69.5",
+      "193.48@91.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      47.5
+     ],
+     "today": 47.5,
+     "lit": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "code": "LUN",
+   "size": "390x844",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 760,
+      "h": 353,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 752,
+      "h": 292,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 760,
+      "h": 650,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 292
+     },
+     "n": 1,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "Levels unavailable for this record."
+     ]
+    },
+    "plan": {
+     "plan": null,
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [],
+     "words": [],
+     "bands": 0,
+     "caps": 0,
+     "squares": 7,
+     "opKinds": [
+      "line",
+      "path",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [],
+     "today": 71.5,
+     "lit": []
+    }
+   }
+  },
+  {
+   "code": "L16",
+   "size": "390x664",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 654.2,
+      "h": 247.2,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 654.2,
+      "h": 247.2,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 646.2,
+      "h": 186.2,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 580,
+      "h": 470,
+      "w": 388
+     }
+    },
+    "reachScroll": 67,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 186.2
+     },
+     "n": 16,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.22",
+      "below",
+      "4",
+      "risk $7.15 · 3.6%",
+      "Target",
+      "$211.61",
+      "at",
+      "5",
+      "reward $11.24 · 5.6%",
+      "Reward against risk",
+      "1.6",
+      "From today’s $201.17 so far: 1.3",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.219275,
+      "target": 211.61
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 42.4,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 93.7,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 28.4,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 107.7,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "211.61@27.5",
+      "211.61@49.5",
+      "194.61@93.5",
+      "193.22@115.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      71.5
+     ],
+     "today": 71.5,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "A",
+   "size": "390x664",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 678.2,
+      "h": 271.2,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 678.2,
+      "h": 271.2,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 670.2,
+      "h": 210.2,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 580,
+      "h": 470,
+      "w": 388
+     }
+    },
+    "reachScroll": 91,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 210.2
+     },
+     "n": 17,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.49",
+      "below",
+      "4",
+      "risk $6.88 · 3.4%",
+      "Target",
+      "$202.00",
+      "at",
+      "5",
+      "reward $1.63 · 0.8%",
+      "Reward against risk",
+      "0.2",
+      "Below 1:1 at this close.",
+      "From today’s $201.17 so far: 0.1",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.4891,
+      "target": 202
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 50.7,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 78.1,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 36.7,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 92.1,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "202.00@31.4",
+      "202.00@75.4",
+      "194.61@97.4",
+      "193.49@119.4"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      53.4
+     ],
+     "today": 53.4,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "LPH",
+   "size": "390x664",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 611.5,
+      "h": 204.5,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 611.5,
+      "h": 204.5,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 603.5,
+      "h": 143.5,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 580,
+      "h": 470,
+      "w": 388
+     }
+    },
+    "reachScroll": 25,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 143.5
+     },
+     "n": 9,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.48",
+      "below",
+      "4",
+      "risk $8.89 · 4.4%",
+      "Prior high already reached",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.478225,
+      "target": null
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 78.6,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Stop",
+       "y": 92.6,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 0,
+     "caps": 1,
+     "squares": 7,
+     "opKinds": [
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "194.61@69.5",
+      "193.48@91.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      47.5
+     ],
+     "today": 47.5,
+     "lit": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "code": "LUN",
+   "size": "390x664",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 611.5,
+      "h": 204.5,
+      "w": 388
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 611.5,
+      "h": 204.5,
+      "w": 388
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 603.5,
+      "h": 143.5,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 580,
+      "h": 470,
+      "w": 388
+     }
+    },
+    "reachScroll": 25,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 143.5
+     },
+     "n": 1,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "Levels unavailable for this record."
+     ]
+    },
+    "plan": {
+     "plan": null,
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [],
+     "words": [],
+     "bands": 0,
+     "caps": 0,
+     "squares": 7,
+     "opKinds": [
+      "line",
+      "path",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [],
+     "today": 71.5,
+     "lit": []
+    }
+   }
+  },
+  {
+   "code": "L16",
+   "size": "320x640",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 679.2,
+      "h": 272.2,
+      "w": 318
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 260
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 679.2,
+      "h": 272.2,
+      "w": 318
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 671.2,
+      "h": 211.2,
+      "w": 230
+     },
+     "view": {
+      "top": 110,
+      "bottom": 556,
+      "h": 446,
+      "w": 318
+     }
+    },
+    "reachScroll": 116,
+    "card": {
+     "box": {
+      "w": 230,
+      "h": 211.2
+     },
+     "n": 16,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.22",
+      "below",
+      "4",
+      "risk $7.15 · 3.6%",
+      "Target",
+      "$211.61",
+      "at",
+      "5",
+      "reward $11.24 · 5.6%",
+      "Reward against risk",
+      "1.6",
+      "From today’s $201.17 so far: 1.3",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.219275,
+      "target": 211.61
+     },
+     "pane": {
+      "height": 212,
+      "width": 260
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 203.1,
+       "x1": 260,
+       "len": 56.9,
+       "y": 59,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 203.1,
+       "x1": 260,
+       "len": 56.9,
+       "y": 104.5,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 73,
+       "x0": 215.8,
+       "x1": 259
+      },
+      {
+       "text": "Stop",
+       "y": 118.5,
+       "x0": 228.2,
+       "x1": 259
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "211.61@40.8",
+      "211.61@62.8",
+      "194.61@106.8",
+      "193.22@128.8"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      84.8
+     ],
+     "today": 84.8,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "A",
+   "size": "320x640",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 703.2,
+      "h": 296.2,
+      "w": 318
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 260
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 703.2,
+      "h": 296.2,
+      "w": 318
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 695.2,
+      "h": 235.2,
+      "w": 230
+     },
+     "view": {
+      "top": 110,
+      "bottom": 556,
+      "h": 446,
+      "w": 318
+     }
+    },
+    "reachScroll": 140,
+    "card": {
+     "box": {
+      "w": 230,
+      "h": 235.2
+     },
+     "n": 17,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.49",
+      "below",
+      "4",
+      "risk $6.88 · 3.4%",
+      "Target",
+      "$202.00",
+      "at",
+      "5",
+      "reward $1.63 · 0.8%",
+      "Reward against risk",
+      "0.2",
+      "Below 1:1 at this close.",
+      "From today’s $201.17 so far: 0.1",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.4891,
+      "target": 202
+     },
+     "pane": {
+      "height": 212,
+      "width": 260
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 203.1,
+       "x1": 260,
+       "len": 56.9,
+       "y": 66.4,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 203.1,
+       "x1": 260,
+       "len": 56.9,
+       "y": 90.7,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 66.4,
+       "x0": 215.8,
+       "x1": 259
+      },
+      {
+       "text": "Stop",
+       "y": 104.7,
+       "x0": 228.2,
+       "x1": 259
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "202.00@24.7",
+      "202.00@46.7",
+      "194.61@90.7",
+      "193.49@112.7"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [
+      "Target"
+     ],
+     "squareOnPlan": [],
+     "chartLines": [
+      68.7
+     ],
+     "today": 68.7,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  {
+   "code": "LPH",
+   "size": "320x640",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 672.8,
+      "h": 265.8,
+      "w": 318
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 260
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 672.8,
+      "h": 265.8,
+      "w": 318
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 664.8,
+      "h": 204.8,
+      "w": 230
+     },
+     "view": {
+      "top": 110,
+      "bottom": 556,
+      "h": 446,
+      "w": 318
+     }
+    },
+    "reachScroll": 110,
+    "card": {
+     "box": {
+      "w": 230,
+      "h": 204.8
+     },
+     "n": 9,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Nov 17 close",
+      "Stop",
+      "$193.48",
+      "below",
+      "4",
+      "risk $8.89 · 4.4%",
+      "Prior high already reached",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 193.478225,
+      "target": null
+     },
+     "pane": {
+      "height": 212,
+      "width": 260
+     },
+     "lines": [
+      {
+       "tone": "stop",
+       "x0": 203.1,
+       "x1": 260,
+       "len": 56.9,
+       "y": 91.1,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Stop",
+       "y": 105.1,
+       "x0": 228.2,
+       "x1": 259
+      }
+     ],
+     "bands": 0,
+     "caps": 1,
+     "squares": 7,
+     "opKinds": [
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "194.61@85.5",
+      "193.48@107.5"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      63.5
+     ],
+     "today": 63.5,
+     "lit": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "code": "LUN",
+   "size": "320x640",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 407,
+      "bottom": 672.8,
+      "h": 265.8,
+      "w": 318
+     },
+     "canvas": {
+      "top": 167,
+      "bottom": 379,
+      "h": 212,
+      "w": 260
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 407,
+      "bottom": 672.8,
+      "h": 265.8,
+      "w": 318
+     },
+     "shown": {
+      "top": 460,
+      "bottom": 664.8,
+      "h": 204.8,
+      "w": 230
+     },
+     "view": {
+      "top": 110,
+      "bottom": 556,
+      "h": 446,
+      "w": 318
+     }
+    },
+    "reachScroll": 110,
+    "card": {
+     "box": {
+      "w": 230,
+      "h": 204.8
+     },
+     "n": 1,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "Levels unavailable for this record."
+     ]
+    },
+    "plan": {
+     "plan": null,
+     "pane": {
+      "height": 212,
+      "width": 260
+     },
+     "lines": [],
+     "words": [],
+     "bands": 0,
+     "caps": 0,
+     "squares": 6,
+     "opKinds": [
+      "line",
+      "path",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [],
+     "today": 84.8,
+     "lit": []
+    }
+   }
+  },
+  {
+   "code": "L16",
+   "size": "1280x800",
+   "rest": {
+    "wide": {
+     "top": 618,
+     "bottom": 807.2,
+     "h": 189.2,
+     "w": 492
+    },
+    "view": {
+     "top": 149,
+     "bottom": 677,
+     "h": 528,
+     "w": 900
+    },
+    "canvas": {
+     "top": 206,
+     "bottom": 590,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 0.31,
+    "plan": null
+   },
+   "seen": {
+    "wide": {
+     "top": 488,
+     "bottom": 677.2,
+     "h": 189.2,
+     "w": 492
+    },
+    "canvas": {
+     "top": 76,
+     "bottom": 460,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 1,
+    "canvasShown": 0.81,
+    "plan": {
+     "plan": {
+      "stop": 193.219275,
+      "target": 211.61
+     },
+     "pane": {
+      "height": 384,
+      "width": 536
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 76.8,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 170,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 62.8,
+       "x0": 491.8,
+       "x1": 535
+      },
+      {
+       "text": "Stop",
+       "y": 184,
+       "x0": 504.2,
+       "x1": 535
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "211.61@65.8",
+      "211.61@87.8",
+      "194.61@155.4",
+      "193.22@177.4"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      129.7
+     ],
+     "today": 129.7,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   },
+   "card": {
+    "box": {
+     "w": 460,
+     "h": 173.2
+    },
+    "n": 16,
+    "outside": [],
+    "overlaps": [],
+    "clipped": [],
+    "spill": null,
+    "lines": [
+     "The setup’s levels",
+     "as of Tue Nov 17 close",
+     "Stop",
+     "$193.22",
+     "below",
+     "4",
+     "risk $7.15 · 3.6%",
+     "Target",
+     "$211.61",
+     "at",
+     "5",
+     "reward $11.24 · 5.6%",
+     "Reward against risk",
+     "1.6",
+     "From today’s $201.17 so far: 1.3",
+     "Pullback and Resume · levels v0.1 · the "
+    ]
+   }
+  },
+  {
+   "code": "A",
+   "size": "1280x800",
+   "rest": {
+    "wide": {
+     "top": 618,
+     "bottom": 831.2,
+     "h": 213.2,
+     "w": 492
+    },
+    "view": {
+     "top": 149,
+     "bottom": 677,
+     "h": 528,
+     "w": 900
+    },
+    "canvas": {
+     "top": 206,
+     "bottom": 590,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 0.28,
+    "plan": null
+   },
+   "seen": {
+    "wide": {
+     "top": 464,
+     "bottom": 677.2,
+     "h": 213.2,
+     "w": 492
+    },
+    "canvas": {
+     "top": 52,
+     "bottom": 436,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 1,
+    "canvasShown": 0.75,
+    "plan": {
+     "plan": {
+      "stop": 193.4891,
+      "target": 202
+     },
+     "pane": {
+      "height": 384,
+      "width": 536
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 91.9,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 141.6,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 77.9,
+       "x0": 491.8,
+       "x1": 535
+      },
+      {
+       "text": "Stop",
+       "y": 155.6,
+       "x0": 504.2,
+       "x1": 535
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "202.00@74.8",
+      "202.00@118.8",
+      "194.61@140.8",
+      "193.49@162.8"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      96.8
+     ],
+     "today": 96.8,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   },
+   "card": {
+    "box": {
+     "w": 460,
+     "h": 197.2
+    },
+    "n": 17,
+    "outside": [],
+    "overlaps": [],
+    "clipped": [],
+    "spill": null,
+    "lines": [
+     "The setup’s levels",
+     "as of Tue Nov 17 close",
+     "Stop",
+     "$193.49",
+     "below",
+     "4",
+     "risk $6.88 · 3.4%",
+     "Target",
+     "$202.00",
+     "at",
+     "5",
+     "reward $1.63 · 0.8%",
+     "Reward against risk",
+     "0.2",
+     "Below 1:1 at this close.",
+     "From today’s $201.17 so far: 0.1",
+     "Pullback and Resume · levels v0.1 · the "
+    ]
+   }
+  },
+  {
+   "code": "LPH",
+   "size": "1280x800",
+   "rest": {
+    "wide": {
+     "top": 618,
+     "bottom": 745.9,
+     "h": 127.9,
+     "w": 492
+    },
+    "view": {
+     "top": 149,
+     "bottom": 677,
+     "h": 528,
+     "w": 900
+    },
+    "canvas": {
+     "top": 206,
+     "bottom": 590,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 0.46,
+    "plan": null
+   },
+   "seen": {
+    "wide": {
+     "top": 549,
+     "bottom": 676.9,
+     "h": 127.9,
+     "w": 492
+    },
+    "canvas": {
+     "top": 137,
+     "bottom": 521,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 1,
+    "canvasShown": 0.97,
+    "plan": {
+     "plan": {
+      "stop": 193.478225,
+      "target": null
+     },
+     "pane": {
+      "height": 384,
+      "width": 536
+     },
+     "lines": [
+      {
+       "tone": "stop",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 142.5,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Stop",
+       "y": 156.5,
+       "x0": 504.2,
+       "x1": 535
+      }
+     ],
+     "bands": 0,
+     "caps": 1,
+     "squares": 7,
+     "opKinds": [
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "194.61@128.2",
+      "193.48@150.2"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [
+      86.1
+     ],
+     "today": 86.1,
+     "lit": [
+      4
+     ]
+    }
+   },
+   "card": {
+    "box": {
+     "w": 460,
+     "h": 111.9
+    },
+    "n": 9,
+    "outside": [],
+    "overlaps": [],
+    "clipped": [],
+    "spill": null,
+    "lines": [
+     "The setup’s levels",
+     "as of Tue Nov 17 close",
+     "Stop",
+     "$193.48",
+     "below",
+     "4",
+     "risk $8.89 · 4.4%",
+     "Prior high already reached",
+     "Pullback and Resume · levels v0.1 · the "
+    ]
+   }
+  },
+  {
+   "code": "LUN",
+   "size": "1280x800",
+   "rest": {
+    "wide": {
+     "top": 618,
+     "bottom": 669.5,
+     "h": 51.5,
+     "w": 492
+    },
+    "view": {
+     "top": 149,
+     "bottom": 677,
+     "h": 528,
+     "w": 900
+    },
+    "canvas": {
+     "top": 206,
+     "bottom": 590,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 1,
+    "plan": null
+   },
+   "seen": {
+    "wide": {
+     "top": 618,
+     "bottom": 669.5,
+     "h": 51.5,
+     "w": 492
+    },
+    "canvas": {
+     "top": 206,
+     "bottom": 590,
+     "h": 384,
+     "w": 536
+    },
+    "shownFrac": 1,
+    "canvasShown": 1,
+    "plan": {
+     "plan": null,
+     "pane": {
+      "height": 384,
+      "width": 536
+     },
+     "lines": [],
+     "words": [],
+     "bands": 0,
+     "caps": 0,
+     "squares": 6,
+     "opKinds": [
+      "line",
+      "path",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [],
+     "squareOnPlan": [],
+     "chartLines": [],
+     "today": 129.7,
+     "lit": []
+    }
+   },
+   "card": {
+    "box": {
+     "w": 460,
+     "h": 35.5
+    },
+    "n": 1,
+    "outside": [],
+    "overlaps": [],
+    "clipped": [],
+    "spill": null,
+    "lines": [
+     "Levels unavailable for this record."
+    ]
+   }
+  },
+  {
+   "code": "F2",
+   "size": "390x844",
+   "battle": true,
+   "idea": "on",
+   "d1": {
+    "s0": {
+     "strip": {
+      "top": 451,
+      "bottom": 772,
+      "h": 321,
+      "w": 388
+     },
+     "canvas": {
+      "top": 211,
+      "bottom": 423,
+      "h": 212,
+      "w": 330
+     }
+    },
+    "rest": {
+     "strip": {
+      "top": 451,
+      "bottom": 772,
+      "h": 321,
+      "w": 388
+     },
+     "shown": {
+      "top": 504,
+      "bottom": 764,
+      "h": 260,
+      "w": 300
+     },
+     "view": {
+      "top": 110,
+      "bottom": 772,
+      "h": 662,
+      "w": 388
+     }
+    },
+    "reachScroll": 0,
+    "card": {
+     "box": {
+      "w": 300,
+      "h": 260
+     },
+     "n": 16,
+     "outside": [],
+     "overlaps": [],
+     "clipped": [],
+     "spill": null,
+     "lines": [
+      "The setup’s levels",
+      "as of Tue Oct 13 close",
+      "Stop",
+      "$99.50",
+      "below",
+      "4",
+      "risk $3.69 · 3.6%",
+      "Target",
+      "$108.98",
+      "at",
+      "5",
+      "reward $5.79 · 5.6%",
+      "Reward against risk",
+      "1.6",
+      "From today’s $103.20 so far: 1.6",
+      "Pullback and Resume · levels v0.1 · the "
+     ]
+    },
+    "plan": {
+     "plan": {
+      "stop": 99.50375,
+      "target": 108.98
+     },
+     "pane": {
+      "height": 212,
+      "width": 330
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 63.4,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 271.9,
+       "x1": 330,
+       "len": 58.1,
+       "y": 107.4,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 49.4,
+       "x0": 285.8,
+       "x1": 329
+      },
+      {
+       "text": "Stop",
+       "y": 107.4,
+       "x0": 298.2,
+       "x1": 329
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "108.98@46.2",
+      "108.98@68.2",
+      "100.22@112.2",
+      "99.50@134.2"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [
+      "Stop"
+     ],
+     "squareOnPlan": [],
+     "chartLines": [
+      90.2,
+      101.6,
+      112,
+      122.7
+     ],
+     "today": 90.2,
+     "lit": [
+      4,
+      5
+     ]
+    }
+   },
+   "battleChart": {
+    "plan": null,
+    "words": [],
+    "lines": [],
+    "plain": {
+     "cites": 0,
+     "state": "full"
+    }
+   }
+  },
+  {
+   "code": "F2",
+   "size": "1280x800",
+   "battle": true,
+   "idea": "on",
+   "d1": {
+    "plan": {
+     "plan": {
+      "stop": 99.50375,
+      "target": 108.98
+     },
+     "pane": {
+      "height": 396,
+      "width": 536
+     },
+     "lines": [
+      {
+       "tone": "target",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 100.2,
+       "w": 1.6
+      },
+      {
+       "tone": "stop",
+       "x0": 474,
+       "x1": 536,
+       "len": 62,
+       "y": 189,
+       "w": 1.6
+      }
+     ],
+     "words": [
+      {
+       "text": "Target",
+       "y": 86.2,
+       "x0": 491.8,
+       "x1": 535
+      },
+      {
+       "text": "Stop",
+       "y": 189,
+       "x0": 504.2,
+       "x1": 535
+      }
+     ],
+     "bands": 2,
+     "caps": 2,
+     "squares": 7,
+     "opKinds": [
+      "band",
+      "planLine",
+      "planCap",
+      "line",
+      "path",
+      "planText",
+      "square"
+     ],
+     "underSquare": [],
+     "outside": [],
+     "labels": [
+      "108.98@89.2",
+      "108.98@111.2",
+      "100.22@176.4",
+      "99.50@198.4"
+     ],
+     "labelClash": [],
+     "onToday": [],
+     "litNoSquare": [],
+     "wordOnLine": [],
+     "wordParted": [],
+     "wordCentred": [
+      "Stop"
+     ],
+     "squareOnPlan": [],
+     "chartLines": [
+      154.4,
+      177.3,
+      198.4,
+      220
+     ],
+     "today": 154.4,
+     "lit": [
+      4,
+      5
+     ]
+    },
+    "view": {
+     "view": {
+      "top": 149,
+      "bottom": 689,
+      "h": 540,
+      "w": 900
+     },
+     "scrollTop": 130,
+     "strip": null,
+     "shown": null,
+     "canvas": {
+      "top": 76,
+      "bottom": 472,
+      "h": 396,
+      "w": 536
+     },
+     "wide": {
+      "top": 500,
+      "bottom": 689.2,
+      "h": 189.2,
+      "w": 492
+     },
+     "key": null,
+     "scrollW": 1280,
+     "innerW": 1280,
+     "idea": "on"
+    }
+   },
+   "battleChart": {
+    "plan": null,
+    "words": [],
+    "lines": [],
+    "plain": {
+     "cites": 0,
+     "state": "full"
+    }
+   }
+  }
+ ],
+ "fails": []
+}
