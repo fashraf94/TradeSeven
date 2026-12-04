@@ -133,7 +133,9 @@ export function LevelsCard({ card, battle = false, twoCol = false }) {
   const ratioStyle = { ...mono(13.5, ST.ink, '18px'), fontWeight: 700 };
   const pair = twoCol && !!card.target;
   return (
-    <div data-strip-card-kind="levels" data-levels-state={card.state} data-levels-cols={pair ? '2' : '1'} style={{ ...CARD_BOX, gap: 6 }}>
+    // FA-8: side by side the card keeps the rule cards' own gap (CARD_BOX's 4), and "Below 1:1 at this close." rides in the
+    // ratio's row (wrapping under it, no gap of its own) — the card no taller than it needs; stacked, as before.
+    <div data-strip-card-kind="levels" data-levels-state={card.state} data-levels-cols={pair ? '2' : '1'} style={{ ...CARD_BOX, gap: pair ? 4 : 6 }}>
       <span style={{ display: 'flex', justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', alignItems: 'baseline' }}>
         <span data-levels-title style={eyebrow(ST.ink2)}>{card.title}</span>
         <span data-levels-asof style={mono(10, ST.ink2, '13px')}>{card.asOf}</span>
@@ -153,9 +155,10 @@ export function LevelsCard({ card, battle = false, twoCol = false }) {
         <span data-levels-ratio-row style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px' }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35, color: ST.ink }}>{card.ratioWord}</span>
           <span data-levels-ratio style={ratioStyle}>{card.ratio}</span>
+          {pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
         </span>
       )}
-      {card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
+      {!pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
       {card.today && <span data-levels-today style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink }}>{card.today}</span>}
       <span data-levels-foot style={{ ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word' }}>{card.foot}</span>
       {/* FA-1: on a battle mount, whose plan it is not — under the footer. */}

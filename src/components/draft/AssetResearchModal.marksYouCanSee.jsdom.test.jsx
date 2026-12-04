@@ -430,6 +430,22 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     expect(shownCard().dataset.levelsState).toBe('unavailable');
     expect(shownCard().querySelectorAll('[data-levels-row], [data-levels-pair]').length).toBe(0);
   }, 30_000);
+  it('side by side the card keeps the rule cards\' gap (4), and "Below 1:1 at this close." rides in the ratio\'s row; stacked, as today', async () => {
+    await open('VALID_PULLBACK', { width: 390 });
+    await toLevelsCard();
+    let card = shownCard();
+    expect(card.dataset.levelsCols).toBe('2');
+    expect(card.style.gap).toBe('4px');
+    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')?.textContent).toBe(C.levels.belowOne);
+    act(() => root.unmount()); container.remove(); fresh();
+    await open('VALID_PULLBACK', { width: 320 });
+    await toLevelsCard();
+    card = shownCard();
+    expect(card.dataset.levelsCols).toBe('1');
+    expect(card.style.gap).toBe('6px');
+    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')).toBeNull();
+    expect(card.querySelector(':scope > [data-levels-below-one]')?.previousElementSibling.matches('[data-levels-ratio-row]')).toBe(true);
+  }, 30_000);
   it('the card under the chart on a wide screen: two columns', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });
     expect(shape($('[data-chart-levels-wide] [data-strip-card-kind="levels"]'))).toEqual(TWO);
