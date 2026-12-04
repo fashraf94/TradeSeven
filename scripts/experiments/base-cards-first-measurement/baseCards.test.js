@@ -486,3 +486,16 @@ describe('each input carries its own label; population A counts known book-night
     expect(p.investedOnly.funnel.units).toBe(1);
   });
 });
+
+describe('the refuter\'s fixes (refuter findings 4 and B)', () => {
+  const sessions = sessionsBetween('2026-01-05', '2026-12-03');
+  const payload = seriesFor('AAPL', sessions);
+  const rec = { facts: { C: 100, L: 98, A: 1.6, H: 104 } };
+  it('a symbol whose one 5-minute request failed is "fetch failed", told apart from a symbol never asked', () => {
+    expect(checkName({ rec, symbol: 'AAPL', next: '2026-10-16', payload, candles: null, fetchFailed: true }).firstWindow.cls).toBe('fetch_failed');
+    expect(checkName({ rec, symbol: 'AAPL', next: '2026-10-16', payload, candles: null }).firstWindow.cls).toBe('not_fetched');
+  });
+  it('a stored record with no capture time is its own kind, never "on time"', () => {
+    expect(inputLabelOf({ src: 'stored', late: null })).toBe('stored_capture_time_unknown');
+  });
+});

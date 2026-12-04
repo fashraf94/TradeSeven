@@ -41,6 +41,7 @@ const spreadOf = (values) => {
  */
 export function inputLabelOf(rec) {
   if (!rec || rec.src !== 'stored') return 'rebuilt';
+  if (rec.late === null || rec.late === undefined) return 'stored_capture_time_unknown';
   return rec.late ? 'stored_late' : 'stored';
 }
 const labelsOf = (n, syms) => Object.fromEntries(syms.map((s) => [s, inputLabelOf(n.names?.[s])]));
@@ -61,7 +62,7 @@ export function unitsOf(nights, view) {
 
 /** The plan counts over a set of (night, symbol) pairs. */
 function planCounts(pairs, checks) {
-  const out = { names: pairs.length, levels: {}, measurable: 0, closeQualifies: 0, firstWindow: {}, open: {}, fwUsable: 0, fwStill: 0, openUsable: 0, openStill: 0, stopDistances: [], lateRecords: 0 };
+  const out = { names: pairs.length, levels: {}, measurable: 0, closeQualifies: 0, firstWindow: {}, open: {}, fwUsable: 0, fwStill: 0, openUsable: 0, openStill: 0, stopDistances: [] };
   for (const [night, sym] of pairs) {
     const c = checks[night]?.[sym];
     if (!c) { bump(out.levels, 'not_checked'); continue; }
@@ -245,7 +246,8 @@ export function missingInputs(nights, checks) {
       if (c?.levels === 'unavailable') bump(out, `levels unavailable: ${c.why}`);
       if (c?.levels === 'measurable') {
         if (c.firstWindow.cls === 'no_price') bump(out, 'first window: no 9:55 bar (valid pullbacks)');
-        if (c.firstWindow.cls === 'not_fetched') bump(out, 'first window: 5-minute bars not fetched (never on a watchlist)');
+        if (c.firstWindow.cls === 'not_fetched') bump(out, 'first window: 5-minute bars not fetched (the symbol reached no watchlist)');
+        if (c.firstWindow.cls === 'fetch_failed') bump(out, 'first window: the one 5-minute request for the symbol failed (not retried)');
         if (c.firstWindow.cls === 'basis_changed') bump(out, 'price basis changed between the night and the next session');
         if (c.firstWindow.cls === 'basis_unknown') bump(out, 'price basis unknown (the split check could not be run)');
         if (c.open.cls === 'no_price') bump(out, 'official open: no next-session row');

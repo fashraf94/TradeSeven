@@ -29,13 +29,14 @@ function planRows(label, p) {
     label, p.names, p.measurable, p.levels.prior_high_reached || 0,
     Object.entries(p.levels).filter(([k]) => k.startsWith('unavailable')).reduce((s, [, v]) => s + v, 0),
     of(p.closeQualifies, p.measurable), of(p.fwStill, p.fwUsable),
-    p.firstWindow.no_price || 0, p.firstWindow.not_fetched || 0, p.firstWindow.basis_changed || 0, p.firstWindow.basis_unknown || 0, of(p.openStill, p.openUsable),
+    p.firstWindow.no_price || 0, p.firstWindow.not_fetched || 0, p.firstWindow.fetch_failed || 0, p.firstWindow.basis_changed || 0, p.firstWindow.basis_unknown || 0, of(p.openStill, p.openUsable),
+    p.open.no_price || 0, (p.open.basis_changed || 0) + (p.open.basis_unknown || 0),
   ];
 }
 
-const INPUT_WORDS = { stored: 'Stored record, captured on time', stored_late: 'Stored record, captured late', rebuilt: 'Rebuilt today', unlabelled: 'Unlabelled' };
+const INPUT_WORDS = { stored: 'Stored record, captured on time', stored_late: 'Stored record, captured late', stored_capture_time_unknown: 'Stored record, capture time unknown', rebuilt: 'Rebuilt today', unlabelled: 'Unlabelled' };
 function byInputRows(byInput) {
-  return ['stored', 'stored_late', 'rebuilt', 'unlabelled'].filter((k) => byInput?.[k]).map((k) => {
+  return ['stored', 'stored_late', 'stored_capture_time_unknown', 'rebuilt', 'unlabelled'].filter((k) => byInput?.[k]).map((k) => {
     const b = byInput[k];
     return [INPUT_WORDS[k], b.valid, b.pass, b.watchlist, of(b.watchCloseQualifies, b.watchMeasurable), of(b.watchFwStill, b.watchFwUsable), of(b.allCloseQualifies, b.allMeasurable)];
   });
@@ -67,7 +68,7 @@ export function renderReportTables(counts) {
     out.push('**The funnel**', '', table(['Units', 'Count', 'Stocks on the list', 'Valid pullbacks', 'Usable identity readings', 'Passing every gate', 'On the watchlist'], parts.map(([l, x]) => funnelRows(l, x))), '');
     out.push('**Each gate** (of all valid pullbacks; unknown readings beside, never inside)', '', table(['Gate', 'Removes alone', 'Unknown alone', 'Removes in the card\'s order', 'Unknown in order'], all.gates.map((g) => [v.gates[g.id], of(g.aloneFails, all.funnel.valid), g.aloneUnknown, g.inOrderFails, g.inOrderUnknown])), '');
     out.push('**The close and the first window** (first window = the reconstructed 10:00 price)', '', table(
-      ['Names', 'Count', 'Measurable', 'Prior high reached', 'Unavailable', 'Close ≥ 1 to 1 (of measurable)', 'First window still ≥ 1 to 1 (of close-qualified with a price)', 'No 9:55 bar', 'Not fetched', 'Basis changed', 'Basis unknown', 'Official open still ≥ 1 to 1'],
+      ['Names', 'Count', 'Measurable', 'Prior high reached', 'Unavailable', 'Close ≥ 1 to 1 (of measurable)', 'First window still ≥ 1 to 1 (of close-qualified with a price)', 'No 9:55 bar', 'Not fetched', 'Fetch failed', 'Basis changed', 'Basis unknown', 'Official open still ≥ 1 to 1', 'Open: no price', 'Open: basis changed or unknown'],
       [planRows('Watchlist', all.watch), planRows('All valid pullbacks', all.all)],
     ), '');
     out.push('**By setup input** (each valid pullback\'s own label; a record captured after 6:00 pm Eastern on its session\'s day apart)', '', table(
@@ -79,6 +80,11 @@ export function renderReportTables(counts) {
     const sd = all.all.stopDistance;
     out.push(`**The stop's distance** (C − S) ÷ C, all measurable plans: least ${share(sd.min)}, median ${share(sd.median)}, most ${share(sd.max)}; under 3%: ${of(sd.under3pct, sd.n)}.`, '');
     out.push('**The three readings**', '', table(['#', 'Reading', 'Holds?'], all.readings.map((r) => [r.id, r.text, r.holds ? '**yes**' : 'no'])), '');
+    if (v.key === 'books') {
+      const inv = c.investedOnly;
+      const og = inv.gates.find((g) => g.id === 'overlap');
+      out.push(`**R3 for the overlap gate on invested book-nights only** (prompt §3.3: the 0.75 test is assessed only there; an all-cash night passes it by construction): it removes ${of(og.aloneFails, inv.funnel.valid)} valid pullbacks; R3 ${inv.readings[2].holds ? '**holds**' : 'does not hold'} on invested book-nights.`, '');
+    }
   }
 
   const o = counts.overlap;
@@ -121,7 +127,7 @@ export function renderReportTables(counts) {
 
 // ---- The founder's file ----------------------------------------------------------------------------------------------
 
-const CLS_WORDS = { qualifies: 'at least 1 to 1', under_1_to_1: 'under 1 to 1', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target', no_price: 'no 10:00 price', not_fetched: 'no 10:00 price (not fetched)', basis_changed: 'price basis changed (a split)', basis_unknown: 'price basis unknown (the split check could not be run)', no_next_session: 'no next session' };
+const CLS_WORDS = { qualifies: 'at least 1 to 1', under_1_to_1: 'under 1 to 1', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target', no_price: 'no 10:00 price', not_fetched: 'no 10:00 price (not fetched)', fetch_failed: 'no 10:00 price (the one request failed)', basis_changed: 'price basis changed (a split)', basis_unknown: 'price basis unknown (the split check could not be run)', no_next_session: 'no next session' };
 
 function nameLine(sym, c) {
   if (!c) return `- **${sym}**: not checked`;

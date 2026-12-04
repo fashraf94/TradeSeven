@@ -295,7 +295,7 @@ async function main() {
   // ── 6. STAGE 2, from stage 1's file on disk. ──
   const fromDisk = readJson(stage1File);
   const checks = {};
-  for (const r of fromDisk) checks[r.night] = checkNight({ night: r, next: nextOf[r.night], payloads, candlesOf: (s) => candles[s] || null });
+  for (const r of fromDisk) checks[r.night] = checkNight({ night: r, next: nextOf[r.night], payloads, candlesOf: (s) => candles[s] || null, fetchFailed: new Set(intraday.failed || []) });
   const prevOf = (session) => getSessionForDate(session)?.previousEtDate ?? null;
   const fillChecks = [];
   for (const b of exp.books) {

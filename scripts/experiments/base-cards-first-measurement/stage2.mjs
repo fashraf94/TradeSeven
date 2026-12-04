@@ -15,9 +15,10 @@ import { levelsOf, planAt, stopDistanceOf } from './cards.mjs';
 import { firstWindowPrice, officialOpen, priceBasisChanged, windowPrice } from './prices.mjs';
 
 /** The price check at P, or why there is none. */
-function atPrice(levels, P, { basisChanged, fetched = true }) {
+function atPrice(levels, P, { basisChanged, fetched = true, fetchFailed = false }) {
   if (basisChanged === true) return { cls: 'basis_changed', price: null, ratio: null };
   if (basisChanged === null) return { cls: 'basis_unknown', price: null, ratio: null };
+  if (fetchFailed) return { cls: 'fetch_failed', price: null, ratio: null };
   if (!fetched) return { cls: 'not_fetched', price: null, ratio: null };
   if (P === null) return { cls: 'no_price', price: null, ratio: null };
   const p = planAt(levels, P);
@@ -28,7 +29,7 @@ function atPrice(levels, P, { basisChanged, fetched = true }) {
  * One name on one night: the close, the first window and the open.
  * @param {{ facts: object }} rec   stage 1's record of a valid pullback
  */
-export function checkName({ rec, symbol, next, payload, candles }) {
+export function checkName({ rec, symbol, next, payload, candles, fetchFailed = false }) {
   const levels = levelsOf(rec.facts);
   const out = { levels: levels.status, why: levels.why ?? null };
   if (levels.status !== 'measurable') return out;
@@ -38,16 +39,17 @@ export function checkName({ rec, symbol, next, payload, candles }) {
   out.close = { cls: close.cls, ratio: close.ratio };
   const basisChanged = next ? priceBasisChanged({ payload, symbol, next }) : false; // true | false | null (unknown)
   out.basisChanged = basisChanged;
-  out.firstWindow = next ? atPrice(levels, candles ? firstWindowPrice(candles, next) : null, { basisChanged, fetched: Boolean(candles) }) : { cls: 'no_next_session', price: null, ratio: null };
+  out.firstWindow = next ? atPrice(levels, candles ? firstWindowPrice(candles, next) : null, { basisChanged, fetched: Boolean(candles), fetchFailed }) : { cls: 'no_next_session', price: null, ratio: null };
   out.open = next ? atPrice(levels, officialOpen(payload, next), { basisChanged }) : { cls: 'no_next_session', price: null, ratio: null };
   return out;
 }
 
 /** Every valid pullback of one night (the watchlists are subsets of it). */
-export function checkNight({ night, next, payloads, candlesOf }) {
+/** `fetchFailed`: the symbols whose one 5-minute request failed (told apart from symbols never asked, refuter B). */
+export function checkNight({ night, next, payloads, candlesOf, fetchFailed = new Set() }) {
   const out = {};
   for (const symbol of night.valid) {
-    out[symbol] = checkName({ rec: night.names[symbol], symbol, next, payload: payloads[symbol], candles: candlesOf(symbol) });
+    out[symbol] = checkName({ rec: night.names[symbol], symbol, next, payload: payloads[symbol], candles: candlesOf(symbol), fetchFailed: fetchFailed.has(symbol) });
   }
   return out;
 }
