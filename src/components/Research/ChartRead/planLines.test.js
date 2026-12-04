@@ -462,10 +462,16 @@ describe('review LB2-2 — no line of the chart\'s between a plan word and its o
     const out = layoutPlan({ stop: 107.4, target: 42, close: 90, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: [123.6] });
     expect(word(out, 'Stop').y).toBeCloseTo(107.4 - PLAN_WORD_OFF, 9);
   });
-  it('a line between the default place and its own line, not under the word: the word still moves (Target, 3 px over its line)', () => {
-    const out = layoutPlan({ stop: 107.4, target: 60, close: 90, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: [57] });
+  it('a line of the chart\'s within 3 px of the word\'s own line is the same line: the word keeps its place (320 × 640, today 2.3 px under the target)', () => {
+    const out = layoutPlan({ stop: 90.7, target: 66.4, close: 68.7, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 260, height: 212, top: 46, chartLines: [68.7] });
     const target = word(out, 'Target');
-    expect(parted(target, 60, [57])).toEqual([]);
+    expect(target.y).toBeCloseTo(66.4 + PLAN_WORD_OFF, 9);
+    expect([68.7].filter((y) => y > target.y0 - 2 && y < target.y1 + 2)).toEqual([]);
+  });
+  it('a line between the default place and its own line, not under the word: the word still moves (Target, 5 px over its line)', () => {
+    const out = layoutPlan({ stop: 107.4, target: 60, close: 90, time: 20, words: WORDS }, { toX: (t) => t * 10, toY: (p) => p, width: 330, height: 212, top: 20, chartLines: [55] });
+    const target = word(out, 'Target');
+    expect(parted(target, 60, [55])).toEqual([]);
     expect(target.y).toBeCloseTo(60 + PLAN_WORD_OFF, 9);
   });
 });

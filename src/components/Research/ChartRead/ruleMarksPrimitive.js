@@ -60,6 +60,8 @@ export const PLAN_CHAR_W = 6.2;
 export const PLAN_TAG_ALPHA = 0.22;
 /** A plan word's box keeps this far (px) off another line (review LB2-2). */
 const WORD_CLEAR = 2;
+/** A line of the chart's this close to a plan line reads as one with it (px): neither under its word nor between. */
+const SAME_LINE = 3;
 /** The plan's room past the last bar keeps this much beyond its widest word and the cap (px). */
 const PLAN_ROOM_SPARE = 4;
 
@@ -164,7 +166,7 @@ export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, char
     const cross = (y0, y1, ys) => ys.some((y) => y > y0 - WORD_CLEAR && y < y1 + WORD_CLEAR);
     const parted = (c) => {
       const [a, b] = c > l.y ? [l.y, c + half + WORD_CLEAR] : c < l.y ? [c - half - WORD_CLEAR, l.y] : [c - half - WORD_CLEAR, c + half + WORD_CLEAR];
-      return others.some((y) => Math.abs(y - l.y) > 0.5 && y > a && y < b);
+      return others.some((y) => Math.abs(y - l.y) > SAME_LINE && y > a && y < b);
     };
     const onWord = (c) => words.some((o) => o.y0 < c + half && o.y1 > c - half);
     if (others.length > 0 && parted(cy)) {
