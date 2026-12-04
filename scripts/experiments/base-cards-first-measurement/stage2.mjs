@@ -8,14 +8,16 @@
 //                       bars were fetched; else "not fetched" (prompt rule 5 fetches only names that reach a watchlist)
 //   the official open   P = the next session's raw open, for context
 // A split between the night and the next session is "price basis changed" (prices.mjs priceBasisChanged); a missing
-// 9:55 bar is "no first-window price". Neither is a failed plan.
+// 9:55 bar is "no first-window price". A split check that could not be run is "price basis unknown" (review finding 5):
+// unknown is never read as "no split". None of the three is a failed plan.
 
 import { levelsOf, planAt, stopDistanceOf } from './cards.mjs';
 import { firstWindowPrice, officialOpen, priceBasisChanged, windowPrice } from './prices.mjs';
 
 /** The price check at P, or why there is none. */
 function atPrice(levels, P, { basisChanged, fetched = true }) {
-  if (basisChanged) return { cls: 'basis_changed', price: null, ratio: null };
+  if (basisChanged === true) return { cls: 'basis_changed', price: null, ratio: null };
+  if (basisChanged === null) return { cls: 'basis_unknown', price: null, ratio: null };
   if (!fetched) return { cls: 'not_fetched', price: null, ratio: null };
   if (P === null) return { cls: 'no_price', price: null, ratio: null };
   const p = planAt(levels, P);
@@ -34,7 +36,7 @@ export function checkName({ rec, symbol, next, payload, candles }) {
   out.stopDistance = stopDistanceOf(levels);
   const close = planAt(levels, levels.C);
   out.close = { cls: close.cls, ratio: close.ratio };
-  const basisChanged = next ? priceBasisChanged({ payload, symbol, next }) : false;
+  const basisChanged = next ? priceBasisChanged({ payload, symbol, next }) : false; // true | false | null (unknown)
   out.basisChanged = basisChanged;
   out.firstWindow = next ? atPrice(levels, candles ? firstWindowPrice(candles, next) : null, { basisChanged, fetched: Boolean(candles) }) : { cls: 'no_next_session', price: null, ratio: null };
   out.open = next ? atPrice(levels, officialOpen(payload, next), { basisChanged }) : { cls: 'no_next_session', price: null, ratio: null };

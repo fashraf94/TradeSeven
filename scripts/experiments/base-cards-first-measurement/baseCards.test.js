@@ -263,3 +263,226 @@ describe('the first window (prompt §5)', () => {
     expect(priceBasisChanged({ payload: seriesFor('AAPL', sessions), symbol: 'AAPL', next: '2026-10-16' })).toBe(false);
   });
 });
+
+// ---- What is counted (prompt §6) and the three readings (prompt §7) ------------------------------------------------------
+
+import { READINGS, countUnits, bySource, overlapTest, storedVsRebuilt } from './counts.mjs';
+import { holdingsOf, capturedLate } from './stage1.mjs';
+
+describe('the three readings, at their thresholds (prompt §7)', () => {
+  const [R1, R2, R3] = READINGS;
+  it('R1: empty on more than half the units; exactly half is not more than half', () => {
+    expect(R1.test({ units: 119, emptyUnits: 60 })).toBe(true);
+    expect(R1.test({ units: 119, emptyUnits: 59 })).toBe(false);
+    expect(R1.test({ units: 120, emptyUnits: 60 })).toBe(false);
+    expect(R1.test({ units: 0, emptyUnits: 0 })).toBe(false);
+  });
+  it('R2: fewer than 1 in 4 measurable close plans at least 1 to 1; exactly 1 in 4 is not fewer', () => {
+    expect(R2.test({ measurable: 100, closeQualifies: 24 })).toBe(true);
+    expect(R2.test({ measurable: 100, closeQualifies: 25 })).toBe(false);
+    expect(R2.test({ measurable: 0, closeQualifies: 0 })).toBe(false);
+  });
+  it('R3: any single gate alone removing more than 8 in 10; exactly 8 in 10 is not more', () => {
+    expect(R3.test({ valid: 100, gates: [{ aloneFails: 10 }, { aloneFails: 81 }] })).toBe(true);
+    expect(R3.test({ valid: 100, gates: [{ aloneFails: 80 }, { aloneFails: 80 }] })).toBe(false);
+    expect(R3.test({ valid: 0, gates: [{ aloneFails: 0 }] })).toBe(false);
+  });
+});
+
+describe('the counts (prompt §6)', () => {
+  const zero = { market: { fails: 0, unknown: 0 }, sector: { fails: 0, unknown: 0 }, trend: { fails: 0, unknown: 0 } };
+  const units = [
+    { night: 'n1', setupSource: 'rebuilt', listSize: 10, valid: ['A', 'B', 'C', 'D'], walk: {
+      outcomes: { A: 'pass', B: 'fail:market', C: 'unknown:sector', D: 'fail:trend' },
+      alone: { market: { fails: 1, unknown: 0 }, sector: { fails: 1, unknown: 1 }, trend: { fails: 2, unknown: 0 } },
+      usable: ['A', 'B', 'D'], watchlist: ['A'] } },
+    { night: 'n2', setupSource: 'stored', listSize: 12, valid: [], walk: { outcomes: {}, alone: zero, usable: [], watchlist: [] } },
+    { night: 'n3', setupSource: 'rebuilt', listSize: 11, valid: ['E', 'F'], walk: { outcomes: { E: 'pass', F: 'pass' }, alone: zero, usable: ['E', 'F'], watchlist: ['E', 'F'] } },
+  ];
+  const m = (close, fw, open, stopDistance) => ({ levels: 'measurable', close: { cls: close }, firstWindow: { cls: fw }, open: { cls: open }, stopDistance });
+  const checks = {
+    n1: { A: m('qualifies', 'qualifies', 'under_1_to_1', 0.02), B: { levels: 'unavailable', why: 'stop_at_or_above_close' }, C: { levels: 'prior_high_reached' }, D: m('under_1_to_1', 'qualifies', 'qualifies', 0.05) },
+    n3: { E: m('qualifies', 'no_price', 'qualifies', 0.04), F: m('qualifies', 'under_1_to_1', 'basis_changed', 0.025) },
+  };
+  const ids = ['market', 'sector', 'trend'];
+  const c = countUnits(units, checks, ids);
+  it('the funnel: list, valid, usable, passing, on the watchlist', () => {
+    expect(c.funnel).toEqual({ units: 3, list: 33, valid: 6, usable: 5, pass: 3, watchlist: 3 });
+  });
+  it('each gate alone and in the card\'s order, unknowns beside the fails', () => {
+    expect(c.gates).toEqual([
+      { id: 'market', aloneFails: 1, aloneUnknown: 0, inOrderFails: 1, inOrderUnknown: 0 },
+      { id: 'sector', aloneFails: 1, aloneUnknown: 1, inOrderFails: 0, inOrderUnknown: 1 },
+      { id: 'trend', aloneFails: 2, aloneUnknown: 0, inOrderFails: 1, inOrderUnknown: 0 },
+    ]);
+  });
+  it('the watchlist\'s plans: the first window and the open counted only on close-qualified plans with a usable price', () => {
+    expect(c.watch).toMatchObject({ names: 3, measurable: 3, closeQualifies: 3, fwUsable: 2, fwStill: 1, openUsable: 2, openStill: 1 });
+    expect(c.watch.firstWindow).toEqual({ qualifies: 1, no_price: 1, under_1_to_1: 1 });
+    expect(c.watch.open).toEqual({ under_1_to_1: 1, qualifies: 1, basis_changed: 1 });
+    expect(c.watch.stopDistance).toEqual({ n: 3, min: 0.02, median: 0.025, max: 0.04, under3pct: 2 });
+  });
+  it('across all valid pullbacks: every level class by kind, and the measurable plans', () => {
+    expect(c.all.levels).toEqual({ measurable: 4, 'unavailable:stop_at_or_above_close': 1, prior_high_reached: 1 });
+    expect(c.all).toMatchObject({ names: 6, measurable: 4, closeQualifies: 3, fwUsable: 2, fwStill: 1 });
+    expect(c.all.stopDistance).toEqual({ n: 4, min: 0.02, median: 0.0325, max: 0.05, under3pct: 2 });
+  });
+  it('the nights: empty units and names per unit; the readings read these counts', () => {
+    expect(c.nights).toEqual({ units: 3, emptyUnits: 1, perUnit: { n: 3, min: 0, median: 1, max: 2 } });
+    expect(c.readings.map((r) => r.holds)).toEqual([false, false, false]);
+    const quiet = countUnits([units[1], units[1], units[0]], checks, ids);
+    expect(quiet.readings[0].holds).toBe(true);
+  });
+  it('stored and rebuilt nights apart, then together', () => {
+    const b = bySource(units, checks, ids);
+    expect([b.rebuilt.funnel.units, b.storedOrMixed.funnel.units, b.all.funnel.units]).toEqual([2, 1, 3]);
+    expect(b.rebuilt.funnel.valid).toBe(6);
+  });
+  it('the overlap test: invested book-nights only; 0.75 itself is excluded; thin history apart', () => {
+    const fit = (overlap) => ({ exposure: 0, overlap, pairs: [] });
+    const u = [
+      { invested: true, known: true, valid: ['X', 'Y', 'Z', 'W'], walk: { fits: { X: fit(0.75), Y: fit(0.7499), Z: { unknown: 'thin_return_series' }, W: fit(1) } } },
+      { invested: false, known: true, valid: ['X'], walk: { fits: { X: fit(0.9) } } },
+      { invested: false, known: false, valid: [], walk: { fits: {} } },
+    ];
+    expect(overlapTest(u)).toEqual({ bookNights: 3, knownBookNights: 2, investedBookNights: 1, candidates: 4, withHistory: 3, without: { thin_return_series: 1 }, excluded: 2 });
+  });
+  it('stored against rebuilt: exact agreement per field; a stored record with no rebuilt one apart', () => {
+    const s = { v: 'valid', ps: ['pullback_resume'], C: 1, L: 2, A: 3, H: 4 };
+    const nights = [{ names: {
+      A: { src: 'stored', late: true, vsRebuilt: { stored: s, rebuilt: { ...s, A: 3.0001 } } },
+      B: { src: 'stored', late: false, vsRebuilt: { stored: s, rebuilt: null } },
+      C: { src: 'rebuilt' },
+    } }];
+    expect(storedVsRebuilt(nights)).toEqual({ pairs: 1, noRebuilt: 1, verdict: 1, patterns: 1, C: 1, L: 1, A: 0, H: 1, late: 1, storedNames: 2 });
+  });
+});
+
+describe('stage 1\'s book and capture-time helpers', () => {
+  it('weights are each holding\'s share of invested equity; zero and unknown values are left out', () => {
+    expect(holdingsOf({ B: 3000, A: 1000, Z: 0, Q: Number.NaN })).toEqual([{ key: 'A', symbol: 'A', weight: 0.25 }, { key: 'B', symbol: 'B', weight: 0.75 }]);
+    expect(holdingsOf({})).toEqual([]);
+  });
+  it('captured late: after 6:00 pm Eastern on the session day, in winter and in summer', () => {
+    expect(capturedLate('2026-12-02T21:00:00.000Z', '2026-12-02')).toBe(false); // 4:00 pm EST
+    expect(capturedLate('2026-12-02T23:00:00.000Z', '2026-12-02')).toBe(false); // 6:00 pm EST exactly
+    expect(capturedLate('2026-12-02T23:00:30.000Z', '2026-12-02')).toBe(true); // 30 seconds after 6:00 pm
+    expect(capturedLate('2026-12-02T23:01:00.000Z', '2026-12-02')).toBe(true);
+    expect(capturedLate('2026-12-03T05:30:00.000Z', '2026-12-02')).toBe(true); // 12:30 am the next day
+    expect(capturedLate('2026-07-15T22:00:00.000Z', '2026-07-15')).toBe(false); // 6:00 pm EDT exactly
+    expect(capturedLate('2026-07-15T22:05:00.000Z', '2026-07-15')).toBe(true);
+    expect(capturedLate('not a time', '2026-07-15')).toBeNull();
+  });
+});
+
+describe('stage 1: the stored record first, and each book\'s own list (prompt §2, §3.3)', () => {
+  const sessions = sessionsBetween('2026-01-05', '2026-12-03');
+  const list = ['AAPL', 'XOM', 'JPM', 'MSFT', 'NVDA', 'CVX', 'LLY', 'HD'];
+  const symbols = ['SPY', 'XLK', 'XLE', 'XLF', 'XLV', 'XLY', ...list];
+  const base = Object.fromEntries(symbols.map((s) => [s, seriesFor(s, sessions)]));
+  const args = (night, extra = {}) => ({ night, list, listSource: 'today', payloads: base, storedRecords: {}, fundOf: (s) => TICKER_TO_SECTOR[s] ?? null, sectorOf: classificationOf, books: [], spy: 'SPY', ...extra });
+  const night = sessions.filter((d) => d >= '2026-09-01').find((d) => buildNight(args(d)).valid.length >= 2);
+  const plain = buildNight(args(night));
+  it('a stored record is used in place of the rebuilt one, labelled stored, with its rebuilt verdict kept beside it', () => {
+    const notValid = list.find((s) => !plain.valid.includes(s));
+    const stored = { entry: entryOf({ asOf: night }), capturedAt: `${night}T21:30:00.000Z` };
+    const rec = buildNight(args(night, { storedRecords: { [notValid]: stored } }));
+    expect(rec.names[notValid].src).toBe('stored');
+    expect(rec.names[notValid].setup.kind).toBe('valid_pullback');
+    expect(rec.names[notValid].rebuiltValid).toBe(false);
+    expect(rec.names[notValid].late).toBe(false);
+    expect(rec.valid).toContain(notValid);
+    expect(rec.setupSource).toBe('mixed');
+  });
+  it('a stored record dated another session is a stale-record gap', () => {
+    const sym = plain.valid[0];
+    const rec = buildNight(args(night, { storedRecords: { [sym]: { entry: entryOf({ asOf: '2026-01-02' }), capturedAt: `${night}T21:30:00.000Z` } } }));
+    expect(rec.names[sym].setup).toEqual({ kind: 'gap', why: 'stale_record' });
+    expect(rec.gaps.stale_record).toBe(1);
+    expect(rec.valid).not.toContain(sym);
+  });
+  it('a book\'s held and pending names leave its own list; the all-cash start keeps them', () => {
+    const [held, pending] = plain.valid;
+    const rec = buildNight(args(night, { books: [{ label: 'book 2', state: { values: { [held]: 5000, XOM: 5000 }, pending: [pending] } }] }));
+    expect(Object.keys(rec.popA[0].outcomes)).not.toContain(held);
+    expect(Object.keys(rec.popA[0].outcomes)).not.toContain(pending);
+    expect(Object.keys(rec.cash.outcomes)).toEqual(expect.arrayContaining([held, pending]));
+    expect(rec.popA[0]).toMatchObject({ known: true, invested: true });
+    expect(rec.popA[0].holdings.map((h) => h.weight)).toEqual([0.5, 0.5]);
+  });
+  it('a book-night with unknown holdings: book fit unknown for every candidate, so no watchlist place', () => {
+    const rec = buildNight(args(night, { books: [{ label: 'book 3', state: null }] }));
+    expect(rec.popA[0].known).toBe(false);
+    expect(Object.values(rec.popA[0].fits).every((f) => f.unknown === 'holdings_unknown')).toBe(true);
+    expect(rec.popA[0].watchlist).toEqual([]);
+  });
+});
+
+// ---- The review's fixes (findings 1, 2, 3, 4, 5, 9) --------------------------------------------------------------------
+
+import { inputLabelOf, unitsOf, populationA } from './counts.mjs';
+import { checkName } from './stage2.mjs';
+
+describe('the split check: unknown is never "no split" (review findings 4, 5)', () => {
+  const sessions = sessionsBetween('2026-01-05', '2026-12-03');
+  const split = seriesFor('AAPL', sessions, { split: '2026-10-16' });
+  it('no series: unknown', () => {
+    expect(priceBasisChanged({ payload: undefined, symbol: 'AAPL', next: '2026-10-16' })).toBeNull();
+    expect(priceBasisChanged({ payload: [], symbol: 'AAPL', next: '2026-10-16' })).toBeNull();
+  });
+  it('the next session\'s adjusted close missing: unknown, though a split is there', () => {
+    const noAdj = split.map((r) => { if (r.date !== '2026-10-16') return r; const copy = { ...r }; delete copy.adjusted_close; return copy; });
+    expect(priceBasisChanged({ payload: noAdj, symbol: 'AAPL', next: '2026-10-16' })).toBeNull();
+  });
+  it('a bar missing inside the window: unknown', () => {
+    const idx = split.findIndex((r) => r.date === '2026-10-16');
+    const holed = split.filter((_, i) => i !== idx + 30);
+    expect(priceBasisChanged({ payload: holed, symbol: 'AAPL', next: '2026-10-16' })).toBeNull();
+  });
+  it('stage 2 counts an unknown basis apart, never as a failed plan, and does not throw on a missing series', () => {
+    const rec = { facts: { C: 100, L: 98, A: 1.6, H: 104 } };
+    const c = checkName({ rec, symbol: 'AAPL', next: '2026-10-16', payload: undefined, candles: [] });
+    expect(c.firstWindow.cls).toBe('basis_unknown');
+    expect(c.open.cls).toBe('basis_unknown');
+    expect(c.close.cls).toBe('qualifies');
+  });
+});
+
+describe('each input carries its own label; population A counts known book-nights only (review findings 1, 2, 3, 9c)', () => {
+  it('stored, stored and captured late, rebuilt', () => {
+    expect(inputLabelOf({ src: 'stored', late: false })).toBe('stored');
+    expect(inputLabelOf({ src: 'stored', late: true })).toBe('stored_late');
+    expect(inputLabelOf({ src: 'rebuilt' })).toBe('rebuilt');
+  });
+  const walk = (outcomes, watchlist) => ({ outcomes, alone: { sector: { fails: 0, unknown: 0 }, overlap: { fails: 0, unknown: 0 } }, usable: Object.keys(outcomes), watchlist, fits: {} });
+  const nights = [{
+    night: 'n1', setupSource: 'mixed', listSource: 'today', listSize: 4,
+    names: { A: { src: 'stored', late: true }, B: { src: 'stored', late: false }, C: { src: 'rebuilt' }, D: { src: 'rebuilt' } },
+    trend: walk({ A: 'pass', B: 'pass', C: 'pass' }, ['A', 'C']),
+    cash: walk({ A: 'pass', B: 'pass', C: 'pass' }, ['A']),
+    popA: [
+      { label: 'book 2', known: true, invested: true, taken: ['B', 'X'], ...walk({ A: 'pass', C: 'pass' }, ['C']) },
+      { label: 'book 3', known: false, invested: false, taken: [], ...walk({ A: 'unknown:overlap', B: 'unknown:overlap', C: 'unknown:overlap' }, []) },
+    ],
+  }];
+  const m = { levels: 'measurable', close: { cls: 'qualifies' }, firstWindow: { cls: 'qualifies' }, open: { cls: 'qualifies' }, stopDistance: 0.05 };
+  const checks = { n1: { A: m, B: m, C: { ...m, close: { cls: 'under_1_to_1' } } } };
+  it('the counts split by each valid pullback\'s own label', () => {
+    const c = countUnits(unitsOf(nights, 'trend'), checks, ['sector', 'overlap']);
+    expect(c.byInput.stored_late).toMatchObject({ valid: 1, pass: 1, watchlist: 1, watchMeasurable: 1, watchCloseQualifies: 1, watchFwStill: 1 });
+    expect(c.byInput.stored).toMatchObject({ valid: 1, pass: 1, watchlist: 0, allCloseQualifies: 1 });
+    expect(c.byInput.rebuilt).toMatchObject({ valid: 1, pass: 1, watchlist: 1, watchCloseQualifies: 0, watchMeasurable: 1 });
+  });
+  it('a book\'s list leaves out its own held and pending names that are on the list', () => {
+    const u = unitsOf(nights, 'books');
+    expect(u.map((x) => x.listSize)).toEqual([3, 4]);
+  });
+  it('a book-night with unknown holdings is counted beside, never as an empty watchlist', () => {
+    const p = populationA(unitsOf(nights, 'books'), checks, ['sector', 'overlap'], ['book 2', 'book 3']);
+    expect(p.unknownBookNights).toEqual({ all: 1, perBook: { 'book 2': 0, 'book 3': 1 } });
+    expect(p.all.nights).toMatchObject({ units: 1, emptyUnits: 0 });
+    expect(p.all.funnel.valid).toBe(2);
+    expect(p.perBook['book 3'].nights.units).toBe(0);
+    expect(p.investedOnly.funnel.units).toBe(1);
+  });
+});

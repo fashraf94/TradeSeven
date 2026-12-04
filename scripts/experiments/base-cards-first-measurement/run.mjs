@@ -38,7 +38,7 @@ import { checkNight, checkFill } from './stage2.mjs';
 import { windowBarStart } from './prices.mjs';
 import { factsOf } from './cards.mjs';
 import { replayOne } from '../setup-frequency/storeReplay.mjs';
-import { unitsOf, bySource, overlapTest, storedVsRebuilt, crossCheck, missingInputs, perSession, fillSummary, countUnits } from './counts.mjs';
+import { unitsOf, populationA, bySource, overlapTest, storedVsRebuilt, crossCheck, missingInputs, perSession, fillSummary, countUnits } from './counts.mjs';
 import { TREND_GATES, DIVERSIFIER_GATES } from './cards.mjs';
 import { renderFounderFile, renderReportTables } from './render.mjs';
 import { invented } from './dryRun.mjs';
@@ -97,6 +97,49 @@ export function nightsBefore(L, n) {
   return out.reverse();
 }
 
+/**
+ * The 5-minute bars (rule 5): one request per plan symbol not yet in the run's request log (a symbol already asked,
+ * failed or not, is never asked again). The first symbol not yet asked is the probe, and it must reach the first
+ * night's next session's 9:55 bar. STOP (rule 5) on: the probe answering no bars, its earliest bar later than that,
+ * or a second transport failure (the first one, AAPL at 18:42 CST on 3 Dec, came 70 ms after the request, after 12
+ * idle minutes: a reused idle connection is the likely cause, so it does not by itself say what the function can reach).
+ */
+async function fetchIntraday({ plan, firstNext, L, runDir, say }) {
+  const probeStart = windowBarStart(firstNext, 'open30');
+  const hoursBack = Math.ceil((Date.now() - (probeStart - 2 * 86_400_000)) / 3_600_000);
+  const counterFile = path.join(runDir, 'intraday', 'requests.json');
+  const logOf = () => (existsSync(counterFile) ? readJson(counterFile).log : []);
+  const asked = new Set(logOf().map((e) => e.symbol));
+  const earlierTransport = logOf().filter((e) => e.outcome.startsWith('failed:')).length;
+  const unasked = plan.filter((s) => !asked.has(s));
+  let earliestIso = null;
+  if (unasked.length > 0) {
+    const probeSym = unasked[0];
+    say(`5-minute probe: ${probeSym} (${asked.size} symbol(s) asked before, never asked again); hoursBack ${hoursBack}`);
+    const probe = await fetchFiveMinute({ symbols: [probeSym], from: firstNext, to: L, hoursBack, runDir });
+    const entry = logOf().find((e) => e.symbol === probeSym);
+    if (entry?.outcome.startsWith('failed:')) {
+      die(`the 5-minute probe (${probeSym}) failed at transport (${entry.outcome})${earlierTransport > 0 ? ': a second transport failure' : ''}: STOP (rule 5)`);
+    }
+    const bars = probe.payloads[probeSym];
+    if (!Array.isArray(bars) || bars.length === 0) die(`the 5-minute probe (${probeSym}) returned no bars: STOP (rule 5)`);
+    const earliest = Math.min(...bars.map((b) => barStartMs(b.datetime)).filter(Number.isFinite));
+    earliestIso = new Date(earliest).toISOString();
+    say(`5-minute probe: ${bars.length} bars, earliest ${earliestIso}, needed ${new Date(probeStart).toISOString()}`);
+    if (!(earliest <= probeStart)) die('the 5-minute probe does not reach the first night\'s next session\'s 9:55 bar: STOP (rule 5)');
+    await fetchFiveMinute({ symbols: unasked.slice(1), from: firstNext, to: L, hoursBack, runDir });
+  }
+  const candles = {};
+  for (const s of plan) {
+    const f = path.join(runDir, 'intraday', 'bars', `${s}.json`);
+    if (existsSync(f)) candles[s] = readJson(f).payload;
+  }
+  const log = logOf();
+  const failed = log.filter((e) => !e.outcome.startsWith('rows:') || e.outcome === 'rows:0').map((e) => e.symbol);
+  say(`5-minute series on hand: ${Object.keys(candles).length} of ${plan.length}; requests made ${log.length}; failed or empty: ${failed.join(', ') || 'none'}`);
+  return { candles, intraday: { made: log.length, failed, outcomes: log.map((e) => ({ symbol: e.symbol, outcome: e.outcome })), hoursBack, probeEarliest: earliestIso } };
+}
+
 /** Today's candidate list (prompt §2): the curated universe as candidatesOf filters it (agentSources.js:67). */
 export function todaysList() {
   return [...new Set(CANDIDATE_UNIVERSE.map(normSymbol).filter((s) => s !== null && isUniverseStock(s)))].sort();
@@ -136,8 +179,39 @@ async function main() {
   let reads = {};
   let env = {};
   const fake = dry ? invented({ nights, L, from, list: today, funds: SECTOR_FUNDS }) : null;
+  // --from-disk: the run's own production read, already on disk (production.json, ids already replaced by labels),
+  // stands in for a second read; no Firestore client is made. --fetch-only also takes stage 1 from disk and stops after
+  // the 5-minute bars (the resume after the first run's probe failed at transport, 3 Dec).
+  const fetchOnly = argv.includes('--fetch-only');
+  const productionFromDisk = fetchOnly || argv.includes('--from-disk');
+  const productionFile = path.join(runDir, 'production.json');
   if (dry) {
     exp = fake.export;
+  } else if (productionFromDisk) {
+    if (!existsSync(productionFile)) die('--from-disk: no production.json in the run folder');
+    const saved = readJson(productionFile);
+    reads = saved.reads;
+    delete saved.reads;
+    exp = saved;
+    env = parseEnv(MAIN_ENV);
+    say(`env EODHD_API_KEY: ${env.EODHD_API_KEY ? 'present' : 'ABSENT'} (value not printed); production read taken from the run's own production.json (no second read)`);
+    if (!env.EODHD_API_KEY) die('a credential is missing');
+    if (fetchOnly) {
+      const stage1File = path.join(runDir, 'stage1', 'nights.json');
+      if (!existsSync(stage1File)) die('--fetch-only: no stage1/nights.json in the run folder');
+      const recs = readJson(stage1File);
+      if (recs.length !== nights.length || recs[0].night !== nights[0]) die('--fetch-only: stage 1 on disk is for other nights');
+      process.env.EODHD_API_KEY = env.EODHD_API_KEY;
+      const watch = [...new Set(recs.flatMap((r) => [...r.trend.watchlist, ...r.cash.watchlist, ...r.popA.flatMap((b) => b.watchlist)]))].sort();
+      const fills = exp.books.flatMap((b) => b.fills.map((f) => f.symbol)).filter(Boolean);
+      const plan = [...new Set([...watch, ...fills])];
+      say(`5-minute plan: ${plan.length} requests (cap ${INTRADAY_CAP}): ${watch.length} watchlist symbols, ${new Set(fills).size} fill symbols`);
+      if (plan.length > INTRADAY_CAP) die('the 5-minute plan is over its cap: nothing is sent');
+      await fetchIntraday({ plan, firstNext: nextOf[nights[0]], L, runDir, say });
+      writeFileSync(path.join(runDir, 'fetch-only.log'), `${log.join('\n')}\n`);
+      say(`fetch-only: done in ${Math.round((Date.now() - t0) / 1000)} s`);
+      return;
+    }
   } else {
     env = parseEnv(MAIN_ENV);
     for (const k of ['FIREBASE_ADMIN_CREDENTIALS', 'EODHD_API_KEY']) say(`env ${k}: ${env[k] ? 'present' : 'ABSENT'} (value not printed)`);
@@ -164,7 +238,7 @@ async function main() {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, text);
   };
-  writeScrubbed(path.join(runDir, 'production.json'), { ...exp, reads });
+  if (!productionFromDisk) writeScrubbed(productionFile, { ...exp, reads });
   const divBooks = exp.books.filter((b) => b.archetype === DIVERSIFIER_ID);
   say(`live books: ${exp.books.length} (${exp.books.map((b) => `${b.label}: ${b.archetype}`).join('; ')}); Diversifier books: ${divBooks.length}`);
 
@@ -213,25 +287,10 @@ async function main() {
   say(`5-minute plan: ${intradayPlan.length} requests (cap ${INTRADAY_CAP}): ${onWatch.length} watchlist symbols, ${new Set(fillSymbols).size} fill symbols`);
   if (intradayPlan.length > INTRADAY_CAP) die('the 5-minute plan is over its cap: nothing is sent');
   const firstNext = nextOf[nights[0]];
-  const probeStart = windowBarStart(firstNext, 'open30');
-  const hoursBack = Math.ceil((Date.now() - (probeStart - 2 * 86_400_000)) / 3_600_000);
   let candles = {};
   let intraday = { made: 0, failed: [] };
   if (dry) candles = fake.candles;
-  else if (intradayPlan.length > 0) {
-    const probe = await fetchFiveMinute({ symbols: [intradayPlan[0]], from: firstNext, to: L, hoursBack, runDir });
-    const bars = probe.payloads[intradayPlan[0]];
-    if (!Array.isArray(bars) || bars.length === 0) die(`the 5-minute probe (${intradayPlan[0]}) returned no bars: STOP (rule 5)`);
-    const earliest = Math.min(...bars.map((b) => barStartMs(b.datetime)).filter(Number.isFinite));
-    say(`5-minute probe: ${bars.length} bars, earliest ${new Date(earliest).toISOString()}, needed ${new Date(probeStart).toISOString()}`);
-    if (!(earliest <= probeStart)) die(`the 5-minute probe does not reach the first night's next session's 9:55 bar: STOP (rule 5)`);
-    const rest = await fetchFiveMinute({ symbols: intradayPlan.slice(1), from: firstNext, to: L, hoursBack, runDir });
-    for (const s of intradayPlan) {
-      const f = path.join(runDir, 'intraday', 'bars', `${s}.json`);
-      if (existsSync(f)) candles[s] = readJson(f).payload;
-    }
-    intraday = { made: rest.made, failed: [...probe.failed, ...rest.failed], stoppedForHours: rest.stoppedForHours, hoursBack, earliest: new Date(earliest).toISOString() };
-  }
+  else if (intradayPlan.length > 0) ({ candles, intraday } = await fetchIntraday({ plan: intradayPlan, firstNext, L, runDir, say }));
 
   // ── 6. STAGE 2, from stage 1's file on disk. ──
   const fromDisk = readJson(stage1File);
@@ -247,7 +306,7 @@ async function main() {
       const storedBefore = exp.setup[before]?.[fill.symbol]?.entry ?? null;
       const entry = storedBefore || (payload && before ? replayOne({ series: payload.filter((r) => r.date <= before), symbol: fill.symbol, session: before, fetchedAt: 'stage2' }).entry : null);
       if (entry) levelsFacts = factsOf(entry);
-      fillChecks.push({ book: b.label, levelsSource: storedBefore ? 'stored' : 'rebuilt', ...checkFill({ fill, candles: candles[fill.symbol] || null, payload, levelsFacts, fetched: Boolean(candles[fill.symbol]) }) });
+      fillChecks.push({ book: b.label, levelsSource: storedBefore ? 'stored' : (entry ? 'rebuilt' : 'none'), ...checkFill({ fill, candles: candles[fill.symbol] || null, payload, levelsFacts, fetched: Boolean(candles[fill.symbol]) }) });
     }
   }
   writeJson(path.join(runDir, 'stage2.json'), { checks, fillChecks });
@@ -269,11 +328,7 @@ async function main() {
     },
     trend: bySource(unitsOf(fromDisk, 'trend'), checks, trendIds),
     cash: bySource(unitsOf(fromDisk, 'cash'), checks, divIds),
-    books: {
-      all: countUnits(bookUnits, checks, divIds),
-      perBook: Object.fromEntries(divBooks.map((b) => [b.label, countUnits(bookUnits.filter((u) => u.book === b.label), checks, divIds)])),
-      investedOnly: countUnits(bookUnits.filter((u) => u.invested), checks, divIds),
-    },
+    books: populationA(bookUnits, checks, divIds, divBooks.map((b) => b.label)),
     overlap: overlapTest(bookUnits),
     storedVsRebuilt: storedVsRebuilt(fromDisk),
     crossCheck: theirs ? crossCheck(fromDisk, theirs) : null,
@@ -288,7 +343,7 @@ async function main() {
   if (leaks(tablesText).ids > 0 || (tablesText.match(UID_SHAPE) || []).length > 0) die('the report tables carry an id-shaped token');
   writeFileSync(path.join(runDir, 'REPORT_TABLES.md'), tablesText);
   const founder = scrub(renderFounderFile({ counts, records: fromDisk, checks, fillChecks, divBooks, crossDiffer: counts.crossCheck?.differ ?? [] }));
-  if (leaks(founder).ids > 0) die('the founder\'s file carries an id');
+  if (leaks(founder).ids > 0 || (founder.match(UID_SHAPE) || []).length > 0) die('the founder\'s file carries an id or an id-shaped token');
   const founderFile = path.join(runDir, 'BASE_CARDS_FOR_THE_FOUNDER.md');
   writeFileSync(founderFile, founder);
   writeFileSync(path.join(runDir, 'run.log'), `${log.join('\n')}\n`);

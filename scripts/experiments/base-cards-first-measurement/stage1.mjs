@@ -50,11 +50,12 @@ export function holdingsOf(values) {
 export function capturedLate(capturedAt, session) {
   const ms = Date.parse(capturedAt);
   if (!Number.isFinite(ms)) return null;
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
   const etDate = `${parts.year}-${parts.month}-${parts.day}`;
-  const minutes = Number(parts.hour) * 60 + Number(parts.minute);
-  return etDate > session || (etDate === session && minutes > 18 * 60);
+  // To the millisecond: 6:00:30 pm is after 6:00 pm (a minute-level compare would call it on time).
+  const sinceMidnightMs = ((Number(parts.hour) * 60 + Number(parts.minute)) * 60 + Number(parts.second)) * 1000 + (ms % 1000);
+  return etDate > session || (etDate === session && sinceMidnightMs > 18 * 3_600_000);
 }
 
 /**

@@ -29,8 +29,16 @@ function planRows(label, p) {
     label, p.names, p.measurable, p.levels.prior_high_reached || 0,
     Object.entries(p.levels).filter(([k]) => k.startsWith('unavailable')).reduce((s, [, v]) => s + v, 0),
     of(p.closeQualifies, p.measurable), of(p.fwStill, p.fwUsable),
-    p.firstWindow.no_price || 0, p.firstWindow.not_fetched || 0, p.firstWindow.basis_changed || 0, of(p.openStill, p.openUsable),
+    p.firstWindow.no_price || 0, p.firstWindow.not_fetched || 0, p.firstWindow.basis_changed || 0, p.firstWindow.basis_unknown || 0, of(p.openStill, p.openUsable),
   ];
+}
+
+const INPUT_WORDS = { stored: 'Stored record, captured on time', stored_late: 'Stored record, captured late', rebuilt: 'Rebuilt today', unlabelled: 'Unlabelled' };
+function byInputRows(byInput) {
+  return ['stored', 'stored_late', 'rebuilt', 'unlabelled'].filter((k) => byInput?.[k]).map((k) => {
+    const b = byInput[k];
+    return [INPUT_WORDS[k], b.valid, b.pass, b.watchlist, of(b.watchCloseQualifies, b.watchMeasurable), of(b.watchFwStill, b.watchFwUsable), of(b.allCloseQualifies, b.allMeasurable)];
+  });
 }
 
 /** The report's tables, counts only. */
@@ -59,9 +67,14 @@ export function renderReportTables(counts) {
     out.push('**The funnel**', '', table(['Units', 'Count', 'Stocks on the list', 'Valid pullbacks', 'Usable identity readings', 'Passing every gate', 'On the watchlist'], parts.map(([l, x]) => funnelRows(l, x))), '');
     out.push('**Each gate** (of all valid pullbacks; unknown readings beside, never inside)', '', table(['Gate', 'Removes alone', 'Unknown alone', 'Removes in the card\'s order', 'Unknown in order'], all.gates.map((g) => [v.gates[g.id], of(g.aloneFails, all.funnel.valid), g.aloneUnknown, g.inOrderFails, g.inOrderUnknown])), '');
     out.push('**The close and the first window** (first window = the reconstructed 10:00 price)', '', table(
-      ['Names', 'Count', 'Measurable', 'Prior high reached', 'Unavailable', 'Close ≥ 1 to 1 (of measurable)', 'First window still ≥ 1 to 1 (of close-qualified with a price)', 'No 9:55 bar', 'Not fetched', 'Basis changed', 'Official open still ≥ 1 to 1'],
+      ['Names', 'Count', 'Measurable', 'Prior high reached', 'Unavailable', 'Close ≥ 1 to 1 (of measurable)', 'First window still ≥ 1 to 1 (of close-qualified with a price)', 'No 9:55 bar', 'Not fetched', 'Basis changed', 'Basis unknown', 'Official open still ≥ 1 to 1'],
       [planRows('Watchlist', all.watch), planRows('All valid pullbacks', all.all)],
     ), '');
+    out.push('**By setup input** (each valid pullback\'s own label; a record captured after 6:00 pm Eastern on its session\'s day apart)', '', table(
+      ['Setup input', 'Valid pullbacks', 'Passing every gate', 'On the watchlist', 'Watchlist: close ≥ 1 to 1', 'Watchlist: first window still ≥ 1 to 1', 'All valid: close ≥ 1 to 1'],
+      byInputRows(all.byInput),
+    ), '');
+    if (v.key === 'books') out.push(`**Book-nights with unknown holdings** (book fit unknown for every candidate; counted beside, never as an empty watchlist): ${c.unknownBookNights?.all ?? 0}.`, '');
     out.push(`**Nights.** Units with an empty watchlist: ${of(all.nights.emptyUnits, all.nights.units)}. Watchlist names per unit: least ${all.nights.perUnit.min ?? '—'}, median ${all.nights.perUnit.median ?? '—'}, most ${all.nights.perUnit.max ?? '—'}.`, '');
     const sd = all.all.stopDistance;
     out.push(`**The stop's distance** (C − S) ÷ C, all measurable plans: least ${share(sd.min)}, median ${share(sd.median)}, most ${share(sd.max)}; under 3%: ${of(sd.under3pct, sd.n)}.`, '');
@@ -98,12 +111,17 @@ export function renderReportTables(counts) {
   out.push('### By session', '', 'TF = Trend Follower; DB = Diversifier, all-cash start. "close-q" = measurable plans at least 1 to 1 at the close; "fw" = of those with a first-window price, still at least 1 to 1.', '');
   out.push(table(['Night', 'Setup input', 'List', 'Stocks', 'Valid', 'TF usable', 'TF pass', 'TF watch', 'TF close-q / meas.', 'TF fw', 'DB usable', 'DB pass', 'DB watch', 'DB close-q / meas.', 'DB fw'],
     counts.perSession.map((p) => [p.night, p.setupSource, p.listSource, p.list, p.valid, p.trend.usable, p.trend.pass, p.trend.watch, `${p.trend.closeQ}/${p.trend.measurable}`, `${p.trend.fwStill}/${p.trend.fwUsable}`, p.cash.usable, p.cash.pass, p.cash.watch, `${p.cash.closeQ}/${p.cash.measurable}`, `${p.cash.fwStill}/${p.cash.fwUsable}`])), '');
+  const bookNights = counts.perSession.flatMap((p) => (p.books || []).map((b) => [p.night, b.book, b.known ? (b.invested ? 'invested' : 'cash only') : 'unknown', b.valid, b.usable, b.pass, b.watch, `${b.closeQ}/${b.measurable}`, `${b.fwStill}/${b.fwUsable}`]));
+  if (bookNights.length > 0) {
+    out.push('**Population A by session** (the Diversifier, real book-nights; a book\'s own held and pending names are not its candidates)', '');
+    out.push(table(['Night', 'Book', 'Holdings', 'Valid', 'Usable', 'Pass', 'Watch', 'Close-q / meas.', 'Fw'], bookNights), '');
+  }
   return `${out.join('\n')}\n`;
 }
 
 // ---- The founder's file ----------------------------------------------------------------------------------------------
 
-const CLS_WORDS = { qualifies: 'at least 1 to 1', under_1_to_1: 'under 1 to 1', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target', no_price: 'no 10:00 price', not_fetched: 'no 10:00 price (not fetched)', basis_changed: 'price basis changed (a split)', no_next_session: 'no next session' };
+const CLS_WORDS = { qualifies: 'at least 1 to 1', under_1_to_1: 'under 1 to 1', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target', no_price: 'no 10:00 price', not_fetched: 'no 10:00 price (not fetched)', basis_changed: 'price basis changed (a split)', basis_unknown: 'price basis unknown (the split check could not be run)', no_next_session: 'no next session' };
 
 function nameLine(sym, c) {
   if (!c) return `- **${sym}**: not checked`;

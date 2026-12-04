@@ -34,12 +34,27 @@ const spreadOf = (values) => {
   return { n: v.length, min: v.length ? Math.min(...v) : null, median: median(v), max: v.length ? Math.max(...v) : null };
 };
 
+/**
+ * Each valid pullback's setup-input label (prompt §2: the label belongs to each input, not to the night):
+ * 'stored' (read from a record written at the time), 'stored_late' (the same, captured after 6:00 pm Eastern on its
+ * session's day, counted apart), or 'rebuilt' (computed today from bars dated on or before the night).
+ */
+export function inputLabelOf(rec) {
+  if (!rec || rec.src !== 'stored') return 'rebuilt';
+  return rec.late ? 'stored_late' : 'stored';
+}
+const labelsOf = (n, syms) => Object.fromEntries(syms.map((s) => [s, inputLabelOf(n.names?.[s])]));
+
 /** The units of one view: per night, or per book-night. Each unit carries its night's labels and its walk. */
 export function unitsOf(nights, view) {
-  if (view === 'trend') return nights.map((n) => ({ night: n.night, setupSource: n.setupSource, listSource: n.listSource, listSize: n.listSize, walk: n.trend, valid: Object.keys(n.trend.outcomes) }));
-  if (view === 'cash') return nights.map((n) => ({ night: n.night, setupSource: n.setupSource, listSource: n.listSource, listSize: n.listSize, walk: n.cash, valid: Object.keys(n.cash.outcomes) }));
+  if (view === 'trend') return nights.map((n) => ({ night: n.night, setupSource: n.setupSource, listSource: n.listSource, listSize: n.listSize, walk: n.trend, valid: Object.keys(n.trend.outcomes), srcOf: labelsOf(n, Object.keys(n.trend.outcomes)) }));
+  if (view === 'cash') return nights.map((n) => ({ night: n.night, setupSource: n.setupSource, listSource: n.listSource, listSize: n.listSize, walk: n.cash, valid: Object.keys(n.cash.outcomes), srcOf: labelsOf(n, Object.keys(n.cash.outcomes)) }));
   if (view === 'books') {
-    return nights.flatMap((n) => n.popA.map((b) => ({ night: n.night, book: b.label, setupSource: n.setupSource, listSource: n.listSource, listSize: n.listSize, walk: b, valid: Object.keys(b.outcomes), known: b.known, invested: b.invested })));
+    return nights.flatMap((n) => n.popA.map((b) => {
+      const taken = new Set(b.taken || []);
+      const onList = n.names ? Object.keys(n.names).filter((s) => !taken.has(s)).length : n.listSize;
+      return { night: n.night, book: b.label, setupSource: n.setupSource, listSource: n.listSource, listSize: onList, walk: b, valid: Object.keys(b.outcomes), srcOf: labelsOf(n, Object.keys(b.outcomes)), known: b.known, invested: b.invested };
+    }));
   }
   throw new Error(`unitsOf: unknown view ${view}`);
 }
@@ -101,8 +116,33 @@ export function countUnits(units, checks, gateIds) {
   const watch = planCounts(watchPairs, checks);
   const all = planCounts(validPairs, checks);
   const emptyUnits = sizes.filter((s) => s === 0).length;
+  // Per input label (prompt §2, §6: stored and rebuilt apart; captured late apart): the valid pullbacks, how many pass
+  // every gate, how many reach a watchlist, and their plans at the close and the first window.
+  const labelOf = new Map(units.flatMap((u) => u.valid.map((s) => [`${u.night}|${u.book ?? ''}|${s}`, u.srcOf?.[s] ?? 'unlabelled'])));
+  const keyOf = (u, s) => `${u.night}|${u.book ?? ''}|${s}`;
+  const byInput = {};
+  for (const u of units) {
+    for (const s of u.valid) {
+      const lab = labelOf.get(keyOf(u, s));
+      const b = (byInput[lab] ||= { valid: 0, pass: 0, watchlist: 0, validPairs: [], watchPairs: [] });
+      b.valid += 1;
+      if (u.walk.outcomes[s] === 'pass') b.pass += 1;
+      b.validPairs.push([u.night, s]);
+    }
+    for (const s of u.walk.watchlist) {
+      const b = byInput[labelOf.get(keyOf(u, s))];
+      b.watchlist += 1;
+      b.watchPairs.push([u.night, s]);
+    }
+  }
+  for (const b of Object.values(byInput)) {
+    const w = planCounts(b.watchPairs, checks);
+    const a = planCounts(b.validPairs, checks);
+    Object.assign(b, { watchMeasurable: w.measurable, watchCloseQualifies: w.closeQualifies, watchFwUsable: w.fwUsable, watchFwStill: w.fwStill, allMeasurable: a.measurable, allCloseQualifies: a.closeQualifies });
+    delete b.validPairs; delete b.watchPairs;
+  }
   return {
-    funnel, gates, watch, all,
+    funnel, gates, watch, all, byInput,
     nights: { units: units.length, emptyUnits, perUnit: spreadOf(sizes) },
     readings: READINGS.map((r) => ({ id: r.id, text: r.text, means: r.means, holds: r.test({ units: units.length, emptyUnits, measurable: watch.measurable, closeQualifies: watch.closeQualifies, valid: funnel.valid, gates }) })),
   };
@@ -114,6 +154,21 @@ export function bySource(units, checks, gateIds) {
     rebuilt: countUnits(units.filter((u) => u.setupSource === 'rebuilt'), checks, gateIds),
     storedOrMixed: countUnits(units.filter((u) => u.setupSource !== 'rebuilt'), checks, gateIds),
     all: countUnits(units, checks, gateIds),
+  };
+}
+
+/**
+ * Population A (prompt §3.3): only book-nights whose holdings are known are counted. A book-night with unknown holdings
+ * has book fit unknown for every candidate, so its empty watchlist is missing evidence, not a quiet card (review
+ * finding 1); those book-nights are counted beside, never inside R1 or R3.
+ */
+export function populationA(units, checks, gateIds, labels) {
+  const known = units.filter((u) => u.known);
+  return {
+    unknownBookNights: { all: units.length - known.length, perBook: Object.fromEntries(labels.map((l) => [l, units.filter((u) => u.book === l && !u.known).length])) },
+    all: countUnits(known, checks, gateIds),
+    perBook: Object.fromEntries(labels.map((l) => [l, countUnits(known.filter((u) => u.book === l), checks, gateIds)])),
+    investedOnly: countUnits(units.filter((u) => u.invested), checks, gateIds),
   };
 }
 
@@ -192,6 +247,7 @@ export function missingInputs(nights, checks) {
         if (c.firstWindow.cls === 'no_price') bump(out, 'first window: no 9:55 bar (valid pullbacks)');
         if (c.firstWindow.cls === 'not_fetched') bump(out, 'first window: 5-minute bars not fetched (never on a watchlist)');
         if (c.firstWindow.cls === 'basis_changed') bump(out, 'price basis changed between the night and the next session');
+        if (c.firstWindow.cls === 'basis_unknown') bump(out, 'price basis unknown (the split check could not be run)');
         if (c.open.cls === 'no_price') bump(out, 'official open: no next-session row');
       }
     }
@@ -222,6 +278,7 @@ export function perSession(nights, checks) {
       night: n.night, setupSource: n.setupSource, listSource: n.listSource, list: n.listSize, valid: n.valid.length,
       trend: { usable: n.trend.usable.length, pass: Object.values(n.trend.outcomes).filter((o) => o === 'pass').length, watch: n.trend.watchlist.length, ...plans(n.trend.watchlist) },
       cash: { usable: n.cash.usable.length, pass: Object.values(n.cash.outcomes).filter((o) => o === 'pass').length, watch: n.cash.watchlist.length, ...plans(n.cash.watchlist) },
+      books: n.popA.map((b) => ({ book: b.label, known: b.known, invested: b.invested, valid: Object.keys(b.outcomes).length, usable: b.usable.length, pass: Object.values(b.outcomes).filter((o) => o === 'pass').length, watch: b.watchlist.length, ...plans(b.watchlist) })),
     };
   });
 }

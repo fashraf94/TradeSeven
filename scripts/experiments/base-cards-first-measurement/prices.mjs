@@ -50,8 +50,17 @@ export function officialOpen(payload, session) {
   return row && Number.isFinite(row.open) && row.open > 0 ? row.open : null;
 }
 
-/** True when the store's split heuristic finds a basis step between the night and the next session. */
+/**
+ * Whether the price basis stepped between the night and the next session, by the store's split heuristic:
+ *   true    the replay at the next session refuses with basis_discontinuity dated the next session itself
+ *   false   the heuristic ran over the newest pair and did not trip there (it ran clean, or tripped on an older pair:
+ *           the adapter checks the newest pair first, dailyBarsAdapter.js:236–253)
+ *   null    the heuristic could not be run: no series, a refusal before it (a missing bar or fact in the window), or
+ *           split metadata absent (splitCheck not_available). Unknown is never read as "no split" (review finding 5).
+ */
 export function priceBasisChanged({ payload, symbol, next }) {
-  const { entry } = replayOne({ series: payload, symbol, session: next, fetchedAt: 'stage2' });
-  return entry?.refusal?.reason === 'basis_discontinuity' && entry.refusal.detail?.date === next;
+  if (!Array.isArray(payload) || payload.length === 0) return null;
+  const { evidence, entry } = replayOne({ series: payload, symbol, session: next, fetchedAt: 'stage2' });
+  if (entry?.refusal?.reason === 'basis_discontinuity') return entry.refusal.detail?.date === next;
+  return evidence?.checks?.splitCheck === 'heuristic_ok' ? false : null;
 }
