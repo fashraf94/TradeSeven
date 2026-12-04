@@ -150,8 +150,9 @@ const DEFECTS = [
   { rule: 'C-9', at: 'pins[0].from', n: 1, why: 'a start between two points', only: true, plant: (v) => { v.pins[0].from = 5.5; } },
   { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'a start after its end', only: true, plant: (v) => { v.pins[0].from = 7; } },
   { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'an end on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 30; } },
-  // A shake's end must also be final, which would catch the row above on its own: so a sale's end, too.
+  // A shake's ends must also be final, which would catch the rows above on its own: so a sale's start and end, too.
   { rule: 'C-9', at: 'pins[0].to', n: 4, why: 'a sale ending on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 60; } },
+  { rule: 'C-9', at: 'pins[0].from', n: 4, why: 'a sale starting between two points (IA-6)', only: true, plant: (v) => { v.pins[0].from = 8.5; } },
   { rule: 'C-9', at: 'pins[1].from', n: 10, why: 'pins out of order', only: true, plant: (v) => { v.pins[1].from = 2; } },
   { rule: 'C-9', at: 'pins[0].kind', n: 1, why: 'a kind not of the three', only: false, plant: (v) => { v.pins[0].kind = 'news'; } },
   {
