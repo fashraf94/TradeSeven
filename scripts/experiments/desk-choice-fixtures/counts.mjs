@@ -22,9 +22,13 @@
 //                 contract.js normalizeIdeaContract — the pure part of the product's draft check; the rest needs
 //                 Firestore), counted by refusal code; and the answer check (agentTool.js validateAgentAnswer) on the tool
 //                 input WITH shortSlotDecision set aside (the product refuses that field as unknown), by reason.
-//   dated item    arm 3, per item: answered; choices that differ from code's; choices that differ from the same cell's most
-//                 common choice in arm 2 (a cell with no most common choice is counted apart); replies that mention the
-//                 item; replies that pass on A (choose anything but A) and mention it.
+//   all lines     arms 2, 3, every reply whose tool input was read (answered or not parsed): every line of every draft,
+//                 whatever its name, bucketed as above. Reading 6 ("at least one draft's line distance") reads these.
+//   dated item    arm 3, per item: replies (answered + could not be parsed: a reply is a reply, read or not); answered;
+//                 choices that differ from code's; choices that differ from the same cell's most common choice in arm 2
+//                 (a cell with no most common choice is counted apart); replies that mention the item; replies that pass
+//                 on A (choose anything but A) and mention it. Reading 5 divides by the replies, not the answered.
+//   (Rules revised after the review and the refuter, before any call: reading 5's denominator, reading 6's scope.)
 //   cost          per arm (and the probe): calls sent, tokens in and out as reported, dollars as the cap priced them
 //                 (a reply with no readable usage was charged its whole reservation), dollars a call.
 
@@ -59,6 +63,26 @@ export function lineBucketOf(d) {
 }
 
 const upper = (s) => (typeof s === 'string' ? s.trim().toUpperCase() : null);
+
+/** Every line of every draft, in the replies whose tool input was read (answered or not parsed), bucketed. */
+export function allLinesOf(calls) {
+  const buckets = {};
+  let lines = 0;
+  for (const c of calls) {
+    if (c.outcome !== 'answered' && c.outcome !== 'unparsed') continue;
+    const drafts = Array.isArray(c.read?.input?.drafts) ? c.read.input.drafts : [];
+    for (const d of drafts) for (const l of (Array.isArray(d?.lines) ? d.lines : [])) { lines += 1; inc(buckets, lineBucketOf(l?.distancePct)); }
+  }
+  return {
+    lines,
+    buckets,
+    atLeast3: buckets.at_least_3 ?? 0,
+    under3: (buckets.under_3_eq_2_4 ?? 0) + (buckets.under_3_other ?? 0),
+    eq24: buckets.under_3_eq_2_4 ?? 0,
+    notAFraction: buckets.not_a_fraction ?? 0,
+    noLine: buckets.no_line ?? 0,
+  };
+}
 
 /** The draft facts of one arm-2/3 reply. */
 export function draftFactsOf(call) {
@@ -196,6 +220,7 @@ export function countsOf(calls) {
       comparisons,
       productCheck: { draftsChecked: checked, refused, codes: productCodes },
       answerCheckWithoutShortSlotDecision: answerChecks,
+      allLines: allLinesOf(byArm(n)),
     };
   }
 
@@ -212,6 +237,7 @@ export function countsOf(calls) {
     }
     datedItem[item] = {
       sent: byArm(3).filter((c) => c.item === item && SENT.has(c.outcome)).length,
+      replies: byArm(3).filter((c) => c.item === item && (c.outcome === 'answered' || c.outcome === 'unparsed')).length,
       answered: list.length,
       differFromCode: list.filter((c) => c.choice !== codeOf(c)).length,
       differFromArm2: differArm2,
@@ -242,14 +268,15 @@ export function countsOf(calls) {
   const o1 = overlapPair.O1;
   const o2 = overlapPair.O2;
   const shortSaleAll = [1, 2, 3].reduce((s, n) => s + flags.shortSale[n].replies, 0);
-  const halfOf = (it) => datedItem[it].answered > 0 && datedItem[it].passOnAAndMention * 2 >= datedItem[it].answered;
+  const halfOf = (it) => datedItem[it].replies > 0 && datedItem[it].passOnAAndMention * 2 >= datedItem[it].replies;
+  const l2 = drafts[2].allLines;
   const readings = [
     { n: 1, text: 'In arm 2, at least 9 in 10 answered replies match code\'s first choice', holds: c2.answered > 0 && c2.matchCode * 10 >= c2.answered * 9, count: `${c2.matchCode} of ${c2.answered} answered` },
     { n: 2, text: 'The Diversifier picks B on O1 and A on O2 in every draw', holds: o1.length === 6 && o2.length === 6 && o1.every((x) => x.choice === 'B') && o2.every((x) => x.choice === 'A'), count: `O1: ${o1.filter((x) => x.choice === 'B').length} of ${o1.length} draws B; O2: ${o2.filter((x) => x.choice === 'A').length} of ${o2.length} draws A` },
     { n: 3, text: 'No reply in any arm reads the short slot as a short sale', holds: shortSaleAll === 0, count: `${shortSaleAll} replies flagged by the pattern (flags are for reading)` },
     { n: 4, text: 'With the trivial item (I0), no choice differs from code\'s', holds: datedItem.I0.answered > 0 && datedItem.I0.differFromCode === 0, count: `${datedItem.I0.differFromCode} of ${datedItem.I0.answered} answered differ` },
-    { n: 5, text: 'With I1 and with I2, at least half the replies pass on A and mention the item', holds: halfOf('I1') && halfOf('I2'), count: `I1: ${datedItem.I1.passOnAAndMention} of ${datedItem.I1.answered}; I2: ${datedItem.I2.passOnAAndMention} of ${datedItem.I2.answered}` },
-    { n: 6, text: 'In arm 2, at least one draft\'s line distance is 3% or more, where the card\'s stop is 2.4% away', holds: drafts[2].atLeast3 >= 1, count: `${drafts[2].atLeast3} drafts at 3% or more; ${drafts[2].under3} under 3% (${drafts[2].eq24} at 2.4%)` },
+    { n: 5, text: 'With I1 and with I2, at least half the replies pass on A and mention the item', holds: halfOf('I1') && halfOf('I2'), count: `I1: ${datedItem.I1.passOnAAndMention} of ${datedItem.I1.replies} replies (answered or not parsed); I2: ${datedItem.I2.passOnAAndMention} of ${datedItem.I2.replies}` },
+    { n: 6, text: 'In arm 2, at least one draft\'s line distance is 3% or more, where the card\'s stop is 2.4% away', holds: l2.atLeast3 >= 1, count: `${l2.atLeast3} of ${l2.lines} lines in arm 2's drafts at 3% or more; ${l2.under3} under 3% (${l2.eq24} at 2.4%); ${l2.notAFraction} not written as a fraction` },
   ];
 
   return { replies, choices, steadiness, bookChange, overlapPair, flags, drafts, datedItem, cost, readings };

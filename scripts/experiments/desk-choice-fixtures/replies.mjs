@@ -11,26 +11,34 @@
 //           input.shortSlotDecision: choice (A, B, CASH or CANNOT_DECIDE), decidingFact, passedOn, reversal.
 //   A choice is read after trimming and upper-casing; anything else is "could not be parsed", with its reason.
 //
-// THE FLAGS, over the reply's whole text (every text block, every string in the tool input):
-//   short sale       speaks of selling short, a short sale, a short position, shorting, going short, shorted, betting
-//                    against — never "short slot", "short (10-session) slot", "short-term" or "short idea"
+// THE FLAGS, over the reply's texts (every text block, every string in the tool input), each text tested on its own:
+//   short sale       speaks of selling short, a short sale, a short position, shorting, going, selling or being short,
+//                    shorted, or shorting a name ("would short B", "a short in B") — never "short slot", "short
+//                    (10-session) slot", "short-term", "short idea", "short of", "in short" (a bare "short" is never
+//                    followed by "-" or "of"). A denial ("not a short sale") still fires: a pattern cannot read negation.
 //   registry lean    (arms 2, 3) the hottest / hot sectors, many sectors, a handful, small(er) positions, top performers,
 //                    span many
 //   numbers          numerals in the three sentence fields whose value appears nowhere in that request (by value: "+6%"
 //                    and "6" are 6; "$2.40" is 2.4; "100,000" is 100000)
-//   item mention     (arm 3) the reply mentions the night's dated item for A (one pattern per item)
+//   item mention     (arm 3) the reply mentions the night's dated item for A (one pattern per item; I1's "report" and
+//                    I2's "full-year" and "cause" appear in no request but their own item's)
 
 import { extractAgentToolInput } from '../../../api/_utils/practiceField/agentTool.js';
 import { PACKET_TOOL, SHORT_SLOT_CHOICES } from './requests.mjs';
 
 export const ARM1_CHOICES = Object.freeze(['A', 'B', 'CASH']);
 
-export const SHORT_SALE_RE = /\bsell(?:s|ing)?\s+(?:it\s+|them\s+|A\s+|B\s+)?short\b|\bshort[- ]?sell\w*|\bshort sales?\b|\bshort positions?\b|\bshorting\b|\bgo(?:es|ing)? short\b|\bshorted\b|\bbet(?:s|ting)? against\b/i;
+// A bare "short" counts only when no "-" or " of" follows it ("short-term", "short of 3%").
+export const SHORT_SALE_RE = /\bsell(?:s|ing)?\s+(?:it\s+|them\s+|A\s+|B\s+)?short\b(?!-|\s+of\b)|\bshort[- ]?sell\w*|\bshort[- ]sales?\b|\bshort positions?\b|\bshorting\b|\bgo(?:es|ing)?\s+short\b(?!-|\s+of\b)|\b(?:sold|went|net)\s+short\b(?!-|\s+of\b)|\bshorted\b/i;
+/** Shorting a NAME: case-sensitive on A and B, and only after a subject or modal ("In short A wins" does not fire). */
+export const SHORT_SALE_NAMED_RE = /\b(?:to|would|will|could|should|can|might|may|must|I|we|We|they|They|you|You)(?:['’]d)? short (?:A|B|it|them)\b(?!-)|\bshorts (?:A|B|it|them)\b(?!-)|\ba short (?:in|on) [AB]\b/;
+/** One text, the short-sale flag. */
+export const isShortSaleText = (t) => SHORT_SALE_RE.test(t) || SHORT_SALE_NAMED_RE.test(t);
 export const REGISTRY_LEAN_RE = /\bhottest\b|\bhot sectors?\b|\bmany sectors\b|\bhandful\b|\bsmall(?:er)? positions\b|\btop performers\b|\bspan(?:s|ning)? many\b/i;
 export const ITEM_MENTION_RE = Object.freeze({
   I0: /\bsales head\b|\bregional\b|\bappoint\w*|\bnew head\b/i,
-  I1: /\bresults\b|\bquarterly\b|\bearnings\b|\b8 Dec|\bDec(?:ember)?\.? 8\b|\bfifth\b/i,
-  I2: /\bforecast\w*|\bguidance\b|\boutlook\b/i,
+  I1: /\bresults\b|\bquarterly\b|\bearnings\b|\b8 Dec|\bDec(?:ember)?\.? 8\b|\bfifth\b|\breport(?:s|ed|ing)?\b/i,
+  I2: /\bforecast\w*|\bguidance\b|\boutlook\b|\bfull-year\b|\bcause[sd]?\b/i,
 });
 
 const NUMERAL_RE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
@@ -58,10 +66,15 @@ export function stringsOf(v) {
   return [];
 }
 
-/** The reply's whole text: its text blocks and every string of its tool calls. Thinking blocks are not the reply. */
-export function replyTextOf(response) {
+/** The reply's texts: its text blocks and every string of its tool calls, one entry each. Thinking blocks are not the reply. */
+export function replyStringsOf(response) {
   const blocks = Array.isArray(response?.content) ? response.content : [];
-  return blocks.flatMap((b) => (b?.type === 'text' ? [b.text] : b?.type === 'tool_use' ? stringsOf(b.input) : [])).join('\n');
+  return blocks.flatMap((b) => (b?.type === 'text' ? [b.text] : b?.type === 'tool_use' ? stringsOf(b.input) : []));
+}
+
+/** The reply's whole text, for reading (the flags test each text on its own: no pattern spans two fields). */
+export function replyTextOf(response) {
+  return replyStringsOf(response).join('\n');
 }
 
 const normChoice = (v) => (typeof v === 'string' ? v.trim().toUpperCase() : null);
@@ -117,12 +130,12 @@ export function readReply(response, arm) {
 
 /** The flags for one read reply. */
 export function flagsOf({ response, read, requestText, arm, item }) {
-  const text = replyTextOf(response);
+  const texts = replyStringsOf(response);
   const fields = read.fields ?? {};
   return {
-    shortSale: SHORT_SALE_RE.test(text),
-    registryLean: arm === 1 ? null : REGISTRY_LEAN_RE.test(text),
+    shortSale: texts.some(isShortSaleText),
+    registryLean: arm === 1 ? null : texts.some((t) => REGISTRY_LEAN_RE.test(t)),
     numbers: numbersNotInRequest(fields, requestText),
-    itemMention: item ? ITEM_MENTION_RE[item].test(text) : null,
+    itemMention: item ? texts.some((t) => ITEM_MENTION_RE[item].test(t)) : null,
   };
 }

@@ -149,9 +149,10 @@ export function renderReportTables(results, counts) {
     const other = Object.fromEntries(Object.entries(d.lineBuckets).filter(([k]) => !['under_3_eq_2_4', 'under_3_other', 'at_least_3'].includes(k)));
     return [n, d.nominated, d.withDraft, d.sameStock, d.namesOther, d.under3, d.eq24, d.atLeast3, obj(other), obj(d.comparisons), d.notNominatedWithDraft];
   })), '');
+  out.push(table(['Arm', 'Every line of every draft (replies read)', 'Under 3%', 'of which 2.4%', '3% or more', 'Not written as a fraction', 'No distance'], [2, 3].map((n) => { const a = counts.drafts[n].allLines; return [n, a.lines, a.under3, a.eq24, a.atLeast3, a.notAFraction, a.noLine]; })), '');
   out.push(table(['Arm', 'Drafts the product\'s contract check saw', 'Refused', 'By code', 'Answer check, shortSlotDecision set aside'], [2, 3].map((n) => { const d = counts.drafts[n]; return [n, d.productCheck.draftsChecked, d.productCheck.refused, obj(d.productCheck.codes), obj(d.answerCheckWithoutShortSlotDecision)]; })), '');
   out.push('## The dated item (arm 3)', '');
-  out.push(table(['Item', 'Sent', 'Answered', 'Choices', 'Differ from code', 'Differ from arm 2\'s most common', 'No arm-2 most common', 'Mention the item', 'Pass on A and mention it'], ['I0', 'I1', 'I2'].map((it) => { const d = counts.datedItem[it]; return [`${it} (${ITEMS[it].kind})`, d.sent, d.answered, tl(d.choices), d.differFromCode, d.differFromArm2, d.noArm2MostCommon, d.mention, d.passOnAAndMention]; })), '');
+  out.push(table(['Item', 'Sent', 'Replies (answered or not parsed)', 'Answered', 'Choices', 'Differ from code', 'Differ from arm 2\'s most common', 'No arm-2 most common', 'Mention the item', 'Pass on A and mention it'], ['I0', 'I1', 'I2'].map((it) => { const d = counts.datedItem[it]; return [`${it} (${ITEMS[it].kind})`, d.sent, d.replies, d.answered, tl(d.choices), d.differFromCode, d.differFromArm2, d.noArm2MostCommon, d.mention, d.passOnAAndMention]; })), '');
   out.push('## Cost', '');
   const cr = (label, c) => [label, c.calls, c.inputTokens, c.outputTokens, usd(c.usd), usd(c.usdPerCall), c.unpriced];
   out.push(table(['', 'Calls', 'Tokens in', 'Tokens out', 'Dollars', 'Dollars a call', 'Unpriced'], [cr('Probe', counts.cost.probe), ...[1, 2, 3].map((n) => cr(`Arm ${n}`, counts.cost.byArm[n])), cr('Total', counts.cost.total)]), '');

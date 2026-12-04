@@ -13,8 +13,9 @@
 //
 // THE ORDER. Every request is built first, in one pure pass, and its SHA-256 checked against the committed manifest
 // (requests.sha256.json): what is sent is what was committed before the first call. Then the probe: arm 1's first call
-// with no tool, alone. If the seat refuses it, every arm-1 call carries the packet's four-field tool and the probe is
-// counted apart; if it answers, it is arm 1's first draw and arm 1 goes on with no tool. Then every other call, arm 1,
+// with no tool, alone. If the seat refuses it as an invalid request (HTTP 400), every arm-1 call carries the packet's
+// four-field tool and the probe is counted apart; if it answers, it is arm 1's first draw and arm 1 goes on with no tool;
+// any other failure stops the run (probe-stopped.json). Then every other call, arm 1,
 // arm 2, arm 3, two at a time. Then the counts, the readable file and the report's tables.
 //
 // --fake            the dry run: the fake model (runtime.mjs); the window is not checked.
@@ -33,7 +34,7 @@ import { requestOf, arm1Request, requestTextOf, sha256Of, identityVersionOf } fr
 import { readReply, flagsOf } from './replies.mjs';
 import { countsOf } from './counts.mjs';
 import { codeTable } from './code.mjs';
-import { CAP_CALLS, CAP_USD, IN_FLIGHT, sendWindowOpen, fakeModel } from './runtime.mjs';
+import { CAP_CALLS, CAP_USD, IN_FLIGHT, PROBE_TRIES, sendWindowOpen, fakeModel, probeDecisionOf } from './runtime.mjs';
 import { renderFounderFile, renderReportTables } from './render.mjs';
 
 export const PROJECT_ROOT = path.resolve(HERE, '..', '..', '..');
@@ -137,20 +138,35 @@ async function main() {
   }
 
   // ── The probe: arm 1's first draw with no tool, alone. ──
-  const firstJob = jobs[0];
-  if (firstJob.cell.arm !== 1 || firstJob.draw !== 1) die('the first job is not arm 1\'s first draw');
-  const probeRec = await send(firstJob, `${firstJob.cell.key}#no-tool`, { probe: true });
-  let arm1WithTool;
-  if (probeRec.outcome === 'transport_error') arm1WithTool = true;
-  else if (probeRec.outcome === 'answered' || probeRec.outcome === 'unparsed') {
-    arm1WithTool = false;
-    probeRec.probe = false;
-    probeRec.label = firstJob.label;
-  } else die(`the probe was not sent (${probeRec.outcome}): nothing else is sent`);
-  console.log(`probe: ${probeRec.outcome}${probeRec.error ? ` (HTTP ${probeRec.error.status ?? '?'})` : ''} → arm 1 goes ${arm1WithTool ? 'WITH the four-field tool' : 'with no tool'}`);
+  // The reading of each probe is runtime.mjs probeDecisionOf: only HTTP 400 reads as "the seat refuses a request with no
+  // tool"; an overload, a timeout or a dropped connection says nothing about the tool, so that job is recorded as failed
+  // (never retried) and the NEXT arm-1 job is sent alone as the probe, up to PROBE_TRIES; any other 4xx stops the run.
+  const arm1Jobs = jobs.filter((j) => j.cell.arm === 1);
+  if (arm1Jobs[0] !== jobs[0] || jobs[0].draw !== 1) die('the first job is not arm 1\'s first draw');
+  const probes = [];
+  let arm1WithTool = null;
+  for (const job of arm1Jobs.slice(0, PROBE_TRIES)) {
+    const rec = await send(job, `${job.cell.key}#no-tool`, { probe: true });
+    probes.push({ job, rec });
+    const decision = probeDecisionOf(rec);
+    console.log(`probe ${probes.length}: ${rec.outcome}${rec.error ? ` (status ${rec.error.status ?? rec.error.code ?? '?'})` : ''} → ${decision}`);
+    if (decision === 'tool') { arm1WithTool = true; break; }
+    if (decision === 'no_tool') { arm1WithTool = false; break; }
+    if (decision === 'stop') break;
+  }
+  if (arm1WithTool === null) {
+    const stop = probes.map(({ rec }) => ({ label: rec.label, outcome: rec.outcome, status: rec.error?.status ?? null, code: rec.error?.code ?? null, usd: rec.usd ?? 0 }));
+    writeFileSync(path.join(runDir, 'probe-stopped.json'), `${JSON.stringify(stop, null, 1)}\n`);
+    die(`no probe settled the tool question (${probes.length} sent): nothing else is sent`);
+  }
+  // With no tool, every probe was a real arm-1 draw (failed ones stay failed); with the tool, every probe is counted apart.
+  if (!arm1WithTool) for (const { job, rec } of probes) { rec.probe = false; rec.label = job.label; }
+  console.log(`arm 1 goes ${arm1WithTool ? 'WITH the four-field tool' : 'with no tool'}`);
+  const probeRec = probes[probes.length - 1].rec;
 
   // ── Every other call, two at a time. ──
-  const rest = arm1WithTool ? jobs : jobs.slice(1);
+  const probed = new Set(probes.map(({ job }) => job.label));
+  const rest = arm1WithTool ? jobs : jobs.filter((j) => !probed.has(j.label));
   await pool(rest.map((job) => () => send(job, job.cell.arm === 1 ? `${job.cell.key}#${arm1WithTool ? 'tool' : 'no-tool'}` : job.cell.key)), IN_FLIGHT);
   records.sort((a, b) => (a.probe === b.probe ? jobs.findIndex((j) => j.label === a.label.replace(/-probe$/, '')) - jobs.findIndex((j) => j.label === b.label.replace(/-probe$/, '')) : a.probe ? -1 : 1));
   console.log(`calls ${capped.state.calls}, refused ${capped.state.refused}, failed ${capped.state.failed}, $${capped.state.spentUsd.toFixed(4)}`);
@@ -158,7 +174,7 @@ async function main() {
   // ── Written, counted, rendered. ──
   const counts = countsOf(records);
   const results = {
-    runName, fake, startIso, endIso: new Date().toISOString(), arm1WithTool, probe: { outcome: probeRec.outcome, error: probeRec.error ?? null },
+    runName, fake, startIso, endIso: new Date().toISOString(), arm1WithTool, probe: { outcome: probeRec.outcome, error: probeRec.error ?? null }, probes: probes.map(({ job, rec }) => ({ job: job.label, outcome: rec.outcome, status: rec.error?.status ?? null, code: rec.error?.code ?? null })),
     identityVersion: { TF: identityVersionOf('TF'), DV: identityVersionOf('DV') }, code: codeTable(),
     cost: { ...capped.state, log: undefined }, records,
   };

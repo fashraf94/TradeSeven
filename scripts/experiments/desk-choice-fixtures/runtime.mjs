@@ -27,6 +27,25 @@ export function sendWindowOpen(at = new Date()) {
   return minutes < 15 * 60 || minutes >= 17 * 60 + 15;
 }
 
+/**
+ * The probe's reading (arm 1's no-tool call), fixed before the run:
+ *   answered or could not be parsed   → 'no_tool' (the seat took it; arm 1 goes on with no tool)
+ *   failed with HTTP 400               → 'tool'    (the seat refuses a request with no tool: arm 1 carries the tool)
+ *   failed with any other 4xx but 429  → 'stop'    (a bad key or a refused account: nothing else is sent)
+ *   failed with 429, 5xx, a timeout or no status → 'next' (says nothing about the tool: recorded as failed, never
+ *                                         retried; the next arm-1 job is sent alone as the probe)
+ *   not sent (the cap or the window)   → 'stop'
+ */
+export const PROBE_TRIES = 3;
+export function probeDecisionOf(rec) {
+  if (rec.outcome === 'answered' || rec.outcome === 'unparsed') return 'no_tool';
+  if (rec.outcome !== 'transport_error') return 'stop';
+  const status = rec.error?.status;
+  if (status === 400) return 'tool';
+  if (Number.isInteger(status) && status >= 400 && status < 500 && status !== 429) return 'stop';
+  return 'next';
+}
+
 // ── The dry run's fake model ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** A deterministic stream of numbers in [0, 1) from a text: SHA-256 of the text and a counter, four bytes a draw. */

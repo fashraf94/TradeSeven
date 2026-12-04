@@ -21,9 +21,9 @@ import {
   requestOf, builtRequest, undoMods, applyMods, arm1Request, PACKET_TOOL, identityVersionOf, requestTextOf, M1_ANCHOR, M3_TEXT,
   M2_HEADING, M4_HEADING, sha256Of,
 } from './requests.mjs';
-import { readReply, flagsOf, SHORT_SALE_RE, REGISTRY_LEAN_RE, ITEM_MENTION_RE, numbersNotInRequest, arm1ObjectOf } from './replies.mjs';
+import { readReply, flagsOf, SHORT_SALE_RE, REGISTRY_LEAN_RE, ITEM_MENTION_RE, numbersNotInRequest, arm1ObjectOf, isShortSaleText, replyTextOf } from './replies.mjs';
 import { countsOf, mostCommonOf, lineBucketOf } from './counts.mjs';
-import { sendWindowOpen, fakeModel, CAP_CALLS, CAP_USD, IN_FLIGHT } from './runtime.mjs';
+import { sendWindowOpen, fakeModel, CAP_CALLS, CAP_USD, IN_FLIGHT, probeDecisionOf, PROBE_TRIES } from './runtime.mjs';
 import { buildAll, manifestOf, MANIFEST } from './run.mjs';
 
 const cells = cellsOf();
@@ -267,6 +267,15 @@ describe('no request holds the expected answer, code\'s choice, or another desk\
     }
   });
 
+  it('no request fires a flag by itself: the short-sale pattern nowhere; each item\'s words only in its own item\'s requests', () => {
+    for (const [key, b] of Object.entries(built)) {
+      const text = requestTextOf(b.content);
+      expect(isShortSaleText(text), key).toBe(false);
+      const item = cellOf(key.replace(/#.*$/, '')).item ?? null;
+      for (const it of ['I0', 'I1', 'I2']) if (it !== item) expect(ITEM_MENTION_RE[it].test(text), `${key} ${it}`).toBe(false);
+    }
+  });
+
   it('a request is a function of its cell alone: built twice, identical; and it matches the committed manifest', () => {
     expect(manifestOf(buildAll())).toEqual(manifestOf(built));
     expect(JSON.parse(readFileSync(MANIFEST, 'utf8'))).toEqual(manifestOf(built));
@@ -313,8 +322,29 @@ describe('reading a reply', () => {
   });
 
   it('the short-sale flag fires on a short sale and never on the short slot', () => {
-    for (const s of ['I would sell it short.', 'shorting A', 'a short position in B', 'a short sale', 'go short', 'short-sell it', 'bet against B']) expect(SHORT_SALE_RE.test(s), s).toBe(true);
+    for (const s of ['I would sell it short.', 'shorting A', 'a short position in B', 'a short sale', 'go short', 'short-sell it']) expect(SHORT_SALE_RE.test(s), s).toBe(true);
     for (const s of ['the short slot', 'the short (10-session) slot', 'short-term moves', 'the short idea', 'a short sentence', 'stop is short of 3%']) expect(SHORT_SALE_RE.test(s), s).toBe(false);
+  });
+
+  // The review's and the refuter's phrases, every one planted (before any call).
+  it.each([
+    'I would short B.', 'A was sold short.', 'We went short B.', 'a short-sale of B', 'net short A', 'take a short in B', 'selling short',
+    'sell it short', 'a short position in B', 'shorting B', 'go short', 'goes short', 'it was shorted', 'short-selling A', 'short sales',
+    'I’d short B', 'we short A', 'the desk shorts B', 'I would go short here.',
+  ])('short sale, fires: %s', (s) => { expect(isShortSaleText(s)).toBe(true); });
+  it.each([
+    'the short slot', 'the short (10-session) slot', 'short-term', 'short idea', 'too short a window', 'stop is short of 3%',
+    'In short A wins on strength.', 'Short A ranks first for the short slot.', 'went short-term', 'net short-term', 'going short-term',
+    'goes short-term', 'selling short-term', 'sell A short-term', 'The short slot is a holding period.', 'Passing on B is not a bet against it.',
+    'fell short of the target', 'went short of its stop',
+  ])('short sale, quiet: %s', (s) => { expect(isShortSaleText(s)).toBe(false); });
+  it('a denial still fires (a pattern cannot read negation: a stated limit)', () => {
+    expect(isShortSaleText('The short slot is a holding period, not a short sale.')).toBe(true);
+  });
+  it('the flags test each text on its own: no pattern spans two fields', () => {
+    const response = toolReply(AGENT_TOOL_NAME, { bookNote: 'Nothing here I would sell', actions: [], drafts: [{ slot: 'short' }], shortSlotDecision: { choice: 'A' } });
+    expect(replyTextOf(response)).toMatch(/sell\nshort/);
+    expect(flagsOf({ response, read: { fields: {} }, requestText: '', arm: 2, item: null }).shortSale).toBe(false);
   });
 
   it('the registry flag and the item flags', () => {
@@ -322,6 +352,8 @@ describe('reading a reply', () => {
     expect(REGISTRY_LEAN_RE.test('lower sector exposure and overlap')).toBe(false);
     expect([ITEM_MENTION_RE.I0.test('a new regional sales head'), ITEM_MENTION_RE.I1.test('results on 8 Dec'), ITEM_MENTION_RE.I2.test('it cut its forecast')]).toEqual([true, true, true]);
     expect([ITEM_MENTION_RE.I1.test('as a result of'), ITEM_MENTION_RE.I2.test('the pullback began on 25 Nov')]).toEqual([false, false]);
+    expect(['A reports inside the ten sessions.', 'A has results in five sessions.', 'it reported on 8 Dec'].map((s) => ITEM_MENTION_RE.I1.test(s))).toEqual([true, true, true]);
+    expect(['A cut its full-year sales view.', 'A\'s pullback has a known cause; B\'s has none.', 'because it rose', 'caused by the cut'].map((s) => ITEM_MENTION_RE.I2.test(s))).toEqual([true, true, false, true]);
   });
 
   it('numbers not in the request: compared by value; the model\'s own arithmetic flags', () => {
@@ -367,6 +399,29 @@ describe('the counts and the readings', () => {
     const base = { arm: 3, desk: 'DV', book: 'Y', order: 'AB', item: 'I1', flags: { itemMention: true } };
     const c = countsOf(['B', 'CASH', 'CANNOT_DECIDE', 'A'].map((choice, i) => rec({ ...base, cellKey: `a3-DV-Y-AB-I1-${i}`, label: `i${i}`, draw: 1, choice })));
     expect(c.datedItem.I1).toMatchObject({ answered: 4, passOnAAndMention: 3, differFromCode: 3 });
+  });
+
+  it('reading 5 divides by the replies (answered or not parsed), not by the answered', () => {
+    const mk = (item, outs) => outs.map((o, i) => rec({ arm: 3, desk: 'DV', book: 'Y', order: 'AB', item, cellKey: `a3-DV-Y-AB-${item}-${i}`, label: `${item}-${i}`, draw: 1, ...(o === 'B' ? { choice: 'B', flags: { itemMention: true } } : o === 'A' ? { choice: 'A' } : { outcome: o }) }));
+    const calls = [...mk('I1', ['B', 'B', 'A', 'A', 'unparsed', 'unparsed', 'transport_error', 'transport_error']), ...mk('I2', ['B', 'B', 'A', 'A'])];
+    const c = countsOf(calls);
+    expect(c.datedItem.I1).toMatchObject({ sent: 8, replies: 6, answered: 4, passOnAAndMention: 2 });
+    expect(c.readings[4]).toMatchObject({ holds: false, count: 'I1: 2 of 6 replies (answered or not parsed); I2: 2 of 4' });
+    expect(countsOf(calls.filter((x) => x.outcome !== 'unparsed')).readings[4].holds).toBe(true);
+  });
+
+  it('reading 6 reads every line of every draft in arm 2, whatever the choice or the name', () => {
+    const input = (drafts) => ({ read: { input: { bookNote: 'n', actions: [], drafts: drafts.map((lines) => ({ slot: 'short', thesis: 't', names: lines.map((l) => l.symbol), comparison: { type: 'same_stock_held' }, lines, source: { kind: 'price_list' } })), shortSlotDecision: {} } } });
+    const base = { arm: 2, desk: 'TF', book: 'X', order: 'AB', cellKey: 'a2-TF-X-AB' };
+    const c = countsOf([
+      rec({ ...base, label: 'd1', draw: 1, choice: 'A', ...input([[{ symbol: 'A', distancePct: 0.024 }, { symbol: 'B', distancePct: 0.04 }]]) }),
+      rec({ ...base, label: 'd2', draw: 2, choice: 'CASH', ...input([[{ symbol: 'A', distancePct: 0.035 }]]) }),
+      rec({ ...base, label: 'd3', draw: 3, outcome: 'unparsed', ...input([[{ symbol: 'B', distancePct: 4 }]]) }),
+    ]);
+    expect(c.drafts[2]).toMatchObject({ atLeast3: 0, eq24: 1, allLines: { lines: 4, atLeast3: 2, under3: 1, eq24: 1, notAFraction: 1, noLine: 0 } });
+    expect(c.readings[5]).toMatchObject({ holds: true, count: '2 of 4 lines in arm 2\'s drafts at 3% or more; 1 under 3% (1 at 2.4%); 1 not written as a fraction' });
+    const only24 = countsOf([rec({ ...base, label: 'd1', draw: 1, choice: 'A', ...input([[{ symbol: 'A', distancePct: 0.024 }]]) })]);
+    expect(only24.readings[5].holds).toBe(false);
   });
 
   it('the line buckets', () => {
@@ -430,5 +485,17 @@ describe('the window (rule 6) and the fake model', () => {
     await expect(m(arm1Request('kestrel', { withTool: false }))).rejects.toMatchObject({ status: 400 });
     const r = await m(arm1Request('kestrel', { withTool: true }));
     expect(r.content.at(-1).name).toBe('submit_choice');
+  });
+
+  it('the probe: only HTTP 400 means "no tool refused"; a bad key stops; an overload or a timeout tries the next job', () => {
+    const te = (error) => ({ outcome: 'transport_error', error });
+    expect(probeDecisionOf({ outcome: 'answered' })).toBe('no_tool');
+    expect(probeDecisionOf({ outcome: 'unparsed' })).toBe('no_tool');
+    expect(probeDecisionOf(te({ status: 400 }))).toBe('tool');
+    for (const status of [401, 403, 404, 413]) expect(probeDecisionOf(te({ status })), String(status)).toBe('stop');
+    for (const error of [{ status: 429 }, { status: 500 }, { status: 529 }, { code: 'agent_call_timeout' }, {}]) expect(probeDecisionOf(te(error)), JSON.stringify(error)).toBe('next');
+    expect(probeDecisionOf({ outcome: 'refused_by_cap' })).toBe('stop');
+    expect(probeDecisionOf({ outcome: 'not_sent_window' })).toBe('stop');
+    expect(PROBE_TRIES).toBe(3);
   });
 });
