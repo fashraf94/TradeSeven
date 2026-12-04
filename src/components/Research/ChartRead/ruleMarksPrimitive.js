@@ -13,6 +13,14 @@
 // its three sessions with a short tick at the lowest low. On the Battle chart nothing but one labelled stub at
 // the right edge (MK-5): "20-day · daily · Tue close".
 //
+// THE SETUP'S PLAN LINES (build prompt of 3 Dec 2026, LV-9; round 7 D, E): while the levels card is shown, two lines that
+// are NOT marks — Stop and Target, solid (never dashed: the idea line is red-dashed, 💣's rungs gold-dashed), in the plan's
+// own colours (the stop's and the target's tokens), each starting at the record's day's bar with a short cap and running to
+// the pane's right edge, each labelled with its word, a tinted band between them (split at the close: the reward side and
+// the risk side), and a tag on the price scale in its colour. A plan line is never a numbered square, and a mark never
+// carries a plan word. With no target (LV-6) the stop line alone, no band. The squares keep off the plan's words and
+// lines. A scene without `plan` draws exactly what it drew before (the levels flag off).
+//
 // Two parts: layoutRuleMarks (pure geometry, Node-testable) and RuleMarksPrimitive (the library's interface).
 
 /** A tick spans this many bars, centred on its own (MK-4). */
@@ -35,8 +43,155 @@ export const LEADER = 10;
 /** A square keeps this gap from anything it must not touch (px). */
 const GAP = 1;
 
+/** LV-9: a plan line's width (px) — solid, a little heavier than an unlit mark. */
+export const PLAN_LINE = 1.6;
+/** The cap marking where a plan line starts, on the record's day (px tall). */
+export const PLAN_CAP = 8;
+/** The band between the plan lines: its tint. */
+export const PLAN_BAND_ALPHA = 0.12;
+/** A plan word's centre sits this far off its line (px): clear of a square centred on the line. */
+export const PLAN_WORD_OFF = 14;
+/** A plan word's box: its height (px), its padding, and a character's width at its font (10 px mono) for placing it. */
+export const PLAN_WORD_H = 14;
+export const PLAN_WORD_PAD = 3;
+export const PLAN_CHAR_W = 6.2;
+/** A plan tag's fill on the price scale: its colour at this opacity over the paper, mixed to one opaque colour so the scale's
+ * own numbers never show through (review LB1-1 / LB2-3); its text in the colour itself (round 7 D). */
+export const PLAN_TAG_ALPHA = 0.22;
+/** A plan word's box keeps this far (px) off another line (review LB2-2). */
+const WORD_CLEAR = 2;
+/** A line of the chart's this close to a plan line reads as one with it (px): neither under its word nor between. */
+const SAME_LINE = 3;
+/** The plan's room past the last bar keeps this much beyond its widest word and the cap (px). */
+const PLAN_ROOM_SPARE = 4;
+
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+/** A '#rrggbb' (or '#rgb') colour's three channels, or null for any other form. */
+const rgbOf = (color) => {
+  if (typeof color !== 'string') return null;
+  const s = color.trim();
+  const long = /^#([0-9a-f]{6})$/i.exec(s);
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(s);
+  const hex = long ? long[1] : short ? `${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : null;
+  return hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null;
+};
+
+/** `color` at `alpha` over `under` (each '#rrggbb' or '#rgb') as one opaque '#rrggbb', or null for any other form. Pure. */
+export function mixHex(color, under, alpha) {
+  const a = rgbOf(color);
+  const b = rgbOf(under);
+  if (!a || !b || !isNum(alpha)) return null;
+  const t = clamp(alpha, 0, 1);
+  return `#${a.map((v, i) => Math.round(b[i] + (v - b[i]) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Where the plan's lines start — the record's day's bar, kept inside the pane — or null when no plan line is in view. Pure. */
+export function planStartX(plan, { toX, width }) {
+  if (!plan || !isNum(plan.stop) || typeof toX !== 'function') return null;
+  const x = toX(plan.time);
+  if (!isNum(x)) return null;
+  const W = isNum(width) && width > 0 ? width : null;
+  if (W !== null && x > W) return null;
+  return Math.max(0, x);
+}
+
+/**
+ * The plan's drawing (LV-9), in media pixels. Pure.
+ * `under`: the band (the reward side, close → target; the risk side, close → stop), each line from the record's day to the
+ * right edge, and its cap; drawn before the marks. `words`: Target above its line, Stop below its own, at the right end and
+ * inside the pane under the top inset (else on the line's other side); drawn over the marks' lines, and no square is placed
+ * on one. `segments`: the plan's strokes, for the squares to keep off. `chartLines`: the ys of the lines the chart draws itself
+ * across the pane (its price lines, today's price line), which a word keeps off and never has between it and its own line
+ * (review LB2-2).
+ * @param {{ stop: number, target: number|null, close?: number, time: number, words?: { stop?: string, target?: string } } | null} plan
+ */
+export function layoutPlan(plan, { toX, toY, width, height = null, top = 0, chartLines = null }) {
+  const none = { under: [], words: [], segments: [] };
+  const W = isNum(width) && width > 0 ? width : null;
+  if (!plan || W === null) return none;
+  const xs = planStartX(plan, { toX, width: W });
+  if (xs === null) return none;
+  const x = toX(plan.time);
+  const ys = toY(plan.stop);
+  if (!isNum(ys)) return none;
+  const yt = isNum(plan.target) ? toY(plan.target) : null;
+  const yc = isNum(plan.close) ? toY(plan.close) : null;
+  const H = isNum(height) && height > 0 ? height : null;
+  const T = isNum(top) && top > 0 ? top : 0;
+  const levels = [{ tone: 'stop', y: ys, word: plan.words?.stop, side: 1 }];
+  if (isNum(yt)) levels.unshift({ tone: 'target', y: yt, word: plan.words?.target, side: -1 });
+  const under = [];
+  if (isNum(yt) && isNum(yc)) {
+    under.push({ op: 'band', x0: xs, x1: W, y0: Math.min(yt, yc), y1: Math.max(yt, yc), tone: 'target' });
+    under.push({ op: 'band', x0: xs, x1: W, y0: Math.min(yc, ys), y1: Math.max(yc, ys), tone: 'stop' });
+  }
+  const segments = [];
+  for (const l of levels) {
+    under.push({ op: 'planLine', x0: xs, x1: W, y: l.y, w: PLAN_LINE, tone: l.tone });
+    segments.push({ n: 'plan', x0: xs, x1: W, y0: l.y, y1: l.y, w: PLAN_LINE });
+    if (x >= 0 && x <= W) {
+      under.push({ op: 'planCap', x, y0: l.y - PLAN_CAP / 2, y1: l.y + PLAN_CAP / 2, w: PLAN_LINE, tone: l.tone });
+      segments.push({ n: 'plan', x0: x, x1: x, y0: l.y - PLAN_CAP / 2, y1: l.y + PLAN_CAP / 2, w: PLAN_LINE });
+    }
+  }
+  const lo = T + PLAN_WORD_H / 2;
+  const hi = H === null ? Infinity : Math.max(lo, H - PLAN_WORD_H / 2);
+  const others = Array.isArray(chartLines) ? chartLines.filter(isNum) : [];
+  const planYs = levels.map((l) => l.y);
+  const words = [];
+  for (const l of levels) {
+    if (typeof l.word !== 'string' || !l.word) continue;
+    // Review LB2-10 (a): a line off the pane (the price scale dragged) has no word — never one pulled in with no line.
+    if (H !== null && (l.y < 0 || l.y > H)) continue;
+    let cy = l.y + l.side * PLAN_WORD_OFF;
+    if (cy < lo || cy > hi) cy = l.y - l.side * PLAN_WORD_OFF;
+    cy = clamp(cy, lo, hi);
+    const x1 = W - 1;
+    const w = l.word.length * PLAN_CHAR_W + 2 * PLAN_WORD_PAD;
+    const box = { x0: x1 - w, x1, y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 };
+    // Two words never on one another (the levels a few pixels apart, or one pushed in from an edge): the later steps clear.
+    const prev = words.find((o) => o.y0 < box.y1 && o.y1 > box.y0);
+    if (prev) {
+      const down = prev.y1 + PLAN_WORD_H / 2;
+      cy = down <= hi ? down : prev.y0 - PLAN_WORD_H / 2;
+      Object.assign(box, { y0: cy - PLAN_WORD_H / 2, y1: cy + PLAN_WORD_H / 2 });
+    }
+    // Review LB2-2: a word on another line the chart draws (the idea's lines, S/R, a rung, today's price line), or with one
+    // between it and its own line, reads as that line's title. Then the first place with none of those lines under it or
+    // between — its other side, centred on its own line, a word's height further out either side — inside the pane, off the
+    // other plan line and the other word; where none is, centred on its own line, which runs into it.
+    const half = PLAN_WORD_H / 2;
+    const cross = (y0, y1, ys) => ys.some((y) => y > y0 - WORD_CLEAR && y < y1 + WORD_CLEAR);
+    const parted = (c) => {
+      const [a, b] = c > l.y ? [l.y, c + half + WORD_CLEAR] : c < l.y ? [c - half - WORD_CLEAR, l.y] : [c - half - WORD_CLEAR, c + half + WORD_CLEAR];
+      return others.some((y) => Math.abs(y - l.y) > SAME_LINE && y > a && y < b);
+    };
+    const onWord = (c) => words.some((o) => o.y0 < c + half && o.y1 > c - half);
+    if (others.length > 0 && parted(cy)) {
+      const planOthers = planYs.filter((y) => y !== l.y);
+      const free = [l.y - l.side * PLAN_WORD_OFF, l.y, ...[2, 3].flatMap((k) => [l.side, -l.side].map((s) => l.y + s * (PLAN_WORD_OFF + (k - 1) * PLAN_WORD_H)))]
+        .find((c) => c >= lo && c <= hi && !parted(c) && !cross(c - half, c + half, planOthers) && !onWord(c));
+      const mid = clamp(l.y, lo, hi);
+      const at = free ?? (onWord(mid) ? undefined : mid);
+      if (at !== undefined) { cy = at; Object.assign(box, { y0: cy - half, y1: cy + half }); }
+    }
+    words.push({ op: 'planText', x: x1 - PLAN_WORD_PAD, y: cy, text: l.word, tone: l.tone, align: 'right', ...box });
+  }
+  return { under, words, segments };
+}
+
+/**
+ * LV-9 (V1.3's reading, review LV2-1): the room the 1D / 1W range leaves past its last bar while the record's levels can
+ * be drawn (px) — the widest word with its padding, the cap's half and a little spare — so the plan lines run from the
+ * record's day into it and their words sit there, clear of the candles. Round 7 D and J draw that margin. Pure.
+ * @param {string[]} words  the plan's words (chartReadCopy.js: Stop, Target)
+ */
+export function planRoomPx(words) {
+  const n = Math.max(0, ...(Array.isArray(words) ? words : []).filter((w) => typeof w === 'string').map((w) => w.length));
+  return n > 0 ? Math.ceil(n * PLAN_CHAR_W + 2 * PLAN_WORD_PAD + PLAN_CAP / 2 + PLAN_ROOM_SPARE) : 0;
+}
 
 /** Does an axis-aligned segment, drawn `w` wide, meet a square at (x, cy)? (FX-8 fault 1) */
 function segmentMeetsSquare(s, x, cy) {
@@ -59,12 +214,14 @@ function segmentMeetsSquare(s, x, cy) {
  * @param {{ toX: (time) => number|null, toY: (price) => number|null, spacing: number, width: number, height?: number, top?: number }} at
  * @returns {Array<object>} ops: { op: 'line', x0, x1, y, w } | { op: 'path', points, w } | { op: 'square', x, y, n, lit } | { op: 'text', x, y, text, align }
  */
-export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0 }) {
+export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0, chartLines = null }) {
   const W = isNum(width) && width > 0 ? width : null;
   const H = isNum(height) && height > 0 ? height : null;
   const T = isNum(top) && top > 0 ? top : 0;
+  // LV-9: the plan (absent: nothing, and the marks are laid out exactly as before); its words off the chart's own lines.
+  const plan = layoutPlan(scene?.plan ?? null, { toX, toY, width: W, height: H, top: T, chartLines });
   const lines = [];
-  const segments = []; // { n, x0, x1, y0, y1, w } — every mark's strokes, for the squares to keep off
+  const segments = [...plan.segments]; // { n, x0, x1, y0, y1, w } — every mark's strokes (and the plan's), for the squares to keep off
   const wants = []; // { n, lit, y, sides: [x, …] } — each square's candidate places, in preference
   const pitch = isNum(spacing) && spacing > 0 ? spacing : 6;
   // Review L2B-1: does any of a mark's own strokes fall in the pane? One that does not (panned or zoomed away, or its value
@@ -106,7 +263,9 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   const STEP = SQUARE + 2;
   const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + SQUARE / 2) : y) : clamp(y, T + SQUARE / 2, H - SQUARE / 2));
   const inside = (x) => x >= 0 && (W === null || x + SQUARE <= W);
-  const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP);
+  const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP)
+    // LV-9: a square is never placed on a plan word (the word names a plan line; a square names a mark).
+    || plan.words.some((b) => x < b.x1 + GAP && x + SQUARE > b.x0 - GAP && cy - SQUARE / 2 < b.y1 + GAP && cy + SQUARE / 2 > b.y0 - GAP);
   const squares = wants.map((s) => {
     const onLine = (x, cy) => segments.some((g) => g.n !== s.n && segmentMeetsSquare(g, x, cy));
     // Always BESIDE its own mark (the compact chart crowds all seven into a few dollars): its first end at its own height,
@@ -119,16 +278,21 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     const far = at(Array.from({ length: 40 }, (_, k) => [-1, 0, 1].map((v) => [a + (k + 3) * out, v])).flat());
     const clear = ([px, py]) => inside(px) && !onSquare(px, py) && !onLine(px, py);
     const noSquare = ([px, py]) => inside(px) && !onSquare(px, py);
+    // Review LB1-3: clear of every square and of the plan's strokes (another mark's line may still pass under it).
+    const offPlan = ([px, py]) => noSquare([px, py]) && !plan.segments.some((g) => segmentMeetsSquare(g, px, py));
     // Nearby and clear of every square and every other mark's line; else nearby and clear of every square (a line then
-    // passes UNDER it — the squares are drawn last, so no line is ever drawn across a number); else further out. With no
-    // room left anywhere, no square — never one on another square (review L2B-1).
-    const spot = near.find(clear) ?? near.find(noSquare) ?? far.find(clear) ?? far.find(noSquare) ?? null;
+    // passes UNDER it — the squares are drawn last, so no line is ever drawn across a number); else further out. A square
+    // sits on a plan line only where no place, near or further out, keeps it off one (review LB1-3); with no plan the
+    // order is exactly as before. With no room left anywhere, no square — never one on another square (review L2B-1).
+    const spot = near.find(clear) ?? near.find(offPlan) ?? far.find(clear) ?? far.find(offPlan)
+      ?? near.find(noSquare) ?? far.find(noSquare) ?? null;
     if (!spot) return null;
     const [x, cy] = spot;
     placed.push({ x, y: cy });
     return { op: 'square', x, y: cy, n: s.n, lit: s.lit };
   }).filter(Boolean);
-  const ops = [...lines, ...squares];
+  // The plan under every mark; its words over the marks' lines; the squares last (FX-8: a square always on top).
+  const ops = [...plan.under, ...lines, ...plan.words, ...squares];
   if (scene?.stub && isNum(scene.stub.value)) {
     const y = toY(scene.stub.value);
     if (isNum(y) && isNum(width)) {
@@ -146,28 +310,79 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
  * then points at no price). So each run of close labels is stacked here, a full label apart and centred on its prices'
  * mean, kept inside the pane's height; `y` stays the value's own coordinate, and a moved label gets a leader from it
  * (leaderOps), so each label still points at its own price.
+ *
+ * `fixed` (review LV2-2): the coordinates of labels the library draws itself and never moves — today's price (the series'
+ * last value), and any price line's own tag. Handed only while the plan is in the scene: a run of labels that reaches
+ * one is laid around it (that label keeps its place), so no tag or mark's label covers today's price. Never returned.
  */
-export function axisLabels(scene, { toY, format, height = null }) {
+export function axisLabels(scene, { toY, format, height = null, toX = null, width = null, fixed = null }) {
   const H = isNum(height) && height > 0 ? height : null;
   const out = [];
+  // LV-9: the plan's tags, while its lines are in view — first, so at one price (the target IS mark 5's value) the tag
+  // sits above the mark's label; both are stacked like any two close labels, each with its own leader.
+  const plan = scene?.plan;
+  if (plan && planStartX(plan, { toX, width }) !== null) {
+    for (const [tone, v] of [['target', plan.target], ['stop', plan.stop]]) {
+      const y = isNum(v) ? toY(v) : null;
+      if (isNum(y)) out.push({ n: tone, y, labelY: y, text: format(v), tone });
+    }
+  }
   for (const m of scene?.items || []) {
     if (!m.lit) continue;
     const y = toY(m.value);
     if (isNum(y)) out.push({ n: m.n, y, labelY: y, text: format(m.value) });
   }
   out.sort((a, b) => a.y - b.y);
-  let groups = out.map((l) => [l]);
-  const lay = (g) => {
-    const mean = g.reduce((s, l) => s + l.y, 0) / g.length;
-    let top = mean - ((g.length - 1) * AXIS_LABEL_H) / 2;
-    if (H !== null) top = clamp(top, AXIS_LABEL_H / 2, Math.max(AXIS_LABEL_H / 2, H - AXIS_LABEL_H / 2 - (g.length - 1) * AXIS_LABEL_H));
-    g.forEach((l, i) => { l.labelY = g.length === 1 && H === null ? l.y : top + i * AXIS_LABEL_H; });
+  const pinned = out.length > 0 && Array.isArray(fixed) ? fixed.filter(isNum).map((y) => ({ y, labelY: y, pinned: true })) : [];
+  const all = [...out, ...pinned].sort((a, b) => a.y - b.y);
+  let groups = all.map((l) => [l]);
+  const S = AXIS_LABEL_H;
+  // A run holding labels the library draws keeps every one of them where it is (review LV2-2); the rest go into the gaps
+  // between them and the pane's edges, in order, a full label apart — the split over the gaps that moves them least
+  // (review LB2-4: they were laid a full label from the first pin alone, with no clamp to the pane). False where no
+  // split fits.
+  const layPinned = (g) => {
+    const pins = g.filter((l) => l.pinned).map((l) => l.y).sort((a, b) => a - b);
+    const free = g.filter((l) => !l.pinned);
+    const gaps = [];
+    let from = H === null ? -Infinity : S / 2;
+    for (const p of pins) { gaps.push([from, p - S]); from = p + S; }
+    gaps.push([from, H === null ? Infinity : H - S / 2]);
+    let best = null;
+    const place = (k, start, ys, cost) => {
+      if (k === gaps.length) { if (start === free.length && (best === null || cost < best.cost)) best = { cost, ys }; return; }
+      for (let n = 0; start + n <= free.length; n++) {
+        if (n === 0) { place(k + 1, start, ys, cost); continue; }
+        const [a, b] = gaps[k];
+        const span = (n - 1) * S;
+        if (b - a < span - 1e-9) break;
+        const run = free.slice(start, start + n);
+        const top = clamp(run.reduce((s, l) => s + l.y, 0) / n - span / 2, a, b - span);
+        const at = run.map((_, i) => top + i * S);
+        place(k + 1, start + n, [...ys, ...at], cost + run.reduce((s, l, i) => s + Math.abs(at[i] - l.y), 0));
+      }
+    };
+    place(0, 0, [], 0);
+    if (!best) return false;
+    free.forEach((l, i) => { l.labelY = best.ys[i]; });
+    return true;
   };
+  const lay = (g) => {
+    if (g.some((l) => l.pinned) && layPinned(g)) return;
+    // Stacked about their mean, inside the pane (a pinned label, where no split fits, is passed over).
+    const m = g.filter((l) => !l.pinned);
+    if (m.length === 0) return;
+    const mean = m.reduce((s, l) => s + l.y, 0) / m.length;
+    let top = mean - ((m.length - 1) * S) / 2;
+    if (H !== null) top = clamp(top, S / 2, Math.max(S / 2, H - S / 2 - (m.length - 1) * S));
+    m.forEach((l, i) => { l.labelY = m.length === 1 && H === null ? l.y : top + i * S; });
+  };
+  const ends = (g) => { const ys = g.map((l) => l.labelY); return [Math.min(...ys), Math.max(...ys)]; };
   for (let merged = true; merged;) {
     merged = false;
     groups.forEach(lay);
     for (let i = 0; i + 1 < groups.length; i++) {
-      if (groups[i].at(-1).labelY + AXIS_LABEL_H > groups[i + 1][0].labelY) {
+      if (ends(groups[i])[1] + S > ends(groups[i + 1])[0]) {
         groups = [...groups.slice(0, i), [...groups[i], ...groups[i + 1]], ...groups.slice(i + 2)];
         merged = true;
         break;
@@ -181,13 +396,30 @@ export function axisLabels(scene, { toY, format, height = null }) {
 export function leaderOps(labels, width) {
   if (!isNum(width)) return [];
   return (labels || []).filter((l) => Math.abs(l.labelY - l.y) > 0.5)
-    .map((l) => ({ op: 'path', points: [[width - LEADER, l.y], [width - LEADER / 2, l.y], [width, l.labelY]], w: 1, n: l.n }));
+    .map((l) => ({ op: 'path', points: [[width - LEADER, l.y], [width - LEADER / 2, l.y], [width, l.labelY]], w: 1, n: l.n, ...(l.tone ? { tone: l.tone } : {}) }));
+}
+
+/**
+ * The draw order with the leaders (review LB2-10 b): before the first plan word, so a word's paper box sits over a leader
+ * that runs under it; with no plan word, last, as before. Pure.
+ */
+export function withLeaders(ops, leaders) {
+  const i = ops.findIndex((o) => o.op === 'planText');
+  return i < 0 ? [...ops, ...leaders] : [...ops.slice(0, i), ...leaders, ...ops.slice(i)];
 }
 
 /** The library's interface. One instance per candle series; setScene + requestUpdate, never a rebuild. */
 export class RuleMarksPrimitive {
-  constructor({ ink, paper, font, format }) {
+  /**
+   * `plan`: the plan lines' colours, { stop, target } (LV-9); absent, the ink. `fixedPrices`: () => the prices of the price
+   * lines whose own tags show (review LV2-2), read while the plan is drawn. `linePrices`: () => the prices of every price
+   * line the chart draws across the pane, for the plan's words to keep off (review LB2-2), read while the plan is drawn.
+   */
+  constructor({ ink, paper, font, format, plan = null, fixedPrices = null, linePrices = null }) {
     this.colors = { ink, paper };
+    this.planColors = { stop: plan?.stop || ink, target: plan?.target || ink };
+    this.fixedPrices = typeof fixedPrices === 'function' ? fixedPrices : null;
+    this.linePrices = typeof linePrices === 'function' ? linePrices : null;
     this.font = font;
     this.format = format;
     this.scene = { items: [], stub: null };
@@ -246,6 +478,13 @@ export class RuleMarksPrimitive {
       if (hi >= start && lo <= end) values.push(m.value);
     }
     if (this.scene.stub && isNum(this.scene.stub.value)) values.push(this.scene.stub.value);
+    // LV-9: the plan's lines run from the record's day to the right edge — in view while that day is not past the right
+    // edge, and the scale takes in both levels for exactly as long (a target above every bar is never drawn off the pane).
+    const plan = this.scene.plan;
+    if (plan && isNum(plan.stop)) {
+      const i = index(plan.time);
+      if (isNum(i) && i <= end) values.push(plan.stop, ...(isNum(plan.target) ? [plan.target] : []));
+    }
     return values.length ? { priceRange: { minValue: Math.min(...values), maxValue: Math.max(...values) } } : null;
   }
 
@@ -261,6 +500,53 @@ export class RuleMarksPrimitive {
     }
   }
 
+  /** The pane's width from the library (LV-9: a plan tag shows while its line is in view), or null. */
+  _paneWidth() {
+    try {
+      const w = this.attachedTo?.chart?.paneSize?.()?.width;
+      return isNum(w) ? w : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Review LV2-2: while the plan is in the scene, where the labels the library draws itself sit — today's price (the
+   * series' last bar) and each price line's own tag — so the tags and the marks' labels stack around them. Else none.
+   */
+  _fixedYs(toY) {
+    return this._pricedYs(toY, this.fixedPrices);
+  }
+
+  /** Review LB2-2: while the plan is in the scene, the lines the chart draws itself — today's price line (the series' last
+   * bar) and every price line — for the plan's words to keep off. Else none. */
+  _lineYs(toY) {
+    return this._pricedYs(toY, this.linePrices);
+  }
+
+  /** Today's price (the series' last bar) and `more`'s prices as ys — only while the plan is in the scene; else none. */
+  _pricedYs(toY, more) {
+    if (!this.scene?.plan) return [];
+    const prices = [];
+    try {
+      const last = this.attachedTo?.series?.dataByIndex?.(Number.MAX_SAFE_INTEGER, -1);
+      const v = last && (isNum(last.close) ? last.close : last.value);
+      if (isNum(v)) prices.push(v);
+    } catch { /* no bar */ }
+    try {
+      for (const p of more?.() || []) if (isNum(p)) prices.push(p);
+    } catch { /* none */ }
+    return prices.map(toY).filter(isNum);
+  }
+
+  /** A plan tag's colours (LV-9; review LB1-1): opaque — the tone's colour at PLAN_TAG_ALPHA over the paper, its text in the
+   * colour; else (a paper or colour that is not hex) filled with the colour, paper text. */
+  _tagColors(tone) {
+    const c = this.planColors[tone] || this.colors.ink;
+    const back = mixHex(c, this.colors.paper, PLAN_TAG_ALPHA);
+    return back ? { textColor: c, backColor: back } : { textColor: this.colors.paper, backColor: c };
+  }
+
   /**
    * The lit marks' labels, already stacked (FX-8 fault 2): each at a FIXED coordinate, so the library's own overlap
    * fixing never moves it (and its tick) again; a moved label shows no library tick — its leader, drawn in the pane,
@@ -270,10 +556,16 @@ export class RuleMarksPrimitive {
     const a = this.attachedTo;
     if (!a) return [];
     const toY = (p) => a.series.priceToCoordinate(p);
-    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight() }).map((l) => ({
-      coordinate: () => l.labelY, fixedCoordinate: () => l.labelY, text: () => l.text, textColor: () => this.colors.paper, backColor: () => this.colors.ink,
-      visible: () => true, tickVisible: () => Math.abs(l.labelY - l.y) <= 0.5,
-    }));
+    // The time scale and the pane's width only for the plan (review LB3-5: no read PR A never made, while off).
+    const ts = this.scene.plan ? a.chart?.timeScale?.() : null;
+    const toX = ts && typeof ts.timeToCoordinate === 'function' ? (t) => ts.timeToCoordinate(t) : null;
+    return axisLabels(this.scene, { toY, format: this.format, height: this._paneHeight(), toX, width: this.scene.plan ? this._paneWidth() : null, fixed: this._fixedYs(toY) }).map((l) => {
+      const c = l.tone ? this._tagColors(l.tone) : { textColor: this.colors.paper, backColor: this.colors.ink };
+      return {
+        coordinate: () => l.labelY, fixedCoordinate: () => l.labelY, text: () => l.text, textColor: () => c.textColor, backColor: () => c.backColor,
+        visible: () => true, tickVisible: () => Math.abs(l.labelY - l.y) <= 0.5,
+      };
+    });
   }
 
   /** The current spacing between two bars, from the library itself (it changes with every zoom). */
@@ -292,20 +584,42 @@ export class RuleMarksPrimitive {
     const at = { toX: (t) => ts.timeToCoordinate(t), toY: (p) => a.series.priceToCoordinate(p), spacing: this._spacing() };
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
-      const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height });
-      const ops = [...layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0 }), ...leaderOps(labels, mediaSize.width)];
+      const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
+      const ops = withLeaders(layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), leaderOps(labels, mediaSize.width));
       const { ink, paper } = this.colors;
+      const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : ink);
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.setLineDash([]); // never dashed (MK-4)
+      ctx.setLineDash([]); // never dashed (MK-4; LV-9: the plan lines are solid too)
       for (const o of ops) {
         if (o.op === 'line') {
           ctx.strokeStyle = ink; ctx.lineWidth = o.w;
           ctx.beginPath(); ctx.moveTo(o.x0, o.y); ctx.lineTo(o.x1, o.y); ctx.stroke();
         } else if (o.op === 'path') {
-          ctx.strokeStyle = ink; ctx.lineWidth = o.w;
+          ctx.strokeStyle = toneOf(o); ctx.lineWidth = o.w;
           ctx.beginPath(); o.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        } else if (o.op === 'band') {
+          ctx.fillStyle = toneOf(o);
+          ctx.globalAlpha = PLAN_BAND_ALPHA;
+          ctx.fillRect(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
+          ctx.globalAlpha = 1;
+        } else if (o.op === 'planLine') {
+          ctx.strokeStyle = toneOf(o); ctx.lineWidth = o.w;
+          ctx.beginPath(); ctx.moveTo(o.x0, o.y); ctx.lineTo(o.x1, o.y); ctx.stroke();
+        } else if (o.op === 'planCap') {
+          ctx.strokeStyle = toneOf(o); ctx.lineWidth = o.w;
+          ctx.beginPath(); ctx.moveTo(o.x, o.y0); ctx.lineTo(o.x, o.y1); ctx.stroke();
+        } else if (o.op === 'planText') {
+          ctx.font = `600 10px ${this.font}`;
+          ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          const w = ctx.measureText(o.text).width;
+          ctx.fillStyle = paper;
+          ctx.globalAlpha = 0.84;
+          ctx.fillRect(o.x - w - PLAN_WORD_PAD, o.y - PLAN_WORD_H / 2, w + 2 * PLAN_WORD_PAD, PLAN_WORD_H);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = toneOf(o);
+          ctx.fillText(o.text, o.x, o.y + 0.5);
         } else if (o.op === 'square') {
           const top = o.y - SQUARE / 2;
           ctx.lineWidth = 1;

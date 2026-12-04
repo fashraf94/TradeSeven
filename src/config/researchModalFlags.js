@@ -224,6 +224,50 @@ export const CHART_READ_MODES = Object.freeze(['off', 'allowlist', 'on']);
 // Pinned by: chartReadFlag.test.js (the pin and this value move together — BUILD_RULES §2).
 export const CHART_READ_MODE = 'allowlist';
 
+/** The walked states of CHART_LEVELS_MODE, in runway order. */
+export const CHART_LEVELS_MODES = Object.freeze(['off', 'allowlist', 'on']);
+
+/**
+ * CHART_LEVELS_MODE — the setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-11;
+ * spec docs/specs/CHART_READ_SPEC_V1.md V1.3): on a valid read with Pullback and
+ * Resume among its patterns, the rule strip's last card — the stop, the target and
+ * the reward against the risk by the rule pullback-resume-levels/v0.1
+ * (src/components/Research/ChartRead/setupLevels.js) — and its plan lines on 1D and
+ * 1W while that card is shown (on a wide screen, under the chart while it is in
+ * view). CLIENT ONLY and READ ONLY: computed from the read the route already
+ * answers; no request, no write, no model call, no provider call.
+ *
+ * A STRING TRI-STATE ('off' | 'allowlist' | 'on'), resolved at CALL time by
+ * resolveChartLevelsMode() (src/components/Research/Sheet/chartLevelsMode.js),
+ * which maps any value outside CHART_LEVELS_MODES to 'off'. Never read at module
+ * scope. The card also needs the read to be shown (CHART_READ_MODE).
+ *
+ *   'off'        no card, no Levels tab, no plan line: the Chart view is the same
+ *                byte for byte as before the levels build.
+ *   'allowlist'  PER PLAYER: the cockpit allowlist (isCockpitOwnerAllowlisted, the
+ *                founder and FT_QA). The client knows it from the read itself while
+ *                CHART_READ_MODE is 'allowlist' (the route answers only that list),
+ *                else from the viewer's own verdict (Sheet/sheetViewer.js, GET
+ *                /api/research/sheet-viewer, the same list read the same way);
+ *                without either, no card (fail closed).
+ *   'on'         every player the read is shown to.
+ *
+ * RUNWAY: 'off' shipped with the levels build (its PR B, dark). CURRENT: 'off'.
+ * 'allowlist' is that build's PR C (one line, with its pin); 'on' a later one-line
+ * founder PR, never a build PR, after a clean live session on the allowlist; each
+ * step moves the first row of chartLevelsFlag.test.js in the same commit
+ * (BUILD_RULES §2).
+ * ROLLBACK: a kill switch: roll back one step at a time ('on' → 'allowlist' →
+ * 'off') by moving the literal and its pin together; every mode-off arm stays in
+ * the code until the cleanup PR, after 'on' has run in production.
+ *
+ * NOTHING THE AGENT SEES OR TRADES changes at any value: no prompt, tick or
+ * decision reads the levels, no position is placed or changed, and no game points
+ * are shown.
+ */
+// Pinned by: chartLevelsFlag.test.js (the pin and this value move together — BUILD_RULES §2).
+export const CHART_LEVELS_MODE = 'off';
+
 /** The views a stock's research modal can open on when no rule below asks for another (OV-4). */
 export const RESEARCH_MODAL_OPENING_VIEWS = Object.freeze(['analysis', 'chart']);
 
