@@ -87,6 +87,7 @@ const DEFECTS = [
   { rule: 'C-4', at: 'thesis.text', n: 1, why: 'an empty thesis', only: true, plant: (v) => { v.thesis.text = ''; } },
   { rule: 'C-4', at: 'thesis.byline', n: 1, why: 'a byline that is a number', only: true, plant: (v) => { v.thesis.byline = 5; } },
   { rule: 'C-4', at: 'thesis.date', n: 1, why: 'an empty date', only: true, plant: (v) => { v.thesis.date = ''; } },
+  { rule: 'C-4', at: 'thesis.byline', n: 1, why: 'no byline field at all, where it is null', only: true, plant: (v) => del(v.thesis, 'byline') },
   // C-5: each later thesis part
   { rule: 'C-5', at: 'thesis.question.text', n: 9, why: 'a part with no words', only: true, plant: (v) => { v.thesis.question.text = ''; } },
   { rule: 'C-5', at: 'thesis.riskLimit.label', n: 9, why: 'a part with no label', only: true, plant: (v) => del(v.thesis.riskLimit, 'label') },
@@ -101,6 +102,9 @@ const DEFECTS = [
   { rule: 'C-6', at: 'soFar.against.dir', n: 1, why: 'a colour sent as words', only: true, plant: (v) => { v.soFar.against.dir = '1'; } },
   { rule: 'C-6', at: 'soFar.against.text', n: 1, why: 'an empty percent', only: true, plant: (v) => { v.soFar.against.text = ''; } },
   { rule: 'C-6', at: 'soFar', n: 5, why: 'the figures while the last close is not final (RP-6)', only: true, plant: (v) => { v.soFar = sample(1).soFar; } },
+  { rule: 'C-6', at: 'soFar', n: 5, why: 'the waiting form beside 1 figure', only: true, plant: (v) => { v.soFar.gainOrLoss = sample(1).soFar.gainOrLoss; } },
+  { rule: 'C-6', at: 'soFar.gainOrLoss', n: 1, why: 'a figure that is null', only: true, plant: (v) => { v.soFar.gainOrLoss = null; } },
+  { rule: 'C-6', at: 'soFar', n: 6, why: 'a first mark of null before the first close, where it is absent', only: true, plant: (v) => { v.soFar = null; } },
   { rule: 'C-6', at: 'soFar', n: 9, why: 'the figures while a delisting leaves the last close not final', only: true, plant: (v) => { v.soFar = sample(1).soFar; } },
   // C-7: the second mark
   { rule: 'C-7', at: 'shakesLive', n: 1, why: 'shakesLive sent as words', only: false, plant: (v) => { v.shakesLive = 'yes'; } },
@@ -109,9 +113,16 @@ const DEFECTS = [
   { rule: 'C-7', at: 'held', n: 1, why: 'no second mark while shakes are live', only: true, plant: (v) => { v.held = null; } },
   { rule: 'C-7', at: 'held.form', n: 1, why: 'a form not of the two', only: true, plant: (v) => { v.held.form = 'calm'; } },
   { rule: 'C-7', at: 'held.text', n: 1, why: 'an empty line', only: true, plant: (v) => { v.held.text = ''; } },
+  { rule: 'C-7', at: 'held', n: 4, why: 'no second mark field at all, where it is null', only: true, plant: (v) => del(v, 'held') },
   // C-8: the chart
   { rule: 'C-8', at: 'chart', n: 6, why: 'a chart before the first close', only: false, plant: (v) => { v.chart = sample(1).chart; } },
   { rule: 'C-8', at: 'chart', n: 1, why: 'no chart while holding', only: false, plant: (v) => { v.chart = null; } },
+  { rule: 'C-8', at: 'chart', n: 6, why: 'no chart field at all before the first close, where it is null', only: true, plant: (v) => del(v, 'chart') },
+  { rule: 'C-8', at: 'chart.points[3]', n: 1, why: 'a point that is null', only: true, plant: (v) => { v.chart.points[3] = null; } },
+  { rule: 'C-8', at: 'chart.points[0].i', n: 1, why: 'an index below 0', only: true, plant: (v) => { v.chart.points[0].i = -1; } },
+  { rule: 'C-8', at: 'chart.points[3].i', n: 1, why: 'an index of 2.5', only: true, plant: (v) => { v.chart.points[3].i = 2.5; } },
+  { rule: 'C-8', at: 'chart.labels.entry', n: 1, why: 'no date label for the entry', only: true, plant: (v) => del(v.chart.labels, 'entry') },
+  { rule: 'C-8', at: 'chart.labels.review', n: 1, why: 'an empty date label for the review', only: true, plant: (v) => { v.chart.labels.review = ''; } },
   { rule: 'C-8', at: 'chart.points', n: 1, why: 'no points', only: false, plant: (v) => { v.chart.points = []; } },
   { rule: 'C-8', at: 'chart.points[3].i', n: 1, why: 'an index that does not rise', only: true, plant: (v) => { v.chart.points[3].i = 2; } },
   { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'an index past the last session', only: true, plant: (v) => { v.chart.points[11].i = 31; } },
@@ -172,6 +183,7 @@ const DEFECTS = [
   // C-12: the nights
   { rule: 'C-12', at: 'nights', n: 1, why: 'nights that are null', only: true, plant: (v) => { v.nights = null; } },
   { rule: 'C-12', at: 'nights[1].i', n: 1, why: 'a night that does not rise', only: true, plant: (v) => { v.nights[1].i = 0; } },
+  { rule: 'C-12', at: 'nights[1]', n: 1, why: 'a night that is null', only: true, plant: (v) => { v.nights[1] = null; } },
   { rule: 'C-12', at: 'nights[0].label', n: 1, why: 'a night with no date', only: true, plant: (v) => { v.nights[0].label = ''; } },
   { rule: 'C-12', at: 'nights[0].kind', n: 1, why: 'a kind not of the three', only: true, plant: (v) => { v.nights[0].kind = 'quiet'; } },
   { rule: 'C-12', at: 'nights[0].call', n: 1, why: 'a call night with no call', only: true, plant: (v) => del(v.nights[0], 'call') },
@@ -266,6 +278,8 @@ const ALLOWED = [
   { why: 'a sale and a delisting while shakes are not live', n: 4, plant: (v) => { v.pins.push({ kind: 'delisted', from: 12, to: 12, fact: 'A delisting' }); v.pinsLegend.push({ kind: 'delisted', text: 'Removed by a delisting' }); } },
   { why: 'a gauge of exactly 0 and exactly 1', n: 3, plant: (v) => { v.names[0].distance.gauge = 0; v.names[1].distance.gauge = 1; } },
   { why: 'progress of exactly 0 on day 0', n: 1, plant: (v) => { v.foot.day = 0; v.foot.progress = 0; } },
+  { why: 'the last day: a day equal to the length', n: 1, plant: (v) => { v.foot.day = 30; v.foot.progress = 1; } },
+  { why: 'a sale starting on the same session as a shake', n: 3, plant: (v) => { v.pins = [v.pins[0], { kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }]; } },
   { why: 'a field the page does not know, at the top and inside parts', n: 1, plant: (v) => { v.extra = 1; v.chart.extra = 'x'; v.names[0].extra = [1]; v.pins[0].extra = null; } },
 ];
 
@@ -280,23 +294,49 @@ describe('row 2, its other half: what Appendix A allows passes', () => {
 /** Sample 12 with its one bad part mended, so the reader can drop nothing. */
 const mended12 = () => planted(12, (v) => { v.soFar.gainOrLoss.dir = 1; });
 
-/** Plant a field the page does not know in every part of a view. */
+const THESIS_KEYS = ['observation', 'question', 'wrongIf', 'ifItWorks', 'ifItDoesnt', 'riskLimit'];
+
+/** Plant a field the page does not know in every part of a view, and in every object inside each part. */
 function withUnknownFields(v) {
   v.extra = { text: 'An unknown line' };
   v.thesis.extra = 1;
+  for (const key of THESIS_KEYS) if (v.thesis[key]) v.thesis[key].extra = 17;
   v.soFar.extra = 2;
-  v.soFar.gainOrLoss.extra = 3;
+  if (v.soFar.gainOrLoss) v.soFar.gainOrLoss.extra = 3;
   v.held.extra = 4;
   v.chart.extra = 5;
   v.chart.points[0].extra = 6;
   v.chart.key.idea.extra = 7;
   v.chart.labels.extra = 8;
-  v.chart.line.extra = 9;
+  if (v.chart.line) v.chart.line.extra = 9;
+  for (const p of v.pins) p.extra = 15;
+  for (const e of v.pinsLegend) e.extra = 16;
   v.nights[0].extra = 10;
   v.nights[0].call.extra = 11;
   v.nightLabels.extra = 12;
-  v.names[0].distance.extra = 13;
+  for (const name of v.names) if (name.distance) name.distance.extra = 13;
   v.foot.extra = 14;
+  return v;
+}
+
+/** The fields whose words are chosen from a list, not written: they keep their words in a marked sample. */
+const CHOSEN = /^(state|slot|desk|held\.form|(pins|pinsLegend|nights)\[\d+\]\.kind|nights\[\d+\]\.call\.kind|names\[\d+\]\.state)$/;
+/**
+ * Sample n with every word of its own made unique and its progress set apart from its day: a reader that wrote a word
+ * or a figure of its own, even one the samples all share, would show against it.
+ */
+function marked(n) {
+  let count = 0;
+  const mark = (value, at) => {
+    if (typeof value === 'string') return CHOSEN.test(at) ? value : `${value} ·${(count += 1)}`;
+    if (Array.isArray(value)) return value.map((x, k) => mark(x, `${at}[${k}]`));
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, x]) => [key, mark(x, at ? `${at}.${key}` : key)]));
+    }
+    return value;
+  };
+  const v = mark(sample(n), '');
+  if (v.foot !== undefined) v.foot.progress = 0.123;
   return v;
 }
 
@@ -316,9 +356,13 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     del(without, 'reviewDoor');
     expect(readIdeaView(mended12())).toEqual(readIdeaView(without));
   });
-  it('an unknown field in every part changes nothing', () => {
-    expect(readIdeaView(withUnknownFields(sample(12)))).toEqual(readIdeaView(sample(12)));
-    expect(readIdeaView(withUnknownFields(sample(1)))).toEqual(readIdeaView(sample(1)));
+  it.each([1, 9, 10, 12])('an unknown field in every part of sample %i changes nothing', (n) => {
+    expect(readIdeaView(withUnknownFields(sample(n)))).toEqual(readIdeaView(sample(n)));
+  });
+  it('a pin sent with no tag and no night reads both as null', () => {
+    const read = readIdeaView(planted(1, (v) => { del(v.pins[0], 'tag'); del(v.pins[0], 'night'); }));
+    expect(read.problems).toEqual([]);
+    expect(read.page.pins[0]).toEqual({ ...sample(1).pins[0], tag: null, night: null });
   });
   it.each([
     ['version 2', (v) => { v.version = 2; }, [{ path: 'version', rule: 'C-1' }]],
@@ -385,9 +429,15 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
   });
 
   // What the page reads from each part, field by field: the view's own values, an absent tag, night, level or exit
-  // note as null, and a held name's sentence as null (IA-1).
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('sample %i reads into the page field by field', (n) => {
-    const v = sample(n);
+  // note as null, and a held name's sentence as null (IA-1). Each sample as it is, and marked: every word its own.
+  const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  it.each(ALL)('sample %i, marked, still passes the checker as the sample does', (n) => {
+    expect(checkIdeaView(marked(n))).toEqual(checkIdeaView(sample(n)));
+  });
+  it.each([
+    ...ALL.map((n) => [`sample ${n}`, n, sample(n)]),
+    ...ALL.map((n) => [`sample ${n} marked`, n, marked(n)]),
+  ])('%s reads into the page field by field', (_name, n, v) => {
     const { page } = readIdeaView(v);
     const orNull = (x) => (x === undefined ? null : x);
     expect(page.state).toBe(v.state);
@@ -415,9 +465,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     })));
     expect(page.nightLabels).toEqual(v.nightLabels);
     expect(page.thesis).toEqual({ text: v.thesis.text, byline: v.thesis.byline, date: v.thesis.date });
-    expect(page.thesisParts).toEqual(Object.fromEntries(
-      ['observation', 'question', 'wrongIf', 'ifItWorks', 'ifItDoesnt', 'riskLimit'].map((key) => [key, orNull(v.thesis[key])]),
-    ));
+    expect(page.thesisParts).toEqual(Object.fromEntries(THESIS_KEYS.map((key) => [key, orNull(v.thesis[key])])));
     expect(page.foot).toEqual(orNull(v.foot));
   });
 });
@@ -469,6 +517,10 @@ describe('row 4: while shakesLive is false, nothing about shakes is read', () =>
     expect(read.page.held).toBeNull();
     expect(read.page.pins).toEqual([]);
     expect(read.page.pinsLegend).toEqual([]);
+    // Its shake claims are taken out before the parts are checked, so its one problem is the missing field, and the
+    // chart stays (it is not dropped for the shake pin it sent).
+    expect(read.problems).toEqual([{ path: 'shakesLive', rule: 'C-7' }]);
+    expect(read.page.chart).toEqual(readIdeaView(sample(1)).page.chart);
   });
   it('the control: with shakes live, sample 1 keeps its second mark and its shake pin', () => {
     const { page } = readIdeaView(sample(1));
@@ -476,10 +528,11 @@ describe('row 4: while shakesLive is false, nothing about shakes is read', () =>
     expect(page.pins.map((p) => p.kind)).toEqual(['shake']);
   });
   it('the reader leaves the view it was given as it was', () => {
-    const wrong = wrong4();
-    const before = JSON.stringify(wrong);
-    readIdeaView(wrong);
-    expect(JSON.stringify(wrong)).toBe(before);
+    for (const view of [wrong4(), planted(8, (v) => { v.noPins = 'Nothing has shaken it yet.'; v.morePins = '3 more shakes'; })]) {
+      const before = JSON.stringify(view);
+      readIdeaView(view);
+      expect(JSON.stringify(view)).toBe(before);
+    }
   });
 });
 
@@ -715,8 +768,12 @@ describe('row 6: the pin selected on opening, and the nights', () => {
 // ── ROW 7 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('row 7: the reader makes no string and no figure', () => {
-  it.each(FILES)('every string and number the reader returns for %s is one of the sample\'s own', (file) => {
-    const view = JSON.parse(textOf(file));
+  // Each sample as it is, and marked (every word its own, progress apart from its day), so a word or a figure the
+  // samples share cannot pass for the view's own.
+  it.each([
+    ...FILES.map((file) => [file, JSON.parse(textOf(file))]),
+    ...FILES.map((file, k) => [`${file}, marked`, marked(k + 1)]),
+  ])('every string and number the reader returns for %s is one of the sample\'s own', (_file, view) => {
     const own = leaves(view);
     const strings = new Set(own.strings);
     const numbers = new Set(own.numbers);
@@ -729,11 +786,15 @@ describe('row 7: the reader makes no string and no figure', () => {
 
 // ── ROW 10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Every module a source names: import and export lines, any `import(` and any `require(`. */
+/**
+ * Every module a source names: import and export lines, any `import(` and any `require(`. A line counts wherever it
+ * starts: at the start of a line, after a semicolon, or after a closing comment mark.
+ */
 function importsOf(source) {
   const named = [];
-  for (const m of source.matchAll(/^\s*(?:import|export)\s[^;]*?\bfrom\s*['"]([^'"]+)['"]/gm)) named.push(m[1]);
-  for (const m of source.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)) named.push(m[1]);
+  const start = String.raw`(?:^|;|\*\/)\s*`;
+  for (const m of source.matchAll(new RegExp(`${start}(?:import|export)\\s[^;]*?\\bfrom\\s*['"]([^'"]+)['"]`, 'gm'))) named.push(m[1]);
+  for (const m of source.matchAll(new RegExp(`${start}import\\s*['"]([^'"]+)['"]`, 'gm'))) named.push(m[1]);
   return { named, calls: [...source.matchAll(/\bimport\s*\(|\brequire\s*\(/g)].length };
 }
 const SOURCE = readFileSync(path.join(HERE, 'ideaPageModel.js'), 'utf8');
@@ -747,7 +808,7 @@ describe('row 10: the boundaries', () => {
     expect(importsOf(slots)).toEqual({ named: [], calls: 0 });
   });
   it('the model names no browser API', () => {
-    expect(SOURCE).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|setTimeout|setInterval)\b/);
+    expect(SOURCE).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval)\b/);
   });
   it('no file of the folder imports from api/, scripts/, React, the hub\'s folder or the Film Room\'s', () => {
     const files = readdirSync(HERE).filter((f) => /\.(m?js|jsx)$/.test(f));
@@ -765,10 +826,14 @@ describe('row 10: the boundaries', () => {
       "export { x } from '../CommandCenter/hub/x.js';",
       "export * from '../../screens/filmRoomV2/y.js';",
       "import '../../../scripts/idea-page/build-sample-views.mjs';",
+      // Joined from pieces, so this file's own text holds no such line for the folder scan below to find.
+      ["import { a } from './a.js';", "import b from '../../../api/b.js';"].join(' '),
+      ['/* a note */', "import 'react-dom';"].join(' '),
     ].join('\n');
     expect(importsOf(planted).named).toEqual([
       'react', '../../../api/_utils/practiceField/bookView.js', '../CommandCenter/hub/x.js', '../../screens/filmRoomV2/y.js',
-      '../../../scripts/idea-page/build-sample-views.mjs',
+      './a.js', '../../../api/b.js',
+      '../../../scripts/idea-page/build-sample-views.mjs', 'react-dom',
     ]);
     expect(importsOf("const m = await import('react');\nconst n = require(name);").calls).toBe(2);
   });

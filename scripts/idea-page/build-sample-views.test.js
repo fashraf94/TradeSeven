@@ -29,6 +29,12 @@ function stringsOf(value, out = []) {
   else if (value !== null && typeof value === 'object') for (const x of Object.values(value)) stringsOf(x, out);
   return out;
 }
+/** Every field name a value holds, at any depth. */
+function keysOf(value, out = []) {
+  if (Array.isArray(value)) for (const x of value) keysOf(x, out);
+  else if (value !== null && typeof value === 'object') for (const [k, x] of Object.entries(value)) { out.push(k); keysOf(x, out); }
+  return out;
+}
 
 /** A disk in memory: `files` maps a file name in the samples' folder to its bytes. Records every call. */
 function memoryDisk(files) {
@@ -119,22 +125,32 @@ describe('row 9: the samples are invented', () => {
       }
     }
   });
-  it('no line looks like a uid, a document id, an address or a link', () => {
+  it('no line and no field name looks like a uid, a document id, an address or a link', () => {
     for (const s of SAMPLES) {
-      for (const line of stringsOf(s.view)) {
+      for (const line of [...stringsOf(s.view), ...keysOf(s.view)]) {
         expect(line, s.file).not.toMatch(/[A-Za-z0-9_-]{16,}/);
         expect(line, s.file).not.toMatch(/@|https?:|www\./);
       }
     }
   });
-  it('the samples\' own words write every number as digits (spec §5)', () => {
-    const WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen|single|half|double|triple|twice|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/i;
+  it('no line names a company of the app\'s stock list', () => {
+    const companies = STOCKS.map((s) => s.name.split(' (')[0]);
+    expect(companies).toContain('Apple');
     for (const s of SAMPLES) {
-      const v = s.view;
-      const own = [v.kind, v.subject, v.thesis.text, ...['observation', 'question', 'wrongIf', 'ifItWorks', 'ifItDoesnt', 'riskLimit']
-        .filter((k) => v.thesis[k]).map((k) => v.thesis[k].text), ...v.nights.filter((n) => n.call).map((n) => n.call.text)];
-      for (const line of own) expect(line, s.file).not.toMatch(WORDS);
+      for (const line of stringsOf(s.view)) {
+        for (const company of companies) expect(line.includes(company), `${s.file}: ${company} in "${line}"`).toBe(false);
+      }
     }
+  });
+  it('every line written for the samples writes its numbers as digits (spec §5)', () => {
+    const WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen|single|half|double|triple|twice|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/i;
+    let lines = 0;
+    for (const s of SAMPLES) {
+      // A name's sentence is the book's own line (RP-4), word for word ("first window"); every other line is checked.
+      const view = { ...s.view, names: s.view.names.map((n) => ({ ...n, text: undefined, waitingReason: undefined })) };
+      for (const line of stringsOf(view)) { lines += 1; expect(line, s.file).not.toMatch(WORDS); }
+    }
+    expect(lines).toBeGreaterThan(400);
   });
 });
 
@@ -221,8 +237,13 @@ describe('the builder reads no credential and touches no network', () => {
   }, 30000);
   it('its own source names no environment, request or store', () => {
     const source = readFileSync(BUILDER, 'utf8');
-    expect(source).not.toMatch(/process\.env|\bfetch\s*\(|node:https?|firebase|firestore|\bhttps?:/);
-    const imports = [...source.matchAll(/^import\s[^;]*?\bfrom\s*'([^']+)'/gm)].map((m) => m[1]);
+    // Any word env (process.env, a .env file), the process object read by brackets, an env file loader, a request, a
+    // store, or a link.
+    expect(source).not.toMatch(/\benv\b|\bprocess\s*\[|loadEnvFile|\bfetch\s*\(|node:https?|firebase|firestore|\bhttps?:/i);
+    // Every import, wherever it starts: at the start of a line, after a semicolon or after a closing comment mark; and
+    // an import that names no binding.
+    const start = String.raw`(?:^|;|\*\/)\s*`;
+    const imports = [...source.matchAll(new RegExp(`${start}import\\s(?:[^;'"]*?\\bfrom\\s*)?['"]([^'"]+)['"]`, 'gm'))].map((m) => m[1]);
     expect(imports).toEqual([
       'node:fs', 'node:path', 'node:url',
       '../../api/_utils/practiceField/bookView.js',
