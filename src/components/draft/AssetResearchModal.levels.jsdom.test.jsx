@@ -5,8 +5,8 @@
 //
 // The real modal on records made by the store's own evaluator (chartReadRecords.js), the read ON and CHART_LEVELS_MODE
 // per row:
-//   LV-1   who sees the card: 'on' everyone the read is shown to; 'allowlist' the read's own answer under CHART_READ_MODE
-//          'allowlist', else the viewer's verdict, else no one; 'off' no one
+//   LV-1   who sees the card: 'on' everyone the read is shown to; 'allowlist' the viewer's own verdict only, whatever
+//          CHART_READ_MODE reads (VW-1, build prompt of 4 Dec 2026), else no one; 'off' no one
 //   LV-2   which records carry it: valid with Pullback and Resume among the patterns — not a breakout alone, not extended
 //   LV-4   a phone: the strip's last card and its tab; its words, its numbers, the marks it cites; no button (LV-11)
 //   LV-5   the line from today's price, at each side of the levels, never changing the card's numbers
@@ -496,11 +496,20 @@ describe('LV-5 — the line from today\'s price, through the modal', () => {
 });
 
 describe('LV-1 — who sees the card', () => {
-  it("'allowlist' under CHART_READ_MODE 'allowlist': the read's own answer is the list's yes — the card shows", async () => {
+  // VW-1 (build prompt of 4 Dec 2026) replaced V1.3's reading here: the read's own answer under CHART_READ_MODE
+  // 'allowlist' is no longer the levels' yes — only the viewer's verdict is.
+  it("'allowlist' under CHART_READ_MODE 'allowlist': the read shown is not the list's yes — the viewer's verdict decides (VW-1)", async () => {
     FLAG.levels = 'allowlist'; FLAG.read = 'allowlist';
+    VIEWER.yes = false;
+    await open('LEVELS_ABOVE_ONE');
+    expect($('[data-strip-tab]')).toBeTruthy(); // the premise: the read shows its checks
+    expect($('[data-strip-tab="levels"]')).toBeNull();
+    expect('plan' in scene()).toBe(false);
+    remount();
+    VIEWER.yes = true;
     await open('LEVELS_ABOVE_ONE');
     expect($('[data-strip-tab="levels"]')).toBeTruthy();
-  });
+  }, 30_000);
   it("'allowlist' under CHART_READ_MODE 'on': the viewer's verdict decides — no without it, yes with it; 'off': no one", async () => {
     FLAG.levels = 'allowlist'; FLAG.read = 'on';
     VIEWER.yes = false;
@@ -519,7 +528,7 @@ describe('LV-1 — who sees the card', () => {
     expect('plan' in scene()).toBe(false);
   }, 30_000);
   // Review LB3-1 (refuter LBV3-1): every other 'off' row ran under the read 'on'; main ships the read 'allowlist', where
-  // the read's own answer is the list's yes — so an 'off' read as 'allowlist' there passed every row.
+  // (V1.3) the read's own answer was the list's yes — so an 'off' read as 'allowlist' there passed every row.
   it("'off' under CHART_READ_MODE 'allowlist' (main's read), the viewer on the list: no card, no tab, no plan, no wide card (review LB3-1)", async () => {
     FLAG.levels = 'off'; FLAG.read = 'allowlist'; VIEWER.yes = true;
     await open('LEVELS_ABOVE_ONE');
