@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { STATE_ROWS, bodyFor, previousFor } from './__fixtures__/chartReadRecords.js';
-import { readLineOf, readStateOf, checksOf, changeOf, uptrendRows, todayLineOf, CHANGE_TABLE, READ_STATES, CHECK_STATES } from './chartRead.js';
+import { readLineOf, readStateOf, checksOf, changeOf, uptrendRows, todayLineOf, todayTopLineOf, topLineText, backLineOf, CHANGE_TABLE, READ_STATES, CHECK_STATES } from './chartRead.js';
 import { CHART_READ_COPY as C, RULE_SET_COPY, REFUSAL_WORDS, REFUSAL_FALLBACK } from './chartReadCopy.js';
 import { ADAPTER_REFUSALS } from '../../../../api/_utils/setupEvaluator/dailyBarsAdapter.js';
 import { formatVolume } from './format.js';
@@ -29,7 +29,7 @@ describe('the eight states of §5, each from an evaluator-made record', () => {
   it('valid · Pullback and Resume: the lead, its 20-day to the cent, the second line, the date', () => {
     const l = readLineOf(B.VALID_PULLBACK);
     expect(l.state).toBe('valid_pullback');
-    expect(l.eyebrow).toBe('Setup check · daily');
+    expect(l.eyebrow).toBe('Setup check · daily · unadjusted'); // R7-3: "unadjusted" moved here from the plot
     expect(l.asOf).toBe('as of Tue Nov 17 close');
     expect(text(l)).toBe(`Pullback and Resume · present — touched its 20-day (${cents(B.VALID_PULLBACK.read.facts.SMA_fast)}) and closed back above it.`);
     expect(l.second).toBe('Volume isn’t part of this pattern; participation is unconfirmed.');
@@ -154,7 +154,7 @@ describe('RD-7: the not-in-an-uptrend lead names only the checks that failed', (
     for (const k of ['REGIME_A', 'REGIME_B', 'REGIME_C', 'REGIME_AB', 'REGIME_AC', 'REGIME_BC', 'REGIME_ABC_FLAT']) {
       expect(B[k].read.regime).toBe('no_trend');
       const l = readLineOf(B[k]);
-      const all = [text(l), l.second, ...l.notes, JSON.stringify(checksOf(B[k], { expanded: true }))].join(' ');
+      const all = [text(l), l.second, ...l.notes, JSON.stringify(checksOf(B[k]))].join(' ');
       expect(all.replace('This is not a downtrend call.', '')).not.toMatch(/downtrend/i);
     }
   });
@@ -229,7 +229,7 @@ describe('every number printed equals the record\'s, to the cent (RD-6, BUILD_RU
     for (const k of Object.keys(STATE_ROWS)) {
       const b = B[k];
       const l = readLineOf(b, { todayEt: '2026-11-18', todayIsSession: true });
-      const sh = checksOf(b, { expanded: true });
+      const sh = checksOf(b);
       const r = b.read;
       const allowed = new Set();
       const add = (v) => { if (typeof v === 'number' && Number.isFinite(v)) allowed.add(cents(v)); };
@@ -295,12 +295,14 @@ describe('the checks (§6, on the page since CP-1, CR-3, SH-1 – SH-5)', () => 
     noSlow.read.facts.SMA_slow_5ago = null; // mark 3 then does not exist, so no row names it
     expect(checksOf(noSlow).groups[0].rows.find((x) => x.key === 'slowRising').marks).toEqual([2]);
   });
-  it('SH-3: when the uptrend fails the pattern groups collapse to one line; expanded, the record\'s checks are all there', () => {
+  it('ST-3 (was SH-3): when the uptrend fails the pattern groups are not read — the model says so; no expander any more', () => {
     const sh = checksOf(B.REGIME_A);
-    expect(sh.groups.map((g) => g.key)).toEqual(['uptrend', 'patterns']);
-    expect(sh.groups[1]).toEqual({ key: 'patterns', collapsed: true, line: 'Entry patterns are read only in an uptrend.', expand: 'Show the pattern checks' });
+    expect(sh.notRead).toBe(true);
+    expect(sh.groups.map((g) => g.key)).toEqual(['uptrend', 'pullback_resume', 'stretch', 'breakout']);
     expect(sh.groups[0].count).toBe('2 of 3');
-    expect(checksOf(B.REGIME_A, { expanded: true }).groups.map((g) => g.key)).toEqual(['uptrend', 'pullback_resume', 'stretch', 'breakout']);
+    expect(sh.groups.some((g) => 'collapsed' in g || 'expand' in g)).toBe(false);
+    for (const k of ['VALID_PULLBACK', 'VALID_BREAKOUT', 'NO_SETUP', 'EXTENDED']) expect(checksOf(B[k]).notRead, k).toBe(false);
+    expect([C.notReadTitle, C.notReadBody]).toEqual(['Entry patterns · not read', 'Entry patterns are read only in an uptrend. Not read is not a fail.']);
   });
   it('valid · Trend Breakout: the pullback group is the other pattern, quiet when not satisfied', () => {
     const sh = checksOf(B.VALID_BREAKOUT);
@@ -412,7 +414,7 @@ describe('the review (docs/audits/20261118_BUILD_CHART_READ.md §4, lens 1): eac
     for (const k of ['VALID_PULLBACK', 'VALID_BREAKOUT', 'NO_SETUP', 'EXTENDED', 'REGIME_A']) {
       const b = clone(B[k]);
       b.read.checks.find((c) => c.id === 'pullback_close').rhs = 1;
-      expect(readLineOf(b), k).toMatchObject({ state: 'unshown', hasChecks: false, marks: [], shown: [] });
+      expect(readLineOf(b), k).toMatchObject({ state: 'unshown', hasChecks: false, marks: [] });
       expect(checksOf(b), k).toBeNull();
     }
   });
@@ -604,9 +606,85 @@ describe('CP-3: today so far — the header\'s price against the record\'s marks
       const without = readLineOf(B[k], { todayEt: '2026-11-18', todayIsSession: true });
       const withIt = readLineOf(B[k], { ...ON, headerPrice: at(k, 1) });
       expect(withIt.today, k).not.toBeNull();
-      const strip = (l) => ({ ...l, today: null, notes: null });
+      const strip = (l) => ({ ...l, today: null, top: null, notes: null });
       expect(strip(withIt), k).toEqual(strip(without));
     }
+  });
+});
+
+describe('ST-9: the plot\'s top line — today so far, short; the same sides as the sentence (one source)', () => {
+  const ON = { todayEt: '2026-11-18', todayIsSession: true, sessionOpened: true };
+  const at = (k, n) => cents(readLineOf(B[k]).marks.find((m) => m.n === n).value).slice(1);
+  const plus = (v, c) => ((Math.round(Number(v) * 100) + c) / 100).toFixed(2);
+  const top = (k, price, extra = {}) => readLineOf(B[k], { ...ON, headerPrice: price, ...extra }).top;
+  it('1 and 2 on one side: one clause with both squares — "Today so far $… · above ①②"', () => {
+    const k = 'VALID_PULLBACK';
+    const price = plus(Math.max(Number(at(k, 1)), Number(at(k, 2))), 1);
+    const t = top(k, price);
+    expect(t).toEqual({ lead: 'Today so far', price: `$${price}`, time: null, clauses: [{ side: 'above', marks: [1, 2] }] });
+    expect(topLineText(t)).toBe(`Today so far $${price} · above 12`);
+  });
+  it('1 and 2 apart: "above ① · below ②"; at to the cent is its own word', () => {
+    const b = clone(B.REGIME_B);
+    const r = b.read;
+    r.facts.SMA_fast = 347.45; r.facts.SMA_slow = 366.7;
+    for (const c of r.checks) {
+      if (c.id === 'pullback_close' || c.id === 'pullback_touch') c.rhs = 347.45;
+      if (c.id === 'regime_stack') { c.lhs[1] = 347.45; c.rhs[0] = 347.45; c.rhs[1] = 366.7; }
+    }
+    // (REGIME_B's own 20-session high and low sit near these prices: a 5 or 6 clause may follow — its rows are below.)
+    expect(readLineOf(b, { ...ON, headerPrice: '361.78' }).top.clauses.slice(0, 2)).toEqual([{ side: 'above', marks: [1] }, { side: 'below', marks: [2] }]);
+    expect(readLineOf(b, { ...ON, headerPrice: '347.45' }).top.clauses.slice(0, 2)).toEqual([{ side: 'at', marks: [1] }, { side: 'below', marks: [2] }]);
+  });
+  it('5 only above the 20-session high, 6 only below the 20-session low (TD-3), each its own clause', () => {
+    const k = 'VALID_PULLBACK';
+    expect(top(k, plus(at(k, 5), 1)).clauses).toEqual([{ side: 'above', marks: [1, 2] }, { side: 'above', marks: [5] }]);
+    expect(top(k, at(k, 5)).clauses.some((c) => c.marks.includes(5))).toBe(false);
+    const lo = top(k, plus(at(k, 6), -1)).clauses;
+    expect(lo.at(-1)).toEqual({ side: 'below', marks: [6] });
+    expect(top(k, at(k, 6)).clauses.some((c) => c.marks.includes(6))).toBe(false);
+  });
+  it('one source: for every state and price, each clause\'s side is the sentence\'s word for that mark', () => {
+    for (const k of ['VALID_PULLBACK', 'VALID_BREAKOUT', 'REGIME_A', 'REGIME_B', 'NO_SETUP', 'EXTENDED']) {
+      for (const n of [1, 2, 5, 6]) {
+        const m = readLineOf(B[k]).marks.find((x) => x.n === n);
+        if (!m) continue;
+        for (const c of [-1, 0, 1]) {
+          const l = readLineOf(B[k], { ...ON, headerPrice: plus(cents(m.value).slice(1), c) });
+          if (!l.top) { expect(l.today, k).toBeNull(); continue; }
+          for (const cl of l.top.clauses) for (const x of cl.marks) expect(l.today, `${k} ${x}`).toMatch(new RegExp(`${cl.side} Tue’s [^,]*?\\(${x}\\)`));
+        }
+      }
+    }
+  });
+  it('R7-4: a time only where the caller holds the price\'s own time; the read line never makes one up', () => {
+    const k = 'VALID_PULLBACK';
+    const line = readLineOf(B[k], { ...ON, headerPrice: at(k, 1) });
+    expect(line.top.time).toBeNull();
+    const withTime = todayTopLineOf({ state: line.state, marks: line.marks, session: SESSION }, { ...ON, headerPrice: at(k, 1) }, { time: '1:44 PM' });
+    expect(withTime.time).toBe('1:44 PM');
+    expect(topLineText(withTime)).toBe(`Today so far $${at(k, 1)} · 1:44 PM · ${withTime.clauses.map((c) => `${c.side} ${c.marks.join('')}`).join(' · ')}`);
+    for (const t of [null, '', undefined, 5]) expect(todayTopLineOf({ state: line.state, marks: line.marks, session: SESSION }, { ...ON, headerPrice: at(k, 1) }, { time: t }).time, String(t)).toBeNull();
+  });
+  it('TD-1: each condition turned off alone hides the top line with the sentence', () => {
+    const k = 'VALID_PULLBACK';
+    const price = at(k, 1);
+    expect(top(k, price)).not.toBeNull();
+    for (const q of ['UNKNOWN_V', 'SPLIT']) expect(readLineOf(B[q], { ...ON, headerPrice: price }).top, q).toBeNull();
+    expect(top(k, price, { todayIsSession: false })).toBeNull();
+    expect(top(k, price, { todayEt: SESSION })).toBeNull();
+    expect(top(k, price, { sessionOpened: false })).toBeNull();
+    for (const p of [null, '', undefined, '—', '0.5030']) expect(top(k, p), String(p)).toBeNull();
+  });
+});
+
+describe('ST-10: the back bar\'s line — the lead\'s first clause', () => {
+  it('each state that shows its checks: its lead, without a closing stop; nothing without a lead', () => {
+    expect(['VALID_PULLBACK', 'VALID_BREAKOUT', 'REGIME_A', 'NO_SETUP', 'EXTENDED'].map((k) => backLineOf(readLineOf(B[k])))).toEqual([
+      'Pullback and Resume · present', 'Trend Breakout · present', 'Not in an uptrend', 'In an uptrend; no entry pattern today', 'Pullback and Resume pattern present, but stretched',
+    ]);
+    expect(backLineOf(null)).toBeNull();
+    expect(backLineOf({ lead: null })).toBeNull();
   });
 });
 
@@ -624,14 +702,12 @@ describe('honesty (RD-13): every output, every state', () => {
           // today so far with the header at, above and below the 20-day (CP-3, TD-5)
           for (const headerPrice of [null, ...(typeof m1 === 'number' ? [m1 - 0.37, m1, m1 + 0.61].map((v) => cents(v).slice(1)) : [])]) {
             const l = readLineOf(b, { todayEt: '2026-11-18', todayIsSession: true, battle, sessionOpened: true, headerPrice });
-            outs.push(text(l), l.second ?? '', l.change ?? '', l.today ?? '', ...l.notes, l.asOf ?? '');
+            outs.push(text(l), l.second ?? '', l.change ?? '', l.today ?? '', topLineText(l.top) ?? '', backLineOf(l) ?? '', ...l.notes, l.asOf ?? '', l.eyebrow);
           }
           const l = readLineOf(b, { todayEt: '2026-11-18', todayIsSession: true, battle });
           outs.push(text(l), l.second ?? '', l.change ?? '', ...l.notes, l.asOf ?? '');
-          for (const expanded of [false, true]) {
-            const sh = checksOf(b, { expanded, sector: { percentile: 12, updatedAtMs: Date.parse('2026-11-18T18:44:00Z') } });
-            if (sh) outs.push(JSON.stringify(sh));
-          }
+          const sh = checksOf(b, { sector: { percentile: 12, updatedAtMs: Date.parse('2026-11-18T18:44:00Z') } });
+          if (sh) outs.push(JSON.stringify(sh));
         }
       }
     }

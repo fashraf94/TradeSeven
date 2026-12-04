@@ -2,7 +2,7 @@
 //
 // The Chart view's read — STOCKCHART'S NEW PROPS (spec docs/specs/CHART_READ_SPEC_V1.md; MK-4 – MK-7, UC-1 – UC-3):
 //   · absent (every caller but the read's): no primitive, no chip, no note — no new library call;
-//   · candleBasis 'raw': the candles as traded; the note at the right of the OHLC row;
+//   · candleBasis 'raw': the candles as traded; no note on the plot (R7-3: "unadjusted" is the read card's eyebrow);
 //   · ruleMarks: one series primitive, re-attached when the series is rebuilt, updated in place otherwise;
 //   · on the Battle chart only the 20-day stub, no daily mark; never on the bomb view;
 //   · the Rule chip beside SMA · S/R, pressed state and tap.
@@ -83,11 +83,12 @@ describe('absent: the chart as today', () => {
   });
 });
 
-describe("candleBasis 'raw' and the note (UC-1 – UC-3)", () => {
-  it('the candles as traded, and "prices unadjusted" once', () => {
+describe("candleBasis 'raw' (UC-1 – UC-3; R7-3)", () => {
+  it("the candles as traded; no note on the plot — 'unadjusted' moved to the read card's eyebrow (R7-3)", () => {
     render({ candleBasis: 'raw', basisNote: 'prices unadjusted' });
     expect(candle().data.map((c) => [c.open, c.close])).toEqual(DAILY.map((d) => [d.open, d.close]));
-    expect([...container.querySelectorAll('[data-basis-note]')].map((n) => n.textContent)).toEqual(['prices unadjusted']);
+    expect(container.querySelector('[data-basis-note]')).toBeNull();
+    expect(container.textContent).not.toContain('prices unadjusted');
   });
 });
 
@@ -145,7 +146,7 @@ describe('the control bar with the Rule chip wraps on a phone; without it, as to
   });
 });
 
-describe('review L3-3 / L3-7: the Rule chip is a real 44 × 44 target, its label the size of SMA · S/R, disabled on request', () => {
+describe('review L3-3 / L3-7: the Rule chip is a real 44 × 44 target, its label the size of SMA · S/R; never disabled (the compact chart went)', () => {
   it('no negative margin; at least 44 px each way; the label inherits the buttons\' size; the row centres its pills', () => {
     render({ ruleChip: { on: true, onToggle: () => {}, label: 'Rule' } });
     const b = container.querySelector('[data-rule-pill]');
@@ -153,7 +154,7 @@ describe('review L3-3 / L3-7: the Rule chip is a real 44 × 44 target, its label
     expect(b.querySelector('span').style.fontSize).toBe('inherit');
     expect(b.parentElement.style.alignItems).toBe('center');
     render({ ruleChip: { on: true, onToggle: () => {}, label: 'Rule', disabled: true } });
-    expect(container.querySelector('[data-rule-pill]').disabled).toBe(true);
+    expect(container.querySelector('[data-rule-pill]').disabled).toBe(false);
   });
 });
 

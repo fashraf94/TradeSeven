@@ -1,21 +1,18 @@
 // src/components/Research/ChartRead/ChartReadChecks.jsx
 //
-// The Chart view's read — THE CHECKS, ON THE PAGE (the 19 Nov build CP-1, PG-1 – PG-10; §6, CR-3, SH-1 – SH-5; spec
-// docs/specs/CHART_READ_SPEC_V1.md V1.1). A section of the Chart view under the read, below a pinned chart — never a
-// layer: no dialog role, no focus trap, no Escape of its own (PG-1). The checks are grouped by purpose; each row shows
-// its two numbers, its plain definition and its mark numbers; tapping a row lights its marks on the chart and scrolls
-// nothing, tapping it again clears it (PG-4). When the uptrend fails the pattern groups collapse to one line; a tap
-// expands them (PG-6, SH-3).
-//
-// The sector rank is context, read from stockTechnicalScores/{SYM} with the existing hook (useTechnicalScore) — once,
-// when the checks render (PG-9). Every word is the model's (chartRead.js checksOf → chartReadCopy.js); this file holds
-// none.
+// The Chart view's read — THE RULES COLUMN ON A WIDE SCREEN (build prompt of 3 Dec 2026, ST-13; the 19 Nov build PG-1,
+// PG-4; §6, CR-3, SH-1, SH-2). Beside the chart, never a layer: the read, then every group and rule as a list, in the
+// checks' order. Each row shows its two numbers, its plain definition and its mark numbers; tapping a row lights its
+// marks on the chart and scrolls nothing, tapping it again clears it (PG-4). Outside an uptrend the pattern groups are
+// not read: one block says so (ST-3), never failed rows. On the Battle chart every row is plain text (FU-3, ST-11).
+// On a phone the same rules are the strip's cards (ChartReadStrip.jsx). Every word is the model's (chartRead.js
+// checksOf → chartReadCopy.js); this file holds none.
 
 import React from 'react';
 import { ST, MONO, tint } from '../Sheet/sheetTheme.js';
-import useTechnicalScore from '../useTechnicalScore.js';
 import { checksOf } from './chartRead.js';
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
+import { ReadCard, MarkNumber } from './ChartReadCards.jsx';
 
 const eyebrow = (color) => ({ fontFamily: MONO, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color, whiteSpace: 'nowrap' });
 const mono = (size, color) => ({ fontFamily: MONO, fontSize: size, color, lineHeight: 1.45 });
@@ -31,16 +28,9 @@ const msOf = (v) => {
 /** The sector rank's two fields from the technical score document, or null. */
 export const sectorOf = (doc) => (doc && typeof doc === 'object' ? { percentile: doc.factors?.sectorRSPercentile ?? null, updatedAtMs: msOf(doc.updatedAt) } : null);
 
-/** A mark's number in a small square (round 6 R6N); filled when lit. */
-export function MarkNumber({ n, lit }) {
-  return (
-    <span data-mark-number={n} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 15, height: 15, borderRadius: 3, border: `1px solid ${ST.ink}`, fontFamily: MONO, fontSize: 9.5, fontWeight: 700, lineHeight: 1, color: lit ? ST.bg : ST.ink, background: lit ? ST.ink : 'transparent', flexShrink: 0 }}>{n}</span>
-  );
-}
-
-function Row({ row, litKey, onRow, first, scrollMarginTop, battle }) {
+function Row({ row, litKey, onRow, first, battle }) {
   const [glyph, color] = GLYPH[row.result] || GLYPH.unknown;
-  // FU-3 (founder Q-3): on the Battle chart a row is plain text — no tap, no focus, no lit state.
+  // FU-3 / ST-11: on the Battle chart a row is plain text — no tap, no focus, no lit state.
   const lit = !battle && litKey === row.key;
   const interactive = !battle && row.marks.length > 0;
   const El = interactive ? 'button' : 'div';
@@ -49,7 +39,7 @@ function Row({ row, litKey, onRow, first, scrollMarginTop, battle }) {
       {...(interactive ? { type: 'button', 'aria-pressed': lit, onClick: () => onRow(row) } : {})}
       data-check-row={row.key}
       data-check-result={row.result}
-      style={{ ...bare, cursor: interactive ? 'pointer' : 'default', width: 'calc(100% + 20px)', margin: '0 -10px', padding: '11px 10px', minHeight: 44, borderRadius: 10, display: 'flex', gap: 10, alignItems: 'flex-start', background: lit ? tint(ST.ink, 7) : 'transparent', boxShadow: first || lit ? 'none' : `inset 0 1px 0 ${ST.hair}`, scrollMarginTop }}
+      style={{ ...bare, cursor: interactive ? 'pointer' : 'default', width: 'calc(100% + 20px)', margin: '0 -10px', padding: '11px 10px', minHeight: 44, borderRadius: 10, display: 'flex', gap: 10, alignItems: 'flex-start', background: lit ? tint(ST.ink, 7) : 'transparent', boxShadow: first || lit ? 'none' : `inset 0 1px 0 ${ST.hair}` }}
     >
       <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color, width: 12, flexShrink: 0, lineHeight: 1.5 }}>{glyph}</span>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -62,63 +52,47 @@ function Row({ row, litKey, onRow, first, scrollMarginTop, battle }) {
         </span>
         <span style={{ fontSize: 12.5, color: ST.ink2, lineHeight: 1.45 }}>{row.def}</span>
       </span>
-      {row.marks.length > 0 && <span style={{ display: 'flex', gap: 3, marginTop: 2 }}>{row.marks.map((n) => <MarkNumber key={n} n={n} lit={lit} />)}</span>}
+      {!battle && row.marks.length > 0 && <span style={{ display: 'flex', gap: 3, marginTop: 2 }}>{row.marks.map((n) => <MarkNumber key={n} n={n} lit={lit} />)}</span>}
     </El>
   );
 }
 
 /**
- * @param {{ body: object, symbol: string, litKey: string|null, onRow: (row) => void, expanded: boolean, onExpand: () => void,
- *   note?: string|null, scrollMarginTop?: number }} p
- *   `note`: one quiet line under the hint (FX-4: on 1W with SMA on, where marks 1 – 3 went), the copy module's words;
- *   `scrollMarginTop`: the pinned chart's height, so a row Tab reaches is brought out from under it (focus order, §8)
- *   `battle`: FU-3 (founder Q-3) — the Battle chart shows: no hint, and every row is plain text (no tap, no focus, no
- *   lit state); the Battle chart draws no rule marks, so a row has nothing to light there
+ * @param {{ body: object, readCard: object, litKey: string|null, onRow: (row) => void, battle?: boolean,
+ *   note?: string|null }} p
+ *   `readCard`: the strip model's read card (strip.js), shown first; `note`: FX-4's quiet line (1W with SMA on);
+ *   `battle`: the Battle chart shows (ST-11) — no hint, rows plain text
  */
-const ChartReadChecks = React.forwardRef(function ChartReadChecks({ body, symbol, litKey, onRow, expanded, onExpand, note = null, scrollMarginTop = 0, battle = false }, ref) {
-  const { data } = useTechnicalScore(symbol);
-  const model = checksOf(body, { sector: sectorOf(data), expanded });
+export default function ChartReadChecks({ body, readCard, litKey, onRow, battle = false, note = null }) {
+  const model = checksOf(body);
   if (!model) return null;
+  const groups = model.notRead ? model.groups.filter((g) => g.key === 'uptrend') : model.groups;
   return (
-    <section ref={ref} aria-label={C.checksLabel} data-chart-read-checks={model.state} style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 16px 20px', borderBottom: `1px solid ${ST.hair}` }}>
+    <section aria-label={C.checksLabel} data-chart-read-checks={model.state} style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 16px 20px' }}>
+      {readCard && <ReadCard card={readCard} />}
       {(!battle || note) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {!battle && <span data-chart-read-hint style={mono(10.5, ST.ink2)}>{model.hint}</span>}
           {note && <span data-chart-read-weekly-note style={mono(10.5, ST.ink3)}>{note}</span>}
         </div>
       )}
-      {model.groups.map((g) => (g.collapsed ? (
-        <button key={g.key} type="button" data-check-group="patterns" data-collapsed onClick={onExpand} aria-expanded="false" style={{ ...bare, cursor: 'pointer', minHeight: 44, display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 0', borderTop: `1px solid ${ST.hair}`, scrollMarginTop }}>
-          <span style={{ fontSize: 13.5, color: ST.ink2, lineHeight: 1.45 }}>{g.line}</span>
-          <span style={{ fontSize: 12.5, color: ST.teal, fontWeight: 600 }}>{g.expand}</span>
-        </button>
-      ) : (
+      {groups.map((g) => (
         <section key={g.key} data-check-group={g.key} style={{ display: 'flex', flexDirection: 'column' }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 2 }}>
             <span style={eyebrow(g.quiet ? ST.ink3 : ST.ink2)}>{g.title}</span>
             {g.sub && <span style={mono(10.5, ST.ink3)}>{g.sub}</span>}
             {g.count && <span data-check-count style={{ ...mono(10.5, g.quiet ? ST.ink3 : ST.ink2), marginLeft: 'auto' }}>{g.count}</span>}
           </span>
-          {g.rows.map((r, i) => <Row key={r.key} row={r} litKey={litKey} onRow={onRow} first={i === 0} scrollMarginTop={scrollMarginTop} battle={battle} />)}
-        </section>
-      )))}
-      <section data-check-group="context" style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingTop: 14, borderTop: `1px solid ${ST.hair}` }}>
-        <span style={eyebrow(ST.ink3)}>{model.context.title}</span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: ST.ink }}>{model.context.name}</span>
-        <span data-sector-rank style={mono(11.5, ST.ink2)}>{model.context.value}</span>
-        <span style={{ fontSize: 12.5, color: ST.ink2, lineHeight: 1.45 }}>{model.context.def}</span>
-      </section>
-      {model.other.map((o) => (
-        <section key={o.title} data-other-reading style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 14, borderTop: `1px solid ${ST.hair}` }}>
-          <span style={eyebrow(ST.ink2)}>{o.title}</span>
-          <span style={{ fontSize: 14, lineHeight: 1.45, color: ST.ink }}>{o.text}</span>
+          {g.rows.map((r, i) => <Row key={r.key} row={r} litKey={litKey} onRow={onRow} first={i === 0} battle={battle} />)}
         </section>
       ))}
-      <div data-chart-read-foot style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingTop: 14, borderTop: `1px solid ${ST.hair}` }}>
-        {model.foot.map((f, i) => <span key={f} style={mono(10.5, i ? ST.ink3 : ST.ink2)}>{f}</span>)}
-      </div>
+      {model.notRead && (
+        // ST-3: the patterns are not read outside an uptrend — one block, never failed rows.
+        <section data-check-group="patterns" data-not-read style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingTop: 12, borderTop: `1px solid ${ST.hair}` }}>
+          <span style={{ fontSize: 13.5, fontWeight: 600, color: ST.ink2 }}>{C.notReadTitle}</span>
+          <span style={{ fontSize: 12.5, color: ST.ink2, lineHeight: 1.45 }}>{C.notReadBody}</span>
+        </section>
+      )}
     </section>
   );
-});
-
-export default ChartReadChecks;
+}

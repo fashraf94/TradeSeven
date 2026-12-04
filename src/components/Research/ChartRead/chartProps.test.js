@@ -1,7 +1,7 @@
 // src/components/Research/ChartRead/chartProps.test.js
 //
-// The Chart view's read — WHAT THE CHART IS HANDED, every case (MK-5, MK-7, UC-1 – UC-5, CR-5, CR-7; spec
-// docs/specs/CHART_READ_SPEC_V1.md).
+// The Chart view's read — WHAT THE CHART IS HANDED, every case (MK-5, MK-7, UC-1 – UC-5, CR-5, CR-7; ST-7 of the build
+// prompt of 3 Dec 2026; spec docs/specs/CHART_READ_SPEC_V1.md).
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { bodyFor } from './__fixtures__/chartReadRecords.js';
@@ -19,7 +19,8 @@ beforeAll(async () => {
   for (const s of ['VALID_PULLBACK', 'REGIME_A', 'UNKNOWN_V', 'SPLIT']) L[s] = readLineOf(await bodyFor(s, { session: SESSION }));
   L.ABSENT = readLineOf({ answer: 'absent', symbol: 'ABC', servedAt: 1, sessionsTried: [SESSION], read: null, previous: null });
 });
-const at = (over) => ({ line: L.VALID_PULLBACK, timeframe: '1D', battle: false, ruleOn: true, compact: false, lit: [], dailyDates: ['2026-11-17'], ...over });
+const at = (over) => ({ line: L.VALID_PULLBACK, timeframe: '1D', battle: false, ruleOn: true, lit: [], dailyDates: ['2026-11-17'], ...over });
+const ALL = [1, 2, 3, 4, 5, 6, 7];
 
 describe('review L2-1: barsMatchTimeframe', () => {
   const days = (dates) => dates.map((date) => ({ date }));
@@ -36,20 +37,20 @@ describe('review L2-1: barsMatchTimeframe', () => {
 });
 
 describe('chartReadProps', () => {
-  it('1D: the raw candles and their note, the Rule chip on, the default marks', () => {
+  it('1D: the raw candles (no note on the plot, R7-3), the Rule chip on, every mark that exists drawn (ST-7)', () => {
     const p = chartReadProps(at());
-    expect(p).toEqual({ candleBasis: 'raw', basisNote: 'prices unadjusted', ruleChip: { on: true, label: 'Rule', disabled: false }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: [1, 4, 5, 6], lit: [], dailyDates: ['2026-11-17'] } });
+    expect(p).toEqual({ candleBasis: 'raw', ruleChip: { on: true, label: 'Rule' }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: ALL, lit: [], dailyDates: ['2026-11-17'] } });
   });
-  it('1W: the chip and the marks; no basis and no note (1W bars are raw already, UC-5)', () => {
+  it('1W: the chip and the marks; no basis (1W bars are raw already, UC-5)', () => {
     const p = chartReadProps(at({ timeframe: '1W' }));
     expect(p.candleBasis).toBeUndefined();
     expect(p.basisNote).toBeUndefined();
-    expect(p.ruleMarks.shown).toEqual([1, 4, 5, 6]);
+    expect(p.ruleMarks.shown).toEqual(ALL);
   });
-  it('the Rule chip off: the chip stays, the marks go — unless the chart is compact (then every mark that exists, PG-3)', () => {
-    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', basisNote: 'prices unadjusted', ruleChip: { on: false, label: 'Rule', disabled: false } });
-    expect(chartReadProps(at({ ruleOn: false, compact: true, lit: [4, 1] })).ruleMarks).toMatchObject({ shown: [1, 2, 3, 4, 5, 6, 7], lit: [4, 1] });
-    expect(chartReadProps(at({ ruleOn: false, compact: true })).ruleChip).toEqual({ on: true, label: 'Rule', disabled: true });
+  it('the Rule chip off: the chip stays, the marks go — but the shown card\'s marks stay, lit (ST-7)', () => {
+    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', ruleChip: { on: false, label: 'Rule' } });
+    expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleMarks).toMatchObject({ shown: [1, 4], lit: [4, 1] });
+    expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleChip).toEqual({ on: false, label: 'Rule' });
   });
   it('the Battle chart: one 20-day stub, labelled with the record\'s day — no chip, no marks, no basis (MK-5, MK-7, UC-5)', () => {
     const p = chartReadProps(at({ battle: true, timeframe: '1D' }));
@@ -57,7 +58,7 @@ describe('chartReadProps', () => {
   });
   it('a read that shows no checks: the 1D candles still unadjusted under it (CR-7); no chip, no marks; Battle and 1W nothing', () => {
     for (const k of ['UNKNOWN_V', 'SPLIT', 'ABSENT']) {
-      expect(chartReadProps(at({ line: L[k] }))).toEqual({ candleBasis: 'raw', basisNote: 'prices unadjusted' });
+      expect(chartReadProps(at({ line: L[k] }))).toEqual({ candleBasis: 'raw' });
       expect(chartReadProps(at({ line: L[k], timeframe: '1W' }))).toBeNull();
       expect(chartReadProps(at({ line: L[k], battle: true }))).toBeNull();
     }
@@ -69,22 +70,24 @@ describe('chartReadProps', () => {
   it('any other timeframe (the bomb views): nothing', () => {
     for (const tf of ['bomb', 'spectate', '1M']) expect(chartReadProps(at({ timeframe: tf }))).toBeNull();
   });
-  it('regime: the marks 1, 2, 3', () => {
-    expect(chartReadProps(at({ line: L.REGIME_A })).ruleMarks.shown).toEqual([1, 2, 3]);
+  it('regime: every mark the record has (Rule on), the uptrend\'s 1, 2, 3 lit by the read card (ST-7)', () => {
+    const exist = [...new Set(L.REGIME_A.marks.map((m) => m.n))].sort((a, b) => a - b);
+    expect(chartReadProps(at({ line: L.REGIME_A, lit: [1, 2, 3] })).ruleMarks).toMatchObject({ shown: exist, lit: [1, 2, 3] });
   });
 });
 
 describe('FX-4 (founder Q-4): on 1W with SMA on, marks 1, 2 and 3 are not drawn, lit or unlit', () => {
   it('1W + SMA: 1 – 3 leave the shown and the lit lists; every other mark stays', () => {
-    expect(chartReadProps(at({ timeframe: '1W', smaOn: true })).ruleMarks).toMatchObject({ shown: [4, 5, 6], lit: [] });
-    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, line: L.REGIME_A })).ruleMarks.shown).toEqual([]);
-    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, compact: true, lit: [2, 3] })).ruleMarks).toMatchObject({ shown: [4, 5, 6, 7], lit: [] });
-    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, compact: true, lit: [4, 1] })).ruleMarks.lit).toEqual([4]);
+    expect(chartReadProps(at({ timeframe: '1W', smaOn: true })).ruleMarks).toMatchObject({ shown: [4, 5, 6, 7], lit: [] });
+    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, lit: [2, 3] })).ruleMarks).toMatchObject({ shown: [4, 5, 6, 7], lit: [] });
+    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, lit: [4, 1] })).ruleMarks.lit).toEqual([4]);
+    // the Rule chip off and a card citing only 1 – 3: nothing to draw at all
+    expect(chartReadProps(at({ timeframe: '1W', smaOn: true, ruleOn: false, lit: [1, 2, 3] })).ruleMarks).toBeUndefined();
   });
   it('SMA off, or 1D: the marks come back', () => {
-    expect(chartReadProps(at({ timeframe: '1W', smaOn: false })).ruleMarks.shown).toEqual([1, 4, 5, 6]);
-    expect(chartReadProps(at({ timeframe: '1D', smaOn: true })).ruleMarks.shown).toEqual([1, 4, 5, 6]);
-    expect(chartReadProps(at({ timeframe: '1D', smaOn: true, compact: true, lit: [2, 3] })).ruleMarks).toMatchObject({ shown: [1, 2, 3, 4, 5, 6, 7], lit: [2, 3] });
+    expect(chartReadProps(at({ timeframe: '1W', smaOn: false })).ruleMarks.shown).toEqual(ALL);
+    expect(chartReadProps(at({ timeframe: '1D', smaOn: true })).ruleMarks.shown).toEqual(ALL);
+    expect(chartReadProps(at({ timeframe: '1D', smaOn: true, lit: [2, 3] })).ruleMarks).toMatchObject({ shown: ALL, lit: [2, 3] });
   });
   it('the state that hides them is one named predicate, and its quiet line is the copy module\'s', () => {
     expect([weeklyAveragesHideMarks({ timeframe: '1W', smaOn: true }), weeklyAveragesHideMarks({ timeframe: '1W', smaOn: false }), weeklyAveragesHideMarks({ timeframe: '1D', smaOn: true }), weeklyAveragesHideMarks({ timeframe: 'battle', smaOn: true })]).toEqual([true, false, false, false]);
@@ -92,22 +95,27 @@ describe('FX-4 (founder Q-4): on 1W with SMA on, marks 1, 2 and 3 are not drawn,
   });
 });
 
-describe('PG-3: which marks show — the default set at full height, every mark compact, a tapped check\'s marks always, lit', () => {
-  it('full height, Rule on: the default set; a tapped check outside it joins it, lit', () => {
-    expect(chartReadProps(at()).ruleMarks).toMatchObject({ shown: [1, 4, 5, 6], lit: [] });
-    // valid · Pullback's default set is 1, 4, 5, 6: "50-day rising" (2, 3) adds its two marks, lit
-    expect(chartReadProps(at({ lit: [2, 3] })).ruleMarks).toMatchObject({ shown: [1, 2, 3, 4, 5, 6], lit: [2, 3] });
+describe('ST-7: Rule on draws every mark that exists, unlit unless the shown card lights it; Rule off draws only the card\'s', () => {
+  it('Rule on: every mark that exists; the card\'s marks lit', () => {
+    expect(chartReadProps(at()).ruleMarks).toMatchObject({ shown: ALL, lit: [] });
+    expect(chartReadProps(at({ lit: [2, 3] })).ruleMarks).toMatchObject({ shown: ALL, lit: [2, 3] });
   });
-  it('full height, Rule off: no marks — but a tapped check\'s marks show, lit, and the chip still reads off', () => {
+  it('Rule off: no marks — but the shown card\'s marks show, lit, and the chip still reads off', () => {
     expect(chartReadProps(at({ ruleOn: false })).ruleMarks).toBeUndefined();
     const p = chartReadProps(at({ ruleOn: false, lit: [4, 1] }));
     expect(p.ruleMarks).toMatchObject({ shown: [1, 4], lit: [4, 1] });
-    expect(p.ruleChip).toEqual({ on: false, label: 'Rule', disabled: false });
+    expect(p.ruleChip).toEqual({ on: false, label: 'Rule' });
   });
-  it('compact: every mark that exists; the chip pressed and disabled (it cannot turn them off)', () => {
+  it('a mark the record does not have is never drawn, with Rule on or off', () => {
+    const line = { ...L.VALID_PULLBACK, marks: L.VALID_PULLBACK.marks.filter((m) => m.n !== 6) };
+    expect(chartReadProps(at({ line })).ruleMarks.shown).toEqual([1, 2, 3, 4, 5, 7]);
+    expect(chartReadProps(at({ line, ruleOn: false, lit: [6, 5] })).ruleMarks).toMatchObject({ shown: [5], lit: [5] });
+  });
+  it('no prop asks for a compact chart or a disabled chip any more (the compact chart went)', () => {
     const p = chartReadProps(at({ compact: true, ruleOn: false }));
-    expect(p.ruleMarks.shown).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(p.ruleChip).toEqual({ on: true, label: 'Rule', disabled: true });
+    expect(p.ruleMarks).toBeUndefined();
+    expect(p.ruleChip).toEqual({ on: false, label: 'Rule' });
+    expect(Object.keys(p).sort()).toEqual(['candleBasis', 'ruleChip']);
   });
   it('a tapped mark that does not exist is never lit', () => {
     const regime = chartReadProps(at({ line: L.REGIME_A, lit: [9, 1] }));
