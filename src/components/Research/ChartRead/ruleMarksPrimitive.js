@@ -42,6 +42,15 @@ export const AXIS_LABEL_H = 22;
 export const LEADER = 10;
 /** A square keeps this gap from anything it must not touch (px). */
 const GAP = 1;
+/**
+ * SE-2 (build prompt of 4 Dec 2026): while any mark is lit, every unlit mark — its tick, its square and its number — is drawn
+ * at this strength (its ink mixed this far over the paper, opaque); the lit marks in full.
+ */
+export const UNLIT_STRENGTH = 0.4;
+/** SE-3: the hairline joining a square that cannot touch its tick to the tick's end (px wide). */
+export const HAIRLINE = 1;
+/** FA-7: a numbered square keeps this far (px) along its row from a plan word. */
+export const WORD_ROW_CLEAR = 16;
 
 /** LV-9: a plan line's width (px) — solid, a little heavier than an unlit mark. */
 export const PLAN_LINE = 1.6;
@@ -193,6 +202,36 @@ export function planRoomPx(words) {
   return n > 0 ? Math.ceil(n * PLAN_CHAR_W + 2 * PLAN_WORD_PAD + PLAN_CAP / 2 + PLAN_ROOM_SPARE) : 0;
 }
 
+/** SE-3: the gap (px) between a square at (x, cy) and an axis-aligned segment; 0 where they meet. */
+function rectToSegment(x, cy, g) {
+  const dx = Math.max(Math.min(g.x0, g.x1) - (x + SQUARE), 0, x - Math.max(g.x0, g.x1));
+  const dy = Math.max(Math.min(g.y0, g.y1) - (cy + SQUARE / 2), 0, cy - SQUARE / 2 - Math.max(g.y0, g.y1));
+  return Math.hypot(dx, dy);
+}
+
+/** SE-3: the gap (px) between a square at (x, cy) and a point; 0 where the square touches or holds it. */
+function rectToPoint(x, cy, [px, py]) {
+  return Math.hypot(Math.max(x - px, 0, px - (x + SQUARE)), Math.max(cy - SQUARE / 2 - py, 0, py - (cy + SQUARE / 2)));
+}
+
+/** SE-3: the hairline from a square at [x, cy] to the nearer of its tick's ends: { x0, y0 } the end, { x1, y1 } the square's edge. */
+function hairOf([x, cy], ends) {
+  const [ex, ey] = ends.map((e) => [e, rectToPoint(x, cy, e)]).sort((p, q) => p[1] - q[1])[0][0];
+  return { x0: ex, y0: ey, x1: clamp(ex, x, x + SQUARE), y1: clamp(ey, cy - SQUARE / 2, cy + SQUARE / 2) };
+}
+
+/** SE-3: does a hairline pass within an axis-aligned segment's drawn width (and a gap)? Checked a pixel at a time. */
+function hairMeets(h, g) {
+  const len = Math.hypot(h.x1 - h.x0, h.y1 - h.y0);
+  const half = g.w / 2 + GAP;
+  for (let i = 0, n = Math.max(1, Math.ceil(len)); i <= n; i += 1) {
+    const x = h.x0 + ((h.x1 - h.x0) * i) / n;
+    const y = h.y0 + ((h.y1 - h.y0) * i) / n;
+    if (x > Math.min(g.x0, g.x1) - half && x < Math.max(g.x0, g.x1) + half && y > Math.min(g.y0, g.y1) - half && y < Math.max(g.y0, g.y1) + half) return true;
+  }
+  return false;
+}
+
 /** Does an axis-aligned segment, drawn `w` wide, meet a square at (x, cy)? (FX-8 fault 1) */
 function segmentMeetsSquare(s, x, cy) {
   const half = s.w / 2 + GAP;
@@ -227,10 +266,13 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   // Review L2B-1: does any of a mark's own strokes fall in the pane? One that does not (panned or zoomed away, or its value
   // off the price scale) draws no square and is never pulled in — the library clips its strokes, as before FX-8.
   const inPane = (x0, x1, y0, y1) => (W === null || (x1 >= 0 && x0 <= W)) && (H === null || (y1 >= 0 && y0 <= H));
+  // SE-2: while any mark is lit, every unlit one is drawn at UNLIT_STRENGTH (its tick, square, number and hairline).
+  const anyLit = (scene?.items || []).some((m) => m.lit);
   for (const m of scene?.items || []) {
     const y = toY(m.value);
     if (!isNum(y)) continue;
     const w = m.lit ? LINE.lit : LINE.plain;
+    const dimmed = anyLit && !m.lit ? { dim: true } : {};
     if (m.kind === 'bracket') {
       const xs = (m.times || []).map(toX);
       const x = toX(m.time);
@@ -244,55 +286,86 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
       // A bracket in view stays inside the pane: the latest bar's half pitch can reach under the price scale.
       const x0 = W === null || !seen ? rx0 : clamp(rx0, 0.5, W - 0.5);
       const x1 = W === null || !seen ? rx1 : clamp(rx1, 0.5, W - 0.5);
-      lines.push({ op: 'line', x0: lx0, x1: lx1, y, w, n: m.n });
-      lines.push({ op: 'path', points: [[x0, yb - 4], [x0, yb], [x1, yb], [x1, yb - 4]], w, n: m.n });
+      lines.push({ op: 'line', x0: lx0, x1: lx1, y, w, n: m.n, ...dimmed });
+      lines.push({ op: 'path', points: [[x0, yb - 4], [x0, yb], [x1, yb], [x1, yb - 4]], w, n: m.n, ...dimmed });
       segments.push({ n: m.n, x0: lx0, x1: lx1, y0: y, y1: y, w }, { n: m.n, x0, x1, y0: yb, y1: yb, w },
         { n: m.n, x0, x1: x0, y0: yb - 4, y1: yb, w }, { n: m.n, x0: x1, x1, y0: yb - 4, y1: yb, w });
-      if (seen) wants.push({ n: m.n, lit: !!m.lit, y: yb, sides: [x1 + 3, x0 - SQUARE - 3] });
+      if (seen) wants.push({ n: m.n, lit: !!m.lit, ...dimmed, y: yb, touch: [[x1, yb], [x0 - SQUARE, yb]], ends: [[x1, yb], [x0, yb]] });
       continue;
     }
     const x = toX(m.time);
     if (!isNum(x)) continue;
     const x0 = x - (TICK_BARS / 2) * pitch;
     const x1 = x + (TICK_BARS / 2) * pitch;
-    lines.push({ op: 'line', x0, x1, y, w, n: m.n });
+    lines.push({ op: 'line', x0, x1, y, w, n: m.n, ...dimmed });
     segments.push({ n: m.n, x0, x1, y0: y, y1: y, w });
-    if (inPane(x0, x1, y, y)) wants.push({ n: m.n, lit: !!m.lit, y, sides: [x0 - SQUARE - 3, x1 + 3] });
+    if (inPane(x0, x1, y, y)) wants.push({ n: m.n, lit: !!m.lit, ...dimmed, y, touch: [[x0 - SQUARE, y], [x1, y]], ends: [[x0, y], [x1, y]] });
   }
   const placed = [];
+  const hairs = [];
   const STEP = SQUARE + 2;
-  const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + SQUARE / 2) : y) : clamp(y, T + SQUARE / 2, H - SQUARE / 2));
+  const S2 = SQUARE / 2;
+  const fit = (y) => (H === null ? (T > 0 ? Math.max(y, T + S2) : y) : clamp(y, T + S2, H - S2));
   const inside = (x) => x >= 0 && (W === null || x + SQUARE <= W);
-  const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP)
-    // LV-9: a square is never placed on a plan word (the word names a plan line; a square names a mark).
-    || plan.words.some((b) => x < b.x1 + GAP && x + SQUARE > b.x0 - GAP && cy - SQUARE / 2 < b.y1 + GAP && cy + SQUARE / 2 > b.y0 - GAP);
-  const squares = wants.map((s) => {
+  // FA-7 (build prompt of 4 Dec 2026): a square never shares a row with a plan word within WORD_ROW_CLEAR of it (LV-9: the
+  // word names a plan line; a square names a mark).
+  const nearWord = (x, cy) => plan.words.some((b) => cy - S2 < b.y1 + GAP && cy + S2 > b.y0 - GAP && x < b.x1 + WORD_ROW_CLEAR && x + SQUARE > b.x0 - WORD_ROW_CLEAR);
+  const onSquare = (x, cy) => placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP) || nearWord(x, cy);
+  const marksOnly = segments.filter((g) => typeof g.n === 'number');
+  // SE-3: the lit marks' squares first (the shown card cites them), so they take the touching places; then the rest in order.
+  const order = [...wants.filter((s) => s.lit), ...wants.filter((s) => !s.lit)];
+  const squares = order.map((s) => {
+    const own = marksOnly.filter((g) => g.n === s.n);
+    const others = marksOnly.filter((g) => g.n !== s.n);
     const onLine = (x, cy) => segments.some((g) => g.n !== s.n && segmentMeetsSquare(g, x, cy));
-    // Always BESIDE its own mark (the compact chart crowds all seven into a few dollars): its first end at its own height,
-    // the other end, each end a square above and below, then one or two squares further out from the first end.
-    const [a, b] = s.sides;
-    const out = a <= b ? -STEP : STEP;
-    const at = (list) => list.map(([x, v]) => [x, fit(s.y + v * STEP)]);
-    const near = at([[a, 0], [b, 0], [a, -1], [a, 1], [b, -1], [b, 1], [a + out, 0], [a + 2 * out, 0]]);
-    // Only when every nearby place holds a square: further out along its first end, at its height or a square off it.
-    const far = at(Array.from({ length: 40 }, (_, k) => [-1, 0, 1].map((v) => [a + (k + 3) * out, v])).flat());
-    const clear = ([px, py]) => inside(px) && !onSquare(px, py) && !onLine(px, py);
     const noSquare = ([px, py]) => inside(px) && !onSquare(px, py);
     // Review LB1-3: clear of every square and of the plan's strokes (another mark's line may still pass under it).
     const offPlan = ([px, py]) => noSquare([px, py]) && !plan.segments.some((g) => segmentMeetsSquare(g, px, py));
-    // Nearby and clear of every square and every other mark's line; else nearby and clear of every square (a line then
-    // passes UNDER it — the squares are drawn last, so no line is ever drawn across a number); else further out. A square
-    // sits on a plan line only where no place, near or further out, keeps it off one (review LB1-3); with no plan the
-    // order is exactly as before. With no room left anywhere, no square — never one on another square (review L2B-1).
-    const spot = near.find(clear) ?? near.find(offPlan) ?? far.find(clear) ?? far.find(offPlan)
-      ?? near.find(noSquare) ?? far.find(noSquare) ?? null;
+    const clear = ([px, py]) => offPlan([px, py]) && !onLine(px, py);
+    // SE-3: never where it could be read as another mark's — no other mark's stroke nearer the square than its own.
+    const owned = ([px, py]) => { const d = Math.min(...own.map((g) => rectToSegment(px, py, g))); return others.every((g) => rectToSegment(px, py, g) >= d); };
+    // SE-3: touching an end of its own tick, at its height — the far side from a plan word on its row first (FA-7), else the
+    // mark's own first side (a tick: left; the touch's bracket: right). A touching square needs no hairline.
+    const row = plan.words.filter((b) => s.y - S2 < b.y1 && s.y + S2 > b.y0);
+    const fromWords = ([px]) => Math.min(...row.map((b) => Math.max(b.x0 - (px + SQUARE), px - b.x1, 0)));
+    const [ta, tb] = s.touch;
+    const touch = (row.length > 0 && fromWords(tb) > fromWords(ta) ? [tb, ta] : [ta, tb]).filter(([, py]) => fit(py) === py);
+    let spot = touch.find(clear);
+    let joined = false;
+    if (!spot) {
+      // Else the nearest place by its distance to an end of the tick, joined to that end by one hairline: out along the row
+      // from either end, then a row above and below (over the tick too), up to four rows off and forty squares out.
+      const xl = Math.min(ta[0], tb[0]);
+      const xr = Math.max(ta[0], tb[0]);
+      const mids = [];
+      for (let x = xl + SQUARE + GAP; x + SQUARE <= xr - GAP; x += STEP) mids.push(x);
+      const around = [0, -1, 1, -2, 2, -3, 3, -4, 4].flatMap((j) => [
+        ...Array.from({ length: 40 }, (_, k) => [[xl - k * STEP, j], [xr + k * STEP, j]]).flat(),
+        ...(j === 0 ? [] : mids.map((x) => [x, j])),
+      ]).filter(([x, j]) => !(j === 0 && (x === xl || x === xr))).map(([x, j]) => [x, fit(s.y + j * STEP)])
+        .filter(([x, cy]) => !touch.some(([tx, ty]) => tx === x && ty === cy));
+      const ranked = around.map((p, i) => ({ p, i, d: Math.min(...s.ends.map((e) => rectToPoint(p[0], p[1], e))) }))
+        .sort((p, q) => p.d - q.d || p.i - q.i).map((c) => c.p);
+      // Its hairline never crosses another mark's line (it would join the square to that mark).
+      const free = (p) => !others.some((g) => hairMeets(hairOf(p, s.ends), g));
+      // Clear of every square, every other mark's line and the plan; else touching with another mark's line under it (the
+      // squares are drawn last, so no line crosses a number); else the nearest owned place with a line under it; else
+      // touching with a plan stroke under it. Never on another square, never near a plan word, never another mark's.
+      spot = ranked.find((p) => clear(p) && owned(p) && free(p)) ?? touch.find(offPlan) ?? ranked.find((p) => offPlan(p) && owned(p) && free(p))
+        // Pinched far out, a pane can hold no place nearer its own tick than another's: then the nearest clear place whose
+        // hairline crosses no other mark, the hairline saying whose it is (never no number for a mark the card cites); a
+        // plan stroke under it only after that.
+        ?? ranked.find((p) => clear(p) && free(p)) ?? ranked.find(clear) ?? touch.find(noSquare) ?? ranked.find(offPlan) ?? null;
+      joined = !!spot && !touch.includes(spot);
+    }
     if (!spot) return null;
     const [x, cy] = spot;
     placed.push({ x, y: cy });
-    return { op: 'square', x, y: cy, n: s.n, lit: s.lit };
-  }).filter(Boolean);
-  // The plan under every mark; its words over the marks' lines; the squares last (FX-8: a square always on top).
-  const ops = [...plan.under, ...lines, ...plan.words, ...squares];
+    if (joined) hairs.push({ op: 'hair', ...hairOf(spot, s.ends), w: HAIRLINE, n: s.n, ...(s.dim ? { dim: true } : {}) });
+    return { op: 'square', x, y: cy, n: s.n, lit: s.lit, ...(s.dim ? { dim: true } : {}) };
+  }).filter(Boolean).sort((p, q) => wants.findIndex((s) => s.n === p.n) - wants.findIndex((s) => s.n === q.n));
+  // The plan under every mark; the hairlines over the marks' lines, under the plan's words; the squares last (FX-8).
+  const ops = [...plan.under, ...lines, ...hairs, ...plan.words, ...squares];
   if (scene?.stub && isNum(scene.stub.value)) {
     const y = toY(scene.stub.value);
     if (isNum(y) && isNum(width)) {
@@ -587,18 +660,32 @@ export class RuleMarksPrimitive {
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
       const ops = withLeaders(layoutRuleMarks(this.scene, { ...at, width: mediaSize.width, height: mediaSize.height, top: this.topInset || 0, chartLines: this._lineYs(at.toY) }), leaderOps(labels, mediaSize.width));
       const { ink, paper } = this.colors;
-      const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : ink);
+      // SE-2: an unlit mark's ink while another is lit — mixed over the paper (opaque); where a colour is not hex, at that alpha.
+      const faint = mixHex(ink, paper, UNLIT_STRENGTH);
+      const inkOf = (o) => (o.dim && faint ? faint : ink);
+      const fade = (o) => { ctx.globalAlpha = o.dim && !faint ? UNLIT_STRENGTH : 1; };
+      const toneOf = (o) => (o.tone ? this.planColors[o.tone] || ink : inkOf(o));
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.setLineDash([]); // never dashed (MK-4; LV-9: the plan lines are solid too)
       for (const o of ops) {
         if (o.op === 'line') {
-          ctx.strokeStyle = ink; ctx.lineWidth = o.w;
+          fade(o);
+          ctx.strokeStyle = inkOf(o); ctx.lineWidth = o.w;
           ctx.beginPath(); ctx.moveTo(o.x0, o.y); ctx.lineTo(o.x1, o.y); ctx.stroke();
+          ctx.globalAlpha = 1;
         } else if (o.op === 'path') {
+          fade(o);
           ctx.strokeStyle = toneOf(o); ctx.lineWidth = o.w;
           ctx.beginPath(); o.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else if (o.op === 'hair') {
+          // SE-3: a square that cannot touch its tick, joined to the tick's end.
+          fade(o);
+          ctx.strokeStyle = inkOf(o); ctx.lineWidth = o.w;
+          ctx.beginPath(); ctx.moveTo(o.x0, o.y0); ctx.lineTo(o.x1, o.y1); ctx.stroke();
+          ctx.globalAlpha = 1;
         } else if (o.op === 'band') {
           ctx.fillStyle = toneOf(o);
           ctx.globalAlpha = PLAN_BAND_ALPHA;
@@ -624,14 +711,17 @@ export class RuleMarksPrimitive {
           const top = o.y - SQUARE / 2;
           ctx.lineWidth = 1;
           ctx.fillStyle = o.lit ? ink : paper;
-          ctx.strokeStyle = ink;
+          ctx.strokeStyle = inkOf(o);
           ctx.beginPath();
           if (typeof ctx.roundRect === 'function') ctx.roundRect(o.x, top, SQUARE, SQUARE, 3); else ctx.rect(o.x, top, SQUARE, SQUARE);
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = o.lit ? paper : ink;
+          ctx.fill();
+          fade(o);
+          ctx.stroke();
+          ctx.fillStyle = o.lit ? paper : inkOf(o);
           ctx.font = `700 9px ${this.font}`;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(String(o.n), o.x + SQUARE / 2, o.y + 0.5);
+          ctx.globalAlpha = 1;
         } else if (o.op === 'text') {
           ctx.font = `9.5px ${this.font}`;
           ctx.textAlign = o.align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle';
