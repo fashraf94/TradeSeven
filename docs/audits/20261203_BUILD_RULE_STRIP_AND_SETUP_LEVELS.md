@@ -1,6 +1,6 @@
 # Build report — the rule strip, and the setup's levels (Chart view, spec V1.3)
 
-**Claude Code, 3 Dec 2026.** Build prompt *The rule strip, and the setup's levels* (3 Dec 2026), with Claude Design round 7 (`docs/design/research-modal/Research Modal - Round 7 (standalone).html`) as amended by R7-1 – R7-6, the founder's rulings CL-1 – CL-6 and the archetype chat's levels rule `pullback-resume-levels/v0.1`. Spec of record: `docs/specs/CHART_READ_SPEC_V1.md`, amended to **V1.3** (the rulings recorded as adopted in §1.7; readings R-37 – R-65 in §1.8; questions Q-1 – Q-12 in §1.9). Checked against `main` at `87820c0e`; `main` merged into each branch before the push (§9).
+**Claude Code, 3 Dec 2026.** Build prompt *The rule strip, and the setup's levels* (3 Dec 2026), with Claude Design round 7 (`docs/design/research-modal/Research Modal - Round 7 (standalone).html`) as amended by R7-1 – R7-6, the founder's rulings CL-1 – CL-6 and the archetype chat's levels rule `pullback-resume-levels/v0.1`. Spec of record: `docs/specs/CHART_READ_SPEC_V1.md`, amended to **V1.3** (the rulings recorded as adopted in §1.7; readings R-37 – R-65 in §1.8; questions Q-1 – Q-13 in §1.9). Checked against `main` at `87820c0e`; `main` merged into each branch before the push (§9).
 
 No provider call and no model call anywhere in the build, its tests or its checks. No production read: every record comes from the store's own evaluator (`tfSetupV1`) through the fixture file `chartReadRecords.js`. No fenced file edited. No uid or email here.
 
@@ -20,9 +20,9 @@ No provider call and no model call anywhere in the build, its tests or its check
   - Eight defects were fixed, each with a row that failed first: LB1-1 / LB2-3, LB1-3 (b), LB1-4, LB2-2, LB2-4 / LB3-9, LB2-5, LB2-10 and LB3-5.
   - One test gap was closed by a row that catches its mutant (LB3-1).
   - One guard was widened (LB1-2), and two nits were tidied (LB3-6, LB3-7).
-  - The real-browser check of the fixes found one more: the first LB2-2 fix moved a word past the line it was leaving. It is fixed in a second commit with its own rows.
+  - The real-browser check of the fixes found one more: the first LB2-2 fix moved a word past the line it was leaving. It is fixed in a second commit. A third commit treats a line within 3 px of a plan line as one with it. Each has its own rows.
 - **PR C** is one line and its pin.
-- **For the founder:** twelve questions (§8) and the readings (§7). Nothing stopped on a ruling.
+- **For the founder:** thirteen questions (§8) and the readings (§7). Nothing stopped on a ruling.
 
 ---
 
@@ -157,7 +157,7 @@ Each PR had three lenses: fidelity and wording; the layout; and off means off, w
 | LB1-5 | Spec V1.3 not in PR B. | Refuted: the draft was uncommitted at review time. Nit: Q-2 should name the plan lines. | Spec committed; Q-2 names the plan lines. | — | `36ca9f3b` |
 | LB1-6 | A stop under half a cent prints *$0.00*. | Refuted: it cannot happen in the ranked stocks. | Reading R-65 | — | — |
 | LB2-1 | On a phone the levels card and ⑤ cannot be on screen together. | Refuted: at rest both are on screen at 664; ST-1 lets the page scroll; 320 × 640 is not §7.2's 664. | — | — | — |
-| LB2-2 | On a battle mount the word *Stop* was laid on the idea's dashed line, which then read as that line's title. | Confirmed | First fix: a word keeps off every line the chart draws. Second fix, from the browser check (§5): no line of the chart's may sit between a word and its own line; with no clear place beside it, the word sits centred on its own line (R-58). | planLines LB2-2 (the word on 123.6); then the battle geometry rows (*Stop* at 135.4 at 390 and at 231 at 1280, beyond the dashed line) | `114c3752`, `06fd2801` |
+| LB2-2 | On a battle mount the word *Stop* was laid on the idea's dashed line, which then read as that line's title. | Confirmed | First fix: a word keeps off every line the chart draws. Second fix, from the browser check (§5): no line of the chart's may sit between a word and its own line; with no clear place beside it, the word sits centred on its own line. Third fix: a line within 3 px of a plan line is one with it (R-58; the dense case is Q-13). | planLines LB2-2 (the word on 123.6); then the battle geometry rows (*Stop* at 135.4 at 390 and at 231 at 1280, beyond the dashed line); then the 320 row (*Target* centred at 66.4 where it belongs at 80.4) | `114c3752`, `06fd2801`, `d05e7d24` |
 | LB2-4 / LB3-9 | The pinned stack ignored the pane's edges and every pin but the first: a target tag's top sat at −10.6 at the default fit. | Confirmed | Labels laid in the gaps between all fixed labels and the pane's edges, with the least total movement (R-56). | planLines, three LB2-4 rows | `54185520` |
 | LB2-5 | A range moved before the read landed was thrown away: `applyOptions({ rightOffsetPixels })` resets the right edge, and the 1D rebuild fitted. | Confirmed as a regression against PR A. Browser: 1D −29.21 – 50.79 → 0 – 95.15; 1W −37.5 – 13.5 → 0 – 19.18. | Where the range sits decides: fitted again, put back exactly, or kept at the edge with the room (R-55). | StockChart.ruleMarks, the LB2-5 rows; browser control at `e949b5ae` | `c6be4a34` |
 | LB2-6 | The levels card makes every card's box taller at 664. | Question | Q-9 | — | — |
@@ -212,7 +212,7 @@ The checks:
 - **The squares:** no square sits on a plan word or a plan line, and every lit mark has its square.
 - **Today's price:** its label is never moved or covered.
 - **The tags:** every tag is opaque, inside the pane, and a full label from the next.
-- **The chart's own lines:** no plan word sits on one, or has one between it and its own line.
+- **The chart's own lines:** no plan word has one between it and its own line, and a word placed beside its line has none under it. A line within 3 px of a plan line counts as one with it. A word centred on its own line (the fallback where no place beside it is clear) is reported with the lines it covers, not failed: one row, below.
 
 At 390 × 844 on the ratio-above-1 record, the lines sit at y 42.4 and 93.7, the words at 28.4 and 107.7, and the tags at *211.61*@27.5, ⑤ *211.61*@49.5, ④ *194.61*@93.5 and *193.22*@115.5; today's price is at 71.5. The 1W chart draws the same plan from the week bar holding the record's day.
 
@@ -220,7 +220,8 @@ At 390 × 844 on the ratio-above-1 record, the lines sit at y 42.4 and 93.7, the
 - At 390 × 844 the plan's stop line is at y 107.4, among the chart's lines at 90.2, 101.6, 112 and the idea's dashed line at 122.7.
 - At 1280 × 800 the stop line is at 189, among 154.4, 177.3, 198.4 and 220.
 - In both, no place beside the stop line is clear of the chart's lines. *Stop* therefore sits centred on its own line, which runs into it (`levels-battle-1D-390x844-plot.png`, `levels-battle-1D-1280x800-plot.png`). *Target* keeps its place over its line.
-- Before the second LB2-2 fix, the same run put *Stop* 28 px under its line (390) and 42 px under (1280), just past the idea's dashed line, where it read as that line's title. That run reported no failure because its check looked only for a word on a line, not a line between.
+- At 390 the centred word's box covers the right ends of the lines at 101.6 and 112, which are 5.8 and 4.6 px from its own: question Q-13. At 1280 it is clear of every line.
+- Before the second LB2-2 fix, the same run put *Stop* 28 px under its line (390) and 42 px under (1280), just past the idea's dashed line, where it read as that line's title. That run reported no failure because its check looked only for a word on a line, not a line between. The next run found that the second fix had centred *Target* at 320 × 640 on today's price line, 2.3 px from its own line, where it had sat clear; hence the 3 px rule (`d05e7d24`). The final run puts it back at 80.4.
 - On the Battle chart (💣's rungs): no plan, no line, no room, and the card plain with no cites (`levels-battle-Battle-*.png`).
 
 ### 5.2 The room through every path (`room2`, 14 paths, 0 failures)
@@ -241,7 +242,7 @@ The room is in px past the last bar; *spacing* is the bar spacing.
 | 1D, panned back | −29.21 – 50.79 → 0 – 95.15 (fitted) | −58.42 – 21.58 kept |
 | 1W, panned back | −37.5 – 13.5 → 0 – 19.18 | −37.5 – 13.5 kept |
 
-### 5.4 The strip (PR A's checks, re-run on PR B's tree; 0 failures)
+### 5.4 The strip (PR A's checks, re-run on PR B's final source; 0 failures)
 
 The strip was checked in each read state (valid pullback, levels above one, regime, no setup, extended) at 390 × 844, 390 × 664, 320 × 640 and 1280 × 800:
 - one plot height under every scroll and card;
@@ -327,6 +328,7 @@ Shots: `strip-*`.
 | Q-10 | The autoscale takes the plan in, so where the stop is the lowest price in view (a zoomed 1D, or 1W) the candles shift on a step onto or off the card (review LB2-8). | The plan in the autoscale; the time range never moves. | Leave the plan out, so a line can fall off the pane. |
 | Q-11 | After PR C, a tab opened before a later flip of `CHART_READ_MODE` to `'on'` (levels still `'allowlist'`) would show the card to players off the list until it reloads (review LB3-2). | No change. | Flip the levels to `'on'` no later than the read; or `'allowlist'` asks the viewer's own verdict (see Q-12). |
 | Q-12 | Under the read's `'on'` and levels `'allowlist'`, the card follows the viewer's verdict, which the modal asks for only while `RESEARCH_MODAL_SHEET_MODE` is `'allowlist'` and reads once as it opens. With the sheet flag `'on'`, no one sees the card. Both fail closed (review LB3-3). | As built. | Is `'allowlist'` meant to depend on the sheet flag? |
+| Q-13 | Where lines of the chart's crowd a plan line on both sides, no place beside it is clear. The word then sits centred on its own line and covers the right ends of the lines near it: on the battle fixture at 390 × 844, two lines 4.6 and 5.8 px from the stop line (R-58). | Centred on its own line, which runs into it. | Leave the word out where no place is clear; the line and its tag still show. |
 
 ---
 
@@ -349,6 +351,6 @@ Shots: `strip-*`.
 6. **On the Levels card, switch to 1W, then back to 1D.** The lines show on both. Analysis → Chart keeps the card.
 7. **From a battle** (the Battle View):
    - on 1D the pill reads *Battle · n*, with no chips;
-   - the Levels card is as on a browse mount, and *Stop* never sits on the idea's line;
+   - the Levels card is as on a browse mount, and *Stop* sits beside or on its own red line, never past the idea's line;
    - on the Battle chart the cards are plain and nothing is drawn.
 8. **Sign in as a player off the allowlist** (or ask one). There is no *Levels* tab and no plan line.

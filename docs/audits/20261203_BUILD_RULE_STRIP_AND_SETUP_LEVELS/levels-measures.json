@@ -133,6 +133,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -276,6 +277,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -424,6 +426,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -547,6 +550,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -636,6 +640,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -778,6 +783,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -926,6 +932,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1049,6 +1056,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1138,6 +1146,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1280,6 +1289,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1393,7 +1403,7 @@
      "words": [
       {
        "text": "Target",
-       "y": 66.4,
+       "y": 80.4,
        "x0": 215.8,
        "x1": 259
       },
@@ -1428,10 +1438,9 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
-     "wordCentred": [
-      "Target"
-     ],
+     "wordCentred": [],
      "squareOnPlan": [],
      "chartLines": [
       68.7
@@ -1553,6 +1562,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1642,6 +1652,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1756,6 +1767,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -1904,6 +1916,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -2036,6 +2049,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -2134,6 +2148,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [],
      "squareOnPlan": [],
@@ -2292,6 +2307,9 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [
+      "Stop@107.4 over 101.6,112.0"
+     ],
      "wordParted": [],
      "wordCentred": [
       "Stop"
@@ -2391,6 +2409,7 @@
      "onToday": [],
      "litNoSquare": [],
      "wordOnLine": [],
+     "wordOverLines": [],
      "wordParted": [],
      "wordCentred": [
       "Stop"
