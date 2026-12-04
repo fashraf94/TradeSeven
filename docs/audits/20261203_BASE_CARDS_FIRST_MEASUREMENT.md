@@ -4,14 +4,15 @@
 **Status:** RESULTS. No product code changed. Counts only: no real book's holdings, no account id and no book id appear here.
 
 **Read these first (prompt rules 2 and 5):**
-- **One guard list was edited, in the same commit as the file it names.** `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js` now lists `scripts/experiments/base-cards-first-measurement/readProduction.mjs` by its exact name in `ALLOWED_OUTSIDE` (commit `b6384202`). The guard fails any file outside the store that names the `setupEvidence` collection, and this reader names it because it reads the stored setup records. No other test outside the experiment's folder was touched.
-- **One row of the full suite is red, and it was left red (Q-2).** The row is `api/_utils/practiceField/registryPresence.test.js` › "2. the registry is written at TWO sites…".
-  - It fails with "expected [ …(7) ] to deeply equal [ …(6) ]".
+- **One guard list was edited, in the same commit as the file it names.** `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js` now lists `scripts/experiments/base-cards-first-measurement/readProduction.mjs` by its exact name in `ALLOWED_OUTSIDE` (commit `b6384202`). The guard fails any file outside the store that names the `setupEvidence` collection, and this reader names it because it reads the stored setup records. One other test outside the experiment's folder was changed: the registry census below, after the run and on the founder's ruling (Q-2).
+- **One row of the full suite was red until the founder ruled (Q-2). On that ruling, the reader is now listed by exact filename.** The row is `api/_utils/practiceField/registryPresence.test.js` › "2. the registry is written at TWO sites…".
+  - It failed with "expected [ …(7) ] to deeply equal [ …(6) ]".
   - That row is a census: it lists every product file under `api/`, `scripts/` and `src/` that names the Practice Field book registry.
   - This reader names it once, `practiceFieldBooks/_registry`, to read which books are live. It never writes it.
-  - Rule 2 allows a listing only when an import guard fails because a script imports a module it reads. This reader imports nothing that names the registry: it names the stored document itself. So the census was not edited.
+  - Rule 2 allows a listing only when an import guard fails because a script imports a module it reads. This reader imports nothing that names the registry: it names the stored document itself. So the census was first left red and put to the founder.
   - The Directions paper test's listing in the same file was a different row (row 1). Its script imports `buildIdeaBookDoc`, which is the exception as written.
-  - The reader was not changed either, because the committed code is the code that produced the counts.
+  - **The founder's ruling (4 Dec):** list the reader, with the reason that it reads the registry and never writes it. Row 2 now lists `scripts/experiments/base-cards-first-measurement/readProduction.mjs` with that reason. Like the founder script, it is also pinned to read the registry with `.get()` and never to write it.
+  - The reader itself was not changed, so the committed code is still the code that produced the counts.
 - **The 5-minute bars came through an existing product function, called and never edited.** `fetchIntradayCandles` (`api/_utils/marketDataCache.js:871`) takes `{ interval: '5m', hoursBack }` and turns `hoursBack` into the request's `from` and `to` (`:882–886`). That is its one way to reach a past range. The probe proved it reaches far enough: ABBV returned 9,226 bars, the earliest at 9:30 am Eastern on 15 Jun, a day before the needed bar (9:55 am on 16 Jun, the first night's next session). The path has no timeout of its own.
 - **The first probe failed and was not retried.** It was AAPL, at 6:42:39 pm Central, and it failed with a transport error ("fetch failed") 70 ms after it was sent. That was 12 idle minutes after the last daily request, so a reused idle connection is the likely cause. It says nothing about what the function can reach. The run's own STOP rule had treated any probe failure as rule 5's STOP. The fetch was instead resumed in a fresh process with the next symbol as the probe. Every AAPL first-window cell reads "fetch failed".
 
@@ -629,15 +630,21 @@ No value, uid or book id was printed, copied, logged or committed. Every written
 
 ## 12. The full suite, the merged tree and the readable file
 
-**In plain terms.** The full Linux suite ran on this branch with the report in it, and one row is red. That row is the registry census, left red for the founder (Q-2). Every other row passed, and so did the lint gate. `main` had not moved, so this branch's tree is the merged tree.
+**In plain terms.** The first full Linux suite had one red row, the registry census. On the founder's ruling (Q-2) the reader is now listed there. `main` had moved by then, so it was merged in. The suite and the lint gate then ran again on the merged tree.
 
-- **The full suite** ran on `6f3e3e11` (the commit that added this report), in WSL, with `TZ=UTC` and 8 workers.
+- **The first full suite** ran on `6f3e3e11` (the commit that added this report), in WSL, with `TZ=UTC` and 8 workers.
   - 42,321 rows: 42,091 passed, 1 failed, 229 pending. It took 408 s.
-  - The one failure is `api/_utils/practiceField/registryPresence.test.js` row 2, described at the top. Nothing else failed.
+  - The one failure was `api/_utils/practiceField/registryPresence.test.js` row 2, described at the top.
   - The experiment's own rows passed: `baseCards.test.js` (63) and `setupEvidenceImportGuard.test.js` (75).
-- **The lint gate** (`npm run lint:gate`) ran on `6f3e3e11` and passed.
-- **The merged tree.** `origin/main` was re-fetched before the push and was still `68ca146f`, this branch's base. Nothing needed merging.
-- **The commit that adds this section** changes only this report's text, so the suite was not run again.
+  - The lint gate (`npm run lint:gate`) passed on `6f3e3e11` and on `6a6e0642`.
+- **The merge.** By 4 Dec, `main` had moved from `68ca146f` to `f7084ca5` (PRs #1156–#1158, the chart's rule strip and setup levels). It was merged into this branch.
+  - Every file `main` changed is under `src/` or `docs/`.
+  - None of them is imported by the experiment's scripts, which import only from `api/` and `scripts/`.
+  - So the merge changes no input to the counts.
+- **The census listing**, on the founder's ruling:
+  - With nothing planted, the census file passes all 10 rows.
+  - Each of four planted bugs turned row 2 red: the read turned into a set, a write added beside the read, the read no longer a `.get()`, and the listing removed.
+- **The suite on the merged tree with the listing:** the results are added in the next commit.
 
 **The readable file** is local and not committed: `scripts/output/base-cards-first-measurement/run-20261203/BASE_CARDS_FOR_THE_FOUNDER.md`. It names stocks and the founder's book's holdings (rule 11) and has:
 - "How to read this";
@@ -650,11 +657,13 @@ No value, uid or book id was printed, copied, logged or committed. Every written
 
 ## 13. Founder questions
 
-**In plain terms.** Two questions: the last night's first window, and the one red census row.
+**In plain terms.** Two questions, both ruled by the founder on 4 Dec. There is no re-fetch, and the reader is listed in the registry census.
 
-- **Q-1. Re-fetch 3 Dec's 5-minute bars?** For 80 of the 110 fetched stocks, the morning of 3 Dec was not yet published when the bars were fetched. The last night's first window (2 Dec, then 10:00 on 3 Dec) is therefore missing for most stocks: 4 of population A's 14 close-qualified watchlist plans, and 11 of the 24 real fills in the check. A re-fetch would be a second request per stock, which rule 5 forbids. The counts stand as they are unless the founder rules otherwise.
-- **Q-2. The registry census (`registryPresence.test.js` row 2): list this reader, or change it?** The row is red because `readProduction.mjs` names `practiceFieldBooks/_registry` to read the live books. Rule 2 did not allow listing it. There are two ways to turn the row green:
+- **Q-1. Re-fetch 3 Dec's 5-minute bars? Ruled: no re-fetch.** The counts stand as they are, with the last night's first window and those 11 fills missing.
+
+  The question as asked: For 80 of the 110 fetched stocks, the morning of 3 Dec was not yet published when the bars were fetched. The last night's first window (2 Dec, then 10:00 on 3 Dec) is therefore missing for most stocks: 4 of population A's 14 close-qualified watchlist plans, and 11 of the 24 real fills in the check. A re-fetch would be a second request per stock, which rule 5 forbids. The counts stand as they are unless the founder rules otherwise.
+- **Q-2. The registry census (`registryPresence.test.js` row 2): list this reader, or change it? Ruled: the first option, built.** Row 2 lists the reader by exact filename, with the reason that it reads the registry and never writes it. It also pins the reader to a `.get()` of the registry and to no write of it. The reader is unchanged.
+
+  The question as asked: the row is red because `readProduction.mjs` names `practiceFieldBooks/_registry` to read the live books. Rule 2 did not allow listing it. There are two ways to turn the row green:
   - **List the reader in row 2 by its exact filename**, `scripts/experiments/base-cards-first-measurement/readProduction.mjs`, with a reason line like the founder script's ("reads the registry, never writes it"). Like the other readers, it would get a row assertion that it never writes the registry.
   - **Rewrite the reader** so it finds the live books another way, for example the idea-book mandates by status. That would need a second production read before the counts could be re-made.
-
-  Until the founder rules, the row stays red and the counts stand.
