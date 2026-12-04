@@ -384,8 +384,9 @@ const DARK_BY_DESIGN = {
   // buildFlagMap never sees it and the integrity test below would fail the key
   // outright. Noted HERE so a flip is loud in the place a reader looks for the
   // dark runway; chartLevelsFlag.test.js asserts both halves.
-  //   Runway: 'off' ships with the levels build (PR B, dark): no card, no Levels
-  //   tab, no plan line. 'allowlist' (the cockpit allowlist) is that build's PR C;
+  //   Runway: 'off' shipped with the levels build (PR B, dark): no card, no Levels
+  //   tab, no plan line. CURRENT: 'allowlist' (the cockpit allowlist), that
+  //   build's PR C, 3 Dec 2026;
   //   'on' a later one-line founder PR, never a build PR. Each step moves the pin
   //   row in chartLevelsFlag.test.js in the same commit (BUILD_RULES §2).
   //   Rollback: one step back with its pin row.
