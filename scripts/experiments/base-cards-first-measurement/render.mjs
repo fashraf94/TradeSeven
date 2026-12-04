@@ -163,7 +163,7 @@ export function renderFounderFile({ counts, records, checks, fillChecks, divBook
   const m = counts.meta;
   const out = [
     '# The two base cards, first measurement — for the founder', '',
-    `Run ${m.dry ? '(DRY RUN, invented bars: nothing here is a market fact)' : ''} · L ${m.L} · ${m.nights.count} nights, ${m.nights.first} to ${m.nights.last}.`, '',
+    `${m.dry ? 'DRY RUN, invented bars: nothing here is a market fact · ' : ''}L ${m.L} · ${m.nights.count} nights, ${m.nights.first} to ${m.nights.last}.`, '',
     '## How to read this', '',
     'Each night, after the close, we looked at the stocks the book can pick from and asked which ones were in a "pullback and resume" setup: a stock in an uptrend that dipped to its 20-day average and closed back above it. Those are the **valid pullbacks**.',
     '',
@@ -172,6 +172,8 @@ export function renderFounderFile({ counts, records, checks, fillChecks, divBook
     'For every name on a watchlist we drew the same two lines the cards draw: a **stop** a little under the pullback low, and a **target** at the prior 20-day high. A plan "qualifies" when the possible gain to the target is at least as large as the possible loss to the stop. We checked that at the close, and again at **10:00 the next morning**, using the 5-minute bar that ends at 10:00. That 10:00 price is **reconstructed** from market data; a real fill could differ a little.',
     '',
     'Nobody chose or passed: no desk was asked. Nothing was bought. These are counts of what each card, as written, would have put in front of a desk.',
+    '',
+    'When a 10:00 price is missing, the 5-minute bar was not in the market data when we fetched it (each stock was asked for once). On the last night, 2 December, most stocks have none: the data for the morning of 3 December had not yet been published for them when we fetched it that evening. A price marked "the one request failed" is AAPL, whose single request failed.',
     '',
     cardPage('Trend Follower | Pullback and Resume', counts.trend, 'In plain terms: how often the Trend Follower would have had something to look at, and how often its plans offered at least 1 to 1.', VIEWS[0].gates),
     cardPage('Diversifier | Pullback and Resume · a new all-cash book', counts.cash, 'In plain terms: a brand-new Diversifier book holding only cash, every night. With nothing held, only sector leadership decides.', VIEWS[1].gates),
