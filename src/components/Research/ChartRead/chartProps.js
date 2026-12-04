@@ -11,6 +11,7 @@
 // drawn, unlit unless the card lights it; with it off only the card's own marks are drawn, lit.
 // LV-9: while the levels card is shown, its plan ({ stop, target, close, day }, levelsCard.js) rides with the marks on 1D
 // and 1W — `ruleMarks.plan`, with the words that label its lines — and never on the Battle chart. No plan, no key.
+// SE-1 (build prompt of 4 Dec 2026): on 1D and 1W with checks, `recentBars` — the chart opens on its last bars.
 
 import { CHART_READ_COPY as C } from './chartReadCopy.js';
 import { weekdayShort } from './format.js';
@@ -36,6 +37,32 @@ export const WEEKLY_AVERAGES_HIDE = Object.freeze([1, 2, 3]);
 export const weeklyAveragesHideMarks = ({ timeframe, smaOn }) => timeframe === '1W' && smaOn === true;
 
 /**
+ * SE-1 (build prompt of 4 Dec 2026): on open and on a change of timeframe the read's 1D and 1W charts show the last N bars,
+ * N = the plot's width ÷ RECENT_BAR_PX, never fewer than RECENT_MIN_BARS, never more than exist (Phase 0 point 1: the
+ * whole 1D window fitted is about 2.7 px a bar at a phone's 335 px plot, and the seven marks crowd its last 20 bars).
+ */
+export const RECENT_BAR_PX = 7;
+export const RECENT_MIN_BARS = 30;
+/** SE-1: how many bars a plot `width` px wide opens on — before the cap of the bars that exist. Pure. */
+export const recentBarCount = (width) => Math.max(RECENT_MIN_BARS, Math.floor(width / RECENT_BAR_PX));
+/**
+ * SE-1: the logical range that opens a chart of `count` bars on its last N, on a time scale `width` px wide that keeps
+ * `room` px past the last bar (R-55's plan room; 0 without it). Each bar spans (width − room) / N px and the last bar ends
+ * `room` px short of the right edge, so the room is kept (the library's setVisibleLogicalRange takes no right offset of
+ * its own). Null where every bar fits (N ≥ count: the chart is fitted, as today) or nothing is known. Pure.
+ * @param {{ count: number, width: number, room?: number }} p
+ * @returns {{ from: number, to: number }|null}
+ */
+export function recentRange({ count, width, room = 0 }) {
+  if (!(Number.isFinite(count) && count > 0) || !(Number.isFinite(width) && width > 0)) return null;
+  const n = recentBarCount(width);
+  if (n >= count) return null;
+  const r = Number.isFinite(room) && room > 0 && room < width ? room : 0;
+  const last = count - 1;
+  return { from: last - n + 0.5, to: last + 0.5 + (r * n) / (width - r) };
+}
+
+/**
  * @param {{ line: object|null, timeframe: string, battle: boolean, ruleOn: boolean, lit: number[], dailyDates: string[],
  *   smaOn?: boolean, plan?: object|null }} p   `line` is readLineOf's, or null when there is no read to show; `lit` the marks
  *   the shown card (or the tapped rule, on a wide screen) lights; `smaOn` the chart's SMA pill as it reports it (FX-4);
@@ -50,6 +77,8 @@ export function chartReadProps({ line, timeframe, battle, ruleOn, lit, dailyDate
   }
   if (timeframe !== '1D' && timeframe !== '1W') return null;
   const out = timeframe === '1D' ? { candleBasis: 'raw' } : {};
+  // SE-1: the read's 1D and 1W charts open on their last bars (StockChart applies it once per open and per timeframe).
+  out.recentBars = true;
   // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the range leaves them their room on every
   // card alike (StockChart: the time scale's right offset in px). Never on the Battle chart (returned above).
   if (planRoom === true) out.planRoom = planRoomPx([C.levels.stop, C.levels.target]);

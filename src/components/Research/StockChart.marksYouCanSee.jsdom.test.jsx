@@ -4,16 +4,18 @@
 // StockChart with a faked library that records what the chart is built with and keeps its time scale's range.
 //   SE-4   no helper series carries a label on the price scale or a price line: the volume (1D, 1W, Battle and the legacy
 //          💣 chart alike, for everyone — Phase 0 point 3); the candles keep theirs.
+//   SE-1   the read's 1D and 1W charts open on their last N bars (N = the plot's width ÷ 7, at least 30, at most every bar),
+//          the plan's room kept; once per open and per timeframe; a range the player moved is kept; Battle untouched.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const log = vi.hoisted(() => ({ charts: [] }));
+const log = vi.hoisted(() => ({ charts: [], width: 0 }));
 vi.mock('lightweight-charts', () => {
   const makeSeries = (kind, chart, opts) => {
     const s = {
-      kind, opts: { ...(opts || {}) }, added: { ...(opts || {}) }, applied: [], data: null, setData(d) { s.data = d; }, createPriceLine(o) { return o; }, removePriceLine() {}, setMarkers() {},
+      kind, opts: { ...(opts || {}) }, added: { ...(opts || {}) }, applied: [], data: null, setData(d) { s.data = d; if (kind === 'Candlestick') chart.len = d.length; }, createPriceLine(o) { return o; }, removePriceLine() {}, setMarkers() {},
       priceScale() { return { applyOptions() {} }; }, applyOptions(o) { s.applied.push(o); Object.assign(s.opts, o); }, priceToCoordinate: (p) => 1000 - p,
       attachPrimitive(p) { p.attached({ chart, series: s, requestUpdate() {} }); }, detachPrimitive(p) { p.detached(); },
     };
@@ -22,8 +24,8 @@ vi.mock('lightweight-charts', () => {
   return {
     createChart: (el, opts) => {
       const ts = {
-        range: null, calls: [], width: () => 0,
-        applyOptions() {}, scrollToRealTime() {},
+        range: null, calls: [], width: () => log.width, options: [],
+        applyOptions(o) { ts.options.push(o); }, scrollToRealTime() {},
         fitContent() { ts.calls.push('fit'); ts.range = { from: -0.5, to: chart.len - 0.5 }; },
         setVisibleLogicalRange(r) { ts.calls.push(['set', { from: r.from, to: r.to }]); ts.range = { from: r.from, to: r.to }; },
         getVisibleLogicalRange() { return ts.range ? { ...ts.range } : null; },
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-18T18:44:00.000Z'));
   log.charts.length = 0;
+  log.width = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
@@ -109,5 +112,124 @@ describe('SE-4: no helper series carries a price-scale label or a price line (fo
     const helpers = chart().series.filter((s) => s.kind !== 'Candlestick');
     expect(helpers.length).toBeGreaterThan(1);
     expect(helpers.every((s) => s.added.lastValueVisible === false)).toBe(true);
+  });
+});
+
+describe('SE-1: the read\'s 1D and 1W charts open on their last N bars (N = the plot\'s width ÷ 7, 30 at least, every bar at most)', () => {
+  // The time scale's width is read a frame after the chart is built (the library lays out first): frames run by hand.
+  let frames;
+  const runFrames = () => act(() => { for (let i = 0; i < 10 && frames.length > 0; i += 1) { const fs = frames.splice(0); fs.forEach((f) => f()); } });
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const D200 = daily(200);
+  const sets = (c = chart()) => c.ts.calls.filter((x) => Array.isArray(x) && x[0] === 'set').map((x) => x[1]);
+
+  it.each([
+    [335, 47], [390, 55], [600, 85], [1100, 157],
+  ])('a %i px plot over 200 bars: the last %i, the last bar at the right edge', (width, n) => {
+    log.width = width;
+    render({ ohlcvData: D200, recentBars: true });
+    expect(sets()).toEqual([]); // not before the chart has its width
+    runFrames();
+    expect(sets()).toEqual([{ from: 199 - n + 0.5, to: 199.5 }]);
+  });
+  it('fewer bars than N (60 bars on a 600 px plot, N 85): every bar, fitted — as today', () => {
+    log.width = 600;
+    render({ recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([]);
+    expect(chart().ts.calls).toEqual(['fit']);
+  });
+  it('the floor of 30: a 150 px plot opens on the last 30 bars, not 21', () => {
+    log.width = 150;
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([{ from: 199 - 30 + 0.5, to: 199.5 }]);
+  });
+  it('the plan\'s room (R-55) is kept: the last bar ends the room short of the right edge, at the same spacing', () => {
+    log.width = 335;
+    render({ ohlcvData: D200, recentBars: true, planRoom: 52 });
+    runFrames();
+    const [r] = sets();
+    expect(r.from).toBe(199 - 47 + 0.5);
+    const spacing = 335 / (r.to - r.from);
+    expect(spacing).toBeCloseTo((335 - 52) / 47, 9);
+    expect((r.to - 199.5) * spacing).toBeCloseTo(52, 9);
+  });
+  it('1W too, and again on a change of timeframe (1D → 1W → 1D)', () => {
+    log.width = 335;
+    const W = daily(400).filter((_, i) => i % 5 === 0).map((d) => ({ ...d }));
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([{ from: 152.5, to: 199.5 }]);
+    render({ ohlcvData: W, timeframe: '1W', recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([{ from: W.length - 1 - 47 + 0.5, to: W.length - 0.5 }]);
+    render({ ohlcvData: D200, timeframe: '1D', recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([{ from: 152.5, to: 199.5 }]);
+  });
+  it('a range the player set is kept: after a pan, a rebuild (a new height, a live bar) restores it and opens nothing', () => {
+    log.width = 335;
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    const panned = { from: 80.5, to: 120.5 };
+    chart().ts.range = { ...panned }; // the player pans back
+    render({ ohlcvData: D200, recentBars: true, height: 300 });
+    runFrames();
+    expect(sets()).toEqual([panned]);
+    render({ ohlcvData: [...D200.slice(0, -1), { ...D200.at(-1), close: D200.at(-1).close + 1 }], recentBars: true, height: 300 });
+    runFrames();
+    expect(sets()).toEqual([panned]);
+  });
+  it('the player can pinch out to the whole history: a range showing every bar, once settled, is kept too', () => {
+    log.width = 335;
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    chart().ts.range = { from: -0.5, to: 199.5 }; // pinched out to every bar
+    render({ ohlcvData: D200, recentBars: true, height: 300 });
+    runFrames();
+    expect(sets()).toEqual([{ from: -0.5, to: 199.5 }]);
+  });
+  it('a range the player moved before the read landed is kept (the read arriving opens nothing)', () => {
+    log.width = 335;
+    render({ ohlcvData: D200 });
+    runFrames();
+    chart().ts.range = { from: 60.5, to: 100.5 };
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([]);
+  });
+  it('the read landing on a chart still fitted (no rebuild, a wide screen): opens on the last bars then', () => {
+    log.width = 600;
+    render({ ohlcvData: D200 });
+    runFrames();
+    expect(chart().ts.calls).toEqual(['fit']);
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([{ from: 199 - 85 + 0.5, to: 199.5 }]);
+  });
+  it('not laid out after a few frames: the fit stays (no range from a width of 0)', () => {
+    log.width = 0;
+    render({ ohlcvData: D200, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([]);
+  });
+  it('without recentBars (off the read\'s path, and every chart today): no range set, the fit as today', () => {
+    log.width = 335;
+    render({ ohlcvData: D200 });
+    runFrames();
+    expect(chart().ts.calls).toEqual(['fit']);
+  });
+  it('the Battle chart is unchanged: no range set even if handed the prop', () => {
+    log.width = 335;
+    render({ ohlcvData: D200, timeframe: 'battle', battlePill: { label: 'Battle' }, recentBars: true });
+    runFrames();
+    expect(sets()).toEqual([]);
+    expect(chart().ts.calls).toEqual(['fit']);
   });
 });

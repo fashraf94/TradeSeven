@@ -10,6 +10,7 @@ import { priceDecimals } from './priceFormat';
 import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks, placePlan } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
+import { recentRange } from './ChartRead/chartProps.js';
 import { readToken } from '../../theme/cssTokens.js';
 
 const TIMEFRAMES = [
@@ -124,6 +125,9 @@ const StockChart = ({
   //                bar is touched the OHLC row shows that bar, as today. Absent (null): the OHLC row, as today.
   //   planRoom     LV-9: px the 1D / 1W range leaves past the last bar while the setup's levels can be drawn (the same
   //                on every card). Absent (null): no call to the time scale — the range as today.
+  //   recentBars   SE-1 (build prompt of 4 Dec 2026): true on the read's 1D and 1W charts — on open and on a change of
+  //                timeframe the chart shows its last N bars (chartProps.recentRange), unless the player has moved the
+  //                range by then; a range the player sets is kept. Absent (false): the range as today.
   candleBasis = null,
   ruleMarks = null,
   dailyStub = null,
@@ -131,6 +135,7 @@ const StockChart = ({
   readPath = false,
   topLine = null,
   planRoom = null,
+  recentBars = false,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -151,6 +156,9 @@ const StockChart = ({
   const savedBarsRef = useRef({ last: -1, width: 0 });
   const builtRoomRef = useRef({ chart: null, room: 0 });
   const planRoomRef = useRef(null);
+  // SE-1: the timeframe the opening range was last settled for (applied, or the player's own range kept); a change of
+  // timeframe unsettles it.
+  const recentRef = useRef({ timeframe: null, settled: false });
   const lastTimeframeRef = useRef(null);
   // ST-9: is a bar touched (the crosshair on a bar)? Kept as state only where a top line is handed (the ref below), so
   // every other chart renders as today.
@@ -1246,6 +1254,37 @@ const StockChart = ({
       built.room = room;
     } catch { /* the range as it is */ }
   }, [planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // SE-1 (build prompt of 4 Dec 2026): on open and on a change of timeframe, the read's 1D and 1W charts show their last N
+  // bars (N = the plot's width ÷ 7 px, at least 30, at most every bar: chartProps.recentRange), the plan's room kept. Once
+  // per timeframe: applied only to a range still showing every bar (the chart's own fit); a range the player has moved is
+  // kept, and so is every range after (a rebuild restores the saved range, the chart setup above). The plot's width is the
+  // time scale's, known only once the chart has laid out — so it is read a frame later. Absent (false): nothing here runs.
+  useEffect(() => {
+    const st = recentRef.current;
+    if (st.timeframe !== timeframe) { st.timeframe = timeframe; st.settled = false; }
+    const chart = chartRef.current;
+    if (!recentBars || st.settled || !chart || (timeframe !== '1D' && timeframe !== '1W') || typeof requestAnimationFrame !== 'function') return undefined;
+    let frame = null;
+    let tries = 0;
+    const settle = () => {
+      frame = null;
+      if (chartRef.current !== chart) return;
+      try {
+        const ts = chart.timeScale();
+        const width = ts.width();
+        // not laid out yet: a few frames more, then the fit stays
+        if (!(Number.isFinite(width) && width > 0)) { if (++tries < 5) frame = requestAnimationFrame(settle); return; }
+        st.settled = true;
+        const last = chartData.length - 1;
+        if (rangeAt(ts.getVisibleLogicalRange(), last) !== 'all') return; // the player's own range
+        const range = recentRange({ count: chartData.length, width, room: builtRoomRef.current.chart === chart ? builtRoomRef.current.room : 0 });
+        if (range) ts.setVisibleLogicalRange(range);
+      } catch { st.settled = true; /* the range as it is */ }
+    };
+    frame = requestAnimationFrame(settle);
+    return () => { if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame); };
+  }, [recentBars, planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that
