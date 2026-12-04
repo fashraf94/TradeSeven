@@ -48,7 +48,7 @@ Every claim below was read or run in this session at `0c098b89` unless it says o
 
 | Deliverable | Done | Proof |
 |---|---|---|
-| The model, pure and Node-clean | Yes | `ideaPageModel.js`. Its one import is `src/data/practiceFieldSlots.js` (`ideaPageModel.js:32`). Row 10 scans the folder for every other import and for browser APIs |
+| The model, pure and Node-clean | Yes | `ideaPageModel.js`. Its one import is `src/data/practiceFieldSlots.js` (`ideaPageModel.js:33`). Row 10 scans the folder for every other import and for browser APIs |
 | The checker, C-1 to C-15 (and C-16 to C-18) | Yes | `ideaPageModel.js:94-383`. Every rule has a row that makes it fail at its path (row 2) |
 | The reader (RP-9, RP-10) | Yes | `ideaPageModel.js:392-491`; rows 3 and 4 |
 | The geometry and `CHART_BOX` | Yes | `ideaPageModel.js:58`, `:505-613`; row 5 |
@@ -92,7 +92,7 @@ All were VERIFIED at `01825bcc` in the preamble (`20261204_BUILD_IDEA_PAGE_I1_PR
 - the house universe, `ALL_TICKERS` (`api/_utils/rankingConfig.js:381`);
 - the older list, `STOCKS` (`src/data/assets.js:8`).
 
-The builder exports the first as `houseSymbols()` (`build-sample-views.mjs:45-47`) and throws if a sample uses one. Row 9 checks every sample symbol against both lists and the fund list (`build-sample-views.test.js:102-116`). It also checks against the company names of `STOCKS` (`:134-143`).
+The builder exports the first as `houseSymbols()` (`build-sample-views.mjs:45-47`) and throws if a sample uses one. Row 9 checks every sample symbol against both lists and the fund list (`build-sample-views.test.js:103-117`). It also checks against the company names of `STOCKS` (`:136-144`).
 
 **F3. The names.** Eight states, recorded in the preamble's F3 table and adopted by IA-12:
 
@@ -376,7 +376,7 @@ These are reported, not fixed.
 
 ## 10. Files on the branch
 
-Nine commits on `01825bcc`. The first eight:
+Ten commits on `01825bcc`. The first eight:
 
 1. `63f80a13`: the build prompt, spec V1.1 and Amendment A, verbatim.
 2. `e3fd7531`: the model, the twelve samples, the builder and the tests.
@@ -387,7 +387,7 @@ Nine commits on `01825bcc`. The first eight:
 7. `c2cc598f`: the two rows the battery found missing.
 8. `0c098b89`: a sale starting between two points (found by the battery).
 
-The ninth adds this report and the review record. No later commit changes code.
+The ninth adds this report and the review record, and the tenth corrects three of this report's line citations. Neither changes code.
 
 | File | Lines | What |
 |---|---|---|
