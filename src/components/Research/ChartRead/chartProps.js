@@ -32,6 +32,11 @@ export const READ_CONTROL_ROW_H = 57;
  * chart and the levels card under it. Below it the phone's strip — on a phone, and from 431 to 699 in the modal's box.
  */
 export const READ_WIDE_MIN = 700;
+/**
+ * FA-8 (build prompt of 4 Dec 2026, founder Q-9): the window width (px) from which the levels card sets the stop and the
+ * target side by side (the strip's card on a phone, and the card under the chart). Below it they stack as before.
+ */
+export const LEVELS_TWO_COL_MIN = 360;
 
 /** FX-4 (founder Q-4): the marks the weekly averages would contradict — the 20-day, the 50-day, the 50-day five sessions ago. */
 export const WEEKLY_AVERAGES_HIDE = Object.freeze([1, 2, 3]);

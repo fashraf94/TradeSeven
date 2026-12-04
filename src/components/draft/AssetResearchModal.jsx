@@ -55,7 +55,7 @@ import { useChartRead } from '../Research/ChartRead/useChartRead';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf } from '../Research/ChartRead/format';
-import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN } from '../Research/ChartRead/chartProps';
+import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
 import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
 import { LevelsCard } from '../Research/ChartRead/ChartReadCards';
@@ -626,6 +626,8 @@ const AssetResearchModal = ({
   // FA-5 (build prompt of 4 Dec 2026, founder Q-6): the rules column and the levels card under the chart from READ_WIDE_MIN
   // (the window's width, followed as it changes); below it the phone's strip, in the modal's box from 431 to 699.
   const readWide = viewportW >= READ_WIDE_MIN;
+  // FA-8 (founder Q-9): from LEVELS_TWO_COL_MIN wide the levels card sets the stop and the target side by side.
+  const levelsTwoCol = viewportW >= LEVELS_TWO_COL_MIN;
   // The setup's levels (build prompt of 3 Dec 2026, LV-1 – LV-10): CHART_LEVELS_MODE for this player (the cockpit
   // allowlist under 'allowlist': the read's own answer while CHART_READ_MODE is 'allowlist', else the viewer's verdict), on
   // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
@@ -1206,7 +1208,7 @@ const AssetResearchModal = ({
                 {/* LV-10: on a wide screen the setup's levels sit under the chart (screen J). */}
                 {readWide && levelsCard && (
                   <section ref={levelsWideRef} aria-label={CHART_READ_COPY.levels.label} data-chart-levels-wide="" style={{ padding: '12px 16px 4px', maxWidth: 460 }}>
-                    <LevelsCard card={levelsCard} battle={battleShown} />
+                    <LevelsCard card={levelsCard} battle={battleShown} twoCol={levelsTwoCol} />
                   </section>
                 )}
               </div>
@@ -1228,7 +1230,7 @@ const AssetResearchModal = ({
               {band}
               {stripped && (
                 <ChartReadStrip ref={stripRef} strip={readStrip} index={stripAt} onIndex={setStripIndex} battle={battleShown}
-                  weeklyHide={readWeeklyHide} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
+                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
               )}
             </div>
             {/* ST-10: the page — the other reading and what separates them, today so far, the context, the footer. */}

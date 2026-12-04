@@ -366,6 +366,80 @@ describe('FA-5 — the column and the card under the chart from 700 px; the phon
   }, 30_000);
 });
 
+describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by side; below 360 they stack as today', () => {
+  /** The card's shape: its columns, and each level's parts in order (word, price, cite, cost). */
+  const shape = (card) => {
+    const pair = card.querySelector('[data-levels-pair]');
+    const rows = [...card.querySelectorAll('[data-levels-row]')];
+    return {
+      cols: card.dataset.levelsCols ?? null,
+      pair: pair ? [...pair.children].map((c) => c.dataset.levelsRow ?? null) : null,
+      grid: pair?.style.gridTemplateColumns ?? null,
+      rowsInCard: rows.map((r) => r.parentElement === card),
+      parts: rows.map((r) => ['[data-levels-word]', '[data-levels-price]', '[data-levels-cite]', '[data-levels-cost]'].map((q) => !!r.querySelector(q))),
+    };
+  };
+  /** What follows the levels, in order: the ratio, LV-5's line, the footer (and on a battle mount FA-1's line). */
+  const after = (card) => {
+    const pair = card.querySelector('[data-levels-pair]');
+    const out = [];
+    for (let el = pair?.nextElementSibling; el; el = el.nextElementSibling) out.push(Object.keys(el.dataset).find((k) => k.startsWith('levels')) ?? null);
+    return out;
+  };
+  const TWO = { cols: '2', pair: ['stop', 'target'], grid: 'repeat(2, minmax(0, 1fr))', rowsInCard: [false, false], parts: [[true, true, true, true], [true, true, true, true]] };
+  it.each([[390], [360]])('%i px: two columns, the stop on the left — each with its price, cite and risk or reward; then the ratio, LV-5\'s line and the footer', async (w) => {
+    await open('LEVELS_ABOVE_ONE', { width: w, price: 203.4 });
+    await toLevelsCard();
+    const card = shownCard();
+    expect(card.dataset.levelsState).toBe('full');
+    expect(shape(card)).toEqual(TWO);
+    expect(after(card)).toEqual(['levelsRatioRow', 'levelsToday', 'levelsFoot']);
+  }, 30_000);
+  it.each([[359], [320]])('%i px: stacked as today — the stop row over the target row', async (w) => {
+    await open('LEVELS_ABOVE_ONE', { width: w });
+    await toLevelsCard();
+    expect(shape(shownCard())).toEqual({ cols: '1', pair: null, grid: null, rowsInCard: [true, true], parts: [[true, true, true, true], [true, true, true, true]] });
+  }, 30_000);
+  it('a battle mount at 390 on the Battle chart: two columns, no cite (ST-11), FA-1\'s line last', async () => {
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
+    await toLevelsCard();
+    expect(shape(shownCard())).toMatchObject({ cols: '2', pair: ['stop', 'target'] });
+    expect(after(shownCard()).at(-1)).toBe('levelsAgent');
+    await click(chartBtn('battle'));
+    const card = shownCard();
+    expect(shape(card)).toEqual({ ...TWO, parts: [[true, true, false, true], [true, true, false, true]] });
+  }, 30_000);
+  it('LV-6 (no target) and LV-7 keep their own shapes at 390', async () => {
+    await open('BOTH_PATTERNS', { width: 390 });
+    await toLevelsCard();
+    expect(shownCard().dataset.levelsState).toBe('noTarget');
+    expect(shape(shownCard())).toMatchObject({ cols: '1', pair: null, rowsInCard: [true] });
+    expect(shownCard().querySelector('[data-levels-prior-high]')).toBeTruthy();
+    const body = structuredClone(RB.LEVELS_ABOVE_ONE);
+    body.read.facts.ATR = null;
+    act(() => root.unmount()); container.remove(); fresh();
+    await open('LEVELS_ABOVE_ONE', { width: 390, body });
+    await toLevelsCard();
+    expect(shownCard().dataset.levelsState).toBe('unavailable');
+    expect(shownCard().querySelectorAll('[data-levels-row], [data-levels-pair]').length).toBe(0);
+  }, 30_000);
+  it('the card under the chart on a wide screen: two columns', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 1024 });
+    expect(shape($('[data-chart-levels-wide] [data-strip-card-kind="levels"]'))).toEqual(TWO);
+  }, 30_000);
+  it('a window narrowed from 390 to 320 while open: the levels stack; widened again, side by side', async () => {
+    await open('LEVELS_ABOVE_ONE', { width: 390 });
+    await toLevelsCard();
+    expect(shape(shownCard()).cols).toBe('2');
+    const resize = async (w) => { setWidth(w); await act(async () => { window.dispatchEvent(new Event('resize')); await vi.advanceTimersByTimeAsync(150); }); await flush(); };
+    await resize(320);
+    expect(shownKey()).toBe('levels');
+    expect(shape(shownCard()).cols).toBe('1');
+    await resize(390);
+    expect(shape(shownCard()).cols).toBe('2');
+  }, 30_000);
+});
+
 describe('FA-9 — where the Levels card exists, the stop and the target are in the price scale on every card', () => {
   // The scale the marks' primitive asks of the library, every bar in view (the fake time scale's index is the time).
   const rangeNow = () => live()?.autoscaleInfo(-1e15, 1e15)?.priceRange ?? null;
