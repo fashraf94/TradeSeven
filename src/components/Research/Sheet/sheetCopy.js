@@ -285,6 +285,9 @@ export const SHELL_COPY = Object.freeze({
   chartRetry: 'Retry',
   // ── The Battle pill (BC2-1 – BC2-4): the battle's own sessions in intraday bars ──
   timeBattle: 'Battle',
+  // R7-5 / ST-11 (the Chart view's read only): in a battle on 1D and 1W the record-day chips fold into the Battle pill as
+  // the record's count.
+  timeBattleCount: (n) => `Battle · ${n}`,
   battleUnavailable: 'The battle’s intraday bars are unavailable',
   battleEmpty: 'No battle bars yet: its first session hasn’t traded',
   // 1D and 1W: a day's record merged into one marker, with its count; its chip opens Battle.

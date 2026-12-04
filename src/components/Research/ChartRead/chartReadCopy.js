@@ -21,7 +21,8 @@ export const joinClauses = (items) => (items.length <= 1 ? items.join('') : `${i
 export const joinNouns = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
 export const CHART_READ_COPY = Object.freeze({
-  eyebrow: 'Setup check · daily',
+  // R7-3 (build prompt of 3 Dec 2026): the candles' basis is said here, once, not on the plot.
+  eyebrow: 'Setup check · daily · unadjusted',
   asOf: (day) => `as of ${day} close`,
   // FX-3 (founder Q-3): "the latest close", true on a Saturday too (the missing record is Friday's).
   asOfBehind: (day) => `As of ${day} close (the latest close isn’t in yet)`,
@@ -65,8 +66,6 @@ export const CHART_READ_COPY = Object.freeze({
   groupCount: (n, of) => `${n} of ${of}`,
   notPresent: 'not present',
   theOtherPattern: 'the other pattern',
-  collapsed: 'Entry patterns are read only in an uptrend.',
-  expand: 'Show the pattern checks',
   contextTitle: 'Context, not part of the check',
   sectorName: 'Sector rank',
   sectorReading: (n, time) => `${n} of 100 within its sector · 20 sessions · 0 is weakest · read ${time}; may include today’s unfinished session`,
@@ -80,9 +79,54 @@ export const CHART_READ_COPY = Object.freeze({
   resultWords: Object.freeze({ pass: 'holds', fail: 'does not hold', unknown: 'not measured', quiet: 'not present' }),
   // FX-4 (founder Q-4): the checks' head while 1W draws its weekly averages and marks 1 – 3 are not drawn.
   weeklyAveragesNote: 'On 1W the drawn averages are weekly; marks 1 to 3 are on 1D.',
+  // The rule strip (build prompt of 3 Dec 2026, ST-1 – ST-14).
+  stripLabel: 'The rules, one card at a time',
+  tabsLabel: 'Rule groups',
+  tabs: Object.freeze({ read: 'Read', uptrend: 'Uptrend', pullback_resume: 'Pullback', stretch: 'Stretch', breakout: 'Breakout', levels: 'Levels' }),
+  // ST-3: outside an uptrend the patterns are not read — never a fail.
+  notReadTab: 'not read',
+  notReadTitle: 'Entry patterns · not read',
+  notReadBody: 'Entry patterns are read only in an uptrend. Not read is not a fail.',
+  // ST-2: a rule card's place, "4 of 8 · Pullback and Resume".
+  cardPlace: (n, of, group) => `${n} of ${of} · ${group}`,
+  // ST-5: the edges, each naming the card it moves to.
+  readCardName: 'The read',
+  edgeRead: 'Read',
+  edgeMore: 'More',
+  edgePrevious: (name) => `Previous: ${name}`,
+  edgeNext: (name) => `Next: ${name}`,
+  // ST-10: the bar under the pills once the plot and the strip are scrolled away.
+  backToChart: 'Back to the chart',
+  // The setup's levels (build prompt of 3 Dec 2026, LV-4 – LV-7, LV-9, LV-11; §5's rule, setupLevels.js). The card's words
+  // and the plan lines' labels. LV-11: never will, likely, should, buy, sell, odds, win or live (the honesty sweep scans
+  // these too). The card is the one place a stop and a target sit beside a price (spec V1.3, the RD-13 exception).
+  levels: Object.freeze({
+    title: 'The setup’s levels',
+    stop: 'Stop',
+    target: 'Target',
+    // The marks each level cites: "below ④", "at ⑤" (the square is drawn beside the word).
+    below: 'below',
+    at: 'at',
+    risk: (price, pct) => `risk ${price} · ${pct}`,
+    reward: (price, pct) => `reward ${price} · ${pct}`,
+    ratio: 'Reward against risk',
+    belowOne: 'Below 1:1 at this close.',
+    // LV-5 (R7-2): from the header's price, where today so far shows — never the card's own numbers.
+    fromToday: (price, x) => `From today’s ${price} so far: ${x}`,
+    todayStopped: (price) => `Today’s ${price} so far is at or below the stop.`,
+    todayReached: (price) => `Today’s ${price} so far has reached the target.`,
+    // LV-6: in place of the target, the ratio and LV-5's line.
+    priorHigh: 'Prior high already reached',
+    // LV-7: the card's one line.
+    unavailable: 'Levels unavailable for this record.',
+    foot: 'Pullback and Resume · levels v0.1 · the shape of the bet, not a recommendation',
+    // The wide screen's card under the chart (LV-10) is a region; this names it for assistive tech.
+    label: 'The setup’s levels, under the chart',
+  }),
+  // ST-9: the plot's top line at rest, the short form of today so far (TD-5 holds: no glyph, nothing about the check).
+  topLine: Object.freeze({ lead: 'Today so far' }),
   // The chart (CR-5, CR-7, MK-5).
   ruleChip: 'Rule',
-  basisNote: 'prices unadjusted',
   dailyStub: (weekday) => `20-day · daily · ${weekday} close`,
   // Round 6: the Technical content's levels are their own calculation, and say so.
   levelsApart: 'Support and resistance · its own calculation · not the rule’s 20-session high and low',
@@ -167,14 +211,17 @@ export const RULE_SET_COPY = Object.freeze({
     groups: Object.freeze({ uptrend: 'The uptrend', pullback_resume: 'Pullback and Resume', stretch: 'The stretch guard', breakout: 'Trend Breakout' }),
     // The check rows: name, the two sides' labels, the plain definition (SH-1; round 6's accepted definitions).
     rows: Object.freeze({
-      closeAboveFast: Object.freeze({ name: 'Close above the 20-day', lhs: 'close', rhs: '20-day', def: 'The 20/50 regime: the close above the 20-day, the 20-day above the 50-day, the 50-day rising over five sessions.' }),
-      fastAboveSlow: Object.freeze({ name: '20-day above the 50-day', lhs: '20-day', rhs: '50-day', def: 'Part of the 20/50 regime.' }),
-      slowRising: Object.freeze({ name: '50-day rising over five sessions', lhs: 'now', rhs: 'five sessions ago', def: 'Part of the 20/50 regime.' }),
-      touch: Object.freeze({ name: 'The touch', lhs: 'lowest of three lows', rhs: '20-day', def: 'The lowest low of the last three sessions is at or below the 20-day average. It does not prove the bounce came in that order, or that support held.' }),
-      pullbackClose: Object.freeze({ name: 'Close above the 20-day', lhs: 'close', rhs: '20-day', def: 'The close back above the 20-day average, the pattern’s second half.' }),
-      extension: Object.freeze({ name: 'Within the stretch limit', lhs: 'close', rhs: '20-day + 2 × ATR', def: 'The close is no more than 20-day + 2 × ATR. It bounds distance; it doesn’t measure odds.' }),
-      breakoutClose: Object.freeze({ name: 'Close at or above the 20-session high', lhs: 'close', rhs: (day) => (day ? `high · ${day}` : 'high'), def: 'The close at or above the highest high of the 20 sessions before it. It belongs to Trend Breakout only.' }),
-      volumeFloor: Object.freeze({ name: 'The volume floor', lhs: 'volume', rhs: (avg) => `1.5 × the ${avg} average`, def: 'Volume at least 1.5 × its 20-session average. It belongs to the breakout only.' }),
+      // ST-2: a rule card's one-line definition (`card`) where the row's own definition is its group's (round 7's
+      // wording); and its line when the record says the rule was not met — `notMet`, or `notMetAt` when the record's two
+      // sides are equal (RD-7: true at equality too).
+      closeAboveFast: Object.freeze({ name: 'Close above the 20-day', lhs: 'close', rhs: '20-day', def: 'The 20/50 regime: the close above the 20-day, the 20-day above the 50-day, the 50-day rising over five sessions.', card: 'The last close sits above the 20-day average.', notMet: 'Not met: the close is below the 20-day. It is met by a close above it.', notMetAt: 'Not met: the close is at the 20-day. It is met by a close above it.' }),
+      fastAboveSlow: Object.freeze({ name: '20-day above the 50-day', lhs: '20-day', rhs: '50-day', def: 'Part of the 20/50 regime.', card: 'The shorter average sits above the longer one.', notMet: 'Not met: the 20-day is below the 50-day. It is met by the 20-day above it.', notMetAt: 'Not met: the 20-day is level with the 50-day. It is met by the 20-day above it.' }),
+      slowRising: Object.freeze({ name: '50-day rising over five sessions', lhs: 'now', rhs: 'five sessions ago', def: 'Part of the 20/50 regime.', card: 'The 50-day is higher than it was five sessions ago.', notMet: 'Not met: the 50-day is falling. It is met by the 50-day rising.', notMetAt: 'Not met: the 50-day is flat over five sessions. It is met by the 50-day rising.' }),
+      touch: Object.freeze({ name: 'The touch', lhs: 'lowest of three lows', rhs: '20-day', def: 'The lowest low of the last three sessions is at or below the 20-day average. It does not prove the bounce came in that order, or that support held.', notMet: 'Not met: the lowest of three lows is above the 20-day. It is met by a low at or below it.' }),
+      pullbackClose: Object.freeze({ name: 'Close above the 20-day', lhs: 'close', rhs: '20-day', def: 'The close back above the 20-day average, the pattern’s second half.', notMet: 'Not met: the close is below the 20-day. It is met by a close above it.', notMetAt: 'Not met: the close is at the 20-day. It is met by a close above it.' }),
+      extension: Object.freeze({ name: 'Within the stretch limit', lhs: 'close', rhs: '20-day + 2 × ATR', def: 'The close is no more than 20-day + 2 × ATR. It bounds distance; it doesn’t measure odds.', notMet: 'Not met: the close is above the 20-day + 2 × ATR. It is met by a close at or below it.' }),
+      breakoutClose: Object.freeze({ name: 'Close at or above the 20-session high', lhs: 'close', rhs: (day) => (day ? `high · ${day}` : 'high'), def: 'The close at or above the highest high of the 20 sessions before it. It belongs to Trend Breakout only.', notMet: 'Not met: the close is below the 20-session high. It is met by a close at or above it.' }),
+      volumeFloor: Object.freeze({ name: 'The volume floor', lhs: 'volume', rhs: (avg) => `1.5 × the ${avg} average`, def: 'Volume at least 1.5 × its 20-session average. It belongs to the breakout only.', notMet: 'Not met: volume is below 1.5 × its average. It is met by volume at or above it.' }),
     }),
     // The marks' names on the chart (§4), by id.
     marks: Object.freeze({

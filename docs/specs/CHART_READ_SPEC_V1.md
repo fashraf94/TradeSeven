@@ -1,8 +1,8 @@
-# The measured read on the Chart view — spec of record V1.2
+# The measured read on the Chart view — spec of record V1.3
 
-**Status:** spec of record, as built. **V1** (Claude Code, 18 Nov 2026): the read, its marks, the sheet, the unadjusted candles. **V1.1** (Claude Code, 19 Nov 2026): the checks on the page under a pinned chart, the Chart view first, today so far, the founder's wording rulings and three mark-drawing fixes. **V1.2** (Claude Code, 2 Dec 2026): the founder's answers to the 19 Nov report, the Chart view's follow-up (FU-1 – FU-7) and the new modal outside a battle for the cockpit allowlist (OB-1 – OB-6).
+**Status:** spec of record, as built. **V1** (Claude Code, 18 Nov 2026): the read, its marks, the sheet, the unadjusted candles. **V1.1** (Claude Code, 19 Nov 2026): the checks on the page under a pinned chart, the Chart view first, today so far, the founder's wording rulings and three mark-drawing fixes. **V1.2** (Claude Code, 2 Dec 2026): the founder's answers to the 19 Nov report, the Chart view's follow-up (FU-1 – FU-7) and the new modal outside a battle for the cockpit allowlist (OB-1 – OB-6). **V1.3** (Claude Code, 3 Dec 2026): the rule strip under a chart of one height (CL-1, CL-2, ST-1 – ST-14; the pinned, resizing chart removed) and the setup's levels (CL-3 – CL-5, LV-1 – LV-11, the rule `pullback-resume-levels/v0.1`), dark behind `CHART_LEVELS_MODE`, then `'allowlist'`.
 
-**Basis:** the build prompt *The measured read on the Chart view* of 18 Nov 2026, the build prompt *The checks on the page, the Chart view first* of 19 Nov 2026 and the build prompt *The Chart view's follow-up, and the new modal outside a battle for the allowlist* of 2 Dec 2026 (the AssetResearch planning chat); Claude Design round 6 (`docs/design/research-modal/Research Modal - Round 6 (standalone).html`), the design of record except where CP-1 replaces its screen B; the spec of record `docs/specs/CHART_EVIDENCE_SPEC_V1.md` (the read route); the founder's rulings ACX-1 – ACX-7 (15 Nov), CR-1 – CR-10 (18 Nov) and CP-1 – CP-6 with the answers to the 18 Nov report (19 Nov), and the answers to the 19 Nov report (2 Dec, §1.5). **Built on:** V1 `main` at `2e069d42` (#1086); V1.1 `main` at `eb34d2fd` (#1095); V1.2 `main` at `d4af2731` (#1145). **Reports:** `docs/audits/20261118_BUILD_CHART_READ.md` (V1), `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE.md` (V1.1), `docs/audits/20261202_BUILD_CHART_FOLLOW_UP.md` (V1.2).
+**Basis:** the build prompt *The measured read on the Chart view* of 18 Nov 2026, the build prompt *The checks on the page, the Chart view first* of 19 Nov 2026 and the build prompt *The Chart view's follow-up, and the new modal outside a battle for the allowlist* of 2 Dec 2026 (the AssetResearch planning chat); the build prompt *The rule strip, and the setup's levels* of 3 Dec 2026 (the same chat), with Claude Design round 7 (`docs/design/research-modal/Research Modal - Round 7 (standalone).html`) as amended by R7-1 – R7-6, the founder's rulings CL-1 – CL-6 and the answers to the 2 Dec report (§1.7), and the archetype chat's levels rule `pullback-resume-levels/v0.1` (§16.1); Claude Design round 6 (`docs/design/research-modal/Research Modal - Round 6 (standalone).html`), the design of record except where CP-1 replaces its screen B; the spec of record `docs/specs/CHART_EVIDENCE_SPEC_V1.md` (the read route); the founder's rulings ACX-1 – ACX-7 (15 Nov), CR-1 – CR-10 (18 Nov) and CP-1 – CP-6 with the answers to the 18 Nov report (19 Nov), and the answers to the 19 Nov report (2 Dec, §1.5). **Built on:** V1 `main` at `2e069d42` (#1086); V1.1 `main` at `eb34d2fd` (#1095); V1.2 `main` at `d4af2731` (#1145). V1.3: checked against `main` at `87820c0e` (#1152). **Reports:** `docs/audits/20261118_BUILD_CHART_READ.md` (V1), `docs/audits/20261119_BUILD_CHART_READ_ON_THE_PAGE.md` (V1.1), `docs/audits/20261202_BUILD_CHART_FOLLOW_UP.md` (V1.2). `docs/audits/20261203_BUILD_RULE_STRIP_AND_SETUP_LEVELS.md` (V1.3).
 
 **V1 — three PRs, each with `main` as its base, merged in order A → B → C:**
 
@@ -47,6 +47,24 @@
 - **A rebuilt chart keeps the range it meant (R-27, R-28).** On the read's path, unless the player moved it.
 - **While a change of timeframe waits for its bars, the bars in between are fitted (R-36),** as on `main`.
 - **The new modal outside a battle, for the allowlist (OB-1 – OB-6, §14).** Under `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`, a player the cockpit allowlist names sees, on every mount outside a battle, exactly what `'on'` shows it. Everyone else sees today's modal.
+
+**V1.3 — three PRs, each with `main` as its base, merged A → B → C (B contains A's commits, C contains B's):**
+
+| PR | Branch | Holds | Flag |
+|---|---|---|---|
+| A | `claude/chart-rule-strip` | ST-1 – ST-14 (the rule strip on phones, the rules column on wide screens), the pinned, resizing chart removed (§2 point 1 of the build prompt), the round 7 file; Phase 0's findings in its description | — |
+| B | `claude/chart-setup-levels` (contains A) | LV-1 – LV-11 and §5's rule `pullback-resume-levels/v0.1` (`setupLevels.js`), dark; this spec, the report, the screenshots | `CHART_LEVELS_MODE = 'off'` |
+| C | `claude/chart-setup-levels-allowlist` (contains B) | `CHART_LEVELS_MODE = 'allowlist'` and its pin, one commit | `'allowlist'` |
+
+### What V1.3 changes, in one list
+
+- **The chart never resizes from scrolling (CL-1, ST-1).** On a phone, on the read's path, the plot is one height, 240 px (`PHONE_PLOT_H`); a wide screen keeps the shell's. The pinned chart, its two heights, the scroll driver, the headline measure (FU-4), the compact chart (FU-5) and the placeholders' measured control row (FU-7) are removed with their tests; R-27 – R-30 and R-36 fall away (§1.7).
+- **The rules are a strip under the chart, one card at a time (CL-2, ST-2 – ST-8, §15).** The read card, one card per rule, the not-read card outside an uptrend, and the setup's levels where they exist; tabs per group; a swipe, an edge or a tab moves it; the shown card lights its own marks.
+- **The plot's top line (R7-3, ST-9).** At rest, today so far in its short form; while the chart is touched, the bar's O/H/L/C. *Prices unadjusted* moves to the read card's eyebrow.
+- **In a battle (R7-5, ST-11).** On 1D and 1W the record-day chips fold into the Battle pill as a count; on the Battle chart the cards are plain text and carry no mark numbers (Q-4 of the 2 Dec report).
+- **44 px targets on the new modal (Q-2, ST-12).** The control row's chips, the strip's tabs and the Technical section headers.
+- **Wide screens (ST-13, screen J).** The rules in a column beside the chart; a tap lights a rule's marks.
+- **The setup's levels (CL-3 – CL-5, R7-1, R7-2, LV-1 – LV-11, §16).** A stop and a target from the record by §5's rule, with the reward against the risk, as the strip's last card and as plan lines on 1D and 1W while it is shown; dark behind `CHART_LEVELS_MODE`, then `'allowlist'` (PR C).
 
 ---
 
@@ -168,11 +186,94 @@ New in V1.2: FU-4 and FU-5 (§6), and OB-1 – OB-6 (§14).
 | R-34 | **The viewer's verdict is read once per modal, when it opens** (OB-4). A modal opened before the answer lands is today's modal for that open; a sign-out while one is open leaves it as it opened. |
 | R-36 | **The bars in between a change of timeframe** (review L2-3). For a moment after a switch the hook still holds the previous timeframe's bars (1W over 52 daily bars). The compact chart's last-bars range is for the timeframe's own bars only (`barsMatchTimeframe`: a median gap of 4 days or less is 1D, 5 or more is 1W): the bars in between are fitted, as on `main`, and the bars that land get their own last 30 sessions or 12 weeks. A change of timeframe drops the kept full-height range whatever the bars (R-28). |
 
+### 1.7 The founder's rulings of 3 Dec 2026 (V1.3, adopted)
+
+| # | Ruling | Built |
+|---|---|---|
+| Q-1 – Q-4 of the 2 Dec report | Q-1 leave (§1.4, the first open's loading box: moot — the measured placeholders went with the compact chart). Q-2 fix the small controls on the new modal only. Q-3 keep (OB-4 as built). Q-4 hide the mark numbers on the Battle chart's rows. | Q-2 → ST-12; Q-4 → ST-11 (§15) |
+| R-27 – R-34, R-36 | Approved. R-27 – R-30 and R-36 fall away with the compact chart. | R-31 – R-34 unchanged; R-42 |
+| CL-1 | **The chart never resizes from scrolling.** | ST-1 (§15) |
+| CL-2 | **The rules are a one-at-a-time strip under the chart.** Round 7's screen B on phones, screen J on wide screens. Screen G is not built. | ST-2 – ST-8, ST-13 (§15) |
+| CL-3 | **One plan drawing,** fed by whichever plan exists: the setup's own levels, the Ideas book's stored plan, a battle's plan. Only the first is built here. | LV-9 (§16) |
+| CL-4 | **The setup's levels show only when the pattern is present,** labelled as the strategy's levels and not a recommendation. | LV-2, LV-4 (§16) |
+| CL-5 | **The levels rule comes from the archetype chat.** | §16.1 |
+| CL-6 | The small-controls fix and the Battle rows ride this build. | ST-11, ST-12 |
+| R7-1 | **The Levels card gets the room it needs on a phone,** and carries *the shape of the bet, not a recommendation*. | LV-4, LV-8 |
+| R7-2 | **Reward against risk is shown from the record's close, and from today's price so far** when that line shows. | LV-4, LV-5 |
+| R7-3 | **The plot's top line** shows "today so far" at rest and the candle's O/H/L/C while the chart is being touched. *Unadjusted* moves to the Read card's eyebrow. | ST-9 |
+| R7-4 | **"Today so far" prints a time only where the app holds one** for that price. | ST-9 — no mount holds one (R-43) |
+| R7-5 | **In a battle, on 1D and 1W, the record-day chips fold into the Battle pill** as a count. On the Battle chart they stay as chips. | ST-11 |
+| R7-6 | **The built wording stays:** *Not in an uptrend —*, never *by Trend Follower's rule* (CR-8). | Unchanged |
+
+The design of record for the strip and the levels is round 7 (`docs/design/research-modal/Research Modal - Round 7 (standalone).html`), screens B, D, E, I and J, as amended by R7-1 – R7-6 and the build prompt; its own samples and numbers are samples. CR-10 and CP-5 (*no plan in this build*; *a plan card … designed first*) give way to CL-3 – CL-5 for the setup's levels only.
+
+### 1.8 Readings made in V1.3 (approve-by-default; the report lists them)
+
+PR A (the strip):
+
+| # | Reading |
+|---|---|
+| R-37 | **The one height's scope.** The 240 px plot applies wherever the read's path is admitted on a phone — a shown read, a quiet state and a failed read alike — so nothing jumps when the read lands; a wide screen keeps the shell's height; a player the read does not admit sees today's chart. |
+| R-38 | **Admission is kept for the modal's life** (review RS2-6, RS3-6). Once the read route admitted the player, a later refusal for another reason (a 429, a network failure, another stock) keeps the strip's layout; a stock the game does not rank (400) keeps the 240 px plot with no strip. Under `'allowlist'` a 5xx before the route's admission check never counts as admission (RS3-4); under `'on'` everyone is admitted. |
+| R-39 | **An edge whose neighbour has no number** (review RS1-7) names it in a word: *Read* for the read card, *More* for the not-read card. |
+| R-40 | **The Battle pill keeps its count on the Battle chart** (review RS1-9): *Battle · n* everywhere on a battle mount with records; the chips show only on the Battle chart (R7-5). |
+| R-41 | **The not-read card's three tabs** (review RS1-6): outside an uptrend the Pullback, Stretch and Breakout tabs all go to the one not-read card; the tab just tapped stays marked while that card shows; an edge or a swipe onto it marks the first. |
+| R-42 | **The range after a rebuild** (review RS1-2, RS3-2). With R-27, R-28 and R-36 gone, a change of timeframe fits the bars and a same-timeframe rebuild restores the range saved as the chart was taken down — `main`'s behaviour before V1.2 (V1.3's plan room, R-55, adds one condition). |
+| R-43 | **No time on the top line** (R7-4; the build prompt's Phase 0, point 5). The modal holds no observed time for the header's price on any mount: browse prices and fetched prices carry none; on a battle mount the Battle View holds its accepted quote's `marketTimeMs` but does not hand it to the modal. So ST-9 prints no time anywhere (the report's question Q-5). |
+| R-44 | **The wide breakpoint** is the shell's own `useIsMobile()` (≤ 430 px a phone); above it the rules column beside the chart, `minmax(240px, 34%)` wide. |
+| R-45 | **The focus ring** (review RS2-8). The strip's tabs and edges, the read path's control chips and the back bar reset their look with `all: unset`; each gets the browser's own focus ring back (`outline: revert`). |
+| R-46 | **ST-12 on the read's path only.** The 44 px targets apply where the new modal's read path is admitted; today's modal and every mount off the list keep their controls exactly. |
+
+PR B (the setup's levels):
+
+| # | Reading |
+|---|---|
+| R-47 | **The plan's look** (LV-9 is silent on it). The target line in the app's positive token and the stop line in its negative token, solid 1.6 px, from an 8 px cap on the record's day to the right edge; *Target* above its line and *Stop* below its own, at the right end; the band in two parts — the close to the target in the target's colour, the close to the stop in the stop's — at 12 %; each line's tag on the price scale in its own colour on an opaque ground — the colour at 22 % over the paper, so the scale's own numbers never show through (review LB1-1, LB2-3). Never dashed: the idea line is dashed red, 💣's rungs dashed gold. |
+| R-48 | **LV-6 draws the stop alone** — its line, word and tag — and no band (there is no target to bound it). |
+| R-49 | **One rounding per number** (§5, "round only for display"). The risk, the reward, their shares of the close and the ratio are §5's full-precision values, each rounded once for print, so the printed risk can be a cent off the printed close minus the printed stop. |
+| R-50 | **"Below 1:1 at this close." follows the ratio as printed:** 0.95 prints *1.0* and has no line, so the line never disagrees with the number beside it (BUILD_RULES §9). |
+| R-51 | **LV-5 compares what the screen prints.** The header's price as the header prints it against the card's printed stop and target, to the cent (R-15's rule): at or below the stop, at or above the target. Between them the ratio is (Target − price) ÷ (price − Stop) on §5's unrounded levels and the header's printed price. It shows only where today so far shows (TD-1). |
+| R-52 | **The Battle chart** shows the levels card as plain text — no ④ / ⑤ cites (ST-11's plain cards, Q-4) — and draws nothing for it, with no plan room. |
+| R-53 | **"In view" on a wide screen (LV-10)** is at least half the card visible in the Chart view (an `IntersectionObserver` at 0.5); a browser without one draws the plan while the card exists. |
+| R-54 | **`'allowlist'` (LV-1).** The card needs the read shown and the viewer on the cockpit allowlist. Under `CHART_READ_MODE = 'allowlist'` the read route admits only the list's players, so a shown read is the list's yes; under `'on'` the viewer's verdict (OB-4) decides. `'on'` needs the read shown only. |
+| R-55 | **The plan's room** (review LV2-1). Fitted to the bars, the plan lines from the record's day to the right edge were a 6 – 11 px stub. While the levels exist, on 1D and 1W, the chart is built with room past its last bar for the plan's words (52 px, `planRoomPx`; the library's `rightOffsetPixels`) — on every card alike, so a step of the strip never moves the range. Where the range sits against the bars decides what the room does to it (review LB2-5), on a rebuild with a different room and when a chart already built is handed the room as the read lands: a range that shows every bar is fitted again with the room; one the player moved back from the latest bars is put back exactly; one at the latest bars keeps its zoom, the last bar given the room. Never on the Battle chart or 💣's. |
+| R-56 | **Labels around today's price** (review LV2-2). While a plan is drawn, today's price label and the chart's own price-scale labels (S/R, a tapped level, the sheet's lines) stay where they are; the marks' and the plan's tags stack around them, so a tag never pushes a mark's label onto today's. The stacks are laid in the gaps between those fixed labels and the pane's edges, in order, with the least total movement, so a tag never leaves the pane and never covers a second fixed label (review LB2-4); a run that fits no gap is laid as if nothing were fixed. The volume's last-value label is not among the fixed ones (R-64). |
+| R-57 | **The one place a stop sits beside a price** (RD-13, BC-5, SB-8). The levels card and its plan lines are the founder's exception (CL-3 – CL-5, LV-4): the strategy's levels from §5, labelled as such. Everything else on the Chart view keeps RD-13 — the read's lines, the checks, the marks (a mark never carries *stop* or *target*), today so far. |
+
+PR B's review (§4.2 of the report):
+
+| # | Reading |
+|---|---|
+| R-58 | **The plan's words keep off the chart's own lines** (review LB2-2). Where a word's place above or below its line's right end has a line the chart draws across the pane under it, or between it and its own line — S/R while on, a tapped level, today's price line, each price line drawn (the idea's while its pill is on) — the word takes the first place with none: its other side, centred on its own line, then a word's height further out either side; inside the pane, off the other plan line and the other word. A line of the chart's within 3 px of the plan line reads as one with it (`SAME_LINE`). Where no place is clear the word sits centred on its own line, which runs into it, and its box can cover the right ends of lines within half a word's height: on the battle fixture at 390 × 844, *Stop* covers the ends of the two lines 4.6 and 5.8 px from its own (Q-13); at 1280 × 800 the centred word is clear (the report's browser section). |
+| R-59 | **A numbered square keeps off the plan's lines** (review LB1-3). A square's places are tried clear of everything; then clear of the squares and the plan's strokes (a mark's own lines may pass under it); only then over a line. With no plan the order is V1.2's. |
+| R-60 | **L3 is mark ④'s own low** (review LB1-4). The levels need `pullbackLows` to be exactly three sessions, the newest the record's own session, and their lowest to equal the `pullback_touch` check's value — the low mark ④ prints. The store's evaluator always writes them so; a record that does not gets LV-7's line, and the read itself is unchanged. |
+| R-61 | **A plan word only with its line in the pane** (review LB2-10). With the price scale dragged so a plan line leaves the pane, its word goes too, never pulled in alone; a moved tag's leader is drawn before the words, so a word's paper box covers it. |
+| R-62 | **The wide card's reading order** (review LB2-9). On a wide screen the levels card sits under the chart (screen J), so in the page's order it comes before the rules column. It has nothing focusable, so the keyboard's order is unchanged; a screen reader hears it before the read. |
+| R-63 | **Long prices** (review LB2-7). Every row of the card wraps (no `nowrap`; prices have no thousands separator). A five-digit price was not measured in the browser. |
+| R-64 | **The volume's last-value label** is not a fixed label for the stacks (R-56). A stop tag in the pane's bottom fifth can sit on it, which takes a zoom; PR A's lit marks share that exposure. |
+| R-65 | **A stop under half a cent** (review LB1-6) would print *$0.00*. It needs an average true range about four times the price, which the ranked stocks the read admits do not reach. |
+
+### 1.9 Held for a ruling (V1.3; the report's questions)
+
+- **Q-1 — round 7's proportion bar.** Round 7's Levels card draws the risk and the reward as a bar. Not built: LV-4 lists the card's lines and the bar adds none of them. The other way is to add it under the ratio.
+- **Q-2 — the levels card on a battle mount (BC-5, SB-8).** On a battle mount the card shows the setup's stop and target — and on 1D and 1W its plan lines, beside the battle's idea line and 💣's rungs — beside a battle in which the agent holds its own position and its own exits (review LB1-5). Built as LV-4 says (the card is labelled as the strategy's, R-57); the other way is no levels card on a battle mount.
+- **Q-3 — the wide card below the fold.** At 1280 × 800 the levels card under the chart is 28 – 46 % in view at rest, so the plan lines appear after about 130 – 150 px of scroll (LV-10, R-53). The other way is a lower threshold, or the card beside the chart.
+- **Q-4 — 1W with SMA on (review RS1-8).** The top line shows there (ST-9 ties it to TD-1 alone) and can name ① ② while marks 1 – 3 are not drawn (FX-4). The other way is to drop those clauses on 1W with SMA on.
+- **Q-5 — the time on the top line (R-43).** The battle mount's accepted quote time is one prop away; handing it would change what the Battle View hands the modal.
+- **Q-6 — 431 – 700 px wide (review RS2-9).** Between the phone and the modal's 900 px box, the chart beside a 240 px column is narrow (210 px at 500 × 800). The other way is the phone's strip below some width.
+- **Q-7 — a long press (review RS2-2).** The library's crosshair stays after a long press is lifted (its default exit mode), so the top line keeps the bar's O/H/L/C until the next tap. The other way is to set the crosshair to leave on lift.
+- **Q-8 — ④ beside *Stop* at 1280 (review LB1-3a).** At 1280 × 800 the plan moves square ④ one step down, onto the *Stop* word's row and below the stop line, about 11 px from the word, so it can read *④ Stop*. A square is never on a word (R-19's rule with the words as obstacles). The other way is a wider keep-off around the words, or the place above first.
+- **Q-9 — the strip's height at 664 (review LB2-6).** The strip is one box as tall as its tallest card (ST-1), so with the levels card every rule card's box grows (390 × 664: 143.5 → 186 / 210 px) and the scroll to clear a card grows from 25 to 67 / 91 px; at rest nothing is hidden. The other way is a shorter levels card, or a box per card.
+- **Q-10 — the price range on a step onto the levels card (review LB2-8).** The chart's autoscale takes the plan in, so where the stop is the lowest price in view (a zoomed 1D, or 1W) the candles move up or down on a step onto or off the card; the time range never moves (R-55). With the Rule chip off PR A already does this for a mark outside the bars in view. The other way is to leave the plan out of the autoscale, so a line can fall off the pane.
+- **Q-11 — the runway after PR C (review LB3-2).** Under `'allowlist'` the client takes a shown read under `CHART_READ_MODE = 'allowlist'` as the list's yes (R-54). If the read is later flipped to `'on'` while the levels stay `'allowlist'`, a tab opened before that deploy shows the card to players off the list until it reloads. Built: no change. The other way is to flip the levels to `'on'` no later than the read, or to have `'allowlist'` ask the viewer's own verdict (which brings Q-12).
+- **Q-12 — the verdict under the read's `'on'` (review LB3-3).** Under `CHART_READ_MODE = 'on'` and levels `'allowlist'`, the card follows the viewer's verdict, which the modal asks for only while `RESEARCH_MODAL_SHEET_MODE` is `'allowlist'`, and reads once as it opens. With the sheet flag `'on'` no one sees the card, and a modal opened before the verdict arrives shows none. Both fail closed. Is `'allowlist'` meant to depend on the sheet flag?
+- **Q-13 — a plan word in a dense band (R-58).** Where lines of the chart's crowd a plan line on both sides, no place beside it is clear, so the word sits centred on its own line and covers the right ends of the lines near it (the battle fixture at 390 × 844: two lines 4.6 and 5.8 px from the stop line). The other way is to leave the word out where no place is clear: the line and its tag on the price scale still show.
+
 ---
 
 ## 2. Phase 0
 
-V1: the report `20261118_BUILD_CHART_READ.md` §2. V1.1: the report `20261119_BUILD_CHART_READ_ON_THE_PAGE.md` §2 (the eight findings, with the cost of a Chart open). V1.2: the report `20261202_BUILD_CHART_FOLLOW_UP.md` §2 (the eight findings, with the table of every mount and what a stock outside the 228 shows).
+V1: the report `20261118_BUILD_CHART_READ.md` §2. V1.1: the report `20261119_BUILD_CHART_READ_ON_THE_PAGE.md` §2 (the eight findings, with the cost of a Chart open). V1.2: the report `20261202_BUILD_CHART_FOLLOW_UP.md` §2 (the eight findings, with the table of every mount and what a stock outside the 228 shows). V1.3: the report `20261203_BUILD_RULE_STRIP_AND_SETUP_LEVELS.md` §2 (the eight findings, with the measured room on every mount and size).
 
 ---
 
@@ -208,9 +309,9 @@ Unchanged in V1.1.
 | 6 | `swing_low` | `swingLow.value` at `.date` | a tick at its bar |
 | 7 | `extension_limit` | the `extension` check's `rhs` | a tick on the record's day |
 
-A mark exists only when its value is finite (MK-1). **Which marks show (MK-3, PG-3, V1.1):** at the chart's full height, the default set for the state — valid · Pullback 1, 4, 5, 6; valid · Breakout 1, 5; not in an uptrend 1, 2, 3; no pattern 1, 4, 5; stretched 1, 7 — with the Rule chip on, none with it off; with the chart compact, every mark that exists (the Rule chip pressed and disabled); and a tapped check's marks always, lit, whatever the chip says (`chartProps.js`). **FX-4:** on 1W with the SMA pill on (the chart draws 20- and 50-WEEK averages), marks 1, 2 and 3 are not drawn, lit or unlit; the checks' head says *On 1W the drawn averages are weekly; marks 1 to 3 are on 1D.*; a row still lists its numbers; SMA off or 1D brings them back (`weeklyAveragesHideMarks`; StockChart reports its SMA pill through `onToggleSMA`). A mark is cited as `tf-setup-v1 · 2026-11-17 · touch_low` (§12).
+A mark exists only when its value is finite (MK-1). **Which marks show (MK-3, PG-3, V1.1):** at the chart's full height, the default set for the state — valid · Pullback 1, 4, 5, 6; valid · Breakout 1, 5; not in an uptrend 1, 2, 3; no pattern 1, 4, 5; stretched 1, 7 — with the Rule chip on, none with it off; with the chart compact, every mark that exists (the Rule chip pressed and disabled); and a tapped check's marks always, lit, whatever the chip says (`chartProps.js`). **FX-4:** on 1W with the SMA pill on (the chart draws 20- and 50-WEEK averages), marks 1, 2 and 3 are not drawn, lit or unlit; the checks' head says *On 1W the drawn averages are weekly; marks 1 to 3 are on 1D.*; a row still lists its numbers; SMA off or 1D brings them back (`weeklyAveragesHideMarks`; StockChart reports its SMA pill through `onToggleSMA`). A mark is cited as `tf-setup-v1 · 2026-11-17 · touch_low` (§12). **V1.3 (ST-7):** the default sets, the compact rule and R-23 are gone: the shown card of the strip (or a tapped rule in the wide column) lights its marks; with the Rule chip on every mark that exists is drawn, unlit unless lit; with it off, only the lit ones (§15).
 
-**How they are drawn** (`ruleMarksPrimitive.js`): a lightweight-charts 5 series primitive on the candle series. The library calls its pane view in its own render pass; the view places each mark with `timeToCoordinate` / `priceToCoordinate` at that moment, so the marks stay on their bars through pan, zoom, resize, rotation, price-scale drags and the chart's change of height (measured, the reports' browser sections). Neutral ink, solid, never dashed; a tick seven bars wide centred on its bar; the number in a 13 px square; a lit mark 2.4 px with a filled square and its value on the price scale. **FX-8 (V1.1):** every line and bracket is drawn before every square (no line across a number); each square is placed by R-19; a square and a bracket stay inside the pane (never under the price scale); lit labels closer than a label's height are stacked by R-20 with a leader from each price. Re-attached when the chart rebuilds its series; lit / unlit is `setScene` + `requestUpdate`. 1D and 1W only (`placeMarks.js`); on the Battle chart only the 20-day stub at the right edge, *20-day · daily · {Tue} close* (MK-5). The idea line, 💣's rungs, the entry line and the S/R lines are unchanged; no stop is drawn (MK-6).
+**How they are drawn** (`ruleMarksPrimitive.js`): a lightweight-charts 5 series primitive on the candle series. The library calls its pane view in its own render pass; the view places each mark with `timeToCoordinate` / `priceToCoordinate` at that moment, so the marks stay on their bars through pan, zoom, resize, rotation, price-scale drags and the chart's change of height (measured, the reports' browser sections). Neutral ink, solid, never dashed; a tick seven bars wide centred on its bar; the number in a 13 px square; a lit mark 2.4 px with a filled square and its value on the price scale. **FX-8 (V1.1):** every line and bracket is drawn before every square (no line across a number); each square is placed by R-19; a square and a bracket stay inside the pane (never under the price scale); lit labels closer than a label's height are stacked by R-20 with a leader from each price. Re-attached when the chart rebuilds its series; lit / unlit is `setScene` + `requestUpdate`. 1D and 1W only (`placeMarks.js`); on the Battle chart only the 20-day stub at the right edge, *20-day · daily · {Tue} close* (MK-5). The idea line, 💣's rungs, the entry line and the S/R lines are unchanged; no stop is drawn (MK-6). **V1.3:** while the setup's levels card is shown the same primitive draws its plan lines (§16.3); a mark is never one of them, and no other stop is drawn.
 
 **FU-6 (V1.2, Q-7) — no mark under the OHLC row.** Where marks are drawn, the price scale's top margin is at least the lower of the OHLC row's bottom (measured; it wraps on a narrow plot, FX-10) and the *prices unadjusted* note's, plus one square; the series' own margins are kept (`StockChart.jsx`'s `autoscaleInfoProvider`). No square is placed above that height (the primitive's top inset). With no mark drawn, the scale is today's. On the read's path only (`OHLCDisplay`'s opt-in `rowRef`). After review L2-1 the scale takes a mark in while any of its strokes is in view — a tick its bar ± 3.5 bars, the touch its bracket (its sessions ± 0.5) and its low tick (± 1.5) — where before only a mark whose own bar was in view counted; so after a pan no tick is drawn above the scale, under the OHLC row, with its square apart from it (`ruleMarksPrimitive.js` `autoscaleInfo`).
 
@@ -231,11 +332,11 @@ A mark exists only when its value is finite (MK-1). **Which marks show (MK-3, PG
 | `refused` | answer refused | **FX-3:** *No read for this stock — {the reason}.* | — (no checks) |
 | `absent` | answer absent | *Measured after each close; no read yet for this stock.* | — (no checks) |
 
-The date: *as of Tue Nov 17 close*; behind (**FX-3**): *As of Mon Nov 16 close (the latest close isn't in yet)*. Footnotes: RD-8 *{Tuesday}'s close. Today's session is read after it ends.* on a trading day whose record is not in yet — never while the read is behind (**FX-3**), and replaced by today so far whenever that shows (TD-4); RD-10 *The split check couldn't run on this record.*; on Battle the R-7 note. A failed read: *Couldn't load the setup check* and *Try again* (RD-12). Never *will*, *likely*, *should buy*, *live*, or a stop or a target beside a price (RD-13; `sheetCopy.honesty.test.jsx` scans the copy).
+The date: *as of Tue Nov 17 close*; behind (**FX-3**): *As of Mon Nov 16 close (the latest close isn't in yet)*. Footnotes: RD-8 *{Tuesday}'s close. Today's session is read after it ends.* on a trading day whose record is not in yet — never while the read is behind (**FX-3**), and replaced by today so far whenever that shows (TD-4); RD-10 *The split check couldn't run on this record.*; on Battle the R-7 note. A failed read: *Couldn't load the setup check* and *Try again* (RD-12). Never *will*, *likely*, *should buy*, *live*, or a stop or a target beside a price (RD-13; `sheetCopy.honesty.test.jsx` scans the copy). **V1.3:** the setup's levels card and its plan are the one exception (R-57, §16).
 
 **What changed** (`changeOf`, CR-6): the first matching row of `CHANGE_TABLE` — **FX-1:** previous `invalid · extended` whose `patternsSatisfied` holds today's valid pattern → *Since {Mon}: back within the stretch limit.* (the two *New since* rows never match that pair); not valid → valid · pullback; not valid → valid · breakout; valid → extended; valid → no_setup; uptrend → not; not → uptrend. "Not valid" is `invalid` only; an unknown on either side, no previous record, or an unlisted pair shows nothing.
 
-**Where:** the band under the pinned chart, after the record-day chips; the checks follow it (§6). It is no longer a button (PG-5). No slot for crypto, an index or a sector fund (the shell is off for them, R-35; no request).
+**Where:** the band under the pinned chart, after the record-day chips; the checks follow it (§6). **V1.3:** the strip's first card on a phone, the column's head on a wide screen (§15). It is no longer a button (PG-5). No slot for crypto, an index or a sector fund (the shell is off for them, R-35; no request).
 
 ### 5.1 Today so far (CP-3, TD-1 – TD-6; V1.1)
 
@@ -250,6 +351,8 @@ The date: *as of Tue Nov 17 close*; behind (**FX-3**): *As of Mon Nov 16 close (
 ---
 
 ## 6. The checks on the page (CP-1, PG-1 – PG-10; V1.1 — replaces V1's sheet)
+
+**V1.3 (CL-1, CL-2):** the pinned chart (item 1), PG-2, FU-4, FU-5, FU-7, R-17, R-18, R-22 and R-23 are removed with the compact chart. On a phone the checks are the strip's cards; on a wide screen the rules column; the page under them keeps the other reading, today so far, the context and the footer (§15: PG-3 → ST-7, PG-6 → ST-3, PG-7 → ST-14, PG-8 → ST-11, PG-10 → ST-13). The table of the other reading below stands.
 
 `ChartReadChecks.jsx` over `checksOf(body, { sector, expanded })` (`chartRead.js`), a `<section aria-label="The checks">` of the Chart view under the read:
 
@@ -304,8 +407,9 @@ These change what a player sees with `CHART_READ_MODE` off. **1D (FX-9, as built
 
 | Flag | Where | Value |
 |---|---|---|
-| `CHART_READ_MODE` | `src/config/researchModalFlags.js`, resolved at call time by `resolveChartReadMode()` | `'allowlist'` (unchanged in V1.1 and V1.2) |
+| `CHART_READ_MODE` | `src/config/researchModalFlags.js`, resolved at call time by `resolveChartReadMode()` | `'allowlist'` (unchanged in V1.1 – V1.3) |
 | `RESEARCH_MODAL_OPENING_VIEW` (V1.1, OV-4) | beside the flags in `researchModalFlags.js`, resolved by `resolveOpeningView()` (`Sheet/shellView.js`; any other value or a missing export reads `'analysis'`); pinned by `researchModalOpeningView.test.js` | `'chart'` |
+| `CHART_LEVELS_MODE` (V1.3, LV-1) | `researchModalFlags.js`, resolved at call time by `resolveChartLevelsMode()` (`Sheet/chartLevelsMode.js`; any other value reads `'off'`); pinned by `chartLevelsFlag.test.js` | `'off'` in PR B; `'allowlist'` in PR C (§16.4) |
 
 `'off'`: no request, no element, no wrapper, no listener, no library call; the Chart view and the opening view as before. `'allowlist'`: the route admits a player `isCockpitOwnerAllowlisted` names — the same players the shell's per-battle verdict admits at `RESEARCH_MODAL_SHEET_MODE = 'allowlist'`; the client asks and shows a slot only on a 200. **V1.2:** from search, and every other mount outside a battle, the read appears now for the allowlist's players, because the shell is on there for them (OB-1, §14). It appears for everyone once `RESEARCH_MODAL_SHEET_MODE` is `'on'` (a separate founder flip). `'on'` is a later one-line founder PR. No flag changes value in V1.2, and the viewer's verdict is not a flag (§14).
 
@@ -323,20 +427,22 @@ Pure: `marks.test.js`, `chartRead.test.js` (every state from evaluator-made reco
 
 **V1.2:** `useResearchData.marketDay.jsdom.test.jsx` (FU-1, 1D and 1W); `chartRead.test.js` and `sheetCopy.honesty.test.jsx` (FU-2); `AssetResearchModal.chartFollowUp.jsdom.test.jsx` (FU-3, FU-4, FU-7, review L2-2); `StockChart.compact.jsdom.test.jsx` (FU-5, FU-6, R-27, R-28, R-36); `placeMarks.test.js` (FU-6's inset, review L2-1); `AssetResearchModal.sheetViewer.jsdom.test.jsx` (OB-1, OB-2, OB-4, OB-5: every mount's trace against `'on'` and `'off'`, with positive controls; and the modal off the list against a golden made at `main`, `__goldens__/AssetResearchModal.offList.golden.json`, review L1-6); `sheetViewer.test.js`, `SheetViewerAsk.jsdom.test.jsx`, `sheetViewer.authSwitch.jsdom.test.jsx` and `AssetResearchModal.sheetViewerSwitch.jsdom.test.jsx` (OB-4, with the token's owner, review L1-2 / L1-3); `AgentBattleScreen.bombModeOff.golden.test.jsx`, `AgentBattleScreen.sheetModeOff.golden.test.jsx` and `AgentBattleScreen.quoteAvailability.jsdom.test.jsx` (the Battle View's research props with the flags off: every one marked `agentBattleMount: true`, then the rest against the references made before this build); `api/research/sheet-viewer.test.js` (OB-3); `AssetResearchModal.chartRead.jsdom.test.jsx` (OB-6); `AgentBattleScreen.sheetMounts.static.test.js` (the three battle mounts, and only they, marked).
 
+**V1.3:** PR A — `strip.test.js` (every state's cards, their order and counts, the failed lines, the not-read card, ST-7's lights), `chartRead.test.js` (ST-9's short form), `chartProps.test.js`, `marks.test.js`, `AssetResearchModal.ruleStrip.jsdom.test.jsx` (ST-1 – ST-14: one height under every scroll, the swipe, the edges, the tabs, the kept place, reduced motion, ST-11, ST-12, ST-13, the quiet states, the review's rows), `StockChart.readPath.jsdom.test.jsx` (ST-9's touch state, FU-6's rows, review RS2-2 and RS2-3), `AssetResearchModal.chartRead.jsdom.test.jsx` and `AssetResearchModal.chartReadOff.golden.test.jsx` (`'off'` against a golden made at `main`, `__goldens__/AssetResearchModal.chartReadOff.golden.json`); removed with the compact chart: `StockChart.compact.jsdom.test.jsx` (its FU-6 rows moved) and `AssetResearchModal.chartFollowUp.jsdom.test.jsx`. PR B — `setupLevels.test.js` (§16.1: the vector, `H20 ≤ Close`, each input missing, zero and negative, `Stop ≥ Close`, half-cent compares, L3 against mark ④), `levelsCard.test.js` (LV-2's variants, LV-4 – LV-7, LV-5 at each side and with each of TD-1's conditions off), `planLines.test.js` (the plan's drawing, the room, the pinned labels; the review's rows: opaque tags, squares off the plan's lines, labels inside the pane, words off the chart's lines, a word only with its line), `chartLevelsMode.test.js` and `chartLevelsFlag.test.js` (LV-1), `sheetCopy.honesty.test.jsx` (LV-11; no words of their own in the read's components), `StockChart.ruleMarks.jsdom.test.jsx` (the room through every rebuild), `AssetResearchModal.levels.jsdom.test.jsx` (LV-1 – LV-10, display agreement, R-57, `'off'` under the read's `'allowlist'`), `AssetResearchModal.levelsOff.golden.test.jsx` (`'off'` against PR A's head, `__goldens__/AssetResearchModal.levelsOff.golden.json`). Real browser: the report's browser section; screenshots in `docs/audits/20261203_BUILD_RULE_STRIP_AND_SETUP_LEVELS/`.
+
 ---
 
 ## 11. Out of scope
 
-The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's fit group, identity check or rank (CP-4); a plan card, a stop, a target, reward against risk or game points (CP-5); a second detector; any change to the evaluator, its thresholds, the store, the sweep or the read route; a side-by-side layout on wide screens; the Technical content's own levels beyond the one line; the Battle chart's day label and the missing company names; any flag's value; any fenced file. **V1.2:** a read for stocks the game does not rank (the report §2, point 7, reports only); a view for the Ideas book or for Explore inside the modal; the Battle Research follow-up.
+The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's fit group, identity check or rank (CP-4); a plan card, a stop, a target, reward against risk or game points (CP-5); a second detector; any change to the evaluator, its thresholds, the store, the sweep or the read route; a side-by-side layout on wide screens; the Technical content's own levels beyond the one line; the Battle chart's day label and the missing company names; any flag's value; any fenced file. **V1.2:** a read for stocks the game does not rank (the report §2, point 7, reports only); a view for the Ideas book or for Explore inside the modal; the Battle Research follow-up. **V1.3:** the setup's levels come in (§16), and with them a stop, a target and the reward against the risk on that card only; still out: a progress mark, a deadline, the Ideas book's stored plan, a battle's plan, game points, the Ask and *Save as a plan*, any archetype line or agent's fit group, the action row on any mount, tapping a mark to jump to its rule, round 7's screen G.
 
 ---
 
 ## 12. Built so trader v1 can use it (the contract other builds may rely on)
 
 - **One evidence store.** The read comes only from the setup-evidence store through the read route. A later candidate list or decision receipt that shows a setup reads the same records.
-- **Stable mark ids.** A plan or a receipt may cite a mark by rule set, session and id (`tf-setup-v1 · 2026-11-17 · touch_low`; `markCitation`). CP-5's plan card would pick its stop and target from these.
+- **Stable mark ids.** A plan or a receipt may cite a mark by rule set, session and id (`tf-setup-v1 · 2026-11-17 · touch_low`; `markCitation`). CP-5's plan card would pick its stop and target from these. **V1.3:** the setup's levels cite marks 4 and 5 (§16).
 - **A read per family.** A new detector adds a table (`MARK_TABLES`) and a wording set (`RULE_SET_COPY`). It changes no existing one.
-- **A fifth kind of line is reserved, not drawn:** a position's declared stop and target, when the game stores them.
+- **A fifth kind of line is reserved, not drawn:** a position's declared stop and target, when the game stores them. **V1.3 (CL-3):** the plan drawing (§16.3) is the one place such lines go; the setup's levels are the first plan it draws, and a stored plan or a battle's plan would feed the same drawing.
 
 ---
 
@@ -363,3 +469,74 @@ The Ask's answer and *Save as a plan* (round 6 G); any archetype line, agent's f
 - **OB-6 — the read and the opening view follow their own flags.** The read route admits the same players with no battle (`CHART_READ_MODE = 'allowlist'`), so on a ranked stock the read shows and the modal opens on Chart (OV-1). `CHART_READ_MODE` `'off'` opens on Analysis with no read; `RESEARCH_MODAL_OPENING_VIEW = 'analysis'` opens on Analysis. A stock the game does not rank: the route refuses the symbol (400 `invalid_symbol`), so there is no read slot (R-2), and the chart, the Technical content and the Analysis tabs show as they do under `'on'` (the report §2, point 7).
 
 **Not a flag.** The viewer's verdict changes no flag's value and reads no flag but `RESEARCH_MODAL_SHEET_MODE`. At `'on'` the request stops (OB-4) and every mount is on for everyone; at `'off'` the request stops and nothing changes.
+
+---
+
+## 15. The rule strip (CL-1, CL-2, ST-1 – ST-14; V1.3 PR A — replaces §6's pinned chart)
+
+The model is `strip.js` (`stripOf`: the cards and the tabs, pure); the phone's strip is `ChartReadStrip.jsx`, a card is `ChartReadCards.jsx`, the page under it `ChartReadPage.jsx`, the wide screen's column `ChartReadChecks.jsx`; the modal wires them (`AssetResearchModal.jsx`). Every word is `chartReadCopy.js`'s.
+
+**The layout on a phone, top to bottom, where a read is measured:** the control row; the plot's top line (ST-9); the plot, at one height; the strip's tabs; the strip's card; the page — the other reading and what separates them, today so far, the context, the footer — then the Technical content.
+
+- **ST-1 — one height (CL-1).** The plot is 240 px (`PHONE_PLOT_H`, `chartProps.js`) wherever the read's path is admitted on a phone (R-37); a wide screen keeps the shell's height. No scroll, tab or card changes it; nothing in the Chart view is sticky or compact. The strip's card takes what the view leaves above the action row, never less than the tallest card needs at that width; where that does not fit, the page scrolls. The placeholders (loading, error, Battle's loading) are the plot and one constant control row (`READ_CONTROL_ROW_H`).
+- **ST-2 — the cards, in order:** the read card (the eyebrow *Setup check · daily · unadjusted*, the date, the change chip where one exists, the lead and the second line); one card per rule of each group that was read, in CR-3's order — *{n} of {total} · {group}*, the glyph, the rule's title, its two sides with their labels, its plain definition and its mark numbers; a failed rule adds *Not met: …* from the record's own two sides (*at* wording at equality, RD-7); then the setup's levels where they exist (§16).
+- **ST-3 — not in an uptrend.** The read, the uptrend's three rules, then *Entry patterns · not read* — *Entry patterns are read only in an uptrend. Not read is not a fail.* The three pattern tabs read *not read*, dimmed, never a failure glyph, and go to that card (R-41). V1.1's expander is gone.
+- **ST-4 — the tabs:** *Read · Uptrend {n} of 3 · Pullback {n} of 2 · Stretch {n} of 1 · Breakout {n} of 2*, and *Levels* where that card exists; each count from the record's own results. A tap jumps to the group's first card; the shown card's tab is marked.
+- **ST-5 — moving.** A horizontal swipe on the card, or a tap on an edge. Each edge is at least 44 px wide, sits at the card's top and shows the neighbour's number (or a word, R-39); the first card has no left edge and the last no right edge, and a missing edge keeps its 44 px so the card is one width on every card (review RS2-4). A focused edge that goes hands the focus to the one that stays (RS2-7). With reduced motion the card changes without sliding.
+- **ST-6.** A swipe on the strip never pans the chart; a drag on the chart never moves the strip.
+- **ST-7 — lighting.** The shown card's marks are lit, with their prices on the scale; the read card lights *valid · Pullback* 1, 4; *valid · Breakout* 5; *stretched* 1, 7; *no pattern* 1, 5; *not in an uptrend* 1, 2, 3 (`READ_CARD_LIGHTS`). With the Rule chip on, every mark that exists is drawn, unlit unless the card lights it; with it off, only the shown card's marks. MK-3's default sets and the compact rule are gone (§4).
+- **ST-8 — the strip keeps its place** across 1D and 1W and Chart → Analysis → Chart; a new stock returns it to the read card. FX-4 stands: on 1W with SMA on marks 1 – 3 are not drawn, and the cards that cite them carry its note.
+- **ST-9 — the plot's top line (R7-3, R7-4).** At rest, where today so far shows (TD-1): *Today so far {price} · above ①②* — the short form of §5.1's sentence (mixed: *above ① · below ②*; marks 5 and 6 as in TD-3); no time (R-43). While the chart is touched: the bar's O/H/L/C, as before; a chart rebuilt mid-touch returns to rest (RS2-2). Where today so far does not show: the O/H/L/C row. The full sentence stays in the page. *Prices unadjusted* leaves the plot for the read card's eyebrow. The price scale's clearance (FU-6) is taken from the taller of the two rows, so the first touch never moves the scale (RS2-3).
+- **ST-10 — the page below** is as built. Once the plot and the strip have scrolled out of view, one bar pins under the pills — *Back to the chart* and the lead's first clause — a button that scrolls back to the top; it clears on Chart → Analysis → Chart, and its own scroll never brings it back (RS1-1, RS2-1).
+- **ST-11 — in a battle (R7-5, Q-4).** On 1D and 1W the record-day chips are not drawn and the Battle pill carries the count (*Battle · 5*; with none, as before; R-40). On the Battle chart the chips show as before, and the cards are plain text: no mark numbers, nothing lit, the top line as built for Battle; the edges and the swipe still step.
+- **ST-12 — 44 px targets (Q-2),** on the new modal's read path only (R-46): the control row's chips, the Technical section headers and the strip's tabs; their look kept; the chart library's logo link left alone.
+- **ST-13 — wide screens (screen J),** above the shell's breakpoint (R-44): no strip. The rules are a column beside the chart (`minmax(240px, 34%)`): the read, then every group and rule as a list; a tap on a rule lights its marks, a second tap clears them. The chart keeps one height; the other reading and today so far sit under it.
+- **ST-14 — the quiet states** (unknown, refused, no record, an unknown rule set, a record that can't be shown, a failed read): one line, as built; no strip, no tabs; the layout closes up.
+
+**Off.** With `CHART_READ_MODE` `'off'` the Chart view is `main`'s byte for byte on a browse and a battle mount (`AssetResearchModal.chartReadOff.golden.test.jsx`, its golden made at `main`); a player the read does not admit sees today's chart, with only the invisible wrappers of R-26.
+
+---
+
+## 16. The setup's levels (CL-3 – CL-5, R7-1, R7-2, LV-1 – LV-11; V1.3 PR B)
+
+### 16.1 The rule — `pullback-resume-levels/v0.1` (the archetype chat, 3 Dec 2026)
+
+`src/components/Research/ChartRead/setupLevels.js` — pure and Node-clean (no React, no UI module, no clock, no I/O), so a server route can import the same file later, the way `api/_utils/setupRead/projection.js` imports `Sheet/setupReadContract.js` (BUILD_RULES §4). Nothing else computes a level (LV-3). Provisional and uncalibrated: the card cites the version, and a later card replaces it. The detector stays `tf-setup-v1`.
+
+- **Inputs, all from the record:** `Close` = `facts.C`; `L3` = the lowest of `pullbackLows` (the three completed sessions ending on the record's day — mark 4's sessions); `ATR14` = `facts.ATR`; `H20` = `facts.swingHigh` (mark 5).
+- **The rule:** `Stop = L3 − 0.25 × ATR14`; `Target = H20`; `Risk = Close − Stop`; `Reward = Target − Close`; reward against risk `= Reward ÷ Risk`.
+- **`H20 ≤ Close`:** no target and no ratio (LV-6).
+- **No levels (LV-7):** any input missing, not a number or not positive (a `pullbackLows` entry included); `pullbackLows` not exactly three sessions with the newest the record's own, or their lowest not mark ④'s value (R-60); `Stop ≥ Close`; or `Stop ≤ 0`.
+- The same levels for every archetype. Compared at full precision; rounded only for display (R-49).
+- **The test vector:** close $100, three-session low $97, ATR $4, prior high $106 → stop **$96.00**, target **$106.00**, reward against risk **1.5** (`setupLevels.test.js`).
+
+Not in this build: a progress mark, a deadline, any check against a fill.
+
+### 16.2 The card
+
+`levelsCard.js` (`levelsCardOf`, pure) → `LevelsCard` (`ChartReadCards.jsx`):
+
+- **LV-2 — when.** The record's verdict is `valid` **and** `patternsSatisfied` holds `pullback_resume` — the day the evaluator lists the breakout first included. Otherwise no card and no *Levels* tab.
+- **LV-4 — the card,** the strip's last, after the rules: *The setup's levels* and *as of {Tue Nov 17} close*; **Stop** *{price}* · *below ④* · *risk {$} · {%}*; **Target** *{price}* · *at ⑤* · *reward {$} · {%}*; **Reward against risk** *{ratio}* to one decimal; below 1.0 (as printed, R-50) *Below 1:1 at this close.* in the ratio's own type and colour; the footer *Pullback and Resume · levels v0.1 · the shape of the bet, not a recommendation*. A cite's square shows only where that mark exists. No button.
+- **LV-5 — from today's price (R7-2).** Where today so far shows: *From today's {price} so far: {ratio}* between the levels; *Today's {price} so far is at or below the stop.*; *Today's {price} so far has reached the target.* — the header's price through the header's formatter, compared as printed (R-51). It never changes the card's numbers and never says *live*.
+- **LV-6:** the stop and its risk, and *Prior high already reached* in place of the target, the ratio and LV-5's line; mark 4 lit; the plan a stop alone (R-48).
+- **LV-7:** one line, *Levels unavailable for this record.*; no number, nothing lit, no line, no room.
+- **LV-8 — room (R7-1).** The card may be taller than the rule cards; at 390 and 320 nothing on it overlaps or is cut (measured for every state: the report's browser section). Round 7's small card is not copied.
+- **LV-10 — wide screens.** No strip: the card sits under the chart (screen J), a region named for assistive tech, and the plan is drawn while at least half of it is in view (R-53). Not on the Battle chart.
+- **LV-11 — words.** No *will*, *likely*, *should*, *buy*, *sell*, *odds*, *win* or *live* on the card or the chart's plan; no game points (`sheetCopy.honesty.test.jsx` sweeps every line the card and the plan can show).
+- **On a battle mount**, on the Battle chart, the card is plain text with no cites, and nothing is drawn (R-52); on 1D and 1W as on a browse mount (Q-2).
+
+### 16.3 On the chart (LV-9)
+
+`chartReadProps` (`chartProps.js`) hands the plan only while the levels card is shown (the strip's card on a phone; in view on a wide screen), on 1D and 1W, never on the Battle chart; `ruleMarksPrimitive.js` draws it (`layoutPlan`) in the marks' own primitive:
+
+- **Two plan lines,** solid, from the record's day to the right edge, *Target* and *Stop* at their right ends, the band between them, a tag for each on the price scale (R-47; LV-6's stop alone, R-48). Marks 4 and 5 lit. On any other card no plan line; the marks are unchanged — a mark never carries *stop* or *target*, and a plan line is never a numbered square. Not red-dashed, not gold-dashed.
+- **Order:** the band and the lines under the marks; the marks' lines; the tags' leaders; the plan's words; then the squares, which are never placed on a word (R-19's rule with the words as obstacles) and keep off the plan's lines where a near place allows (R-59).
+- **The words** keep off the lines the chart draws itself (R-58) and show only while their line is in the pane (R-61).
+- **The room (R-55):** while the levels exist, a 1D or 1W chart keeps 52 px past its last bar (`planRoomPx`; `StockChart`'s `planRoom`), on every card.
+- **The labels (R-56):** while the plan is drawn, today's price label and the chart's own labels stay put and the tags stack around them, inside the pane; every tag is opaque (R-47).
+- **Display agreement (§9):** a tag prints the card's own string — the same `formatPrice` on the same value.
+
+### 16.4 The flag (LV-1)
+
+`CHART_LEVELS_MODE` (`src/config/researchModalFlags.js`, resolved at call time by `resolveChartLevelsMode()`; `'off' | 'allowlist' | 'on'`, any other value `'off'`), pinned by `chartLevelsFlag.test.js` and `flagPinGuard.test.js`. `chartLevelsOn(mode, { readMode, viewerAllowlisted })` (`Sheet/chartLevelsMode.js`): `'off'` no one; `'allowlist'` the read shown and the viewer on the cockpit allowlist (R-54); `'on'` wherever the read shows. With `'off'` the Chart view is PR A's byte for byte — its HTML, every chart call and option, the marks' scene and their price-scale labels — on every card, mount, width and timeframe (`AssetResearchModal.levelsOff.golden.test.jsx`, its golden made at PR A's head). Shipped `'off'` in PR B; `'allowlist'` in PR C. `'on'` is a later founder flip.

@@ -2,11 +2,11 @@
 //
 // The Chart view's read — THE MARKS (build prompt §4, MK-1 – MK-3, CR-2; spec docs/specs/CHART_READ_SPEC_V1.md):
 // every id and number pinned, each value the record's own field, a null value makes no mark, an unknown rule
-// set makes none, and the marks shown by default per state.
+// set makes none. (MK-3's default set went with the compact chart: the chart draws by ST-7, chartProps.js.)
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { bodyFor } from './__fixtures__/chartReadRecords.js';
-import { MARK_TABLES, DEFAULT_MARKS, SLOW_5AGO_SESSIONS_BACK, marksOf, shownMarkNumbers, markCitation, hasMarkTable } from './marks.js';
+import { MARK_TABLES, SLOW_5AGO_SESSIONS_BACK, marksOf, markCitation, hasMarkTable } from './marks.js';
 import { RULE_SET_COPY } from './chartReadCopy.js';
 
 const SESSION = '2026-11-17';
@@ -94,20 +94,17 @@ describe('MK-1: each value is the record\'s own field, and a mark exists only wh
   });
 });
 
-describe('MK-3: which marks show by default; with the chart compact, all that exist (PG-3)', () => {
-  it('the defaults, pinned per state', () => {
-    expect(DEFAULT_MARKS).toEqual({ valid_pullback: [1, 4, 5, 6], valid_breakout: [1, 5], regime: [1, 2, 3], no_setup: [1, 4, 5], extended: [1, 7] });
-    const marks = marksOf(VP.read);
-    expect(shownMarkNumbers('valid_pullback', marks)).toEqual([1, 4, 5, 6]);
-    expect(shownMarkNumbers('extended', marks)).toEqual([1, 7]);
-    expect(shownMarkNumbers('unknown', marks)).toEqual([]);
-    expect(shownMarkNumbers('valid_pullback', marks, { compact: true })).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  });
-  it('a default whose mark does not exist is simply not shown', () => {
-    const r = clone(VP.read);
-    r.swingLow.value = null;
-    expect(shownMarkNumbers('valid_pullback', marksOf(r))).toEqual([1, 4, 5]);
-    expect(shownMarkNumbers('valid_pullback', marksOf(r), { compact: true })).toEqual([1, 2, 3, 4, 5, 7]);
+describe('MK-3 went with the compact chart (build prompt of 3 Dec 2026, review RS3-3): no default set is left behind', () => {
+  it('marks.js keeps no default set, and the read line carries no list of shown marks — the chart draws by ST-7 (chartProps.js)', async () => {
+    const mod = await import('./marks.js');
+    expect(mod).not.toHaveProperty('DEFAULT_MARKS');
+    expect(mod).not.toHaveProperty('shownMarkNumbers');
+    const { readLineOf } = await import('./chartRead.js');
+    expect(readLineOf(VP)).not.toHaveProperty('shown');
+    expect(readLineOf(EX)).not.toHaveProperty('shown');
+    const quiet = readLineOf({ ...VP, read: { ...VP.read, ruleSet: null } }); // a line with no checks (MK-2)
+    expect(quiet).toMatchObject({ hasChecks: false });
+    expect(quiet).not.toHaveProperty('shown');
   });
 });
 

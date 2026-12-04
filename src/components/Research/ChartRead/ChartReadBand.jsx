@@ -15,7 +15,7 @@ const mono = (size, color) => ({ fontFamily: MONO, fontSize: size, color, lineHe
 const bare = { all: 'unset', boxSizing: 'border-box' };
 
 /** present = filled · absent = hollow ring · wait = amber · none = a dash. Never red (round 6). */
-function Glyph({ kind }) {
+export function Glyph({ kind }) {
   const base = { width: 9, height: 9, borderRadius: 5, flexShrink: 0, marginTop: 6, boxSizing: 'border-box' };
   if (kind === 'none') return <span aria-hidden="true" data-read-glyph="none" style={{ ...base, height: 2, borderRadius: 1, marginTop: 10, background: ST.ink3 }} />;
   return <span aria-hidden="true" data-read-glyph={kind} style={{ ...base, background: kind === 'present' ? ST.green : kind === 'wait' ? ST.amber : 'transparent', border: kind === 'absent' ? `1.5px solid ${ST.ink2}` : 'none' }} />;

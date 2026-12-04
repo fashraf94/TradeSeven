@@ -15,6 +15,8 @@
 //   SPLIT            refused · basis_discontinuity      (readRecords.js splitRows)
 //   PULLBACK_NO_V    valid · pullback_resume with the breakout UNTESTABLE: bar 0 above the 20-session high, no volume
 //   EXTENDED_BREAKOUT invalid · extended with patternsSatisfied ['breakout'] (review L1-5)
+//   LEVELS_ABOVE_ONE valid · pullback_resume, the 20-session high raised: reward against risk 1.57 (LV-4)
+//   BOTH_PATTERNS    valid · ['breakout', 'pullback_resume'] — the breakout listed first (LV-2)
 //   REGIME_*         invalid · regime, one per combination of the three uptrend rows that fail:
 //                    A close above the 20-day · B the 20-day above the 50-day · C the 50-day rising
 //                    (REGIME_A, REGIME_B, REGIME_C, REGIME_AB, REGIME_AC, REGIME_BC, REGIME_ABC_FLAT — all three
@@ -53,6 +55,11 @@ export const STATE_ROWS = Object.freeze({
   // Review L1-3: the pullback, bar 0 closing above every high of bars 1..20 on a session with no volume — the breakout
   // can't be tested (its close check passes, its volume check is unknown), never "not present".
   PULLBACK_NO_V: (s) => { const rows = pullbackRows(s); rows[0] = { ...rows[0], close: 202.37, high: 203.11, adjusted_close: 202.37, volume: 0 }; return rows; },
+  // The setup's levels (build prompt of 3 Dec 2026, LV-4): the pullback with bar 12's high raised to 211.61 — the
+  // 20-session high is far enough above the close for a reward against risk above 1 (1.57).
+  LEVELS_ABOVE_ONE: (s) => { const rows = pullbackRows(s); rows[12] = { ...rows[12], high: 211.61 }; return rows; },
+  // LV-2: both patterns — PULLBACK_NO_V's bar 0 on 2.1× volume, so the breakout qualifies and is listed first.
+  BOTH_PATTERNS: (s) => { const rows = pullbackRows(s); rows[0] = { ...rows[0], close: 202.37, high: 203.11, adjusted_close: 202.37, volume: 2_100_013 }; return rows; },
   // Review L1-5: the breakout, bar 0 far past the stretch guard.
   EXTENDED_BREAKOUT: (s) => { const rows = rowsFromCloses(s, closesOf(80, (i) => (i === 0 ? 215.61 : rise(i))), { up: 2.13, down: 0.41, volume0: 2_100_013 }); rows[0] = { ...rows[0], high: 216.37 }; return rows; },
   // A only: the rise, but bar 0 closes under its 20-day.
