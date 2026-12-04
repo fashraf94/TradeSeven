@@ -140,6 +140,8 @@ export function LevelsCard({ card, battle = false }) {
       {card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
       {card.today && <span data-levels-today style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink }}>{card.today}</span>}
       <span data-levels-foot style={{ ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word' }}>{card.foot}</span>
+      {/* FA-1: on a battle mount, whose plan it is not — under the footer. */}
+      {card.agentLine && <span data-levels-agent style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink2, overflowWrap: 'break-word' }}>{card.agentLine}</span>}
     </div>
   );
 }

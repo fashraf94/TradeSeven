@@ -13,7 +13,8 @@
 //   LV-6   the prior high already reached; LV-7 levels unavailable
 //   LV-9   the plan lines and marks 4 and 5 lit only while the card is shown, on 1D and 1W; nothing on the Battle chart;
 //          the tags on the price scale say what the card says (BUILD_RULES §9)
-//   LV-10  a wide screen: the card under the chart, the lines drawn while at least half of it is in view
+//   LV-10  a wide screen: the card under the chart, the lines drawn while any part of it is in view (FA-2, build prompt of
+//          4 Dec 2026: was half)
 //   BC-5   on a battle mount the only "stop" in the Chart view is the setup's levels card (V1.3's exception, read there)
 // What the chart draws is read off the live marks primitive the modal hands the library (its scene and its price-scale
 // labels), the levelsOff golden's way.
@@ -410,7 +411,7 @@ describe("LV-9 / review LV2-1 — the plan's room past the last bar: the same ra
   }, 30_000);
 });
 
-describe('LV-10 — a wide screen: the card under the chart, its lines while at least half of it is in view', () => {
+describe('LV-10 / FA-2 — a wide screen: the card under the chart, its lines while any part of it is in view', () => {
   beforeEach(() => { globalThis.IntersectionObserver = IOStub; });
   const see = async (ratio) => {
     const o = io.list.filter((x) => !x.off).at(-1);
@@ -420,7 +421,7 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
     await flush();
   };
 
-  it('browse at 1024: the card sits in the plot cell after the chart, never in the column or the strip; no plan until half of it shows; at half or more the plan and marks 4 and 5 lit (with a tapped rule\'s marks); under half, gone', async () => {
+  it('browse at 1024: the card sits in the plot cell after the chart, never in the column or the strip; no plan until any of it shows; with any part in view the plan and marks 4 and 5 lit (with a tapped rule\'s marks); none of it, gone', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });
     const wide = $('[data-chart-levels-wide]');
     expect(wide).toBeTruthy();
@@ -434,7 +435,8 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
     // Not yet in view.
     expect('plan' in scene()).toBe(false);
     expect(litNs()).not.toContain(5);
-    await see(0.5);
+    // FA-2: a sliver of the card (2 %) is enough
+    await see(0.02);
     expect(scene().plan).toMatchObject({ stop: LV.LEVELS_ABOVE_ONE.stop, target: LV.LEVELS_ABOVE_ONE.target });
     expect(litNs()).toEqual(expect.arrayContaining([4, 5]));
     expect(tags()).toEqual(expect.arrayContaining([formatPriceBare(LV.LEVELS_ABOVE_ONE.stop), formatPriceBare(LV.LEVELS_ABOVE_ONE.target)]));
@@ -445,8 +447,12 @@ describe('LV-10 — a wide screen: the card under the chart, its lines while at 
       expect(litNs()).toEqual(expect.arrayContaining([1, 4, 5]));
     }
     await see(0.49);
+    expect(scene().plan).toBeTruthy(); // under half, still in view (FA-2)
+    await see(0);
     expect('plan' in scene()).toBe(false);
     expect(litNs()).not.toContain(5);
+    // the observer is asked at the card's first pixel (threshold 0), so the sliver is reported
+    expect(io.list.filter((x) => !x.off).at(-1).opts.threshold).toEqual(expect.arrayContaining([0]));
   }, 30_000);
 
   it('a battle mount at 1024: on 1D the card\'s plan while in view; on the Battle chart the card is plain and nothing is drawn', async () => {

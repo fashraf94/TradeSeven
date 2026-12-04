@@ -34,7 +34,7 @@ import BombSheet from '../Research/BombMode/BombSheet';
 import { isZoneMode } from '../Research/BombMode/redZone';
 import useSheetView from '../Research/Sheet/useSheetView';
 import useBattleSeries from '../Research/Sheet/useBattleSeries';
-import { SheetActionRow, AnalysisBlocks, battleBlocks, browseBlocks, WallStLine, BrowseAsk } from '../Research/Sheet/AnalysisSheet';
+import { SheetActionRow, AnalysisBlocks, battleBlocks, browseBlocks, WallStLine, BrowseAsk, voiceName } from '../Research/Sheet/AnalysisSheet';
 import ShellTabs from '../Research/Sheet/ShellTabs';
 import { BR_COPY } from '../Research/BattleResearch/battleResearchCopy.js';
 import { ST, MONO as SHEET_MONO } from '../Research/Sheet/sheetTheme';
@@ -629,7 +629,8 @@ const AssetResearchModal = ({
   // a read that shows its checks, where the record carries the card (LV-2). A phone: the strip's last card; a wide screen:
   // the card under the chart (LV-10). Off: nothing here changes a byte (no card, no tab, no plan, no key).
   const levelsCard = checksShown && chartLevelsOn(resolveChartLevelsMode(), { readMode: resolveChartReadMode(), viewerAllowlisted: viewerAllowlisted === true })
-    ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice })
+    // FA-1 (build prompt of 4 Dec 2026): on a battle mount (the sheet's context), the agent the action row names.
+    ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null })
     : null;
   const readStrip = checksShown ? withLevels(stripOf(chartRead.body, readLine), readWide ? null : levelsCard) : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
@@ -667,15 +668,16 @@ const AssetResearchModal = ({
   // record's count (every chip's count added up); with none, the pill as today. Otherwise today's chips.
   const readDayCount = readAdmitted && battleSpec ? (sheetView?.chart?.days || []).reduce((n, g) => n + (Number(g?.count) > 0 ? Number(g.count) : 0), 0) : 0;
   const readBackLine = checksShown ? backLineOf(readLine) : null;
-  // LV-10: on a wide screen the levels card sits under the chart; while it is in view (half of it at least, in the page's
-  // own scroll) its plan lines are drawn and its marks lit. Where the browser has no IntersectionObserver it counts as in view.
+  // LV-10: on a wide screen the levels card sits under the chart; while it is in view (FA-2, build prompt of 4 Dec 2026: any
+  // part of it, in the page's own scroll — was half) its plan lines are drawn and its marks lit. Where the browser has no
+  // IntersectionObserver it counts as in view.
   const [levelsInView, setLevelsInView] = useState(false);
   const levelsWideRef = useCallback((el) => {
     if (!el || typeof IntersectionObserver !== 'function') return undefined;
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
-      setLevelsInView(!!e && e.isIntersecting && e.intersectionRatio >= 0.5);
-    }, { threshold: [0, 0.5, 1] });
+      setLevelsInView(!!e && e.isIntersecting && e.intersectionRatio > 0);
+    }, { threshold: [0] });
     io.observe(el);
     return () => { io.disconnect(); setLevelsInView(false); };
   }, []);
@@ -704,10 +706,9 @@ const AssetResearchModal = ({
   const readChart = readChartBase?.ruleChip ? { ...readChartBase, ruleChip: { ...readChartBase.ruleChip, onToggle: () => setReadRuleOn((v) => !v) } } : readChartBase;
   // FX-4 / ST-8: on 1W with SMA on (the weeks drawn), marks 1 – 3 are not drawn; the cards and the column say where.
   const readWeeklyHide = !battleShown && weeklyAveragesHideMarks({ timeframe: researchData.timeframe, smaOn }) && barsMatchTimeframe(researchData.ohlcvData, '1W');
-  // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). No mount
-  // hands the modal the price's own time, so none is printed (R7-4). On 1W with SMA on too: ST-9 ties the row to TD-1
-  // alone, and today so far shows there (review RS1-8; the marks 1 – 3 it may name are not drawn there — a question).
-  const readTop = checksShown && !battleShown ? (readLine.top ?? null) : null;
+  // ST-9: the plot's top line at rest — today so far, short — on 1D and 1W (the Battle chart's row as built). FA-3 (build
+  // prompt of 4 Dec 2026, founder Q-5): on 1W with SMA on, where marks 1 – 3 are not drawn (FX-4), the O/H/L/C row instead.
+  const readTop = checksShown && !battleShown && !readWeeklyHide ? (readLine.top ?? null) : null;
   // SE-5 (build prompt of 4 Dec 2026): on the read's path, the chart's last-price tag follows the day's change the header
   // prints (the same value: researchData.dailyChange, ▲ / ▼) — on 1D and 1W, never on the Battle chart (a reading).
   const readTone = readAdmitted && !battleShown ? dayToneOf(researchData.dailyChange) : null;

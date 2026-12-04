@@ -6,6 +6,7 @@
 //   SE-1   the phone's open as it happens (built before the read lands, rebuilt at the plot's height): the read's 1D chart
 //          lands on its last N bars, the room kept; 1W too where it has more than N; never the Battle chart
 //   SE-5   the chart's last-price tag follows the day's change the header prints, on the read's 1D and 1W; not on Battle
+//   FA-1   on a battle mount the Levels card's line under its footer, naming the agent the action row names
 // What the chart draws is read off the live marks primitive the modal hands the library (its scene and its price-scale
 // labels), the levelsOff golden's way.
 
@@ -164,7 +165,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date(SHEET_NOW));
   fresh();
-  FLAG.read = 'on'; FLAG.levels = 'on'; VIEWER.yes = false;
+  FLAG.read = 'on'; FLAG.levels = 'on'; VIEWER.yes = false; AGENT.name = 'Juno';
   io.list.length = 0;
   Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -177,7 +178,9 @@ const $$ = (sel) => [...document.body.querySelectorAll(sel)];
 const click = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); }); await flush(); };
 const chartBtn = (t) => $(`[data-chart-pill="${t}"]`) ?? $$('[data-shell-scroll="chart"] button').find((b) => b.textContent.trim() === t);
 const heldAsset = () => buildResearchAsset(enrichHeldPosition(BATTLE.portfolio.star[0], 'star', { stockBattle: BATTLE, stockSide: 'agent', stockSlot: 0 }), { livePrices: { AAPL: 103.2 }, thresholds: { AAPL: { threshold: 2.5 } }, startingPrices: { AAPL: 100.75 }, useDefaultThreshold: true });
-const ctx = (battle) => ({ battleId: 'stock-battle', agentId: 'agent', archetype: 'momentum_chaser', agentName: 'Juno', row: { held: true, positionId: 'position-agent' }, battle, calls: [], rankings: RANKINGS, standing: { player: 62, opponent: 68, digits: 0 }, directive: battle.directive });
+// FA-1: the sheet context's agent name (a row may take it away: the sheet then names the archetype, R-23).
+const AGENT = { name: 'Juno' };
+const ctx = (battle) => ({ battleId: 'stock-battle', agentId: 'agent', archetype: 'momentum_chaser', agentName: AGENT.name, row: { held: true, positionId: 'position-agent' }, battle, calls: [], rankings: RANKINGS, standing: { player: 62, opponent: 68, digits: 0 }, directive: battle.directive });
 const openBattle = async () => {
   const battle = oneDay();
   await act(async () => { root.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} defaultTab="fundamental" wsPrice={103.2} sheetContext={ctx(battle)} bombContext={{ kind: 'agent', battleId: 'stock-battle', held: true, record: selectBombRecord(battle, 'AAPL', SHEET_NOW) }} />); });
@@ -294,6 +297,56 @@ describe('SE-1 — the phone\'s open as it happens: the read\'s 1D chart lands o
     await open('VALID_BREAKOUT');
     await frames();
     expect(sets()).toEqual([]);
+  }, 30_000);
+});
+
+describe('FA-1 — on a battle mount the Levels card says whose plan it is not', () => {
+  const agentLine = (card = shownCard()) => card?.querySelector('[data-levels-agent]') ?? null;
+  /** The name in the card's line, and whether the action row prints the same name. */
+  const named = (line) => /^Not (.+)’s plan\. \1 sets its own exits\.$/.exec(line?.textContent ?? '')?.[1] ?? null;
+  it('a phone: under the footer, the agent the action row names; on 1W too', async () => {
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
+    await toLevelsCard();
+    const line = agentLine();
+    expect(line?.textContent).toBe(C.levels.notAgents('Juno'));
+    expect(line.previousElementSibling.matches('[data-levels-foot]')).toBe(true);
+    expect($('[data-sheet-ask]').textContent).toContain(named(line));
+    await click(chartBtn('1W'));
+    expect(shownKey()).toBe('levels');
+    expect(agentLine()?.textContent).toBe(C.levels.notAgents('Juno'));
+  }, 30_000);
+  it('no agent name: the archetype, as the action row names it', async () => {
+    AGENT.name = null;
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
+    await toLevelsCard();
+    const who = named(agentLine());
+    expect(who).toBeTruthy();
+    expect(who).not.toBe('Juno');
+    expect($('[data-sheet-ask]').textContent).toContain(who);
+  }, 30_000);
+  it('LV-6 (no target) on a battle mount: the line under its footer too', async () => {
+    await open('BOTH_PATTERNS', { mount: 'battle' });
+    await toLevelsCard();
+    expect(shownCard().dataset.levelsState).toBe('noTarget');
+    expect(agentLine()?.textContent).toBe(C.levels.notAgents('Juno'));
+  }, 30_000);
+  it('LV-7 on a battle mount: its one line, no footer, no agent\'s line', async () => {
+    const body = structuredClone(RB.LEVELS_ABOVE_ONE);
+    body.read.facts.ATR = null;
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle', body });
+    await toLevelsCard();
+    expect(shownCard().dataset.levelsState).toBe('unavailable');
+    expect(agentLine()).toBeNull();
+  }, 30_000);
+  it('a browse mount: no agent\'s line', async () => {
+    await open('LEVELS_ABOVE_ONE');
+    await toLevelsCard();
+    expect(shownCard().querySelector('[data-levels-foot]')).toBeTruthy();
+    expect(agentLine()).toBeNull();
+  }, 30_000);
+  it('a wide battle mount: the card under the chart carries it', async () => {
+    await open('LEVELS_ABOVE_ONE', { mount: 'battle', width: 1024 });
+    expect(agentLine($('[data-chart-levels-wide] [data-strip-card-kind="levels"]'))?.textContent).toBe(C.levels.notAgents('Juno'));
   }, 30_000);
 });
 
