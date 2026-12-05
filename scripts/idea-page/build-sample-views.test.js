@@ -57,11 +57,11 @@ const goodDisk = () => Object.fromEntries(SAMPLES.map((s) => [s.file, Buffer.fro
 
 // ── ROW 8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Appendix A's fields, in its order: the order of every sample's keys. */
+/** Appendix A's fields, in its order: the order of every sample's keys. The selling line (IB-6) closes the head. */
 const APPENDIX_A_ORDER = [
   'version', 'state', 'slot', 'place', 'slotLabel', 'desk', 'deskName', 'kind', 'subject', 'namesText', 'source',
-  'thesis', 'soFar', 'shakesLive', 'held', 'chart', 'pins', 'pinsLegend', 'morePins', 'noPins', 'nights', 'nightLabels',
-  'names', 'foot',
+  'selling', 'thesis', 'soFar', 'shakesLive', 'held', 'chart', 'pins', 'pinsLegend', 'morePins', 'noPins', 'nights',
+  'nightLabels', 'names', 'foot',
 ];
 
 describe('row 8: the files are canonical', () => {
@@ -146,11 +146,78 @@ describe('row 9: the samples are invented', () => {
     const WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen|single|half|double|triple|twice|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/i;
     let lines = 0;
     for (const s of SAMPLES) {
-      // A name's sentence is the book's own line (RP-4), word for word ("first window"); every other line is checked.
-      const view = { ...s.view, names: s.view.names.map((n) => ({ ...n, text: undefined, waitingReason: undefined })) };
+      // A name's sentence and the selling line (IB-6) are the book's own lines (RP-4), word for word ("first window");
+      // every other line is checked.
+      const view = {
+        ...s.view,
+        selling: undefined,
+        names: s.view.names.map((n) => ({ ...n, text: undefined, waitingReason: undefined })),
+      };
       for (const line of stringsOf(view)) { lines += 1; expect(line, s.file).not.toMatch(WORDS); }
     }
     expect(lines).toBeGreaterThan(400);
+  });
+});
+
+// ── AMENDMENT B: THE REBUILT SAMPLES ────────────────────────────────────────────────────────────────────────────────
+
+const viewOf = (n) => SAMPLES[n - 1].view;
+/** IB-1: a line's percent change from one close to another, written as the amendment writes it. */
+const changePct = (a, b) => ((1 + b / 100) / (1 + a / 100) - 1) * 100;
+
+describe('Amendment B: the rebuilt samples', () => {
+  it('every shake fact gives each line\'s percent change between its two closes, not their difference (IB-1)', () => {
+    let shakes = 0;
+    let apart = 0;
+    for (const { file, view } of SAMPLES) {
+      for (const pin of view.pins.filter((p) => p.kind === 'shake')) {
+        const at = (i) => view.chart.points.find((p) => p.i === i);
+        const [from, to] = [at(pin.from), at(pin.to)];
+        const fell = -changePct(from.idea, to.idea);
+        const move = changePct(from.context, to.context);
+        const [, fellText, word, moveText] = pin.fact.match(/ · fell ([\d.]+)% · [A-Z]+ (fell|rose) ([\d.]+)%$/);
+        expect(fellText, file).toBe(fell.toFixed(1));
+        expect(word, file).toBe(move < 0 ? 'fell' : 'rose');
+        expect(moveText, file).toBe(Math.abs(move).toFixed(1));
+        shakes += 1;
+        if ((from.idea - to.idea).toFixed(1) !== fellText) apart += 1;
+      }
+    }
+    expect(shakes).toBe(9);
+    // The control: on 3 of the 9, the difference of the two points would print another figure.
+    expect(apart).toBe(3);
+  });
+  it('a sale\'s and a delisting\'s pin fact begin with the date of its end, as its night is dated (IB-4)', () => {
+    const events = SAMPLES.flatMap(({ view }) => view.pins.filter((p) => p.kind !== 'shake').map((p) => [p, view.nights[p.night]]));
+    expect(events.length).toBe(5);
+    for (const [pin, night] of events) {
+      expect(night.i).toBe(pin.to);
+      expect(pin.fact.startsWith(`${night.label} · `), pin.fact).toBe(true);
+    }
+    expect(viewOf(3).pins[1].fact).toBe('12 Nov · KQZT sold at its line by code');
+    expect(viewOf(9).pins[0].fact).toBe('2 Nov · ZVQN delisted · code sells it when a price comes');
+    expect(viewOf(11).pins[1].fact).toBe('10 Nov · XQJL closed by its delisting');
+  });
+  it('every thesis is headed "The thesis, as written", and every chart key names the idea "This idea" (IB-5, IB-6)', () => {
+    let charts = 0;
+    for (const { file, view } of SAMPLES) {
+      expect(view.thesis.label, file).toBe('The thesis, as written');
+      if (view.chart !== null) { charts += 1; expect(view.chart.key.idea.label, file).toBe('This idea'); }
+    }
+    expect(charts).toBe(10);
+  });
+  it('sample 8 alone, the one selling, sends the selling line the book sends for an Exit that settled (IB-6)', () => {
+    expect(SAMPLES.filter((s) => s.view.selling !== undefined).map((s) => s.file)).toEqual(['ideaView.08.selling-and-waiting.json']);
+    expect(viewOf(8).state).toBe('selling');
+    expect(viewOf(8).selling).toEqual({ word: 'Exit', rest: 'sells at the next session’s first window' });
+  });
+  it('sample 10 says QPXW closed below its line on the night it first did, and not the night before (IB-27)', () => {
+    const v = viewOf(10);
+    expect(v.names.find((n) => n.symbol === 'QPXW').state).toBe('line_hit');
+    const words = (i) => v.nights.find((n) => n.i === i).call.text;
+    expect(words(19)).toContain('QPXW closed below its line');
+    expect(words(18)).not.toContain('below its line');
+    expect(v.foot.day).toBe(19);
   });
 });
 

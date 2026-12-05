@@ -11,6 +11,7 @@
   "namesText": "QZRV",
   "source": "From the price list",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "Corvane’s Delford plant restarted in October after 4 months shut. Orders it turned away over the summer should return within 6 weeks, and the price still treats the plant as closed.",
     "byline": "Pellow’s desk",
     "date": "30 Oct"
@@ -138,7 +139,7 @@
       "kind": "shake",
       "from": 5,
       "to": 6,
-      "fact": "9 to 10 Nov · fell 5.1% · XLI rose 0.4%",
+      "fact": "9 to 10 Nov · fell 5.0% · XLI rose 0.4%",
       "tag": "Fell alone",
       "night": 6
     }

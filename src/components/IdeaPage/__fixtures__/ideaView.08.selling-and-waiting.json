@@ -10,7 +10,12 @@
   "subject": "Truck makers before the new emissions rule",
   "namesText": "ZQMT · JXWQ",
   "source": "From your saved thesis",
+  "selling": {
+    "word": "Exit",
+    "rest": "sells at the next session’s first window"
+  },
   "thesis": {
+    "label": "The thesis, as written",
     "text": "The new emissions rule starts in March. Fleets will pull their truck orders forward into the winter.",
     "byline": "Pellow’s desk",
     "date": "26 Oct"

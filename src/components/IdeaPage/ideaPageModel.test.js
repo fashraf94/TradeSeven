@@ -2,7 +2,7 @@
 //
 // src/components/IdeaPage/ideaPageModel.test.js
 //
-// THE IDEA'S PAGE, slice I1 — the page's pure model against the twelve sample views (spec V1.1 with Amendment A).
+// THE IDEA'S PAGE, slice I1 — the page's pure model against the twelve sample views (spec V1.1 with Amendments A and B).
 // The build prompt's test rows 1 to 7 and 10 live here. Rows 8 and 9 test the sample files themselves, so they live
 // beside the files' builder (scripts/idea-page/build-sample-views.test.js), the one file of the slice that reads api/.
 //
@@ -64,12 +64,22 @@ describe('row 1: every sample passes the checker, but sample 12', () => {
 // rule at its path among others the same defect brings.
 
 const del = (o, k) => { delete o[k]; };
+/** Sample 10 with its five pins all sales: a count of more shakes, and no shake pin shown (RP-8: sales come first). */
+const fiveSales = (v) => {
+  v.pins = v.pins.map((p) => ({ kind: 'sold_at_line', from: p.from, to: p.to, fact: 'A sale', night: p.night }));
+  v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
+};
 const DEFECTS = [
   // C-1, C-2: the base
   { rule: 'C-1', at: 'version', n: 1, why: 'version 2', only: true, plant: (v) => { v.version = 2; } },
   { rule: 'C-1', at: 'version', n: 1, why: 'version as words', only: true, plant: (v) => { v.version = '1'; } },
   { rule: 'C-2', at: 'state', n: 1, why: 'a state not of the four', only: true, plant: (v) => { v.state = 'open'; } },
   { rule: 'C-2', at: 'state', n: 1, why: 'no state', only: true, plant: (v) => del(v, 'state') },
+  // C-2, as Amendment B files the thesis's heading (IB-6): a bad one drops the thesis part alone, not the view
+  { rule: 'C-2', at: 'thesis.label', n: 1, why: 'a thesis with no heading (IB-6)', only: true, plant: (v) => del(v.thesis, 'label') },
+  { rule: 'C-2', at: 'thesis.label', n: 9, why: 'an empty heading', only: true, plant: (v) => { v.thesis.label = ''; } },
+  { rule: 'C-2', at: 'thesis.label', n: 6, why: 'a heading of null before the first close', only: true, plant: (v) => { v.thesis.label = null; } },
+  { rule: 'C-2', at: 'thesis.label', n: 7, why: 'a heading that is a number', only: true, plant: (v) => { v.thesis.label = 1; } },
   // C-3: slot and place
   { rule: 'C-3', at: 'slot', n: 1, why: 'a slot not of the book', only: true, plant: (v) => { v.slot = 'weekly'; } },
   { rule: 'C-3', at: 'place', n: 1, why: 'place 0', only: true, plant: (v) => { v.place = 0; } },
@@ -114,6 +124,15 @@ const DEFECTS = [
   { rule: 'C-7', at: 'held.form', n: 1, why: 'a form not of the two', only: true, plant: (v) => { v.held.form = 'calm'; } },
   { rule: 'C-7', at: 'held.text', n: 1, why: 'an empty line', only: true, plant: (v) => { v.held.text = ''; } },
   { rule: 'C-7', at: 'held', n: 4, why: 'no second mark field at all, where it is null', only: true, plant: (v) => del(v, 'held') },
+  // IB-17: the second mark's form against the pins
+  { rule: 'C-7', at: 'held.form', n: 1, why: 'form none beside a shake pin (IB-17)', only: true, plant: (v) => { v.held.form = 'none'; } },
+  { rule: 'C-7', at: 'held.form', n: 10, why: 'form none beside 4 shake pins and a count of more (IB-17)', only: true, plant: (v) => { v.held.form = 'none'; } },
+  {
+    rule: 'C-7', at: 'held.form', n: 10, why: 'form none beside a count of more shakes, with no shake pin shown (IB-17)', only: true,
+    plant: (v) => { fiveSales(v); v.held.form = 'none'; },
+  },
+  { rule: 'C-7', at: 'held.form', n: 2, why: 'form shaken with no shake pin and no count of more (IB-17)', only: true, plant: (v) => { v.held.form = 'shaken'; } },
+  { rule: 'C-7', at: 'held.form', n: 9, why: 'form shaken beside a delisting alone (IB-17)', only: true, plant: (v) => { v.held.form = 'shaken'; } },
   // C-8: the chart
   { rule: 'C-8', at: 'chart', n: 6, why: 'a chart before the first close', only: false, plant: (v) => { v.chart = sample(1).chart; } },
   { rule: 'C-8', at: 'chart', n: 1, why: 'no chart while holding', only: false, plant: (v) => { v.chart = null; } },
@@ -125,7 +144,11 @@ const DEFECTS = [
   { rule: 'C-8', at: 'chart.labels.review', n: 1, why: 'an empty date label for the review', only: true, plant: (v) => { v.chart.labels.review = ''; } },
   { rule: 'C-8', at: 'chart.points', n: 1, why: 'no points', only: false, plant: (v) => { v.chart.points = []; } },
   { rule: 'C-8', at: 'chart.points[3].i', n: 1, why: 'an index that does not rise', only: true, plant: (v) => { v.chart.points[3].i = 2; } },
-  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'an index past the last session', only: true, plant: (v) => { v.chart.points[11].i = 31; } },
+  // The foot compares its day with this last index (IB-18), so it fails too.
+  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'an index past the last session', only: false, plant: (v) => { v.chart.points[11].i = 31; } },
+  // A last point the foot cannot read is the chart's problem alone (RP-10), as are the length rows below.
+  { rule: 'C-8', at: 'chart.points[11]', n: 1, why: 'a last point that is null', only: true, plant: (v) => { v.chart.points[11] = null; } },
+  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'a last index of 10.5', only: true, plant: (v) => { v.chart.points[11].i = 10.5; } },
   { rule: 'C-8', at: 'chart.points[10].idea', n: 5, why: 'a close that is not final, with a value', only: true, plant: (v) => { v.chart.points[10].idea = 0.5; } },
   { rule: 'C-8', at: 'chart.points[6].context', n: 8, why: 'a close that is not final, with a comparison value', only: true, plant: (v) => { v.chart.points[6].context = 0.1; } },
   { rule: 'C-8', at: 'chart.points[0].idea', n: 1, why: 'a final close with no value', only: true, plant: (v) => { v.chart.points[0].idea = null; } },
@@ -149,9 +172,10 @@ const DEFECTS = [
   { rule: 'C-9', at: 'pins[0].from', n: 1, why: 'a start that is not a point', only: true, plant: (v) => { v.pins[0].from = 40; } },
   { rule: 'C-9', at: 'pins[0].from', n: 1, why: 'a start between two points', only: true, plant: (v) => { v.pins[0].from = 5.5; } },
   { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'a start after its end', only: true, plant: (v) => { v.pins[0].from = 7; } },
-  { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'an end on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 30; } },
+  // These two move a pin's end, so its night goes too: IB-20 would read that night against the new end.
+  { rule: 'C-9', at: 'pins[0].to', n: 1, why: 'an end on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 30; del(v.pins[0], 'night'); } },
   // A shake's ends must also be final, which would catch the rows above on its own: so a sale's start and end, too.
-  { rule: 'C-9', at: 'pins[0].to', n: 4, why: 'a sale ending on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 60; } },
+  { rule: 'C-9', at: 'pins[0].to', n: 4, why: 'a sale ending on the review date, where no point is (IA-6)', only: true, plant: (v) => { v.pins[0].to = 60; del(v.pins[0], 'night'); } },
   { rule: 'C-9', at: 'pins[0].from', n: 4, why: 'a sale starting between two points (IA-6)', only: true, plant: (v) => { v.pins[0].from = 8.5; } },
   { rule: 'C-9', at: 'pins[1].from', n: 10, why: 'pins out of order', only: true, plant: (v) => { v.pins[1].from = 2; } },
   { rule: 'C-9', at: 'pins[0].kind', n: 1, why: 'a kind not of the three', only: false, plant: (v) => { v.pins[0].kind = 'news'; } },
@@ -199,6 +223,9 @@ const DEFECTS = [
   { rule: 'C-12', at: 'nights[0].text', n: 1, why: 'a call night with a line of its own', only: true, plant: (v) => { v.nights[0].text = 'No call that night'; } },
   { rule: 'C-12', at: 'nights[1].text', n: 11, why: 'a failed night with no line', only: true, plant: (v) => del(v.nights[1], 'text') },
   { rule: 'C-12', at: 'nights[2].call', n: 11, why: 'a night with no call, holding a call', only: true, plant: (v) => { v.nights[2].call = sample(11).nights[0].call; } },
+  // A pin's own night in a form IB-20 cannot read is the nights' problem, not the pin's (RP-10).
+  { rule: 'C-12', at: 'nights[6]', n: 1, why: 'the pin\'s night sent as null', only: true, plant: (v) => { v.nights[6] = null; } },
+  { rule: 'C-12', at: 'nights[6].i', n: 1, why: 'the pin\'s night with its index sent as words', only: true, plant: (v) => { v.nights[6].i = '6'; } },
   // C-13: a pin's night
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place past the list', only: true, plant: (v) => { v.pins[0].night = 12; } },
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place below 0', only: true, plant: (v) => { v.pins[0].night = -1; } },
@@ -208,6 +235,10 @@ const DEFECTS = [
     rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place parsed from a file that cannot be compared', only: true,
     plant: (v) => { v.pins[0].night = JSON.parse('{"toString":null}'); },
   },
+  // IB-20: the night is the night of the pin's end
+  { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'the night of its start, not of its end (IB-20)', only: true, plant: (v) => { v.pins[0].night = 5; } },
+  { rule: 'C-13', at: 'pins[4].night', n: 10, why: 'the night after its end (IB-20)', only: true, plant: (v) => { v.pins[4].night = 5; } },
+  { rule: 'C-13', at: 'pins[1].night', n: 3, why: 'a sale\'s night that is not the night of its end (IB-20)', only: true, plant: (v) => { v.pins[1].night = 1; } },
   // C-14: the names
   { rule: 'C-14', at: 'names', n: 1, why: 'no names', only: true, plant: (v) => { v.names = []; } },
   { rule: 'C-14', at: 'names', n: 1, why: 'names that are null', only: true, plant: (v) => { v.names = null; } },
@@ -224,16 +255,31 @@ const DEFECTS = [
   { rule: 'C-14', at: 'names[1].distance.gauge', n: 10, why: 'a gauge of 1.5 on a name below its line', only: true, plant: (v) => { v.names[1].distance.gauge = 1.5; } },
   { rule: 'C-14', at: 'names[0].distance.near', n: 1, why: 'near sent as words', only: true, plant: (v) => { v.names[0].distance.near = 'no'; } },
   { rule: 'C-14', at: 'names[0].distance.text', n: 1, why: 'a distance with no words', only: true, plant: (v) => { v.names[0].distance.text = ''; } },
+  // IB-7: a bought-today name's entry, text or null
+  { rule: 'C-14', at: 'names[0].entry', n: 7, why: 'a bought-today entry sent as a number (IB-7)', only: true, plant: (v) => { v.names[0].entry = 31.4; } },
+  { rule: 'C-14', at: 'names[0].entry', n: 7, why: 'an empty bought-today entry (IB-7)', only: true, plant: (v) => { v.names[0].entry = ''; } },
+  { rule: 'C-14', at: 'names[1].entry', n: 7, why: 'a bought-today name with no entry field, where it is text or null (IB-7)', only: true, plant: (v) => del(v.names[1], 'entry') },
   // C-15: the foot
   { rule: 'C-15', at: 'foot', n: 6, why: 'a foot before the first close (IA-8)', only: true, plant: (v) => { v.foot = sample(1).foot; } },
   { rule: 'C-15', at: 'foot', n: 1, why: 'no foot while holding', only: true, plant: (v) => del(v, 'foot') },
-  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day past the length', only: true, plant: (v) => { v.foot.day = 31; } },
-  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day below 0', only: true, plant: (v) => { v.foot.day = -1; } },
+  // These four no longer agree with the chart either (IB-18), so the foot fails twice.
+  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day past the length', only: false, plant: (v) => { v.foot.day = 31; } },
+  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day below 0', only: false, plant: (v) => { v.foot.day = -1; } },
   { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day of 11.5', only: true, plant: (v) => { v.foot.day = 11.5; } },
   { rule: 'C-15', at: 'foot.of', n: 1, why: 'a length of 0', only: true, plant: (v) => { v.foot.of = 0; } },
-  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress of 1.2', only: true, plant: (v) => { v.foot.progress = 1.2; } },
-  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress below 0', only: true, plant: (v) => { v.foot.progress = -0.1; } },
+  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress of 1.2', only: false, plant: (v) => { v.foot.progress = 1.2; } },
+  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress below 0', only: false, plant: (v) => { v.foot.progress = -0.1; } },
+  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress sent as words', only: true, plant: (v) => { v.foot.progress = '0.37'; } },
   { rule: 'C-15', at: 'foot.text', n: 1, why: 'a foot with no line', only: true, plant: (v) => { v.foot.text = ''; } },
+  // IB-18: the foot against the chart. Each defect is planted alone, the foot's other figures kept in step with it.
+  { rule: 'C-15', at: 'foot', n: 1, why: 'a length that is not the chart\'s (IB-18)', only: true, plant: (v) => { v.foot.of = 31; v.foot.progress = 11 / 31; } },
+  { rule: 'C-15', at: 'foot', n: 1, why: 'a day that is not the last point\'s index (IB-18)', only: true, plant: (v) => { v.foot.day = 10; v.foot.progress = 10 / 30; } },
+  {
+    rule: 'C-15', at: 'foot', n: 5, why: 'a day that is not the last point\'s index, where that point is not final (IB-18)', only: true,
+    plant: (v) => { v.foot.day = 9; v.foot.progress = 9 / 30; },
+  },
+  { rule: 'C-15', at: 'foot', n: 1, why: 'progress that is not day over length (IB-18)', only: true, plant: (v) => { v.foot.progress = 0.4; } },
+  { rule: 'C-15', at: 'foot', n: 1, why: 'progress rounded to 4 places (IB-18)', only: true, plant: (v) => { v.foot.progress = 0.3667; } },
   // C-16: the source chip
   { rule: 'C-16', at: 'source', n: 1, why: 'an empty source', only: true, plant: (v) => { v.source = ''; } },
   { rule: 'C-16', at: 'source', n: 1, why: 'no source', only: true, plant: (v) => del(v, 'source') },
@@ -245,13 +291,23 @@ const DEFECTS = [
   { rule: 'C-18', at: 'nightLabels', n: 1, why: 'no night labels', only: true, plant: (v) => { v.nightLabels = null; } },
   { rule: 'C-18', at: 'nightLabels.last', n: 1, why: 'an empty label for the newest night', only: true, plant: (v) => { v.nightLabels.last = ''; } },
   { rule: 'C-18', at: 'nightLabels.call', n: 1, why: 'no label for a call', only: true, plant: (v) => del(v.nightLabels, 'call') },
+  // C-19: the selling line (IB-6), a part of its own
+  { rule: 'C-19', at: 'selling', n: 8, why: 'no selling line while selling', only: true, plant: (v) => del(v, 'selling') },
+  { rule: 'C-19', at: 'selling', n: 8, why: 'a selling line of null', only: true, plant: (v) => { v.selling = null; } },
+  { rule: 'C-19', at: 'selling', n: 8, why: 'a selling line sent as words', only: true, plant: (v) => { v.selling = 'Exit'; } },
+  { rule: 'C-19', at: 'selling.word', n: 8, why: 'a selling line with no word', only: true, plant: (v) => del(v.selling, 'word') },
+  { rule: 'C-19', at: 'selling.word', n: 8, why: 'a word that is a number', only: true, plant: (v) => { v.selling.word = 1; } },
+  { rule: 'C-19', at: 'selling.rest', n: 8, why: 'an empty rest of the line', only: true, plant: (v) => { v.selling.rest = ''; } },
+  { rule: 'C-19', at: 'selling', n: 1, why: 'a selling line while holding', only: true, plant: (v) => { v.selling = sample(8).selling; } },
+  { rule: 'C-19', at: 'selling', n: 7, why: 'a selling line while bought today', only: true, plant: (v) => { v.selling = sample(8).selling; } },
+  { rule: 'C-19', at: 'selling', n: 1, why: 'a selling line of null while holding, where it is absent (IB-12)', only: true, plant: (v) => { v.selling = null; } },
 ];
 
 describe('row 2: every rule can fail, at its path', () => {
-  it('every rule from C-1 to C-18 has a row', () => {
+  it('every rule from C-1 to C-19 has a row', () => {
     const rules = new Set(DEFECTS.map((d) => d.rule));
     expect([...rules].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))).toEqual(
-      Array.from({ length: 18 }, (_, k) => `C-${k + 1}`),
+      Array.from({ length: 19 }, (_, k) => `C-${k + 1}`),
     );
   });
   it.each(DEFECTS)('$rule at "$at": $why (sample $n)', ({ rule, at, n, only, plant }) => {
@@ -280,8 +336,23 @@ const ALLOWED = [
   { why: 'a thesis with one later part gone', n: 9, plant: (v) => del(v.thesis, 'question') },
   { why: 'a sale and a delisting while shakes are not live', n: 4, plant: (v) => { v.pins.push({ kind: 'delisted', from: 12, to: 12, fact: 'A delisting' }); v.pinsLegend.push({ kind: 'delisted', text: 'Removed by a delisting' }); } },
   { why: 'a gauge of exactly 0 and exactly 1', n: 3, plant: (v) => { v.names[0].distance.gauge = 0; v.names[1].distance.gauge = 1; } },
-  { why: 'progress of exactly 0 on day 0', n: 1, plant: (v) => { v.foot.day = 0; v.foot.progress = 0; } },
-  { why: 'the last day: a day equal to the length', n: 1, plant: (v) => { v.foot.day = 30; v.foot.progress = 1; } },
+  // The foot agrees with the chart (IB-18), so these two give the chart its own day 0 and its own last day.
+  {
+    why: 'progress of exactly 0 on day 0, the entry session\'s own close', n: 1,
+    plant: (v) => {
+      v.chart.points = v.chart.points.slice(0, 1);
+      v.pins = []; v.pinsLegend = []; v.noPins = 'Nothing has shaken it yet.';
+      v.held = { text: 'Not shaken yet', form: 'none' };
+      v.foot.day = 0; v.foot.progress = 0;
+    },
+  },
+  {
+    why: 'the last day: a day equal to the length, on a last point at the review date', n: 1,
+    plant: (v) => { v.chart.points.push({ i: 30, idea: 3.4, context: 1.85, final: true }); v.foot.day = 30; v.foot.progress = 1; },
+  },
+  { why: 'a bought-today entry of null (IB-7)', n: 7, plant: (v) => { v.names[0].entry = null; } },
+  { why: 'an entry on a held name, which the page does not read (IA-11)', n: 1, plant: (v) => { v.names[0].entry = 5; } },
+  { why: 'form shaken with a count of more shakes and no shake pin shown (IB-17)', n: 10, plant: fiveSales },
   { why: 'a sale starting on the same session as a shake', n: 3, plant: (v) => { v.pins = [v.pins[0], { kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }]; } },
   { why: 'a field the page does not know, at the top and inside parts', n: 1, plant: (v) => { v.extra = 1; v.chart.extra = 'x'; v.names[0].extra = [1]; v.pins[0].extra = null; } },
 ];
@@ -304,29 +375,40 @@ function withUnknownFields(v) {
   v.extra = { text: 'An unknown line' };
   v.thesis.extra = 1;
   for (const key of THESIS_KEYS) if (v.thesis[key]) v.thesis[key].extra = 17;
-  v.soFar.extra = 2;
-  if (v.soFar.gainOrLoss) v.soFar.gainOrLoss.extra = 3;
-  v.held.extra = 4;
-  v.chart.extra = 5;
-  v.chart.points[0].extra = 6;
-  v.chart.key.idea.extra = 7;
-  v.chart.labels.extra = 8;
-  if (v.chart.line) v.chart.line.extra = 9;
+  if (v.selling) v.selling.extra = 18;
+  if (v.soFar) {
+    v.soFar.extra = 2;
+    if (v.soFar.gainOrLoss) v.soFar.gainOrLoss.extra = 3;
+  }
+  if (v.held) v.held.extra = 4;
+  if (v.chart) {
+    v.chart.extra = 5;
+    v.chart.points[0].extra = 6;
+    v.chart.key.idea.extra = 7;
+    v.chart.labels.extra = 8;
+    if (v.chart.line) v.chart.line.extra = 9;
+  }
   for (const p of v.pins) p.extra = 15;
   for (const e of v.pinsLegend) e.extra = 16;
-  v.nights[0].extra = 10;
-  v.nights[0].call.extra = 11;
+  if (v.nights.length > 0) {
+    v.nights[0].extra = 10;
+    if (v.nights[0].call) v.nights[0].call.extra = 11;
+  }
   v.nightLabels.extra = 12;
-  for (const name of v.names) if (name.distance) name.distance.extra = 13;
-  v.foot.extra = 14;
+  for (const name of v.names) {
+    name.extra = 19;
+    if (name.distance) name.distance.extra = 13;
+  }
+  if (v.foot) v.foot.extra = 14;
   return v;
 }
 
 /** The fields whose words are chosen from a list, not written: they keep their words in a marked sample. */
 const CHOSEN = /^(state|slot|desk|held\.form|(pins|pinsLegend|nights)\[\d+\]\.kind|nights\[\d+\]\.call\.kind|names\[\d+\]\.state)$/;
 /**
- * Sample n with every word of its own made unique and its progress set apart from its day: a reader that wrote a word
- * or a figure of its own, even one the samples all share, would show against it.
+ * Sample n with every word of its own made unique: a reader that wrote a word of its own, even one the samples all
+ * share, would show against it. Its numbers stay as they are: IB-18 ties progress to its day and length, so a progress
+ * set apart from them is a problem of the view, not a mark.
  */
 function marked(n) {
   let count = 0;
@@ -338,9 +420,7 @@ function marked(n) {
     }
     return value;
   };
-  const v = mark(sample(n), '');
-  if (v.foot !== undefined) v.foot.progress = 0.123;
-  return v;
+  return mark(sample(n), '');
 }
 
 describe('row 3: the reader drops a bad part and reads the rest', () => {
@@ -359,7 +439,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     del(without, 'reviewDoor');
     expect(readIdeaView(mended12())).toEqual(readIdeaView(without));
   });
-  it.each([1, 9, 10, 12])('an unknown field in every part of sample %i changes nothing', (n) => {
+  it.each([1, 7, 8, 9, 10, 12])('an unknown field in every part of sample %i changes nothing', (n) => {
     expect(readIdeaView(withUnknownFields(sample(n)))).toEqual(readIdeaView(sample(n)));
   });
   it('a pin sent with no tag and no night reads both as null', () => {
@@ -399,6 +479,19 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       lost: (clean) => ({ thesisParts: { ...clean.thesisParts, [key]: null } }),
     })),
     { part: 'the foot', n: 1, plant: (v) => { v.foot.text = ''; }, lost: () => ({ foot: null }) },
+    // Amendment B: the selling line is a part of its own, and each new check drops the part its path names.
+    { part: 'the selling line', n: 8, plant: (v) => { v.selling.word = ''; }, lost: () => ({ selling: null }) },
+    { part: 'the thesis, by its heading (IB-6)', n: 9, plant: (v) => { v.thesis.label = ''; }, lost: () => ({ thesis: null }) },
+    { part: 'the second mark, by its form against the pins (IB-17)', n: 1, plant: (v) => { v.held.form = 'none'; }, lost: () => ({ held: null }) },
+    {
+      part: 'the foot, by its day against the chart (IB-18)', n: 1,
+      plant: (v) => { v.foot.day = 10; v.foot.progress = 10 / 30; }, lost: () => ({ foot: null }),
+    },
+    {
+      part: 'the chart, by a pin\'s night against its end (IB-20)', n: 3, plant: (v) => { v.pins[1].night = 1; },
+      lost: () => ({ chart: null, pins: [], pinsLegend: [], morePins: null, noPins: null }),
+    },
+    { part: 'the names, by a bought-today entry (IB-7)', n: 7, plant: (v) => { v.names[0].entry = 31.4; }, lost: () => ({ names: null }) },
   ];
   it.each(PARTS)('$part is dropped on its own (sample $n)', ({ n, plant, lost }) => {
     const clean = readIdeaView(sample(n)).page;
@@ -410,8 +503,10 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(read.page).toEqual({ ...clean, ...lost(clean) });
   });
 
-  // Two checks read another part: the figures against the chart's last close (RP-6), the level against the count of
-  // names. When that other part is itself at fault, it is the one dropped, and the check does not drop this one too.
+  // Some checks read another part: the figures against the chart's last close (RP-6), the level against the count of
+  // names, the second mark against the pins (IB-17), the foot against the chart (IB-18), a pin's night against the
+  // nights (IB-20). When that other part is itself at fault, it is the one dropped, and the check does not drop this
+  // one too.
   it.each([
     ['a last point that is not final but holds a value', (v) => { v.chart.points[10].idea = 0.5; }, 'chart.points[10].idea'],
     ['points that are not a list', (v) => { v.chart.points = 'none'; }, 'chart.points'],
@@ -429,6 +524,37 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(read.problems).toEqual([{ path: 'names', rule: 'C-14' }]);
     expect(read.page.names).toBeNull();
     expect(read.page.chart.line).toEqual(sample(1).chart.line);
+  });
+  it('sample 1 sent with pins that are not a list loses its chart, not its second mark (IB-17)', () => {
+    const read = readIdeaView(planted(1, (v) => { v.pins = 'none'; }));
+    expect(read.problems).toContainEqual({ path: 'pins', rule: 'C-9' });
+    expect(read.problems.filter((p) => !/^(chart|pins)/.test(p.path))).toEqual([]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.held).toEqual(sample(1).held);
+  });
+  it.each([
+    ['its one pin sent as words', (v) => { v.pins[0] = 'A shake'; }, 'pins[0]'],
+    ['its one pin of a kind not of the three', (v) => { v.pins[0].kind = 'news'; }, 'pins[0].kind'],
+  ])('sample 1 sent with %s loses its chart, not its second mark (IB-17)', (_why, plant, path) => {
+    const read = readIdeaView(planted(1, plant));
+    expect(read.problems).toContainEqual({ path, rule: 'C-9' });
+    expect(read.problems.filter((p) => !/^(chart|pins)/.test(p.path))).toEqual([]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.held).toEqual(sample(1).held);
+  });
+  it('sample 1 sent with a chart that is not an object loses its chart, not its foot (IB-18)', () => {
+    const read = readIdeaView(planted(1, (v) => { v.chart = 'none'; }));
+    expect(read.problems).toContainEqual({ path: 'chart', rule: 'C-8' });
+    expect(read.problems.filter((p) => !/^(chart|pins)/.test(p.path))).toEqual([]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.foot).toEqual(sample(1).foot);
+  });
+  it('sample 1 sent with its pin\'s night as null loses its nights, not its chart (IB-20)', () => {
+    const read = readIdeaView(planted(1, (v) => { v.nights[6] = null; }));
+    expect(read.problems).toEqual([{ path: 'nights[6]', rule: 'C-12' }]);
+    expect(read.page.nights).toBeNull();
+    expect(read.page.chart).toEqual(readIdeaView(sample(1)).page.chart);
+    expect(read.page.pins).toEqual(readIdeaView(sample(1)).page.pins);
   });
 
   // What the page reads from each part, field by field: the view's own values, an absent tag, night, level or exit
@@ -448,6 +574,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       slot: v.slot, place: v.place, slotLabel: v.slotLabel, desk: v.desk, deskName: v.deskName,
       kind: v.kind, subject: v.subject, namesText: v.namesText, source: v.source,
     });
+    expect(page.selling).toEqual(orNull(v.selling));
     expect(page.soFar).toEqual(n === 12 ? null : orNull(v.soFar));
     expect(page.held).toEqual(v.held);
     expect(page.chart).toEqual(v.chart === null ? null : { ...v.chart, line: orNull(v.chart.line) });
@@ -460,6 +587,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       state: m.state,
       text: m.state === 'held' ? null : m.text,
       distance: m.state === 'held' || m.state === 'line_hit' ? m.distance : null,
+      entry: m.state === 'bought_today' ? m.entry : null,
     })));
     expect(page.nights).toEqual(v.nights.map((night) => ({
       i: night.i, label: night.label, kind: night.kind,
@@ -467,7 +595,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       text: orNull(night.text),
     })));
     expect(page.nightLabels).toEqual(v.nightLabels);
-    expect(page.thesis).toEqual({ text: v.thesis.text, byline: v.thesis.byline, date: v.thesis.date });
+    expect(page.thesis).toEqual({ label: v.thesis.label, text: v.thesis.text, byline: v.thesis.byline, date: v.thesis.date });
     expect(page.thesisParts).toEqual(Object.fromEntries(THESIS_KEYS.map((key) => [key, orNull(v.thesis[key])])));
     expect(page.foot).toEqual(orNull(v.foot));
   });

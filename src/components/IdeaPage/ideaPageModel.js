@@ -1,9 +1,9 @@
 // src/components/IdeaPage/ideaPageModel.js
 //
 // THE IDEA'S PAGE, slice I1 — the page's pure model (spec V1.1, docs/specs/20261204_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1.md,
-// with Amendment A). Three things, and nothing that draws:
+// with Amendments A and B). Three things, and nothing that draws:
 //
-//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-18 below). It never throws.
+//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-19 below). It never throws.
 //   the reader    readIdeaView: the page's model. A field it does not know is ignored; a part with a problem is dropped
 //                 and the rest is read (RP-10); while shakes are not measured, nothing about them is read (RP-9). It makes
 //                 no string and no figure: every text it returns is the view's own, unchanged (RP-2).
@@ -13,22 +13,32 @@
 // src/screens/filmRoomV2/ (RP-13). The Practice Field's server tests import this module to check their own view
 // (BUILD_RULES §4): its one import is the list of slot keys, a plain data module.
 //
-// THE RULES. Each is one row (or a group of rows) of Appendix A as Amendment A left it:
-//   C-1   version is 1                                   C-10  pinsLegend: exactly one entry per kind present in pins
-//   C-2   state is one of the four                       C-11  noPins: sent when, and only when, there is a chart,
-//   C-3   slot is a slot key; place is 1                        shakes are live and pins is empty
-//   C-4   the head's words, desk, and the thesis's text,  C-12  nights: rising by i; a call night holds the book's call
-//         byline and date                                       object; a failed or unchecked night holds a text
-//   C-5   each later thesis part: absent, or label + text C-13  a pin's night is a place in the nights list
-//   C-6   soFar: absent before the first close; else the  C-14  names: a symbol, one of the eight states, and the
-//         figures or the waiting form, never both; the          sentence (a held name: its distance, or null)
-//         figures only when the last close is final       C-15  foot: absent before the first close; else day, of,
-//   C-7   shakesLive is a boolean; held as the state and        progress and the sessions-left line
-//         shakesLive say                                  C-16  source is the book's chip
-//   C-8   chart: null before the first close; else its    C-17  morePins: only with five pins, while shakes are live
-//         points, sessions, key, labels, and the line     C-18  nightLabels: the two labels
-//         (only for an idea of one name)
+// THE RULES. Each is one row (or a group of rows) of Appendix A as Amendments A and B left it (Amendment B's rulings are
+// named IB-n):
+//   C-1   version is 1
+//   C-2   state is one of the four (without it the view is not readable); and thesis.label is text (IB-6: a bad one drops
+//         the thesis part alone)
+//   C-3   slot is a slot key; place is 1
+//   C-4   the head's words, desk, and the thesis's text, byline and date
+//   C-5   each later thesis part: absent, or label + text
+//   C-6   soFar: absent before the first close; else the figures or the waiting form, never both; the figures only when
+//         the last close is final
+//   C-7   shakesLive is a boolean; held as the state and shakesLive say; held.form agrees with the pins (IB-17)
+//   C-8   chart: null before the first close; else its points, sessions, key, labels, and the line (only for an idea of
+//         one name)
 //   C-9   pins: a list of at most five, rising by from, each from and to the i of a point (a shake's: final points)
+//   C-10  pinsLegend: exactly one entry per kind present in pins
+//   C-11  noPins: sent when, and only when, there is a chart, shakes are live and pins is empty
+//   C-12  nights: rising by i; a call night holds the book's call object; a failed or unchecked night holds a text
+//   C-13  a pin's night is a place in the nights list, and that night's i is the pin's to (IB-20)
+//   C-14  names: a symbol, one of the eight states, and the sentence (a held name: its distance, or null); a bought-today
+//         name's entry, text or null (IB-7)
+//   C-15  foot: absent before the first close; else day, of, progress and the sessions-left line; with a chart, of is its
+//         sessions, day is its last point's i, and progress is day / of as the book computes it (IB-18)
+//   C-16  source is the book's chip
+//   C-17  morePins: only with five pins, while shakes are live
+//   C-18  nightLabels: the two labels
+//   C-19  selling: { word, rest }, both text, while the idea is selling, and absent otherwise (IB-6)
 
 import { PRACTICE_FIELD_SLOT_NAMES } from '../../data/practiceFieldSlots.js';
 
@@ -156,6 +166,13 @@ function checkHeld(v, bad) {
   if (!isPlain(h)) { bad('held', 'C-7'); return; }
   if (!isText(h.text)) bad('held.text', 'C-7');
   if (!HELD_FORMS.includes(h.form)) bad('held.form', 'C-7');
+  // IB-17: the form agrees with the pins. `none` is no shake pin and no count of more; `shaken` is at least one of them.
+  // Pins that are not a list, or a pin that is not an object of a known kind, are the chart's own problem (C-9): it
+  // cannot be told whether such a pin is a shake, so they are not compared (RP-10).
+  else if (Array.isArray(v.pins) && v.pins.every((p) => isPlain(p) && PIN_KINDS.includes(p.kind))) {
+    const shaken = v.pins.some((p) => isPlain(p) && p.kind === 'shake') || v.morePins !== undefined;
+    if ((h.form === 'shaken') !== shaken) bad('held.form', 'C-7');
+  }
 }
 
 /** The chart itself: C-8. Returns its points' indexes, and those of its final points (for the pins, C-9). */
@@ -231,6 +248,10 @@ function checkChart(v, bad) {
       // The night is checked to be whole before it is compared: a value that cannot be compared stays this pin's problem.
       if (p.night !== undefined && !(isWhole(p.night) && p.night >= 0 && (!Array.isArray(v.nights) || p.night < v.nights.length))) {
         bad(`${at}.night`, 'C-13');
+      } else if (p.night !== undefined && Array.isArray(v.nights)) {
+        // IB-20: the night is the night of the pin's `to`. A night whose own `i` is malformed is the nights' problem (C-12).
+        const night = v.nights[p.night];
+        if (isPlain(night) && isWhole(night.i) && night.i !== p.to) bad(`${at}.night`, 'C-13');
       }
     }
   }
@@ -307,13 +328,16 @@ function checkNames(v, bad) {
     if (!NAME_STATES.includes(n.state)) { bad(`${at}.state`, 'C-14'); continue; }
     if (n.state !== 'held' && !isText(n.text)) bad(`${at}.text`, 'C-14');
     if (n.state === 'held' || n.state === 'line_hit') checkDistance(n.distance, `${at}.distance`, bad);
+    // IB-7: the page draws a bought-today name's entry, so it is checked: the book's price text, or null.
+    if (n.state === 'bought_today' && !(n.entry === null || isText(n.entry))) bad(`${at}.entry`, 'C-14');
   }
 }
 
-/** The thesis's own text, byline and date: C-4. */
+/** The thesis's own heading, text, byline and date: C-2 (its heading, as Amendment B files it) and C-4. */
 function checkThesis(v, bad) {
   const t = v.thesis;
   if (!isPlain(t)) { bad('thesis', 'C-4'); return; }
+  if (!isText(t.label)) bad('thesis.label', 'C-2');
   if (!isText(t.text)) bad('thesis.text', 'C-4');
   if (!(t.byline === null || isText(t.byline))) bad('thesis.byline', 'C-4');
   if (!(t.date === null || isText(t.date))) bad('thesis.date', 'C-4');
@@ -339,6 +363,24 @@ function checkFoot(v, bad) {
   if (!(isWhole(f.day) && f.day >= 0 && (!ofOk || f.day <= f.of))) bad('foot.day', 'C-15');
   if (!isFraction(f.progress)) bad('foot.progress', 'C-15');
   if (!isText(f.text)) bad('foot.text', 'C-15');
+  // IB-18: with a chart, the foot agrees with it. Each figure is compared only when both sides are well formed: a
+  // malformed chart is the chart's own problem (C-8), so it does not drop the foot too (RP-10).
+  const c = v.chart;
+  if (!isPlain(c)) return;
+  if (ofOk && isWhole(c.sessions) && c.sessions > 0 && f.of !== c.sessions) bad('foot', 'C-15');
+  const last = Array.isArray(c.points) && c.points.length > 0 ? c.points[c.points.length - 1] : undefined;
+  if (isWhole(f.day) && isPlain(last) && isWhole(last.i) && f.day !== last.i) bad('foot', 'C-15');
+  // As the book computes it (bookView.js groupOf: sessions > 0 ? day / sessions : 0), compared exactly.
+  if (isWhole(f.day) && ofOk && isNumber(f.progress) && f.progress !== (f.of > 0 ? f.day / f.of : 0)) bad('foot', 'C-15');
+}
+
+/** The selling line: C-19 (IB-6). The book's { word, rest } while the idea is selling, and absent otherwise. */
+function checkSelling(v, bad) {
+  const s = v.selling;
+  if (v.state !== 'selling') { if (s !== undefined) bad('selling', 'C-19'); return; }
+  if (!isPlain(s)) { bad('selling', 'C-19'); return; }
+  if (!isText(s.word)) bad('selling.word', 'C-19');
+  if (!isText(s.rest)) bad('selling.rest', 'C-19');
 }
 
 /**
@@ -347,6 +389,7 @@ function checkFoot(v, bad) {
  */
 const PARTS = Object.freeze([
   ['head', checkHead],
+  ['selling', checkSelling],
   ['soFar', checkSoFar],
   ['held', checkHeld],
   ['chart', checkChart],
@@ -423,6 +466,7 @@ const copyName = (n) => ({
   state: n.state,
   text: n.state === 'held' ? null : n.text,
   distance: n.state === 'held' || n.state === 'line_hit' ? copyDistance(n.distance) : null,
+  entry: n.state === 'bought_today' ? n.entry : null,
 });
 const copyCall = (c) => ({
   kind: c.kind, text: c.text, deskName: c.deskName, date: c.date,
@@ -436,12 +480,12 @@ const copyNight = (n) => ({
 
 /**
  * READ A VIEW into the page's model.
- *   Not readable (its version or state fails C-1 or C-2): { readable: false, problems }.
+ *   Not readable (its version fails C-1, or its state C-2): { readable: false, problems }.
  *   Otherwise { readable: true, problems, page }. `problems` are those of the parts it dropped. `page` holds, in the page's
- *   order: state; head; soFar (the first mark); held (the second mark); chart, pins, pinsLegend, morePins and noPins (the
- *   chart with its pins, one part); names; nights and nightLabels (one part); thesis; thesisParts (each later part on its
- *   own); foot. A dropped or absent part reads null (the pins as empty lists); an absent pin tag, pin night or exit note
- *   reads null.
+ *   order: state; head; selling (the selling line); soFar (the first mark); held (the second mark); chart, pins,
+ *   pinsLegend, morePins and noPins (the chart with its pins, one part); names; nights and nightLabels (one part); thesis;
+ *   thesisParts (each later part on its own); foot. A dropped or absent part reads null (the pins as empty lists); an
+ *   absent pin tag, pin night or exit note reads null, and so does the entry of a name that is not bought today.
  * Every string in `page` is a string of the view, unchanged; every number is the view's own. Never throws: a view that
  * cannot be read through at all is not readable ({ path: '', rule: 'C-1' }), as the checker says.
  */
@@ -470,6 +514,7 @@ function readChecked(view) {
       slot: seen.slot, place: seen.place, slotLabel: seen.slotLabel, desk: seen.desk, deskName: seen.deskName,
       kind: seen.kind, subject: seen.subject, namesText: seen.namesText, source: seen.source,
     } : null,
+    selling: ok.selling && seen.selling !== undefined ? { word: seen.selling.word, rest: seen.selling.rest } : null,
     soFar: ok.soFar && seen.soFar !== undefined ? copySoFar(seen.soFar) : null,
     held: ok.held && seen.held !== null ? { text: seen.held.text, form: seen.held.form } : null,
     chart: chartOk && seen.chart !== null ? copyChart(seen.chart) : null,
@@ -480,7 +525,7 @@ function readChecked(view) {
     names: ok.names ? seen.names.map(copyName) : null,
     nights: ok.nights ? seen.nights.map(copyNight) : null,
     nightLabels: ok.nights ? { call: seen.nightLabels.call, last: seen.nightLabels.last } : null,
-    thesis: ok.thesis ? { text: seen.thesis.text, byline: seen.thesis.byline, date: seen.thesis.date } : null,
+    thesis: ok.thesis ? { label: seen.thesis.label, text: seen.thesis.text, byline: seen.thesis.byline, date: seen.thesis.date } : null,
     thesisParts: Object.fromEntries(THESIS_PARTS.map((key) => {
       const p = isPlain(seen.thesis) ? seen.thesis[key] : undefined;
       return [key, ok[key] && p !== undefined ? { label: p.label, text: p.text } : null];

@@ -11,6 +11,7 @@
   "namesText": "QJWB · WQXE · YQZL · KQZT",
   "source": "From your saved thesis",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "Builders order brick, ore and lime 3 months before spring. All 4 names trade below last year’s prices while their order books are fuller.",
     "byline": "Pellow’s desk",
     "date": "30 Oct"
@@ -142,7 +143,7 @@
       "kind": "sold_at_line",
       "from": 8,
       "to": 8,
-      "fact": "KQZT sold at its line by code · 12 Nov",
+      "fact": "12 Nov · KQZT sold at its line by code",
       "night": 0
     }
   ],

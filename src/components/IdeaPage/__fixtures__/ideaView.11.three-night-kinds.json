@@ -11,6 +11,7 @@
   "namesText": "VZQR · QKWZ · XQJL",
   "source": "From a game moment",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "The 3 brands raised prices in September and lost fewer buyers than they planned for. The next sales report should show it.",
     "byline": "Pellow’s desk",
     "date": "30 Oct"
@@ -142,7 +143,7 @@
       "kind": "delisted",
       "from": 6,
       "to": 6,
-      "fact": "XQJL · Closed by its delisting · 10 Nov",
+      "fact": "10 Nov · XQJL closed by its delisting",
       "night": 1
     },
     {

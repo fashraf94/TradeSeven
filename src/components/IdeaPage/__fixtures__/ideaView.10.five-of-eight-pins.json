@@ -11,6 +11,7 @@
   "namesText": "KZVQ · QPXW · WZQJ",
   "source": "From a SignalDrop pick",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "Small software firms fell further than their earnings did in the autumn sell-off. Their prices swing hard, so the lines sit wide.",
     "byline": "Pellow’s desk",
     "date": "16 Oct"
@@ -198,14 +199,14 @@
       "kind": "sold_at_line",
       "from": 13,
       "to": 13,
-      "fact": "WZQJ sold at its line by code · 5 Nov",
+      "fact": "5 Nov · WZQJ sold at its line by code",
       "night": 2
     },
     {
       "kind": "shake",
       "from": 15,
       "to": 16,
-      "fact": "9 to 10 Nov · fell 3.6% · XLK fell 0.1%",
+      "fact": "9 to 10 Nov · fell 3.5% · XLK fell 0.1%",
       "tag": "Fell with XLK",
       "night": 3
     },
@@ -280,7 +281,7 @@
       "kind": "call",
       "call": {
         "kind": "Hold",
-        "text": "QPXW closed below its line; code sells it at the next window.",
+        "text": "Another fall with the group. QPXW closed just above its line. Holding.",
         "deskName": "Pellow’s desk",
         "date": "12 Nov"
       }
@@ -291,7 +292,7 @@
       "kind": "call",
       "call": {
         "kind": "Hold",
-        "text": "KZVQ holds. The thesis expected these swings.",
+        "text": "QPXW closed below its line; code sells it at the next window. KZVQ holds.",
         "deskName": "Pellow’s desk",
         "date": "13 Nov"
       }

@@ -11,6 +11,7 @@
   "namesText": "XQDN · QWPL",
   "source": "From the desk’s earlier ideas",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "Pipeline owners carry long debt. A lower rate cuts their costs before it shows in their earnings.",
     "byline": "Pellow’s desk",
     "date": "23 Oct"
@@ -155,7 +156,7 @@
       "kind": "sold_at_line",
       "from": 9,
       "to": 9,
-      "fact": "QWPL sold at its line by code · 6 Nov",
+      "fact": "6 Nov · QWPL sold at its line by code",
       "night": 0
     }
   ],

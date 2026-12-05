@@ -1,6 +1,6 @@
 // scripts/idea-page/build-sample-views.mjs
 //
-// THE IDEA'S PAGE, slice I1 — THE TWELVE SAMPLE VIEWS (spec V1.1 §7, with Amendment A). It writes them to
+// THE IDEA'S PAGE, slice I1 — THE TWELVE SAMPLE VIEWS (spec V1.1 §7, with Amendments A and B). It writes them to
 // src/components/IdeaPage/__fixtures__/ideaView.NN.short-name.json, or checks the files on disk against what it would write.
 //
 //   node scripts/idea-page/build-sample-views.mjs --check    compare; exit 1 on any difference
@@ -27,8 +27,8 @@ import {
   dayLabel, pctText, signedAmount, moneyText, deskNamesOf, deskOwnWords, NEAR_LINE_PCT,
 } from '../../api/_utils/practiceField/bookView.js';
 import {
-  BUYS_NEXT_WINDOW, FAILED_CHECK, SLOT_NAMES, SOURCE_CHIPS, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES, STRIP,
-  QUALITY_REASONS, THESIS_BY_FOUNDER, EXIT_NOT_CARRIED,
+  BUYS_NEXT_WINDOW, FAILED_CHECK, SLOT_NAMES, SOURCE_CHIPS, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES,
+  QUALITY_REASONS, THESIS_BY_FOUNDER, EXIT_NOT_CARRIED, SELLING_WORDS, SELLS_NEXT_WINDOW,
 } from '../../api/_utils/practiceField/bookViewCopy.js';
 import { sessionAfter, slotSessions } from '../../api/_utils/practiceField/windows.js';
 import { deskOfSlot } from '../../api/_utils/practiceField/agentConfig.js';
@@ -89,8 +89,14 @@ const NEW_LINES = Object.freeze({
   }),
   review: (date) => `Review date · ${date}`,
   itsLine: 'Its line',
-  /** Not in §5: the chart key's name for the idea's own line (build report, IQ). */
+  /** Amendment B IB-5: the chart key's name for the idea's own line. */
   thisIdea: 'This idea',
+  /** Amendment B IB-6: the thesis's heading. */
+  thesisLabel: 'The thesis, as written',
+  /** Amendment B IB-4: a sale's and a delisting's pin facts, the date of the pin's `to` close first. */
+  soldAtLinePin: (date, symbol) => `${date} · ${symbol} sold at its line by code`,
+  delistedWaitingPin: (date, symbol) => `${date} · ${symbol} delisted · code sells it when a price comes`,
+  closedByDelistingPin: (date, symbol) => `${date} · ${symbol} closed by its delisting`,
 });
 
 /** "5 to 6 Nov" (§5): one month named once; "28 Nov to 1 Dec" across two. */
@@ -216,17 +222,24 @@ function nightOf(night, dateOf) {
   return { ...head, text: NEW_LINES.noCall };
 }
 
-/** A sale's or a delisting's pin fact (not in §5: build report, IQ). */
+/** A sale's or a delisting's pin fact (Amendment B IB-4). Its pin starts and ends at `at`, so this is the `to` close's date. */
 function eventFact(event, dateOf) {
   const date = dayLabel(dateOf(event.at));
-  if (event.kind === 'sold_at_line') return `${STRIP.soldAtLine([event.symbol])} · ${date}`;
-  if (event.waiting) return `${event.symbol} · ${NAME_SENTENCES.delistedWaiting}`;
-  return `${event.symbol} · ${NAME_SENTENCES.closedByDelisting(date)}`;
+  if (event.kind === 'sold_at_line') return NEW_LINES.soldAtLinePin(date, event.symbol);
+  if (event.waiting) return NEW_LINES.delistedWaitingPin(date, event.symbol);
+  return NEW_LINES.closedByDelistingPin(date, event.symbol);
 }
 
 /**
+ * Amendment B IB-1: a line's percent change from one close to another. A point's value is 1 + its percent / 100, so the
+ * change is the ratio of the two values, less one, in percent. Written in the amendment's own order, so a reader that
+ * computes it the same way gets the same number to the last bit.
+ */
+const changePct = (a, b) => ((1 + b / 100) / (1 + a / 100) - 1) * 100;
+
+/**
  * The view's pins (RP-8): every sale and delisting, then the newest shakes, at most five, oldest first. A shake's fall
- * and its comparison's move are read off the chart's own two closes (both final), in percentage points.
+ * and its comparison's move are each line's percent change between the chart's own two closes (both final; IB-1).
  */
 function pinsOf(spec, dateOf, nights, points) {
   const at = (i) => {
@@ -242,7 +255,12 @@ function pinsOf(spec, dateOf, nights, points) {
     kind: 'shake',
     from: s.from,
     to: s.to,
-    fact: NEW_LINES.shakeFact(rangeOf(dateOf(s.from), dateOf(s.to)), at(s.from).idea - at(s.to).idea, comparison, at(s.to).context - at(s.from).context),
+    fact: NEW_LINES.shakeFact(
+      rangeOf(dateOf(s.from), dateOf(s.to)),
+      -changePct(at(s.from).idea, at(s.to).idea),
+      comparison,
+      changePct(at(s.from).context, at(s.to).context),
+    ),
     tag: s.with ? NEW_LINES.fellWith(s.with) : NEW_LINES.fellAlone,
   }));
   const pins = [...events, ...shakePins].sort((a, b) => (a.from - b.from) || (a.to - b.to)).map((p) => {
@@ -269,6 +287,7 @@ function viewOf(spec) {
   const beforeLast = spec.points ? spec.points[spec.points.length - 2] : undefined;
   const names = spec.names.map((n) => nameOf(n, dateOf, beforeLast !== null));
   const thesis = {
+    label: NEW_LINES.thesisLabel,
     text: spec.thesis.author === 'agent' ? deskOwnWords(spec.thesis.text, { names: DESK_NAMES }) : spec.thesis.text,
     byline: spec.thesis.author === 'agent' ? DESK_NAMES[desk].name : THESIS_BY_FOUNDER,
     date: dayLabel(spec.thesis.admitted),
@@ -287,8 +306,10 @@ function viewOf(spec) {
     subject: spec.subject,
     namesText: namesTextOf(names),
     source: SOURCE_CHIPS[spec.source],
-    thesis,
   };
+  // Amendment B IB-6: the selling line, exactly as the book sends it (bookView.js groupOf :685-688), and only then.
+  if (spec.state === 'selling') view.selling = { word: SELLING_WORDS[spec.endpointKind] ?? SELLING_WORDS.due_session, rest: SELLS_NEXT_WINDOW };
+  view.thesis = thesis;
   const nights = (spec.nights || []).map((n) => nightOf(n, dateOf));
   if (!running) {
     Object.assign(view, { shakesLive: spec.shakesLive, held: null, chart: null, pins: [], pinsLegend: [] });
@@ -504,6 +525,8 @@ const SAMPLES = Object.freeze([
       text: 'The new emissions rule starts in March. Fleets will pull their truck orders forward into the winter.',
     },
     comparison: 'same_stock_held',
+    // The desk's Exit of night 13 settled the idea early: the book's endpoint kind for that (settlement.js ENDPOINT_KIND).
+    endpointKind: 'manager_exit',
     points: [[0.15, 0.10], [0.42, 0.28], [0.20, 0.35], [-0.31, 0.22], [-0.66, 0.18], [-0.40, 0.25], null, [-1.05, 0.12], [-1.62, 0.05], [-2.10, -0.08], [-1.85, -0.02], [-2.40, -0.15], [-2.95, -0.21], null],
     shakesLive: false,
     waiting: { symbol: 'ZQMT', quality: 'carried_forward' },
@@ -576,8 +599,9 @@ const SAMPLES = Object.freeze([
       hold(12, 'Another fall with the group. QPXW is getting close to its line.'),
       hold(13, 'WZQJ sold at its line this morning. Holding the other 2.'),
       hold(16, 'The group fell again. Holding.'),
-      hold(18, 'QPXW closed below its line; code sells it at the next window.'),
-      hold(19, 'KZVQ holds. The thesis expected these swings.'),
+      // Amendment B IB-27: QPXW closes at 19.70 on night 18, above its line of 19.40, and first closes below it on night 19.
+      hold(18, 'Another fall with the group. QPXW closed just above its line. Holding.'),
+      hold(19, 'QPXW closed below its line; code sells it at the next window. KZVQ holds.'),
     ],
     names: [
       { symbol: 'KZVQ', state: 'held', shares: 220, avgCost: 64.00, mark: 65.37, prevMark: 62.81, level: 57.60 },

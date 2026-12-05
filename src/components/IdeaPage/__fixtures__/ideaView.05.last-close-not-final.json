@@ -11,6 +11,7 @@
   "namesText": "QRVN",
   "source": "From the price list",
   "thesis": {
+    "label": "The thesis, as written",
     "text": "Ravenquist moves grain for 3 of the largest farm co-ops. The harvest ran late, so its busiest weeks are still ahead.",
     "byline": "Pellow’s desk",
     "date": "2 Nov"
@@ -121,7 +122,7 @@
       "kind": "shake",
       "from": 3,
       "to": 4,
-      "fact": "6 to 9 Nov · fell 4.2% · XLI rose 0.3%",
+      "fact": "6 to 9 Nov · fell 4.1% · XLI rose 0.3%",
       "tag": "Fell alone",
       "night": 0
     }
