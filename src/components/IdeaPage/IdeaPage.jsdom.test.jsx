@@ -82,14 +82,17 @@ const NAMING = ['title', 'alt', 'placeholder', 'aria-description', 'aria-roledes
  * IC-6's fixed list: the marks the book's own Quote draws around the words it is given (read by drawing it), and the
  * ledger's head over an entry price, from the book's copy module.
  */
+let fixed = null;
 function fixedList() {
+  if (fixed) return fixed;
   const probe = 'the words it is given';
   const host = document.createElement('div');
   const root = createRoot(host);
   act(() => root.render(<Quote>{probe}</Quote>));
   const marks = textNodesOf(host).map((n) => n.nodeValue).filter((t) => t !== probe);
   act(() => root.unmount());
-  return [...marks, IDEA_BOOK_COPY.ledgerHeads[1]];
+  fixed = Object.freeze([...marks, IDEA_BOOK_COPY.ledgerHeads[1]]);
+  return fixed;
 }
 
 /** The words on a drawn page that are neither the view's own nor on IC-6's fixed list (spec §8.2). */
@@ -149,14 +152,12 @@ describe('row 1: every sample draws', () => {
   it('the twelve samples are all here', () => {
     expect(SAMPLES).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
-  it('each sample draws its head with no error or warning from React', () => {
+  it.each(SAMPLES)('sample %i draws, its head first, with no error or warning from React', (n) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    for (const n of SAMPLES) {
-      const host = draw(sample(n));
-      expect(host.querySelector('.ip-root'), `sample ${n}`).not.toBeNull();
-      expect(partsOf(host)[0], `sample ${n}`).toBe('head');
-    }
+    const host = draw(sample(n));
+    expect(host.querySelector('.ip-root')).not.toBeNull();
+    expect(partsOf(host)[0]).toBe('head');
     expect(errors).not.toHaveBeenCalled();
     expect(warnings).not.toHaveBeenCalled();
   });
@@ -205,15 +206,13 @@ describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
       expect(madeByThePage(host, view)).toEqual([]);
     }
   });
-  it('the fixed list sits only where IC-6 puts it: the marks inside a quote, "Entry" beside a bought-today price', () => {
-    for (const n of SAMPLES) {
-      const host = draw(sample(n));
-      for (const t of textNodesOf(host)) {
-        if (t.nodeValue === '“' || t.nodeValue === '”') expect(t.parentElement.closest('figure'), `sample ${n}`).not.toBeNull();
-        if (t.nodeValue === ENTRY_HEAD) {
-          expect(n).toBe(7);
-          expect(t.parentElement.closest('[data-ip-name]')).not.toBeNull();
-        }
+  it.each(SAMPLES)('sample %i: the fixed list sits only where IC-6 puts it, the marks inside a quote and "Entry" in a bought-today tile', (n) => {
+    const host = draw(sample(n));
+    for (const t of textNodesOf(host)) {
+      if (t.nodeValue === '“' || t.nodeValue === '”') expect(t.parentElement.closest('figure')).not.toBeNull();
+      if (t.nodeValue === ENTRY_HEAD) {
+        expect(n).toBe(7);
+        expect(t.parentElement.closest('[data-ip-name]')).not.toBeNull();
       }
     }
   });
@@ -567,12 +566,11 @@ describe('row 7: green and red only on figures with a dir of 1 or −1 (spec RP-
       expect(signFaults(host, page)).toEqual([]);
     }
   });
-  it('the figures are there to be checked: sample 1 draws its six, two in each sign at least once', () => {
-    const host = draw(sample(1));
-    expect(host.querySelectorAll('[data-ip-figure]')).toHaveLength(6);
-    const colours = SAMPLES.flatMap((n) => [...draw(sample(n)).querySelectorAll('[data-ip-figure]')].map((el) => el.style.color));
-    expect(colours).toContain(IB.pos);
-    expect(colours).toContain(IB.neg);
+  it('the figures are there to be checked: sample 1 draws its six in green, sample 11 draws red', () => {
+    const one = [...draw(sample(1)).querySelectorAll('[data-ip-figure]')].map((el) => el.style.color);
+    expect(one).toHaveLength(6);
+    expect(one).toContain(IB.pos);
+    expect([...draw(sample(11)).querySelectorAll('[data-ip-figure]')].map((el) => el.style.color)).toContain(IB.neg);
   });
   it('its control: green on words, red as a fill, and a figure in the wrong sign are each caught', () => {
     const page = pageOf(sample(1));
@@ -616,8 +614,8 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect([...line.children].map((el) => el.textContent)).toEqual([view.selling.word, view.selling.rest]);
     expect(textNodesOf(line).map((t) => t.nodeValue)).toEqual([view.selling.word, view.selling.rest]);
   });
-  it('only a selling idea draws a selling line', () => {
-    for (const n of SAMPLES) expect(partsOf(draw(sample(n))).includes('selling'), `sample ${n}`).toBe(pageOf(sample(n)).state === 'selling');
+  it.each(SAMPLES)('sample %i draws a selling line only if its idea is selling', (n) => {
+    expect(partsOf(draw(sample(n))).includes('selling')).toBe(pageOf(sample(n)).state === 'selling');
   });
   it.each(SAMPLES.filter((n) => ['holding', 'selling'].includes(pageOf(sample(n)).state)))('sample %i, running: the parts in the design\'s order', (n) => {
     const order = ['head', 'selling', 'marks', 'so-far', 'held', 'thesis', 'chart', 'legend', 'names', 'last-night', 'pin-panel', 'no-pins', 'foot'];

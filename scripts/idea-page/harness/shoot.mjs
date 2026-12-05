@@ -140,6 +140,10 @@ function measure() {
   const parts = {};
   for (const el of document.querySelectorAll('[data-ip-part]')) parts[el.dataset.ipPart] = box(el);
   const plot = document.querySelector('[data-ip-plot]');
+  // IC-5: the foot's line beside its bar, on the same row, unless the row is too narrow for both.
+  const bar = document.querySelector('[data-ip-bar]');
+  const foot = bar ? { bar: box(bar), text: box(bar.nextElementSibling) } : null;
+  if (foot) foot.beside = foot.text.left >= foot.bar.right && foot.text.top < foot.bar.bottom && foot.text.bottom > foot.bar.top;
   return {
     width,
     rootWidth: root ? +root.getBoundingClientRect().width.toFixed(1) : null,
@@ -152,6 +156,7 @@ function measure() {
     datesMeet: dates.length === 3 ? { entryToday: +meet(dates[0], dates[1]).toFixed(0), todayReview: +meet(dates[1], dates[2]).toFixed(0) } : null,
     plot: plot ? box(plot) : null,
     parts,
+    foot,
     pageHeight: document.documentElement.scrollHeight,
     fontStack: root ? getComputedStyle(root.querySelector('h2')).fontFamily : null,
   };
