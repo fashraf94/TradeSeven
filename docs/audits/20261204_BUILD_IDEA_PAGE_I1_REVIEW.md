@@ -2,7 +2,7 @@
 
 **Date:** 4 Dec 2026 · **For:** the Film Room chat and the founder · **From:** the I1 build session (Opus)
 **Branch:** `claude/idea-page-i1-contract-model-37cc1c`, pushed as `claude/idea-page-i1-contract-model` (IA-10)
-**Reviewed:** snapshot `14ec6893`, the slice as first built (282 rows) · **Final code head:** `0c098b89`, after the fixes (425 rows)
+**Reviewed:** snapshot `14ec6893`, the slice as first built (282 rows) · **Final code head:** `0c098b89`, after the fixes (425 rows). Amendment B's review is the last section (code head `80cbec0d`, 500 rows)
 **Rules:** BUILD_RULES §2 (multi-lens review, a refuter for every finding, an explicit `vite build`, a mutation check). The build report is `docs/audits/20261204_BUILD_IDEA_PAGE_I1.md`.
 
 ## In short
@@ -231,3 +231,121 @@ The thirteenth-file mutant was first cut as a rename of file 12. It was BROKEN, 
 - **The only failed names outside the row list** are three rows the builder generates for its own sample numbered 13, under the mutant that renumbers it.
 
 The specs, the runners and every run's JSON are kept outside the tree, in `Documents/claude-reports/20261204_idea_page_i1_battery/`.
+
+## Amendment B
+
+**Reviewed:** `1d15b45a`, the rulings applied. **Final code head:** `80cbec0d`, after the fixes, the merge of `main` and one row the battery showed missing (500 rows). The build report's §11 has the rest.
+
+### How it ran
+
+- **Two lenses,** as the amendment asks. Each read the diff from `de516446` on an archive of `1d15b45a` of its own:
+  - **Lens 1:** the checker and the reader against Amendment B.
+  - **Lens 2:** the samples' fidelity to the book and to Amendment B.
+- **Each lens's findings went to a refuter** on a fresh archive of its own. The refuter re-ran every input and tried to prove each finding wrong, reading the binding texts itself.
+- Each lens's probes are kept beside its tree, outside the repository.
+
+### Lens 1: the checker against Amendment B (refuter 1)
+
+**One defect class, three instances.** Each new cross-check read a field of another part after testing only its type, not whether it passes its own rule. So one malformed field dropped two parts, which RP-10 forbids ("drops that one part and nothing else").
+
+- The refuter found no text in Amendment A or B that asks a cross-check to fire when the other side is malformed.
+- IB-17 says it "drops the second mark and keeps the chart"; IB-18 says it "drops the foot alone".
+
+| # | Kind | Finding | Refuter | Fixed |
+|---|---|---|---|---|
+| L1-1 | Bug | IB-17 counted any `morePins`, even one C-17 rejects. Sample 2 with `morePins` null, `''`, `5` or `"3 more shakes"` (and sample 9 alike) lost both `held` and `chart` | CONFIRMED. It also confirmed that sample 10 with five sales, `morePins` 5 and form `shaken` keeps `held`, which settles the fix's shape: skip the check, don't read the count as absent | `10d53422` |
+| L1-2 | Bug, low | IB-18 compared `foot.day` with a last `i` that C-8 rejects (31, a repeat of 10, or 5). The foot was dropped beside the chart | CONFIRMED. The row that accepted it (relaxed to "contains") was the build's own choice, not a binding text | `10d53422` |
+| L1-3 | Bug, low | IB-20 compared `nights[night].i` when merely whole, even when C-12 rejects it (`3`, not rising). Chart, pins and nights were all dropped | CONFIRMED | `10d53422` |
+| L1-4 | Gap, low | IB-17 was skipped whenever any pin was malformed, even beside a good shake pin. Sample 1 with form `none` and a pushed pin of kind `news` kept a second mark that contradicts itself | CONFIRMED. It added a stronger case: sample 10 with form `none` and one pin's kind changed to `news`. It is now a row too. IB-17's words, "Form `none` means no shake pin", settle it | `10d53422` |
+| L1-5 | Nit | `checkIdeaView`'s doc said "as Amendment A left it" | CONFIRMED | `10d53422` |
+
+**The fix.** A check reads another part's field only where that part's own checker passes it (`failingPaths`), so each rule is written once.
+
+- Under IB-17:
+  - `none` fails beside any shake pin, or beside a count that passes C-17;
+  - `shaken` fails only when every pin is of a known kind, none is a shake, and no count is sent at all.
+- The five rows relaxed for these drops are strict again.
+- 18 rows were added. On `1d15b45a`'s model, 20 rows fail.
+
+**Checked by lens 1 and found fine:**
+
+- `thesis.label` drops the thesis alone.
+- `selling` is required while selling and absent otherwise.
+- A bought-today `entry` is text or null, and the reader keeps it.
+- IB-18 compares with the last point's `i`, final or not, and compares `progress` exactly.
+- IB-20 compares with `to`.
+- RP-9 still strips shakes.
+- No hostile value makes the checker throw.
+- Lens 1's own 42 single-point mutants of the new code were all killed.
+
+### Lens 2: the samples' fidelity to the book (refuter 2)
+
+**No bug.** Lens 2 found these correct:
+
+- All nine shake figures, recomputed by IB-1's formula.
+- All five sale and delisting facts, matched character for character.
+- Sample 8's "Exit", traced from `managerExit.js` through settlement to `SELLING_WORDS.manager_exit`.
+- The bought-today entries, each `priceText(avgCost)`.
+- Every fixture change, each tracing to a ruling.
+
+| # | Kind | Finding | Refuter | Done |
+|---|---|---|---|---|
+| L2-1 | Nit | Three shake figures sit near a rounding boundary: sample 3's 7 to 8 (3.3564), sample 5's 3 to 4 (4.1461) and sample 10's 15 to 16 (3.5485). Computed from unrounded values, they could print otherwise | PARTLY. The arithmetic and the flip ranges are confirmed. That this is a gap in the rule is refuted. IB-1 works from "a point's value", and Amendment B's Appendix A says the points are "rounded to two decimals". These six points are invented two-decimal literals, so no unrounded value exists for them | Recorded in the build report, §11 |
+| L2-2 | Nit | Where `selling` and `thesis.label` sit in the key order is stated only in code. Amendment B adds both fields without placing them | CONFIRMED. The book itself sends `selling` last, so it does not place it either | Stated in the build report, §11 |
+
+**The silences, and one contradiction.**
+
+| Sample, night | Lens 2 | Refuter 2 | Done |
+|---|---|---|---|
+| 2, night 8: "All 3 names are up on the week" | A silence: the names cannot be checked one by one | **A contradiction on one reading.** Night 8 is Monday 16 Nov, and the idea fell from 1.34 at Friday's close to 1.21, so at least one name fell in the week so far. Against entry, all three are up | **Fixed under IB-27** (`698fad93`): "A dip today, but all 3 names are still above their entry. Holding." This holds under every reading. A new row pins it |
+| 10, night 12 | Says nothing of WZQJ, which closed below its line that day | CONFIRMED. An omission, not a disagreement | Left |
+| 11, night 11 | "Came in after its delisting" gives no date (10 Nov) | CONFIRMED. No contradiction | Left |
+| 3, night 8 | WQXE's close-8 price cannot be derived | CONFIRMED. It is bounded at 30.00 or more, which fits "close to its own line" | Left |
+
+**Refuter 2's own spot checks.** All 9 shake facts and all 5 pin facts match. Their dates match an independent walk of trading days.
+
+### Result
+
+- **Seven findings filed:**
+  - Lens 1: 3 bugs, 1 gap and 1 nit, all CONFIRMED and fixed.
+  - Lens 2: 2 nits. L2-1 is PARTLY (no gap), L2-2 CONFIRMED; both answered in the report.
+- **One contradiction found by a refuter,** fixed.
+- **Three silences,** left.
+
+### The vite build
+
+- The pushed head against `main` (`95d229d4`): byte-identical, 129 of 129 files. Each was built from an LF archive in a folder named `tree`.
+- **The control:** `// control: w-[123.45px]` was appended to the model in the copy. The build then gives a CSS file holding `width:123.45px`, and every chunk's hash moves (9 of 129 files the same).
+
+### The mutation battery
+
+It ran on an archive of the final code head `80cbec0d`, in five parts. The specs, the runners and every run's JSON are kept outside the tree, in `Documents/claude-reports/20261204_idea_page_i1_battery/after_amendment_b/`.
+
+| Part | Mutants | Result |
+|---|---|---|
+| 1: the first build's battery | 156 | 156 KILLED |
+| 2: the first build's unreached rows | 50 | 50 KILLED |
+| 3: the rest, with the re-cut copy | 41 + 1 | 40 KILLED; the rename first cut BROKEN, as before; its copy KILLED |
+| Amendment B | 73 | 72 KILLED; `B-move-difference` SURVIVED |
+| `--write` | 2 | 2 KILLED |
+
+**Amendment B's part** has a mutant for every new or changed guard. Each check is removed, weakened, made one-sided, given a tolerance, compared with the wrong field, or loses a guard. There are also mutants for the reader's new copies and for the builder's new lines and rebuilt samples.
+
+- After the review's fix, the IB-17, IB-18 and IB-20 mutants were re-cut to the fixed code: 12, 16 and 6, one for each new guard.
+- The one-line steps back to the bare letter are `B-held-count-unread`, `B-foot-last-unguarded` and `B-night-bad-guard` (the build report's Q-B1). Each is KILLED by the rows the review added.
+
+**`B-move-difference` SURVIVED, as expected.** No sample's comparison moves far enough for IB-1's ratio and the point difference to print differently; the largest gap is 0.005 points. So the builder's IB-1 row holds vacuously for the comparison's move. It is the build report's Q-B2.
+
+**What the battery found.** The first run, at `698fad93`, had `T-progress-made` SURVIVED: a reader that works out progress as day over length instead of copying it.
+
+- Its old killer was a marked sample whose progress was set apart from its day. Under IB-18 that sample is no longer a valid view, so `1d15b45a` changed it.
+- IB-18 holds the foot to a chart only "when a chart is sent". So with a chart that is not an object, the foot is read as sent, progress and all.
+- `80cbec0d` adds the row for that case; under the mutant, it alone fails. The re-run at `80cbec0d` is the table above.
+
+**Two part-1 mutants were re-cut**, because the review's fix reshaped their lines: `C15-day-past` and `C15-progress`, now on `dayOk` and `progressOk`. Both are KILLED.
+
+**Row reach:**
+
+- All 500 rows fail under at least one mutant.
+- Before the run, every row named by every spec was checked to match at least one of the 500 rows.
+- The only failed names outside the row list are the three rows the builder generates for its own sample numbered 13, under the renumbering mutant.

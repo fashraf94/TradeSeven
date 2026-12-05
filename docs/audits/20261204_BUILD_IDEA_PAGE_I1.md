@@ -1,11 +1,11 @@
 # The idea's page, slice I1: the contract and the model (build report)
 
 **Date:** 4 Dec 2026 · **For:** the Film Room chat and the founder · **From:** the I1 build session (Opus)
-**Branch:** `claude/idea-page-i1-contract-model-37cc1c`, pushed as `claude/idea-page-i1-contract-model` (IA-10) · **Base:** `01825bcc`, which is `origin/main`
-**Code head:** `0c098b89` · **The review record:** `docs/audits/20261204_BUILD_IDEA_PAGE_I1_REVIEW.md`
-**Governs:** the build prompt (`docs/design/20261204_BUILD_PROMPT_IDEA_PAGE_I1_CONTRACT_AND_MODEL.md`), spec V1.1 (`docs/specs/20261204_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1.md`) and Amendment A (`…_SPEC_V1_1_AMENDMENT_A.md`). Amendment A wins over both; the spec wins over the prompt.
+**Branch:** `claude/idea-page-i1-contract-model-37cc1c`, pushed as `claude/idea-page-i1-contract-model` (IA-10) · **Base:** `01825bcc`, which was `origin/main` at the first push. After Amendment B, `origin/main` at `95d229d4` is merged in (`81c8adc3`)
+**Code head:** `0c098b89`, and after Amendment B `80cbec0d` (§11) · **The review record:** `docs/audits/20261204_BUILD_IDEA_PAGE_I1_REVIEW.md`
+**Governs:** the build prompt (`docs/design/20261204_BUILD_PROMPT_IDEA_PAGE_I1_CONTRACT_AND_MODEL.md`), spec V1.1 (`docs/specs/20261204_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1.md`), Amendment A (`…_SPEC_V1_1_AMENDMENT_A.md`) and Amendment B (`…_SPEC_V1_1_AMENDMENT_B.md`). Amendment B wins over all three, Amendment A over the spec and the prompt, and the spec over the prompt.
 
-Every claim below was read or run in this session at `0c098b89` unless it says otherwise. **VERIFIED** means read or run. **ASSUMED** means not checked.
+Every claim in §1 to §10 was read or run in this session at `0c098b89` unless it says otherwise. **§11, "After Amendment B", was read or run at `80cbec0d`. Where the two differ, §11 wins.** **VERIFIED** means read or run. **ASSUMED** means not checked.
 
 ## 1. In plain terms
 
@@ -125,6 +125,8 @@ Appendix A says "as the book's view sends them today" or is silent on these. Eac
 | C-3's slot keys | `short`, `medium`, `long` | `src/data/practiceFieldSlots.js:19` |
 
 ## 5. Form copied, not called
+
+*After Amendment B, §11 restates the rows of this section that changed. The Practice Field should read §11's version.*
 
 The builder calls the book's exported code wherever it can:
 
@@ -312,7 +314,7 @@ All are in `src/components/IdeaPage/__fixtures__/`. The invented agent is Pellow
 
 | # | File | What it proves |
 |---|---|---|
-| 1 | `ideaView.01.full-page.json` | The full page: one name, 12 closes of 30, shaken once ("9 to 10 Nov · fell 5.1% · XLI rose 0.4%"), a call every night, the level "Its line" |
+| 1 | `ideaView.01.full-page.json` | The full page: one name, 12 closes of 30, shaken once ("9 to 10 Nov · fell 5.0% · XLI rose 0.4%" after IB-1; "fell 5.1%" before), a call every night, the level "Its line" |
 | 2 | `ideaView.02.no-shakes-yet.json` | Three names, shakes measured and none: "Not shaken yet" and "Nothing has shaken it yet." |
 | 3 | `ideaView.03.name-tiles.json` | The name tiles: one near its line (`near: true`), one with no distance (IA-1), one sold at its line. Two kinds of pin |
 | 4 | `ideaView.04.shakes-not-live.json` | RP-9: `shakesLive` false, no second mark, no shake pin, and the sale's pin still drawn |
@@ -321,7 +323,7 @@ All are in `src/components/IdeaPage/__fixtures__/`. The invented agent is Pellow
 | 7 | `ideaView.07.bought-today.json` | Bought today: two names with their sentence, no chart (see IQ-17) |
 | 8 | `ideaView.08.selling-and-waiting.json` | Selling and waiting at once (Correction 1): two closes that are not final, an Exit not carried out, then one that settled |
 | 9 | `ideaView.09.thesis-in-full.json` | All six later thesis parts. Also a delisting with no cash, so the first mark waits (review finding F5-2) |
-| 10 | `ideaView.10.five-of-eight-pins.json` | Seven shakes and one sale: the sale and the four newest shakes, with "3 more shakes". *Note:* the invented call on night 18 says QPXW "closed below its line", but its figures cross the line at close 19 (review finding F5-8; not changed) |
+| 10 | `ideaView.10.five-of-eight-pins.json` | Seven shakes and one sale: the sale and the four newest shakes, with "3 more shakes". *Note:* the invented call on night 18 said QPXW "closed below its line", but its figures cross the line at close 19 (review finding F5-8). Fixed under IB-27: the line-hit words are now on night 19 (§11) |
 | 11 | `ideaView.11.three-night-kinds.json` | The pin panel's three kinds: a call, a failed check (night 6), a night with no call (night 9) |
 | 12 | `ideaView.12.unknown-field-and-bad-part.json` | RP-10: an unknown field (`reviewDoor`) is ignored, and the first mark's `dir: 2` drops that part alone |
 
@@ -404,3 +406,189 @@ The ninth adds this report and the review record, and the tenth corrects three o
 | `docs/audits/20261204_BUILD_IDEA_PAGE_I1_REVIEW.md` | — | The review record |
 
 **Copy outside the tree:** `C:/Users/fashr/Documents/claude-reports/20261204_BUILD_IDEA_PAGE_I1.md`, byte-identical to this file as committed. The review record sits beside it.
+
+## 11. After Amendment B
+
+Amendment B ruled IQ-11 to IQ-36 and the review's open items. It is committed verbatim on the branch (`d5dad8be`). Everything below was read or run at the code head `80cbec0d`.
+
+### The commits
+
+| # | Commit | What |
+|---|---|---|
+| 1 | `d5dad8be` | Amendment B, verbatim |
+| 2 | `1d15b45a` | The rulings in the checker, the reader and the builder; the twelve samples rebuilt; the rows |
+| 3 | `10d53422` | The review's fix: a check reads another part's field only where that field passes its own rule (lens 1, L1-1 to L1-5) |
+| 4 | `81c8adc3` | `origin/main` (`95d229d4`) merged in. None of its 88 files is a file of this slice |
+| 5 | `698fad93` | Sample 2's night 8 no longer contradicts its closes (found by lens 2's refuter, under IB-27) |
+| 6 | `80cbec0d` | A row the final battery showed missing: with no chart to agree with, the foot is read as sent (`T-progress-made`) |
+| 7 | the docs commit | This section and the review record's "Amendment B" section |
+
+### The rules, parts and paths I chose
+
+The amendment left the names to me ("Name the parts and paths as you see fit"):
+
+| Ruling | Rule | The part it drops | Path | Where |
+|---|---|---|---|---|
+| IB-6 `thesis.label` | C-2, as the amendment's rule table says | `thesis` alone; the later thesis parts stay | `thesis.label` | `ideaPageModel.js:359` |
+| IB-6 `selling` | **C-19, a new rule.** I chose a new rule over C-3, because C-3 belongs to the head and the selling line is its own part | `selling`, a part of its own, next after the head | `selling`, `selling.word`, `selling.rest` | `ideaPageModel.js:400-407`, `:415` |
+| IB-7 | C-14 | `names` | `names[k].entry` | `ideaPageModel.js:351` |
+| IB-17 | C-7 | `held` | `held.form` | `ideaPageModel.js:180-192` |
+| IB-18 | C-15 | `foot` | `foot` | `ideaPageModel.js:387-397` |
+| IB-20 | C-13 | `chart` (the pins are read in the chart's part) | `pins[k].night` | `ideaPageModel.js:251`, `:271-273` |
+| IB-12 | No change needed. Before the first close, the checker already wants `soFar` and `foot` absent and `chart` and `held` null | — | — | `ideaPageModel.js:145`, `:172-175`, `:200`, `:378` |
+
+**The reader:**
+
+- It reads `selling` as `{ word, rest }`, or null when the line is dropped or absent (`ideaPageModel.js:540`).
+- It keeps a bought-today name's `entry`, and gives null for other names (`:492`).
+- It copies `thesis.label` (`:551`).
+
+**Where the two new keys sit.** Amendment B does not place either key in the view, and the Practice Field's bytes must follow whatever is chosen (lens 2, L2-2):
+
+- `selling` comes right after `source`, the head's last key (`build-sample-views.mjs:311`);
+- `label` is the first key inside `thesis` (`:289-290`);
+- the builder's row holds this order (`build-sample-views.test.js:61`).
+
+**One reading under RP-10** (from the review). IB-17, IB-18 and IB-20 each compare a field with a field of another part. A check reads the other part's field only where that field passes its own rule; otherwise it skips the comparison. So a malformed count of more, last index or night drops its own part and nothing else. Without this, one bad field dropped two parts.
+
+- The model asks the other part's own checker (`failingPaths`, `ideaPageModel.js:103-112`), so each rule is written in one place.
+- Under IB-17:
+  - `none` fails beside any shake pin, even next to a pin of no known kind.
+  - `shaken` fails only when every pin is of a known kind, none is a shake, and no count of more is sent at all.
+
+**For the Practice Field (IB-18).** The amendment asks it to confirm that `foot.day` and the last point's `i` cannot differ at any hour of the day. If they can, the day check (`ideaPageModel.js:395`) comes out in a follow-up.
+
+### The rows
+
+425 rows became 500: the model's file went from 365 to 434, and the builder's from 60 to 66. All pass at `80cbec0d`.
+
+| Commit | Rows added | What they hold |
+|---|---|---|
+| `1d15b45a` | 50 model, 5 builder | **34 defect rows,** each failing at its path: C-2 (4), C-7 (5), C-8 (2), C-12 (2), C-13 (3), C-14 (3), C-15 (6), C-19 (9). **3 allowed rows:** a bought-today entry of null, an entry on a held name, and five sales with form `shaken` and a count. The day-0 and last-day allowed rows were rewritten so the chart agrees with the foot. **13 reader rows:** the unknown-field row on samples 7 and 8, six parts that drop on their own, and five cross-part rows. **The builder's five Amendment B rows:** IB-1, IB-4, the label and "This idea", sample 8 alone selling, and IB-27 |
+| `10d53422` | 18 model | **The review's inputs:**<br>- a bad count beside `none`: 2 defect rows, 4 reader rows;<br>- a count as a number beside `shaken`: 1 defect row, 1 reader row;<br>- a bad last index: 2 defect rows, 3 reader rows;<br>- a night that does not rise: 1 defect row, 1 reader row;<br>- `none` beside a pin of no known kind: 2 defect rows;<br>- form `none` beside a sale and a delisting: 1 allowed row.<br>**Five rows** that `1d15b45a` had relaxed to "contains" are strict again. **Seven rows** were renamed without an apostrophe, which vitest escapes in a title |
+| `698fad93` | 1 builder | Sample 2's night 8 (IB-27) |
+| `80cbec0d` | 1 model | A chart that is not an object leaves the foot as sent, its progress included. IB-18 holds the foot to a chart only "when a chart is sent", so the reader must copy progress, not work it out |
+
+On `1d15b45a`'s model, 20 of `10d53422`'s rows fail.
+
+### What each rebuilt sample changed
+
+Every sample gains `thesis.label`, "The thesis, as written" (IB-6). The rest, field by field, against `de516446`:
+
+| # | Changed | Why |
+|---|---|---|
+| 1 | The shake's fact: "9 to 10 Nov · fell 5.1% · XLI rose 0.4%" becomes "… fell 5.0% …" | IB-1 |
+| 2 | Night 8: "All 3 names are up on the week. Holding." becomes "A dip today, but all 3 names are still above their entry. Holding." | IB-27 (the review) |
+| 3 | The sale's fact: "KQZT sold at its line by code · 12 Nov" becomes "12 Nov · KQZT sold at its line by code". Its shake's figures print as before | IB-4, IB-1 |
+| 4 | "QWPL sold at its line by code · 6 Nov" becomes "6 Nov · QWPL sold at its line by code" | IB-4 |
+| 5 | "6 to 9 Nov · fell 4.2% · XLI rose 0.3%" becomes "… fell 4.1% …" | IB-1 |
+| 6, 7, 12 | The label only | IB-6 |
+| 8 | Gains `selling`: `{ "word": "Exit", "rest": "sells at the next session’s first window" }`, as the book sends a manager's exit (`bookView.js:685-688`, `SELLING_WORDS.manager_exit`; the builder's `endpointKind` at `build-sample-views.mjs:529`) | IB-6 |
+| 9 | "ZVQN · Delisted · code sells it when a price comes" becomes "2 Nov · ZVQN delisted · code sells it when a price comes" | IB-4 |
+| 10 | "WZQJ sold at its line by code · 5 Nov" becomes "5 Nov · WZQJ sold at its line by code". The 9 to 10 Nov shake: "fell 3.6%" becomes "fell 3.5%". Night 18 now reads "Another fall with the group. QPXW closed just above its line. Holding." Night 19 now reads "QPXW closed below its line; code sells it at the next window. KZVQ holds." | IB-4, IB-1, IB-27 |
+| 11 | "XQJL · Closed by its delisting · 10 Nov" becomes "10 Nov · XQJL closed by its delisting". Its two shakes print as before | IB-4, IB-1 |
+
+The chart key's "This idea" did not change; IB-5 makes it a §5 line. `--check` exits 0, and row 8's byte compare holds for all twelve.
+
+**The IB-27 audit of samples 1 to 12.** Both lenses and one refuter recomputed every invented night against its own closes:
+
+- **Two contradictions, both fixed:** sample 10's nights 18 and 19 (the ruling), and sample 2's night 8.
+  - Night 8 is Monday 16 Nov. The idea fell from 1.34 at Friday's close to 1.21, so "up on the week" was false for the week so far.
+  - The new words hold under any reading: each name's close-8 price is above its cost (18.49 > 18.20, 25.66 > 25.40, 31.30 > 31.00; `build-sample-views.mjs:424-426`).
+- **Three silences, not contradictions,** left as they are:
+  - Sample 10's night 12 says nothing of WZQJ. By the line rule, WZQJ closed below its line that day.
+  - Sample 11's night 11 says XQJL's cash "came in after its delisting" without the date, 10 Nov.
+  - Sample 3's night 8 says WQXE is close to its line. Its close-8 price cannot be derived, but it is bounded at 30.00 or more, which fits.
+
+### §5 restated: what changed
+
+**Exports called.** From `bookViewCopy.js`, the builder now also calls `SELLING_WORDS` and `SELLS_NEXT_WINDOW`. It no longer imports `STRIP`, whose `soldAtLine` built the old sale fact (`build-sample-views.mjs:29-32`). The other modules' rows are unchanged.
+
+**The copied forms.** The first eight rows of §5's table are unchanged, at `build-sample-views.mjs:51-67`. These rows change or are new:
+
+| Form | Copied from | Used for |
+|---|---|---|
+| The call object | `callOf` (`bookView.js:620-630`) | every night's `call` (`build-sample-views.mjs:205-215`) |
+| The thesis object, now with `label` first | `thesisOf` (`bookView.js:597-604`), and IB-6 for the label | every `thesis` (`build-sample-views.mjs:289-295`) |
+| The foot | `groupOf` (`bookView.js:672-679`) | every `foot` (`build-sample-views.mjs:370`) |
+| **New:** the selling line | `groupOf` (`bookView.js:685-688`) | sample 8's `selling` (`build-sample-views.mjs:311`) |
+
+**Lines that were questions, now §5 lines** (`build-sample-views.mjs:92-99`):
+
+- "This idea", the chart key's label (IB-5);
+- "The thesis, as written" (IB-6);
+- the three pin facts of IB-4, used by `eventFact` (`:226-231`), with `{date}` the date of the pin's `to` close.
+
+**The shake facts' figures (IB-1)** are made by `changePct` (`build-sample-views.mjs:238`), used at `:260` and `:262`. That is each line's percent change of value, `((1 + b/100) / (1 + a/100) − 1) · 100`, printed by the book's `pctText` with one decimal.
+
+They are computed from the points as sent, two decimals each: Amendment B's Appendix A row for `chart.points[]`, and IB-1's "a point's value is 1 + its percent ÷ 100".
+
+Three figures sit near a rounding boundary (lens 2, L2-1). Computed from unrounded values, they could print otherwise:
+
+| Sample | Shake | Change | Prints |
+|---|---|---|---|
+| 3 | 7 to 8 | 3.3564 | 3.4 |
+| 5 | 3 to 4 | 4.1461 | 4.1 |
+| 10 | 15 to 16 | 3.5485 | 3.5 |
+
+The Practice Field's tests take the sample points as input, so they meet the same numbers.
+
+### The review
+
+Two lenses read the diff, and each finding got a refuter on its own tree. The review record's "Amendment B" section has each finding in full.
+
+- **Lens 1, the checker against Amendment B: five findings, all upheld.**
+  - Three bugs, L1-1 to L1-3: one malformed field dropped two parts.
+  - L1-4, a gap: form `none` beside a shake pin went unchecked when another pin was malformed.
+  - L1-5, a nit: a stale doc line.
+  - All five are fixed in `10d53422`.
+- **Lens 2, the samples' fidelity to the book: no bug, and two nits.**
+  - L2-1: its arithmetic is upheld, but the gap in the rule is refuted, because the binding text fixes the base. It is recorded above.
+  - L2-2 is upheld and answered above.
+  - Its refuter found the one contradiction the lens had called a silence, sample 2's night 8, fixed in `698fad93`.
+
+### The checks
+
+- **The mutation battery,** on an archive of `80cbec0d`: 323 runs in five parts.
+  - **The parts:** the first build's three parts (156, 50, and 41 with the re-cut copy), Amendment B's part (73), and the two `--write` runs.
+  - **321 KILLED.**
+  - **1 BROKEN:** part 3's first cut, a rename that leaves the test file unable to load, as at `0c098b89`. Its re-cut, a copy, is KILLED.
+  - **1 SURVIVED:** `B-move-difference`, the one expected (Q-B2).
+  - **All 500 rows fail under at least one mutant,** read from vitest's JSON reports. The only failed names outside the row list are the three that the mutant renumbering a sample to 13 generates, as before.
+  - **Re-cut for the final code:**
+    - two part-1 mutants whose lines the review's fix reshaped (`C15-day-past`, `C15-progress`);
+    - Amendment B's IB-17, IB-18 and IB-20 mutants, re-cut to the fixed checker, 34 in all (12, 16 and 6), with one for each new guard;
+    - one for sample 2's night 8.
+  - **The first run, at `698fad93`,** found `T-progress-made` SURVIVED: a reader that works out progress as day over length. Its old killer, a marked sample with progress apart from its day, is no longer a valid view under IB-18. The row `80cbec0d` adds kills it, and the re-run at `80cbec0d` is the result above.
+- **`vite build`** of the pushed head against `main` (`95d229d4`), each built from an LF archive in a folder named `tree`:
+  - byte-identical, 129 of 129 files, the CSS included;
+  - **the control:** `// control: w-[123.45px]` appended to the model in the copy gives a new CSS file holding `width:123.45px`, and every chunk's hash moves (9 of 129 files the same). So the compare sees a change.
+- **The full suite on Linux** (WSL, `TZ=UTC`, 8 workers, Node 20.20.2) at `80cbec0d`: exit 0, in 439 seconds.
+  - 1,772 test files passed and 16 were skipped.
+  - 43,004 rows passed and 229 were skipped. None failed.
+  - At `698fad93`, one row fewer, it was exit 0 too.
+- **`lint:gate`** at `80cbec0d`: exit 0, no message. It was exit 0 at `698fad93` too.
+
+### Questions for the chat
+
+**Q-B1. A cross-check beside a malformed field: RP-10, or the bare letter of IB-17, IB-18 and IB-20?** This is the review's fix (`10d53422`). It is a reading of mine, so it is put to you rather than settled by the build.
+
+- **As built.** A check reads the other part's field only where that field passes its own rule; otherwise it skips. So one malformed count, last index or night drops its own part alone.
+  - It is the line the first mark already draws for RP-6, which IB-11 adopted as built ("a malformed point is the chart's own problem (C-8), so it does not drop the first mark too (RP-10)", `ideaPageModel.js:155-157`).
+- **The bare letter would compare anyway, and drop both parts.** It would also undo guards that `1d15b45a` already had, each held by a strict row:
+  - a last point that is null, and a last index of 10.5 (`ideaPageModel.test.js:159-160`);
+  - a night sent as null, and a night index sent as words (`:238-239`);
+  - pins that are not a list (`:556`).
+- **Each check's step back to the letter is a killed mutant** in the battery, one line each: `B-held-count-unread` (IB-17), `B-foot-last-unguarded` (IB-18) and `B-night-bad-guard` (IB-20). Making any of them the build turns the named rows red, so a change is visibly a decision.
+- **The sharpest case** is form `none` beside a count of more that fails C-17. Kept, the second mark says "Not shaken yet":
+  - with a count of null or `''`, that is probably true;
+  - with `5`, or "3 more shakes" beside 1 pin, it is probably false, and the letter would hide it.
+- *Recommend:* keep RP-10 as built. If you prefer the letter for the IB-17 count alone, the change is `B-held-count-unread`'s one line, and its six rows flip.
+- L1-4 needs no ruling. It is a tightening: form `none` beside a shake pin now fails even next to a pin of no known kind.
+
+**Q-B2. No sample tells IB-1's two formulas apart for the comparison's move.** For the idea's "fell", three samples print differently by IB-1's ratio than by the old point difference (samples 1, 5 and 10). For the comparison, none does.
+
+- Every comparison sits within 1.6% of its start at a shake's ends. There the two formulas differ by at most 0.005 points, and all nine moves print the same either way. For example, sample 10's 11 to 12 is −0.16845 against −0.17, and both print "fell 0.2%".
+- So the builder's IB-1 row holds vacuously for the move. Its mutant, `B-move-difference`, SURVIVED, the one expected survivor. The old report records sample 12's pin row the same way.
+- A Practice Field view that used the point difference for the move would still match all twelve files byte for byte.
+- *Recommend:* in the follow-up IB-1 already foresees (re-running the builder when the Practice Field's shake rule lands), give one invented comparison a move of a few percent, so the two formulas print differently. It is not done now, because no ruling touches those samples' comparison values.
