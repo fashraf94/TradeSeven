@@ -38,12 +38,12 @@
   - the Trend Follower, 21 of 28 (75.0%);
   - the Diversifier, 68 of 84 (81.0%);
   - the field, 171 of 237 (72.2%).
-- **The two other ways of selling changed little.** Selling everything at the target, or half at the halfway mark, stayed within 0.07 of the card's average with one exception: the Diversifier's target sale averaged 0.104 lower.
+- **The two other ways of selling changed little.** Selling everything at the target, or half at the halfway mark, stayed within 0.071 of the card's average with one exception: the Diversifier's target sale averaged 0.104 lower.
 - **Trades bought while the stock was not above its 20-day average did worse.**
   - The Diversifier: −0.44 across 52 trades, against +0.06 across 106.
   - The field: −0.95 across 156, against +0.09 across 270.
   - The Trend Follower had 12 such trades, too few to tell.
-- **One trade per stock lowers every average.** The field's average falls to −0.60, with a range wholly below zero (−1.14 to −0.11), over 216 finished trades. The Trend Follower's falls to −0.24 and the Diversifier's to −0.40, and both ranges still include zero.
+- **One trade per stock lowers the field's average and the Diversifier's, and raises the Trend Follower's.** The field's falls to −0.60, with a range wholly below zero (−1.14 to −0.11), over 216 finished trades. The Diversifier's falls to −0.40. The Trend Follower's rises from −0.91 to −0.24. Both cards' ranges still include zero.
 - **A few trades with a very close stop set the extremes.** 33 of the field's 426 finished trades ended beyond five times their planned risk: 13 below −5 and 20 above +5. 25 of the 33 had a stop less than half the signal day's average range from the fill. The worst lost 40.72 times its planned risk, and its stop sat 0.03% below the fill. This was counted from the saved trades after the run; it is not a reading.
 
 ## 2. The inputs
@@ -317,7 +317,7 @@ The second table grades the deadline trades only, at the next morning's settleme
 
 ### 4.8 The twins (paper only)
 
-**In plain terms.** The same finished trades were followed with two other ways of selling. Neither changed the card's averages by much: every gap is 0.07 or less, except the Diversifier's target sale, which averaged 0.104 lower. Neither twin is the card.
+**In plain terms.** The same finished trades were followed with two other ways of selling. Neither changed the card's averages by much: every gap is 0.071 or less, except the Diversifier's target sale, which averaged 0.104 lower. Neither twin is the card.
 
 **The target sale, beside the card on the same finished trades**
 
@@ -395,9 +395,9 @@ The second table grades the deadline trades only, at the next morning's settleme
 
 **In plain terms.** Here a stock already held by a group is not bought again until it is sold.
 - That leaves 252 of the field's 491 trades. 216 of them have finished.
-- Every average falls. The field's falls to −0.60, with a range wholly below zero (−1.14 to −0.11).
-- So the dropped repeat trades did better than the ones kept.
-- The Trend Follower's average falls to −0.24 and the Diversifier's to −0.40. Both ranges still include zero.
+- For the field and the Diversifier the average falls: the field's to −0.60, with a range wholly below zero (−1.14 to −0.11), and the Diversifier's to −0.40. For them, the dropped repeat trades did better than the ones kept.
+- For the Trend Follower the average rises, from −0.91 to −0.24. Its dropped repeat trades did worse than the ones kept.
+- Both cards' ranges still include zero.
 
 **The same counts when a stock already held by that group is not entered again until it is sold**
 
@@ -560,7 +560,7 @@ No value, uid or book id was printed, copied, logged or committed. The report's 
   - For these 33, the planned risk was between 0.03% and 2.91% of the fill.
   - The worst, −40.72, risked 0.03% of its fill. A small move past such a stop is many times the planned risk.
   - This is why the medians and averages part ways, and why the ranges are wide.
-- **One trade per stock gives the field a range wholly below zero:** −1.14 to −0.11, against −0.66 to +0.05 with every trade. The repeat trades did better than the first entries.
+- **One trade per stock gives the field a range wholly below zero:** −1.14 to −0.11, against −0.66 to +0.05 with every trade. For the field and the Diversifier, the repeat trades did better than the first entries. For the Trend Follower they did worse: its average rises from −0.91 to −0.24 without them.
 - **The Diversifier's reading 3 is true by 0.004.** Its target sale averaged 0.104 below the card, and the line was 0.10.
 - **One trade sold by the stop still gained over five times its risk.** Its stop sat under half a range from the fill, and by 10:00 on the morning of the sale the price was back well above the fill.
 - **No real book-night trade has finished.** The real Diversifier book-nights fall between 23 November and 2 December. Their ten sessions end between 9 and 17 December, all after L.
@@ -573,7 +573,7 @@ No value, uid or book id was printed, copied, logged or committed. The report's 
   - 0 of the 8 real book-night trades have finished, and 65 of the 80 stored-level trades are still running.
   - The follower places the last due session at 17 December. That is the 2 December night's entry on 3 December plus ten sessions, by the book's own `sessionAfter` and `slotSessions`.
   - A re-run after 5:05 pm Central on 17 December or later would grade every trade at its due close, with the same code and the same nights.
-  - The last settlement-sale prices need the 18 December 10:00 bar. EODHD had not published a day's 10:00 bar by that evening on either 3 or 4 December.
+  - The last settlement-sale prices need the 18 December 10:00 bar. On 3 December, most of that day's 10:00 bars were still unpublished that evening, and on 4 December none were.
   - The choice: re-run on or after 17 December, or leave the real book-nights unmeasured.
 - **Q-2. Should a later version of the card set a floor on the stop's distance?**
   - The card has no floor: a plan whose stop sits 0.03% below the fill qualifies.
