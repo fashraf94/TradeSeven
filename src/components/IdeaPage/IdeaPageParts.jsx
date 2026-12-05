@@ -304,7 +304,8 @@ export function NoPins({ text }) {
 
 /**
  * The foot (IC-5): the sessions as a bar cut into `of` pieces, those before `progress` filled, and the view's line beside
- * it. The bar is a picture of the line, so it is hidden from assistive technology.
+ * it, on the same row (the design drew it under the bar; IC-5 says beside). Where the row is too narrow for both, the line
+ * wraps under the bar. The bar is a picture of the line, so it is hidden from assistive technology.
  */
 export function Foot({ foot }) {
   const pieces = [];
@@ -312,9 +313,9 @@ export function Foot({ foot }) {
     pieces.push(<span key={k} style={{ flex: 1, height: 6, borderRadius: 1, background: (k + 0.5) / foot.of < foot.progress ? IB.ink2 : IB.hair2 }} />);
   }
   return (
-    <section data-ip-part="foot" style={{ ...PANEL, borderRadius: 16, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span aria-hidden="true" data-ip-bar="" style={{ display: 'flex', gap: foot.of > 40 ? 1.5 : 2 }}>{pieces}</span>
-      <span style={{ ...mono(11, IB.ink2), lineHeight: 1.35 }}>{foot.text}</span>
+    <section data-ip-part="foot" style={{ ...PANEL, borderRadius: 16, padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
+      <span aria-hidden="true" data-ip-bar="" style={{ display: 'flex', flex: '1 1 auto', minWidth: 96, gap: foot.of > 40 ? 1.5 : 2 }}>{pieces}</span>
+      <span style={{ ...mono(11, IB.ink2), lineHeight: 1.35, flex: '0 1 auto' }}>{foot.text}</span>
     </section>
   );
 }
