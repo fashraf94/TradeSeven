@@ -417,7 +417,7 @@ const SAMPLES = Object.freeze([
     shakesLive: true,
     shakes: [],
     nights: [
-      hold(8, 'All 3 names are up on the week. Holding.'),
+      hold(8, 'A dip today, but all 3 names are still above their entry. Holding.'),
       hold(9, 'Margins reported so far match the thesis. Holding.'),
     ],
     names: [

@@ -219,6 +219,14 @@ describe('Amendment B: the rebuilt samples', () => {
     expect(words(18)).not.toContain('below its line');
     expect(v.foot.day).toBe(19);
   });
+  it('sample 2 says the idea dipped on night 8, the day it fell, and not that its names rose (IB-27)', () => {
+    const v = viewOf(2);
+    const at = (i) => v.chart.points.find((p) => p.i === i).idea;
+    expect(at(8)).toBeLessThan(at(7));
+    const words = v.nights.find((n) => n.i === 8).call.text;
+    expect(words).toContain('A dip today');
+    expect(words).not.toMatch(/\bup\b/);
+  });
 });
 
 // ── THE COMMAND ─────────────────────────────────────────────────────────────────────────────────────────────────────
