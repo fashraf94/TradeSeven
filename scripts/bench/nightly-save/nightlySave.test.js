@@ -128,7 +128,9 @@ describe('picks and searches', () => {
     await runAt(dir, at(N), fakeWorld({ night: N, movers: { AAPL: -9 } }));
     const file = night(dir);
     const [a] = file.searches.requests;
-    expect(a.body).toEqual({ query: a.query, type: 'auto', numResults: 10, ...windowOf(priorSession(N), N), contents: { text: { maxCharacters: 1000 }, highlights: true } });
+    // from 00:00 Eastern on the prior session (Friday 4 December) through 23:59:59.999 Eastern on the night
+    expect(windowOf(priorSession(N), N)).toEqual({ startPublishedDate: '2026-12-04T05:00:00.000Z', endPublishedDate: '2026-12-08T04:59:59.999Z' });
+    expect(a.body).toEqual({ query: a.query, type: 'auto', numResults: 10, startPublishedDate: '2026-12-04T05:00:00.000Z', endPublishedDate: '2026-12-08T04:59:59.999Z', contents: { text: { maxCharacters: 1000 }, highlights: true } });
     expect(a.response.results).toHaveLength(10);
     expect(a.marks.filter((m) => m.noDate).map((m) => m.i)).toEqual([7]);
     expect(a.response.results[7].publishedDate).toBeUndefined();
