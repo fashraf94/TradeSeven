@@ -577,6 +577,13 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(read.page.chart).toBeNull();
     expect(read.page.foot).toEqual(sample(1).foot);
   });
+  // IB-18 holds the foot to a chart "when a chart is sent": with none to agree with, the foot is read as sent, so a
+  // progress apart from day over length is the view's own, and the reader copies it rather than working it out.
+  it('sample 1 sent with a chart that is not an object reads its foot as sent, progress and all (IB-18)', () => {
+    const read = readIdeaView(planted(1, (v) => { v.chart = 'none'; v.foot.progress = 0.4; }));
+    expect(read.problems.filter((p) => !/^(chart|pins)/.test(p.path))).toEqual([]);
+    expect(read.page.foot).toEqual({ ...sample(1).foot, progress: 0.4 });
+  });
   it('sample 1 sent with its pin\'s night as null loses its nights, not its chart (IB-20)', () => {
     const read = readIdeaView(planted(1, (v) => { v.nights[6] = null; }));
     expect(read.problems).toEqual([{ path: 'nights[6]', rule: 'C-12' }]);
