@@ -120,6 +120,8 @@ export const CHART_READ_COPY = Object.freeze({
     // LV-7: the card's one line.
     unavailable: 'Levels unavailable for this record.',
     foot: 'Pullback and Resume · levels v0.1 · the shape of the bet, not a recommendation',
+    // FA-1 (build prompt of 4 Dec 2026, founder Q-2): on a battle mount, under the footer — the agent the action row names.
+    notAgents: (agent) => `Not ${agent}’s plan. ${agent} sets its own exits.`,
     // The wide screen's card under the chart (LV-10) is a region; this names it for assistive tech.
     label: 'The setup’s levels, under the chart',
   }),

@@ -16,6 +16,11 @@
 // claude/chart-rule-strip) with this file and PR B's src/components/Research/ChartRead/__fixtures__/chartReadRecords.js
 // copied in (its LEVELS_ABOVE_ONE and BOTH_PATTERNS rows are PR B's; review LB3-6): never regenerate it from PR B's output. The positive control below
 // turns the flag 'on' and shows the same harness sees the card, its tab, its marks and its plan.
+//
+// SE-3 (build prompt of 4 Dec 2026): the read's 1D and 1W charts now keep the marks' room past the last bar (chartProps'
+// MARKS_ROOM) whenever the read has marks, the levels' flag off or not, a time-scale option PR A's golden never saw. It is
+// checked, then stripped (stripMarksRoom): exactly MARKS_ROOM, at build only (no option handed after), never on the Battle
+// chart; everything else is compared byte for byte. The golden is not regenerated.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
@@ -111,6 +116,7 @@ import { selectBombRecord } from '../Research/BombMode/selectBombRecord.js';
 import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
+import { MARKS_ROOM } from '../Research/ChartRead/chartProps.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -255,6 +261,25 @@ async function scenes(state, mount, width) {
   return out;
 }
 
+/**
+ * SE-3: check one step's marks' room, then strip it. A chart built with it holds exactly MARKS_ROOM; the Battle chart's
+ * steps build none; no option is handed after a build. Returns the step without the key, and counts what it stripped.
+ */
+const stripped = { n: 0 };
+const stripMarksRoom = (label, step, s) => {
+  const battle = step === 'Battle' || step.startsWith('Battle:');
+  for (const r of s.chart.range) expect(Array.isArray(r) && r[0] === 'ts' && 'rightOffsetPixels' in r[1], `${label}: a room handed after the build`).toBe(false);
+  const ts = s.chart.ts.map((o) => {
+    if (!o || !('rightOffsetPixels' in o)) return o;
+    expect(battle, `${label}: a room on the Battle chart`).toBe(false);
+    expect(o.rightOffsetPixels, label).toBe(MARKS_ROOM);
+    stripped.n += 1;
+    const { rightOffsetPixels: _room, ...rest } = o;
+    return rest;
+  });
+  return { ...s, chart: { ...s.chart, ts } };
+};
+
 async function everything() {
   const got = {};
   for (const state of STATES) {
@@ -282,8 +307,10 @@ describe("CHART_LEVELS_MODE 'off': the Chart view is PR A's, byte for byte, on r
     expect(Object.keys(got)).toEqual(Object.keys(want));
     for (const k of Object.keys(want)) {
       expect(Object.keys(got[k]), k).toEqual(Object.keys(want[k]));
-      for (const step of Object.keys(want[k])) expect(got[k][step], `${k} ${step}`).toEqual(want[k][step]);
+      for (const step of Object.keys(want[k])) expect(stripMarksRoom(`${k} ${step}`, step, got[k][step]), `${k} ${step}`).toEqual(want[k][step]);
     }
+    // the strip did strip: the 30 read charts built across the 12 runs (3 records × 2 widths × 2 mounts), each with the room
+    expect(stripped.n).toBe(30);
   }, 120_000);
 });
 

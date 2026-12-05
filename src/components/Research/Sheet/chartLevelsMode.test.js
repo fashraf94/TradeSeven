@@ -1,8 +1,9 @@
 // src/components/Research/Sheet/chartLevelsMode.test.js
 //
 // The setup's levels — the flag's call-time resolver (build prompt of 3 Dec 2026, LV-1): any value outside the walked
-// states reads 'off'; 'allowlist' is the cockpit allowlist — the read's own answer under CHART_READ_MODE 'allowlist', else
-// the viewer's verdict, else no; the module is pure and reads the flag at call time, never at module scope.
+// states reads 'off'; 'allowlist' is the cockpit allowlist — the viewer's own verdict only, whatever CHART_READ_MODE
+// reads (VW-1, build prompt of 4 Dec 2026), else no; the module is pure and reads the flag at call time, never at module
+// scope.
 
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -43,10 +44,13 @@ describe('chartLevelsOn', () => {
     expect(chartLevelsOn('off', { readMode: 'allowlist', viewerAllowlisted: true })).toBe(false);
     expect(chartLevelsOn(undefined, { readMode: 'allowlist', viewerAllowlisted: true })).toBe(false);
   });
-  it("'allowlist': the read's own answer under CHART_READ_MODE 'allowlist', else a true viewer verdict, else no (fail closed)", () => {
-    expect(chartLevelsOn('allowlist', { readMode: 'allowlist' })).toBe(true);
-    expect(chartLevelsOn('allowlist', { readMode: 'on', viewerAllowlisted: true })).toBe(true);
-    for (const viewerAllowlisted of [false, undefined, 'true', 1]) expect(chartLevelsOn('allowlist', { readMode: 'on', viewerAllowlisted })).toBe(false);
+  it("'allowlist' (VW-1, build prompt of 4 Dec 2026): the viewer's own verdict only — no other flag's mode answers it; else no (fail closed)", () => {
+    for (const readMode of ['off', 'allowlist', 'on', undefined]) {
+      expect(chartLevelsOn('allowlist', { readMode, viewerAllowlisted: true }), String(readMode)).toBe(true);
+      expect(chartLevelsOn('allowlist', { readMode, viewerAllowlisted: false }), String(readMode)).toBe(false);
+      expect(chartLevelsOn('allowlist', { readMode }), String(readMode)).toBe(false);
+    }
+    for (const viewerAllowlisted of [false, undefined, 'true', 1, {}]) expect(chartLevelsOn('allowlist', { viewerAllowlisted })).toBe(false);
     expect(chartLevelsOn('allowlist')).toBe(false);
   });
 });

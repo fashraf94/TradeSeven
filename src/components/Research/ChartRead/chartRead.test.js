@@ -666,6 +666,17 @@ describe('ST-9: the plot\'s top line — today so far, short; the same sides as 
     expect(topLineText(withTime)).toBe(`Today so far $${at(k, 1)} · 1:44 PM · ${withTime.clauses.map((c) => `${c.side} ${c.marks.join('')}`).join(' · ')}`);
     for (const t of [null, '', undefined, 5]) expect(todayTopLineOf({ state: line.state, marks: line.marks, session: SESSION }, { ...ON, headerPrice: at(k, 1) }, { time: t }).time, String(t)).toBeNull();
   });
+  it('FA-4 (build prompt of 4 Dec 2026): the caller\'s time reaches the top line through readLineOf; nothing else changes', () => {
+    const k = 'VALID_PULLBACK';
+    const plain = readLineOf(B[k], { ...ON, headerPrice: at(k, 1) });
+    const timed = readLineOf(B[k], { ...ON, headerPrice: at(k, 1), time: '1:07 PM ET' });
+    expect(timed.top).toEqual({ ...plain.top, time: '1:07 PM ET' });
+    expect(topLineText(timed.top)).toBe(`Today so far $${at(k, 1)} · 1:07 PM ET · ${timed.top.clauses.map((c) => `${c.side} ${c.marks.join('')}`).join(' · ')}`);
+    expect({ ...timed, top: null }).toEqual({ ...plain, top: null }); // the sentence (CP-3) has no time
+    for (const t of [null, '', 5]) expect(readLineOf(B[k], { ...ON, headerPrice: at(k, 1), time: t }).top.time, String(t)).toBeNull();
+    // Where today so far does not show, a time brings no top line.
+    expect(readLineOf(B[k], { ...ON, sessionOpened: false, headerPrice: at(k, 1), time: '1:07 PM ET' }).top).toBeNull();
+  });
   it('TD-1: each condition turned off alone hides the top line with the sentence', () => {
     const k = 'VALID_PULLBACK';
     const price = at(k, 1);

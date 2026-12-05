@@ -602,7 +602,9 @@ describe('ST-9: the plot\'s top line', () => {
     expect($('[data-strip-card-kind="read"]').textContent).toContain('Setup check · daily · unadjusted');
     expect($('[data-basis-note]')).toBeNull();
   });
-  it('none where today so far has none: before the open; on the Battle chart; for a quiet state — on 1W with SMA on it stays (review RS1-8)', async () => {
+  // The O / H / L / C row (OHLCDisplay's, never its unseen ghost): its first field's label is O.
+  const ohlcRow = () => $$('[data-chart-read-plot] div').find((d) => !d.hasAttribute('data-ohlc-ghost') && d.firstElementChild?.firstElementChild?.textContent === 'O');
+  it('none where today so far has none: before the open; on the Battle chart; for a quiet state — on 1W with SMA on, the O/H/L/C row (FA-3)', async () => {
     vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z')); // Wed 8:00 AM ET
     await browse();
     expect($('[data-plot-top-line]')).toBeNull();
@@ -612,7 +614,11 @@ describe('ST-9: the plot\'s top line', () => {
     await click(chartBtn('1W'));
     expect($('[data-plot-top-line]')).toBeTruthy();
     await click(chartBtn('SMA'));
-    // ST-9 ties the row to TD-1 alone: today so far shows on 1W with SMA on (the page's line), so the row does too
+    // FA-3 (build prompt of 4 Dec 2026, founder Q-4; was review RS1-8): on 1W with SMA on the top line is the O/H/L/C row —
+    // the marks today so far would name (1 – 3) are not drawn there (FX-4)
+    expect($('[data-plot-top-line]')).toBeNull();
+    expect(ohlcRow()).toBeTruthy();
+    await click(chartBtn('SMA'));
     expect($('[data-plot-top-line]')?.textContent.startsWith('Today so far')).toBe(true);
     remount();
     await open();

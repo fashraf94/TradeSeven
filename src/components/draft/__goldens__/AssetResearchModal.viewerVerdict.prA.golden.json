@@ -1,0 +1,812 @@
+{
+ "browse read=off sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=allowlist levels=allowlist listed": {
+  "card": false,
+  "asked": true,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=allowlist levels=on listed": {
+  "card": false,
+  "asked": true,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=off sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=on levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=off sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "b7e280b3dbedb7a56c86c87a9df0c5af18edee99d1f4bc6df4e836ebcc5852be"
+ },
+ "browse read=allowlist sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=allowlist sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=allowlist sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=allowlist sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=allowlist sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=allowlist sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e44786bd243f467912ed67982489e6b23c3d1d9d73e6f26a0b1ff2d92b72d8cc"
+ },
+ "browse read=allowlist sheet=on levels=allowlist listed": {
+  "card": true,
+  "asked": false,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=allowlist sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e44786bd243f467912ed67982489e6b23c3d1d9d73e6f26a0b1ff2d92b72d8cc"
+ },
+ "browse read=allowlist sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=allowlist sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e44786bd243f467912ed67982489e6b23c3d1d9d73e6f26a0b1ff2d92b72d8cc"
+ },
+ "browse read=on sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=on sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=on sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=on sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "5b8b8a34a8966d7510186e405162bfa3b1b742f47b25b490113a0a26c91453cb"
+ },
+ "browse read=on sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=on sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=on sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=on sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "071f746dd1a94561594f49128fd88caab6398dbb934b6699c043bb5307fd7819"
+ },
+ "browse read=on sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "browse read=on sheet=on levels=on off-list": {
+  "card": true,
+  "asked": false,
+  "hash": "83b34ca8cc70502ec7b3155bc02b130579a42b0b7b6ad3c3db37dca7077a4a3d"
+ },
+ "battle read=off sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=allowlist levels=allowlist listed": {
+  "card": false,
+  "asked": true,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=allowlist levels=on listed": {
+  "card": false,
+  "asked": true,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=off sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=on levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=off sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "7a04cebfc90f504171dea10ca553d39a67cd67c7864a1e4a02bfc4ef27890149"
+ },
+ "battle read=allowlist sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=allowlist sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=allowlist sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=allowlist sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=allowlist sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=allowlist sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "cd28796fcadb4d6628b111d7134762b2e61b800f61e6a0e85a5ef3753df56545"
+ },
+ "battle read=allowlist sheet=on levels=allowlist listed": {
+  "card": true,
+  "asked": false,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=allowlist sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "cd28796fcadb4d6628b111d7134762b2e61b800f61e6a0e85a5ef3753df56545"
+ },
+ "battle read=allowlist sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=allowlist sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "cd28796fcadb4d6628b111d7134762b2e61b800f61e6a0e85a5ef3753df56545"
+ },
+ "battle read=on sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=on sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=on sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=on sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "e6d8ac737c1ff9083df6211ee5d94fa49c5d70db9585f78948be879b575b432d"
+ },
+ "battle read=on sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=on sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=on sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=on sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "f326837c0c59a8576151216582fc856391c39f471964d3c4fda596431a602c73"
+ },
+ "battle read=on sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "battle read=on sheet=on levels=on off-list": {
+  "card": true,
+  "asked": false,
+  "hash": "1007704e7658fc2009215f91bf8870d1b9beb6bd9c546459171e25ebd0414ddd"
+ },
+ "held read=off sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=allowlist levels=allowlist listed": {
+  "card": false,
+  "asked": true,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=allowlist levels=on listed": {
+  "card": false,
+  "asked": true,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=off sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=on levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=off sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "8d03fd8e10353f77521e7687d6778ab520ffa3ea821007c8e21ee97caefec49c"
+ },
+ "held read=allowlist sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=allowlist sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=allowlist sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=allowlist sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=allowlist sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=allowlist sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e36c388168c69817ff6737d6f18697d65056d2d1d9df899971a4f4922414140f"
+ },
+ "held read=allowlist sheet=on levels=allowlist listed": {
+  "card": true,
+  "asked": false,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=allowlist sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e36c388168c69817ff6737d6f18697d65056d2d1d9df899971a4f4922414140f"
+ },
+ "held read=allowlist sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=allowlist sheet=on levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "e36c388168c69817ff6737d6f18697d65056d2d1d9df899971a4f4922414140f"
+ },
+ "held read=on sheet=off levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=off levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=off levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=off levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=off levels=on listed": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=off levels=on off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=allowlist levels=off listed": {
+  "card": false,
+  "asked": true,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=on sheet=allowlist levels=off off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=allowlist levels=allowlist listed": {
+  "card": true,
+  "asked": true,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=on sheet=allowlist levels=allowlist off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=allowlist levels=on listed": {
+  "card": true,
+  "asked": true,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=on sheet=allowlist levels=on off-list": {
+  "card": false,
+  "asked": true,
+  "hash": "3943eb184b1c2748741e5eb12835625a4d38591276dc9563d1656cab0e87c120"
+ },
+ "held read=on sheet=on levels=off listed": {
+  "card": false,
+  "asked": false,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=on sheet=on levels=off off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=on sheet=on levels=allowlist listed": {
+  "card": false,
+  "asked": false,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=on sheet=on levels=allowlist off-list": {
+  "card": false,
+  "asked": false,
+  "hash": "c8167eb942f94d0fd9fcb59e6588b9c97bebfb5224c36f9132835b3ad5e41ceb"
+ },
+ "held read=on sheet=on levels=on listed": {
+  "card": true,
+  "asked": false,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ },
+ "held read=on sheet=on levels=on off-list": {
+  "card": true,
+  "asked": false,
+  "hash": "22de6ed3aff95e6cd7da8d817b053f9ffdcdea6e8096fc08cdee5e703d51b32a"
+ }
+}

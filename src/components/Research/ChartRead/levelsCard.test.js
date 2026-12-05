@@ -28,6 +28,8 @@ function levelsCardText(card, { battle = false } = {}) {
     if (card.today) out.push(card.today);
   }
   out.push(card.foot);
+  // FA-1 (build prompt of 4 Dec 2026): on a battle mount, the line under the footer
+  if (card.agentLine) out.push(card.agentLine);
   return out;
 }
 
@@ -201,6 +203,23 @@ describe('the strip: the levels card last, with its own tab', () => {
   });
 });
 
+describe('FA-1 (build prompt of 4 Dec 2026): on a battle mount, one line under the footer — not the agent\'s plan', () => {
+  it('the full card and LV-6\'s carry it, naming the agent the action row names', () => {
+    expect(cardOf({}, { agent: 'Juno' }).agentLine).toBe('Not Juno’s plan. Juno sets its own exits.');
+    expect(C.levels.notAgents('Juno')).toBe('Not Juno’s plan. Juno sets its own exits.');
+    const noTarget = cardOf({ H: 100 }, { agent: 'Momentum Chaser' });
+    expect(noTarget.state).toBe('noTarget');
+    expect(noTarget.agentLine).toBe('Not Momentum Chaser’s plan. Momentum Chaser sets its own exits.');
+    expect(levelsCardText(noTarget).slice(-2)).toEqual([C.levels.foot, noTarget.agentLine]);
+  });
+  it('LV-7 has no footer, so no line; no agent (a browse mount), no line', () => {
+    expect(cardOf({ ATR: 0 }, { agent: 'Juno' }).agentLine ?? null).toBeNull();
+    expect(cardOf({}).agentLine).toBeNull();
+    expect(cardOf({}, { agent: '' }).agentLine).toBeNull();
+    expect(cardOf({}, { agent: null }).agentLine).toBeNull();
+  });
+});
+
 describe('the card\'s lines as text', () => {
   it('full, with the LV-5 line; on the Battle chart no cites (ST-11)', () => {
     const card = cardOf({ today: 'x' }, { headerPrice: '100.00' });
@@ -214,8 +233,10 @@ describe('the card\'s lines as text', () => {
     ]);
     expect(levelsCardText(card, { battle: true })[1]).toBe('Stop · $96.00 · risk $4.00 · 4.0%');
   });
-  it('LV-11: no state\'s lines say will, likely, should, buy, sell, odds, win or live', () => {
-    const cards = [cardOf({}), cardOf({ H: 101 }), cardOf({ H: 100 }), cardOf({ ATR: 0 }), cardOf({ today: 'x' }, { headerPrice: '95.00' }), cardOf({ today: 'x' }, { headerPrice: '107.00' })];
+  it('LV-11: no state\'s lines say will, likely, should, buy, sell, odds, win or live (FA-1\'s line too, with a name)', () => {
+    const cards = [cardOf({}), cardOf({ H: 101 }), cardOf({ H: 100 }), cardOf({ ATR: 0 }), cardOf({ today: 'x' }, { headerPrice: '95.00' }), cardOf({ today: 'x' }, { headerPrice: '107.00' }),
+      cardOf({}, { agent: 'Juno' }), cardOf({ H: 100 }, { agent: 'Momentum Chaser' })];
+    expect(cards.filter((c) => c.agentLine)).toHaveLength(2); // premise: the sweep reads the agent's line
     const words = cards.flatMap((c) => levelsCardText(c)).join('\n');
     for (const w of ['will', 'likely', 'should', 'buy', 'sell', 'odds', 'win', 'live']) expect(new RegExp(`\\b${w}\\b`, 'i').test(words), w).toBe(false);
   });

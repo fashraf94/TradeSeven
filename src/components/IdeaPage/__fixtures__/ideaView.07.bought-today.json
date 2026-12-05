@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "state": "bought_today",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Supplies",
+  "subject": "2 clinic suppliers after the tender",
+  "namesText": "ZJRK · XZPH",
+  "source": "From a conversation",
+  "thesis": {
+    "label": "The thesis, as written",
+    "text": "Both suppliers won places on the regional tender in November. Their shares have not moved since the award.",
+    "byline": "Pellow’s desk",
+    "date": "16 Nov"
+  },
+  "shakesLive": true,
+  "held": null,
+  "chart": null,
+  "pins": [],
+  "pinsLegend": [],
+  "nights": [],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "ZJRK",
+      "isNew": true,
+      "state": "bought_today",
+      "text": "Bought today · first mark at tonight’s close",
+      "mark": null,
+      "entry": "31.40",
+      "line": "28.90",
+      "shares": "150"
+    },
+    {
+      "symbol": "XZPH",
+      "isNew": true,
+      "state": "bought_today",
+      "text": "Bought today · first mark at tonight’s close",
+      "mark": null,
+      "entry": "52.75",
+      "line": "48.60",
+      "shares": "90"
+    }
+  ]
+}

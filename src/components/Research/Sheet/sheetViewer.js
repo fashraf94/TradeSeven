@@ -9,12 +9,14 @@
 // signed-in player — GET /api/research/sheet-viewer → { allowlisted } — and
 // keeps the answer for the page's life.
 //
-// WHEN IT ASKS (OB-4): SheetViewerAsk (mounted once at the app root, inside
-// UserProvider) calls startSheetViewerVerdict with the signed-in uid. It asks
-// only when the flag reads 'allowlist' at that moment — never under 'off' or
-// 'on', never signed out — once per uid per page life (a re-render, a remount
-// or a second caller share the one answer; a new uid asks again). A failed or
-// refused ask reads false: the server's silence is not a yes.
+// WHEN IT ASKS (OB-4; VW-2, build prompt of 4 Dec 2026): SheetViewerAsk (mounted
+// once at the app root, inside UserProvider) calls startSheetViewerVerdict with
+// the signed-in uid. It asks only when RESEARCH_MODAL_SHEET_MODE or
+// CHART_LEVELS_MODE reads 'allowlist' at that moment — never while both read
+// 'off' or 'on', never signed out — once per uid per page life (a re-render, a
+// remount or a second caller share the one answer; a new uid asks again). A
+// failed or refused ask reads false: the server's silence is not a yes. The
+// levels card reads the same answer (chartLevelsMode.js, VW-1).
 //
 // HOW IT IS READ: the modal reads sheetViewerVerdict() ONCE, when it opens, and
 // keeps that for its life — a modal opened before the answer lands shows
@@ -32,6 +34,7 @@
 // sheetMode.js and the list through callRecords/mode.js, never this file.
 
 import { resolveSheetMode } from './sheetMode.js';
+import { resolveChartLevelsMode } from './chartLevelsMode.js';
 import { fetchWithAuth } from '../../../utils/fetchWithAuth';
 import { auth } from '../../../firebase/config';
 
@@ -59,8 +62,8 @@ async function requestSheetViewer() {
 
 /**
  * Ask for this signed-in player's verdict, once per uid per page life, and only
- * under 'allowlist'. Signed out (no uid): the kept answer is dropped and nothing
- * is asked. Never throws.
+ * while the sheet's or the levels' flag reads 'allowlist' (VW-2). Signed out (no
+ * uid): the kept answer is dropped and nothing is asked. Never throws.
  *
  * @param {string|null} uid
  * @param {{ request?: () => Promise<boolean> }} [opts]  `request` is a test seam
@@ -72,7 +75,7 @@ export function startSheetViewerVerdict(uid, { request = requestSheetViewer } = 
     state.uid = null; state.verdict = undefined; state.pending = null;
     return Promise.resolve(undefined);
   }
-  if (resolveSheetMode() !== 'allowlist') return Promise.resolve(undefined);
+  if (resolveSheetMode() !== 'allowlist' && resolveChartLevelsMode() !== 'allowlist') return Promise.resolve(undefined);
   if (state.uid === id) return state.pending ?? Promise.resolve(state.verdict);
   state.uid = id; state.verdict = undefined;
   const p = Promise.resolve()

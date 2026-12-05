@@ -1,0 +1,373 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "long",
+  "place": 1,
+  "slotLabel": "Long-term · 60 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Software",
+  "subject": "Small software firms after the sell-off",
+  "namesText": "KZVQ · QPXW · WZQJ",
+  "source": "From a SignalDrop pick",
+  "thesis": {
+    "label": "The thesis, as written",
+    "text": "Small software firms fell further than their earnings did in the autumn sell-off. Their prices swing hard, so the lines sit wide.",
+    "byline": "Pellow’s desk",
+    "date": "16 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "−1.25%",
+      "sub": "−$241.80",
+      "dir": -1
+    },
+    "against": {
+      "label": "Against XLK",
+      "text": "−2.61%",
+      "sub": "−$504.93",
+      "dir": -1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Held through 7 shakes",
+    "form": "shaken"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.5,
+        "context": 0.21,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 1.42,
+        "context": 0.4,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": -1.88,
+        "context": 0.12,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.8,
+        "context": 0.35,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": -2.3,
+        "context": 0.25,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 0.6,
+        "context": 0.52,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 1.1,
+        "context": 0.61,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": -3,
+        "context": 0.44,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": -0.4,
+        "context": 0.7,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": -3.7,
+        "context": 0.6,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": -1.1,
+        "context": 0.8,
+        "final": true
+      },
+      {
+        "i": 11,
+        "idea": 0.25,
+        "context": 0.92,
+        "final": true
+      },
+      {
+        "i": 12,
+        "idea": -2.85,
+        "context": 0.75,
+        "final": true
+      },
+      {
+        "i": 13,
+        "idea": -1.5,
+        "context": 0.98,
+        "final": true
+      },
+      {
+        "i": 14,
+        "idea": 0.9,
+        "context": 1.12,
+        "final": true
+      },
+      {
+        "i": 15,
+        "idea": 1.45,
+        "context": 1.2,
+        "final": true
+      },
+      {
+        "i": 16,
+        "idea": -2.15,
+        "context": 1.1,
+        "final": true
+      },
+      {
+        "i": 17,
+        "idea": -0.6,
+        "context": 1.3,
+        "final": true
+      },
+      {
+        "i": 18,
+        "idea": -3.8,
+        "context": 1.1,
+        "final": true
+      },
+      {
+        "i": 19,
+        "idea": -1.25,
+        "context": 1.36,
+        "final": true
+      }
+    ],
+    "sessions": 60,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "−1.25%",
+        "dir": -1
+      },
+      "context": {
+        "label": "XLK",
+        "text": "+1.36%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "19 Oct",
+      "today": "13 Nov",
+      "review": "Review date · 14 Jan"
+    }
+  },
+  "pins": [
+    {
+      "kind": "shake",
+      "from": 8,
+      "to": 9,
+      "fact": "29 to 30 Oct · fell 3.3% · XLK fell 0.1%",
+      "tag": "Fell with XLK",
+      "night": 0
+    },
+    {
+      "kind": "shake",
+      "from": 11,
+      "to": 12,
+      "fact": "3 to 4 Nov · fell 3.1% · XLK fell 0.2%",
+      "tag": "Fell with XLK",
+      "night": 1
+    },
+    {
+      "kind": "sold_at_line",
+      "from": 13,
+      "to": 13,
+      "fact": "5 Nov · WZQJ sold at its line by code",
+      "night": 2
+    },
+    {
+      "kind": "shake",
+      "from": 15,
+      "to": 16,
+      "fact": "9 to 10 Nov · fell 3.5% · XLK fell 0.1%",
+      "tag": "Fell with XLK",
+      "night": 3
+    },
+    {
+      "kind": "shake",
+      "from": 17,
+      "to": 18,
+      "fact": "11 to 12 Nov · fell 3.2% · XLK fell 0.2%",
+      "tag": "Fell with XLK",
+      "night": 4
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "shake",
+      "text": "Shook it"
+    },
+    {
+      "kind": "sold_at_line",
+      "text": "Sold at its line"
+    }
+  ],
+  "morePins": "3 more shakes",
+  "nights": [
+    {
+      "i": 9,
+      "label": "30 Oct",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Another fall, the whole group with it. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "30 Oct"
+      }
+    },
+    {
+      "i": 12,
+      "label": "4 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Another fall with the group. QPXW is getting close to its line.",
+        "deskName": "Pellow’s desk",
+        "date": "4 Nov"
+      }
+    },
+    {
+      "i": 13,
+      "label": "5 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "WZQJ sold at its line this morning. Holding the other 2.",
+        "deskName": "Pellow’s desk",
+        "date": "5 Nov"
+      }
+    },
+    {
+      "i": 16,
+      "label": "10 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "The group fell again. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "10 Nov"
+      }
+    },
+    {
+      "i": 18,
+      "label": "12 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Another fall with the group. QPXW closed just above its line. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "12 Nov"
+      }
+    },
+    {
+      "i": 19,
+      "label": "13 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "QPXW closed below its line; code sells it at the next window. KZVQ holds.",
+        "deskName": "Pellow’s desk",
+        "date": "13 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "KZVQ",
+      "isNew": false,
+      "state": "held",
+      "mark": "65.37",
+      "plOpen": {
+        "text": "+$301.40",
+        "short": "+$301.40",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$563.20",
+        "short": "+$563.20",
+        "dir": 1
+      },
+      "shares": "220",
+      "positionValue": "$14,381.40",
+      "entry": "64.00",
+      "line": "57.60",
+      "distance": {
+        "text": "11.9% away",
+        "near": false,
+        "gauge": 0.4056906837999079
+      }
+    },
+    {
+      "symbol": "QPXW",
+      "isNew": false,
+      "state": "line_hit",
+      "mark": "19.12",
+      "plOpen": {
+        "text": "−$261.60",
+        "short": "−$261.60",
+        "dir": -1
+      },
+      "plDay": {
+        "text": "−$69.60",
+        "short": "−$69.60",
+        "dir": -1
+      },
+      "shares": "120",
+      "positionValue": "$2,294.40",
+      "entry": "21.30",
+      "line": "19.40",
+      "distance": {
+        "text": "1.5% below its line",
+        "near": true,
+        "gauge": 1
+      },
+      "text": "Below its line · code sells at the next session’s first window"
+    },
+    {
+      "symbol": "WZQJ",
+      "isNew": false,
+      "state": "sold_line",
+      "text": "Sold at its line by code · 5 Nov",
+      "mark": null,
+      "entry": "33.90",
+      "line": "30.50"
+    }
+  ],
+  "foot": {
+    "day": 19,
+    "of": 60,
+    "progress": 0.31666666666666665,
+    "text": "41 sessions left"
+  }
+}

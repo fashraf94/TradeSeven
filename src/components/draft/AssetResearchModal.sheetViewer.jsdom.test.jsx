@@ -206,8 +206,17 @@ const focusOf = () => {
   return `${a.tagName}${[...a.attributes].filter((x) => x.name.startsWith('data-') || x.name === 'aria-label').map((x) => `[${x.name}=${x.value}]`).join('')}`;
 };
 const safe = (x) => { try { return JSON.parse(JSON.stringify(x, (k, v) => (k === 'chart' ? undefined : v))); } catch { return String(x); } };
+// SE-4 (build prompt of 4 Dec 2026), for everyone: the volume series carries no price-scale label and no price line. Check,
+// then strip: every volume series must say so; only those two keys are then left out of the trace, so every other call
+// and option still meets the golden made at main (never regenerated).
+const SE4_KEYS = ['lastValueVisible', 'priceLineVisible'];
+const se4Stripped = (s) => {
+  if (s.kind !== 'Histogram') return s.opts;
+  expect(SE4_KEYS.map((k) => s.opts?.[k]), 'the volume series has no price-scale label and no price line (SE-4)').toEqual([false, false]);
+  return Object.fromEntries(Object.entries(s.opts).filter(([k]) => !SE4_KEYS.includes(k)));
+};
 const libLog = () => JSON.stringify({
-  series: rec.series.map((s) => safe({ kind: s.kind, opts: s.opts, data: s.data })),
+  series: rec.series.map((s) => safe({ kind: s.kind, opts: se4Stripped(s), data: s.data })),
   lines: rec.lines.map(safe), markers: rec.markers.map(safe),
   prims: rec.prims.map((e) => safe(e.primitive?.scene ?? null)), detached: rec.detached.length,
   tabs: rec.tabs.map(([n, p]) => [n, Object.keys(p).sort()]), technical: rec.technical.map((p) => Object.keys(p).sort()),

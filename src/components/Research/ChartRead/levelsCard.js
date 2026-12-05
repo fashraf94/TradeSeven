@@ -59,10 +59,11 @@ export function levelsTodayLine(lv, headerPrice) {
  * patterns — the breakout listed first included).
  * @param {object} body  the route's answer
  * @param {object} line  readLineOf's line for it (its marks, and `today` — today so far, where it shows)
- * @param {{ headerPrice?: string|null }} ctx  the header's printed digits (the same string readLineOf was handed)
+ * @param {{ headerPrice?: string|null, agent?: string|null }} ctx  the header's printed digits (the same string readLineOf
+ *   was handed); `agent` on a battle mount, the name the action row prints (FA-1: the line under the footer), else null
  * @returns {object|null} { kind: 'levels', key, group, name, tag, title, asOf, foot, state, … , lit, plan }
  */
-export function levelsCardOf(body, line, { headerPrice = null } = {}) {
+export function levelsCardOf(body, line, { headerPrice = null, agent = null } = {}) {
   const read = body?.read;
   if (!levelsApply(read) || !line || line.hasChecks !== true) return null;
   const L = C.levels;
@@ -74,10 +75,12 @@ export function levelsCardOf(body, line, { headerPrice = null } = {}) {
   };
   const lv = setupLevelsOf(read);
   if (!lv) return { ...base, state: 'unavailable', line: L.unavailable, lit: [], plan: null };
+  // FA-1: under the footer, on a battle mount (LV-7's one line has no footer, so none there).
+  const agentLine = typeof agent === 'string' && agent ? L.notAgents(agent) : null;
   const stop = { word: L.stop, price: formatPrice(lv.stop), side: L.below, cite: cite(LEVELS_CITES.stop), cost: L.risk(formatPrice(lv.risk), pctOf(lv.risk, lv.close)) };
   if (lv.target === null) {
     return {
-      ...base, state: 'noTarget', stop, target: null, priorHigh: L.priorHigh, ratioWord: null, ratio: null, belowOne: null, today: null,
+      ...base, state: 'noTarget', stop, target: null, priorHigh: L.priorHigh, ratioWord: null, ratio: null, belowOne: null, today: null, agentLine,
       lit: [LEVELS_CITES.stop].filter((n) => exist.has(n)),
       plan: { stop: lv.stop, target: null, close: lv.close, day: read.session },
     };
@@ -88,6 +91,7 @@ export function levelsCardOf(body, line, { headerPrice = null } = {}) {
     ...base, state: 'full', stop, target, priorHigh: null, ratioWord: L.ratio, ratio,
     belowOne: Number(ratio) < 1 ? L.belowOne : null,
     today: line.today ? levelsTodayLine(lv, headerPrice) : null,
+    agentLine,
     lit: [LEVELS_CITES.stop, LEVELS_CITES.target].filter((n) => exist.has(n)),
     plan: { stop: lv.stop, target: lv.target, close: lv.close, day: read.session },
   };
