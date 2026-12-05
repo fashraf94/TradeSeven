@@ -19,6 +19,7 @@ import {
   IDEA_VIEW_VERSION, CHART_BOX, MAX_PINS, checkIdeaView, readIdeaView, chartGeometry, pinGeometry, openingPin,
   nightOf, lastNight, repeatsLastNight,
 } from './ideaPageModel.js';
+import { markedView } from './__fixtures__/markedView.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, '__fixtures__');
@@ -431,25 +432,11 @@ function withUnknownFields(v) {
   return v;
 }
 
-/** The fields whose words are chosen from a list, not written: they keep their words in a marked sample. */
-const CHOSEN = /^(state|slot|desk|held\.form|(pins|pinsLegend|nights)\[\d+\]\.kind|nights\[\d+\]\.call\.kind|names\[\d+\]\.state)$/;
 /**
  * Sample n with every word of its own made unique: a reader that wrote a word of its own, even one the samples all
- * share, would show against it. Its numbers stay as they are: IB-18 ties progress to its day and length, so a progress
- * set apart from them is a problem of the view, not a mark.
+ * share, would show against it. The helper itself is shared with the page's tests (__fixtures__/markedView.js).
  */
-function marked(n) {
-  let count = 0;
-  const mark = (value, at) => {
-    if (typeof value === 'string') return CHOSEN.test(at) ? value : `${value} ·${(count += 1)}`;
-    if (Array.isArray(value)) return value.map((x, k) => mark(x, `${at}[${k}]`));
-    if (value !== null && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value).map(([key, x]) => [key, mark(x, at ? `${at}.${key}` : key)]));
-    }
-    return value;
-  };
-  return mark(sample(n), '');
-}
+const marked = (n) => markedView(sample(n));
 
 describe('row 3: the reader drops a bad part and reads the rest', () => {
   it('sample 12 loses its first mark and keeps every other part', () => {
