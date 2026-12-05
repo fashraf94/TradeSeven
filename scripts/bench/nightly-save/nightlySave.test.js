@@ -15,7 +15,7 @@ import { writeVerbGrep } from '../../experiments/directions-paper-test/lib.mjs';
 import { ALL_SYMBOLS, STOCKS, hashHolds, priorSession, sessionsAfter, sessionsBefore, windowOf } from './night.mjs';
 import { benchDirOf, inputsFile, outcomeFile, readJson, savedNights, takeLock, verifyAll, writeOnce } from './store.mjs';
 import { fakeCalendarRow, fakeWorld, runSearches } from './sources.mjs';
-import { parseArgs, saveRun } from './run.mjs';
+import { gitState, parseArgs, readKeys, saveRun } from './run.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..', '..');
@@ -29,8 +29,9 @@ const NOBODY = () => ({ known: true, running: [] });
 let dirs = [];
 const tmp = () => { const d = mkdtempSync(path.join(os.tmpdir(), 'ft-bench-test-')); dirs.push(d); return d; };
 const runAt = (dir, nowMs, world, extra = {}) => saveRun({
-  dir, nowMs, clock: () => nowMs, keys: KEYS, request: world.request, calendarFetch: world.calendarFetch, exaFetch: world.exaFetch, live: NOBODY, head: 'test-head', ...extra,
+  dir, nowMs, clock: () => nowMs, keys: KEYS, request: world.request, calendarFetch: world.calendarFetch, exaFetch: world.exaFetch, live: NOBODY, head: HEAD, ...extra,
 });
+const HEAD = { gitHead: 'a'.repeat(40), gitBranch: 'test-branch', benchCodeAsCommitted: false };
 const night = (dir, n = N) => readJson(inputsFile(dir, n));
 
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
@@ -135,6 +136,12 @@ describe('picks and searches', () => {
     expect(a.marks.filter((m) => m.noDate).map((m) => m.i)).toEqual([7]);
     expect(a.response.results[7].publishedDate).toBeUndefined();
     expect(a).toMatchObject({ outcome: 'ok', costUsd: 0.007, requestedAt: new Date(at(N)).toISOString() });
+    // the run record: the code that ran, the requests made, the cost, the hash
+    expect(file.run).toMatchObject({ ...HEAD, node: process.version, scriptVersion: '1.0.0', totalUsd: 0.014, requests: { prices: ALL_SYMBOLS.length, pricesFailed: [], calendar: 1, searchesSent: 2, searchesFailed: 0, searchesRefused: 0 } });
+    expect(file.run.contentSha256).toMatch(/^[0-9a-f]{64}$/);
+    const real = gitState();
+    expect(real.gitHead).toMatch(/^[0-9a-f]{40}$/);
+    expect(typeof real.benchCodeAsCommitted).toBe('boolean');
   }, SLOW);
 });
 
@@ -301,6 +308,21 @@ describe('when the run leaves without saving', () => {
     expect(r.notes.join(' ')).toMatch(/2147483646, which is gone, was cleared/);
     expect(existsSync(path.join(dir, 'nightly-save.lock'))).toBe(false);
   }, SLOW);
+
+  it('the keys: read exactly from a CRLF .env.local with a comment and quotes; a missing one is named, never shown', () => {
+    const file = path.join(tmp(), '.env.local');
+    writeFileSync(file, '# a comment\r\nEODHD_API_KEY=fake-eodhd-value-1\r\nEXA_API_KEY="fake-exa-value-22"\r\nSHORT=tiny\r\nLONGER_NAME=another-fake-value\r\n');
+    const k = readKeys(file);
+    expect(k.EODHD_API_KEY).toBe('fake-eodhd-value-1');
+    expect(k.EXA_API_KEY).toBe('fake-exa-value-22');
+    expect(k.leaks('a body holding another-fake-value')).toEqual(['LONGER_NAME']);
+    expect(k.leaks('Why did Apple Inc. (AAPL) stock rise 2.0% on December 7, 2026 tiny')).toEqual([]);
+    writeFileSync(file, 'EODHD_API_KEY=fake-eodhd-value-1\r\n');
+    let message = '';
+    try { readKeys(file); } catch (err) { message = err.message; }
+    expect(message).toMatch(/^refused: EXA_API_KEY is not set in /);
+    expect(message).not.toContain('fake-eodhd-value-1');
+  });
 
   it('arguments: anything unknown is refused with the usage, before anything is read', () => {
     expect(parseArgs([])).toEqual({ ok: true, dry: false, verify: false, out: null });

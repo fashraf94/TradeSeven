@@ -43,9 +43,13 @@ export function parseArgs(argv) {
   return { ok: true, ...out };
 }
 
-export const gitHead = () => {
-  const r = spawnSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
-  return r.status === 0 ? String(r.stdout).trim() : null;
+/** The code that ran: the commit, the branch, and whether this folder's files are exactly as committed (the timer runs from a shared checkout). */
+export const gitState = () => {
+  const git = (...args) => spawnSync('git', ['-C', REPO, ...args], { encoding: 'utf8' });
+  const h = git('rev-parse', 'HEAD');
+  const b = git('rev-parse', '--abbrev-ref', 'HEAD');
+  const s = git('status', '--porcelain', '--', 'scripts/bench/nightly-save');
+  return { gitHead: h.status === 0 ? String(h.stdout).trim() : null, gitBranch: b.status === 0 ? String(b.stdout).trim() : null, benchCodeAsCommitted: s.status === 0 ? String(s.stdout).trim() === '' : null };
 };
 
 /** The two keys, from the main checkout's .env.local, and a leak scan that names any .env.local value found in a body. */
@@ -131,7 +135,7 @@ async function runLocked({ dir, nowMs, clock, keys, request, calendarFetch, exaF
   return report;
 }
 
-const runInfoOf = (head, requests) => ({ gitHead: head, node: process.version, scriptVersion: SCRIPT_VERSION, requests });
+const runInfoOf = (head, requests) => ({ gitHead: head?.gitHead ?? null, gitBranch: head?.gitBranch ?? null, benchCodeAsCommitted: head?.benchCodeAsCommitted ?? null, node: process.version, scriptVersion: SCRIPT_VERSION, requests });
 
 async function saveNight(night, { dir, series, failed, made, nowMs, clock, calendarFetch, exaFetch, k, head }) {
   const prior = priorSession(night);
@@ -224,7 +228,7 @@ export async function dryRun({ say = console.log, nowReal = Date.now() } = {}) {
     const report = await saveRun({
       dir, nowMs, clock: () => nowMs, request: world.request, calendarFetch: world.calendarFetch, exaFetch: world.exaFetch,
       keys: () => ({ EODHD_API_KEY: 'dry-run-not-a-key', EXA_API_KEY: 'dry-run-not-a-key', leaks: () => [] }),
-      live: () => ({ known: true, running: [] }), head: gitHead(),
+      live: () => ({ known: true, running: [] }), head: gitState(),
     });
     const file = readJson(inputsFile(dir, night));
     say(`--dry: made-up prices, results and searches; nothing was sent. Would save ${inputsFile('<bench>', night)}:`);
@@ -255,7 +259,7 @@ async function main() {
     if (r.some((f) => !f.ok)) process.exitCode = 1;
     return;
   }
-  const report = await saveRun({ dir, nowMs: Date.now(), keys: () => readKeys(), head: gitHead() });
+  const report = await saveRun({ dir, nowMs: Date.now(), keys: () => readKeys(), head: gitState() });
   console.log(`[${new Date().toISOString()}] ${report.line}`);
 }
 
