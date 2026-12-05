@@ -301,6 +301,14 @@ describe('row 4: nothing about shakes while shakesLive is false (sample 4; spec 
     const words = textNodesOf(host).map((t) => t.nodeValue);
     for (const claim of ['Shaken once', wrong.pins[0].fact, 'Shook it', wrong.morePins, wrong.noPins]) expect(words).not.toContain(claim);
   });
+  it('sample 4 with no pins and a wrongly sent empty line draws no empty line in the panel\'s place', () => {
+    const wrong = planted(4, (v) => { v.pins = []; v.pinsLegend = []; v.noPins = 'Nothing has shaken it yet.'; });
+    expect(readIdeaView(wrong).problems).toEqual([]);
+    const host = draw(wrong);
+    expect(pinButtons(host)).toHaveLength(0);
+    expect(partsOf(host)).not.toContain('no-pins');
+    expect(textNodesOf(host).map((t) => t.nodeValue)).not.toContain(wrong.noPins);
+  });
   it('sample 2, shakes measured and none yet: the empty form is drawn in the panel\'s place, and no pin', () => {
     const view = sample(2);
     const host = draw(view);
@@ -434,6 +442,12 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
   it.each(SCANS.map((s) => [s.what, s]))('its control: the scan for %s sees each planted defect, and passes a clean module', (_, s) => {
     for (const p of s.planted) expect(s.scan(p).length, p).toBeGreaterThan(0);
     expect(s.scan(CLEAN)).toEqual([]);
+  });
+  it('IC-6\'s fixed words are taken from the book, never typed in a page module (and the scan sees one typed)', () => {
+    const typed = (src) => textsIn(nodesOf(src)).filter((t) => fixedList().some((w) => t.includes(w)));
+    for (const f of PAGE_FILES) expect(typed(sourceOf(f)), f).toEqual([]);
+    expect(sourceOf('IdeaPageParts.jsx')).toMatch(/IDEA_BOOK_COPY\.ledgerHeads\[1\]/);
+    for (const p of ["const a = 'Entry';", 'const b = <span>“</span>;', 'const c = `${x}”`;']) expect(typed(p).length, p).toBeGreaterThan(0);
   });
   it('the page\'s modules name only React, this folder, and the book\'s parts, style and copy', () => {
     expect(PAGE_FILES).toEqual(expect.arrayContaining(['IdeaPage.jsx', 'IdeaPageChart.jsx', 'IdeaPageParts.jsx', 'ideaPageStyle.js']));
