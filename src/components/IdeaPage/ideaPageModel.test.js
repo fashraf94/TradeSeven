@@ -1000,14 +1000,22 @@ describe('row 10: the boundaries', () => {
   it('the model names no browser API', () => {
     expect(SOURCE).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval)\b/);
   });
-  it('no file of the folder imports from api/, scripts/, React, the hub\'s folder or the Film Room\'s', () => {
+  // Slice I2 narrowed this row (forced: the slice's build report, F1). The page's own .jsx files draw with React, so React
+  // is barred from every .js and .mjs file of the folder (the model and any pure helper) and allowed in a .jsx file alone.
+  // The other bars hold for every file. The row's last lines are its control.
+  it('no file of the folder imports from api/, scripts/, the hub\'s folder or the Film Room\'s, and no .js or .mjs file imports React', () => {
+    const barred = (f, spec) => /(^|\/)(api|scripts)\/|CommandCenter|filmRoomV2/.test(spec)
+      || (!f.endsWith('.jsx') && /^react(-dom)?(\/|$)/.test(spec));
     const files = readdirSync(HERE).filter((f) => /\.(m?js|jsx)$/.test(f));
     expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js']));
     for (const f of files) {
       for (const spec of importsOf(readFileSync(path.join(HERE, f), 'utf8')).named) {
-        expect(spec, `${f} imports ${spec}`).not.toMatch(/(^|\/)(api|scripts)\/|^react(-dom)?(\/|$)|CommandCenter|filmRoomV2/);
+        expect(barred(f, spec), `${f} imports ${spec}`).toBe(false);
       }
     }
+    const cases = [['a.js', 'react'], ['a.mjs', 'react-dom/client'], ['a.jsx', '../../../api/b.js'], ['a.jsx', '../../../scripts/b.mjs'],
+      ['a.jsx', '../CommandCenter/c.js'], ['a.jsx', '../filmRoomV2/d.js'], ['a.jsx', 'react'], ['a.js', './ideaPageModel']];
+    expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([true, true, true, true, true, true, false, false]);
   });
   it('the scan finds each way of naming a module (its control)', () => {
     const planted = [
