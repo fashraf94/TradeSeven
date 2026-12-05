@@ -23,6 +23,12 @@ import { HEAT } from '../BombMode/bombTheme';
 export const SHELL_PRICE_FONT = 'clamp(12px, 3.6vw, 14px)';
 export const SHELL_CHANGE_FONT = 'clamp(10px, 2.95vw, 11.5px)';
 
+/**
+ * The day's change as the header reads it — one source for its ▲ / ▼ and for the chart's last-price tag (SE-5, build
+ * prompt of 4 Dec 2026): 'up' at 0 or more, 'down' below 0, null while the change is not known (no pill). Pure.
+ */
+export const dayToneOf = (change) => (typeof change === 'number' && Number.isFinite(change) ? (change >= 0 ? 'up' : 'down') : null);
+
 export function ShellPills({ views, active, onView, warm }) {
   return (
     <div role="tablist" aria-label={SHELL_COPY.viewsLabel} data-shell-pills={views.length} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -66,7 +72,7 @@ export function ShellPills({ views, active, onView, warm }) {
  */
 export default function ShellHeader({ asset, onClose, onBack, shell }) {
   const priceChange = typeof shell.change === 'number' && Number.isFinite(shell.change) ? shell.change : null;
-  const up = priceChange === null || priceChange >= 0;
+  const up = dayToneOf(priceChange) !== 'down';
   const tone = up ? ST.green : ST.red;
   return (
     <div data-shell-header style={{ flexShrink: 0, background: ST.bg, borderBottom: `1px solid ${ST.hair}` }}>

@@ -18,6 +18,8 @@ const { AXIS_LABEL_H, LEADER } = RMP;
 const leaderOps = (...a) => RMP.leaderOps(...a);
 import { formatTime } from '../chartUtils.js';
 import { formatPriceBare } from './format.js';
+import { se3Faults } from './__fixtures__/marksGeometry.js';
+import { MARKS_ROOM } from './chartProps.js';
 
 const SESSION = '2026-11-17';
 let VP;
@@ -93,14 +95,16 @@ describe('layoutRuleMarks — the primitive\'s geometry (MK-4, CR-4)', () => {
     expect(ops.filter((o) => o.op === 'line' && o.n !== 'stub')).toHaveLength(1);
   });
   it('FU-6: no square above the top inset (the OHLC row and the note) — a crowded square steps down, never under them', () => {
-    // three ticks within a few dollars near the top of a 300 px pane: their squares would stack a square above the first
-    const crowd = { items: [1, 2, 3].map((n) => ({ n, kind: 'tick', time: 20, value: 1000 - 52 - n * 0.4, lit: false })) };
+    // three ticks 4 px apart near the top of a 300 px pane: their squares would stack one above the first (SE-3, build
+    // prompt of 4 Dec 2026: none touches its tick, a line runs under each, so each takes the nearest clear place, joined)
+    const crowd = { items: [1, 2, 3].map((n) => ({ n, kind: 'tick', time: 20, value: 1000 - 42 - (n - 1) * 4, lit: false })) };
     const pane = { ...at, toY: (p) => 1000 - p, height: 300 };
     const free = layoutRuleMarks(crowd, pane).filter((o) => o.op === 'square');
     expect(Math.min(...free.map((o) => o.y - SQUARE / 2))).toBeLessThan(40); // without the inset one sits under 40 px
     const inset = layoutRuleMarks(crowd, { ...pane, top: 40 }).filter((o) => o.op === 'square');
     expect(inset).toHaveLength(3);
     for (const o of inset) expect(o.y - SQUARE / 2).toBeGreaterThanOrEqual(40);
+    expect(se3Faults(layoutRuleMarks(crowd, { ...pane, top: 40 }), { ...pane, top: 40 })).toEqual([]);
     // no inset (0, absent) is today's layout exactly
     expect(layoutRuleMarks(crowd, { ...pane, top: 0 })).toEqual(layoutRuleMarks(crowd, pane));
   });
@@ -285,9 +289,11 @@ describe('FX-8: no tick through another mark\'s square; two close lit values bot
     expect(dx).toBeLessThanOrEqual(2 * (SQUARE + 2) + 3);
     expect(Math.abs(s1.y - tick.y)).toBeLessThanOrEqual(SQUARE + 2);
   });
-  it('compact (every mark, zoomed out, all within a few dollars): each square stays beside its own mark and never on another square', () => {
+  it('compact (every mark, zoomed out, all within a few dollars) — SE-3: with the marks\' room every square is drawn, touching its tick or joined to it, its own, never on another', () => {
     // The compact chart as the browser check drew it (A at 390, the touch lit; dumped from the probe): a 330 × 188 pane,
-    // 4.07 px a bar, the record's bar at x 322.9 — each mark's own x and y, as the library placed them.
+    // 4.07 px a bar, the record's bar at x 322.9 — each mark's own x and y, as the library placed them. SE-3 (build prompt
+    // of 4 Dec 2026) replaces this row's old "beside its own mark": a square touches an end of its own tick, else one
+    // hairline joins it to that end, and no other mark's stroke is nearer it than its own (V1.4's ownership measure).
     const cramped = { toX: (t) => t, toY: (v) => v, spacing: 4.074074, width: 330, height: 188 };
     const scene = { items: [
       { n: 1, kind: 'tick', time: 322.889, value: 63.144, lit: true },
@@ -298,20 +304,17 @@ describe('FX-8: no tick through another mark\'s square; two close lit values bot
       { n: 6, kind: 'tick', time: 241.407, value: 84.167 },
       { n: 7, kind: 'tick', time: 322.889, value: 37.6 },
     ] };
+    // With the marks' room (chartProps' MARKS_ROOM past the last bar, as the read's 1D chart keeps it): all seven.
+    const room = { ...cramped, toX: (t) => t + (cramped.width - MARKS_ROOM - cramped.spacing / 2 - 322.889) };
+    const roomy = layoutRuleMarks(scene, room);
+    expect(roomy.filter((o) => o.op === 'square').map((o) => o.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(se3Faults(roomy, room)).toEqual([]);
+    // As dumped (the record's bar at the pane's edge, no room): every square drawn passes, and a square with no place of
+    // its own — mark 2's, both its ends crowded by marks 1 and 7 — is left off rather than drawn where it reads as another's
+    // (V1.4's reading, held as a question).
     const ops = layoutRuleMarks(scene, cramped);
-    const STEP = SQUARE + 2;
-    const sq = ops.filter((o) => o.op === 'square');
-    expect(sq).toHaveLength(7);
-    for (const s of sq) {
-      const own = ops.filter((o) => (o.op === 'line' || o.op === 'path') && o.n === s.n);
-      const xs = own.flatMap((o) => (o.op === 'line' ? [o.x0, o.x1] : o.points.map(([x]) => x)));
-      const ys = own.flatMap((o) => (o.op === 'line' ? [o.y] : o.points.map(([, y]) => y)));
-      const dx = Math.max(0, Math.min(...xs) - (s.x + SQUARE), s.x - Math.max(...xs));
-      const dy = Math.max(0, Math.min(...ys) - s.y, s.y - Math.max(...ys));
-      expect({ n: s.n, besideX: dx <= 2 * STEP + 3, besideY: dy <= STEP }).toEqual({ n: s.n, besideX: true, besideY: true });
-      for (const t of sq.filter((u) => u !== s)) expect(Math.abs(t.x - s.x) < SQUARE && Math.abs(t.y - s.y) < SQUARE, `${s.n} on ${t.n}`).toBe(false);
-      expect(s.x >= 0 && s.x + SQUARE <= cramped.width, `square ${s.n} inside`).toBe(true);
-    }
+    expect(se3Faults(ops, cramped)).toEqual([]);
+    expect(ops.filter((o) => o.op === 'square').map((o) => o.n)).toEqual([1, 3, 4, 5, 6, 7]);
   });
   it('the primitive hands the library fixed coordinates (so it never moves them again) and hides the tick of a moved label', () => {
     const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare });

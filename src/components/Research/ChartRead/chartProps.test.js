@@ -39,7 +39,7 @@ describe('review L2-1: barsMatchTimeframe', () => {
 describe('chartReadProps', () => {
   it('1D: the raw candles (no note on the plot, R7-3), the Rule chip on, every mark that exists drawn (ST-7)', () => {
     const p = chartReadProps(at());
-    expect(p).toEqual({ candleBasis: 'raw', ruleChip: { on: true, label: 'Rule' }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: ALL, lit: [], dailyDates: ['2026-11-17'] } });
+    expect(p).toEqual({ candleBasis: 'raw', recentBars: true, planRoom: CP.MARKS_ROOM, ruleChip: { on: true, label: 'Rule' }, ruleMarks: { marks: L.VALID_PULLBACK.marks, shown: ALL, lit: [], dailyDates: ['2026-11-17'] } });
   });
   it('1W: the chip and the marks; no basis (1W bars are raw already, UC-5)', () => {
     const p = chartReadProps(at({ timeframe: '1W' }));
@@ -48,7 +48,7 @@ describe('chartReadProps', () => {
     expect(p.ruleMarks.shown).toEqual(ALL);
   });
   it('the Rule chip off: the chip stays, the marks go — but the shown card\'s marks stay, lit (ST-7)', () => {
-    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', ruleChip: { on: false, label: 'Rule' } });
+    expect(chartReadProps(at({ ruleOn: false }))).toEqual({ candleBasis: 'raw', recentBars: true, planRoom: CP.MARKS_ROOM, ruleChip: { on: false, label: 'Rule' } });
     expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleMarks).toMatchObject({ shown: [1, 4], lit: [4, 1] });
     expect(chartReadProps(at({ ruleOn: false, lit: [4, 1] })).ruleChip).toEqual({ on: false, label: 'Rule' });
   });
@@ -115,10 +115,69 @@ describe('ST-7: Rule on draws every mark that exists, unlit unless the shown car
     const p = chartReadProps(at({ compact: true, ruleOn: false }));
     expect(p.ruleMarks).toBeUndefined();
     expect(p.ruleChip).toEqual({ on: false, label: 'Rule' });
-    expect(Object.keys(p).sort()).toEqual(['candleBasis', 'ruleChip']);
+    expect(Object.keys(p).sort()).toEqual(['candleBasis', 'planRoom', 'recentBars', 'ruleChip']);
   });
   it('a tapped mark that does not exist is never lit', () => {
     const regime = chartReadProps(at({ line: L.REGIME_A, lit: [9, 1] }));
     expect(regime.ruleMarks.lit).toEqual([1]);
+  });
+});
+
+describe('SE-1 (build prompt of 4 Dec 2026): the read\'s 1D and 1W charts open on their last N bars', () => {
+  const recentRange = (...a) => CP.recentRange(...a);
+  const recentBarCount = (...a) => CP.recentBarCount(...a);
+  it('N = the plot\'s width ÷ 7 px: 47 at 335, 55 at 390, 85 at 600, 157 at 1100', () => {
+    expect([335, 390, 600, 1100].map(recentBarCount)).toEqual([47, 55, 85, 157]);
+    expect([CP.RECENT_BAR_PX, CP.RECENT_MIN_BARS]).toEqual([7, 30]);
+  });
+  it('never fewer than 30: a 150 px plot opens on 30, not 21', () => {
+    expect(recentBarCount(150)).toBe(30);
+    expect(recentRange({ count: 200, width: 150 })).toEqual({ from: 199 - 30 + 0.5, to: 199.5 });
+  });
+  it('never more than exist: fewer bars than N is no range (every bar, fitted, as today)', () => {
+    expect(recentRange({ count: 47, width: 335 })).toBeNull();
+    expect(recentRange({ count: 48, width: 335 })).toEqual({ from: 0.5, to: 47.5 });
+    expect(recentRange({ count: 124, width: 1100 })).toBeNull();
+  });
+  it('the last N bars, the last at the right edge; with the plan\'s room, N bars in what the room leaves and the room past the last', () => {
+    expect(recentRange({ count: 125, width: 335 })).toEqual({ from: 124 - 47 + 0.5, to: 124.5 });
+    const r = recentRange({ count: 125, width: 335, room: 52 });
+    const spacing = 335 / (r.to - r.from);
+    expect(r.from).toBe(124 - 47 + 0.5);
+    expect(spacing * 47).toBeCloseTo(335 - 52, 9);
+    expect((r.to - 124.5) * spacing).toBeCloseTo(52, 9);
+  });
+  it('nothing known (no bars, no width yet): no range', () => {
+    for (const p of [{ count: 0, width: 335 }, { count: 200, width: 0 }, { count: 200, width: NaN }, { count: NaN, width: 335 }]) expect(recentRange(p)).toBeNull();
+  });
+  it('handed on the read\'s 1D and 1W charts with checks only: never on Battle, a read with no checks, no read or the bomb views', () => {
+    expect(chartReadProps(at()).recentBars).toBe(true);
+    expect(chartReadProps(at({ timeframe: '1W' })).recentBars).toBe(true);
+    expect(chartReadProps(at({ battle: true }))?.recentBars).toBeUndefined();
+    for (const k of ['UNKNOWN_V', 'SPLIT', 'ABSENT']) expect(chartReadProps(at({ line: L[k] }))?.recentBars).toBeUndefined();
+    expect(chartReadProps(at({ line: null }))).toBeNull();
+    for (const tf of ['bomb', 'spectate', null]) expect(chartReadProps(at({ timeframe: tf }))).toBeNull();
+  });
+});
+
+describe('FA-9 (build prompt of 4 Dec 2026): where the levels card exists, its stop and target ride for the price scale on every card', () => {
+  const PLAN = { stop: 193.22, target: 211.61, close: 200.37, day: '2026-11-17' };
+  it('1D and 1W: `planScale` with the card\'s levels, drawn lines only with `plan`', () => {
+    for (const timeframe of ['1D', '1W']) {
+      const p = chartReadProps(at({ timeframe, planScale: PLAN }));
+      expect(p.ruleMarks.planScale).toEqual({ stop: 193.22, target: 211.61, day: '2026-11-17' });
+      expect('plan' in p.ruleMarks).toBe(false);
+      expect(chartReadProps(at({ timeframe, planScale: PLAN, plan: PLAN })).ruleMarks.plan).toMatchObject({ stop: 193.22 });
+    }
+  });
+  it('with no mark shown (the Rule chip off, a card that lights none): the marks\' key still carries the levels', () => {
+    const p = chartReadProps(at({ ruleOn: false, lit: [], planScale: PLAN }));
+    expect(p.ruleMarks).toMatchObject({ shown: [], lit: [], planScale: { stop: 193.22 } });
+    expect(chartReadProps(at({ ruleOn: false, lit: [] })).ruleMarks).toBeUndefined();
+  });
+  it('LV-6 (no target): the stop alone; the Battle chart and no card: none', () => {
+    expect(chartReadProps(at({ planScale: { ...PLAN, target: null } })).ruleMarks.planScale).toEqual({ stop: 193.22, target: null, day: '2026-11-17' });
+    expect(chartReadProps(at({ battle: true, planScale: PLAN }))).not.toHaveProperty('ruleMarks');
+    expect('planScale' in chartReadProps(at({})).ruleMarks).toBe(false);
   });
 });

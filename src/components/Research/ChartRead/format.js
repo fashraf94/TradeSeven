@@ -104,6 +104,14 @@ export function etTimeLabel(ms) {
   return `${p.weekday} ${p.hour}:${p.minute} ${p.dayPeriod} ET`;
 }
 
+const ET_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: true });
+/** FA-4 (build prompt of 4 Dec 2026): an instant as its ET clock alone, "1:07 PM ET". Null when not an instant. */
+export function etClockLabel(ms) {
+  if (!isNum(ms)) return null;
+  const p = Object.fromEntries(ET_CLOCK.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return `${p.hour}:${p.minute} ${p.dayPeriod} ET`;
+}
+
 const ET_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 /** The ET calendar date of an instant (YYYY-MM-DD). */
 export function etDateOf(ms) {

@@ -3044,7 +3044,8 @@ describe('ON-F2a — a held symbol click on either side', () => {
     const r = lastResearch();
     expect(modalOpen()).toBe('AAPL');
     expect(r.asset).toEqual({ symbol: 'AAPL', name: 'AAPL', price: 153, currentPrice: 153, lockedPrice: 150, threshold: 2.5 });
-    expect(r.controlledQuote).toEqual({ posKey: 'player:star:0', symbol: 'AAPL', price: 153, extremes: { sessionDate: '2026-10-01', high: 154, low: 151, open: 151.5 } });
+    // FA-4 (build prompt of 4 Dec 2026): the accepted quote's own time rides with it, for the read's top line.
+    expect(r.controlledQuote).toEqual({ posKey: 'player:star:0', symbol: 'AAPL', price: 153, extremes: { sessionDate: '2026-10-01', high: 154, low: 151, open: 151.5 }, marketTimeMs: NOW_TS * 1000 });
     expect('wsPrice' in r).toBe(false);
     expect('onNavigateAdmission' in r).toBe(false);
     expect(priceBox.calls.length).toBe(calls);
@@ -4260,7 +4261,8 @@ describe('§7.2 item 4 — the controlled extremes are TODAY\'s only', () => {
     priceBox.table = { ...genuineTable(), AAPL: quote('AAPL', { timestamp: Math.floor(Date.parse('2026-09-30T20:00:00.000Z') / 1000) }) };
     await mountGated();
     await click(symbolEl('AAPL', 'player'));
-    expect(lastResearch().controlledQuote).toEqual({ posKey: 'player:star:0', symbol: 'AAPL', price: 153, extremes: null });
+    // FA-4: the quote's own time as it was (the modal prints it only when it is today in ET).
+    expect(lastResearch().controlledQuote).toEqual({ posKey: 'player:star:0', symbol: 'AAPL', price: 153, extremes: null, marketTimeMs: Date.parse('2026-09-30T20:00:00.000Z') });
   });
 });
 

@@ -101,7 +101,8 @@ export const RESEARCH_MODAL_SHEET_MODES = Object.freeze(['off', 'allowlist', 'on
  *                OB-1 – OB-6, 2 Dec 2026): the shell exactly as 'on' shows it
  *                to a signed-in player the same allowlist names (asked once per
  *                page life, GET /api/research/sheet-viewer, by
- *                Research/Sheet/sheetViewer.js), and today's modal, byte for
+ *                Research/Sheet/sheetViewer.js — also asked while
+ *                CHART_LEVELS_MODE reads 'allowlist', VW-2), and today's modal, byte for
  *                byte, to everyone else. chat.js admits a sheet Ask only from
  *                an owner the same allowlist names (isCockpitOwnerAllowlisted,
  *                read at call time).
@@ -245,11 +246,13 @@ export const CHART_LEVELS_MODES = Object.freeze(['off', 'allowlist', 'on']);
  *   'off'        no card, no Levels tab, no plan line: the Chart view is the same
  *                byte for byte as before the levels build.
  *   'allowlist'  PER PLAYER: the cockpit allowlist (isCockpitOwnerAllowlisted, the
- *                founder and FT_QA). The client knows it from the read itself while
- *                CHART_READ_MODE is 'allowlist' (the route answers only that list),
- *                else from the viewer's own verdict (Sheet/sheetViewer.js, GET
- *                /api/research/sheet-viewer, the same list read the same way);
- *                without either, no card (fail closed).
+ *                founder and FT_QA), from the signed-in viewer's own verdict only
+ *                (Sheet/sheetViewer.js, GET /api/research/sheet-viewer, the same
+ *                list read the same way; asked once per page life while this flag
+ *                or the sheet's reads 'allowlist'), on every mount — never the
+ *                mode of CHART_READ_MODE or of the sheet (VW-1 – VW-3, build
+ *                prompt of 4 Dec 2026). A modal opened before the answer shows no
+ *                card; without a yes, no card (fail closed).
  *   'on'         every player the read is shown to.
  *
  * RUNWAY: 'off' shipped with the levels build (its PR B, dark). CURRENT: 'allowlist'

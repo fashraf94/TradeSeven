@@ -49,14 +49,14 @@ function Edge({ dir, card, onStep }) {
   );
 }
 
-function Card({ card, battle, weeklyHide }) {
+function Card({ card, battle, weeklyHide, levelsTwoCol }) {
   // ST-8 / FX-4: on 1W with SMA on, a card that cites marks 1 – 3 says where they went.
   const weeklyNote = weeklyHide && !battle && (card.lit || []).some((n) => WEEKLY_AVERAGES_HIDE.includes(n));
   if (card.kind === 'read') return <ReadCard card={card} weeklyNote={weeklyNote} />;
   if (card.kind === 'rule') return <RuleCard card={card} battle={battle} weeklyNote={weeklyNote} />;
   if (card.kind === 'notRead') return <NotReadCard card={card} />;
   // LV-4: the setup's levels, the strip's last card where it exists (the modal appends it, levelsCard.js withLevels).
-  if (card.kind === 'levels') return <LevelsCard card={card} battle={battle} />;
+  if (card.kind === 'levels') return <LevelsCard card={card} battle={battle} twoCol={levelsTwoCol} />;
   return null;
 }
 
@@ -65,9 +65,10 @@ function Card({ card, battle, weeklyHide }) {
  *   weeklyHide?: boolean, reducedMotion?: boolean, style?: object }} p
  *   `battle`: the Battle chart shows (ST-11) — cards are plain text; edges and swipe still step. `weeklyHide`: 1W with SMA
  *   on (marks 1 – 3 not drawn). `style`: the strip's box (the modal gives it the room the view leaves, ST-1). `ref`: the
- *   strip's section (the modal reads where it is, for the back bar, ST-10).
+ *   strip's section (the modal reads where it is, for the back bar, ST-10). `levelsTwoCol`: the window is wide enough for
+ *   the levels card's stop and target side by side (FA-8).
  */
-export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, reducedMotion = false, style = undefined, ref = undefined }) {
+export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, levelsTwoCol = false, reducedMotion = false, style = undefined, ref = undefined }) {
   const { cards, tabs } = strip;
   const at = Math.min(Math.max(0, index), cards.length - 1);
   const shownRef = useRef(null);
@@ -135,7 +136,7 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
             return (
               <div key={c.key} ref={shown ? shownRef : undefined} data-strip-card={c.key} {...(shown ? { 'data-strip-shown': '' } : { 'aria-hidden': true, inert: true })}
                 style={{ gridArea: '1 / 1', minWidth: 0, visibility: shown ? 'visible' : 'hidden' }}>
-                <Card card={c} battle={battle} weeklyHide={weeklyHide} />
+                <Card card={c} battle={battle} weeklyHide={weeklyHide} levelsTwoCol={levelsTwoCol} />
               </div>
             );
           })}

@@ -1,0 +1,478 @@
+{
+ "rows": [
+  {
+   "label": "valid-pullback 390x844",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 55.8,
+   "barSpacing": 5.81,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "stretched 390x844",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    7
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 53.7,
+   "barSpacing": 6.04,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$216.47· above12· above5"
+  },
+  {
+   "label": "not-in-uptrend 390x844",
+   "squares": 7,
+   "hairs": 3,
+   "lit": [
+    1,
+    2,
+    3
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 53.7,
+   "barSpacing": 6.04,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$121.09· below12· below6"
+  },
+  {
+   "label": "levels 390x844",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 55.8,
+   "barSpacing": 5.81,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "valid-pullback 390x664",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 55.8,
+   "barSpacing": 5.81,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "stretched 390x664",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    7
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 53.7,
+   "barSpacing": 6.04,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$216.47· above12· above5"
+  },
+  {
+   "label": "not-in-uptrend 390x664",
+   "squares": 7,
+   "hairs": 3,
+   "lit": [
+    1,
+    2,
+    3
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 53.7,
+   "barSpacing": 6.04,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$121.09· below12· below6"
+  },
+  {
+   "label": "levels 390x664",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 55.8,
+   "barSpacing": 5.81,
+   "tsWidth": 330,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "valid-pullback 320x640",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 46.3,
+   "barSpacing": 5.5,
+   "tsWidth": 260,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "stretched 320x640",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    7
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 43.9,
+   "barSpacing": 5.79,
+   "tsWidth": 260,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$216.47· above12· above5"
+  },
+  {
+   "label": "not-in-uptrend 320x640",
+   "squares": 7,
+   "hairs": 3,
+   "lit": [
+    1,
+    2,
+    3
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 43.9,
+   "barSpacing": 5.79,
+   "tsWidth": 260,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$121.09· below12· below6"
+  },
+  {
+   "label": "levels 320x640",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 46.3,
+   "barSpacing": 5.5,
+   "tsWidth": 260,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "valid-pullback 600x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 76.2,
+   "barSpacing": 6.24,
+   "tsWidth": 482,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "stretched 600x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    7
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 74.3,
+   "barSpacing": 6.4,
+   "tsWidth": 482,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$216.47· above12· above5"
+  },
+  {
+   "label": "not-in-uptrend 600x800",
+   "squares": 7,
+   "hairs": 3,
+   "lit": [
+    1,
+    2,
+    3
+   ],
+   "dimOps": 11,
+   "faults": 0,
+   "near": 0,
+   "bars": 74.3,
+   "barSpacing": 6.4,
+   "tsWidth": 482,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$121.09· below12· below6"
+  },
+  {
+   "label": "levels 600x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    1,
+    4
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 76.2,
+   "barSpacing": 6.24,
+   "tsWidth": 482,
+   "strip": true,
+   "column": false,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "valid-pullback 1280x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    4,
+    5
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 84.2,
+   "barSpacing": 6.29,
+   "tsWidth": 536,
+   "strip": false,
+   "column": true,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "stretched 1280x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [],
+   "dimOps": 0,
+   "faults": 0,
+   "near": 0,
+   "bars": 82.3,
+   "barSpacing": 6.43,
+   "tsWidth": 536,
+   "strip": false,
+   "column": true,
+   "top": "Today so far$216.47· above12· above5"
+  },
+  {
+   "label": "not-in-uptrend 1280x800",
+   "squares": 7,
+   "hairs": 1,
+   "lit": [],
+   "dimOps": 0,
+   "faults": 0,
+   "near": 0,
+   "bars": 82.3,
+   "barSpacing": 6.43,
+   "tsWidth": 536,
+   "strip": false,
+   "column": true,
+   "top": "Today so far$121.09· below12· below6"
+  },
+  {
+   "label": "levels 1280x800",
+   "squares": 7,
+   "hairs": 0,
+   "lit": [
+    4,
+    5
+   ],
+   "dimOps": 10,
+   "faults": 0,
+   "near": 0,
+   "bars": 84.2,
+   "barSpacing": 6.29,
+   "tsWidth": 536,
+   "strip": false,
+   "column": true,
+   "top": "Today so far$201.17· above12"
+  },
+  {
+   "label": "pinch 390x844",
+   "before": 55.8,
+   "out": 69.6,
+   "back": 47.9,
+   "layouts": [
+    2,
+    10,
+    18
+   ],
+   "squares": [
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "label": "levels 390x844",
+   "cols": "2",
+   "candle": [
+    84.71,
+    84.71
+   ],
+   "range": [
+    {
+     "from": 33.5,
+     "to": 89.291
+    },
+    {
+     "from": 33.5,
+     "to": 89.291
+    }
+   ],
+   "levelsH": 153.2,
+   "tallestRule": 143.5,
+   "over": 9.7,
+   "font": "Consolas"
+  },
+  {
+   "label": "levels 390x664",
+   "cols": "2",
+   "candle": [
+    84.71,
+    84.71
+   ],
+   "range": [
+    {
+     "from": 33.5,
+     "to": 89.291
+    },
+    {
+     "from": 33.5,
+     "to": 89.291
+    }
+   ],
+   "levelsH": 153.2,
+   "tallestRule": 143.5,
+   "over": 9.7,
+   "font": "Consolas"
+  },
+  {
+   "label": "levels 360x780",
+   "cols": "2",
+   "candle": [
+    99.32,
+    99.32
+   ],
+   "range": [
+    {
+     "from": 38.5,
+     "to": 89.306
+    },
+    {
+     "from": 38.5,
+     "to": 89.306
+    }
+   ],
+   "levelsH": 153.2,
+   "tallestRule": 159.6,
+   "over": -6.4,
+   "font": "Consolas"
+  },
+  {
+   "label": "levels 320x640",
+   "cols": "1",
+   "candle": [
+    102.53,
+    102.53
+   ],
+   "range": [
+    {
+     "from": 43.5,
+     "to": 89.75
+    },
+    {
+     "from": 43.5,
+     "to": 89.75
+    }
+   ],
+   "levelsH": 211.2,
+   "tallestRule": 204.8,
+   "over": 6.4,
+   "font": "Consolas"
+  },
+  {
+   "label": "touch and lift 390x844",
+   "rest": "Today so far$201.17· above12",
+   "held": "OHLC: O 194.37H 196.50L 192.24C 194.37Vol 1.0M",
+   "lifted": "Today so far$201.17· above12"
+  },
+  {
+   "label": "touch and lift control (OnNextTap) 390x844",
+   "held": "OHLC: O 192.87H 195.00L 190.74C 192.87Vol 1.0M",
+   "lifted": "OHLC: O 192.87H 195.00L 190.74C 192.87Vol 1.0M"
+  }
+ ],
+ "fails": []
+}
