@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Staples",
+  "subject": "Household brands after the price rise",
+  "namesText": "VZQR · QKWZ · XQJL",
+  "source": "From a game moment",
+  "thesis": {
+    "label": "The thesis, as written",
+    "text": "The 3 brands raised prices in September and lost fewer buyers than they planned for. The next sales report should show it.",
+    "byline": "Pellow’s desk",
+    "date": "30 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "−1.33%",
+      "sub": "−$179.40",
+      "dir": -1
+    },
+    "against": {
+      "label": "Against XLP",
+      "text": "−2.07%",
+      "sub": "−$279.20",
+      "dir": -1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Held through 2 shakes",
+    "form": "shaken"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.1,
+        "context": 0.05,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.44,
+        "context": 0.18,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.71,
+        "context": 0.25,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.95,
+        "context": 0.31,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": -1.35,
+        "context": 0.41,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": -0.85,
+        "context": 0.46,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": -1.95,
+        "context": 0.42,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": -1.2,
+        "context": 0.5,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": -0.4,
+        "context": 0.58,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": -2.7,
+        "context": 0.68,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": -1.67,
+        "context": 0.7,
+        "final": true
+      },
+      {
+        "i": 11,
+        "idea": -1.33,
+        "context": 0.74,
+        "final": true
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "−1.33%",
+        "dir": -1
+      },
+      "context": {
+        "label": "XLP",
+        "text": "+0.74%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "2 Nov",
+      "today": "17 Nov",
+      "review": "Review date · 15 Dec"
+    }
+  },
+  "pins": [
+    {
+      "kind": "shake",
+      "from": 3,
+      "to": 4,
+      "fact": "5 to 6 Nov · fell 2.3% · XLP rose 0.1%",
+      "tag": "Fell alone",
+      "night": 0
+    },
+    {
+      "kind": "delisted",
+      "from": 6,
+      "to": 6,
+      "fact": "10 Nov · XQJL closed by its delisting",
+      "night": 1
+    },
+    {
+      "kind": "shake",
+      "from": 8,
+      "to": 9,
+      "fact": "12 to 13 Nov · fell 2.3% · XLP rose 0.1%",
+      "tag": "Fell alone",
+      "night": 2
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "shake",
+      "text": "Shook it"
+    },
+    {
+      "kind": "delisted",
+      "text": "Removed by a delisting"
+    }
+  ],
+  "nights": [
+    {
+      "i": 4,
+      "label": "6 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "The fall came on a rival’s discount, not on our 3. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "6 Nov"
+      }
+    },
+    {
+      "i": 6,
+      "label": "10 Nov",
+      "kind": "failed",
+      "text": "Pellow’s desk could not complete today's check; nothing changed."
+    },
+    {
+      "i": 9,
+      "label": "13 Nov",
+      "kind": "unchecked",
+      "text": "No call that night"
+    },
+    {
+      "i": 11,
+      "label": "17 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "XQJL’s cash came in after its delisting. The other 2 hold.",
+        "deskName": "Pellow’s desk",
+        "date": "17 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "VZQR",
+      "isNew": false,
+      "state": "held",
+      "mark": "29.18",
+      "plOpen": {
+        "text": "−$51.20",
+        "short": "−$51.20",
+        "dir": -1
+      },
+      "plDay": {
+        "text": "+$25.60",
+        "short": "+$25.60",
+        "dir": 1
+      },
+      "shares": "160",
+      "positionValue": "$4,668.80",
+      "entry": "29.50",
+      "line": "27.10",
+      "distance": {
+        "text": "7.1% away",
+        "near": false,
+        "gauge": 0.6435915010281017
+      }
+    },
+    {
+      "symbol": "QKWZ",
+      "isNew": false,
+      "state": "held",
+      "mark": "57.66",
+      "plOpen": {
+        "text": "−$43.20",
+        "short": "−$43.20",
+        "dir": -1
+      },
+      "plDay": {
+        "text": "+$20.80",
+        "short": "+$20.80",
+        "dir": 1
+      },
+      "shares": "80",
+      "positionValue": "$4,612.80",
+      "entry": "58.20",
+      "line": "53.50",
+      "distance": {
+        "text": "7.2% away",
+        "near": false,
+        "gauge": 0.639264654873396
+      }
+    },
+    {
+      "symbol": "XQJL",
+      "isNew": false,
+      "state": "sold",
+      "text": "Closed by its delisting · 10 Nov",
+      "mark": null,
+      "entry": "41.10",
+      "line": "37.80"
+    }
+  ],
+  "foot": {
+    "day": 11,
+    "of": 30,
+    "progress": 0.36666666666666664,
+    "text": "19 sessions left"
+  }
+}

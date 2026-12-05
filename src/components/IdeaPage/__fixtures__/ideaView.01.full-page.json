@@ -1,0 +1,324 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "medium",
+  "place": 1,
+  "slotLabel": "Medium-term · 30 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Turnaround",
+  "subject": "Corvane Systems after its plant reopens",
+  "namesText": "QZRV",
+  "source": "From the price list",
+  "thesis": {
+    "label": "The thesis, as written",
+    "text": "Corvane’s Delford plant restarted in October after 4 months shut. Orders it turned away over the summer should return within 6 weeks, and the price still treats the plant as closed.",
+    "byline": "Pellow’s desk",
+    "date": "30 Oct"
+  },
+  "soFar": {
+    "label": "So far",
+    "gainOrLoss": {
+      "label": "Gain or loss",
+      "text": "+3.40%",
+      "sub": "+$340.00",
+      "dir": 1
+    },
+    "against": {
+      "label": "Against XLI",
+      "text": "+1.55%",
+      "sub": "+$155.00",
+      "dir": 1
+    }
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Held through 1 shake",
+    "form": "shaken"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.42,
+        "context": 0.18,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 1.1,
+        "context": 0.35,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 1.73,
+        "context": 0.61,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 2.05,
+        "context": 0.9,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 2.61,
+        "context": 1.02,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 2.48,
+        "context": 1.14,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": -2.62,
+        "context": 1.54,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": -1.2,
+        "context": 1.4,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": 0.35,
+        "context": 1.62,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": 1.88,
+        "context": 1.71,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": 2.95,
+        "context": 1.79,
+        "final": true
+      },
+      {
+        "i": 11,
+        "idea": 3.4,
+        "context": 1.85,
+        "final": true
+      }
+    ],
+    "sessions": 30,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+3.40%",
+        "dir": 1
+      },
+      "context": {
+        "label": "XLI",
+        "text": "+1.85%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "2 Nov",
+      "today": "17 Nov",
+      "review": "Review date · 15 Dec"
+    },
+    "line": {
+      "label": "Its line",
+      "at": -6.5
+    }
+  },
+  "pins": [
+    {
+      "kind": "shake",
+      "from": 5,
+      "to": 6,
+      "fact": "9 to 10 Nov · fell 5.0% · XLI rose 0.4%",
+      "tag": "Fell alone",
+      "night": 6
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "shake",
+      "text": "Shook it"
+    }
+  ],
+  "nights": [
+    {
+      "i": 0,
+      "label": "2 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Bought at the open. Nothing to do yet but watch the new orders.",
+        "deskName": "Pellow’s desk",
+        "date": "2 Nov"
+      }
+    },
+    {
+      "i": 1,
+      "label": "3 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Freight records show the plant shipping again. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "3 Nov"
+      }
+    },
+    {
+      "i": 2,
+      "label": "4 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Up again, and the line is far below. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "4 Nov"
+      }
+    },
+    {
+      "i": 3,
+      "label": "5 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "No news today. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "5 Nov"
+      }
+    },
+    {
+      "i": 4,
+      "label": "6 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "A supplier confirmed new orders this week. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "6 Nov"
+      }
+    },
+    {
+      "i": 5,
+      "label": "9 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "A quiet day. The line is 9% away.",
+        "deskName": "Pellow’s desk",
+        "date": "9 Nov"
+      }
+    },
+    {
+      "i": 6,
+      "label": "10 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "The fall came with a rival’s recall, not with any news from Corvane. Holding; the line is still 4% away.",
+        "deskName": "Pellow’s desk",
+        "date": "10 Nov"
+      }
+    },
+    {
+      "i": 7,
+      "label": "11 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Part of yesterday’s fall came back. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "11 Nov"
+      }
+    },
+    {
+      "i": 8,
+      "label": "12 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Back above the entry. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "12 Nov"
+      }
+    },
+    {
+      "i": 9,
+      "label": "13 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Orders are tracking the plan. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "13 Nov"
+      }
+    },
+    {
+      "i": 10,
+      "label": "16 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Nothing in the thesis has changed. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "16 Nov"
+      }
+    },
+    {
+      "i": 11,
+      "label": "17 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Holding into Friday’s order count.",
+        "deskName": "Pellow’s desk",
+        "date": "17 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "QZRV",
+      "isNew": false,
+      "state": "held",
+      "mark": "41.36",
+      "plOpen": {
+        "text": "+$340.00",
+        "short": "+$340.00",
+        "dir": 1
+      },
+      "plDay": {
+        "text": "+$45.00",
+        "short": "+$45.00",
+        "dir": 1
+      },
+      "shares": "250",
+      "positionValue": "$10,340.00",
+      "entry": "40.00",
+      "line": "37.40",
+      "distance": {
+        "text": "9.6% away",
+        "near": false,
+        "gauge": 0.5212765957446808
+      }
+    }
+  ],
+  "foot": {
+    "day": 11,
+    "of": 30,
+    "progress": 0.36666666666666664,
+    "text": "19 sessions left"
+  }
+}

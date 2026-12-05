@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "state": "holding",
+  "slot": "long",
+  "place": 1,
+  "slotLabel": "Long-term · 60 sessions",
+  "desk": "shadow",
+  "deskName": "Pellow’s desk",
+  "kind": "Health",
+  "subject": "Clinic chains as patient visits recover",
+  "namesText": "QBLV · ZVQN",
+  "source": "From a Film Room card",
+  "thesis": {
+    "label": "The thesis, as written",
+    "text": "Patient visits are recovering faster at small clinic chains than at hospitals, and the shares of the chains have not caught up.",
+    "byline": "Pellow’s desk",
+    "date": "16 Oct",
+    "observation": {
+      "label": "What it saw",
+      "text": "Visits at 3 clinic chains rose for 2 straight months after a flat year."
+    },
+    "question": {
+      "label": "The question",
+      "text": "Will visits keep rising once the winter season ends?"
+    },
+    "wrongIf": {
+      "label": "Wrong if",
+      "text": "Visits fall for 2 months in a row before the review date."
+    },
+    "ifItWorks": {
+      "label": "If it works",
+      "text": "Hold to the review date, then look again at the next season’s visits."
+    },
+    "ifItDoesnt": {
+      "label": "If it doesn't",
+      "text": "Exit after a month of falling visits, before either line is reached."
+    },
+    "riskLimit": {
+      "label": "Risk limit",
+      "text": "Each name sells at its line, about 8% below its entry."
+    }
+  },
+  "soFar": {
+    "label": "So far",
+    "waiting": "ZVQN has no closing price for 5 Nov yet."
+  },
+  "shakesLive": true,
+  "held": {
+    "text": "Not shaken yet",
+    "form": "none"
+  },
+  "chart": {
+    "points": [
+      {
+        "i": 0,
+        "idea": 0.18,
+        "context": 0.08,
+        "final": true
+      },
+      {
+        "i": 1,
+        "idea": 0.35,
+        "context": 0.2,
+        "final": true
+      },
+      {
+        "i": 2,
+        "idea": 0.62,
+        "context": 0.26,
+        "final": true
+      },
+      {
+        "i": 3,
+        "idea": 0.7,
+        "context": 0.41,
+        "final": true
+      },
+      {
+        "i": 4,
+        "idea": 0.95,
+        "context": 0.47,
+        "final": true
+      },
+      {
+        "i": 5,
+        "idea": 1.21,
+        "context": 0.52,
+        "final": true
+      },
+      {
+        "i": 6,
+        "idea": 1.1,
+        "context": 0.61,
+        "final": true
+      },
+      {
+        "i": 7,
+        "idea": 1.42,
+        "context": 0.66,
+        "final": true
+      },
+      {
+        "i": 8,
+        "idea": 1.66,
+        "context": 0.7,
+        "final": true
+      },
+      {
+        "i": 9,
+        "idea": 1.58,
+        "context": 0.79,
+        "final": true
+      },
+      {
+        "i": 10,
+        "idea": null,
+        "context": null,
+        "final": false
+      },
+      {
+        "i": 11,
+        "idea": null,
+        "context": null,
+        "final": false
+      },
+      {
+        "i": 12,
+        "idea": null,
+        "context": null,
+        "final": false
+      },
+      {
+        "i": 13,
+        "idea": null,
+        "context": null,
+        "final": false
+      }
+    ],
+    "sessions": 60,
+    "key": {
+      "idea": {
+        "label": "This idea",
+        "text": "+1.58%",
+        "dir": 1
+      },
+      "context": {
+        "label": "XLV",
+        "text": "+0.79%",
+        "dir": 1
+      }
+    },
+    "labels": {
+      "entry": "19 Oct",
+      "today": "5 Nov",
+      "review": "Review date · 14 Jan"
+    }
+  },
+  "pins": [
+    {
+      "kind": "delisted",
+      "from": 10,
+      "to": 10,
+      "fact": "2 Nov · ZVQN delisted · code sells it when a price comes",
+      "night": 0
+    }
+  ],
+  "pinsLegend": [
+    {
+      "kind": "delisted",
+      "text": "Removed by a delisting"
+    }
+  ],
+  "nights": [
+    {
+      "i": 10,
+      "label": "2 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "ZVQN was delisted when its merger closed; code sells it when a price comes. QBLV holds.",
+        "deskName": "Pellow’s desk",
+        "date": "2 Nov"
+      }
+    },
+    {
+      "i": 13,
+      "label": "5 Nov",
+      "kind": "call",
+      "call": {
+        "kind": "Hold",
+        "text": "Visits rose again this month. Holding.",
+        "deskName": "Pellow’s desk",
+        "date": "5 Nov"
+      }
+    }
+  ],
+  "nightLabels": {
+    "call": "Said that night",
+    "last": "Last night"
+  },
+  "names": [
+    {
+      "symbol": "QBLV",
+      "isNew": false,
+      "state": "held",
+      "mark": "28.48",
+      "plOpen": {
+        "text": "+$259.60",
+        "short": "+$259.60",
+        "dir": 1
+      },
+      "plDay": null,
+      "shares": "220",
+      "positionValue": "$6,265.60",
+      "entry": "27.30",
+      "line": "25.10",
+      "distance": {
+        "text": "11.9% away",
+        "near": false,
+        "gauge": 0.4066011235955058
+      }
+    },
+    {
+      "symbol": "ZVQN",
+      "isNew": false,
+      "state": "delisted",
+      "text": "Delisted · code sells it when a price comes",
+      "mark": null,
+      "entry": "61.40",
+      "line": "56.50",
+      "shares": "75"
+    }
+  ],
+  "foot": {
+    "day": 13,
+    "of": 60,
+    "progress": 0.21666666666666667,
+    "text": "47 sessions left"
+  }
+}
