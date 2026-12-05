@@ -67,12 +67,16 @@ export function checkSale({ symbol, sale, trades, daily, candles }) {
     closeAgrees: near(close, lastBar?.close), lastBarClose: lastBar?.close ?? null, dailyClose: close,
     saleIsFirstWindow: fw !== null && fw === price, firstWindow: fw, salePrice: price,
     openAgrees: near(open, firstBar?.open), dailyOpen: open, firstBarOpen: firstBar?.open ?? null,
+    // The daily open is the opening auction's print; the 9:30 bar's open is the feed's first trade. When they differ,
+    // the auction's print should still lie inside that first bar's low and high. Compared at the cent: the feed carries
+    // float tails (ABBV's 9:30 low 221.940002 is the daily open 221.94).
+    openInsideFirstBar: typeof open === 'number' && firstBar ? open >= firstBar.low - 0.005 && open <= firstBar.high + 0.005 : null,
     saleInsideDayRange: typeof price === 'number' && byDate[sale] ? price >= byDate[sale].low && price <= byDate[sale].high : null,
     gapFromClose: typeof price === 'number' && typeof close === 'number' ? price / close - 1 : null,
     basisSteady: [before, trigger, sale].every((d) => byDate[d]) && Math.abs((byDate[sale].adjusted_close / byDate[sale].close) / (byDate[before].adjusted_close / byDate[before].close) - 1) < 0.01,
   };
   lines.push('', `- **The close:** daily raw close on ${trigger} ${money(close)}; that session's last regular 5-minute bar (15:55) closed ${money(verdicts.lastBarClose)}: ${verdicts.closeAgrees ? 'they agree (within 0.2%)' : 'they DISAGREE'}.`);
-  lines.push(`- **The sale:** ${money(price)} against the 9:55 bar's close ${money(fw)}: ${verdicts.saleIsFirstWindow ? 'the same price' : 'NOT the same'}. The daily open ${money(open)} against the 9:30 bar's open ${money(verdicts.firstBarOpen)}: ${verdicts.openAgrees ? 'they agree (within 0.2%)' : 'they DISAGREE'}. Inside the sale day's low and high: ${verdicts.saleInsideDayRange}.`);
+  lines.push(`- **The sale:** ${money(price)} against the 9:55 bar's close ${money(fw)}: ${verdicts.saleIsFirstWindow ? 'the same price' : 'NOT the same'}. The daily open ${money(open)} against the 9:30 bar's open ${money(verdicts.firstBarOpen)}: ${verdicts.openAgrees ? 'they agree (within 0.2%)' : 'they DISAGREE'}; the daily open inside the 9:30 bar's low and high: ${verdicts.openInsideFirstBar}. The sale inside the sale day's low and high: ${verdicts.saleInsideDayRange}.`);
   lines.push(`- **The gap:** the sale was ${(100 * verdicts.gapFromClose).toFixed(2)}% from the stop close. Adjusted ÷ raw is ${verdicts.basisSteady ? 'steady across the three rows (no corporate action between them)' : 'NOT steady across the three rows'}.`, '');
   return { lines, verdicts };
 }
