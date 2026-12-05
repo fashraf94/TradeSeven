@@ -1,0 +1,33 @@
+// scripts/idea-page/harness/vite.config.mjs
+//
+// THE IDEA'S PAGE, slice I2 — the harness's own Vite config (the build prompt's section 2). It builds one page, this
+// folder's index.html, that draws the real IdeaPage for one sample chosen by `?sample=NN`, with the app's own stylesheets
+// (src/main.jsx's three), so the page lays out as it will inside the app. The app's vite.config.js is not read here and is
+// not changed; nothing in the app imports this folder.
+//
+// It builds to a folder OUTSIDE the repository, named by IDEA_PAGE_HARNESS_OUT, and refuses one inside it. Run it from
+// the repository's root, so the app's style scanner reads the same files the app's own build reads:
+//
+//   IDEA_PAGE_HARNESS_OUT=<folder> npx vite build --config scripts/idea-page/harness/vite.config.mjs
+//   node scripts/idea-page/harness/shoot.mjs <that folder> <a folder for the pictures>
+//
+// Plain words only in this file (spec RP-16): the app's style scanner reads it.
+
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '../../..');
+const OUT = process.env.IDEA_PAGE_HARNESS_OUT;
+if (!OUT) throw new Error('Set IDEA_PAGE_HARNESS_OUT to a folder outside the repository.');
+if (!path.relative(REPO, path.resolve(OUT)).startsWith('..')) throw new Error(`IDEA_PAGE_HARNESS_OUT must be outside the repository: ${OUT}`);
+
+export default defineConfig({
+  root: HERE,
+  base: './',
+  plugins: [react()],
+  resolve: { alias: { '@': path.join(REPO, 'src') } },
+  build: { outDir: path.resolve(OUT), emptyOutDir: true },
+});
