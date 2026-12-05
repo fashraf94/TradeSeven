@@ -4,7 +4,7 @@
 // three entry tests (entry.mjs), results inside the hold (calendar.mjs), the counting and the eight readings
 // (counting.mjs), and the report's tables (render.mjs). No network, no store, no model.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -14,16 +14,19 @@ import { windowBarStart } from '../base-cards-first-measurement/prices.mjs';
 import { levelsOf } from '../base-cards-first-measurement/cards.mjs';
 import { followTrade, holdingSessions, stopDistanceBandOf } from '../base-cards-ten-session-replay/follow.mjs';
 import { TOO_FEW } from '../base-cards-ten-session-replay/tally.mjs';
-import { stretchOf, liquidationOf, cutDaily, cutCandles, calendarWindows, sessionsBefore, dailyFromOf, BOUND } from './stretch.mjs';
+import { stretchOf, liquidationOf, cutDaily, cutCandles, calendarWindows, sessionsBefore, dailyFromOf, lookbackGaps, windowHasGap, sessionsFromTo, BOUND } from './stretch.mjs';
 import { stopFloorPasses, aboveAveragePasses, entryTests, STOP_FLOOR_ATR } from './entry.mjs';
 import { rowOf, rowsOfResponse, reflectedAt, resultsInsideHold, calendarIndex, fetchCalendar, calendarSymbolOf, CAP_CALENDAR } from './calendar.mjs';
-import { measuresOf, setsOf, onePerStockSetsOf, readingsOf, lostBeyondPlan, combined, supportOf, groupCountsOf, GROUPS, LINES } from './counting.mjs';
+import { measuresOf, setsOf, onePerStockSetsOf, readingsOf, lostBeyondPlan, combined, supportOf, groupCountsOf, bandsOf, holdSplitOf, GROUPS, LINES } from './counting.mjs';
 import { renderReportTables } from './render.mjs';
 import { todaysList } from './run.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CARD = { C: 100, L: 98, A: 1.6, H: 104 }; // S 97.60 exactly, T 104
 const S_CARD = 97.6;
+// Several rows walk the calendar of record across 100 nights or build one-per-stock walks: about 2 s alone, more under a
+// loaded machine (a battery's after-control timed out at 5.2 s). The file's rows get 30 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 // ── The stretch ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -46,8 +49,9 @@ describe('the stretch and the data edge (prompt §3, as the founder ruled on 5 D
   });
   it('no night after the stretch\'s end: every night\'s settlement sale falls before the bound', () => {
     for (const n of st.nights) {
-      expect(n <= st.lastNight).toBe(true);
-      expect(liquidationOf(n) < BOUND).toBe(true);
+      const liq = liquidationOf(n); // one walk of the calendar per night: it is the slow part
+      expect(liq < BOUND).toBe(true);
+      expect(liq <= st.edge).toBe(true);
     }
   });
   it('a smaller cap takes the last nights, still ending at the last night', () => {
@@ -88,6 +92,28 @@ describe('the stretch and the data edge (prompt §3, as the founder ruled on 5 D
     expect(readFileSync(path.join(HERE, '..', 'base-cards-first-measurement', 'run.mjs'), 'utf8')).toContain(`return ${LIST_EXPR};`);
     expect(readFileSync(path.join(HERE, 'run.mjs'), 'utf8')).toContain(`export const todaysList = () => ${LIST_EXPR};`);
     expect(todaysList().length).toBe(131);
+  });
+});
+
+describe('the 2025 lookback: holes the adapter cannot see (a data check, recorded only)', () => {
+  const days = (from, to) => { const o = []; for (let d = from; d <= to; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); if (w !== 0 && w !== 6) o.push(d); } return o; };
+  const HOLIDAYS = ['2025-09-01', '2025-11-27', '2025-12-25'];
+  const spy2025 = days('2025-07-28', '2025-12-31').filter((d) => !HOLIDAYS.includes(d));
+  const s2026 = sessionsFromTo('2026-01-02', '2026-06-12');
+  const rows = (ds) => ds.map((date) => ({ date, close: 1 }));
+  const payloads = { SPY: rows([...spy2025, ...s2026]), X: rows([...spy2025.filter((d) => d !== '2025-12-31'), ...s2026]), Y: rows([...spy2025.filter((d) => d >= '2025-10-01'), ...s2026]) };
+  it('SPY is checked against weekdays (the holidays are its holes), every other series against SPY from its own first row', () => {
+    const g = lookbackGaps(payloads);
+    expect(g.spyMissingWeekdays).toEqual(HOLIDAYS);
+    expect(g.bySymbol).toEqual({ X: ['2025-12-31'] }); // Y starts later: no hole before its own first row
+  });
+  it('a night\'s window is the evaluator\'s 55 sessions: the 54th night of 2026 still reaches 31 Dec 2025, the 55th does not', () => {
+    const spySessions = payloads.SPY.map((r) => r.date).sort();
+    const missing = lookbackGaps(payloads).bySymbol.X;
+    expect(windowHasGap({ night: s2026[0], spySessions, missing })).toBe(true);
+    expect(windowHasGap({ night: s2026[53], spySessions, missing })).toBe(true);
+    expect(windowHasGap({ night: s2026[54], spySessions, missing })).toBe(false);
+    expect(windowHasGap({ night: s2026[0], spySessions, missing: undefined })).toBe(false);
   });
 });
 
@@ -207,22 +233,30 @@ describe('results inside the hold (prompt §4), the frozen boundary rule', () =>
   const full = (from, to) => calendarIndex({ plan: [{ label: 'w', from, to }], windows: { w: { from, to, rows: [], datesAny: (() => { const o = []; for (let d = from; d <= to; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) o.push(d); return o; })() } } });
   const idx = full('2026-02-27', '2026-03-20');
   const one = (date, timing, trade = stopTrade) => resultsInsideHold({ night: '2026-02-27', trade, rows: [{ symbol: 'X', date, timing }], index: idx });
+  // [title, report date, timing, trade, class, the session it was made on, the session whose open it reached]
   it.each([
-    ['entry day, before the open: priced in before the 10:00 fill', sess(0), 'BMO', stopTrade, 'outside', null],
-    ['entry day, after the close', sess(0), 'AMC', stopTrade, 'inside', 2],
-    ['a day strictly between, any timing', sess(2), '', stopTrade, 'inside', 3],
-    ['a weekend between: the next session', '2026-03-07', 'AMC', deadlineTrade, 'inside', 6],
-    ['the stop sale\'s day, before the open: it moved the 10:00 sale', sess(4), 'BMO', stopTrade, 'inside', 5],
-    ['the stop sale\'s day, after the close', sess(4), 'AMC', stopTrade, 'outside', null],
-    ['the due day, before the open: it moved the due close', sess(10), 'BMO', deadlineTrade, 'inside', 11],
-    ['the due day, after the close', sess(10), 'AMC', deadlineTrade, 'outside', null],
-    ['no timing on the entry day', sess(0), '', stopTrade, 'timing_unknown', null],
-    ['no timing on the exit day', sess(4), '', stopTrade, 'timing_unknown', null],
-    ['the signal night, after the close: reaches the entry session\'s open', '2026-02-27', 'AMC', stopTrade, 'outside', null],
-  ])('%s', (_, date, timing, trade, cls, session) => {
+    ['entry day, before the open: priced in before the 10:00 fill', sess(0), 'BMO', stopTrade, 'outside', null, null],
+    ['entry day, after the close: made on session 1, in the price at session 2', sess(0), 'AMC', stopTrade, 'inside', 1, 2],
+    ['a day strictly between, no timing', sess(2), '', stopTrade, 'inside', 3, 3],
+    ['a day strictly between, before the open', sess(2), 'BMO', stopTrade, 'inside', 3, 3],
+    ['a day strictly between, after the close', sess(2), 'AMC', stopTrade, 'inside', 3, 4],
+    ['a weekend between: counted on the next session', '2026-03-07', 'AMC', deadlineTrade, 'inside', 6, 6],
+    ['the stop sale\'s day, before the open: it moved the 10:00 sale', sess(4), 'BMO', stopTrade, 'inside', 5, 5],
+    ['the stop sale\'s day, after the close', sess(4), 'AMC', stopTrade, 'outside', null, null],
+    ['the due day, before the open: it moved the due close', sess(10), 'BMO', deadlineTrade, 'inside', 11, 11],
+    ['the due day, after the close', sess(10), 'AMC', deadlineTrade, 'outside', null, null],
+    ['no timing on the entry day', sess(0), '', stopTrade, 'timing_unknown', null, null],
+    ['no timing on the exit day', sess(4), '', stopTrade, 'timing_unknown', null, null],
+    ['the signal night, after the close: reaches the entry session\'s open', '2026-02-27', 'AMC', stopTrade, 'outside', null, null],
+  ])('%s', (_, date, timing, trade, cls, session, reached) => {
     const r = one(date, timing, trade);
     expect(r.cls).toBe(cls);
     expect(r.session).toBe(session);
+    expect(r.reached).toBe(reached);
+  });
+  it('two reports inside: the earlier one is recorded', () => {
+    const r = resultsInsideHold({ night: '2026-02-27', trade: deadlineTrade, rows: [{ symbol: 'X', date: sess(7), timing: 'BMO' }, { symbol: 'X', date: sess(2), timing: 'AMC' }], index: idx });
+    expect(r).toMatchObject({ cls: 'inside', session: 3, reached: 4 });
   });
   it('a failed window or a session with no rows leaves "calendar unknown", unless a report inside was found', () => {
     const failed = calendarIndex({ plan: [{ label: 'a', from: '2026-02-27', to: '2026-03-03' }, { label: 'b', from: '2026-03-04', to: '2026-03-20' }], windows: { b: { from: '2026-03-04', to: '2026-03-20', rows: [], datesAny: ['2026-03-04', '2026-03-05', '2026-03-06'] } } });
@@ -231,6 +265,9 @@ describe('results inside the hold (prompt §4), the frozen boundary rule', () =>
     const gappy = calendarIndex({ plan: [{ label: 'w', from: '2026-02-27', to: '2026-03-20' }], windows: { w: { from: '2026-02-27', to: '2026-03-20', rows: [], datesAny: ['2026-03-02', '2026-03-03', '2026-03-05', '2026-03-06'] } } });
     expect(resultsInsideHold({ night: '2026-02-27', trade: stopTrade, rows: [], index: gappy }).cls).toBe('calendar_unknown'); // 4 Mar has no row
     expect(resultsInsideHold({ night: '2026-02-27', trade: stopTrade, rows: [], index: idx }).cls).toBe('outside');
+    const allBut = (skip) => { const ds = []; for (let d = '2026-02-27'; d <= '2026-03-20'; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) if (d !== skip) ds.push(d); return calendarIndex({ plan: [{ label: 'w', from: '2026-02-27', to: '2026-03-20' }], windows: { w: { from: '2026-02-27', to: '2026-03-20', rows: [], datesAny: ds } } }); };
+    expect(resultsInsideHold({ night: '2026-02-27', trade: stopTrade, rows: [], index: allBut(sess(4)) }).cls).toBe('calendar_unknown'); // the sale's own session has no row
+    expect(resultsInsideHold({ night: '2026-02-27', trade: stopTrade, rows: [], index: allBut('2026-02-27') }).cls).toBe('outside'); // the night is not in the span
   });
   it('the fetch checks its cap before any request, never asks a window twice, and counts a failure', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'v02cal-'));
@@ -276,6 +313,19 @@ describe('the measures (prompt §5)', () => {
     expect(lostBeyondPlan(item({ stop: true, exit: 96.4 }))).toBe(false);
     expect(lostBeyondPlan(item({ stop: true, exit: 96.39 }))).toBe(true);
     expect(lostBeyondPlan(item({ stop: false, exit: 90 }))).toBe(false);
+    // fill 0.3, S 0.2 exactly, exit 0.15: the loss is exactly 1.5 times the risk. In floats 0.3 − 0.15 > 1.5 × (0.3 − 0.2).
+    const tiny = item({ stop: true, exit: 0.15 });
+    tiny.trade.fill = 0.3;
+    tiny.extra.facts = { C: 0.28, L: 0.25, A: 0.2, H: 0.5 };
+    expect(0.3 - 0.15 > 1.5 * (0.3 - 0.2)).toBe(true); // the float trap
+    expect(lostBeyondPlan(tiny)).toBe(false);
+  });
+  it('the headline subtracts the stock\'s own sector fund, not SPY', () => {
+    const x = item({ vs: 0.01, fundReturn: 0.03 }); // percent return 4 points, fund 3
+    x.extra.spyReturn = -0.02;
+    const m = measuresOf([x]);
+    expect(m.pct.median).toBeCloseTo(0.04, 12);
+    expect(m.vsFund.median).toBeCloseTo(0.01, 12);
   });
   it('the headline is the trade\'s percent return minus its fund\'s; a trade without a fund return is counted apart', () => {
     const xs = [item({ vs: 0.01 }), item({ vs: -0.03 }), { ...item({ vs: 0.5 }), extra: { ...item().extra, fundReturn: null } }];
@@ -307,6 +357,36 @@ describe('the eight readings, at their lines (prompt §5)', () => {
     expect(readingsOf(helps).readings[2]).toMatchObject({ verdict: 'true' });
     expect(readingsOf(helps).readings[2].gap).toBeCloseTo(0.0025, 12);
     expect(LINES.helps).toBe(0.0025);
+  });
+  it('2 and 3: 19 kept or 19 skipped is too few to tell; 20 is a verdict', () => {
+    const kept19 = readingsOf([...many(19, { vs: 0.02, F: true }), ...many(20, { vs: 0, F: false })]).readings;
+    expect(kept19[2]).toMatchObject({ verdict: 'too few to tell', nKept: 19, nBase: 39 });
+    expect(kept19[3]).toMatchObject({ verdict: 'too few to tell', nKept: 19, nBase: 20 });
+    const skipped19 = readingsOf([...many(20, { vs: 0.02, F: true }), ...many(19, { vs: 0, F: false })]).readings;
+    expect(skipped19[2]).toMatchObject({ verdict: 'true', nKept: 20, nBase: 39 });
+    expect(skipped19[3]).toMatchObject({ verdict: 'too few to tell', nKept: 20, nBase: 19 });
+  });
+  it('5 and 6 read A\'s own sets, apart from F\'s, and support reads each candidate\'s own readings', () => {
+    // a: kept by both (+1.2 pts); b: kept by F, skipped by A (0); c: skipped by F, kept by A (−0.2 pts). Baseline +0.333.
+    const xs = [...many(20, { vs: 0.012, F: true, A: true }), ...many(20, { vs: 0, F: true, A: false }), ...many(20, { vs: -0.002, F: false, A: true })];
+    const { readings: r, supported, supportedOwnCost } = readingsOf(xs);
+    expect(r[2]).toMatchObject({ verdict: 'true', nKept: 40, nBase: 60 }); // F kept +0.6 against +0.333
+    expect(r[3]).toMatchObject({ verdict: 'true', nKept: 40, nBase: 20 }); // against F skipped −0.2
+    expect(r[5]).toMatchObject({ verdict: 'not true', nKept: 40, nBase: 60 }); // A kept +0.5 against +0.333: 0.167 pts
+    expect(r[5].gap).toBeCloseTo(0.005 - 0.2 / 60, 12);
+    expect(r[6]).toMatchObject({ verdict: 'true', nKept: 40, nBase: 20 }); // against A skipped 0: 0.5 pts
+    expect(r[6].gap).toBeCloseTo(0.005, 12);
+    expect(r[7]).toMatchObject({ verdict: 'true', F: { nKept: 40, nBase: 60 }, A: { nKept: 40, nBase: 60 } });
+    expect(supported).toEqual({ F: 'supported', A: 'not supported' });
+    expect(supportedOwnCost).toEqual({ F: 'supported', A: 'not supported' });
+  });
+  it('supported needs READING 7 true, both candidates keeping half (the letter); the own-part variant is kept beside it', () => {
+    // F keeps 35 of 60 and helps; A keeps 5 of 60, so reading 7 is not true (review V2F-1's input).
+    const xs = [...many(30, { vs: 0.02, F: true, A: false }), ...many(25, { vs: 0, F: false, A: false }), ...many(5, { vs: 0.02, F: true, A: true })];
+    const { readings: r, supported, supportedOwnCost } = readingsOf(xs);
+    expect([r[2].verdict, r[3].verdict, r[7].F.verdict, r[7].A.verdict, r[7].verdict]).toEqual(['true', 'true', 'true', 'not true', 'not true']);
+    expect(supported.F).toBe('not supported');
+    expect(supportedOwnCost.F).toBe('supported');
   });
   it('1: baseline below zero against the fund is true; zero is not', () => {
     expect(readingsOf(many(20, { vs: -0.001 })).readings[1].verdict).toBe('true');
@@ -369,6 +449,39 @@ describe('one trade per stock, per run (prompt §5)', () => {
     expect(r.F.verdict).toBe('not true');
     expect(Math.sign(r.F.gapAll)).toBe(1);
     expect(Math.sign(r.F.gapOnePerStock)).toBe(-1);
+    expect(r.A).toMatchObject({ verdict: 'true', gapAll: 0, gapOnePerStock: 0 }); // A skips nothing: 0 and 0 keep their sign
+    expect(r.verdict).toBe('not true');
+    // The same trades with the flags on A: now A's part flips and F's (skipping nothing) holds.
+    const ys = xs.map((x) => ({ ...x, extra: { ...x.extra, entry: { F: true, A: x.extra.entry.F } } }));
+    const q = readingsOf(ys).readings[8];
+    expect(q.A.verdict).toBe('not true');
+    expect(q.F.verdict).toBe('true');
+  });
+  it('8: a gap that keeps its sign under the rule is true', () => {
+    const xs = [];
+    for (let i = 0; i < 20; i += 1) {
+      xs.push(item({ symbol: `P${i}`, F: true, vs: 0.02 }));
+      xs.push(item({ symbol: `Q${i}`, F: false, vs: 0 }));
+    }
+    expect(readingsOf(xs).readings[8].F).toMatchObject({ verdict: 'true' });
+  });
+});
+
+describe('the stop bands and the hold split (baseline only)', () => {
+  it('the bands count the replay\'s stop distance bands; the hold split counts each class and the session reported on', () => {
+    const xs = [...many(3, { F: false, vs: -0.01 }), ...many(2, { F: true, vs: 0.02 })];
+    const b = bandsOf(xs);
+    expect(b.finished).toBe(5);
+    expect(b.bands.under_0_5.perRisk.n).toBe(3);
+    expect(b.bands['0_5_to_1'].perRisk.n).toBe(2);
+    xs[0].extra.hold = { cls: 'inside', session: 3, reached: 4 };
+    xs[1].extra.hold = { cls: 'inside', session: 3, reached: 3 };
+    xs[2].extra.hold = { cls: 'calendar_unknown', session: null };
+    const h = holdSplitOf(xs);
+    expect(h.classes.inside).toMatchObject({ n: 2, gained: 0 });
+    expect(h.classes.outside).toMatchObject({ n: 2, gained: 2 });
+    expect(h.classes.calendar_unknown.n).toBe(1);
+    expect(h.insideSessions).toEqual({ 3: 2 });
   });
 });
 

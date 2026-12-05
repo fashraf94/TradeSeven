@@ -14,7 +14,8 @@
 //                           follow.mjs benchmarkReturn, unchanged). THE HEADLINE. A trade with no fund return (no
 //                           fund, a missing price or a split) is counted apart.
 //   per dollar at risk      the follower's r = (exit − fill) ÷ (fill − S); share that gained (r > 0) and the range
-//   stopped trades          count; median r; the share that LOST MORE THAN 1.5 TIMES THE PLANNED RISK, decided exactly:
+//   stopped trades          count; the median of the realized loss ÷ the planned risk, (fill − exit) ÷ (fill − S) = −r
+//                           (positive for a loss); the share that LOST MORE THAN 1.5 TIMES THE PLANNED RISK, decided exactly:
 //                           (fill − exit) > 1.5 × (fill − S), on the exact S (cards.mjs levelsOf), strict
 // Averages carry the replay's seeded resample range (tally.mjs resampleRange, unchanged). Any average over fewer than
 // 20 values prints "too few to tell" (tally.mjs averageCell). UNITS: a percent return or a gap against the fund is a
@@ -23,7 +24,9 @@
 // ONE TRADE PER STOCK (prompt §5): the replay's rule (trades.mjs onePerStock, unchanged) applied to EACH RUN'S OWN
 // trades: a trade a candidate skipped never held the stock, so a later trade the baseline's rule blocked can be the
 // candidate's. Under the rule, the "skipped" column is the baseline's one-per-stock trades that the candidate's test
-// fails (what the rule-limited baseline traded and the candidate would not have).
+// fails (what the rule-limited baseline traded and the candidate would not have). So under the rule a candidate's kept
+// and skipped trades are NOT a partition of the baseline's (a kept trade can be one the baseline's rule blocked), and the
+// trades table's "skipped" cell is the skipped set's own count, never a difference (reviews V2R-1, V2F-7).
 //
 // THE EIGHT READINGS (prompt §5), per group, each "true", "not true" or "too few to tell". A gap is rounded to 9
 // decimals before it meets its line (the replay's review R-4: a gap exactly on the line must not read a hair off it).
@@ -36,11 +39,15 @@
 //   7  each candidate keeps at least half of baseline's finished trades (2·kept ≥ baseline), with F's and A's parts
 //                                                                                 too few: under 20 baseline trades
 //   8  readings 2 and 5 keep their sign under one trade per stock: the sign of (kept − baseline) on the averages
-//      against the fund is the same with every trade and under the rule, with F's and A's parts
+//      against the fund is the same with every trade and under the rule, with F's and A's parts; a gap of exactly 0
+//      (after rounding) is a sign of its own: 0 and 0 keep their sign, 0 and +0.5 points do not (review V2F-6)
 //                                                                                 too few: under 20 on any side
 // A combined reading (7, 8) is true when both parts are, not true when either is not, else too few to tell.
-// SUPPORTED (prompt §5, "How to read them"), per candidate per group: its "helps" and "skips the right trades" readings
-// and its part of reading 7 all true. NOT SUPPORTED when any of the three is not true. Otherwise too few to tell.
+// SUPPORTED (prompt §5, "How to read them", built to the letter: "its 'helps' and 'skips the right trades' readings are
+// both true AND READING 7 IS TRUE"), per candidate per group: its helps and skips readings true and reading 7's COMBINED
+// verdict true (both candidates keep half). NOT SUPPORTED when any of the three is not true. Otherwise too few to tell.
+// Beside it, frozen with it and printed only in the exact values, supportedOwnCost reads the candidate's own part of
+// reading 7 instead (review V2F-1); the report raises it as a founder question only if the two differ in a group.
 
 import { toDecimal, subtractDecimal, multiplyDecimal, compareDecimal } from '../../../api/_utils/setupEvaluator/evidenceValues.js';
 import { levelsOf } from '../base-cards-first-measurement/cards.mjs';
@@ -55,7 +62,7 @@ export const GROUPS = Object.freeze([
   Object.freeze({ id: 'trend', label: 'Trend Follower', card: true }),
   Object.freeze({ id: 'field', label: 'The field', card: false }),
 ]);
-export const SET_IDS = Object.freeze(['baseline', 'F', 'A', 'FA', 'skippedF', 'skippedA']);
+export const SET_IDS = Object.freeze(['baseline', 'F', 'A', 'FA', 'skippedF', 'skippedA', 'skippedFA']);
 
 const TRUE = 'true';
 const NOT_TRUE = 'not true';
@@ -98,7 +105,7 @@ export function measuresOf(items) {
     pct: { n: pct.length, median: median(pct), average: averageCell(pct, { withRange: true }) },
     vsFund: { n: vs.length, missing: fin.length - vs.length, median: median(vs), average: averageCell(vs, { withRange: true }) },
     perRisk: resultOf(fin.map((x) => x.trade.r)),
-    stopped: { n: stopped.length, medianR: median(stopped.map((x) => x.trade.r)), beyond, share: stopped.length ? beyond / stopped.length : null },
+    stopped: { n: stopped.length, medianR: median(stopped.map((x) => x.trade.r)), medianLoss: median(stopped.map((x) => -x.trade.r)), beyond, share: stopped.length ? beyond / stopped.length : null },
   };
 }
 
@@ -111,6 +118,7 @@ export function setsOf(items) {
     FA: items.filter((x) => x.extra.entry.F && x.extra.entry.A),
     skippedF: items.filter((x) => !x.extra.entry.F),
     skippedA: items.filter((x) => !x.extra.entry.A),
+    skippedFA: items.filter((x) => !(x.extra.entry.F && x.extra.entry.A)),
   };
 }
 
@@ -122,6 +130,7 @@ export function onePerStockSetsOf(items) {
     baseline: base,
     F: onePerStock(s.F), A: onePerStock(s.A), FA: onePerStock(s.FA),
     skippedF: base.filter((x) => !x.extra.entry.F), skippedA: base.filter((x) => !x.extra.entry.A),
+    skippedFA: base.filter((x) => !(x.extra.entry.F && x.extra.entry.A)),
   };
 }
 
@@ -182,8 +191,8 @@ function tameReading(baseline, kept) {
   if (sb.length < TOO_FEW || sk.length < TOO_FEW) return tooFew({ nBase: sb.length, nKept: sk.length });
   const b = count(sb, (x) => lostBeyondPlan(x));
   const k = count(sk, (x) => lostBeyondPlan(x));
-  // b/nB − k/nK ≥ 0.10  ⟺  10·(b·nK − k·nB) ≥ nB·nK (whole numbers; no float at the line)
-  const ok = 10 * (b * sk.length - k * sb.length) >= sb.length * sk.length;
+  // b/nB − k/nK ≥ 0.10  ⟺  10·(b·nK − k·nB) ≥ nB·nK (whole numbers; no float at the line; 10 = 1 ÷ LINES.tame)
+  const ok = Math.round(1 / LINES.tame) * (b * sk.length - k * sb.length) >= sb.length * sk.length;
   return said(ok, { nBase: sb.length, nKept: sk.length, beyondBase: b, beyondKept: k, shareBase: b / sb.length, shareKept: k / sk.length });
 }
 
@@ -235,18 +244,19 @@ export function readingsOf(items) {
   const signF = signPart(s.F, s.baseline, o.F, o.baseline);
   const signA = signPart(s.A, s.baseline, o.A, o.baseline);
   out[8] = { verdict: combined([signF, signA]), F: signF, A: signA };
-  const supported = { F: supportOf(out[2], out[3], costF), A: supportOf(out[5], out[6], costA) };
-  return { readings: out, supported };
+  const supported = { F: supportOf(out[2], out[3], out[7]), A: supportOf(out[5], out[6], out[7]) };
+  const supportedOwnCost = { F: supportOf(out[2], out[3], costF), A: supportOf(out[5], out[6], costA) };
+  return { readings: out, supported, supportedOwnCost };
 }
 
 /** Every count for one group (prompt §5): the sets' measures, under one trade per stock too, the bands, the hold split, the readings. */
 export function groupCountsOf(items) {
-  const { readings, supported } = readingsOf(items);
+  const { readings, supported, supportedOwnCost } = readingsOf(items);
   return {
     runs: measuresOfSets(setsOf(items)),
     onePerStock: measuresOfSets(onePerStockSetsOf(items)),
     bands: bandsOf(items),
     hold: holdSplitOf(items),
-    readings, supported,
+    readings, supported, supportedOwnCost,
   };
 }

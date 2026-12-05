@@ -68,15 +68,15 @@ function setTables(counts, variant) {
   };
   out.push('**The trades**', '', each(['Followed', 'Finished', 'Not graded (why)', 'By the stop', 'At the deadline', 'Exit at the open (no 10:00 price)', 'Baseline trades skipped (share)'],
     (m, all, k) => [m.followed, m.finished, `${m.notGraded} (${why(m.notGradedWhy)})`, m.byStop, m.atDeadline, m.exitOpenUsed,
-      k === 'baseline' ? '–' : `${all.baseline.finished - m.finished} (${share(all.baseline.finished - m.finished, all.baseline.finished)})`]));
+      k === 'baseline' ? '–' : `${all[`skipped${k}`].finished} (${share(all[`skipped${k}`].finished, all.baseline.finished)})`]));
   out.push('', '**Percent return** (raw prices, before cost)', '', each(['Finished', 'Median', 'Average', '90% range of the average'],
     (m) => [m.pct.n, pcs(m.pct.median), avg(m.pct.average, pcs), rng(m.pct.average, pcs)]));
   out.push('', '**Against the sector fund** (the trade\'s percent return minus its fund\'s over the same two moments; the headline)', '', each(['With a fund return', 'Without one', 'Median', 'Average', '90% range of the average'],
     (m) => [m.vsFund.n, m.vsFund.missing, pts(m.vsFund.median), avg(m.vsFund.average, pts), rng(m.vsFund.average, pts)]));
   out.push('', '**Per dollar at risk** (shown, not the headline)', '', each(['Finished', 'Share that gained', 'Median', 'Average', '90% range of the average', 'Best', 'Worst'],
     (m) => [m.perRisk.n, share(m.perRisk.gained, m.perRisk.n), f2(m.perRisk.median), avg(m.perRisk.average, f2), rng(m.perRisk.average, f2), f2(m.perRisk.best), f2(m.perRisk.worst)]));
-  out.push('', '**Stopped trades**', '', each(['Stopped', 'Result per dollar at risk, median', 'Lost more than 1.5 times the planned risk'],
-    (m) => [m.stopped.n, f2(m.stopped.medianR), beyondCell(m)]));
+  out.push('', '**Stopped trades**', '', each(['Stopped', 'Realized loss ÷ planned risk, median (positive is a loss)', 'Lost more than 1.5 times the planned risk'],
+    (m) => [m.stopped.n, f2(m.stopped.medianLoss), beyondCell(m)]));
   const ks = ['F', 'A'].map((c) => [c, c === 'F' ? 'F, the stop floor' : 'A, the average check']);
   const kvs = [head(['Group', 'Candidate', 'Kept / skipped finished', 'Against the fund: kept average', 'Skipped average', 'Kept median', 'Skipped median', 'Percent return: kept average', 'Skipped average', 'Per dollar at risk: kept average', 'Skipped average', 'Stopped beyond 1.5×: kept', 'Skipped'])];
   for (const g of GROUPS) {
@@ -98,6 +98,8 @@ export function renderReportTables(counts) {
   for (const g of GROUPS) out.push(row([g.label, ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => readingCell(k, counts.groups[g.id].readings[k]))]));
   out.push('', head(['Group', 'Candidate F, the stop floor', 'Candidate A, the average check']));
   for (const g of GROUPS) out.push(row([g.label, `**${counts.groups[g.id].supported.F}**`, `**${counts.groups[g.id].supported.A}**`]));
+  out.push('', 'Supported needs a candidate\'s helps and skips readings true and reading 7 true (both candidates keep half), as §5 reads. With each candidate\'s own part of reading 7 in its place, the verdicts would be:', '', head(['Group', 'F, own part of reading 7', 'A, own part of reading 7', 'Same as above']));
+  for (const g of GROUPS) { const c = counts.groups[g.id]; out.push(row([g.label, c.supportedOwnCost.F, c.supportedOwnCost.A, c.supportedOwnCost.F === c.supported.F && c.supportedOwnCost.A === c.supported.A ? 'yes' : '**no**'])); }
   out.push('', '**Exact values behind the verdicts**', '');
   for (const g of GROUPS) {
     out.push(`- **${g.label}**`);
@@ -113,7 +115,7 @@ export function renderReportTables(counts) {
   for (const g of GROUPS) for (const [k, v] of Object.entries(counts.groups[g.id].noEntryPriceWhy).sort()) out.push(row([g.label, k, v]));
 
   out.push('', '### Every trade', '', setTables(counts, 'runs'));
-  out.push('', '### One trade per stock', '', 'Each run\'s own trades under the replay\'s rule: a stock a group already holds is not bought again until it is sold. Under the rule, "skipped" is the baseline\'s one-per-stock trades that the candidate\'s test fails.', '', setTables(counts, 'onePerStock'));
+  out.push('', '### One trade per stock', '', 'Each run\'s own trades under the replay\'s rule: a stock a group already holds is not bought again until it is sold. Under the rule, "skipped" is the baseline\'s one-per-stock trades that the candidate\'s test fails, so a candidate\'s kept and skipped trades need not add up to the baseline\'s: a kept trade can be one the baseline\'s rule blocked.', '', setTables(counts, 'onePerStock'));
 
   out.push('', '### The stop\'s distance in signal-day average ranges (baseline only)', '', head(['Group', 'Finished', ...ATR_BANDS.map((b) => `${b.label}: trades, median, average per dollar at risk`), ...ATR_BANDS.map((b) => `${b.label}: average against the fund`)]));
   for (const g of GROUPS) {
@@ -121,7 +123,7 @@ export function renderReportTables(counts) {
     out.push(row([g.label, b.finished, ...ATR_BANDS.map((x) => { const r = b.bands[x.id].perRisk; return `${r.n}, ${f2(r.median)}, ${avg(r.average, f2)}`; }), ...ATR_BANDS.map((x) => avg(b.bands[x.id].vsFund.average, pts))]));
   }
 
-  out.push('', '### Results inside the hold (baseline only; recorded, not a gate)', '', head(['Group', 'Finished', ...HOLD_CLASSES.map((c) => `${HOLD_LABELS[c]}: trades, gained, median and average against the fund`), 'Session of the first report inside (trades)']));
+  out.push('', '### Results inside the hold (baseline only; recorded, not a gate)', '', head(['Group', 'Finished', ...HOLD_CLASSES.map((c) => `${HOLD_LABELS[c]}: trades, gained, median and average against the fund`), 'Session the first report inside was made on (trades)']));
   for (const g of GROUPS) {
     const h = counts.groups[g.id].hold;
     out.push(row([g.label, h.finished, ...HOLD_CLASSES.map((c) => { const x = h.classes[c]; return `${x.n}, ${share(x.gained, x.n)}, ${pts(x.vsFund.median)}, ${avg(x.vsFund.average, pts)}`; }),
@@ -153,7 +155,7 @@ const READING_SENTENCES = {
 function candidateLine(x) {
   const e = x.extra.entry;
   const vs = typeof x.extra.fundReturn === 'number' ? pts(x.trade.exit.price / x.trade.fill - 1 - x.extra.fundReturn) : 'no fund return';
-  const hold = x.extra.hold?.cls === 'inside' ? `results inside the hold (reached the price on session ${x.extra.hold.session})` : (HOLD_LABELS[x.extra.hold?.cls] ?? '–');
+  const hold = x.extra.hold?.cls === 'inside' ? `results inside the hold (reported on session ${x.extra.hold.session}, in the price from session ${x.extra.hold.reached}'s open)` : (HOLD_LABELS[x.extra.hold?.cls] ?? '–');
   return `F ${e.F ? 'keeps it' : 'skips it'}; A ${e.A ? 'keeps it' : 'skips it'} · against the sector fund ${vs} · ${hold}`;
 }
 

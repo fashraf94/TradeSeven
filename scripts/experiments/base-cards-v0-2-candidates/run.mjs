@@ -44,7 +44,7 @@ import { windowBarStart, firstWindowPrice, priceBasisChanged } from '../base-car
 import { levelsOf, planAt, factsOf } from '../base-cards-first-measurement/cards.mjs';
 import { followTrade, benchmarkReturn } from '../base-cards-ten-session-replay/follow.mjs';
 import { plansOf, closeQualifiedSymbols, entryClassOf } from '../base-cards-ten-session-replay/trades.mjs';
-import { stretchOf, nextOf, dailyFromOf, cutDaily, cutCandles, sessionsBefore, calendarWindows, PROBE_SESSIONS_BEFORE } from './stretch.mjs';
+import { stretchOf, nextOf, dailyFromOf, cutDaily, cutCandles, sessionsBefore, calendarWindows, lookbackGaps, windowHasGap, PROBE_SESSIONS_BEFORE } from './stretch.mjs';
 import { entryTests } from './entry.mjs';
 import { fetchCalendar, calendarIndex, resultsInsideHold, calendarSymbolOf, CAP_CALENDAR } from './calendar.mjs';
 import { GROUPS, groupCountsOf } from './counting.mjs';
@@ -220,6 +220,9 @@ async function main() {
   const dailyFailed = dailyLog.filter((e) => !e.outcome.startsWith('rows:')).map((e) => e.symbol);
   say(`daily: ${Object.keys(payloads).length} of ${dailyPlan.length} series on hand; requests ${dailyLog.length}; failed: ${dailyFailed.join(', ') || 'none'}`);
   for (const s of [SPY, ...SECTOR_FUNDS]) if (!payloads[s]) die(`no daily series for ${s}`);
+  const gaps = lookbackGaps(payloads, { spy: SPY });
+  const spySessions = payloads[SPY].map((r) => r.date).sort();
+  say(`the 2025 lookback (no adjacency check there): SPY lacks ${gaps.spyMissingWeekdays.length} weekdays (${gaps.spyMissingWeekdays.join(', ') || 'none'}); ${Object.keys(gaps.bySymbol).length} other series lack one or more of SPY's 2025 dates`);
 
   // ── 4. Stage 1, written to disk and read back. ──
   const fundOf = (s) => TICKER_TO_SECTOR[s] ?? null;
@@ -263,6 +266,8 @@ async function main() {
   const index = calendarIndex({ plan: windows, windows: cal.windows });
   const noRowDays = Object.entries(index.covered).filter(([d, v]) => v === false && new Date(`${d}T12:00:00Z`).getUTCDay() % 6 !== 0).map(([d]) => d);
   say(`calendar: ${Object.keys(cal.windows).length} of ${windows.length} windows answered; requests ${cal.made}; failed: ${cal.failed.join(', ') || 'none'}; weekdays with no row of any exchange: ${noRowDays.join(', ') || 'none'}`);
+  const rawRows = Object.fromEntries(Object.entries(cal.windows).map(([k, w]) => [k, w.rawRows ?? null]));
+  say(`calendar rows per window (raw, any exchange): ${Object.entries(rawRows).map(([k, n]) => `${k.slice(0, 3)} ${n}`).join(', ')}`);
 
   // ── 8. The trades. ──
   const plans = plansOf(records);
@@ -304,7 +309,10 @@ async function main() {
       fundReturn: hasFund ? benchmarkReturn({ trade, payload: payloads[fund], candles: candles[fund] || null, basisChangedOn: basisOf(fund) }) : null,
       spyReturn: benchmarkReturn({ trade, payload: payloads[SPY], candles: candles[SPY] || null, basisChangedOn: basisOf(SPY) }),
       entry: { F: tests.F, A: tests.A },
-      hold: trade.status === 'finished' ? resultsInsideHold({ night: k.night, trade, rows: index.bySymbol[calendarSymbolOf(k.symbol)] || [], index }) : { cls: null, session: null, reports: [] },
+      // Within 1e-5 of either candidate's line: the vendor's float noise could have decided it (review V2R-8). Recorded only.
+      nearLine: { F: Math.abs(tests.P - levelsOf(k.rec.facts).S - 0.5 * k.rec.facts.A) <= 1e-5, A: Math.abs(tests.P - sma20) <= 1e-5 },
+      lookbackGap: windowHasGap({ night: k.night, spySessions, missing: gaps.bySymbol[k.symbol] }),
+      hold: trade.status === 'finished' ? resultsInsideHold({ night: k.night, trade, rows: index.bySymbol[calendarSymbolOf(k.symbol)] || [], index }) : { cls: null, session: null, reached: null, reports: [] },
     };
   }
   const all = Object.values(followed);
@@ -313,11 +321,19 @@ async function main() {
   if (running > 0) die('a trade is still running at the edge: the stretch is wrong');
   const latest = all.filter((t) => t.status === 'finished').map((t) => (t.exit.kind === 'stop' ? t.exit.session : t.exit.settlementSale.session)).sort().pop();
   if (latest && latest >= stretch.bound) die(`a sale falls on ${latest}, not before the bound`);
-  // F's skips are exactly the baseline trades in the replay's closest band, trade for trade.
-  const skipF = Object.keys(followed).filter((k) => !extras[k].entry.F).sort();
+  // The followed trades are exactly the baseline entries (a skipped entry is followed too), and F's skips, read from the
+  // entries, are exactly the baseline trades in the replay's closest band, trade for trade.
+  const baselineKeys = Object.keys(entries).filter((k) => entries[k].baseline).sort();
+  if (JSON.stringify(baselineKeys) !== JSON.stringify(Object.keys(followed).sort())) die(`${baselineKeys.length} baseline entries but ${Object.keys(followed).length} followed trades: a bug`);
+  const skipF = baselineKeys.filter((k) => !entries[k].F);
+  if (baselineKeys.filter((k) => !entries[k].A).some((k) => !followed[k])) die('a trade A skips was not followed: a bug');
   const bandLow = Object.keys(followed).filter((k) => followed[k].stopDistanceBand === 'under_0_5').sort();
   if (JSON.stringify(skipF) !== JSON.stringify(bandLow)) die(`F skips ${skipF.length} trades but ${bandLow.length} sit in the closest band: a bug`);
-  say(`checks: no trade running; the latest sale ${latest}; F skips the ${skipF.length} trades of the closest stop band, trade for trade`);
+  say(`checks: no trade running; the latest sale ${latest}; every baseline entry followed (${baselineKeys.length}); F skips the ${skipF.length} trades of the closest stop band, trade for trade`);
+  const nearF = Object.values(extras).filter((x) => x.nearLine.F).length;
+  const nearA = Object.values(extras).filter((x) => x.nearLine.A).length;
+  const gapTrades = Object.values(extras).filter((x) => x.lookbackGap).length;
+  say(`recorded: ${nearF} trades within 1e-5 of F's line, ${nearA} of A's; ${gapTrades} trades whose window holds a 2025 date the stock lacks`);
 
   // ── 9. The counts and the outputs. ──
   const itemsByGroup = {};
@@ -335,13 +351,16 @@ async function main() {
     }
     const items = gp.filter((p) => followed[p.key]).map((p) => ({ plan: p, trade: followed[p.key], extra: extras[p.key] }));
     itemsByGroup[g.id] = items;
-    groups[g.id] = { entries: e, noEntryPriceWhy, ...groupCountsOf(items) };
+    const fin = items.filter((x) => x.trade.status === 'finished');
+    groups[g.id] = { entries: e, noEntryPriceWhy, recorded: { lookbackGap: fin.filter((x) => x.extra.lookbackGap).length, nearLineF: fin.filter((x) => x.extra.nearLine.F).length, nearLineA: fin.filter((x) => x.extra.nearLine.A).length }, ...groupCountsOf(items) };
   }
   const counts = {
     meta: {
       dry, stretch: { first: stretch.first, last: stretch.lastNight, named: stretch.named, shortBy: stretch.shortBy, bound: stretch.bound, edge: stretch.edge, lastLiquidation: stretch.lastLiquidation },
       list: list.length, daily: { planned: dailyPlan.length, made: dailyLog.length, failed: dailyFailed }, intraday: { planned: intradayPlan.length, made: intradayLog.length, failed: intradayFailed, hoursBack },
-      calendar: { windows: windows.length, made: cal.made, failed: cal.failed, noRowDays }, probes, setupSources: sources,
+      calendar: { windows: windows.length, made: cal.made, failed: cal.failed, noRowDays, rawRows }, probes, setupSources: sources,
+      lookback: { spyMissingWeekdays: gaps.spyMissingWeekdays, seriesWithGaps: Object.keys(gaps.bySymbol).length, gapsBySeries: gaps.bySymbol, trades: gapTrades },
+      nearLine: { F: nearF, A: nearA },
       distinctEntries: all.length, latestSale: latest, elapsedMs: Date.now() - t0,
     },
     groups,

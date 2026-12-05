@@ -25,6 +25,7 @@ import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
 import { sessionAfter, nextSessionDate } from '../../../api/_utils/practiceField/windows.js';
 import { barStartMs } from '../../../api/_utils/filmTape/bars.js';
 import { holdingSessions, DEADLINE_SESSIONS } from '../base-cards-ten-session-replay/follow.mjs';
+import { MIN_COMPLETED_BARS } from '../../../api/_utils/setupEvaluator/thresholds.js';
 
 /** The replay's first night: no trade of this stretch may touch it or anything later (prompt §3). */
 export const BOUND = '2026-06-15';
@@ -135,4 +136,46 @@ export function sessionsFromTo(a, b) {
   let d = getSessionForDate(a)?.isTradingDay ? a : nextSessionDate(a);
   while (d && d <= b) { out.push(d); d = nextSessionDate(d); }
   return out;
+}
+
+// ── The 2025 lookback (a data check; review V2R-2) ───────────────────────────────────────────────────────────────────
+// The calendar of record names no 2025 session, so the evaluator's adjacency check is off for any pair of rows that
+// touches 2025 (dailyBarsAdapter.js, "Adjacency inside the maintained years"): a series that lacks a 2025 session's row
+// is read without a refusal, and its window then reaches one row further back. Nothing here changes stage 1 or any
+// trade; it finds those holes so the report can count the trades they touch. SPY is checked against plain weekdays (its
+// own holes should be the 2025 exchange holidays in range), every other series against SPY's 2025 dates from its own
+// first row on.
+
+const addDay = (d) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const isWeekday = (d) => { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); return w !== 0 && w !== 6; };
+
+/** { spyDates, spyMissingWeekdays, bySymbol: { symbol: [SPY dates it lacks] } } over the rows dated up to `until`. */
+export function lookbackGaps(payloads, { spy = 'SPY', until = '2025-12-31' } = {}) {
+  const datesOf = (s) => (Array.isArray(payloads[s]) ? payloads[s] : []).map((r) => r?.date).filter((d) => typeof d === 'string' && d <= until).sort();
+  const spyDates = datesOf(spy);
+  const spySet = new Set(spyDates);
+  const spyMissingWeekdays = [];
+  if (spyDates.length) for (let d = spyDates[0]; d <= until; d = addDay(d)) if (isWeekday(d) && !spySet.has(d)) spyMissingWeekdays.push(d);
+  const bySymbol = {};
+  for (const s of Object.keys(payloads).sort()) {
+    if (s === spy) continue;
+    const own = datesOf(s);
+    if (own.length === 0) continue;
+    const have = new Set(own);
+    const missing = spyDates.filter((d) => d >= own[0] && !have.has(d));
+    if (missing.length) bySymbol[s] = missing;
+  }
+  return { spyDates, spyMissingWeekdays, bySymbol };
+}
+
+/**
+ * Whether the evaluator's window for `night` (its MIN_COMPLETED_BARS sessions ending at the night, counted in SPY's
+ * sessions) holds a date the series lacks. `spySessions`: SPY's dates, sorted; `missing`: lookbackGaps' list.
+ */
+export function windowHasGap({ night, spySessions, missing, bars = MIN_COMPLETED_BARS }) {
+  if (!Array.isArray(missing) || missing.length === 0) return false;
+  const i = spySessions.indexOf(night);
+  if (i < 0) throw new Error(`windowHasGap: ${night} is not one of SPY's sessions`);
+  const start = spySessions[Math.max(0, i - (bars - 1))];
+  return missing.some((d) => d >= start && d <= night);
 }

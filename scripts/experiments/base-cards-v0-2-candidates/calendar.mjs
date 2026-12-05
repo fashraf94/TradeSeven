@@ -22,7 +22,8 @@
 // COVERAGE (added here): each window keeps the distinct report dates of every row it returned, any exchange. A trading
 // session inside a trade's hold whose window failed, or returned no row of any exchange dated that session, leaves the
 // trade's answer "calendar unknown" unless a report inside the hold was already found. A truncated answer would show as
-// days with no rows.
+// days with no rows, if it were cut in date order; nothing shows the endpoint caps its answer (the product's capture held
+// 3,531 rows for two days), so each window's raw row count is kept and printed, not judged (review V2F-4).
 //
 // INSIDE THE HOLD, FROZEN (prompt §4: between the entry and the exit the card gave it). The entry is at 10:00 on
 // session 1; the exit is a stop sale at 10:00 on its sale session, or the deadline's value at the due session's close.
@@ -37,8 +38,10 @@
 //   the exit's day, after the close           no
 //   no timing, on the entry or the exit day   timing unknown, counted apart
 // A trade is "inside" when any report is inside; else "calendar unknown" (above); else "timing unknown" when any report
-// is unclear; else "outside". The session recorded is the trade session (session 1 = the entry session) whose open
-// first reflects the earliest report inside.
+// is unclear; else "outside". The SESSION recorded (prompt §4, "on which session of the trade") is the trade session
+// (session 1 = the entry session) on whose date the company reported, for the earliest report inside; a report dated on
+// a day with no session counts on the session after it. Beside it, REACHED is the session whose open first reflects that
+// report (an AMC report on session 3 is session 3, reached 4). Review V2R-5; the inside rule above is unchanged.
 
 import { closeSync, existsSync, openSync, unlinkSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -122,7 +125,7 @@ export async function fetchCalendar({ plan, dir, apiKey, cap = CAP_CALENDAR, req
   const failed = [];
   for (const p of plan) {
     const f = path.join(dir, 'calendar', `${p.label}.json`);
-    if (existsSync(f)) { const w = JSON.parse(readFileSync(f, 'utf8')); windows[p.label] = { from: w.from, to: w.to, rows: w.rows, datesAny: w.datesAny }; } else failed.push(p.label);
+    if (existsSync(f)) { const w = JSON.parse(readFileSync(f, 'utf8')); windows[p.label] = { from: w.from, to: w.to, rows: w.rows, datesAny: w.datesAny, rawRows: w.rawRows }; } else failed.push(p.label);
   }
   return { windows, failed, made: counter.made };
 }
@@ -162,10 +165,11 @@ export function reflectedAt(date, timing) {
 
 /**
  * Results inside one finished trade's hold (see the header). `rows` are the symbol's calendar rows; `index` is
- * calendarIndex's output. Returns { cls, session (the trade session of the first inside report, or null), reports }.
+ * calendarIndex's output. Returns { cls, session (the trade session the earliest inside report was made on, or null),
+ * reached (the session whose open first reflects it, or null), reports }.
  */
 export function resultsInsideHold({ night, trade, rows, index }) {
-  if (trade.status !== 'finished') return { cls: null, session: null, reports: [] };
+  if (trade.status !== 'finished') return { cls: null, session: null, reached: null, reports: [] };
   const sessions = holdingSessions(trade.entrySession);
   const m = sessions.indexOf(trade.exit.session);
   if (m < 1) throw new Error('resultsInsideHold: the exit session is not a session of the hold');
@@ -175,16 +179,18 @@ export function resultsInsideHold({ night, trade, rows, index }) {
     const ks = at ? at.map((s) => sessions.indexOf(s)) : [];
     const inside = ks.map((k) => k >= 1 && k <= m);
     const where = !at ? 'outside' : inside.every(Boolean) ? 'inside' : inside.some(Boolean) ? 'unclear' : 'outside';
-    reports.push({ date: r.date, timing: r.timing, where, session: where === 'inside' ? Math.min(...ks) + 1 : null });
+    const own = sessions.indexOf(r.date);
+    const reportK = own >= 0 ? own : Math.min(...ks); // a day with no session: the session after it (reflectedAt's next)
+    reports.push({ date: r.date, timing: r.timing, where, session: where === 'inside' ? reportK + 1 : null, reached: where === 'inside' ? Math.min(...ks) + 1 : null });
   }
-  const firstInside = reports.filter((x) => x.where === 'inside').map((x) => x.session);
-  if (firstInside.length) return { cls: 'inside', session: Math.min(...firstInside), reports };
+  const firstInside = reports.filter((x) => x.where === 'inside').sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (firstInside.length) return { cls: 'inside', session: firstInside[0].session, reached: firstInside[0].reached, reports };
   // Only a report dated from the entry session to the exit's session can be inside: every session in that span must
   // have answered with rows, and no window covering any day of it (a weekend included) may have failed.
   const span = sessions.slice(0, m + 1);
   const failed = index.failedRanges.some((f) => f.from <= span[span.length - 1] && f.to >= span[0]);
   const gap = span.some((d) => index.covered[d] !== true);
-  if (failed || gap) return { cls: 'calendar_unknown', session: null, reports };
-  if (reports.some((x) => x.where === 'unclear')) return { cls: 'timing_unknown', session: null, reports };
-  return { cls: 'outside', session: null, reports };
+  if (failed || gap) return { cls: 'calendar_unknown', session: null, reached: null, reports };
+  if (reports.some((x) => x.where === 'unclear')) return { cls: 'timing_unknown', session: null, reached: null, reports };
+  return { cls: 'outside', session: null, reached: null, reports };
 }
