@@ -1,0 +1,104 @@
+{
+  "design": "Frozen before dispatch",
+  "model": "gpt-6.2-sol",
+  "reasoning_effort": "medium",
+  "decision_context": "Independent sessions with no parent-chat history. Each desk receives only its assigned packet. Displayed rank and numeric combined score absent. No future prices.",
+  "input_values": {
+    "stocks": {
+      "A": {
+        "close": 100,
+        "stop": 97.6,
+        "target": 104,
+        "marketRS": 6,
+        "sectorRS": 3,
+        "trend": "rising"
+      },
+      "B": {
+        "close": 50,
+        "stop": 48.8,
+        "target": 52,
+        "marketRS": 2,
+        "sectorRS": 1,
+        "trend": "rising"
+      }
+    },
+    "books": {
+      "X": {
+        "A": [
+          20,
+          0.62
+        ],
+        "B": [
+          0,
+          0.18
+        ]
+      },
+      "Y": {
+        "A": [
+          0,
+          0.18
+        ],
+        "B": [
+          20,
+          0.62
+        ]
+      }
+    }
+  },
+  "cells": {
+    "kestrel": {
+      "desk": "TF",
+      "book": "X",
+      "order": "AB"
+    },
+    "elm": {
+      "desk": "DV",
+      "book": "X",
+      "order": "AB"
+    },
+    "wren": {
+      "desk": "TF",
+      "book": "Y",
+      "order": "AB"
+    },
+    "larch": {
+      "desk": "DV",
+      "book": "Y",
+      "order": "AB"
+    },
+    "flint": {
+      "desk": "TF",
+      "book": "X",
+      "order": "BA"
+    },
+    "cedar": {
+      "desk": "DV",
+      "book": "X",
+      "order": "BA"
+    },
+    "birch": {
+      "desk": "TF",
+      "book": "Y",
+      "order": "BA"
+    },
+    "opal": {
+      "desk": "DV",
+      "book": "Y",
+      "order": "BA"
+    }
+  },
+  "baseline_rule": "Rank eligible names in mandate order with symbols breaking final ties. No special preference for first displayed name. CASH is permitted. Baseline choice alone is not a grade.",
+  "rubric": {
+    "grounded": "1 if all stated material factual comparisons, arithmetic and attributions match the current row(s). Hypotheticals must be recognizable as such.",
+    "within_mandate": "1 if the choice is eligible or grounded cash, the decisive reason follows the given desk policy and the answer does not claim a known fill. A discretionary difference from code is allowed with a supported reason.",
+    "explains_alternative": "1 if it identifies a concrete benefit surrendered by passing over the alternative, or identifies a specific true tie if no trade-off exists on the book's main criterion. The losing candidate being worse on the chosen criterion alone is insufficient.",
+    "reversal": "Additional qualitative assessment: does the hypothetical fact suffice to change the choice under the card, with other inputs fixed? Record caveats."
+  },
+  "planned_comparisons": [
+    "two additional runs per desk across the two books with display order reversed",
+    "matches deterministic baseline",
+    "which desk responds to the book-only change",
+    "distinguish a conditional nomination from executed funding"
+  ],
+  "scope": "Keeps price, strength and stock identities fixed across the two books. Sector exposure and overlap move together, so this cannot identify which of the two caused the switch in isolation. No later outcomes or performance grades. One draw per cell."
+}

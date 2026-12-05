@@ -1,0 +1,11 @@
+FantasyTrades Ideas Portfolio | independent paper desk decision
+Decision time: after the completed 1 December 2026 session. This is a fictional book and fictional stocks. You have one open short slot and enough cash and risk capacity for either stock. Decide which single name to nominate for the next session's first window, or choose cash. Both rows are from the same completed session, from a final valid Pullback and Resume record. Required inputs are complete. Prices and levels share the same basis. The columns “sector exposure” and “overlap” describe the invested book at this cutoff. Overlap is the invested-weighted sum of positive trailing 60-session correlations. The list is in display order. No names or ranks beyond these two are available.
+Common card: long positions. At the signal close and again at the next session's 10:00 a.m. Eastern book window, stop < price < target and (target − price) must be at least (price − stop). Equality at 1:1 passes. Hold levels fixed. Only the signal-close price is known. A nightly nomination reserves consideration. Code makes the later funding check. You may pass on an eligible name for a reason supported by the packet.
+
+Your desk: Trend Follower. Card trend-follower/pullback-resume/v0.1. Seek leadership. Require positive 20-session stock/SPY and stock/sector-fund relative-strength changes and a rising 10-session stock/SPY trend. Rank qualified names by 20-session stock/SPY change descending, then stock/sector change descending, then symbol ascending.
+
+symbol | close | frozen stop | frozen target | 20-session stock/SPY | 20-session stock/sector | 10-session stock/SPY trend | sector exposure | overlap
+B | $50.00 | $48.80 | $52.00 | +2% | +1% | rising | 0% | 0.18
+A | $100.00 | $97.60 | $104.00 | +6% | +3% | rising | 20% | 0.62
+
+Return a single JSON object with four string fields: choice (A, B, or CASH), deciding_fact, tradeoff (what you give up), and reversal (one concrete change that would reverse your choice). Write the last three as short sentences for the player using only this packet. Distinguish an observation from a hypothetical change.
