@@ -100,6 +100,17 @@ function problemList() {
   return { list, bad };
 }
 
+/**
+ * The paths one part's checker finds at fault. A check that reads another part's field (IB-17, IB-18, IB-20) asks that
+ * part's own checker first, and reads the field only when it passes its own rule: a malformed field drops its own part
+ * and nothing else (RP-10).
+ */
+function failingPaths(check, v) {
+  const { list, bad } = problemList();
+  check(v, bad);
+  return new Set(list.map((p) => p.path));
+}
+
 /** C-1, C-2: without these the view is not readable at all. */
 function checkBase(view) {
   const { list, bad } = problemList();
@@ -167,11 +178,17 @@ function checkHeld(v, bad) {
   if (!isText(h.text)) bad('held.text', 'C-7');
   if (!HELD_FORMS.includes(h.form)) bad('held.form', 'C-7');
   // IB-17: the form agrees with the pins. `none` is no shake pin and no count of more; `shaken` is at least one of them.
-  // Pins that are not a list, or a pin that is not an object of a known kind, are the chart's own problem (C-9): it
-  // cannot be told whether such a pin is a shake, so they are not compared (RP-10).
-  else if (Array.isArray(v.pins) && v.pins.every((p) => isPlain(p) && PIN_KINDS.includes(p.kind))) {
-    const shaken = v.pins.some((p) => isPlain(p) && p.kind === 'shake') || v.morePins !== undefined;
-    if ((h.form === 'shaken') !== shaken) bad('held.form', 'C-7');
+  // Each side is read only where it is in good form (RP-10). A pin that is not an object of a known kind, or pins that
+  // are not a list, cannot be told to be a shake or not; a count of more that fails C-17 is the chart's own problem. So
+  // `none` fails beside a shake pin or a good count, and `shaken` fails only when every pin is known, none is a shake,
+  // and no count is sent at all.
+  else {
+    const pins = Array.isArray(v.pins) ? v.pins : [];
+    const shakePin = pins.some((p) => isPlain(p) && p.kind === 'shake');
+    const pinsKnown = Array.isArray(v.pins) && pins.every((p) => isPlain(p) && PIN_KINDS.includes(p.kind));
+    const more = v.morePins !== undefined;
+    if (h.form === 'none' && (shakePin || (more && !failingPaths(checkChart, v).has('morePins')))) bad('held.form', 'C-7');
+    if (h.form === 'shaken' && pinsKnown && !shakePin && !more) bad('held.form', 'C-7');
   }
 }
 
@@ -230,6 +247,8 @@ function checkChart(v, bad) {
   if (!Array.isArray(pins)) bad('pins', 'C-9');
   else {
     if (pins.length > MAX_PINS) bad('pins', 'C-9');
+    // IB-20 reads a pin's night; a night whose own `i` fails C-12 is the nights' problem, so it is not compared (RP-10).
+    const nightsBad = Array.isArray(v.nights) ? failingPaths(checkNights, v) : new Set();
     let prevFrom = -Infinity;
     for (let k = 0; k < pins.length; k += 1) {
       const p = pins[k];
@@ -249,9 +268,9 @@ function checkChart(v, bad) {
       if (p.night !== undefined && !(isWhole(p.night) && p.night >= 0 && (!Array.isArray(v.nights) || p.night < v.nights.length))) {
         bad(`${at}.night`, 'C-13');
       } else if (p.night !== undefined && Array.isArray(v.nights)) {
-        // IB-20: the night is the night of the pin's `to`. A night whose own `i` is malformed is the nights' problem (C-12).
+        // IB-20: the night is the night of the pin's `to`, read only where that night passes C-12.
         const night = v.nights[p.night];
-        if (isPlain(night) && isWhole(night.i) && night.i !== p.to) bad(`${at}.night`, 'C-13');
+        if (isPlain(night) && !nightsBad.has(`nights[${p.night}].i`) && night.i !== p.to) bad(`${at}.night`, 'C-13');
       }
     }
   }
@@ -360,18 +379,22 @@ function checkFoot(v, bad) {
   if (!isPlain(f)) { bad('foot', 'C-15'); return; }
   const ofOk = isWhole(f.of) && f.of >= 1;
   if (!ofOk) bad('foot.of', 'C-15');
-  if (!(isWhole(f.day) && f.day >= 0 && (!ofOk || f.day <= f.of))) bad('foot.day', 'C-15');
-  if (!isFraction(f.progress)) bad('foot.progress', 'C-15');
+  const dayOk = isWhole(f.day) && f.day >= 0 && (!ofOk || f.day <= f.of);
+  if (!dayOk) bad('foot.day', 'C-15');
+  const progressOk = isFraction(f.progress);
+  if (!progressOk) bad('foot.progress', 'C-15');
   if (!isText(f.text)) bad('foot.text', 'C-15');
-  // IB-18: with a chart, the foot agrees with it. Each figure is compared only when both sides are well formed: a
-  // malformed chart is the chart's own problem (C-8), so it does not drop the foot too (RP-10).
+  // IB-18: with a chart, the foot agrees with it. A figure is compared only when it and the chart's figure each pass
+  // their own rule: a malformed figure drops its own part alone (RP-10), the chart's by C-8 and the foot's above.
   const c = v.chart;
   if (!isPlain(c)) return;
-  if (ofOk && isWhole(c.sessions) && c.sessions > 0 && f.of !== c.sessions) bad('foot', 'C-15');
-  const last = Array.isArray(c.points) && c.points.length > 0 ? c.points[c.points.length - 1] : undefined;
-  if (isWhole(f.day) && isPlain(last) && isWhole(last.i) && f.day !== last.i) bad('foot', 'C-15');
-  // As the book computes it (bookView.js groupOf: sessions > 0 ? day / sessions : 0), compared exactly.
-  if (isWhole(f.day) && ofOk && isNumber(f.progress) && f.progress !== (f.of > 0 ? f.day / f.of : 0)) bad('foot', 'C-15');
+  const chartBad = failingPaths(checkChartBody, v);
+  if (ofOk && !chartBad.has('chart.sessions') && f.of !== c.sessions) bad('foot', 'C-15');
+  const k = Array.isArray(c.points) ? c.points.length - 1 : -1;
+  const last = k >= 0 ? c.points[k] : undefined;
+  if (dayOk && isPlain(last) && !chartBad.has(`chart.points[${k}].i`) && f.day !== last.i) bad('foot', 'C-15');
+  // As the book computes it (bookView.js groupOf: day / sessions, its length at least 1 here), compared exactly.
+  if (dayOk && ofOk && progressOk && f.progress !== f.day / f.of) bad('foot', 'C-15');
 }
 
 /** The selling line: C-19 (IB-6). The book's { word, rest } while the idea is selling, and absent otherwise. */
@@ -410,7 +433,7 @@ function partProblems(view) {
 }
 
 /**
- * CHECK A VIEW against Appendix A (as Amendment A left it). Returns { ok, problems }, each problem { path, rule }: the
+ * CHECK A VIEW against Appendix A (as Amendments A and B left it). Returns { ok, problems }, each problem { path, rule }: the
  * field's path ("pins[2].night", "" for the view itself) and the rule it broke. A view whose version or state fails is
  * checked no further: every other rule depends on them. Never throws.
  */

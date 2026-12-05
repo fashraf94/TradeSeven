@@ -133,6 +133,15 @@ const DEFECTS = [
   },
   { rule: 'C-7', at: 'held.form', n: 2, why: 'form shaken with no shake pin and no count of more (IB-17)', only: true, plant: (v) => { v.held.form = 'shaken'; } },
   { rule: 'C-7', at: 'held.form', n: 9, why: 'form shaken beside a delisting alone (IB-17)', only: true, plant: (v) => { v.held.form = 'shaken'; } },
+  // A pin of no known kind beside a good shake pin: the shake pin still settles that form none is wrong.
+  {
+    rule: 'C-7', at: 'held.form', n: 1, why: 'form none beside a shake pin and a pin of no known kind (IB-17)', only: false,
+    plant: (v) => { v.held.form = 'none'; v.pins.push({ kind: 'news', from: 7, to: 7, fact: 'A pin' }); },
+  },
+  {
+    rule: 'C-7', at: 'held.form', n: 10, why: 'form none beside 4 shake pins, a count, and a sale of no known kind (IB-17)', only: false,
+    plant: (v) => { v.held.form = 'none'; v.pins[2].kind = 'news'; },
+  },
   // C-8: the chart
   { rule: 'C-8', at: 'chart', n: 6, why: 'a chart before the first close', only: false, plant: (v) => { v.chart = sample(1).chart; } },
   { rule: 'C-8', at: 'chart', n: 1, why: 'no chart while holding', only: false, plant: (v) => { v.chart = null; } },
@@ -144,11 +153,13 @@ const DEFECTS = [
   { rule: 'C-8', at: 'chart.labels.review', n: 1, why: 'an empty date label for the review', only: true, plant: (v) => { v.chart.labels.review = ''; } },
   { rule: 'C-8', at: 'chart.points', n: 1, why: 'no points', only: false, plant: (v) => { v.chart.points = []; } },
   { rule: 'C-8', at: 'chart.points[3].i', n: 1, why: 'an index that does not rise', only: true, plant: (v) => { v.chart.points[3].i = 2; } },
-  // The foot compares its day with this last index (IB-18), so it fails too.
-  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'an index past the last session', only: false, plant: (v) => { v.chart.points[11].i = 31; } },
-  // A last point the foot cannot read is the chart's problem alone (RP-10), as are the length rows below.
+  // The foot reads the last index (IB-18): one that fails C-8 is the chart's problem alone (RP-10), as are the length
+  // rows below.
+  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'an index past the last session', only: true, plant: (v) => { v.chart.points[11].i = 31; } },
   { rule: 'C-8', at: 'chart.points[11]', n: 1, why: 'a last point that is null', only: true, plant: (v) => { v.chart.points[11] = null; } },
   { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'a last index of 10.5', only: true, plant: (v) => { v.chart.points[11].i = 10.5; } },
+  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'a last index that repeats the one before', only: true, plant: (v) => { v.chart.points[11].i = 10; } },
+  { rule: 'C-8', at: 'chart.points[11].i', n: 1, why: 'a last index below the one before', only: true, plant: (v) => { v.chart.points[11].i = 5; } },
   { rule: 'C-8', at: 'chart.points[10].idea', n: 5, why: 'a close that is not final, with a value', only: true, plant: (v) => { v.chart.points[10].idea = 0.5; } },
   { rule: 'C-8', at: 'chart.points[6].context', n: 8, why: 'a close that is not final, with a comparison value', only: true, plant: (v) => { v.chart.points[6].context = 0.1; } },
   { rule: 'C-8', at: 'chart.points[0].idea', n: 1, why: 'a final close with no value', only: true, plant: (v) => { v.chart.points[0].idea = null; } },
@@ -224,8 +235,9 @@ const DEFECTS = [
   { rule: 'C-12', at: 'nights[1].text', n: 11, why: 'a failed night with no line', only: true, plant: (v) => del(v.nights[1], 'text') },
   { rule: 'C-12', at: 'nights[2].call', n: 11, why: 'a night with no call, holding a call', only: true, plant: (v) => { v.nights[2].call = sample(11).nights[0].call; } },
   // A pin's own night in a form IB-20 cannot read is the nights' problem, not the pin's (RP-10).
-  { rule: 'C-12', at: 'nights[6]', n: 1, why: 'the pin\'s night sent as null', only: true, plant: (v) => { v.nights[6] = null; } },
-  { rule: 'C-12', at: 'nights[6].i', n: 1, why: 'the pin\'s night with its index sent as words', only: true, plant: (v) => { v.nights[6].i = '6'; } },
+  { rule: 'C-12', at: 'nights[6]', n: 1, why: 'the night of the pin sent as null', only: true, plant: (v) => { v.nights[6] = null; } },
+  { rule: 'C-12', at: 'nights[6].i', n: 1, why: 'the night of the pin with its index as words', only: true, plant: (v) => { v.nights[6].i = '6'; } },
+  { rule: 'C-12', at: 'nights[6].i', n: 1, why: 'the night of the pin with an index that does not rise', only: true, plant: (v) => { v.nights[6].i = 3; } },
   // C-13: a pin's night
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place past the list', only: true, plant: (v) => { v.pins[0].night = 12; } },
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'a place below 0', only: true, plant: (v) => { v.pins[0].night = -1; } },
@@ -238,7 +250,7 @@ const DEFECTS = [
   // IB-20: the night is the night of the pin's end
   { rule: 'C-13', at: 'pins[0].night', n: 1, why: 'the night of its start, not of its end (IB-20)', only: true, plant: (v) => { v.pins[0].night = 5; } },
   { rule: 'C-13', at: 'pins[4].night', n: 10, why: 'the night after its end (IB-20)', only: true, plant: (v) => { v.pins[4].night = 5; } },
-  { rule: 'C-13', at: 'pins[1].night', n: 3, why: 'a sale\'s night that is not the night of its end (IB-20)', only: true, plant: (v) => { v.pins[1].night = 1; } },
+  { rule: 'C-13', at: 'pins[1].night', n: 3, why: 'a sale pinned to a night not of its end (IB-20)', only: true, plant: (v) => { v.pins[1].night = 1; } },
   // C-14: the names
   { rule: 'C-14', at: 'names', n: 1, why: 'no names', only: true, plant: (v) => { v.names = []; } },
   { rule: 'C-14', at: 'names', n: 1, why: 'names that are null', only: true, plant: (v) => { v.names = null; } },
@@ -262,20 +274,20 @@ const DEFECTS = [
   // C-15: the foot
   { rule: 'C-15', at: 'foot', n: 6, why: 'a foot before the first close (IA-8)', only: true, plant: (v) => { v.foot = sample(1).foot; } },
   { rule: 'C-15', at: 'foot', n: 1, why: 'no foot while holding', only: true, plant: (v) => del(v, 'foot') },
-  // These four no longer agree with the chart either (IB-18), so the foot fails twice.
-  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day past the length', only: false, plant: (v) => { v.foot.day = 31; } },
-  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day below 0', only: false, plant: (v) => { v.foot.day = -1; } },
+  // A figure that fails its own rule is not compared with the chart as well (IB-18 under RP-10), so each fails once.
+  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day past the length', only: true, plant: (v) => { v.foot.day = 31; } },
+  { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day below 0', only: true, plant: (v) => { v.foot.day = -1; } },
   { rule: 'C-15', at: 'foot.day', n: 1, why: 'a day of 11.5', only: true, plant: (v) => { v.foot.day = 11.5; } },
   { rule: 'C-15', at: 'foot.of', n: 1, why: 'a length of 0', only: true, plant: (v) => { v.foot.of = 0; } },
-  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress of 1.2', only: false, plant: (v) => { v.foot.progress = 1.2; } },
-  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress below 0', only: false, plant: (v) => { v.foot.progress = -0.1; } },
+  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress of 1.2', only: true, plant: (v) => { v.foot.progress = 1.2; } },
+  { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress below 0', only: true, plant: (v) => { v.foot.progress = -0.1; } },
   { rule: 'C-15', at: 'foot.progress', n: 1, why: 'progress sent as words', only: true, plant: (v) => { v.foot.progress = '0.37'; } },
   { rule: 'C-15', at: 'foot.text', n: 1, why: 'a foot with no line', only: true, plant: (v) => { v.foot.text = ''; } },
   // IB-18: the foot against the chart. Each defect is planted alone, the foot's other figures kept in step with it.
-  { rule: 'C-15', at: 'foot', n: 1, why: 'a length that is not the chart\'s (IB-18)', only: true, plant: (v) => { v.foot.of = 31; v.foot.progress = 11 / 31; } },
-  { rule: 'C-15', at: 'foot', n: 1, why: 'a day that is not the last point\'s index (IB-18)', only: true, plant: (v) => { v.foot.day = 10; v.foot.progress = 10 / 30; } },
+  { rule: 'C-15', at: 'foot', n: 1, why: 'a length that is not the chart length (IB-18)', only: true, plant: (v) => { v.foot.of = 31; v.foot.progress = 11 / 31; } },
+  { rule: 'C-15', at: 'foot', n: 1, why: 'a day that is not the last point index (IB-18)', only: true, plant: (v) => { v.foot.day = 10; v.foot.progress = 10 / 30; } },
   {
-    rule: 'C-15', at: 'foot', n: 5, why: 'a day that is not the last point\'s index, where that point is not final (IB-18)', only: true,
+    rule: 'C-15', at: 'foot', n: 5, why: 'a last point not final, and a day not its index (IB-18)', only: true,
     plant: (v) => { v.foot.day = 9; v.foot.progress = 9 / 30; },
   },
   { rule: 'C-15', at: 'foot', n: 1, why: 'progress that is not day over length (IB-18)', only: true, plant: (v) => { v.foot.progress = 0.4; } },
@@ -287,6 +299,14 @@ const DEFECTS = [
   { rule: 'C-17', at: 'morePins', n: 1, why: 'a count of more shakes beside 1 pin', only: true, plant: (v) => { v.morePins = '3 more shakes'; } },
   { rule: 'C-17', at: 'morePins', n: 10, why: 'an empty count', only: true, plant: (v) => { v.morePins = ''; } },
   { rule: 'C-17', at: 'morePins', n: 10, why: 'a count of more shakes while shakes are not live', only: false, plant: (v) => { v.shakesLive = false; } },
+  // IB-17 reads the count only where it passes C-17: a bad count beside form none is the chart's problem alone (RP-10).
+  { rule: 'C-17', at: 'morePins', n: 2, why: 'a count of more sent as null, beside form none', only: true, plant: (v) => { v.morePins = null; } },
+  { rule: 'C-17', at: 'morePins', n: 9, why: 'a count of more beside 1 pin, with form none', only: true, plant: (v) => { v.morePins = '3 more shakes'; } },
+  // ...and beside form shaken, a count that is sent at all is not read as no count.
+  {
+    rule: 'C-17', at: 'morePins', n: 10, why: 'a count sent as a number, beside form shaken and no shake pin', only: true,
+    plant: (v) => { fiveSales(v); v.morePins = 5; },
+  },
   // C-18: the night labels
   { rule: 'C-18', at: 'nightLabels', n: 1, why: 'no night labels', only: true, plant: (v) => { v.nightLabels = null; } },
   { rule: 'C-18', at: 'nightLabels.last', n: 1, why: 'an empty label for the newest night', only: true, plant: (v) => { v.nightLabels.last = ''; } },
@@ -353,6 +373,14 @@ const ALLOWED = [
   { why: 'a bought-today entry of null (IB-7)', n: 7, plant: (v) => { v.names[0].entry = null; } },
   { why: 'an entry on a held name, which the page does not read (IA-11)', n: 1, plant: (v) => { v.names[0].entry = 5; } },
   { why: 'form shaken with a count of more shakes and no shake pin shown (IB-17)', n: 10, plant: fiveSales },
+  {
+    why: 'form none beside a sale and a delisting, with no shake (IB-17)', n: 2,
+    plant: (v) => {
+      v.pins = [{ kind: 'sold_at_line', from: 8, to: 8, fact: 'A sale', night: 0 }, { kind: 'delisted', from: 9, to: 9, fact: 'A delisting', night: 1 }];
+      v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }, { kind: 'delisted', text: 'Removed by a delisting' }];
+      del(v, 'noPins');
+    },
+  },
   { why: 'a sale starting on the same session as a shake', n: 3, plant: (v) => { v.pins = [v.pins[0], { kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }]; } },
   { why: 'a field the page does not know, at the top and inside parts', n: 1, plant: (v) => { v.extra = 1; v.chart.extra = 'x'; v.names[0].extra = [1]; v.pins[0].extra = null; } },
 ];
@@ -488,7 +516,7 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       plant: (v) => { v.foot.day = 10; v.foot.progress = 10 / 30; }, lost: () => ({ foot: null }),
     },
     {
-      part: 'the chart, by a pin\'s night against its end (IB-20)', n: 3, plant: (v) => { v.pins[1].night = 1; },
+      part: 'the chart, by the night of a pin against its end (IB-20)', n: 3, plant: (v) => { v.pins[1].night = 1; },
       lost: () => ({ chart: null, pins: [], pinsLegend: [], morePins: null, noPins: null }),
     },
     { part: 'the names, by a bought-today entry (IB-7)', n: 7, plant: (v) => { v.names[0].entry = 31.4; }, lost: () => ({ names: null }) },
@@ -555,6 +583,31 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(read.page.nights).toBeNull();
     expect(read.page.chart).toEqual(readIdeaView(sample(1)).page.chart);
     expect(read.page.pins).toEqual(readIdeaView(sample(1)).page.pins);
+  });
+  it('sample 1 sent with the night of its pin not rising loses its nights, not its chart (IB-20)', () => {
+    const read = readIdeaView(planted(1, (v) => { v.nights[6].i = 3; }));
+    expect(read.problems).toEqual([{ path: 'nights[6].i', rule: 'C-12' }]);
+    expect(read.page.nights).toBeNull();
+    expect(read.page.chart).toEqual(readIdeaView(sample(1)).page.chart);
+    expect(read.page.pins).toEqual(readIdeaView(sample(1)).page.pins);
+  });
+  it.each([31, 10, 5])('sample 1 sent with a last index of %i loses its chart, not its foot (IB-18)', (i) => {
+    const read = readIdeaView(planted(1, (v) => { v.chart.points[11].i = i; }));
+    expect(read.problems).toEqual([{ path: 'chart.points[11].i', rule: 'C-8' }]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.foot).toEqual(readIdeaView(sample(1)).page.foot);
+  });
+  it.each([
+    [2, 'a count of more as null', (v) => { v.morePins = null; }],
+    [2, 'a count of more as empty words', (v) => { v.morePins = ''; }],
+    [2, 'a count of more as a number', (v) => { v.morePins = 5; }],
+    [9, 'a count of more beside 1 pin', (v) => { v.morePins = '3 more shakes'; }],
+    [10, 'five sales and a count as a number', (v) => { fiveSales(v); v.morePins = 5; }],
+  ])('sample %i sent with %s loses its chart, not its second mark (IB-17)', (n, _why, plant) => {
+    const read = readIdeaView(planted(n, plant));
+    expect(read.problems).toEqual([{ path: 'morePins', rule: 'C-17' }]);
+    expect(read.page.chart).toBeNull();
+    expect(read.page.held).toEqual(readIdeaView(sample(n)).page.held);
   });
 
   // What the page reads from each part, field by field: the view's own values, an absent tag, night, level or exit
