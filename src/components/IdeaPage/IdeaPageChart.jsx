@@ -82,7 +82,9 @@ function ChartLines({ g }) {
  * The points: the SVG with no box of its own, so its units are px. Each point's place is a share of the plot; its size
  * is the phone's in its own `r`, and the page's measure for each width in a rule (ideaPageStyle.js). A lone final point
  * is a dot; the comparison's line ends in a ring; the idea's line ends in a dot unless a pin sits on that close; a point
- * that isn't final is a dashed ring, smaller than the comparison's, of four dashes whatever its size.
+ * that isn't final is a dashed ring, smaller than the comparison's, of four dashes whatever its size. That ring's own `r`
+ * is the narrowest page's size, not the phone's, so where a browser does not read `r` from a rule its rings still never
+ * touch.
  */
 function ChartPoints({ g, end }) {
   const lastContext = g.context.length ? g.context[g.context.length - 1] : null;
@@ -93,7 +95,7 @@ function ChartPoints({ g, end }) {
       {g.idea.map((run, k) => (run.length > 1 ? null : <circle key={`i${k}`} data-ip-dot="idea" data-ip-fill="ink" cx={across(run[0].x)} cy={down(run[0].y)} r="3" style={{ fill: IB.ink }} />))}
       {ring ? <circle data-ip-context-end="" data-ip-fill="ground" cx={across(ring.x)} cy={down(ring.y)} r="3" style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1.6 }} /> : null}
       {end ? <circle data-ip-end="" data-ip-fill="ink" cx={across(end.x)} cy={down(end.y)} r="3.4" style={{ fill: IB.ink }} /> : null}
-      {g.hollow.map((p) => <circle key={`h${p.i}`} data-ip-hollow={p.i} data-ip-fill="ground" cx={across(p.x)} cy={down(p.y)} r="2" pathLength="8" style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1, strokeDasharray: '1 1' }} />)}
+      {g.hollow.map((p) => <circle key={`h${p.i}`} data-ip-hollow={p.i} data-ip-fill="ground" cx={across(p.x)} cy={down(p.y)} r="1.5" pathLength="8" style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1, strokeDasharray: '1 1' }} />)}
     </svg>
   );
 }

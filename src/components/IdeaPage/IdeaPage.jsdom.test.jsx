@@ -369,9 +369,9 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
       expect(shareOf(c.getAttribute('cx'))).toBeCloseTo(acrossOf(g.hollow[k].x), 6);
       expect(shareOf(c.getAttribute('cy'))).toBeCloseTo(downOf(g.zeroY), 6);
       // A ring filled with the page's own ground, its edge one px of ink in four dashes whatever its size (Amendment C,
-      // ID-9), the phone's size in its own r.
+      // ID-9), the narrowest page's size in its own r.
       expect([styleOf(c, 'fill'), styleOf(c, 'stroke'), styleOf(c, 'stroke-width'), styleOf(c, 'stroke-dasharray')]).toEqual([IB.bg, IB.ink2, '1', '1 1']);
-      expect([c.getAttribute('pathLength'), c.getAttribute('r'), c.getAttribute('data-ip-fill')]).toEqual(['8', '2', 'ground']);
+      expect([c.getAttribute('pathLength'), c.getAttribute('r'), c.getAttribute('data-ip-fill')]).toEqual(['8', '1.5', 'ground']);
     });
     // Every other circle stands clear of each point not final.
     for (const c of host.querySelectorAll('[data-ip-plot] circle:not([data-ip-hollow])')) {
@@ -1538,7 +1538,7 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect(IP_CSS).toMatch(/\.ip-page \{[^}]*--ip-held: 16px;/);
     expect(IP_CSS).toMatch(/\(max-width: [\d.]+px\) \{\s*\.ip-page \{[^}]*--ip-held: 14px;/);
   });
-  it.each(SAMPLES)('sample %i: the page\'s headings are the subject, the thesis\'s label and "Last night", and nothing else (Amendment C, ID-16)', (n) => {
+  it.each(SAMPLES)('sample %i: the page\'s headings are the subject, the thesis\'s label and "Last night", and nothing else, each in a block (Amendment C, ID-16)', (n) => {
     const page = pageOf(sample(n));
     const host = draw(sample(n));
     const headings = [...host.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].map((h) => [h.tagName, h.textContent]);
@@ -1550,6 +1550,8 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     // "Last night" is a heading in its own part, and the panel's label for a call's night is not.
     if (partsOf(host).includes('last-night')) expect(host.querySelector('[data-ip-part="last-night"] h3').textContent).toBe(page.nightLabels.last);
     if (panelOf(host)) expect(panelOf(host).querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0);
+    // A heading's parent holds blocks: none sits inside text, a caption or a control.
+    for (const h of host.querySelectorAll('h1, h2, h3, h4, h5, h6')) expect(h.parentElement.closest('span, p, a, button, label, figcaption'), h.textContent).toBeNull();
   });
   it('the headings are checked where they differ: "Last night" is drawn on at least one sample, and the panel holds a call\'s night', () => {
     expect(SAMPLES.filter((n) => partsOf(draw(sample(n))).includes('last-night')).length).toBeGreaterThan(0);
@@ -1689,9 +1691,10 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
       ['', '.ip-page [data-ip-end]', 'r: var(--ip-end-r);'],
       ['', '.ip-page [data-ip-hollow]', 'r: var(--ip-hollow-r);'],
     ]);
-    // Each point keeps the phone's size in its own r, in the points' drawing, which has no box of its own (so px).
+    // Each point keeps the phone's size in its own r, in the points' drawing, which has no box of its own (so px); a point
+    // that isn't final keeps the narrowest page's, so where a rule's r is not read its rings still never touch (ID-9).
     const phone = measuresAt('phone');
-    const own = (name) => phone[name].replace(/px$/, '');
+    const own = (name) => (name === '--ip-hollow-r' ? measuresAt('narrow') : phone)[name].replace(/px$/, '');
     const seen = new Set();
     for (const view of [sample(1), loneLast(), sample(9)]) {
       const host = draw(view);
@@ -1711,6 +1714,8 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     const { sessions } = pageOf(sample(9)).chart;
     expect(sessions).toBe(60);
     const plotShare = (CHART_BOX.width - CHART_BOX.padLeft - CHART_BOX.padRight) / CHART_BOX.width;
+    // The ring's size in its own r, where a browser reads no rule for it.
+    const own = Number(draw(sample(9)).querySelector('[data-ip-hollow]').getAttribute('r'));
     for (const [w, chartPx] of Object.entries(widths)) {
       const m = measuresAt(w);
       // Each ring's reach: its radius and half its stroke (1 px for this ring, 1.6 for the comparison's).
@@ -1718,6 +1723,7 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
       const ring = parseFloat(m['--ip-ring-r']) + 0.8;
       expect(hollow, w).toBeLessThan(ring);
       expect(2 * hollow, w).toBeLessThan((chartPx * plotShare) / sessions);
+      expect(2 * (own + 0.5), `${w}, its own r`).toBeLessThan((chartPx * plotShare) / sessions);
     }
     // The strokes those reaches read, as the points' module writes them.
     const src = sourceOf('IdeaPageChart.jsx');

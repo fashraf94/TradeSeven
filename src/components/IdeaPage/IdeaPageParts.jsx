@@ -253,7 +253,8 @@ export function Names({ names }) {
  * One night, in its form (spec §4 item 6). A call: the label, the book's word for the call, the desk's words quoted and
  * signed as the book signs them, afterClose(desk's name, date), and the line that says an exit was not carried out. A
  * failed check or a night with no call: the view's line, not quoted; under "Last night" (`last`) beside its label the
- * night's own date (Amendment C, ID-7), and in the pin panel alone. Under "Last night" the label is a heading (ID-16).
+ * night's own date (Amendment C, ID-7), and in the pin panel alone. Under "Last night" the label is a heading (ID-16),
+ * so the row that holds it is a block, as a heading's parent must be.
  */
 export function NightEntry({ label, night, last = false }) {
   const Label = last ? 'h3' : 'span';
@@ -262,10 +263,10 @@ export function NightEntry({ label, night, last = false }) {
     const c = night.call;
     return (
       <div data-ip-night={night.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <Label style={labelStyle}>{label}</Label>
           <CallWord kind={c.kind} />
-        </span>
+        </div>
         <Quote size={15} cap={IDEA_BOOK_COPY.afterClose(c.deskName, c.date)}>{c.text}</Quote>
         {c.notCarriedOut !== null ? <span style={{ ...BOOK_TEXT }}>{c.notCarriedOut}</span> : null}
       </div>
@@ -274,10 +275,10 @@ export function NightEntry({ label, night, last = false }) {
   return (
     <div data-ip-night={night.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       {last ? (
-        <span style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
           <Label style={labelStyle}>{label}</Label>
           <span data-ip-night-date="" style={{ fontSize: 11.5, lineHeight: 1.3, color: IB.ink2, fontVariantNumeric: 'tabular-nums' }}>{night.label}</span>
-        </span>
+        </div>
       ) : null}
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.45, color: IB.ink2, textWrap: 'pretty' }}>{night.text}</p>
     </div>

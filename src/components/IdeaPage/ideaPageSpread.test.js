@@ -53,6 +53,13 @@ const flatView = (sessions, last, pins) => planted(1, (v) => {
   v.nights = [{ ...v.nights[v.nights.length - 1], i: last }];
   v.foot.of = sessions; v.foot.day = last; v.foot.progress = last / sessions;
 });
+/** A place on the drawn idea line at session `at`, as this file reads the line. */
+const onLineAt = (chart, at) => ({ x: CHART_BOX.padLeft + (at / chart.sessions) * PLOT_WIDTH, y: drawnY(chart, at) });
+/** Sample 9's chart, whose closes 10 to 13 are not final, with two pins of its own on them. */
+const ninePinned = (pins) => planted(9, (v) => {
+  v.pins = pins;
+  v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }, { kind: 'delisted', text: 'Removed by a delisting' }];
+});
 
 const PINNED = SAMPLES.filter((n) => { const p = readIdeaView(sample(n)).page; return p.chart !== null && p.pins.length > 1; });
 
@@ -156,7 +163,7 @@ describe('the spread: planted views', () => {
     expect(sessionAt(page.chart, at[0].x)).toBe(50 - PIN_STEPS * PIN_STEP);
     expect(apart(at[0], at[1])).toBe(6.5625);
   });
-  it('a pin never stands where the line does not run: a close that is not final stops it', () => {
+  it('a pin never stands where the line does not run: it steps over a close that is not final to the line before it, and stops there once clear', () => {
     const view = planted(1, (v) => {
       v.chart.points[6] = { i: 6, idea: null, context: null, final: false };
       v.pins = [{ kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }, { kind: 'sold_at_line', from: 8, to: 8, fact: 'Another sale' }];
@@ -167,8 +174,41 @@ describe('the spread: planted views', () => {
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
     expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
-    // The step back from session 7 would reach 6.75, where no run passes, so the first sale stays at 7.
-    expect(at[0]).toEqual({ x: model[0].x, y: model[0].y });
+    // No run passes between closes 5 and 7, so the steps from 6.75 to 5.25 place nothing; at 5 the line runs again, and
+    // the first sale stands there, clear of the second.
+    for (const gap of [6.75, 6.5, 6.25, 6, 5.75, 5.5, 5.25]) expect(drawnY(page.chart, gap), `session ${gap}`).toBeNull();
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(5, 9);
+    expect(at[0].y).toBeCloseTo(drawnY(page.chart, 5), 9);
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+  });
+  it('a pin the model sets off the line, on a close that is not final, comes onto the line before it and slides on until clear (sample 9: a delisting on 10, a sale on 11)', () => {
+    const page = pageOf(ninePinned([
+      { kind: 'delisted', from: 10, to: 10, fact: 'A delisting' }, { kind: 'sold_at_line', from: 11, to: 11, fact: 'A sale' },
+    ]));
+    const model = pinGeometry(page.pins, page.chart);
+    expect([drawnY(page.chart, 10), drawnY(page.chart, 11)]).toEqual([null, null]);
+    expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
+    const at = spreadPins(page.pins, page.chart);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(6.5, 9);
+    expect(at[0].y).toBeCloseTo(drawnY(page.chart, 6.5), 9);
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    // One step fewer, and it would not yet be clear.
+    expect(apart(onLineAt(page.chart, 6.75), at[1])).toBeLessThan(PIN_SPACE);
+  });
+  it('two pins the model draws at one place, on one close that is not final, stand 30 units apart once spread, the first on the line (sample 9: a sale and a delisting on 13)', () => {
+    const page = pageOf(ninePinned([
+      { kind: 'sold_at_line', from: 13, to: 13, fact: 'A sale' }, { kind: 'delisted', from: 13, to: 13, fact: 'A delisting' },
+    ]));
+    const model = pinGeometry(page.pins, page.chart);
+    expect(model[0]).toEqual(model[1]);
+    const at = spreadPins(page.pins, page.chart);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(7.5, 9);
+    expect(at[0].y).toBeCloseTo(drawnY(page.chart, 7.5), 9);
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(apart(onLineAt(page.chart, 7.75), at[1])).toBeLessThan(PIN_SPACE);
   });
   it('the distance is measured straight across the box: two pins one session apart, far apart in height, stay', () => {
     const page = pageOf(sample(3));
