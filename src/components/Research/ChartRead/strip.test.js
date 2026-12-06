@@ -77,6 +77,21 @@ describe('ST-2: the cards — the read, then each rule of each group in the chec
       expect('eyebrow' in r || 'asOf' in r, k).toBe(false);
     }
   });
+  // The honesty sweep (build prompt of 5 Dec 2026) over NR-2's new line: the Read card's header, and its behind line where
+  // the record is behind, in every state.
+  it('honesty: the Read card\'s header (NR-2) and its behind line say none of will, likely, should, buy, sell, odds, win, live, guaranteed or recommend, in any state', () => {
+    const words = /\b(will|likely|should|buy|sell|odds|win|live|guaranteed|recommend)\b/i;
+    const lines = [];
+    for (const k of [...CHECKED, ...REGIMES]) {
+      const r = strip(k).cards[0];
+      lines.push(r.header, ...(r.behind ? [r.behind] : []));
+    }
+    expect(lines.length).toBeGreaterThanOrEqual([...CHECKED, ...REGIMES].length);
+    for (const s of lines) {
+      expect(typeof s, String(s)).toBe('string');
+      expect(words.test(s), s).toBe(false);
+    }
+  });
   it('a failed rule shows its "Not met" line; a passed, quiet or unknown one shows none', () => {
     for (const k of [...CHECKED, ...REGIMES]) {
       for (const c of strip(k).cards.filter((x) => x.kind === 'rule')) {
