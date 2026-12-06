@@ -285,9 +285,11 @@ describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
     const host = draw(view);
     expect(madeByThePage(host, view)).toEqual([]);
   });
-  it.each(SAMPLES)('marked sample %i, each pin chosen in turn: still no word of the page\'s own', (n) => {
+  // The samples that draw pins: on the others this row's loop would run no check at all.
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).chart && pageOf(sample(n)).pins.length > 0))('marked sample %i, each pin chosen in turn: still no word of the page\'s own', (n) => {
     const view = markedView(sample(n));
     const host = draw(view);
+    expect(pinButtons(host).length).toBe(pageOf(view).pins.length);
     for (const b of pinButtons(host)) {
       press(b);
       expect(madeByThePage(host, view)).toEqual([]);
