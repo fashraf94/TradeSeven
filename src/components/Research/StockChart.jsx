@@ -57,8 +57,18 @@ const SCALE_TOP = 0.2;
 // the pane: the founder's DIS screenshot shows today's zero-volume live bar as a red "0" tag over the scale's own numbers.
 // No helper series carries a label on the price scale or a price line, on any chart (the SMA and trend lines already did not).
 const HELPER_SERIES = Object.freeze({ lastValueVisible: false, priceLineVisible: false });
-// SE-5: the last-price tag's colours — the candles' own up and down colours (the normal view's series below).
-const TAG_TONE = Object.freeze({ up: HOLO_COLORS.green, down: '#ff4757' });
+// The price scale's numbers: the chart's layout textColor (white at 70 % over the chart's paper, HOLO bgDeep).
+const SCALE_TEXT = 'rgba(255, 255, 255, 0.7)';
+/** An `rgba(r, g, b, a)` drawn over a `#rrggbb` paper, made opaque: `rgb(r, g, b)`. Pure. */
+const opaqueOver = (rgba, paper) => {
+  const [r, g, b, a] = rgba.match(/[\d.]+/g).map(Number);
+  const p = paper.match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
+  return `rgb(${[r, g, b].map((c, i) => Math.round(a * c + (1 - a) * p[i])).join(', ')})`;
+};
+// SE-5: the last-price tag's colours — the candles' own up and down colours (the normal view's series below); NR-6 (build
+// prompt of 5 Dec 2026): a change that prints as 0.00 % ('flat') in the scale's neutral grey — its numbers' own colour over
+// the chart's paper, opaque, since the library draws a last-value label without its alpha (review RT2-2: rgb(182, 183, 185)).
+const TAG_TONE = Object.freeze({ up: HOLO_COLORS.green, down: '#ff4757', flat: opaqueOver(SCALE_TEXT, HOLO_COLORS.bgDeep) });
 // FA-6 (build prompt of 4 Dec 2026, founder Q-7): the library's trackingMode.exitMode values — TrackingModeExitMode.OnTouchEnd
 // (0) and its default OnNextTap (1). Held here as numbers: the suite's factory mocks of lightweight-charts export no enum.
 const TRACKING_EXIT = Object.freeze({ onTouchEnd: 0, onNextTap: 1 });
@@ -139,7 +149,8 @@ const StockChart = ({
   //                room — the chart is not built in it, so it is built once, at that room. Absent (false): as today.
   //   lastPriceTone  SE-5: 'up' or 'down' — the day's change as the header's ▲ / ▼ reads it (ShellHeader.dayToneOf); on
   //                1D and 1W the last-price tag and its line take the candles' up or down colour from it, not from the
-  //                last candle's open. Absent (null): the library's own (the last candle's), as today.
+  //                last candle's open; NR-6: 'flat' (the header prints 0.00 % with no arrow) — the chart's neutral grey.
+  //                Absent (null): the library's own (the last candle's), as today.
   candleBasis = null,
   ruleMarks = null,
   dailyStub = null,
@@ -515,7 +526,7 @@ const StockChart = ({
     const chart = createChart(container, {
       layout: {
         background: { type: 'solid', color: HOLO_COLORS.bgDeep },
-        textColor: 'rgba(255, 255, 255, 0.7)',
+        textColor: SCALE_TEXT,
       },
       grid: {
         vertLines: { color: accentColor + '0.03)' },
@@ -1402,7 +1413,7 @@ const StockChart = ({
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series) return;
-    const tone = (timeframe === '1D' || timeframe === '1W') && (lastPriceTone === 'up' || lastPriceTone === 'down') ? TAG_TONE[lastPriceTone] : null;
+    const tone = (timeframe === '1D' || timeframe === '1W') && (lastPriceTone === 'up' || lastPriceTone === 'down' || lastPriceTone === 'flat') ? TAG_TONE[lastPriceTone] : null;
     try {
       if (tone) { series.applyOptions({ priceLineColor: tone }); toneSeriesRef.current = series; }
       else if (toneSeriesRef.current === series) { series.applyOptions({ priceLineColor: '' }); toneSeriesRef.current = null; }

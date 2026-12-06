@@ -125,7 +125,7 @@ import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
 import { undoChartRoom, CHART_ROOM_MARKUP } from '../Research/ChartRead/__fixtures__/chartRoomUndo.js';
-import { startSheetViewerVerdict, resetSheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
+import { startSheetViewerVerdict, resetSheetViewerVerdict, sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -355,25 +355,65 @@ describe('VW-3 — a modal opened before the answer lands shows no card, and kee
     await render({ mount, S, listed: true });
     expect(levelsShown()).toBe(true); // a modal opened after the answer
   }, 60_000);
-  // Review L2-2: at today's flags a failed ask (a 500, a 429, a network failure) reads false for the page's life (OB-4: no
-  // retry). The read still shows — its own route admits the list — and no modal opened after shows the card until a reload;
-  // before PR B the read's own admission showed it.
-  it.each([['battle', 500], ['held', 500], ['held', 429]])('%s: today\'s flags, the ask fails (%i) — the read shows, no card, and none on a reopen', async (mount, status) => {
+  // VW-6 (build prompt of 5 Dec 2026, founder Q-4; it replaces R-82 and, deliberately, this row's letter before it — review
+  // L2-2's "none on a reopen"): a failed ask (a 500, a 429) is asked again by the next modal that opens — once an open, never
+  // while an ask is out — and that open keeps the verdict it read (the read shows, no card: VW-3); the open after the yes
+  // lands shows the card. The root's ask for the same uid still asks nothing more.
+  it.each([['battle', 500], ['held', 500], ['held', 429]])('%s: today\'s flags, the ask fails (%i) — the read shows, no card; each open after a failure asks once more, and the open after the yes shows the card', async (mount, status) => {
     FLAG.read = 'allowlist'; FLAG.sheet = 'allowlist'; FLAG.levels = 'allowlist'; VIEWER.listed = true; VIEWER.status = status;
     AUTH.currentUser = { uid: UID };
     reset('LEVELS_ABOVE_ONE');
     await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(false); });
+    await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(false); }); // the root again: kept, no ask
+    expect(asksOf()).toBe(1);
     setWidth(390);
-    await render({ mount, S: 'allowlist', listed: true });
+    reset('LEVELS_ABOVE_ONE');
+    await render({ mount, S: 'allowlist', listed: true }); // the first open after the failure: one more ask, failing again
+    expect(asksOf()).toBe(1);
     expect($('[data-strip-card-kind="read"]')).toBeTruthy();
     expect(levelsShown()).toBe(false);
     act(() => root.unmount()); container.remove(); fresh();
-    VIEWER.status = null; // the server would answer now: the page does not ask again
-    await act(async () => { await startSheetViewerVerdict(UID); });
-    expect(asksOf()).toBe(1);
+    VIEWER.status = null; // the server answers now
     reset('LEVELS_ABOVE_ONE');
-    await render({ mount, S: 'allowlist', listed: true });
-    expect(levelsShown()).toBe(false);
+    await render({ mount, S: 'allowlist', listed: true }); // the next open: one more ask — its yes lands while it is open
+    expect(asksOf()).toBe(1);
+    expect(sheetViewerVerdict()).toBe(true);
+    expect(levelsShown()).toBe(false); // read once, when it opened
+    act(() => root.unmount()); container.remove(); fresh();
+    reset('LEVELS_ABOVE_ONE');
+    await render({ mount, S: 'allowlist', listed: true }); // the open after the yes: the card; nothing asked
+    expect(asksOf()).toBe(0);
+    expect(levelsShown()).toBe(true);
+  }, 60_000);
+  it('VW-6: a no, then an open — nothing asked again; two opens while a retry is out — one ask in flight', async () => {
+    FLAG.read = 'allowlist'; FLAG.sheet = 'allowlist'; FLAG.levels = 'allowlist'; VIEWER.listed = false;
+    AUTH.currentUser = { uid: UID };
+    reset('LEVELS_ABOVE_ONE');
+    await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(false); }); // a no
+    setWidth(390);
+    reset('LEVELS_ABOVE_ONE');
+    await render({ mount: 'held', S: 'allowlist', listed: false });
+    expect(asksOf()).toBe(0);
+    act(() => root.unmount()); container.remove(); fresh();
+    // a failure, then two opens while the first open's ask is held back
+    resetSheetViewerVerdict();
+    VIEWER.listed = true; VIEWER.status = 500;
+    await act(async () => { expect(await startSheetViewerVerdict(UID)).toBe(false); });
+    VIEWER.status = null;
+    let land;
+    VIEWER.gate = new Promise((r) => { land = r; });
+    reset('LEVELS_ABOVE_ONE');
+    await render({ mount: 'held', S: 'allowlist', listed: true });
+    const second = document.createElement('div'); document.body.appendChild(second);
+    const root2 = createRoot(second);
+    await act(async () => { root2.render(<AssetResearchModal asset={heldAsset()} onClose={() => {}} showActionButton={false} isGameContext version={2} agentBattleMount defaultTab="fundamental" controlledQuote={{ posKey: 'position-agent', symbol: 'AAPL', price: 103.2, extremes: null }} />); });
+    await flush();
+    expect(asksOf()).toBe(1);
+    await act(async () => { land(); });
+    await flush();
+    expect(sheetViewerVerdict()).toBe(true);
+    expect(asksOf()).toBe(1);
+    act(() => root2.unmount()); second.remove();
   }, 60_000);
   it('signed out: nothing is asked and no card shows, under any mode that would show it to the list', async () => {
     FLAG.read = 'on'; FLAG.sheet = 'on'; FLAG.levels = 'allowlist'; VIEWER.listed = true;
