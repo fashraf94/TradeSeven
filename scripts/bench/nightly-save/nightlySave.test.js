@@ -288,6 +288,41 @@ describe('the caps', () => {
     expect(file.run.totalUsd).toBeLessThanOrEqual(0.5);
   }, SLOW);
 
+  it('change 2: M-1\'s cost is projected over all 32 searches, the market searches included', async () => {
+    // $0.016 x 32 = $0.512 passes $0.50 (the 30 stock searches alone, $0.48, would not): text goes
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.016, usdPlain: 0.007 });
+    await runAt(dir, at(N), world);
+    const file = night(dir);
+    expect(file.searches.textExtracts).toBe('dropped after the first search');
+    expect(file.searches.textDroppedBecause).toBe('the first search cost $0.016; 32 searches at that cost would pass $0.5');
+    expect(file.searches.namesDropped).toEqual([]);
+    expect(world.counts.exa).toBe(32);
+  }, SLOW);
+
+  it('change 2: when not even one name fits, every name loses its searches and the market searches still go', async () => {
+    // M-1 $0.10 with text, M-2 $0.20 without: $0.30, and one more name ($0.40) would pass $0.50
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.1, usdPlain: 0.2 });
+    await runAt(dir, at(N), world);
+    const file = night(dir);
+    expect(file.searches.requests.slice(0, 2).map((r) => [r.label, r.outcome, r.textExtracts])).toEqual([['M-1', 'ok', true], ['M-2', 'ok', false]]);
+    expect(file.searches.namesDropped).toEqual(file.picks.picked.map((p) => p.symbol));
+    expect(file.searches.requests.slice(2).every((r) => r.outcome === 'not_sent')).toBe(true);
+    expect(world.counts.exa).toBe(2);
+    expect(file.run.totalUsd).toBeCloseTo(0.3, 9);
+  }, SLOW);
+
+  it('a plan of M-1 alone ends after M-1, even when M-1 by itself passes $0.50', async () => {
+    vi.stubEnv('EXA_API_KEY', 'test-not-a-key');
+    const world = fakeWorld({ night: N, usdText: 0.6 });
+    const plan = [{ label: 'M-1', kind: 'market', fund: 'SPY', movePct: -1, query: 'm1' }];
+    const s = await runSearches({ plan, window: windowOf(priorSession(N), N), exaFetch: world.exaFetch, leaks: () => [], now: () => 0 });
+    expect(s.requests.map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok']]);
+    expect(s).toMatchObject({ attempted: 1, textExtracts: 'kept', firstFailed: null, stoppedBecause: null });
+    expect(world.counts.exa).toBe(1);
+  });
+
   it('change 2: when dropping text is enough, no name is dropped', async () => {
     const dir = tmp();
     const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.02, usdPlain: 0.01 });
