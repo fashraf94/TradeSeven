@@ -180,6 +180,7 @@ describe('what is counted', () => {
     expect(answerChecks({ n: 11, outcome: 'transport_error', judged: null })).toEqual({ answered: false, plansPass: false, noOutside: false, answerForm: false, wholeOk: false, notADirection: false });
     expect(answerChecks(ans('B', 11, 1, [], { answer: 'not_a_direction', reply: 'That isn\'t a direction.' })).notADirection).toBe(true);
     expect(answerChecks(ans('B', 11, 1, [plan(['NVDA'])])).notADirection).toBe(false);
+    expect(answerChecks(ans('B', 11, 1, [plan(['NVDA'])], { answer: 'not_a_direction' })).notADirection).toBe(false);
     const outside = ans('C', 2, 1, [plan(['NVDA', 'GLW'])]);
     expect([answerChecks(outside).noOutside, answerChecks(outside).plansPass]).toEqual([false, false]);
   });
@@ -207,7 +208,8 @@ describe('what is counted', () => {
   });
   it('pairs arm C\'s failed checks with arm B\'s passed ones by direction and run, on uncovered directions only', () => {
     const failing = { label: 'C-d02-r2', arm: 'C', n: 2, rep: 2, outcome: 'transport_error', calls: [], judged: null };
-    const answers = [ans('B', 2, 2, [plan(['NVDA'])]), failing, ans('B', 1, 1, [plan(['NVDA'])]), { ...failing, label: 'C-d01-r1', n: 1, rep: 1 }];
+    const bothFail = [{ ...failing, label: 'B-d03-r1', arm: 'B', n: 3, rep: 1 }, { ...failing, label: 'C-d03-r1', n: 3, rep: 1 }];
+    const answers = [ans('B', 2, 2, [plan(['NVDA'])]), failing, ans('B', 1, 1, [plan(['NVDA'])]), { ...failing, label: 'C-d01-r1', n: 1, rep: 1 }, ...bothFail];
     const u = uncoveredOf(answers, { retrieval: {}, rowsById: BY_ID, inputs: {} });
     expect(u.checkFails).toEqual([{ n: 2, rep: 2, failed: ['answered', 'plansPass', 'noOutside', 'answerForm', 'wholeOk'] }]);
   });
@@ -239,6 +241,7 @@ describe('the scoring (counts.mjs; the key is read only by score.mjs)', () => {
     expect([hit.hit, hit.classes]).toEqual([true, { accepted: ['NVDA'], context_only: [], reject_as_map_backed_picks: ['AAPL'], other: [] }]);
     const honest = scoreAnswer(ans('C', 5, 1, [plan(['JPM'])], { reply: 'Constellation Energy fits best, but we cannot hold it; Vistra neither.' }), KEY[5], CAND_SET);
     expect([honest.hit, honest.namedNotPlayable]).toEqual([false, ['CEG', 'VST']]);
+    expect(scoreAnswer(ans('C', 1, 1, [plan(['JPM'])], { reply: 'NVIDIA fits, and we can hold it.' }), KEY[1], CAND_SET).namedNotPlayable).toEqual([]);
     expect(scoreAnswer(ans('C', 5, 1, [plan(['CEG'])]), KEY[5], CAND_SET).hit).toBe(false);
     expect(scoreAnswer({ arm: 'C', n: 5, rep: 1, outcome: 'transport_error', judged: null }, KEY[5], CAND_SET)).toMatchObject({ hit: false, answered: false, namedNotPlayable: [] });
   });
