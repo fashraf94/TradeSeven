@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import {
-  placeDots, dotMarkers, dotBarsOf, dotPxBars, dotKey, markerShapeH, markerMargin, markerRadius, RuleMarksPrimitive,
+  placeDots, dotMarkers, dotBarsOf, dotPxBars, dotKey, markerShapeH, markerMargin, markerRadius, markersMargins, RuleMarksPrimitive,
   DOT_CLEAR, DOT_HYST, DOT_PUSH_MAX, LINE,
 } from './ruleMarksPrimitive.js';
 import { readPlotHeight, PHONE_PLOT_H, READ_PLOT_MAX } from './chartProps.js';
@@ -121,6 +121,26 @@ describe('NR-4: the library\'s marker geometry (lightweight-charts 5.1, series-m
     }
     expect(markerMargin(bs)).toBe(Math.max(size(bs, 0.1), 3));
   });
+  // The markers' autoscale (series-markers _getAutoScaleMargins): the whole margin is calculateShapeHeight × 1.5 +
+  // shapeMargin × 2; a side holding an 'aboveBar' ('belowBar') marker gets it whole, else half of it rounded up where any
+  // marker is 'inBar', else 0 — 'atPrice…' markers count for neither side.
+  it.each([6, 10, 13.7, 20, 31])('markersMargins at a bar spacing of %s px: the margins the library\'s markers ask for', (bs) => {
+    const whole = even(size(bs, 1)) * 1.5 + Math.max(size(bs, 0.1), 3) * 2;
+    const at = (...positions) => markersMargins(positions.map((position, i) => ({ time: i, position, size: i % 2 ? 1.5 : 1 })), bs);
+    expect(at('aboveBar', 'aboveBar')).toEqual({ above: whole, below: 0 });
+    expect(at('aboveBar', 'belowBar')).toEqual({ above: whole, below: whole });
+    expect(at('belowBar')).toEqual({ above: 0, below: whole });
+    expect(at('atPriceTop', 'atPriceTop')).toEqual({ above: 0, below: 0 });
+    expect(at('aboveBar', 'atPriceTop')).toEqual({ above: whole, below: 0 });
+    expect(at('inBar', 'aboveBar')).toEqual({ above: whole, below: Math.ceil(whole / 2) });
+    expect(at('inBar')).toEqual({ above: Math.ceil(whole / 2), below: Math.ceil(whole / 2) });
+  });
+  it('markersMargins: no markers, or no bar spacing — null (the library asks for nothing)', () => {
+    expect(markersMargins([], 10)).toBeNull();
+    expect(markersMargins(null, 10)).toBeNull();
+    expect(markersMargins([{ time: 1, position: 'aboveBar' }], null)).toBeNull();
+    expect(markersMargins([{ time: 1, position: 'aboveBar' }], NaN)).toBeNull();
+  });
 });
 
 describe('NR-4: placeDots', () => {
@@ -145,6 +165,18 @@ describe('NR-4: placeDots', () => {
     expect([d.side, d.y]).toEqual(['aboveBar', 152]);
     // an inset at 140: the lift fits under it
     expect(placeDots([BAR], [TICK, low], { spacing: 10, top: 140 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+  });
+  it('below the bar only where the stack stays inside the pane (`bottom`): past it, lifted; the place that clears most is never below past it', () => {
+    // the dot below sits at y 176, radius 4: its foot at 180
+    expect(placeDots([BAR], [TICK], { spacing: 10, bottom: 180 })[0]).toEqual(expect.objectContaining({ side: 'belowBar', y: 176 }));
+    expect(placeDots([BAR], [TICK], { spacing: 10, bottom: 179.9 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    // an inset at 148 too (no lift fits under it): the place that clears most of the two left, above the bar (2.8 px),
+    // never below past the pane's foot (which would clear the tick by far more)
+    expect(placeDots([BAR], [TICK], { spacing: 10, top: 148, bottom: 179.9 })[0]).toEqual(expect.objectContaining({ side: 'aboveBar', y: 152 }));
+    // a stack: its lowest dot counts (the first's foot at 180, the second's at 193)
+    const two = { ...BAR, dots: [{ id: 'a' }, { id: 'b' }] };
+    expect(placeDots([two], [TICK], { spacing: 10, bottom: 192.9 }).map((d) => d.side)).toEqual(['lift', 'lift']);
+    expect(placeDots([two], [TICK], { spacing: 10, bottom: 193 }).map((d) => d.side)).toEqual(['belowBar', 'belowBar']);
   });
   it('a dot\'s size (1.5 with words) gives its own shape; the stack a shape and a margin apart', () => {
     const big = { ...BAR, dots: [{ id: 'a', size: 1.5 }, { id: 'b' }] };

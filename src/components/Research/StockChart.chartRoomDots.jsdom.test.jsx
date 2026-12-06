@@ -15,7 +15,7 @@ vi.mock('lightweight-charts', () => {
   const makeSeries = (kind, chart) => {
     const s = {
       kind, data: [], setData(d) { s.data = d; }, createPriceLine(o) { return o; }, removePriceLine() {},
-      priceScale() { return { applyOptions() {} }; }, applyOptions() {},
+      priceScale() { return { applyOptions() {} }; }, opts: {}, applyOptions(o) { Object.assign(s.opts, o); },
       priceToCoordinate: (p) => 600 - p * 4, coordinateToPrice: (y) => (600 - y) / 4,
       dataByIndex: () => null,
       attachPrimitive(p) { log.prims.push({ series: s, primitive: p }); p.attached({ chart, series: s, requestUpdate() { if (chart.removed) log.late.push(['requestUpdate', log.charts.indexOf(chart)]); } }); },
@@ -134,6 +134,39 @@ describe('NR-4: the record-day dots off the marks, through the chart', () => {
     expect(placeOf('day:2026-09-28')).toBe('belowBar');
     render(rule(false, [7]));
     expect(placeOf('day:2026-09-28')).toBe('aboveBar');
+  });
+});
+
+describe('NR-4: a dot moved never moves the price scale (the build\'s browser run: 1W at 390 × 844 cycled without end)', () => {
+  // The library sizes the markers' scale margins from the sides its markers are on; the series' autoscale provider is
+  // what the chart hands the scale. The fake base: the margins the library would give the list as handed (one dot below
+  // its bar, one above) — 21 px on each side.
+  const provider = () => log.charts.at(-1).series.find((s) => s.kind === 'Candlestick').opts.autoscaleInfoProvider;
+  const BASE = { priceRange: { minValue: 96, maxValue: 101.2 }, margins: { above: 21, below: 21 } };
+  it('a dot moved below its bar: the scale keeps the markers\' margins as built — 21 px above, none below', async () => {
+    render(rule(true, [7]));
+    await draw();
+    expect(placeOf('day:2026-09-28')).toBe('belowBar'); // the premise: a dot moved
+    // the library's rule at the fake's 10 px spacing (its 12 px floor): a 10 px shape, a 3 px margin — 10 × 1.5 + 3 × 2 =
+    // 21 on a side holding a marker; as built both dots are above their bars
+    expect(provider()(() => BASE)).toEqual({ priceRange: BASE.priceRange, margins: { above: 21, below: 0 } });
+  });
+  it('no dot moved (the chip off, or on before any draw): the scale is the library\'s own, untouched', async () => {
+    render(rule(true, [7]));
+    expect(provider()(() => BASE)).toBe(BASE);
+    render(rule(false, [7]));
+    await draw();
+    expect(provider()(() => BASE)).toBe(BASE);
+    expect(provider()(() => null)).toBeNull();
+  });
+  it('the dots\' bars handed to the layout stay the same object across a hand-back (so DOT_PUSH_MAX counts a run of them)', async () => {
+    render(rule(true, [7]));
+    const before = prim().dots();
+    await draw();
+    expect(placeOf('day:2026-09-28')).toBe('belowBar'); // the premise: a hand-back landed
+    const after = prim().dots();
+    expect(after.sides).not.toBe(before.sides);
+    expect(after.bars).toBe(before.bars);
   });
 });
 
