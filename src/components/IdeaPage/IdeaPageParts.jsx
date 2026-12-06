@@ -39,8 +39,9 @@ export function PinMark({ kind, size = 22, selected = false, flat = false }) {
   }
   const filled = kind === 'delisted';
   const side = Math.round(size * (filled ? 0.86 : 0.74));
+  // The filled square has a border of its own colour too, so it still shows where a forced palette drops backgrounds.
   const shape = filled
-    ? { borderRadius: size < 14 ? 2 : 4, background: IB.ink }
+    ? { borderRadius: size < 14 ? 2 : 4, background: IB.ink, border: `${line}px solid ${IB.ink}` }
     : { transform: 'rotate(45deg)', borderRadius: size < 14 ? 1 : 2, background: flat ? 'transparent' : IB.bg, border: `${line}px solid ${IB.ink}` };
   return (
     <span aria-hidden="true" data-ip-pin-mark={kind} style={box}>
@@ -77,11 +78,14 @@ export function SellingLine({ selling }) {
 
 // ── THE TWO MARKS ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The second mark's shape (the design's HeldMark): not shaken a dashed ring, shaken a ring with a solid centre. */
-function HeldMark({ form, size = 16 }) {
+/**
+ * The second mark's shape (the design's HeldMark): not shaken a dashed ring, shaken a ring with a solid centre. Its size
+ * is the page's measure for the width (16 px, 14 on a narrow page).
+ */
+function HeldMark({ form }) {
   const ring = form === 'shaken' ? IB.ink : IB.ink2;
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block', flexShrink: 0, width: size, height: size }}>
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block', flexShrink: 0, width: 'var(--ip-held)', height: 'var(--ip-held)' }}>
       <circle cx="8" cy="8" r="6" style={{ fill: 'none', stroke: ring, strokeWidth: 1.8, strokeDasharray: form === 'shaken' ? 'none' : '2.6 2.4' }} />
       {form === 'shaken' ? <circle cx="8" cy="8" r="2.7" style={{ fill: IB.ink }} /> : null}
     </svg>
@@ -102,29 +106,37 @@ function FigureValue({ figure }) {
   );
 }
 
+/** One figure under its label, the label on one line, so a reader meets each label just before its figure. */
+function Figure({ figure }) {
+  return (
+    <span data-ip-figure-box="" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+      <span style={{ fontSize: 'var(--ip-fig-label)', lineHeight: 1.25, color: IB.ink2, whiteSpace: 'nowrap' }}>{figure.label}</span>
+      <FigureValue figure={figure} />
+    </span>
+  );
+}
+
 /**
  * The two marks (spec §4 item 2). The first, "So far": its two figures, each under its own label; or, when the last
- * close isn't final, the view's reason in their place (RP-6). The second, how the idea is held: drawn only when the reader
- * sends it, so never while shakes are not measured (RP-9).
+ * close isn't final, the view's reason in their place (RP-6). The two figures sit side by side, each as wide as it needs;
+ * in a cell too narrow for both, the second goes under the first (ideaPageStyle.js). The second mark, how the idea is held: drawn only when the reader sends it, so never while shakes
+ * are not measured (RP-9).
  */
 export function Marks({ soFar, held }) {
   const cell = { ...PANEL, padding: 'var(--ip-cell-pad)', display: 'flex', flexDirection: 'column', gap: 5 };
   const word = { fontSize: 'var(--ip-mark-word)', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.2, color: IB.ink };
-  const label = { fontSize: 'var(--ip-fig-label)', lineHeight: 1.25, color: IB.ink2, alignSelf: 'end' };
   const columns = soFar && held ? 'minmax(0, 1fr) max-content' : 'minmax(0, 1fr)';
   return (
     <div data-ip-part="marks" style={{ display: 'grid', gridTemplateColumns: columns, gap: 'var(--ip-marks-gap)', minWidth: 0 }}>
       {soFar ? (
-        <div data-ip-part="so-far" style={cell}>
+        <div data-ip-part="so-far" className="ip-so-far" style={cell}>
           <span style={word}>{soFar.label}</span>
           {soFar.waiting !== undefined ? (
             <span data-ip-waiting="" style={{ ...BOOK_TEXT, color: IB.ink2 }}>{soFar.waiting}</span>
           ) : (
-            <span style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 'var(--ip-fig-gap)', rowGap: 1 }}>
-              <span style={label}>{soFar.gainOrLoss.label}</span>
-              <span style={label}>{soFar.against.label}</span>
-              <FigureValue figure={soFar.gainOrLoss} />
-              <FigureValue figure={soFar.against} />
+            <span className="ip-figures">
+              <Figure figure={soFar.gainOrLoss} />
+              <Figure figure={soFar.against} />
             </span>
           )}
         </div>
@@ -144,7 +156,7 @@ export function Marks({ soFar, held }) {
 // ── THE THESIS ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Who wrote it and when, as two spans spaced by CSS (no joining text); null when the view names neither. */
-export function bylineOf(who, when) {
+function bylineOf(who, when) {
   if (!who && !when) return null;
   return (
     <span style={{ display: 'inline-flex', flexWrap: 'wrap', columnGap: 8 }}>
@@ -201,8 +213,10 @@ function NameTile({ name, wide }) {
   };
   const symbol = <span style={{ ...mono(12.5, IB.ink, 700), lineHeight: 1.3 }}>{name.symbol}</span>;
   const sentence = name.state === 'held' ? (d ? d.text : null) : name.text;
+  // A near or hit name's words and a left name's are set strong, as the design sets its near and sold tiles' words.
+  const loud = strong || left;
   const words = sentence ? (
-    <span style={{ fontSize: 11, lineHeight: 1.3, color: strong ? IB.ink : IB.ink2, fontWeight: strong ? 600 : 400, overflowWrap: 'anywhere' }}>{sentence}</span>
+    <span style={{ fontSize: 11, lineHeight: 1.3, color: loud ? IB.ink : IB.ink2, fontWeight: loud ? 600 : 400, overflowWrap: 'anywhere' }}>{sentence}</span>
   ) : null;
   const entry = name.state === 'bought_today' && name.entry !== null ? (
     <span style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6 }}>
@@ -212,13 +226,13 @@ function NameTile({ name, wide }) {
   ) : null;
   if (wide && gauge) {
     return (
-      <div data-ip-name={name.symbol} style={{ ...skin, padding: '9px 12px', display: 'grid', gridTemplateColumns: 'auto minmax(40px, 1fr) auto', columnGap: 10, alignItems: 'center' }}>
+      <div data-ip-name={name.symbol} role="listitem" style={{ ...skin, padding: '9px 12px', display: 'grid', gridTemplateColumns: 'auto minmax(40px, 1fr) auto', columnGap: 10, alignItems: 'center' }}>
         {symbol}{gauge}<span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', textAlign: 'right', gap: 1, minWidth: 0 }}>{words}</span>
       </div>
     );
   }
   return (
-    <div data-ip-name={name.symbol} style={{ ...skin, padding: '8px 8px 9px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+    <div data-ip-name={name.symbol} role="listitem" style={{ ...skin, padding: '8px 8px 9px', display: 'flex', flexDirection: 'column', gap: 5 }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{symbol}{LEFT_MARK[name.state] ? <PinMark kind={LEFT_MARK[name.state]} size={11} flat /> : null}</span>
       {gauge}{words}{entry}
     </div>
@@ -230,7 +244,7 @@ export function Names({ names }) {
   const many = names.length;
   const columns = { '--ip-names-many': many, '--ip-names-narrow': many > 3 ? 2 : many };
   return (
-    <div data-ip-part="names" className="ip-names" style={columns}>
+    <div data-ip-part="names" className="ip-names" role="list" style={columns}>
       {names.map((n, k) => <NameTile key={`${n.symbol}-${k}`} name={n} wide={many === 1} />)}
     </div>
   );
@@ -252,7 +266,7 @@ export function NightEntry({ label, night, labelAlways = false }) {
           <span style={LABEL}>{label}</span>
           <CallWord kind={c.kind} />
         </span>
-        <Quote size={14} cap={bylineOf(c.deskName, c.date)}>{c.text}</Quote>
+        <Quote size={15} cap={bylineOf(c.deskName, c.date)}>{c.text}</Quote>
         {c.notCarriedOut !== null ? <span style={{ ...BOOK_TEXT }}>{c.notCarriedOut}</span> : null}
       </div>
     );
@@ -283,7 +297,7 @@ export function PinPanel({ pin, night, label, more }) {
   return (
     <div data-ip-part="pin-panel" aria-live="polite" style={{ ...PANEL, borderRadius: 16, border: `1px solid ${IB.hair2}`, padding: 'var(--ip-panel-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-panel-gap)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
-        <span style={{ width: 26, flexShrink: 0, display: 'inline-flex', justifyContent: 'center', paddingTop: 2 }}><PinMark kind={pin.kind} size={18} flat /></span>
+        <span style={{ width: 26, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}><PinMark kind={pin.kind} size={22} flat /></span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
           <span data-ip-fact="" style={{ fontSize: 13.5, lineHeight: 1.45, color: IB.ink2, overflowWrap: 'anywhere' }}>{pin.fact}</span>
           {pin.tag !== null ? <span style={{ display: 'flex' }}><Chip>{pin.tag}</Chip></span> : null}

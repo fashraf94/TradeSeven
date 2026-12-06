@@ -11,10 +11,10 @@
 //
 // THE PINS (IC-7). Each is an HTML button over the chart, at its position as a share of the box: left x ÷ width, top
 // y ÷ height. Its hit area is 44 × 44 px around the design's mark; its name is the pin's fact; it is pressed when selected.
-// The tab order is the list's. The marks are drawn in a layer of their own under the buttons, the selected one on top,
-// so choosing a pin never covers its neighbours' buttons: the buttons stack in the list's order whatever is chosen.
-// Nothing is spread or measured, so pins on neighbouring sessions overlap (the build report says where, and which part
-// of each a tap reaches).
+// The tab order is the list's. Each button holds its own mark, lifted above every button's box, the selected one on top:
+// a tap on a mark chooses the pin whose mark is drawn on top there, and a tap on the rest of a box chooses the latest
+// pin in the list whose box is there. Choosing a pin never lifts its box over its neighbours'. Nothing is spread or
+// measured, so pins on neighbouring sessions overlap (the build report says where, and which part of each a tap reaches).
 //
 // THE TEXT FORM (IC-8; RP-15). The SVG and the drawn key, dates and level label are hidden from assistive technology. Their
 // words are the view's own, in a list out of sight: the key's two lines, the three dates, the level's label and each pin's
@@ -86,6 +86,13 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
   const guide = selected >= 0 ? at[selected] : null;
   const dates = { fontSize: 11, lineHeight: 1.3, color: IB.ink2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
   const todayAt = (g.todayX / BOX.width) * 100;
+  // The today date sits under the last close. In the first half of the sessions it shares the row with the other two,
+  // starting a little before the close; later it would meet the review date, so it takes a second line of its own and
+  // ends a little past the close.
+  const late = todayAt > 50;
+  const todayPlace = late
+    ? { top: '1.3em', right: 'max(0px, calc(100% - var(--ip-today) - 1.6em))' }
+    : { top: 0, left: 'min(calc(100% - 15em), max(4em, calc(var(--ip-today) - 1.6em)))' };
   return (
     <div data-ip-part="chart" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ip-chart-gap)', minWidth: 0 }}>
       <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 16px', fontSize: 'var(--ip-key)', lineHeight: 1.35, color: IB.ink2 }}>
@@ -98,16 +105,6 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
           <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: down(g.line.y), marginTop: -15, fontSize: 10, lineHeight: '12px', color: IB.ink2, whiteSpace: 'nowrap' }}>{chart.line.label}</span>
         ) : null}
         {pins.map((pin, k) => (
-          <span
-            key={`m${k}`}
-            aria-hidden="true"
-            data-ip-mark-for={k}
-            style={{ position: 'absolute', left: across(at[k].x), top: down(at[k].y), width: 0, height: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: k === selected ? 2 : 1 }}
-          >
-            <PinMark kind={pin.kind} size={k === selected ? 24 : 22} selected={k === selected} />
-          </span>
-        ))}
-        {pins.map((pin, k) => (
           <button
             key={`b${k}`}
             type="button"
@@ -119,14 +116,19 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
             style={{
               appearance: 'none', border: 'none', background: 'transparent', margin: '-22px 0 0 -22px', padding: 0, color: 'inherit',
               font: 'inherit', cursor: 'pointer', WebkitTapHighlightColor: 'transparent', boxSizing: 'border-box',
-              position: 'absolute', left: across(at[k].x), top: down(at[k].y), width: 44, height: 44, zIndex: 3,
+              position: 'absolute', left: across(at[k].x), top: down(at[k].y), width: 44, height: 44,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
-          />
+          >
+            <span aria-hidden="true" data-ip-mark-for={k} style={{ position: 'relative', display: 'flex', zIndex: k === selected ? 2 : 1 }}>
+              <PinMark kind={pin.kind} size={k === selected ? 24 : 22} selected={k === selected} />
+            </span>
+          </button>
         ))}
       </div>
-      <div aria-hidden="true" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', ...dates }}>
+      <div aria-hidden="true" data-ip-dates="" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', paddingBottom: late ? '1.3em' : 0, ...dates }}>
         <span>{chart.labels.entry}</span>
-        <span style={{ position: 'absolute', top: 0, left: `min(calc(100% - 15em), max(4em, calc(${todayAt.toFixed(2)}% - 1.6em)))`, color: IB.ink, fontWeight: 600 }}>{chart.labels.today}</span>
+        <span data-ip-today="" style={{ '--ip-today': `${todayAt.toFixed(2)}%`, position: 'absolute', ...todayPlace, color: IB.ink, fontWeight: 600 }}>{chart.labels.today}</span>
         <span>{chart.labels.review}</span>
       </div>
       {legend.length ? (
@@ -139,7 +141,7 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
           ))}
         </div>
       ) : null}
-      <ul data-ip-text-form="" style={{ ...UNSEEN, listStyle: 'none' }}>
+      <ul data-ip-text-form="" role="list" style={{ ...UNSEEN, listStyle: 'none' }}>
         <li><span style={{ display: 'block' }}>{chart.key.idea.label}</span><span style={{ display: 'block' }}>{chart.key.idea.text}</span></li>
         <li><span style={{ display: 'block' }}>{chart.key.context.label}</span><span style={{ display: 'block' }}>{chart.key.context.text}</span></li>
         <li>{chart.labels.entry}</li>

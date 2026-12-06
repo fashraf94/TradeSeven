@@ -16,8 +16,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import IdeaPage from './IdeaPage';
-import { CHART_BOX, readIdeaView, chartGeometry, pinGeometry, openingPin, nightOf, lastNight, repeatsLastNight } from './ideaPageModel';
+import { CHART_BOX, THESIS_PARTS, readIdeaView, chartGeometry, pinGeometry, openingPin, nightOf, lastNight, repeatsLastNight } from './ideaPageModel';
 import { ENTRY_HEAD } from './IdeaPageParts';
+import { IP_CSS } from './ideaPageStyle';
 import { markedView } from './__fixtures__/markedView.js';
 import { Quote } from '../PracticeField/IdeaBookParts';
 import { IB, signColor } from '../PracticeField/ideaBookStyle';
@@ -59,6 +60,15 @@ const partsOf = (host) => [...host.querySelectorAll('[data-ip-part]')].map((el) 
 const pinButtons = (host) => [...host.querySelectorAll('[data-ip-plot] button')];
 const panelOf = (host) => host.querySelector('[data-ip-part="pin-panel"]');
 
+/** One declaration of an element's own style, read from its attribute as written (jsdom knows no SVG properties). */
+function styleOf(el, name) {
+  for (const decl of (el.getAttribute('style') || '').split(';')) {
+    const at = decl.indexOf(':');
+    if (at > 0 && decl.slice(0, at).trim() === name) return decl.slice(at + 1).trim();
+  }
+  return null;
+}
+
 /** Every string a value holds, keys aside. */
 function stringsOf(value, out = []) {
   if (typeof value === 'string') out.push(value);
@@ -95,9 +105,21 @@ function fixedList() {
   return fixed;
 }
 
-/** The words on a drawn page that are neither the view's own nor on IC-6's fixed list (spec §8.2). */
+/** IC-11's fields: the head carries them, and the page never draws them. */
+const UNDRAWN = ['slot', 'place', 'slotLabel', 'desk', 'namesText', 'source'];
+/** What the page may draw: the reader's page, IC-11's fields left out. */
+function drawable(view) {
+  const page = pageOf(view);
+  if (!page || !page.head) return page;
+  return { ...page, head: Object.fromEntries(Object.entries(page.head).filter(([k]) => !UNDRAWN.includes(k))) };
+}
+
+/**
+ * The words on a drawn page that are neither the page's own to draw nor on IC-6's fixed list (spec §8.2): any string of
+ * the view the reader leaves out, or IC-11 keeps undrawn, counts as made by the page.
+ */
 function madeByThePage(host, view) {
-  const allowed = new Set([...stringsOf(view), ...fixedList()]);
+  const allowed = new Set([...stringsOf(drawable(view)), ...fixedList()]);
   const texts = textNodesOf(host).map((n) => n.nodeValue);
   const labels = [...host.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
   const naming = [];
@@ -216,33 +238,56 @@ describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
       }
     }
   });
-  it('its control: a word of the page\'s own, even one the samples share, is caught on a marked sample', () => {
-    const plant = (host) => {
-      const extra = document.createElement('span');
-      extra.textContent = 'So far';
-      host.querySelector('[data-ip-part="head"]').appendChild(extra);
+  it('its control: a word of the page\'s own, even one the samples share, and a field IC-11 keeps undrawn, are caught on a marked sample', () => {
+    const plant = (host, view) => {
+      for (const words of ['So far', view.slotLabel, view.source]) {
+        const extra = document.createElement('span');
+        extra.textContent = words;
+        host.querySelector('[data-ip-part="head"]').appendChild(extra);
+      }
       const named = document.createElement('span');
       named.setAttribute('title', 'A note');
       host.appendChild(named);
       return host;
     };
     const view = markedView(sample(1));
-    expect(madeByThePage(plant(draw(view)), view)).toEqual(['So far', 'title: A note']);
-    // On the plain sample the same word passes, which is why the marked samples run too.
-    expect(madeByThePage(plant(draw(sample(1))), sample(1))).toEqual(['title: A note']);
+    expect(madeByThePage(plant(draw(view), view), view)).toEqual(['So far', view.slotLabel, view.source, 'title: A note']);
+    // On the plain sample the shared word passes, which is why the marked samples run too.
+    const plain = sample(1);
+    expect(madeByThePage(plant(draw(plain), plain), plain)).toEqual([plain.slotLabel, plain.source, 'title: A note']);
+  });
+  it.each(SAMPLES)('marked sample %i: none of IC-11\'s fields is drawn, as words or as a name', (n) => {
+    const view = markedView(sample(n));
+    const host = draw(view);
+    const shown = [...textNodesOf(host).map((t) => t.nodeValue), ...[...host.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))];
+    const fields = UNDRAWN.filter((k) => typeof view[k] === 'string');
+    expect(fields.length).toBeGreaterThan(3);
+    for (const k of fields) {
+      // A marked field's words are unique, so they show even inside other words; a chosen one (slot, desk) as itself.
+      if (view[k].includes(' ·')) expect(shown.some((t) => t.includes(view[k])), `${k}: ${view[k]}`).toBe(false);
+      else expect(shown, `${k}: ${view[k]}`).not.toContain(view[k]);
+    }
   });
 });
 
 // ── ROW 3: NO FIGURE FROM A CLOSE THAT IS NOT FINAL ─────────────────────────────────────────────────────────────────
 
+/** The samples whose first mark waits on a close, and those whose chart has a point not final. */
+const WAITING = SAMPLES.filter((n) => { const p = pageOf(sample(n)); return p.soFar !== null && p.soFar.waiting !== undefined; });
+const NOT_FINAL = SAMPLES.filter((n) => { const p = pageOf(sample(n)); return p.chart !== null && p.chart.points.some((q) => !q.final); });
+
 describe('row 3: no figure from a close that is not final (samples 5 and 8; spec RP-6)', () => {
-  it.each([5, 8])('sample %i: the first mark gives its reason in place of its figures', (n) => {
+  it('the samples that wait on a close, among them 5 and 8', () => {
+    expect(WAITING).toEqual(expect.arrayContaining([5, 8]));
+    expect(NOT_FINAL).toEqual(expect.arrayContaining([5, 8]));
+  });
+  it.each(WAITING)('sample %i: the first mark gives its reason in place of its figures', (n) => {
     const view = sample(n);
     const cell = draw(view).querySelector('[data-ip-part="so-far"]');
     expect(cell.querySelector('[data-ip-waiting]').textContent).toBe(view.soFar.waiting);
     expect(cell.querySelectorAll('[data-ip-figure]')).toHaveLength(0);
   });
-  it.each([5, 8])('sample %i: each point not final is hollow on the zero level, and no line or dot reaches it', (n) => {
+  it.each(NOT_FINAL)('sample %i: each point not final is hollow on the zero level, and no line or dot reaches it', (n) => {
     const page = pageOf(sample(n));
     const g = chartGeometry(page.chart);
     const host = draw(sample(n));
@@ -250,7 +295,22 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     expect(notFinal.length).toBeGreaterThan(0);
     const hollow = [...host.querySelectorAll('[data-ip-hollow]')];
     expect(hollow.map((c) => Number(c.getAttribute('data-ip-hollow')))).toEqual(notFinal);
-    for (const c of hollow) expect(Number(c.getAttribute('cy'))).toBeCloseTo(g.zeroY, 6);
+    hollow.forEach((c, k) => {
+      expect(Number(c.getAttribute('cx'))).toBeCloseTo(g.hollow[k].x, 6);
+      expect(Number(c.getAttribute('cy'))).toBeCloseTo(g.zeroY, 6);
+      // Hollow: filled with the page's own ground, ringed in ink.
+      expect(styleOf(c, 'fill')).toBe(IB.bg);
+      expect(styleOf(c, 'stroke')).toBe(IB.ink2);
+    });
+    // Every other circle stands clear of each point not final.
+    for (const c of host.querySelectorAll('[data-ip-plot] circle:not([data-ip-hollow])')) {
+      for (const h of g.hollow) expect(Math.abs(Number(c.getAttribute('cx')) - h.x), `a circle at ${c.getAttribute('cx')}`).toBeGreaterThan(0.01);
+    }
+    // Every straight line is a level across the whole box or an upright: none runs to a point.
+    for (const l of host.querySelectorAll('[data-ip-plot] line')) {
+      const [x1, x2] = [Number(l.getAttribute('x1')), Number(l.getAttribute('x2'))];
+      expect(x1 === x2 || (x1 === 0 && x2 === CHART_BOX.width), `a line from ${x1} to ${x2}`).toBe(true);
+    }
     const lines = [...host.querySelectorAll('[data-ip-plot] path')];
     expect(lines).toHaveLength([...g.idea, ...g.context].filter((run) => run.length > 1).length);
     for (const line of lines) {
@@ -322,8 +382,18 @@ describe('row 4: nothing about shakes while shakesLive is false (sample 4; spec 
 
 // ── ROW 5: THE GUARDS, BY SCANNING THE FOLDER ───────────────────────────────────────────────────────────────────────
 
-/** The folder's own modules: every file but the tests, which hold this row's planted defects, and the fixtures. */
-const SOURCES = readdirSync(HERE).filter((f) => /\.(m?js|jsx)$/.test(f) && !/\.test\./.test(f)).sort();
+/**
+ * The folder's own modules, in its subfolders too: every file but the tests, which hold this row's planted defects, and
+ * the fixtures. Any other kind of module is listed as well, so the parser refuses it and no scan passes it unread.
+ */
+function modulesUnder(dir, out = []) {
+  for (const e of readdirSync(path.join(HERE, dir), { withFileTypes: true })) {
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) { if (e.name !== '__fixtures__') modulesUnder(rel, out); } else if (/\.(m?js|cjs|jsx|tsx?)$/.test(e.name) && !/\.test\./.test(e.name)) out.push(rel);
+  }
+  return out;
+}
+const SOURCES = modulesUnder('').sort();
 /** The page's modules: the sources but the model (slice I1's, with its own rows). */
 const PAGE_FILES = SOURCES.filter((f) => f !== 'ideaPageModel.js');
 const sourceOf = (f) => readFileSync(path.join(HERE, f), 'utf8');
@@ -352,16 +422,20 @@ function namesIn(nodes) {
   }
   return out;
 }
-/** Every module a module names: imports, exports from, import() and require(); a computed one as itself. */
+/** A literal string or a template with no holes, as its text; anything else as null. */
+const literalOf = (a) => (a && a.type === 'StringLiteral' ? a.value : a && a.type === 'TemplateLiteral' && a.expressions.length === 0 ? a.quasis[0].value.cooked : null);
+/** Every module a module names: imports, exports from, import(), require() and import.meta.glob()'s patterns; a computed one as itself. */
 function importsIn(nodes) {
   const out = [];
   for (const n of nodes) {
     if ((n.type === 'ImportDeclaration' || n.type === 'ExportNamedDeclaration' || n.type === 'ExportAllDeclaration') && n.source) out.push(n.source.value);
-    if (n.type === 'CallExpression' && (n.callee.type === 'Import' || (n.callee.type === 'Identifier' && n.callee.name === 'require'))) {
-      const a = n.arguments[0];
-      if (a && a.type === 'StringLiteral') out.push(a.value);
-      else if (a && a.type === 'TemplateLiteral' && a.expressions.length === 0) out.push(a.quasis[0].value.cooked);
-      else out.push('(a module chosen at run time)');
+    if (n.type !== 'CallExpression') continue;
+    const a = n.arguments[0];
+    if (n.callee.type === 'Import' || (n.callee.type === 'Identifier' && n.callee.name === 'require')) out.push(literalOf(a) ?? '(a module chosen at run time)');
+    const glob = n.callee.type === 'MemberExpression' && n.callee.object.type === 'MetaProperty' && n.callee.property.name === 'glob';
+    if (glob) {
+      const patterns = a && a.type === 'ArrayExpression' ? a.elements.map(literalOf) : [literalOf(a)];
+      out.push(...patterns.map((p) => p ?? '(a module chosen at run time)'));
     }
   }
   return out;
@@ -369,14 +443,33 @@ function importsIn(nodes) {
 /** Every piece of text a module holds: its strings, its templates' pieces and its JSX text. */
 const textsIn = (nodes) => nodes.flatMap((n) => (n.type === 'StringLiteral' ? [n.value] : n.type === 'TemplateElement' ? [n.value.cooked] : n.type === 'JSXText' ? [n.value] : []));
 
-/** An effect, a timer, a listener, an observer, a ref or a measure (spec RP-7; the prompt's section 1). */
+/**
+ * An effect, a timer, a listener, an observer, a ref, a measure, a read of the window, the device, the address or the
+ * clock, or a key handler of the page's own (spec RP-1, RP-7; the prompt's section 1; the hub's lists, F2). Also any
+ * handler set on an element or a global (`x.onresize = f`) and any use of `import.meta` (its build switches).
+ */
 const ACTIVITY = ['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useSyncExternalStore', 'useRef', 'createRef', 'ref', 'setTimeout',
-  'setInterval', 'requestAnimationFrame', 'requestIdleCallback', 'queueMicrotask', 'addEventListener', 'ResizeObserver', 'IntersectionObserver',
-  'MutationObserver', 'PerformanceObserver', 'getBoundingClientRect', 'getComputedStyle', 'matchMedia', 'offsetWidth', 'offsetHeight',
-  'clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight'];
-const activityIn = (src) => ACTIVITY.filter((name) => namesIn(nodesOf(src)).has(name));
+  'setInterval', 'requestAnimationFrame', 'requestIdleCallback', 'queueMicrotask', 'addEventListener', 'addListener', 'subscribe',
+  'ResizeObserver', 'IntersectionObserver', 'MutationObserver', 'PerformanceObserver', 'BroadcastChannel', 'Worker', 'SharedWorker',
+  'getBoundingClientRect', 'getClientRects', 'getComputedStyle', 'matchMedia', 'offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft',
+  'clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft', 'scrollX', 'scrollY', 'innerWidth', 'innerHeight',
+  'outerWidth', 'outerHeight', 'devicePixelRatio', 'visualViewport', 'window', 'document', 'navigator', 'globalThis', 'self', 'location',
+  'history', 'URLSearchParams', 'URL', 'Date', 'performance', 'onKeyDown', 'onKeyUp', 'onKeyPress', 'onKeyDownCapture', 'onKeyUpCapture'];
+const activityIn = (src) => {
+  const nodes = nodesOf(src);
+  const names = namesIn(nodes);
+  const found = ACTIVITY.filter((name) => names.has(name));
+  for (const n of nodes) {
+    if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression') {
+      const key = n.left.computed ? literalOf(n.left.property) : n.left.property.name;
+      if (typeof key === 'string' && /^on[a-z]+$/.test(key)) found.push(`a handler set as .${key}`);
+    }
+    if (n.type === 'MetaProperty' && n.meta.name === 'import') found.push('import.meta');
+  }
+  return found;
+};
 /** A request or a store (spec RP-1): fetch and its kin by name, and any module of Firebase or Firestore. */
-const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB'];
+const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'Image'];
 const requestsIn = (src) => {
   const nodes = nodesOf(src);
   return [...REQUESTS.filter((name) => namesIn(nodes).has(name)), ...importsIn(nodes).filter((m) => /firebase|firestore/i.test(m))];
@@ -384,23 +477,64 @@ const requestsIn = (src) => {
 /** A module of the hub's folder, the Film Room's or api/ (spec RP-13). */
 const BARRED_MODULE = /(^|\/)api\/|(^|\/)CommandCenter(\/|$)|(^|\/)filmRoomV2(\/|$)/;
 const barredImportsIn = (src) => importsIn(nodesOf(src)).filter((m) => BARRED_MODULE.test(m) || m.startsWith('('));
-/** What the page's own modules may name (the prompt's section 1): React, this folder, and the book's parts, style and copy. */
-const PAGE_MAY_IMPORT = /^(react|\.\/[A-Za-z]+(\.jsx?)?|\.\.\/PracticeField\/(IdeaBookParts|ideaBookStyle|ideaBookCopy)(\.jsx?)?)$/;
+/**
+ * What the page's own modules may name (the prompt's section 1): React, the book's parts, style and copy, and a module of
+ * this folder named by its own file, at the folder's top (never a subfolder, a folder's index or another kind of file).
+ */
+const BOOK_MODULE = /^\.\.\/PracticeField\/(IdeaBookParts|ideaBookStyle|ideaBookCopy)(\.jsx?)?$/;
+function pageMayImport(m) {
+  if (m === 'react' || BOOK_MODULE.test(m)) return true;
+  const own = /^\.\/([A-Za-z]+)(\.(?:js|jsx))?$/.exec(m);
+  return own !== null && SOURCES.some((f) => (own[2] ? f === `${own[1]}${own[2]}` : f === `${own[1]}.js` || f === `${own[1]}.jsx`));
+}
+/** Every colour CSS knows by name (CSS Color 4). */
+const COLOUR_NAMES = ('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue '
+  + 'chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki '
+  + 'darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise '
+  + 'darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod '
+  + 'gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue '
+  + 'lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray '
+  + 'lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple '
+  + 'mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite '
+  + 'navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink '
+  + 'plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue '
+  + 'slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow '
+  + 'yellowgreen').split(' ');
 /** A colour written as itself rather than taken from the book's tokens (IC-10): a hex, a colour function, another variable, a name. */
 const COLOUR_WRITTEN = [
   /#[0-9a-f]{3,8}\b/i,
   /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color)\(/i,
   /var\(\s*--(?!ip-)/i,
-  /\b(?:black|white|red|green|blue|yellow|orange|purple|pink|gray|grey|silver|gold|navy|maroon|olive|lime|aqua|cyan|magenta|fuchsia|brown|crimson|coral|salmon|tomato|indigo|violet|beige|ivory|khaki|lavender|turquoise|plum|orchid|teal|tan)\b/i,
+  new RegExp(`\\b(?:${COLOUR_NAMES.join('|')})\\b`, 'i'),
 ];
 const coloursIn = (src) => {
   const nodes = nodesOf(src);
   const written = textsIn(nodes).filter((t) => COLOUR_WRITTEN.some((re) => re.test(t)));
-  // A token the book does not have would draw as no colour at all.
-  const unknown = nodes.filter((n) => n.type === 'MemberExpression' && n.object.type === 'Identifier' && n.object.name === 'IB' && !n.computed && !(n.property.name in IB))
-    .map((n) => `IB.${n.property.name}`);
+  // A token the book does not have would draw as no colour at all, whether named plainly or by a string.
+  const unknown = nodes.filter((n) => n.type === 'MemberExpression' && n.object.type === 'Identifier' && n.object.name === 'IB')
+    .map((n) => (n.computed ? literalOf(n.property) : n.property.name))
+    .filter((key) => key === null || !Object.hasOwn(IB, key))
+    .map((key) => `IB.${key ?? '(a token chosen at run time)'}`);
   return [...written, ...unknown];
 };
+/**
+ * The page's scoped stylesheet: it adds no words (IC-4, IC-5: `content` would draw text no row can read) and carries no
+ * colour but the teal of the pins' focus ring (IC-10; RP-5: green or red set by a rule would sit on words).
+ */
+const FOCUS_RULE = /\.ip-pin:focus-visible\s*\{[^}]*\}/;
+function stylesheetFaults(css) {
+  const faults = [];
+  // The property itself, not the end of another's name (justify-content).
+  if (/(^|[\s;{])content\s*:/.test(css)) faults.push('content');
+  const focus = (FOCUS_RULE.exec(css) || [''])[0];
+  const rest = css.replace(FOCUS_RULE, '');
+  for (const [key, value] of Object.entries(IB)) {
+    if (rest.includes(value)) faults.push(`IB.${key}`);
+    if (key !== 'teal' && focus.includes(value)) faults.push(`IB.${key} in the focus ring`);
+  }
+  for (const re of COLOUR_WRITTEN) if (re.test(rest.replace(/var\(--ip-[a-z-]+\)/g, ''))) faults.push(`written: ${re.source.slice(0, 24)}`);
+  return faults;
+}
 /** A presentation attribute that carries a colour (BUILD_RULES §10): on the SVG, colours go through style. */
 const COLOUR_ATTRIBUTES = ['fill', 'stroke', 'color', 'stopColor', 'floodColor', 'lightingColor', 'stop-color', 'flood-color', 'lighting-color'];
 const colourAttributesIn = (src) => nodesOf(src).filter((n) => n.type === 'JSXAttribute' && n.name.type === 'JSXIdentifier' && COLOUR_ATTRIBUTES.includes(n.name.name)).map((n) => n.name.name);
@@ -411,18 +545,23 @@ const SCANS = [
     'useEffect(() => {}, []);', 'useLayoutEffect(go);', 'React.useEffect(go);', 'setTimeout(go, 1);', 'window.setInterval(go, 1);', 'requestAnimationFrame(go);',
     "window.addEventListener('scroll', go);", "window['addEventListener']('scroll', go);", 'new ResizeObserver(go);', 'new IntersectionObserver(go);',
     'new MutationObserver(go);', 'const r = useRef(null);', 'const a = <div ref={r} />;', 'const box = node.getBoundingClientRect();', 'const w = node.offsetWidth;',
+    'window.onresize = go;', 'document.body.onkeydown = go;', "el['onclick'] = go;", 'const wide = innerWidth >= 900;', 'const y = el.scrollTop;',
+    'const q = new URLSearchParams(location.search);', 'const dev = import.meta.env.DEV;', "const c = new BroadcastChannel('a');", 'mq.addListener(go);',
+    'const now = Date.now();', 'const on = navigator.onLine;', '<button onKeyDown={(e) => e.preventDefault()} />;', 'store.subscribe(go);',
   ] },
   { what: 'a request or a store', scan: requestsIn, planted: [
     "fetch('/api/a');", 'const x = new XMLHttpRequest();', "import { getDoc } from 'firebase/firestore';", "import db from '../../services/firestoreClient';",
-    "const s = window['localStorage'];",
+    "const s = window['localStorage'];", "new Image().src = '/a.png';",
   ] },
   { what: 'a module of the hub, the Film Room or api/', scan: barredImportsIn, planted: [
     "import a from '../CommandCenter/hub/x';", "import b from '../../screens/filmRoomV2/y';", "import c from '../../../api/_utils/z.js';",
     "export { d } from '../CommandCenter/e';", "const f = import('../../../api/g.js');", 'const h = import(where);',
+    "const all = import.meta.glob('../CommandCenter/**/*.js', { eager: true });", 'const some = import.meta.glob(where);',
   ] },
   { what: 'a colour written as itself', scan: coloursIn, planted: [
     "const a = { color: '#fff' };", "const b = { background: 'rgb(1, 2, 3)' };", "const c = { color: 'var(--ft-ink)' };", "const d = { color: 'red' };",
     'const e = `1px solid hsl(0 0% 0%)`;', 'const f = { color: IB.nope };', "const g = <p style={{ color: 'black' }}>x</p>;",
+    "const h = { color: 'darkred' };", "const i = { color: 'whitesmoke' };", "const j = { color: 'limegreen' };", "const k = { color: IB['nope'] };",
   ] },
   { what: 'a colour as an attribute of the SVG', scan: colourAttributesIn, planted: [
     'const a = <circle fill="none" />;', 'const b = <path stroke={IB.ink} />;', 'const c = <stop stopColor={IB.ink} />;', 'const d = <text color={IB.ink}>x</text>;',
@@ -432,9 +571,11 @@ const CLEAN = "import React from 'react';\nimport { IB } from '../PracticeField/
   + "export const A = () => <svg><path d=\"M0 0\" style={{ stroke: IB.ink, fill: 'none' }} /><text style={{ color: 'var(--ip-fig)' }}>x</text></svg>;\n";
 
 describe('row 5: the guards, by scanning the folder\'s own modules', () => {
-  it('the scans read the folder\'s modules: the page\'s four and the model', () => {
+  it('the scans read the folder\'s modules, in its subfolders too: the page\'s four and the model', () => {
     expect(SOURCES).toEqual(expect.arrayContaining(['IdeaPage.jsx', 'IdeaPageChart.jsx', 'IdeaPageParts.jsx', 'ideaPageStyle.js', 'ideaPageModel.js']));
     for (const f of SOURCES) expect(nodesOf(sourceOf(f)).length, f).toBeGreaterThan(100);
+    // A module of another kind is not read past: the parser refuses it, so no scan can pass it.
+    expect(() => nodesOf('const a: number = 1;')).toThrow();
   });
   it.each(SCANS.map((s) => [s.what, s]))('no module holds %s', (_, s) => {
     for (const f of SOURCES) expect(s.scan(sourceOf(f)), f).toEqual([]);
@@ -449,10 +590,24 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
     expect(sourceOf('IdeaPageParts.jsx')).toMatch(/IDEA_BOOK_COPY\.ledgerHeads\[1\]/);
     for (const p of ["const a = 'Entry';", 'const b = <span>“</span>;', 'const c = `${x}”`;']) expect(typed(p).length, p).toBeGreaterThan(0);
   });
-  it('the page\'s modules name only React, this folder, and the book\'s parts, style and copy', () => {
+  it('the page\'s modules name only React, this folder\'s own files, and the book\'s parts, style and copy', () => {
     expect(PAGE_FILES).toEqual(expect.arrayContaining(['IdeaPage.jsx', 'IdeaPageChart.jsx', 'IdeaPageParts.jsx', 'ideaPageStyle.js']));
-    for (const f of PAGE_FILES) for (const m of importsIn(nodesOf(sourceOf(f)))) expect(m, f).toMatch(PAGE_MAY_IMPORT);
-    for (const m of ['react-dom', '../CommandCenter/x', '../PracticeField/IdeaBookEntry', '../../services/x', 'firebase/app']) expect(m).not.toMatch(PAGE_MAY_IMPORT);
+    for (const f of PAGE_FILES) for (const m of importsIn(nodesOf(sourceOf(f)))) expect(pageMayImport(m), `${f} names ${m}`).toBe(true);
+    for (const m of ['./IdeaPageParts', './ideaPageModel', './IdeaPageChart.jsx', '../PracticeField/ideaBookStyle', 'react']) expect(pageMayImport(m), m).toBe(true);
+    for (const m of ['react-dom', '../CommandCenter/x', '../PracticeField/IdeaBookEntry', '../../services/x', 'firebase/app', './Pins', './palette',
+      './IdeaPageParts.tsx', './sub/IdeaPage', './*.jsx', '(a module chosen at run time)']) expect(pageMayImport(m), m).toBe(false);
+  });
+  it('the page\'s own stylesheet draws no words and holds no colour but the focus ring\'s teal (and the scan sees each planted fault)', () => {
+    expect(IP_CSS).toMatch(FOCUS_RULE);
+    expect(stylesheetFaults(IP_CSS)).toEqual([]);
+    const planted = [
+      '[data-ip-part="selling"] span + span::before { content: "and "; }',
+      `.ip-names span { color: ${IB.pos}; }`,
+      `.ip-page { background: ${IB.neg}; }`,
+      '.ip-page { color: darkred; }',
+    ];
+    for (const rule of planted) expect(stylesheetFaults(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
+    expect(stylesheetFaults(IP_CSS.replace(`outline: 2px solid ${IB.teal}`, `outline: 2px solid ${IB.neg}`)).length).toBeGreaterThan(0);
   });
   it.each(SAMPLES)('sample %i: no element of the drawn SVG carries a colour attribute', (n) => {
     const host = draw(sample(n));
@@ -498,7 +653,28 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     const host = draw(view);
     const open = openingPin(page.pins);
     expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed'))).toEqual(page.pins.map((_, k) => String(k === open)));
-    expect(panelOf(host).querySelector('[data-ip-fact]').textContent).toBe(page.pins[open].fact);
+    const panel = panelOf(host);
+    expect(panel.querySelector('[data-ip-fact]').textContent).toBe(page.pins[open].fact);
+    const words = textNodesOf(panel).map((t) => t.nodeValue);
+    if (page.pins[open].tag !== null) expect(words).toContain(page.pins[open].tag);
+    const night = nightOf(page.pins[open], page.nights);
+    if (night) {
+      expect(panel.querySelector('[data-ip-night]').getAttribute('data-ip-night')).toBe(night.kind);
+      expect(words).toContain(night.kind === 'call' ? night.call.text : night.text);
+    } else expect(panel.querySelector('[data-ip-night]')).toBeNull();
+  });
+  it('the opening panels hold a tag and a night to check: at least one sample opens on each', () => {
+    const opened = PIN_SAMPLES.map((n) => { const page = pageOf(sample(n)); const pin = page.pins[openingPin(page.pins)]; return { tag: pin.tag, night: nightOf(pin, page.nights) }; });
+    expect(opened.some((o) => o.tag !== null)).toBe(true);
+    expect(opened.some((o) => o.night !== null)).toBe(true);
+  });
+  it.each(PIN_SAMPLES.filter((n) => pageOf(sample(n)).pins.length > 1))('sample %i: the panel stays the same element as each pin is chosen, so its new words are read out (IC-8)', (n) => {
+    const host = draw(sample(n));
+    const panel = panelOf(host);
+    for (const b of pinButtons(host)) {
+      press(b);
+      expect(panelOf(host)).toBe(panel);
+    }
   });
   it.each(PIN_SAMPLES)('sample %i: choosing each pin presses it alone, the panel follows, and "Last night" shows unless it would repeat', (n) => {
     const view = sample(n);
@@ -534,13 +710,62 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       expect(partsOf(host).includes('last-night'), `pin ${k}`).toBe(shown);
     }
   });
-  it('each pin is a plain button, so a browser chooses it on Enter and on Space (the harness presses both)', () => {
-    const host = draw(sample(10));
+  it.each(PIN_SAMPLES)('sample %i: each pin is a plain button that lets Enter and Space through, so a browser chooses it on either (the harness presses both)', (n) => {
+    const host = draw(sample(n));
     for (const b of pinButtons(host)) {
       expect(b instanceof HTMLButtonElement).toBe(true);
       expect(b.disabled).toBe(false);
       expect(b.getAttribute('role')).toBeNull();
+      for (const type of ['keydown', 'keyup', 'keypress']) {
+        for (const key of ['Enter', ' ']) {
+          let goesOn = true;
+          act(() => { goesOn = b.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })); });
+          expect(goesOn, `${type} ${key === ' ' ? 'Space' : key} on pin ${b.getAttribute('data-ip-pin')}`).toBe(true);
+        }
+      }
     }
+  });
+  it('its control: a pin whose key is held back is seen', () => {
+    const host = draw(sample(10));
+    const b = pinButtons(host)[0];
+    b.addEventListener('keydown', (e) => e.preventDefault());
+    expect(b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(false);
+  });
+  it.each(PIN_SAMPLES)('sample %i: each pin\'s mark is drawn inside its own button, in its kind\'s shape, and nothing lets a tap pass through it', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    const check = () => {
+      const chosen = pinButtons(host).findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+      pinButtons(host).forEach((b, k) => {
+        const holder = b.querySelector('[data-ip-mark-for]');
+        expect(holder.getAttribute('data-ip-mark-for')).toBe(String(k));
+        expect(holder.getAttribute('aria-hidden')).toBe('true');
+        // The chosen mark is drawn over the others; the buttons themselves are never lifted.
+        expect(holder.style.zIndex).toBe(k === chosen ? '2' : '1');
+        expect(b.style.zIndex).toBe('');
+        const mark = holder.querySelector('[data-ip-pin-mark]');
+        const kind = page.pins[k].kind;
+        expect(mark.getAttribute('data-ip-pin-mark')).toBe(kind);
+        expect([mark.style.width, mark.style.height]).toEqual(k === chosen ? ['24px', '24px'] : ['22px', '22px']);
+        // Its shape, read from the style as written: a shake a circle; a sale a hollow diamond; a delisting a filled square,
+        // ringed in its own colour too.
+        const shape = kind === 'shake' ? mark : mark.firstElementChild;
+        const shapeOf = (el) => [styleOf(el, 'border-radius'), styleOf(el, 'transform'), styleOf(el, 'background')];
+        if (kind === 'shake') expect(shapeOf(shape)).toEqual(['50%', null, IB.bg]);
+        if (kind === 'sold_at_line') expect(shapeOf(shape)).toEqual(['2px', 'rotate(45deg)', IB.bg]);
+        if (kind === 'delisted') {
+          expect(shapeOf(shape)).toEqual(['4px', null, IB.ink]);
+          expect(styleOf(shape, 'border')).toContain(IB.ink);
+        }
+        for (let el = mark; el && el !== host; el = el.parentElement) expect(el.style.pointerEvents, el.tagName).not.toBe('none');
+      });
+    };
+    check();
+    for (const b of pinButtons(host)) { press(b); check(); }
+  });
+  it('the pins\' shapes are checked: the samples hold a shake, a sale at its line and a delisting', () => {
+    const kinds = new Set(PIN_SAMPLES.flatMap((n) => pageOf(sample(n)).pins.map((p) => p.kind)));
+    expect([...kinds].sort()).toEqual(['delisted', 'shake', 'sold_at_line']);
   });
   it('sample 10: the count of more shakes sits in the panel, whichever pin is chosen', () => {
     const view = sample(10);
@@ -555,6 +780,11 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     const host = draw(sample(n));
     expect(host.querySelector('[data-ip-plot] svg').getAttribute('aria-hidden')).toBe('true');
     const list = host.querySelector('[data-ip-text-form]');
+    // A list, out of sight: one pixel, clipped to nothing.
+    expect(list.getAttribute('role')).toBe('list');
+    expect([styleOf(list, 'position'), styleOf(list, 'width'), styleOf(list, 'height'), styleOf(list, 'overflow')]).toEqual(['absolute', '1px', '1px', 'hidden']);
+    // The clip as jsdom writes it back: a rectangle of nothing.
+    expect(styleOf(list, 'clip')).toMatch(/^rect\(\s*0(px)?(\s*,?\s*0(px)?)*\s*\)$/);
     const c = page.chart;
     expect(textNodesOf(list).map((t) => t.nodeValue)).toEqual([
       c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text, c.labels.entry, c.labels.today, c.labels.review,
@@ -604,7 +834,175 @@ describe('row 7: green and red only on figures with a dir of 1 or −1 (spec RP-
 
 // ── ROW 8: THE STATES ───────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The parts each sample opens with, written out: a part the page dropped everywhere would show here (spec §4; IC-2). */
+const RUNNING_PARTS = ['head', 'marks', 'so-far', 'held', 'thesis', 'chart', 'legend', 'names', 'last-night', 'pin-panel', 'foot'];
+const OPENING_PARTS = {
+  1: RUNNING_PARTS,
+  2: ['head', 'marks', 'so-far', 'held', 'thesis', 'chart', 'names', 'last-night', 'no-pins', 'foot'],
+  3: RUNNING_PARTS,
+  4: ['head', 'marks', 'so-far', 'thesis', 'chart', 'legend', 'names', 'last-night', 'pin-panel', 'foot'],
+  5: RUNNING_PARTS,
+  6: ['head', 'thesis', 'names'],
+  7: ['head', 'thesis', 'names'],
+  8: ['head', 'selling', 'marks', 'so-far', 'thesis', 'chart', 'names', 'last-night', 'foot'],
+  9: RUNNING_PARTS,
+  10: RUNNING_PARTS,
+  11: RUNNING_PARTS,
+  12: ['head', 'marks', 'held', 'thesis', 'chart', 'names', 'last-night', 'no-pins', 'foot'],
+};
+
+/** The parts a page must draw, from the reader's page alone (spec §4; IC-2, IC-4, IC-9; RP-9, RP-10, RP-11). */
+function partsDue(page) {
+  const running = ['holding', 'selling'].includes(page.state);
+  const pins = running && page.chart ? page.pins : [];
+  const open = pins.length ? pins[openingPin(pins)] : null;
+  const nights = running ? page.nights : null;
+  const thesis = page.thesis !== null || THESIS_PARTS.some((k) => page.thesisParts[k] !== null);
+  return [
+    page.head && 'head',
+    running && page.selling && 'selling',
+    running && (page.soFar || page.held) && 'marks',
+    running && page.soFar && 'so-far',
+    running && page.held && 'held',
+    thesis && 'thesis',
+    running && page.chart && 'chart',
+    running && page.chart && page.pinsLegend.length && 'legend',
+    page.names && 'names',
+    lastNight(nights) !== null && !(open && repeatsLastNight(open, nights)) && 'last-night',
+    open && 'pin-panel',
+    running && !open && page.noPins !== null && 'no-pins',
+    running && page.foot && 'foot',
+  ].filter(Boolean);
+}
+
+/** The words a quote draws: the book's marks around the words, then who said them and when. */
+const quoted = (text, who = null, when = null) => ['“', text, '”', ...(who ? [who] : []), ...(when ? [when] : [])];
+/** The words of one night under its label: a call's word, its words quoted and signed, and the exit line; or the view's line. */
+function nightWords(label, night) {
+  if (night.kind !== 'call') return [label, night.text];
+  const c = night.call;
+  return [label, c.kind, ...quoted(c.text, c.deskName, c.date), ...(c.notCarriedOut !== null ? [c.notCarriedOut] : [])];
+}
+/** The words of one name's tile (IC-11): its symbol, its sentence, and a bought-today name's entry under "Entry". */
+function nameWords(name) {
+  const sentence = name.state === 'held' ? (name.distance ? name.distance.text : null) : name.text;
+  const entry = name.state === 'bought_today' && name.entry !== null ? [ENTRY_HEAD, name.entry] : [];
+  return [name.symbol, ...(sentence ? [sentence] : []), ...entry];
+}
+
 describe('row 8: the states (spec §4; IC-2)', () => {
+  it.each(SAMPLES)('sample %i opens with the parts written out for it', (n) => {
+    expect(partsOf(draw(sample(n)))).toEqual(OPENING_PARTS[n]);
+  });
+  it.each(SAMPLES)('sample %i draws each part exactly when the reader sends it', (n) => {
+    const page = pageOf(sample(n));
+    expect(partsOf(draw(sample(n)))).toEqual(partsDue(page));
+  });
+  it.each(SAMPLES)('sample %i: each part holds the words the reader sends for it, in reading order', (n) => {
+    const view = sample(n);
+    const page = pageOf(view);
+    const host = draw(view);
+    const wordsIn = (el) => textNodesOf(el).map((t) => t.nodeValue);
+    const part = (name) => host.querySelector(`[data-ip-part="${name}"]`);
+    const drawn = partsOf(host);
+    if (drawn.includes('head')) expect(wordsIn(part('head'))).toEqual([page.head.kind, page.head.subject, page.head.deskName]);
+    if (drawn.includes('so-far')) {
+      const s = page.soFar;
+      expect(wordsIn(part('so-far'))).toEqual(s.waiting !== undefined ? [s.label, s.waiting]
+        : [s.label, s.gainOrLoss.label, s.gainOrLoss.text, s.gainOrLoss.sub, s.against.label, s.against.text, s.against.sub]);
+    }
+    if (drawn.includes('held')) expect(wordsIn(part('held'))).toEqual([page.held.text]);
+    if (drawn.includes('thesis')) {
+      const t = page.thesis;
+      const later = THESIS_PARTS.filter((k) => page.thesisParts[k] !== null);
+      expect(wordsIn(part('thesis'))).toEqual([
+        ...(t ? [t.label, ...quoted(t.text, t.byline, t.date)] : []),
+        ...later.flatMap((k) => [page.thesisParts[k].label, ...quoted(page.thesisParts[k].text)]),
+      ]);
+      expect([...part('thesis').querySelectorAll('[data-ip-thesis-part]')].map((el) => el.getAttribute('data-ip-thesis-part'))).toEqual(later);
+    }
+    if (drawn.includes('legend')) expect(wordsIn(part('legend'))).toEqual(page.pinsLegend.map((e) => e.text));
+    if (drawn.includes('names')) {
+      const tiles = [...part('names').querySelectorAll('[data-ip-name]')];
+      expect(tiles.map((el) => el.getAttribute('data-ip-name'))).toEqual(page.names.map((nm) => nm.symbol));
+      tiles.forEach((tile, k) => expect(wordsIn(tile), page.names[k].symbol).toEqual(nameWords(page.names[k])));
+    }
+    if (drawn.includes('last-night')) expect(wordsIn(part('last-night'))).toEqual(nightWords(page.nightLabels.last, lastNight(page.nights)));
+    if (drawn.includes('no-pins')) expect(wordsIn(part('no-pins'))).toEqual([page.noPins]);
+    if (drawn.includes('foot')) expect(wordsIn(part('foot'))).toEqual([page.foot.text]);
+  });
+  it('the words are checked where they differ: a held name\'s distance, a sold name, an exit call, the thesis\'s later parts', () => {
+    const pages = SAMPLES.map((n) => pageOf(sample(n)));
+    expect(pages.some((p) => p.names && p.names.some((nm) => nm.state === 'held' && nm.distance))).toBe(true);
+    expect(pages.some((p) => p.names && p.names.some((nm) => nm.state !== 'held' && nm.text))).toBe(true);
+    expect(pages.some((p) => partsDue(p).includes('last-night') && lastNight(p.nights).kind === 'call' && lastNight(p.nights).call.kind !== 'Hold')).toBe(true);
+    expect(pages.some((p) => THESIS_PARTS.filter((k) => p.thesisParts[k] !== null).length > 1)).toBe(true);
+  });
+  it.each(['failed', 'unchecked'])('a newest night of the %s kind is drawn under "Last night" as the view\'s line, not quoted', (kind) => {
+    const view = planted(1, (v) => {
+      const last = v.nights[v.nights.length - 1];
+      v.nights[v.nights.length - 1] = { i: last.i, label: last.label, kind, text: `The ${kind} night's line.` };
+    });
+    expect(readIdeaView(view).problems).toEqual([]);
+    const page = pageOf(view);
+    const part = draw(view).querySelector('[data-ip-part="last-night"]');
+    expect(textNodesOf(part).map((t) => t.nodeValue)).toEqual([page.nightLabels.last, `The ${kind} night's line.`]);
+    expect(part.querySelector('figure')).toBeNull();
+  });
+  it('an exit that was not carried out is drawn under "Last night", after its quote', () => {
+    const view = planted(8, (v) => { const c = v.nights[v.nights.length - 1].call; c.notCarriedOut = 'The exit was not carried out at the close.'; });
+    expect(readIdeaView(view).problems).toEqual([]);
+    const page = pageOf(view);
+    const words = textNodesOf(draw(view).querySelector('[data-ip-part="last-night"]')).map((t) => t.nodeValue);
+    expect(words).toEqual(nightWords(page.nightLabels.last, lastNight(page.nights)));
+    expect(words[words.length - 1]).toBe('The exit was not carried out at the close.');
+  });
+  it.each([6, 7])('sample %i, before the first close, with nights wrongly sent: no "Last night", no panel and no side column', (n) => {
+    const view = planted(n, (v) => { const one = sample(1); v.nights = one.nights; v.nightLabels = one.nightLabels; });
+    expect(pageOf(view).nights).not.toBeNull();
+    const host = draw(view);
+    expect(partsOf(host)).toEqual(['head', 'thesis', 'names']);
+    expect(host.querySelector('.ip-side')).toBeNull();
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).names))('sample %i: the names are a list of tiles; a name that has left is drawn strong, as the design\'s sold tile', (n) => {
+    const page = pageOf(sample(n));
+    const box = draw(sample(n)).querySelector('[data-ip-part="names"]');
+    expect(box.getAttribute('role')).toBe('list');
+    const tiles = [...box.children];
+    expect(tiles.map((el) => el.getAttribute('role'))).toEqual(page.names.map(() => 'listitem'));
+    tiles.forEach((tile, k) => {
+      const nm = page.names[k];
+      if (!['sold_line', 'delisted', 'sold'].includes(nm.state) || !nm.text) return;
+      const words = [...tile.querySelectorAll('span')].find((s) => s.textContent === nm.text);
+      expect([styleOf(words, 'color'), styleOf(words, 'font-weight')]).toEqual([IB.ink, '600']);
+    });
+  });
+  it.each(SAMPLES.filter((n) => { const p = pageOf(sample(n)); return p.soFar && p.soFar.gainOrLoss; }))('sample %i: each figure of the first mark sits under its own label, the two side by side where the cell has room', (n) => {
+    const s = pageOf(sample(n)).soFar;
+    const cell = draw(sample(n)).querySelector('[data-ip-part="so-far"]');
+    expect(cell.className).toBe('ip-so-far');
+    const boxes = [...cell.querySelectorAll('[data-ip-figure-box]')];
+    expect(boxes[0].parentElement.className).toBe('ip-figures');
+    expect(boxes.map((b) => textNodesOf(b).map((t) => t.nodeValue))).toEqual([[s.gainOrLoss.label, s.gainOrLoss.text, s.gainOrLoss.sub], [s.against.label, s.against.text, s.against.sub]]);
+    for (const b of boxes) expect(styleOf(b.firstElementChild, 'white-space')).toBe('nowrap');
+  });
+  it('the today date: under the last close, on the dates\' own row early in the sessions and on a line of its own later on', () => {
+    const late = planted(1, (v) => { v.chart.sessions = 12; v.foot.of = 12; v.foot.progress = 11 / 12; });
+    expect(readIdeaView(late).problems).toEqual([]);
+    const datesOf = (view) => draw(view).querySelector('[data-ip-dates]');
+    const early = datesOf(sample(1));
+    const todayAt = (view) => (chartGeometry(pageOf(view).chart).todayX / CHART_BOX.width) * 100;
+    expect(todayAt(sample(1))).toBeLessThan(50);
+    expect(todayAt(late)).toBeGreaterThan(50);
+    // Where the close is, as a share of the row: the label's own left or right reads it (jsdom keeps no min() or max(),
+    // so the harness sees those).
+    const today = (row) => row.querySelector('[data-ip-today]');
+    expect([styleOf(early, 'padding-bottom'), styleOf(today(early), 'top'), styleOf(today(early), '--ip-today')])
+      .toEqual(['0px', '0px', `${todayAt(sample(1)).toFixed(2)}%`]);
+    const row = datesOf(late);
+    expect([styleOf(row, 'padding-bottom'), styleOf(today(row), 'top'), styleOf(today(row), '--ip-today')])
+      .toEqual(['1.3em', '1.3em', `${todayAt(late).toFixed(2)}%`]);
+  });
   it.each([6, 7])('sample %i draws the head, the thesis and the names, and no marks, chart, nights or foot', (n) => {
     const host = draw(sample(n));
     expect(partsOf(host)).toEqual(['head', 'thesis', 'names']);
@@ -641,8 +1039,6 @@ describe('row 8: the states (spec §4; IC-2)', () => {
 
 // ── ROW 9: THE APP IS UNCHANGED ─────────────────────────────────────────────────────────────────────────────────────
 
-/** The page's modules, by name: what no file outside the folder may import (spec §8.9). */
-const PAGE_MODULES = ['IdeaPage', 'IdeaPageChart', 'IdeaPageParts', 'ideaPageStyle'];
 /** The one importer allowed outside the folder: the harness's entry (the prompt's section 2), which no app build reads. */
 const HARNESS_ENTRY = 'scripts/idea-page/harness/main.jsx';
 const WALKED = ['src', 'api', 'scripts'];
@@ -657,7 +1053,24 @@ function filesUnder(dir, out = []) {
   }
   return out;
 }
-/** The page module a specifier names from a file, or null: relative, the app's `@/` alias, or root-absolute `/src/`. */
+/** A glob's pattern as a test of a path: `**` any folders, `*` and `?` within one name, `{a,b}` either. */
+function globTest(pattern) {
+  const s = pattern.split(path.sep).join('/');
+  const esc = (t) => t.replace(/[.+^$()|[\]\\]/g, '\\$&');
+  let re = '';
+  for (let k = 0; k < s.length; k += 1) {
+    const ch = s[k];
+    if (ch === '*' && s[k + 1] === '*') { re += '.*'; k += s[k + 2] === '/' ? 2 : 1; } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else if (ch === '{' && s.indexOf('}', k) > k) { const end = s.indexOf('}', k); re += `(?:${s.slice(k + 1, end).split(',').map(esc).join('|')})`; k = end; } else re += esc(ch);
+  }
+  return new RegExp(`^${re}$`, 'i');
+}
+/**
+ * What a specifier from a file reaches of the page, or null: relative, the app's `@/` alias, or root-absolute `/src/`.
+ * The page is every module of the folder but the model and the fixtures, there now or added later, and the folder
+ * itself (its index); a glob counts when it could match any of them.
+ */
 function pageModuleOf(fromFile, spec) {
   const bare = spec.replace(/[?#].*$/, '');
   let target;
@@ -665,17 +1078,25 @@ function pageModuleOf(fromFile, spec) {
   else if (bare.startsWith('@/')) target = path.resolve(REPO, 'src', bare.slice(2));
   else if (bare.startsWith('/src/')) target = path.resolve(REPO, bare.slice(1));
   else return null;
-  if (path.relative(HERE, path.dirname(target)) !== '') return null;
-  const base = path.basename(target).replace(/\.(m?js|jsx)$/, '');
-  return PAGE_MODULES.includes(base) ? base : null;
+  if (/[*?{]/.test(bare)) {
+    const test = globTest(target);
+    const hit = [...PAGE_FILES.map((f) => path.join(HERE, f)), path.join(HERE, 'index.js')].find((f) => test.test(f.split(path.sep).join('/')));
+    return hit ? `a pattern reaching ${path.relative(HERE, hit).split(path.sep).join('/')}` : null;
+  }
+  const rel = path.relative(HERE, target);
+  if (rel === '') return 'the folder';
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+  if (rel.split(path.sep)[0] === '__fixtures__') return null;
+  const base = rel.split(path.sep).join('/').replace(/\.(m?js|cjs|jsx|tsx?)$/, '');
+  return base === 'ideaPageModel' ? null : base;
 }
-/** The files outside the folder that import a page module, as paths from the repository's root. */
+/** The files outside the folder that import the page, as paths from the repository's root. */
 function pageImporters(files) {
   const out = [];
   for (const file of files) {
     if (path.relative(HERE, file).split(path.sep)[0] !== '..') continue;
     const src = readFileSync(file, 'utf8');
-    if (!/ideapage/i.test(src)) continue;
+    if (!/ideapage|import\.meta\.glob/i.test(src)) continue;
     const nodes = /\.tsx?$/.test(file) ? null : nodesOf(src);
     const specs = nodes ? importsIn(nodes) : [...src.matchAll(/['"`]([^'"`]*IdeaPage[^'"`]*)['"`]/gi)].map((m) => m[1]);
     if (specs.some((s) => pageModuleOf(file, s))) out.push(path.relative(REPO, file).split(path.sep).join('/'));
@@ -692,16 +1113,29 @@ describe('row 9: the app is unchanged (spec §8.9)', () => {
     expect(importers).toContain(HARNESS_ENTRY);
     expect(importers.filter((f) => f !== HARNESS_ENTRY)).toEqual([]);
   }, 60000);
-  it('its control: an import by a relative path, by the app\'s alias or by import() is seen; the model\'s is not the page', () => {
+  it('its control: an import of a page module, of a module added later, of the folder itself, by import() or by a glob is seen; the model\'s and the fixtures\' are not', () => {
     const at = (p) => path.join(REPO, p);
     expect(pageModuleOf(at('src/components/Other/a.jsx'), '../IdeaPage/IdeaPage')).toBe('IdeaPage');
     expect(pageModuleOf(at('src/b.jsx'), '@/components/IdeaPage/IdeaPageParts.jsx')).toBe('IdeaPageParts');
     expect(pageModuleOf(at('src/c.jsx'), '/src/components/IdeaPage/ideaPageStyle.js?v=1')).toBe('ideaPageStyle');
     expect(pageModuleOf(at('scripts/d.mjs'), '../src/components/IdeaPage/IdeaPageChart.jsx')).toBe('IdeaPageChart');
+    expect(pageModuleOf(at('src/components/Other/h.jsx'), '../IdeaPage')).toBe('the folder');
+    expect(pageModuleOf(at('src/i.jsx'), '@/components/IdeaPage/index.js')).toBe('index');
+    expect(pageModuleOf(at('src/j.jsx'), './components/IdeaPage/IdeaPagePins.jsx')).toBe('IdeaPagePins');
+    expect(pageModuleOf(at('src/components/Other/k.jsx'), '../IdeaPage/*.jsx')).toBeTruthy();
+    expect(pageModuleOf(at('src/l.jsx'), './components/**/*.js')).toBeTruthy();
+    expect(pageModuleOf(at('src/m.jsx'), '/src/components/Idea{Page,Book}/Idea*.jsx')).toBeTruthy();
     expect(pageModuleOf(at('src/e.js'), './components/IdeaPage/ideaPageModel.js')).toBeNull();
     expect(pageModuleOf(at('src/f.js'), './components/IdeaPage/__fixtures__/markedView.js')).toBeNull();
-    const planted = { [at('src/components/Other/g.jsx')]: "const P = React.lazy(() => import('../IdeaPage/IdeaPage.jsx'));" };
+    expect(pageModuleOf(at('scripts/n.mjs'), '../src/components/IdeaPage/__fixtures__/ideaView.*.json')).toBeNull();
+    expect(pageModuleOf(at('src/o.jsx'), './components/Other/*.jsx')).toBeNull();
+    expect(pageModuleOf(at('src/p.jsx'), './components/IdeaPageOld/IdeaPage.jsx')).toBeNull();
+    const planted = {
+      [at('src/components/Other/g.jsx')]: "const P = React.lazy(() => import('../IdeaPage/IdeaPage.jsx'));",
+      [at('src/components/Other/q.jsx')]: "import IdeaPage from '../IdeaPage';",
+      [at('src/components/Other/r.jsx')]: "const all = import.meta.glob('../*/*.jsx');",
+    };
     const read = (file) => planted[file];
-    expect(Object.keys(planted).filter((file) => importsIn(nodesOf(read(file))).some((s) => pageModuleOf(file, s)))).toHaveLength(1);
+    expect(Object.keys(planted).filter((file) => importsIn(nodesOf(read(file))).some((s) => pageModuleOf(file, s)))).toHaveLength(3);
   });
 });
