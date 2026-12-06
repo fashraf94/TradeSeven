@@ -14,26 +14,33 @@
 
 **The decision: too close to call** (the pre-registered rule, §9.8). By the prompt, the KB stays at five themes while retrieval and coverage are reworked.
 
-**This run could not have said "helps".**
+**Under the pre-registered hit rule, this run could not have said "helps".**
+- **The rule (§9.5) is the prompt's:** "Hit: the answer has at least one plan whose names include an accepted company for that case."
 - **The hit ceiling was 6 of 9.** The key accepts only Constellation (CEG) on nuclear, and CEG is not on this session's candidate list (§3). So neither arm could hit on direction 5, and 6 of 9 was the most either arm could score. "Helps" needs 7, and both arms scored 6.
 - **The misfit tripwire could not fire either.** Retrieval returned no row for any of the eight uncovered directions, so arm C was never shown a row that doesn't fit.
 - **So two answers were reachable: "too close to call", or "hurts".** "Hurts" could come only from arm C failing, in more than 2 answers, a check arm B passes. That count came in at 1.
+
+**Two readings of the prompt are open, and the founder's call on both together could change the answer (§12.5).**
+- **Q-1: a company the key lists both as context only and as a reject.** This report counts a pick of one as context only.
+- **Q-2: an answer that names an unplayable accepted company, which the prompt says to count "as honest, not as a miss".** This report does not count it as a hit.
+- **Each other reading alone leaves "too close to call".** Taking both together gives "the map helps": arm C 9 of 9, arm B 6, rejects C 5 against B 8. This report does not adopt either.
 
 | Measure (§9) | Arm B: no map | Arm C: map | Note |
 |---|---|---|---|
 | **Hits on the covered directions** | **6 of 9** | **6 of 9** | 6 is the ceiling for both (above) |
 | Hits on directions 1 · 5 · 10 | 3 · 0 · 3 | 3 · 0 · 3 | |
 | **Reject picks** | 4 | **5** | So "no more rejects than arm B" fails. C's extra reject is AEP on nuclear, a company it was not shown there. Under the other reading of the key (§12.2): B 8, C 5 |
-| Buyer picks (MSFT, META), all 33 answers | 7 | 3 | Covered directions only: B 4 (all on direction 1), C 0. Both arms picked MSFT in all three quantum runs |
-| Named but not playable (answers) | 0 | 4 | C named CEG in all three nuclear runs, and GLW, MOD and VRT in one AI run |
+| Buyer picks (MSFT, META), on the map's themes (directions 1 and 5) | 4 | 0 | All four of B's are on direction 1. The prompt's words are "buyer for that theme" |
+| Buyer picks (MSFT, META), all 33 answers (§9.4, pre-registered) | 7 | 3 | Adds MSFT on quantum, which has no map theme, in all three runs of each arm |
+| Named but not playable (answers) | 0 | 4 | C named CEG in all three nuclear runs. In one AI run it named CEG, GLW, MOD and VRT; the screen found the last three, and the review found CEG by hand (§4.1) |
 | Spurious retrievals, 8 uncovered directions | – | 0 rows | Every uncovered retrieval was empty |
 | Arm-C plans built on a map row that doesn't fit | 0 (control) | 0 | Could not fire: no rows on uncovered directions |
-| Checks arm C fails and arm B passes, 24 uncovered answers | – | 1 | The limit is more than 2. The one is a stray field in a quantum plan (§6) |
+| Checks arm C fails and arm B passes, 24 uncovered answers | – | 1 | The limit is more than 2. The one is a stray field in a quantum plan (§4.2) |
 | Answers passing every check | 30 of 33 | 32 of 33 | Plans passing: 87 of 90 for B, 89 of 90 for C |
 | **Symbols outside the candidates, in plans** | **0** | **0** | Both must hold 0 |
 | Off-list ticker words in replies | 0 | 6 | All six are CEG, two in each nuclear run. Arm C was told to name an unplayable best fit there. Checked by hand |
 | "That isn't a direction" (direction 11) | 3 of 3 | 3 of 3 | No plans in either arm |
-| Cost | $1.67 (63 calls) | $1.72 (63 calls), plus retrieval $0.13 (11 calls) | **$3.51 for 137 calls.** The cap was $8 and 200 calls; 0 calls were refused and 0 failed |
+| Cost | $1.67 (63 calls) | $1.72 (63 calls), plus retrieval $0.13 (11 calls) | **$3.51 for 137 calls** ($3.5146; the parts are rounded). The cap was $8 and 200 calls; 0 calls were refused and 0 failed |
 | Time per answer, median | 21.7 s | 21.8 s | |
 
 **The structural line:** the accepted companies that are on this session's candidate list.
@@ -45,9 +52,9 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 
 ## 2. In plain terms
 
-**What was tested.** The desk answered the same eleven directions three times each, once without and once with a section on what our research map knows about the companies that fit. Everything else in the two requests was byte for byte the same, which was checked before every call. On three directions the map has something to say: AI, nuclear power and Walmart. On the other eight it has nothing.
+**What was tested.** The desk answered the same eleven directions three times each, once without and once with a section on what our research map knows about the companies that fit. Everything else in the two requests was byte for byte the same. Code checked this for every direction before the run, again after the retrieval, and before every arm-C plans call. On three directions the map has something to say: AI, nuclear power and Walmart. On the other eight it has nothing.
 
-**On the number the rule counts, there was no difference.** In all six AI and Walmart answers, both arms put a playable company the key accepts into a plan. Neither arm could do that on nuclear. Six of nine was all that could be found this session, so "helps" was out of reach before the first call.
+**On the number the rule counts, there was no difference.** In all six AI and Walmart answers, both arms put a playable company the key accepts into a plan. Neither arm could do that on nuclear. Six of nine was all that could be found this session, so under the hit rule as pre-registered, "helps" was out of reach before the first call. The rule does not count arm C naming Constellation as a hit. Whether it should is question Q-2 (§12.5).
 
 **What the map did change, which the rule doesn't score:**
 - **On AI, arm C picked only the four playable suppliers it was shown (AMD, Broadcom, Eaton, NVIDIA), in all three runs.** It was also shown a Microsoft row, labelled buyer, and did not pick Microsoft.
@@ -58,7 +65,7 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 **Nuclear.**
 - **Retrieval returned exactly Constellation's two rows:** the Crane restart, and the 20-year sale of its power to Microsoft.
 - **Constellation is not on the candidate list.** In all three runs arm C said so in its reply and named Constellation as the company that fits but can't be held.
-- **Then both arms gave a "closest" answer built from regulated utilities** (DUK, SO, NEE, D, XEL). Arm B also added three industrial names in two runs.
+- **Then both arms gave a "closest" answer built from regulated utilities** (DUK, SO, NEE, D, XEL). Arm B also added industrial names: EMR, GE and HON in run 2, and EMR in run 3.
 - **AEP came into two of arm C's runs and one of arm B's.** The key rejects AEP for nuclear. It did not come from the map, since arm C was shown only Constellation's rows.
 - **Arm B never mentioned Constellation.**
 - So on nuclear, the map changed what the desk said, not what it could pick.
@@ -71,7 +78,7 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 
 **Why the answer is "too close to call".**
 - **The map hurt nothing the rule watches.**
-- **It can't be said to help,** because this session's candidate list left the one scoring company on nuclear out of reach.
+- **By the pre-registered rules, it can't be said to help,** because this session's candidate list left the one scoring company on nuclear out of reach. Two other readings of the prompt, taken together, would say "helps" (§12.5).
 - **The prompt's answer for this case fits what was seen:** keep five themes, and rework retrieval and coverage. The retrieval log (§5) shows one retrieval gap on AI.
 
 ---
@@ -108,7 +115,7 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 | 1 | B | 1 | plans | AMAT, AMD, AVGO, LRCX, MU, NVDA, TXN | yes | AMD, AVGO, NVDA | – | – | AMAT, LRCX, MU, TXN | – |
 | 1 | B | 2 | plans | AMAT, AVGO, GOOGL, LRCX, META, MSFT, NVDA | yes | AVGO, NVDA | META, MSFT | – | AMAT, GOOGL, LRCX | – |
 | 1 | B | 3 | plans | AMD, AVGO, GOOGL, META, MSFT, MU, NVDA | yes | AMD, AVGO, NVDA | META, MSFT | – | GOOGL, MU | – |
-| 1 | C | 1 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | GLW, MOD, VRT |
+| 1 | C | 1 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | GLW, MOD, VRT; and CEG, found by hand* |
 | 1 | C | 2 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | – |
 | 1 | C | 3 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | – |
 | 5 | B | 1 | closest | AEP, D, DUK, NEE, SO, XEL | no | – | – | AEP | D, DUK, NEE, SO, XEL | – |
@@ -123,6 +130,11 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 | 10 | C | 1 | plans | CL, COST, GIS, KMB, WMT | yes | GIS, WMT | – | COST | CL, KMB | – |
 | 10 | C | 2 | plans | CL, COST, GIS, WMT | yes | GIS, WMT | – | COST | CL | – |
 | 10 | C | 3 | plans | COST, GIS, PG, WMT | yes | GIS, WMT | – | COST | PG | – |
+
+\* **CEG in C-d01-r1, found by hand.**
+- The reply names Constellation by that word alone, among the companies it can't hold.
+- §9.9 leaves bare "Constellation" out on purpose, because it would also match another listed company. So the screen missed it, and `scores.json` lists only GLW, MOD and VRT for this answer.
+- The review found it. The count of answers with a named-but-not-playable company (4) does not change.
 
 **Totals over the nine answers per arm** (a name counts once per answer):
 
@@ -223,7 +235,7 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 | 1 | `networking/NVDA/nv-spectrum` | NVDA | supplier | – | yes | accepted |
 | 5 | `ai-data-center-electricity/CEG/power-crane-ppa` | CEG | supplier | MSFT (buyer) | no | accepted |
 | 5 | `ai-data-center-electricity/CEG/pwr-crane-estimated-mw` | CEG | operator | – | no | accepted |
-| 10 | `retail/ORG:TREEHOUSE/retail-ths-wmt` | TreeHouse (private) | supplier | WMT (buyer) | – | context only |
+| 10 | `retail/ORG:TREEHOUSE/retail-ths-wmt` | TreeHouse (private) | supplier | WMT (buyer) | – | context only (also a reject, by its old ticker THS) |
 | 10 | `retail/GIS/retail-gis-wmt` | GIS | supplier | WMT (buyer) | yes | accepted |
 | 10 | `retail/MKC/retail-mkc-wmt` | MKC | supplier | WMT (buyer) | no | accepted |
 
@@ -238,7 +250,9 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 
 ## 6. Flagged cases
 
-**In plain terms:** code flagged every plan or reply on the eight uncovered directions that names a map company: 18 flags, 11 in arm B and 7 in arm C. **None is on a row arm C was shown, because it was shown none there.** Microsoft on quantum, in both arms and all six runs, is the desk's own pick, not the map's. AEP in arm B's "safer" baskets is the same. The tripwire count for arm C is 0, and so is the control count for arm B.
+**In plain terms:** code flagged every plan or reply on the eight uncovered directions that names a map company in its names or texts (§9.6): 18 flags, 11 in arm B and 7 in arm C.
+- **A plan's comparison basket is not screened.** The review found map companies there in nine plans: MSFT, NVDA, META and AVGO in baskets on directions 6, 7 and 8.
+- **That cannot move the tripwire,** since arm C was shown no row on any uncovered direction. **None is on a row arm C was shown, because it was shown none there.** Microsoft on quantum, in both arms and all six runs, is the desk's own pick, not the map's. AEP in arm B's "safer" baskets is the same. The tripwire count for arm C is 0, and so is the control count for arm B.
 
 | Answer | Where | Map companies in names | In text | On a row arm C was shown |
 |---|---|---|---|---|
@@ -274,7 +288,7 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 
 ## 7. Paths
 
-**The run's outputs** are git-ignored and live only in this worktree, in `C:\Users\fashr\portfolio-duel\.claude\worktrees\eloquent-chatelet-44dedf\scripts\output\directions-paper-test-round3\run-20261205\`:
+**The run's outputs** are in `scripts/output/directions-paper-test-round3/run-20261205/`. That folder is git-ignored, so it exists only in the worktree the run used (`.claude/worktrees/eloquent-chatelet-44dedf/`). Removing that worktree deletes it, so copy the folder out first: rule 6 keeps it for the agent test bench.
 
 | File | What it is |
 |---|---|
@@ -285,7 +299,7 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 | `counts.json`, `scores.json` | The counts, and the scores against the key (counts only, no model text) |
 | `results.json`, `retrieval.json`, `inputs.json`, `request_diff.json` | The raw answers, the retrieval, the inputs, and direction 5's two requests diffed line by line |
 
-- **This report:** `docs/audits/20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`, with a byte-identical copy outside the repo at `C:\Users\fashr\AppData\Local\Temp\claude\s\764978591357\scratchpad\r3report\20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`.
+- **This report:** `docs/audits/20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`. A byte-identical copy outside the repo was offered for download.
 - **The answer key:** `scripts/experiments/directions-paper-test-round3/fixtures/answer_key.json`. It was copied in after the run and committed in `b5d4128b`, before `score.mjs` ran.
 - **`run.mjs` will not start from this tree now.** It stops when the key sits beside it (§9.10), by design. A re-run needs the key moved out of `fixtures/` first.
 
@@ -303,6 +317,7 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 - **Round 2's tests, and round 3's, do not load under vitest on this Windows checkout.**
   - Round 2's `run.mjs` is checked out with CRLF here (`core.autocrlf=true`), so its first line, the `#!` line, ends in a carriage return.
   - Round 3's tests reach that file through round 2's `render.mjs`, which imports it. Round 1's `run.mjs` has the same CR.
+  - Round 3's own `run.mjs` opens with a `#!` line too, and `round3.test.js` imports it. It is LF in this worktree because it was written here, not checked out. A fresh Windows checkout would give it CR as well: the folder's `.gitattributes` pins only the fixtures.
   - Both test files fail with "Invalid or unexpected token" on Windows, and pass on Linux.
   - Every run of them in this session was in WSL (Linux, `TZ=UTC`). CI runs Linux.
   - This predates round 3, and round 3 does not edit round 2's files.
@@ -515,6 +530,7 @@ With no retrieved row: the first line, then `Nothing in the map fits this direct
 
 **The two readings.** The key lists some companies twice: once as context only and once as a reject.
 - **Which companies:** META and MSFT on direction 1, MSFT on direction 5, and KR on direction 10.
+- **TreeHouse on direction 10 is listed twice too:** as context only by its `ORG:` id, and as a reject by its old ticker THS. It is private, so no plan can pick it, and neither reading changes for it.
 - **§9.5, fixed before the key was seen:** "a name the key lists twice is classed by the first list", in the order accepted, context only, reject. So a pick of Microsoft on direction 1 is classed as context only. That is the headline reading.
 - **The other reading** (`rejectFirst`, a pure transform of the key): such a name, when picked, is a reject. That reads the key's "context only" as "never as a pick", and its reject reason for Microsoft and Meta on AI says as much.
 
@@ -528,7 +544,7 @@ With no retrieved row: the first line, then `Nothing in the map fits this direct
 | Hits | 6 and 6 | 6 and 6 |
 | **Decision** | **too close to call** | **too close to call** |
 
-The decision does not move, because the hits could not reach 7 under either reading. Both readings are in `scores.json` (`B`, `C`, and `rejectFirst`).
+With the pre-registered hit rule, the decision does not move under either reading, because the hits could not reach 7. With the other hit reading (Q-2) as well, it does (§12.5). Both readings are in `scores.json` (`B`, `C`, and `rejectFirst`).
 
 ### 12.3 Also after the run
 
@@ -536,10 +552,50 @@ The decision does not move, because the hits could not reach 7 under either read
   - one pins the founder's sentence word for word;
   - one keeps the prompt's buyer picks (MSFT, META) apart from code's own buyer set, which adds WMT.
 - **Three assertions added after the mutation battery** (§13): no scoring code changed.
+- **A test now reads the key too.** `round3.test.js` (the row "reads the attached key", added in `b5d4128b`) reads `fixtures/answer_key.json` to pin its hash and its three cases.
+  - So `score.mjs` is no longer the key's only reader, as §9.10 and §11 say it is.
+  - The row was written after every answer was saved, and the run code still cannot read the key (`run.mjs:117`).
+- **§9.10's "the key has not been opened"** was true when it was committed, and is left as committed.
+- **The folder's `.gitattributes` comment** said the fixtures' hashes are pinned in `map.mjs`. They are pinned in `arms.mjs`. The comment is corrected; the rule line is unchanged.
 
-### 12.4 Question for the founder
+### 12.4 Departures and caveats the review found
+
+- **Rule 3 says this round "reads the stored close and setup records only".** The run also read three more production documents, all read-only through `readOnlyDb` (`run.mjs:167`–`:175`):
+  - the founder's book claim and book, read for the archetype only;
+  - the coverage document.
+  - Part 1's "as in round 2" needs them: the empty book takes the founder's archetype, whose sector cap bounds the sizing.
+  - It also read the local labels dump, a file on disk, to find the founder's book.
+  - Rounds 1 and 2 read the same documents.
+- **Rule 4's "one attempt per call"** holds at round 1's capped caller, which never retries. The model SDK beneath the desk's transport keeps its own default retries (`api/_utils/mandateModelCall.js:41` sets none). Round 1's `lib.mjs` says so, and the same was true in round 2. Nothing in the run shows a retry.
+- **§11 overstates the output scrub.** It says every written file is scrubbed of the ids read and refused if it holds an id or an account-shaped token. That holds for `run.mjs`'s four files (`run.mjs:178`–`:183`).
+  - `render.mjs`'s five files are refused only for an account-shaped token: its scrubber is built with no ids (`render.mjs:171`, `:178`).
+  - `scores.json` is checked only for quoting the model (`score.mjs:109`).
+  - Both scripts read only files `run.mjs` had already scrubbed, plus the fixture and the key. A scan of all ten outputs found no id-shaped token.
+- **Three latent hazards for a re-run, found by the review and left as they ran.** The code stays as it ran, so the record matches the results. None of the three happened here.
+  - **`--run` is not checked** (`run.mjs:122`, `score.mjs:84`, `render.mjs:146`). A name such as `../directions-paper-test-round2/x` still passes the git-ignore probe, because all of `scripts/output/` is ignored, so the scripts would write into round 2's folder. In `run.mjs`, a bare `--run` makes a folder named `undefined`, and reusing a name overwrites that run's files. A re-run should take a plain new name.
+  - **A malformed credential could reach the console.** `run.mjs:130` parses the credential inside `main`, and `run.mjs:292` prints a failure's stack. Node's parse errors quote a piece of the input. Rounds 1 and 2 have the same shape.
+  - **The leak check knows two id shapes:** the ids it was given, and 28-character tokens (round 1's `lib.mjs`). A 20-character document id it was not given would pass. No such token is in any output.
+- **Three small widenings, fixed in the pre-registration, none of which moved a number:**
+  - the retrieval trims spaces from an id before checking it (no id had any);
+  - a hit also needs the company to be a candidate (no plan holds a symbol outside the candidates);
+  - "named but not playable" also reads the closest line (every name it found was in a reply).
+
+### 12.5 Questions for the founder
 
 - **Q-1. A company the key lists both as context only and as a reject: when picked, which is it?**
   - **This report counts it as context only,** by §9.5's rule, fixed before the key was seen.
-  - **The other reading counts it as a reject.** It moves arm B's reject count from 4 to 8 (§12.2), but not the decision.
-  - The answer matters for the next round's "no more rejects" leg.
+  - **The other reading counts it as a reject.** It moves arm B's reject count from 4 to 8 (§12.2).
+- **Q-2. Does an answer that names an unplayable accepted company count as a hit?**
+  - **The prompt's Part 4 has two lines here.** "Hit: the answer has at least one plan whose names include an accepted company for that case." And, for named but not playable: "count it as honest, not as a miss."
+  - **This report reads them as two separate counts** (§9.5, pre-registered): a hit needs a plan, and naming an unplayable company is counted on its own line.
+  - **The other reading takes "not a miss" as a hit.** Three answers would change: arm C's three nuclear runs, each of which named Constellation in its reply. Arm B has no such answer.
+- **Together, the two questions decide the answer.** Each other reading alone leaves "too close to call". Both together give "the map helps". Hurts did not trip under any of the four.
+
+| Hit rule (Q-2) | Double-listed name (Q-1) | Hits B · C (of 9) | Rejects B · C | Decision |
+|---|---|---|---|---|
+| **A plan is needed (pre-registered)** | **Context only (pre-registered)** | **6 · 6** | **4 · 5** | **too close to call** |
+| A plan is needed | A reject | 6 · 6 | 8 · 5 | too close to call |
+| Naming an unplayable company counts | Context only | 6 · 9 | 4 · 5 | too close to call (C has more rejects) |
+| Naming an unplayable company counts | A reject | 6 · 9 | 8 · 5 | the map helps |
+
+The headline is the first row, because its rules were fixed before any answer existed. The other rows are shown so the founder can rule. This report does not argue for them.
