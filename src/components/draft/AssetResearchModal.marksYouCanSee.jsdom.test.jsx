@@ -575,6 +575,18 @@ describe('SE-5 — the last-price tag follows the header\'s ▲ / ▼ on the rea
     expect(arrow()).toBe(want);
     expect(tagTone()).toBe(colour);
   });
+  // NR-6 (build prompt of 5 Dec 2026): the price at the previous close — the header prints 0.00 % with no arrow, and the tag
+  // takes the chart's neutral grey (HOLO textSecondary), on 1D then 1W.
+  it('the price at the previous close: no arrow in the header, and the tag in the neutral grey, on 1D then 1W', async () => {
+    const prev = STATE_ROWS.LEVELS_ABOVE_ONE(SESSION)[0].close;
+    await open('LEVELS_ABOVE_ONE', { price: prev });
+    expect($('[data-shell-change]').textContent).toBe('0.00%');
+    const { HOLO_COLORS } = await import('../../constants/holoTheme');
+    expect(tagTone()).toBe(HOLO_COLORS.textSecondary);
+    await click(chartBtn('1W'));
+    expect($('[data-shell-change]').textContent).toBe('0.00%');
+    expect(tagTone()).toBe(HOLO_COLORS.textSecondary);
+  });
   it('the Battle chart: no colour handed (the library\'s own)', async () => {
     await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
     expect(arrow()).not.toBeNull();

@@ -25,9 +25,16 @@ export const SHELL_CHANGE_FONT = 'clamp(10px, 2.95vw, 11.5px)';
 
 /**
  * The day's change as the header reads it — one source for its ▲ / ▼ and for the chart's last-price tag (SE-5, build
- * prompt of 4 Dec 2026): 'up' at 0 or more, 'down' below 0, null while the change is not known (no pill). Pure.
+ * prompt of 4 Dec 2026): 'up' above 0, 'down' below 0, null while the change is not known (no pill). NR-6 (build prompt
+ * of 5 Dec 2026): 'flat' where the change prints as 0.00 % — its absolute value rounds to 0.00 at two places, as the pill
+ * prints it — so the header shows no ▲ or ▼ and the chart's tag is grey (a Saturday's change against Friday's close is 0
+ * exactly; Phase 0 point 6). Pure.
  */
-export const dayToneOf = (change) => (typeof change === 'number' && Number.isFinite(change) ? (change >= 0 ? 'up' : 'down') : null);
+export const dayToneOf = (change) => {
+  if (typeof change !== 'number' || !Number.isFinite(change)) return null;
+  if (Math.abs(change).toFixed(2) === '0.00') return 'flat';
+  return change > 0 ? 'up' : 'down';
+};
 
 export function ShellPills({ views, active, onView, warm }) {
   return (
@@ -72,8 +79,10 @@ export function ShellPills({ views, active, onView, warm }) {
  */
 export default function ShellHeader({ asset, onClose, onBack, shell }) {
   const priceChange = typeof shell.change === 'number' && Number.isFinite(shell.change) ? shell.change : null;
-  const up = dayToneOf(priceChange) !== 'down';
-  const tone = up ? ST.green : ST.red;
+  const dayTone = dayToneOf(priceChange);
+  const up = dayTone !== 'down';
+  // NR-6: no change shown, no arrow — the figure in the neutral ink
+  const tone = dayTone === 'flat' ? ST.ink2 : up ? ST.green : ST.red;
   return (
     <div data-shell-header style={{ flexShrink: 0, background: ST.bg, borderBottom: `1px solid ${ST.hair}` }}>
       {/* Only the name shrinks in this row (6 px gaps keep the 36 px back and 44 px close boxes —
@@ -93,7 +102,7 @@ export default function ShellHeader({ asset, onClose, onBack, shell }) {
         <span data-shell-price style={{ fontFamily: MONO, fontSize: SHELL_PRICE_FONT, fontWeight: 700, color: ST.ink, whiteSpace: 'nowrap' }}>${priceText(asset.price) || '—'}</span>
         {priceChange !== null && (
           <span data-shell-change style={{ fontFamily: MONO, fontSize: SHELL_CHANGE_FONT, fontWeight: 700, color: tone, background: tint(tone, 14), borderRadius: 999, padding: '4px 8px', whiteSpace: 'nowrap', lineHeight: 1.2 }}>
-            {up ? '▲' : '▼'} {Math.abs(priceChange).toFixed(2)}%
+            {dayTone === 'flat' ? `${Math.abs(priceChange).toFixed(2)}%` : <>{up ? '▲' : '▼'} {Math.abs(priceChange).toFixed(2)}%</>}
           </span>
         )}
         <button type="button" data-shell-close aria-label={SHELL_COPY.headerClose} onClick={onClose} style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: ST.ink2 }}>

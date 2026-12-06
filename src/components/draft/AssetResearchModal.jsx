@@ -42,7 +42,7 @@ import { SHELL_COPY } from '../Research/Sheet/sheetCopy';
 import { visibleViewportHeight } from '../Research/Sheet/sheetViewport';
 import { opensInRedZone } from '../Research/Sheet/sheetOpen';
 import { resolveSheetMode, sheetModeOn } from '../Research/Sheet/sheetMode';
-import { sheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
+import { sheetViewerVerdict, retrySheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import { shellViewsFor, openingView, opensOnChart, bombOnlyOpensOnBomb, switchView, seeOnChartTimeframe, isChartTimeframe, isLiveZoneMode, viewOnShellAppear, shellChartHeight } from '../Research/Sheet/shellView';
 import { resolveChartReadMode } from '../Research/Sheet/chartReadMode';
 import { resolveChartLevelsMode, chartLevelsOn } from '../Research/Sheet/chartLevelsMode';
@@ -262,6 +262,9 @@ const AssetResearchModal = ({
   // a sector ETF stays off there too, R-35). The verdict is read ONCE, when the modal opens: one that lands later never
   // changes an open modal (OB-4). Under 'off' and 'on', and for a battle mount, the mode is the flag's own.
   const [viewerAllowlisted] = useState(() => sheetViewerVerdict());
+  // VW-6 (build prompt of 5 Dec 2026, founder Q-4): after a failed ask, this open asks again — once, at most one ask in
+  // flight; this open keeps the verdict read above (no Levels card, VW-3), and the next open reads the answer.
+  useEffect(() => { retrySheetViewerVerdict().catch(() => {}); }, []);
   const sheetMode = resolveSheetMode();
   const viewerShell = sheetMode === 'allowlist' && !battleSheet && agentBattleMount !== true && viewerAllowlisted === true;
   const shellOn = version >= 2 && sheetModeOn(viewerShell ? 'on' : sheetMode, { agentBattle: battleSheet, verdict: battleSheet, asset: shellAsset });

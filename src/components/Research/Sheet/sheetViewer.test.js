@@ -164,9 +164,10 @@ describe('the request itself (OB-3\'s route)', () => {
     expect(await startSheetViewerVerdict('player-1')).toBe(false);
     expect(sheetViewerVerdict()).toBe(false);
   });
-  // Review L2-2: a failed ask is kept like a no (OB-4, VW-2: once per page life) — the same uid never asks again, though the
-  // server would now say yes; a sign-out or another uid asks afresh.
-  it('a 503 is kept: the server answering yes later is never asked for the same uid', async () => {
+  // Review L2-2: a failed ask is kept — the root's call for the same uid never asks again, though the server would now say
+  // yes; a sign-out or another uid asks afresh. VW-6 (build prompt of 5 Dec 2026): the next MODAL that opens asks again
+  // (retrySheetViewerVerdict; sheetViewer.retry.test.js) — the root's own call does not.
+  it('a 503 is kept: the root\'s call for the same uid asks nothing more (the next modal\'s retry does: VW-6)', async () => {
     net.answer = () => ({ ok: false, status: 503, json: async () => ({ error: 'unavailable' }) });
     expect(await startSheetViewerVerdict('player-1')).toBe(false);
     net.answer = ok({ allowlisted: true });
