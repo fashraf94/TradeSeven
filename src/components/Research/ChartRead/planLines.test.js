@@ -134,12 +134,19 @@ describe('layoutRuleMarks with a plan: the plan is not a mark', () => {
 
 describe('the plan\'s tags on the price scale', () => {
   const scene = { items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }, { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] }], plan: PLAN };
-  it('a tag for each level while its lines are in view, its text the price as the card prints it; the target over mark 5\'s label at one price, both stacked with leaders', () => {
-    const labels = axisLabels(scene, { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 });
-    expect(labels.map((l) => [l.n, l.text, l.tone ?? null])).toEqual([['target', '106.00', 'target'], [5, '106.00', null], [4, '97.00', null], ['stop', '96.00', 'stop']]);
+  // LT-2 (build prompt of 5 Dec 2026): at one price to the cent the scale carries the Target's tag alone (mark 5's own
+  // label goes); a cent apart, both, stacked with their leaders as before.
+  it('a tag for each level while its lines are in view, its text the price as the card prints it; at mark 5\'s price only the Target\'s (LT-2)', () => {
+    expect(axisLabels(scene, { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 }).map((l) => [l.n, l.text, l.tone ?? null]))
+      .toEqual([['target', '106.00', 'target'], [4, '97.00', null], ['stop', '96.00', 'stop']]);
+  });
+  it('a cent apart (LT-2), the target over mark 5\'s label, both stacked with leaders', () => {
+    const apart = { ...scene, items: [{ ...scene.items[0], value: 105.99 }, scene.items[1]] };
+    const labels = axisLabels(apart, { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 });
+    expect(labels.map((l) => [l.n, l.text, l.tone ?? null])).toEqual([['target', '106.00', 'target'], [5, '105.99', null], [4, '97.00', null], ['stop', '96.00', 'stop']]);
     const [t, five] = labels;
-    expect(t.y).toBe(five.y);
-    expect(five.labelY - t.labelY).toBe(AXIS_LABEL_H);
+    expect(Math.abs(t.y - five.y)).toBeLessThan(0.05);
+    expect(five.labelY - t.labelY).toBeCloseTo(AXIS_LABEL_H, 9);
     const leaders = leaderOps(labels, 400);
     expect(leaders.filter((l) => l.n === 'target' || l.n === 5)).toHaveLength(2);
     expect(leaders.find((l) => l.n === 'target').tone).toBe('target');
@@ -154,8 +161,9 @@ describe('the plan\'s tags on the price scale', () => {
 
 describe("review LV2-2 — the tags and the marks' labels stack around the labels the library draws itself", () => {
   // Today's price at 99 (y 204) sits between mark 5 / the target (y 176) and mark 4 / the stop (y 212 / 216): stacked by
-  // their own means alone, mark 4's label and the stop tag would ride up onto it.
-  const scene = { items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }, { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] }], plan: PLAN };
+  // their own means alone, mark 4's label and the stop tag would ride up onto it. Mark 5 a cent under the target, so both
+  // labels show (LT-2, build prompt of 5 Dec 2026: at one price only the Target's).
+  const scene = { items: [{ n: 5, kind: 'tick', time: 30, value: 105.99, lit: true }, { n: 4, kind: 'bracket', time: 30, value: 97, lit: true, times: [28, 29, 30] }], plan: PLAN };
   const opts = { toY: at.toY, format: formatPriceBare, height: 300, toX: at.toX, width: 400 };
   const clear = (labels, y) => labels.every((l) => Math.abs(l.labelY - y) >= AXIS_LABEL_H - 1e-9);
   it("no label within a label's height of today's price; the labels a full label apart, in order; the pinned label never returned", () => {
@@ -165,7 +173,7 @@ describe("review LV2-2 — the tags and the marks' labels stack around the label
     expect(clear(labels, at.toY(99))).toBe(true);
     for (let i = 1; i < labels.length; i++) expect(labels[i].labelY - labels[i - 1].labelY).toBeGreaterThanOrEqual(AXIS_LABEL_H - 1e-9);
     // each label keeps its own price (y), so a moved one gets its leader from there
-    expect(labels.map((l) => l.y)).toEqual([at.toY(106), at.toY(106), at.toY(97), at.toY(96)]);
+    expect(labels.map((l) => l.y)).toEqual([at.toY(106), at.toY(105.99), at.toY(97), at.toY(96)]);
   });
   // Review LB2-4 (refuter LBV2-4): a run holding a pin was laid at pin ± k × 22 — no clamp to the pane, and around its
   // first pin only. Prices as y here (toY = identity), a 212 px pane as on a phone.
@@ -174,7 +182,8 @@ describe("review LV2-2 — the tags and the marks' labels stack around the label
   const offPins = (labels, pins) => labels.every((l) => pins.every((p) => Math.abs(l.labelY - p) >= AXIS_LABEL_H - 1e-9));
   const inOrder = (labels) => labels.every((l, i) => i === 0 || l.labelY - labels[i - 1].labelY >= AXIS_LABEL_H - 1e-9);
   it('review LB2-4: today\'s price just under a target at the top of the scale — every label inside the pane, off the pin, in order', () => {
-    const sc = { items: [{ n: 5, kind: 'tick', time: 30, value: 42.4, lit: true }], plan: { stop: 160, target: 42.4, close: 100, time: 30, words: WORDS } };
+    // Mark 5 a cent off the target, so both labels show (LT-2).
+    const sc = { items: [{ n: 5, kind: 'tick', time: 30, value: 42.41, lit: true }], plan: { stop: 160, target: 42.4, close: 100, time: 30, words: WORDS } };
     const labels = axisLabels(sc, { ...id, height: 212, fixed: [47] });
     expect(labels.map((l) => l.n)).toEqual(['target', 5, 'stop']);
     expect(inPane(labels, 212)).toBe(true);
@@ -200,14 +209,19 @@ describe("review LV2-2 — the tags and the marks' labels stack around the label
     expect(axisLabels(scene, { ...opts, fixed: [290] })).toEqual(axisLabels(scene, opts));
     expect(axisLabels({ items: [] }, { ...opts, fixed: [204] })).toEqual([]);
   });
-  it("the primitive pins today's price (the series' last bar) and the price lines' own tags only while the plan is in the scene", () => {
+  // NR-3 (build prompt of 5 Dec 2026): with or without the plan — before it, only while the plan was in the scene, so with
+  // no plan the marks' labels stacked over today's price (Phase 0 point 3).
+  it("the primitive pins today's price (the series' last bar) and the price lines' own tags, plan or no plan (NR-3)", () => {
     const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, fixedPrices: () => [150] });
     const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
     const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 98, high: 99.5, low: 97.6, close: 99 } : null);
-    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last }, requestUpdate() {} });
+    // the library's tag: the last bar in view's value (lastValueData(false); review RT1-3) — here the series' last bar, in view
+    const tag = () => ({ noData: false, price: 99, color: '#ffffff' });
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last, lastValueData: tag }, requestUpdate() {} });
     p.setScene({ items: scene.items, stub: null });
-    expect(p._fixedYs(at.toY)).toEqual([]);
-    expect(p.priceAxisViews().map((v) => v.coordinate())).toEqual(axisLabels({ items: scene.items }, { toY: at.toY, format: formatPriceBare, height: 300 }).map((l) => l.labelY));
+    expect(p._fixedYs(at.toY)).toEqual([at.toY(99), at.toY(150)]);
+    expect(p.priceAxisViews().map((v) => v.coordinate())).toEqual(axisLabels({ items: scene.items }, { toY: at.toY, format: formatPriceBare, height: 300, fixed: [at.toY(99), at.toY(150)] }).map((l) => l.labelY));
+    expect(p.priceAxisViews().every((v) => Math.abs(v.coordinate() - at.toY(99)) >= AXIS_LABEL_H - 1e-9)).toBe(true);
     p.setScene({ items: scene.items, stub: null, plan: PLAN });
     expect(p._fixedYs(at.toY)).toEqual([at.toY(99), at.toY(150)]);
     expect(p.priceAxisViews().every((v) => Math.abs(v.coordinate() - at.toY(99)) >= AXIS_LABEL_H - 1e-9)).toBe(true);
@@ -265,10 +279,11 @@ describe('RuleMarksPrimitive with a plan', () => {
   // dark tint), its text in the colour; where the paper is not a hex colour, the colour itself with paper text.
   it('the tags (review LB1-1 / LB2-3): opaque — the level\'s colour mixed over the paper at PLAN_TAG_ALPHA, the text in the colour; the marks\' labels as before', () => {
     const p = attach(COLORS, '#0d0e12');
-    p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 106, lit: true }], stub: null, plan: PLAN });
+    // Mark 5 a cent under the target, so its label shows beside the Target's (LT-2).
+    p.setScene({ items: [{ n: 5, kind: 'tick', time: 30, value: 105.99, lit: true }], stub: null, plan: PLAN });
     const views = p.priceAxisViews().map((v) => [v.text(), v.textColor(), v.backColor()]);
     // #3ddc97 over #0d0e12 at 0.22: 13 + 48 × 0.22 → 24, 14 + 206 × 0.22 → 59, 18 + 133 × 0.22 → 47; #ff4d5e: 66, 28, 35.
-    expect(views).toEqual([['106.00', '#3ddc97', '#183b2f'], ['106.00', '#0d0e12', 'white'], ['96.00', '#ff4d5e', '#421c23']]);
+    expect(views).toEqual([['106.00', '#3ddc97', '#183b2f'], ['105.99', '#0d0e12', 'white'], ['96.00', '#ff4d5e', '#421c23']]);
     expect(PLAN_TAG_ALPHA).toBe(0.22);
     for (const v of [views[0], views[2]]) expect(v[2]).toMatch(/^#[0-9a-f]{6}$/); // the plan's tags: no alpha byte
     const q = attach();

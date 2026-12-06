@@ -12,6 +12,9 @@
 // output: a golden of every cell's card, ask and screen (a hash of the HTML with React's ids renumbered, the chart calls
 // and the requests) made by this harness at PR A's head (GENERATE_VIEWER_VERDICT_GOLDEN=1); every cell the table says is
 // unchanged is the same screen.
+// NR-1, NR-2, LT-1 (build prompt of 5 Dec 2026): the read's strip, its Read card's header and the Levels card's footer row
+// are this build's markup on every cell the read shows; each is checked, then undone on a copy of the page before it is
+// hashed (chartRoomUndo.js). The golden is not regenerated.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -121,6 +124,7 @@ import { selectBombRecord } from '../Research/BombMode/selectBombRecord.js';
 import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
+import { undoChartRoom, CHART_ROOM_MARKUP } from '../Research/ChartRead/__fixtures__/chartRoomUndo.js';
 import { startSheetViewerVerdict, resetSheetViewerVerdict } from '../Research/Sheet/sheetViewer.js';
 import AssetResearchModal from './AssetResearchModal';
 
@@ -214,8 +218,16 @@ const renumber = (html) => {
   const ids = new Map();
   return html.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:/g, (m) => { if (!ids.has(m)) ids.set(m, `_id${ids.size}_`); return ids.get(m); });
 };
+const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0, slots: 0 };
+// A page without the read's markup is hashed as it is (nothing to undo; jsdom cannot clone every page).
+const pageUndone = () => {
+  if (!document.body.querySelector(CHART_ROOM_MARKUP)) return document.body;
+  const page = document.body.cloneNode(true);
+  for (const [k, v] of Object.entries(undoChartRoom(page))) undone[k] += v;
+  return page;
+};
 const screenHash = () => createHash('sha256').update(JSON.stringify({
-  html: renumber(document.body.innerHTML),
+  html: renumber(pageUndone().innerHTML),
   range: rec.range,
   lines: rec.lines,
   scenes: rec.prims.map((p) => (rec.detached.includes(p.primitive) ? null : p.primitive.scene ?? null)),
@@ -296,6 +308,10 @@ describe('VW-5 — the table: every read × sheet × levels mode, an allowlisted
       else expect(got.hash, `${k}: moved`).not.toBe(want[k].hash);
     }
   }, 120_000);
+  // NR-1, NR-2, LT-1: the undo did undo on the cells the read shows (after the table's rows above).
+  it('the chart-room markup was checked and undone on the cells the read shows: sizers, headers, card boxes, footer rows', () => {
+    for (const k of ['sizers', 'headers', 'boxes', 'tracks', 'strips', 'footRows']) expect(undone[k], k).toBeGreaterThan(0);
+  });
 });
 
 describe('review L2-3 — a Battle View mount whose battle said no is today\'s modal under the viewer\'s yes', () => {

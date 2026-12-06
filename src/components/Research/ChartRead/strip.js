@@ -16,6 +16,7 @@
 import { checksOf, uptrendRows } from './chartRead.js';
 import { CHART_READ_COPY as C, RULE_SET_COPY } from './chartReadCopy.js';
 import { ruleSetOf } from './marks.js';
+import { dayLabel } from './format.js';
 
 /** ST-7: the marks the read card lights, by the read's state. */
 export const READ_CARD_LIGHTS = Object.freeze({
@@ -69,7 +70,11 @@ export function stripOf(body, line) {
 
   const cards = [{
     kind: 'read', key: 'read', group: 'read', name: C.readCardName, tag: C.edgeRead,
-    eyebrow: line.eyebrow, asOf: line.asOf, change: line.change, glyph: line.glyph, lead: line.lead, rest: line.rest,
+    // NR-2 (build prompt of 5 Dec 2026): one header line — the basis and the record's close; the behind line (FX-3) under it,
+    // in its own words, only while the record is behind.
+    header: typeof read.session === 'string' && dayLabel(read.session) ? C.readHeader(dayLabel(read.session)) : line.eyebrow,
+    behind: read.behind === true ? line.asOf : null,
+    change: line.change, glyph: line.glyph, lead: line.lead, rest: line.rest,
     second: line.second, notes: line.notes, lit: lights(READ_CARD_LIGHTS[line.state] || []),
   }];
   let k = 0;

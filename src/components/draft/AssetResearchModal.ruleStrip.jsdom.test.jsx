@@ -245,7 +245,10 @@ describe('the harness (premise): a phone, the read on — the strip under the ch
 });
 
 describe('ST-1 / CL-1: the plot is one height, set by the view; the strip takes the room the view leaves', () => {
-  it('on the read\'s path a phone\'s plot is 240 px at every view height; the first block is the view\'s height, a column the strip grows into', async () => {
+  // NR-1 (build prompt of 5 Dec 2026): the strip is no longer stretched — it is as tall as its tallest card, and the plot
+  // takes the rest of the view (AssetResearchModal.chartRoom.jsdom.test.jsx, with a laid-out strip). Here jsdom lays
+  // nothing out (every box 0 px): the room cannot be measured, so the plot is PHONE_PLOT_H at every view height.
+  it('on the read\'s path, nothing laid out, a phone\'s plot is 240 px at every view height; the first block is the view\'s height; the strip never stretched (NR-1)', async () => {
     for (const view of [520, 662, 780]) {
       const undo = layout({ view });
       try {
@@ -255,7 +258,8 @@ describe('ST-1 / CL-1: the plot is one height, set by the view; the strip takes 
         const first = $('[data-chart-read-first]');
         expect([first.style.minHeight, first.style.display, first.style.flexDirection], `${view}`).toEqual([`${view}px`, 'flex', 'column']);
         expect($('[data-chart-read-plot]').style.flexShrink).toBe('0');
-        expect(strip().style.flex).toBe('1 0 auto');
+        expect(strip().style.flex).toBe(''); // NR-1: as tall as its tallest card, never stretched
+        expect($('[data-strip-track]').style.flex).toBe('');
         // the order of the first screen: the plot (its control row and top line inside), then the strip's tabs, then its card
         expect([...first.children].map((c) => (c.hasAttribute('data-chart-read-plot') ? 'plot' : c.hasAttribute('data-chart-read-strip') ? 'strip' : c.tagName))).toEqual(['plot', 'strip']);
         expect([...strip().children].map((c) => (c.hasAttribute('data-strip-tabs') ? 'tabs' : c.hasAttribute('data-strip-track') ? 'card' : c.tagName))).toEqual(['tabs', 'card']);
@@ -547,7 +551,9 @@ describe('ST-8: the strip keeps its place', () => {
     await click(chartBtn('SMA'));
     await goTo('extension');
     expect(drawn()).toEqual(expect.arrayContaining([1, 2, 3]));
-    expect($$('[data-strip-weekly-note]')).toEqual([]);
+    expect($$('[data-strip-card] [data-strip-weekly-note]')).toEqual([]);
+    // NR-1: the note's copies size the cards' cell, hidden and inert, never a card of the strip
+    expect($$('[data-strip-weekly-note]').every((n) => n.closest('[data-strip-sizer]')?.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 });
 
@@ -599,7 +605,8 @@ describe('ST-9: the plot\'s top line', () => {
     expect($$('[data-plot-top-line] [data-top-line-clause]').map((c) => c.dataset.topLineClause)).toEqual(top.clauses.map((c) => c.marks.join('')));
     expect($$('[data-plot-top-line] [data-mark-number]').map((m) => Number(m.dataset.markNumber))).toEqual(top.clauses.flatMap((c) => c.marks));
     expect($('[data-chart-read-plot]').textContent).not.toContain('unadjusted'); // R7-3: off the plot (the read card's eyebrow and the page's footer say it)
-    expect($('[data-strip-card-kind="read"]').textContent).toContain('Setup check · daily · unadjusted');
+    // NR-2 (build prompt of 5 Dec 2026): the read card's one header line says the basis and the record's close
+    expect($('[data-strip-card-kind="read"] [data-chart-read-header]').textContent).toMatch(/^Daily · unadjusted · [A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} close$/);
     expect($('[data-basis-note]')).toBeNull();
   });
   // The O / H / L / C row (OHLCDisplay's, never its unseen ghost): its first field's label is O.
@@ -747,7 +754,9 @@ describe('ST-11 / R7-5: in a battle', () => {
     await click(chartPill('battle'));
     expect(strip()).toBeTruthy();
     await goTo('touch');
-    expect($$('[data-chart-read-strip] [data-mark-number]')).toEqual([]);
+    expect($$('[data-chart-read-strip] [data-strip-card] [data-mark-number]')).toEqual([]);
+    // NR-1: 1D's cards size the cell on a battle mount, hidden and inert (their mark numbers never shown)
+    expect($$('[data-chart-read-strip] [data-mark-number]').every((m) => m.closest('[data-strip-sizer]')?.hasAttribute('inert'))).toBe(true);
     expect(litNow()).toEqual([]);
     expect(drawn()).toEqual([]);
     await swipe(80);

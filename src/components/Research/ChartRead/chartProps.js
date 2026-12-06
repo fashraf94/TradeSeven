@@ -19,9 +19,24 @@ import { planRoomPx, TICK_BARS, SQUARE } from './ruleMarksPrimitive.js';
 
 /**
  * ST-1 (build prompt of 3 Dec 2026, CL-1): the plot's one height on a phone on the read's path — set by the view, never
- * by a scroll, a tab or a card. The strip under it takes what the view leaves above the action row.
+ * by a scroll, a tab or a card. NR-1 (build prompt of 5 Dec 2026): the floor of the plot's height where the strip shows,
+ * and the plot's height where it does not (a quiet or failed read) and before the strip is first laid out. The chart's
+ * `height` (its time axis inside it).
  */
 export const PHONE_PLOT_H = 240;
+/** NR-1: the cap on the plot's height on a phone where the strip shows (px, the chart's `height`, as PHONE_PLOT_H). */
+export const READ_PLOT_MAX = 400;
+/**
+ * NR-1: the plot's height on a phone where the strip shows — the rest of the view above the action row once the chart's
+ * control row and the strip (its tabs and its tallest card, unstretched) are taken out: `view` the shell's body (the screen
+ * under the header, less the action row), `above` everything of the chart's block that is not the plot (its control
+ * row), `strip` the strip's own height. The time axis is inside the chart's `height`. Never under PHONE_PLOT_H (the room is
+ * short: the page scrolls, as before) nor over READ_PLOT_MAX; where anything is unknown, PHONE_PLOT_H. Pure.
+ */
+export function readPlotHeight({ view, above, strip }) {
+  if (![view, above, strip].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0) || !(view > 0)) return PHONE_PLOT_H;
+  return Math.min(READ_PLOT_MAX, Math.max(PHONE_PLOT_H, Math.floor(view - above - strip)));
+}
 /**
  * The chart's control row on the read's path before it is first measured: the pills and the Rule chip in one row of
  * 44 px tap targets (ST-12), as measured at 390 wide (Phase 0: 57 px). A placeholder is the plot and this row.

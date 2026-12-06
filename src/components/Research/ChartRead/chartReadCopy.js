@@ -26,6 +26,8 @@ export const CHART_READ_COPY = Object.freeze({
   asOf: (day) => `as of ${day} close`,
   // FX-3 (founder Q-3): "the latest close", true on a Saturday too (the missing record is Friday's).
   asOfBehind: (day) => `As of ${day} close (the latest close isn’t in yet)`,
+  // NR-2 (build prompt of 5 Dec 2026): the Read card's header, one line in the eyebrow's style (the band keeps `eyebrow`).
+  readHeader: (day) => `Daily · unadjusted · ${day} close`,
   // RD-8: during and after a session whose record isn't in yet.
   sessionNote: (weekday) => `${weekday}’s close. Today’s session is read after it ends.`,
   // RD-10: the record's bars had no adjusted close.

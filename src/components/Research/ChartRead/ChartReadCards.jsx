@@ -19,8 +19,18 @@ import { Glyph } from './ChartReadBand.jsx';
 
 const eyebrow = (color) => ({ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color, lineHeight: '13px' });
 const mono = (size, color, lh = 1.4) => ({ fontFamily: MONO, fontSize: size, color, lineHeight: lh });
-/** The card's box (round 7's r7Card): it fills its cell, so every card of the strip is as tall as the tallest. */
-export const CARD_BOX = Object.freeze({ boxSizing: 'border-box', height: '100%', background: ST.surface, borderRadius: 12, padding: '8px 12px 10px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 });
+/**
+ * The card's box (round 7's r7Card). NR-2 (build prompt of 5 Dec 2026): laid out on its own content — no card stretches to
+ * its cell (the strip's cell is as tall as its tallest card, NR-1), and the padding is round 7's.
+ */
+export const CARD_BOX = Object.freeze({ boxSizing: 'border-box', background: ST.surface, borderRadius: 12, padding: '8px 12px 10px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 });
+/**
+ * NR-2: below this window width (px) the Read card's one header line drops the eyebrow's letter spacing and half a pixel of
+ * size, so its longest form ("Daily · unadjusted · Wed Dec 30 close", 37 characters) stays one line in the widest mono face
+ * a phone draws (SF Mono / Menlo, 0.6 em) — at 320 px the card holds 208 px of text; the eyebrow's own spacing needs 253.
+ */
+export const READ_HEADER_FULL_MIN = 375;
+const HEADER_TIGHT = Object.freeze({ fontSize: 9, letterSpacing: 0 });
 export const RESULT_GLYPH = Object.freeze({ pass: ['✓', ST.green], fail: ['✗', ST.ink2], unknown: ['–', ST.ink3], quiet: ['·', ST.ink3] });
 
 /** A mark's number in a small square (round 6 R6N); filled when lit. */
@@ -35,13 +45,13 @@ function WeeklyNote({ show }) {
   return show ? <span data-strip-weekly-note style={mono(10.5, ST.ink3)}>{C.weeklyAveragesNote}</span> : null;
 }
 
-export function ReadCard({ card, weeklyNote = false }) {
+/** `tight` (NR-2): the window is narrower than READ_HEADER_FULL_MIN — the header's tight form. */
+export function ReadCard({ card, weeklyNote = false, tight = false }) {
   return (
     <div data-strip-card-kind="read" style={CARD_BOX}>
-      <span style={{ display: 'flex', justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', alignItems: 'baseline' }}>
-        <span style={eyebrow(ST.ink2)}>{card.eyebrow}</span>
-        {card.asOf && <span data-chart-read-asof style={mono(10, ST.ink2, '13px')}>{card.asOf}</span>}
-      </span>
+      {/* NR-2: one header line; FX-3's behind line, in its own words, on a line of its own only while it applies. */}
+      <span data-chart-read-header style={tight ? { ...eyebrow(ST.ink2), ...HEADER_TIGHT } : eyebrow(ST.ink2)}>{card.header}</span>
+      {card.behind && <span data-chart-read-asof style={mono(10, ST.ink2, '13px')}>{card.behind}</span>}
       {card.change && <span data-chart-read-change style={{ alignSelf: 'flex-start', ...mono(11, ST.ink), fontWeight: 600, border: `1px solid ${ST.hair}`, borderRadius: 6, padding: '1px 7px' }}>{card.change}</span>}
       <span style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <Glyph kind={card.glyph} />
@@ -129,12 +139,16 @@ export function LevelsCard({ card, battle = false, twoCol = false }) {
       </div>
     );
   }
-  // "Below 1:1 at this close." in the ratio's own type and colour (LV-4): a reading of the number, never a warning.
+  // "Below 1:1 at this close." — LT-1 (founder Q-1, 5 Dec 2026): beside the ratio, in its row, in the note's smaller type
+  // (the read card's notes': mono 10.5 at their line, 1.4), so where the row cannot hold all three (390: about 305 px
+  // needed, 275 there) it wraps under the ratio on a note's line, not the ratio's 18 px. Still a reading of the number,
+  // never a warning (LV-4): in ink 2, the cites' ink, never a tone.
   const ratioStyle = { ...mono(13.5, ST.ink, '18px'), fontWeight: 700 };
+  const belowOneStyle = mono(10.5, ST.ink2);
   const pair = twoCol && !!card.target;
   return (
-    // FA-8: side by side the card keeps the rule cards' own gap (CARD_BOX's 4), and "Below 1:1 at this close." rides in the
-    // ratio's row (wrapping under it, no gap of its own) — the card no taller than it needs; stacked, as before.
+    // FA-8: side by side the card keeps the rule cards' own gap (CARD_BOX's 4); stacked, its own 6. LT-1: "Below 1:1 at this
+    // close." rides in the ratio's row at every width (wrapping under it, no gap of its own).
     <div data-strip-card-kind="levels" data-levels-state={card.state} data-levels-cols={pair ? '2' : '1'} style={{ ...CARD_BOX, gap: pair ? 4 : 6 }}>
       <span style={{ display: 'flex', justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', alignItems: 'baseline' }}>
         <span data-levels-title style={eyebrow(ST.ink2)}>{card.title}</span>
@@ -155,14 +169,16 @@ export function LevelsCard({ card, battle = false, twoCol = false }) {
         <span data-levels-ratio-row style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px' }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.35, color: ST.ink }}>{card.ratioWord}</span>
           <span data-levels-ratio style={ratioStyle}>{card.ratio}</span>
-          {pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
+          {card.belowOne && <span data-levels-below-one style={belowOneStyle}>{card.belowOne}</span>}
         </span>
       )}
-      {!pair && card.belowOne && <span data-levels-below-one style={ratioStyle}>{card.belowOne}</span>}
       {card.today && <span data-levels-today style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink }}>{card.today}</span>}
-      <span data-levels-foot style={{ ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word' }}>{card.foot}</span>
-      {/* FA-1: on a battle mount, whose plan it is not — under the footer. */}
-      {card.agentLine && <span data-levels-agent style={{ fontSize: 12, lineHeight: 1.35, color: ST.ink2, overflowWrap: 'break-word' }}>{card.agentLine}</span>}
+      {/* FA-1 (on a battle mount, whose plan it is not) — LT-1: in the footer's row and type, on the footer's line where it
+          fits, else wrapping under it. */}
+      <span data-levels-foot-row style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 6px' }}>
+        <span data-levels-foot style={{ ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word', minWidth: 0 }}>{card.foot}</span>
+        {card.agentLine && <span data-levels-agent style={{ ...mono(10, ST.ink2, '13px'), overflowWrap: 'break-word', minWidth: 0 }}>{card.agentLine}</span>}
+      </span>
     </div>
   );
 }
