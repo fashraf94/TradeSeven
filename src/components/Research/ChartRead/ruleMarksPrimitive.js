@@ -290,6 +290,20 @@ export const markerShapeH = (barSpacing, size = 1) => ceiledEven(markerSize(barS
 export const markerMargin = (barSpacing) => Math.max(markerSize(barSpacing, 0.1), 3);
 /** A circle marker's drawn radius (px) for its shape height (the library's drawCircle). Pure. */
 export const markerRadius = (shapeH) => (markerSize(shapeH, 0.8) - 1) / 2;
+/**
+ * NR-4 (the build's browser run): the price scale's margins (px) the library's markers ask for at this bar spacing — the
+ * library's series-markers autoscale: a side holding any marker ('aboveBar' / 'belowBar') the whole margin (one and a half
+ * shapes and two margins, whatever a marker's size), a side holding none half of it rounded up where any marker is
+ * 'inBar', else none (an 'atPrice…' marker asks nothing); null for no markers or no spacing (the library asks nothing).
+ * Pure.
+ */
+export function markersMargins(list, barSpacing) {
+  if (!Array.isArray(list) || list.length === 0 || !isNum(barSpacing)) return null;
+  const has = (p) => list.some((m) => m?.position === p);
+  const whole = markerShapeH(barSpacing, 1) * 1.5 + markerMargin(barSpacing) * 2;
+  const side = (p) => (has(p) ? whole : has('inBar') ? Math.ceil(whole / 2) : 0);
+  return { above: side('aboveBar'), below: side('belowBar') };
+}
 
 /** NR-4: the gap (px) between a dot (a disc) and a mark's axis-aligned stroke drawn `w` wide; negative where they overlap. */
 function dotToSegment(d, g) {
@@ -312,17 +326,20 @@ function dotToLine(d, h, w) {
  * 'atPriceTop', the stack kept) — the first lift, a pixel at a time, that clears every stroke, inside the pane under the
  * top inset; where none does, the place of the three that clears most. No dot is ever dropped. A bar moved off a side
  * goes back to it only once it clears by DOT_HYST more (`was`: its side now). The squares and hairlines keep off the
- * dots placed here (layoutRuleMarks). Pure.
+ * dots placed here (layoutRuleMarks). Below its bar is a place only where the stack stays inside the pane (`bottom`, the
+ * pane's height): while a dot is moved the price scale keeps the markers' margins as built (StockChart), so no room is
+ * made under the lowest bar for a dot moved there (the build's browser run). Pure.
  * @param {Array<{ x: number, hiY: number, loY: number, dots: Array<{ id: string, size?: number }>, was?: string, liftYs?: number[] }>} bars
  *   each bar's dots in the library's stacking order, at the bar's x, its high's and low's y; `was` its side now, and
  *   lifted, `liftYs` its dots' ys now
  * @param {Array<{ x0, x1, y0, y1, w }>} strokes  every mark's strokes (ticks, brackets)
  * @returns {Array<{ id, side: 'aboveBar'|'belowBar'|'lift', x, y, r, S }>}
  */
-export function placeDots(bars, strokes, { spacing, top = 0 } = {}) {
+export function placeDots(bars, strokes, { spacing, top = 0, bottom = null } = {}) {
   const bs = isNum(spacing) && spacing > 0 ? spacing : 6;
   const margin = markerMargin(bs);
   const T = isNum(top) && top > 0 ? top : 0;
+  const B = isNum(bottom) && bottom > 0 ? bottom : Infinity;
   const out = [];
   for (const b of Array.isArray(bars) ? bars : []) {
     if (!isNum(b?.x) || !isNum(b.hiY) || !isNum(b.loY) || !Array.isArray(b.dots) || b.dots.length === 0) continue;
@@ -340,7 +357,8 @@ export function placeDots(bars, strokes, { spacing, top = 0 } = {}) {
     const above = stack('aboveBar');
     const below = stack('belowBar');
     const ca = clearOf(above);
-    const cb = clearOf(below);
+    // Below the bar only where the stack's lowest dot stays inside the pane.
+    const cb = Math.max(...below.map((d) => d.y + d.r)) <= B ? clearOf(below) : -Infinity;
     const need = (side) => DOT_CLEAR + (b.was && b.was !== side ? DOT_HYST : 0);
     // A bar lifted now keeps its lift while it still clears (`liftYs`: its dots' ys where the library draws them).
     const kept = b.was === 'lift' && Array.isArray(b.liftYs) && b.liftYs.length === geo.length && b.liftYs.every(isNum)
@@ -485,7 +503,7 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   // NR-4: the record-day dots, off every mark's stroke (the plan's lines are not marks) — each stroke taken at its lit width,
   // whether it is lit or not, so a card's step (which lights other marks) never moves a dot, and the markers' scale with it.
   const dotOps = Array.isArray(dots) && dots.length > 0
-    ? placeDots(dots, segments.filter((g) => typeof g.n === 'number').map((g) => ({ ...g, w: LINE.lit })), { spacing: isNum(dotSpacing) ? dotSpacing : spacing, top: T }) : [];
+    ? placeDots(dots, segments.filter((g) => typeof g.n === 'number').map((g) => ({ ...g, w: LINE.lit })), { spacing: isNum(dotSpacing) ? dotSpacing : spacing, top: T, bottom: H }) : [];
   const STEP = SQUARE + 2;
   const S2 = SQUARE / 2;
   // SE-3's joined places: the rows tried (the mark's own, then one above and below, … four off), and how many squares out.

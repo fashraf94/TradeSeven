@@ -99,6 +99,14 @@ describe('NR-4: the record-day dots, off every mark (Phase 0 point 4, the founde
     const ops = lay([tick(7, 20, 12), tick(4, 20, 28)], [bar(200, 12, 20, ['day:x'])]);
     expect(dotsOf(ops)).toEqual([expect.objectContaining({ id: 'day:x', side: 'aboveBar' })]);
   });
+  it('a dot on the pane\'s lowest bar never goes below it past the pane\'s foot (300): lifted clear above instead', () => {
+    // the bar's high at y 282 under a tick, its low at 290: the dot below would sit at y 298, its foot at 302
+    const ops = lay([tick(7, 20, 282)], [bar(200, 282, 290, ['day:2026-10-12'])]);
+    const [d] = dotsOf(ops);
+    expect(d).toEqual(expect.objectContaining({ side: 'lift', y: 273 }));
+    expect(d.y + d.r).toBeLessThanOrEqual(300);
+    expect(dotClear(d, ops)).toBeGreaterThanOrEqual(3);
+  });
   it('a dot moved off a side goes back only once that side clears by 3 px more (no flicker at the edge)', () => {
     // the dot above would clear the tick by 4 px: enough for a dot there now, not for one coming back from below
     const four = [tick(7, 20, 161.2)];

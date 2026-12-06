@@ -7,7 +7,7 @@ import { detectTrendlines } from './trendlineDetection';
 import OHLCDisplay from '../shared/OHLCDisplay';
 import { getDailyHL } from '../../services/websocketService';
 import { priceDecimals } from './priceFormat';
-import { RuleMarksPrimitive, SQUARE, dotMarkers, dotBarsOf } from './ChartRead/ruleMarksPrimitive.js';
+import { RuleMarksPrimitive, SQUARE, dotMarkers, dotBarsOf, markersMargins } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks, placePlan } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
 import { recentRange } from './ChartRead/chartProps.js';
@@ -902,6 +902,10 @@ const StockChart = ({
       // library unsubscribes its handlers before it removes the chart, so no leave event comes: the top line is reset
       // here. (overBar is only ever true where a top line is handed, so elsewhere this sets false to false: no render.)
       setOverBar(false);
+      // NR-4 / NR-5 (the build's browser run): the library never tells a series' primitive that its chart went, and a
+      // primitive still holding the chart's requestUpdate makes the removed chart draw ("Object is disposed"). The marks'
+      // primitive is told here, before the chart goes: no refresh and no deferred hand-back reach it after.
+      { const rm = ruleMarksRef.current; if (rm) { try { rm.primitive.detached?.(); } catch { /* ok */ } } }
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -1150,14 +1154,16 @@ const StockChart = ({
     try { plugin.api.setMarkers(dotMarkers(base.list, dotSidesRef.current)); } catch { /* the dots stay */ }
   };
   // NR-4: what the marks' layout is handed — the dots' bars and their sides, while the Rule chip is on and marks are
-  // drawn; else nothing, and any dot moved goes back to its place.
+  // drawn; else nothing, and any dot moved goes back to its place. The bars are kept (the same object) while they are the
+  // same, so a hand-back's new sides alone never restart the primitive's count of hand-backs (DOT_PUSH_MAX).
   const syncDots = () => {
     const base = dotBaseRef.current;
     const on = dotsOnRef.current && !!base.series && base.series === candleSeriesRef.current && base.list.length > 0;
     if (!on && dotSidesRef.current.size > 0) { dotSidesRef.current = new Map(); pushDots(); }
-    const next = on ? { bars: dotBarsOf(base.list, chartData), sides: dotSidesRef.current } : null;
     const prev = dotInRef.current;
-    const same = prev === next || (prev && next && prev.sides === next.sides && JSON.stringify(prev.bars) === JSON.stringify(next.bars));
+    const bars = on ? dotBarsOf(base.list, chartData) : null;
+    const next = on ? { bars: prev && JSON.stringify(prev.bars) === JSON.stringify(bars) ? prev.bars : bars, sides: dotSidesRef.current } : null;
+    const same = prev === next || (prev && next && prev.sides === next.sides && prev.bars === next.bars);
     if (same) return;
     dotInRef.current = next;
     ruleMarksRef.current?.primitive?.refresh?.();
@@ -1298,7 +1304,16 @@ const StockChart = ({
       const primitive = cur.primitive;
       const chart = chartRef.current;
       cur.provider = (base) => {
-        const r = base();
+        let r = base();
+        // NR-4 (the build's browser run): while the layout has moved a dot, the scale keeps the markers' margins as built —
+        // the library sizes them from the sides its markers are on, so a dot's new side moved the scale, the marks with it,
+        // and so the dots again (on 1W at 390 × 844, without end). The markers' are the series' only margins.
+        if (r && dotSidesRef.current.size > 0) {
+          let bs = null;
+          try { bs = chart?.timeScale?.()?.options?.()?.barSpacing ?? null; } catch { bs = null; }
+          const held = markersMargins(dotBaseRef.current.list, bs);
+          if (held) r = { priceRange: r.priceRange, margins: held };
+        }
         const sc = primitive.scene || {};
         // FA-9: the levels in the scale count as drawn, so the margin is the same on every card where they exist.
         const drawn = (Array.isArray(sc.items) && sc.items.length > 0) || !!sc.stub || !!sc.plan || !!sc.planScale;
