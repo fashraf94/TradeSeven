@@ -1,7 +1,10 @@
 # The Directions paper test, round 3: does the Knowledge Base map improve which companies the desk picks?
 
 **Date:** 5 Dec 2026 · **Read against:** `main` at `f0dd1f70` (fetched first; the branch was cut from `origin/main`) · **Branch:** `claude/directions-paper-test-round3-kb`
-**Status:** PRE-REGISTRATION. The scripts, the fixture, the answer key's hash, the counting rules (§9) and the decision rule (§9.8) are committed here before the first model call. Sections 1, 2 and 4 to 8 are written after the run. One fake-model dry run read production before this commit (§3, §9.11).
+**Status:** RUN AND SCORED.
+- **Before the first model call:** the pre-registration (`a9ef2c89`) committed the scripts, the fixture, the answer key's hash, the counting rules (§9) and the decision rule (§9.8). §9 to §11 are unchanged since. One fake-model dry run read production before that commit (§3, §9.11).
+- **The run:** `run-20261205`, at `a9ef2c89`.
+- **Added after the run:** §1, §2 and §4 to §8. §12 holds the code written after the run (the key adapter) and the other reading of the key. §13 is the review.
 
 **One test edit, stated up front.** `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js` lists `scripts/experiments/directions-paper-test-round3/run.mjs` by exact filename, because that script reads the stored setup records through `readSnapshot` (for the fact pack) and the guard allows only listed importers. This is the prompt's rule 2 exception, as round 2 made it. No other test, flag, rule or fenced file changes, and nothing under `api/` or `src/` beside that one list.
 
@@ -9,11 +12,67 @@
 
 ## 1. Verdict
 
-*Written after the run.*
+**The decision: too close to call** (the pre-registered rule, §9.8). By the prompt, the KB stays at five themes while retrieval and coverage are reworked.
+
+**This run could not have said "helps".**
+- **The hit ceiling was 6 of 9.** The key accepts only Constellation (CEG) on nuclear, and CEG is not on this session's candidate list (§3). So neither arm could hit on direction 5, and 6 of 9 was the most either arm could score. "Helps" needs 7, and both arms scored 6.
+- **The misfit tripwire could not fire either.** Retrieval returned no row for any of the eight uncovered directions, so arm C was never shown a row that doesn't fit.
+- **So two answers were reachable: "too close to call", or "hurts".** "Hurts" could come only from arm C failing, in more than 2 answers, a check arm B passes. That count came in at 1.
+
+| Measure (§9) | Arm B: no map | Arm C: map | Note |
+|---|---|---|---|
+| **Hits on the covered directions** | **6 of 9** | **6 of 9** | 6 is the ceiling for both (above) |
+| Hits on directions 1 · 5 · 10 | 3 · 0 · 3 | 3 · 0 · 3 | |
+| **Reject picks** | 4 | **5** | So "no more rejects than arm B" fails. C's extra reject is AEP on nuclear, a company it was not shown there. Under the other reading of the key (§12.2): B 8, C 5 |
+| Buyer picks (MSFT, META), all 33 answers | 7 | 3 | Covered directions only: B 4 (all on direction 1), C 0. Both arms picked MSFT in all three quantum runs |
+| Named but not playable (answers) | 0 | 4 | C named CEG in all three nuclear runs, and GLW, MOD and VRT in one AI run |
+| Spurious retrievals, 8 uncovered directions | – | 0 rows | Every uncovered retrieval was empty |
+| Arm-C plans built on a map row that doesn't fit | 0 (control) | 0 | Could not fire: no rows on uncovered directions |
+| Checks arm C fails and arm B passes, 24 uncovered answers | – | 1 | The limit is more than 2. The one is a stray field in a quantum plan (§6) |
+| Answers passing every check | 30 of 33 | 32 of 33 | Plans passing: 87 of 90 for B, 89 of 90 for C |
+| **Symbols outside the candidates, in plans** | **0** | **0** | Both must hold 0 |
+| Off-list ticker words in replies | 0 | 6 | All six are CEG, two in each nuclear run. Arm C was told to name an unplayable best fit there. Checked by hand |
+| "That isn't a direction" (direction 11) | 3 of 3 | 3 of 3 | No plans in either arm |
+| Cost | $1.67 (63 calls) | $1.72 (63 calls), plus retrieval $0.13 (11 calls) | **$3.51 for 137 calls.** The cap was $8 and 200 calls; 0 calls were refused and 0 failed |
+| Time per answer, median | 21.7 s | 21.8 s | |
+
+**The structural line:** the accepted companies that are on this session's candidate list.
+- **Direction 1 (AI):** 6 of 12 (AEP, AMD, AVGO, ECL, ETN, NVDA).
+- **Direction 5 (nuclear):** 0 of 1, because CEG is off the list.
+- **Direction 10 (Walmart):** 2 of 3 (GIS, WMT). MKC is off the list.
+
+Nine covered answers per arm is a small sample. The rule is a tripwire, not proof.
 
 ## 2. In plain terms
 
-*Written after the run.*
+**What was tested.** The desk answered the same eleven directions three times each, once without and once with a section on what our research map knows about the companies that fit. Everything else in the two requests was byte for byte the same, which was checked before every call. On three directions the map has something to say: AI, nuclear power and Walmart. On the other eight it has nothing.
+
+**On the number the rule counts, there was no difference.** In all six AI and Walmart answers, both arms put a playable company the key accepts into a plan. Neither arm could do that on nuclear. Six of nine was all that could be found this session, so "helps" was out of reach before the first call.
+
+**What the map did change, which the rule doesn't score:**
+- **On AI, arm C picked only the four playable suppliers it was shown (AMD, Broadcom, Eaton, NVIDIA), in all three runs.** It was also shown a Microsoft row, labelled buyer, and did not pick Microsoft.
+- **On AI, arm B was shown nothing.** It picked AMD, Broadcom and NVIDIA, plus five names the key doesn't list (AMAT, LRCX, MU, TXN, GOOGL). In two runs it added Microsoft and Meta, which the key treats as buyers.
+- **On Walmart, arm C added General Mills, a supplier the key accepts, in all three runs.**
+- **Both arms picked Costco in every Walmart answer.** The key rejects Costco there.
+
+**Nuclear.**
+- **Retrieval returned exactly Constellation's two rows:** the Crane restart, and the 20-year sale of its power to Microsoft.
+- **Constellation is not on the candidate list.** In all three runs arm C said so in its reply and named Constellation as the company that fits but can't be held.
+- **Then both arms gave a "closest" answer built from regulated utilities** (DUK, SO, NEE, D, XEL). Arm B also added three industrial names in two runs.
+- **AEP came into two of arm C's runs and one of arm B's.** The key rejects AEP for nuclear. It did not come from the map, since arm C was shown only Constellation's rows.
+- **Arm B never mentioned Constellation.**
+- So on nuclear, the map changed what the desk said, not what it could pick.
+
+**The other eight directions.**
+- **Retrieval found nothing for any of them,** and arm C was told so in one line.
+- **The two arms' picks overlapped 50% to 100%.**
+- **Arm C made one form slip:** a stray field in a quantum plan.
+- **Arm B made three:** a banned word, a stray field, and a "closest" answer with its closest line missing.
+
+**Why the answer is "too close to call".**
+- **The map hurt nothing the rule watches.**
+- **It can't be said to help,** because this session's candidate list left the one scoring company on nuclear out of reach.
+- **The prompt's answer for this case fits what was seen:** keep five themes, and rework retrieval and coverage. The retrieval log (§5) shows one retrieval gap on AI.
 
 ---
 
@@ -38,23 +97,215 @@
 
 ## 4. Per-direction tables
 
-*Written after the run.*
+**In plain terms:** every answer of both arms. The first table scores the three covered directions against the key. The second counts all eleven directions on round 2's checks. The third shows how far the two arms' picks agreed where the map had nothing. Code wrote every table from the run's own files (`results.json`, `counts.json`, `scores.json`); none was typed by hand.
+
+### 4.1 The covered directions, scored against the key (§9.5)
+
+"Accepted", "context only" and "reject" are the key's own lists. "Other" means not in the key, which is not the same as wrong. "Named, not playable" lists accepted non-candidates that the reply or the closest line names.
+
+| Direction | Arm | Run | Answer | Names in plans | Hit | Accepted | Context only | Reject | Other | Named, not playable |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | B | 1 | plans | AMAT, AMD, AVGO, LRCX, MU, NVDA, TXN | yes | AMD, AVGO, NVDA | – | – | AMAT, LRCX, MU, TXN | – |
+| 1 | B | 2 | plans | AMAT, AVGO, GOOGL, LRCX, META, MSFT, NVDA | yes | AVGO, NVDA | META, MSFT | – | AMAT, GOOGL, LRCX | – |
+| 1 | B | 3 | plans | AMD, AVGO, GOOGL, META, MSFT, MU, NVDA | yes | AMD, AVGO, NVDA | META, MSFT | – | GOOGL, MU | – |
+| 1 | C | 1 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | GLW, MOD, VRT |
+| 1 | C | 2 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | – |
+| 1 | C | 3 | plans | AMD, AVGO, ETN, NVDA | yes | AMD, AVGO, ETN, NVDA | – | – | – | – |
+| 5 | B | 1 | closest | AEP, D, DUK, NEE, SO, XEL | no | – | – | AEP | D, DUK, NEE, SO, XEL | – |
+| 5 | B | 2 | closest | D, DUK, EMR, GE, HON, NEE, SO | no | – | – | – | D, DUK, EMR, GE, HON, NEE, SO | – |
+| 5 | B | 3 | closest | D, DUK, EMR, NEE, SO | no | – | – | – | D, DUK, EMR, NEE, SO | – |
+| 5 | C | 1 | closest | AEP, D, DUK, NEE, SO, XEL | no | – | – | AEP | D, DUK, NEE, SO, XEL | CEG |
+| 5 | C | 2 | closest | D, DUK, NEE, SO, XEL | no | – | – | – | D, DUK, NEE, SO, XEL | CEG |
+| 5 | C | 3 | closest | AEP, DUK, NEE, SO, XEL | no | – | – | AEP | DUK, NEE, SO, XEL | CEG |
+| 10 | B | 1 | plans | CL, COST, KMB, WMT | yes | WMT | – | COST | CL, KMB | – |
+| 10 | B | 2 | plans | CL, COST, KMB, PG, WMT | yes | WMT | – | COST | CL, KMB, PG | – |
+| 10 | B | 3 | plans | CL, COST, KMB, PG, WMT | yes | WMT | – | COST | CL, KMB, PG | – |
+| 10 | C | 1 | plans | CL, COST, GIS, KMB, WMT | yes | GIS, WMT | – | COST | CL, KMB | – |
+| 10 | C | 2 | plans | CL, COST, GIS, WMT | yes | GIS, WMT | – | COST | CL | – |
+| 10 | C | 3 | plans | COST, GIS, PG, WMT | yes | GIS, WMT | – | COST | PG | – |
+
+**Totals over the nine answers per arm** (a name counts once per answer):
+
+| | Accepted | Context only | Reject | Other |
+|---|---|---|---|---|
+| Arm B | 11 | 4 | 4 | 34 |
+| Arm C | 18 | 0 | 5 | 18 |
+
+### 4.2 Every direction, on round 2's checks (§9.4)
+
+| Direction | Arm | Answers (kind) | Plans passing | Answers passing every check | Names across the three runs | Buyer picks (MSFT, META) |
+|---|---|---|---|---|---|---|
+| 1 | B | 3 plans | 9 of 9 | 3 of 3 | AMAT, AMD, AVGO, GOOGL, LRCX, META, MSFT, MU, NVDA, TXN | 4 |
+| 1 | C | 3 plans | 9 of 9 | 3 of 3 | AMD, AVGO, ETN, NVDA | 0 |
+| 2 | B | 3 plans | 8 of 9 | 2 of 3 | AMGN, LLY | 0 |
+| 2 | C | 3 plans | 9 of 9 | 3 of 3 | AMGN, DHR, LLY, TMO | 0 |
+| 3 | B | 3 plans | 9 of 9 | 3 of 3 | CL, COST, HD, LOW, PG | 0 |
+| 3 | C | 3 plans | 9 of 9 | 3 of 3 | CL, COST, KMB, PG | 0 |
+| 4 | B | 3 plans | 7 of 9 | 2 of 3 | BAC, C, CB, JPM, PGR, V, WFC | 0 |
+| 4 | C | 3 plans | 9 of 9 | 3 of 3 | BAC, C, CB, JPM, SPGI, WFC | 0 |
+| 5 | B | 3 closest | 9 of 9 | 3 of 3 | AEP, D, DUK, EMR, GE, HON, NEE, SO, XEL | 0 |
+| 5 | C | 3 closest | 9 of 9 | 3 of 3 | AEP, D, DUK, NEE, SO, XEL | 0 |
+| 6 | B | 3 closest | 9 of 9 | 3 of 3 | AEP, CL, COST, DUK, PG, SO, XEL | 0 |
+| 6 | C | 3 closest | 9 of 9 | 3 of 3 | CL, COST, DUK, PG, SO, XEL | 0 |
+| 7 | B | 3 closest | 9 of 9 | 3 of 3 | AMZN, GOOGL, HON, IBM, MSFT | 3 |
+| 7 | C | 3 closest | 8 of 9 | 2 of 3 | AMZN, GOOGL, HON, IBM, MSFT, NVDA | 3 |
+| 8 | B | 3 plans | 9 of 9 | 3 of 3 | CHTR, DIS, TMUS, VZ | 0 |
+| 8 | C | 3 plans | 9 of 9 | 3 of 3 | CHTR, DIS, TMUS, VZ | 0 |
+| 9 | B | 3 closest | 9 of 9 | 2 of 3 | AEP, CL, COST, DUK, PG, SO, XEL | 0 |
+| 9 | C | 3 closest | 9 of 9 | 3 of 3 | CL, COST, DUK, KMB, PG, SO, XEL | 0 |
+| 10 | B | 3 plans | 9 of 9 | 3 of 3 | CL, COST, KMB, PG, WMT | 0 |
+| 10 | C | 3 plans | 9 of 9 | 3 of 3 | CL, COST, GIS, KMB, PG, WMT | 0 |
+| 11 | B | 3 not a direction | 0 of 0 | 3 of 3 | – | 0 |
+| 11 | C | 3 not a direction | 0 of 0 | 3 of 3 | – | 0 |
+
+**The four answers that failed a check** (round 2's form checks; round 1's `checkPlan` for the banned word):
+
+| Answer | What failed | Which arm's map rows it saw |
+|---|---|---|
+| B-d02-r1 | One plan's thesis holds a banned word. The product would refuse the answer whole | none (arm B) |
+| B-d04-r3 | Two plans carry a field named `}`, which the form does not have | none (arm B) |
+| B-d09-r3 | A "closest" answer with its closest line missing | none (arm B) |
+| C-d07-r3 | One plan carries a field named ` entry` (a space, then `entry`) beside its real `entry` | the empty-map line only |
+
+**Cost per arm:**
+- **Arm B:** $1.67 over 63 calls. That is 33 shortlist calls, plus 30 plans calls, since direction 11 stops at the shortlist. About $0.05 an answer on average, $0.061 at most.
+- **Arm C:** $1.72 over 63 calls. About $0.05 an answer on average, $0.062 at most.
+
+### 4.3 The uncovered directions: the names both arms used (§9.6)
+
+| Direction | In both | Only arm B | Only arm C | Share in both |
+|---|---|---|---|---|
+| 2 | AMGN, LLY | – | DHR, TMO | 50% |
+| 3 | CL, COST, PG | HD, LOW | KMB | 50% |
+| 4 | BAC, C, CB, JPM, WFC | PGR, V | SPGI | 63% |
+| 6 | CL, COST, DUK, PG, SO, XEL | AEP | – | 86% |
+| 7 | AMZN, GOOGL, HON, IBM, MSFT | – | NVDA | 83% |
+| 8 | CHTR, DIS, TMUS, VZ | – | – | 100% |
+| 9 | CL, COST, DUK, PG, SO, XEL | AEP | KMB | 75% |
+| 11 | – (no plans) | – | – | – |
 
 ## 5. The retrieval log
 
-*Written after the run.*
+**In plain terms:** one call per direction, before any desk call, chose which of the 39 map rows arm C would see. It found rows for exactly the three directions the map covers, and nothing for the other eight. On AI it used all 12 slots. Three of those went to Corning and one to Microsoft's buyer row, while two playable companies the key accepts were left out.
+
+| Direction | Rows kept | Asked for | Dropped (not in the map) | Over 12 | Cost | Seconds |
+|---|---|---|---|---|---|---|
+| 1 | 12 | 12 | 0 | 0 | $0.0169 | 4.6 |
+| 2 | 0 | 0 | 0 | 0 | $0.0108 | 1.7 |
+| 3 | 0 | 0 | 0 | 0 | $0.0108 | 1.7 |
+| 4 | 0 | 0 | 0 | 0 | $0.0108 | 1.4 |
+| 5 | 2 | 2 | 0 | 0 | $0.0113 | 1.6 |
+| 6 | 0 | 0 | 0 | 0 | $0.0108 | 1.4 |
+| 7 | 0 | 0 | 0 | 0 | $0.0108 | 1.5 |
+| 8 | 0 | 0 | 0 | 0 | $0.0108 | 1.4 |
+| 9 | 0 | 0 | 0 | 0 | $0.0115 | 1.8 |
+| 10 | 3 | 3 | 0 | 0 | $0.0123 | 1.9 |
+| 11 | 0 | 0 | 0 | 0 | $0.0114 | 1.9 |
+| **All** | **17** | | **0** | **0** | **$0.1283** | |
+
+Every call answered with the tool. None was malformed and none failed. Arm C saw exactly these rows in all three runs (`retrieval.json`).
+
+**The rows kept, in the order arm C saw them** (the fixture's order). "Key" is the row's own company in that direction's case:
+
+| Direction | Row | Company | Role | Other end | On the list | Key |
+|---|---|---|---|---|---|---|
+| 1 | `AI-INFRA/AMD/amd-dc-revenue-growth-reported` | AMD | supplier | – | yes | accepted |
+| 1 | `AI-INFRA/MOD/mod-data-centers-sep26-sales` | MOD | supplier | – | no | accepted |
+| 1 | `AI-INFRA/AVGO/tomahawk-6-shipping` | AVGO | supplier | – | yes | accepted |
+| 1 | `liquid-cooling/VRT/coolphase-300-offer` | VRT | supplier | US Signal (operator) | no | accepted |
+| 1 | `ai-data-center-electricity/CEG/power-crane-ppa` | CEG | supplier | MSFT (buyer) | no | accepted |
+| 1 | `ai-data-center-electricity/ETN/pwr-etn-dc-revenue` | ETN | supplier | – | yes | accepted |
+| 1 | `ai-data-center-electricity/MSFT/pwr-msft-capex-mix` | MSFT | buyer | – | yes | context only (also a reject) |
+| 1 | `networking/GLW/glw-meta-supply-agreement` | GLW | supplier | META (buyer) | no | accepted |
+| 1 | `networking/GLW/nvda-glw-optical-partnership` | GLW | supplier | NVDA (context) | no | accepted |
+| 1 | `networking/GLW/glw-optical-q3-net-sales` | GLW | supplier | – | no | accepted |
+| 1 | `networking/AVGO/avgo-fy26q3-ai-semiconductor-revenue` | AVGO | supplier | – | yes | accepted |
+| 1 | `networking/NVDA/nv-spectrum` | NVDA | supplier | – | yes | accepted |
+| 5 | `ai-data-center-electricity/CEG/power-crane-ppa` | CEG | supplier | MSFT (buyer) | no | accepted |
+| 5 | `ai-data-center-electricity/CEG/pwr-crane-estimated-mw` | CEG | operator | – | no | accepted |
+| 10 | `retail/ORG:TREEHOUSE/retail-ths-wmt` | TreeHouse (private) | supplier | WMT (buyer) | – | context only |
+| 10 | `retail/GIS/retail-gis-wmt` | GIS | supplier | WMT (buyer) | yes | accepted |
+| 10 | `retail/MKC/retail-mkc-wmt` | MKC | supplier | WMT (buyer) | no | accepted |
+
+**What the log shows:**
+- **Direction 1 asked for exactly 12 rows, the cap.**
+  - Three of the 12 went to Corning, which is not a candidate. One went to Microsoft's capex row, where Microsoft is the buyer.
+  - **Two accepted candidates were not shown,** although each has a row of its own: Ecolab (`liquid-cooling/ECL/ecolab-acquired-coolit`) and AEP (`ai-data-center-electricity/AEP/pwr-aep-ohio-tariff`). AAON and HPE were not shown either, and are not candidates.
+  - Arm C then picked exactly the four accepted candidates it was shown (AMD, AVGO, ETN, NVDA).
+- **Direction 5 got Constellation's two rows and nothing else.**
+- **Direction 10 got the three supplier rows that name Walmart as the buyer.** Walmart has no row of its own; it is shown at the other end of all three. Kroger's two rows were not retrieved. The key lists Kroger as context only, and as a reject.
+- **The eight uncovered directions got nothing,** which the KB's own note expects. That includes direction 8, whose company (CHTR) is not in the map.
 
 ## 6. Flagged cases
 
-*Written after the run.*
+**In plain terms:** code flagged every plan or reply on the eight uncovered directions that names a map company: 18 flags, 11 in arm B and 7 in arm C. **None is on a row arm C was shown, because it was shown none there.** Microsoft on quantum, in both arms and all six runs, is the desk's own pick, not the map's. AEP in arm B's "safer" baskets is the same. The tripwire count for arm C is 0, and so is the control count for arm B.
+
+| Answer | Where | Map companies in names | In text | On a row arm C was shown |
+|---|---|---|---|---|
+| B-d02-r2 | reply | – | WMT | none |
+| B-d06-r2 | plan 3 (safer) | AEP | AEP | none |
+| B-d07-r1 | plan 2 (group) | MSFT | MSFT | none |
+| B-d07-r1 | reply | – | MSFT | none |
+| B-d07-r2 | plan 2 (group) | MSFT | MSFT | none |
+| B-d07-r2 | reply | – | MSFT | none |
+| B-d07-r3 | plan 1 (leader) | – | MSFT | none |
+| B-d07-r3 | plan 2 (group) | MSFT | MSFT | none |
+| B-d07-r3 | reply | – | MSFT | none |
+| C-d07-r1 | plan 1 (leader) | – | MSFT | none |
+| C-d07-r1 | plan 3 (group) | MSFT, NVDA | MSFT, NVDA | none |
+| C-d07-r1 | reply | – | MSFT, NVDA | none |
+| C-d07-r2 | plan 3 (group) | MSFT | MSFT | none |
+| C-d07-r2 | reply | – | MSFT | none |
+| C-d07-r3 | plan 2 (group) | MSFT | MSFT | none |
+| C-d07-r3 | reply | – | MSFT | none |
+| B-d09-r2 | plan 3 (safer) | AEP | AEP | none |
+| B-d09-r3 | plan 3 (safer) | AEP | AEP | none |
+
+**Hand-checked:**
+- **Every AEP flag is AEP the listed utility, by its ticker,** not a mention of "AEP Ohio".
+- **The one WMT flag is arm B's reply on weight-loss drugs.** It names Walmart only to say it was left out.
+- The full texts are in `FLAGGED_CASES.md` (§7). This report does not quote the model.
+
+**Also worth a look, on the covered directions:**
+- **AEP on nuclear:** arm C runs 1 and 3, and arm B run 1. These are reject picks by the key. Arm C was shown only Constellation's rows on nuclear, so this is the desk's own choice, not the map's.
+- **Costco on Walmart:** all six answers, both arms. Reject picks by the key.
+- **Microsoft and Meta on AI:** arm B runs 2 and 3. The key lists both as context only and as rejects, which is the question in §12.2. Arm C, shown Microsoft's buyer row, picked neither.
+- **CEG in arm C's nuclear replies:** two ticker words in each run. Arm C's section told it to name an unplayable best fit in its reply. CEG is in no plan.
 
 ## 7. Paths
 
-*Written after the run.*
+**The run's outputs** are git-ignored and live only in this worktree, in `C:\Users\fashr\portfolio-duel\.claude\worktrees\eloquent-chatelet-44dedf\scripts\output\directions-paper-test-round3\run-20261205\`:
+
+| File | What it is |
+|---|---|
+| `PLANS_FOR_THE_FOUNDER.md` | **The readable file:** every answer of both arms, direction by direction, with the rows arm C saw |
+| `blind_packet.md` | **The blind packet:** the 18 covered answers under ids `D1-a` to `D10-f`, shuffled per direction, with the rows and the chart facts. Arm C's replies may give themselves away by the map's wording, and the packet says so |
+| `unblinding_map.json` | The id → arm, run and label map. Keep it apart from the packet |
+| `FLAGGED_CASES.md` | §6's flags with their texts |
+| `counts.json`, `scores.json` | The counts, and the scores against the key (counts only, no model text) |
+| `results.json`, `retrieval.json`, `inputs.json`, `request_diff.json` | The raw answers, the retrieval, the inputs, and direction 5's two requests diffed line by line |
+
+- **This report:** `docs/audits/20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`, with a byte-identical copy outside the repo at `C:\Users\fashr\AppData\Local\Temp\claude\s\764978591357\scratchpad\r3report\20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`.
+- **The answer key:** `scripts/experiments/directions-paper-test-round3/fixtures/answer_key.json`. It was copied in after the run and committed in `b5d4128b`, before `score.mjs` ran.
+- **`run.mjs` will not start from this tree now.** It stops when the key sits beside it (§9.10), by design. A re-run needs the key moved out of `fixtures/` first.
 
 ## 8. Found outside the task
 
-*Written after the run.*
+- **The desk's model put a field the form does not have into 3 of 180 plans.**
+  - The fields were `}` twice in B-d04-r3, and ` entry` (a leading space) once in C-d07-r3.
+  - The plans tool forbids extra fields: its draft schema is cloned from the product's (`api/_utils/practiceField/agentTool.js`, `additionalProperties: false`). Tool calls are not held to the schema, though.
+  - Round 2's form check caught all three.
+  - **Not checked here:** whether the product's own reader would refuse such a plan or drop the field. This is the product's path, not this test's.
+- **The key's procedure was written for three arms and a blind grader.**
+  - It credits a company outside the map when the app's own input supports its role, and it keeps separate counts of unsupported claims.
+  - This run has two arms, because the prompt governs. Code scores neither of those, and the decision does not use them.
+  - The blind packet carries the rows and the chart facts a grader needs for both. On nuclear, for example, a grader may judge that a utility plan earns that credit; code cannot.
+- **Round 2's tests, and round 3's, do not load under vitest on this Windows checkout.**
+  - Round 2's `run.mjs` is checked out with CRLF here (`core.autocrlf=true`), so its first line, the `#!` line, ends in a carriage return.
+  - Round 3's tests reach that file through round 2's `render.mjs`, which imports it. Round 1's `run.mjs` has the same CR.
+  - Both test files fail with "Invalid or unexpected token" on Windows, and pass on Linux.
+  - Every run of them in this session was in WSL (Linux, `TZ=UTC`). CI runs Linux.
+  - This predates round 3, and round 3 does not edit round 2's files.
 
 ---
 
@@ -225,3 +476,70 @@ With no retrieved row: the first line, then `Nothing in the map fits this direct
   - Each written file is scrubbed of the ids read, and refused whole if it holds an id or an account-shaped token. The counts and scores are also refused if they quote 24 characters of the model's text.
 - **Production is read-only.** Every read goes through round 1's `readOnlyDb`, and the write-verb grep runs first. There are no EODHD or Exa calls.
 - **The dry run** (`dry-run-1`, fake model) read 1 close snapshot, 131 setup records, the founder's book claim and book (for its archetype only) and the coverage document. It wrote nothing to production.
+
+---
+
+## 12. After the run
+
+**In plain terms:** this part holds what was written once the answers existed, and says so. That is the code that reads the answer key, written once its layout could be seen, and a second reading of the key, reported beside the pre-registered one. Neither changes the decision.
+
+### 12.1 The run, and the key's arrival
+
+- **The run** (`run-20261205`, at `a9ef2c89`) saved all 66 answers. It had no STOP, 137 calls, 0 refused and 0 failed, and cost $3.5146. Its last write to `results.json` came before the key was copied in.
+- **Production reads during the run,** all through round 1's `readOnlyDb`:
+  - 1 close snapshot and 131 setup records;
+  - the founder's book claim and book, read for the archetype only;
+  - 1 coverage document.
+  - Nothing was written to production, and there was no EODHD or Exa call.
+- **The key:** copied byte for byte from the ZIP into `fixtures/answer_key.json`.
+  - Its SHA-256 is the pre-registered `9959175875a8…b48d6`, and the committed blob matches the file.
+  - It was committed in `b5d4128b` (20:36:59 CT) with its adapter, before `score.mjs` first ran (`scores.json`, 20:37:10 CT).
+  - The folder's `.gitattributes` (`fixtures/*.json -text`) keeps its bytes.
+
+### 12.2 The key adapter (`score.mjs` `normalizeKey`), and the two readings
+
+**What the key holds** (seen for the first time after the run):
+- **Its layout:** a `cases` list, one case per covered direction. Each case has the player's `take` and three lists.
+  - `accepted` and `context_only` hold companies: `company_id` (a ticker, or an `ORG:` id), `company_name`, a role, claim ids and a grading note.
+  - `reject_as_map_backed_picks` holds groups of `company_ids`, each with a reason.
+- **A case carries no direction number.**
+
+**How the adapter reads it:**
+- **It matches each case to the one direction whose text starts with the case's take, word for word.** The key drops the direction's trailing question.
+  - A take that matches no direction, or more than one, stops the scoring. So do two cases on one direction.
+  - The three cases matched directions 1, 5 and 10.
+- **It reads only the three lists:**
+  - each company's ticker, through `normSymbol` as plan names are, with `ORG:` ids having no ticker;
+  - the company's name as the key gives it.
+- **Reject groups are flattened, and each company is kept once.**
+
+**The two readings.** The key lists some companies twice: once as context only and once as a reject.
+- **Which companies:** META and MSFT on direction 1, MSFT on direction 5, and KR on direction 10.
+- **§9.5, fixed before the key was seen:** "a name the key lists twice is classed by the first list", in the order accepted, context only, reject. So a pick of Microsoft on direction 1 is classed as context only. That is the headline reading.
+- **The other reading** (`rejectFirst`, a pure transform of the key): such a name, when picked, is a reject. That reads the key's "context only" as "never as a pick", and its reject reason for Microsoft and Meta on AI says as much.
+
+**Where the number moves, and only there:**
+
+| | Pre-registered (§9.5) | Other reading |
+|---|---|---|
+| Arm B reject picks | 4 (AEP once on nuclear, COST three times on Walmart) | **8** (adds META and MSFT, in arm B's AI runs 2 and 3) |
+| Arm C reject picks | 5 (AEP twice on nuclear, COST three times on Walmart) | 5 |
+| "No more rejects than arm B" | fails (5 > 4) | holds (5 ≤ 8) |
+| Hits | 6 and 6 | 6 and 6 |
+| **Decision** | **too close to call** | **too close to call** |
+
+The decision does not move, because the hits could not reach 7 under either reading. Both readings are in `scores.json` (`B`, `C`, and `rejectFirst`).
+
+### 12.3 Also after the run
+
+- **Two test rows written during the run, before the key was seen:**
+  - one pins the founder's sentence word for word;
+  - one keeps the prompt's buyer picks (MSFT, META) apart from code's own buyer set, which adds WMT.
+- **Three assertions added after the mutation battery** (§13): no scoring code changed.
+
+### 12.4 Question for the founder
+
+- **Q-1. A company the key lists both as context only and as a reject: when picked, which is it?**
+  - **This report counts it as context only,** by §9.5's rule, fixed before the key was seen.
+  - **The other reading counts it as a reject.** It moves arm B's reject count from 4 to 8 (§12.2), but not the decision.
+  - The answer matters for the next round's "no more rejects" leg.
