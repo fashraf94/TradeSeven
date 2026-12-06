@@ -1,0 +1,193 @@
+// @vitest-environment node
+//
+// src/components/IdeaPage/ideaPageSpread.test.js
+//
+// THE IDEA'S PAGE — the pins, spread along the idea's line (Amendment C, ID-4): the spread's own rows, against the twelve
+// sample views and views planted from them.
+//
+// Plain words only in this file, in names, strings and comments alike (spec RP-16): the app's style scanner reads it.
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// The guard, as the model's rows have it: this file runs in Node and imports the module by its real path, so a
+// browser-only dependency in its import graph fails it here. Never mock it.
+import { PIN_SPACE, PIN_STEP, PIN_STEPS, spreadPins } from './ideaPageSpread.js';
+import { readIdeaView, chartGeometry, pinGeometry, CHART_BOX } from './ideaPageModel.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(HERE, '__fixtures__');
+const FILES = readdirSync(FIXTURES).filter((f) => /^ideaView\.\d{2}\..+\.json$/.test(f)).sort();
+const SAMPLES = FILES.map((_, k) => k + 1);
+const sample = (n) => JSON.parse(readFileSync(path.join(FIXTURES, FILES[n - 1]), 'utf8'));
+const planted = (n, plant) => { const v = sample(n); plant(v); return v; };
+/** The reader's page of a view that must read without a problem. */
+const pageOf = (view) => {
+  const read = readIdeaView(view);
+  expect(read.problems).toEqual([]);
+  return read.page;
+};
+const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const PLOT_WIDTH = CHART_BOX.width - CHART_BOX.padLeft - CHART_BOX.padRight;
+/** The session a place stands at, from its x: the model's scale run backwards. */
+const sessionAt = (chart, x) => ((x - CHART_BOX.padLeft) / PLOT_WIDTH) * chart.sessions;
+/** The drawn idea line's y at session `at`, read here from the model's runs, apart from the module's own reading; or null. */
+function drawnY(chart, at) {
+  for (const run of chartGeometry(chart).idea) {
+    if (run.length === 1 && run[0].i === at) return run[0].y;
+    for (let k = 1; k < run.length; k += 1) {
+      const [p, q] = [run[k - 1], run[k]];
+      if (p.i <= at && at <= q.i) return p.y + (q.y - p.y) * ((at - p.i) / (q.i - p.i));
+    }
+  }
+  return null;
+}
+/** A flat chart of `sessions`, every close final at one value, its last close at `last`: pins on it differ by x alone. */
+const flatView = (sessions, last, pins) => planted(1, (v) => {
+  v.chart.sessions = sessions;
+  v.chart.points = Array.from({ length: last + 1 }, (_, i) => ({ i, idea: 1, context: 0.5, final: true }));
+  v.pins = pins.map(([from, to], k) => ({ kind: 'sold_at_line', from, to, fact: `A sale ${k + 1}` }));
+  v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
+  v.held = { text: 'Not shaken yet', form: 'none' };
+  v.nights = [{ ...v.nights[v.nights.length - 1], i: last }];
+  v.foot.of = sessions; v.foot.day = last; v.foot.progress = last / sessions;
+});
+
+const PINNED = SAMPLES.filter((n) => { const p = readIdeaView(sample(n)).page; return p.chart !== null && p.pins.length > 1; });
+
+describe('the spread: its measures', () => {
+  it('two pins stand 30 of the box\'s units apart at the least; a pin slides back a quarter of a session a step, 80 steps at the most', () => {
+    expect([PIN_SPACE, PIN_STEP, PIN_STEPS]).toEqual([30, 0.25, 80]);
+  });
+  it('the samples with two pins or more are 3, 10 and 11, and only sample 10\'s pins move', () => {
+    expect(PINNED).toEqual([3, 10, 11]);
+    const moved = PINNED.filter((n) => {
+      const page = pageOf(sample(n));
+      return JSON.stringify(spreadPins(page.pins, page.chart)) !== JSON.stringify(pinGeometry(page.pins, page.chart).map(({ x, y }) => ({ x, y })));
+    });
+    expect(moved).toEqual([10]);
+  });
+});
+
+describe('the spread: the samples', () => {
+  it.each(PINNED)('sample %i: every two pins stand at least 30 units apart, each against every other', (n) => {
+    const page = pageOf(sample(n));
+    const at = spreadPins(page.pins, page.chart);
+    expect(at).toHaveLength(page.pins.length);
+    for (let a = 0; a < at.length; a += 1) for (let b = a + 1; b < at.length; b += 1) expect(apart(at[a], at[b]), `pins ${a} and ${b}`).toBeGreaterThanOrEqual(PIN_SPACE);
+  });
+  it('sample 10: its pins stand at sessions 7, 10.25, 12.25, 15.5 and 17.5, its first three moved back from 8.5, 11.5 and 13', () => {
+    const page = pageOf(sample(10));
+    const at = spreadPins(page.pins, page.chart);
+    expect(page.pins.map((p) => p.from / 2 + p.to / 2)).toEqual([8.5, 11.5, 13, 15.5, 17.5]);
+    expect(at.map((p) => sessionAt(page.chart, p.x))).toEqual([7, 10.25, 12.25, 15.5, 17.5].map((s) => expect.closeTo(s, 9)));
+    // Measured against the next pin alone, as the design does, the first would stay at 8.5 and the second stop at 11:
+    // the first and third would then stand under 30 units apart. The last two stand where the model puts them.
+    const model = pinGeometry(page.pins, page.chart);
+    expect(at.slice(3)).toEqual(model.slice(3).map(({ x, y }) => ({ x, y })));
+  });
+  it.each(SAMPLES.filter((n) => readIdeaView(sample(n)).page.chart !== null))('sample %i: each pin stands where the model puts it, or on the idea\'s drawn line at a quarter session', (n) => {
+    const page = readIdeaView(sample(n)).page;
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    at.forEach((p, k) => {
+      if (p.x === model[k].x && p.y === model[k].y) return;
+      const s = sessionAt(page.chart, p.x);
+      expect(Math.abs(s * 4 - Math.round(s * 4)), `pin ${k} at session ${s}`).toBeLessThan(1e-9);
+      expect(p.y, `pin ${k}`).toBeCloseTo(drawnY(page.chart, Math.round(s * 4) / 4), 9);
+    });
+  });
+  it.each(SAMPLES)('sample %i: the latest pin never moves, and no pin moves forward', (n) => {
+    const page = readIdeaView(sample(n)).page;
+    if (page.chart === null) { expect(spreadPins(page.pins, page.chart)).toEqual([]); return; }
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    if (at.length) expect(at[at.length - 1]).toEqual({ x: model[model.length - 1].x, y: model[model.length - 1].y });
+    at.forEach((p, k) => expect(p.x, `pin ${k}`).toBeLessThanOrEqual(model[k].x));
+  });
+});
+
+describe('the spread: planted views', () => {
+  it('with no pin, or one, each pin stands where the model puts it; with no chart, nowhere', () => {
+    for (const n of [1, 2, 4, 9]) {
+      const page = pageOf(sample(n));
+      expect(spreadPins(page.pins, page.chart), `sample ${n}`).toEqual(pinGeometry(page.pins, page.chart).map(({ x, y }) => ({ x, y })));
+    }
+    expect(spreadPins([], null)).toEqual([]);
+    expect(spreadPins(pageOf(sample(6)).pins, null)).toEqual([]);
+  });
+  it('two pins on one session: the earlier slides back until it stands 30 units from the later, on the drawn line', () => {
+    const view = planted(1, (v) => {
+      v.pins = [{ ...v.pins[0], fact: 'The first' }, { ...v.pins[0], fact: 'Its twin' }];
+    });
+    const page = pageOf(view);
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    expect(model[0]).toEqual(model[1]);
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    // One step fewer, and it would not yet be clear: it stopped at the first place that is.
+    const s = sessionAt(page.chart, at[0].x);
+    const before = { x: CHART_BOX.padLeft + ((s + PIN_STEP) / page.chart.sessions) * PLOT_WIDTH, y: drawnY(page.chart, s + PIN_STEP) };
+    expect(apart(before, at[1])).toBeLessThan(PIN_SPACE);
+    expect(at[0].y).toBeCloseTo(drawnY(page.chart, s), 9);
+  });
+  // On a flat line of 64 sessions, each session is 5.25 of the plot's 336 units, and every place below is exact.
+  it('on a flat line, pins 6 sessions apart (31.5 units) stay, and pins 5.5 apart (28.875) move back one quarter, to 30.1875, and stop', () => {
+    const wide = pageOf(flatView(64, 40, [[20, 20], [26, 26]]));
+    expect(spreadPins(wide.pins, wide.chart)).toEqual(pinGeometry(wide.pins, wide.chart).map(({ x, y }) => ({ x, y })));
+    expect(apart(...pinGeometry(wide.pins, wide.chart))).toBe(31.5);
+    const near = pageOf(flatView(64, 40, [[20, 20], [25, 26]]));
+    expect(apart(...pinGeometry(near.pins, near.chart))).toBe(28.875);
+    const at = spreadPins(near.pins, near.chart);
+    expect(sessionAt(near.chart, at[0].x)).toBe(19.75);
+    expect(apart(at[0], at[1])).toBe(30.1875);
+  });
+  it('a pin never slides past the first close, where the line starts', () => {
+    const page = pageOf(flatView(64, 11, [[0, 1], [1, 1]]));
+    const at = spreadPins(page.pins, page.chart);
+    expect(sessionAt(page.chart, at[0].x)).toBe(0);
+    expect(apart(at[0], at[1])).toBeLessThan(PIN_SPACE);
+  });
+  it('a pin takes 80 steps at the most, and stops where the 80th leaves it', () => {
+    // 1024 sessions: 0.328125 units a session, so 80 quarter-session steps move it 6.5625 units, short of clear.
+    const page = pageOf(flatView(1024, 100, [[50, 50], [50, 50]]));
+    const at = spreadPins(page.pins, page.chart);
+    expect(sessionAt(page.chart, at[0].x)).toBe(50 - PIN_STEPS * PIN_STEP);
+    expect(apart(at[0], at[1])).toBe(6.5625);
+  });
+  it('a pin never stands where the line does not run: a close that is not final stops it', () => {
+    const view = planted(1, (v) => {
+      v.chart.points[6] = { i: 6, idea: null, context: null, final: false };
+      v.pins = [{ kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }, { kind: 'sold_at_line', from: 8, to: 8, fact: 'Another sale' }];
+      v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
+      v.held = { text: 'Not shaken yet', form: 'none' };
+    });
+    const page = pageOf(view);
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
+    // The step back from session 7 would reach 6.75, where no run passes, so the first sale stays at 7.
+    expect(at[0]).toEqual({ x: model[0].x, y: model[0].y });
+  });
+  it('the distance is measured straight across the box: two pins one session apart, far apart in height, stay', () => {
+    const page = pageOf(sample(3));
+    const model = pinGeometry(page.pins, page.chart);
+    expect(Math.abs(model[0].x - model[1].x)).toBeLessThan(PIN_SPACE);
+    expect(apart(model[0], model[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(spreadPins(page.pins, page.chart)).toEqual(model.map(({ x, y }) => ({ x, y })));
+  });
+});
+
+describe('the spread: pure and Node-clean', () => {
+  // The module's code with its notes taken out: the notes name what it does not use.
+  const source = readFileSync(path.join(HERE, 'ideaPageSpread.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+  it('it imports the model alone, by its file name, and nothing at run time', () => {
+    const named = [...source.matchAll(/^\s*import\s[^;]*?\bfrom\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+    expect(named).toEqual(['./ideaPageModel.js']);
+    expect(source).not.toMatch(/\bimport\s*\(|\brequire\s*\(|import\.meta/);
+  });
+  it('it names no browser API and no React', () => {
+    expect(source).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval|React|react)\b/);
+  });
+});
