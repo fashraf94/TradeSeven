@@ -9,7 +9,8 @@
 //      mark's pin;
 //   2c. the pins spread along the idea's line (Amendment C, ID-4), with each pin chosen in turn: whether two pins' drawn
 //      marks meet (each mark's own shape, a circle, a diamond or a square, its border in and its ring of the page's
-//      ground out; their shared area on a 0.1 px grid), how far apart they stand, and each pin's own share of its button
+//      ground out; the least distance between the two shapes, and their shared area on a 0.1 px grid), how far apart
+//      their centres stand, and each pin's own share of its button
 //      (the part of it where a tap chooses that pin, on a 2 px grid, 4 px² a point), which must be 576 px² at the least;
 //   2d. the chart's points at their size in px (ID-19), and the gap between neighbouring rings of points that are not
 //      final (ID-9), which must not touch;
@@ -263,11 +264,12 @@ function measure() {
 
 /**
  * The pins spread (Amendment C, ID-4), with each pin chosen in turn, the opening pin first and chosen again at the end:
- * for each pair, how far apart their marks' centres stand, how far apart their shapes stand along that line (below zero
- * they may meet) and the area the two shapes share; and each pin's own share of its button. A mark's shape is read from
- * its own boxes: a shake's circle fills its box; a sale's diamond is a square turned a quarter, whose box reaches its
- * corners; a delisting's square fills its box (its rounded corners counted in). Each shape's border is in, its ring of the
- * page's ground (a shadow) out.
+ * for each pair, how far apart their marks' centres stand, the least distance between their two shapes (at zero or below
+ * they meet) and the area the two shapes share; and each pin's own share of its button. A mark's shape is read from its
+ * own boxes: a shake's circle fills its box; a sale's diamond is a square turned a quarter, whose box reaches its
+ * corners; a delisting's square fills its box (its rounded corners counted in, so neither measure is ever overstated).
+ * Each shape's border is in, its ring of the page's ground (a shadow) out. The least distance is each shape's edge, at
+ * every tenth of a degree round its centre, measured against the other shape's own distance from a point.
  */
 async function spreadMeasure() {
   const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
@@ -291,8 +293,32 @@ async function spreadMeasure() {
     if (s.kind === 'shake') return dx * dx + dy * dy <= s.half * s.half;
     return s.kind === 'sold_at_line' ? dx + dy <= s.half : Math.max(dx, dy) <= s.half;
   };
-  // How far a shape reaches from its centre along a direction (ux, uy).
-  const reach = (s, ux, uy) => (s.kind === 'shake' ? s.half : s.kind === 'sold_at_line' ? s.half * Math.max(Math.abs(ux), Math.abs(uy)) : s.half * (Math.abs(ux) + Math.abs(uy)));
+  // A point's distance from a shape's edge, below zero inside it: a circle; a square; a diamond, a square in axes turned
+  // an eighth, its half side half / sqrt 2.
+  const squareFrom = (dx, dy, h) => {
+    const qx = Math.abs(dx) - h;
+    const qy = Math.abs(dy) - h;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
+  };
+  const from = (s, x, y) => {
+    const dx = x - s.cx;
+    const dy = y - s.cy;
+    if (s.kind === 'shake') return Math.hypot(dx, dy) - s.half;
+    if (s.kind === 'sold_at_line') return squareFrom((dx + dy) / Math.SQRT2, (dx - dy) / Math.SQRT2, s.half / Math.SQRT2);
+    return squareFrom(dx, dy, s.half);
+  };
+  // How far a shape's edge stands from its centre at an angle: a circle's radius; a square's and a diamond's from their norms.
+  const edge = (s, c, n) => (s.kind === 'shake' ? s.half : s.kind === 'sold_at_line' ? s.half / (Math.abs(c) + Math.abs(n)) : s.half / Math.max(Math.abs(c), Math.abs(n)));
+  const clearOf = (a, b) => {
+    let least = Infinity;
+    for (let t = 0; t < 3600; t += 1) {
+      const c = Math.cos((t * Math.PI) / 1800);
+      const n = Math.sin((t * Math.PI) / 1800);
+      const r = edge(a, c, n);
+      least = Math.min(least, from(b, a.cx + r * c, a.cy + r * n));
+    }
+    return least;
+  };
   const shared = (a, b) => {
     const left = Math.max(a.cx - a.half, b.cx - b.half);
     const right = Math.min(a.cx + a.half, b.cx + b.half);
@@ -316,11 +342,8 @@ async function spreadMeasure() {
     const pairs = [];
     for (let a = 0; a < shapes.length; a += 1) {
       for (let b = a + 1; b < shapes.length; b += 1) {
-        const dx = shapes[b].cx - shapes[a].cx;
-        const dy = shapes[b].cy - shapes[a].cy;
-        const d = Math.hypot(dx, dy);
-        const [ux, uy] = d ? [dx / d, dy / d] : [1, 0];
-        pairs.push({ pins: [a, b], apart: +d.toFixed(2), clear: +(d - reach(shapes[a], ux, uy) - reach(shapes[b], ux, uy)).toFixed(2), shared: shared(shapes[a], shapes[b]) });
+        const d = Math.hypot(shapes[b].cx - shapes[a].cx, shapes[b].cy - shapes[a].cy);
+        pairs.push({ pins: [a, b], apart: +d.toFixed(2), clear: +clearOf(shapes[a], shapes[b]).toFixed(2), shared: shared(shapes[a], shapes[b]) });
       }
     }
     states.push({ chosen, pressed: pressedNow(), own: buttons().map((b, k) => ownArea(b, k)), pairs });
@@ -515,7 +538,7 @@ for (const [at, m] of Object.entries(report.samples)) {
   const hiddenAtTap = (m.taps || []).filter((t) => !t.markShownAtTap).map((t) => t.pin);
   const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}${hiddenAtTap.length ? ` MARK COVERED WHEN TAPPED: ${hiddenAtTap}` : ''}` : '';
   const figs = m.figures ? ` figures ${m.figures.sideBySide ? 'side by side' : 'stacked'}${m.figures.figuresMeet || m.figures.wordsOutsideCell ? ` FIGURES MEET ${m.figures.figuresMeet} / OUTSIDE ${m.figures.wordsOutsideCell}` : ''}` : '';
-  const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` marks ≥ ${m.spread.apartLeast} px apart, clear ≥ ${m.spread.clearLeast}, shared ≤ ${m.spread.sharedMost} px²` : ''}` : '';
+  const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` centres ≥ ${m.spread.apartLeast} px apart, marks ≥ ${m.spread.clearLeast} px apart, shared ≤ ${m.spread.sharedMost} px²` : ''}` : '';
   const rings = m.ringGaps.length ? ` rings ≥ ${Math.min(...m.ringGaps)} px apart` : '';
   const wideAt = at.endsWith('@1280') && m.wide ? ` chart ${m.wide.runUnderLead} px under the marks` : '';
   lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${spread}${rings}${wideAt}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
@@ -542,7 +565,7 @@ for (const [at, m] of Object.entries(report.samples)) {
   }
   if (m.spread) {
     for (const s of m.spread.states) {
-      for (const p of s.pairs) if (p.shared > 0) faults.push(`${at}: with pin ${s.chosen} chosen, pins ${p.pins.join(' and ')}'s marks meet (${p.shared} px² shared)`);
+      for (const p of s.pairs) if (p.clear <= 0 || p.shared > 0) faults.push(`${at}: with pin ${s.chosen} chosen, pins ${p.pins.join(' and ')}'s marks meet (${p.clear} px apart, ${p.shared} px² shared)`);
       s.own.forEach((area, k) => { if (area < 576) faults.push(`${at}: with pin ${s.chosen} chosen, pin ${k}'s own share of its button is ${area} px², under 576`); });
       if (s.pressed !== s.chosen) faults.push(`${at}: choosing pin ${s.chosen} left pin ${s.pressed} pressed`);
     }
