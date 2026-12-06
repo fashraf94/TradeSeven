@@ -4,7 +4,7 @@
 //
 // NR-6 (build prompt of 5 Dec 2026; Phase 0 point 6): NO ARROW AT NO CHANGE. Where the day's change prints as 0.00 % (its
 // absolute value rounds to 0.00 at two places), the header's pill prints no ▲ or ▼ and the figure is in the neutral ink;
-// `dayToneOf` reads 'flat' there (the chart's last-price tag then takes the neutral grey: StockChart's TAG_TONE, and the
+// `dayToneOf` reads 'flat' there (the chart's last-price tag then takes the scale's own grey: StockChart's TAG_TONE, and the
 // modal's row in AssetResearchModal.marksYouCanSee.jsdom.test.jsx). Above and below that, everything as before. The pill is
 // rendered by the real ShellHeader (renderToStaticMarkup); a namespace import, so on the source before NR-6 each row is red
 // for what it checks.

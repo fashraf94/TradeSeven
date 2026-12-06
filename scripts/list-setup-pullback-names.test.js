@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as PB from './list-setup-pullback-names.mjs';
 import { listMain, listPullbackNames, parseArgs, renderText, restrictedReader, RECORD_FIELDS } from './list-setup-pullback-names.mjs';
 import { recordFor, pullbackRows, extendedRows, zeroVolumeRows, noAdjustmentRows, splitRows } from '../api/_utils/setupRead/__fixtures__/readRecords.js';
 import { breakoutRows } from '../api/_utils/setupMenuLabels/__fixtures__/menuSnapshots.js';
@@ -123,7 +124,7 @@ describe('the filter, on records the store wrote', () => {
     const { docs } = await seeded();
     const reader = fakeReader(docs);
     const R = await listPullbackNames(reader, { session: S, symbols: SYMBOLS, nowMs: NOW });
-    expect(R).toEqual({ session: S, universe: 11, names: ['ZQXA', 'ZQXB'], absent: 1, unreadable: 4, readFailed: 0, errors: {} });
+    expect(R).toEqual({ session: S, before: null, universe: 11, names: ['ZQXA', 'ZQXB'], behind: [], absent: 1, unreadable: 4, readFailed: 0, errors: {} });
     expect(reader.calls).toEqual([[11, RECORD_FIELDS]]);
   });
   it('the same test the Levels card uses: a measured record is listed exactly where levelsApply passes on its projection', async () => {
@@ -173,11 +174,98 @@ describe('the filter, on records the store wrote', () => {
     expect(R).toMatchObject({ names: [], absent: 0, unreadable: 0, readFailed: 11, errors: { 'Error/14': 1 } });
     expect(renderText(R)).toContain('read failed 11 (errors: Error/14 1)');
   });
+  // The honesty sweep (build prompt of 5 Dec 2026, §5) over PB-1's own lines: every shape the text takes — names, none,
+  // a failed read with its error classes — never says a word the Levels card may not (LV-11) or the read's own.
+  it('the honesty sweep: no line it can print says will, likely, should, buy, sell, odds, win, live, guaranteed or is going to', async () => {
+    const { docs } = await seeded();
+    const outs = [
+      renderText({ session: S, before: '2026-11-13', universe: 3, names: ['ZQXA'], behind: ['ZQXB'], absent: 1, unreadable: 0, readFailed: 0, errors: {} }),
+      renderText(await listPullbackNames(fakeReader(docs), { session: S, symbols: SYMBOLS, nowMs: NOW })),
+      renderText(await listPullbackNames(fakeReader({}), { session: S, symbols: SYMBOLS, nowMs: NOW })),
+      renderText(await listPullbackNames(fakeReader(docs, { fail: true }), { session: S, symbols: SYMBOLS, nowMs: NOW })),
+    ];
+    expect(outs[2]).toContain('\n(none)\n');
+    const words = ['will', 'likely', 'should', 'buy', 'sell', 'odds', 'win', 'live', 'guaranteed', 'is going to', 'recommend'];
+    const hit = (s, w) => new RegExp(`\\b${w.replace(/ /g, '\\s+')}\\b`, 'i').test(s);
+    for (const s of outs) for (const w of words) expect(hit(s, w), `${w}: ${s}`).toBe(false);
+    expect(hit('A likely winner.', 'likely')).toBe(true); // the sweep bites
+    expect(hit('Inside the window.', 'win')).toBe(false); // a word, not a substring
+  });
   it('the default session is the last completed one; a bad --session or any other argument is refused', async () => {
     const R = await listPullbackNames(fakeReader({}), { symbols: SYMBOLS, nowMs: NOW });
     expect(R.session).toBe(S);
     await expect(listPullbackNames(fakeReader({}), { session: '16/11/2026', symbols: SYMBOLS })).rejects.toThrow(/YYYY-MM-DD/);
     for (const a of [['--json', 'x.json'], ['--write'], ['AAPL']]) expect(() => parseArgs(a)).toThrow(/unknown argument/);
     expect(parseArgs([])).toEqual({ session: undefined });
+  });
+});
+
+// Review RT2-1 (refuted in part, then confirmed): run with no --session between the close and the sweep, the last completed
+// session has no records yet while every Chart view shows the session before's (the read route's fallback, RR-4), so the
+// list came back empty while the app showed cards. With no --session each stock's record is now the one the Chart view reads.
+describe('no --session: each stock as its Chart view reads it now (the read route\'s fallback)', () => {
+  const S0 = '2026-11-13'; // the session before Monday 16 Nov: Friday
+  const AFTER_CLOSE = Date.parse('2026-11-16T21:30:00.000Z'); // 4:30 pm ET on the 16th: closed, not yet swept
+  const at = (session, symbol) => `setupEvidence/${snapshotIdOf({ session, symbol, ruleSet: describeRuleSet() })}`;
+  async function twoSessions() {
+    const docs = {};
+    const put = async (session, symbol, rows) => {
+      const { id, record } = await recordFor({ session, symbol, fetchedAt: AT, rows: rows(session) });
+      docs[`setupEvidence/${id}`] = record;
+    };
+    await put(S, 'ZQXA', pullbackRows); // the newest session's own record: a pullback
+    await put(S0, 'ZQXB', pullbackRows); // only the session before's: a pullback (its card shows, behind)
+    await put(S, 'ZQXC', extendedRows); // the newest says no; the session before's pullback is not what the view reads
+    await put(S0, 'ZQXC', pullbackRows);
+    await put(S0, 'ZQXD', breakoutRows); // only the session before's: no pullback
+    return docs; // ZQXH: neither
+  }
+  const FIVE = ['ZQXA', 'ZQXB', 'ZQXC', 'ZQXD', 'ZQXH'];
+  it('the session before is the read route\'s own: the same rule, and the calendar\'s answers', () => {
+    expect(typeof PB.sessionBeforeOf).toBe('function');
+    const route = readFileSync(fileURLToPath(new URL('../api/research/setup-read.js', import.meta.url)), 'utf8');
+    for (const line of ['const prior = lastCompletedSessionAt(Date.parse(`${session}T12:00:00Z`));', 'return prior.ok && prior.session < session ? prior.session : null;']) {
+      expect(route).toContain(line);
+      expect(SRC).toContain(line);
+    }
+    expect(['2026-11-16', '2026-11-27', '2026-11-30', '2026-11-17'].map(PB.sessionBeforeOf)).toEqual(['2026-11-13', '2026-11-25', '2026-11-27', '2026-11-16']);
+  });
+  it('after the close, before the sweep: the newest session\'s record where it has one, else the session before\'s, marked', async () => {
+    const reader = fakeReader(await twoSessions());
+    const R = await listPullbackNames(reader, { symbols: FIVE, nowMs: AFTER_CLOSE });
+    expect(R).toEqual({ session: S, before: S0, universe: 5, names: ['ZQXA'], behind: ['ZQXB'], absent: 1, unreadable: 0, readFailed: 0, errors: {} });
+    expect(reader.calls).toEqual([[5, RECORD_FIELDS], [3, RECORD_FIELDS]]); // the session before read only for the three without a record
+    expect(renderText(R)).toBe([
+      `Pullback and Resume, valid — session ${S}: 2 of 5 ranked stocks`,
+      'ZQXA ZQXB*',
+      `* the session before's record (${S0}): session ${S} has none for it yet, and the Chart view shows that one`,
+      'Not counted: no record 1; unreadable 0; read failed 0 (errors: none)',
+    ].join('\n'));
+  });
+  it('the sweep not yet run at all: every name from the session before, every one marked', async () => {
+    const docs = await twoSessions();
+    for (const k of Object.keys(docs)) if (k.includes(S)) delete docs[k];
+    const R = await listPullbackNames(fakeReader(docs), { symbols: FIVE, nowMs: AFTER_CLOSE });
+    expect([R.names, R.behind, R.absent]).toEqual([[], ['ZQXB', 'ZQXC'], 2]); // ZQXA (its only record was the newest's) and ZQXH
+    expect(renderText(R).split('\n')[1]).toBe('ZQXB* ZQXC*');
+  });
+  it('with --session: that session\'s records only — no fallback, nothing marked', async () => {
+    const reader = fakeReader(await twoSessions());
+    const R = await listPullbackNames(reader, { session: S, symbols: FIVE, nowMs: AFTER_CLOSE });
+    expect(R).toEqual({ session: S, before: null, universe: 5, names: ['ZQXA'], behind: [], absent: 3, unreadable: 0, readFailed: 0, errors: {} });
+    expect(reader.calls).toEqual([[5, RECORD_FIELDS]]);
+    expect(renderText(R)).not.toContain('*');
+  });
+  it('a failed read of the newest session: counted failed, the session before never read in its place', async () => {
+    const reader = fakeReader(await twoSessions(), { fail: true });
+    const R = await listPullbackNames(reader, { symbols: FIVE, nowMs: AFTER_CLOSE });
+    expect(R).toMatchObject({ names: [], behind: [], absent: 0, readFailed: 5 });
+    expect(reader.calls).toHaveLength(1);
+  });
+  it('a record of the session before that is not the one asked for is unreadable, never listed', async () => {
+    const docs = await twoSessions();
+    docs[at(S0, 'ZQXH')] = { ...structuredClone(docs[at(S0, 'ZQXB')]), key: { ...docs[at(S0, 'ZQXB')].key, symbol: 'ZQXH' }, schemaVersion: 2 };
+    const R = await listPullbackNames(fakeReader(docs), { symbols: FIVE, nowMs: AFTER_CLOSE });
+    expect([R.behind, R.absent, R.unreadable]).toEqual([['ZQXB'], 0, 1]);
   });
 });

@@ -269,13 +269,14 @@ describe('SE-5: the last-price tag\'s colour follows the day\'s change (the head
     render({ ohlcvData: RED_LAST, timeframe: 'bomb', bombData: { threshold: 2.5, baselinePrice: 150 }, lastPriceTone: 'up' });
     expect(seriesOf('Candlestick').every((s) => s.applied.every((o) => !('priceLineColor' in o)))).toBe(true);
   });
-  it('one source with the header: dayToneOf reads the header\'s own ▲ / ▼ for every change', async () => {
+  // NR-6 (build prompt of 5 Dec 2026): a change that prints as 0.00 % has no arrow, and dayToneOf reads it 'flat'.
+  it('one source with the header: dayToneOf reads the header\'s own ▲ / ▼, or no arrow, for every change', async () => {
     const { default: ShellHeader, dayToneOf } = await import('./Sheet/ShellHeader.jsx');
-    for (const change of [0.14, 0, -0, -0.14, -2.5, 3.1]) {
+    for (const change of [0.14, 0, -0, 0.004, -0.004, -0.14, -2.5, 3.1]) {
       render({});
       act(() => { root.render(<ShellHeader asset={{ symbol: 'DIS', name: 'Walt Disney', price: 130.14 }} onClose={() => {}} shell={{ views: ['analysis', 'chart'], active: 'chart', onView: () => {}, warm: false, change }} />); });
       const arrow = container.querySelector('[data-shell-change]').textContent.trim()[0];
-      expect([change, dayToneOf(change)]).toEqual([change, arrow === '▲' ? 'up' : 'down']);
+      expect([change, dayToneOf(change)]).toEqual([change, arrow === '▲' ? 'up' : arrow === '▼' ? 'down' : 'flat']);
     }
     for (const change of [null, undefined, NaN, Infinity, '0.4']) {
       act(() => { root.render(<ShellHeader asset={{ symbol: 'DIS', name: 'Walt Disney', price: 130.14 }} onClose={() => {}} shell={{ views: ['analysis', 'chart'], active: 'chart', onView: () => {}, warm: false, change }} />); });

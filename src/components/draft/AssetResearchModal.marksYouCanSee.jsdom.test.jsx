@@ -576,16 +576,22 @@ describe('SE-5 — the last-price tag follows the header\'s ▲ / ▼ on the rea
     expect(tagTone()).toBe(colour);
   });
   // NR-6 (build prompt of 5 Dec 2026): the price at the previous close — the header prints 0.00 % with no arrow, and the tag
-  // takes the chart's neutral grey (HOLO textSecondary), on 1D then 1W.
-  it('the price at the previous close: no arrow in the header, and the tag in the neutral grey, on 1D then 1W', async () => {
+  // takes "the scale's neutral grey": the price scale's own numbers' colour (the chart's layout textColor) over the chart's
+  // own paper, made opaque (the library draws a last-value label without its alpha). Review RT2-2: it was HOLO's
+  // textSecondary, a grey the scale never draws. On 1D then 1W.
+  it('the price at the previous close: no arrow in the header, and the tag in the scale\'s own grey, on 1D then 1W', async () => {
     const prev = STATE_ROWS.LEVELS_ABOVE_ONE(SESSION)[0].close;
     await open('LEVELS_ABOVE_ONE', { price: prev });
     expect($('[data-shell-change]').textContent).toBe('0.00%');
-    const { HOLO_COLORS } = await import('../../constants/holoTheme');
-    expect(tagTone()).toBe(HOLO_COLORS.textSecondary);
+    const { layout } = rec.charts.at(-1).opts;
+    const [r, g, b, a] = layout.textColor.match(/[\d.]+/g).map(Number);
+    const paper = layout.background.color.match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
+    const scaleGrey = `rgb(${[r, g, b].map((c, i) => Math.round(a * c + (1 - a) * paper[i])).join(', ')})`;
+    expect(scaleGrey).toBe('rgb(182, 183, 185)'); // white at 70 % over #0a0e14
+    expect(tagTone()).toBe(scaleGrey);
     await click(chartBtn('1W'));
     expect($('[data-shell-change]').textContent).toBe('0.00%');
-    expect(tagTone()).toBe(HOLO_COLORS.textSecondary);
+    expect(tagTone()).toBe(scaleGrey);
   });
   it('the Battle chart: no colour handed (the library\'s own)', async () => {
     await open('LEVELS_ABOVE_ONE', { mount: 'battle' });
