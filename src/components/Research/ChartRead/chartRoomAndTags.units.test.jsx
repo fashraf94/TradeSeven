@@ -26,6 +26,8 @@ describe('NR-1: readPlotHeight — the rest of the view, 240 – 400', () => {
   it('view − control row − strip, to the whole pixel below', () => {
     expect(readPlotHeight({ view: 680, above: 57, strip: 250 })).toBe(373);
     expect(readPlotHeight({ view: 650, above: 57, strip: 300.6 })).toBe(292);
+    // a part-pixel strip whose rest rounds up (292.6): still the pixel below, so the plot and the strip never pass the view
+    expect(readPlotHeight({ view: 650, above: 57, strip: 300.4 })).toBe(292);
   });
   it('never under PHONE_PLOT_H (a short view: the page scrolls) nor over READ_PLOT_MAX', () => {
     expect([PHONE_PLOT_H, READ_PLOT_MAX]).toEqual([240, 400]);
@@ -231,6 +233,17 @@ describe('NR-4: the primitive hands the sides back — once, deferred; stopped a
     p.__dotIn = { bars, sides: new Map() };
     draw();
     p.detached();
+    vi.runAllTimers();
+    expect(handed).toEqual([]);
+  });
+  it('detached, then attached again before the deferred hand-back: still none (an old chart\'s sides never reach the next)', () => {
+    vi.useFakeTimers();
+    const { p, handed, draw, bars } = make();
+    p.__dotIn = { bars, sides: new Map() };
+    draw();
+    const again = { chart: { timeScale: () => ({ getVisibleLogicalRange: () => null }) }, series: { priceToCoordinate: toY }, requestUpdate() {} };
+    p.detached();
+    p.attached(again);
     vi.runAllTimers();
     expect(handed).toEqual([]);
   });

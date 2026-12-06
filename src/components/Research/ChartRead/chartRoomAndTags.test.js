@@ -132,6 +132,15 @@ describe('NR-4: the record-day dots, off every mark (Phase 0 point 4, the founde
     for (const d of dotsOf(withDots)) expect(dotClear(d, withDots), d.id).toBeGreaterThanOrEqual(3);
     expect(squaresOf(withDots).map((s) => s.n).sort()).toEqual(squaresOf(lay(items, null)).map((s) => s.n).sort());
   });
+  it('a joined square\'s hairline keeps 3 px off every dot too: mark ⑥ (dim, between ① and ②) never joined through the dot left of the ticks', () => {
+    // ①, ⑥ and ② on one bar's ticks 4–5 px apart (x 155 – 225), ⑦ to the right; the dot above its bar at x 140, y 154 — on
+    // the row of ⑥'s tick, between its left end and the squares' places out along that row
+    const items = [tick(6, 19, 153, false), tick(1, 19, 148), tick(2, 19, 157), tick(7, 24, 145)];
+    const withDots = lay(items, [bar(140, 162, 192, ['day:2026-10-01'])]);
+    expect(dotsOf(withDots)).toEqual([expect.objectContaining({ x: 140, y: 154, side: 'aboveBar' })]); // the premise: not moved
+    for (const d of dotsOf(withDots)) expect(dotClear(d, withDots), d.id).toBeGreaterThanOrEqual(3);
+    expect(squaresOf(withDots).map((s) => s.n).sort()).toEqual(squaresOf(lay(items, null)).map((s) => s.n).sort());
+  });
 });
 
 describe('NR-5: the stub\'s words and the open pin\'s caption (Phase 0 point 5)', () => {

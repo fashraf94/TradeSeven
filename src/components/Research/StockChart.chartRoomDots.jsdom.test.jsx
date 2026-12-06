@@ -24,9 +24,9 @@ vi.mock('lightweight-charts', () => {
     return s;
   };
   return {
-    createChart: (_el, opts) => {
+    createChart: (el, opts) => {
       const chart = {
-        opts, series: [], addSeries(kind) { const s = makeSeries(kind, chart); chart.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
+        el, opts, series: [], addSeries(kind) { const s = makeSeries(kind, chart); chart.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
         subscribeClick() {}, unsubscribeClick() {},
         timeScale() {
           const candle = chart.series.find((x) => x.kind === 'Candlestick');
@@ -134,5 +134,39 @@ describe('NR-4: the record-day dots off the marks, through the chart', () => {
     expect(placeOf('day:2026-09-28')).toBe('belowBar');
     render(rule(false, [7]));
     expect(placeOf('day:2026-09-28')).toBe('aboveBar');
+  });
+});
+
+describe('NR-5: the open pin\'s caption, handed to the marks\' drawing in the pane\'s frame', () => {
+  // jsdom lays nothing out: the caption and the chart's box given places, as a browser would (the caption at left 52 above
+  // the time axis; the chart's box 10 px in from the page's).
+  const place = (cap) => {
+    const saved = Element.prototype.getBoundingClientRect;
+    const rect = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h, x: l, y: t });
+    Element.prototype.getBoundingClientRect = function r() {
+      if (this.hasAttribute('data-pin-caption')) return rect(...cap);
+      if (this === log.charts.at(-1)?.el) return rect(10, 20, 400, 300);
+      return saved.call(this);
+    };
+    return () => { Element.prototype.getBoundingClientRect = saved; };
+  };
+  const captionNow = () => (typeof prim().caption === 'function' ? prim().caption() : 'no caption seam');
+  it('the caption\'s box in the chart\'s frame, again where it moves; none without a caption', async () => {
+    const PINNED = MARKERS.map((m) => ({ ...m, text: 'Tue · 4' }));
+    let undo = place([62, 270, 70, 16]);
+    try {
+      render({ ...rule(true, [7]), markers: PINNED });
+      render({ ...rule(true, [7]), markers: PINNED }); // a render after the chart is up (the layout effect reads the boxes)
+      expect(document.querySelector('[data-pin-caption]')).not.toBeNull();
+      expect(captionNow()).toEqual({ x0: 52, x1: 122, y0: 250, y1: 266 });
+    } finally { undo(); }
+    undo = place([62, 240, 90, 16]);
+    try {
+      render({ ...rule(true, [7]), markers: PINNED });
+      expect(captionNow()).toEqual({ x0: 52, x1: 142, y0: 220, y1: 236 });
+    } finally { undo(); }
+    render({ ...rule(true, [7]), markers: MARKERS }); // no text: no open pin
+    expect(document.querySelector('[data-pin-caption]')).toBeNull();
+    expect(captionNow()).toBeNull();
   });
 });
