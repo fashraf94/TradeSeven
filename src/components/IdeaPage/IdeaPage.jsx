@@ -13,8 +13,9 @@
 //   the top row      the head, the selling line and the two marks; then the thesis
 //   the lower row    the chart block and the names, then "Last night"; then the pin panel and the foot
 // On a phone each row is one column, so the whole page reads: head, selling line, marks, thesis, chart block, names, Last
-// night, pin panel, foot. On a wide page (from 900 px of its own width; ideaPageStyle.js) each row is two columns, as the
-// design's desktop frame draws them. Nothing is reordered, so the tab order is the reading order.
+// night, pin panel, foot. On a wide page (from 900 px of its own width; ideaPageStyle.js) the four groups stand in two
+// columns, as the design's desktop frame draws them, with the thesis beside both the marks and the chart, so the chart
+// starts under the marks (Amendment C, ID-11). Nothing is reordered, so the tab order is the reading order.
 // Entering and bought today (IC-2) draw only the head, the thesis and the names.
 //
 // SELECTION (IC-9) is the page's only state: which pin was chosen, the model's opening pin until one is. A pin is kept
@@ -70,16 +71,16 @@ export default function IdeaPage({ view }) {
     <div className="ip-root" data-ip-state={page.state} style={{ color: IB.ink }}>
       <style>{IP_CSS}</style>
       <div className="ip-page">
-        <div className="ip-row ip-row-top">
-          <div className="ip-col">
+        <div className="ip-row">
+          <div className="ip-col ip-lead">
             {page.head ? <Head head={page.head} /> : null}
             {running && page.selling ? <SellingLine selling={page.selling} /> : null}
             {running && (page.soFar || page.held) ? <Marks soFar={page.soFar} held={page.held} /> : null}
           </div>
-          {thesis ? <div className="ip-col">{thesis}</div> : null}
+          {thesis ? <div className="ip-col ip-thesis-col">{thesis}</div> : null}
         </div>
-        <div className="ip-row ip-row-low">
-          <div className="ip-col">
+        <div className="ip-row">
+          <div className="ip-col ip-run">
             {running && page.chart ? (
               <ChartBlock chart={page.chart} pins={pins} legend={page.pinsLegend} selected={selected} onSelect={(k) => setChosen(names[k])} />
             ) : null}

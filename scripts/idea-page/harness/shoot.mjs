@@ -5,8 +5,16 @@
 // page as it opens, and measures what jsdom cannot:
 //   1. no sideways scroll: nothing on the page reaches past the window's width;
 //   2. each pin's button at least 44 × 44 px; which pin a tap on each pin's centre reaches, and how much of its button
-//      and of its drawn mark a tap reaches (pins on neighbouring sessions overlap: nothing spreads them, IC-7); and a
-//      tap on the part of each mark drawn on top, which must choose that mark's pin;
+//      and of its drawn mark a tap reaches; and a tap on the part of each mark drawn on top, which must choose that
+//      mark's pin;
+//   2c. the pins spread along the idea's line (Amendment C, ID-4), with each pin chosen in turn: whether two pins' drawn
+//      marks meet (each mark's own shape, a circle, a diamond or a square, its border in and its ring of the page's
+//      ground out; their shared area on a 0.1 px grid), how far apart they stand, and each pin's own share of its button
+//      (the part of it where a tap chooses that pin, on a 2 px grid, 4 px² a point), which must be 576 px² at the least;
+//   2d. the chart's points at their size in px (ID-19), and the gap between neighbouring rings of points that are not
+//      final (ID-9), which must not touch;
+//   2e. on a wide page, the chart's group starting the page's gap under the head and marks, however long the thesis
+//      (ID-11);
 //   2a. the first mark's two figures: apart, inside their cell, and their values level when side by side;
 //   2b. the chart's plot: its height the model's box's proportion of its width (IC-7);
 //   3. sample 1 at 390: where the chart and the names end against the design's first screen (the device's height less
@@ -14,14 +22,16 @@
 //   4. sample 1 at 320: where the chart ends against the same;
 //   5. at 1280: each part's box, to set beside the design's desktop frame.
 // At 390 it also goes through sample 11's three night kinds and sample 10's five pins and their count of more, with the
-// keyboard (Tab to each pin, then Enter or Space in turn), photographing the pin panel each time.
+// keyboard (Tab to each pin, then Enter or Space in turn), photographing the pin panel each time. Last, it opens sample 10
+// at 390 with the system's colours forced (ID-15), photographs the chart's block and reads what the forced rule did.
 // On a phone, each pin's mark is tapped at its middle, and the tap must choose the pin whose mark is drawn on top there,
 // found from the marks' own boxes and their order, not from the browser's answer to the tap.
 // It ends with the faults it found, one a line, and exits 1 if there is any: a sideways scroll, a button under 44 px, a
-// mark off its button's centre, a tap that chose another pin than the mark drawn there, figures that meet, leave their
-// cell or stand at two levels, a
-// plot off the box's proportions, a today date that meets another date, a key that did not choose its pin, an error or
-// warning, or a refused request.
+// mark off its button's centre, a tap that chose another pin than the mark drawn there, two pins' marks that meet, a pin
+// whose own share of its button is under 576 px², rings of points not final that touch, a wide page whose chart starts
+// lower than the gap under the marks, figures that meet, leave their cell or stand at two levels, a plot off the box's
+// proportions, a today date that meets another date, a key that did not choose its pin, a forced palette the page did not
+// follow, an error or warning, or a refused request.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any
 // other request is refused and counted. The harness reads only the twelve sample files, at build time.
@@ -205,6 +215,29 @@ function measure() {
     const pr = document.querySelector('[data-ip-plot]').getBoundingClientRect();
     plotShape = { width: +pr.width.toFixed(1), height: +pr.height.toFixed(1), boxHeight: +((pr.width * vb.height) / vb.width).toFixed(1) };
   }
+  // The points' sizes in px: a circle's box is its fill's, twice its radius (ID-19).
+  const radii = {};
+  for (const [name, sel] of [['end', '[data-ip-end]'], ['ring', '[data-ip-context-end]'], ['hollow', '[data-ip-hollow]'], ['dot', '[data-ip-dot]']]) {
+    const sizes = [...document.querySelectorAll(`[data-ip-points] ${sel}`)].map((c) => +(c.getBoundingClientRect().width / 2).toFixed(2));
+    if (sizes.length) radii[name] = [...new Set(sizes)];
+  }
+  // Neighbouring rings of points not final: the gap between their edges, each ring's reach its radius and half its stroke.
+  const hollow = [...document.querySelectorAll('[data-ip-points] [data-ip-hollow]')].map((c) => {
+    const r = c.getBoundingClientRect();
+    return { i: Number(c.dataset.ipHollow), x: r.left + r.width / 2, reach: r.width / 2 + parseFloat(getComputedStyle(c).strokeWidth) / 2 };
+  });
+  const ringGaps = [];
+  for (let k = 1; k < hollow.length; k += 1) if (hollow[k].i === hollow[k - 1].i + 1) ringGaps.push(+(hollow[k].x - hollow[k - 1].x - hollow[k].reach - hollow[k - 1].reach).toFixed(2));
+  // On a wide page: how far under the head and marks the chart's group starts, and the thesis's foot beside it (ID-11).
+  const lead = document.querySelector('.ip-lead');
+  const run = document.querySelector('.ip-run');
+  const thesisCol = document.querySelector('.ip-thesis-col');
+  const wide = lead && run ? {
+    gap: parseFloat(getComputedStyle(document.querySelector('.ip-page')).getPropertyValue('--ip-gap')),
+    runUnderLead: +(run.getBoundingClientRect().top - lead.getBoundingClientRect().bottom).toFixed(1),
+    runBesideThesis: thesisCol ? run.getBoundingClientRect().top < thesisCol.getBoundingClientRect().bottom : null,
+    columns: getComputedStyle(document.querySelector('.ip-page')).gridTemplateColumns,
+  } : null;
   return {
     width,
     rootWidth: root ? +root.getBoundingClientRect().width.toFixed(1) : null,
@@ -220,8 +253,88 @@ function measure() {
     parts,
     foot,
     figures,
+    radii,
+    ringGaps,
+    wide,
     pageHeight: document.documentElement.scrollHeight,
     fontStack: root ? getComputedStyle(root.querySelector('h2')).fontFamily : null,
+  };
+}
+
+/**
+ * The pins spread (Amendment C, ID-4), with each pin chosen in turn, the opening pin first and chosen again at the end:
+ * for each pair, how far apart their marks' centres stand, how far apart their shapes stand along that line (below zero
+ * they may meet) and the area the two shapes share; and each pin's own share of its button. A mark's shape is read from
+ * its own boxes: a shake's circle fills its box; a sale's diamond is a square turned a quarter, whose box reaches its
+ * corners; a delisting's square fills its box (its rounded corners counted in). Each shape's border is in, its ring of the
+ * page's ground (a shadow) out.
+ */
+async function spreadMeasure() {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
+  const buttons = () => [...document.querySelectorAll('[data-ip-plot] button')];
+  const plot = document.querySelector('[data-ip-plot]');
+  if (!plot || buttons().length === 0) return null;
+  plot.scrollIntoView({ block: 'center' });
+  await frame();
+  const pressedNow = () => buttons().findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  const opening = pressedNow();
+  const shapeOf = (k) => {
+    const mark = document.querySelector(`[data-ip-mark-for="${k}"] [data-ip-pin-mark]`);
+    const kind = mark.dataset.ipPinMark;
+    const el = kind === 'shake' ? mark : mark.firstElementChild;
+    const r = el.getBoundingClientRect();
+    return { kind, cx: r.left + r.width / 2, cy: r.top + r.height / 2, half: r.width / 2 };
+  };
+  const inside = (s, x, y) => {
+    const dx = Math.abs(x - s.cx);
+    const dy = Math.abs(y - s.cy);
+    if (s.kind === 'shake') return dx * dx + dy * dy <= s.half * s.half;
+    return s.kind === 'sold_at_line' ? dx + dy <= s.half : Math.max(dx, dy) <= s.half;
+  };
+  // How far a shape reaches from its centre along a direction (ux, uy).
+  const reach = (s, ux, uy) => (s.kind === 'shake' ? s.half : s.kind === 'sold_at_line' ? s.half * Math.max(Math.abs(ux), Math.abs(uy)) : s.half * (Math.abs(ux) + Math.abs(uy)));
+  const shared = (a, b) => {
+    const left = Math.max(a.cx - a.half, b.cx - b.half);
+    const right = Math.min(a.cx + a.half, b.cx + b.half);
+    const top = Math.max(a.cy - a.half, b.cy - b.half);
+    const bottom = Math.min(a.cy + a.half, b.cy + b.half);
+    let n = 0;
+    for (let y = top + 0.05; y < bottom; y += 0.1) for (let x = left + 0.05; x < right; x += 0.1) if (inside(a, x, y) && inside(b, x, y)) n += 1;
+    return +(n * 0.01).toFixed(2);
+  };
+  const on = (x, y) => { const hit = document.elementFromPoint(x, y); const p = hit && hit.closest('[data-ip-pin]'); return p ? Number(p.dataset.ipPin) : null; };
+  const ownArea = (b, k) => {
+    const r = b.getBoundingClientRect();
+    let n = 0;
+    for (let y = r.top + 1; y < r.bottom; y += 2) for (let x = r.left + 1; x < r.right; x += 2) if (on(x, y) === k) n += 1;
+    return n * 4;
+  };
+  const states = [];
+  for (const chosen of [opening, ...buttons().map((_, k) => k).filter((k) => k !== opening)]) {
+    if (pressedNow() !== chosen) { buttons()[chosen].click(); await frame(); }
+    const shapes = buttons().map((_, k) => shapeOf(k));
+    const pairs = [];
+    for (let a = 0; a < shapes.length; a += 1) {
+      for (let b = a + 1; b < shapes.length; b += 1) {
+        const dx = shapes[b].cx - shapes[a].cx;
+        const dy = shapes[b].cy - shapes[a].cy;
+        const d = Math.hypot(dx, dy);
+        const [ux, uy] = d ? [dx / d, dy / d] : [1, 0];
+        pairs.push({ pins: [a, b], apart: +d.toFixed(2), clear: +(d - reach(shapes[a], ux, uy) - reach(shapes[b], ux, uy)).toFixed(2), shared: shared(shapes[a], shapes[b]) });
+      }
+    }
+    states.push({ chosen, pressed: pressedNow(), own: buttons().map((b, k) => ownArea(b, k)), pairs });
+  }
+  if (pressedNow() !== opening) { buttons()[opening].click(); await frame(); }
+  window.scrollTo(0, 0);
+  const pairs = states.flatMap((s) => s.pairs);
+  return {
+    states,
+    ownLeast: Math.min(...states.flatMap((s) => s.own)),
+    sharedMost: pairs.length ? Math.max(...pairs.map((p) => p.shared)) : null,
+    clearLeast: pairs.length ? Math.min(...pairs.map((p) => p.clear)) : null,
+    apartLeast: pairs.length ? Math.min(...pairs.map((p) => p.apart)) : null,
+    openingAgain: pressedNow() === opening,
   };
 }
 
@@ -245,6 +358,7 @@ for (const size of SIZES) {
     const { page, errors } = await open(context, sample);
     await page.screenshot({ path: path.join(OUT, `s${sample}-${size.name}.png`), fullPage: true, scale: 'css' });
     const m = await page.evaluate(measure);
+    m.spread = await page.evaluate(spreadMeasure);
     m.errors = errors;
     if (sample === '01') {
       const limit = size.height - FIRST_SCREEN_LESS;
@@ -351,6 +465,40 @@ for (const sample of ['11', '10']) {
   await page.close();
 }
 await phone.close();
+
+/** Sample 10 at 390 with the system's colours forced (ID-15): the chart's block photographed, and what the rule did. */
+{
+  const context = await openContext(SIZES[0]);
+  const { page, errors } = await open(context, '10');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const forced = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'CanvasText';
+    document.body.appendChild(probe);
+    const text = getComputedStyle(probe).color;
+    probe.style.color = 'Highlight';
+    const chosenColour = getComputedStyle(probe).color;
+    probe.remove();
+    const ring = getComputedStyle(document.querySelector('[data-ip-plot] .ip-pin[aria-pressed="true"] [data-ip-ring]'));
+    const strokes = [...document.querySelectorAll('[data-ip-part="chart"] svg line, [data-ip-part="chart"] svg path, [data-ip-part="chart"] svg [data-ip-fill="ground"]')].map((el) => getComputedStyle(el).stroke);
+    const inks = [...document.querySelectorAll('[data-ip-part="chart"] svg [data-ip-fill="ink"]')].map((el) => getComputedStyle(el).fill);
+    return {
+      matches: matchMedia('(forced-colors: active)').matches,
+      text,
+      chosenColour,
+      outline: { style: ring.outlineStyle, width: ring.outlineWidth, colour: ring.outlineColor, offset: ring.outlineOffset },
+      shadows: [...new Set([...document.querySelectorAll('[data-ip-ring]')].map((el) => getComputedStyle(el).boxShadow))],
+      strokes: [...new Set(strokes)],
+      strokeCount: strokes.length,
+      inks: [...new Set(inks)],
+    };
+  });
+  await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, 's10-390-forced.png'), scale: 'css' });
+  report.forced = { ...forced, errors, shot: 's10-390-forced.png' };
+  await page.close();
+  await context.close();
+}
 await browser.close();
 
 report.refused = refused;
@@ -367,8 +515,12 @@ for (const [at, m] of Object.entries(report.samples)) {
   const hiddenAtTap = (m.taps || []).filter((t) => !t.markShownAtTap).map((t) => t.pin);
   const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}${hiddenAtTap.length ? ` MARK COVERED WHEN TAPPED: ${hiddenAtTap}` : ''}` : '';
   const figs = m.figures ? ` figures ${m.figures.sideBySide ? 'side by side' : 'stacked'}${m.figures.figuresMeet || m.figures.wordsOutsideCell ? ` FIGURES MEET ${m.figures.figuresMeet} / OUTSIDE ${m.figures.wordsOutsideCell}` : ''}` : '';
-  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
+  const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` marks ≥ ${m.spread.apartLeast} px apart, clear ≥ ${m.spread.clearLeast}, shared ≤ ${m.spread.sharedMost} px²` : ''}` : '';
+  const rings = m.ringGaps.length ? ` rings ≥ ${Math.min(...m.ringGaps)} px apart` : '';
+  const wideAt = at.endsWith('@1280') && m.wide ? ` chart ${m.wide.runUnderLead} px under the marks` : '';
+  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${spread}${rings}${wideAt}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
 }
+console.log('forced', JSON.stringify(report.forced));
 console.log(lines.join('\n'));
 for (const at of ['01@390', '01@320']) console.log(at, JSON.stringify(report.samples[at].firstScreen));
 console.log('fonts', JSON.stringify(report.fonts));
@@ -388,6 +540,16 @@ for (const [at, m] of Object.entries(report.samples)) {
     if (t.tapOnMarkPresses !== t.markDrawnOnTop) faults.push(`${at}: a tap on pin ${t.pin}'s mark chose pin ${t.tapOnMarkPresses}, where pin ${t.markDrawnOnTop}'s mark is drawn on top`);
     if (t.markShownAtTap && t.tapOnShownMarkPresses !== t.pin) faults.push(`${at}: a tap on the shown part of pin ${t.pin}'s mark chose pin ${t.tapOnShownMarkPresses}`);
   }
+  if (m.spread) {
+    for (const s of m.spread.states) {
+      for (const p of s.pairs) if (p.shared > 0) faults.push(`${at}: with pin ${s.chosen} chosen, pins ${p.pins.join(' and ')}'s marks meet (${p.shared} px² shared)`);
+      s.own.forEach((area, k) => { if (area < 576) faults.push(`${at}: with pin ${s.chosen} chosen, pin ${k}'s own share of its button is ${area} px², under 576`); });
+      if (s.pressed !== s.chosen) faults.push(`${at}: choosing pin ${s.chosen} left pin ${s.pressed} pressed`);
+    }
+    if (!m.spread.openingAgain) faults.push(`${at}: the opening pin was not chosen again after the spread's measures`);
+  }
+  for (const g of m.ringGaps) if (g <= 0) faults.push(`${at}: two rings of points not final touch (${g} px apart)`);
+  if (at.endsWith('@1280') && m.wide && Math.abs(m.wide.runUnderLead - m.wide.gap) > 0.5) faults.push(`${at}: the chart's group starts ${m.wide.runUnderLead} px under the marks, not the page's gap of ${m.wide.gap}`);
   if (m.figures && (m.figures.figuresMeet || m.figures.wordsOutsideCell)) faults.push(`${at}: the figures meet (${m.figures.figuresMeet} px²) or leave their cell (${m.figures.wordsOutsideCell})`);
   if (m.figures && m.figures.sideBySide && m.figures.valuesApart > 0.5) faults.push(`${at}: the two values stand ${m.figures.valuesApart} px apart`);
   if (m.plotShape && Math.abs(m.plotShape.height - m.plotShape.boxHeight) > 0.5) faults.push(`${at}: the plot is ${m.plotShape.height} px high, the box's proportion gives ${m.plotShape.boxHeight}`);
@@ -397,6 +559,14 @@ for (const [at, m] of Object.entries(report.samples)) {
 for (const [s, w] of Object.entries(report.walks)) {
   w.steps.forEach((x, k) => { if (x.focused !== k || x.pressed !== k) faults.push(`walk ${s}: Tab ${k + 1} focused pin ${x.focused} and ${x.key} left pin ${x.pressed} pressed`); });
   if (w.errors.length) faults.push(`walk ${s}: ${w.errors.length} errors or warnings`);
+}
+{
+  const f = report.forced;
+  if (!f.matches) faults.push('forced palette: the page was not shown with the system\'s colours forced');
+  if (f.outline.style !== 'solid' || f.outline.colour !== f.chosenColour) faults.push(`forced palette: the chosen pin's ring is ${JSON.stringify(f.outline)}, not an outline in the chosen item's colour`);
+  if (f.shadows.some((s) => s !== 'none')) faults.push(`forced palette: a ring keeps its shadow (${f.shadows.join(' | ')})`);
+  if (!f.strokeCount || f.strokes.some((s) => s !== f.text) || f.inks.some((s) => s !== f.text)) faults.push(`forced palette: the chart draws ${[...f.strokes, ...f.inks].join(', ')}, not the system's text colour ${f.text}`);
+  if (f.errors.length) faults.push(`forced palette: ${f.errors.length} errors or warnings`);
 }
 if (refused.length) faults.push(`${refused.length} requests refused: ${refused.slice(0, 3).join(' ')}`);
 console.log(`faults: ${faults.length}`);

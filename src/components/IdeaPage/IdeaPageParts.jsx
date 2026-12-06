@@ -6,8 +6,10 @@
 //
 // THE WORDS ARE THE VIEW'S (spec RP-2). Every word and figure drawn here is a string of the page, unchanged. Where two of
 // them sit side by side, CSS spaces them: no part adds a joining word, a separator or a mark (IC-4). The only text a part
-// supplies is the book's own: the marks of its Quote, and the ledger's "Entry" beside a bought-today name's price (IC-6),
-// taken from the book's copy module.
+// supplies is the book's own (IC-6): the marks of its Quote; the ledger's "Entry" beside a bought-today name's price; and
+// the book's two ways of signing a quote, which join the view's own words with theirs, as the book and the hub sign the
+// same quotes (Amendment C, ID-23): a call's words are signed afterClose(desk's name, date), and the thesis thesisCapOf.
+// Each is taken from the book's copy module, never typed here.
 //
 // THE HUB'S RULES (spec RP-1, RP-13). No effect, timer, listener, observer or read; no ref. Imports: React, the book's
 // parts, style and copy (src/components/PracticeField/), and this folder's style.
@@ -17,7 +19,7 @@
 import React from 'react';
 import { Quote, Chip, CallWord, LineGauge } from '../PracticeField/IdeaBookParts';
 import { IB, HAIR, mono, signColor, BOOK_TEXT } from '../PracticeField/ideaBookStyle';
-import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
+import { IDEA_BOOK_COPY, thesisCapOf } from '../PracticeField/ideaBookCopy';
 import { LABEL, PANEL } from './ideaPageStyle';
 
 /** The book's ledger head over a name's entry price ("Name · Entry · Now · Line"): drawn beside a bought-today entry (IC-6). */
@@ -28,14 +30,15 @@ export const ENTRY_HEAD = IDEA_BOOK_COPY.ledgerHeads[1];
 /**
  * A pin's visible mark, one shape per kind (the design's R9Pin): a shake a hollow circle, a sale at its line a hollow
  * diamond, a delisting a filled square. `flat` draws it bare (the legend, the panel, a name tile); otherwise it is ringed
- * in the page's background, and in teal when selected. Never a number (RP-2).
+ * in the page's background, and in teal when selected. Never a number (RP-2). The ringed shape is marked, so a forced
+ * palette can draw the selected ring as an outline (ideaPageStyle.js; Amendment C, ID-15).
  */
 export function PinMark({ kind, size = 22, selected = false, flat = false }) {
   const ring = flat ? 'none' : selected ? `0 0 0 2.5px ${IB.bg}, 0 0 0 4.5px ${IB.teal}` : `0 0 0 2px ${IB.bg}`;
   const line = size < 14 ? 1.4 : 1.75;
   const box = { width: size, height: size, position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 };
   if (kind === 'shake') {
-    return <span aria-hidden="true" data-ip-pin-mark={kind} style={{ ...box, borderRadius: '50%', boxSizing: 'border-box', background: flat ? 'transparent' : IB.bg, border: `${line}px solid ${IB.ink}`, boxShadow: ring }} />;
+    return <span aria-hidden="true" data-ip-pin-mark={kind} data-ip-ring={flat ? undefined : ''} style={{ ...box, borderRadius: '50%', boxSizing: 'border-box', background: flat ? 'transparent' : IB.bg, border: `${line}px solid ${IB.ink}`, boxShadow: ring }} />;
   }
   const filled = kind === 'delisted';
   const side = Math.round(size * (filled ? 0.86 : 0.74));
@@ -45,7 +48,7 @@ export function PinMark({ kind, size = 22, selected = false, flat = false }) {
     : { transform: 'rotate(45deg)', borderRadius: size < 14 ? 1 : 2, background: flat ? 'transparent' : IB.bg, border: `${line}px solid ${IB.ink}` };
   return (
     <span aria-hidden="true" data-ip-pin-mark={kind} style={box}>
-      <span style={{ position: 'absolute', width: side, height: side, boxSizing: 'border-box', boxShadow: ring, ...shape }} />
+      <span data-ip-ring={flat ? undefined : ''} style={{ position: 'absolute', width: side, height: side, boxSizing: 'border-box', boxShadow: ring, ...shape }} />
     </span>
   );
 }
@@ -159,19 +162,9 @@ export function Marks({ soFar, held }) {
 
 // ── THE THESIS ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Who wrote it and when, as two spans spaced by CSS (no joining text); null when the view names neither. */
-function bylineOf(who, when) {
-  if (!who && !when) return null;
-  return (
-    <span style={{ display: 'inline-flex', flexWrap: 'wrap', columnGap: 8 }}>
-      {who ? <span>{who}</span> : null}
-      {when ? <span>{when}</span> : null}
-    </span>
-  );
-}
-
 /**
- * The thesis, as written (spec §4 item 8; RP-11): its heading, its text quoted with who wrote it and when, then each later
+ * The thesis, as written (spec §4 item 8; RP-11): its heading, its text quoted and signed as the book signs it, who wrote it
+ * and when (thesisCapOf; none when the view names neither), then each later
  * part the view sends, in the spec's order, each under its own label. No mark beside any of them.
  */
 export function Thesis({ thesis, parts }) {
@@ -180,7 +173,7 @@ export function Thesis({ thesis, parts }) {
       {thesis ? (
         <>
           <h3 style={{ ...mono(10, IB.ink2, 600), margin: 0, letterSpacing: '0.14em', textTransform: 'uppercase', lineHeight: 1.4 }}>{thesis.label}</h3>
-          <Quote size={13.5} cap={bylineOf(thesis.byline, thesis.date)}>{thesis.text}</Quote>
+          <Quote size={13.5} cap={thesisCapOf(thesis)}>{thesis.text}</Quote>
         </>
       ) : null}
       {parts.map((p) => (
@@ -257,27 +250,35 @@ export function Names({ names }) {
 // ── THE NIGHTS ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * One night, in its form (spec §4 item 6). A call: the label, the book's word for the call, the desk's words quoted with
- * the desk's name and date, and the line that says an exit was not carried out. A failed check or a night with no call:
- * the view's line, not quoted, under the label when `labelAlways` (Last night) and alone otherwise (the pin panel).
+ * One night, in its form (spec §4 item 6). A call: the label, the book's word for the call, the desk's words quoted and
+ * signed as the book signs them, afterClose(desk's name, date), and the line that says an exit was not carried out. A
+ * failed check or a night with no call: the view's line, not quoted; under "Last night" (`last`) beside its label the
+ * night's own date (Amendment C, ID-7), and in the pin panel alone. Under "Last night" the label is a heading (ID-16).
  */
-export function NightEntry({ label, night, labelAlways = false }) {
+export function NightEntry({ label, night, last = false }) {
+  const Label = last ? 'h3' : 'span';
+  const labelStyle = last ? { ...LABEL, margin: 0 } : LABEL;
   if (night.kind === 'call') {
     const c = night.call;
     return (
       <div data-ip-night={night.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
         <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <span style={LABEL}>{label}</span>
+          <Label style={labelStyle}>{label}</Label>
           <CallWord kind={c.kind} />
         </span>
-        <Quote size={15} cap={bylineOf(c.deskName, c.date)}>{c.text}</Quote>
+        <Quote size={15} cap={IDEA_BOOK_COPY.afterClose(c.deskName, c.date)}>{c.text}</Quote>
         {c.notCarriedOut !== null ? <span style={{ ...BOOK_TEXT }}>{c.notCarriedOut}</span> : null}
       </div>
     );
   }
   return (
     <div data-ip-night={night.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-      {labelAlways ? <span style={LABEL}>{label}</span> : null}
+      {last ? (
+        <span style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+          <Label style={labelStyle}>{label}</Label>
+          <span data-ip-night-date="" style={{ fontSize: 11.5, lineHeight: 1.3, color: IB.ink2, fontVariantNumeric: 'tabular-nums' }}>{night.label}</span>
+        </span>
+      ) : null}
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.45, color: IB.ink2, textWrap: 'pretty' }}>{night.text}</p>
     </div>
   );
@@ -287,19 +288,20 @@ export function NightEntry({ label, night, labelAlways = false }) {
 export function LastNight({ label, night }) {
   return (
     <section data-ip-part="last-night" style={{ ...PANEL, padding: 'var(--ip-box-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-box-gap)' }}>
-      <NightEntry label={label} night={night} labelAlways />
+      <NightEntry label={label} night={night} last />
     </section>
   );
 }
 
 /**
  * The pin panel (spec §4 item 6; IC-9): the selected pin's mark, its fact and its tag, then that night; and the count of
- * more shakes, as the design's R9Panel holds it. It is a polite live region, so a new selection is read out (IC-8).
+ * more shakes, as the design's R9Panel holds it. It is a polite live region, read out whole, so a new selection is read
+ * out as one (IC-8; Amendment C, ID-24).
  */
 export function PinPanel({ pin, night, label, more }) {
   const indent = { marginLeft: 36, minWidth: 0 };
   return (
-    <div data-ip-part="pin-panel" aria-live="polite" style={{ ...PANEL, borderRadius: 16, border: `1px solid ${IB.hair2}`, padding: 'var(--ip-panel-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-panel-gap)' }}>
+    <div data-ip-part="pin-panel" aria-live="polite" aria-atomic="true" style={{ ...PANEL, borderRadius: 16, border: `1px solid ${IB.hair2}`, padding: 'var(--ip-panel-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-panel-gap)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
         <span style={{ width: 26, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}><PinMark kind={pin.kind} size={22} flat /></span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>

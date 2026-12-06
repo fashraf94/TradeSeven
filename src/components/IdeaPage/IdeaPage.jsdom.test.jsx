@@ -18,11 +18,12 @@ import { parse } from '@babel/parser';
 import IdeaPage from './IdeaPage';
 import { CHART_BOX, THESIS_PARTS, readIdeaView, chartGeometry, pinGeometry, openingPin, nightOf, lastNight, repeatsLastNight } from './ideaPageModel';
 import { ENTRY_HEAD } from './IdeaPageParts';
-import { IP_CSS, FIGURES_STACK_BELOW_PX } from './ideaPageStyle';
+import { IP_CSS, FIGURES_STACK_BELOW_PX, NARROW_BELOW_PX, WIDE_FROM_PX } from './ideaPageStyle';
+import { spreadPins } from './ideaPageSpread';
 import { markedView } from './__fixtures__/markedView.js';
 import { Quote } from '../PracticeField/IdeaBookParts';
 import { IB, signColor } from '../PracticeField/ideaBookStyle';
-import { IDEA_BOOK_COPY } from '../PracticeField/ideaBookCopy';
+import { IDEA_BOOK_COPY, thesisCapOf } from '../PracticeField/ideaBookCopy';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -94,8 +95,10 @@ function textNodesOf(el) {
 const NAMING = ['title', 'alt', 'placeholder', 'aria-description', 'aria-roledescription', 'aria-valuetext', 'aria-placeholder'];
 
 /**
- * IC-6's fixed list: the marks the book's own Quote draws around the words it is given (read by drawing it), and the
- * ledger's head over an entry price, from the book's copy module.
+ * IC-6's fixed list: the marks the book's own Quote draws around the words it is given (read by drawing it); the ledger's
+ * head over an entry price, from the book's copy module; and the words the book's two ways of signing a quote join the
+ * view's words with (Amendment C, ID-23), read by calling each on two probes: thesisCapOf's joint, then afterClose's own
+ * word and its comma, which follow the same joint. The comma is taken with the space the book writes after it.
  */
 let fixed = null;
 function fixedList() {
@@ -106,9 +109,38 @@ function fixedList() {
   act(() => root.render(<Quote>{probe}</Quote>));
   const marks = textNodesOf(host).map((n) => n.nodeValue).filter((t) => t !== probe);
   act(() => root.unmount());
-  fixed = Object.freeze([...marks, IDEA_BOOK_COPY.ledgerHeads[1]]);
+  const [who, when] = ['(the first probe)', '(the second probe)'];
+  const between = (text) => {
+    if (!text.startsWith(who) || !text.endsWith(when)) throw new Error(`a form that moved its words: ${text}`);
+    return text.slice(who.length, text.length - when.length);
+  };
+  const joint = between(thesisCapOf({ byline: who, date: when }));
+  const after = between(IDEA_BOOK_COPY.afterClose(who, when));
+  const word = IDEA_BOOK_COPY.afterCloseWord;
+  if (!after.startsWith(joint + word)) throw new Error(`afterClose is no longer the joint and its word: ${after}`);
+  fixed = Object.freeze([...marks, IDEA_BOOK_COPY.ledgerHeads[1], joint, word, after.slice(joint.length + word.length)]);
   return fixed;
 }
+/** The fixed list's words a caption joins the view's words with: they sit in a quote's caption alone. */
+const captionWords = () => fixedList().slice(3);
+/** Whether a text is wholly made of the given pieces, each as often and in whatever order. */
+function madeOf(text, pieces) {
+  const ok = [true];
+  for (let k = 1; k <= text.length; k += 1) ok[k] = pieces.some((p) => p.length > 0 && p.length <= k && ok[k - p.length] && text.startsWith(p, k - p.length));
+  return ok[text.length] === true;
+}
+/** A page's HTML with the ids React gives it (useId) numbered in the order they first appear, so two drawings compare. */
+const sameIds = (html) => {
+  const ids = new Map();
+  return html.replace(/_r_[0-9a-z]+_/g, (id) => { if (!ids.has(id)) ids.set(id, `_r_${ids.size}_`); return ids.get(id); });
+};
+/** A share of the box written as a CSS percent, as a number. */
+const shareOf = (text) => {
+  if (!/^-?[\d.]+(e-?\d+)?%$/.test(text)) throw new Error(`not a percent: ${text}`);
+  return Number(text.slice(0, -1));
+};
+const acrossOf = (x) => (x / CHART_BOX.width) * 100;
+const downOf = (y) => (y / CHART_BOX.height) * 100;
 
 /** IC-11's fields: the head carries them, and the page never draws them. */
 const UNDRAWN = ['slot', 'place', 'slotLabel', 'desk', 'namesText', 'source'];
@@ -121,15 +153,19 @@ function drawable(view) {
 
 /**
  * The words on a drawn page that are neither the page's own to draw nor on IC-6's fixed list (spec §8.2): any string of
- * the view the reader leaves out, or IC-11 keeps undrawn, counts as made by the page.
+ * the view the reader leaves out, or IC-11 keeps undrawn, counts as made by the page. Inside a quote's caption alone, a
+ * text may join the view's strings with the caption's words (Amendment C, ID-23); everywhere else each text is one
+ * string whole.
  */
 function madeByThePage(host, view) {
-  const allowed = new Set([...stringsOf(drawable(view)), ...fixedList()]);
-  const texts = textNodesOf(host).map((n) => n.nodeValue);
+  const own = stringsOf(drawable(view));
+  const allowed = new Set([...own, ...fixedList().slice(0, 3)]);
+  const pieces = [...own, ...captionWords()];
+  const texts = textNodesOf(host).filter((n) => !allowed.has(n.nodeValue) && !(n.parentElement.closest('figcaption') && madeOf(n.nodeValue, pieces))).map((n) => n.nodeValue);
   const labels = [...host.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
   const naming = [];
   for (const el of host.querySelectorAll('*')) for (const name of NAMING) if (el.hasAttribute(name)) naming.push(`${name}: ${el.getAttribute(name)}`);
-  return [...texts.filter((t) => !allowed.has(t)), ...labels.filter((t) => !allowed.has(t)), ...naming];
+  return [...texts, ...labels.filter((t) => !allowed.has(t)), ...naming];
 }
 
 /** The figures a page sends with a sign: the first mark's two (each with its dollars) and the key's two. */
@@ -224,9 +260,17 @@ describe('row 1: every sample draws', () => {
 // ── ROW 2: NO WORD MADE BY THE PAGE ─────────────────────────────────────────────────────────────────────────────────
 
 describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
-  it('IC-6\'s fixed list is the two marks of the book\'s Quote and the ledger\'s "Entry", taken from the book', () => {
-    expect(fixedList()).toEqual(['“', '”', 'Entry']);
+  it('IC-6\'s fixed list is the two marks of the book\'s Quote, the ledger\'s "Entry", and the words of the book\'s two captions, taken from the book (Amendment C, ID-23)', () => {
+    expect(fixedList()).toEqual(['“', '”', 'Entry', ' · ', 'after the close', ', ']);
+    expect(captionWords()).toEqual([' · ', 'after the close', ', ']);
     expect(ENTRY_HEAD).toBe(IDEA_BOOK_COPY.ledgerHeads[1]);
+  });
+  it('its control: a text is made of its pieces only when it is wholly made of them', () => {
+    expect(madeOf('Pellow’s desk · after the close, 17 Nov', ['Pellow’s desk', '17 Nov', ...captionWords()])).toBe(true);
+    expect(madeOf('Pellow’s desk · 30 Oct', ['Pellow’s desk', '30 Oct', ...captionWords()])).toBe(true);
+    expect(madeOf('Pellow’s desk · written after the close, 17 Nov', ['Pellow’s desk', '17 Nov', ...captionWords()])).toBe(false);
+    expect(madeOf('Pellow’s desk, 17 Nov.', ['Pellow’s desk', '17 Nov', ...captionWords()])).toBe(false);
+    expect(madeOf('', ['a'])).toBe(true);
   });
   it.each(SAMPLES)('sample %i: every word, and every name a pin is given, is the view\'s own or on the fixed list', (n) => {
     const view = sample(n);
@@ -247,14 +291,18 @@ describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
       expect(madeByThePage(host, view)).toEqual([]);
     }
   });
-  it.each(SAMPLES)('sample %i: the fixed list sits only where IC-6 puts it, the marks inside a quote and "Entry" in a bought-today tile', (n) => {
-    const host = draw(sample(n));
+  it.each(SAMPLES)('sample %i: the fixed list sits only where IC-6 puts it, the marks inside a quote, "Entry" in a bought-today tile, and the captions\' words in a quote\'s caption', (n) => {
+    const view = sample(n);
+    const host = draw(view);
+    const own = new Set(stringsOf(drawable(view)));
     for (const t of textNodesOf(host)) {
       if (t.nodeValue === '“' || t.nodeValue === '”') expect(t.parentElement.closest('figure')).not.toBeNull();
       if (t.nodeValue === ENTRY_HEAD) {
         expect(n).toBe(7);
         expect(t.parentElement.closest('[data-ip-name]')).not.toBeNull();
       }
+      // A text that is neither one of the view's strings nor a mark nor "Entry" joins them with the captions' words.
+      if (!own.has(t.nodeValue) && !fixedList().slice(0, 3).includes(t.nodeValue)) expect(t.parentElement.closest('figcaption'), t.nodeValue).not.toBeNull();
     }
   });
   it('its control: a word of the page\'s own, even one the samples share, and a field IC-11 keeps undrawn, are caught on a marked sample', () => {
@@ -307,7 +355,7 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     expect(cell.querySelector('[data-ip-waiting]').textContent).toBe(view.soFar.waiting);
     expect(cell.querySelectorAll('[data-ip-figure]')).toHaveLength(0);
   });
-  it.each(NOT_FINAL)('sample %i: each point not final is hollow on the zero level, and no line or dot reaches it', (n) => {
+  it.each(NOT_FINAL)('sample %i: each point not final is a small dashed ring on the zero level, and no line or dot reaches it', (n) => {
     const page = pageOf(sample(n));
     const g = chartGeometry(page.chart);
     const host = draw(sample(n));
@@ -316,28 +364,33 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     const hollow = [...host.querySelectorAll('[data-ip-hollow]')];
     expect(hollow.map((c) => Number(c.getAttribute('data-ip-hollow')))).toEqual(notFinal);
     hollow.forEach((c, k) => {
-      expect(Number(c.getAttribute('cx'))).toBeCloseTo(g.hollow[k].x, 6);
-      expect(Number(c.getAttribute('cy'))).toBeCloseTo(g.zeroY, 6);
-      // Hollow: filled with the page's own ground, ringed in ink.
-      expect(styleOf(c, 'fill')).toBe(IB.bg);
-      expect(styleOf(c, 'stroke')).toBe(IB.ink2);
+      // Its place as a share of the plot, in the points' own drawing.
+      expect(c.closest('svg').hasAttribute('data-ip-points')).toBe(true);
+      expect(shareOf(c.getAttribute('cx'))).toBeCloseTo(acrossOf(g.hollow[k].x), 6);
+      expect(shareOf(c.getAttribute('cy'))).toBeCloseTo(downOf(g.zeroY), 6);
+      // A ring filled with the page's own ground, its edge one px of ink in four dashes whatever its size (Amendment C,
+      // ID-9), the phone's size in its own r.
+      expect([styleOf(c, 'fill'), styleOf(c, 'stroke'), styleOf(c, 'stroke-width'), styleOf(c, 'stroke-dasharray')]).toEqual([IB.bg, IB.ink2, '1', '1 1']);
+      expect([c.getAttribute('pathLength'), c.getAttribute('r'), c.getAttribute('data-ip-fill')]).toEqual(['8', '2', 'ground']);
     });
     // Every other circle stands clear of each point not final.
     for (const c of host.querySelectorAll('[data-ip-plot] circle:not([data-ip-hollow])')) {
-      for (const h of g.hollow) expect(Math.abs(Number(c.getAttribute('cx')) - h.x), `a circle at ${c.getAttribute('cx')}`).toBeGreaterThan(0.01);
+      for (const h of g.hollow) expect(Math.abs(shareOf(c.getAttribute('cx')) - acrossOf(h.x)), `a circle at ${c.getAttribute('cx')}`).toBeGreaterThan(0.001);
     }
-    // The drawing holds only lines, paths and circles (no polyline, polygon or other shape that could run to a point).
+    // The lines' drawing holds only lines and paths, and the points' only circles (no polyline, polygon or other shape
+    // that could run to a point).
     const drawing = [...host.querySelectorAll('[data-ip-plot] svg')].find((s) => s.getAttribute('viewBox') === `0 0 ${CHART_BOX.width} ${CHART_BOX.height}`);
-    expect([...drawing.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => !['line', 'path', 'circle'].includes(t))).toEqual([]);
-    // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge, the
-    // idea's level when it has one, and the opening pin's guide. None runs to a point.
-    const at = pinGeometry(page.pins, page.chart);
-    const open = page.pins.length ? openingPin(page.pins) : -1;
+    expect([...drawing.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => !['line', 'path'].includes(t))).toEqual([]);
+    const points = host.querySelector('[data-ip-plot] [data-ip-points]');
+    expect([...points.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => t !== 'circle')).toEqual([]);
+    expect(host.querySelectorAll('[data-ip-plot] svg')).toHaveLength(2);
+    // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge and
+    // the idea's level when it has one. None runs to a point. The opening pin's guide is a hairline of its own, from
+    // under the pin's place (row 6).
     const want = [
       [0, CHART_BOX.width, g.zeroY, g.zeroY],
       [g.endX, g.endX, 6, CHART_BOX.height],
       ...(g.line ? [[0, CHART_BOX.width, g.line.y, g.line.y]] : []),
-      ...(open >= 0 ? [[at[open].x, at[open].x, at[open].y + 14, CHART_BOX.height]] : []),
     ];
     const straight = [...drawing.querySelectorAll('line')].map((l) => ['x1', 'x2', 'y1', 'y2'].map((a) => Number(l.getAttribute(a))));
     expect(straight).toHaveLength(want.length);
@@ -353,7 +406,7 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
       expect(xs.length, `the line ${d}`).toBeGreaterThan(1);
       for (const h of g.hollow) expect(h.x < Math.min(...xs) - 0.01 || h.x > Math.max(...xs) + 0.01, `the line ${d}`).toBe(true);
     }
-    for (const dot of host.querySelectorAll('[data-ip-dot]')) for (const h of g.hollow) expect(Math.abs(Number(dot.getAttribute('cx')) - h.x)).toBeGreaterThan(0.01);
+    for (const dot of host.querySelectorAll('[data-ip-dot]')) for (const h of g.hollow) expect(Math.abs(shareOf(dot.getAttribute('cx')) - acrossOf(h.x))).toBeGreaterThan(0.001);
   });
   it('a run of one final point is drawn as a dot, on its own value (IB-25)', () => {
     const view = loneLast();
@@ -364,8 +417,9 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     const dots = [...host.querySelectorAll('[data-ip-dot]')];
     expect(dots.map((d) => d.getAttribute('data-ip-dot')).sort()).toEqual(['context', 'idea']);
     const idea = dots.find((d) => d.getAttribute('data-ip-dot') === 'idea');
-    expect(Number(idea.getAttribute('cx'))).toBeCloseTo(g.idea[1][0].x, 6);
-    expect(Number(idea.getAttribute('cy'))).toBeCloseTo(g.idea[1][0].y, 6);
+    expect(shareOf(idea.getAttribute('cx'))).toBeCloseTo(acrossOf(g.idea[1][0].x), 6);
+    expect(shareOf(idea.getAttribute('cy'))).toBeCloseTo(downOf(g.idea[1][0].y), 6);
+    expect([idea.getAttribute('r'), styleOf(idea, 'fill')]).toEqual(['3', IB.ink]);
     expect(host.querySelectorAll('[data-ip-plot] path')).toHaveLength(2);
   });
 });
@@ -393,7 +447,9 @@ describe('row 4: nothing about shakes while shakesLive is false (sample 4; spec 
   it('a view that wrongly sends every shake claim draws exactly what sample 4 draws', () => {
     const wrong = wrongClaims();
     const host = draw(wrong);
-    expect(host.innerHTML).toBe(draw(sample(4)).innerHTML);
+    // Each drawing has ids of its own from React (the legend's), so they are numbered alike before the two compare.
+    expect(host.innerHTML).toMatch(/_r_[0-9a-z]+_/);
+    expect(sameIds(host.innerHTML)).toBe(sameIds(draw(sample(4)).innerHTML));
     const words = textNodesOf(host).map((t) => t.nodeValue);
     for (const claim of ['Shaken once', wrong.pins[0].fact, 'Shook it', wrong.morePins, wrong.noPins]) expect(words).not.toContain(claim);
   });
@@ -575,9 +631,16 @@ const COLOUR_WRITTEN = [
   /var\(\s*--(?!ip-)/i,
   new RegExp(`\\b(?:${COLOUR_NAMES.join('|')})\\b`, 'i'),
 ];
+/**
+ * The system's colours, which CSS reads in any case (CSS Color 4), and the stylesheet's one rule for a forced palette,
+ * where alone they may be written (Amendment C, ID-15). A word joined to another by a hyphen (a name like ip-mark) is
+ * not a colour.
+ */
+const SYSTEM_COLOUR = /(?<![\w-])(?:Canvas|CanvasText|LinkText|VisitedText|ActiveText|ButtonFace|ButtonText|ButtonBorder|Field|FieldText|Highlight|HighlightText|SelectedItem|SelectedItemText|Mark|MarkText|GrayText|AccentColor|AccentColorText)(?![\w-])/i;
+const FORCED_RULE = /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
 const coloursIn = (src) => {
   const nodes = nodesOf(src);
-  const written = textsIn(nodes).filter((t) => COLOUR_WRITTEN.some((re) => re.test(t)));
+  const written = textsIn(nodes).filter((t) => COLOUR_WRITTEN.some((re) => re.test(t)) || SYSTEM_COLOUR.test(t.replace(FORCED_RULE, ' ')));
   // A token the book does not have would draw as no colour at all, whether named plainly or by a string.
   const unknown = nodes.filter((n) => n.type === 'MemberExpression' && n.object.type === 'Identifier' && n.object.name === 'IB')
     .map((n) => (n.computed ? literalOf(n.property) : n.property.name))
@@ -587,7 +650,8 @@ const coloursIn = (src) => {
 };
 /**
  * The page's scoped stylesheet: it adds no words (IC-4, IC-5: `content` would draw text no row can read) and carries no
- * colour but the teal of the pins' focus ring (IC-10; RP-5: green or red set by a rule would sit on words).
+ * colour but the teal of the pins' focus ring (IC-10; RP-5: green or red set by a rule would sit on words) and, in its
+ * one rule for a forced palette, the system's own colours and no other (Amendment C, ID-15).
  */
 const FOCUS_RULE = /\.ip-pin:focus-visible\s*\{[^}]*\}/;
 function stylesheetFaults(sheet) {
@@ -598,13 +662,20 @@ function stylesheetFaults(sheet) {
   if (/(^|[\s;{])content\s*:/i.test(css)) faults.push('content');
   // Nothing it loads (spec RP-1): no image, font or sheet of its own.
   if (/url\s*\(|image-set\s*\(|@import/i.test(css)) faults.push('a resource it loads');
-  const focus = (FOCUS_RULE.exec(css) || [''])[0];
-  const rest = css.replace(FOCUS_RULE, '');
+  const forced = (css.match(FORCED_RULE) || []).join('\n');
+  const outside = css.replace(FORCED_RULE, ' ');
+  const focus = (FOCUS_RULE.exec(outside) || [''])[0];
+  const rest = outside.replace(FOCUS_RULE, '');
   for (const [key, value] of Object.entries(IB)) {
     if (rest.includes(value)) faults.push(`IB.${key}`);
     if (key !== 'teal' && focus.includes(value)) faults.push(`IB.${key} in the focus ring`);
+    if (forced.includes(value)) faults.push(`IB.${key} in the forced palette's rule`);
   }
-  for (const re of COLOUR_WRITTEN) if (re.test(rest.replace(/var\(--ip-[a-z-]+\)/g, ''))) faults.push(`written: ${re.source.slice(0, 24)}`);
+  for (const re of COLOUR_WRITTEN) {
+    if (re.test(rest.replace(/var\(--ip-[a-z-]+\)/g, ''))) faults.push(`written: ${re.source.slice(0, 24)}`);
+    if (re.test(forced.replace(/var\(--ip-[a-z-]+\)/g, ''))) faults.push(`written in the forced palette's rule: ${re.source.slice(0, 24)}`);
+  }
+  if (SYSTEM_COLOUR.test(outside)) faults.push(`a system colour outside the forced palette's rule: ${SYSTEM_COLOUR.exec(outside)[0]}`);
   return faults;
 }
 /** A presentation attribute that carries a colour (BUILD_RULES §10): on the SVG, colours go through style. */
@@ -642,6 +713,36 @@ const stylesheetLayersFor = (css, selector) => [...css.matchAll(/([^{}]+)\{([^}]
   .filter((m) => m[1].includes(selector))
   .flatMap((m) => LAYERING.map(kebab).filter((prop) => new RegExp(`(^|[\\s;])${prop}\\s*:`).test(m[2])));
 
+/** The stylesheet's rules, its comments out: each with its selector, its declarations, and the at-rules it sits in. */
+function rulesOf(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const out = [];
+  const open = [];
+  let from = 0;
+  for (let k = 0; k < src.length; k += 1) {
+    if (src[k] === '{') {
+      open.push(src.slice(from, k).trim());
+      from = k + 1;
+    } else if (src[k] === '}') {
+      const head = open.pop();
+      if (head !== undefined && !head.startsWith('@')) out.push({ at: open.join(' '), selector: head, body: src.slice(from, k).trim() });
+      from = k + 1;
+    }
+  }
+  return out;
+}
+/**
+ * The rules that may touch the pins, the plot or the text form, each only as it must: the pins' focus ring; a rule that
+ * sets one kind of point's size from the page's measure for it, and nothing else (Amendment C, ID-19); and, in the
+ * forced palette's rule, declarations of the system's colours, the selected ring's outline and the shadows it drops (ID-15).
+ */
+const POINT_SIZE = /^\.ip-page \[data-ip-(?:dot="idea"|dot="context"|context-end|end|hollow)\]$/;
+const FORCED_AT = '@media (forced-colors: active)';
+const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid Highlight|outline-offset: 2\.5px|stroke: CanvasText !important|fill: (?:Canvas|CanvasText) !important|border-color: CanvasText !important|opacity: 1 !important)$/;
+const mayTouch = (r) => (r.at === '' && r.selector === '.ip-pin:focus-visible')
+  || (r.at === '' && POINT_SIZE.test(r.selector) && /^r: var\(--ip-[a-z-]+-r\);$/.test(r.body))
+  || (r.at === FORCED_AT && r.body.split(';').map((d) => d.trim()).filter(Boolean).every((d) => FORCED_DECLARATION.test(d)));
+
 /** Each scan, the defects planted to prove it sees them, and a clean module it passes. */
 const SCANS = [
   { what: 'an effect, a timer, a listener, an observer, a ref or a measure', scan: activityIn, planted: [
@@ -670,6 +771,8 @@ const SCANS = [
     "const a = { color: '#fff' };", "const b = { background: 'rgb(1, 2, 3)' };", "const c = { color: 'var(--ft-ink)' };", "const d = { color: 'red' };",
     'const e = `1px solid hsl(0 0% 0%)`;', 'const f = { color: IB.nope };', "const g = <p style={{ color: 'black' }}>x</p>;",
     "const h = { color: 'darkred' };", "const i = { color: 'whitesmoke' };", "const j = { color: 'limegreen' };", "const k = { color: IB['nope'] };",
+    "const l = { outlineColor: 'Highlight' };", 'const m = `.ip-page { color: canvastext; }`;',
+    "const n = '@media (forced-colors: active) { .ip-pin { color: CanvasText; } } .ip-page { background: Canvas; }';",
   ] },
   { what: 'a colour as an attribute of the SVG', scan: colourAttributesIn, planted: [
     'const a = <circle fill="none" />;', 'const b = <path stroke={IB.ink} />;', 'const c = <stop stopColor={IB.ink} />;', 'const d = <text color={IB.ink}>x</text>;',
@@ -697,10 +800,18 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
     expect(s.scan(CLEAN)).toEqual([]);
   });
   it('IC-6\'s fixed words are taken from the book, never typed in a page module (and the scan sees one typed)', () => {
-    const typed = (src) => textsIn(nodesOf(src)).filter((t) => fixedList().some((w) => t.includes(w)));
+    // The comma aside: a style's own strings hold commas (a ring's two shadows, a font's stack).
+    const watched = fixedList().slice(0, -1);
+    expect(watched).toEqual(['“', '”', 'Entry', ' · ', 'after the close']);
+    const typed = (src) => textsIn(nodesOf(src)).filter((t) => watched.some((w) => t.includes(w)));
     for (const f of PAGE_FILES) expect(typed(sourceOf(f)), f).toEqual([]);
-    expect(sourceOf('IdeaPageParts.jsx')).toMatch(/IDEA_BOOK_COPY\.ledgerHeads\[1\]/);
-    for (const p of ["const a = 'Entry';", 'const b = <span>“</span>;', 'const c = `${x}”`;']) expect(typed(p).length, p).toBeGreaterThan(0);
+    const parts = sourceOf('IdeaPageParts.jsx');
+    expect(parts).toMatch(/IDEA_BOOK_COPY\.ledgerHeads\[1\]/);
+    // The two captions, each called on the view's own words (Amendment C, ID-23).
+    expect(parts).toContain('cap={IDEA_BOOK_COPY.afterClose(c.deskName, c.date)}');
+    expect(parts).toContain('cap={thesisCapOf(thesis)}');
+    for (const p of ["const a = 'Entry';", 'const b = <span>“</span>;', 'const c = `${x}”`;', 'const d = `${who} · ${when}`;', "const e = { cap: 'after the close' };",
+      'const f = <span>{who} · {when}</span>;']) expect(typed(p).length, p).toBeGreaterThan(0);
   });
   it('the page\'s modules name only React, this folder\'s own files, and the book\'s parts, style and copy', () => {
     expect(PAGE_FILES).toEqual(expect.arrayContaining(['IdeaPage.jsx', 'IdeaPageChart.jsx', 'IdeaPageParts.jsx', 'ideaPageStyle.js']));
@@ -729,8 +840,10 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
       expect(throughReader(page.split(at).join(`${at}\n  ${p}`)), p).toBe(false);
     }
   });
-  it('the page\'s own stylesheet draws no words and holds no colour but the focus ring\'s teal (and the scan sees each planted fault)', () => {
+  it('the page\'s own stylesheet draws no words and holds no colour but the focus ring\'s teal and, in its one forced palette\'s rule, the system\'s (and the scan sees each planted fault)', () => {
     expect(IP_CSS).toMatch(FOCUS_RULE);
+    expect(IP_CSS.match(FORCED_RULE)).toHaveLength(1);
+    expect(IP_CSS.match(FORCED_RULE)[0]).toMatch(SYSTEM_COLOUR);
     expect(stylesheetFaults(IP_CSS)).toEqual([]);
     const planted = [
       '[data-ip-part="selling"] span + span::before { content: "and "; }',
@@ -742,6 +855,10 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
       '.ip-side { background: url(/a.png) no-repeat; }',
       '.ip-side { background-image: image-set("a.png" 1x); }',
       '@import "x.css";',
+      '.ip-page [data-ip-end] { fill: CanvasText; }',
+      '.ip-pin:focus-visible { outline-color: highlight; }',
+      `@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: ${IB.teal}; } }`,
+      '@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: rebeccapurple; } }',
     ];
     for (const rule of planted) expect(stylesheetFaults(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     expect(stylesheetFaults(IP_CSS.replace(`outline: 2px solid ${IB.teal}`, `outline: 2px solid ${IB.neg}`)).length).toBeGreaterThan(0);
@@ -769,9 +886,9 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
   it('the samples with pins', () => {
     expect(PIN_SAMPLES).toEqual([1, 3, 4, 5, 9, 10, 11]);
   });
-  it.each(PIN_SAMPLES)('sample %i: one button per pin, in the list\'s order, each named by its fact, at its place on the chart', (n) => {
+  it.each(PIN_SAMPLES)('sample %i: one button per pin, in the list\'s order, each named by its fact, at its place on the chart, spread along the idea\'s line', (n) => {
     const page = pageOf(sample(n));
-    const at = pinGeometry(page.pins, page.chart);
+    const at = spreadPins(page.pins, page.chart);
     const buttons = pinButtons(draw(sample(n)));
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(page.pins.map((p) => p.fact));
     // Nothing else names them: a name taken from another element would win over the fact.
@@ -834,7 +951,8 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       press(pinButtons(host)[k]);
       expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed'))).toEqual(page.pins.map((_, j) => String(j === k)));
       const panel = panelOf(host);
-      expect(panel.getAttribute('aria-live')).toBe('polite');
+      // A polite live region, read out whole (Amendment C, ID-24).
+      expect([panel.getAttribute('aria-live'), panel.getAttribute('aria-atomic')]).toEqual(['polite', 'true']);
       expect(panel.querySelector('[data-ip-fact]').textContent).toBe(pin.fact);
       const words = textNodesOf(panel).map((t) => t.nodeValue);
       if (pin.tag !== null) expect(words).toContain(pin.tag);
@@ -1003,8 +1121,8 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     const endsOf = (view) => {
       const g = chartGeometry(pageOf(view).chart);
       const last = g.idea[g.idea.length - 1];
-      const dots = [...draw(view).querySelectorAll('[data-ip-plot] [data-ip-end]')].map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]);
-      return { want: last.length > 1 ? [[last[last.length - 1].x, last[last.length - 1].y]] : [], dots };
+      const dots = [...draw(view).querySelectorAll('[data-ip-plot] [data-ip-end]')].map((c) => [shareOf(c.getAttribute('cx')), shareOf(c.getAttribute('cy'))]);
+      return { want: last.length > 1 ? [[acrossOf(last[last.length - 1].x), downOf(last[last.length - 1].y)]] : [], dots };
     };
     for (const n of SAMPLES.filter((x) => pageOf(sample(x)).chart)) {
       const { want, dots } = endsOf(sample(n));
@@ -1015,15 +1133,23 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     expect(readIdeaView(view).problems).toEqual([]);
     const at = pinGeometry(pageOf(view).pins, pageOf(view).chart);
     const { want, dots } = endsOf(view);
-    expect(at.some((p) => p.x === want[0][0])).toBe(true);
+    expect(at.some((p) => acrossOf(p.x) === want[0][0])).toBe(true);
     expect(dots).toEqual([]);
   });
-  it('the page\'s stylesheet touches the pins only for their focus ring: no rule for the plot, a button, a mark or the text form (and the check sees each planted)', () => {
-    const touching = (css) => [...css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim())
-      .filter((sel) => sel !== '.ip-pin:focus-visible' && /ip-pin|data-ip-(pin|mark-for|pin-mark|plot|text-form|dates|today)|\bbutton\b|\bsvg\b|\bul\b|\bli\b|\*/.test(sel));
+  it('the page\'s stylesheet touches the pins, the plot and the text form only where it must: the focus ring, each point\'s size, and the forced palette\'s colours (and the check sees each planted)', () => {
+    const touching = (css) => rulesOf(css)
+      .filter((r) => /ip-pin|data-ip-(pin|mark-for|pin-mark|ring|plot|points|dot|context-end|end|hollow|fill|guide|text-form|dates|today)|\bbutton\b|\bsvg\b|\bul\b|\bli\b|\bcircle\b|\*/.test(r.selector))
+      .filter((r) => !mayTouch(r))
+      .map((r) => `${r.at ? `${r.at} ` : ''}${r.selector}`);
     expect(touching(IP_CSS)).toEqual([]);
+    // The rules that may: as many as there are of each, and no more.
+    expect(rulesOf(IP_CSS).filter(mayTouch).map((r) => (r.at ? 'forced' : r.selector === '.ip-pin:focus-visible' ? 'focus' : 'size'))).toEqual([
+      'size', 'size', 'size', 'size', 'size', 'focus', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
     for (const rule of ['.ip-pin { pointer-events: none; }', '[data-ip-text-form] { position: static !important; }', '[data-ip-mark-for] { display: none; }',
-      '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }']) {
+      '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }',
+      '.ip-page [data-ip-end] { r: 0; }', '.ip-page [data-ip-end] { r: var(--ip-end-r); visibility: hidden; }', '.ip-page [data-ip-points] circle { r: var(--ip-end-r); }',
+      '@media (forced-colors: active) { .ip-page .ip-pin { pointer-events: none; } }', '@media (forced-colors: active) { .ip-page [data-ip-points] { display: none !important; } }',
+      '@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: Canvas !important; } }']) {
       expect(touching(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     }
   });
@@ -1080,7 +1206,10 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
   it.each(PIN_SAMPLES)('sample %i: the chart\'s words are out of sight in a list: the key, the three dates, the line, each pin\'s fact', (n) => {
     const page = pageOf(sample(n));
     const host = draw(sample(n));
-    expect(host.querySelector('[data-ip-plot] svg').getAttribute('aria-hidden')).toBe('true');
+    // The drawing's layers: the guide, the lines and the points, each hidden.
+    const layers = [...host.querySelectorAll('[data-ip-plot] svg, [data-ip-plot] [data-ip-guide]')];
+    expect(layers.length).toBe(3);
+    expect(layers.map((el) => el.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true']);
     const list = host.querySelector('[data-ip-text-form]');
     // A list, out of sight: one pixel, clipped to nothing.
     expect(list.getAttribute('role')).toBe('list');
@@ -1178,13 +1307,16 @@ function partsDue(page) {
   ].filter(Boolean);
 }
 
-/** The words a quote draws: the book's marks around the words, then who said them and when. */
-const quoted = (text, who = null, when = null) => ['“', text, '”', ...(who ? [who] : []), ...(when ? [when] : [])];
-/** The words of one night under its label: a call's word, its words quoted and signed, and the exit line; or the view's line. */
+/** The words a quote draws: the book's marks around the words, then its caption, as one text, when it has one. */
+const quoted = (text, cap = null) => ['“', text, '”', ...(cap ? [cap] : [])];
+/**
+ * The words of one night under its label: a call's word, its words quoted and signed as the book signs them, and the exit
+ * line; or, under "Last night", the night's own date and the view's line (Amendment C, ID-7, ID-23).
+ */
 function nightWords(label, night) {
-  if (night.kind !== 'call') return [label, night.text];
+  if (night.kind !== 'call') return [label, night.label, night.text];
   const c = night.call;
-  return [label, c.kind, ...quoted(c.text, c.deskName, c.date), ...(c.notCarriedOut !== null ? [c.notCarriedOut] : [])];
+  return [label, c.kind, ...quoted(c.text, IDEA_BOOK_COPY.afterClose(c.deskName, c.date)), ...(c.notCarriedOut !== null ? [c.notCarriedOut] : [])];
 }
 /**
  * The words of the pin panel for one pin: its fact and tag, then its night (a call under the call's label, "Said that
@@ -1228,7 +1360,7 @@ describe('row 8: the states (spec §4; IC-2)', () => {
       const t = page.thesis;
       const later = THESIS_PARTS.filter((k) => page.thesisParts[k] !== null);
       expect(wordsIn(part('thesis'))).toEqual([
-        ...(t ? [t.label, ...quoted(t.text, t.byline, t.date)] : []),
+        ...(t ? [t.label, ...quoted(t.text, thesisCapOf(t))] : []),
         ...later.flatMap((k) => [page.thesisParts[k].label, ...quoted(page.thesisParts[k].text)]),
       ]);
       expect([...part('thesis').querySelectorAll('[data-ip-thesis-part]')].map((el) => el.getAttribute('data-ip-thesis-part'))).toEqual(later);
@@ -1280,16 +1412,44 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect(pages.some((p) => partsDue(p).includes('last-night') && lastNight(p.nights).kind === 'call' && lastNight(p.nights).call.kind !== 'Hold')).toBe(true);
     expect(pages.some((p) => THESIS_PARTS.filter((k) => p.thesisParts[k] !== null).length > 1)).toBe(true);
   });
-  it.each(['failed', 'unchecked'])('a newest night of the %s kind is drawn under "Last night" as the view\'s line, not quoted', (kind) => {
+  it.each(['failed', 'unchecked'])('a newest night of the %s kind is drawn under "Last night", with its date beside the heading, as the view\'s line, not quoted (Amendment C, ID-7)', (kind) => {
     const view = planted(1, (v) => {
       const last = v.nights[v.nights.length - 1];
       v.nights[v.nights.length - 1] = { i: last.i, label: last.label, kind, text: `The ${kind} night's line.` };
     });
     expect(readIdeaView(view).problems).toEqual([]);
     const page = pageOf(view);
+    const newest = lastNight(page.nights);
+    expect(newest.label).toBe('17 Nov');
     const part = draw(view).querySelector('[data-ip-part="last-night"]');
-    expect(textNodesOf(part).map((t) => t.nodeValue)).toEqual([page.nightLabels.last, `The ${kind} night's line.`]);
+    expect(textNodesOf(part).map((t) => t.nodeValue)).toEqual([page.nightLabels.last, newest.label, `The ${kind} night's line.`]);
+    // The date beside the heading, on its row; the line under them.
+    const heading = part.querySelector('h3');
+    expect(heading.textContent).toBe(page.nightLabels.last);
+    expect(heading.nextElementSibling.textContent).toBe(newest.label);
+    expect(heading.nextElementSibling.hasAttribute('data-ip-night-date')).toBe(true);
+    expect(styleOf(heading.parentElement, 'display')).toBe('flex');
+    expect(heading.parentElement.nextElementSibling.textContent).toBe(`The ${kind} night's line.`);
     expect(part.querySelector('figure')).toBeNull();
+  });
+  it('a night that is a call keeps its date in its caption alone, and the pin panel draws a night that is not a call with no date (Amendment C, ID-7)', () => {
+    const host = draw(sample(1));
+    expect(host.querySelector('[data-ip-part="last-night"] [data-ip-night="call"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-ip-night-date]')).toHaveLength(0);
+    // Sample 11's three nights: the panel draws its no-call and failed nights as the view's line alone.
+    const view = sample(11);
+    const page = pageOf(view);
+    const eleven = draw(view);
+    const kinds = [];
+    page.pins.forEach((pin, k) => {
+      press(pinButtons(eleven)[k]);
+      const night = nightOf(pin, page.nights);
+      if (!night || night.kind === 'call') return;
+      kinds.push(night.kind);
+      expect(panelOf(eleven).querySelectorAll('[data-ip-night-date]')).toHaveLength(0);
+      expect(textNodesOf(panelOf(eleven).querySelector('[data-ip-night]')).map((t) => t.nodeValue)).toEqual([night.text]);
+    });
+    expect(kinds.length).toBeGreaterThan(0);
   });
   it('an exit that was not carried out is drawn under "Last night", after its quote', () => {
     const view = planted(8, (v) => { const c = v.nights[v.nights.length - 1].call; c.notCarriedOut = 'The exit was not carried out at the close.'; });
@@ -1378,11 +1538,22 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect(IP_CSS).toMatch(/\.ip-page \{[^}]*--ip-held: 16px;/);
     expect(IP_CSS).toMatch(/\(max-width: [\d.]+px\) \{\s*\.ip-page \{[^}]*--ip-held: 14px;/);
   });
-  it.each(SAMPLES)('sample %i: the page\'s headings are the subject and the thesis\'s label, and nothing else', (n) => {
+  it.each(SAMPLES)('sample %i: the page\'s headings are the subject, the thesis\'s label and "Last night", and nothing else (Amendment C, ID-16)', (n) => {
     const page = pageOf(sample(n));
     const host = draw(sample(n));
     const headings = [...host.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].map((h) => [h.tagName, h.textContent]);
-    expect(headings).toEqual([...(page.head ? [['H2', page.head.subject]] : []), ...(page.thesis ? [['H3', page.thesis.label]] : [])]);
+    expect(headings).toEqual([
+      ...(page.head ? [['H2', page.head.subject]] : []),
+      ...(page.thesis ? [['H3', page.thesis.label]] : []),
+      ...(partsOf(host).includes('last-night') ? [['H3', page.nightLabels.last]] : []),
+    ]);
+    // "Last night" is a heading in its own part, and the panel's label for a call's night is not.
+    if (partsOf(host).includes('last-night')) expect(host.querySelector('[data-ip-part="last-night"] h3').textContent).toBe(page.nightLabels.last);
+    if (panelOf(host)) expect(panelOf(host).querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0);
+  });
+  it('the headings are checked where they differ: "Last night" is drawn on at least one sample, and the panel holds a call\'s night', () => {
+    expect(SAMPLES.filter((n) => partsOf(draw(sample(n))).includes('last-night')).length).toBeGreaterThan(0);
+    expect(PIN_SAMPLES.some((n) => { const p = pageOf(sample(n)); const x = nightOf(p.pins[openingPin(p.pins)], p.nights); return x && x.kind === 'call'; })).toBe(true);
   });
   it.each(SAMPLES.filter((n) => pageOf(sample(n)).chart && ['holding', 'selling'].includes(pageOf(sample(n)).state)))('sample %i: the chart keeps the model\'s box, its height from the box\'s proportions alone (IC-7)', (n) => {
     const plot = draw(sample(n)).querySelector('[data-ip-plot]');
@@ -1446,6 +1617,194 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     const drawn = partsOf(draw(sample(n)));
     expect(drawn).toEqual(order.filter((p) => drawn.includes(p)));
     expect(drawn).toEqual(expect.arrayContaining(['head', 'chart', 'names', 'foot']));
+  });
+});
+
+// ── AMENDMENT C: THE PAGE'S CHANGES ─────────────────────────────────────────────────────────────────────────────────
+
+/** One width's measures, as the stylesheet sets them on the page: the phone's, with the narrow or wide page's over them. */
+const measuresOf = (body) => Object.fromEntries([...body.matchAll(/(--ip-[a-z-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+function measuresAt(width) {
+  const page = rulesOf(IP_CSS).filter((r) => r.selector === '.ip-page');
+  const base = page.filter((r) => r.at === '');
+  const narrow = page.filter((r) => r.at.endsWith(`(max-width: ${NARROW_BELOW_PX - 0.02}px)`));
+  const wide = page.filter((r) => r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`));
+  expect([base.length, narrow.length, wide.length]).toEqual([1, 1, 1]);
+  const over = width === 'narrow' ? narrow[0] : width === 'wide' ? wide[0] : null;
+  return { ...measuresOf(base[0].body), ...(over ? measuresOf(over.body) : {}) };
+}
+/** The wide page's rules, by selector. */
+const wideRule = (selector) => {
+  const found = rulesOf(IP_CSS).filter((r) => r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`) && r.selector === selector);
+  return found.length === 1 ? found[0].body : `${found.length} rules`;
+};
+
+describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID-17, ID-19, ID-23, ID-24)', () => {
+  it('ID-4: sample 10\'s pins stand where the spread puts them, off the model\'s own places, and the guide drops from the chosen pin\'s spread place', () => {
+    const page = pageOf(sample(10));
+    const spread = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    const moved = page.pins.map((_, k) => k).filter((k) => spread[k].x !== model[k].x);
+    expect(moved).toEqual([0, 1, 2]);
+    const host = draw(sample(10));
+    for (const k of moved) expect(pinButtons(host)[k].style.left, `pin ${k}`).not.toBe(`${acrossOf(model[k].x)}%`);
+    // Choosing each pin: one guide, from that pin's own spread place; the pressed pin and the order are the list's.
+    page.pins.forEach((_, k) => {
+      press(pinButtons(host)[k]);
+      const guides = [...host.querySelectorAll('[data-ip-plot] [data-ip-guide]')];
+      expect(guides).toHaveLength(1);
+      expect([guides[0].style.left, styleOf(guides[0], '--ip-guide-y')], `pin ${k}`).toEqual([`${acrossOf(spread[k].x)}%`, `${downOf(spread[k].y)}%`]);
+      expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true')).toEqual(page.pins.map((_, j) => j === k));
+      expect(pinButtons(host).map((b) => b.getAttribute('data-ip-pin'))).toEqual(page.pins.map((_, j) => String(j)));
+    });
+  });
+  it('ID-4: with no pin, no guide (samples 2 and 8)', () => {
+    for (const n of [2, 8]) {
+      expect(pageOf(sample(n)).pins).toEqual([]);
+      expect(draw(sample(n)).querySelectorAll('[data-ip-guide]')).toHaveLength(0);
+    }
+  });
+  it('ID-19: the guide is a hairline from the measure\'s gap under the chosen pin down to the plot\'s foot, drawn under the lines and the points', () => {
+    expect(sourceOf('IdeaPageChart.jsx')).toContain("top: 'calc(var(--ip-guide-y) + var(--ip-guide-gap))'");
+    const host = draw(sample(1));
+    const guide = host.querySelector('[data-ip-guide]');
+    expect([styleOf(guide, 'position'), styleOf(guide, 'bottom'), styleOf(guide, 'width'), styleOf(guide, 'margin-left'), styleOf(guide, 'opacity')])
+      .toEqual(['absolute', '0px', '0px', '-0.5px', '0.55']);
+    expect(guide.getAttribute('style')).toContain(IB.teal);
+    expect(host.querySelector('[data-ip-plot]').firstElementChild).toBe(guide);
+    expect([...host.querySelector('[data-ip-plot]').children].slice(1, 3).map((el) => el.tagName.toLowerCase())).toEqual(['svg', 'svg']);
+  });
+  it('ID-19: each point\'s size and the guide\'s gap are the design\'s px at every width, set as the page\'s measures and read by one rule for each kind of point', () => {
+    const DESIGN = { '--ip-dot-r': '3px', '--ip-context-dot-r': '2.4px', '--ip-ring-r': '3px', '--ip-end-r': '3.4px', '--ip-guide-gap': '14px' };
+    const HOLLOW = { narrow: '1.5px', phone: '2px', wide: '2.4px' };
+    for (const w of ['narrow', 'phone', 'wide']) {
+      const m = measuresAt(w);
+      for (const [name, value] of Object.entries(DESIGN)) expect(m[name], `${w} ${name}`).toBe(value);
+      expect(m['--ip-hollow-r'], w).toBe(HOLLOW[w]);
+    }
+    expect(rulesOf(IP_CSS).filter((r) => /(^|[\s;])r\s*:/.test(r.body)).map((r) => [r.at, r.selector, r.body])).toEqual([
+      ['', '.ip-page [data-ip-dot="idea"]', 'r: var(--ip-dot-r);'],
+      ['', '.ip-page [data-ip-dot="context"]', 'r: var(--ip-context-dot-r);'],
+      ['', '.ip-page [data-ip-context-end]', 'r: var(--ip-ring-r);'],
+      ['', '.ip-page [data-ip-end]', 'r: var(--ip-end-r);'],
+      ['', '.ip-page [data-ip-hollow]', 'r: var(--ip-hollow-r);'],
+    ]);
+    // Each point keeps the phone's size in its own r, in the points' drawing, which has no box of its own (so px).
+    const phone = measuresAt('phone');
+    const own = (name) => phone[name].replace(/px$/, '');
+    const seen = new Set();
+    for (const view of [sample(1), loneLast(), sample(9)]) {
+      const host = draw(view);
+      expect(host.querySelector('[data-ip-points]').hasAttribute('viewBox')).toBe(false);
+      for (const [sel, name] of [['[data-ip-dot="idea"]', '--ip-dot-r'], ['[data-ip-dot="context"]', '--ip-context-dot-r'], ['[data-ip-context-end]', '--ip-ring-r'],
+        ['[data-ip-end]', '--ip-end-r'], ['[data-ip-hollow]', '--ip-hollow-r']]) {
+        for (const c of host.querySelectorAll(`[data-ip-points] ${sel}`)) { seen.add(sel); expect(c.getAttribute('r'), sel).toBe(own(name)); }
+      }
+      expect(host.querySelectorAll('[data-ip-plot] circle')).toHaveLength(host.querySelectorAll('[data-ip-points] circle').length);
+    }
+    expect(seen.size).toBe(5);
+  });
+  it('ID-9: the ring for a point that isn\'t final is smaller than the comparison\'s end ring at every width, and a run of them one session apart never touch at the narrowest page of each width, in sample 9\'s 60 sessions', () => {
+    // The chart's width at each width's narrowest page: the design's 320 phone's content (292 px), the phone's first
+    // page (340 px), and the wide page's first (900 px), whose chart column takes 1.75 of 2.75 shares after the 28 px gap.
+    const widths = { narrow: 292, phone: NARROW_BELOW_PX, wide: ((WIDE_FROM_PX - 28) * 1.75) / 2.75 };
+    const { sessions } = pageOf(sample(9)).chart;
+    expect(sessions).toBe(60);
+    const plotShare = (CHART_BOX.width - CHART_BOX.padLeft - CHART_BOX.padRight) / CHART_BOX.width;
+    for (const [w, chartPx] of Object.entries(widths)) {
+      const m = measuresAt(w);
+      // Each ring's reach: its radius and half its stroke (1 px for this ring, 1.6 for the comparison's).
+      const hollow = parseFloat(m['--ip-hollow-r']) + 0.5;
+      const ring = parseFloat(m['--ip-ring-r']) + 0.8;
+      expect(hollow, w).toBeLessThan(ring);
+      expect(2 * hollow, w).toBeLessThan((chartPx * plotShare) / sessions);
+    }
+    // The strokes those reaches read, as the points' module writes them.
+    const src = sourceOf('IdeaPageChart.jsx');
+    expect(src).toContain("style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1, strokeDasharray: '1 1' }}");
+    expect(src).toContain("style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1.6 }}");
+  });
+  it('ID-11: on a wide page the four groups are one grid\'s items: the head and marks first, the thesis beside them and the chart\'s group, the chart under the marks, the side under the thesis', () => {
+    expect(wideRule('.ip-page')).toMatch(/display: grid; grid-template-columns: minmax\(0, 1\.75fr\) minmax\(0, 1fr\); grid-template-rows: auto auto 1fr;\s*column-gap: 28px; row-gap: 0; align-items: start;/);
+    expect(['.ip-row', '.ip-lead', '.ip-thesis-col', '.ip-run', '.ip-side'].map(wideRule)).toEqual([
+      'display: contents;',
+      'grid-column: 1; grid-row: 1; margin-bottom: var(--ip-gap);',
+      'grid-column: 2; grid-row: 1 / span 2; margin-bottom: var(--ip-gap);',
+      'grid-column: 1; grid-row: 2 / span 2;',
+      'grid-column: 2; grid-row: 3; padding-top: 28px;',
+    ]);
+    // Only on a wide page: elsewhere the groups stay columns, and the one grid row set outside is the figures' own.
+    expect(rulesOf(IP_CSS).filter((r) => !r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`) && /grid-(row|column)\s*:|display:\s*contents/.test(r.body)).map((r) => r.selector)).toEqual(['.ip-figure']);
+    // The groups, in the reading order, in two rows of the page: the lead, the thesis when drawn, the chart's group, the
+    // side when the idea runs.
+    for (const n of SAMPLES) {
+      const page = pageOf(sample(n));
+      const host = draw(sample(n));
+      const rows = [...host.querySelector('.ip-page').children];
+      expect(rows.map((r) => r.className), `sample ${n}`).toEqual(['ip-row', 'ip-row']);
+      const thesis = partsOf(host).includes('thesis');
+      const running = ['holding', 'selling'].includes(page.state);
+      expect(rows.flatMap((r) => [...r.children].map((g) => g.className)), `sample ${n}`).toEqual([
+        'ip-col ip-lead', ...(thesis ? ['ip-col ip-thesis-col'] : []), 'ip-col ip-run', ...(running ? ['ip-col ip-side'] : [])]);
+      if (thesis) expect(host.querySelector('.ip-thesis-col [data-ip-part="thesis"]')).not.toBeNull();
+      if (partsOf(host).includes('chart')) expect(host.querySelector('.ip-run [data-ip-part="chart"]')).not.toBeNull();
+    }
+  });
+  it('ID-15: the forced palette\'s rule: every ring\'s shadow dropped, the chosen pin\'s ring an outline, the chart\'s strokes and dots in the system\'s text colour on its ground, and the guide too', () => {
+    expect(rulesOf(IP_CSS).filter((r) => r.at === FORCED_AT).map((r) => [r.selector, r.body])).toEqual([
+      ['.ip-page [data-ip-ring]', 'box-shadow: none !important;'],
+      ['.ip-page .ip-pin[aria-pressed="true"] [data-ip-ring]', 'outline: 2px solid Highlight; outline-offset: 2.5px;'],
+      ['.ip-page [data-ip-part="chart"] svg line, .ip-page [data-ip-part="chart"] svg path, .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"]', 'stroke: CanvasText !important;'],
+      ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"]', 'fill: CanvasText !important;'],
+      ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"]', 'fill: Canvas !important;'],
+      ['.ip-page [data-ip-guide]', 'border-color: CanvasText !important; opacity: 1 !important;'],
+    ]);
+    // What it reaches: each pin's ringed shape on the chart, the chosen one's among them, and no flat mark.
+    const host = draw(sample(10));
+    expect(host.querySelectorAll('[data-ip-plot] [data-ip-ring]')).toHaveLength(pageOf(sample(10)).pins.length);
+    expect(host.querySelectorAll('.ip-pin[aria-pressed="true"] [data-ip-ring]')).toHaveLength(1);
+    for (const el of host.querySelectorAll('[data-ip-ring]')) expect(styleOf(el, 'box-shadow'), 'the ring is drawn on this shape').not.toBeNull();
+    expect(host.querySelectorAll('[data-ip-part="legend"] [data-ip-ring], [data-ip-part="pin-panel"] [data-ip-ring], [data-ip-name] [data-ip-ring]')).toHaveLength(0);
+    // Every point is ink or ground: a dot filled and unstroked, or a ring on the page's ground.
+    for (const view of [sample(1), loneLast(), sample(9)]) {
+      for (const c of draw(view).querySelectorAll('[data-ip-points] circle')) {
+        const fill = c.getAttribute('data-ip-fill');
+        if (fill === 'ink') expect([[IB.ink, IB.ink2].includes(styleOf(c, 'fill')), styleOf(c, 'stroke')]).toEqual([true, null]);
+        else {
+          expect(fill).toBe('ground');
+          expect([styleOf(c, 'fill'), styleOf(c, 'stroke')]).toEqual([IB.bg, IB.ink2]);
+        }
+      }
+    }
+  });
+  it.each(PIN_SAMPLES)('ID-17: sample %i: each pin\'s button is described by its kind\'s legend entry, which holds the legend\'s words for that kind', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    pinButtons(host).forEach((b, k) => {
+      const id = b.getAttribute('aria-describedby');
+      expect(id, `pin ${k}`).toMatch(/^_r_[0-9a-z]+_-/);
+      const entry = document.getElementById(id);
+      expect(entry, `pin ${k}`).not.toBeNull();
+      expect(entry.parentElement.getAttribute('data-ip-part')).toBe('legend');
+      expect(entry.textContent).toBe(page.pinsLegend.find((e) => e.kind === page.pins[k].kind).text);
+    });
+    // The ids are each drawing's own: two drawings of one sample share none, and none repeats in one.
+    const ids = (h) => [...h.querySelectorAll('[id]')].map((el) => el.id);
+    const again = ids(draw(sample(n)));
+    expect(ids(host).filter((id) => again.includes(id))).toEqual([]);
+    expect(new Set(ids(host)).size).toBe(ids(host).length);
+    expect(ids(host)).toHaveLength(page.pinsLegend.length);
+  });
+  it('ID-23: sample 1\'s quotes are signed as the book signs them, each caption one text: its night\'s and its thesis\'s; a thesis that names neither who wrote it nor when has none', () => {
+    const host = draw(sample(1));
+    const captions = (sel) => [...host.querySelectorAll(`${sel} figcaption`)].map((c) => [c.textContent, textNodesOf(c).length]);
+    expect(captions('[data-ip-part="last-night"]')).toEqual([['Pellow’s desk · after the close, 17 Nov', 1]]);
+    expect(captions('[data-ip-part="pin-panel"]')).toEqual([['Pellow’s desk · after the close, 10 Nov', 1]]);
+    expect(captions('[data-ip-part="thesis"]')).toEqual([['Pellow’s desk · 30 Oct', 1]]);
+    const dateOnly = draw(planted(1, (v) => { v.thesis.byline = null; }));
+    expect([...dateOnly.querySelectorAll('[data-ip-part="thesis"] figcaption')].map((c) => c.textContent)).toEqual(['30 Oct']);
+    const bare = draw(planted(1, (v) => { v.thesis.byline = null; v.thesis.date = null; }));
+    expect(bare.querySelectorAll('[data-ip-part="thesis"] figcaption')).toHaveLength(0);
   });
 });
 
