@@ -1,0 +1,2727 @@
+{
+  "as_of": "2026-11-20",
+  "date_basis": "First documented public date in these editions; supporting claims and passages carry their own dates. This extract serves the November 20 paper test.",
+  "id_rule": "Listed company IDs are bare tickers. Other organizations use ORG: identifiers and a null ticker. Former THS is private.",
+  "scope": "One row per distinct documented company/product role, counterparty, or evidence stage. Read both endpoints. Blank other company means no named counterparty on this link. A partner classified as context implies no sale. Topic membership and aggregate financial claims alone do not create a bilateral link.",
+  "source_editions": {
+    "AI-INFRA": "collection/public/theme/2026-11-20.json",
+    "liquid-cooling": "collection/public/liquid/2026-11-20-v2.json",
+    "ai-data-center-electricity": "collection/public/power/2026-11-20-v2.json",
+    "networking": "collection/public/networking/2026-11-20.json",
+    "retail": "retail/public/2026-11-20.json"
+  },
+  "connections": [
+    {
+      "link_id": "AI-INFRA/AMD/amd-dc-revenue-growth-reported",
+      "company_id": "AMD",
+      "ticker": "AMD",
+      "company_name": "Advanced Micro Devices, Inc.",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [],
+      "product": "Instinct GPUs and EPYC processors",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "AMD attributed Data Center revenue growth to demand for EPYC processors and Instinct GPUs.",
+      "claim_id": "amd-dc-revenue-growth-reported",
+      "first_public_date": "2026-11-04",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "strong demand for our AMD EPYC processors and AMD Instinct GPUs",
+      "evidence": [
+        {
+          "source_id": "amd-full",
+          "passage_id": "dc-issuer-growth",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+          "source_public_date": "2026-11-04",
+          "locator": "Item 2, Results of Continuing Operations, Data Center, p. 28; opening paragraph",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "strong demand for our AMD EPYC processors and AMD Instinct GPUs"
+        },
+        {
+          "source_id": "amd-sec-index-0000002488-26-000191",
+          "passage_id": "dates",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/0000002488-26-000191-index.htm",
+          "source_public_date": "2026-11-04",
+          "locator": "Filing Date; Accepted; Period of Report fields",
+          "quote_status": "paraphrase",
+          "passage": "Filing Date: 2026-11-04. Accepted: 2026-11-03 at 18:00:17 America/New_York. Period end: 2026-09-26. The documented cutoff convention uses filing date, not acceptance or app receipt."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "amd-segment",
+          "first_public_date": "2026-11-04",
+          "sources": [
+            {
+              "source_id": "amd-q",
+              "passage_id": "dc-quarter-revenue",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/R27.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "R27, #id2, inner table 2, “Three Months Ended” → September 26, 2026 and September 27, 2025; (In millions); Net revenue → Data Center, row 6, value columns 5 / 11",
+              "quote_status": "paraphrase",
+              "passage": "Net revenue, USD millions: 2026 $8,546; 2025 $4,341."
+            },
+            {
+              "source_id": "amd-full",
+              "passage_id": "quarter-basis",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Note 2, Basis of Presentation; Note 4, Segment Reporting, definition and table",
+              "quote_status": "paraphrase",
+              "passage": "Both quarters had 13 weeks. AMD Data Center covers server CPUs and several other product types in addition to GPUs. The segment measure excludes unallocated All Other expenses and credits. Note 2 notes general prior-period presentation reclassifications; the supplied filing does not identify a Data Center-specific recast."
+            },
+            {
+              "source_id": "amd-sec-index-0000002488-26-000191",
+              "passage_id": "dates",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/0000002488-26-000191-index.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Filing Date; Accepted; Period of Report fields",
+              "quote_status": "paraphrase",
+              "passage": "Filing Date: 2026-11-04. Accepted: 2026-11-03 at 18:00:17 America/New_York. Period end: 2026-09-26. The documented cutoff convention uses filing date, not acceptance or app receipt."
+            }
+          ]
+        },
+        {
+          "claim_id": "amd-gap",
+          "first_public_date": "2026-11-04",
+          "sources": [
+            {
+              "source_id": "amd-q",
+              "passage_id": "dc-quarter-revenue",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/R27.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "R27, #id2, inner table 2, “Three Months Ended” → September 26, 2026 and September 27, 2025; (In millions); Net revenue → Data Center, row 6, value columns 5 / 11",
+              "quote_status": "paraphrase",
+              "passage": "Net revenue, USD millions: 2026 $8,546; 2025 $4,341."
+            },
+            {
+              "source_id": "amd-full",
+              "passage_id": "quarter-basis",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Note 2, Basis of Presentation; Note 4, Segment Reporting, definition and table",
+              "quote_status": "paraphrase",
+              "passage": "Both quarters had 13 weeks. AMD Data Center covers server CPUs and several other product types in addition to GPUs. The segment measure excludes unallocated All Other expenses and credits. Note 2 notes general prior-period presentation reclassifications; the supplied filing does not identify a Data Center-specific recast."
+            },
+            {
+              "source_id": "amd-full",
+              "passage_id": "dc-issuer-growth",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Item 2, Results of Continuing Operations, Data Center, p. 28; opening paragraph",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "strong demand for our AMD EPYC processors and AMD Instinct GPUs"
+            },
+            {
+              "source_id": "amd-sec-index-0000002488-26-000191",
+              "passage_id": "dates",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/0000002488-26-000191-index.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Filing Date; Accepted; Period of Report fields",
+              "quote_status": "paraphrase",
+              "passage": "Filing Date: 2026-11-04. Accepted: 2026-11-03 at 18:00:17 America/New_York. Period end: 2026-09-26. The documented cutoff convention uses filing date, not acceptance or app receipt."
+            }
+          ]
+        },
+        {
+          "claim_id": "amd-dc-operating-income",
+          "first_public_date": "2026-11-04",
+          "sources": [
+            {
+              "source_id": "amd-q",
+              "passage_id": "dc-quarter-profit",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/R27.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "R27, #id2, inner table 2, “Three Months Ended” → September 26, 2026 and September 27, 2025; (In millions); Operating income (loss) → Data Center",
+              "quote_status": "paraphrase",
+              "passage": "Segment operating income, USD millions: 2026 $2,882; 2025 $1,074."
+            },
+            {
+              "source_id": "amd-full",
+              "passage_id": "quarter-basis",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/amd-20260926.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Note 2, Basis of Presentation; Note 4, Segment Reporting, definition and table",
+              "quote_status": "paraphrase",
+              "passage": "Both quarters had 13 weeks. AMD Data Center covers server CPUs and several other product types in addition to GPUs. The segment measure excludes unallocated All Other expenses and credits. Note 2 notes general prior-period presentation reclassifications; the supplied filing does not identify a Data Center-specific recast."
+            },
+            {
+              "source_id": "amd-sec-index-0000002488-26-000191",
+              "passage_id": "dates",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/0000002488-26-000191-index.htm",
+              "source_public_date": "2026-11-04",
+              "locator": "Filing Date; Accepted; Period of Report fields",
+              "quote_status": "paraphrase",
+              "passage": "Filing Date: 2026-11-04. Accepted: 2026-11-03 at 18:00:17 America/New_York. Period end: 2026-09-26. The documented cutoff convention uses filing date, not acceptance or app receipt."
+            }
+          ]
+        }
+      ],
+      "unknown": "Revenue and profit attributable to Instinct alone.",
+      "next_check": "Check AMD’s next segment note for a two-period product split."
+    },
+    {
+      "link_id": "AI-INFRA/MOD/mod-offers-airedale-cdu",
+      "company_id": "MOD",
+      "ticker": "MOD",
+      "company_name": "Modine Manufacturing Company",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [],
+      "product": "Airedale coolant distribution units",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Modine offers coolant distribution units under its Airedale brand.",
+      "claim_id": "mod-offers-airedale-cdu",
+      "first_public_date": "2025-03-05",
+      "source_url": "https://investors.modine.com/news/news-details/2025/Airedale-by-Modine-Unveils-Expanded-Capacities-for-Coolant-Distribution-Unit/default.aspx",
+      "quote_status": "paraphrase",
+      "source_passage": "Modine expanded its Airedale coolant distribution unit line. The initial unit had a capacity of 1 MW. The company described models ranging from 400 kW to 2 MW.",
+      "evidence": [
+        {
+          "source_id": "M1",
+          "passage_id": null,
+          "source_url": "https://investors.modine.com/news/news-details/2025/Airedale-by-Modine-Unveils-Expanded-Capacities-for-Coolant-Distribution-Unit/default.aspx",
+          "source_public_date": "2025-03-05",
+          "locator": "Opening and capacity description",
+          "quote_status": "paraphrase",
+          "passage": "Modine expanded its Airedale coolant distribution unit line. The initial unit had a capacity of 1 MW. The company described models ranging from 400 kW to 2 MW."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "mod-airedale-cdu-type",
+          "first_public_date": "2025-03-05",
+          "sources": [
+            {
+              "source_id": "M1",
+              "passage_id": null,
+              "source_url": "https://investors.modine.com/news/news-details/2025/Airedale-by-Modine-Unveils-Expanded-Capacities-for-Coolant-Distribution-Unit/default.aspx",
+              "source_public_date": "2025-03-05",
+              "locator": "Opening and capacity description",
+              "quote_status": "paraphrase",
+              "passage": "Modine expanded its Airedale coolant distribution unit line. The initial unit had a capacity of 1 MW. The company described models ranging from 400 kW to 2 MW."
+            }
+          ]
+        },
+        {
+          "claim_id": "mod-airedale-product-economics-gap",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "M1",
+              "passage_id": null,
+              "source_url": "https://investors.modine.com/news/news-details/2025/Airedale-by-Modine-Unveils-Expanded-Capacities-for-Coolant-Distribution-Unit/default.aspx",
+              "source_public_date": "2025-03-05",
+              "locator": "Opening and capacity description",
+              "quote_status": "paraphrase",
+              "passage": "Modine expanded its Airedale coolant distribution unit line. The initial unit had a capacity of 1 MW. The company described models ranging from 400 kW to 2 MW."
+            },
+            {
+              "source_id": "M3",
+              "passage_id": null,
+              "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+              "source_public_date": "2026-11-03",
+              "locator": "CEO comments; Second Quarter Segment Review; Segment operating results (unaudited), three-month Data Centers rows.",
+              "quote_status": "paraphrase",
+              "passage": "For the three months ended September 30, 2026, Data Centers segment sales totaled $439.7 million, versus $225.0 million for the comparable 2025 quarter. The issuer reported 95% growth, primarily from greater sales to North American hyperscale customers. Commercial HVAC reported sales of $285.5 million, versus $232.9 million, up 23%. Management also mentioned data center cooling opportunities within Commercial HVAC."
+            }
+          ]
+        }
+      ],
+      "unknown": "Recognized CDU sales and profit.",
+      "next_check": "Look for two comparable periods of Airedale CDU revenue and costs in Modine’s results."
+    },
+    {
+      "link_id": "AI-INFRA/MOD/mod-airedale-future-capacity-agreement",
+      "company_id": "MOD",
+      "ticker": "MOD",
+      "company_name": "Modine Manufacturing Company",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [],
+      "product": "Airedale cooling capacity for an unnamed data-center customer",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Modine committed future Airedale cooling capacity to an unnamed strategic data-center customer.",
+      "claim_id": "mod-airedale-future-capacity-agreement",
+      "first_public_date": "2026-05-26",
+      "source_url": "https://investors.modine.com/news/news-details/2026/Modine-Announces-Landmark-4-Billion-Long-Term-Capacity-Agreement-through-2029-with-Strategic-Data-Center-Customer-for-Airedale-by-Modine-Cooling-Solutions/default.aspx",
+      "quote_status": "paraphrase",
+      "source_passage": "Under an agreement with a strategic data center customer, Modine guaranteed capacity for more than $4 billion of Airedale cooling products during calendar years 2027 through 2029. The customer paid $165 million upfront to support capacity investment and related expenditures.",
+      "evidence": [
+        {
+          "source_id": "M2",
+          "passage_id": null,
+          "source_url": "https://investors.modine.com/news/news-details/2026/Modine-Announces-Landmark-4-Billion-Long-Term-Capacity-Agreement-through-2029-with-Strategic-Data-Center-Customer-for-Airedale-by-Modine-Cooling-Solutions/default.aspx",
+          "source_public_date": "2026-05-26",
+          "locator": "Opening terms",
+          "quote_status": "paraphrase",
+          "passage": "Under an agreement with a strategic data center customer, Modine guaranteed capacity for more than $4 billion of Airedale cooling products during calendar years 2027 through 2029. The customer paid $165 million upfront to support capacity investment and related expenditures."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "mod-airedale-customer-advance",
+          "first_public_date": "2026-05-26",
+          "sources": [
+            {
+              "source_id": "M2",
+              "passage_id": null,
+              "source_url": "https://investors.modine.com/news/news-details/2026/Modine-Announces-Landmark-4-Billion-Long-Term-Capacity-Agreement-through-2029-with-Strategic-Data-Center-Customer-for-Airedale-by-Modine-Cooling-Solutions/default.aspx",
+              "source_public_date": "2026-05-26",
+              "locator": "Opening terms",
+              "quote_status": "paraphrase",
+              "passage": "Under an agreement with a strategic data center customer, Modine guaranteed capacity for more than $4 billion of Airedale cooling products during calendar years 2027 through 2029. The customer paid $165 million upfront to support capacity investment and related expenditures."
+            }
+          ]
+        },
+        {
+          "claim_id": "mod-airedale-agreement-economics-gap",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "M2",
+              "passage_id": null,
+              "source_url": "https://investors.modine.com/news/news-details/2026/Modine-Announces-Landmark-4-Billion-Long-Term-Capacity-Agreement-through-2029-with-Strategic-Data-Center-Customer-for-Airedale-by-Modine-Cooling-Solutions/default.aspx",
+              "source_public_date": "2026-05-26",
+              "locator": "Opening terms",
+              "quote_status": "paraphrase",
+              "passage": "Under an agreement with a strategic data center customer, Modine guaranteed capacity for more than $4 billion of Airedale cooling products during calendar years 2027 through 2029. The customer paid $165 million upfront to support capacity investment and related expenditures."
+            },
+            {
+              "source_id": "M3",
+              "passage_id": null,
+              "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+              "source_public_date": "2026-11-03",
+              "locator": "CEO comments; Second Quarter Segment Review; Segment operating results (unaudited), three-month Data Centers rows.",
+              "quote_status": "paraphrase",
+              "passage": "For the three months ended September 30, 2026, Data Centers segment sales totaled $439.7 million, versus $225.0 million for the comparable 2025 quarter. The issuer reported 95% growth, primarily from greater sales to North American hyperscale customers. Commercial HVAC reported sales of $285.5 million, versus $232.9 million, up 23%. Management also mentioned data center cooling opportunities within Commercial HVAC."
+            }
+          ]
+        }
+      ],
+      "unknown": "Customer identity, actual deliveries and contract earnings.",
+      "next_check": "Check Modine’s contract and quarterly disclosures for recognized sales on this agreement."
+    },
+    {
+      "link_id": "AI-INFRA/MOD/mod-data-centers-sep26-sales",
+      "company_id": "MOD",
+      "ticker": "MOD",
+      "company_name": "Modine Manufacturing Company",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [],
+      "product": "Data Centers segment, multiple cooling products",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Modine reported higher Data Centers segment sales and attributed much of the increase to North American hyperscale customers.",
+      "claim_id": "mod-data-centers-sep26-sales",
+      "first_public_date": "2026-11-03",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+      "quote_status": "paraphrase",
+      "source_passage": "For the three months ended September 30, 2026, Data Centers segment sales totaled $439.7 million, versus $225.0 million for the comparable 2025 quarter. The issuer reported 95% growth, primarily from greater sales to North American hyperscale customers. Commercial HVAC reported sales of $285.5 million, versus $232.9 million, up 23%. Management also mentioned data center cooling opportunities within Commercial HVAC.",
+      "evidence": [
+        {
+          "source_id": "M3",
+          "passage_id": "dc-sales",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+          "source_public_date": "2026-11-03",
+          "locator": "Second Quarter Segment Review, Data Centers bullet",
+          "quote_status": "paraphrase",
+          "passage": "For the three months ended September 30, 2026, Data Centers segment sales totaled $439.7 million, versus $225.0 million for the comparable 2025 quarter. The issuer reported 95% growth, primarily from greater sales to North American hyperscale customers. Commercial HVAC reported sales of $285.5 million, versus $232.9 million, up 23%. Management also mentioned data center cooling opportunities within Commercial HVAC."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "mod-data-centers-sep26-gross-margin",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "M3",
+              "passage_id": "dc-gross-margin",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+              "source_public_date": "2026-11-03",
+              "locator": "Segment operating results (unaudited) > Gross profit > Data Centers row, three months ended September 30, 2026 and 2025, $ and % of sales columns (offline modine-sec-text.md, lines 188–206).",
+              "quote_status": "paraphrase",
+              "passage": "Modine directly reported Data Centers segment gross margin of 24.4% and 19.7%, and gross profit of $54.9 million and $86.6 million, for the three months ended September 30, 2025 and 2026, respectively. The margin fell 4.7 percentage points while gross profit dollars rose."
+            }
+          ]
+        },
+        {
+          "claim_id": "mod-data-centers-sep26-operating-income",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "M3",
+              "passage_id": "dc-operating-income",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+              "source_public_date": "2026-11-03",
+              "locator": "Second Quarter Segment Review, following the Data Centers bullet. Operating income table, Data Centers row, three months ended September 30 columns.",
+              "quote_status": "paraphrase",
+              "passage": "Modine reported Data Centers segment operating income of $61.2 million for the three months ended 2026-09-30, versus $35.9 million for the three months ended 2025-09-30 (70% year-over-year growth, as reported)."
+            }
+          ]
+        },
+        {
+          "claim_id": "mod-commercial-hvac-cooling-scope",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "M3",
+              "passage_id": null,
+              "source_url": "https://www.sec.gov/Archives/edgar/data/67347/000110465926122032/mod-ex99d1.htm",
+              "source_public_date": "2026-11-03",
+              "locator": "CEO comments; Second Quarter Segment Review; Segment operating results (unaudited), three-month Data Centers rows.",
+              "quote_status": "paraphrase",
+              "passage": "For the three months ended September 30, 2026, Data Centers segment sales totaled $439.7 million, versus $225.0 million for the comparable 2025 quarter. The issuer reported 95% growth, primarily from greater sales to North American hyperscale customers. Commercial HVAC reported sales of $285.5 million, versus $232.9 million, up 23%. Management also mentioned data center cooling opportunities within Commercial HVAC."
+            }
+          ]
+        }
+      ],
+      "unknown": "How much came from any one customer or product.",
+      "next_check": "Check the next segment reconciliation for product revenue and gross profit."
+    },
+    {
+      "link_id": "AI-INFRA/AVGO/tomahawk-6-shipping",
+      "company_id": "AVGO",
+      "ticker": "AVGO",
+      "company_name": "Broadcom Inc.",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [
+        "networking"
+      ],
+      "product": "Tomahawk 6 Ethernet switch silicon",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Broadcom reported shipping its Tomahawk 6 series.",
+      "claim_id": "tomahawk-6-shipping",
+      "first_public_date": "2025-06-03",
+      "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-ships-tomahawk-6-worlds-first-1024-tbps-switch",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "Broadcom Inc. (NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip",
+      "evidence": [
+        {
+          "source_id": "broadcom-ir-2025-06-03-tomahawk-6",
+          "passage_id": "shipping",
+          "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-ships-tomahawk-6-worlds-first-1024-tbps-switch",
+          "source_public_date": "2025-06-03",
+          "locator": "Opening dateline paragraph, first sentence",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Broadcom Inc. (NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip"
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Units, buyers and recognized chip revenue.",
+      "next_check": "Check Broadcom’s next product or earnings disclosure for amounts on the same silicon family."
+    },
+    {
+      "link_id": "AI-INFRA/HPE/tomahawk-6-hpe-qfx5250-shipment",
+      "company_id": "HPE",
+      "ticker": "HPE",
+      "company_name": "Hewlett Packard Enterprise Company",
+      "theme": "AI-INFRA",
+      "theme_name": "AI earnings and infrastructure",
+      "also_in_editions": [],
+      "product": "QFX5250-64OE-L switch and its Tomahawk 6 ASIC",
+      "role": "supplier",
+      "other_company_id": "AVGO",
+      "other_company_ticker": "AVGO",
+      "other_company": "Broadcom Inc.",
+      "other_role": "supplier",
+      "link": "HPE reported shipping its QFX5250-64OE-L switch powered by Broadcom’s Tomahawk 6.",
+      "claim_id": "tomahawk-6-hpe-qfx5250-shipment",
+      "first_public_date": "2026-06-17",
+      "source_url": "https://techpost.hpe.com/articles/industry-first-16t-liquid-cooled-sw-qfx5250-64oe-l/article/",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "HPE Juniper Networking has started shipping the industry's first 102.4 Tbps data center switch, featuring 64 x 1.6 Tbps OSFP-RHS ports",
+      "evidence": [
+        {
+          "source_id": "hpe-2026-06-17-qfx5250",
+          "passage_id": "ship",
+          "source_url": "https://techpost.hpe.com/articles/industry-first-16t-liquid-cooled-sw-qfx5250-64oe-l/article/",
+          "source_public_date": "2026-06-17",
+          "locator": "Lead paragraph of the QFX5250-64OE-L article; raw HTML line 75",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "HPE Juniper Networking has started shipping the industry's first 102.4 Tbps data center switch, featuring 64 x 1.6 Tbps OSFP-RHS ports"
+        },
+        {
+          "source_id": "hpe-2026-06-17-qfx5250",
+          "passage_id": "sku",
+          "source_url": "https://techpost.hpe.com/articles/industry-first-16t-liquid-cooled-sw-qfx5250-64oe-l/article/",
+          "source_public_date": "2026-06-17",
+          "locator": "Article H1; raw HTML line 75",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Industry First 1.6T Liquid Cooled Switch: QFX5250-64OE-L"
+        },
+        {
+          "source_id": "hpe-2026-06-17-qfx5250",
+          "passage_id": "chassis",
+          "source_url": "https://techpost.hpe.com/articles/industry-first-16t-liquid-cooled-sw-qfx5250-64oe-l/article/",
+          "source_public_date": "2026-06-17",
+          "locator": "QFX5250 - SKU’s, Table 7, chassis description; raw HTML line 75",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "64x1600GbE OSFP switch, DC, Liquid Cooled Integrated ORv3"
+        },
+        {
+          "source_id": "hpe-2026-06-17-qfx5250",
+          "passage_id": "asic",
+          "source_url": "https://techpost.hpe.com/articles/industry-first-16t-liquid-cooled-sw-qfx5250-64oe-l/article/",
+          "source_public_date": "2026-06-17",
+          "locator": "FORWARDING ARCHITECTURE, opening sentence; raw HTML line 75",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "The system is powered by a single Broadcom Tomahawk 6 delivering up to 102.4 Tbps of switching capacity."
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Order volume, realized product sales and purchaser identity.",
+      "next_check": "Check HPE’s product and earnings updates for chassis shipments or sales."
+    },
+    {
+      "link_id": "liquid-cooling/AAON/aaon-coil-basx-liquid-q3-25",
+      "company_id": "AAON",
+      "ticker": "AAON",
+      "company_name": "AAON, Inc.",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "BASX-branded liquid-cooling equipment inside Coil Products",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "AAON reported sales of BASX-branded liquid-cooling products inside Coil Products.",
+      "claim_id": "aaon-coil-basx-liquid-q3-25",
+      "first_public_date": "2025-11-06",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414225000197/aaonq32025pressreleaseexs.htm",
+      "quote_status": "paraphrase",
+      "source_passage": "The September 2025 quarter exhibit attributes $46.5 million in BASX-branded liquid-cooling product sales to AAON Coil Products.",
+      "evidence": [
+        {
+          "source_id": "aaon-q3-25-ex99",
+          "passage_id": "sales",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414225000197/aaonq32025pressreleaseexs.htm",
+          "source_public_date": "2025-11-06",
+          "locator": "Segment Results > AAON Coil Products, first sales paragraph immediately after the segment table. The $46.5 million in BASX-branded liquid cooling product sales refers to the three months ended September 30, 2025.",
+          "quote_status": "paraphrase",
+          "passage": "The September 2025 quarter exhibit attributes $46.5 million in BASX-branded liquid-cooling product sales to AAON Coil Products."
+        },
+        {
+          "source_id": "aaon-q3-25-deck",
+          "passage_id": "slide-9",
+          "source_url": "https://investors.theaaongroup.com/files/doc_financials/2025/q3/AAON-Q3-2025-Earnings-Call-Presentation.pdf",
+          "source_public_date": "2025-11-06",
+          "locator": "Slide 9, AAON Coil Products, Q3 Highlights, first bullet",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Net sales increase of $35.0M, or 99.4%, driven by $46.5 million of BASX-branded liquid cooling sales, partially offset by an $10.9M decline in AAON-branded sales"
+        },
+        {
+          "source_id": "aaon-q3-25-deck",
+          "passage_id": "slide-7",
+          "source_url": "https://investors.theaaongroup.com/files/doc_financials/2025/q3/AAON-Q3-2025-Earnings-Call-Presentation.pdf",
+          "source_public_date": "2025-11-06",
+          "locator": "Slide 7, Q3 2025 summary, Q3 Highlights, second bullet",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "BASX-branded sales growth was driven by robust demand from the data center market, including $46.5 million of liquid cooling equipment"
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "aaon-coil-basx-liquid-q3-26",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "sales",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "Segment Results > AAON Coil Products, first sales paragraph immediately after the segment table. The $165.5 million and 255.6% YoY refer to BASX-branded liquid cooling sales, not total segment sales. Restatement: see the restatement and material weakness section and closing restatement tables.",
+              "quote_status": "paraphrase",
+              "passage": "AAON reports $165.5 million of BASX-branded liquid-cooling equipment sales and 255.6% growth within AAON Coil Products, not the separate BASX segment."
+            }
+          ]
+        },
+        {
+          "claim_id": "aaon-coil-basx-liquid-yoy-reported",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "sales",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "Segment Results > AAON Coil Products, first sales paragraph immediately after the segment table. The $165.5 million and 255.6% YoY refer to BASX-branded liquid cooling sales, not total segment sales. Restatement: see the restatement and material weakness section and closing restatement tables.",
+              "quote_status": "paraphrase",
+              "passage": "AAON reports $165.5 million of BASX-branded liquid-cooling equipment sales and 255.6% growth within AAON Coil Products, not the separate BASX segment."
+            }
+          ]
+        },
+        {
+          "claim_id": "lc2-aaon-coil-q3-26-liquid-gross-profit-gap",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "aaon-q3-25-ex99",
+              "passage_id": "sales",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414225000197/aaonq32025pressreleaseexs.htm",
+              "source_public_date": "2025-11-06",
+              "locator": "Segment Results > AAON Coil Products, first sales paragraph immediately after the segment table. The $46.5 million in BASX-branded liquid cooling product sales refers to the three months ended September 30, 2025.",
+              "quote_status": "paraphrase",
+              "passage": "The September 2025 quarter exhibit attributes $46.5 million in BASX-branded liquid-cooling product sales to AAON Coil Products."
+            },
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "sales",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "Segment Results > AAON Coil Products, first sales paragraph immediately after the segment table. The $165.5 million and 255.6% YoY refer to BASX-branded liquid cooling sales, not total segment sales. Restatement: see the restatement and material weakness section and closing restatement tables.",
+              "quote_status": "paraphrase",
+              "passage": "AAON reports $165.5 million of BASX-branded liquid-cooling equipment sales and 255.6% growth within AAON Coil Products, not the separate BASX segment."
+            },
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "segment-gross-profit",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "Segment Results / AAON Coil Products, three-month table. Use the last and first columns for the two September quarters. Row: gross profit.",
+              "quote_status": "paraphrase",
+              "passage": "Selected transcription, USD thousands: 2025-09-30 7,758; 2026-09-30 49,792. The table covers the AAON Coil Products segment. The following sales paragraph gives a narrower BASX-branded liquid-cooling figure. The next table in the filing describes a separate BASX segment."
+            },
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "segment-gross-margin",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "Segment Results / AAON Coil Products, three-month table. Use the last and first columns for the two September quarters. Row: gross profit margin.",
+              "quote_status": "paraphrase",
+              "passage": "Selected transcription, percent: 2025-09-30 11.0; 2026-09-30 25.8. The table covers the AAON Coil Products segment. The following sales paragraph gives a narrower BASX-branded liquid-cooling figure. The next table in the filing describes a separate BASX segment."
+            },
+            {
+              "source_id": "aaon-q3-26-ex99",
+              "passage_id": "segment-commentary",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+              "source_public_date": "2026-11-09",
+              "locator": "AAON Coil Products, two paragraphs beneath the table, immediately before BASX.",
+              "quote_status": "paraphrase",
+              "passage": "AAON cited higher prices on the existing backlog to offset inflation and other costs, more efficient use of labor, greater absorption of overhead, and increased production volume."
+            }
+          ]
+        }
+      ],
+      "unknown": "Gross profit of this product line and CDU-only sales.",
+      "next_check": "Check AAON’s Coil Products disclosure for revenue and gross profit on the same branded line."
+    },
+    {
+      "link_id": "liquid-cooling/ECL/ecolab-acquired-coolit",
+      "company_id": "ECL",
+      "ticker": "ECL",
+      "company_name": "Ecolab Inc.",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Ownership of CoolIT, a liquid-cooling business",
+      "role": "context",
+      "other_company_id": "ORG:COOLIT",
+      "other_company_ticker": null,
+      "other_company": "CoolIT Systems",
+      "other_role": "supplier",
+      "link": "Ecolab acquired CoolIT, giving Ecolab exposure to a business supplying data-center cooling.",
+      "claim_id": "ecolab-acquired-coolit",
+      "first_public_date": "2026-07-02",
+      "source_url": "https://www.ecolab.com/en-us/media-center/news/ecolab-closes-coolit-acquisition-and-expands-ai-cooling-platform",
+      "quote_status": "paraphrase",
+      "source_passage": "Ecolab announced the closing of its acquisition of CoolIT. Ecolab attributed CoolIT’s broader sales growth to demand for data-center liquid cooling.",
+      "evidence": [
+        {
+          "source_id": "ecolab-coolit-close-260702",
+          "passage_id": "close-and-growth",
+          "source_url": "https://www.ecolab.com/en-us/media-center/news/ecolab-closes-coolit-acquisition-and-expands-ai-cooling-platform",
+          "source_public_date": "2026-07-02",
+          "locator": "Opening transaction and sales paragraphs. The following platform discussion identifies CDUs and cold plates.",
+          "quote_status": "paraphrase",
+          "passage": "Ecolab announced the closing of its acquisition of CoolIT. Ecolab attributed CoolIT’s broader sales growth to demand for data-center liquid cooling."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "coolit-company-ytd-sales-growth",
+          "first_public_date": "2026-07-02",
+          "sources": [
+            {
+              "source_id": "ecolab-coolit-close-260702",
+              "passage_id": "growth-quote",
+              "source_url": "https://www.ecolab.com/en-us/media-center/news/ecolab-closes-coolit-acquisition-and-expands-ai-cooling-platform",
+              "source_public_date": "2026-07-02",
+              "locator": "Opening transaction and sales paragraphs. The following platform discussion identifies CDUs and cold plates.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "year‑to‑date sales have grown more than 100%"
+            },
+            {
+              "source_id": "ecolab-coolit-close-260702",
+              "passage_id": "close-and-growth",
+              "source_url": "https://www.ecolab.com/en-us/media-center/news/ecolab-closes-coolit-acquisition-and-expands-ai-cooling-platform",
+              "source_public_date": "2026-07-02",
+              "locator": "Opening transaction and sales paragraphs. The following platform discussion identifies CDUs and cold plates.",
+              "quote_status": "paraphrase",
+              "passage": "Ecolab announced the closing of its acquisition of CoolIT. Ecolab attributed CoolIT’s broader sales growth to demand for data-center liquid cooling."
+            }
+          ]
+        },
+        {
+          "claim_id": "lc2-ecolab-coolit-global-water-inclusion",
+          "first_public_date": "2026-10-29",
+          "sources": [
+            {
+              "source_id": "lc2-ecolab-q3-10q",
+              "passage_id": "acquisitions",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/31462/000162828026068208/ecl-20260930.htm",
+              "source_public_date": "2026-10-29",
+              "locator": "Note 3, Acquisitions, CoolIT Systems Acquisition, opening paragraphs",
+              "quote_status": "paraphrase",
+              "passage": "After the July 2 acquisition, Ecolab included CoolIT in Global Water, a reportable segment, in the third quarter. It omits pro forma financial information for this transaction on materiality grounds."
+            }
+          ]
+        }
+      ],
+      "unknown": "Product-level contribution to Ecolab’s profit.",
+      "next_check": "Check Ecolab’s acquisition and segment notes for CoolIT’s contribution."
+    },
+    {
+      "link_id": "liquid-cooling/ORG:COOLIT/coolit-server-loop-production",
+      "company_id": "ORG:COOLIT",
+      "ticker": null,
+      "company_name": "CoolIT Systems",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Server cold-plate loops",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "CoolIT reported producing tens of thousands of server cold-plate loops per month.",
+      "claim_id": "coolit-server-loop-production",
+      "first_public_date": "2026-02-25",
+      "source_url": "https://www.coolitsystems.com/resources/news/coolit-25-years-liquid-cooling/",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "10,000s of server coldplate loops per month",
+      "evidence": [
+        {
+          "source_id": "coolit-loop-output-260225",
+          "passage_id": "production-quote",
+          "source_url": "https://www.coolitsystems.com/resources/news/coolit-25-years-liquid-cooling/",
+          "source_public_date": "2026-02-25",
+          "locator": "First two body paragraphs. The second paragraph lists concurrent output in three product families.",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "10,000s of server coldplate loops per month"
+        },
+        {
+          "source_id": "coolit-loop-output-260225",
+          "passage_id": "assembly-scope",
+          "source_url": "https://www.coolitsystems.com/resources/news/coolit-25-years-liquid-cooling/",
+          "source_public_date": "2026-02-25",
+          "locator": "First two body paragraphs. The second paragraph lists concurrent output in three product families.",
+          "quote_status": "paraphrase",
+          "passage": "CoolIT put monthly loop production in the tens of thousands. It also manufactures CDUs and rack manifolds. The capacity increase in the first paragraph covers multiple product lines."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "coolit-loop-assembly-scope",
+          "first_public_date": "2026-02-25",
+          "sources": [
+            {
+              "source_id": "coolit-loop-output-260225",
+              "passage_id": "production-quote",
+              "source_url": "https://www.coolitsystems.com/resources/news/coolit-25-years-liquid-cooling/",
+              "source_public_date": "2026-02-25",
+              "locator": "First two body paragraphs. The second paragraph lists concurrent output in three product families.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "10,000s of server coldplate loops per month"
+            },
+            {
+              "source_id": "coolit-loop-output-260225",
+              "passage_id": "assembly-scope",
+              "source_url": "https://www.coolitsystems.com/resources/news/coolit-25-years-liquid-cooling/",
+              "source_public_date": "2026-02-25",
+              "locator": "First two body paragraphs. The second paragraph lists concurrent output in three product families.",
+              "quote_status": "paraphrase",
+              "passage": "CoolIT put monthly loop production in the tens of thousands. It also manufactures CDUs and rack manifolds. The capacity increase in the first paragraph covers multiple product lines."
+            }
+          ]
+        }
+      ],
+      "unknown": "Shipment count, unit sales and buyer identities.",
+      "next_check": "Check CoolIT’s next production disclosure for shipped assemblies and their customers."
+    },
+    {
+      "link_id": "liquid-cooling/ORG:COOLIT/coolit-15kw-demonstration",
+      "company_id": "ORG:COOLIT",
+      "ticker": null,
+      "company_name": "CoolIT Systems",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Demonstration cold-plate design",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "CoolIT demonstrated a 15 kW single-phase cold-plate design under specified test conditions.",
+      "claim_id": "coolit-15kw-demonstration",
+      "first_public_date": "2026-06-01",
+      "source_url": "https://www.coolitsystems.com/resources/news/15kw_press_release/",
+      "quote_status": "paraphrase",
+      "source_passage": "CoolIT demonstrated a 15 kW design and compared its thermal capacity with a previous 4 kW design. The company identified the water-glycol test conditions.",
+      "evidence": [
+        {
+          "source_id": "coolit-15kw-260601",
+          "passage_id": "test-conditions",
+          "source_url": "https://www.coolitsystems.com/resources/news/15kw_press_release/",
+          "source_public_date": "2026-06-01",
+          "locator": "Opening and test description identifying the earlier 4 kW design and the coolant conditions.",
+          "quote_status": "paraphrase",
+          "passage": "CoolIT demonstrated a 15 kW design and compared its thermal capacity with a previous 4 kW design. The company identified the water-glycol test conditions."
+        },
+        {
+          "source_id": "coolit-15kw-260601",
+          "passage_id": "prior-design-quote",
+          "source_url": "https://www.coolitsystems.com/resources/news/15kw_press_release/",
+          "source_public_date": "2026-06-01",
+          "locator": "Opening and test description identifying the earlier 4 kW design and the coolant conditions.",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "4kW coldplate design"
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Commercial orders, customers and operating installations.",
+      "next_check": "Look for an operator identifying this design in service."
+    },
+    {
+      "link_id": "liquid-cooling/VRT/coolphase-300-offer",
+      "company_id": "VRT",
+      "ticker": "VRT",
+      "company_name": "Vertiv Holdings Co",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "CoolPhase CDU 300",
+      "role": "supplier",
+      "other_company_id": "ORG:US-SIGNAL",
+      "other_company_ticker": null,
+      "other_company": "US Signal",
+      "other_role": "operator",
+      "link": "Vertiv supplied CoolPhase CDU 300 equipment for a US Signal colocation retrofit.",
+      "claim_id": "coolphase-300-offer",
+      "first_public_date": "2026-07-14",
+      "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+      "quote_status": "paraphrase",
+      "source_passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order.",
+      "evidence": [
+        {
+          "source_id": "cdu-us-signal-260714",
+          "passage_id": "why",
+          "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+          "source_public_date": "2026-07-14",
+          "locator": "Reply on why US Signal moved toward liquid cooling",
+          "quote_status": "paraphrase",
+          "passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "us-signal-installed-coolphase",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "operation",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Tom DeJonge, US Signal VP of Facility Engineering, replying to Zoe Turner on CoolPhase performance and flexibility",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "We installed seven units but are only running two or three as the customer adds load"
+            }
+          ]
+        },
+        {
+          "claim_id": "us-signal-rack-driver",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "why",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Reply on why US Signal moved toward liquid cooling",
+              "quote_status": "paraphrase",
+              "passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order."
+            }
+          ]
+        },
+        {
+          "claim_id": "gap-us-signal-contract",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "operation",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Tom DeJonge, US Signal VP of Facility Engineering, replying to Zoe Turner on CoolPhase performance and flexibility",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "We installed seven units but are only running two or three as the customer adds load"
+            },
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "why",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Reply on why US Signal moved toward liquid cooling",
+              "quote_status": "paraphrase",
+              "passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order."
+            }
+          ]
+        },
+        {
+          "claim_id": "lc2-vertiv-cooling-revenue-gross-profit-gap",
+          "first_public_date": "2026-10-28",
+          "sources": [
+            {
+              "source_id": "vrt-q",
+              "passage_id": "products",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1674101/000162828026067893/vrt-20260930.htm",
+              "source_public_date": "2026-10-28",
+              "locator": "Note 4, Revenue. Products row under Three Months Ended September 30.",
+              "quote_status": "paraphrase",
+              "passage": "The Products line of the revenue note shows $2,167.6 million and $3,593.8 million for the three months ended September 30, 2025 and 2026, respectively. This is the full Products line."
+            }
+          ]
+        }
+      ],
+      "unknown": "Next order, selling price and product margin.",
+      "next_check": "Check US Signal’s next site update for a dated installation or expansion order."
+    },
+    {
+      "link_id": "liquid-cooling/ORG:US-SIGNAL/coolphase-rear-door-support",
+      "company_id": "ORG:US-SIGNAL",
+      "ticker": null,
+      "company_name": "US Signal",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Rear-door heat exchangers served by CoolPhase",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "US Signal described using CoolPhase to supply fluid to rear-door heat exchangers.",
+      "claim_id": "coolphase-rear-door-support",
+      "first_public_date": "2026-07-14",
+      "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+      "quote_status": "paraphrase",
+      "source_passage": "CoolPhase can supply rear-door exchangers or feed a CoolChip for direct-to-chip cooling. The account does not establish a CoolChip installation.",
+      "evidence": [
+        {
+          "source_id": "cdu-us-signal-260714",
+          "passage_id": "compatibility",
+          "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+          "source_public_date": "2026-07-14",
+          "locator": "Reply on CoolPhase performance and flexibility",
+          "quote_status": "paraphrase",
+          "passage": "CoolPhase can supply rear-door exchangers or feed a CoolChip for direct-to-chip cooling. The account does not establish a CoolChip installation."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "us-signal-installed-coolphase",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "operation",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Tom DeJonge, US Signal VP of Facility Engineering, replying to Zoe Turner on CoolPhase performance and flexibility",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "We installed seven units but are only running two or three as the customer adds load"
+            }
+          ]
+        }
+      ],
+      "unknown": "Maker of the exchangers and how much load each served.",
+      "next_check": "Look for a site equipment list naming the exchanger and operating load."
+    },
+    {
+      "link_id": "liquid-cooling/ORG:US-SIGNAL/coolphase-feed-coolchip",
+      "company_id": "ORG:US-SIGNAL",
+      "ticker": null,
+      "company_name": "US Signal",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Potential CoolChip direct-to-chip connection",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "US Signal described CoolPhase compatibility with CoolChip for a possible direct-to-chip phase.",
+      "claim_id": "coolphase-feed-coolchip",
+      "first_public_date": "2026-07-14",
+      "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+      "quote_status": "paraphrase",
+      "source_passage": "CoolPhase can supply rear-door exchangers or feed a CoolChip for direct-to-chip cooling. The account does not establish a CoolChip installation.",
+      "evidence": [
+        {
+          "source_id": "cdu-us-signal-260714",
+          "passage_id": "compatibility",
+          "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+          "source_public_date": "2026-07-14",
+          "locator": "Reply on CoolPhase performance and flexibility",
+          "quote_status": "paraphrase",
+          "passage": "CoolPhase can supply rear-door exchangers or feed a CoolChip for direct-to-chip cooling. The account does not establish a CoolChip installation."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "us-signal-plan-direct-chip",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "why",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Reply on why US Signal moved toward liquid cooling",
+              "quote_status": "paraphrase",
+              "passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order."
+            }
+          ]
+        },
+        {
+          "claim_id": "gap-us-signal-coolchip",
+          "first_public_date": "2026-07-14",
+          "sources": [
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "compatibility",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Reply on CoolPhase performance and flexibility",
+              "quote_status": "paraphrase",
+              "passage": "CoolPhase can supply rear-door exchangers or feed a CoolChip for direct-to-chip cooling. The account does not establish a CoolChip installation."
+            },
+            {
+              "source_id": "cdu-us-signal-260714",
+              "passage_id": "why",
+              "source_url": "https://www.vertiv.com/en-us/insights/articles/educational-articles/vertiv-cooling-innovation-day-2026-lessons-from-a-live-colocation-deployment/",
+              "source_public_date": "2026-07-14",
+              "locator": "Reply on why US Signal moved toward liquid cooling",
+              "quote_status": "paraphrase",
+              "passage": "DeJonge identifies Vertiv CoolPhase CDU 300, describes denser-rack requirements at an existing site and says the customer’s next phase was expected to move toward direct-to-chip cooling. That expectation is not an order."
+            }
+          ]
+        }
+      ],
+      "unknown": "Purchase, commissioning and timing of CoolChip at this site.",
+      "next_check": "Check the operator’s next project update for a named unit in service."
+    },
+    {
+      "link_id": "liquid-cooling/MSFT/ms-installs-coldplates",
+      "company_id": "MSFT",
+      "ticker": "MSFT",
+      "company_name": "Microsoft Corporation",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "Cold plates in Microsoft data centers",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Microsoft described installing cold plates in its data centers.",
+      "claim_id": "ms-installs-coldplates",
+      "first_public_date": "2025-05-01",
+      "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "Microsoft is already installing cold plates in its datacenters",
+      "evidence": [
+        {
+          "source_id": "ms-coldplate-deployment-250501",
+          "passage_id": "deployment-quote",
+          "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+          "source_public_date": "2025-05-01",
+          "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Microsoft is already installing cold plates in its datacenters"
+        },
+        {
+          "source_id": "ms-coldplate-deployment-250501",
+          "passage_id": "deployment-context",
+          "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+          "source_public_date": "2025-05-01",
+          "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+          "quote_status": "paraphrase",
+          "passage": "Microsoft described rack-scale cold plates and heat exchangers alongside GPU servers. This is a first-party operator account. The article separately summarizes a life-cycle model."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "ms-coldplate-rack-driver",
+          "first_public_date": "2025-05-01",
+          "sources": [
+            {
+              "source_id": "ms-coldplate-deployment-250501",
+              "passage_id": "deployment-quote",
+              "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+              "source_public_date": "2025-05-01",
+              "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Microsoft is already installing cold plates in its datacenters"
+            },
+            {
+              "source_id": "ms-coldplate-deployment-250501",
+              "passage_id": "deployment-context",
+              "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+              "source_public_date": "2025-05-01",
+              "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+              "quote_status": "paraphrase",
+              "passage": "Microsoft described rack-scale cold plates and heat exchangers alongside GPU servers. This is a first-party operator account. The article separately summarizes a life-cycle model."
+            }
+          ]
+        },
+        {
+          "claim_id": "gap-ms-coldplate-supplier",
+          "first_public_date": "2025-05-01",
+          "sources": [
+            {
+              "source_id": "ms-coldplate-deployment-250501",
+              "passage_id": "deployment-quote",
+              "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+              "source_public_date": "2025-05-01",
+              "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Microsoft is already installing cold plates in its datacenters"
+            },
+            {
+              "source_id": "ms-coldplate-deployment-250501",
+              "passage_id": "deployment-context",
+              "source_url": "https://news.microsoft.com/source/features/sustainability/microsoft-quantifies-environmental-impacts-of-datacenter-cooling-from-cradle-to-grave-in-new-nature-study/",
+              "source_public_date": "2025-05-01",
+              "locator": "Deployment paragraph mentioning sidekicks, directly before the section on choosing a cooling method.",
+              "quote_status": "paraphrase",
+              "passage": "Microsoft described rack-scale cold plates and heat exchangers alongside GPU servers. This is a first-party operator account. The article separately summarizes a life-cycle model."
+            }
+          ]
+        }
+      ],
+      "unknown": "Supplier, model, units and material financial effect on Microsoft.",
+      "next_check": "Look for an operator disclosure naming the equipment supplier and scope."
+    },
+    {
+      "link_id": "liquid-cooling/MSFT/ms-microfluidics-lab-comparison",
+      "company_id": "MSFT",
+      "ticker": "MSFT",
+      "company_name": "Microsoft Corporation",
+      "theme": "liquid-cooling",
+      "theme_name": "Data-center liquid cooling",
+      "also_in_editions": [],
+      "product": "In-chip microfluidics lab prototype",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Microsoft tested in-chip liquid cooling against cold plates in a laboratory.",
+      "claim_id": "ms-microfluidics-lab-comparison",
+      "first_public_date": "2025-09-23",
+      "source_url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/",
+      "quote_status": "paraphrase",
+      "source_passage": "Microsoft reported up to three times better heat removal in its lab comparison with cold plates. The prototype circulated coolant through channels in the silicon.",
+      "evidence": [
+        {
+          "source_id": "ms-chip-cooling-test-250923",
+          "passage_id": "lab-comparison",
+          "source_url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/",
+          "source_public_date": "2025-09-23",
+          "locator": "Introductory section describing a simulated Teams service and the lab-scale comparison, before the section on AI and nature.",
+          "quote_status": "paraphrase",
+          "passage": "Microsoft reported up to three times better heat removal in its lab comparison with cold plates. The prototype circulated coolant through channels in the silicon."
+        },
+        {
+          "source_id": "ms-chip-cooling-test-250923",
+          "passage_id": "test-qualifier",
+          "source_url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/",
+          "source_public_date": "2025-09-23",
+          "locator": "Introductory section describing a simulated Teams service and the lab-scale comparison, before the section on AI and nature.",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "depending on workloads and configurations involved"
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "gap-microfluidics-replacement",
+          "first_public_date": "2025-09-23",
+          "sources": [
+            {
+              "source_id": "ms-chip-cooling-test-250923",
+              "passage_id": "test-qualifier",
+              "source_url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/",
+              "source_public_date": "2025-09-23",
+              "locator": "Introductory section describing a simulated Teams service and the lab-scale comparison, before the section on AI and nature.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "depending on workloads and configurations involved"
+            },
+            {
+              "source_id": "ms-chip-cooling-test-250923",
+              "passage_id": "lab-comparison",
+              "source_url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/",
+              "source_public_date": "2025-09-23",
+              "locator": "Introductory section describing a simulated Teams service and the lab-scale comparison, before the section on AI and nature.",
+              "quote_status": "paraphrase",
+              "passage": "Microsoft reported up to three times better heat removal in its lab comparison with cold plates. The prototype circulated coolant through channels in the silicon."
+            }
+          ]
+        }
+      ],
+      "unknown": "Production adoption and displacement of cold plates.",
+      "next_check": "Check for a deployed system distinct from the lab comparison."
+    },
+    {
+      "link_id": "ai-data-center-electricity/AEP/pwr-aep-ohio-tariff",
+      "company_id": "AEP",
+      "ticker": "AEP",
+      "company_name": "American Electric Power Company, Inc.",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Power service for Ohio data-center customers",
+      "role": "context",
+      "other_company_id": "ORG:AEP-OHIO",
+      "other_company_ticker": null,
+      "other_company": "AEP Ohio",
+      "other_role": "operator",
+      "link": "AEP’s utility subsidiary AEP Ohio serves the data-center tariff market under approved terms.",
+      "claim_id": "pwr-aep-ohio-tariff",
+      "first_public_date": "2025-07-09",
+      "source_url": "https://www.aep.com/news/stories/view/10327/",
+      "quote_status": "paraphrase",
+      "source_passage": "AEP Ohio, a unit of American Electric Power, described new minimum payment obligations, financial viability requirements and an exit fee for covered data-center customers. It said these terms help cover grid investments if a project uses less capacity than expected.",
+      "evidence": [
+        {
+          "source_id": "aep-ohio-dct",
+          "passage_id": "aep-ohio-dct-risk-allocation",
+          "source_url": "https://www.aep.com/news/stories/view/10327/",
+          "source_public_date": "2025-07-09",
+          "locator": "Dated AEP Ohio announcement. Paragraphs following the president’s first statement and About AEP Ohio.",
+          "quote_status": "paraphrase",
+          "passage": "AEP Ohio, a unit of American Electric Power, described new minimum payment obligations, financial viability requirements and an exit fee for covered data-center customers. It said these terms help cover grid investments if a project uses less capacity than expected."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-aep-binding",
+          "first_public_date": "2026-02-13",
+          "sources": [
+            {
+              "source_id": "aep-ohio-commitments",
+              "passage_id": "aep-ohio-commitments-contract",
+              "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+              "source_public_date": "2026-02-13",
+              "locator": "Dated issuer update. Opening contract figures, then the two paragraphs on steps one and two.",
+              "quote_status": "paraphrase",
+              "passage": "Customers or developers signed binding contracts for 5,642 MW under the tariff. AEP Ohio separately identified 12,219 MW of older contracts signed before the tariff."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-aep-load-limit",
+          "first_public_date": "2026-02-13",
+          "sources": [
+            {
+              "source_id": "aep-ohio-commitments",
+              "passage_id": "aep-ohio-commitments-limits",
+              "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+              "source_public_date": "2026-02-13",
+              "locator": "Dated issuer update. Opening contract figures, then the two paragraphs on steps one and two.",
+              "quote_status": "paraphrase",
+              "passage": "The first two stages and signed volumes describe successive decisions. The report gives contracted capacity, not metered consumption, newly energized load, dollar sales or margins. The older 12,219 MW belongs outside this group."
+            }
+          ]
+        }
+      ],
+      "unknown": "The part of contracted capacity in service and the resulting economics.",
+      "next_check": "Check AEP Ohio’s next regulatory update for energized MW from the original cohort."
+    },
+    {
+      "link_id": "ai-data-center-electricity/ORG:AEP-OHIO/pwr-aep-binding",
+      "company_id": "ORG:AEP-OHIO",
+      "ticker": null,
+      "company_name": "AEP Ohio",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Tariff service contracts with unnamed customers",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "AEP Ohio reported 5,642 MW of binding contracts under its data-center tariff.",
+      "claim_id": "pwr-aep-binding",
+      "first_public_date": "2026-02-13",
+      "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+      "quote_status": "paraphrase",
+      "source_passage": "Customers or developers signed binding contracts for 5,642 MW under the tariff. AEP Ohio separately identified 12,219 MW of older contracts signed before the tariff.",
+      "evidence": [
+        {
+          "source_id": "aep-ohio-commitments",
+          "passage_id": "aep-ohio-commitments-contract",
+          "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+          "source_public_date": "2026-02-13",
+          "locator": "Dated issuer update. Opening contract figures, then the two paragraphs on steps one and two.",
+          "quote_status": "paraphrase",
+          "passage": "Customers or developers signed binding contracts for 5,642 MW under the tariff. AEP Ohio separately identified 12,219 MW of older contracts signed before the tariff."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-aep-older",
+          "first_public_date": "2026-02-13",
+          "sources": [
+            {
+              "source_id": "aep-ohio-commitments",
+              "passage_id": "aep-ohio-commitments-contract",
+              "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+              "source_public_date": "2026-02-13",
+              "locator": "Dated issuer update. Opening contract figures, then the two paragraphs on steps one and two.",
+              "quote_status": "paraphrase",
+              "passage": "Customers or developers signed binding contracts for 5,642 MW under the tariff. AEP Ohio separately identified 12,219 MW of older contracts signed before the tariff."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-aep-load-limit",
+          "first_public_date": "2026-02-13",
+          "sources": [
+            {
+              "source_id": "aep-ohio-commitments",
+              "passage_id": "aep-ohio-commitments-limits",
+              "source_url": "https://www.aepohio.com/company/news/view?releaseID=10753",
+              "source_public_date": "2026-02-13",
+              "locator": "Dated issuer update. Opening contract figures, then the two paragraphs on steps one and two.",
+              "quote_status": "paraphrase",
+              "passage": "The first two stages and signed volumes describe successive decisions. The report gives contracted capacity, not metered consumption, newly energized load, dollar sales or margins. The older 12,219 MW belongs outside this group."
+            }
+          ]
+        }
+      ],
+      "unknown": "Customer identities, generation source and metered electricity delivered.",
+      "next_check": "Check the next AEP Ohio load filing for the same group’s service starts and metered use."
+    },
+    {
+      "link_id": "ai-data-center-electricity/CEG/power-crane-ppa",
+      "company_id": "CEG",
+      "ticker": "CEG",
+      "company_name": "Constellation Energy Corporation",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Planned nuclear electricity from the Crane Clean Energy Center",
+      "role": "supplier",
+      "other_company_id": "MSFT",
+      "other_company_ticker": "MSFT",
+      "other_company": "Microsoft Corporation",
+      "other_role": "buyer",
+      "link": "Constellation contracted to sell Microsoft electricity from the planned Crane nuclear restart for 20 years to match data-center use in PJM.",
+      "claim_id": "power-crane-ppa",
+      "first_public_date": "2024-09-20",
+      "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
+      "quote_status": "paraphrase",
+      "source_passage": "Constellation identified Microsoft as buyer in a 20-year agreement for electricity from its planned Crane restart. Microsoft intended to match data-center power use in the PJM region. The issuer estimated the restart would add about 835 MW to the grid.",
+      "evidence": [
+        {
+          "source_id": "ceg-crane-ppa",
+          "passage_id": "ceg-crane-ppa-agreement",
+          "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
+          "source_public_date": "2024-09-20",
+          "locator": "Dated issuer announcement. Opening paragraph and announcement subtitle.",
+          "quote_status": "paraphrase",
+          "passage": "Constellation identified Microsoft as buyer in a 20-year agreement for electricity from its planned Crane restart. Microsoft intended to match data-center power use in the PJM region. The issuer estimated the restart would add about 835 MW to the grid."
+        },
+        {
+          "source_id": "ceg-q326-crane",
+          "passage_id": "ceg-q326-crane-restart-conditions",
+          "source_url": "https://investors.constellationenergy.com/static-files/7f18203a-80d7-4d8f-9be2-a6174e92a513",
+          "source_public_date": "2026-11-09",
+          "locator": "Combined Notes, Note 3, Capacity Interconnection Rights for Crane Clean Energy Center.",
+          "quote_status": "paraphrase",
+          "passage": "The company linked the Microsoft agreement to the restart and said delivery depended on approvals. It described a June waiver and a subsequent transfer of grid connection rights intended to reduce required upgrades."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-crane-deal-limit",
+          "first_public_date": "2024-09-20",
+          "sources": [
+            {
+              "source_id": "ceg-crane-ppa",
+              "passage_id": "ceg-crane-ppa-limits",
+              "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
+              "source_public_date": "2024-09-20",
+              "locator": "Dated issuer announcement. Opening paragraph and announcement subtitle.",
+              "quote_status": "paraphrase",
+              "passage": "The announcement establishes the parties and the intended capacity. It gives no realized deliveries, contract price or project margin. Regional matching does not identify one data center receiving those electrons."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-crane-approval-condition",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "ceg-q326-crane",
+              "passage_id": "ceg-q326-crane-restart-conditions",
+              "source_url": "https://investors.constellationenergy.com/static-files/7f18203a-80d7-4d8f-9be2-a6174e92a513",
+              "source_public_date": "2026-11-09",
+              "locator": "Combined Notes, Note 3, Capacity Interconnection Rights for Crane Clean Energy Center.",
+              "quote_status": "paraphrase",
+              "passage": "The company linked the Microsoft agreement to the restart and said delivery depended on approvals. It described a June waiver and a subsequent transfer of grid connection rights intended to reduce required upgrades."
+            }
+          ]
+        }
+      ],
+      "unknown": "First delivery, contract price, project margin and Microsoft’s financial benefit.",
+      "next_check": "Check Constellation’s next Crane filing for approvals, restart progress and first commercial delivery."
+    },
+    {
+      "link_id": "ai-data-center-electricity/CEG/pwr-crane-estimated-mw",
+      "company_id": "CEG",
+      "ticker": "CEG",
+      "company_name": "Constellation Energy Corporation",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Crane nuclear restart project",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Constellation estimated the planned Crane restart would add about 835 MW to the grid.",
+      "claim_id": "pwr-crane-estimated-mw",
+      "first_public_date": "2024-09-20",
+      "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
+      "quote_status": "paraphrase",
+      "source_passage": "Constellation identified Microsoft as buyer in a 20-year agreement for electricity from its planned Crane restart. Microsoft intended to match data-center power use in the PJM region. The issuer estimated the restart would add about 835 MW to the grid.",
+      "evidence": [
+        {
+          "source_id": "ceg-crane-ppa",
+          "passage_id": "ceg-crane-ppa-agreement",
+          "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
+          "source_public_date": "2024-09-20",
+          "locator": "Dated issuer announcement. Opening paragraph and announcement subtitle.",
+          "quote_status": "paraphrase",
+          "passage": "Constellation identified Microsoft as buyer in a 20-year agreement for electricity from its planned Crane restart. Microsoft intended to match data-center power use in the PJM region. The issuer estimated the restart would add about 835 MW to the grid."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-crane-approval-condition",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "ceg-q326-crane",
+              "passage_id": "ceg-q326-crane-restart-conditions",
+              "source_url": "https://investors.constellationenergy.com/static-files/7f18203a-80d7-4d8f-9be2-a6174e92a513",
+              "source_public_date": "2026-11-09",
+              "locator": "Combined Notes, Note 3, Capacity Interconnection Rights for Crane Clean Energy Center.",
+              "quote_status": "paraphrase",
+              "passage": "The company linked the Microsoft agreement to the restart and said delivery depended on approvals. It described a June waiver and a subsequent transfer of grid connection rights intended to reduce required upgrades."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-crane-grid-rights",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "ceg-q326-crane",
+              "passage_id": "ceg-q326-crane-restart-conditions",
+              "source_url": "https://investors.constellationenergy.com/static-files/7f18203a-80d7-4d8f-9be2-a6174e92a513",
+              "source_public_date": "2026-11-09",
+              "locator": "Combined Notes, Note 3, Capacity Interconnection Rights for Crane Clean Energy Center.",
+              "quote_status": "paraphrase",
+              "passage": "The company linked the Microsoft agreement to the restart and said delivery depended on approvals. It described a June waiver and a subsequent transfer of grid connection rights intended to reduce required upgrades."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-crane-loan-use",
+          "first_public_date": "2026-11-09",
+          "sources": [
+            {
+              "source_id": "ceg-q326-crane",
+              "passage_id": "ceg-q326-crane-loan",
+              "source_url": "https://investors.constellationenergy.com/static-files/7f18203a-80d7-4d8f-9be2-a6174e92a513",
+              "source_public_date": "2026-11-09",
+              "locator": "DOE Loan Guarantees / Crane Clean Energy Center.",
+              "quote_status": "paraphrase",
+              "passage": "A federal guarantee supported a restart loan of up to $1 billion. The company reported zero borrowing under this loan as of the filing date."
+            }
+          ]
+        }
+      ],
+      "unknown": "Commercial start and actual delivered energy.",
+      "next_check": "Check the next project or regulatory milestone for approvals and a dated start of service."
+    },
+    {
+      "link_id": "ai-data-center-electricity/ETN/pwr-etn-dc-revenue",
+      "company_id": "ETN",
+      "ticker": "ETN",
+      "company_name": "Eaton Corporation plc",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Electrical Sector equipment for data centers",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Eaton reported revenue growth for its Electrical Sector data-center business.",
+      "claim_id": "pwr-etn-dc-revenue",
+      "first_public_date": "2026-11-03",
+      "source_url": "https://www.eaton.com/content/dam/eaton/company/investor-relations/quarterly-earnings/filings/2026/q3/q3-2026-analyst-presentation.pdf",
+      "quote_status": "paraphrase",
+      "source_passage": "Eaton reported roughly 65% revenue growth for the Electrical Sector’s data-center business versus the year-ago quarter. The slide separately reported more than 100% growth in data-center orders on a trailing 12-month basis.",
+      "evidence": [
+        {
+          "source_id": "etn-q326-presentation",
+          "passage_id": "etn-q326-presentation-electrical-data-centers",
+          "source_url": "https://www.eaton.com/content/dam/eaton/company/investor-relations/quarterly-earnings/filings/2026/q3/q3-2026-analyst-presentation.pdf",
+          "source_public_date": "2026-11-03",
+          "locator": "Date on cover. Page 3, Highlights, items 2 through 4.",
+          "quote_status": "paraphrase",
+          "passage": "Eaton reported roughly 65% revenue growth for the Electrical Sector’s data-center business versus the year-ago quarter. The slide separately reported more than 100% growth in data-center orders on a trailing 12-month basis."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-etn-dc-orders",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "etn-q326-presentation",
+              "passage_id": "etn-q326-presentation-electrical-data-centers",
+              "source_url": "https://www.eaton.com/content/dam/eaton/company/investor-relations/quarterly-earnings/filings/2026/q3/q3-2026-analyst-presentation.pdf",
+              "source_public_date": "2026-11-03",
+              "locator": "Date on cover. Page 3, Highlights, items 2 through 4.",
+              "quote_status": "paraphrase",
+              "passage": "Eaton reported roughly 65% revenue growth for the Electrical Sector’s data-center business versus the year-ago quarter. The slide separately reported more than 100% growth in data-center orders on a trailing 12-month basis."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-etn-scope-limit",
+          "first_public_date": "2026-11-03",
+          "sources": [
+            {
+              "source_id": "etn-q326-presentation",
+              "passage_id": "etn-q326-presentation-limits",
+              "source_url": "https://www.eaton.com/content/dam/eaton/company/investor-relations/quarterly-earnings/filings/2026/q3/q3-2026-analyst-presentation.pdf",
+              "source_public_date": "2026-11-03",
+              "locator": "Date on cover. Page 3, Highlights, items 2 through 4.",
+              "quote_status": "paraphrase",
+              "passage": "The order and revenue figures use different observation periods. The source does not isolate data-center margins, power-distribution product profit, a contract with the other participants, or AI-only demand."
+            }
+          ]
+        }
+      ],
+      "unknown": "Individual products, nuclear exposure and data-center profit.",
+      "next_check": "Check Eaton’s next segment update for matched orders, revenue and margin on this business."
+    },
+    {
+      "link_id": "ai-data-center-electricity/MSFT/pwr-msft-capacity-slips",
+      "company_id": "MSFT",
+      "ticker": "MSFT",
+      "company_name": "Microsoft Corporation",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Third-party data-center capacity",
+      "role": "buyer",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Microsoft reported delays in some anticipated third-party capacity deliveries.",
+      "claim_id": "pwr-msft-capacity-slips",
+      "first_public_date": "2026-10-28",
+      "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+      "quote_status": "paraphrase",
+      "source_passage": "Microsoft reported $45.2 billion of capital expenditures. About three quarters went to shorter-lived assets, mainly CPUs and GPUs. Some anticipated third-party capacity deliveries slipped. Cash paid for property and equipment was $39.4 billion.",
+      "evidence": [
+        {
+          "source_id": "msft-fy27q1-call",
+          "passage_id": "msft-fy27q1-call-capex",
+          "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+          "source_public_date": "2026-10-28",
+          "locator": "Dated company transcript. Amy Hood’s opening financial review, capital expenditures and cash paid for PP&E.",
+          "quote_status": "paraphrase",
+          "passage": "Microsoft reported $45.2 billion of capital expenditures. About three quarters went to shorter-lived assets, mainly CPUs and GPUs. Some anticipated third-party capacity deliveries slipped. Cash paid for property and equipment was $39.4 billion."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-msft-capex-limit",
+          "first_public_date": "2026-10-28",
+          "sources": [
+            {
+              "source_id": "msft-fy27q1-call",
+              "passage_id": "msft-fy27q1-call-limits",
+              "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+              "source_public_date": "2026-10-28",
+              "locator": "Dated company transcript. Amy Hood’s opening financial review, capital expenditures and cash paid for PP&E.",
+              "quote_status": "paraphrase",
+              "passage": "The spending totals cover Microsoft. The passage leaves power-specific spending, the cause of the supplier delays, and the profit effect of the Crane agreement unknown."
+            }
+          ]
+        }
+      ],
+      "unknown": "Provider, cause, power spending and any link to Crane.",
+      "next_check": "Check Microsoft’s next call for commissioned capacity and service start dates."
+    },
+    {
+      "link_id": "ai-data-center-electricity/MSFT/pwr-msft-capex-mix",
+      "company_id": "MSFT",
+      "ticker": "MSFT",
+      "company_name": "Microsoft Corporation",
+      "theme": "ai-data-center-electricity",
+      "theme_name": "Electricity for AI data centers",
+      "also_in_editions": [],
+      "product": "Shorter-lived computing assets, mainly CPUs and GPUs",
+      "role": "buyer",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Microsoft reported directing about three quarters of capital spending to shorter-lived assets, mainly CPUs and GPUs.",
+      "claim_id": "pwr-msft-capex-mix",
+      "first_public_date": "2026-10-28",
+      "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+      "quote_status": "paraphrase",
+      "source_passage": "Microsoft reported $45.2 billion of capital expenditures. About three quarters went to shorter-lived assets, mainly CPUs and GPUs. Some anticipated third-party capacity deliveries slipped. Cash paid for property and equipment was $39.4 billion.",
+      "evidence": [
+        {
+          "source_id": "msft-fy27q1-call",
+          "passage_id": "msft-fy27q1-call-capex",
+          "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+          "source_public_date": "2026-10-28",
+          "locator": "Dated company transcript. Amy Hood’s opening financial review, capital expenditures and cash paid for PP&E.",
+          "quote_status": "paraphrase",
+          "passage": "Microsoft reported $45.2 billion of capital expenditures. About three quarters went to shorter-lived assets, mainly CPUs and GPUs. Some anticipated third-party capacity deliveries slipped. Cash paid for property and equipment was $39.4 billion."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "pwr-msft-capex",
+          "first_public_date": "2026-10-28",
+          "sources": [
+            {
+              "source_id": "msft-fy27q1-call",
+              "passage_id": "msft-fy27q1-call-capex",
+              "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+              "source_public_date": "2026-10-28",
+              "locator": "Dated company transcript. Amy Hood’s opening financial review, capital expenditures and cash paid for PP&E.",
+              "quote_status": "paraphrase",
+              "passage": "Microsoft reported $45.2 billion of capital expenditures. About three quarters went to shorter-lived assets, mainly CPUs and GPUs. Some anticipated third-party capacity deliveries slipped. Cash paid for property and equipment was $39.4 billion."
+            }
+          ]
+        },
+        {
+          "claim_id": "pwr-msft-capex-limit",
+          "first_public_date": "2026-10-28",
+          "sources": [
+            {
+              "source_id": "msft-fy27q1-call",
+              "passage_id": "msft-fy27q1-call-limits",
+              "source_url": "https://www.microsoft.com/en-us/investor/events/fy-2027/earnings-fy-2027-q1",
+              "source_public_date": "2026-10-28",
+              "locator": "Dated company transcript. Amy Hood’s opening financial review, capital expenditures and cash paid for PP&E.",
+              "quote_status": "paraphrase",
+              "passage": "The spending totals cover Microsoft. The passage leaves power-specific spending, the cause of the supplier delays, and the profit effect of the Crane agreement unknown."
+            }
+          ]
+        }
+      ],
+      "unknown": "Chip vendors, chip-specific spending and Microsoft’s return on this investment.",
+      "next_check": "Check Microsoft’s next capital-spending disclosure for supplier and asset details."
+    },
+    {
+      "link_id": "networking/GLW/glw-meta-supply-agreement",
+      "company_id": "GLW",
+      "ticker": "GLW",
+      "company_name": "Corning Incorporated",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "Optical fiber, cable and connectivity for U.S. data centers",
+      "role": "supplier",
+      "other_company_id": "META",
+      "other_company_ticker": "META",
+      "other_company": "Meta Platforms, Inc.",
+      "other_role": "buyer",
+      "link": "Corning and Meta announced a multiyear supply agreement of up to $6 billion, with Meta as the Hickory anchor customer.",
+      "claim_id": "glw-meta-supply-agreement",
+      "first_public_date": "2026-01-27",
+      "source_url": "https://www.corning.com/worldwide/en/about-us/news-events/news-releases/2026/01/corning-and-meta-announce-multiyear-up-to-6-billion-agreement-to-accelerate-us-data-center-buildout.html",
+      "quote_status": "paraphrase",
+      "source_passage": "Corning and Meta announced an agreement worth up to $6 billion. Corning is to supply optical fiber, cable and connectivity products for Meta’s U.S. data-center buildout. Meta is the anchor customer for an expansion of cable manufacturing in Hickory, North Carolina.",
+      "evidence": [
+        {
+          "source_id": "glw-meta-fiber-agreement",
+          "passage_id": "glw-meta-fiber-agreement-scope",
+          "source_url": "https://www.corning.com/worldwide/en/about-us/news-events/news-releases/2026/01/corning-and-meta-announce-multiyear-up-to-6-billion-agreement-to-accelerate-us-data-center-buildout.html",
+          "source_public_date": "2026-01-27",
+          "locator": "Opening announcement and paragraph on Corning’s North Carolina expansion.",
+          "quote_status": "paraphrase",
+          "passage": "Corning and Meta announced an agreement worth up to $6 billion. Corning is to supply optical fiber, cable and connectivity products for Meta’s U.S. data-center buildout. Meta is the anchor customer for an expansion of cable manufacturing in Hickory, North Carolina."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "glw-hickory-construction-start",
+          "first_public_date": "2026-03-31",
+          "sources": [
+            {
+              "source_id": "glw-meta-hickory-start",
+              "passage_id": "glw-meta-hickory-start-groundbreaking",
+              "source_url": "https://www.corning.com/worldwide/en/about-us/news-events/news-releases/2026/03/corning-and-meta-celebrate-start-of-construction-on-cable-manufacturing-expansion-in-north-carolina-to-support-ai-buildout.html",
+              "source_public_date": "2026-03-31",
+              "locator": "Opening two paragraphs of the March 31 release.",
+              "quote_status": "paraphrase",
+              "passage": "Corning and Meta marked the start of work on the Hickory optical-cable capacity expansion. Corning linked the project to its previously announced supply agreement with Meta."
+            }
+          ]
+        }
+      ],
+      "unknown": "Shipments, realized sales, product margin and delivery times.",
+      "next_check": "Check Corning’s next project and earnings updates for production and contract revenue."
+    },
+    {
+      "link_id": "networking/GLW/nvda-glw-optical-partnership",
+      "company_id": "GLW",
+      "ticker": "GLW",
+      "company_name": "Corning Incorporated",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "Optical connectivity manufacturing partnership",
+      "role": "supplier",
+      "other_company_id": "NVDA",
+      "other_company_ticker": "NVDA",
+      "other_company": "NVIDIA Corporation",
+      "other_role": "context",
+      "link": "Corning and NVIDIA announced manufacturing plans for optical connectivity in data centers using NVIDIA platforms.",
+      "claim_id": "nvda-glw-optical-partnership",
+      "first_public_date": "2026-05-06",
+      "source_url": "https://nvidianews.nvidia.com/news/nvidia-and-corning-announce-long-term-partnership-to-strengthen-us-manufacturing-for-ai-infrastructure",
+      "quote_status": "paraphrase",
+      "source_passage": "NVIDIA and Corning announced a partnership on optical connectivity for data centers using NVIDIA computing platforms. Corning planned a tenfold expansion of U.S. optical connectivity manufacturing capacity and three new U.S. manufacturing facilities.",
+      "evidence": [
+        {
+          "source_id": "nvda-glw-manufacturing",
+          "passage_id": "nvda-glw-manufacturing-plan",
+          "source_url": "https://nvidianews.nvidia.com/news/nvidia-and-corning-announce-long-term-partnership-to-strengthen-us-manufacturing-for-ai-infrastructure",
+          "source_public_date": "2026-05-06",
+          "locator": "Announcement heading and first three paragraphs.",
+          "quote_status": "paraphrase",
+          "passage": "NVIDIA and Corning announced a partnership on optical connectivity for data centers using NVIDIA computing platforms. Corning planned a tenfold expansion of U.S. optical connectivity manufacturing capacity and three new U.S. manufacturing facilities."
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Completed capacity, actual output and any NVIDIA purchase.",
+      "next_check": "Check the partners’ manufacturing updates for lines producing identified products."
+    },
+    {
+      "link_id": "networking/GLW/glw-optical-q3-net-sales",
+      "company_id": "GLW",
+      "ticker": "GLW",
+      "company_name": "Corning Incorporated",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "Optical Communications including Enterprise Networks and Gen AI products",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Corning reported optical segment sales and net income and gave distinct sales-growth figures for Enterprise Networks and Gen AI products.",
+      "claim_id": "glw-optical-q3-net-sales",
+      "first_public_date": "2026-10-27",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+      "quote_status": "exact_quote_verified",
+      "source_passage": "Q3 sales up 44% to $2.38 billion",
+      "evidence": [
+        {
+          "source_id": "glw-q326-optical",
+          "passage_id": "glw-q326-optical-segment-results",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+          "source_public_date": "2026-10-27",
+          "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+          "quote_status": "exact_quote_verified",
+          "passage": "Q3 sales up 44% to $2.38 billion"
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "glw-optical-q3-net-income",
+          "first_public_date": "2026-10-27",
+          "sources": [
+            {
+              "source_id": "glw-q326-optical",
+              "passage_id": "glw-q326-optical-segment-results",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+              "source_public_date": "2026-10-27",
+              "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+              "quote_status": "exact_quote_verified",
+              "passage": "Q3 sales up 44% to $2.38 billion"
+            }
+          ]
+        },
+        {
+          "claim_id": "glw-enterprise-networks-q3-sales-growth",
+          "first_public_date": "2026-10-27",
+          "sources": [
+            {
+              "source_id": "glw-q326-optical",
+              "passage_id": "glw-q326-optical-sales-groups",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+              "source_public_date": "2026-10-27",
+              "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+              "quote_status": "exact_quote_verified",
+              "passage": "Enterprise Networks grew sales 84%, with Gen AI product sales growing more than 100% year over year."
+            }
+          ]
+        },
+        {
+          "claim_id": "glw-gen-ai-products-q3-sales-growth",
+          "first_public_date": "2026-10-27",
+          "sources": [
+            {
+              "source_id": "glw-q326-optical",
+              "passage_id": "glw-q326-optical-sales-groups",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+              "source_public_date": "2026-10-27",
+              "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+              "quote_status": "exact_quote_verified",
+              "passage": "Enterprise Networks grew sales 84%, with Gen AI product sales growing more than 100% year over year."
+            }
+          ]
+        },
+        {
+          "claim_id": "glw-optical-q3-profit-disclosure-gap",
+          "first_public_date": "2026-10-27",
+          "sources": [
+            {
+              "source_id": "glw-q326-optical",
+              "passage_id": "glw-q326-optical-segment-results",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+              "source_public_date": "2026-10-27",
+              "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+              "quote_status": "exact_quote_verified",
+              "passage": "Q3 sales up 44% to $2.38 billion"
+            },
+            {
+              "source_id": "glw-q326-optical",
+              "passage_id": "glw-q326-optical-sales-groups",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/24741/000002474126000273/glw-20261027xex99xq32026.htm",
+              "source_public_date": "2026-10-27",
+              "locator": "Exhibit 99, News Summary and Third-Quarter 2026 Segment Results, Optical Communications, Net Sales and Net Income rows. Use Q3 2026 and Q3 2025 columns.",
+              "quote_status": "exact_quote_verified",
+              "passage": "Enterprise Networks grew sales 84%, with Gen AI product sales growing more than 100% year over year."
+            }
+          ]
+        }
+      ],
+      "unknown": "Gen AI profit, products’ sales dollars and Meta’s contribution.",
+      "next_check": "Check Corning’s comparable segment table and product disclosures for a profit split."
+    },
+    {
+      "link_id": "networking/AVGO/avgo-fy26q3-ai-semiconductor-revenue",
+      "company_id": "AVGO",
+      "ticker": "AVGO",
+      "company_name": "Broadcom Inc.",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "Custom AI accelerators and AI networking",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Broadcom reported revenue for its AI semiconductor business, which includes accelerators and networking.",
+      "claim_id": "avgo-fy26q3-ai-semiconductor-revenue",
+      "first_public_date": "2026-09-02",
+      "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-third-quarter-fiscal-year-2026-financial",
+      "quote_status": "exact_quote_verified",
+      "source_passage": "Q3 AI semiconductor revenue of $16.7 billion grew 221% year-over-year",
+      "evidence": [
+        {
+          "source_id": "avgo-fy26q3-results",
+          "passage_id": "avgo-fy26q3-results-ai-revenue",
+          "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-third-quarter-fiscal-year-2026-financial",
+          "source_public_date": "2026-09-02",
+          "locator": "September 2 dateline and CEO’s first financial comment.",
+          "quote_status": "exact_quote_verified",
+          "passage": "Q3 AI semiconductor revenue of $16.7 billion grew 221% year-over-year"
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Networking-only growth, Tomahawk 6 revenue and customer contribution.",
+      "next_check": "Check Broadcom’s next earnings release for consistent product-level breakouts."
+    },
+    {
+      "link_id": "networking/AVGO/tomahawk-6-meta-icecube-design",
+      "company_id": "AVGO",
+      "ticker": "AVGO",
+      "company_name": "Broadcom Inc.",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "IceCube Tomahawk 6C design variant",
+      "role": "supplier",
+      "other_company_id": "META",
+      "other_company_ticker": "META",
+      "other_company": "Meta Platforms, Inc.",
+      "other_role": "operator",
+      "link": "Meta identified Broadcom’s Tomahawk 6C as one of two IceCube switch designs.",
+      "claim_id": "tomahawk-6-meta-icecube-design",
+      "first_public_date": "2026-10-12",
+      "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "IceCube comes in two variants, one built on Broadcom’s Tomahawk6C switch ASIC and one on NVIDIA Spectrum-6 Switch ASIC. Both run Meta’s open-source FBOSS network operating system that leverages OCP SAI (Switch Abstraction Interface).",
+      "evidence": [
+        {
+          "source_id": "meta-2026-10-12-ocp",
+          "passage_id": "variants",
+          "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+          "source_public_date": "2026-10-12",
+          "locator": "Same paragraph, ASIC variants and software; raw HTML line 301",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "IceCube comes in two variants, one built on Broadcom’s Tomahawk6C switch ASIC and one on NVIDIA Spectrum-6 Switch ASIC. Both run Meta’s open-source FBOSS network operating system that leverages OCP SAI (Switch Abstraction Interface)."
+        },
+        {
+          "source_id": "meta-2026-10-12-ocp",
+          "passage_id": "rack",
+          "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+          "source_public_date": "2026-10-12",
+          "locator": "The 102.4T Generation: Liquid-Cooled Networking at AI Scale, paragraph 2; raw HTML line 301",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "IceCube switch blades — 102.4-Tbps fabric switches that deliver 128×800G non-blocking switching capacity — sit inside each rack."
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Which variant was in use at the time of this October disclosure.",
+      "next_check": "Check an operator specification identifying the installed system and its ASIC."
+    },
+    {
+      "link_id": "networking/NVDA/tomahawk-6-meta-icecube-design",
+      "company_id": "NVDA",
+      "ticker": "NVDA",
+      "company_name": "NVIDIA Corporation",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "IceCube Spectrum-6 design variant",
+      "role": "supplier",
+      "other_company_id": "META",
+      "other_company_ticker": "META",
+      "other_company": "Meta Platforms, Inc.",
+      "other_role": "operator",
+      "link": "Meta identified NVIDIA Spectrum-6 as the alternative ASIC in its IceCube design.",
+      "claim_id": "tomahawk-6-meta-icecube-design",
+      "first_public_date": "2026-10-12",
+      "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "IceCube comes in two variants, one built on Broadcom’s Tomahawk6C switch ASIC and one on NVIDIA Spectrum-6 Switch ASIC. Both run Meta’s open-source FBOSS network operating system that leverages OCP SAI (Switch Abstraction Interface).",
+      "evidence": [
+        {
+          "source_id": "meta-2026-10-12-ocp",
+          "passage_id": "variants",
+          "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+          "source_public_date": "2026-10-12",
+          "locator": "Same paragraph, ASIC variants and software; raw HTML line 301",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "IceCube comes in two variants, one built on Broadcom’s Tomahawk6C switch ASIC and one on NVIDIA Spectrum-6 Switch ASIC. Both run Meta’s open-source FBOSS network operating system that leverages OCP SAI (Switch Abstraction Interface)."
+        },
+        {
+          "source_id": "meta-2026-10-12-ocp",
+          "passage_id": "rack",
+          "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+          "source_public_date": "2026-10-12",
+          "locator": "The 102.4T Generation: Liquid-Cooled Networking at AI Scale, paragraph 2; raw HTML line 301",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "IceCube switch blades — 102.4-Tbps fabric switches that deliver 128×800G non-blocking switching capacity — sit inside each rack."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "tomahawk-6-meta-icecube-operations-context",
+          "first_public_date": "2026-10-26",
+          "sources": [
+            {
+              "source_id": "meta-2026-10-26-ocp",
+              "passage_id": "icecube",
+              "source_url": "https://engineering.fb.com/2026/10/26/open-source/ocp-summit-2026-meta-networking-talks/",
+              "source_public_date": "2026-10-26",
+              "locator": "Switch Platforms, Optics, and Interconnect > Meta 102.4T Ethernet Switch; raw HTML line 299",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "IceCube is Meta’s 102.4T switch that goes into our liquid-cooled Icepack rack."
+            },
+            {
+              "source_id": "meta-2026-10-26-ocp",
+              "passage_id": "two-variants",
+              "source_url": "https://engineering.fb.com/2026/10/26/open-source/ocp-summit-2026-meta-networking-talks/",
+              "source_public_date": "2026-10-26",
+              "locator": "Highlights > IcePack & IceCube; raw HTML line 278",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Meta’s first liquid-cooled network rack with 102.4T switch blades (128×800G, Broadcom Tomahawk 6C and NVIDIA Spectrum-6 variants), running FBOSS."
+            },
+            {
+              "source_id": "meta-2026-10-26-ocp",
+              "passage_id": "operational-context",
+              "source_url": "https://engineering.fb.com/2026/10/26/open-source/ocp-summit-2026-meta-networking-talks/",
+              "source_public_date": "2026-10-26",
+              "locator": "Lead paragraph; raw HTML line 275",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "At the 2026 Open Compute Project (OCP) Global Summit, Meta shared the networking innovations that are directly supporting our latest AI models, including Muse Wonder and Muse Spark, and our gigawatt-scale Prometheus cluster."
+            }
+          ]
+        }
+      ],
+      "unknown": "A Spectrum-6 installation, shipment to Meta or attributable sales.",
+      "next_check": "Check a named operator’s deployment account for the specific Spectrum-6 variant."
+    },
+    {
+      "link_id": "networking/META/tomahawk-6-meta-icecube-th6c-deployment",
+      "company_id": "META",
+      "ticker": "META",
+      "company_name": "Meta Platforms, Inc.",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [
+        "AI-INFRA"
+      ],
+      "product": "IceCube system based on Tomahawk 6C",
+      "role": "operator",
+      "other_company_id": "AVGO",
+      "other_company_ticker": "AVGO",
+      "other_company": "Broadcom Inc.",
+      "other_role": "supplier",
+      "link": "Meta’s design spec describes installed IceCubes, a Broadcom-based design and FBOSS running on the IceCube microserver.",
+      "claim_id": "tomahawk-6-meta-icecube-th6c-deployment",
+      "first_public_date": "2026-11-11",
+      "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "The IceCubes are installed in the OCP ORv3-HPR racks that are commonly available at Meta.",
+      "evidence": [
+        {
+          "source_id": "meta-2026-11-11-icecube",
+          "passage_id": "installed",
+          "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
+          "source_public_date": "2026-11-11",
+          "locator": "§2.4 Scale; PDF page 6 (1-based)",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "The IceCubes are installed in the OCP ORv3-HPR racks that are commonly available at Meta."
+        },
+        {
+          "source_id": "meta-2026-11-11-icecube",
+          "passage_id": "running",
+          "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
+          "source_public_date": "2026-11-11",
+          "locator": "§3.18 External Software/Firmware Support; PDF page 32 (1-based)",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Meta is running FBOSS SW (open-sourced) along with FBOSS platform services (also open-sourced) on IceCube microserver CPU."
+        },
+        {
+          "source_id": "meta-2026-11-11-icecube",
+          "passage_id": "asic",
+          "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
+          "source_public_date": "2026-11-11",
+          "locator": "§3.9 Electrical Requirements; PDF page 14 (1-based)",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "The IceCube is based on the Broadcom Tomahawk6C switch ASIC. The system architecture doesn’t limit the switch ASIC to Broadcom TH6C."
+        },
+        {
+          "source_id": "meta-2026-11-11-icecube",
+          "passage_id": "switch",
+          "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
+          "source_public_date": "2026-11-11",
+          "locator": "§3.1 Description; PDF page 8 (1-based)",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Meta’s IceCube is a high performance 102.4T Ethernet switch."
+        },
+        {
+          "source_id": "meta-2026-10-12-ocp",
+          "passage_id": "variants",
+          "source_url": "https://engineering.fb.com/2026/10/12/open-source/ocp-summit-2026-powering-ai-with-open-innovations-in-scale-up-scale-out-and-scale-across-networks/",
+          "source_public_date": "2026-10-12",
+          "locator": "Same paragraph, ASIC variants and software; raw HTML line 301",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "IceCube comes in two variants, one built on Broadcom’s Tomahawk6C switch ASIC and one on NVIDIA Spectrum-6 Switch ASIC. Both run Meta’s open-source FBOSS network operating system that leverages OCP SAI (Switch Abstraction Interface)."
+        },
+        {
+          "source_id": "meta-2026-10-26-ocp",
+          "passage_id": "two-variants",
+          "source_url": "https://engineering.fb.com/2026/10/26/open-source/ocp-summit-2026-meta-networking-talks/",
+          "source_public_date": "2026-10-26",
+          "locator": "Highlights > IcePack & IceCube; raw HTML line 278",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Meta’s first liquid-cooled network rack with 102.4T switch blades (128×800G, Broadcom Tomahawk 6C and NVIDIA Spectrum-6 variants), running FBOSS."
+        },
+        {
+          "source_id": "meta-2026-10-26-ocp",
+          "passage_id": "operational-context",
+          "source_url": "https://engineering.fb.com/2026/10/26/open-source/ocp-summit-2026-meta-networking-talks/",
+          "source_public_date": "2026-10-26",
+          "locator": "Lead paragraph; raw HTML line 275",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "At the 2026 Open Compute Project (OCP) Global Summit, Meta shared the networking innovations that are directly supporting our latest AI models, including Muse Wonder and Muse Spark, and our gigawatt-scale Prometheus cluster."
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Site, first go-live, variant mix, production workload, units and sales.",
+      "next_check": "Check the next operator account for variant-specific deployment details or another named operator."
+    },
+    {
+      "link_id": "networking/NVDA/nv-spectrum",
+      "company_id": "NVDA",
+      "ticker": "NVDA",
+      "company_name": "NVIDIA Corporation",
+      "theme": "networking",
+      "theme_name": "Connecting AI data centers",
+      "also_in_editions": [],
+      "product": "Spectrum-X networking platform",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "NVIDIA identifies Spectrum-X within its networking offering.",
+      "claim_id": "nv-spectrum",
+      "first_public_date": "2026-11-17",
+      "source_url": "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/",
+      "quote_status": "paraphrase",
+      "source_passage": "Accepted results record, Data Center highlights: NVIDIA identifies Spectrum-X as part of its networking offering.",
+      "evidence": [
+        {
+          "source_id": "nv-results",
+          "passage_id": "spectrum-x-offering",
+          "source_url": "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/",
+          "source_public_date": "2026-11-17",
+          "locator": "Data Center highlights on Vera Rubin NVL72 shipments and Spectrum-X networking.",
+          "quote_status": "paraphrase",
+          "passage": "Accepted results record, Data Center highlights: NVIDIA identifies Spectrum-X as part of its networking offering."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "nv-latest",
+          "first_public_date": "2026-11-17",
+          "sources": [
+            {
+              "source_id": "nv-call",
+              "passage_id": "networking-franchise",
+              "source_url": "https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf",
+              "source_public_date": "2026-11-17",
+              "locator": "Prepared remarks, page 6. Networking franchise revenue exceeded $21 billion in the quarter. Public date refers to the call.",
+              "quote_status": "paraphrase",
+              "passage": "Accepted call locator, prepared remarks page 6: management reported that Networking franchise revenue exceeded USD 21 billion in fiscal Q3 2027; the passage does not give an exact figure."
+            }
+          ]
+        },
+        {
+          "claim_id": "nv-historical",
+          "first_public_date": "2025-11-19",
+          "sources": [
+            {
+              "source_id": "nv-prior",
+              "passage_id": "networking-row",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581025000230/nvda-20251026.htm",
+              "source_public_date": "2025-11-19",
+              "locator": "MD&A, Revenue by specialized markets. Data Center networking row, three months ended Oct 26, 2025 and Oct 27, 2024.",
+              "quote_status": "paraphrase",
+              "passage": "Accepted filing record: Data Center networking revenue was USD 8,187 million for the three months ended October 26, 2025 and USD 3,127 million for the three months ended October 27, 2024."
+            }
+          ]
+        },
+        {
+          "claim_id": "network-gap",
+          "first_public_date": "2026-11-17",
+          "sources": [
+            {
+              "source_id": "nv-call",
+              "passage_id": "networking-franchise",
+              "source_url": "https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf",
+              "source_public_date": "2026-11-17",
+              "locator": "Prepared remarks, page 6. Networking franchise revenue exceeded $21 billion in the quarter. Public date refers to the call.",
+              "quote_status": "paraphrase",
+              "passage": "Accepted call locator, prepared remarks page 6: management reported that Networking franchise revenue exceeded USD 21 billion in fiscal Q3 2027; the passage does not give an exact figure."
+            },
+            {
+              "source_id": "nv-prior",
+              "passage_id": "networking-row",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581025000230/nvda-20251026.htm",
+              "source_public_date": "2025-11-19",
+              "locator": "MD&A, Revenue by specialized markets. Data Center networking row, three months ended Oct 26, 2025 and Oct 27, 2024.",
+              "quote_status": "paraphrase",
+              "passage": "Accepted filing record: Data Center networking revenue was USD 8,187 million for the three months ended October 26, 2025 and USD 3,127 million for the three months ended October 27, 2024."
+            }
+          ]
+        }
+      ],
+      "unknown": "Spectrum-X-only revenue and same-product networking growth.",
+      "next_check": "Look for two quarters on an identical product basis or an issuer reconciliation."
+    },
+    {
+      "link_id": "retail/KR/retail-kr-penetration",
+      "company_id": "KR",
+      "ticker": "KR",
+      "company_name": "The Kroger Co.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Our Brands and owned manufacturing",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Kroger sells its own brands and described its own manufacturing base.",
+      "claim_id": "retail-kr-penetration",
+      "first_public_date": "2026-09-11",
+      "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "Across the portfolio, Our Brands sales grew faster than national brands, and penetration increased approximately 50 basis points.",
+      "evidence": [
+        {
+          "source_id": "R-KR-CALL",
+          "passage_id": "penetration",
+          "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+          "source_public_date": "2026-09-11",
+          "locator": "PDF p. 5, prepared remarks of CEO Greg Foran",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Across the portfolio, Our Brands sales grew faster than national brands, and penetration increased approximately 50 basis points."
+        },
+        {
+          "source_id": "R-KR-CALL",
+          "passage_id": "plants",
+          "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+          "source_public_date": "2026-09-11",
+          "locator": "PDF p. 5, prepared remarks of CEO Greg Foran",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "With 35 plants, we control the costs and quality in a way most retailers cannot."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-kr-comparable-units",
+          "first_public_date": "2026-09-18",
+          "sources": [
+            {
+              "source_id": "R-KR-Q2Q",
+              "passage_id": "identical-units",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/56873/000110465926108926/kr-20260815x10q.htm",
+              "source_public_date": "2026-09-18",
+              "locator": "Part I Item 2, Results of Operations — Sales, printed p. 23, second-quarter identical sales drivers",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "increased spend per item, partially offset by a reduction in the number of units sold"
+            },
+            {
+              "source_id": "R-KR-Q2Q",
+              "passage_id": "identical-scope",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/56873/000110465926108926/kr-20260815x10q.htm",
+              "source_public_date": "2026-09-18",
+              "locator": "Part I Item 2, Results of Operations — Sales, printed p. 23, definition before the Identical Sales table.",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "We define a supermarket as identical when it has been in operation without expansion or relocation for five full quarters."
+            }
+          ]
+        },
+        {
+          "claim_id": "retail-kr-plan",
+          "first_public_date": "2026-10-20",
+          "sources": [
+            {
+              "source_id": "R-KR-OCT",
+              "passage_id": "strategy",
+              "source_url": "https://ir.kroger.com/news/news-details/2026/Kroger-Outlines-Plan-to-Build-Americas-Favorite-Grocer-and-Introduces-New-Long-Term-Financial-Targets/default.aspx",
+              "source_public_date": "2026-10-20",
+              "locator": "Building America’s Favorite Grocer, Win With the Customer bullet",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "The company will invest in areas of strength, including Fresh and meals, grow Our Brands penetration and Boost membership, and expand into markets where it sees attractive returns."
+            }
+          ]
+        }
+      ],
+      "unknown": "Own-brand units, gross profit and direct effects from Walmart traffic.",
+      "next_check": "Check Kroger’s next call for comparable own-brand units and gross profit."
+    },
+    {
+      "link_id": "retail/KR/retail-kr-private-selection",
+      "company_id": "KR",
+      "ticker": "KR",
+      "company_name": "The Kroger Co.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Private Selection store-brand range",
+      "role": "operator",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "Kroger reported growth in its Private Selection range.",
+      "claim_id": "retail-kr-private-selection",
+      "first_public_date": "2026-09-11",
+      "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "Private Selection sales increased more than 14% during the quarter",
+      "evidence": [
+        {
+          "source_id": "R-KR-CALL",
+          "passage_id": "private-selection",
+          "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+          "source_public_date": "2026-09-11",
+          "locator": "PDF p. 5, prepared remarks of CEO Greg Foran",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Private Selection sales increased more than 14% during the quarter"
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Units, profit contribution and substitution from other brands.",
+      "next_check": "Check the next brand update for comparable unit volumes and margins."
+    },
+    {
+      "link_id": "retail/ORG:TREEHOUSE/retail-ths-role",
+      "company_id": "ORG:TREEHOUSE",
+      "ticker": null,
+      "company_name": "TreeHouse Foods, Inc.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Private-brand snacks and beverages",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "TreeHouse identifies itself as a private-brand snacking and beverage manufacturer.",
+      "claim_id": "retail-ths-role",
+      "first_public_date": "2025-02-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "TreeHouse is a leading private brands snacking and beverage manufacturer in North America.",
+      "evidence": [
+        {
+          "source_id": "R-THS-K",
+          "passage_id": "role",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+          "source_public_date": "2025-02-14",
+          "locator": "Part I, Item 1, Business Overview and competition discussion",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "TreeHouse is a leading private brands snacking and beverage manufacturer in North America."
+        },
+        {
+          "source_id": "R-THS-K",
+          "passage_id": "historic-ticker",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+          "source_public_date": "2025-02-14",
+          "locator": "Cover page, Section 12(b) securities table",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Common Stock, $.01 par value | THS | New York Stock Exchange"
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-ths-take-private",
+          "first_public_date": "2026-02-11",
+          "sources": [
+            {
+              "source_id": "R-THS-CLOSE",
+              "passage_id": "closing",
+              "source_url": "https://www.treehousefoods.com/news-and-media/press-release-details/2026/Investindustrial-Completes-Acquisition-of-TreeHouse-Foods/default.aspx",
+              "source_public_date": "2026-02-11",
+              "locator": "Opening and third paragraphs, closing announcement",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "today announced that Investindustrial has completed its previously announced acquisition of TreeHouse Foods"
+            }
+          ]
+        }
+      ],
+      "unknown": "Which retailers buy which named product and on what terms.",
+      "next_check": "Check for a dated supplier or retailer disclosure naming the same item."
+    },
+    {
+      "link_id": "retail/ORG:TREEHOUSE/retail-ths-wmt",
+      "company_id": "ORG:TREEHOUSE",
+      "ticker": null,
+      "company_name": "TreeHouse Foods, Inc.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Walmart customer account, products unspecified",
+      "role": "supplier",
+      "other_company_id": "WMT",
+      "other_company_ticker": "WMT",
+      "other_company": "Walmart Inc.",
+      "other_role": "buyer",
+      "link": "Walmart and affiliates represented about 23.9% of TreeHouse continuing-operations net sales in FY2024.",
+      "claim_id": "retail-ths-wmt",
+      "first_public_date": "2025-02-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "For the years ended December 31, 2024, 2023 and 2022, our largest customer, Walmart Inc. and its affiliates, accounted for approximately 23.9%, 22.4%, and 21.1%, respectively, of our consolidated net sales from continuing operations.",
+      "evidence": [
+        {
+          "source_id": "R-THS-K",
+          "passage_id": "walmart",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+          "source_public_date": "2025-02-14",
+          "locator": "Part I, Item 1, Customers; amounts ordered 2024, 2023, 2022",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "For the years ended December 31, 2024, 2023 and 2022, our largest customer, Walmart Inc. and its affiliates, accounted for approximately 23.9%, 22.4%, and 21.1%, respectively, of our consolidated net sales from continuing operations."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-ths-take-private",
+          "first_public_date": "2026-02-11",
+          "sources": [
+            {
+              "source_id": "R-THS-CLOSE",
+              "passage_id": "closing",
+              "source_url": "https://www.treehousefoods.com/news-and-media/press-release-details/2026/Investindustrial-Completes-Acquisition-of-TreeHouse-Foods/default.aspx",
+              "source_public_date": "2026-02-11",
+              "locator": "Opening and third paragraphs, closing announcement",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "today announced that Investindustrial has completed its previously announced acquisition of TreeHouse Foods"
+            }
+          ]
+        }
+      ],
+      "unknown": "Current mix, named Walmart products and profit.",
+      "next_check": "Check a dated company disclosure for recent comparable account sales."
+    },
+    {
+      "link_id": "retail/ORG:INVESTINDUSTRIAL/retail-ths-take-private",
+      "company_id": "ORG:INVESTINDUSTRIAL",
+      "ticker": null,
+      "company_name": "Investindustrial",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Ownership of TreeHouse Foods",
+      "role": "context",
+      "other_company_id": "ORG:TREEHOUSE",
+      "other_company_ticker": null,
+      "other_company": "TreeHouse Foods, Inc.",
+      "other_role": "context",
+      "link": "Investindustrial completed its acquisition of TreeHouse Foods.",
+      "claim_id": "retail-ths-take-private",
+      "first_public_date": "2026-02-11",
+      "source_url": "https://www.treehousefoods.com/news-and-media/press-release-details/2026/Investindustrial-Completes-Acquisition-of-TreeHouse-Foods/default.aspx",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "today announced that Investindustrial has completed its previously announced acquisition of TreeHouse Foods",
+      "evidence": [
+        {
+          "source_id": "R-THS-CLOSE",
+          "passage_id": "closing",
+          "source_url": "https://www.treehousefoods.com/news-and-media/press-release-details/2026/Investindustrial-Completes-Acquisition-of-TreeHouse-Foods/default.aspx",
+          "source_public_date": "2026-02-11",
+          "locator": "Opening and third paragraphs, closing announcement",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "today announced that Investindustrial has completed its previously announced acquisition of TreeHouse Foods"
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Recent operating results as a private company.",
+      "next_check": "Check owner disclosures for any subsequent financial or ownership update."
+    },
+    {
+      "link_id": "retail/GIS/retail-gis-wmt",
+      "company_id": "GIS",
+      "ticker": "GIS",
+      "company_name": "General Mills, Inc.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Packaged food sold to Walmart, mix unspecified",
+      "role": "supplier",
+      "other_company_id": "WMT",
+      "other_company_ticker": "WMT",
+      "other_company": "Walmart Inc.",
+      "other_role": "buyer",
+      "link": "Walmart and affiliates accounted for 22% of General Mills consolidated sales in fiscal 2026.",
+      "claim_id": "retail-gis-wmt",
+      "first_public_date": "2026-07-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/40704/000162828026046466/gis-20260531.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "During fiscal 2026, Walmart Inc. and its affiliates (Walmart) accounted for 22 percent of our consolidated net sales and 31 percent of net sales of our North America Retail segment.",
+      "evidence": [
+        {
+          "source_id": "R-GIS-K",
+          "passage_id": "walmart",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/40704/000162828026046466/gis-20260531.htm",
+          "source_public_date": "2026-07-01",
+          "locator": "Part I, Item 1, Customers; also Note 8, Significant Customers",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "During fiscal 2026, Walmart Inc. and its affiliates (Walmart) accounted for 22 percent of our consolidated net sales and 31 percent of net sales of our North America Retail segment."
+        }
+      ],
+      "supporting_claims": [],
+      "unknown": "Current Walmart-channel units, brand mix and margin.",
+      "next_check": "Check the next General Mills major-customer note for a comparable figure and volume detail."
+    },
+    {
+      "link_id": "retail/GIS/retail-gis-competition",
+      "company_id": "GIS",
+      "ticker": "GIS",
+      "company_name": "General Mills, Inc.",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Branded foods competing with lower-priced private labels",
+      "role": "competitor",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "General Mills identifies private-label products as competitors for its branded food sales.",
+      "claim_id": "retail-gis-competition",
+      "first_public_date": "2026-07-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/40704/000162828026046466/gis-20260531.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "In most product categories, we compete not only with other widely advertised, branded products, but also with regional brands and with generic and private label products that are generally sold at lower prices.",
+      "evidence": [
+        {
+          "source_id": "R-GIS-K",
+          "passage_id": "competition",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/40704/000162828026046466/gis-20260531.htm",
+          "source_public_date": "2026-07-01",
+          "locator": "Part I, Item 1, Competition; Item 1A, Business and Industry Risks",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "In most product categories, we compete not only with other widely advertised, branded products, but also with regional brands and with generic and private label products that are generally sold at lower prices."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-gis-segment-sales",
+          "first_public_date": "2026-09-23",
+          "sources": [
+            {
+              "source_id": "R-GIS-Q1",
+              "passage_id": "segment-sales",
+              "source_url": "https://investors.generalmills.com/press-releases/press-release-details/2026/General-Mills-Reports-Fiscal-2027-First-quarter-Results-and-Reaffirms-Full-year-Outlook/default.aspx",
+              "source_public_date": "2026-09-23",
+              "locator": "Operating Segment Results, Components of Fiscal 2027 Organic Net Sales Growth, North America Retail row; and financial tables, Net sales, North America Retail, 2026 then 2025",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Organic net sales were down 3 percent and lagged Nielsen-measured retail sales by approximately 1 point, as expected, driven by changes in retailer inventory."
+            },
+            {
+              "source_id": "R-GIS-K",
+              "passage_id": "volume-definition",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/40704/000162828026046466/gis-20260531.htm",
+              "source_public_date": "2026-07-01",
+              "locator": "Item 7, North America Retail Segment, reported sales table footnote (a)",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Measured in tons based on the stated weight of our product shipments."
+            }
+          ]
+        }
+      ],
+      "unknown": "Realized share loss and whether retailer inventory explains reported changes.",
+      "next_check": "Check household or issuer volume and retailer inventory on comparable periods."
+    },
+    {
+      "link_id": "retail/MKC/retail-mkc-wmt",
+      "company_id": "MKC",
+      "ticker": "MKC",
+      "company_name": "McCormick & Company, Incorporated",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Consumer products sold to Walmart, mix unspecified",
+      "role": "supplier",
+      "other_company_id": "WMT",
+      "other_company_ticker": "WMT",
+      "other_company": "Walmart Inc.",
+      "other_role": "buyer",
+      "link": "McCormick identifies Walmart as a Consumer customer worth about 12% of consolidated sales in FY2025.",
+      "claim_id": "retail-mkc-wmt",
+      "first_public_date": "2026-01-22",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "Sales to one of our Consumer segment customers, Wal-Mart Stores, Inc., accounted for consolidated sales of approximately 12% in 2025, 2024, and 2023.",
+      "evidence": [
+        {
+          "source_id": "R-MKC-K",
+          "passage_id": "walmart",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+          "source_public_date": "2026-01-22",
+          "locator": "Item 1, Customers",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Sales to one of our Consumer segment customers, Wal-Mart Stores, Inc., accounted for consolidated sales of approximately 12% in 2025, 2024, and 2023."
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-mkc-dual",
+          "first_public_date": "2026-01-22",
+          "sources": [
+            {
+              "source_id": "R-MKC-K",
+              "passage_id": "two-roles",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+              "source_public_date": "2026-01-22",
+              "locator": "Item 1, Business Segments, Consumer Segment and Flavor Solutions Segment",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "In addition to marketing our branded products to these customers, we are a leading supplier of private label items, also known as store brands."
+            },
+            {
+              "source_id": "R-MKC-K",
+              "passage_id": "risk",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+              "source_public_date": "2026-01-22",
+              "locator": "Item 1A, Risk Factors, branded business switched to private label",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "If a significant portion of our branded business was switched to private label or competitive products, it could have a material negative impact on our Consumer segment."
+            },
+            {
+              "source_id": "R-MKC-K",
+              "passage_id": "ticker",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+              "source_public_date": "2026-01-22",
+              "locator": "Cover, Section 12(b) securities, non-voting then inferred voting only from separately quoted symbol",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Common Stock Non-Voting, Par Value $0.01 per share | MKC | New York Stock Exchange"
+            }
+          ]
+        }
+      ],
+      "unknown": "Walmart-specific unit growth, brand mix and profit.",
+      "next_check": "Check McCormick’s next customer-concentration and Consumer disclosures."
+    },
+    {
+      "link_id": "retail/MKC/retail-mkc-dual",
+      "company_id": "MKC",
+      "ticker": "MKC",
+      "company_name": "McCormick & Company, Incorporated",
+      "theme": "retail",
+      "theme_name": "Grocery retail and store brands",
+      "also_in_editions": [],
+      "product": "Branded and store-brand Consumer products",
+      "role": "supplier",
+      "other_company_id": null,
+      "other_company_ticker": null,
+      "other_company": null,
+      "other_role": null,
+      "link": "McCormick sells branded products and supplies store brands in its Consumer business.",
+      "claim_id": "retail-mkc-dual",
+      "first_public_date": "2026-01-22",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+      "quote_status": "exact_quote_as_labeled_in_edition",
+      "source_passage": "In addition to marketing our branded products to these customers, we are a leading supplier of private label items, also known as store brands.",
+      "evidence": [
+        {
+          "source_id": "R-MKC-K",
+          "passage_id": "two-roles",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+          "source_public_date": "2026-01-22",
+          "locator": "Item 1, Business Segments, Consumer Segment and Flavor Solutions Segment",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "In addition to marketing our branded products to these customers, we are a leading supplier of private label items, also known as store brands."
+        },
+        {
+          "source_id": "R-MKC-K",
+          "passage_id": "risk",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+          "source_public_date": "2026-01-22",
+          "locator": "Item 1A, Risk Factors, branded business switched to private label",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "If a significant portion of our branded business was switched to private label or competitive products, it could have a material negative impact on our Consumer segment."
+        },
+        {
+          "source_id": "R-MKC-K",
+          "passage_id": "ticker",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+          "source_public_date": "2026-01-22",
+          "locator": "Cover, Section 12(b) securities, non-voting then inferred voting only from separately quoted symbol",
+          "quote_status": "exact_quote_as_labeled_in_edition",
+          "passage": "Common Stock Non-Voting, Par Value $0.01 per share | MKC | New York Stock Exchange"
+        }
+      ],
+      "supporting_claims": [
+        {
+          "claim_id": "retail-mkc-margin-scope",
+          "first_public_date": "2026-01-22",
+          "sources": [
+            {
+              "source_id": "R-MKC-K",
+              "passage_id": "segment-margin",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/63754/000006375426000037/mkc-20251130.htm",
+              "source_public_date": "2026-01-22",
+              "locator": "Item 1, Business Segments, opening discussion",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Consistent with market conditions in each segment, our Consumer segment has a higher overall profit margin than our Flavor Solutions segment."
+            }
+          ]
+        },
+        {
+          "claim_id": "retail-mkc-consumer",
+          "first_public_date": "2026-10-01",
+          "sources": [
+            {
+              "source_id": "R-MKC-Q3",
+              "passage_id": "consumer",
+              "source_url": "https://ir.mccormick.com/news-releases/news-release-details/mccormick-reports-solid-third-quarter-performance-and-reaffirms",
+              "source_public_date": "2026-10-01",
+              "locator": "Sales Metrics, Total Consumer row: as-reported, organic volume/mix, price, organic total, acquisition; Third Quarter 2026 Results, Consumer narrative",
+              "quote_status": "exact_quote_as_labeled_in_edition",
+              "passage": "Consumer segment net sales increased 25% from the third quarter of 2025 to $1,215 million"
+            }
+          ]
+        }
+      ],
+      "unknown": "Which Walmart items it makes and their separate margins.",
+      "next_check": "Check for a retailer-identified product or a matched private-label profit disclosure."
+    }
+  ]
+}
