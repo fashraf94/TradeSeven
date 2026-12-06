@@ -126,7 +126,7 @@ describe('NR-4: the library\'s marker geometry (lightweight-charts 5.1, series-m
   // marker is 'inBar', else 0 — 'atPrice…' markers count for neither side.
   it.each([6, 10, 13.7, 20, 31])('markersMargins at a bar spacing of %s px: the margins the library\'s markers ask for', (bs) => {
     const whole = even(size(bs, 1)) * 1.5 + Math.max(size(bs, 0.1), 3) * 2;
-    const at = (...positions) => markersMargins(positions.map((position, i) => ({ time: i, position, size: i % 2 ? 1.5 : 1 })), bs);
+    const at = (...positions) => markersMargins(positions.map((position, i) => ({ time: i, position, size: i % 2 ? 1 : 1.5 })), bs); // the first with words (1.5), the next plain
     expect(at('aboveBar', 'aboveBar')).toEqual({ above: whole, below: 0 });
     expect(at('aboveBar', 'belowBar')).toEqual({ above: whole, below: whole });
     expect(at('belowBar')).toEqual({ above: 0, below: whole });
