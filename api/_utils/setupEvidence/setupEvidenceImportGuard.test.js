@@ -86,9 +86,15 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/experiments/directions-paper-test/run.mjs', // readSnapshot only (never getOrAcquireSnapshot or the claims), through a get-only proxy
   // Its round 2 (2 Dec 2026; the experiment prompt's rule 2 exception): the same read, the same proxy. By exact filename.
   'scripts/experiments/directions-paper-test-round2/run.mjs', // readSnapshot only, through round 1's get-only proxy
+  // Its round 3 (5 Dec 2026; the experiment prompt's rule 2 exception): the same read, the same proxy. By exact filename.
+  'scripts/experiments/directions-paper-test-round3/run.mjs', // readSnapshot only, through round 1's get-only proxy
   // The two base cards, first measurement (3 Dec 2026; the experiment prompt's rule 2 exception): a field-masked query of
   // the stored records through round 1's read-only proxy. By exact filename.
   'scripts/experiments/base-cards-first-measurement/readProduction.mjs', // one field-masked query of setupEvidence; no write
+  // The chart's read, PB-1 (build prompt of 5 Dec 2026; docs/audits/20261205_BUILD_CHART_ROOM_AND_TAGS.md): the founder's
+  // read-only list of a session's Pullback and Resume names, in the census's shape. Each by exact filename.
+  'scripts/list-setup-pullback-names.mjs', // key.js, sessionAt.js, field-masked reads of the ranked stocks' records; no write
+  'scripts/list-setup-pullback-names.test.js', // the list's import pin and its rows, on records through acquire.js
 ]);
 const isListed = (file) => ALLOWED_OUTSIDE.has(file);
 

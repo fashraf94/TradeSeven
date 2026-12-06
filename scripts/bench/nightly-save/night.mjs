@@ -21,7 +21,7 @@ import { PRACTICE_FIELD_FUNDS, PRACTICE_FIELD_BROAD_MARKET, PRACTICE_FIELD_BENCH
 import { companyOf } from '../../experiments/exa-decisions-trial/trial.mjs';
 import { canonicalContentHash } from '../../../api/_utils/canonicalHash.js';
 
-export const SCRIPT_VERSION = '1.0.0';
+export const SCRIPT_VERSION = '1.1.0'; // 1.1.0: the two market searches (build prompt of 5 Dec 2026); a 1.0.0 night has none
 export const NIGHT_SCHEMA = 'ft.bench-night.v1';
 export const OUTCOME_SCHEMA = 'ft.bench-outcome.v1';
 
@@ -32,7 +32,7 @@ export const SETTINGS = Object.freeze({
   volumeMultiple: 3, // or when today's volume is at least 3 times the 20-session average (today left out)
   volumeAvgSessions: 20,
   maxPicks: 15,
-  capSearches: 30, // per night saved
+  capSearches: 32, // per night saved: the two market searches, then two per picked name
   capUsd: 0.5, // per night saved
   capPriceRequests: 200, // per run (one series per symbol covers every night of the run)
   catchUpSessions: 5, // missed nights looked for, never before the first saved night
@@ -202,6 +202,53 @@ export function whyQuery(p, night) {
 export const resultsQuery = (p, night) => `${p.company} (${p.symbol}) earnings results ${longDate(night)}`;
 export const newsQuery = (p) => `${p.company} (${p.symbol}) news`;
 
+// The market searches (build prompt of 5 Dec 2026): sent first on every night saved, quiet nights included, and never
+// dropped by the fitting rule. M-1 asks what moved the market, from SPY's move; M-2 what moved the sector fund with the
+// largest move. A move that rounds to 0.0% asks what moved it (the founder's Q-1, for M-2).
+
+const sizeOf = (movePct) => (Number.isFinite(movePct) ? Math.abs(movePct).toFixed(1) : '0.0');
+export function marketQuery(movePct, night) {
+  const size = sizeOf(movePct);
+  if (size === '0.0') return `What moved the US stock market on ${longDate(night)}`;
+  return `Why did the US stock market ${movePct < 0 ? 'fall' : 'rise'} ${size}% on ${longDate(night)}`;
+}
+export function sectorQuery(fund, night) {
+  const size = sizeOf(fund.movePct);
+  if (size === '0.0') return `What moved ${fund.sector} stocks on ${longDate(night)}`;
+  return `Why did ${fund.sector} stocks ${fund.movePct < 0 ? 'fall' : 'rise'} ${size}% on ${longDate(night)}`;
+}
+
+/**
+ * The sector fund with the largest move by size that night, ranked on the move as saved in the file, unrounded (the
+ * founder's Q-3). An exact tie goes to the symbol that sorts first. A fund with no bar, or a bar but no move, is left
+ * out. Null when no fund is left.
+ */
+export function largestSectorOf(sectorFunds) {
+  let best = null;
+  for (const f of sectorFunds) {
+    if (f.status !== 'ok' || !Number.isFinite(f.movePct)) continue;
+    const size = Math.abs(f.movePct);
+    const bestSize = best ? Math.abs(best.movePct) : -1;
+    if (size > bestSize || (size === bestSize && f.symbol < best.symbol)) best = f;
+  }
+  return best;
+}
+
+export const isMarketSearch = (item) => item.kind === 'market' || item.kind === 'sector';
+export const NO_SECTOR_MOVE = 'no sector fund has a move for this night';
+
+/**
+ * The night's market searches, in sending order: M-1, then M-2 when a sector fund has a move. Each records its fund
+ * (never under `symbol`, which names a stock), its move, and for M-2 its sector. `notSent` is M-2's record when it is
+ * not sent, with the reason, for the night file.
+ */
+export function marketPlanOf(market, night) {
+  const plan = [{ label: 'M-1', kind: 'market', fund: market.spy.symbol, movePct: market.spy.movePct ?? null, query: marketQuery(market.spy.movePct, night) }];
+  const top = largestSectorOf(market.sectorFunds);
+  if (top) plan.push({ label: 'M-2', kind: 'sector', fund: top.symbol, sector: top.sector, movePct: top.movePct, query: sectorQuery(top, night) });
+  return { plan, notSent: top ? null : { label: 'M-2', kind: 'sector', query: null, outcome: 'not_sent', why: NO_SECTOR_MOVE } };
+}
+
 /** Founder's change 1: a name picked ONLY for a report after tonight's close has not moved on it yet. */
 export const onlyAfterClose = (p) => p.reasons.length === 1 && p.reasons[0] === `results_${RESULT_WHEN.AFTER_CLOSE}`;
 
@@ -230,14 +277,17 @@ export function searchPlanOf(picks, night) {
 }
 
 /**
- * Founder's change 2, the fitting rule. The first search's cost (with text) is projected over the plan; past the cap,
- * text is dropped for the night (decided here, measured on the second search); still past it, the least unusual names
- * lose both their searches. Returns how many names keep their searches.
+ * Founder's change 2, the fitting rule. `fixed` searches at the front of the plan (the market searches) are never
+ * dropped. The first search's cost (with text) is projected over the whole plan; past the cap, text is dropped for the
+ * night (decided here, measured on the second search); still past it, the least unusual names lose both their searches.
+ * Returns how many names keep their searches. When the second search was a stock's (fewer than two market searches),
+ * that name has a search out already and is kept.
  */
-export function namesThatFit({ names, firstUsd, plainUsd, capUsd = SETTINGS.capUsd }) {
-  if (plainUsd === undefined) return firstUsd * names * 2 <= capUsd + 1e-12 ? names : null;
+export function namesThatFit({ names, fixed = 0, firstUsd, plainUsd, capUsd = SETTINGS.capUsd }) {
+  if (plainUsd === undefined) return firstUsd * (fixed + names * 2) <= capUsd + 1e-12 ? names : null;
+  const floor = fixed >= 2 ? 0 : 1;
   let keep = names;
-  while (keep > 1 && firstUsd + plainUsd * (keep * 2 - 1) > capUsd + 1e-12) keep -= 1;
+  while (keep > floor && firstUsd + plainUsd * (fixed + keep * 2 - 1) > capUsd + 1e-12) keep -= 1;
   return keep;
 }
 

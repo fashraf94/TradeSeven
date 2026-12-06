@@ -5,7 +5,7 @@
 //            no request inside a session's hours, each request logged before it is sent, one attempt, a lock. SPY goes
 //            alone first and its last bar must be the night; otherwise nothing else is sent.
 //   Exa      the product's queryExa (api/helpers/exaClient.js) under the Exa trial's tappedFetch
-//            (exa-decisions-trial/trial.mjs): one wrapper per request, given what is left of the night's 30 requests
+//            (exa-decisions-trial/trial.mjs): one wrapper per request, given what is left of the night's 32 requests
 //            and $0.50, and holding the last measured cost while the request is open. It keeps the exact body sent
 //            and the exact response text, which is what the night file saves (queryExa itself drops fields).
 //            Sequential, one attempt each. The founder's change 2: past the cap, text goes before any name does.
@@ -17,7 +17,7 @@ import { parsedOf } from '../../experiments/exa-decisions-trial/counts.mjs';
 import { queryExa } from '../../../api/helpers/exaClient.js';
 import { hostOf } from '../../../api/_utils/exaCatalystFetch.js';
 import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
-import { SETTINGS, SPY, bodyOf, namesThatFit, seriesOf } from './night.mjs';
+import { SETTINGS, SPY, bodyOf, isMarketSearch, namesThatFit, seriesOf } from './night.mjs';
 
 /** SPY alone, then the rest. { ok, payloads, failed, made } or { ok: false, why, made }. */
 export async function fetchBars({ symbols, from, to, dir, request, now }) {
@@ -32,15 +32,19 @@ export async function fetchBars({ symbols, from, to, dir, request, now }) {
   return { ok: true, payloads: { ...first.payloads, ...rest.payloads }, failed: [...first.failed, ...rest.failed], made: rest.made };
 }
 
-const notSent = (item, why) => ({ label: item.label, symbol: item.symbol, kind: item.kind, query: item.query, outcome: 'not_sent', why });
+/** Who a request is about: a market search's fund, move and sector; a stock search's symbol. */
+const whoOf = (item) => (isMarketSearch(item) ? { fund: item.fund, ...(item.sector ? { sector: item.sector } : {}), movePct: item.movePct } : { symbol: item.symbol });
+const notSent = (item, why) => ({ label: item.label, ...whoOf(item), kind: item.kind, query: item.query, outcome: 'not_sent', why });
 
 /**
- * The night's searches, in plan order (two per name). Returns every request's record and the night's totals. The
- * first search goes alone (with text); its cost projected over the plan decides whether text stays. Without text, the
- * second search goes alone and its cost decides how many names keep their searches.
+ * The night's searches, in plan order: the market searches first (never dropped by the fitting rule), then two per
+ * name. Returns every request's record and the night's totals. The first search goes alone (with text); its cost
+ * projected over the plan decides whether text stays. Without text, the second search goes alone and its cost decides
+ * how many names keep their searches. When the first search does not come back or reports no cost, `firstFailed`
+ * says why and nothing else is sent.
  */
 export async function runSearches({ plan, window, exaFetch, leaks, now = () => Date.now(), query = queryExa }) {
-  const out = { requests: [], attempted: 0, failed: 0, refused: 0, usd: 0, textExtracts: 'kept', textDroppedBecause: null, namesDropped: [], stoppedBecause: null };
+  const out = { requests: [], attempted: 0, failed: 0, refused: 0, usd: 0, textExtracts: 'kept', textDroppedBecause: null, namesDropped: [], stoppedBecause: null, firstFailed: null };
   const send = async (item, text, reserveUsd) => {
     const body = bodyOf(item.query, window, text);
     const tap = tappedFetch(exaFetch, { leaks, capRequests: SETTINGS.capSearches - out.attempted, capUsd: SETTINGS.capUsd - out.usd, reserveUsd, now });
@@ -61,7 +65,7 @@ export async function runSearches({ plan, window, exaFetch, leaks, now = () => D
     let response = null;
     try { response = rec?.responseText ? JSON.parse(rec.responseText) : null; } catch { response = null; }
     out.requests.push({
-      label: item.label, symbol: item.symbol, kind: item.kind, query: item.query, textExtracts: text, body, requestedAt,
+      label: item.label, ...whoOf(item), kind: item.kind, query: item.query, textExtracts: text, body, requestedAt,
       ms: rec?.ms ?? null, status: rec?.status ?? null, outcome: rec?.outcome ?? 'not_sent', error: rec?.error ?? null, costUsd: rec?.usd ?? null,
       response, ...(response === null && rec?.responseText ? { responseText: rec.responseText } : {}),
       marks: (parsed.ok ? parsed.results : []).map((r, i) => ({ i, site: hostOf(r?.url ?? ''), publishedDate: r?.publishedDate ?? null, noDate: !r?.publishedDate })),
@@ -70,33 +74,37 @@ export async function runSearches({ plan, window, exaFetch, leaks, now = () => D
   };
   const stop = (from, why) => { out.stoppedBecause = why; for (const item of plan.slice(from)) out.requests.push(notSent(item, why)); return out; };
   if (plan.length === 0) return out;
+  let fixed = 0; // the market searches at the front of the plan
+  while (fixed < plan.length && isMarketSearch(plan[fixed])) fixed += 1;
 
   const first = await send(plan[0], true, RESERVE_USD);
-  if (!first.ok) return stop(1, 'the first search did not come back');
-  if (first.usd === null) return stop(1, 'the first search reported no cost, so the dollar cap could not hold');
-  const names = plan.length / 2;
+  if (!first.ok) out.firstFailed = `${plan[0].label}, the first search, did not come back (${first.why})`;
+  else if (first.usd === null) out.firstFailed = `${plan[0].label}, the first search, reported no cost (the dollar cap needs one)`;
+  if (out.firstFailed) return stop(1, out.firstFailed);
+  if (plan.length === 1) return out;
+  const names = (plan.length - fixed) / 2;
   let text = true;
   let reserve = first.usd;
   let keep = names;
   let next = 1;
-  if (namesThatFit({ names, firstUsd: first.usd }) === null) {
+  if (namesThatFit({ names, fixed, firstUsd: first.usd }) === null) {
     text = false;
     out.textExtracts = 'dropped after the first search';
     out.textDroppedBecause = `the first search cost $${first.usd}; ${plan.length} searches at that cost would pass $${SETTINGS.capUsd}`;
     const second = await send(plan[1], false, first.usd);
-    if (!second.ok) return stop(2, 'the second search did not come back');
-    if (second.usd === null) return stop(2, 'the second search reported no cost, so the dollar cap could not hold');
+    if (!second.ok) return stop(2, `${plan[1].label}, the second search, did not come back (${second.why})`);
+    if (second.usd === null) return stop(2, `${plan[1].label}, the second search, reported no cost (the dollar cap needs one)`);
     reserve = second.usd;
-    keep = namesThatFit({ names, firstUsd: first.usd, plainUsd: second.usd });
+    keep = namesThatFit({ names, fixed, firstUsd: first.usd, plainUsd: second.usd });
     next = 2;
   }
-  const kept = plan.slice(0, keep * 2);
+  const kept = plan.slice(0, fixed + keep * 2);
   for (let i = next; i < kept.length; i += 1) {
     const r = await send(kept[i], text, reserve);
     if (out.requests.at(-1).outcome === 'refused_by_cap') return stop(i + 1, `the cap of ${SETTINGS.capSearches} searches or $${SETTINGS.capUsd} was reached`);
     if (r.usd !== null && r.usd !== undefined) reserve = Math.max(reserve, r.usd); // held while each request is open: the dearest so far
   }
-  const dropped = plan.slice(keep * 2);
+  const dropped = plan.slice(fixed + keep * 2);
   out.namesDropped = [...new Set(dropped.map((d) => d.symbol))];
   for (const item of dropped) out.requests.push(notSent(item, 'left out so the night fits $0.50: the least unusual names go first'));
   return out;

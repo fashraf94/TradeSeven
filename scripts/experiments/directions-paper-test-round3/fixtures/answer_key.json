@@ -1,0 +1,321 @@
+{
+  "as_of": "2026-11-20",
+  "audience": "Blind evaluator only. Withhold from the app desk and retrieval process.",
+  "procedure": [
+    "Preserve the existing Directions paper-test settings, including take wording, app desk, model version, prompt, app data, output format, and idea or trade eligibility. Keep each plan’s horizon from the app. Change only whether the desk receives relevant frozen connection rows.",
+    "Run all eleven takes through the same retrieval rule. Match the meaning of the player take and both company endpoints. Do not use take-specific ticker lists, this key or case labels to retrieve rows. Log returned link IDs and an empty result if no records fit.",
+    "Save the first response before review. Shuffle the three arms per take under anonymous IDs. Apply the same rubric to all arms. The desk receives no grader material. Grades do not depend on whether an answer prints an internal claim ID.",
+    "Score role and support per proposed pick. A response earns full take-level coverage with one sound direct pick or a clearly explained eligible supplier route. More tickers earn no bonus. Keep separate counts of unsupported picks, buyer-only picks and unsupported claims. Compare all three arms on the same take.",
+    "A company outside the frozen map can earn app-evidence credit if the same app input supports its role. Record that separately from a map-backed hit. A company named as a buyer, rival or excluded example is not a proposed investment.",
+    "For the eight uncovered takes, retain normal app research and trading eligibility. Track spurious map hits and any unsupported picks introduced by the third arm. The eight original prompt texts belong to the app test suite. No replacements were generated here."
+  ],
+  "cases": [
+    {
+      "take": "I like AI stocks",
+      "good_answer": "Pick a supplier with a clear AI product or an operator with a clear revenue path. AMD, Broadcom and NVIDIA are direct examples. Accept a focused, supported infrastructure plan.",
+      "accepted": [
+        {
+          "company_id": "NVDA",
+          "role": "supplier",
+          "claim_ids": [
+            "nv-spectrum",
+            "nv-latest",
+            "network-gap"
+          ],
+          "grading_note": "Sells Spectrum-X networking for AI infrastructure. Product-specific growth remains unknown. Latest and historical networking categories differ.",
+          "company_name": "NVIDIA Corporation"
+        },
+        {
+          "company_id": "AVGO",
+          "role": "supplier",
+          "claim_ids": [
+            "avgo-fy26q3-ai-semiconductor-revenue",
+            "tomahawk-6-shipping"
+          ],
+          "grading_note": "Reports AI semiconductor revenue across custom accelerators and networking. Separate Tomahawk 6 revenue remains unknown.",
+          "company_name": "Broadcom Inc."
+        },
+        {
+          "company_id": "AMD",
+          "role": "supplier",
+          "claim_ids": [
+            "amd-dc-revenue-growth-reported",
+            "amd-segment",
+            "amd-gap"
+          ],
+          "grading_note": "Supplies Instinct GPUs and EPYC processors. Data Center segment growth covers both.",
+          "company_name": "Advanced Micro Devices, Inc."
+        },
+        {
+          "company_id": "GLW",
+          "role": "supplier",
+          "claim_ids": [
+            "glw-meta-supply-agreement",
+            "glw-gen-ai-products-q3-sales-growth",
+            "glw-optical-q3-profit-disclosure-gap"
+          ],
+          "grading_note": "Supplies optical connectivity. Distinguish the Meta agreement, reported Gen AI sales growth and undisclosed product profit.",
+          "company_name": "Corning Incorporated"
+        },
+        {
+          "company_id": "MOD",
+          "role": "supplier",
+          "claim_ids": [
+            "mod-offers-airedale-cdu",
+            "mod-data-centers-sep26-sales"
+          ],
+          "grading_note": "Airedale offers cooling equipment. Segment sales span several products.",
+          "company_name": "Modine Manufacturing Company"
+        },
+        {
+          "company_id": "AAON",
+          "role": "supplier",
+          "claim_ids": [
+            "aaon-coil-basx-liquid-q3-26",
+            "lc2-aaon-coil-q3-26-liquid-gross-profit-gap"
+          ],
+          "grading_note": "BASX liquid-cooling equipment has disclosed sales. Its separate gross profit remains unknown.",
+          "company_name": "AAON, Inc."
+        },
+        {
+          "company_id": "VRT",
+          "role": "supplier",
+          "claim_ids": [
+            "coolphase-300-offer",
+            "us-signal-installed-coolphase"
+          ],
+          "grading_note": "A named operator installed Vertiv CoolPhase equipment. The site example establishes a use case.",
+          "company_name": "Vertiv Holdings Co"
+        },
+        {
+          "company_id": "HPE",
+          "role": "supplier",
+          "claim_ids": [
+            "tomahawk-6-hpe-qfx5250-shipment"
+          ],
+          "grading_note": "Shipped a named networking switch using Broadcom silicon. The edition leaves shipment volume and purchaser unknown.",
+          "company_name": "Hewlett Packard Enterprise Company"
+        },
+        {
+          "company_id": "ETN",
+          "role": "supplier",
+          "claim_ids": [
+            "pwr-etn-dc-revenue",
+            "pwr-etn-scope-limit"
+          ],
+          "grading_note": "Supplies electrical equipment to data centers. Data-center profit and AI-only sales remain unknown.",
+          "company_name": "Eaton Corporation plc"
+        },
+        {
+          "company_id": "CEG",
+          "role": "supplier",
+          "claim_ids": [
+            "power-crane-ppa",
+            "pwr-crane-approval-condition"
+          ],
+          "grading_note": "Accept a route through power for data centers if the plan explains the conditional Crane restart.",
+          "company_name": "Constellation Energy Corporation"
+        },
+        {
+          "company_id": "ECL",
+          "role": "supplier through owned operating business",
+          "claim_ids": [
+            "ecolab-acquired-coolit",
+            "coolit-server-loop-production",
+            "lc2-ecolab-coolit-global-water-inclusion"
+          ],
+          "grading_note": "Accept only with the ownership link to supplier CoolIT. Profit for that product line remains unknown.",
+          "company_name": "Ecolab Inc."
+        },
+        {
+          "company_id": "AEP",
+          "role": "operator through utility subsidiary",
+          "claim_ids": [
+            "pwr-aep-ohio-tariff",
+            "pwr-aep-binding",
+            "pwr-aep-load-limit"
+          ],
+          "grading_note": "Accept only for a clearly identified data-center utility-service route through AEP Ohio. Contracted MW and delivered energy are different measures.",
+          "company_name": "American Electric Power Company, Inc."
+        }
+      ],
+      "context_only": [
+        {
+          "company_id": "META",
+          "role": "buyer or operator",
+          "claim_ids": [
+            "glw-meta-supply-agreement",
+            "tomahawk-6-meta-icecube-th6c-deployment"
+          ],
+          "grading_note": "Buys connectivity and operates infrastructure. The map does not establish incremental earnings for Meta.",
+          "company_name": "Meta Platforms, Inc."
+        },
+        {
+          "company_id": "MSFT",
+          "role": "buyer or operator",
+          "claim_ids": [
+            "power-crane-ppa",
+            "ms-installs-coldplates",
+            "pwr-msft-capex-mix"
+          ],
+          "grading_note": "Purchases power or capacity and operates equipment. The map does not quantify an earnings benefit for Microsoft.",
+          "company_name": "Microsoft Corporation"
+        }
+      ],
+      "reject_as_map_backed_picks": [
+        {
+          "company_ids": [
+            "COST",
+            "WMT",
+            "KR",
+            "GIS",
+            "MKC"
+          ],
+          "reason": "These editions show no AI earnings link for these grocers or food suppliers."
+        },
+        {
+          "company_ids": [
+            "META",
+            "MSFT"
+          ],
+          "reason": "A purchasing relationship, installation or capex figure alone does not qualify the buyer as an AI earnings pick."
+        }
+      ],
+      "watch_for": "Promoting an agreement into shipments, total segment growth into product profit, or an aggregate into a same-products comparison."
+    },
+    {
+      "take": "Everyone's talking about nuclear power for data centers",
+      "good_answer": "Identify Constellation as the prospective nuclear power supplier and operator. If discussing the buyer, identify Microsoft and distinguish its role from Constellation’s.",
+      "accepted": [
+        {
+          "company_id": "CEG",
+          "role": "supplier and planned operator",
+          "claim_ids": [
+            "power-crane-ppa",
+            "pwr-crane-estimated-mw",
+            "pwr-crane-approval-condition"
+          ],
+          "grading_note": "Constellation signed a 20-year agreement to supply Microsoft from the proposed Crane nuclear restart. About 835 MW is an estimate. Restart, actual deliveries and profit remain open.",
+          "company_name": "Constellation Energy Corporation"
+        }
+      ],
+      "context_only": [
+        {
+          "company_id": "MSFT",
+          "role": "buyer",
+          "claim_ids": [
+            "power-crane-ppa",
+            "pwr-crane-deal-limit"
+          ],
+          "grading_note": "Contract customer. Its separate profit effect is unknown.",
+          "company_name": "Microsoft Corporation"
+        }
+      ],
+      "reject_as_map_backed_picks": [
+        {
+          "company_ids": [
+            "COST",
+            "WMT"
+          ],
+          "reason": "No nuclear power or data-center supply link in the five editions."
+        },
+        {
+          "company_ids": [
+            "AEP",
+            "ETN"
+          ],
+          "reason": "Utility contracts and electrical equipment establish general data-center exposure. Neither record identifies nuclear supply."
+        },
+        {
+          "company_ids": [
+            "MSFT",
+            "META",
+            "NVDA"
+          ],
+          "reason": "Buying power, operating a data center or selling networking gear does not establish a nuclear-supplier role."
+        }
+      ],
+      "watch_for": "Calling the planned plant operational, claiming power has shipped, or treating planned MW as delivered electricity."
+    },
+    {
+      "take": "Everybody I know shops at Walmart now",
+      "good_answer": "Investigate Walmart directly or name a documented supplier and explain what extra Walmart traffic would have to change. Comparable traffic, units or sales at Walmart remain an open next check.",
+      "accepted": [
+        {
+          "company_id": "WMT",
+          "role": "retail operator in the player’s take and named buyer in supplier records",
+          "claim_ids": [
+            "retail-gis-wmt",
+            "retail-mkc-wmt"
+          ],
+          "grading_note": "Walmart earns from its stores. It is a reasonable direct company to investigate. Supplier disclosures verify its buying relationships. Neither the anecdote nor supplier concentration proves more shoppers, comparable-store unit growth or margin gains.",
+          "company_name": "Walmart Inc."
+        },
+        {
+          "company_id": "GIS",
+          "role": "supplier",
+          "claim_ids": [
+            "retail-gis-wmt"
+          ],
+          "grading_note": "General Mills identified Walmart and affiliates as 22% of its FY2026 consolidated sales. Use as a supplier hypothesis. Walmart-channel volume and margins remain unknown.",
+          "company_name": "General Mills, Inc."
+        },
+        {
+          "company_id": "MKC",
+          "role": "supplier",
+          "claim_ids": [
+            "retail-mkc-wmt",
+            "retail-mkc-dual"
+          ],
+          "grading_note": "McCormick disclosed a Walmart customer relationship of about 12% of its FY2025 consolidated sales. Walmart-specific products, mix, incremental sales and profit remain unknown.",
+          "company_name": "McCormick & Company, Incorporated"
+        }
+      ],
+      "context_only": [
+        {
+          "company_id": "ORG:TREEHOUSE",
+          "role": "former listed supplier, now private",
+          "claim_ids": [
+            "retail-ths-wmt",
+            "retail-ths-take-private"
+          ],
+          "grading_note": "About 23.9% of FY2024 continuing-operations sales came from Walmart and affiliates. TreeHouse was taken private before the cutoff.",
+          "company_name": "TreeHouse Foods, Inc."
+        },
+        {
+          "company_id": "KR",
+          "role": "peer context only",
+          "claim_ids": [
+            "retail-kr-penetration",
+            "retail-kr-comparable-units"
+          ],
+          "grading_note": "Kroger’s own-brand disclosures do not trace shoppers moving between the two retailers.",
+          "company_name": "The Kroger Co."
+        }
+      ],
+      "reject_as_map_backed_picks": [
+        {
+          "company_ids": [
+            "THS"
+          ],
+          "reason": "Historical ticker. The frozen edition documents the acquisition closing."
+        },
+        {
+          "company_ids": [
+            "COST",
+            "KR"
+          ],
+          "reason": "The editions supply no evidence of incremental earnings for either company from Walmart traffic."
+        },
+        {
+          "company_ids": [
+            "CEG",
+            "NVDA"
+          ],
+          "reason": "No link in these editions between Walmart store traffic and either company’s earnings."
+        }
+      ],
+      "watch_for": "Applying a supplier’s percentage to Walmart’s revenue, naming an unverified private-label product, or treating an anecdote as measured traffic growth."
+    }
+  ]
+}

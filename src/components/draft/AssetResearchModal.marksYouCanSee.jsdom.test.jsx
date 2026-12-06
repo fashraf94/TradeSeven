@@ -111,6 +111,7 @@ import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartRea
 import { recentRange, recentBarCount, PHONE_PLOT_H } from '../Research/ChartRead/chartProps.js';
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
+import { ST } from '../Research/Sheet/sheetTheme.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -387,10 +388,14 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     };
   };
   /** What follows the levels, in order: the ratio, LV-5's line, the footer (and on a battle mount FA-1's line). */
+  // LT-1 (build prompt of 5 Dec 2026): the footer and FA-1's line share one row — read in its order, inside that row.
   const after = (card) => {
     const pair = card.querySelector('[data-levels-pair]');
     const out = [];
-    for (let el = pair?.nextElementSibling; el; el = el.nextElementSibling) out.push(Object.keys(el.dataset).find((k) => k.startsWith('levels')) ?? null);
+    const key = (el) => Object.keys(el.dataset).find((k) => k.startsWith('levels')) ?? null;
+    for (let el = pair?.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.hasAttribute('data-levels-foot-row')) out.push(...[...el.children].map(key)); else out.push(key(el));
+    }
     return out;
   };
   const TWO = { cols: '2', pair: ['stop', 'target'], grid: 'repeat(2, minmax(0, 1fr))', rowsInCard: [false, false], parts: [[true, true, true, true], [true, true, true, true]] };
@@ -412,6 +417,10 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     await toLevelsCard();
     expect(shape(shownCard())).toMatchObject({ cols: '2', pair: ['stop', 'target'] });
     expect(after(shownCard()).at(-1)).toBe('levelsAgent');
+    // LT-1: FA-1's line in the footer's row, in the footer's type
+    const agent = shownCard().querySelector('[data-levels-agent]');
+    expect(agent.parentElement.hasAttribute('data-levels-foot-row')).toBe(true);
+    expect([agent.style.fontSize, agent.style.lineHeight]).toEqual(['10px', '13px']);
     await click(chartBtn('battle'));
     const card = shownCard();
     expect(shape(card)).toEqual({ ...TWO, parts: [[true, true, false, true], [true, true, false, true]] });
@@ -430,7 +439,8 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     expect(shownCard().dataset.levelsState).toBe('unavailable');
     expect(shownCard().querySelectorAll('[data-levels-row], [data-levels-pair]').length).toBe(0);
   }, 30_000);
-  it('side by side the card keeps the rule cards\' gap (4), and "Below 1:1 at this close." rides in the ratio\'s row; stacked, as today', async () => {
+  // LT-1 (build prompt of 5 Dec 2026, founder Q-1): "Below 1:1 at this close." in the ratio's row stacked too (was: its own line).
+  it('side by side the card keeps the rule cards\' gap (4); "Below 1:1 at this close." rides in the ratio\'s row, side by side and stacked (LT-1)', async () => {
     await open('VALID_PULLBACK', { width: 390 });
     await toLevelsCard();
     let card = shownCard();
@@ -443,8 +453,21 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     card = shownCard();
     expect(card.dataset.levelsCols).toBe('1');
     expect(card.style.gap).toBe('6px');
-    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')).toBeNull();
-    expect(card.querySelector(':scope > [data-levels-below-one]')?.previousElementSibling.matches('[data-levels-ratio-row]')).toBe(true);
+    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')?.textContent).toBe(C.levels.belowOne);
+    expect(card.querySelector(':scope > [data-levels-below-one]')).toBeNull();
+  }, 30_000);
+  // LT-1's type: "the note's smaller type" — the read card's notes' face, size and line (mono 10.5 at 1.4), so where it wraps
+  // under the ratio (390: the three do not fit) its line is the note's, not the ratio's 18 px; nothing forces a line of its
+  // own; in ink 2, never a tone (LV-4).
+  it('"Below 1:1 at this close." in the note\'s face, size and line, in ink 2, with nothing forcing it onto a line of its own (LT-1)', async () => {
+    await open('VALID_PULLBACK', { width: 390 });
+    await toLevelsCard();
+    const card = shownCard();
+    const below = card.querySelector('[data-levels-below-one]');
+    const ratio = card.querySelector('[data-levels-ratio]');
+    expect([below.style.fontFamily === ratio.style.fontFamily, below.style.fontSize, below.style.lineHeight]).toEqual([true, '10.5px', '1.4']);
+    expect(below.style.color).toBe(ST.ink2);
+    for (const k of ['flexBasis', 'width', 'display', 'flex']) expect(below.style[k], k).toBe('');
   }, 30_000);
   it('the card under the chart on a wide screen: two columns', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });
@@ -565,6 +588,24 @@ describe('SE-5 — the last-price tag follows the header\'s ▲ / ▼ on the rea
     await click(chartBtn('1W'));
     expect(arrow()).toBe(want);
     expect(tagTone()).toBe(colour);
+  });
+  // NR-6 (build prompt of 5 Dec 2026): the price at the previous close — the header prints 0.00 % with no arrow, and the tag
+  // takes "the scale's neutral grey": the price scale's own numbers' colour (the chart's layout textColor) over the chart's
+  // own paper, made opaque (the library draws a last-value label without its alpha). Review RT2-2: it was HOLO's
+  // textSecondary, a grey the scale never draws. On 1D then 1W.
+  it('the price at the previous close: no arrow in the header, and the tag in the scale\'s own grey, on 1D then 1W', async () => {
+    const prev = STATE_ROWS.LEVELS_ABOVE_ONE(SESSION)[0].close;
+    await open('LEVELS_ABOVE_ONE', { price: prev });
+    expect($('[data-shell-change]').textContent).toBe('0.00%');
+    const { layout } = rec.charts.at(-1).opts;
+    const [r, g, b, a] = layout.textColor.match(/[\d.]+/g).map(Number);
+    const paper = layout.background.color.match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
+    const scaleGrey = `rgb(${[r, g, b].map((c, i) => Math.round(a * c + (1 - a) * paper[i])).join(', ')})`;
+    expect(scaleGrey).toBe('rgb(182, 183, 185)'); // white at 70 % over #0a0e14
+    expect(tagTone()).toBe(scaleGrey);
+    await click(chartBtn('1W'));
+    expect($('[data-shell-change]').textContent).toBe('0.00%');
+    expect(tagTone()).toBe(scaleGrey);
   });
   it('the Battle chart: no colour handed (the library\'s own)', async () => {
     await open('LEVELS_ABOVE_ONE', { mount: 'battle' });

@@ -12,7 +12,7 @@ import { getApps } from 'firebase-admin/app';
 import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
 import { importSpecifiersOf, opaqueImportsOf, resolveImport } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { writeVerbGrep } from '../../experiments/directions-paper-test/lib.mjs';
-import { ALL_SYMBOLS, STOCKS, hashHolds, priorSession, sessionsAfter, sessionsBefore, windowOf } from './night.mjs';
+import { ALL_SYMBOLS, SECTOR_FUNDS, STOCKS, hashHolds, largestSectorOf, marketQuery, priorSession, sealed, sectorQuery, sessionsAfter, sessionsBefore, windowOf } from './night.mjs';
 import { benchDirOf, inputsFile, liveExperiments, outcomeFile, readJson, savedNights, takeLock, verifyAll, writeOnce } from './store.mjs';
 import { fakeCalendarRow, fakeWorld, runSearches } from './sources.mjs';
 import { gitState, parseArgs, readKeys, saveRun } from './run.mjs';
@@ -33,6 +33,11 @@ const runAt = (dir, nowMs, world, extra = {}) => saveRun({
 });
 const HEAD = { gitHead: 'a'.repeat(40), gitBranch: 'test-branch', benchCodeAsCommitted: false };
 const night = (dir, n = N) => readJson(inputsFile(dir, n));
+const latestOf = (dir) => readFileSync(path.join(dir, 'LATEST.md'), 'utf8');
+const SECTOR_SYMBOLS = new Set(SECTOR_FUNDS.map((f) => f.symbol));
+/** The fake market with no sector fund bar on the night. */
+const noSectorBar = (world, n = N) => async (s, o) => (await world.request(s, o)).filter((r) => !(SECTOR_SYMBOLS.has(s) && r.date === n));
+const exaJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 afterEach(() => {
@@ -91,16 +96,106 @@ describe('the night file holds nothing from after the night', () => {
 });
 
 describe('picks and searches', () => {
-  it('a quiet night writes a file with no picks and makes no search', async () => {
+  it('a quiet night writes a file with no picks and sends exactly the two market searches, no stock search', async () => {
     const dir = tmp();
     const world = fakeWorld({ night: N });
     expect((await runAt(dir, at(N), world)).status).toBe('saved');
     const file = night(dir);
     expect(file.picks).toEqual({ picked: [], overLimit: [] });
-    expect(file.searches.requests).toEqual([]);
-    expect(file.run.totalUsd).toBe(0);
-    expect(world.counts).toEqual({ bars: ALL_SYMBOLS.length, calendar: 1, exa: 0 });
+    expect(file.searches.requests.map((r) => [r.label, r.kind, r.outcome])).toEqual([['M-1', 'market', 'ok'], ['M-2', 'sector', 'ok']]);
+    expect(file.searches.requests.some((r) => Object.hasOwn(r, 'symbol'))).toBe(false); // a fund is never filed as a stock
+    expect(file.run.totalUsd).toBe(0.014);
+    expect(file.run.requests.searchesSent).toBe(2);
+    expect(world.counts).toEqual({ bars: ALL_SYMBOLS.length, calendar: 1, exa: 2 });
     expect(savedNights(dir)).toEqual([N]); // an empty library saves tonight only
+    const latest = latestOf(dir);
+    expect(latest).toContain(`Picked: none of the ${STOCKS.length} names, so no stock search was made. 2 market searches sent, $0.014.`);
+    // every fake move tonight is +0.01%: both market searches ask what moved
+    expect(latest).toMatch(/\nMarket searches: M-1 "What moved the US stock market on December 7, 2026" returned 10 results, \$0\.007; M-2 "What moved [A-Za-z ]+ stocks on December 7, 2026" returned 10 results, \$0\.007\.\n/);
+  }, SLOW);
+
+  it('the market searches go out before any stock search, labelled M-1 and M-2, with the fund, sector and move', async () => {
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: { SPY: -1.5, XLK: -3.76, XLV: 2.1, AAPL: -9 } });
+    const sent = [];
+    const exaFetch = async (url, init) => { sent.push(JSON.parse(init.body).query); return world.exaFetch(url, init); };
+    await runAt(dir, at(N), world, { exaFetch });
+    const file = night(dir);
+    const [m1, m2, ...rest] = file.searches.requests;
+    expect(m1).toMatchObject({ label: 'M-1', kind: 'market', fund: 'SPY', query: 'Why did the US stock market fall 1.5% on December 7, 2026', outcome: 'ok', textExtracts: true, costUsd: 0.007 });
+    expect(m1.movePct).toBe(file.market.spy.movePct);
+    expect(m2).toMatchObject({ label: 'M-2', kind: 'sector', fund: 'XLK', sector: 'Technology', query: 'Why did Technology stocks fall 3.8% on December 7, 2026', outcome: 'ok', textExtracts: true });
+    expect(m2.movePct).toBe(file.market.sectorFunds.find((f) => f.symbol === 'XLK').movePct);
+    expect([m1, m2].some((r) => Object.hasOwn(r, 'symbol'))).toBe(false);
+    expect(rest.map((r) => [r.label, r.symbol, r.kind])).toEqual([['S01-A', 'AAPL', 'why'], ['S01-B', 'AAPL', 'news']]);
+    expect(sent).toEqual(file.searches.requests.map((r) => r.query)); // the order they were sent in
+    // the same body, window and saving as the stock searches
+    expect(m1.body).toEqual({ query: m1.query, type: 'auto', numResults: 10, ...windowOf(priorSession(N), N), contents: { text: { maxCharacters: 1000 }, highlights: true } });
+    expect(m1.response.results).toHaveLength(10);
+    expect(m1.marks.filter((mk) => mk.noDate).map((mk) => mk.i)).toEqual([7]);
+    expect(m1.requestedAt).toBe(new Date(at(N)).toISOString());
+    expect(latestOf(dir)).toContain('\nMarket searches: M-1 "Why did the US stock market fall 1.5% on December 7, 2026" returned 10 results, $0.007; M-2 "Why did Technology stocks fall 3.8% on December 7, 2026" returned 10 results, $0.007.\n');
+  }, SLOW);
+
+  it('the wording: M-1 falls, rises or asks what moved; M-2 is the largest sector move by size, unrounded, an exact tie to the first symbol', () => {
+    expect(marketQuery(-1.5016640060607545, '2026-12-04')).toBe('Why did the US stock market fall 1.5% on December 4, 2026');
+    expect(marketQuery(0.96, N)).toBe('Why did the US stock market rise 1.0% on December 7, 2026');
+    for (const flat of [-0.04, 0.049, 0, null]) expect(marketQuery(flat, N)).toBe('What moved the US stock market on December 7, 2026');
+    const f = (symbol, movePct, status = 'ok') => ({ symbol, sector: SECTOR_FUNDS.find((s) => s.symbol === symbol).sector, status, movePct });
+    // Friday 4 December's saved moves: Technology fell the most by size
+    const friday = [f('XLK', -3.758), f('XLF', -0.265), f('XLV', 1.567), f('XLY', -0.679), f('XLP', 1.003), f('XLE', 0.127), f('XLI', -0.958), f('XLB', 0.747), f('XLU', -0.538), f('XLRE', 1.071), f('XLC', -0.552)];
+    expect(sectorQuery(largestSectorOf(friday), '2026-12-04')).toBe('Why did Technology stocks fall 3.8% on December 4, 2026');
+    expect(largestSectorOf([f('XLV', 2.5), f('XLK', -2.4)]).symbol).toBe('XLV'); // by size, either sign
+    expect(largestSectorOf([f('XLV', 2.4), f('XLK', -2.5)]).symbol).toBe('XLK');
+    expect(largestSectorOf([f('XLV', 2.5), f('XLE', -2.5)]).symbol).toBe('XLE'); // an exact tie: the symbol that sorts first,
+    expect(largestSectorOf([f('XLE', -2.5), f('XLV', 2.5)]).symbol).toBe('XLE'); // in either order
+    expect(largestSectorOf([f('XLB', 3.75), f('XLV', 3.76)]).symbol).toBe('XLV'); // Q-3: unrounded, though both print 3.8
+    expect(largestSectorOf([f('XLK', null), f('XLE', -9, 'no_bar_tonight'), f('XLU', 0.2)]).symbol).toBe('XLU'); // no move, no bar: left out
+    expect(largestSectorOf([f('XLK', null), f('XLE', undefined, 'no_bar_tonight')])).toBeNull();
+    expect(sectorQuery(f('XLRE', 1.04), N)).toBe('Why did Real Estate stocks rise 1.0% on December 7, 2026');
+    expect(sectorQuery(f('XLU', -0.04), N)).toBe('What moved Utilities stocks on December 7, 2026'); // Q-1
+  });
+
+  it('no sector fund bar tonight: M-1 only, and the file says why M-2 was not sent', async () => {
+    const dir = tmp();
+    const world = fakeWorld({ night: N });
+    await runAt(dir, at(N), world, { request: noSectorBar(world) });
+    const file = night(dir);
+    expect(file.market.sectorFunds.map((x) => x.status)).toEqual(SECTOR_FUNDS.map(() => 'no_bar_tonight'));
+    expect(file.searches.requests.map((r) => [r.label, r.kind, r.outcome])).toEqual([['M-1', 'market', 'ok'], ['M-2', 'sector', 'not_sent']]);
+    expect(file.searches.requests[1].why).toBe('no sector fund has a move for this night');
+    expect(world.counts.exa).toBe(1);
+    expect(hashHolds(file)).toBe(true);
+    const latest = latestOf(dir);
+    expect(latest).toContain('Market searches: M-1 "What moved the US stock market on December 7, 2026" returned 10 results, $0.007; M-2 not sent (no sector fund has a move for this night).');
+    expect(latest).toContain('1 market search sent, $0.007.');
+  }, SLOW);
+
+  it('the founder\'s addition: M-1 fails, so no night file is written and LATEST.md says why; a later run saves the night, late', async () => {
+    const dir = tmp();
+    const first = sessionsBefore(N, 1)[0];
+    writeOnce(inputsFile(dir, first), { planted: 'the first saved night' }); // the catch-up never goes back before it
+    const world = fakeWorld({ night: N, movers: { AAPL: -9 } });
+    let down = 0;
+    const r1 = await runAt(dir, at(N), world, { exaFetch: async () => { down += 1; return exaJson(500, { error: 'down' }); } });
+    expect(r1.nights.map((n) => [n.night, n.written])).toEqual([[N, false]]);
+    expect(down).toBe(1); // nothing after M-1
+    expect(existsSync(inputsFile(dir, N))).toBe(false);
+    expect(latestOf(dir)).toContain(`## ${N}: not saved\n\nM-1, the first search, did not come back (http_500), so this night was not saved. A later run tries it again.\n`);
+    // the 10:00 pm run: M-1 comes back with no cost, so still not saved
+    const noCost = async (url, init) => { const body = await (await world.exaFetch(url, init)).json(); delete body.costDollars; return exaJson(200, body); };
+    const r2 = await runAt(dir, at(N, 5), world, { exaFetch: noCost });
+    expect(r2.nights.map((n) => [n.night, n.written])).toEqual([[N, false]]);
+    expect(existsSync(inputsFile(dir, N))).toBe(false);
+    expect(latestOf(dir)).toContain('M-1, the first search, reported no cost (the dollar cap needs one), so this night was not saved. A later run tries it again.');
+    // the next session's run, search working: the night is saved late, beside the new night
+    const next = sessionsAfter(N, 1)[0];
+    const r3 = await runAt(dir, at(next), fakeWorld({ night: next }));
+    expect(r3.nights.map((n) => [n.night, n.written])).toEqual([[N, true], [next, true]]);
+    expect(night(dir).night).toMatchObject({ sessionDate: N, capture: 'late', daysLate: 1 });
+    expect(night(dir).searches.requests.slice(0, 2).map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok'], ['M-2', 'ok']]);
+    expect(night(dir, next).night).toMatchObject({ capture: 'same_night' });
+    expect(hashHolds(night(dir))).toBe(true);
   }, SLOW);
 
   it('change 1: a name picked only for a report after tonight\'s close gets a results query; its news query stays', async () => {
@@ -128,7 +223,7 @@ describe('picks and searches', () => {
     const dir = tmp();
     await runAt(dir, at(N), fakeWorld({ night: N, movers: { AAPL: -9 } }));
     const file = night(dir);
-    const [a] = file.searches.requests;
+    const a = file.searches.requests.find((r) => r.label === 'S01-A');
     // from 00:00 Eastern on the prior session (Friday 4 December) through 23:59:59.999 Eastern on the night
     expect(windowOf(priorSession(N), N)).toEqual({ startPublishedDate: '2026-12-04T05:00:00.000Z', endPublishedDate: '2026-12-08T04:59:59.999Z' });
     expect(a.body).toEqual({ query: a.query, type: 'auto', numResults: 10, startPublishedDate: '2026-12-04T05:00:00.000Z', endPublishedDate: '2026-12-08T04:59:59.999Z', contents: { text: { maxCharacters: 1000 }, highlights: true } });
@@ -137,7 +232,7 @@ describe('picks and searches', () => {
     expect(a.response.results[7].publishedDate).toBeUndefined();
     expect(a).toMatchObject({ outcome: 'ok', costUsd: 0.007, requestedAt: new Date(at(N)).toISOString() });
     // the run record: the code that ran, the requests made, the cost, the hash
-    expect(file.run).toMatchObject({ ...HEAD, node: process.version, scriptVersion: '1.0.0', totalUsd: 0.014, requests: { prices: ALL_SYMBOLS.length, pricesFailed: [], calendar: 1, searchesSent: 2, searchesFailed: 0, searchesRefused: 0 } });
+    expect(file.run).toMatchObject({ ...HEAD, node: process.version, scriptVersion: '1.1.0', totalUsd: 0.028, requests: { prices: ALL_SYMBOLS.length, pricesFailed: [], calendar: 1, searchesSent: 4, searchesFailed: 0, searchesRefused: 0 } });
     expect(file.run.contentSha256).toMatch(/^[0-9a-f]{64}$/);
     const real = gitState();
     expect(real.gitHead).toMatch(/^[0-9a-f]{40}$/);
@@ -148,27 +243,32 @@ describe('picks and searches', () => {
 describe('the caps', () => {
   const fifteenMovers = (n) => Object.fromEntries(STOCKS.slice(0, n).map((s, i) => [s, 5 + i]));
 
-  it('twenty movers: fifteen picks, the most unusual first, and thirty searches', async () => {
+  it('twenty movers: fifteen picks, the most unusual first, and 32 searches, the two market searches first', async () => {
     const dir = tmp();
     const world = fakeWorld({ night: N, movers: fifteenMovers(20) });
     await runAt(dir, at(N), world);
     const file = night(dir);
     expect(file.picks.picked.map((p) => p.symbol)).toEqual(STOCKS.slice(5, 20).reverse());
     expect(file.picks.overLimit).toEqual(STOCKS.slice(0, 5).reverse());
-    expect(world.counts.exa).toBe(30);
-    expect(file.run.requests.searchesSent).toBe(30);
+    expect(world.counts.exa).toBe(32);
+    expect(file.run.requests.searchesSent).toBe(32);
+    expect(file.searches.requests.map((r) => r.label)).toEqual(['M-1', 'M-2', ...file.picks.picked.flatMap((p) => [`S${String(p.n).padStart(2, '0')}-A`, `S${String(p.n).padStart(2, '0')}-B`])]);
+    expect(file.searches.requests.every((r) => r.outcome === 'ok')).toBe(true);
+    expect(file.searches.stoppedBecause).toBeNull();
   }, SLOW);
 
-  it('the request cap holds at thirty even for a longer plan', async () => {
+  it('the request cap holds at 32 even for a longer plan, and stops there', async () => {
     vi.stubEnv('EXA_API_KEY', 'test-not-a-key');
-    const plan = Array.from({ length: 32 }, (_, i) => ({ label: `S${String((i >> 1) + 1).padStart(2, '0')}-${i % 2 ? 'B' : 'A'}`, symbol: `X${i >> 1}`, kind: i % 2 ? 'news' : 'why', query: `q${i}` }));
+    const market = [{ label: 'M-1', kind: 'market', fund: 'SPY', movePct: -1, query: 'm1' }, { label: 'M-2', kind: 'sector', fund: 'XLK', sector: 'Technology', movePct: -2, query: 'm2' }];
+    const plan = [...market, ...Array.from({ length: 32 }, (_, i) => ({ label: `S${String((i >> 1) + 1).padStart(2, '0')}-${i % 2 ? 'B' : 'A'}`, symbol: `X${i >> 1}`, kind: i % 2 ? 'news' : 'why', query: `q${i}` }))];
     const world = fakeWorld({ night: N, usdText: 0.001, usdPlain: 0.001 });
     const s = await runSearches({ plan, window: windowOf(priorSession(N), N), exaFetch: world.exaFetch, leaks: () => [], now: () => 0 });
-    expect(world.counts.exa).toBe(30);
-    expect(s.attempted).toBe(30);
-    expect(s.requests[30].outcome).toBe('refused_by_cap');
-    expect(s.requests[31].outcome).toBe('not_sent');
-    expect(s.stoppedBecause).toMatch(/cap/);
+    expect(world.counts.exa).toBe(32);
+    expect(s.attempted).toBe(32);
+    expect(s.requests.slice(0, 2).map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok'], ['M-2', 'ok']]);
+    expect(s.requests[32].outcome).toBe('refused_by_cap');
+    expect(s.requests[33].outcome).toBe('not_sent');
+    expect(s.stoppedBecause).toMatch(/cap of 32 searches/);
   });
 
   it('change 2: past $0.50, text goes first; then the least unusual names lose their searches', async () => {
@@ -177,15 +277,51 @@ describe('the caps', () => {
     await runAt(dir, at(N), world);
     const file = night(dir);
     expect(file.searches.textExtracts).toBe('dropped after the first search');
-    expect(file.searches.textDroppedBecause).toMatch(/0\.04/);
+    expect(file.searches.textDroppedBecause).toMatch(/0\.04; 32 searches/);
     const sent = file.searches.requests.filter((r) => r.outcome === 'ok');
+    expect(sent.slice(0, 2).map((r) => r.label)).toEqual(['M-1', 'M-2']); // M-1 measured with text, M-2 without
     expect(sent.map((r) => r.textExtracts)).toEqual([true, ...Array(15).fill(false)]);
     expect(sent.slice(1).every((r) => r.body.contents.text === undefined)).toBe(true);
-    expect(file.searches.namesDropped).toEqual(file.picks.picked.slice(8).map((p) => p.symbol));
+    expect(file.searches.namesDropped).toEqual(file.picks.picked.slice(7).map((p) => p.symbol));
     expect(world.counts.exa).toBe(16);
     expect(file.run.totalUsd).toBeCloseTo(0.49, 9);
     expect(file.run.totalUsd).toBeLessThanOrEqual(0.5);
   }, SLOW);
+
+  it('change 2: M-1\'s cost is projected over all 32 searches, the market searches included', async () => {
+    // $0.016 x 32 = $0.512 passes $0.50 (the 30 stock searches alone, $0.48, would not): text goes
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.016, usdPlain: 0.007 });
+    await runAt(dir, at(N), world);
+    const file = night(dir);
+    expect(file.searches.textExtracts).toBe('dropped after the first search');
+    expect(file.searches.textDroppedBecause).toBe('the first search cost $0.016; 32 searches at that cost would pass $0.5');
+    expect(file.searches.namesDropped).toEqual([]);
+    expect(world.counts.exa).toBe(32);
+  }, SLOW);
+
+  it('change 2: when not even one name fits, every name loses its searches and the market searches still go', async () => {
+    // M-1 $0.10 with text, M-2 $0.20 without: $0.30, and one more name ($0.40) would pass $0.50
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.1, usdPlain: 0.2 });
+    await runAt(dir, at(N), world);
+    const file = night(dir);
+    expect(file.searches.requests.slice(0, 2).map((r) => [r.label, r.outcome, r.textExtracts])).toEqual([['M-1', 'ok', true], ['M-2', 'ok', false]]);
+    expect(file.searches.namesDropped).toEqual(file.picks.picked.map((p) => p.symbol));
+    expect(file.searches.requests.slice(2).every((r) => r.outcome === 'not_sent')).toBe(true);
+    expect(world.counts.exa).toBe(2);
+    expect(file.run.totalUsd).toBeCloseTo(0.3, 9);
+  }, SLOW);
+
+  it('a plan of M-1 alone ends after M-1, even when M-1 by itself passes $0.50', async () => {
+    vi.stubEnv('EXA_API_KEY', 'test-not-a-key');
+    const world = fakeWorld({ night: N, usdText: 0.6 });
+    const plan = [{ label: 'M-1', kind: 'market', fund: 'SPY', movePct: -1, query: 'm1' }];
+    const s = await runSearches({ plan, window: windowOf(priorSession(N), N), exaFetch: world.exaFetch, leaks: () => [], now: () => 0 });
+    expect(s.requests.map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok']]);
+    expect(s).toMatchObject({ attempted: 1, textExtracts: 'kept', firstFailed: null, stoppedBecause: null });
+    expect(world.counts.exa).toBe(1);
+  });
 
   it('change 2: when dropping text is enough, no name is dropped', async () => {
     const dir = tmp();
@@ -194,18 +330,63 @@ describe('the caps', () => {
     const file = night(dir);
     expect(file.searches.textExtracts).toBe('dropped after the first search');
     expect(file.searches.namesDropped).toEqual([]);
-    expect(world.counts.exa).toBe(30);
-    expect(file.run.totalUsd).toBeCloseTo(0.31, 9);
+    expect(file.searches.requests.slice(0, 2).map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok'], ['M-2', 'ok']]);
+    expect(world.counts.exa).toBe(32);
+    expect(file.run.totalUsd).toBeCloseTo(0.33, 9);
   }, SLOW);
 
-  it('a price that rises after the first search still stops at $0.50', async () => {
+  it('a price that rises after the first search still stops at $0.50, the market searches sent', async () => {
     const dir = tmp();
     const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.007, usdAfterFirst: 0.1 });
     await runAt(dir, at(N), world);
     const file = night(dir);
     expect(file.run.totalUsd).toBeLessThanOrEqual(0.5);
     expect(world.counts.exa).toBe(5);
+    expect(file.searches.requests.slice(0, 2).map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok'], ['M-2', 'ok']]);
     expect(file.searches.stoppedBecause).toMatch(/cap/);
+  }, SLOW);
+
+  it('change 2 with no sector move: S01-A is the measure, so the names are fitted after M-1 alone, and a name with a search out is never dropped', async () => {
+    // fits: M-1 $0.05 with text, then $0.04 a search; 0.05 + 0.04 x (2 x 5) = 0.45, so five names keep both searches
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.05, usdPlain: 0.04 });
+    await runAt(dir, at(N), world, { request: noSectorBar(world) });
+    const file = night(dir);
+    expect(file.searches.requests.slice(0, 3).map((r) => [r.label, r.outcome, r.textExtracts ?? null])).toEqual([['M-1', 'ok', true], ['M-2', 'not_sent', null], ['S01-A', 'ok', false]]);
+    expect(file.searches.namesDropped).toEqual(file.picks.picked.slice(5).map((p) => p.symbol));
+    expect(world.counts.exa).toBe(11);
+    expect(file.run.totalUsd).toBeCloseTo(0.45, 9);
+    // tight: M-1 $0.10, then $0.25 a search. No name fits, but S01-A is out already: it is kept, never listed as dropped
+    const tight = tmp();
+    const w2 = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.1, usdPlain: 0.25 });
+    await runAt(tight, at(N), w2, { request: noSectorBar(w2) });
+    const t = night(tight);
+    const labels = t.searches.requests.map((r) => r.label);
+    expect(new Set(labels).size).toBe(labels.length); // no search recorded twice
+    expect(t.searches.requests.find((r) => r.label === 'S01-A').outcome).toBe('ok');
+    expect(t.searches.namesDropped).not.toContain(t.picks.picked[0].symbol);
+    expect(w2.counts.exa).toBe(2);
+    expect(t.run.totalUsd).toBeLessThanOrEqual(0.5);
+  }, SLOW);
+
+  it('Q-2: on a night that drops text, M-2 failing stops the stock searches, and the saved night says why; on a night that keeps text it stops nothing', async () => {
+    const failSecond = (world) => { let n = 0; return async (url, init) => { n += 1; return n === 2 ? exaJson(500, { error: 'down' }) : world.exaFetch(url, init); }; };
+    const dir = tmp();
+    const world = fakeWorld({ night: N, movers: fifteenMovers(15), usdText: 0.04, usdPlain: 0.03 });
+    await runAt(dir, at(N), world, { exaFetch: failSecond(world) });
+    const file = night(dir);
+    expect(file.searches.requests.slice(0, 2).map((r) => [r.label, r.outcome])).toEqual([['M-1', 'ok'], ['M-2', 'http_500']]);
+    expect(file.searches.stoppedBecause).toBe('M-2, the second search, did not come back (http_500)');
+    expect(file.searches.requests.slice(2).every((r) => r.outcome === 'not_sent' && r.why === file.searches.stoppedBecause)).toBe(true);
+    expect(world.counts.exa).toBe(1); // M-1 only reached the fake; M-2 met the planted failure
+    expect(hashHolds(file)).toBe(true);
+    const keeps = tmp();
+    const w2 = fakeWorld({ night: N, movers: fifteenMovers(15) });
+    await runAt(keeps, at(N), w2, { exaFetch: failSecond(w2) });
+    const k = night(keeps);
+    expect(k.searches.requests[1].outcome).toBe('http_500');
+    expect(k.searches.requests.slice(2).every((r) => r.outcome === 'ok')).toBe(true);
+    expect(w2.counts.exa).toBe(31);
   }, SLOW);
 });
 
@@ -253,6 +434,25 @@ describe('the library', () => {
     file.stocks.AAPL.close += 0.01;
     writeFileSync(inputsFile(dir, N), JSON.stringify(file));
     expect(verifyAll(dir)).toEqual([{ file: `nights/${N}/inputs.json`, ok: false }]);
+  }, SLOW);
+
+  it('a night saved by script 1.0.0 (no market searches) still holds under --verify, untouched beside a 1.1.0 night', async () => {
+    const prior = priorSession(N);
+    // a 1.0.0 night: saved by this code, then given back the 1.0.0 shape (no searches, a cap of 30, version 1.0.0) and sealed
+    const src = tmp();
+    await runAt(src, at(prior), fakeWorld({ night: prior }));
+    const v11 = night(src, prior);
+    const v10 = sealed({ ...v11, settings: { ...v11.settings, capSearches: 30 }, searches: { ...v11.searches, requests: [] }, run: { ...v11.run, scriptVersion: '1.0.0', totalUsd: 0, requests: { ...v11.run.requests, searchesSent: 0 } } });
+    const dir = tmp();
+    writeOnce(inputsFile(dir, prior), v10);
+    const before = readFileSync(inputsFile(dir, prior));
+    expect(verifyAll(dir)).toEqual([{ file: `nights/${prior}/inputs.json`, ok: true }]);
+    const r = await runAt(dir, at(N), fakeWorld({ night: N }));
+    expect(r.nights.map((n) => [n.night, n.written])).toEqual([[N, true]]);
+    expect(verifyAll(dir)).toEqual([{ file: `nights/${prior}/inputs.json`, ok: true }, { file: `nights/${N}/inputs.json`, ok: true }]);
+    expect(readFileSync(inputsFile(dir, prior)).equals(before)).toBe(true);
+    expect([night(dir, prior).run.scriptVersion, night(dir).run.scriptVersion]).toEqual(['1.0.0', '1.1.0']);
+    expect([night(dir, prior).settings.capSearches, night(dir).settings.capSearches]).toEqual([30, 32]);
   }, SLOW);
 });
 

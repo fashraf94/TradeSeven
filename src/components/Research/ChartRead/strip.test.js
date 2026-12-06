@@ -11,6 +11,7 @@ import { STATE_ROWS, bodyFor } from './__fixtures__/chartReadRecords.js';
 import { readLineOf, checksOf } from './chartRead.js';
 import { RULE_SET_COPY, CHART_READ_COPY as C } from './chartReadCopy.js';
 import { stripOf, notMetLine, tabOfCard, READ_CARD_LIGHTS, STRIP_GROUPS } from './strip.js';
+import { dayLabel } from './format.js';
 
 const SESSION = '2026-11-17';
 const B = {};
@@ -64,12 +65,31 @@ describe('ST-2: the cards — the read, then each rule of each group in the chec
     expect(def('slowRising')).toBe('The 50-day is higher than it was five sessions ago.');
     for (const key of ['touch', 'pullbackClose', 'extension', 'breakoutClose', 'volumeFloor']) expect(def(key), key).toBe(W[key].def);
   });
-  it('the read card carries the line\'s own words — eyebrow, date, change, glyph, lead, complication', () => {
+  // NR-2 (build prompt of 5 Dec 2026): the eyebrow and the date make one header line, `Daily · unadjusted · {day} close`;
+  // the behind line (FX-3) keeps its own words on a line of its own, only while the record is behind.
+  it('the read card carries the line\'s own words — one header line (NR-2), change, glyph, lead, complication', () => {
     for (const k of [...CHECKED, ...REGIMES]) {
       const l = readLineOf(B[k]);
       const r = strip(k).cards[0];
-      expect([r.kind, r.eyebrow, r.asOf, r.change, r.glyph, r.lead, r.rest, r.second, r.notes], k).toEqual(['read', l.eyebrow, l.asOf, l.change, l.glyph, l.lead, l.rest, l.second, l.notes]);
-      expect(r.eyebrow).toBe('Setup check · daily · unadjusted');
+      expect([r.kind, r.change, r.glyph, r.lead, r.rest, r.second, r.notes], k).toEqual(['read', l.change, l.glyph, l.lead, l.rest, l.second, l.notes]);
+      expect(r.header, k).toBe(`Daily · unadjusted · ${dayLabel(B[k].read.session)} close`);
+      expect(r.behind, k).toBe(B[k].read.behind === true ? l.asOf : null);
+      expect('eyebrow' in r || 'asOf' in r, k).toBe(false);
+    }
+  });
+  // The honesty sweep (build prompt of 5 Dec 2026) over NR-2's new line: the Read card's header, and its behind line where
+  // the record is behind, in every state.
+  it('honesty: the Read card\'s header (NR-2) and its behind line say none of will, likely, should, buy, sell, odds, win, live, guaranteed or recommend, in any state', () => {
+    const words = /\b(will|likely|should|buy|sell|odds|win|live|guaranteed|recommend)\b/i;
+    const lines = [];
+    for (const k of [...CHECKED, ...REGIMES]) {
+      const r = strip(k).cards[0];
+      lines.push(r.header, ...(r.behind ? [r.behind] : []));
+    }
+    expect(lines.length).toBeGreaterThanOrEqual([...CHECKED, ...REGIMES].length);
+    for (const s of lines) {
+      expect(typeof s, String(s)).toBe('string');
+      expect(words.test(s), s).toBe(false);
     }
   });
   it('a failed rule shows its "Not met" line; a passed, quiet or unknown one shows none', () => {

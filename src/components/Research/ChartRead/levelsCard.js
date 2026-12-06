@@ -55,6 +55,30 @@ export function levelsTodayLine(lv, headerPrice) {
 }
 
 /**
+ * NR-1 (build prompt of 5 Dec 2026): the sentences LV-5's line can take as today's price moves this open — at or below the
+ * stop (at the stop's printed price), at or above the target (at the target's), and between them at its longest ratio (a
+ * cent above the stop) — for the strip's sizers, so a live price crossing the stop or the target never makes the levels
+ * card taller than the strip. Each is at the levels' own prices, so none waits for the header's (review RT1-2: a price
+ * that comes after the read, or today's session opening, adds the line mid-open). Null where the card can never have the
+ * line (no levels, no target). Pure.
+ * @param {object} body  the route's answer
+ * @returns {string[]|null}
+ */
+export function levelsTodaySizes(body) {
+  const read = body?.read;
+  const lv = levelsApply(read) ? setupLevelsOf(read) : null;
+  if (!lv || lv.target === null) return null;
+  const L = C.levels;
+  const stop = decimalString(lv.stop, 2);
+  const near = (centsOf(stop) + 1) / 100;
+  return [
+    L.todayStopped(`$${stop}`),
+    L.todayReached(`$${decimalString(lv.target, 2)}`),
+    L.fromToday(`$${decimalString(near, 2)}`, formatRatio((lv.target - near) / (near - lv.stop))),
+  ];
+}
+
+/**
  * The levels card for a read, or null where there is none (LV-2: a valid record with Pullback and Resume among its
  * patterns — the breakout listed first included).
  * @param {object} body  the route's answer
