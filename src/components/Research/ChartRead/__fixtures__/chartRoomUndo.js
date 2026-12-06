@@ -45,7 +45,7 @@ const FOOT_NOW = { ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word', min
 const FOOT_BEFORE = { ...mono(10, ST.ink3, '13px'), overflowWrap: 'break-word' };
 const AGENT_NOW = { ...mono(10, ST.ink2, '13px'), overflowWrap: 'break-word', minWidth: 0 };
 const AGENT_BEFORE = { fontSize: 12, lineHeight: 1.35, color: ST.ink2, overflowWrap: 'break-word' };
-const BELOW_ONE_NOW = mono(10.5, ST.ink2, '18px');
+const BELOW_ONE_NOW = mono(10.5, ST.ink2);
 const RATIO = { ...mono(13.5, ST.ink, '18px'), fontWeight: 700 };
 
 const fail = (what) => { throw new Error(`chartRoomUndo: ${what}`); };
