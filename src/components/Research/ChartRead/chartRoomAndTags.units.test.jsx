@@ -200,6 +200,9 @@ describe('NR-4: placeDots', () => {
     // (unlifted it clears 4, short of the 6 a lifted dot needs to come back)
     const four = { ...TICK, y0: 161.2, y1: 161.2 };
     expect(placeDots([{ ...BAR, was: 'lift', liftYs: [152.5] }], [four, low], { spacing: 10 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    // within DOT_HYST but no longer clear (a tick over it, 1.8 px from the kept dot): lifted afresh, to the least lift that clears
+    const over = { ...TICK, y0: 142, y1: 142 };
+    expect(placeDots([{ ...BAR, was: 'lift', liftYs: [149] }], [TICK, low, over], { spacing: 10 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
   });
   it('RT1-7 (review): a kept stack the price scale pressed together or spread apart (not a shape and a margin apart) is re-lifted as the library stacks it', () => {
     const low = { ...TICK, y0: 176, y1: 176 };

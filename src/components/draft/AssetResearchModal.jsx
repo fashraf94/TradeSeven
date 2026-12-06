@@ -1225,9 +1225,10 @@ const AssetResearchModal = ({
                 {...(battleSpec ? { battlePill: { label: readDayCount > 0 ? SHELL_COPY.timeBattleCount(readDayCount) : SHELL_COPY.timeBattle }, onMarkerTap: (id) => { if (typeof id === 'string' && id.startsWith('day:')) onRecordDay(); } } : {})}
                 {...(readChart || {})}
                 // RT1-1 (review): where the room is held on a phone and the read has marks, the Rule chip's place kept in the
-                // bar wherever the chip is not drawn (the Battle chart; a timeframe's bars on their way), so the bar's rows —
-                // and the room the plot took — are the same in every chart of the open.
-                {...(readRoomKey !== null && checksShown && readLine.marks.length > 0 && !readChart?.ruleChip ? { ruleSlot: { label: CHART_READ_COPY.ruleChip } } : {})}
+                // bar wherever the chip is not drawn (the Battle chart; a timeframe's bars on their way; StockChart draws the
+                // place only where it draws no chip), so the bar's rows — and the room the plot took — are the same in every
+                // chart of the open.
+                {...(readRoomKey !== null && checksShown && readLine.marks.length > 0 ? { ruleSlot: { label: CHART_READ_COPY.ruleChip } } : {})}
                 // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
                 // where today so far shows; every other chart is handed neither.
                 // NR-1: `holdBuild` only in the commit where the plot's room is measured.
