@@ -203,6 +203,15 @@ describe('the spread: planted views', () => {
     expect(apart(model[0], model[1])).toBe(PIN_SPACE);
     expect(spreadPins(page.pins, page.chart)).toEqual(model.map(({ x, y }) => ({ x, y })));
   });
+  // On a flat line of 45 sessions, each session is 7.4667 units: pins 4 sessions apart stand 29.87 apart, just short.
+  it('on a flat line, pins 29.87 units apart (4 sessions of 45) are not yet clear: the earlier moves back one quarter', () => {
+    const page = pageOf(flatView(45, 40, [[10, 10], [14, 14]]));
+    const model = pinGeometry(page.pins, page.chart);
+    expect(apart(model[0], model[1])).toBeCloseTo(29.8667, 4);
+    const at = spreadPins(page.pins, page.chart);
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(9.75, 9);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+  });
   it('a pin never slides past the first close, where the line starts', () => {
     const page = pageOf(flatView(64, 11, [[0, 1], [1, 1]]));
     const at = spreadPins(page.pins, page.chart);
@@ -290,6 +299,20 @@ describe('the spread: pure and Node-clean', () => {
     const body = parse(readFileSync(path.join(HERE, 'ideaPageSpread.js'), 'utf8'), { sourceType: 'module' }).program.body;
     const loads = body.filter((s) => ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(s.type) && s.source);
     expect(loads.map((s) => s.source.value)).toEqual(['./ideaPageModel.js']);
+    // And nothing in its tree that loads at run time or reaches past the module: no import(), import.meta, require,
+    // eval, process or globalThis, however it is spaced or noted.
+    const found = [];
+    const stack = [...body];
+    while (stack.length) {
+      const node = stack.pop();
+      if (node.type === 'ImportExpression' || node.type === 'MetaProperty') found.push(node.type);
+      if (node.type === 'Identifier' && ['require', 'eval', 'process', 'globalThis', 'getBuiltinModule'].includes(node.name)) found.push(node.name);
+      for (const [key, v] of Object.entries(node)) {
+        if (key === 'loc' || key === 'extra' || key.endsWith('Comments')) continue;
+        for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') stack.push(x);
+      }
+    }
+    expect(found).toEqual([]);
   });
   it('it names no browser API and no React', () => {
     expect(source).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval|React|react)\b/);
