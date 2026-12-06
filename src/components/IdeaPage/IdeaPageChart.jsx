@@ -54,9 +54,12 @@ function KeyItem({ figure, dashed }) {
 }
 
 /** The lines, the level, the review date's edge, the hollow points and the selected pin's guide: the SVG itself. */
-function ChartDrawing({ g, guide }) {
+function ChartDrawing({ g, guide, pinsAt }) {
   const lastIdea = g.idea.length ? g.idea[g.idea.length - 1] : null;
   const lastContext = g.context.length ? g.context[g.context.length - 1] : null;
+  // The idea's line ends in a dot on its last final close, unless a pin sits on that close (the design's R9Chart).
+  const end = lastIdea && lastIdea.length > 1 ? lastIdea[lastIdea.length - 1] : null;
+  const endPin = end !== null && pinsAt.some((p) => Math.abs(p.x - end.x) < 0.01);
   return (
     <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} aria-hidden="true" focusable="false" style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}>
       <line x1="0" x2={BOX.width} y1={g.zeroY} y2={g.zeroY} vectorEffect="non-scaling-stroke" style={{ stroke: IB.ink3, strokeOpacity: 0.45, strokeWidth: 1 }} />
@@ -70,7 +73,7 @@ function ChartDrawing({ g, guide }) {
         ? <path key={`i${k}`} d={pathOf(run)} vectorEffect="non-scaling-stroke" style={{ ...STROKE, stroke: IB.ink, strokeWidth: 2.2 }} />
         : <circle key={`i${k}`} data-ip-dot="idea" cx={run[0].x} cy={run[0].y} r="3" style={{ fill: IB.ink }} />))}
       {lastContext && lastContext.length > 1 ? <circle cx={lastContext[lastContext.length - 1].x} cy={lastContext[lastContext.length - 1].y} r="3" vectorEffect="non-scaling-stroke" style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1.6 }} /> : null}
-      {lastIdea && lastIdea.length > 1 ? <circle cx={lastIdea[lastIdea.length - 1].x} cy={lastIdea[lastIdea.length - 1].y} r="3.4" style={{ fill: IB.ink }} /> : null}
+      {end !== null && !endPin ? <circle data-ip-end="" cx={end.x} cy={end.y} r="3.4" style={{ fill: IB.ink }} /> : null}
       {g.hollow.map((p) => <circle key={`h${p.i}`} data-ip-hollow={p.i} cx={p.x} cy={p.y} r="3.4" vectorEffect="non-scaling-stroke" style={{ fill: IB.bg, stroke: IB.ink2, strokeWidth: 1.4 }} />)}
     </svg>
   );
@@ -100,7 +103,7 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
         <KeyItem figure={chart.key.context} dashed />
       </div>
       <div data-ip-plot="" style={{ position: 'relative', width: '100%', aspectRatio: `${BOX.width} / ${BOX.height}` }}>
-        <ChartDrawing g={g} guide={guide} />
+        <ChartDrawing g={g} guide={guide} pinsAt={at} />
         {chart.line ? (
           <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: down(g.line.y), marginTop: -15, fontSize: 10, lineHeight: '12px', color: IB.ink2, whiteSpace: 'nowrap' }}>{chart.line.label}</span>
         ) : null}

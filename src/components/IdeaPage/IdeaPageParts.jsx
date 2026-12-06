@@ -123,8 +123,8 @@ function Figure({ figure, whole }) {
 /**
  * The two marks (spec §4 item 2). The first, "So far": its two figures, each under its own label; or, when the last
  * close isn't final, the view's reason in their place (RP-6). The two figures sit side by side, each as wide as it needs;
- * in a cell too narrow for both, the second goes under the first (ideaPageStyle.js). The second mark, how the idea is held: drawn only when the reader sends it, so never while shakes
- * are not measured (RP-9).
+ * in a cell too narrow for both, the second goes under the first (ideaPageStyle.js). The second mark, how the idea is
+ * held: drawn only when the reader sends it, so never while shakes are not measured (RP-9).
  */
 export function Marks({ soFar, held }) {
   const cell = { ...PANEL, padding: 'var(--ip-cell-pad)', display: 'flex', flexDirection: 'column', gap: 5 };
@@ -186,7 +186,7 @@ export function Thesis({ thesis, parts }) {
       {parts.map((p) => (
         <div key={p.key} data-ip-thesis-part={p.key} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: `1px dashed ${IB.hair2}`, paddingTop: 'var(--ip-box-gap)' }}>
           <span style={LABEL}>{p.label}</span>
-          <Quote size={13}>{p.text}</Quote>
+          <Quote size={13.5}>{p.text}</Quote>
         </div>
       ))}
     </section>
@@ -323,7 +323,8 @@ export function NoPins({ text }) {
 /**
  * The foot (IC-5): the sessions as a bar cut into `of` pieces, those before `progress` filled, and the view's line beside
  * it, on the same row (the design drew it under the bar; IC-5 says beside). Where the row is too narrow for both, the line
- * wraps under the bar. The bar is a picture of the line, so it is hidden from assistive technology.
+ * wraps under the bar. The bar is a picture of the line, so it is hidden from assistive technology. The design also draws
+ * the pins on the bar; the page leaves them out, as the build report says (§5): they are drawn on the chart.
  */
 export function Foot({ foot }) {
   const pieces = [];

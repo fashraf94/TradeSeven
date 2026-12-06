@@ -13,9 +13,9 @@
 //   wide     the root from 900 px: the design's desktop frame. At 900 its right column is 316 px, about the phone's
 //            pin panel, and its chart column 556 px, near the design's 610.
 // Each measure the widths change is a custom property set on the page and read by the inline styles, so one tree serves
-// all three. Two do not change: the quoted words take the book's Quote, whose size is a number, so the thesis is 13.5 px
-// and a night's words 15 px at every width (the design draws them 13 and 14 on its 320 phone). The design's measures
-// are recorded in the build report (F3).
+// all three. The quoted words do not change: they take the book's Quote, whose size is a number, so the thesis and its
+// later parts are 13.5 px and a night's words 15 px at every width, the design's sizes on its 390 phone (on its 320 phone
+// it draws them 13 and 14). The design's measures are recorded in the build report (F3).
 //
 // Plain words only in this file (spec RP-16): the app's style scanner reads it. The container rule's at-word is joined
 // from two pieces below, because written whole it is also the name of a style rule the scanner would add to the app.

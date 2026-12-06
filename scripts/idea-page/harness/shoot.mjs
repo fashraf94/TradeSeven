@@ -18,8 +18,10 @@
 // On a phone, each pin's mark is tapped at its middle, and the tap must choose the pin whose mark is drawn on top there,
 // found from the marks' own boxes and their order, not from the browser's answer to the tap.
 // It ends with the faults it found, one a line, and exits 1 if there is any: a sideways scroll, a button under 44 px, a
-// tap that chose another pin than the mark drawn there, figures that meet, leave their cell or stand at two levels, a
-// plot off the box's proportions, a key that did not choose its pin, an error or warning, or a refused request.
+// mark off its button's centre, a tap that chose another pin than the mark drawn there, figures that meet, leave their
+// cell or stand at two levels, a
+// plot off the box's proportions, a today date that meets another date, a key that did not choose its pin, an error or
+// warning, or a refused request.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any
 // other request is refused and counted. The harness reads only the twelve sample files, at build time.
@@ -378,6 +380,10 @@ const faults = [];
 for (const [at, m] of Object.entries(report.samples)) {
   if (m.pastTheEdge.length || m.scrollWidth > m.width) faults.push(`${at}: scrolls sideways (${m.scrollWidth} > ${m.width}) ${m.pastTheEdge.join(' ')}`);
   for (const p of m.pins) if (p.button.width < 44 || p.button.height < 44) faults.push(`${at}: pin ${p.pin}'s button is under 44 px`);
+  for (const p of m.pins) {
+    const off = [(p.mark.left + p.mark.right - p.button.left - p.button.right) / 2, (p.mark.top + p.mark.bottom - p.button.top - p.button.bottom) / 2];
+    if (Math.abs(off[0]) > 1 || Math.abs(off[1]) > 1) faults.push(`${at}: pin ${p.pin}'s mark stands ${off[0].toFixed(1)}, ${off[1].toFixed(1)} px off its button's centre`);
+  }
   for (const t of m.taps || []) {
     if (t.tapOnMarkPresses !== t.markDrawnOnTop) faults.push(`${at}: a tap on pin ${t.pin}'s mark chose pin ${t.tapOnMarkPresses}, where pin ${t.markDrawnOnTop}'s mark is drawn on top`);
     if (t.markShownAtTap && t.tapOnShownMarkPresses !== t.pin) faults.push(`${at}: a tap on the shown part of pin ${t.pin}'s mark chose pin ${t.tapOnShownMarkPresses}`);
@@ -385,6 +391,7 @@ for (const [at, m] of Object.entries(report.samples)) {
   if (m.figures && (m.figures.figuresMeet || m.figures.wordsOutsideCell)) faults.push(`${at}: the figures meet (${m.figures.figuresMeet} px²) or leave their cell (${m.figures.wordsOutsideCell})`);
   if (m.figures && m.figures.sideBySide && m.figures.valuesApart > 0.5) faults.push(`${at}: the two values stand ${m.figures.valuesApart} px apart`);
   if (m.plotShape && Math.abs(m.plotShape.height - m.plotShape.boxHeight) > 0.5) faults.push(`${at}: the plot is ${m.plotShape.height} px high, the box's proportion gives ${m.plotShape.boxHeight}`);
+  if (m.datesMeet && (m.datesMeet.entryToday || m.datesMeet.todayReview)) faults.push(`${at}: the today date meets another date (${m.datesMeet.entryToday} and ${m.datesMeet.todayReview} px²)`);
   if (m.errors.length) faults.push(`${at}: ${m.errors.length} errors or warnings: ${m.errors[0].slice(0, 120)}`);
 }
 for (const [s, w] of Object.entries(report.walks)) {

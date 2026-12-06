@@ -279,12 +279,13 @@ describe('row 2: no word on the page is made by the page (spec §8.2)', () => {
     const view = markedView(sample(n));
     const host = draw(view);
     const shown = [...textNodesOf(host).map((t) => t.nodeValue), ...[...host.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))];
-    const fields = UNDRAWN.filter((k) => typeof view[k] === 'string');
-    expect(fields.length).toBeGreaterThan(3);
+    const fields = UNDRAWN.filter((k) => typeof view[k] === 'string' || typeof view[k] === 'number');
+    expect(fields.length).toBe(UNDRAWN.length);
     for (const k of fields) {
-      // A marked field's words are unique, so they show even inside other words; a chosen one (slot, desk) as itself.
-      if (view[k].includes(' ·')) expect(shown.some((t) => t.includes(view[k])), `${k}: ${view[k]}`).toBe(false);
-      else expect(shown, `${k}: ${view[k]}`).not.toContain(view[k]);
+      // A marked field's words are unique, so they show even inside other words; a chosen one (slot, desk) and the
+      // place, a number, as themselves.
+      if (typeof view[k] === 'string' && view[k].includes(' ·')) expect(shown.some((t) => t.includes(view[k])), `${k}: ${view[k]}`).toBe(false);
+      else expect(shown, `${k}: ${view[k]}`).not.toContain(String(view[k]));
     }
   });
 });
@@ -325,16 +326,32 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     for (const c of host.querySelectorAll('[data-ip-plot] circle:not([data-ip-hollow])')) {
       for (const h of g.hollow) expect(Math.abs(Number(c.getAttribute('cx')) - h.x), `a circle at ${c.getAttribute('cx')}`).toBeGreaterThan(0.01);
     }
-    // Every straight line is a level across the whole box or an upright: none runs to a point.
-    for (const l of host.querySelectorAll('[data-ip-plot] line')) {
-      const [x1, x2] = [Number(l.getAttribute('x1')), Number(l.getAttribute('x2'))];
-      expect(x1 === x2 || (x1 === 0 && x2 === CHART_BOX.width), `a line from ${x1} to ${x2}`).toBe(true);
-    }
-    const lines = [...host.querySelectorAll('[data-ip-plot] path')];
+    // The drawing holds only lines, paths and circles (no polyline, polygon or other shape that could run to a point).
+    const drawing = [...host.querySelectorAll('[data-ip-plot] svg')].find((s) => s.getAttribute('viewBox') === `0 0 ${CHART_BOX.width} ${CHART_BOX.height}`);
+    expect([...drawing.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => !['line', 'path', 'circle'].includes(t))).toEqual([]);
+    // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge, the
+    // idea's level when it has one, and the opening pin's guide. None runs to a point.
+    const at = pinGeometry(page.pins, page.chart);
+    const open = page.pins.length ? openingPin(page.pins) : -1;
+    const want = [
+      [0, CHART_BOX.width, g.zeroY, g.zeroY],
+      [g.endX, g.endX, 6, CHART_BOX.height],
+      ...(g.line ? [[0, CHART_BOX.width, g.line.y, g.line.y]] : []),
+      ...(open >= 0 ? [[at[open].x, at[open].x, at[open].y + 14, CHART_BOX.height]] : []),
+    ];
+    const straight = [...drawing.querySelectorAll('line')].map((l) => ['x1', 'x2', 'y1', 'y2'].map((a) => Number(l.getAttribute(a))));
+    expect(straight).toHaveLength(want.length);
+    straight.forEach((l, k) => l.forEach((v, j) => expect(v, `line ${k}, ${['x1', 'x2', 'y1', 'y2'][j]}`).toBeCloseTo(want[k][j], 6)));
+    const lines = [...drawing.querySelectorAll('path')];
     expect(lines).toHaveLength([...g.idea, ...g.context].filter((run) => run.length > 1).length);
     for (const line of lines) {
-      const xs = [...line.getAttribute('d').matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => Number(m[1]));
-      for (const h of g.hollow) expect(h.x < Math.min(...xs) - 0.01 || h.x > Math.max(...xs) + 0.01, `the line ${line.getAttribute('d')}`).toBe(true);
+      // Read in any form the browser reads: moves and lines only, the numbers apart by spaces or commas.
+      const d = line.getAttribute('d');
+      expect(d, 'moves and straight lines only').toMatch(/^\s*M[\s\d.,eE+-]*(L[\s\d.,eE+-]*)*$/);
+      const nums = (d.match(/-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/gi) || []).map(Number);
+      const xs = nums.filter((_, k) => k % 2 === 0);
+      expect(xs.length, `the line ${d}`).toBeGreaterThan(1);
+      for (const h of g.hollow) expect(h.x < Math.min(...xs) - 0.01 || h.x > Math.max(...xs) + 0.01, `the line ${d}`).toBe(true);
     }
     for (const dot of host.querySelectorAll('[data-ip-dot]')) for (const h of g.hollow) expect(Math.abs(Number(dot.getAttribute('cx')) - h.x)).toBeGreaterThan(0.01);
   });
@@ -402,13 +419,19 @@ describe('row 4: nothing about shakes while shakesLive is false (sample 4; spec 
 // ── ROW 5: THE GUARDS, BY SCANNING THE FOLDER ───────────────────────────────────────────────────────────────────────
 
 /**
+ * A module's file, of every kind the bundler loads: JavaScript or TypeScript, plain, module or common, with JSX or not.
+ * Vite tries `.mjs`, `.js`, `.mts` and `.ts` before `.jsx`, so a module of any of these kinds beside a page file would be
+ * loaded in its place.
+ */
+const MODULE_NAME = /\.[cm]?[jt]sx?$/;
+/**
  * The folder's own modules, in its subfolders too: every file but the tests, which hold this row's planted defects, and
  * the fixtures. Any other kind of module is listed as well, so the parser refuses it and no scan passes it unread.
  */
 function modulesUnder(dir, out = []) {
   for (const e of readdirSync(path.join(HERE, dir), { withFileTypes: true })) {
     const rel = dir ? `${dir}/${e.name}` : e.name;
-    if (e.isDirectory()) { if (e.name !== '__fixtures__') modulesUnder(rel, out); } else if (/\.(m?js|cjs|jsx|tsx?)$/.test(e.name) && !/\.test\./.test(e.name)) out.push(rel);
+    if (e.isDirectory()) { if (e.name !== '__fixtures__') modulesUnder(rel, out); } else if (MODULE_NAME.test(e.name) && !/\.test\./.test(e.name)) out.push(rel);
   }
   return out;
 }
@@ -417,9 +440,13 @@ const SOURCES = modulesUnder('').sort();
 const PAGE_FILES = SOURCES.filter((f) => f !== 'ideaPageModel.js');
 const sourceOf = (f) => readFileSync(path.join(HERE, f), 'utf8');
 
-/** Every node of a module's syntax tree. A module the parser cannot read throws, so a scan never passes it. */
-function nodesOf(src) {
-  const ast = parse(src, { sourceType: 'module', plugins: ['jsx'] });
+/**
+ * Every node of a module's syntax tree. A module the parser cannot read throws, so a scan never passes it. The folder's
+ * own modules are read as JavaScript with JSX alone; row 9 reads a TypeScript module elsewhere as TypeScript.
+ */
+const PLUGINS = { jsx: ['jsx'], ts: ['typescript'], tsx: ['typescript', 'jsx'] };
+function nodesOf(src, kind = 'jsx') {
+  const ast = parse(src, { sourceType: 'module', plugins: PLUGINS[kind] });
   const out = [];
   const stack = [ast.program];
   while (stack.length) {
@@ -432,12 +459,12 @@ function nodesOf(src) {
   }
   return out;
 }
-/** The names a module uses: its identifiers, its JSX names and attributes, and a member's key written as a string. */
+/** The names a module uses: its identifiers, its JSX names and attributes, and a member's key written as a string or a template with no holes. */
 function namesIn(nodes) {
   const out = new Set();
   for (const n of nodes) {
     if (n.type === 'Identifier' || n.type === 'JSXIdentifier') out.add(n.name);
-    if ((n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression') && n.computed && n.property.type === 'StringLiteral') out.add(n.property.value);
+    if ((n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression') && n.computed && literalOf(n.property) !== null) out.add(literalOf(n.property));
   }
   return out;
 }
@@ -474,11 +501,14 @@ const ACTIVITY = ['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useSync
   'getBoundingClientRect', 'getClientRects', 'getComputedStyle', 'matchMedia', 'offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft',
   'clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft', 'scrollX', 'scrollY', 'innerWidth', 'innerHeight',
   'outerWidth', 'outerHeight', 'devicePixelRatio', 'visualViewport', 'window', 'document', 'navigator', 'globalThis', 'self', 'location',
-  'history', 'URLSearchParams', 'URL', 'Date', 'performance', 'onKeyDown', 'onKeyUp', 'onKeyPress', 'onKeyDownCapture', 'onKeyUpCapture'];
+  'history', 'URLSearchParams', 'URL', 'searchParams', 'Date', 'performance', 'hardwareConcurrency', 'deviceMemory', 'onKeyDown', 'onKeyUp',
+  'onKeyPress', 'onKeyDownCapture', 'onKeyUpCapture'];
 const activityIn = (src) => {
   const nodes = nodesOf(src);
   const names = namesIn(nodes);
   const found = ACTIVITY.filter((name) => names.has(name));
+  // Any name that subscribes, as the hub's list reads it (`subscribe` and every name that starts with it).
+  for (const name of names) if (/^subscribe\w/i.test(name)) found.push(name);
   for (const n of nodes) {
     if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression') {
       const key = n.left.computed ? literalOf(n.left.property) : n.left.property.name;
@@ -495,11 +525,22 @@ const activityIn = (src) => {
   }
   return found;
 };
-/** A request or a store (spec RP-1): fetch and its kin by name, and any module of Firebase or Firestore. */
-const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'Image'];
+/**
+ * A request or a store (spec RP-1): fetch and its kin by name, Firestore's and Firebase's readers by name (the hub's list),
+ * any module of Firebase or Firestore, an attribute that names a resource to load, and a stylesheet's `url(` or `@import`.
+ */
+const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'Image',
+  'onSnapshot', 'getDoc', 'getDocs', 'getDocFromServer', 'getDocsFromServer', 'query', 'onAuthStateChanged'];
+const RESOURCE_ATTRIBUTES = ['src', 'srcSet', 'href', 'xlinkHref', 'action', 'formAction', 'poster', 'data', 'background'];
 const requestsIn = (src) => {
   const nodes = nodesOf(src);
-  return [...REQUESTS.filter((name) => namesIn(nodes).has(name)), ...importsIn(nodes).filter((m) => /firebase|firestore/i.test(m))];
+  const names = namesIn(nodes);
+  return [
+    ...REQUESTS.filter((name) => names.has(name)),
+    ...importsIn(nodes).filter((m) => /firebase|firestore/i.test(m)),
+    ...nodes.filter((n) => n.type === 'JSXAttribute' && n.name.type === 'JSXIdentifier' && RESOURCE_ATTRIBUTES.includes(n.name.name)).map((n) => `${n.name.name}=`),
+    ...textsIn(nodes).filter((t) => /url\s*\(|@import/i.test(t)),
+  ];
 };
 /** A module of the hub's folder, the Film Room's or api/ (spec RP-13). */
 const BARRED_MODULE = /(^|\/)api\/|(^|\/)CommandCenter(\/|$)|(^|\/)filmRoomV2(\/|$)/;
@@ -549,10 +590,14 @@ const coloursIn = (src) => {
  * colour but the teal of the pins' focus ring (IC-10; RP-5: green or red set by a rule would sit on words).
  */
 const FOCUS_RULE = /\.ip-pin:focus-visible\s*\{[^}]*\}/;
-function stylesheetFaults(css) {
+function stylesheetFaults(sheet) {
   const faults = [];
-  // The property itself, not the end of another's name (justify-content).
-  if (/(^|[\s;{])content\s*:/.test(css)) faults.push('content');
+  // Read with its comments taken out, as the browser reads it.
+  const css = sheet.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  // The property itself, in any case, not the end of another's name (justify-content).
+  if (/(^|[\s;{])content\s*:/i.test(css)) faults.push('content');
+  // Nothing it loads (spec RP-1): no image, font or sheet of its own.
+  if (/url\s*\(|image-set\s*\(|@import/i.test(css)) faults.push('a resource it loads');
   const focus = (FOCUS_RULE.exec(css) || [''])[0];
   const rest = css.replace(FOCUS_RULE, '');
   for (const [key, value] of Object.entries(IB)) {
@@ -607,11 +652,14 @@ const SCANS = [
     'const q = new URLSearchParams(location.search);', 'const dev = import.meta.env.DEV;', "const c = new BroadcastChannel('a');", 'mq.addListener(go);',
     'const now = Date.now();', 'const on = navigator.onLine;', '<button onKeyDown={(e) => e.preventDefault()} />;', 'store.subscribe(go);',
     '<button onKeyPressCapture={(e) => e.preventDefault()} />;', '<button onPointerDown={go} />;', '<div onClickCapture={go} />;',
-    '<button {...{ onKeyDown: go }} />;',
+    '<button {...{ onKeyDown: go }} />;', 'const y = e.currentTarget[`scrollTop`];', "el[`addEventListener`]('scroll', go);", 'React[`useEffect`](go);',
+    'const off = subscribeToTicks(go);', 'const q = loc.searchParams;', 'const n = nav.hardwareConcurrency;', 'const m = nav.deviceMemory;',
   ] },
   { what: 'a request or a store', scan: requestsIn, planted: [
     "fetch('/api/a');", 'const x = new XMLHttpRequest();', "import { getDoc } from 'firebase/firestore';", "import db from '../../services/firestoreClient';",
-    "const s = window['localStorage'];", "new Image().src = '/a.png';",
+    "const s = window['localStorage'];", "new Image().src = '/a.png';", 'const t = e.view[`localStorage`];', 'const off = onSnapshot(ref, go);',
+    'const d = getDocs(q);', 'const q = query(col);', 'onAuthStateChanged(auth, go);', 'const a = <img src="https://example.invalid/a.png" alt="" />;',
+    'const b = <svg><image href="/a.png" /></svg>;', "const c = { backgroundImage: 'url(/a.png)' };", 'const d = `@import "x.css";`;',
   ] },
   { what: 'a module of the hub, the Film Room or api/', scan: barredImportsIn, planted: [
     "import a from '../CommandCenter/hub/x';", "import b from '../../screens/filmRoomV2/y';", "import c from '../../../api/_utils/z.js';",
@@ -637,6 +685,9 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
     for (const f of SOURCES) expect(nodesOf(sourceOf(f)).length, f).toBeGreaterThan(100);
     // A module of another kind is not read past: the parser refuses it, so no scan can pass it.
     expect(() => nodesOf('const a: number = 1;')).toThrow();
+    // Every kind the bundler loads is listed, and nothing else.
+    expect(['a.js', 'a.mjs', 'a.cjs', 'a.jsx', 'a.ts', 'a.mts', 'a.cts', 'a.tsx'].filter((f) => !MODULE_NAME.test(f))).toEqual([]);
+    expect(['a.json', 'a.css', 'a.md', 'a.html'].filter((f) => MODULE_NAME.test(f))).toEqual([]);
   });
   it.each(SCANS.map((s) => [s.what, s]))('no module holds %s', (_, s) => {
     for (const f of SOURCES) expect(s.scan(sourceOf(f)), f).toEqual([]);
@@ -658,17 +709,46 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
     for (const m of ['react-dom', '../CommandCenter/x', '../PracticeField/IdeaBookEntry', '../../services/x', 'firebase/app', './Pins', './palette',
       './IdeaPageParts.tsx', './sub/IdeaPage', './*.jsx', '(a module chosen at run time)']) expect(pageMayImport(m), m).toBe(false);
   });
+  it('the page reads the view through the reader alone: its prop, the reader\'s argument and the memo\'s key, and nowhere else (and the scan sees a direct read)', () => {
+    const uses = (src) => nodesOf(src).filter((n) => n.type === 'Identifier' && n.name === 'view').length;
+    const throughReader = (src) => {
+      const nodes = nodesOf(src);
+      const isView = (n) => n && n.type === 'Identifier' && n.name === 'view';
+      const read = nodes.some((n) => n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'readIdeaView' && n.arguments.length === 1 && isView(n.arguments[0]));
+      const key = nodes.some((n) => n.type === 'ArrayExpression' && n.elements.length === 1 && isView(n.elements[0]));
+      const prop = nodes.some((n) => n.type === 'ObjectPattern' && n.properties.length === 1 && n.properties[0].shorthand && isView(n.properties[0].key));
+      // The prop's two names (its key and its binding), the reader's argument and the memo's key: four, no more.
+      return read && key && prop && uses(src) === 4;
+    };
+    const page = sourceOf('IdeaPage.jsx');
+    expect(throughReader(page)).toBe(true);
+    for (const f of PAGE_FILES.filter((x) => x !== 'IdeaPage.jsx')) expect(uses(sourceOf(f)), f).toBe(0);
+    const at = 'const read = useMemo(() => readIdeaView(view), [view]);';
+    expect(page).toContain(at);
+    for (const p of ['const door = view.reviewDoor;', 'const { reviewDoor } = view;', "const door = view['reviewDoor'];", 'const all = { ...view };']) {
+      expect(throughReader(page.split(at).join(`${at}\n  ${p}`)), p).toBe(false);
+    }
+  });
   it('the page\'s own stylesheet draws no words and holds no colour but the focus ring\'s teal (and the scan sees each planted fault)', () => {
     expect(IP_CSS).toMatch(FOCUS_RULE);
     expect(stylesheetFaults(IP_CSS)).toEqual([]);
     const planted = [
       '[data-ip-part="selling"] span + span::before { content: "and "; }',
+      '.ip-side::after { CONTENT: "Its review opens later"; }',
+      '[data-ip-part="selling"] span + span::before {/**/content: "and "}',
       `.ip-names span { color: ${IB.pos}; }`,
       `.ip-page { background: ${IB.neg}; }`,
       '.ip-page { color: darkred; }',
+      '.ip-side { background: url(/a.png) no-repeat; }',
+      '.ip-side { background-image: image-set("a.png" 1x); }',
+      '@import "x.css";',
     ];
     for (const rule of planted) expect(stylesheetFaults(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     expect(stylesheetFaults(IP_CSS.replace(`outline: 2px solid ${IB.teal}`, `outline: 2px solid ${IB.neg}`)).length).toBeGreaterThan(0);
+  });
+  it.each(SAMPLES)('sample %i: the stylesheet the page draws is that one, and the only one', (n) => {
+    const sheets = [...draw(sample(n)).querySelectorAll('style')].map((s) => s.textContent);
+    expect(sheets).toEqual([IP_CSS]);
   });
   it.each(SAMPLES)('sample %i: no element of the drawn SVG carries a colour attribute', (n) => {
     const host = draw(sample(n));
@@ -725,11 +805,18 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       expect(panel.querySelector('[data-ip-night]').getAttribute('data-ip-night')).toBe(night.kind);
       expect(words).toContain(night.kind === 'call' ? night.call.text : night.text);
     } else expect(panel.querySelector('[data-ip-night]')).toBeNull();
+    // All its words, in order: a call's night under the call's label.
+    expect(words).toEqual(panelWords(page, page.pins[open]));
   });
   it('the opening panels hold a tag and a night to check: at least one sample opens on each', () => {
     const opened = PIN_SAMPLES.map((n) => { const page = pageOf(sample(n)); const pin = page.pins[openingPin(page.pins)]; return { tag: pin.tag, night: nightOf(pin, page.nights) }; });
     expect(opened.some((o) => o.tag !== null)).toBe(true);
     expect(opened.some((o) => o.night !== null)).toBe(true);
+    // And the pins chosen in turn reach a call's night and another kind's, and the count of more shakes.
+    const nights = PIN_SAMPLES.flatMap((n) => { const page = pageOf(sample(n)); return page.pins.map((p) => nightOf(p, page.nights)); });
+    expect(nights.some((x) => x !== null && x.kind === 'call')).toBe(true);
+    expect(nights.some((x) => x !== null && x.kind !== 'call')).toBe(true);
+    expect(PIN_SAMPLES.some((n) => pageOf(sample(n)).morePins !== null)).toBe(true);
   });
   it.each(PIN_SAMPLES.filter((n) => pageOf(sample(n)).pins.length > 1))('sample %i: the panel stays the same element as each pin is chosen, so its new words are read out (IC-8)', (n) => {
     const host = draw(sample(n));
@@ -756,9 +843,36 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
         expect(panel.querySelector('[data-ip-night]').getAttribute('data-ip-night')).toBe(night.kind);
         expect(words).toContain(night.kind === 'call' ? night.call.text : night.text);
       } else expect(panel.querySelector('[data-ip-night]')).toBeNull();
+      expect(words).toEqual(panelWords(page, pin));
       const shown = partsOf(host).includes('last-night');
       expect(shown).toBe(lastNight(page.nights) !== null && !repeatsLastNight(pin, page.nights));
     });
+  });
+  it('a pin with no night of its own: its panel holds its fact and no night, and "Last night" still shows (sample 10, its newest pin\'s night left out)', () => {
+    const view = planted(10, (v) => { delete v.pins[4].night; });
+    expect(readIdeaView(view).problems).toEqual([]);
+    const page = pageOf(view);
+    expect([openingPin(page.pins), nightOf(page.pins[4], page.nights)]).toEqual([4, null]);
+    const host = draw(view);
+    expect(panelOf(host).querySelector('[data-ip-fact]').textContent).toBe(page.pins[4].fact);
+    expect(panelOf(host).querySelector('[data-ip-night]')).toBeNull();
+    expect(partsOf(host)).toContain('last-night');
+    // A pin with a night draws it, and back again draws none.
+    press(pinButtons(host)[0]);
+    expect(panelOf(host).querySelector('[data-ip-night]')).not.toBeNull();
+    press(pinButtons(host)[4]);
+    expect(panelOf(host).querySelector('[data-ip-night]')).toBeNull();
+  });
+  it('a pin whose night is an exit: the panel draws the call\'s own word, its quote and the exit line (sample 10, its first pin\'s night made an exit; every sample pin\'s call is a hold)', () => {
+    const view = planted(10, (v) => { const c = v.nights[v.pins[0].night].call; c.kind = 'Exit'; c.notCarriedOut = 'The exit was not carried out at the close.'; });
+    expect(readIdeaView(view).problems).toEqual([]);
+    const page = pageOf(view);
+    const host = draw(view);
+    press(pinButtons(host)[0]);
+    const words = textNodesOf(panelOf(host)).map((t) => t.nodeValue);
+    expect(words).toEqual(panelWords(page, page.pins[0]));
+    expect(words).toEqual(expect.arrayContaining([page.nightLabels.call, 'Exit', 'The exit was not carried out at the close.']));
+    expect(words).not.toContain('Hold');
   });
   it('"Last night" goes exactly while the chosen pin\'s night is the newest (sample 11 with a pin on its newest night)', () => {
     const view = repeating();
@@ -858,6 +972,10 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
         const holder = b.querySelector('[data-ip-mark-for]');
         expect(holder.getAttribute('data-ip-mark-for')).toBe(String(k));
         expect(holder.getAttribute('aria-hidden')).toBe('true');
+        // Centred in its button, as the button is on its point: the holder's style moves, hides and shrinks nothing.
+        const keys = (holder.getAttribute('style') || '').split(';').map((d) => d.split(':')[0].trim()).filter(Boolean).sort();
+        expect(keys).toEqual(['display', 'position', 'z-index']);
+        expect([styleOf(holder, 'position'), styleOf(holder, 'display')]).toEqual(['relative', 'flex']);
         // The chosen mark is drawn over the others; the buttons themselves are never lifted.
         expect(holder.style.zIndex).toBe(k === chosen ? '2' : '1');
         expect(b.style.zIndex).toBe('');
@@ -880,6 +998,34 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     };
     check();
     for (const b of pinButtons(host)) { press(b); check(); }
+  });
+  it('the idea\'s line ends in its dot on its last final close, and a pin on that close takes the dot\'s place, as the design draws it (sample 3, its sale moved to the last close)', () => {
+    const endsOf = (view) => {
+      const g = chartGeometry(pageOf(view).chart);
+      const last = g.idea[g.idea.length - 1];
+      const dots = [...draw(view).querySelectorAll('[data-ip-plot] [data-ip-end]')].map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]);
+      return { want: last.length > 1 ? [[last[last.length - 1].x, last[last.length - 1].y]] : [], dots };
+    };
+    for (const n of SAMPLES.filter((x) => pageOf(sample(x)).chart)) {
+      const { want, dots } = endsOf(sample(n));
+      expect(want.length, `sample ${n}`).toBe(1);
+      expect(dots, `sample ${n}`).toEqual(want);
+    }
+    const view = planted(3, (v) => { const sale = v.pins.find((p) => p.kind === 'sold_at_line'); sale.from = 11; sale.to = 11; sale.night = v.nights.findIndex((x) => x.i === 11); });
+    expect(readIdeaView(view).problems).toEqual([]);
+    const at = pinGeometry(pageOf(view).pins, pageOf(view).chart);
+    const { want, dots } = endsOf(view);
+    expect(at.some((p) => p.x === want[0][0])).toBe(true);
+    expect(dots).toEqual([]);
+  });
+  it('the page\'s stylesheet touches the pins only for their focus ring: no rule for the plot, a button, a mark or the text form (and the check sees each planted)', () => {
+    const touching = (css) => [...css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim())
+      .filter((sel) => sel !== '.ip-pin:focus-visible' && /ip-pin|data-ip-(pin|mark-for|pin-mark|plot|text-form|dates|today)|\bbutton\b|\bsvg\b|\bul\b|\bli\b|\*/.test(sel));
+    expect(touching(IP_CSS)).toEqual([]);
+    for (const rule of ['.ip-pin { pointer-events: none; }', '[data-ip-text-form] { position: static !important; }', '[data-ip-mark-for] { display: none; }',
+      '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }']) {
+      expect(touching(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
+    }
   });
   it('a pin\'s button makes no layer of its own, so every mark is drawn over every button (and the scan sees each planted layer)', () => {
     const chart = sourceOf('IdeaPageChart.jsx');
@@ -1040,6 +1186,15 @@ function nightWords(label, night) {
   const c = night.call;
   return [label, c.kind, ...quoted(c.text, c.deskName, c.date), ...(c.notCarriedOut !== null ? [c.notCarriedOut] : [])];
 }
+/**
+ * The words of the pin panel for one pin: its fact and tag, then its night (a call under the call's label, "Said that
+ * night"; any other night as the view's line alone), then the count of more shakes.
+ */
+function panelWords(page, pin) {
+  const night = nightOf(pin, page.nights);
+  const said = !night ? [] : night.kind === 'call' ? nightWords(page.nightLabels.call, night) : [night.text];
+  return [pin.fact, ...(pin.tag !== null ? [pin.tag] : []), ...said, ...(page.morePins !== null ? [page.morePins] : [])];
+}
 /** The words of one name's tile (IC-11): its symbol, its sentence, and a bought-today name's entry under "Entry". */
 function nameWords(name) {
   const sentence = name.state === 'held' ? (name.distance ? name.distance.text : null) : name.text;
@@ -1078,6 +1233,15 @@ describe('row 8: the states (spec §4; IC-2)', () => {
       ]);
       expect([...part('thesis').querySelectorAll('[data-ip-thesis-part]')].map((el) => el.getAttribute('data-ip-thesis-part'))).toEqual(later);
     }
+    if (drawn.includes('chart')) {
+      // Shown (hidden from assistive technology): the key, the level's label, the three dates and the legend; then the
+      // text form, which reads them out with each pin's fact.
+      const c = page.chart;
+      const key = [c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text];
+      const dates = [c.labels.entry, c.labels.today, c.labels.review];
+      const level = c.line ? [c.line.label] : [];
+      expect(wordsIn(part('chart'))).toEqual([...key, ...level, ...dates, ...page.pinsLegend.map((e) => e.text), ...key, ...dates, ...level, ...page.pins.map((p) => p.fact)]);
+    }
     if (drawn.includes('legend')) expect(wordsIn(part('legend'))).toEqual(page.pinsLegend.map((e) => e.text));
     if (drawn.includes('names')) {
       const tiles = [...part('names').querySelectorAll('[data-ip-name]')];
@@ -1085,8 +1249,29 @@ describe('row 8: the states (spec §4; IC-2)', () => {
       tiles.forEach((tile, k) => expect(wordsIn(tile), page.names[k].symbol).toEqual(nameWords(page.names[k])));
     }
     if (drawn.includes('last-night')) expect(wordsIn(part('last-night'))).toEqual(nightWords(page.nightLabels.last, lastNight(page.nights)));
+    if (drawn.includes('pin-panel')) expect(wordsIn(part('pin-panel'))).toEqual(panelWords(page, page.pins[openingPin(page.pins)]));
     if (drawn.includes('no-pins')) expect(wordsIn(part('no-pins'))).toEqual([page.noPins]);
     if (drawn.includes('foot')) expect(wordsIn(part('foot'))).toEqual([page.foot.text]);
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).held))('sample %i: the second mark draws its form: a dashed ring, or with the idea shaken a whole ring round a solid centre', (n) => {
+    const page = pageOf(sample(n));
+    const circles = [...draw(sample(n)).querySelectorAll('[data-ip-part="held"] svg circle')];
+    const shaken = page.held.form === 'shaken';
+    expect(circles).toHaveLength(shaken ? 2 : 1);
+    expect(styleOf(circles[0], 'stroke')).toBe(shaken ? IB.ink : IB.ink2);
+    expect(styleOf(circles[0], 'stroke-dasharray')).toBe(shaken ? 'none' : '2.6 2.4');
+    if (shaken) expect(styleOf(circles[1], 'fill')).toBe(IB.ink);
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).foot))('sample %i: the foot\'s bar is cut into its sessions, those before its progress filled', (n) => {
+    const { foot } = pageOf(sample(n));
+    const pieces = [...draw(sample(n)).querySelector('[data-ip-part="foot"] [data-ip-bar]').children];
+    expect(pieces).toHaveLength(foot.of);
+    expect(pieces.map((p) => styleOf(p, 'background'))).toEqual(pieces.map((_, k) => ((k + 0.5) / foot.of < foot.progress ? IB.ink2 : IB.hair2)));
+  });
+  it('the shapes are checked where they differ: each form of the second mark, and a bar partly filled', () => {
+    const pages = SAMPLES.map((n) => pageOf(sample(n)));
+    expect(new Set(pages.filter((p) => p.held).map((p) => p.held.form))).toEqual(new Set(['none', 'shaken']));
+    expect(pages.some((p) => p.foot && p.foot.progress > 0 && p.foot.progress < 1)).toBe(true);
   });
   it('the words are checked where they differ: a held name\'s distance, a sold name, an exit call, the thesis\'s later parts', () => {
     const pages = SAMPLES.map((n) => pageOf(sample(n)));
@@ -1160,6 +1345,39 @@ describe('row 8: the states (spec §4; IC-2)', () => {
       expect(missing(IP_CSS.replace(was, now)), was).toHaveLength(1);
     }
   });
+  it.each(SAMPLES)('sample %i: the design\'s sizes where the page sets them: the quotes, and the pins\' marks on the chart, in the legend, on a name and in the panel', (n) => {
+    const host = draw(sample(n));
+    const quoteSize = (figure) => styleOf(figure.querySelector('blockquote'), 'font-size');
+    const thesis = host.querySelector('[data-ip-part="thesis"]');
+    expect([...(thesis ? thesis.querySelectorAll('figure') : [])].map(quoteSize).filter((s) => s !== '13.5px')).toEqual([]);
+    expect([...host.querySelectorAll('[data-ip-night] figure')].map(quoteSize).filter((s) => s !== '15px')).toEqual([]);
+    const widths = (sel) => [...host.querySelectorAll(sel)].map((m) => styleOf(m, 'width'));
+    const chosen = pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(widths('[data-ip-mark-for] [data-ip-pin-mark]')).toEqual(chosen.map((c) => (c ? '24px' : '22px')));
+    expect(widths('[data-ip-part="legend"] [data-ip-pin-mark]').filter((w) => w !== '11px')).toEqual([]);
+    expect(widths('[data-ip-name] [data-ip-pin-mark]').filter((w) => w !== '11px')).toEqual([]);
+    expect(widths('[data-ip-part="pin-panel"] [data-ip-pin-mark]').filter((w) => w !== '22px')).toEqual([]);
+  });
+  it('the sizes are checked where they are drawn: a thesis with later parts, a night in the panel and under "Last night", marks in all four places', () => {
+    const drawn = SAMPLES.map((n) => draw(sample(n)));
+    const count = (sel) => drawn.reduce((t, host) => t + host.querySelectorAll(sel).length, 0);
+    for (const sel of ['[data-ip-thesis-part] figure', '[data-ip-part="pin-panel"] [data-ip-night] figure', '[data-ip-part="last-night"] [data-ip-night] figure',
+      '[data-ip-mark-for] [data-ip-pin-mark]', '[data-ip-part="legend"] [data-ip-pin-mark]', '[data-ip-name] [data-ip-pin-mark]', '[data-ip-part="pin-panel"] [data-ip-pin-mark]']) {
+      expect(count(sel), sel).toBeGreaterThan(0);
+    }
+  });
+  it('each measure the page\'s stylesheet sets is read, and each one read is set; the held mark is 16 px, 14 on a narrow page (and a measure never read is seen)', () => {
+    const setIn = (src) => [...src.matchAll(/(--ip-[a-z-]+)\s*:/g)].map((m) => m[1]);
+    const readIn = (src) => [...src.matchAll(/var\((--ip-[a-z-]+)\)/g)].map((m) => m[1]);
+    const sources = PAGE_FILES.map(sourceOf).join('\n');
+    const read = new Set([...readIn(IP_CSS), ...readIn(sources)]);
+    const set = new Set([...setIn(IP_CSS), ...[...sources.matchAll(/'(--ip-[a-z-]+)':/g)].map((m) => m[1])]);
+    expect([...set].filter((p) => !read.has(p))).toEqual([]);
+    expect([...read].filter((p) => !set.has(p))).toEqual([]);
+    expect(setIn(`${IP_CSS}\n.ip-page { --ip-unread: 1px; }`).filter((p) => !read.has(p))).toEqual(['--ip-unread']);
+    expect(IP_CSS).toMatch(/\.ip-page \{[^}]*--ip-held: 16px;/);
+    expect(IP_CSS).toMatch(/\(max-width: [\d.]+px\) \{\s*\.ip-page \{[^}]*--ip-held: 14px;/);
+  });
   it.each(SAMPLES)('sample %i: the page\'s headings are the subject and the thesis\'s label, and nothing else', (n) => {
     const page = pageOf(sample(n));
     const host = draw(sample(n));
@@ -1179,14 +1397,23 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     const todayAt = (view) => (chartGeometry(pageOf(view).chart).todayX / CHART_BOX.width) * 100;
     expect(todayAt(sample(1))).toBeLessThan(50);
     expect(todayAt(late)).toBeGreaterThan(50);
-    // Where the close is, as a share of the row: the label's own left or right reads it (jsdom keeps no min() or max(),
-    // so the harness sees those).
+    // Where the close is, as a share of the row: the label's own left or right reads it.
     const today = (row) => row.querySelector('[data-ip-today]');
     expect([styleOf(early, 'padding-bottom'), styleOf(today(early), 'top'), styleOf(today(early), '--ip-today')])
       .toEqual(['0px', '0px', `${todayAt(sample(1)).toFixed(2)}%`]);
     const row = datesOf(late);
     expect([styleOf(row, 'padding-bottom'), styleOf(today(row), 'top'), styleOf(today(row), '--ip-today')])
       .toEqual(['1.3em', '1.3em', `${todayAt(late).toFixed(2)}%`]);
+    // jsdom keeps no min(), max() or calc(), so each place across the row is read as the chart module writes it: early,
+    // starting a little before the close and held off both ends; late, ending a little past the close. The harness
+    // measures where it lands, and that it never meets another date.
+    const places = [
+      "{ top: '1.3em', right: 'max(0px, calc(100% - var(--ip-today) - 1.6em))' }",
+      "{ top: 0, left: 'min(calc(100% - 15em), max(4em, calc(var(--ip-today) - 1.6em)))' }",
+    ];
+    const written = (src) => places.filter((p) => !src.includes(p));
+    expect(written(sourceOf('IdeaPageChart.jsx'))).toEqual([]);
+    expect(written(sourceOf('IdeaPageChart.jsx').replace("right: 'max(0px, calc(100% - var(--ip-today) - 1.6em))'", 'right: 0'))).toHaveLength(1);
   });
   it.each([6, 7])('sample %i draws the head, the thesis and the names, and no marks, chart, nights or foot', (n) => {
     const host = draw(sample(n));
@@ -1227,17 +1454,27 @@ describe('row 8: the states (spec §4; IC-2)', () => {
 /** The one importer allowed outside the folder: the harness's entry (the prompt's section 2), which no app build reads. */
 const HARNESS_ENTRY = 'scripts/idea-page/harness/main.jsx';
 const WALKED = ['src', 'api', 'scripts'];
-const SKIPPED = new Set(['node_modules', 'dist', 'coverage', '.git']);
+const SKIPPED = new Set(['node_modules', '.git']);
 
 function filesUnder(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (SKIPPED.has(e.name)) continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) filesUnder(full, out);
-    else if (/\.(m?js|cjs|jsx|tsx?)$/.test(e.name)) out.push(full);
+    else if (MODULE_NAME.test(e.name)) out.push(full);
   }
   return out;
 }
+/** The patterns a module hands to import.meta.glob(), as written; a computed one as itself. */
+function globsIn(nodes) {
+  const globCall = (n) => n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.type === 'MetaProperty' && n.callee.property.name === 'glob';
+  return nodes.filter(globCall).flatMap((n) => {
+    const a = n.arguments[0];
+    return (a && a.type === 'ArrayExpression' ? a.elements.map(literalOf) : [literalOf(a)]).map((p) => p ?? '(a module chosen at run time)');
+  });
+}
+/** The modules a page of HTML loads by its script tags. */
+const scriptsIn = (html) => [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
 /** A glob's pattern as a test of a path: `**` any folders, `*` and `?` within one name, `{a,b}` either. */
 function globTest(pattern) {
   const s = pattern.split(path.sep).join('/');
@@ -1254,16 +1491,19 @@ function globTest(pattern) {
 /**
  * What a specifier from a file reaches of the page, or null: relative, the app's `@/` alias, or root-absolute `/src/`.
  * The page is every module of the folder but the model and the fixtures, there now or added later, and the folder
- * itself (its index); a glob counts when it could match any of them.
+ * itself (its index); a glob counts when it could match any of them. In a glob's pattern `?` is a wildcard, where in an
+ * import it starts a query. A pattern this test cannot read (a class in brackets, or a group in parentheses) is counted,
+ * never passed.
  */
-function pageModuleOf(fromFile, spec) {
-  const bare = spec.replace(/[?#].*$/, '');
+function pageModuleOf(fromFile, spec, glob = false) {
+  const bare = glob ? spec : spec.replace(/[?#].*$/, '');
   let target;
   if (bare.startsWith('.')) target = path.resolve(path.dirname(fromFile), bare);
   else if (bare.startsWith('@/')) target = path.resolve(REPO, 'src', bare.slice(2));
   else if (bare.startsWith('/src/')) target = path.resolve(REPO, bare.slice(1));
   else return null;
-  if (/[*?{]/.test(bare)) {
+  if (glob || /[*{]/.test(bare)) {
+    if (/[[\]()]/.test(bare)) return `a pattern the scan cannot read: ${spec}`;
     const test = globTest(target);
     const hit = [...PAGE_FILES.map((f) => path.join(HERE, f)), path.join(HERE, 'index.js')].find((f) => test.test(f.split(path.sep).join('/')));
     return hit ? `a pattern reaching ${path.relative(HERE, hit).split(path.sep).join('/')}` : null;
@@ -1272,31 +1512,39 @@ function pageModuleOf(fromFile, spec) {
   if (rel === '') return 'the folder';
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
   if (rel.split(path.sep)[0] === '__fixtures__') return null;
-  const base = rel.split(path.sep).join('/').replace(/\.(m?js|cjs|jsx|tsx?)$/, '');
+  const base = rel.split(path.sep).join('/').replace(MODULE_NAME, '');
   return base === 'ideaPageModel' ? null : base;
 }
+/** The kind a module is read as: TypeScript, with JSX or not, or JavaScript with JSX. */
+const kindOf = (file) => (/\.[cm]?tsx$/.test(file) ? 'tsx' : /\.[cm]?ts$/.test(file) ? 'ts' : 'jsx');
 /** The files outside the folder that import the page, as paths from the repository's root. */
-function pageImporters(files) {
+function pageImporters(files, read = (file) => readFileSync(file, 'utf8')) {
   const out = [];
   for (const file of files) {
     if (path.relative(HERE, file).split(path.sep)[0] !== '..') continue;
-    const src = readFileSync(file, 'utf8');
+    const src = read(file);
     if (!/ideapage|import\.meta\.glob/i.test(src)) continue;
-    const nodes = /\.tsx?$/.test(file) ? null : nodesOf(src);
-    const specs = nodes ? importsIn(nodes) : [...src.matchAll(/['"`]([^'"`]*IdeaPage[^'"`]*)['"`]/gi)].map((m) => m[1]);
-    if (specs.some((s) => pageModuleOf(file, s))) out.push(path.relative(REPO, file).split(path.sep).join('/'));
+    const nodes = nodesOf(src, kindOf(file));
+    const globs = globsIn(nodes);
+    const specs = importsIn(nodes).filter((s) => !globs.includes(s));
+    if (specs.some((s) => pageModuleOf(file, s)) || globs.some((g) => pageModuleOf(file, g, true))) out.push(path.relative(REPO, file).split(path.sep).join('/'));
   }
   return out;
 }
 
 describe('row 9: the app is unchanged (spec §8.9)', () => {
-  it('no file outside the folder imports the page, but the harness\'s entry', () => {
-    const files = [...WALKED.flatMap((d) => filesUnder(path.join(REPO, d))), ...readdirSync(REPO).filter((f) => /\.(m?js|cjs)$/.test(f)).map((f) => path.join(REPO, f))];
+  it('no file outside the folder imports the page, but the harness\'s entry, and the app\'s own page loads none of it', () => {
+    const files = [...WALKED.flatMap((d) => filesUnder(path.join(REPO, d))), ...readdirSync(REPO).filter((f) => MODULE_NAME.test(f)).map((f) => path.join(REPO, f))];
     expect(files.length).toBeGreaterThan(2000);
     const importers = pageImporters(files);
     // The walk sees a real import: the harness's own.
     expect(importers).toContain(HARNESS_ENTRY);
     expect(importers.filter((f) => f !== HARNESS_ENTRY)).toEqual([]);
+    // The app's own page loads its entry by a script tag, and nothing of the folder.
+    const html = path.join(REPO, 'index.html');
+    const scripts = scriptsIn(readFileSync(html, 'utf8'));
+    expect(scripts).toContain('/src/main.jsx');
+    expect(scripts.filter((s) => pageModuleOf(html, s))).toEqual([]);
   }, 60000);
   it('its control: an import of a page module, of a module added later, of the folder itself, by import() or by a glob is seen; the model\'s and the fixtures\' are not', () => {
     const at = (p) => path.join(REPO, p);
@@ -1315,12 +1563,26 @@ describe('row 9: the app is unchanged (spec §8.9)', () => {
     expect(pageModuleOf(at('scripts/n.mjs'), '../src/components/IdeaPage/__fixtures__/ideaView.*.json')).toBeNull();
     expect(pageModuleOf(at('src/o.jsx'), './components/Other/*.jsx')).toBeNull();
     expect(pageModuleOf(at('src/p.jsx'), './components/IdeaPageOld/IdeaPage.jsx')).toBeNull();
+    // A glob's `?` is a wildcard, and a pattern the test cannot read is counted.
+    expect(pageModuleOf(at('src/components/Other/s.jsx'), '../IdeaPag?/IdeaPage.jsx', true)).toBeTruthy();
+    expect(pageModuleOf(at('src/components/Other/t.jsx'), '../Idea[P]age/IdeaPage.jsx', true)).toBeTruthy();
+    expect(pageModuleOf(at('src/components/Other/u.jsx'), '../@(IdeaPage)/IdeaPage.jsx', true)).toBeTruthy();
+    expect(pageModuleOf(at('src/components/Other/w.jsx'), '../Other/*.jsx', true)).toBeNull();
+    // The app's page, with a script tag that loads a page module.
+    expect(scriptsIn('<script type="module" src="/src/components/IdeaPage/IdeaPage.jsx"></script>').filter((s) => pageModuleOf(at('index.html'), s))).toHaveLength(1);
+    // Whole modules, read as the walk reads them: each kind of import, each kind of module.
     const planted = {
       [at('src/components/Other/g.jsx')]: "const P = React.lazy(() => import('../IdeaPage/IdeaPage.jsx'));",
       [at('src/components/Other/q.jsx')]: "import IdeaPage from '../IdeaPage';",
       [at('src/components/Other/r.jsx')]: "const all = import.meta.glob('../*/*.jsx');",
+      [at('src/components/Other/x.jsx')]: "const one = import.meta.glob('../IdeaPag?/IdeaPage.jsx');",
+      [at('src/components/Other/y.js')]: "const some = import.meta.glob(['../Other/*.js', '../Idea[P]age/*.jsx']);",
+      [at('src/z.ts')]: "const all = import.meta.glob<{ default: unknown }>('./components/*/Idea*Chart.jsx');",
+      [at('src/components/Other/v.mts')]: "export * from '../IdeaPage/IdeaPageParts';",
+      [at('src/components/Other/clean.jsx')]: "const all = import.meta.glob('../Other/*.jsx');\nimport IdeaPageNote from './IdeaPageNote';",
     };
     const read = (file) => planted[file];
-    expect(Object.keys(planted).filter((file) => importsIn(nodesOf(read(file))).some((s) => pageModuleOf(file, s)))).toHaveLength(3);
+    expect(pageImporters(Object.keys(planted), read)).toEqual(['src/components/Other/g.jsx', 'src/components/Other/q.jsx', 'src/components/Other/r.jsx',
+      'src/components/Other/x.jsx', 'src/components/Other/y.js', 'src/z.ts', 'src/components/Other/v.mts']);
   });
 });
