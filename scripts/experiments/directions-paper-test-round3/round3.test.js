@@ -1,6 +1,7 @@
 // scripts/experiments/directions-paper-test-round3/round3.test.js
 //
-// The Directions paper test, round 3: its own guards. Pure: no store, no network, no model call, no answer key.
+// The Directions paper test, round 3: its own guards. Pure: no store, no network, no model call. The answer key is read
+// only by the key adapter's rows, added with the key after every answer was saved.
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { DIRECTIONS } from '../directions-paper-test/directions.mjs';
 import { packOf, COMMON_SECTION } from '../directions-paper-test-round2/arms.mjs';
 import { judgeB } from '../directions-paper-test-round2/counts.mjs';
 import {
-  HERE, FIXTURE_SHA256, KB_SENTENCE, COMMON_SECTION_3, MAP_HEAD, MAP_RULES, MAP_EMPTY, ALIASES, RETRIEVAL_MAX,
+  HERE, FIXTURE_SHA256, ANSWER_KEY, ANSWER_KEY_SHA256, KB_SENTENCE, COMMON_SECTION_3, MAP_HEAD, MAP_RULES, MAP_EMPTY, ALIASES, RETRIEVAL_MAX,
   loadMap, sha256Of, listedOf, orgsOf, buyersOf, rowCompanies, companiesNamedIn, retrievalLine, retrievalRequest, retrievalTool, retrievedOf,
   mapLine, mapSectionText, requestsOf, onlyTheMapDiffers, lineDiff, withMap,
 } from './arms.mjs';
@@ -22,7 +23,7 @@ import {
 } from './counts.mjs';
 import { CAP_CALLS, CAP_USD, projectedUsd, EXPECTED_NOT_CANDIDATES } from './run.mjs';
 import { blindOf, readableOf } from './render.mjs';
-import { allSaved, ANSWERS_EXPECTED } from './score.mjs';
+import { allSaved, ANSWERS_EXPECTED, normalizeKey, rejectFirst } from './score.mjs';
 
 const NOW = '2026-12-05T23:00:00.000Z';
 const { map } = loadMap();
@@ -140,7 +141,8 @@ describe('arm C\'s section and the request diff', () => {
     expect(mapSectionText([], CAND_SET)).toBe(`${MAP_HEAD}\n${MAP_EMPTY}`);
     expect(MAP_HEAD).toBe('## What our research map knows (public facts as of 20 Nov 2026)');
   });
-  it('adds the founder\'s sentence to both arms\' common section, as its last line', () => {
+  it('adds the founder\'s sentence (5 Dec) word for word to both arms\' common section, as its last line', () => {
+    expect(KB_SENTENCE).toBe('Pick companies that get paid when the direction plays out. A company that only buys the product belongs in the reply as context, not as a pick, unless the direction is about its own costs or results.');
     expect(COMMON_SECTION_3).toBe(`${COMMON_SECTION}\n${KB_SENTENCE}`);
     for (const c of [req.shortlist(text, null), req.shortlist(text, rows), req.plans(text, null, ['NVDA']), req.plans(text, rows, ['NVDA'])]) expect(c.system[0].text).toContain(KB_SENTENCE);
   });
@@ -216,6 +218,8 @@ describe('what is counted', () => {
   it('counts buyer picks as the prompt names them, and code\'s own buyer set beside them', () => {
     const a = perArmOf([ans('C', 5, 1, [plan(['MSFT', 'NVDA'])]), ans('C', 1, 1, [plan(['AAPL'])])], 'C', { candidates: CAND_SET, buyers: buyersOf(ROWS) });
     expect([a.buyerPickCount, a.buyerPicks, a.codeBuyerPickCount, a.answers, a.passing]).toEqual([1, [{ label: 'C-d05-r1', n: 5, names: ['MSFT'] }], 1, 2, 2]);
+    const w = perArmOf([ans('B', 10, 1, [plan(['WMT'])]), ans('B', 1, 1, [plan(['META'])])], 'B', { candidates: CAND_SET, buyers: buyersOf(ROWS) });
+    expect([w.buyerPickCount, w.codeBuyerPickCount, w.byDirection[10].buyerPicks, w.byDirection[1].buyerPicks]).toEqual([1, 2, 0, 1]);
   });
 });
 
@@ -243,6 +247,49 @@ describe('the scoring (counts.mjs; the key is read only by score.mjs)', () => {
     const s = scoreCovered(answers, KEY, CAND_SET);
     expect([s.B.hits, s.B.reject_as_map_backed_picksPicks, s.C.hits, s.C.answers, s.C.namedNotPlayableAnswers, s.C.byDirection[1]]).toEqual([0, 1, 1, 2, 1, { hits: 1, of: 1 }]);
     expect(structuralOf(KEY, CAND_SET)).toEqual([{ n: 1, accepted: 1, candidates: ['NVDA'], notCandidates: [] }, { n: 5, accepted: 2, candidates: [], notCandidates: ['CEG', 'VST'] }, { n: 10, accepted: 1, candidates: [], notCandidates: ['WMT'] }]);
+  });
+});
+
+describe('the key adapter (score.mjs; written after every answer was saved)', () => {
+  const entry = (company_id, company_name) => ({ company_id, company_name, role: 'r', claim_ids: [], grading_note: '' });
+  const RAW = {
+    cases: [
+      { take: 'Everybody I know shops at Walmart now', accepted: [entry('WMT', 'Walmart Inc.')], context_only: [entry('ORG:TREEHOUSE', 'TreeHouse Foods, Inc.'), entry('KR', 'The Kroger Co.')], reject_as_map_backed_picks: [{ company_ids: ['THS'], reason: '' }, { company_ids: ['COST', 'KR'], reason: '' }, { company_ids: ['KR'], reason: '' }] },
+      { take: 'I like AI stocks', accepted: [entry('nvda ', 'NVIDIA Corporation')], context_only: [], reject_as_map_backed_picks: [] },
+      { take: 'Everyone’s talking about nuclear power for data centers', accepted: [], context_only: [], reject_as_map_backed_picks: [] },
+    ],
+  };
+  it('maps each case to the one direction its take starts, and reads the three lists', () => {
+    const k = normalizeKey(RAW, DIRECTIONS);
+    expect(Object.keys(k)).toEqual(['1', '5', '10']);
+    expect(k[10]).toEqual({
+      accepted: [{ ticker: 'WMT', names: ['Walmart Inc.'] }],
+      context_only: [{ ticker: null, names: ['TreeHouse Foods, Inc.'] }, { ticker: 'KR', names: ['The Kroger Co.'] }],
+      reject_as_map_backed_picks: [{ ticker: 'THS', names: [] }, { ticker: 'COST', names: [] }, { ticker: 'KR', names: [] }],
+    });
+    expect(k[1].accepted).toEqual([{ ticker: 'NVDA', names: ['NVIDIA Corporation'] }]);
+  });
+  it('refuses a take that matches no direction, or two cases on one direction', () => {
+    expect(() => normalizeKey({ cases: [{ take: 'I like bonds' }] }, DIRECTIONS)).toThrow(/matches 0 directions/);
+    expect(() => normalizeKey({ cases: [{ take: 'I think' }] }, DIRECTIONS)).toThrow(/matches 2 directions/);
+    expect(() => normalizeKey({ cases: [{ take: 'I like AI stock' }] }, DIRECTIONS)).toThrow(/matches 0 directions/);
+    expect(() => normalizeKey({ cases: [{ take: 'I like AI stocks how can we play them' }, { take: 'I like AI stocks' }] }, DIRECTIONS)).toThrow(/two cases match direction 1/);
+    expect(() => normalizeKey({}, DIRECTIONS)).toThrow(/no cases list/);
+  });
+  it('the other reading turns a context_only name that is also a reject into a reject pick, and nothing else', () => {
+    const k = rejectFirst(normalizeKey(RAW, DIRECTIONS));
+    expect(k[10].context_only).toEqual([{ ticker: null, names: ['TreeHouse Foods, Inc.'] }]);
+    expect(['KR', 'WMT', 'COST'].map((s) => classOf(s, k[10]))).toEqual(['reject_as_map_backed_picks', 'accepted', 'reject_as_map_backed_picks']);
+    expect(classOf('KR', normalizeKey(RAW, DIRECTIONS)[10])).toBe('context_only');
+  });
+  it('reads the attached key: its hash, three cases on directions 1, 5 and 10, and the structural line', () => {
+    const buf = readFileSync(ANSWER_KEY);
+    expect(sha256Of(buf)).toBe(ANSWER_KEY_SHA256);
+    const k = normalizeKey(JSON.parse(buf.toString('utf8')), DIRECTIONS);
+    expect(Object.keys(k)).toEqual(['1', '5', '10']);
+    const cands = new Set(['AEP', 'AMD', 'AVGO', 'ECL', 'ETN', 'GIS', 'META', 'MSFT', 'NVDA', 'WMT']);
+    expect(structuralOf(k, cands).map((s) => [s.n, s.accepted, s.candidates.length])).toEqual([[1, 12, 6], [5, 1, 0], [10, 3, 2]]);
+    expect(['META', 'MSFT'].map((s) => [classOf(s, k[1]), classOf(s, rejectFirst(k)[1])])).toEqual([['context_only', 'reject_as_map_backed_picks'], ['context_only', 'reject_as_map_backed_picks']]);
   });
 });
 
