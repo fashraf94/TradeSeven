@@ -65,6 +65,8 @@ const keyEvents = () => ['keydown', 'keypress', 'keyup'].flatMap((type) => [['En
   new KeyboardEvent(type, { key, code, keyCode: n, charCode: type === 'keypress' ? n : 0, which: n, bubbles: true, cancelable: true }),
 ]));
 const panelOf = (host) => host.querySelector('[data-ip-part="pin-panel"]');
+/** The elements that hold text alone, or a caption or a control: a heading never sits inside one. */
+const HOLDS_TEXT = 'span, p, a, button, label, figcaption, em, strong, small, b, i, q, h1, h2, h3, h4, h5, h6';
 
 /** One declaration of an element's own style, read from its attribute as written (jsdom knows no SVG properties). */
 function styleOf(el, name) {
@@ -1450,6 +1452,7 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect(heading.nextElementSibling.textContent).toBe(newest.label);
     expect(heading.nextElementSibling.hasAttribute('data-ip-night-date')).toBe(true);
     expect(styleOf(heading.parentElement, 'display')).toBe('flex');
+    expect(heading.parentElement.closest(HOLDS_TEXT)).toBeNull();
     expect(heading.parentElement.nextElementSibling.textContent).toBe(`The ${kind} night's line.`);
     expect(part.querySelector('figure')).toBeNull();
   });
@@ -1572,7 +1575,7 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     if (partsOf(host).includes('last-night')) expect(host.querySelector('[data-ip-part="last-night"] h3').textContent).toBe(page.nightLabels.last);
     if (panelOf(host)) expect(panelOf(host).querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0);
     // A heading's parent holds blocks: none sits inside text, a caption or a control.
-    for (const h of host.querySelectorAll('h1, h2, h3, h4, h5, h6')) expect(h.parentElement.closest('span, p, a, button, label, figcaption'), h.textContent).toBeNull();
+    for (const h of host.querySelectorAll('h1, h2, h3, h4, h5, h6')) expect(h.parentElement.closest(HOLDS_TEXT), h.textContent).toBeNull();
   });
   it('the headings are checked where they differ: "Last night" is drawn on at least one sample, and the panel holds a call\'s night', () => {
     expect(SAMPLES.filter((n) => partsOf(draw(sample(n))).includes('last-night')).length).toBeGreaterThan(0);

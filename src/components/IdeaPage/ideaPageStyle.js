@@ -60,8 +60,9 @@ export const PANEL = { boxSizing: 'border-box', minWidth: 0, borderRadius: 14, b
  * design draws each frame's chart with a box as wide as the frame, so its sizes are px in all three: the end dot 3.4, the
  * comparison's end ring 3 and the guide's gap 14. The point that is not final is the page's own (ID-9): a dashed ring
  * smaller than the comparison's, its size for each width chosen so that a run of them, one session apart in a chart of 60
- * sessions (sample 9), never touch: 1.5 px narrow, 2 on a phone, 2.4 wide. Each point keeps the phone's size in its own
- * `r` too, for a browser that sets no `r` from a rule.
+ * sessions (sample 9), never touch: 1.5 px narrow, 2 on a phone, 2.4 wide. Each point keeps a size in its own `r` too,
+ * for a browser that sets no `r` from a rule: the phone's, but the point that is not final keeps the narrowest page's, so
+ * a run of them never touch there either.
  *
  * THE WIDE LAYOUT (Amendment C, ID-11). From 900 px the page is one grid of two columns and three rows, its two rows of
  * groups (IdeaPage.jsx) let through so their four groups are its items, in their order: the head and marks in the first
