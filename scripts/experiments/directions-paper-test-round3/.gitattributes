@@ -1,0 +1,2 @@
+# Byte-identity fixtures, pinned by SHA-256 in map.mjs: never converted at checkout (core.autocrlf=true included).
+fixtures/*.json -text
