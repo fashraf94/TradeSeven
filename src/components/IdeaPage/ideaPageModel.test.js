@@ -1000,12 +1000,14 @@ describe('row 10: the boundaries', () => {
   it('the model names no browser API', () => {
     expect(SOURCE).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval)\b/);
   });
-  // Slice I2 narrowed this row (forced: the slice's build report, F1). The page's own .jsx files draw with React, so React
-  // is barred from every .js and .mjs file of the folder (the model and any pure helper) and allowed in a .jsx file alone.
-  // The other bars hold for every file. The row's last lines are its control.
-  it('no file of the folder imports from api/, scripts/, the hub\'s folder or the Film Room\'s, and no .js or .mjs file imports React', () => {
+  // Slice I2 changed this row (its build report, F1 and IQ-37): the page's own .jsx files draw with React, and its jsdom
+  // test draws them with react-dom's client. So `react` is allowed in a .jsx file and `react-dom/client` in a .test.jsx
+  // file; every other React module stays barred from every file, as before. The other bars hold for every file. The
+  // row's last lines are its control.
+  it('no file of the folder imports from api/, scripts/, the hub\'s folder or the Film Room\'s, and React only where the page draws or its test does', () => {
+    const reactAllowed = (f, spec) => (f.endsWith('.jsx') && spec === 'react') || (f.endsWith('.test.jsx') && spec === 'react-dom/client');
     const barred = (f, spec) => /(^|\/)(api|scripts)\/|CommandCenter|filmRoomV2/.test(spec)
-      || (!f.endsWith('.jsx') && /^react(-dom)?(\/|$)/.test(spec));
+      || (/^react(-dom)?(\/|$)/.test(spec) && !reactAllowed(f, spec));
     const files = readdirSync(HERE).filter((f) => /\.(m?js|jsx)$/.test(f));
     expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js']));
     for (const f of files) {
@@ -1014,8 +1016,10 @@ describe('row 10: the boundaries', () => {
       }
     }
     const cases = [['a.js', 'react'], ['a.mjs', 'react-dom/client'], ['a.jsx', '../../../api/b.js'], ['a.jsx', '../../../scripts/b.mjs'],
-      ['a.jsx', '../CommandCenter/c.js'], ['a.jsx', '../filmRoomV2/d.js'], ['a.jsx', 'react'], ['a.js', './ideaPageModel']];
-    expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([true, true, true, true, true, true, false, false]);
+      ['a.jsx', '../CommandCenter/c.js'], ['a.jsx', '../filmRoomV2/d.js'], ['a.jsx', 'react-dom'], ['a.jsx', 'react-dom/client'],
+      ['a.jsx', 'react-dom/server'], ['a.jsx', 'react/jsx-runtime'], ['a.test.js', 'react-dom/client'], ['a.test.jsx', 'react-dom'],
+      ['a.jsx', 'react'], ['a.test.jsx', 'react'], ['a.test.jsx', 'react-dom/client'], ['a.js', './ideaPageModel']];
+    expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false]);
   });
   it('the scan finds each way of naming a module (its control)', () => {
     const planted = [
