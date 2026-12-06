@@ -984,7 +984,7 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     const boxes = [...cell.querySelectorAll('[data-ip-figure-box]')];
     expect(boxes[0].parentElement.className).toBe('ip-figures');
     expect(boxes.map((b) => textNodesOf(b).map((t) => t.nodeValue))).toEqual([[s.gainOrLoss.label, s.gainOrLoss.text, s.gainOrLoss.sub], [s.against.label, s.against.text, s.against.sub]]);
-    for (const b of boxes) expect(styleOf(b.firstElementChild, 'white-space')).toBe('nowrap');
+    expect(boxes.map((b) => styleOf(b.firstElementChild, 'white-space'))).toEqual(['nowrap', 'normal']);
   });
   it('the today date: under the last close, on the dates\' own row early in the sessions and on a line of its own later on', () => {
     const late = planted(1, (v) => { v.chart.sessions = 12; v.foot.of = 12; v.foot.progress = 11 / 12; });

@@ -106,11 +106,14 @@ function FigureValue({ figure }) {
   );
 }
 
-/** One figure under its label, the label on one line, so a reader meets each label just before its figure. */
-function Figure({ figure }) {
+/**
+ * One figure under its label, so a reader meets each label just before its figure. The first label stays on one line,
+ * as the design keeps "Gain or loss"; the second may wrap, as the design's "Against" does.
+ */
+function Figure({ figure, whole }) {
   return (
     <span data-ip-figure-box="" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-      <span style={{ fontSize: 'var(--ip-fig-label)', lineHeight: 1.25, color: IB.ink2, whiteSpace: 'nowrap' }}>{figure.label}</span>
+      <span style={{ fontSize: 'var(--ip-fig-label)', lineHeight: 1.25, color: IB.ink2, whiteSpace: whole ? 'nowrap' : 'normal' }}>{figure.label}</span>
       <FigureValue figure={figure} />
     </span>
   );
@@ -135,8 +138,8 @@ export function Marks({ soFar, held }) {
             <span data-ip-waiting="" style={{ ...BOOK_TEXT, color: IB.ink2 }}>{soFar.waiting}</span>
           ) : (
             <span className="ip-figures">
-              <Figure figure={soFar.gainOrLoss} />
-              <Figure figure={soFar.against} />
+              <Figure figure={soFar.gainOrLoss} whole />
+              <Figure figure={soFar.against} whole={false} />
             </span>
           )}
         </div>

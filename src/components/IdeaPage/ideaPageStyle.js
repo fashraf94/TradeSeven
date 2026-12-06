@@ -26,9 +26,10 @@ import { IB } from '../PracticeField/ideaBookStyle';
 const AT_RULE = '@' + 'container';
 const NAME = 'idea-page';
 /** The first mark's cell is a container too, so its two figures go one under the other when the cell, not the page, is
- * too narrow for both side by side: under 140 px of content, where two figures of eleven characters no longer fit. */
+ * too narrow for both side by side: under 128 px of content, where two dollar figures of ten characters ("+$1,034.50")
+ * and the first label no longer fit beside each other. */
 const CELL = 'ip-so-far';
-export const FIGURES_STACK_BELOW_PX = 140;
+export const FIGURES_STACK_BELOW_PX = 128;
 /** The widths at which the layout changes, in px of the page's own root (IC-3). */
 export const NARROW_BELOW_PX = 340;
 export const WIDE_FROM_PX = 900;

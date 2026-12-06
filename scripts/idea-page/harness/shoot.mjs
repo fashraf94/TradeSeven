@@ -175,11 +175,14 @@ function measure() {
   const inks = (el) => [...el.querySelectorAll('span')].filter((s) => !s.children.length).map(box);
   let figures = null;
   if (cell && figureBoxes.length === 2) {
+    // Inside the cell's content box: its border and padding are not room for words.
     const c = box(cell);
+    const cs = getComputedStyle(cell);
+    const inner = { left: c.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), right: c.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) };
     const words = figureBoxes.map(inks);
     let figuresMeet = 0;
     for (const a of words[0]) for (const b of words[1]) figuresMeet += meet(a, b);
-    const outside = words.flat().filter((w) => w.left < c.left + 0.5 || w.right > c.right - 0.5).length;
+    const outside = words.flat().filter((w) => w.left < inner.left - 0.5 || w.right > inner.right + 0.5).length;
     figures = { cell: c, sideBySide: box(figureBoxes[1]).top < box(figureBoxes[0]).bottom, figuresMeet: +figuresMeet.toFixed(0), wordsOutsideCell: outside };
   }
   return {
