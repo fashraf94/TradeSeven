@@ -322,7 +322,7 @@ describe('NR-1: the plot takes the room the strip leaves on a phone', () => {
       await click(chartPill('battle'));
       const box = $('[data-shell-chart-state^="battle-"]');
       expect(box.style.height).toBe(`${P + READ_CONTROL_ROW_H}px`);
-      L.row = 57; // the Battle chart's row: no Rule chip, one row
+      L.row = 57; // were the Battle chart's row one row (it keeps the Rule chip's place: review RT1-1), the plot still stays
       await act(async () => { release(); });
       await flush();
       expect($('[data-shell-chart-state^="battle-"]')).toBeNull();
@@ -334,9 +334,102 @@ describe('NR-1: the plot takes the room the strip leaves on a phone', () => {
       expect(onlyHeight(from, P)).toBe(true);
     } finally { undo(); }
   });
+  it('RT1-1 (review): a battle mount\'s Battle chart keeps the Rule chip\'s place in its bar — hidden, inert, the chip\'s own label and target — so its rows are 1D\'s and the room the plot took holds', async () => {
+    const undo = layout({ view: 650, strip: 280, row: 101 });
+    try {
+      await open();
+      await toChart();
+      const chip = $('[data-rule-pill]');
+      expect(chip).toBeTruthy();
+      expect($('[data-rule-slot]')).toBeNull();
+      await click(chartPill('battle'));
+      expect($('[data-shell-chart-state^="battle-"]')).toBeNull();
+      expect($('[data-rule-pill]')).toBeNull();
+      const slot = $('[data-rule-slot]');
+      expect(slot).toBeTruthy();
+      expect([slot.tagName, slot.getAttribute('aria-hidden'), slot.style.visibility, slot.textContent]).toEqual(['SPAN', 'true', 'hidden', chip.textContent]);
+      expect([slot.style.minWidth, slot.style.minHeight, slot.firstChild.style.padding, slot.firstChild.style.fontSize]).toEqual([chip.style.minWidth, chip.style.minHeight, chip.firstChild.style.padding, chip.firstChild.style.fontSize]);
+      expect(slot.parentElement.lastElementChild).toBe(slot); // the chip's own place, last in its group
+      expect(slot.querySelector('button, [tabindex]')).toBeNull();
+      await click(chartPill('1D'));
+      expect($('[data-rule-pill]')).toBeTruthy();
+      expect($('[data-rule-slot]')).toBeNull();
+    } finally { undo(); }
+  });
+  it('RT1-1 (review): a browse mount (its chip drawn), a wide screen and a quiet read keep no slot (no room to hold)', async () => {
+    await browse();
+    expect($('[data-rule-pill]')).toBeTruthy();
+    expect($('[data-rule-slot]')).toBeNull();
+    remount();
+    setWidth(1024);
+    await open();
+    await toChart();
+    await click(chartPill('battle'));
+    expect($('[data-rule-slot]')).toBeNull();
+    remount();
+    setWidth(390);
+    net.read = answer(200, RB.ABSENT);
+    await open();
+    await toChart();
+    expect(strip()).toBeNull();
+    await click(chartPill('battle'));
+    expect($('[data-rule-slot]')).toBeNull();
+  });
+  it('RT1-1 (review): the read before the bars — the room taken over the loading box is taken again, once, when the chart\'s own bar lays out: the block one height (the strip never moves), the chart built once, at its plot', async () => {
+    let release;
+    net.dailyGate = new Promise((r) => { release = r; });
+    const undo = layout({ view: 650, strip: 280, row: 101 });
+    try {
+      await open();
+      await toChart();
+      const box = $('[data-shell-chart-state="loading"]');
+      expect(box).toBeTruthy();
+      const P0 = room(650, READ_CONTROL_ROW_H, 280);
+      expect(box.style.height).toBe(`${P0 + READ_CONTROL_ROW_H}px`);
+      const from = rec.charts.length;
+      await act(async () => { release(); });
+      await flush();
+      expect($('[data-shell-chart-state="loading"]')).toBeNull();
+      const P = room(650, 101, 280);
+      expect([P0, P]).toEqual([313, 269]);
+      expect(plotHeight()).toBe(P);
+      expect(P + 101).toBe(P0 + READ_CONTROL_ROW_H);
+      expect(rec.charts.length - from).toBe(1);
+      expect(onlyHeight(from, P)).toBe(true);
+    } finally { undo(); }
+  });
+  it('RT1-5 (review): a resize that leaves the room as it was builds nothing again — only a symbol\'s first measure holds the build', async () => {
+    const undo = layout({ view: 650, strip: 300 });
+    try {
+      await browse();
+      expect(plotHeight()).toBe(293);
+      const built = rec.charts.length;
+      await resize({ width: 393, view: 650 }); // a new window, the same room
+      expect(rec.charts.length).toBe(built);
+      expect(plotHeight()).toBe(293);
+      await resize({ height: 640, view: 446 }); // a short view: 240, the floor
+      expect(plotHeight()).toBe(240);
+      const floor = rec.charts.length;
+      await resize({ height: 600, view: 406 }); // shorter still: the floor again
+      expect(rec.charts.length).toBe(floor);
+      expect(plotHeight()).toBe(240);
+    } finally { undo(); }
+  });
 });
 
 describe('NR-1: the strip\'s sizers — every state of the open, hidden and inert', () => {
+  it('RT1-2 (review): before today\'s session opens the card has no line from today\'s price — every sentence it can take is sized for, so the open never makes it taller', async () => {
+    FLAG.levels = 'on';
+    vi.setSystemTime(new Date('2026-10-14T13:00:00.000Z')); // Wed 9:00 AM ET: the session opens at 9:30
+    const undo = layout();
+    try {
+      await browse();
+      const levelsCard = $('[data-strip-card] [data-strip-card-kind="levels"]');
+      expect(levelsCard).toBeTruthy();
+      expect(levelsCard.querySelector('[data-levels-today]')).toBeNull();
+      expect($$('[data-strip-sizer] [data-levels-today]').map((e) => e.textContent)).toEqual(LC.levelsTodaySizes(RB.VALID_PULLBACK, '103.20'));
+    } finally { undo(); FLAG.levels = 'off'; }
+  });
   it('the Levels card\'s line from today\'s price in its other sentences (at or below the stop, at the target, the longest ratio)', async () => {
     FLAG.levels = 'on';
     const undo = layout();

@@ -133,6 +133,8 @@ const StockChart = ({
   //                shown): the setup's plan lines from the record's day's bar, drawn by the same primitive (placePlan).
   //   dailyStub    { value, label } — the Battle chart's one stub at the right edge (MK-5).
   //   ruleChip     { on, onToggle } — the "Rule" chip beside SMA · S/R · Idea (CR-5, MK-7).
+  //   ruleSlot     { label } — where no chip is handed, its place kept in the bar: hidden, inert, the chip's label and
+  //                target, so the bar's rows are the same in every chart of the open (review RT1-1). Absent: nothing.
   //   readPath     true while the read is asked for (build prompt of 3 Dec 2026): every control of the bar a phone's tap
   //                target, 44 × 44 at least, around the same pill (ST-12); the overlays re-applied to a chart rebuilt for
   //                a new height. Absent (false) everywhere else: today's bar.
@@ -153,6 +155,7 @@ const StockChart = ({
   ruleMarks = null,
   dailyStub = null,
   ruleChip = null,
+  ruleSlot = null,
   readPath = false,
   topLine = null,
   planRoom = null,
@@ -1530,6 +1533,11 @@ const StockChart = ({
                 <span style={{ ...pillStyle(!!ruleChip.on), fontSize: 'inherit' }}>
                 {ruleChip.label}</span>
               </button>
+            )}
+            {!(ruleChip && typeof ruleChip.onToggle === 'function') && ruleSlot && (
+              <span data-rule-slot aria-hidden="true" style={{ ...TAP_TARGET, visibility: 'hidden', cursor: 'default' }}>
+                <span style={{ ...pillStyle(false), fontSize: 'inherit' }}>{ruleSlot.label}</span>
+              </span>
             )}
           </div>
         )}

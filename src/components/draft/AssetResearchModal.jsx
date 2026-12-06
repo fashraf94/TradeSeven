@@ -662,7 +662,7 @@ const AssetResearchModal = ({
     : null;
   const readOthers = readOtherCards ? { cards: readOtherCards.cards, battle: !battleShown } : null;
   // NR-1: the levels card's line from today's price in every sentence a live price can give it, sized for in the strip.
-  const readTodaySizes = levelsCard && !readWide ? levelsTodaySizes(chartRead.body, readHeaderPrice) : null;
+  const readTodaySizes = levelsCard && !readWide ? levelsTodaySizes(chartRead.body) : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
   const [readLit, setReadLit] = useState(null); // ST-13: the tapped rule on a wide screen — { key, marks } (PG-4)
   const [stripIndex, setStripIndex] = useState(0); // ST-8: the strip's place, kept across 1D / 1W and Chart → Analysis → Chart
@@ -694,21 +694,25 @@ const AssetResearchModal = ({
   // PHONE_PLOT_H at least (a short view: the page scrolls), READ_PLOT_MAX at most. Measured in the commit where the strip
   // first lays out on the Chart view (a layout effect, before the frame paints); laid out again only for a new window size
   // (a resize, a rotation). Never a scroll, a swipe, a tab, a card, a pill, a timeframe, a placeholder or the Levels card.
-  // The control row is the one above the plot in that frame — the chart's own, or a placeholder's constant row (review
-  // RS3-2, L2-2: a placeholder never takes a measured row). A quiet or failed read (no strip): PHONE_PLOT_H, as before.
-  const [readRoom, setReadRoom] = useState(null); // { key, h }
+  // The control row is the chart's own (review RT1-1): the same in every chart of the open, since the bar keeps the Rule
+  // chip's place where the chip is not drawn (`ruleSlot`); a room first taken over a placeholder (its constant row — review
+  // RS3-2, L2-2: a placeholder never takes a measured row) is taken again, once, in the commit where the chart's own bar
+  // first lays out, before the chart is built — the block keeps its height, so the strip never moves. A quiet or failed
+  // read (no strip): PHONE_PLOT_H, as before.
+  const [readRoom, setReadRoom] = useState(null); // { key: the stock, win: the window it was taken in, h, bar: over the chart's own bar }
   const [readWin, setReadWin] = useState(() => (typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : ''));
-  const readRoomKey = readAdmitted && readStrip && !readWide ? `${currentAsset?.symbol ?? ''}|${readWin}` : null;
+  const readRoomKey = readAdmitted && readStrip && !readWide ? (currentAsset?.symbol ?? '') : null;
   const readRoomH = readRoom && readRoom.key === readRoomKey ? readRoom.h : null;
   const lastPlotHRef = useRef(null);
   const plotH = readAdmitted && !readWide
     ? (readRoomH ?? (readRoomKey && lastPlotHRef.current != null ? lastPlotHRef.current : PHONE_PLOT_H))
     : shellChartH;
   lastPlotHRef.current = plotH;
-  // NR-1: the one commit in which the room is measured (the key new, on the laid-out Chart view): the chart is not built in
-  // it (its control row is drawn, its box keeps the height it had), so the read's arrival builds it once, at its room, as
-  // before.
-  const readHold = readRoomKey !== null && readRoomH === null && shellView === 'chart' && shellBodyHeight > 0;
+  // NR-1: the one commit in which a stock's room is first measured over the chart's own bar (on the laid-out Chart view): the
+  // chart is not built in it (its control row is drawn, its box keeps the height it had), so the read's arrival builds it
+  // once, at its room, as before. A new window's room (review RT1-5) holds nothing: the chart is built again only where
+  // the room's height changed.
+  const readHold = readRoomKey !== null && (readRoomH === null || readRoom.bar !== true) && shellView === 'chart' && shellBodyHeight > 0;
   // A placeholder stands in for the whole chart block: the plot and one control row — on the read's path the constant
   // READ_CONTROL_ROW_H (Phase 0 point 1: the placeholders' measured rows came out with the compact chart, review
   // RS3-2); before admission and off the read's path, today's 44 px.
@@ -806,22 +810,29 @@ const AssetResearchModal = ({
   }, [version, shellOn]);
 
   // NR-1: the plot's height where the strip shows on a phone — measured in the commit where the strip first lays out on the
-  // Chart view (a layout effect: before the frame paints), and again only for a new key (another stock's read, a new window
-  // size). The view's height is read here, in the same layout pass (a rotation's new size before its observer reports
-  // it). Unmeasured (the Chart view hidden, or not yet laid out) it keeps the height it had; another view never measures
-  // (its boxes are not laid out).
+  // Chart view (a layout effect: before the frame paints), and again only for another stock's read, a new window size, or
+  // (once) the chart's own bar laying out where the room was taken over a placeholder (review RT1-1). The view's height is
+  // read here, in the same layout pass (a rotation's new size before its observer reports it). Unmeasured (the Chart view
+  // hidden, or not yet laid out) it keeps the height it had; another view never measures (its boxes are not laid out).
   const readPlotWrapRef = useRef(null);
+  const readChartUp = battleShown ? battleSeries.status === 'ready' : chartShown;
   React.useLayoutEffect(() => {
-    if (!readRoomKey || readRoom?.key === readRoomKey || shellView !== 'chart') return;
+    if (!readRoomKey || shellView !== 'chart') return;
+    const mine = readRoom?.key === readRoomKey;
+    if (mine && readRoom.win === readWin && readRoom.bar === true) return;
     const view = shellBodyRef.current ? shellBodyRef.current.clientHeight : 0;
     if (!(view > 0)) return;
     const strip = stripRef.current;
     const wrap = readPlotWrapRef.current;
-    // Nothing to measure (no strip or plot in the page): PHONE_PLOT_H, so the hold above never outlives this commit.
-    if (!strip || !wrap) { setReadRoom({ key: readRoomKey, h: PHONE_PLOT_H }); return; }
+    // Nothing to measure (no strip or plot in the page): the height it has (PHONE_PLOT_H at first), so the hold above never
+    // outlives this commit.
+    if (!strip || !wrap) { setReadRoom({ key: readRoomKey, win: readWin, h: mine ? readRoom.h : PHONE_PLOT_H, bar: true }); return; }
+    const bar = !wrap.querySelector('[data-shell-chart-state]');
+    // Taken over a placeholder in this window already: nothing new until the chart's own bar lays out.
+    if (mine && readRoom.win === readWin && !bar) return;
     const above = wrap.getBoundingClientRect().height - plotH;
-    setReadRoom({ key: readRoomKey, h: readPlotHeight({ view, above, strip: strip.getBoundingClientRect().height }) });
-  }, [readRoomKey, readRoom, shellView, plotH, shellBodyHeight]);
+    setReadRoom({ key: readRoomKey, win: readWin, h: readPlotHeight({ view, above, strip: strip.getBoundingClientRect().height }), bar });
+  }, [readRoomKey, readRoom, readWin, readChartUp, shellView, plotH, shellBodyHeight]);
   // NR-1: a resize or a rotation is the one thing that lays the plot out again — followed only on the read's path.
   useEffect(() => {
     if (!readAdmitted) return undefined;
@@ -1216,6 +1227,11 @@ const AssetResearchModal = ({
                 {...(sheetView?.chart ? { markers: sheetView.chart.markers, priceLines: sheetView.chart.priceLines } : {})}
                 {...(battleSpec ? { battlePill: { label: readDayCount > 0 ? SHELL_COPY.timeBattleCount(readDayCount) : SHELL_COPY.timeBattle }, onMarkerTap: (id) => { if (typeof id === 'string' && id.startsWith('day:')) onRecordDay(); } } : {})}
                 {...(readChart || {})}
+                // RT1-1 (review): where the room is held on a phone and the read has marks, the Rule chip's place kept in the
+                // bar wherever the chip is not drawn (the Battle chart; a timeframe's bars on their way; StockChart draws the
+                // place only where it draws no chip), so the bar's rows — and the room the plot took — are the same in every
+                // chart of the open.
+                {...(readRoomKey !== null && checksShown && readLine.marks.length > 0 ? { ruleSlot: { label: CHART_READ_COPY.ruleChip } } : {})}
                 // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
                 // where today so far shows; every other chart is handed neither.
                 // NR-1: `holdBuild` only in the commit where the plot's room is measured.

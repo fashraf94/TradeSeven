@@ -111,6 +111,7 @@ import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartRea
 import { recentRange, recentBarCount, PHONE_PLOT_H } from '../Research/ChartRead/chartProps.js';
 import { setupLevelsOf } from '../Research/ChartRead/setupLevels.js';
 import { CHART_READ_COPY as C } from '../Research/ChartRead/chartReadCopy.js';
+import { ST } from '../Research/Sheet/sheetTheme.js';
 import AssetResearchModal from './AssetResearchModal';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -454,6 +455,19 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     expect(card.style.gap).toBe('6px');
     expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')?.textContent).toBe(C.levels.belowOne);
     expect(card.querySelector(':scope > [data-levels-below-one]')).toBeNull();
+  }, 30_000);
+  // LT-1's type: "the note's smaller type" — the read card's notes' face, size and line (mono 10.5 at 1.4), so where it wraps
+  // under the ratio (390: the three do not fit) its line is the note's, not the ratio's 18 px; nothing forces a line of its
+  // own; in ink 2, never a tone (LV-4).
+  it('"Below 1:1 at this close." in the note\'s face, size and line, in ink 2, with nothing forcing it onto a line of its own (LT-1)', async () => {
+    await open('VALID_PULLBACK', { width: 390 });
+    await toLevelsCard();
+    const card = shownCard();
+    const below = card.querySelector('[data-levels-below-one]');
+    const ratio = card.querySelector('[data-levels-ratio]');
+    expect([below.style.fontFamily === ratio.style.fontFamily, below.style.fontSize, below.style.lineHeight]).toEqual([true, '10.5px', '1.4']);
+    expect(below.style.color).toBe(ST.ink2);
+    for (const k of ['flexBasis', 'width', 'display', 'flex']) expect(below.style[k], k).toBe('');
   }, 30_000);
   it('the card under the chart on a wide screen: two columns', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });

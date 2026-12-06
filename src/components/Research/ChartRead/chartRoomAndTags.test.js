@@ -115,10 +115,11 @@ describe('NR-4: the record-day dots, off every mark (Phase 0 point 4, the founde
     // by 7 px it goes back
     expect(dotsOf(lay([tick(7, 20, 164.2)], [{ ...DOT, was: 'belowBar' }]))[0].side).toBe('aboveBar');
   });
-  it('a lifted dot keeps its lift while it still clears (a redraw never re-picks it)', () => {
+  it('a lifted dot keeps its lift while it still clears, within DOT_HYST of the least lift (a redraw never re-picks it); spread further off its bar, re-lifted (review RT1-7)', () => {
     const both = [SEVEN, tick(4, 20, 176)];
-    expect(dotsOf(lay(both, [{ ...DOT, was: 'lift', liftYs: [140] }]))[0]).toEqual(expect.objectContaining({ side: 'lift', y: 140 }));
+    expect(dotsOf(lay(both, [{ ...DOT, was: 'lift', liftYs: [149] }]))[0]).toEqual(expect.objectContaining({ side: 'lift', y: 149 }));
     expect(dotsOf(lay(both, [{ ...DOT, was: 'lift' }]))[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    expect(dotsOf(lay(both, [{ ...DOT, was: 'lift', liftYs: [140] }]))[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
   });
   it('the squares keep off the dots: a square\'s first place on a dot goes to its next, and no square is lost to a dot', () => {
     // mark 2's tick ends 15 px right of the dot's bar (x 215); its square's first place, left of the tick, holds the dot
@@ -220,7 +221,9 @@ describe('NR-3: today\'s price never under a mark\'s label, plan or no plan (Pha
     const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, fixedPrices: () => [] });
     const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
     const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 140, high: 141.5, low: 139.9, close: 141.2 } : null);
-    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 212 }) }, series: { priceToCoordinate: Y, dataByIndex: last }, requestUpdate() {} });
+    // the library's tag: the last bar in view's value (lastValueData(false)) — here the series' last bar, in view
+    const tag = () => ({ noData: false, price: 141.2, color: '#ffffff' });
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 212 }) }, series: { priceToCoordinate: Y, dataByIndex: last, lastValueData: tag }, requestUpdate() {} });
     return p;
   };
   it('C5: the Read card\'s ① and ③ around today\'s 141.20 — every label a full label clear of today\'s tag, with no plan', () => {
@@ -235,6 +238,20 @@ describe('NR-3: today\'s price never under a mark\'s label, plan or no plan (Pha
     p.setScene({ items: [{ n: 1, kind: 'tick', time: 30, value: 141.1, lit: true }], stub: null });
     const [y] = p.priceAxisViews().map((v) => v.coordinate());
     expect(Math.abs(y - Y(141.2))).toBeGreaterThanOrEqual(AXIS_LABEL_H - 1e-9);
+  });
+  it('RT1-3 (review): panned back, the tag the library draws is the last bar in view\'s (lastValueData(false)) — that one pinned, never the series\' last bar off the pane; nothing in view, no tag, nothing pinned', () => {
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, fixedPrices: () => [] });
+    const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
+    const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 140, high: 141.5, low: 139.9, close: 141.2 } : null);
+    let inView = { noData: false, price: 139.75, color: '#ffffff' };
+    const series = { priceToCoordinate: Y, dataByIndex: last, lastValueData: (globalLast) => (globalLast ? { noData: false, price: 141.2, color: '#ffffff' } : inView) };
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 212 }) }, series, requestUpdate() {} });
+    expect(p._fixedYs(Y)).toEqual([Y(139.75)]);
+    p.setScene({ items: [{ n: 1, kind: 'tick', time: 20, value: 139.67, lit: true }], stub: null });
+    const [y] = p.priceAxisViews().map((v) => v.coordinate());
+    expect(Math.abs(y - Y(139.75))).toBeGreaterThanOrEqual(AXIS_LABEL_H - 1e-9);
+    inView = { noData: true };
+    expect(p._fixedYs(Y)).toEqual([]);
   });
   it('a pane too short to hold a run around today\'s tag: the run runs past the pane\'s edge (the scale clips it), never over the tag', () => {
     const labels = axisLabels({ items: [{ n: 1, kind: 'tick', time: 1, value: 20, lit: true }] }, { toY: (p) => p, format: formatPriceBare, height: 44, fixed: [22] });

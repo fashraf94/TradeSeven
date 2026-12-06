@@ -140,9 +140,11 @@ export function LevelsCard({ card, battle = false, twoCol = false }) {
     );
   }
   // "Below 1:1 at this close." — LT-1 (founder Q-1, 5 Dec 2026): beside the ratio, in its row, in the note's smaller type
-  // (the read card's footnotes'); still a reading of the number, never a warning (LV-4), so in the ratio's ink, never a tone.
+  // (the read card's notes': mono 10.5 at their line, 1.4), so where the row cannot hold all three (390: about 305 px
+  // needed, 275 there) it wraps under the ratio on a note's line, not the ratio's 18 px. Still a reading of the number,
+  // never a warning (LV-4): in ink 2, the cites' ink, never a tone.
   const ratioStyle = { ...mono(13.5, ST.ink, '18px'), fontWeight: 700 };
-  const belowOneStyle = mono(10.5, ST.ink2, '18px');
+  const belowOneStyle = mono(10.5, ST.ink2);
   const pair = twoCol && !!card.target;
   return (
     // FA-8: side by side the card keeps the rule cards' own gap (CARD_BOX's 4); stacked, its own 6. LT-1: "Below 1:1 at this

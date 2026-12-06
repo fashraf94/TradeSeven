@@ -46,7 +46,7 @@ describe('NR-1: readPlotHeight — the rest of the view, 240 – 400', () => {
 describe('NR-1: sizersOf — every state the strip can show this open, sized for, never shown', () => {
   const read = { kind: 'read', key: 'read', lit: [1, 2, 3] };
   const rule = { kind: 'rule', key: 'pullback_touch', lit: [4] };
-  const levels = { kind: 'levels', key: 'levels', lit: [4, 5], today: 'From today’s $103.20 so far: 1.6' };
+  const levels = { kind: 'levels', key: 'levels', state: 'full', lit: [4, 5], today: 'From today’s $103.20 so far: 1.6' };
   const SIZES = ['Today’s $96.00 so far is at or below the stop.', 'Today’s $106.00 so far has reached the target.', 'From today’s $103.20 so far: 1.6'];
   const keys = (out) => out.map((z) => z.key);
   it('the weekly note where 1W with SMA on would add it (a card citing ① – ③), never on the Battle chart or where it shows', () => {
@@ -68,8 +68,16 @@ describe('NR-1: sizersOf — every state the strip can show this open, sized for
     expect(keys(sizersOf([rule], { todaySizes: SIZES, others: { cards: [levels], battle: true } }))).toEqual(['o:levels', 'ot0:levels', 'ot1:levels']);
     expect(sizersOf([rule], { todaySizes: SIZES, others: { cards: [levels], battle: true } }).slice(1).every((z) => z.battle === true)).toBe(true);
   });
-  it('no line from today\'s price on the card (it does not show now), or no sentences: no copies of it', () => {
-    expect(sizersOf([{ ...levels, today: null }], { todaySizes: SIZES })).toEqual([]);
+  it('RT1-2 (review): a card with a target and no line from today\'s price yet (the session not open, the header\'s price not in) — every sentence sized for, so the line\'s arrival never makes the card taller', () => {
+    const before = { ...levels, today: null };
+    const out = sizersOf([rule, before], { todaySizes: SIZES });
+    expect(keys(out)).toEqual(['t0:levels', 't1:levels', 't2:levels']);
+    expect(out.map((z) => z.card.today)).toEqual(SIZES);
+    expect(keys(sizersOf([rule], { todaySizes: SIZES, others: { cards: [before], battle: true } }))).toEqual(['o:levels', 'ot0:levels', 'ot1:levels', 'ot2:levels']);
+  });
+  it('a card with no target or no levels (it never has the line), or no sentences: no copies of it', () => {
+    expect(sizersOf([{ ...levels, state: 'noTarget', today: null }], { todaySizes: SIZES })).toEqual([]);
+    expect(sizersOf([{ ...levels, state: 'unavailable', today: null }], { todaySizes: SIZES })).toEqual([]);
     expect(sizersOf([levels], { todaySizes: null })).toEqual([]);
     expect(sizersOf([rule, read], { todaySizes: SIZES, weeklyHide: true })).toEqual([]);
   });
@@ -85,7 +93,7 @@ describe('NR-1: levelsTodaySizes — the sentences LV-5\'s line can take as the 
       const stop = decimalString(lv.stop, 2);
       const target = decimalString(lv.target, 2);
       const near = decimalString((Number(stop.replace('.', '')) + 1) / 100, 2);
-      const sizes = levelsTodaySizes(B[s], decimalString(lv.close, 2));
+      const sizes = levelsTodaySizes(B[s]);
       expect(sizes, s).toEqual([levelsTodayLine(lv, stop), levelsTodayLine(lv, target), levelsTodayLine(lv, near)]);
       expect(sizes[0]).toBe(C.levels.todayStopped(`$${stop}`));
       expect(sizes[1]).toBe(C.levels.todayReached(`$${target}`));
@@ -99,11 +107,13 @@ describe('NR-1: levelsTodaySizes — the sentences LV-5\'s line can take as the 
       expect(ratioOf(sizes[2])).toBe(formatRatio((lv.target - Number(near)) / (Number(near) - lv.stop)));
     }
   });
-  it('none where the card has no such line: no header price, a price the card cannot print, no levels', async () => {
-    expect(levelsTodaySizes(B.LEVELS_ABOVE_ONE, null)).toBeNull();
-    expect(levelsTodaySizes(B.LEVELS_ABOVE_ONE, '0.9999')).toBeNull();
-    expect(levelsTodaySizes(await bodyFor('NO_SETUP', { session: SESSION }), '100.00')).toBeNull();
-    expect(levelsTodaySizes(null, '100.00')).toBeNull();
+  it('RT1-2 (review): no header price needed — the sentences are at the stop\'s, the target\'s and a cent over the stop\'s prices, so a price that comes after the read never makes the card taller', () => {
+    for (const s of ['LEVELS_ABOVE_ONE', 'VALID_PULLBACK']) expect(levelsTodaySizes(B[s]), s).toHaveLength(3);
+  });
+  it('none where the card can never have the line: no target, no levels', async () => {
+    expect(levelsTodaySizes(await bodyFor('PULLBACK_NO_V', { session: SESSION }))).toBeNull();
+    expect(levelsTodaySizes(await bodyFor('NO_SETUP', { session: SESSION }))).toBeNull();
+    expect(levelsTodaySizes(null)).toBeNull();
   });
 });
 
@@ -178,6 +188,31 @@ describe('NR-4: placeDots', () => {
     expect(placeDots([two], [TICK], { spacing: 10, bottom: 192.9 }).map((d) => d.side)).toEqual(['lift', 'lift']);
     expect(placeDots([two], [TICK], { spacing: 10, bottom: 193 }).map((d) => d.side)).toEqual(['belowBar', 'belowBar']);
   });
+  it('RT1-7 (review): a kept lift stays a stack on its own bar — kept up to DOT_HYST over the least lift that clears, re-lifted past it (the scale spread it off its bar)', () => {
+    const low = { ...TICK, y0: 176, y1: 176 };
+    const kept = (liftYs) => placeDots([{ ...BAR, was: 'lift', liftYs }], [TICK, low], { spacing: 10 })[0];
+    // the least lift that clears is 1 px (y 151; unlifted, y 152): kept to 4 px (y 148), re-lifted past it
+    expect(kept(undefined)).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    expect(kept([148])).toEqual(expect.objectContaining({ side: 'lift', y: 148 }));
+    expect(kept([147.9])).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    expect(kept([120])).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    // under the library's own place for it (a margin over its high) it is not kept, though it clears 3.5 px: lifted afresh
+    // (unlifted it clears 4, short of the 6 a lifted dot needs to come back)
+    const four = { ...TICK, y0: 161.2, y1: 161.2 };
+    expect(placeDots([{ ...BAR, was: 'lift', liftYs: [152.5] }], [four, low], { spacing: 10 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+    // within DOT_HYST but no longer clear (a tick over it, 1.8 px from the kept dot): lifted afresh, to the least lift that clears
+    const over = { ...TICK, y0: 142, y1: 142 };
+    expect(placeDots([{ ...BAR, was: 'lift', liftYs: [149] }], [TICK, low, over], { spacing: 10 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+  });
+  it('RT1-7 (review): a kept stack the price scale pressed together or spread apart (not a shape and a margin apart) is re-lifted as the library stacks it', () => {
+    const low = { ...TICK, y0: 176, y1: 176 };
+    const two = (liftYs) => placeDots([{ ...BAR, dots: [{ id: 'a' }, { id: 'b' }], was: 'lift', liftYs }], [TICK, low], { spacing: 10 }).map((d) => [d.side, d.y]);
+    const fresh = [['lift', 151], ['lift', 138]]; // the least lift, 1 px: 13 px apart (a shape, 10, and a margin, 3)
+    expect(two(undefined)).toEqual(fresh);
+    expect(two([149, 136])).toEqual([['lift', 149], ['lift', 136]]); // a stack, 3 px lifted: kept
+    expect(two([151, 143])).toEqual(fresh); // pressed: 8 px apart, the dots touching
+    expect(two([150, 131])).toEqual(fresh); // spread: 19 px apart
+  });
   it('a dot\'s size (1.5 with words) gives its own shape; the stack a shape and a margin apart', () => {
     const big = { ...BAR, dots: [{ id: 'a', size: 1.5 }, { id: 'b' }] };
     const [a, b] = placeDots([big], [], { spacing: 10 });
@@ -232,13 +267,14 @@ describe('NR-4: the primitive hands the sides back — once, deferred; stopped a
     const handed = [];
     const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, onDots: (s) => handed.push(s), dots: () => p.__dotIn });
     const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, options: () => ({ barSpacing: 10 }), getVisibleLogicalRange: () => ({ from: 0, to: 40 }) };
-    p.attached({ chart: { timeScale: () => ts }, series: { priceToCoordinate: toY, coordinateToPrice: (y) => (600 - y) / 4 }, requestUpdate() {} });
+    const series = { priceToCoordinate: toY, coordinateToPrice: (y) => (600 - y) / 4 };
+    p.attached({ chart: { timeScale: () => ts }, series, requestUpdate() {} });
     const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => (k === 'measureText' ? { width: 20 } : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
     const draw = () => p.paneViews()[0].renderer().draw({ useMediaCoordinateSpace: (fn) => fn({ context: ctx, mediaSize: { width: 400, height: 300 } }) });
     // mark 7 on the dot's bar's high: the dot goes below
     p.setScene({ items: [{ n: 7, kind: 'tick', time: 20, value: 110, lit: true }], stub: null });
     const bars = [{ time: 20, high: 110, low: 108, dots: [{ id: 'day:a' }] }];
-    return { p, handed, draw, bars };
+    return { p, handed, draw, bars, series };
   };
   it('a dot moved: its side handed back once, after the draw; with that side applied, nothing more', () => {
     vi.useFakeTimers();
@@ -258,6 +294,24 @@ describe('NR-4: the primitive hands the sides back — once, deferred; stopped a
     const { p, handed, draw, bars } = make();
     for (let i = 0; i < DOT_PUSH_MAX + 3; i++) { p.__dotIn = { bars, sides: new Map() }; draw(); vi.runAllTimers(); }
     expect(handed).toHaveLength(DOT_PUSH_MAX);
+  });
+  it('RT1-4 (review): a side that takes ends the run — a price scale dragged back and forth (nothing else changed) keeps handing the sides back', () => {
+    vi.useFakeTimers();
+    const { p, handed, draw, bars, series } = make();
+    // mark 7's tick a dollar over the bar's high: at 4 px a dollar the dot above meets it (below, then); at 40 px it clears
+    p.setScene({ items: [{ n: 7, kind: 'tick', time: 20, value: 111, lit: true }], stub: null });
+    let sides = new Map();
+    const steps = 2 * (DOT_PUSH_MAX + 1);
+    for (let i = 0; i < steps; i++) {
+      const k = i % 2 === 0 ? 4 : 40;
+      series.priceToCoordinate = (v) => 160 + (110 - v) * k; // the bar's high at y 160 either way
+      series.coordinateToPrice = (y) => 110 - (y - 160) / k;
+      p.__dotIn = { bars, sides }; draw(); vi.runAllTimers();
+      sides = handed.at(-1) ?? sides;
+      p.__dotIn = { bars, sides }; draw(); vi.runAllTimers(); // applied: it takes, nothing more
+    }
+    expect(handed).toHaveLength(steps);
+    expect(handed.map((m) => m.get('day:a')?.side ?? 'aboveBar')).toEqual(Array.from({ length: steps }, (_, i) => (i % 2 === 0 ? 'belowBar' : 'aboveBar')));
   });
   it('detached before the deferred hand-back: none', () => {
     vi.useFakeTimers();
