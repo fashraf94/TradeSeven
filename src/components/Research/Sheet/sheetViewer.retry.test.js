@@ -169,6 +169,29 @@ describe('VW-6: signing out drops all three answers; a late answer for an old ui
     expect(SV.sheetViewerVerdict()).toBe(false);
     expect(await retry()).toBeUndefined();
   });
+  it('a retry out at a sign-out, the same player back in before it answers: its yes never lands over the new ask', async () => {
+    net.answer = failing(500);
+    await SV.startSheetViewerVerdict(UID);
+    const gate = () => { let land; const p = new Promise((r) => { land = r; }); return { p, land }; };
+    const [g1, g2] = [gate(), gate()];
+    net.answer = () => g1.p.then(() => ({ ok: true, status: 200, json: async () => ({ allowlisted: true }) }));
+    const old = retry();
+    await Promise.resolve(); await Promise.resolve(); // the retry goes out
+    expect(net.calls).toHaveLength(2);
+    await SV.startSheetViewerVerdict(null);
+    net.answer = () => g2.p.then(() => ({ ok: true, status: 200, json: async () => ({ allowlisted: false }) }));
+    const fresh = SV.startSheetViewerVerdict(UID);
+    await Promise.resolve(); await Promise.resolve(); // the new ask goes out
+    expect(net.calls).toHaveLength(3);
+    g1.land();
+    await old;
+    expect(SV.sheetViewerVerdict()).toBe(false); // the old yes is dropped: the new ask is still out
+    g2.land();
+    expect(await fresh).toBe(false);
+    expect(SV.sheetViewerVerdict()).toBe(false);
+    expect(await retry()).toBeUndefined(); // a no is kept: nothing more asked
+    expect(net.calls).toHaveLength(3);
+  });
 });
 
 describe('VW-6: only while a flag reads \'allowlist\' (VW-2)', () => {

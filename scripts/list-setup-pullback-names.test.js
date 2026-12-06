@@ -155,6 +155,11 @@ describe('the filter, on records the store wrote', () => {
     expect(out).toEqual([renderText(R)]);
     expect(out[0]).not.toMatch(/ZQX|\d+\.\d|setupEvidence/); // none of the sentinels' records is a ranked stock's
   });
+  it('the names in alphabetical order, whatever the order of the ranked list', async () => {
+    const { docs } = await seeded();
+    const R = await listPullbackNames(fakeReader(docs), { session: S, symbols: [...SYMBOLS].reverse(), nowMs: NOW });
+    expect(R.names).toEqual(['ZQXA', 'ZQXB']);
+  });
   it('in batches of 100, every read field-masked', async () => {
     const symbols = Array.from({ length: 230 }, (_, i) => `ZQ${String(i).padStart(3, '0')}`);
     const reader = fakeReader({});
