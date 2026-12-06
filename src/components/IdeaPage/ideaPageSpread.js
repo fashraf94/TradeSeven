@@ -12,12 +12,13 @@
 //   - the latest pin stays where the model puts it, and so does a pin already clear of every pin after it;
 //   - any other pin slides back a quarter of a session at a time until it stands 30 units, measured straight across the
 //     box, from every later pin. Each step puts it on the idea's drawn line (the runs chartGeometry returns);
-//   - it never stands off that line: a step to a session no run passes (a close that is not final, or the way to one)
-//     places nothing, and the pin keeps stepping back over it to the next session a run passes. So a pin the model
-//     sets off the line, on a close that is not final, comes onto the line before it once it moves. The design's line
-//     has no such gaps; its slide runs on past them. A pin never goes before the entry's close, and it takes at most
-//     80 steps, as the design's does, the steps over a gap among them; where none of them leaves it clear, it stays at
-//     the last place the line gave it.
+//   - once it moves, it stands on that line: a step to a session no run passes (a close that is not final, or the way
+//     to one) places nothing, and the pin keeps stepping back over it to the next session a run passes. So a pin the
+//     model sets off the line, on a close that is not final, comes onto the line before it once it moves. The design's
+//     line has no such gaps; its slide runs on past them. A pin never goes before the entry's close, and it takes at
+//     most 80 steps, as the design's does, the steps over a gap among them; where none of them leaves it clear, it
+//     stays at the last place the line gave it, or, where the line gave it none (a gap of 20 sessions or more behind
+//     it), where the model put it, which may be off the line.
 // The design measures a pin against the next pin alone. This file measures it against every later pin, because the
 // line can turn back: in sample 10, measured against the next alone, the first and third pins stand 24 units apart,
 // and their marks meet at 320 px (the build report, "After Amendment C").
