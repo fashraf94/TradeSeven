@@ -4,8 +4,10 @@
 // folder's vite.config.mjs) in a real browser for every sample at 390 × 844, 320 × 568 and 1280 × 800, photographs each
 // page as it opens, and measures what jsdom cannot:
 //   1. no sideways scroll: nothing on the page reaches past the window's width;
-//   2. each pin's button at least 44 × 44 px, and which pin a tap on each pin's centre reaches (pins on neighbouring
-//      sessions overlap: nothing spreads them, IC-7);
+//   2. each pin's button at least 44 × 44 px; which pin a tap on each pin's centre reaches, and how much of its button
+//      and of its drawn mark a tap reaches (pins on neighbouring sessions overlap: nothing spreads them, IC-7); and a
+//      tap on the part of each mark drawn on top, which must choose that mark's pin;
+//   2a. the first mark's two figures: apart, and inside their cell;
 //   3. sample 1 at 390: where the chart and the names end against the design's first screen (the device's height less
 //      59 px), with and without the design's own bars above the page (36 + 44 + 2 px);
 //   4. sample 1 at 320: where the chart ends against the same;
@@ -26,9 +28,16 @@
 import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const [BUILT, OUT] = process.argv.slice(2);
 if (!BUILT || !OUT) throw new Error('Usage: node shoot.mjs <built harness folder> <folder for the pictures>');
+// The pictures go to a folder outside the repository; the ones the report shows are copied in by hand.
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const fromRepo = path.relative(REPO, path.resolve(OUT));
+if (!(path.isAbsolute(fromRepo) || fromRepo === '..' || fromRepo.startsWith(`..${path.sep}`))) {
+  throw new Error(`The folder for the pictures must be outside the repository: ${OUT}`);
+}
 if (!existsSync(path.join(BUILT, 'index.html'))) throw new Error(`No built harness in ${BUILT}`);
 mkdirSync(OUT, { recursive: true });
 
@@ -103,6 +112,20 @@ function measure() {
     const markEl = document.querySelector(`[data-ip-mark-for="${k}"] [data-ip-pin-mark]`);
     const mark = markEl.getBoundingClientRect();
     const on = (x, y) => { const hit = document.elementFromPoint(x, y); const p = hit && hit.closest('[data-ip-pin]'); return p ? Number(p.dataset.ipPin) : null; };
+    const markOnTop = (x, y) => { const hit = document.elementFromPoint(x, y); const m = hit && hit.closest('[data-ip-mark-for]'); return m ? Number(m.dataset.ipMarkFor) : null; };
+    // The part of the mark's box where this mark is drawn on top of everything: its middle point is where a tap on the
+    // mark goes.
+    const shown = [];
+    let markAll = 0;
+    for (let y = mark.top + 1; y < mark.bottom; y += 2) {
+      for (let x = mark.left + 1; x < mark.right; x += 2) {
+        markAll += 1;
+        if (markOnTop(x, y) === k) shown.push([x, y]);
+      }
+    }
+    const sx = shown.length ? shown.reduce((t, p) => t + p[0], 0) / shown.length : 0;
+    const sy = shown.length ? shown.reduce((t, p) => t + p[1], 0) / shown.length : 0;
+    const shownPoint = shown.length ? shown.reduce((b, p) => ((p[0] - sx) ** 2 + (p[1] - sy) ** 2 < (b[0] - sx) ** 2 + (b[1] - sy) ** 2 ? p : b)) : null;
     // Which part of the button a tap reaches: every point of a 2 px grid over it, asked which pin is on top there.
     const mine = [];
     let all = 0;
@@ -123,6 +146,8 @@ function measure() {
       markCentreReaches: on(mark.left + mark.width / 2, mark.top + mark.height / 2),
       reachShare: all ? +(own / all).toFixed(3) : 0,
       reachPoint: near ? { dx: +(near[0] - r.left).toFixed(1), dy: +(near[1] - r.top).toFixed(1) } : null,
+      markShownShare: markAll ? +(shown.length / markAll).toFixed(3) : 0,
+      markPoint: shownPoint ? { dx: +(shownPoint[0] - r.left).toFixed(1), dy: +(shownPoint[1] - r.top).toFixed(1) } : null,
     };
   });
   window.scrollTo(0, 0);
@@ -144,6 +169,19 @@ function measure() {
   const bar = document.querySelector('[data-ip-bar]');
   const foot = bar ? { bar: box(bar), text: box(bar.nextElementSibling) } : null;
   if (foot) foot.beside = foot.text.left >= foot.bar.right && foot.text.top < foot.bar.bottom && foot.text.bottom > foot.bar.top;
+  // The first mark's two figures, each under its label: they never meet, and both stay inside their cell.
+  const cell = document.querySelector('[data-ip-part="so-far"]');
+  const figureBoxes = [...document.querySelectorAll('[data-ip-figure-box]')];
+  const inks = (el) => [...el.querySelectorAll('span')].filter((s) => !s.children.length).map(box);
+  let figures = null;
+  if (cell && figureBoxes.length === 2) {
+    const c = box(cell);
+    const words = figureBoxes.map(inks);
+    let figuresMeet = 0;
+    for (const a of words[0]) for (const b of words[1]) figuresMeet += meet(a, b);
+    const outside = words.flat().filter((w) => w.left < c.left + 0.5 || w.right > c.right - 0.5).length;
+    figures = { cell: c, sideBySide: box(figureBoxes[1]).top < box(figureBoxes[0]).bottom, figuresMeet: +figuresMeet.toFixed(0), wordsOutsideCell: outside };
+  }
   return {
     width,
     rootWidth: root ? +root.getBoundingClientRect().width.toFixed(1) : null,
@@ -157,6 +195,7 @@ function measure() {
     plot: plot ? box(plot) : null,
     parts,
     foot,
+    figures,
     pageHeight: document.documentElement.scrollHeight,
     fontStack: root ? getComputedStyle(root.querySelector('h2')).fontFamily : null,
   };
@@ -207,12 +246,15 @@ for (const size of SIZES) {
       for (const p of m.pins) {
         await page.locator(`[data-ip-pin="${p.pin}"]`).scrollIntoViewIfNeeded();
         const r = await page.evaluate((k) => { const q = document.querySelector(`[data-ip-pin="${k}"]`).getBoundingClientRect(); return { left: q.left, top: q.top }; }, p.pin);
-        // A tap on the mark's own centre, then one on the middle of the part of the button a tap reaches.
+        // A tap on the mark's own centre; one on the middle of the part of the button a tap reaches; and one on the middle
+        // of the part of its mark drawn on top.
         await page.mouse.click(r.left + 22, r.top + 22);
         const atCentre = await pressed();
         let atReach = null;
         if (p.reachPoint) { await page.mouse.click(r.left + p.reachPoint.dx, r.top + p.reachPoint.dy); atReach = await pressed(); }
-        m.taps.push({ pin: p.pin, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach });
+        let atShown = null;
+        if (p.markPoint) { await page.mouse.click(r.left + p.markPoint.dx, r.top + p.markPoint.dy); atShown = await pressed(); }
+        m.taps.push({ pin: p.pin, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, tapOnShownMarkPresses: atShown });
       }
     }
     report.samples[`${sample}@${size.name}`] = m;
@@ -265,7 +307,11 @@ for (const [at, m] of Object.entries(report.samples)) {
   const small = m.pins.filter((p) => p.button.width < 44 || p.button.height < 44).map((p) => p.pin);
   const overlaps = m.pinMeets.length ? ` pins sharing: ${m.pinMeets.map((x) => `${x.pins.join('+')} (${x.marksShare ? 'marks too' : 'buttons only'})`).join(', ')}` : '';
   const sideways = m.pastTheEdge.length || m.scrollWidth > m.width ? ` SIDEWAYS: ${m.scrollWidth} > ${m.width} ${m.pastTheEdge.join(' ')}` : '';
-  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
+  const missed = (m.taps || []).filter((t) => t.tapOnShownMarkPresses !== t.pin).map((t) => t.pin);
+  const hidden = m.pins.filter((p) => !p.markPoint).map((p) => p.pin);
+  const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}` : '';
+  const figs = m.figures ? ` figures ${m.figures.sideBySide ? 'side by side' : 'stacked'}${m.figures.figuresMeet || m.figures.wordsOutsideCell ? ` FIGURES MEET ${m.figures.figuresMeet} / OUTSIDE ${m.figures.wordsOutsideCell}` : ''}` : '';
+  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
 }
 console.log(lines.join('\n'));
 for (const at of ['01@390', '01@320']) console.log(at, JSON.stringify(report.samples[at].firstScreen));

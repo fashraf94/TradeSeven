@@ -5,7 +5,8 @@
 // (src/main.jsx's three), so the page lays out as it will inside the app. The app's vite.config.js is not read here and is
 // not changed; nothing in the app imports this folder.
 //
-// It builds to a folder OUTSIDE the repository, named by IDEA_PAGE_HARNESS_OUT, and refuses one inside it. Run it from
+// It builds to a folder OUTSIDE the repository, named by IDEA_PAGE_HARNESS_OUT, and refuses one inside it. The build
+// empties that folder first, so it also refuses a folder that holds anything but an earlier harness build. Run it from
 // the repository's root, so the app's style scanner reads the same files the app's own build reads:
 //
 //   IDEA_PAGE_HARNESS_OUT=<folder> npx vite build --config scripts/idea-page/harness/vite.config.mjs
@@ -15,6 +16,7 @@
 
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +24,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../..');
 const OUT = process.env.IDEA_PAGE_HARNESS_OUT;
 if (!OUT) throw new Error('Set IDEA_PAGE_HARNESS_OUT to a folder outside the repository.');
-if (!path.relative(REPO, path.resolve(OUT)).startsWith('..')) throw new Error(`IDEA_PAGE_HARNESS_OUT must be outside the repository: ${OUT}`);
+const fromRepo = path.relative(REPO, path.resolve(OUT));
+const outside = path.isAbsolute(fromRepo) || fromRepo === '..' || fromRepo.startsWith(`..${path.sep}`);
+if (!outside) throw new Error(`IDEA_PAGE_HARNESS_OUT must be outside the repository: ${OUT}`);
+const earlier = path.join(OUT, 'index.html');
+const ours = existsSync(earlier) && readFileSync(earlier, 'utf8').includes('data-idea-page-harness');
+if (existsSync(OUT) && readdirSync(OUT).length > 0 && !ours) {
+  throw new Error(`IDEA_PAGE_HARNESS_OUT holds files that are not an earlier harness build, and the build would empty it: ${OUT}`);
+}
 
 export default defineConfig({
   root: HERE,
