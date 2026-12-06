@@ -320,6 +320,12 @@ describe('the measures (prompt §5)', () => {
     expect(0.3 - 0.15 > 1.5 * (0.3 - 0.2)).toBe(true); // the float trap
     expect(lostBeyondPlan(tiny)).toBe(false);
   });
+  it('a stopped trade\'s loss over its planned risk is positive for a loss and negative for a sale above the fill', () => {
+    const m = measuresOf([item({ stop: true, exit: 96 }), item({ stop: true, exit: 96 }), item({ stop: true, exit: 101.2 })]);
+    expect(m.stopped.n).toBe(3);
+    expect(m.stopped.medianLoss).toBeCloseTo(4 / 2.4, 12); // fill 100, S 97.6: a loss of 4 is 1.67 times the risk
+    expect(measuresOf([item({ stop: true, exit: 101.2 })]).stopped.medianLoss).toBeCloseTo(-0.5, 12);
+  });
   it('the headline subtracts the stock\'s own sector fund, not SPY', () => {
     const x = item({ vs: 0.01, fundReturn: 0.03 }); // percent return 4 points, fund 3
     x.extra.spyReturn = -0.02;
@@ -379,6 +385,8 @@ describe('the eight readings, at their lines (prompt §5)', () => {
     expect(r[7]).toMatchObject({ verdict: 'true', F: { nKept: 40, nBase: 60 }, A: { nKept: 40, nBase: 60 } });
     expect(supported).toEqual({ F: 'supported', A: 'not supported' });
     expect(supportedOwnCost).toEqual({ F: 'supported', A: 'not supported' });
+    const s = setsOf(xs);
+    expect([s.FA.length, s.skippedFA.length]).toEqual([20, 40]); // F and A together keep a; they skip b and c
   });
   it('supported needs READING 7 true, both candidates keeping half (the letter); the own-part variant is kept beside it', () => {
     // F keeps 35 of 60 and helps; A keeps 5 of 60, so reading 7 is not true (review V2F-1's input).
@@ -434,6 +442,14 @@ describe('one trade per stock, per run (prompt §5)', () => {
     expect(o.baseline).toEqual([first]);
     expect(o.F).toEqual([second]);
     expect(o.skippedF).toEqual([first]);
+    // The other way round: F keeps the first trade and skips a second the baseline's rule blocks. Under the rule the
+    // baseline never held the second, so it is not in F's skipped column.
+    const keep = item({ symbol: 'YYY', F: true, entry: '2026-03-02', exitSession: sessionAfter('2026-03-02', 10) });
+    const blocked = item({ symbol: 'YYY', F: false, entry: '2026-03-04' });
+    const p = onePerStockSetsOf([keep, blocked]);
+    expect(p.baseline).toEqual([keep]);
+    expect(p.F).toEqual([keep]);
+    expect(p.skippedF).toEqual([]);
   });
   it('8: a gap whose sign flips under the rule is not true', () => {
     // Every trade: F keeps P's three trades (−2, +5, +5 pts; average +2.67) against the baseline's +2 (Q's 0 pts too):
