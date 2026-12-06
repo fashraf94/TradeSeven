@@ -20,7 +20,7 @@
 | Q-1 (does a test run count as a running experiment)? | Ruled 5 December: no. Built in `17afe0af`, with its own row, and checked for real (see "Question ruled"). |
 | Full suite (Linux, 8 workers, UTC)? | Green on the exact code being pushed (`17afe0af`): exit 0, **1,775 test files passed, 16 skipped**, 43,224 tests passed. The bench's file ran 25 of 25. |
 | First real night? | Friday 4 December, saved 5 December, one day late (the founder chose "run today"). 143 price requests and 1 calendar request were made. No name was picked, so no search ran and the cost was **$0**. The file holds its hash. |
-| Review needed (BUILD_RULES §2)? | No. With this report the branch is 6 files and 1,469 lines; the threshold is 10 files or 1,500 lines. |
+| Review needed (BUILD_RULES §2)? | No. With this report the branch is 6 files and 1,470 lines; the threshold is 10 files or 1,500 lines. |
 
 ## What was built
 
@@ -163,7 +163,8 @@ What `fetchSeries` enforces for the bars:
 8. **The "another experiment is running" check reads the Windows process list.** It has run for real, with planted processes:
    - it finds backslash, forward-slash and absolute paths, and not the bench itself;
    - it misses a script started from inside its own folder (`node run.mjs`), and anything run in WSL or on another machine;
-   - it ignores a *test run* of an experiment (vitest, or a `.test` or `.spec` file), as the founder ruled on Q-1, because such a run fetches nothing;
+   - it ignores a *test run* of an experiment (vitest, or a `.test` or `.spec` file), as the founder ruled on Q-1, because such a run fetches nothing. The first night's blocker named its `.test.js` file, so it is now ignored;
+   - a test run started through `npx vitest` or `npm run` with only an experiment's folder (no test file named) still counts, because the wrapper's command line names neither vitest's folder nor a test file. That run skips, and the 10 pm run retries;
    - if the list cannot be read, the run skips (the 10 pm run retries).
 9. **The keys are read with Node's own `parseEnv`, not the experiments' (`lib.mjs`).** The Phase 0 plan named `lib.mjs`, but it loads the agent config. On the real `.env.local` both give the same two keys (checked by printing yes/no answers only). A row covers a CRLF file with a comment and quotes.
 10. **The timer runs whatever is on disk in the shared main checkout.** The run record keeps the commit, the branch, and whether the bench files are exactly as committed. A change by another session to a non-bench file the bench imports is not recorded.
