@@ -1702,10 +1702,23 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
   ])('ID-29: a view that fails C-20 draws its chart and its pins, and no "Last night" (%s)', (_why, n, plant) => {
     const view = planted(n, plant);
     expect(readIdeaView(view).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    const whole = partsOf(draw(sample(n)));
+    expect(whole).toContain('last-night');
     const host = draw(view);
     expect(partsOf(host)).toEqual(expect.arrayContaining(['chart', 'pin-panel']));
-    expect(partsOf(host)).toEqual(partsOf(draw(sample(n))).filter((p) => p !== 'last-night'));
+    expect(partsOf(host)).toEqual(whole.filter((p) => p !== 'last-night'));
     expect(pinButtons(host)).toHaveLength(sample(n).pins.length);
+    expect(panelOf(host).querySelectorAll('[data-ip-night]')).toHaveLength(0);
+    // Drawn over the whole sample in one place, as the next night's view would be: no night of the earlier view stays.
+    const again = document.createElement('div');
+    document.body.appendChild(again);
+    const root = createRoot(again);
+    roots.push(root);
+    act(() => root.render(<IdeaPage view={sample(n)} />));
+    expect(partsOf(again)).toEqual(whole);
+    act(() => root.render(<IdeaPage view={view} />));
+    expect(partsOf(again)).toEqual(whole.filter((p) => p !== 'last-night'));
+    expect(again.querySelectorAll('[data-ip-night]')).toHaveLength(0);
   });
   it('ID-19: the guide is a hairline from the measure\'s gap under the chosen pin down to the plot\'s foot, drawn under the lines and the points', () => {
     expect(sourceOf('IdeaPageChart.jsx')).toContain("top: 'calc(var(--ip-guide-y) + var(--ip-guide-gap))'");

@@ -467,6 +467,12 @@ describe('C-20: the newest night is the night of the chart\'s last point', () =>
     expect(trails.nights[trails.nights.length - 1].i).toBe(10);
     expect(checkIdeaView(trails).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
   });
+  it('an empty nights list beside a chart fails outright, even where the chart\'s points are C-8\'s problem (the addendum\'s step 2)', () => {
+    for (const points of [[], 'x']) {
+      const view = planted(2, (v) => { v.chart.points = points; v.nights = []; });
+      expect(checkIdeaView(view).problems, JSON.stringify(points)).toEqual([{ path: 'chart.points', rule: 'C-8' }, { path: 'nights', rule: 'C-20' }]);
+    }
+  });
   it('a newest night whose i is malformed is C-12\'s problem alone: C-20 does not compare it', () => {
     for (const bad of ['11', 10, 11.5]) {
       const view = planted(1, (v) => { v.nights[v.nights.length - 1].i = bad; });
@@ -1091,8 +1097,12 @@ const CHOSEN = '(a module chosen at run time)';
  * The modules a source loads at run time: the name each import() and require() is given, and each pattern it hands to
  * import.meta.glob(), read from its syntax tree, so words in a string that only look like one are not counted. A name
  * or pattern chosen at run time is listed as CHOSEN. Amendment C (ID-28). So is each member of import.meta read by a
- * name in brackets, and each naming of createRequire, which makes a require() of another name: what they load cannot
- * be read.
+ * name in brackets, each naming of createRequire, which makes a require() of another name, each require that is not
+ * called by its own name, and each eval: what they load cannot be read. Node's getBuiltinModule() is read as a load of
+ * the module it names, and new URL(name, import.meta.url), which the bundler follows, as a load of its name. A call
+ * written with ?. is read like any other.
+ * What a scan cannot read is a name built from strings, or code run through Function or the module runner's own
+ * names: those are deliberate evasions, for review to catch (BUILD_RULES §11).
  */
 function runTimeLoadsOf(source) {
   const out = [];
@@ -1101,21 +1111,30 @@ function runTimeLoadsOf(source) {
     if (n && n.type === 'TemplateLiteral' && n.expressions.length === 0) return n.quasis[0].value.cooked;
     return CHOSEN;
   };
+  const isMeta = (n) => n && n.type === 'MetaProperty' && n.meta.name === 'import';
+  const isMember = (n) => n && (n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression');
+  // Each require that a call names by its own name: any other is passed on.
+  const called = new Set();
   const stack = [parse(source, { sourceType: 'module', plugins: ['jsx'] }).program];
   while (stack.length) {
     const node = stack.pop();
     if (node.type === 'ImportExpression') out.push(written(node.source));
-    if (node.type === 'MemberExpression' && node.computed && node.object.type === 'MetaProperty' && node.object.meta.name === 'import') out.push(CHOSEN);
-    if (node.type === 'Identifier' && node.name === 'createRequire') out.push(CHOSEN);
-    if (node.type === 'CallExpression') {
+    if (isMember(node) && node.computed && isMeta(node.object)) out.push(CHOSEN);
+    if (node.type === 'Identifier' && (node.name === 'createRequire' || node.name === 'eval')) out.push(CHOSEN);
+    if (node.type === 'Identifier' && node.name === 'require' && !called.has(node)) out.push(CHOSEN);
+    if (node.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'URL') {
+      const base = node.arguments[1];
+      if (isMember(base) && !base.computed && isMeta(base.object) && base.property.name === 'url') out.push(written(node.arguments[0]));
+    }
+    if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
       const c = node.callee;
-      const glob = c.type === 'MemberExpression' && !c.computed && c.property.name === 'glob'
-        && c.object.type === 'MetaProperty' && c.object.meta.name === 'import';
+      const named = (name) => isMember(c) && !c.computed && c.property.name === name;
+      if (c.type === 'Identifier' && c.name === 'require') called.add(c);
       if (c.type === 'Import' || (c.type === 'Identifier' && c.name === 'require')) out.push(written(node.arguments[0]));
-      else if (glob) {
+      else if (named('glob') && isMeta(c.object)) {
         const first = node.arguments[0];
         for (const p of first && first.type === 'ArrayExpression' ? first.elements : [first]) out.push(written(p));
-      }
+      } else if (named('getBuiltinModule')) out.push(written(node.arguments[0]));
     }
     for (const [key, v] of Object.entries(node)) {
       if (key === 'loc' || key === 'extra' || key.endsWith('Comments')) continue;
@@ -1124,13 +1143,22 @@ function runTimeLoadsOf(source) {
   }
   return out;
 }
+/**
+ * The modules a source's import and export lines name, read from its syntax tree: the line-by-line reading above
+ * misses a semicolon in a comment inside a list, a comment before the name, and a line run on after a brace.
+ */
+function staticLoadsOf(source) {
+  return parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body
+    .filter((s) => ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(s.type) && s.source)
+    .map((s) => s.source.value);
+}
 /** The folder's files of the kinds row 10 reads, in its subfolders too, as paths from the folder. Amendment C (ID-28). */
 function folderFiles(dir = '') {
   const out = [];
   for (const e of readdirSync(path.join(HERE, dir), { withFileTypes: true })) {
     const rel = dir ? `${dir}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(...folderFiles(rel));
-    else if (/\.(m?js|jsx)$/.test(e.name)) out.push(rel);
+    else if (/\.([mc]?js|jsx|[mc]?ts|tsx)$/.test(e.name)) out.push(rel);
   }
   return out;
 }
@@ -1161,7 +1189,7 @@ describe('row 10: the boundaries', () => {
     expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js', '__fixtures__/markedView.js']));
     for (const f of files) {
       const source = readFileSync(path.join(HERE, f), 'utf8');
-      for (const spec of [...importsOf(source).named, ...runTimeLoadsOf(source)]) {
+      for (const spec of [...importsOf(source).named, ...staticLoadsOf(source), ...runTimeLoadsOf(source)]) {
         expect(barred(f, spec), `${f} loads ${spec}`).toBe(false);
       }
     }
@@ -1186,13 +1214,30 @@ describe('row 10: the boundaries', () => {
       'const i = import.meta.glob(patterns);',
       "const j = import.meta['glob']('../../../api/*.js');",
       "const load = createRequire(import.meta.url); const k = load('../../../api/x.js');",
+      "const l = process.getBuiltinModule('node:module');",
+      "const r = require; const s = r('../../../api/y.js');",
+      "const t = require?.('../../../api/z.js');",
+      "const u = eval('1');",
+      "const w = new URL('../../../api/w.js', import.meta.url);",
+      "const v = import.meta?.glob('./b.js');",
       "const words = \"import('../../../api/c.js')\";",
       'const url = import.meta.url;',
     ].join('\n');
     expect(runTimeLoadsOf(planted).sort()).toEqual([
       '../../../api/b.js', '../CommandCenter/d.js', CHOSEN, 'react-dom', '../../screens/filmRoomV2/**/*.js', './a.js',
-      '../../../scripts/*.mjs', CHOSEN, CHOSEN, CHOSEN,
+      '../../../scripts/*.mjs', CHOSEN, CHOSEN, CHOSEN, 'node:module', CHOSEN, '../../../api/z.js', CHOSEN,
+      '../../../api/w.js', './b.js',
     ].sort());
+    // The import and export lines, read from the syntax tree, in their order; words in a string are not a line.
+    const lines = [
+      "import {\n  a, // one; two\n  b,\n} from '../../../api/a.js';",
+      "import c from /* its name */ '../../../api/c.js';",
+      "function f() {}export * from '../../../api/e.js';",
+      "export { g } from '../CommandCenter/g.js';",
+      "import './bare.js';",
+      "const words = \"import x from '../../../api/q.js'\";",
+    ].join('\n');
+    expect(staticLoadsOf(lines)).toEqual(['../../../api/a.js', '../../../api/c.js', '../../../api/e.js', '../CommandCenter/g.js', './bare.js']);
     // The run-time scan reads the files too: each of the folder's files parses, and none loads a module at run time.
     for (const f of folderFiles()) expect(runTimeLoadsOf(readFileSync(path.join(HERE, f), 'utf8')), f).toEqual([]);
     // The walk reaches the subfolders: the fixtures' helper is a file of its own there, read like the rest.

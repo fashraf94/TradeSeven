@@ -267,8 +267,9 @@ function measure() {
  * The pins spread (Amendment C, ID-4), with each pin chosen in turn, the opening pin first and chosen again at the end:
  * for each pair, how far apart their marks' centres stand, the least distance between their two shapes (at zero or below
  * they meet) and the area the two shapes share; and each pin's own share of its button. A mark's shape is read from its
- * own boxes: a shake's circle fills its box; a sale's diamond is a square turned a quarter, whose box reaches its
- * corners; a delisting's square fills its box (its rounded corners counted in, so neither measure is ever overstated).
+ * own boxes: a shake's circle fills its box; a sale's diamond is a square set on its corner, whose box reaches its
+ * corners; a delisting's square fills its box. Their rounded corners are counted in, so a distance is never more than the
+ * drawn shapes' and a shared area never less: a meeting it reports may be a near miss, and none is missed.
  * Each shape's border is in, its ring of the page's ground (a shadow) out. The least distance is each shape's edge, at
  * every tenth of a degree round its centre, measured against the other shape's own distance from a point.
  * For each pair that holds the chosen pin, a reading as well, not a fault: how far the chosen pin's ring stands from the
