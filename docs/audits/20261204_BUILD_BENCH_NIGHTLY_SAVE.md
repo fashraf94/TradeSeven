@@ -6,7 +6,7 @@
 - `git fetch origin` ran first and again before the push. `origin/main` was still `7aef303f`.
 - The tree was clean apart from this build's new files.
 
-**Commits:** `b8cd5df3` (the build), `2d8a9d28` (the search window pinned), `ac2accd6` (the key reading pinned, and the run record), plus this report.
+**Commits:** `b8cd5df3` (the build), `2d8a9d28` (the search window pinned), `ac2accd6` (the key reading pinned, and the run record), `ef1d949e` (this report), `17afe0af` (test runs no longer count as a running experiment: the founder's answer to Q-1), plus this report's update.
 
 ## Verdict
 
@@ -16,10 +16,11 @@
 | New files only? | Yes. Five files under `scripts/bench/nightly-save/`, plus this report. No existing file was edited, and no guard or census test went red. |
 | Model calls, production writes, production reads? | None, none, none. The stock list comes from code. |
 | The founder's four changes? | All four are in (see "The four changes"). The timer is registered in Phase 4, after the merge. |
-| Tests? | 24 rows, with fakes for every network call. All 54 mutants were killed, each by the row meant for it. The lint gate is clean. |
-| Full suite (Linux, 8 workers, UTC)? | Green on the exact code being pushed (`ac2accd6`): exit 0, **1,775 test files passed, 16 skipped**, 43,223 tests passed. The bench's file ran 24 of 24. |
+| Tests? | 25 rows, with fakes for every network call. All 60 mutants were killed, each by the row meant for it. The lint gate is clean. |
+| Q-1 (does a test run count as a running experiment)? | Ruled 5 December: no. Built in `17afe0af`, with its own row, and checked for real (see "Question ruled"). |
+| Full suite (Linux, 8 workers, UTC)? | Green on the exact code being pushed (`17afe0af`): exit 0, **1,775 test files passed, 16 skipped**, 43,224 tests passed. The bench's file ran 25 of 25. |
 | First real night? | Friday 4 December, saved 5 December, one day late (the founder chose "run today"). 143 price requests and 1 calendar request were made. No name was picked, so no search ran and the cost was **$0**. The file holds its hash. |
-| Review needed (BUILD_RULES §2)? | No. With this report the branch is 6 files and 1,439 lines; the threshold is 10 files or 1,500 lines. |
+| Review needed (BUILD_RULES §2)? | No. With this report the branch is 6 files and 1,469 lines; the threshold is 10 files or 1,500 lines. |
 
 ## What was built
 
@@ -29,7 +30,7 @@ Each weekday evening the script does the following.
    - the market is open;
    - the night's bar is not final (the close plus 120 minutes);
    - another run of the save holds the lock;
-   - another experiment is running;
+   - another experiment is running (a test run of one does not count);
    - the process list cannot be read.
 
    When it stops it sends no request.
@@ -87,7 +88,7 @@ Each weekday evening the script does the following.
 |---|---|
 | Night | Friday 4 December 2026 (prior session Thursday 3 December) |
 | Saved | Saturday 5 December, 6:14 pm Central: `capture: late`, `daysLate: 1` |
-| Waited first | About 6 minutes, while another session's test run of the base-cards experiment finished. The save steps aside for any running experiment. |
+| Waited first | About 6 minutes, while another session's test run of the base-cards experiment finished. That code stepped aside for any running experiment, tests included. After the founder's answer to Q-1, a test run like that one no longer counts. |
 | Price requests | 143 of the 200 cap. All 143 returned rows; none failed. |
 | Rows | 131 of 131 stocks, SPY and 11 funds, all dated 4 December, each from 250 moves |
 | Market | SPY −1.50% (its 27th-largest move of the last 250). XLK −3.76%, XLV +1.57%, XLRE +1.07%, XLP +1.00%. |
@@ -162,7 +163,7 @@ What `fetchSeries` enforces for the bars:
 8. **The "another experiment is running" check reads the Windows process list.** It has run for real, with planted processes:
    - it finds backslash, forward-slash and absolute paths, and not the bench itself;
    - it misses a script started from inside its own folder (`node run.mjs`), and anything run in WSL or on another machine;
-   - it treats a *test run* of an experiment as running, as happened on the first night;
+   - it ignores a *test run* of an experiment (vitest, or a `.test` or `.spec` file), as the founder ruled on Q-1, because such a run fetches nothing;
    - if the list cannot be read, the run skips (the 10 pm run retries).
 9. **The keys are read with Node's own `parseEnv`, not the experiments' (`lib.mjs`).** The Phase 0 plan named `lib.mjs`, but it loads the agent config. On the real `.env.local` both give the same two keys (checked by printing yes/no answers only). A row covers a CRLF file with a comment and quotes.
 10. **The timer runs whatever is on disk in the shared main checkout.** The run record keeps the commit, the branch, and whether the bench files are exactly as committed. A change by another session to a non-bench file the bench imports is not recorded.
@@ -174,7 +175,7 @@ What `fetchSeries` enforces for the bars:
 
 ## Tests
 
-- **Rows.** 24 rows in `nightlySave.test.js`, with fakes for bars, the calendar and Exa. They cover the prompt's list:
+- **Rows.** 25 rows in `nightlySave.test.js`, with fakes for bars, the calendar and Exa. They cover the prompt's list:
   - a planted future bar never reaches the file;
   - `outcome.json` only after ten sessions, and never inside `inputs.json`;
   - a quiet night writes a file with no picks and no search;
@@ -191,14 +192,14 @@ What `fetchSeries` enforces for the bars:
   - catch-up and its floor;
   - `--verify` finding a changed file;
   - the lock;
-  - the running-experiment skip;
+  - the running-experiment skip, and the process check (an experiment script counts; a test run of one, and this run, do not);
   - SPY with no bar;
   - market hours;
   - the keys;
   - the arguments.
-- **Mutation battery.** 54 mutants (48, then 6 for the last commit), each applied to the committed file, run, and restored from HEAD. All 54 were killed, each by the row meant for it. None was broken or failed to load, and the tree was clean after.
-- **Full suite.** In WSL, in a private worktree at `ac2accd6`, with the install matching the lockfile (`6d01297094c2`), Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under the shared suite lock. Exit 0; **Test Files 1,775 passed, 16 skipped (1,791)**; 470 s. An earlier run at `2d8a9d28` was also green.
-- **Also:** the lint gate (`eslint . --config eslint.gate.config.js --max-warnings 0`) is clean at `ac2accd6`. `--dry` runs clean and removes its temporary folder.
+- **Mutation battery.** 60 mutants (48, then 6 for `ac2accd6`, then 6 for `17afe0af`), each applied to the committed file, run, and restored from HEAD. All 60 were killed, each by the row meant for it. None was broken or failed to load, and the tree was clean after.
+- **Full suite.** In WSL, in a private worktree at `17afe0af`, with the install matching the lockfile (`6d01297094c2`), Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under the shared suite lock. Exit 0; **Test Files 1,775 passed, 16 skipped (1,791)**; 655 s. The bench's file was collected and ran 25 of 25. Earlier runs at `2d8a9d28` and `ac2accd6` were also green.
+- **Also:** the lint gate (`eslint . --config eslint.gate.config.js --max-warnings 0`) is clean at `17afe0af`. `--dry` runs clean there and removes its temporary folder.
 
 ## Requests made by this build
 
@@ -206,9 +207,20 @@ What `fetchSeries` enforces for the bars:
 - **Vendors, the first night only:** 143 EODHD daily-bar requests and 1 EODHD calendar request. No Exa request, $0.
 - **Tests and `--dry`:** fakes only.
 
-## Open question
+## Question ruled
 
-**Q-1. Should a test run count as "another experiment running"?** On the first night the save waited for another session's `candidates.test.js` run, which fetches nothing. Ignoring `.test.js` command lines would be a one-line change, with its own row.
+**Q-1. Should a test run count as "another experiment running"?** On the first night the save waited for another session's `candidates.test.js` run, which fetches nothing.
+
+**Ruled 5 December: no** ("ignore tests"). Built in `17afe0af`, in `store.mjs` only:
+- A node process under `scripts/experiments/` no longer counts when its command line runs vitest, or a `.test` or `.spec` file.
+- An experiment's own scripts still count, and this run never does.
+- One new row covers it. Six mutants were each killed by that row: test runs counted again; any "test" in the line ignored; vitest not recognised; `.test` and `.spec` not recognised; this run counted; the experiments folder not required.
+- **Checked for real**, on the Windows process list, with planted idle processes:
+  - an experiment script, with backslashes or forward slashes, was listed;
+  - a vitest run of an experiment's test, a bare `.test.js` file and the bench itself were not;
+  - the one other process listed was a real run of an experiment script by another session (`base-cards-v0-2-candidates/run.mjs`). It was left alone.
+
+No question is open.
 
 ## Phase 4 (after the merge)
 
