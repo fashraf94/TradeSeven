@@ -1,7 +1,7 @@
 # The idea's page, slice I2: the page — build report
 
 **Branch:** `claude/idea-page-i2-page` · **Base:** `main` at `7aef303f` · **Head:** `589c1550`: the code as frozen at `ba711ca0`, merged with `main` at `f0dd1f70` for the final checks. The report and its pictures follow in one docs commit.
-**After Amendment C (§13):** the code at `d4544359`: frozen at `79c90a26`, merged with `main` at `0950e738`, and one row narrowed after the battery. The report, the review record and the new pictures follow in one docs commit.
+**After Amendment C (§13):** the code at `d4544359`: frozen at `79c90a26`, merged with `main` at `0950e738`, and one row narrowed after the battery. The report, the review record and the new pictures follow in docs commits, which touch only `docs/`.
 **Prompt:** `docs/design/20261204_BUILD_PROMPT_IDEA_PAGE_I2_THE_PAGE.md` (Film Room chat, 4 Dec 2026)
 **Review record:** `docs/audits/20261204_BUILD_IDEA_PAGE_I2_REVIEW.md`
 **Status:** draft PR on Hold. The founder merges after the Film Room chat and Astra have read this report.
@@ -52,7 +52,7 @@ Nothing in the app renders the page yet. The app's build is byte-identical to `m
 | 15 | Harness item 3: sample 1 at 390 × 844, chart and names within the first screen | Done | The chart ends at 633.8 px and the names at 683.0, against 785 (§7) |
 | 16 | Harness item 4: sample 1 at 320 × 568, the chart within the first screen | **Not met** | The chart ends at 601.0 px against 509, because the thesis sits above it (IC-1). Nothing was reordered. IQ-41 asks the question. **After Amendment C:** the founder rules it (ID-5), and nothing changes until then. With the shorter box the chart ends at 576.6 px (§13.7) |
 | 17 | Harness item 5: the wide layout matches the design's desktop frame | Done | The pictures in §4. **After Amendment C** both differences are ruled and gone: the box is the design's phone proportion (ID-3), and the thesis spans both rows, so the chart starts 20 px under the marks in every sample (ID-11). One difference stays, the columns' shares in the top row (IQ-67) |
-| 18 | Harness item 6: the three night kinds and sample 10's five pins in the panel | Done | Eight panel pictures in §4; the keyboard walk in §7 |
+| 18 | Harness item 6: the three night kinds and sample 10's five pins in the panel | Done | Eight panel pictures in §4; the keyboard walk in §7, and after Amendment C in §13.7 |
 | 19 | Tests, rows 1 to 9 | Done | 356 rows in `IdeaPage.jsdom.test.jsx`, all passing; with I1's 434, the folder's 790 (§9). **After Amendment C:** 371, the spread's 54 and I1's 446: the folder's 871, all passing (§13.4) |
 | 20 | The mutation battery | Done | 140 mutants on the merged head: 139 killed by the row each was written for, and B61 by another row. None survived, broke or was skipped (§9). **After Amendment C:** 118 mutants on `d4544359`, each killed by the row it was written for, and every new or changed row fails under at least one (§13.6) |
 | 21 | The model, the samples and the builder unchanged | Done | `git diff 7aef303f..HEAD` over the twelve samples and `build-sample-views.mjs` is empty. The model changed only as Amendment C allows: `CHART_BOX` (ID-3), and C-20 with its header line (ID-29). `git diff b9c60f73..HEAD` over `ideaPageModel.js` holds those and nothing else |
@@ -619,7 +619,7 @@ No other file changed. `package.json`, `vite.config.js`, `src/App.jsx`, `src/mai
 
 **The heads.** The code was frozen at `79c90a26` and merged with `main` at `0950e738` (`f0c3e5a4`). The battery's coverage check then found one row that could not fail for five samples, so one more commit narrows it (`d4544359`, §13.6). Every final check ran on `d4544359`.
 
-**How to read this report now.** This section is the amendment's record. §4's pictures are the new shoot's, §10 is updated for the mount, and the rows of §2 and §3 that the amendment changed say so. Every other section records the build as it stood at `b9c60f73`, and its file:line citations are to that commit. §7's measures are the shoot before the amendment; the new shoot's are in §13.7.
+**How to read this report now.** This section is the amendment's record, and its file:line citations are to `d4544359`. §4's pictures are the new shoot's. §10 and §12 are rewritten for `d4544359` and cite it. The rows of §2 and §3 that the amendment changed say so, and a citation added to §5 or §6 since the amendment says "at `d4544359`". Every other section records the build as it stood at `b9c60f73`, and its file:line citations are to that commit. §7's measures are the shoot before the amendment; the new shoot's are in §13.7.
 
 ### 13.1 The commits
 
@@ -708,7 +708,12 @@ Two lenses read the diff at `de482298`, as the amendment asks: AD, the drawing a
 
 The shoot ran in full at the final head `d4544359` (`scripts/idea-page/harness/shoot.mjs`), in Edge 158.0.4370.61 on 6 Dec: 12 samples at three sizes, 36 pages. It ended with **"faults: 0"** and exit code 0. No request was refused, and there was no console error or warning. Segoe UI drew the words and Consolas the figures.
 
-Every figure below is the same, number for number, as the shoot at `f61f7aa6`. The commits since changed rows, comments and the hollow ring's own `r`, and the CSS `r` decides the drawn size (ID-19). I checked that the harness bundled the new code.
+Every figure below is the same, number for number, as the shoot at `f61f7aa6`, and that is expected. Since then the page's code changed in three places, and none moves anything a sample draws:
+- **AD-1, the spread steps over a gap in the line** (`ideaPageSpread.js:73-77`). No sample's pin slides as far as a gap, so every pin stands where it stood. At both commits the spread's rows pin sample 10's five places, and that only sample 10's pins move (`ideaPageSpread.test.js:91`, `:108` at `d4544359`).
+- **AD-5, the hollow ring's own `r`,** 2 to 1.5 (`IdeaPageChart.jsx:98`). Edge sets the drawn size from the CSS `r` (ID-19), so the shoot reads 2, 1.5 and 2.4 px, as before.
+- **AD-6, "Last night"'s row,** a `span` to a `div` (`IdeaPageParts.jsx:266`, `:278`). Both rows already set `display: flex`, which lays a `span` out as a block, so the layout does not change.
+
+Everything else is comments, in the page and in the shoot script. I checked that the harness bundled the new code: its bundle holds the hollow ring's new `r`.
 
 **The amendment's two new faults.** Each fails the run (`shoot.mjs:580-581`):
 1. Two pins' drawn marks that meet. Each mark is its own shape, a circle, a diamond or a square, with its border in and its ring of the ground out. The shoot finds the least distance between the two shapes, and their shared area on a 0.1 px grid.
