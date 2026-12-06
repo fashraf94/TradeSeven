@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
 // THE DEPENDENCY-SURFACE GUARD (BUILD_RULES §4). The Practice Field's server tests will import this module to check
 // their own view. This import, by the module's real path in the Node environment, is the guard: if a browser-only
 // dependency ever enters the module's import graph, this file fails to load. Never mock it.
@@ -69,6 +70,16 @@ const del = (o, k) => { delete o[k]; };
 const fiveSales = (v) => {
   v.pins = v.pins.map((p) => ({ kind: 'sold_at_line', from: p.from, to: p.to, fact: 'A sale', night: p.night }));
   v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
+};
+/**
+ * A view whose newest night trails the chart's last point by one session, still rising (C-20): the night before the
+ * newest goes, and the newest takes the session before the last point's. Sample 1's nights are one a session, and its
+ * one pin's night is earlier, so nothing else moves.
+ */
+const trailNewest = (v) => {
+  const last = v.chart.points[v.chart.points.length - 1].i;
+  v.nights.splice(v.nights.length - 2, 1);
+  v.nights[v.nights.length - 1].i = last - 1;
 };
 const DEFECTS = [
   // C-1, C-2: the base
@@ -322,13 +333,17 @@ const DEFECTS = [
   { rule: 'C-19', at: 'selling', n: 1, why: 'a selling line while holding', only: true, plant: (v) => { v.selling = sample(8).selling; } },
   { rule: 'C-19', at: 'selling', n: 7, why: 'a selling line while bought today', only: true, plant: (v) => { v.selling = sample(8).selling; } },
   { rule: 'C-19', at: 'selling', n: 1, why: 'a selling line of null while holding, where it is absent (IB-12)', only: true, plant: (v) => { v.selling = null; } },
+  // C-20: the newest night is the night of the chart's last point (Amendment C's addendum, ID-29)
+  { rule: 'C-20', at: 'nights', n: 1, why: 'a newest night one session before the last point, still rising', only: true, plant: (v) => trailNewest(v) },
+  { rule: 'C-20', at: 'nights', n: 1, why: 'a newest night one session past the last point, within the sessions', only: true, plant: (v) => { v.nights[v.nights.length - 1].i += 1; } },
+  { rule: 'C-20', at: 'nights', n: 2, why: 'a chart with points and no nights', only: true, plant: (v) => { v.nights = []; } },
 ];
 
 describe('row 2: every rule can fail, at its path', () => {
-  it('every rule from C-1 to C-19 has a row', () => {
+  it('every rule from C-1 to C-20 has a row', () => {
     const rules = new Set(DEFECTS.map((d) => d.rule));
     expect([...rules].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))).toEqual(
-      Array.from({ length: 19 }, (_, k) => `C-${k + 1}`),
+      Array.from({ length: 20 }, (_, k) => `C-${k + 1}`),
     );
   });
   it.each(DEFECTS)('$rule at "$at": $why (sample $n)', ({ rule, at, n, only, plant }) => {
@@ -357,11 +372,13 @@ const ALLOWED = [
   { why: 'a thesis with one later part gone', n: 9, plant: (v) => del(v.thesis, 'question') },
   { why: 'a sale and a delisting while shakes are not live', n: 4, plant: (v) => { v.pins.push({ kind: 'delisted', from: 12, to: 12, fact: 'A delisting' }); v.pinsLegend.push({ kind: 'delisted', text: 'Removed by a delisting' }); } },
   { why: 'a gauge of exactly 0 and exactly 1', n: 3, plant: (v) => { v.names[0].distance.gauge = 0; v.names[1].distance.gauge = 1; } },
-  // The foot agrees with the chart (IB-18), so these two give the chart its own day 0 and its own last day.
+  // The foot agrees with the chart (IB-18), so these two give the chart its own day 0 and its own last day. The newest
+  // night is the night of the last point (C-20, Amendment C's addendum), so each gives its nights that newest night too.
   {
     why: 'progress of exactly 0 on day 0, the entry session\'s own close', n: 1,
     plant: (v) => {
       v.chart.points = v.chart.points.slice(0, 1);
+      v.nights = v.nights.slice(0, 1);
       v.pins = []; v.pinsLegend = []; v.noPins = 'Nothing has shaken it yet.';
       v.held = { text: 'Not shaken yet', form: 'none' };
       v.foot.day = 0; v.foot.progress = 0;
@@ -369,7 +386,10 @@ const ALLOWED = [
   },
   {
     why: 'the last day: a day equal to the length, on a last point at the review date', n: 1,
-    plant: (v) => { v.chart.points.push({ i: 30, idea: 3.4, context: 1.85, final: true }); v.foot.day = 30; v.foot.progress = 1; },
+    plant: (v) => {
+      v.chart.points.push({ i: 30, idea: 3.4, context: 1.85, final: true }); v.foot.day = 30; v.foot.progress = 1;
+      v.nights.push({ ...v.nights[v.nights.length - 1], i: 30 });
+    },
   },
   { why: 'a bought-today entry of null (IB-7)', n: 7, plant: (v) => { v.names[0].entry = null; } },
   { why: 'an entry on a held name, which the page does not read (IA-11)', n: 1, plant: (v) => { v.names[0].entry = 5; } },
@@ -389,6 +409,64 @@ const ALLOWED = [
 describe('row 2, its other half: what Appendix A allows passes', () => {
   it.each(ALLOWED)('$why (sample $n)', ({ n, plant }) => {
     expect(checkIdeaView(planted(n, plant))).toEqual({ ok: true, problems: [] });
+  });
+});
+
+// ── C-20 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Amendment C's addendum (ID-29): with a chart, the newest night is the night of the chart's last point. The rows that
+// fail it at its path are in row 2's table above; these are its reading, and where it asks nothing.
+
+/** The rules a view breaks, by name. */
+const rulesOf = (view) => checkIdeaView(view).problems.map((p) => p.rule);
+
+describe('C-20: the newest night is the night of the chart\'s last point', () => {
+  it('the ten samples with a chart meet it as they are, and samples 6 and 7 send neither a chart nor a night', () => {
+    const charted = [];
+    for (let n = 1; n <= 12; n += 1) {
+      const v = sample(n);
+      if (v.chart === null) { expect(v.nights, `sample ${n}`).toEqual([]); continue; }
+      charted.push(n);
+      expect(v.nights[v.nights.length - 1].i, `sample ${n}`).toBe(v.chart.points[v.chart.points.length - 1].i);
+      expect(rulesOf(v), `sample ${n}`).not.toContain('C-20');
+    }
+    expect(charted).toEqual([1, 2, 3, 4, 5, 8, 9, 10, 11, 12]);
+  });
+  it('a newest night that trails drops the nights and their labels, and the chart, the pins and every other part stay', () => {
+    const view = planted(1, trailNewest);
+    const is = view.nights.map((n) => n.i);
+    expect(is.every((i, k) => k === 0 || i > is[k - 1])).toBe(true);
+    expect(is[is.length - 1]).toBe(view.chart.points[view.chart.points.length - 1].i - 1);
+    const read = readIdeaView(view);
+    expect(read.problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    expect([read.page.nights, read.page.nightLabels]).toEqual([null, null]);
+    const whole = readIdeaView(sample(1)).page;
+    expect(read.page.chart).not.toBeNull();
+    expect({ ...read.page, nights: whole.nights, nightLabels: whole.nightLabels }).toEqual(whole);
+  });
+  it('a last point whose i is malformed is C-8\'s problem alone: C-20 does not compare it', () => {
+    for (const bad of ['11', 11.5, null]) {
+      const view = planted(1, (v) => { v.chart.points[v.chart.points.length - 1].i = bad; });
+      expect(checkIdeaView(view).problems, String(bad)).toEqual([{ path: 'chart.points[11].i', rule: 'C-8' }]);
+    }
+  });
+  it('a newest night whose i is malformed is C-12\'s problem alone: C-20 does not compare it', () => {
+    for (const bad of ['11', 10, 11.5]) {
+      const view = planted(1, (v) => { v.nights[v.nights.length - 1].i = bad; });
+      expect(checkIdeaView(view).problems, String(bad)).toEqual([{ path: 'nights[11].i', rule: 'C-12' }]);
+    }
+  });
+  it('with no chart, C-20 asks nothing: a chart of null and no nights, before the first close and on a running view', () => {
+    expect(checkIdeaView(sample(6))).toEqual({ ok: true, problems: [] });
+    expect(checkIdeaView(sample(7))).toEqual({ ok: true, problems: [] });
+    const running = planted(2, (v) => { v.chart = null; v.nights = []; });
+    expect(rulesOf(running)).toContain('C-8');
+    expect(rulesOf(running)).not.toContain('C-20');
+  });
+  it('a chart sent before the first close is C-8\'s problem at its root: C-20 asks nothing of the empty nights beside it', () => {
+    const view = planted(6, (v) => { v.chart = sample(1).chart; });
+    expect(view.nights).toEqual([]);
+    expect(checkIdeaView(view).problems).toContainEqual({ path: 'chart', rule: 'C-8' });
+    expect(rulesOf(view)).not.toContain('C-20');
   });
 });
 
@@ -738,8 +816,8 @@ const chartFrom = (points, extra = {}) => ({
 });
 
 describe('row 5: the geometry', () => {
-  it('the box is 360 by 180 with its paddings, as numbers', () => {
-    expect(CHART_BOX).toEqual({ width: 360, height: 180, padTop: 16, padRight: 12, padBottom: 16, padLeft: 12 });
+  it('the box is 360 by 150 with its paddings, as numbers: the design\'s phone proportion (Amendment C, ID-3)', () => {
+    expect(CHART_BOX).toEqual({ width: 360, height: 150, padTop: 16, padRight: 12, padBottom: 16, padLeft: 12 });
   });
 
   it.each([5, 8])('sample %i: no run reaches, leaves or crosses a point that is not final', (n) => {
@@ -989,6 +1067,52 @@ function importsOf(source) {
 }
 const SOURCE = readFileSync(path.join(HERE, 'ideaPageModel.js'), 'utf8');
 
+/** What row 10 lists for a module whose name, or a pattern, is chosen at run time: it cannot be read, so it is barred. */
+const CHOSEN = '(a module chosen at run time)';
+/**
+ * The modules a source loads at run time: the name each import() and require() is given, and each pattern it hands to
+ * import.meta.glob(), read from its syntax tree, so words in a string that only look like one are not counted. A name
+ * or pattern chosen at run time is listed as CHOSEN. Amendment C (ID-28).
+ */
+function runTimeLoadsOf(source) {
+  const out = [];
+  const written = (n) => {
+    if (n && n.type === 'StringLiteral') return n.value;
+    if (n && n.type === 'TemplateLiteral' && n.expressions.length === 0) return n.quasis[0].value.cooked;
+    return CHOSEN;
+  };
+  const stack = [parse(source, { sourceType: 'module', plugins: ['jsx'] }).program];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.type === 'ImportExpression') out.push(written(node.source));
+    if (node.type === 'CallExpression') {
+      const c = node.callee;
+      const glob = c.type === 'MemberExpression' && !c.computed && c.property.name === 'glob'
+        && c.object.type === 'MetaProperty' && c.object.meta.name === 'import';
+      if (c.type === 'Import' || (c.type === 'Identifier' && c.name === 'require')) out.push(written(node.arguments[0]));
+      else if (glob) {
+        const first = node.arguments[0];
+        for (const p of first && first.type === 'ArrayExpression' ? first.elements : [first]) out.push(written(p));
+      }
+    }
+    for (const [key, v] of Object.entries(node)) {
+      if (key === 'loc' || key === 'extra' || key.endsWith('Comments')) continue;
+      if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') stack.push(x); } else if (v && typeof v.type === 'string') stack.push(v);
+    }
+  }
+  return out;
+}
+/** The folder's files of the kinds row 10 reads, in its subfolders too, as paths from the folder. Amendment C (ID-28). */
+function folderFiles(dir = '') {
+  const out = [];
+  for (const e of readdirSync(path.join(HERE, dir), { withFileTypes: true })) {
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...folderFiles(rel));
+    else if (/\.(m?js|jsx)$/.test(e.name)) out.push(rel);
+  }
+  return out;
+}
+
 describe('row 10: the boundaries', () => {
   it('the model imports one module, the plain list of slot keys, and loads nothing at run time', () => {
     expect(importsOf(SOURCE)).toEqual({ named: ['../../data/practiceFieldSlots.js'], calls: 0 });
@@ -1002,24 +1126,51 @@ describe('row 10: the boundaries', () => {
   });
   // Slice I2 changed this row (its build report, F1 and IQ-37): the page's own .jsx files draw with React, and its jsdom
   // test draws them with react-dom's client. So `react` is allowed in a .jsx file and `react-dom/client` in a .test.jsx
-  // file; every other React module stays barred from every file, as before. The other bars hold for every file. The
-  // row's last lines are its control.
+  // file; every other React module stays barred from every file, as before. The other bars hold for every file.
+  // Amendment C (ID-28) widened it: it walks the folder's subfolders, the fixtures' helper among them, and reads every
+  // file's import(), require() and import.meta.glob() as well as its import and export lines. A module chosen at run time
+  // cannot be read, so it is barred. The row's last lines are its control; the next row is the run-time scan's.
   it('no file of the folder imports from api/, scripts/, the hub\'s folder or the Film Room\'s, and React only where the page draws or its test does', () => {
     const reactAllowed = (f, spec) => (f.endsWith('.jsx') && spec === 'react') || (f.endsWith('.test.jsx') && spec === 'react-dom/client');
-    const barred = (f, spec) => /(^|\/)(api|scripts)\/|CommandCenter|filmRoomV2/.test(spec)
+    const barred = (f, spec) => spec === CHOSEN || /(^|\/)(api|scripts)\/|CommandCenter|filmRoomV2/.test(spec)
       || (/^react(-dom)?(\/|$)/.test(spec) && !reactAllowed(f, spec));
-    const files = readdirSync(HERE).filter((f) => /\.(m?js|jsx)$/.test(f));
-    expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js']));
+    const files = folderFiles();
+    expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js', '__fixtures__/markedView.js']));
     for (const f of files) {
-      for (const spec of importsOf(readFileSync(path.join(HERE, f), 'utf8')).named) {
-        expect(barred(f, spec), `${f} imports ${spec}`).toBe(false);
+      const source = readFileSync(path.join(HERE, f), 'utf8');
+      for (const spec of [...importsOf(source).named, ...runTimeLoadsOf(source)]) {
+        expect(barred(f, spec), `${f} loads ${spec}`).toBe(false);
       }
     }
     const cases = [['a.js', 'react'], ['a.mjs', 'react-dom/client'], ['a.jsx', '../../../api/b.js'], ['a.jsx', '../../../scripts/b.mjs'],
       ['a.jsx', '../CommandCenter/c.js'], ['a.jsx', '../filmRoomV2/d.js'], ['a.jsx', 'react-dom'], ['a.jsx', 'react-dom/client'],
       ['a.jsx', 'react-dom/server'], ['a.jsx', 'react/jsx-runtime'], ['a.test.js', 'react-dom/client'], ['a.test.jsx', 'react-dom'],
-      ['a.jsx', 'react'], ['a.test.jsx', 'react'], ['a.test.jsx', 'react-dom/client'], ['a.js', './ideaPageModel']];
-    expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false]);
+      ['__fixtures__/a.js', '../../../../api/b.js'], ['a.js', CHOSEN], ['a.js', '../CommandCenter/**/*.js'],
+      ['a.jsx', 'react'], ['a.test.jsx', 'react'], ['a.test.jsx', 'react-dom/client'], ['a.js', './ideaPageModel'], ['__fixtures__/a.js', '../ideaPageModel.js']];
+    expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([
+      true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false,
+    ]);
+  });
+  it('the run-time scan finds each import(), require() and import.meta.glob(), by name or chosen at run time, and passes words in a string (its control)', () => {
+    const planted = [
+      "const a = await import('../../../api/b.js');",
+      'const c = import(`../CommandCenter/d.js`);',
+      'const e = import(where);',
+      "const f = require('react-dom');",
+      "const g = import.meta.glob('../../screens/filmRoomV2/**/*.js', { eager: true });",
+      "const h = import.meta.glob(['./a.js', '../../../scripts/*.mjs']);",
+      'const i = import.meta.glob(patterns);',
+      "const words = \"import('../../../api/c.js')\";",
+      'const url = import.meta.url;',
+    ].join('\n');
+    expect(runTimeLoadsOf(planted).sort()).toEqual([
+      '../../../api/b.js', '../CommandCenter/d.js', CHOSEN, 'react-dom', '../../screens/filmRoomV2/**/*.js', './a.js',
+      '../../../scripts/*.mjs', CHOSEN,
+    ].sort());
+    // The run-time scan reads the files too: each of the folder's files parses, and none loads a module at run time.
+    for (const f of folderFiles()) expect(runTimeLoadsOf(readFileSync(path.join(HERE, f), 'utf8')), f).toEqual([]);
+    // The walk reaches the subfolders: the fixtures' helper is a file of its own there, read like the rest.
+    expect(folderFiles().filter((f) => f.includes('/'))).toEqual(expect.arrayContaining(['__fixtures__/markedView.js']));
   });
   it('the scan finds each way of naming a module (its control)', () => {
     const planted = [
