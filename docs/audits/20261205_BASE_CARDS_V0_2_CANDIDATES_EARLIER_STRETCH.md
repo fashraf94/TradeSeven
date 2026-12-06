@@ -10,7 +10,7 @@
   - `92b75a4b` committed the reviewer's and the refuter's fixes.
   - `35bedde3` added three test rows the planted-bug battery asked for.
   - The probes and the first attempt used `35bedde3`, with a clean tree.
-  - After the founder's ruling on Q-1, `b11d169b` added the retry step (`retry.mjs`) and changed one thing in `run.mjs` that bears on a number: a request a retry answered no longer counts as failed. Its other changes are log lines and a comment. It was committed before the retry's first request. The entry tests, the follower, the counting and the readings are as they were. The `main` merge in between touched nothing the experiment's code imports.
+  - After the founder's ruling on Q-1, `b11d169b` added the retry step (`retry.mjs`) and changed `run.mjs` in one way: a request a retry answered no longer counts as failed. That moves only the request record, the failed lists in the counts' meta. Stage 2's plans are byte-identical to the first attempt's, so the change moved no plan, trade or reading. The other changes in `run.mjs` are log lines and a comment. It was committed before the retry's first request. The entry tests, the follower, the counting and the readings are as they were. The `main` merge in between touched nothing the experiment's code imports.
 - **The stretch is 100 nights, 2 Jan to 27 May 2026, not 119.** The calendar of record names no 2025 session, so the prompt's 119 nights could not be built. The founder ruled on 5 Dec 2026: 100 nights, 2 Jan to 27 May.
 - **The headline covers all eleven sectors, after one retry the founder ruled on 5 Dec 2026 ("re-ask once").**
   - In the first attempt, five requests failed with a network error ("fetch failed"): the 5-minute bars of XLK (technology), XLV (health care), XLF (financials) and XLE (energy), and the calendar window 2 to 8 Jan. That left 147 of the field's 377 trades with no fund return.
@@ -521,6 +521,7 @@ No value, uid or book id was printed, copied, logged or committed.
   - All 48 ran on `92b75a4b`, and 44 were caught.
   - Three of the four survivors showed rows that were missing. `35bedde3` added those rows, and a rerun of the four survivors on `35bedde3` caught those three.
   - Adding test rows cannot let a caught bug through, so 47 of 48 are caught on `35bedde3`, each by its intended row.
+  - The 48 are planted in `entry.mjs`, `counting.mjs`, `calendar.mjs` and `stretch.mjs`, which are unchanged at `b11d169b`, and each anchor still matches there exactly once.
   - The one that survived decides A in floating point instead of exact decimal. It is equivalent: A compares two plain numbers through their shortest round-trip decimals, which orders them as floats do.
 - **The retry step** (`b11d169b`) had no reviewer and no refuter. It was checked three ways:
   - **Seven test rows.** A retry is refused for a request never asked, one that answered, one already retried, or one asked twice. A retry over the cap or inside a session's hours spends nothing. A retry that fails again is counted and moves nothing in. The calendar retry asks only the run's own window. And a fund's new series must reach the 10:00 bar of 5 Jan.
@@ -532,7 +533,7 @@ No value, uid or book id was printed, copied, logged or committed.
   - 1,776 test files passed and 16 were skipped.
   - 43,288 tests passed, 0 failed and 229 were skipped. All 64 rows of `candidates.test.js` passed.
   - `lint:gate` exited 0.
-  - The commit after it changes docs only.
+  - The commits after it change docs only.
 - **The build.** `vite build` on `b11d169b` exited 0, as `docs/BUILD_RULES.md` asks of a branch this size.
 - **Symbol scan.** This report, its index row and the PR text were scanned for every stock on today's list before commit. The only stocks named are the three the prompt's §6 names.
 
@@ -553,3 +554,4 @@ No value, uid or book id was printed, copied, logged or committed.
   - `run-20261205-retry/` is the run this report counts: a copy of the first attempt with the five retried answers moved in and the counts re-run. It holds `counts.json`, `trades.json`, `REPORT_TABLES.md`, the request logs, `retry.log`, and the founder's readable file, `V0_2_CANDIDATES_FOR_THE_FOUNDER.md`. That file has one page per group and twelve trades per card, and may name stocks.
   - `run-20261205/` is the first attempt, kept as it was. The retry never wrote to it.
   - The battery is in `battery/` (the retry step's in `battery/retry/`), and §5's check in `check6/`.
+  - The recount's diff against the first attempt, and the proofs that it made no request and left the first attempt unwritten, are in `battery/retry/recount-proofs/`.
