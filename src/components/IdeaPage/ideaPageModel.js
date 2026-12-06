@@ -3,7 +3,7 @@
 // THE IDEA'S PAGE, slice I1 — the page's pure model (spec V1.1, docs/specs/20261204_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1.md,
 // with Amendments A and B). Three things, and nothing that draws:
 //
-//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-19 below). It never throws.
+//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-20 below). It never throws.
 //   the reader    readIdeaView: the page's model. A field it does not know is ignored; a part with a problem is dropped
 //                 and the rest is read (RP-10); while shakes are not measured, nothing about them is read (RP-9). It makes
 //                 no string and no figure: every text it returns is the view's own, unchanged (RP-2).
@@ -39,6 +39,7 @@
 //   C-17  morePins: only with five pins, while shakes are live
 //   C-18  nightLabels: the two labels
 //   C-19  selling: { word, rest }, both text, while the idea is selling, and absent otherwise (IB-6)
+//   C-20  with a chart, nights holds at least one night, and the newest night's i is the chart's last point's i (ID-29)
 
 import { PRACTICE_FIELD_SLOT_NAMES } from '../../data/practiceFieldSlots.js';
 
@@ -65,7 +66,7 @@ export const MAX_PINS = 5;
  * The chart's box, in its own units (RP-7: an SVG with this viewBox, sized by CSS; it never measures itself). The
  * plot band runs between the paddings: x from padLeft to width less padRight, y from padTop to height less padBottom.
  */
-export const CHART_BOX = Object.freeze({ width: 360, height: 180, padTop: 16, padRight: 12, padBottom: 16, padLeft: 12 });
+export const CHART_BOX = Object.freeze({ width: 360, height: 150, padTop: 16, padRight: 12, padBottom: 16, padLeft: 12 });
 /** The headroom above and below the values, as a share of their range. */
 const HEADROOM = 0.08;
 /**
@@ -299,9 +300,11 @@ function checkCall(c, path, bad) {
   if (c.notCarriedOut !== undefined && !(c.kind === 'Exit' && isText(c.notCarriedOut))) bad(`${path}.notCarriedOut`, 'C-12');
 }
 
-/** The nights: C-12, C-18. */
+/** The nights: C-12, C-18, C-20. */
 function checkNights(v, bad) {
   const nights = v.nights;
+  // The newest night's i where it passes C-12 below, else null: C-20 reads it.
+  let newestI = null;
   if (!Array.isArray(nights)) bad('nights', 'C-12');
   else {
     let prev = -1;
@@ -309,7 +312,9 @@ function checkNights(v, bad) {
       const n = nights[k];
       const at = `nights[${k}]`;
       if (!isPlain(n)) { bad(at, 'C-12'); continue; }
-      if (!(isWhole(n.i) && n.i > prev)) bad(`${at}.i`, 'C-12');
+      const iOk = isWhole(n.i) && n.i > prev;
+      if (!iOk) bad(`${at}.i`, 'C-12');
+      if (iOk && k === nights.length - 1) newestI = n.i;
       if (isWhole(n.i)) prev = Math.max(prev, n.i);
       if (!isText(n.label)) bad(`${at}.label`, 'C-12');
       if (n.kind === 'call') {
@@ -324,6 +329,18 @@ function checkNights(v, bad) {
   const labels = v.nightLabels;
   if (!isPlain(labels)) bad('nightLabels', 'C-18');
   else for (const k of ['call', 'last']) if (!isText(labels[k])) bad(`nightLabels.${k}`, 'C-18');
+  // C-20 (ID-29): with a chart, the newest night is the night of the chart's last point. As the foot's IB-18 does, each
+  // side is read only where it passes its own rule (RP-10): the chart where C-8 passes its root, its last point's i
+  // under C-8, and the newest night's i under C-12 above. An empty list beside a chart fails outright. Only the chart's
+  // body is read, never the pins' check, which reads this one for C-13, so the two make no cycle.
+  const c = v.chart;
+  if (!isPlain(c) || !Array.isArray(nights)) return;
+  const chartBad = failingPaths(checkChartBody, v);
+  if (chartBad.has('chart')) return;
+  if (nights.length === 0) { bad('nights', 'C-20'); return; }
+  const k = Array.isArray(c.points) ? c.points.length - 1 : -1;
+  const last = k >= 0 ? c.points[k] : undefined;
+  if (newestI !== null && isPlain(last) && !chartBad.has(`chart.points[${k}].i`) && newestI !== last.i) bad('nights', 'C-20');
 }
 
 /** A held or line-hit name's distance (Amendment A IA-1, IA-2): null, or { text, near, gauge } with the gauge from 0 to 1. */
