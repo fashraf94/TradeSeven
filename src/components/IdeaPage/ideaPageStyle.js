@@ -27,7 +27,9 @@ const AT_RULE = '@' + 'container';
 const NAME = 'idea-page';
 /** The first mark's cell is a container too, so its two figures go one under the other when the cell, not the page, is
  * too narrow for both side by side: under 128 px of content, where two dollar figures of ten characters ("+$1,034.50")
- * and the first label no longer fit beside each other. */
+ * and the first label no longer fit beside each other in a mono font of 0.55 em a figure (Consolas, measured). In one
+ * of 0.6 em (SF Mono) they need about 136 px, so a cell of 128 to 136 px lets them reach up to 8 px into its 12 px
+ * padding: never past its border, nor into each other (the build report, IQ-48). */
 const CELL = 'ip-so-far';
 export const FIGURES_STACK_BELOW_PX = 128;
 /** The widths at which the layout changes, in px of the page's own root (IC-3). */
