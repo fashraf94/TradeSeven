@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const log = vi.hoisted(() => ({ charts: [], plugins: [], prims: [] }));
+const log = vi.hoisted(() => ({ charts: [], plugins: [], prims: [], late: [] }));
 vi.mock('lightweight-charts', () => {
   const makeSeries = (kind, chart) => {
     const s = {
@@ -18,7 +18,7 @@ vi.mock('lightweight-charts', () => {
       priceScale() { return { applyOptions() {} }; }, applyOptions() {},
       priceToCoordinate: (p) => 600 - p * 4, coordinateToPrice: (y) => (600 - y) / 4,
       dataByIndex: () => null,
-      attachPrimitive(p) { log.prims.push({ series: s, primitive: p }); p.attached({ chart, series: s, requestUpdate() {} }); },
+      attachPrimitive(p) { log.prims.push({ series: s, primitive: p }); p.attached({ chart, series: s, requestUpdate() { if (chart.removed) log.late.push(['requestUpdate', log.charts.indexOf(chart)]); } }); },
       detachPrimitive(p) { p.detached(); },
     };
     return s;
@@ -38,7 +38,7 @@ vi.mock('lightweight-charts', () => {
           };
         },
         paneSize: () => ({ width: 400, height: 300 }),
-        applyOptions() {}, remove() {},
+        applyOptions() {}, remove() { chart.removed = true; },
       };
       log.charts.push(chart);
       return chart;
@@ -61,7 +61,7 @@ let container, root;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(new Date('2026-10-07T17:00:00.000Z'));
-  log.charts.length = 0; log.plugins.length = 0; log.prims.length = 0;
+  log.charts.length = 0; log.plugins.length = 0; log.prims.length = 0; log.late.length = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
 });
@@ -168,5 +168,36 @@ describe('NR-5: the open pin\'s caption, handed to the marks\' drawing in the pa
     render({ ...rule(true, [7]), markers: MARKERS }); // no text: no open pin
     expect(document.querySelector('[data-pin-caption]')).toBeNull();
     expect(captionNow()).toBeNull();
+  });
+});
+
+describe('a chart rebuilt under the marks (the build\'s browser run: "Object is disposed" on a battle mount\'s 1D → 1W)', () => {
+  // The library never detaches a series' primitive when its chart is removed; a primitive still holding the removed chart's
+  // requestUpdate makes that chart draw. The fake chart records any request for a draw after it was removed.
+  const drawOnly = () => {
+    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => (k === 'measureText' ? { width: 20 } : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+    prim().paneViews()[0].renderer().draw({ useMediaCoordinateSpace: (fn) => fn({ context: ctx, mediaSize: { width: 400, height: 300 } }) });
+  };
+  it('a rebuild after a dot moved: the removed chart is never asked to draw, and its primitive is told it went', async () => {
+    render(rule(true, [7]));
+    await draw();
+    expect(placeOf('day:2026-09-28')).toBe('belowBar'); // the premise: a dot moved (its sides held)
+    const old = prim();
+    render({ ...rule(true, [7]), height: 320 }); // a new height: a new chart
+    await act(async () => { vi.runAllTimers(); });
+    expect(log.charts.length).toBe(2);
+    expect(log.charts[0].removed).toBe(true);
+    expect(log.late).toEqual([]);
+    expect(old.attachedTo).toBeNull();
+  });
+  it('a hand-back still pending when the chart is rebuilt never reaches the new chart: its dots as built until its own draw', async () => {
+    render(rule(true, [7]));
+    drawOnly(); // the old chart's layout: its hand-back deferred, not yet run
+    render({ ...rule(true, [7]), height: 320 });
+    await act(async () => { vi.runAllTimers(); });
+    expect(placeOf('day:2026-09-28')).toBe('aboveBar');
+    expect(log.late).toEqual([]);
+    await draw(); // the new chart's own layout
+    expect(placeOf('day:2026-09-28')).toBe('belowBar');
   });
 });

@@ -69,7 +69,9 @@ export default function ChartReadChecks({ body, readCard, litKey, onRow, battle 
   const groups = model.notRead ? model.groups.filter((g) => g.key === 'uptrend') : model.groups;
   return (
     <section aria-label={C.checksLabel} data-chart-read-checks={model.state} style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 16px 20px' }}>
-      {readCard && <ReadCard card={readCard} />}
+      {/* NR-2 (the build's browser run): the column is minmax(240px, 34%) of a box at most 900 px wide — 208 to 249 px
+          inside its padding — under the full header's width, so its Read card takes the tight form at every size. */}
+      {readCard && <ReadCard card={readCard} tight />}
       {(!battle || note) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {!battle && <span data-chart-read-hint style={mono(10.5, ST.ink2)}>{model.hint}</span>}

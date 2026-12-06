@@ -900,6 +900,10 @@ const StockChart = ({
       // library unsubscribes its handlers before it removes the chart, so no leave event comes: the top line is reset
       // here. (overBar is only ever true where a top line is handed, so elsewhere this sets false to false: no render.)
       setOverBar(false);
+      // NR-4 / NR-5 (the build's browser run): the library never tells a series' primitive that its chart went, and a
+      // primitive still holding the chart's requestUpdate makes the removed chart draw ("Object is disposed"). The marks'
+      // primitive is told here, before the chart goes: no refresh and no deferred hand-back reach it after.
+      { const rm = ruleMarksRef.current; if (rm) { try { rm.primitive.detached?.(); } catch { /* ok */ } } }
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;

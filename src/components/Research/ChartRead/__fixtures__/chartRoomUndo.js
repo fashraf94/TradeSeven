@@ -7,8 +7,9 @@
 // else is touched: any other change goes on failing the golden.
 //   NR-1  the strip's sizers ([data-strip-sizer]: hidden, inert, out of the accessibility tree, in the cards' one cell) are
 //         removed; the track's and the strip's `flex: 1 0 auto` go back.
-//   NR-2  the Read card's one header line ([data-chart-read-header]: `Daily · unadjusted · {day} close`, and FX-3's behind
-//         line under it where it shows) goes back to the eyebrow and the date in one row; CARD_BOX's `height: 100%` goes back.
+//   NR-2  the Read card's one header line ([data-chart-read-header]: `Daily · unadjusted · {day} close`, in the eyebrow's
+//         style or its tight form — a phone under 375 px, and the rules column at every size — and FX-3's behind line
+//         under it where it shows) goes back to the eyebrow and the date in one row; CARD_BOX's `height: 100%` goes back.
 //   LT-1  the Levels card's footer row ([data-levels-foot-row]) is unwrapped, the footer's and FA-1's line's types go back;
 //         "Below 1:1 at this close." goes back to the ratio's type, under the ratio's row where the card is stacked.
 // Returns how many of each it undid, for each caller's premise.
@@ -32,6 +33,7 @@ const styleText = (doc, style) => built(doc, 'span', [], style).getAttribute('st
 
 // The style objects of PR A's markup and of this build's (ChartReadCards.jsx, ChartReadStrip.jsx, AssetResearchModal.jsx).
 const eyebrow = (color) => ({ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color, lineHeight: '13px' });
+const HEADER_TIGHT = { fontSize: 9, letterSpacing: 0 };
 const mono = (size, color, lh = 1.4) => ({ fontFamily: MONO, fontSize: size, color, lineHeight: lh });
 const HEADER_ROW = { display: 'flex', justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', alignItems: 'baseline' };
 const TRACK_NOW = { display: 'flex', alignItems: 'stretch', padding: '8px 0' };
@@ -70,7 +72,8 @@ export function undoChartRoom(root) {
   }
   // NR-2: the Read card's header.
   for (const h of [...root.querySelectorAll('[data-chart-read-header]')]) {
-    if (h.getAttribute('style') !== styleText(doc, eyebrow(ST.ink2))) fail(`a header not in the eyebrow's style: ${h.getAttribute('style')}`);
+    const style = h.getAttribute('style');
+    if (style !== styleText(doc, eyebrow(ST.ink2)) && style !== styleText(doc, { ...eyebrow(ST.ink2), ...HEADER_TIGHT })) fail(`a header not in the eyebrow's style: ${style}`);
     const text = h.textContent;
     const m = /^Daily · unadjusted · (.+) close$/.exec(text);
     if (!m && text !== C.eyebrow) fail(`a header that is not NR-2's: ${text}`);

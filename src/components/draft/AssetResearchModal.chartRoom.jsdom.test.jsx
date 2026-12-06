@@ -370,4 +370,14 @@ describe('NR-2: the Read card\'s one header line', () => {
     expect([h.style.fontSize, h.style.letterSpacing]).toEqual(['9px', '0px']);
     expect(CRC.READ_HEADER_FULL_MIN).toBe(375);
   });
+  // The build's browser run: at 1280 × 800 the rules column's Read card is 249 px inside its padding and the full form
+  // wrapped to two lines; the column is never wider (minmax(240px, 34%) of a box at most 900 px), so it is always tight.
+  it.each([[700], [1024], [1280], [1920]])('%i px: the rules column\'s Read card takes the tight form (the column is 208 – 249 px)', async (w) => {
+    setWidth(w);
+    await browse();
+    expect($('[data-strip-card]')).toBeNull(); // the premise: the column, not the strip
+    const h = $('[data-chart-read-column] [data-chart-read-header]');
+    expect(h.textContent).toBe('Daily · unadjusted · Tue Oct 13 close');
+    expect([h.style.fontSize, h.style.letterSpacing]).toEqual(['9px', '0px']);
+  });
 });
