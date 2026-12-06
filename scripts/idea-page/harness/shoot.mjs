@@ -12,6 +12,7 @@
 //      ground out; the least distance between the two shapes, and their shared area on a 0.1 px grid), how far apart
 //      their centres stand, and each pin's own share of its button
 //      (the part of it where a tap chooses that pin, on a 2 px grid, 4 px² a point), which must be 576 px² at the least;
+//      and, a reading and not a fault, how far the chosen pin's ring (its widest shadow) stands from each other mark;
 //   2d. the chart's points at their size in px (ID-19), and the gap between neighbouring rings of points that are not
 //      final (ID-9), which must not touch;
 //   2e. on a wide page, the chart's group starting the page's gap under the head and marks, however long the thesis
@@ -270,6 +271,8 @@ function measure() {
  * corners; a delisting's square fills its box (its rounded corners counted in, so neither measure is ever overstated).
  * Each shape's border is in, its ring of the page's ground (a shadow) out. The least distance is each shape's edge, at
  * every tenth of a degree round its centre, measured against the other shape's own distance from a point.
+ * For each pair that holds the chosen pin, a reading as well, not a fault: how far the chosen pin's ring stands from the
+ * other mark, the ring reaching as far as the widest shadow drawn round its shape (the selected ring's outer band).
  */
 async function spreadMeasure() {
   const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
@@ -285,7 +288,8 @@ async function spreadMeasure() {
     const kind = mark.dataset.ipPinMark;
     const el = kind === 'shake' ? mark : mark.firstElementChild;
     const r = el.getBoundingClientRect();
-    return { kind, cx: r.left + r.width / 2, cy: r.top + r.height / 2, half: r.width / 2 };
+    const spreads = [...getComputedStyle(el).boxShadow.matchAll(/(-?[0-9.]+)px (-?[0-9.]+)px (-?[0-9.]+)px (-?[0-9.]+)px/g)].map((s) => Number(s[4]));
+    return { kind, cx: r.left + r.width / 2, cy: r.top + r.height / 2, half: r.width / 2, ring: Math.max(0, ...spreads) };
   };
   const inside = (s, x, y) => {
     const dx = Math.abs(x - s.cx);
@@ -343,7 +347,13 @@ async function spreadMeasure() {
     for (let a = 0; a < shapes.length; a += 1) {
       for (let b = a + 1; b < shapes.length; b += 1) {
         const d = Math.hypot(shapes[b].cx - shapes[a].cx, shapes[b].cy - shapes[a].cy);
-        pairs.push({ pins: [a, b], apart: +d.toFixed(2), clear: +clearOf(shapes[a], shapes[b]).toFixed(2), shared: shared(shapes[a], shapes[b]) });
+        const pair = { pins: [a, b], apart: +d.toFixed(2), clear: +clearOf(shapes[a], shapes[b]).toFixed(2), shared: shared(shapes[a], shapes[b]) };
+        if (a === chosen || b === chosen) {
+          const other = a === chosen ? b : a;
+          pair.ringClear = +(clearOf(shapes[other], shapes[chosen]) - shapes[chosen].ring).toFixed(2);
+          pair.ring = shapes[chosen].ring;
+        }
+        pairs.push(pair);
       }
     }
     states.push({ chosen, pressed: pressedNow(), own: buttons().map((b, k) => ownArea(b, k)), pairs });
@@ -357,6 +367,7 @@ async function spreadMeasure() {
     sharedMost: pairs.length ? Math.max(...pairs.map((p) => p.shared)) : null,
     clearLeast: pairs.length ? Math.min(...pairs.map((p) => p.clear)) : null,
     apartLeast: pairs.length ? Math.min(...pairs.map((p) => p.apart)) : null,
+    ringClearLeast: pairs.length ? Math.min(...pairs.filter((p) => p.ringClear !== undefined).map((p) => p.ringClear)) : null,
     openingAgain: pressedNow() === opening,
   };
 }
@@ -538,7 +549,7 @@ for (const [at, m] of Object.entries(report.samples)) {
   const hiddenAtTap = (m.taps || []).filter((t) => !t.markShownAtTap).map((t) => t.pin);
   const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}${hiddenAtTap.length ? ` MARK COVERED WHEN TAPPED: ${hiddenAtTap}` : ''}` : '';
   const figs = m.figures ? ` figures ${m.figures.sideBySide ? 'side by side' : 'stacked'}${m.figures.figuresMeet || m.figures.wordsOutsideCell ? ` FIGURES MEET ${m.figures.figuresMeet} / OUTSIDE ${m.figures.wordsOutsideCell}` : ''}` : '';
-  const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` centres ≥ ${m.spread.apartLeast} px apart, marks ≥ ${m.spread.clearLeast} px apart, shared ≤ ${m.spread.sharedMost} px²` : ''}` : '';
+  const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` centres ≥ ${m.spread.apartLeast} px apart, marks ≥ ${m.spread.clearLeast} px apart, shared ≤ ${m.spread.sharedMost} px², chosen ring ≥ ${m.spread.ringClearLeast} px from a mark` : ''}` : '';
   const rings = m.ringGaps.length ? ` rings ≥ ${Math.min(...m.ringGaps)} px apart` : '';
   const wideAt = at.endsWith('@1280') && m.wide ? ` chart ${m.wide.runUnderLead} px under the marks` : '';
   lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${spread}${rings}${wideAt}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
