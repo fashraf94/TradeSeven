@@ -408,6 +408,27 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
       const guide = plot.querySelector('[data-ip-guide]');
       expect([guide.style.left, styleOf(guide, '--ip-guide-y')]).toEqual([`${acrossOf(from.x)}%`, `${downOf(from.y)}%`]);
     }
+    // And each holds its own alone: the guide and the level's label their own styles, and each mark's holder its mark,
+    // whose shape is one element at the most. Beside the plot, the chart part holds the key, the plot, the dates, the
+    // legend and its words for a reader, and the dates' row its three dates, so no tick reaches a point from there. The
+    // guide may run past a point that is not final, as the design draws it (Amendment C, ID-26).
+    const keysOf = (el) => (el.getAttribute('style') || '').split(';').map((d) => d.slice(0, d.indexOf(':')).trim()).filter(Boolean).sort();
+    if (open >= 0) expect(keysOf(plot.querySelector('[data-ip-guide]'))).toEqual(['--ip-guide-y', 'border-left', 'bottom', 'left', 'margin-left', 'opacity', 'position', 'top', 'width']);
+    const level = [...plot.children].find((el) => kindOf(el) === 'level');
+    if (level) expect(keysOf(level)).toEqual(['color', 'font-size', 'left', 'line-height', 'margin-top', 'position', 'top', 'white-space']);
+    for (const holder of plot.querySelectorAll('[data-ip-mark-for]')) {
+      const pin = page.pins[Number(holder.getAttribute('data-ip-mark-for'))];
+      expect([...holder.children].map((el) => el.getAttribute('data-ip-pin-mark'))).toEqual([pin.kind]);
+      expect(holder.firstElementChild.querySelectorAll('*').length, pin.kind).toBeLessThanOrEqual(1);
+    }
+    const chartPart = host.querySelector('[data-ip-part="chart"]');
+    const dates = chartPart.querySelector('[data-ip-dates]');
+    const legend = chartPart.querySelector(':scope > [data-ip-part="legend"]');
+    const words = chartPart.querySelector(':scope > [data-ip-text-form]');
+    expect([...chartPart.children].map((el) => (el === plot ? 'plot' : el === dates ? 'dates' : el === legend ? 'legend' : el === words ? 'words' : 'key')))
+      .toEqual(['key', 'plot', 'dates', ...(legend ? ['legend'] : []), 'words']);
+    expect([...dates.children].map((el) => [el.tagName.toLowerCase(), el.children.length, el.textContent]))
+      .toEqual(['entry', 'today', 'review'].map((k) => ['span', 0, page.chart.labels[k]]));
     // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge and
     // the idea's level when it has one. None runs to a point.
     const want = [
@@ -430,6 +451,26 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
       for (const h of g.hollow) expect(h.x < Math.min(...xs) - 0.01 || h.x > Math.max(...xs) + 0.01, `the line ${d}`).toBe(true);
     }
     for (const dot of host.querySelectorAll('[data-ip-dot]')) for (const h of g.hollow) expect(Math.abs(shareOf(dot.getAttribute('cx')) - acrossOf(h.x))).toBeGreaterThan(0.001);
+    // Each line is its run, point for point to the hundredth, with its drawing's own attributes and width alone; each
+    // circle is one of the chart's points, named, at its own size, as many of each as the chart has.
+    const runs = [...g.context, ...g.idea].filter((run) => run.length > 1);
+    const contextLines = g.context.filter((run) => run.length > 1).length;
+    lines.forEach((line, k) => {
+      expect(line.getAttribute('d')).toBe(runs[k].map((p, j) => `${j ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' '));
+      expect(line.getAttributeNames().sort()).toEqual(['d', 'style', 'vector-effect']);
+      expect(styleOf(line, 'stroke-width')).toBe(k < contextLines ? '1.6' : '2.2');
+    });
+    const SIZE = { 'data-ip-dot': null, 'data-ip-context-end': '3', 'data-ip-end': '3.4', 'data-ip-hollow': '1.5' };
+    for (const c of host.querySelectorAll('[data-ip-plot] circle')) {
+      const named = Object.keys(SIZE).filter((a) => c.hasAttribute(a));
+      expect(named, c.outerHTML).toHaveLength(1);
+      expect(c.getAttributeNames().filter((a) => !['cx', 'cy', 'r', 'style', 'data-ip-fill', 'pathLength', named[0]].includes(a)), c.outerHTML).toEqual([]);
+      const r = named[0] === 'data-ip-dot' ? { idea: '3', context: '2.4' }[c.getAttribute('data-ip-dot')] : SIZE[named[0]];
+      expect(c.getAttribute('r'), c.outerHTML).toBe(r);
+    }
+    expect(host.querySelectorAll('[data-ip-plot] [data-ip-dot]')).toHaveLength([...g.context, ...g.idea].filter((run) => run.length === 1).length);
+    expect(host.querySelectorAll('[data-ip-plot] [data-ip-context-end]').length).toBeLessThanOrEqual(1);
+    expect(host.querySelectorAll('[data-ip-plot] [data-ip-end]').length).toBeLessThanOrEqual(1);
   });
   it('a run of one final point is drawn as a dot, on its own value (IB-25)', () => {
     const view = loneLast();
@@ -828,7 +869,8 @@ describe('row 5: the guards, by scanning the folder\'s own modules', () => {
     expect(watched).toEqual(['“', '”', 'Entry', ' · ', 'after the close']);
     const typed = (src) => textsIn(nodesOf(src)).filter((t) => watched.some((w) => t.includes(w)));
     for (const f of PAGE_FILES) expect(typed(sourceOf(f)), f).toEqual([]);
-    const parts = sourceOf('IdeaPageParts.jsx');
+    // The module's code with its notes taken out, so a note that only quotes a caption does not count.
+    const parts = sourceOf('IdeaPageParts.jsx').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
     expect(parts).toMatch(/IDEA_BOOK_COPY\.ledgerHeads\[1\]/);
     // The two captions, each called on the view's own words (Amendment C, ID-23).
     expect(parts).toContain('cap={IDEA_BOOK_COPY.afterClose(c.deskName, c.date)}');
@@ -1863,6 +1905,11 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     expect(captions('[data-ip-part="thesis"]')).toEqual([['Pellow’s desk · 30 Oct', 1]]);
     const dateOnly = draw(planted(1, (v) => { v.thesis.byline = null; }));
     expect([...dateOnly.querySelectorAll('[data-ip-part="thesis"] figcaption')].map((c) => c.textContent)).toEqual(['30 Oct']);
+    const bylineOnly = draw(planted(1, (v) => { v.thesis.date = null; }));
+    expect([...bylineOnly.querySelectorAll('[data-ip-part="thesis"] figcaption')].map((c) => c.textContent)).toEqual(['Pellow’s desk']);
+    // A call's caption takes the call's own date, not the night's label, where the two differ.
+    const called = draw(planted(1, (v) => { v.nights[v.nights.length - 1].call.date = 'the call\'s own date'; }));
+    expect([...called.querySelectorAll('[data-ip-part="last-night"] figcaption')].map((c) => c.textContent)).toEqual(['Pellow’s desk · after the close, the call\'s own date']);
     const bare = draw(planted(1, (v) => { v.thesis.byline = null; v.thesis.date = null; }));
     expect(bare.querySelectorAll('[data-ip-part="thesis"] figcaption')).toHaveLength(0);
   });
