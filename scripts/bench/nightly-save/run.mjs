@@ -20,7 +20,7 @@ import { fetchTodaysEarnings } from '../../../api/_utils/huddle/sharedLayer.js';
 import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
 import {
   ALL_SYMBOLS, NIGHT_SCHEMA, SCRIPT_VERSION, SECTOR_FUNDS, SETTINGS, SPY, STOCKS, STOCK_LIST_SOURCE,
-  captureOf, nightAt, outcomeOf, picksOf, priorSession, resultsOf, rowOf, searchPlanOf, sealed, seriesOf,
+  captureOf, isMarketSearch, marketPlanOf, nightAt, outcomeOf, picksOf, priorSession, resultsOf, rowOf, searchPlanOf, sealed, seriesOf,
   sessionsAfter, sessionsBefore, settled, shiftDays, windowOf,
 } from './night.mjs';
 import { benchDirOf, inputsFile, outcomeFile, readJson, savedNights, takeLock, verifyAll, writeLatest, writeOnce, liveExperiments } from './store.mjs';
@@ -148,9 +148,14 @@ async function saveNight(night, { dir, series, failed, made, nowMs, clock, calen
   const cal = await fetchTodaysEarnings({ etDate: prior, toDate: night, apiKey: k.EODHD_API_KEY, ...(calendarFetch ? { fetchImpl: calendarFetch } : {}) });
   const results = cal.status === 'ok' ? resultsOf(cal.rows, night, prior) : [];
   const { picks, overLimit } = picksOf(stocks, results);
-  const plan = searchPlanOf(picks, night);
+  const m = marketPlanOf(market, night); // sent first, every night
   const window = windowOf(prior, night);
-  const s = await runSearches({ plan, window, exaFetch, leaks: k.leaks, now: clock });
+  const s = await runSearches({ plan: [...m.plan, ...searchPlanOf(picks, night)], window, exaFetch, leaks: k.leaks, now: clock });
+  const spent = { sent: s.attempted, usd: round6(s.usd) };
+  // The founder's addition of 5 Dec: a night is written only once its first search (M-1) has come back. A later run
+  // (the 10:00 pm one, or the catch-up) tries it again, and a later day marks it late.
+  if (s.firstFailed) return { night, written: false, why: `${s.firstFailed}, so this night was not saved. A later run tries it again.`, searches: spent };
+  const requests = m.notSent ? [...s.requests.slice(0, m.plan.length), m.notSent, ...s.requests.slice(m.plan.length)] : s.requests;
   const capture = captureOf(night, nowMs);
   const file = sealed({
     schema: NIGHT_SCHEMA,
@@ -161,14 +166,15 @@ async function saveNight(night, { dir, series, failed, made, nowMs, clock, calen
     market,
     results: { calendar: { status: cal.status, reason: cal.reason ?? null, from: prior, to: night, rowsReturned: cal.rows.length }, listed: results },
     picks: { picked: picks, overLimit },
-    searches: { window, textExtracts: s.textExtracts, textDroppedBecause: s.textDroppedBecause, namesDropped: s.namesDropped, stoppedBecause: s.stoppedBecause, requests: s.requests },
+    searches: { window, textExtracts: s.textExtracts, textDroppedBecause: s.textDroppedBecause, namesDropped: s.namesDropped, stoppedBecause: s.stoppedBecause, requests },
     run: { ...runInfoOf(head, { prices: made, pricesFailed: failed, calendar: 1, searchesSent: s.attempted, searchesFailed: s.failed, searchesRefused: s.refused }), totalUsd: round6(s.usd) },
   });
   return {
     night, capture: capture.capture, daysLate: capture.daysLate, written: writeOnce(inputsFile(dir, night), file),
     spy: market.spy.movePct, funds: market.sectorFunds.map((f) => ({ symbol: f.symbol, movePct: f.movePct ?? null })),
     results, picks, overLimit,
-    searches: { sent: s.attempted, usd: round6(s.usd), textExtracts: s.textExtracts, textDroppedBecause: s.textDroppedBecause, namesDropped: s.namesDropped, stoppedBecause: s.stoppedBecause },
+    market: requests.filter(isMarketSearch).map((r) => ({ label: r.label, query: r.query, outcome: r.outcome, why: r.why ?? null, results: Array.isArray(r.response?.results) ? r.response.results.length : null, costUsd: r.costUsd ?? null })),
+    searches: { ...spent, textExtracts: s.textExtracts, textDroppedBecause: s.textDroppedBecause, namesDropped: s.namesDropped, stoppedBecause: s.stoppedBecause },
   };
 }
 
@@ -176,6 +182,12 @@ async function saveNight(night, { dir, series, failed, made, nowMs, clock, calen
 
 const pct = (x) => (typeof x === 'number' ? `${x > 0 ? '+' : ''}${x.toFixed(2)}%` : 'no bar');
 const central = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+/** One market search for LATEST.md: its query, how many results came back and its cost; or why it has none. */
+const marketSearchOf = (r) => {
+  if (r.outcome === 'not_sent') return `${r.label} not sent (${r.why})`;
+  if (r.outcome !== 'ok') return `${r.label} "${r.query}" had no answer (${r.outcome})`;
+  return `${r.label} "${r.query}" returned ${r.results ?? 'unreadable'} result${r.results === 1 ? '' : 's'}, $${r.costUsd}`;
+};
 const WHY = { move: (p) => `move ranks ${p.moveRank} of its last ${SETTINGS.lookbackMoves}`, volume: (p) => `volume ${p.volumeRatio.toFixed(1)}x its 20-day average`, results_after_prior_close: () => 'reported after the prior close', results_before_open: () => 'reported before this open', results_after_close: () => 'reports after this close' };
 
 export function latestOf(dir, report, nowMs) {
@@ -186,13 +198,15 @@ export function latestOf(dir, report, nowMs) {
     if (!n.written) { L.push(`## ${n.night}: not saved`, '', n.why ?? 'its file already exists, so it was left as it was.', ''); continue; }
     L.push(`## ${n.night} (${n.capture === 'same_night' ? 'saved the same night' : `saved ${n.daysLate} day(s) late`})`, '');
     L.push(`Market: SPY ${pct(n.spy)}. Sector funds: ${n.funds.map((f) => `${f.symbol} ${pct(f.movePct)}`).join(', ')}.`, '');
+    L.push(`Market searches: ${n.market.map(marketSearchOf).join('; ')}.`, '');
     const timed = n.results.filter((r) => r.when !== 'untimed');
     L.push(`Results: ${timed.length ? timed.map((r) => `${r.symbol} ${r.when.replace(/_/g, ' ')}`).join(', ') : 'no listed company reported in the window'}${n.results.length > timed.length ? ` (and ${n.results.length - timed.length} with no time given)` : ''}.`, '');
-    if (n.picks.length === 0) L.push(`Picked: none of the ${STOCKS.length} names. No search was made.`, '');
+    const marketSent = n.market.filter((r) => r.outcome !== 'not_sent').length;
+    if (n.picks.length === 0) L.push(`Picked: none of the ${STOCKS.length} names, so no stock search was made. ${marketSent} market search${marketSent === 1 ? '' : 'es'} sent, $${n.searches.usd}.`, '');
     else {
       L.push(`Picked ${n.picks.length} of ${STOCKS.length} names${n.overLimit.length ? ` (${n.overLimit.length} more were past the limit of ${SETTINGS.maxPicks}: ${n.overLimit.join(', ')})` : ''}:`, '', '| # | Name | Move | Why picked |', '|---|---|---|---|');
       for (const p of n.picks) L.push(`| ${p.n} | ${p.company} (${p.symbol}) | ${pct(p.movePct)} | ${p.reasons.map((r) => WHY[r](p)).join('; ')} |`);
-      L.push('', `Searches: ${n.searches.sent} sent, $${n.searches.usd}. Text extracts ${n.searches.textExtracts}${n.searches.textDroppedBecause ? ` (${n.searches.textDroppedBecause})` : ''}.${n.searches.namesDropped.length ? ` Left out to fit $${SETTINGS.capUsd}: ${n.searches.namesDropped.join(', ')}.` : ''}${n.searches.stoppedBecause ? ` Stopped: ${n.searches.stoppedBecause}.` : ''}`, '');
+      L.push('', `Searches: ${n.searches.sent} sent, the market searches included, $${n.searches.usd}. Text extracts ${n.searches.textExtracts}${n.searches.textDroppedBecause ? ` (${n.searches.textDroppedBecause})` : ''}.${n.searches.namesDropped.length ? ` Left out to fit $${SETTINGS.capUsd}: ${n.searches.namesDropped.join(', ')}.` : ''}${n.searches.stoppedBecause ? ` Stopped: ${n.searches.stoppedBecause}.` : ''}`, '');
     }
   }
   for (const o of report.outcomes) L.push(`Outcome saved for ${o.night}: closes through ${o.through}${o.missing ? ` (${o.missing} symbol(s) with a gap)` : ''}.${o.written ? '' : ' (It already existed and was left as it was.)'}`);
