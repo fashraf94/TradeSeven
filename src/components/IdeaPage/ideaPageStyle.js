@@ -28,8 +28,10 @@ const NAME = 'idea-page';
 /** The first mark's cell is a container too, so its two figures go one under the other when the cell, not the page, is
  * too narrow for both side by side: under 128 px of content, where two dollar figures of ten characters ("+$1,034.50")
  * and the first label no longer fit beside each other in a mono font of 0.55 em a figure (Consolas, measured). In one
- * of 0.6 em (SF Mono) they need about 136 px, so a cell of 128 to 136 px lets them reach up to 8 px into its 12 px
- * padding: never past its border, nor into each other (the build report, IQ-48). */
+ * of 0.6 em they need about 136 px, so a cell of 128 to 136 px lets ten characters reach into its 12 px padding, and
+ * eleven (a sum of $10,000 or more) can meet by about 2 px (Courier New, measured; the build report, IQ-48).
+ * Side by side, the two figures share the cell's two rows, labels in the first and values in the second, so the values
+ * stay level when one label takes two lines. */
 const CELL = 'ip-so-far';
 export const FIGURES_STACK_BELOW_PX = 128;
 /** The widths at which the layout changes, in px of the page's own root (IC-3). */
@@ -62,9 +64,10 @@ export const IP_CSS = `
 .ip-row, .ip-col { display: flex; flex-direction: column; gap: var(--ip-gap); min-width: 0; }
 .ip-names { display: grid; grid-template-columns: repeat(var(--ip-names-many), minmax(0, 1fr)); gap: 6px; }
 .ip-so-far { container-type: inline-size; container-name: ${CELL}; }
-.ip-figures { display: grid; grid-template-columns: auto auto; justify-content: start; gap: var(--ip-fig-gap); }
+.ip-figures { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; justify-content: start; column-gap: var(--ip-fig-gap); row-gap: 1px; }
+.ip-figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 1px; align-items: start; min-width: 0; }
 ${AT_RULE} ${CELL} (max-width: ${FIGURES_STACK_BELOW_PX - 0.02}px) {
-  .ip-figures { grid-template-columns: minmax(0, 1fr); }
+  .ip-figures { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--ip-fig-gap); }
 }
 .ip-pin:focus-visible { outline: 2px solid ${IB.teal}; outline-offset: 2px; border-radius: 50%; }
 ${AT_RULE} ${NAME} (max-width: ${NARROW_BELOW_PX - 0.02}px) {

@@ -17,8 +17,10 @@
 // design's desktop frame draws them. Nothing is reordered, so the tab order is the reading order.
 // Entering and bought today (IC-2) draw only the head, the thesis and the names.
 //
-// SELECTION (IC-9) is the page's only state: the selected pin's place in the reader's pins, the model's opening pin until
-// one is chosen. "Last night" is left out while the selected pin's night is the newest (repeatsLastNight).
+// SELECTION (IC-9) is the page's only state: which pin was chosen, the model's opening pin until one is. A pin is kept
+// by what it is (its kind and its two sessions), not by its place in the list, so a new view of the same idea, whose
+// pins have moved up a place, keeps the same pin pressed; a pin no longer in the view gives way to the opening pin.
+// "Last night" is left out while the selected pin's night is the newest (repeatsLastNight).
 //
 // THE HUB'S RULES (spec RP-1, RP-7, RP-13). No effect, timer, listener, observer or read; no ref and no measure; event
 // handlers are React props. Imports: React, the model, this folder's parts and style, and the book's (PracticeField/).
@@ -35,6 +37,16 @@ import { IB } from '../PracticeField/ideaBookStyle';
 /** The states whose idea has its first close: the marks, the chart, the nights and the foot are drawn (IC-2). */
 const RUNNING = ['holding', 'selling'];
 
+/** Each pin's name for the choice: its kind and its two sessions, and how many pins before it share those (C-9 allows it). */
+function pinNames(pins) {
+  const seen = {};
+  return pins.map((p) => {
+    const what = `${p.kind}|${p.from}|${p.to}`;
+    seen[what] = (seen[what] || 0) + 1;
+    return `${what}|${seen[what]}`;
+  });
+}
+
 export default function IdeaPage({ view }) {
   const read = useMemo(() => readIdeaView(view), [view]);
   const [chosen, setChosen] = useState(null);
@@ -43,8 +55,10 @@ export default function IdeaPage({ view }) {
   const running = RUNNING.includes(page.state);
 
   const pins = running && page.chart ? page.pins : [];
-  // The opening pin until one is chosen; a choice past the end of a new view's pins falls back to its opening pin.
-  const selected = chosen !== null && chosen < pins.length ? chosen : openingPin(pins);
+  // The chosen pin, wherever a new view puts it; the opening pin until one is chosen, or once the chosen one has gone.
+  const names = pinNames(pins);
+  const kept = chosen === null ? -1 : names.indexOf(chosen);
+  const selected = kept >= 0 ? kept : openingPin(pins);
   const pin = selected >= 0 ? pins[selected] : null;
   const nights = running ? page.nights : null;
   const newest = lastNight(nights);
@@ -67,7 +81,7 @@ export default function IdeaPage({ view }) {
         <div className="ip-row ip-row-low">
           <div className="ip-col">
             {running && page.chart ? (
-              <ChartBlock chart={page.chart} pins={pins} legend={page.pinsLegend} selected={selected} onSelect={setChosen} />
+              <ChartBlock chart={page.chart} pins={pins} legend={page.pinsLegend} selected={selected} onSelect={(k) => setChosen(names[k])} />
             ) : null}
             {page.names ? <div className="ip-names-box"><Names names={page.names} /></div> : null}
             {showLast ? <div className="ip-last-box"><LastNight label={page.nightLabels.last} night={newest} /></div> : null}

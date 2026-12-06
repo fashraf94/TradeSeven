@@ -18,7 +18,7 @@ import { parse } from '@babel/parser';
 import IdeaPage from './IdeaPage';
 import { CHART_BOX, THESIS_PARTS, readIdeaView, chartGeometry, pinGeometry, openingPin, nightOf, lastNight, repeatsLastNight } from './ideaPageModel';
 import { ENTRY_HEAD } from './IdeaPageParts';
-import { IP_CSS } from './ideaPageStyle';
+import { IP_CSS, FIGURES_STACK_BELOW_PX } from './ideaPageStyle';
 import { markedView } from './__fixtures__/markedView.js';
 import { Quote } from '../PracticeField/IdeaBookParts';
 import { IB, signColor } from '../PracticeField/ideaBookStyle';
@@ -58,6 +58,11 @@ const press = (el) => act(() => { el.click(); });
 /** The page's parts, in the order they are drawn. */
 const partsOf = (host) => [...host.querySelectorAll('[data-ip-part]')].map((el) => el.getAttribute('data-ip-part'));
 const pinButtons = (host) => [...host.querySelectorAll('[data-ip-plot] button')];
+/** Enter and Space as a browser sends them, down, press and up: with their key, their code and their character code. */
+const keyEvents = () => ['keydown', 'keypress', 'keyup'].flatMap((type) => [['Enter', 'Enter', 13], [' ', 'Space', 32]].map(([key, code, n]) => [
+  `${type} ${code}`,
+  new KeyboardEvent(type, { key, code, keyCode: n, charCode: type === 'keypress' ? n : 0, which: n, bubbles: true, cancelable: true }),
+]));
 const panelOf = (host) => host.querySelector('[data-ip-part="pin-panel"]');
 
 /** One declaration of an element's own style, read from its attribute as written (jsdom knows no SVG properties). */
@@ -165,6 +170,20 @@ function signFaults(host, page) {
 const repeating = () => planted(11, (v) => {
   v.pins.push({ kind: 'shake', from: 10, to: 11, fact: '16 to 17 Nov · fell 2.0% · XLP rose 0.2%', tag: 'Fell alone', night: 3 });
 });
+/**
+ * Sample 10 the next night, as the server builds it (RP-8): a new final close, its night and a new shake from 19 to 20.
+ * Five pins at most, so the oldest shake drops out and every pin after it moves up a place.
+ */
+const nextNight = () => planted(10, (v) => {
+  v.chart.points.push({ i: 20, idea: -4.1, context: 1.2, final: true });
+  const last = v.nights[v.nights.length - 1];
+  v.nights.push({ ...JSON.parse(JSON.stringify(last)), i: 20, label: '16 Nov', call: { ...last.call, date: '16 Nov' } });
+  v.pins = [...v.pins.slice(1), { kind: 'shake', from: 19, to: 20, fact: '13 to 16 Nov · fell 2.9% · XLK fell 0.1%', tag: 'Fell with XLK', night: v.nights.length - 1 }];
+  v.morePins = '4 more shakes';
+  v.foot = { ...v.foot, day: 20, progress: 20 / 60, text: '40 sessions left' };
+});
+/** Sample 10 with a fifth pin on the fourth's sessions and of its kind (C-9 allows two). */
+const twinPins = () => planted(10, (v) => { v.pins[4] = { ...v.pins[3], fact: 'A second shake on the same sessions' }; });
 /** Sample 1 with its eleventh close not final: its last final close stands alone, a run of one point (IB-25). */
 const loneLast = () => planted(1, (v) => { v.chart.points[10] = { i: 10, idea: null, context: null, final: false }; });
 
@@ -446,7 +465,8 @@ const textsIn = (nodes) => nodes.flatMap((n) => (n.type === 'StringLiteral' ? [n
 /**
  * An effect, a timer, a listener, an observer, a ref, a measure, a read of the window, the device, the address or the
  * clock, or a key handler of the page's own (spec RP-1, RP-7; the prompt's section 1; the hub's lists, F2). Also any
- * handler set on an element or a global (`x.onresize = f`) and any use of `import.meta` (its build switches).
+ * handler set on an element or a global (`x.onresize = f`), any use of `import.meta` (its build switches), and any
+ * handler prop but a pin's `onClick`: a key, pointer or capture handler could hold back what a plain button does.
  */
 const ACTIVITY = ['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useSyncExternalStore', 'useRef', 'createRef', 'ref', 'setTimeout',
   'setInterval', 'requestAnimationFrame', 'requestIdleCallback', 'queueMicrotask', 'addEventListener', 'addListener', 'subscribe',
@@ -465,6 +485,13 @@ const activityIn = (src) => {
       if (typeof key === 'string' && /^on[a-z]+$/.test(key)) found.push(`a handler set as .${key}`);
     }
     if (n.type === 'MetaProperty' && n.meta.name === 'import') found.push('import.meta');
+    // On an element of the document (a lower-case tag): any handler but onClick, and any props spread in.
+    if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier' && /^[a-z]/.test(n.name.name)) {
+      for (const a of n.attributes) {
+        if (a.type === 'JSXSpreadAttribute') found.push(`props spread on <${n.name.name}>`);
+        else if (a.name.type === 'JSXIdentifier' && /^on[A-Z]/.test(a.name.name) && a.name.name !== 'onClick') found.push(`${a.name.name} on <${n.name.name}>`);
+      }
+    }
   }
   return found;
 };
@@ -538,6 +565,37 @@ function stylesheetFaults(css) {
 /** A presentation attribute that carries a colour (BUILD_RULES §10): on the SVG, colours go through style. */
 const COLOUR_ATTRIBUTES = ['fill', 'stroke', 'color', 'stopColor', 'floodColor', 'lightingColor', 'stop-color', 'flood-color', 'lighting-color'];
 const colourAttributesIn = (src) => nodesOf(src).filter((n) => n.type === 'JSXAttribute' && n.name.type === 'JSXIdentifier' && COLOUR_ATTRIBUTES.includes(n.name.name)).map((n) => n.name.name);
+/**
+ * What would give a pin's button a layer of its own (a stacking context). With one, every later pin's button is drawn
+ * over the earlier pins' marks, and a tap on a mark the player sees chooses another pin (IC-7). The button's style is
+ * read where it is written, in the module and in the stylesheet's rules for `.ip-pin`, so a layer set by a rule is seen too.
+ */
+const LAYERING = ['zIndex', 'transform', 'translate', 'rotate', 'scale', 'perspective', 'opacity', 'filter', 'backdropFilter', 'isolation',
+  'willChange', 'contain', 'containerType', 'mixBlendMode', 'clipPath', 'mask', 'maskImage', 'WebkitMask', 'WebkitMaskImage', 'WebkitBackdropFilter'];
+const kebab = (key) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^webkit-/, '-webkit-');
+function buttonLayersIn(src) {
+  const found = [];
+  for (const n of nodesOf(src)) {
+    if (n.type !== 'JSXOpeningElement' || n.name.type !== 'JSXIdentifier' || n.name.name !== 'button') continue;
+    for (const a of n.attributes) {
+      if (a.type === 'JSXSpreadAttribute') { found.push('props spread in'); continue; }
+      if (a.name.name !== 'style') continue;
+      const o = a.value && a.value.expression;
+      if (!o || o.type !== 'ObjectExpression') { found.push('a style not written out'); continue; }
+      for (const p of o.properties) {
+        if (p.type !== 'ObjectProperty') { found.push('a style spread in'); continue; }
+        const key = p.key.type === 'Identifier' ? p.key.name : literalOf(p.key);
+        if (LAYERING.includes(key)) found.push(key);
+        if (key === 'position' && literalOf(p.value) !== 'absolute') found.push('position');
+      }
+    }
+  }
+  return found;
+}
+/** The same, in the stylesheet's rules for the pins' buttons. */
+const stylesheetLayersFor = (css, selector) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  .filter((m) => m[1].includes(selector))
+  .flatMap((m) => LAYERING.map(kebab).filter((prop) => new RegExp(`(^|[\\s;])${prop}\\s*:`).test(m[2])));
 
 /** Each scan, the defects planted to prove it sees them, and a clean module it passes. */
 const SCANS = [
@@ -548,6 +606,8 @@ const SCANS = [
     'window.onresize = go;', 'document.body.onkeydown = go;', "el['onclick'] = go;", 'const wide = innerWidth >= 900;', 'const y = el.scrollTop;',
     'const q = new URLSearchParams(location.search);', 'const dev = import.meta.env.DEV;', "const c = new BroadcastChannel('a');", 'mq.addListener(go);',
     'const now = Date.now();', 'const on = navigator.onLine;', '<button onKeyDown={(e) => e.preventDefault()} />;', 'store.subscribe(go);',
+    '<button onKeyPressCapture={(e) => e.preventDefault()} />;', '<button onPointerDown={go} />;', '<div onClickCapture={go} />;',
+    '<button {...{ onKeyDown: go }} />;',
   ] },
   { what: 'a request or a store', scan: requestsIn, planted: [
     "fetch('/api/a');", 'const x = new XMLHttpRequest();', "import { getDoc } from 'firebase/firestore';", "import db from '../../services/firestoreClient';",
@@ -568,7 +628,8 @@ const SCANS = [
   ] },
 ];
 const CLEAN = "import React from 'react';\nimport { IB } from '../PracticeField/ideaBookStyle';\n"
-  + "export const A = () => <svg><path d=\"M0 0\" style={{ stroke: IB.ink, fill: 'none' }} /><text style={{ color: 'var(--ip-fig)' }}>x</text></svg>;\n";
+  + "export const A = () => <svg><path d=\"M0 0\" style={{ stroke: IB.ink, fill: 'none' }} /><text style={{ color: 'var(--ip-fig)' }}>x</text></svg>;\n"
+  + 'export const B = ({ go }) => <button type="button" onClick={() => go(1)}>x</button>;\n';
 
 describe('row 5: the guards, by scanning the folder\'s own modules', () => {
   it('the scans read the folder\'s modules, in its subfolders too: the page\'s four and the model', () => {
@@ -633,6 +694,8 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     const at = pinGeometry(page.pins, page.chart);
     const buttons = pinButtons(draw(sample(n)));
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(page.pins.map((p) => p.fact));
+    // Nothing else names them: a name taken from another element would win over the fact.
+    expect(buttons.filter((b) => b.hasAttribute('aria-labelledby') || b.hasAttribute('aria-hidden') || b.hasAttribute('role'))).toEqual([]);
     expect(buttons.map((b) => b.getAttribute('data-ip-pin'))).toEqual(page.pins.map((_, k) => String(k)));
     buttons.forEach((b, k) => {
       expect(b.tagName).toBe('BUTTON');
@@ -710,26 +773,81 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       expect(partsOf(host).includes('last-night'), `pin ${k}`).toBe(shown);
     }
   });
+  it('a new view of the same idea keeps the chosen pin pressed wherever its list moved it, and the panel still names it (sample 10, the next night)', () => {
+    const next = nextNight();
+    expect(readIdeaView(next).problems).toEqual([]);
+    const before = pageOf(sample(10));
+    const after = pageOf(next);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() => root.render(<IdeaPage view={sample(10)} />));
+    const panel = panelOf(host);
+    const pressed = () => pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true');
+    // Every pin the next night keeps: each has moved up one place.
+    for (const k of [1, 2, 3, 4]) {
+      press(pinButtons(host)[k]);
+      act(() => root.render(<IdeaPage view={next} />));
+      expect(after.pins[k - 1].fact).toBe(before.pins[k].fact);
+      expect(pressed(), `pin ${k}`).toEqual(after.pins.map((_, j) => j === k - 1));
+      expect(panelOf(host)).toBe(panel);
+      expect(panelOf(host).querySelector('[data-ip-fact]').textContent).toBe(before.pins[k].fact);
+      act(() => root.render(<IdeaPage view={sample(10)} />));
+      expect(pressed(), `pin ${k}, back`).toEqual(before.pins.map((_, j) => j === k));
+    }
+  });
+  it('a new view without the chosen pin presses its own opening pin (sample 10, the next night, its oldest shake chosen)', () => {
+    const next = nextNight();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() => root.render(<IdeaPage view={sample(10)} />));
+    press(pinButtons(host)[0]);
+    act(() => root.render(<IdeaPage view={next} />));
+    const open = openingPin(pageOf(next).pins);
+    expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true')).toEqual(pageOf(next).pins.map((_, j) => j === open));
+  });
+  it('two pins of one kind on the same sessions are chosen apart', () => {
+    const view = twinPins();
+    expect(readIdeaView(view).problems).toEqual([]);
+    const host = draw(view);
+    for (const k of [3, 4, 3, 0, 4]) {
+      press(pinButtons(host)[k]);
+      expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true'), `pin ${k}`).toEqual([0, 1, 2, 3, 4].map((j) => j === k));
+    }
+  });
   it.each(PIN_SAMPLES)('sample %i: each pin is a plain button that lets Enter and Space through, so a browser chooses it on either (the harness presses both)', (n) => {
     const host = draw(sample(n));
     for (const b of pinButtons(host)) {
       expect(b instanceof HTMLButtonElement).toBe(true);
       expect(b.disabled).toBe(false);
       expect(b.getAttribute('role')).toBeNull();
-      for (const type of ['keydown', 'keyup', 'keypress']) {
-        for (const key of ['Enter', ' ']) {
-          let goesOn = true;
-          act(() => { goesOn = b.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })); });
-          expect(goesOn, `${type} ${key === ' ' ? 'Space' : key} on pin ${b.getAttribute('data-ip-pin')}`).toBe(true);
-        }
+      for (const [what, event] of keyEvents()) {
+        let goesOn = true;
+        act(() => { goesOn = b.dispatchEvent(event); });
+        expect(goesOn, `${what} on pin ${b.getAttribute('data-ip-pin')}`).toBe(true);
       }
     }
   });
-  it('its control: a pin whose key is held back is seen', () => {
+  it('its control: a key held back is seen, by a listener or by a React handler of any of the three kinds, read by key or by code', () => {
     const host = draw(sample(10));
     const b = pinButtons(host)[0];
     b.addEventListener('keydown', (e) => e.preventDefault());
-    expect(b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(false);
+    expect(b.dispatchEvent(keyEvents()[0][1])).toBe(false);
+    // React hands a keypress on only when it carries a character code, so the events carry the codes a browser sends.
+    const stop = (e) => e.preventDefault();
+    const byCode = (e) => { if (e.keyCode === 13 || e.keyCode === 32 || e.charCode === 13 || e.charCode === 32) e.preventDefault(); };
+    for (const [name, handler, type] of [['onKeyDown', byCode, 'keydown'], ['onKeyUp', stop, 'keyup'], ['onKeyPress', byCode, 'keypress'], ['onKeyPressCapture', stop, 'keypress']]) {
+      const holder = document.createElement('div');
+      document.body.appendChild(holder);
+      const root = createRoot(holder);
+      roots.push(root);
+      act(() => root.render(<button type="button" {...{ [name]: handler }}>x</button>));
+      const held = keyEvents().filter(([what]) => what.startsWith(type)).map(([, event]) => holder.firstChild.dispatchEvent(event));
+      expect(held, name).toEqual([false, false]);
+    }
   });
   it.each(PIN_SAMPLES)('sample %i: each pin\'s mark is drawn inside its own button, in its kind\'s shape, and nothing lets a tap pass through it', (n) => {
     const page = pageOf(sample(n));
@@ -763,6 +881,44 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     check();
     for (const b of pinButtons(host)) { press(b); check(); }
   });
+  it('a pin\'s button makes no layer of its own, so every mark is drawn over every button (and the scan sees each planted layer)', () => {
+    const chart = sourceOf('IdeaPageChart.jsx');
+    expect(nodesOf(chart).filter((n) => n.type === 'JSXOpeningElement' && n.name.name === 'button')).toHaveLength(1);
+    expect(buttonLayersIn(chart)).toEqual([]);
+    expect(stylesheetLayersFor(IP_CSS, '.ip-pin')).toEqual([]);
+    const anchor = "margin: '-22px 0 0 -22px',";
+    const placed = "position: 'absolute', left: across(at[k].x)";
+    for (const a of [anchor, placed]) expect(chart.split(a), a).toHaveLength(2);
+    for (const extra of ["transform: 'translate(-22px, -22px)',", 'zIndex: 3,', 'opacity: 0.99,', "isolation: 'isolate',", "willChange: 'transform',", "filter: 'none',", '...lift,']) {
+      expect(buttonLayersIn(chart.replace(anchor, `${anchor} ${extra}`)).length, extra).toBeGreaterThan(0);
+    }
+    expect(buttonLayersIn(chart.replace(placed, "position: 'relative', left: across(at[k].x)"))).toEqual(['position']);
+    expect(buttonLayersIn('const b = <button {...props} />;')).toEqual(['props spread in']);
+    for (const rule of ['.ip-pin { transform: translate(-50%, -50%); }', '.ip-pin { z-index: 3; }', '.ip-plot .ip-pin:hover { opacity: 0.9; }', '.ip-pin { will-change: transform; }']) {
+      expect(stylesheetLayersFor(`${IP_CSS}\n${rule}`, '.ip-pin').length, rule).toBeGreaterThan(0);
+    }
+  });
+  it.each([9, 11])('sample %i: every delisting mark keeps a border of its own colour, wherever it is drawn: on the chart, in the legend, on a name and in the panel', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    const seen = new Set();
+    const check = () => {
+      for (const mark of host.querySelectorAll('[data-ip-pin-mark="delisted"]')) {
+        const place = mark.closest('[data-ip-plot]') ? 'chart' : mark.closest('[data-ip-part="legend"]') ? 'legend' : mark.closest('[data-ip-name]') ? 'name' : mark.closest('[data-ip-part="pin-panel"]') ? 'panel' : 'elsewhere';
+        seen.add(place);
+        expect(styleOf(mark.firstElementChild, 'border'), place).toContain(IB.ink);
+      }
+    };
+    check();
+    for (const b of pinButtons(host)) { press(b); check(); }
+    const onAPin = page.pins.some((p) => p.kind === 'delisted');
+    const onAName = (page.names || []).some((nm) => nm.state === 'delisted');
+    expect(onAPin).toBe(true);
+    expect([...seen].sort()).toEqual(['chart', 'legend', ...(onAName ? ['name'] : []), 'panel']);
+  });
+  it('the delisting marks are checked in all four places: sample 9 has a delisted name', () => {
+    expect(pageOf(sample(9)).names.some((nm) => nm.state === 'delisted')).toBe(true);
+  });
   it('the pins\' shapes are checked: the samples hold a shake, a sale at its line and a delisting', () => {
     const kinds = new Set(PIN_SAMPLES.flatMap((n) => pageOf(sample(n)).pins.map((p) => p.kind)));
     expect([...kinds].sort()).toEqual(['delisted', 'shake', 'sold_at_line']);
@@ -790,7 +946,8 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text, c.labels.entry, c.labels.today, c.labels.review,
       ...(c.line ? [c.line.label] : []), ...page.pins.map((p) => p.fact),
     ]);
-    // What is drawn of the same words is hidden, so nothing is read twice.
+    // What is drawn of the same words is hidden, so the key, the dates and the line are read once, in the list. Each pin's
+    // fact is read again as its button's name (and a third time in the panel when it is chosen).
     for (const t of textNodesOf(host.querySelector('[data-ip-part="chart"]'))) {
       if (!list.contains(t)) expect(t.parentElement.closest('[aria-hidden="true"], [data-ip-part="legend"]'), t.nodeValue).not.toBeNull();
     }
@@ -983,8 +1140,36 @@ describe('row 8: the states (spec §4; IC-2)', () => {
     expect(cell.className).toBe('ip-so-far');
     const boxes = [...cell.querySelectorAll('[data-ip-figure-box]')];
     expect(boxes[0].parentElement.className).toBe('ip-figures');
+    expect(boxes.map((b) => b.className)).toEqual(['ip-figure', 'ip-figure']);
     expect(boxes.map((b) => textNodesOf(b).map((t) => t.nodeValue))).toEqual([[s.gainOrLoss.label, s.gainOrLoss.text, s.gainOrLoss.sub], [s.against.label, s.against.text, s.against.sub]]);
     expect(boxes.map((b) => styleOf(b.firstElementChild, 'white-space'))).toEqual(['nowrap', 'normal']);
+  });
+  it('the figures\' rules, which the harness measures: two rows shared by both figures, two columns each as wide as its figure, and one column in a cell under the point (and a changed rule is seen)', () => {
+    const AT = '@' + 'container';
+    const rules = [
+      '.ip-so-far { container-type: inline-size; container-name: ip-so-far; }',
+      '.ip-figures { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; justify-content: start; column-gap: var(--ip-fig-gap); row-gap: 1px; }',
+      '.ip-figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 1px; align-items: start; min-width: 0; }',
+      `${AT} ip-so-far (max-width: ${FIGURES_STACK_BELOW_PX - 0.02}px) {\n  .ip-figures { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--ip-fig-gap); }\n}`,
+    ];
+    const missing = (css) => rules.filter((r) => !css.includes(r));
+    expect(FIGURES_STACK_BELOW_PX).toBe(128);
+    expect(missing(IP_CSS)).toEqual([]);
+    for (const [was, now] of [['grid-template-columns: auto auto;', 'grid-template-columns: repeat(2, minmax(0, 1fr));'],
+      ['grid-template-columns: minmax(0, 1fr); grid-template-rows: none;', 'grid-template-rows: none;'], ['grid-template-rows: subgrid;', '']]) {
+      expect(missing(IP_CSS.replace(was, now)), was).toHaveLength(1);
+    }
+  });
+  it.each(SAMPLES)('sample %i: the page\'s headings are the subject and the thesis\'s label, and nothing else', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    const headings = [...host.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')].map((h) => [h.tagName, h.textContent]);
+    expect(headings).toEqual([...(page.head ? [['H2', page.head.subject]] : []), ...(page.thesis ? [['H3', page.thesis.label]] : [])]);
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).chart && ['holding', 'selling'].includes(pageOf(sample(n)).state)))('sample %i: the chart keeps the model\'s box, its height from the box\'s proportions alone (IC-7)', (n) => {
+    const plot = draw(sample(n)).querySelector('[data-ip-plot]');
+    expect(plot.querySelector('svg').getAttribute('viewBox')).toBe(`0 0 ${CHART_BOX.width} ${CHART_BOX.height}`);
+    expect(['aspect-ratio', 'height', 'min-height', 'max-height'].map((p) => styleOf(plot, p))).toEqual([`${CHART_BOX.width} / ${CHART_BOX.height}`, null, null, null]);
   });
   it('the today date: under the last close, on the dates\' own row early in the sessions and on a line of its own later on', () => {
     const late = planted(1, (v) => { v.chart.sessions = 12; v.foot.of = 12; v.foot.progress = 11 / 12; });

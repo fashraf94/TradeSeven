@@ -108,11 +108,12 @@ function FigureValue({ figure }) {
 
 /**
  * One figure under its label, so a reader meets each label just before its figure. The first label stays on one line,
- * as the design keeps "Gain or loss"; the second may wrap, as the design's "Against" does.
+ * as the design keeps "Gain or loss"; the second may wrap, as the design's "Against" does. Its two lines sit in the
+ * cell's two rows (ideaPageStyle.js), so the two values stay level.
  */
 function Figure({ figure, whole }) {
   return (
-    <span data-ip-figure-box="" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+    <span data-ip-figure-box="" className="ip-figure">
       <span style={{ fontSize: 'var(--ip-fig-label)', lineHeight: 1.25, color: IB.ink2, whiteSpace: whole ? 'nowrap' : 'normal' }}>{figure.label}</span>
       <FigureValue figure={figure} />
     </span>
