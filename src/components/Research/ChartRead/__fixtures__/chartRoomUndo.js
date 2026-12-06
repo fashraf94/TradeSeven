@@ -12,6 +12,8 @@
 //         under it where it shows) goes back to the eyebrow and the date in one row; CARD_BOX's `height: 100%` goes back.
 //   LT-1  the Levels card's footer row ([data-levels-foot-row]) is unwrapped, the footer's and FA-1's line's types go back;
 //         "Below 1:1 at this close." goes back to the ratio's type, under the ratio's row where the card is stacked.
+//   RT1-1 (review) the Rule chip's kept place in a phone's bar where the chip is not drawn ([data-rule-slot]: hidden, out
+//         of the accessibility tree, the chip's label in an unlit pill, last in the bar's toggles) is removed.
 // Returns how many of each it undid, for each caller's premise.
 
 import { ST, MONO } from '../../Sheet/sheetTheme.js';
@@ -52,16 +54,16 @@ const fail = (what) => { throw new Error(`chartRoomUndo: ${what}`); };
 
 /** Where this build's markup can be: a tree holding none of it needs no copy (jsdom cannot clone every page, e.g. a
  * button whose style holds a background shorthand). */
-export const CHART_ROOM_MARKUP = '[data-strip-sizer], [data-chart-read-header], [data-strip-card-kind], [data-strip-track], [data-chart-read-strip], [data-levels-foot-row], [data-levels-below-one]';
+export const CHART_ROOM_MARKUP = '[data-strip-sizer], [data-chart-read-header], [data-strip-card-kind], [data-strip-track], [data-chart-read-strip], [data-levels-foot-row], [data-levels-below-one], [data-rule-slot]';
 
 /**
  * Undo the build's markup on `root` (a copy: it is changed in place) and return the counts undone.
  * @param {Element} root
- * @returns {{ sizers: number, headers: number, boxes: number, tracks: number, strips: number, footRows: number, belowOnes: number }}
+ * @returns {{ sizers: number, headers: number, boxes: number, tracks: number, strips: number, footRows: number, belowOnes: number, slots: number }}
  */
 export function undoChartRoom(root) {
   const doc = root.ownerDocument;
-  const n = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0 };
+  const n = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0, slots: 0 };
   // NR-1: the sizers — hidden, inert, out of the accessibility tree, never the shown card, in the cards' one cell.
   for (const z of [...root.querySelectorAll('[data-strip-sizer]')]) {
     const ok = z.getAttribute('aria-hidden') === 'true' && z.hasAttribute('inert') && z.style.visibility === 'hidden'
@@ -124,6 +126,15 @@ export function undoChartRoom(root) {
     b.setAttribute('style', styleText(doc, RATIO));
     if (row.closest('[data-strip-card-kind="levels"]')?.getAttribute('data-levels-cols') !== '2') row.after(b);
     n.belowOnes += 1;
+  }
+  // RT1-1: the Rule chip's kept place.
+  for (const s of [...root.querySelectorAll('[data-rule-slot]')]) {
+    const pill = s.firstElementChild;
+    const ok = s.tagName === 'SPAN' && s.getAttribute('aria-hidden') === 'true' && s.style.visibility === 'hidden' && s.children.length === 1
+      && pill?.tagName === 'SPAN' && pill.textContent === C.ruleChip && s.parentElement?.lastElementChild === s && !s.querySelector('button, [tabindex]');
+    if (!ok) fail('a Rule chip\'s place that is not RT1-1\'s');
+    s.remove();
+    n.slots += 1;
   }
   return n;
 }

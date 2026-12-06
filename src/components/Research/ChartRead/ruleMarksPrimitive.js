@@ -360,25 +360,31 @@ export function placeDots(bars, strokes, { spacing, top = 0, bottom = null } = {
     // Below the bar only where the stack's lowest dot stays inside the pane.
     const cb = Math.max(...below.map((d) => d.y + d.r)) <= B ? clearOf(below) : -Infinity;
     const need = (side) => DOT_CLEAR + (b.was && b.was !== side ? DOT_HYST : 0);
-    // A bar lifted now keeps its lift while it still clears (`liftYs`: its dots' ys where the library draws them).
-    const kept = b.was === 'lift' && Array.isArray(b.liftYs) && b.liftYs.length === geo.length && b.liftYs.every(isNum)
-      ? geo.map((g, i) => ({ id: g.id, x: b.x, y: b.liftYs[i], r: g.r, S: g.S })) : null;
+    const topOf = (ds) => Math.min(...ds.map((d) => d.y - d.r));
     let side = null; let at = null;
     if (ca >= need('aboveBar')) { side = 'aboveBar'; at = above; }
     else if (cb >= need('belowBar')) { side = 'belowBar'; at = below; }
-    else if (kept && clearOf(kept) >= DOT_CLEAR && Math.min(...kept.map((d) => d.y - d.r)) >= T) { side = 'lift'; at = kept; }
     else {
       // Lifted: the least lift that clears every stroke, the stack's top dot staying inside the pane under the inset.
-      const topOf = (ds) => Math.min(...ds.map((d) => d.y - d.r));
-      let best = { c: Math.max(ca, cb), side: ca >= cb ? 'aboveBar' : 'belowBar', ds: ca >= cb ? above : below };
+      let best = { c: Math.max(ca, cb), side: ca >= cb ? 'aboveBar' : 'belowBar', ds: ca >= cb ? above : below, lift: null };
       for (let lift = 1; ; lift += 1) {
         const ds = stack('aboveBar', lift);
         if (topOf(ds) < T) break;
         const c = clearOf(ds);
-        if (c >= DOT_CLEAR) { best = { c, side: 'lift', ds }; break; }
-        if (c > best.c) best = { c, side: 'lift', ds };
+        if (c >= DOT_CLEAR) { best = { c, side: 'lift', ds, lift }; break; }
+        if (c > best.c) best = { c, side: 'lift', ds, lift: null };
       }
-      side = best.side; at = best.ds;
+      // A bar lifted now keeps its lift (`liftYs`: its dots' ys where the library draws them) while it still clears, stays
+      // under the inset, and is still a stack on its own bar (review RT1-7): every dot lifted alike over the library's
+      // place for it (within a pixel — the price scale has not pressed the stack together or spread it apart), at least
+      // not under that place, and no more than DOT_HYST over the least lift that clears now (not spread off its bar).
+      // Else lifted afresh. No redraw re-picks a lift that is still the bar's own.
+      const kept = b.was === 'lift' && Array.isArray(b.liftYs) && b.liftYs.length === geo.length && b.liftYs.every(isNum)
+        ? geo.map((g, i) => ({ id: g.id, x: b.x, y: b.liftYs[i], r: g.r, S: g.S })) : null;
+      const lifts = kept ? kept.map((d, i) => above[i].y - d.y) : null;
+      const keep = kept !== null && clearOf(kept) >= DOT_CLEAR && topOf(kept) >= T && lifts[0] >= 0
+        && lifts.every((l) => Math.abs(l - lifts[0]) <= 1) && (best.lift === null || lifts[0] <= best.lift + DOT_HYST);
+      if (keep) { side = 'lift'; at = kept; } else { side = best.side; at = best.ds; }
     }
     for (const d of at) out.push({ op: 'dot', id: d.id, side, x: d.x, y: d.y, r: d.r, S: d.S });
   }
@@ -895,11 +901,11 @@ export class RuleMarksPrimitive {
 
   /**
    * Review LV2-2; NR-3 (build prompt of 5 Dec 2026): with or without a plan in the scene, where the labels the library
-   * draws itself sit — today's price (the series' last bar) and each price line's own tag — so the tags and the marks'
-   * labels stack around them.
+   * draws itself sit — its last-value tag (the last bar in view's price: review RT1-3) and each price line's own tag — so
+   * the tags and the marks' labels stack around them.
    */
   _fixedYs(toY) {
-    return this._pricedYs(toY, this.fixedPrices, true);
+    return this._pricedYs(toY, this.fixedPrices, true, true);
   }
 
   /** Review LB2-2: while the plan is in the scene, the lines the chart draws itself — today's price line (the series' last
@@ -908,13 +914,24 @@ export class RuleMarksPrimitive {
     return this._pricedYs(toY, this.linePrices);
   }
 
-  /** Today's price (the series' last bar) and `more`'s prices as ys — while the plan is in the scene (or `always`); else none. */
-  _pricedYs(toY, more, always = false) {
+  /**
+   * The last price and `more`'s prices as ys — while the plan is in the scene (or `always`); else none. The last price is
+   * the tag's (`tag`: the library's last-value tag shows the last bar in view, lastValueData(false) — panned back, not the
+   * series' last bar; nothing in view, no tag; review RT1-3), else the price line's (the series' last bar).
+   */
+  _pricedYs(toY, more, always = false, tag = false) {
     if (!always && !this.scene?.plan) return [];
     const prices = [];
     try {
-      const last = this.attachedTo?.series?.dataByIndex?.(Number.MAX_SAFE_INTEGER, -1);
-      const v = last && (isNum(last.close) ? last.close : last.value);
+      const series = this.attachedTo?.series;
+      let v = null;
+      if (tag) {
+        const d = series?.lastValueData?.(false);
+        v = d && d.noData !== true ? d.price : null;
+      } else {
+        const last = series?.dataByIndex?.(Number.MAX_SAFE_INTEGER, -1);
+        v = last && (isNum(last.close) ? last.close : last.value);
+      }
       if (isNum(v)) prices.push(v);
     } catch { /* no bar */ }
     try {
@@ -1007,7 +1024,8 @@ export class RuleMarksPrimitive {
       if (!c || c.side !== v.side) return false;
       return v.side !== 'lift' || Math.abs(at.toY(c.price) - at.toY(v.price)) < 0.5;
     });
-    if (same) return;
+    // A side that takes ends the run (review RT1-4): only hand-backs that never take, one after another, count to the stop.
+    if (same) { this._dotRun = null; return; }
     let range = null;
     try { range = this.attachedTo?.chart?.timeScale?.()?.getVisibleLogicalRange?.() ?? null; } catch { range = null; }
     const key = [range?.from, range?.to, width, height].join('|');

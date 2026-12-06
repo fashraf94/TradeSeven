@@ -218,7 +218,7 @@ const renumber = (html) => {
   const ids = new Map();
   return html.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:/g, (m) => { if (!ids.has(m)) ids.set(m, `_id${ids.size}_`); return ids.get(m); });
 };
-const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0 };
+const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0, slots: 0 };
 // A page without the read's markup is hashed as it is (nothing to undo; jsdom cannot clone every page).
 const pageUndone = () => {
   if (!document.body.querySelector(CHART_ROOM_MARKUP)) return document.body;

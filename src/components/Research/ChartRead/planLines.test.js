@@ -215,7 +215,9 @@ describe("review LV2-2 — the tags and the marks' labels stack around the label
     const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, fixedPrices: () => [150] });
     const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, timeToIndex: (t) => t };
     const last = (i, dir) => (i === Number.MAX_SAFE_INTEGER && dir === -1 ? { time: 31, open: 98, high: 99.5, low: 97.6, close: 99 } : null);
-    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last }, requestUpdate() {} });
+    // the library's tag: the last bar in view's value (lastValueData(false); review RT1-3) — here the series' last bar, in view
+    const tag = () => ({ noData: false, price: 99, color: '#ffffff' });
+    p.attached({ chart: { timeScale: () => ts, paneSize: () => ({ width: 400, height: 300 }) }, series: { priceToCoordinate: at.toY, dataByIndex: last, lastValueData: tag }, requestUpdate() {} });
     p.setScene({ items: scene.items, stub: null });
     expect(p._fixedYs(at.toY)).toEqual([at.toY(99), at.toY(150)]);
     expect(p.priceAxisViews().map((v) => v.coordinate())).toEqual(axisLabels({ items: scene.items }, { toY: at.toY, format: formatPriceBare, height: 300, fixed: [at.toY(99), at.toY(150)] }).map((l) => l.labelY));

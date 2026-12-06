@@ -209,7 +209,7 @@ const live = () => {
   return e && e.series === candle && !rec.detached.includes(e.primitive) ? e.primitive : null;
 };
 /** One step: the view's HTML (hashed), the chart's state, and what the primitive draws and labels. */
-const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0 };
+const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0, slots: 0 };
 const snap = () => {
   const view = $('[data-shell-scroll="chart"]').cloneNode(true);
   for (const [k, v] of Object.entries(undoChartRoom(view))) undone[k] += v;
@@ -319,7 +319,8 @@ describe("CHART_LEVELS_MODE 'off': the Chart view is PR A's, byte for byte, on r
     }
     // NR-1 / NR-2: the undo did undo — sizers, headers, card boxes, tracks and strips on the phone's steps; nothing of LT-1
     // (levels off: no Levels card).
-    for (const k of ['sizers', 'headers', 'boxes', 'tracks', 'strips']) expect(undone[k], k).toBeGreaterThan(0);
+    // RT1-1 (review): and the Rule chip's kept place, on the phone's Battle steps.
+    for (const k of ['sizers', 'headers', 'boxes', 'tracks', 'strips', 'slots']) expect(undone[k], k).toBeGreaterThan(0);
     expect([undone.footRows, undone.belowOnes]).toEqual([0, 0]);
     // the strip did strip: the 30 read charts built across the 12 runs (3 records × 2 widths × 2 mounts), each with the room
     expect(stripped.n).toBe(30);

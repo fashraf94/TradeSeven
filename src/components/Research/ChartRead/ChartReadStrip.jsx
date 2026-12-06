@@ -69,14 +69,15 @@ function Card({ card, battle, weeklyHide, levelsTwoCol, headerTight = false }) {
  * plain text, or 1D's with its numbers and notes) — laid hidden in the cards' one cell, so the cell is as tall as the
  * tallest card of any state, from the first frame, and no swipe, tab, pill or timeframe later makes it grow. The levels
  * card's line from today's price (LV-5) in each sentence a live price can give it this open (`todaySizes`:
- * levelsCard.js levelsTodaySizes), where the card has that line. Pure.
+ * levelsCard.js levelsTodaySizes), wherever the card has a target — its line shown now or not yet (review RT1-2: the
+ * session's open, or the header's price coming in after the read, adds the line mid-open). Pure.
  * @returns {Array<{ key: string, card: object, battle: boolean, weeklyHide: boolean }>}
  */
 export function sizersOf(cards, { battle = false, weeklyHide = false, others = null, todaySizes = null } = {}) {
   const out = [];
   const sizes = Array.isArray(todaySizes) ? todaySizes : [];
   const todays = (c, prefix, b, w) => {
-    if (c.kind !== 'levels' || !c.today) return;
+    if (c.kind !== 'levels' || c.state !== 'full') return;
     sizes.forEach((t, i) => { if (t !== c.today) out.push({ key: `${prefix}t${i}:${c.key}`, card: { ...c, today: t }, battle: b, weeklyHide: w }); });
   };
   // The weekly note on 1W with SMA on (never on the Battle chart): where it is not shown now, a copy with it.
