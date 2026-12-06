@@ -229,6 +229,19 @@ describe('the spread: planted views', () => {
     expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
     expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
   });
+  it('the steps over a gap count among the 80: a gap of 20 sessions before the pin spends them all, and it stays', () => {
+    // A flat line of 64 sessions whose closes 10 to 29 are not final, so the line runs to 9 and again from 30; two sales
+    // on 30 and 31, 5.25 units apart. The 80 steps back from 30 reach 10, where no run passes, and place nothing.
+    const page = pageOf(planted(1, (v) => {
+      Object.assign(v, flatView(64, 40, [[30, 30], [31, 31]]));
+      for (let i = 10; i <= 29; i += 1) v.chart.points[i] = { i, idea: null, context: null, final: false };
+    }));
+    expect([drawnY(page.chart, 9), drawnY(page.chart, 10), drawnY(page.chart, 29.75), drawnY(page.chart, 30)].map((y) => y === null)).toEqual([false, true, true, false]);
+    expect(30 - PIN_STEPS * PIN_STEP).toBe(10);
+    const model = pinGeometry(page.pins, page.chart);
+    expect(apart(model[0], model[1])).toBe(5.25);
+    expect(spreadPins(page.pins, page.chart)).toEqual(model.map(({ x, y }) => ({ x, y })));
+  });
   it('a pin the model sets off the line, on a close that is not final, comes onto the line before it and slides on until clear (sample 9: a delisting on 10, a sale on 11)', () => {
     const page = pageOf(ninePinned([
       { kind: 'delisted', from: 10, to: 10, fact: 'A delisting' }, { kind: 'sold_at_line', from: 11, to: 11, fact: 'A sale' },

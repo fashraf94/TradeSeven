@@ -14,8 +14,8 @@
 //   the lower row    the chart block and the names, then "Last night"; then the pin panel and the foot
 // On a phone each row is one column, so the whole page reads: head, selling line, marks, thesis, chart block, names, Last
 // night, pin panel, foot. On a wide page (from 900 px of its own width; ideaPageStyle.js) the four groups stand in two
-// columns, as the design's desktop frame draws them, with the thesis beside both the marks and the chart, so the chart
-// starts under the marks (Amendment C, ID-11). Nothing is reordered, so the tab order is the reading order.
+// columns, as the design's desktop frame draws its lower row, with the thesis beside both the marks and the chart, so the
+// chart starts under the marks (Amendment C, ID-11). Nothing is reordered, so the tab order is the reading order.
 // Entering and bought today (IC-2) draw only the head, the thesis and the names.
 //
 // SELECTION (IC-9) is the page's only state: which pin was chosen, the model's opening pin until one is. A pin is kept

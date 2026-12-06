@@ -10,8 +10,9 @@
 // page's own root (IC-3), read from the design's frames (docs/design/20261202_FILM_ROOM_SECTION_MOCKUP.html, F9Run):
 //   narrow   the root under 340 px: the design's 320 phone, whose content is 292 px wide
 //   phone    the root from 340 px: the design's 390 phone, whose content is 362 px wide
-//   wide     the root from 900 px: the design's desktop frame. At 900 its right column is 316 px, about the phone's
-//            pin panel, and its chart column 556 px, near the design's 610.
+//   wide     the root from 900 px: the design's desktop frame. At 900 its right column is 317 px, about the phone's
+//            pin panel, and its chart column 555 px, near the design's 610. The top row takes the lower row's columns
+//            (Amendment C, ID-11), where the design splits it evenly.
 // Each measure the widths change is a custom property set on the page and read by the inline styles, so one tree serves
 // all three. The quoted words do not change: they take the book's Quote, whose size is a number, so the thesis and its
 // later parts are 13.5 px and a night's words 15 px at every width, the design's sizes on its 390 phone (on its 320 phone
