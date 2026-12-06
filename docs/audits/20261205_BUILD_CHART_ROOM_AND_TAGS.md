@@ -20,7 +20,7 @@ Built as asked, in two PRs. What the founder should know before merging:
 - **The plot grows where the strip had room (NR-1).** On the read's fixture: 402 × 874 240 → 400 px (the cap), 390 × 844 240 → 371, 390 × 664 and 320 × 640 stay 240 (the room is short); a battle mount, with its second control row, 349 and 319. It is set once per open; no swipe, tab, pill, timeframe, pinch or the Levels card moved it in any browser row (§5.1).
 - **The arrival still jumps (NR-1's ruling).** Where the candles land before the read, the read's arrival still moves them: the plot from the shell's height to NR-1's, and the read's zoom to its recent bars (SE-1), about 200 px sideways. NR-1 made the plot's part smaller; the zoom is not NR-1's. A follow-up (§8 Q-1).
 - **LT-1 trims less than it hoped at 390.** *Below 1:1 at this close.* cannot sit beside the ratio at 390 — the card's text is about 275 px wide and the three need about 305 — so it wraps under the ratio, in the ratio's row, at the note's line height. At 390 the full card below 1:1 is 3.3 px shorter (171.2 → 167.9) and a battle's card 10.5 (191.4 → 180.9); both are still over FA-8's 16 px against the tallest rule card (+24.4, +37.4). At 390 × 844 every card's last line clears the action row without a scroll; at 390 × 664 three do not, as on `main` (§5.3, §8 Q-3).
-- **One dot is still within 3 px (NR-4).** 320 × 640 on 1W: no place clears 3 px and the lift has no room; the dot stays where the library puts it, 1.3 px into mark ⑦'s tick (1.8 on *Within the stretch limit*'s card, where ⑦ is lit). Every other size and timeframe clears 3 px. No dot is dropped (§8 Q-2).
+- **A dot is still within 3 px in two scenes (NR-4).** Both on 1W with the plot at its 240 floor: 320 × 640 and 390 × 664. No place the layout may use clears 3 px there, so the dot stays where the library puts it, 1.3 and 1.0 px into mark ⑦'s tick (1.8 and 1.5 on *Within the stretch limit*'s card, where ⑦ is lit). Every other size and timeframe measured (seven scenes on 1D and 1W) clears 3 px. No dot is dropped (§8 Q-2).
 - **Who sees a change (PR B).** NR-6 changes the shell's header for every player who sees the shell; VW-6 changes only what a failed check does (asked again by the next modal). A player off the allowlist sees nothing new: every off-list cell of V1.4's viewer table is unchanged (§6).
 
 ---
@@ -115,7 +115,7 @@ Batteries on the fixes: RT1, 28 mutants — 27 killed, 1 skipped by design (RT1-
 
 ## 5. Real browser
 
-Headless Edge (Playwright), the fixture page in a git-archive tree of PR A's head with the flags forced on in that tree only; every mono face forced to Courier New (a 0.6 em face, as SF Mono and Menlo on a phone; Windows has neither) and the face that drew recorded; body text in Windows' Segoe UI, so every height is a Windows-font height. The suite lock was checked before every run. Screenshots: `docs/audits/20261205_BUILD_CHART_ROOM_AND_TAGS/`, named for the state and the size.
+Headless Edge (Playwright), the fixture page in a git-archive tree of PR A at `9df35468` with the flags forced on in that tree only (its non-test source is the pushed head's: the commits after it add the screenshots, `main`'s bench files and one test row); every mono face forced to Courier New (a 0.6 em face, as SF Mono and Menlo on a phone; Windows has neither) and the face that drew recorded; body text in Windows' Segoe UI, so every height is a Windows-font height. The suite lock was checked before every run. Screenshots: `docs/audits/20261205_BUILD_CHART_ROOM_AND_TAGS/`, named for the state and the size.
 
 ### 5.1 The room (NR-1) and the header (NR-2)
 
@@ -174,9 +174,12 @@ Fixture F1D, every card, the Rule chip on; the worst clearance from a dot to any
 |---|---|---|
 | 402 × 874 | 3.3 px (one dot lifted, one below its bar) | 3.0 px (both lifted) |
 | 390 × 844 | 5.7 px (one lifted, one below) | 4.0 px (both lifted) |
+| 430 × 932 | 3.8 px (one lifted, one below) | 3.5 px (both lifted) |
+| 600 × 800 | 3.6 px (both lifted) | 3.6 px (both lifted) |
+| 390 × 664 | 5.5 px (both lifted) | −1.0 px (both where the library puts them; −1.5 on *Within the stretch limit*'s card) — §8 Q-2 |
 | 320 × 640 | 3.4 px (both lifted) | −1.3 px (both where the library puts them; −1.8 on *Within the stretch limit*'s card) — §8 Q-2 |
 
-The worst of each row is mark ⑦'s tick, on *Within the stretch limit*'s card (⑦ lit). The dots' list and the price scale were each one value for over a second on every size and timeframe (the cycle R-91 fixed is gone), and one list across every card (a step never moves a dot). Chip off: both dots `aboveBar`, as on `main`, at every size and timeframe. Every square drawn (seven of seven), with the dots and without.
+The worst of each row is mark ⑦'s tick, mostly on *Within the stretch limit*'s card (⑦ lit). The two failing scenes are the two where the plot sits at its 240 floor on 1W (screenshot `dots-F1D-1W-390x664`, added with this report). The dots' list and the price scale were each one value for over a second on every size and timeframe (the cycle R-91 fixed is gone), and one list across every card (a step never moves a dot). Chip off: both dots `aboveBar`, as on `main`, at every size and timeframe. Every square drawn (seven of seven), with the dots and without.
 
 ### 5.5 The bottom edge (NR-5)
 
@@ -188,7 +191,7 @@ F1D's Battle chart opened from the Read card (Phase 0's case): the stub's words 
 | 390 × 844 | 350 – 364 · 359 – 377 | 63 × 4 px | 464 – 478 · 482 – 500 | no | none |
 | 320 × 640 | 394 – 408 · 403 – 421 | 133 × 4 px | 384 – 398 · 403 – 421 | yes | none |
 
-At 402 and 390 NR-1's taller plot keeps them apart; at 320 × 640 (the floor) the words move above their line. Reached after stepping the strip to the Levels card, the Battle chart's scale also takes in the battle's Bust line, on `main` too, and the words sit 46 px or more clear of the caption at every size. Screenshots `stub-F1D-battle-*` and `main-before-stub-F1D-battle-*`.
+At 402 and 390 NR-1's taller plot keeps them apart; at 320 × 640 (the floor) the words move above their line. This PR alone, at three more sizes: 390 × 664 the words move (y 384 – 398 against the caption's 403 – 421), 430 × 932 and 600 × 800 no move needed; no overlap at any. Reached after stepping the strip to the Levels card, the Battle chart's scale also takes in the battle's Bust line, on `main` too, and the words sit 46 px or more clear of the caption at every size. Screenshots `stub-F1D-battle-*` and `main-before-stub-F1D-battle-*`.
 
 ---
 
@@ -235,7 +238,7 @@ PR B (the zero day, the retry, the list):
 ## 8. Questions for the founder (spec §1.14)
 
 - **Q-1 — the read's arrival (NR-1's ruling).** Where the candles land before the read (the device's cache, or a slow read), the read's arrival still moves them: the plot from the shell's height to NR-1's (402 × 874: 560 → 400; 390 × 844: 534 → 371; 390 × 664: 354 → 240), the price scale re-fitted to the marks, and the time scale zoomed to the read's recent bars (SE-1), about 200 px sideways. NR-1 shrank the plot's part of the jump; the zoom is SE-1's. The other ways: hold the candles until the read answers, or open every admitted chart at the read's height and recent bars before it answers.
-- **Q-2 — one dot within 3 px (NR-4).** At 320 × 640 on 1W one of F1D's dots stays above its bar, where the library puts it, 1.3 px into mark ⑦'s tick (1.8 px on *Within the stretch limit*'s card, where ⑦ is lit): below the bar, bracket ④ and the ticks of ②, ③ and ⑥ are within 3 px; and a lift has no room, because the two-dot stack's top is already 8 px into the pane's top inset (the library's margin above the bars fits one marker, not a stack of two). Every other size and timeframe measured clears 3 px (402 × 874 and 390 × 844, 1D and 1W: 3.0 px or more; 320 × 640 on 1D: 3.4; the report §5.4). Built: the place that clears most; no dot dropped. The other ways: a price-scale margin made for a lifted stack (the candles move down a few pixels on that chart), or the dot dropped there.
+- **Q-2 — a dot within 3 px (NR-4).** In two scenes measured, both 1W with the plot at its 240 floor, one of F1D's dots stays above its bar, where the library puts it: at 320 × 640, 1.3 px into mark ⑦'s tick (1.8 px on *Within the stretch limit*'s card, where ⑦ is lit); at 390 × 664, 1.0 px (1.5). At 320 × 640: below the bar, bracket ④ and the ticks of ②, ③ and ⑥ are within 3 px; and a lift has no room, because the two-dot stack's top is already 8 px into the pane's top inset (the library's margin above the bars fits one marker, not a stack of two). At 390 × 664 likewise no place the layout may use clears 3 px; the place that clears most is above the bar. Every other size and timeframe measured clears 3 px (402 × 874, 390 × 844, 430 × 932 and 600 × 800 on 1D and 1W, and 1D at 320 × 640 and 390 × 664: 3.0 px or more; the report §5.4). Built: the place that clears most; no dot dropped. The other ways: a price-scale margin made for a lifted stack (the candles move down a few pixels on that chart), or the dot dropped there.
 - **Q-3 — the Levels card at 390 (LT-1, FA-8's 16 px).** LT-1 takes 3.3 px off the full card where the ratio is below 1:1 (171.2 → 167.9) and 10.5 off a battle's card with FA-1's line (191.4 → 180.9). Against the tallest rule card (143.5) they are still +24.4 and +37.4, over FA-8's 16 px; the card at 1:1 or above (+9.7), with no target (−19.6) and unavailable are within it. *Below 1:1 at this close.* does not fit beside the ratio at 390 (the card's text is about 275 px wide and the three need about 305), so it wraps under the ratio, in the ratio's row. Since NR-1 sizes the strip to its tallest card (R-85), what the Levels card is over the rule cards comes off the plot in every open where it can show. Built: LT-1 as written. The other ways: a shorter note (*Below 1:1.*, about 70 px narrower; whether it then fits beside the ratio at 390 is not measured), the levels' cite on one line, or FA-8's limit raised to the battle's card (about 40 px).
 - **Q-4 — the price scale steps between cards (found, not changed).** At 390 × 664 on 1D the price scale moves about 3 px (today's tag 162.4 → 165.2 px) on a step from the Read card to a rule card, on `main` too: the lit marks' labels change the scale's fit. Not NR-1's or NR-3's; nothing is covered. The other way is a scale fitted to every card's labels at once.
 
@@ -243,7 +246,19 @@ PR B (the zero day, the retry, the list):
 
 ## 9. Checks
 
-*Filled in this PR's last commit, from the checks run on the commit before it (docs only after it).*
+The table's checks ran on each PR's head, each in a private worktree of its commit in WSL Ubuntu (Node 20.20.2, CI's version; `TZ=UTC`), against `main` at `f0dd1f70` (fetched again before the push: unmoved). PR B's pushed head is one commit past `f49482c5`: it fills this section, updates §1, §5.4, §5.5 and §8 Q-2 with three more browser sizes (and the spec's Q-2, NR-4 and NR-5 with them), and adds one screenshot. Docs only; the build ran again on it.
+
+| Check | PR A at `28b07c0b` | PR B at `f49482c5` |
+|---|---|---|
+| Full suite on Linux (8 workers, under the suite lock) | exit 0: 1,795 files (1,779 passed, 16 skipped); 43,558 rows (43,329 passed, 229 skipped) | exit 0: 1,798 files (1,782 passed, 16 skipped); 43,632 rows (43,403 passed, 229 skipped) |
+| The lint gate (`eslint . --config eslint.gate.config.js --max-warnings 0`) | exit 0 | exit 0 |
+| The build (`vite build`) | exit 0 | exit 0 (and on the pushed head) |
+
+- **Off means off:** `AssetResearchModal.chartReadOff.golden.test.jsx` (9 rows), `AssetResearchModal.levelsOff.golden.test.jsx` (2) and `AssetResearchModal.viewerVerdict.jsdom.test.jsx` (23 on A, 24 on B) pass in both suites; no golden regenerated.
+- **Honesty sweeps over every new line:** NR-2's header — the one new line on screen — and FX-3's behind line under it, in every state (`strip.test.js` "honesty: the Read card's header …", added in this build: red on `main`, where there is no header, and red with a forbidden word planted in the header); LT-1 only moves the card's own lines, and LV-11's sweep (`levelsCard.test.js`) reads every line the card shows, *Below 1:1 at this close.* and FA-1's line included (the NR-1 sizers repeat those sentences, hidden); PB-1's every printed shape, the `*` note included (`list-setup-pullback-names.test.js`). NR-3, LT-2, NR-4, NR-5, NR-6 and VW-6 add no words.
+- **Mutation batteries on the final code** (A's in an LF archive of `bde0e298`, A's code head before the honesty row; B's in this worktree at `48b588f9`, B's code head). RT1, 28: 27 killed, 1 the line-ending twin of a killed one. RT2, 15: 14 killed, 1 the same. The build's first three batteries on A, 56: 53 killed (4 re-cut where the review's fixes moved their line), 1 the same as RT1-7-never-keep, 1 superseded by RT1-1's and RT1-5's (the room's key no longer holds the window or the chart), 1 equivalent (`NR1-chart-view-only`: the room's key is null off the Chart view, since the strip needs it, so that guard is never the one that returns). B's first battery, 27: 22 killed, 2 re-cut and killed, 1 replaced by RT2's grey mutants (killed), 1 the line-ending twin of a killed one, 1 equivalent (`VW6-signed-out`: the verdict is set only while the uid is the asked, non-null one, and every reset that nulls the uid clears the verdict).
+- **The real browser:** headless Edge on PR A at `9df35468` (its non-test source is the pushed head's), the suite lock checked before every run and no run during a suite: the room at seven sizes, the Levels card at two, today's tag at two, the dots and the stub at six (§5).
+- **Not run:** the rules suite (`test:rules`): neither PR touches `firestore.rules` or any rule. No provider call and no model call anywhere. PB-1 was never run.
 
 ---
 
