@@ -67,17 +67,26 @@ function Card({ card, battle, weeklyHide, levelsTwoCol, headerTight = false }) {
  * NR-1 (build prompt of 5 Dec 2026): every state the strip can show in this open, each card at its tallest — the weekly
  * note on where 1W with SMA on would add it, and on a battle mount the other chart's cards (`others`: the Battle chart's
  * plain text, or 1D's with its numbers and notes) — laid hidden in the cards' one cell, so the cell is as tall as the
- * tallest card of any state, from the first frame, and no swipe, tab, pill or timeframe later makes it grow. Pure.
+ * tallest card of any state, from the first frame, and no swipe, tab, pill or timeframe later makes it grow. The levels
+ * card's line from today's price (LV-5) in each sentence a live price can give it this open (`todaySizes`:
+ * levelsCard.js levelsTodaySizes), where the card has that line. Pure.
  * @returns {Array<{ key: string, card: object, battle: boolean, weeklyHide: boolean }>}
  */
-export function sizersOf(cards, { battle = false, weeklyHide = false, others = null } = {}) {
+export function sizersOf(cards, { battle = false, weeklyHide = false, others = null, todaySizes = null } = {}) {
   const out = [];
+  const sizes = Array.isArray(todaySizes) ? todaySizes : [];
+  const todays = (c, prefix, b, w) => {
+    if (c.kind !== 'levels' || !c.today) return;
+    sizes.forEach((t, i) => { if (t !== c.today) out.push({ key: `${prefix}t${i}:${c.key}`, card: { ...c, today: t }, battle: b, weeklyHide: w }); });
+  };
   // The weekly note on 1W with SMA on (never on the Battle chart): where it is not shown now, a copy with it.
   if (!battle && !weeklyHide) for (const c of cards) if (citesHidden(c)) out.push({ key: `w:${c.key}`, card: c, battle: false, weeklyHide: true });
+  for (const c of cards) todays(c, '', battle, weeklyHide);
   for (const o of Array.isArray(others?.cards) ? others.cards : []) {
     const b = others.battle === true;
     out.push({ key: `o:${o.key}`, card: o, battle: b, weeklyHide: false });
     if (!b && citesHidden(o)) out.push({ key: `ow:${o.key}`, card: o, battle: false, weeklyHide: true });
+    todays(o, 'o', b, false);
   }
   return out;
 }
@@ -89,11 +98,12 @@ export function sizersOf(cards, { battle = false, weeklyHide = false, others = n
  *   on (marks 1 – 3 not drawn). `style`: the strip's box. `ref`: the strip's section (the modal reads where it is, for the
  *   back bar, ST-10, and NR-1 its height). `levelsTwoCol`: the window is wide enough for the levels card's stop and target
  *   side by side (FA-8). `headerTight`: the window is narrower than READ_HEADER_FULL_MIN (NR-2). `others`: on a battle
- *   mount, the other chart's strip — { cards, battle } — sized for, never shown (NR-1).
+ *   mount, the other chart's strip — { cards, battle } — sized for, never shown (NR-1). `todaySizes`: the levels card's
+ *   line from today's price in each sentence it can take this open (NR-1), sized for, never shown.
  */
-export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, levelsTwoCol = false, headerTight = false, others = null, reducedMotion = false, style = undefined, ref = undefined }) {
+export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, levelsTwoCol = false, headerTight = false, others = null, todaySizes = null, reducedMotion = false, style = undefined, ref = undefined }) {
   const { cards, tabs } = strip;
-  const sizers = sizersOf(cards, { battle, weeklyHide, others });
+  const sizers = sizersOf(cards, { battle, weeklyHide, others, todaySizes });
   const at = Math.min(Math.max(0, index), cards.length - 1);
   const shownRef = useRef(null);
   const lastRef = useRef(at);

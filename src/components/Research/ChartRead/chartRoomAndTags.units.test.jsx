@@ -1,0 +1,237 @@
+// src/components/Research/ChartRead/chartRoomAndTags.units.test.jsx
+//
+// ROOM FOR THE CHART, AND TAGS YOU CAN TRUST (build prompt of 5 Dec 2026) — the build's own pure helpers, row by row (each
+// proven by a mutant of the helper; the seams main already had are chartRoomAndTags.test.js's):
+//   NR-1  readPlotHeight (the plot = view − control row − strip, 240 – 400); sizersOf (every state the strip can show:
+//         the weekly note, the other chart's cards, the levels card's line from today's price in each sentence it can take);
+//         levelsTodaySizes (those sentences, each one levelsTodayLine gives at a printed price)
+//   NR-4  the library's marker geometry (lightweight-charts 5.1, written out here); placeDots; the markers as handed to the
+//         library (dotMarkers), the bars they sit on (dotBarsOf) in pixels (dotPxBars); the primitive's hand-back of the
+//         sides, once and deferred, stopped after DOT_PUSH_MAX with nothing else changed, never after a detach
+
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import {
+  placeDots, dotMarkers, dotBarsOf, dotPxBars, dotKey, markerShapeH, markerMargin, markerRadius, RuleMarksPrimitive,
+  DOT_CLEAR, DOT_HYST, DOT_PUSH_MAX, LINE,
+} from './ruleMarksPrimitive.js';
+import { readPlotHeight, PHONE_PLOT_H, READ_PLOT_MAX } from './chartProps.js';
+import { sizersOf } from './ChartReadStrip.jsx';
+import { levelsTodaySizes, levelsTodayLine } from './levelsCard.js';
+import { setupLevelsOf } from './setupLevels.js';
+import { decimalString, formatRatio, formatPriceBare } from './format.js';
+import { CHART_READ_COPY as C } from './chartReadCopy.js';
+import { bodyFor } from './__fixtures__/chartReadRecords.js';
+
+describe('NR-1: readPlotHeight — the rest of the view, 240 – 400', () => {
+  it('view − control row − strip, to the whole pixel below', () => {
+    expect(readPlotHeight({ view: 680, above: 57, strip: 250 })).toBe(373);
+    expect(readPlotHeight({ view: 650, above: 57, strip: 300.6 })).toBe(292);
+  });
+  it('never under PHONE_PLOT_H (a short view: the page scrolls) nor over READ_PLOT_MAX', () => {
+    expect([PHONE_PLOT_H, READ_PLOT_MAX]).toEqual([240, 400]);
+    expect(readPlotHeight({ view: 470, above: 57, strip: 250 })).toBe(240);
+    expect(readPlotHeight({ view: 900, above: 57, strip: 200 })).toBe(400);
+    expect(readPlotHeight({ view: 297 + 57 + 240, above: 57, strip: 297 })).toBe(240);
+    expect(readPlotHeight({ view: 400 + 57 + 200, above: 57, strip: 200 })).toBe(400);
+  });
+  it('anything unknown (not laid out, not a number, negative): PHONE_PLOT_H', () => {
+    for (const p of [{ view: 0, above: 57, strip: 200 }, { view: 680, above: -3, strip: 200 }, { view: 680, above: 57, strip: NaN }, { view: 680, above: null, strip: 200 }, {}]) {
+      expect(readPlotHeight(p), JSON.stringify(p)).toBe(PHONE_PLOT_H);
+    }
+  });
+});
+
+describe('NR-1: sizersOf — every state the strip can show this open, sized for, never shown', () => {
+  const read = { kind: 'read', key: 'read', lit: [1, 2, 3] };
+  const rule = { kind: 'rule', key: 'pullback_touch', lit: [4] };
+  const levels = { kind: 'levels', key: 'levels', lit: [4, 5], today: 'From today’s $103.20 so far: 1.6' };
+  const SIZES = ['Today’s $96.00 so far is at or below the stop.', 'Today’s $106.00 so far has reached the target.', 'From today’s $103.20 so far: 1.6'];
+  const keys = (out) => out.map((z) => z.key);
+  it('the weekly note where 1W with SMA on would add it (a card citing ① – ③), never on the Battle chart or where it shows', () => {
+    expect(keys(sizersOf([read, rule]))).toEqual(['w:read']);
+    expect(sizersOf([read, rule])[0]).toEqual({ key: 'w:read', card: read, battle: false, weeklyHide: true });
+    expect(sizersOf([read, rule], { battle: true })).toEqual([]);
+    expect(sizersOf([read, rule], { weeklyHide: true })).toEqual([]);
+  });
+  it('on a battle mount, the other chart\'s cards — plain text where they are the Battle chart\'s, with their weekly note where 1D\'s', () => {
+    expect(keys(sizersOf([rule], { battle: true, others: { cards: [read, rule], battle: false } }))).toEqual(['o:read', 'ow:read', 'o:pullback_touch']);
+    expect(sizersOf([rule], { others: { cards: [read], battle: true } })).toEqual([{ key: 'o:read', card: read, battle: true, weeklyHide: false }]);
+  });
+  it('the levels card\'s line from today\'s price in each other sentence it can take — its card otherwise unchanged', () => {
+    const out = sizersOf([rule, levels], { todaySizes: SIZES });
+    expect(keys(out)).toEqual(['t0:levels', 't1:levels']);
+    expect(out.map((z) => z.card.today)).toEqual(SIZES.slice(0, 2));
+    expect(out.every((z) => z.card.kind === 'levels' && z.card.lit === levels.lit && z.battle === false && z.weeklyHide === false)).toBe(true);
+    // the other chart's levels card too, as that chart shows it
+    expect(keys(sizersOf([rule], { todaySizes: SIZES, others: { cards: [levels], battle: true } }))).toEqual(['o:levels', 'ot0:levels', 'ot1:levels']);
+    expect(sizersOf([rule], { todaySizes: SIZES, others: { cards: [levels], battle: true } }).slice(1).every((z) => z.battle === true)).toBe(true);
+  });
+  it('no line from today\'s price on the card (it does not show now), or no sentences: no copies of it', () => {
+    expect(sizersOf([{ ...levels, today: null }], { todaySizes: SIZES })).toEqual([]);
+    expect(sizersOf([levels], { todaySizes: null })).toEqual([]);
+    expect(sizersOf([rule, read], { todaySizes: SIZES, weeklyHide: true })).toEqual([]);
+  });
+});
+
+describe('NR-1: levelsTodaySizes — the sentences LV-5\'s line can take as the price moves', () => {
+  const SESSION = '2026-11-17';
+  const B = {};
+  beforeAll(async () => { for (const s of ['LEVELS_ABOVE_ONE', 'VALID_PULLBACK']) B[s] = await bodyFor(s, { session: SESSION }); });
+  it('at or below the stop, at or above the target, and between them at the longest ratio — each what levelsTodayLine prints at that price', () => {
+    for (const s of ['LEVELS_ABOVE_ONE', 'VALID_PULLBACK']) {
+      const lv = setupLevelsOf(B[s].read);
+      const stop = decimalString(lv.stop, 2);
+      const target = decimalString(lv.target, 2);
+      const near = decimalString((Number(stop.replace('.', '')) + 1) / 100, 2);
+      const sizes = levelsTodaySizes(B[s], decimalString(lv.close, 2));
+      expect(sizes, s).toEqual([levelsTodayLine(lv, stop), levelsTodayLine(lv, target), levelsTodayLine(lv, near)]);
+      expect(sizes[0]).toBe(C.levels.todayStopped(`$${stop}`));
+      expect(sizes[1]).toBe(C.levels.todayReached(`$${target}`));
+      // no printed price between the stop and the target gives a longer ratio
+      const ratioOf = (t) => t.slice(t.lastIndexOf(' ') + 1);
+      const cents = [Number(near.replace('.', '')), Number(target.replace('.', '')) - 1];
+      for (let c = cents[0]; c <= cents[1]; c += Math.max(1, Math.floor((cents[1] - cents[0]) / 50))) {
+        const line = levelsTodayLine(lv, decimalString(c / 100, 2));
+        expect(ratioOf(line).length, `${s} ${c}`).toBeLessThanOrEqual(ratioOf(sizes[2]).length);
+      }
+      expect(ratioOf(sizes[2])).toBe(formatRatio((lv.target - Number(near)) / (Number(near) - lv.stop)));
+    }
+  });
+  it('none where the card has no such line: no header price, a price the card cannot print, no levels', async () => {
+    expect(levelsTodaySizes(B.LEVELS_ABOVE_ONE, null)).toBeNull();
+    expect(levelsTodaySizes(B.LEVELS_ABOVE_ONE, '0.9999')).toBeNull();
+    expect(levelsTodaySizes(await bodyFor('NO_SETUP', { session: SESSION }), '100.00')).toBeNull();
+    expect(levelsTodaySizes(null, '100.00')).toBeNull();
+  });
+});
+
+describe('NR-4: the library\'s marker geometry (lightweight-charts 5.1, series-markers)', () => {
+  // size: ceiledOdd(clamp(barSpacing, 12, 30) × k); the shape ceiledEven(size(1)) × the marker's size; the margin
+  // max(size(0.1), 3); a circle's radius (ceiledOdd(clamp(shape, 12, 30) × 0.8) − 1) / 2.
+  const odd = (x) => { const c = Math.ceil(x); return c % 2 === 0 ? c - 1 : c; };
+  const even = (x) => { const c = Math.ceil(x); return c % 2 !== 0 ? c - 1 : c; };
+  const size = (bs, k) => odd(Math.min(Math.max(bs, 12), 30) * k);
+  it.each([1, 6, 10, 12, 13.7, 20, 29.5, 31, 45])('at a bar spacing of %s px', (bs) => {
+    for (const k of [1, 1.5]) {
+      const S = even(size(bs, 1)) * k;
+      expect(markerShapeH(bs, k)).toBe(S);
+      expect(markerRadius(S)).toBe((size(S, 0.8) - 1) / 2);
+    }
+    expect(markerMargin(bs)).toBe(Math.max(size(bs, 0.1), 3));
+  });
+});
+
+describe('NR-4: placeDots', () => {
+  // A tick 2.4 px wide (lit) at y 160 across x 165 – 235, the dot's bar at x 200 (high y 160, low y 168); 10 px a bar.
+  const TICK = { x0: 165, x1: 235, y0: 160, y1: 160, w: LINE.lit };
+  const BAR = { x: 200, hiY: 160, loY: 168, dots: [{ id: 'd' }] };
+  it('the constants: 3 px clear, 3 px more to come back, three hand-backs', () => {
+    expect([DOT_CLEAR, DOT_HYST, DOT_PUSH_MAX]).toEqual([3, 3, 3]);
+  });
+  it('above where it clears, else below, else lifted; each with the library\'s y and radius', () => {
+    expect(placeDots([BAR], [], { spacing: 10 })).toEqual([{ op: 'dot', id: 'd', side: 'aboveBar', x: 200, y: 152, r: 4, S: 10 }]);
+    expect(placeDots([BAR], [TICK], { spacing: 10 })).toEqual([{ op: 'dot', id: 'd', side: 'belowBar', x: 200, y: 176, r: 4, S: 10 }]);
+    const low = { ...TICK, y0: 176, y1: 176 };
+    expect(placeDots([BAR], [TICK, low], { spacing: 10 })).toEqual([{ op: 'dot', id: 'd', side: 'lift', x: 200, y: 151, r: 4, S: 10 }]);
+  });
+  it('a lift never takes the stack above the pane\'s top inset: where no lift under it clears, the place that clears most', () => {
+    const low = { ...TICK, y0: 176, y1: 176 };
+    // an inset at 148: the least clearing lift (y 151, top 147) is above it — so the place that clears most of the three,
+    // above the bar unlifted (2.8 px; below, −5.2)
+    const [d] = placeDots([BAR], [TICK, low], { spacing: 10, top: 148 });
+    expect(d.y - d.r).toBeGreaterThanOrEqual(148);
+    expect([d.side, d.y]).toEqual(['aboveBar', 152]);
+    // an inset at 140: the lift fits under it
+    expect(placeDots([BAR], [TICK, low], { spacing: 10, top: 140 })[0]).toEqual(expect.objectContaining({ side: 'lift', y: 151 }));
+  });
+  it('a dot\'s size (1.5 with words) gives its own shape; the stack a shape and a margin apart', () => {
+    const big = { ...BAR, dots: [{ id: 'a', size: 1.5 }, { id: 'b' }] };
+    const [a, b] = placeDots([big], [], { spacing: 10 });
+    expect([a.S, a.y, b.S, b.y]).toEqual([15, 160 - 7.5 - 3, 10, 160 - 5 - (3 + 15 + 3)]);
+  });
+  it('no spacing: the library\'s 6 px default; a bar without its numbers or dots draws nothing; every other dot kept', () => {
+    expect(placeDots([BAR], [], {})[0].S).toBe(markerShapeH(6));
+    expect(placeDots([{ ...BAR, x: null }, { ...BAR, dots: [] }, { ...BAR, x: 300, dots: [{ id: 'k' }] }], [], { spacing: 10 }).map((d) => d.id)).toEqual(['k']);
+  });
+});
+
+describe('NR-4: the markers handed to the library, and the bars they sit on', () => {
+  const list = [
+    { time: 10, position: 'aboveBar', id: 'day:a', shape: 'circle' },
+    { time: 10, id: 'day:b', size: 1.5 },
+    { time: 12, position: 'belowBar', id: 'pin' },
+    { time: 14, position: 'aboveBar', shape: 'circle' },
+    { time: 99, position: 'aboveBar', id: 'day:none' },
+  ];
+  const bars = [{ time: 10, high: 105, low: 100 }, { time: 12, high: 104, low: 99 }, { time: 14, high: 106, low: 101 }];
+  it('dotKey: the marker\'s id, else its time and place', () => {
+    expect([dotKey(list[0], 0), dotKey(list[3], 3), dotKey({ time: 5, id: '' }, 7)]).toEqual(['day:a', '14#3', '5#7']);
+  });
+  it('dotBarsOf: each bar holding a dot above it, its high and low, its dots in the list\'s order (their sizes kept)', () => {
+    expect(dotBarsOf(list, bars)).toEqual([
+      { time: 10, high: 105, low: 100, dots: [{ id: 'day:a' }, { id: 'day:b', size: 1.5 }] },
+      { time: 14, high: 106, low: 101, dots: [{ id: '14#3' }] },
+    ]);
+  });
+  it('dotMarkers: below where placed below; lifted, the library\'s atPriceTop at its price; else exactly as built', () => {
+    expect(dotMarkers(list, new Map())).toBe(list);
+    expect(dotMarkers(list, null)).toBe(list);
+    const out = dotMarkers(list, new Map([['day:a', { side: 'belowBar' }], ['14#3', { side: 'lift', price: 107.25 }], ['day:b', { side: 'lift' }]]));
+    expect(out[0]).toEqual({ ...list[0], position: 'belowBar' });
+    expect(out[3]).toEqual({ ...list[3], position: 'atPriceTop', price: 107.25 });
+    expect(out[1]).toBe(list[1]); // a lift with no price: as built
+    expect(out[2]).toBe(list[2]);
+  });
+  it('dotPxBars: in pixels, each bar\'s side now (from its first dot) and, lifted, its dots\' ys where the library draws them', () => {
+    const toX = (t) => t * 10; const toY = (p) => 600 - p * 4;
+    const px = dotPxBars({ bars: dotBarsOf(list, bars), sides: new Map([['14#3', { side: 'lift', price: 110 }], ['day:a', { side: 'belowBar' }]]) }, { toX, toY, spacing: 10 });
+    expect(px[0]).toEqual({ x: 100, hiY: 180, loY: 200, dots: [{ id: 'day:a' }, { id: 'day:b', size: 1.5 }], was: 'belowBar' });
+    expect(px[1]).toEqual({ x: 140, hiY: 176, loY: 196, dots: [{ id: '14#3' }], was: 'lift', liftYs: [toY(110) - 5] });
+    expect(dotPxBars({ bars: dotBarsOf(list, bars), sides: null }, { toX, toY, spacing: 10 }).map((b) => b.was)).toEqual(['aboveBar', 'aboveBar']);
+  });
+});
+
+describe('NR-4: the primitive hands the sides back — once, deferred; stopped after DOT_PUSH_MAX; never after a detach', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const toY = (p) => 600 - p * 4;
+  const make = () => {
+    const handed = [];
+    const p = new RuleMarksPrimitive({ ink: 'white', paper: 'black', font: 'monospace', format: formatPriceBare, onDots: (s) => handed.push(s), dots: () => p.__dotIn });
+    const ts = { timeToCoordinate: (t) => t * 10, logicalToCoordinate: (l) => l * 10, options: () => ({ barSpacing: 10 }), getVisibleLogicalRange: () => ({ from: 0, to: 40 }) };
+    p.attached({ chart: { timeScale: () => ts }, series: { priceToCoordinate: toY, coordinateToPrice: (y) => (600 - y) / 4 }, requestUpdate() {} });
+    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => (k === 'measureText' ? { width: 20 } : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+    const draw = () => p.paneViews()[0].renderer().draw({ useMediaCoordinateSpace: (fn) => fn({ context: ctx, mediaSize: { width: 400, height: 300 } }) });
+    // mark 7 on the dot's bar's high: the dot goes below
+    p.setScene({ items: [{ n: 7, kind: 'tick', time: 20, value: 110, lit: true }], stub: null });
+    const bars = [{ time: 20, high: 110, low: 108, dots: [{ id: 'day:a' }] }];
+    return { p, handed, draw, bars };
+  };
+  it('a dot moved: its side handed back once, after the draw; with that side applied, nothing more', () => {
+    vi.useFakeTimers();
+    const { p, handed, draw, bars } = make();
+    p.__dotIn = { bars, sides: new Map() };
+    draw();
+    expect(handed).toEqual([]); // never during the draw
+    vi.runAllTimers();
+    expect(handed.map((m) => [...m])).toEqual([[['day:a', { side: 'belowBar' }]]]);
+    p.__dotIn = { bars, sides: handed[0] };
+    draw();
+    vi.runAllTimers();
+    expect(handed).toHaveLength(1);
+  });
+  it('a hand-back that never takes (nothing else changed): DOT_PUSH_MAX hand-backs, then none', () => {
+    vi.useFakeTimers();
+    const { p, handed, draw, bars } = make();
+    for (let i = 0; i < DOT_PUSH_MAX + 3; i++) { p.__dotIn = { bars, sides: new Map() }; draw(); vi.runAllTimers(); }
+    expect(handed).toHaveLength(DOT_PUSH_MAX);
+  });
+  it('detached before the deferred hand-back: none', () => {
+    vi.useFakeTimers();
+    const { p, handed, draw, bars } = make();
+    p.__dotIn = { bars, sides: new Map() };
+    draw();
+    p.detached();
+    vi.runAllTimers();
+    expect(handed).toEqual([]);
+  });
+});

@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+//
+// NR-4 THROUGH STOCKCHART (build prompt of 5 Dec 2026; Phase 0 point 4; the founder's ruling of 5 Dec): the record-day dots
+// the library draws (createSeriesMarkers), where the read's marks are drawn with the Rule chip on, go where the marks'
+// layout puts them — the layout hands their sides back once, after a draw, and the chart hands the library the markers
+// again; with the chip off they are as today. A card's step (which lights other marks) never moves a dot. The library is
+// faked: a 10 px bar spacing, 4 px a dollar, its markers plugin recording every list it is handed.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+
+const log = vi.hoisted(() => ({ charts: [], plugins: [], prims: [] }));
+vi.mock('lightweight-charts', () => {
+  const makeSeries = (kind, chart) => {
+    const s = {
+      kind, data: [], setData(d) { s.data = d; }, createPriceLine(o) { return o; }, removePriceLine() {},
+      priceScale() { return { applyOptions() {} }; }, applyOptions() {},
+      priceToCoordinate: (p) => 600 - p * 4, coordinateToPrice: (y) => (600 - y) / 4,
+      dataByIndex: () => null,
+      attachPrimitive(p) { log.prims.push({ series: s, primitive: p }); p.attached({ chart, series: s, requestUpdate() {} }); },
+      detachPrimitive(p) { p.detached(); },
+    };
+    return s;
+  };
+  return {
+    createChart: (_el, opts) => {
+      const chart = {
+        opts, series: [], addSeries(kind) { const s = makeSeries(kind, chart); chart.series.push(s); return s; }, removeSeries() {}, subscribeCrosshairMove() {},
+        subscribeClick() {}, unsubscribeClick() {},
+        timeScale() {
+          const candle = chart.series.find((x) => x.kind === 'Candlestick');
+          return {
+            applyOptions() {}, fitContent() {}, scrollToRealTime() {}, setVisibleLogicalRange() {}, getVisibleLogicalRange: () => ({ from: 0, to: 10 }),
+            width: () => 400, options: () => ({ barSpacing: 10 }), logicalToCoordinate: (l) => 50 + l * 10,
+            timeToCoordinate: (t) => { const i = (candle?.data || []).findIndex((b) => b.time === t); return i < 0 ? null : 50 + i * 10; },
+            timeToIndex: (t) => (candle?.data || []).findIndex((b) => b.time === t),
+          };
+        },
+        paneSize: () => ({ width: 400, height: 300 }),
+        applyOptions() {}, remove() {},
+      };
+      log.charts.push(chart);
+      return chart;
+    },
+    createSeriesMarkers: (series, markers) => {
+      const plugin = { series, calls: [markers], setMarkers(m) { plugin.calls.push(m); }, detach() {} };
+      log.plugins.push(plugin);
+      return plugin;
+    },
+    CandlestickSeries: 'Candlestick', HistogramSeries: 'Histogram', LineSeries: 'Line', AreaSeries: 'Area',
+  };
+});
+vi.mock('../../services/websocketService', () => ({ getDailyHL: () => null }));
+
+import StockChart from './StockChart.jsx';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+if (!globalThis.ResizeObserver) globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} };
+let container, root;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  vi.setSystemTime(new Date('2026-10-07T17:00:00.000Z'));
+  log.charts.length = 0; log.plugins.length = 0; log.prims.length = 0;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+// The record-day dot's bar (Sep 28): its high 101 (y 196), its low 98 (y 208). Mark 7's tick on that high: the library's
+// dot above it (y 188, radius 4) is 2.8 px off the tick drawn lit (2.4 px), 3.35 px off it drawn plain (1.3 px). The other
+// dot's bar (Oct 6, x 130) is past the tick's 70 px (x 35 – 105).
+const DAILY = [
+  { date: '2026-09-24', open: 97, high: 99, low: 96, close: 98, volume: 900 },
+  { date: '2026-09-25', open: 98, high: 100, low: 97, close: 99, volume: 1000 },
+  { date: '2026-09-28', open: 99, high: 101, low: 98, close: 100, volume: 1100 },
+  { date: '2026-09-29', open: 100, high: 100.5, low: 99, close: 100, volume: 1200 },
+  { date: '2026-09-30', open: 100, high: 100.4, low: 99.2, close: 100, volume: 1300 },
+  { date: '2026-10-01', open: 100, high: 100.6, low: 99.4, close: 100.2, volume: 1300 },
+  { date: '2026-10-02', open: 100.2, high: 100.8, low: 99.6, close: 100.4, volume: 1300 },
+  { date: '2026-10-05', open: 100.4, high: 101, low: 99.8, close: 100.6, volume: 1300 },
+  { date: '2026-10-06', open: 100.6, high: 101.2, low: 100, close: 100.8, volume: 1300 },
+];
+const DATES = DAILY.map((d) => d.date).reverse();
+const SEVEN = { n: 7, id: 'swing_high', kind: 'tick', value: 101, day: '2026-09-28', ruleSet: 'tf-setup-v1', session: '2026-09-30' };
+const MARKERS = [{ id: 'day:2026-09-28', day: '2026-09-28', color: 'teal' }, { id: 'day:2026-10-06', day: '2026-10-06', color: 'teal' }];
+const render = (props) => act(() => {
+  root.render(<StockChart rawData={null} onTimeframeChange={() => {}} levels={null} smaData={null} activeHighlight={null} height={300} ohlcvData={DAILY} timeframe="1D" readPath markers={MARKERS} {...props} />);
+});
+const rule = (on, lit) => ({ ruleMarks: { marks: [SEVEN], shown: [7], lit, dailyDates: DATES }, ruleChip: { on, label: 'Rule', onToggle: () => {} } });
+const prim = () => log.prims.at(-1).primitive;
+const draw = async () => {
+  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => (k === 'measureText' ? { width: 20 } : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+  prim().paneViews()[0].renderer().draw({ useMediaCoordinateSpace: (fn) => fn({ context: ctx, mediaSize: { width: 400, height: 300 } }) });
+  await act(async () => { vi.runAllTimers(); });
+};
+const handed = () => log.plugins.at(-1).calls.at(-1);
+const placeOf = (id) => handed().find((m) => m.id === id)?.position;
+
+describe('NR-4: the record-day dots off the marks, through the chart', () => {
+  it('the Rule chip on, a dot within 3 px of a mark\'s tick: after a draw the library is handed it below its bar; the other dot as built', async () => {
+    render(rule(true, [7]));
+    expect(placeOf('day:2026-09-28')).toBe('aboveBar'); // as built, before any layout
+    await draw();
+    expect(placeOf('day:2026-09-28')).toBe('belowBar');
+    expect(placeOf('day:2026-10-06')).toBe('aboveBar');
+    const calls = log.plugins.at(-1).calls.length;
+    await draw(); // the layout agrees with what the library has: nothing handed again
+    expect(log.plugins.at(-1).calls.length).toBe(calls);
+  });
+  it('the Rule chip off: the dots as today — never moved, nothing handed again after a draw', async () => {
+    render(rule(false, [7]));
+    const before = JSON.stringify(handed());
+    const calls = log.plugins.at(-1).calls.length;
+    await draw();
+    expect(log.plugins.at(-1).calls.length).toBe(calls);
+    expect(JSON.stringify(handed())).toBe(before);
+    expect(handed().every((m) => m.position === 'aboveBar')).toBe(true);
+  });
+  it('a card\'s step (the tick plain, then lit): the list handed to the library is the same at every step', async () => {
+    render(rule(true, []));
+    await draw();
+    const first = JSON.stringify(handed());
+    for (const lit of [[7], [], [7]]) {
+      render(rule(true, lit));
+      await draw();
+      expect(JSON.stringify(handed()), JSON.stringify(lit)).toBe(first);
+    }
+    expect(placeOf('day:2026-09-28')).toBe('belowBar');
+  });
+  it('the chip turned off after a dot moved: the dots go back to where the library puts them today', async () => {
+    render(rule(true, [7]));
+    await draw();
+    expect(placeOf('day:2026-09-28')).toBe('belowBar');
+    render(rule(false, [7]));
+    expect(placeOf('day:2026-09-28')).toBe('aboveBar');
+  });
+});

@@ -57,7 +57,7 @@ import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf, etClockLabel } from '../Research/ChartRead/format';
 import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, readPlotHeight, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
-import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
+import { levelsCardOf, levelsTodaySizes, withLevels } from '../Research/ChartRead/levelsCard';
 import { LevelsCard, READ_HEADER_FULL_MIN } from '../Research/ChartRead/ChartReadCards';
 import ChartReadBand from '../Research/ChartRead/ChartReadBand';
 import ChartReadChecks from '../Research/ChartRead/ChartReadChecks';
@@ -658,6 +658,8 @@ const AssetResearchModal = ({
     ? withLevels(stripOf(chartRead.body, readOtherLine), levelsCard ? levelsCardOf(chartRead.body, readOtherLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null }) : null)
     : null;
   const readOthers = readOtherCards ? { cards: readOtherCards.cards, battle: !battleShown } : null;
+  // NR-1: the levels card's line from today's price in every sentence a live price can give it, sized for in the strip.
+  const readTodaySizes = levelsCard && !readWide ? levelsTodaySizes(chartRead.body, readHeaderPrice) : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
   const [readLit, setReadLit] = useState(null); // ST-13: the tapped rule on a wide screen — { key, marks } (PG-4)
   const [stripIndex, setStripIndex] = useState(0); // ST-8: the strip's place, kept across 1D / 1W and Chart → Analysis → Chart
@@ -687,23 +689,23 @@ const AssetResearchModal = ({
   // NR-1 (build prompt of 5 Dec 2026): where the strip shows on a phone, the plot takes the rest of the view above the action
   // row once the chart's control row and the strip (its tabs and its tallest card in every state, unstretched) are out —
   // PHONE_PLOT_H at least (a short view: the page scrolls), READ_PLOT_MAX at most. Measured in the commit where the strip
-  // first lays out (a layout effect, before the frame paints); laid out again only for a new window size (a resize, a
-  // rotation) — and where the chart's block above the plot changes (a placeholder giving way to the chart, whose control
-  // row can be two rows) the plot gives up exactly that, so the strip keeps its place. Never a scroll, a swipe, a tab, a card,
-  // a pill, a timeframe or the Levels card. A quiet or failed read (no strip): PHONE_PLOT_H, as before.
+  // first lays out on the Chart view (a layout effect, before the frame paints); laid out again only for a new window size
+  // (a resize, a rotation). Never a scroll, a swipe, a tab, a card, a pill, a timeframe, a placeholder or the Levels card.
+  // The control row is the one above the plot in that frame — the chart's own, or a placeholder's constant row (review
+  // RS3-2, L2-2: a placeholder never takes a measured row). A quiet or failed read (no strip): PHONE_PLOT_H, as before.
   const [readRoom, setReadRoom] = useState(null); // { key, h }
   const [readWin, setReadWin] = useState(() => (typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : ''));
-  const readChartUp = battleShown ? battleSeries.status === 'ready' : chartShown;
-  const readRoomKey = readAdmitted && readStrip && !readWide ? `${currentAsset?.symbol ?? ''}|${readWin}|${readChartUp ? 'chart' : 'held'}` : null;
+  const readRoomKey = readAdmitted && readStrip && !readWide ? `${currentAsset?.symbol ?? ''}|${readWin}` : null;
   const readRoomH = readRoom && readRoom.key === readRoomKey ? readRoom.h : null;
   const lastPlotHRef = useRef(null);
   const plotH = readAdmitted && !readWide
     ? (readRoomH ?? (readRoomKey && lastPlotHRef.current != null ? lastPlotHRef.current : PHONE_PLOT_H))
     : shellChartH;
   lastPlotHRef.current = plotH;
-  // NR-1: the one commit in which the room is measured (the key new, the view laid out): the chart is not built in it (its
-  // control row is drawn, its box keeps the height it had), so the read's arrival builds it once, at its room, as before.
-  const readHold = readRoomKey !== null && readRoomH === null && shellBodyHeight > 0;
+  // NR-1: the one commit in which the room is measured (the key new, on the laid-out Chart view): the chart is not built in
+  // it (its control row is drawn, its box keeps the height it had), so the read's arrival builds it once, at its room, as
+  // before.
+  const readHold = readRoomKey !== null && readRoomH === null && shellView === 'chart' && shellBodyHeight > 0;
   // A placeholder stands in for the whole chart block: the plot and one control row — on the read's path the constant
   // READ_CONTROL_ROW_H (Phase 0 point 1: the placeholders' measured rows came out with the compact chart, review
   // RS3-2); before admission and off the read's path, today's 44 px.
@@ -800,19 +802,23 @@ const AssetResearchModal = ({
     return () => observer.disconnect();
   }, [version, shellOn]);
 
-  // NR-1: the plot's height where the strip shows on a phone — measured in the commit where the strip first lays out (a layout
-  // effect: before the frame paints), and again only for a new key (another stock's read, a new window size, the chart
-  // taking a placeholder's place). Unmeasured (the body not yet laid out) it keeps the height it had.
+  // NR-1: the plot's height where the strip shows on a phone — measured in the commit where the strip first lays out on the
+  // Chart view (a layout effect: before the frame paints), and again only for a new key (another stock's read, a new window
+  // size). The view's height is read here, in the same layout pass (a rotation's new size before its observer reports
+  // it). Unmeasured (the Chart view hidden, or not yet laid out) it keeps the height it had; another view never measures
+  // (its boxes are not laid out).
   const readPlotWrapRef = useRef(null);
   React.useLayoutEffect(() => {
-    if (!readRoomKey || readRoom?.key === readRoomKey || !(shellBodyHeight > 0)) return;
+    if (!readRoomKey || readRoom?.key === readRoomKey || shellView !== 'chart') return;
+    const view = shellBodyRef.current ? shellBodyRef.current.clientHeight : 0;
+    if (!(view > 0)) return;
     const strip = stripRef.current;
     const wrap = readPlotWrapRef.current;
     // Nothing to measure (no strip or plot in the page): PHONE_PLOT_H, so the hold above never outlives this commit.
     if (!strip || !wrap) { setReadRoom({ key: readRoomKey, h: PHONE_PLOT_H }); return; }
     const above = wrap.getBoundingClientRect().height - plotH;
-    setReadRoom({ key: readRoomKey, h: readPlotHeight({ view: shellBodyHeight, above, strip: strip.getBoundingClientRect().height }) });
-  }, [readRoomKey, readRoom, plotH, shellBodyHeight]);
+    setReadRoom({ key: readRoomKey, h: readPlotHeight({ view, above, strip: strip.getBoundingClientRect().height }) });
+  }, [readRoomKey, readRoom, shellView, plotH, shellBodyHeight]);
   // NR-1: a resize or a rotation is the one thing that lays the plot out again — followed only on the read's path.
   useEffect(() => {
     if (!readAdmitted) return undefined;
@@ -1298,7 +1304,7 @@ const AssetResearchModal = ({
                 // NR-1: the strip as tall as its tallest card in every state of this open (`others`: a battle mount's other chart),
                 // never stretched; NR-2: the header's tight form under READ_HEADER_FULL_MIN.
                 <ChartReadStrip ref={stripRef} strip={readStrip} index={stripAt} onIndex={setStripIndex} battle={battleShown}
-                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} headerTight={viewportW < READ_HEADER_FULL_MIN} others={readOthers} reducedMotion={reducedMotion} />
+                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} headerTight={viewportW < READ_HEADER_FULL_MIN} others={readOthers} todaySizes={readTodaySizes} reducedMotion={reducedMotion} />
               )}
             </div>
             {/* ST-10: the page — the other reading and what separates them, today so far, the context, the footer. */}

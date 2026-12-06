@@ -482,8 +482,10 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     segments.push({ n: m.n, x0, x1, y0: y, y1: y, w });
     if (inPane(x0, x1, y, y)) wants.push({ n: m.n, lit: !!m.lit, ...dimmed, y, touch: [[x0 - SQUARE, y], [x1, y]], ends: [[x0, y], [x1, y]] });
   }
-  // NR-4: the record-day dots, off every mark's stroke (the plan's lines are not marks).
-  const dotOps = Array.isArray(dots) && dots.length > 0 ? placeDots(dots, segments.filter((g) => typeof g.n === 'number'), { spacing: isNum(dotSpacing) ? dotSpacing : spacing, top: T }) : [];
+  // NR-4: the record-day dots, off every mark's stroke (the plan's lines are not marks) — each stroke taken at its lit width,
+  // whether it is lit or not, so a card's step (which lights other marks) never moves a dot, and the markers' scale with it.
+  const dotOps = Array.isArray(dots) && dots.length > 0
+    ? placeDots(dots, segments.filter((g) => typeof g.n === 'number').map((g) => ({ ...g, w: LINE.lit })), { spacing: isNum(dotSpacing) ? dotSpacing : spacing, top: T }) : [];
   const STEP = SQUARE + 2;
   const S2 = SQUARE / 2;
   // SE-3's joined places: the rows tried (the mark's own, then one above and below, … four off), and how many squares out.
