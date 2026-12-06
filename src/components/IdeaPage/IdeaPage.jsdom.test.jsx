@@ -384,9 +384,30 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     const points = host.querySelector('[data-ip-plot] [data-ip-points]');
     expect([...points.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => t !== 'circle')).toEqual([]);
     expect(host.querySelectorAll('[data-ip-plot] svg')).toHaveLength(2);
+    // The plot's own layer holds the chart's parts alone, in order: the opening pin's guide, the two drawings, the
+    // level's label when the idea has one, and each pin's button, which holds its mark alone. Nothing else is drawn
+    // there that could run to a point. The guide drops from the opening pin's place as the spread sets it (ID-4).
+    const plot = host.querySelector('[data-ip-plot]');
+    const open = page.pins.length ? openingPin(page.pins) : -1;
+    const kindOf = (el) => {
+      const tag = el.tagName.toLowerCase();
+      if (el.hasAttribute('data-ip-guide') && tag === 'span' && el.children.length === 0) return 'guide';
+      if (tag === 'svg') return 'svg';
+      if (tag === 'button' && el.classList.contains('ip-pin')) return 'pin';
+      if (tag === 'span' && el.children.length === 0 && page.chart.line && el.textContent === page.chart.line.label) return 'level';
+      return tag;
+    };
+    expect([...plot.children].map(kindOf)).toEqual([
+      ...(open >= 0 ? ['guide'] : []), 'svg', 'svg', ...(page.chart.line ? ['level'] : []), ...page.pins.map(() => 'pin'),
+    ]);
+    for (const b of pinButtons(host)) expect([...b.children].map((el) => el.hasAttribute('data-ip-mark-for'))).toEqual([true]);
+    if (open >= 0) {
+      const from = spreadPins(page.pins, page.chart)[open];
+      const guide = plot.querySelector('[data-ip-guide]');
+      expect([guide.style.left, styleOf(guide, '--ip-guide-y')]).toEqual([`${acrossOf(from.x)}%`, `${downOf(from.y)}%`]);
+    }
     // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge and
-    // the idea's level when it has one. None runs to a point. The opening pin's guide is a hairline of its own, from
-    // under the pin's place (row 6).
+    // the idea's level when it has one. None runs to a point.
     const want = [
       [0, CHART_BOX.width, g.zeroY, g.zeroY],
       [g.endX, g.endX, 6, CHART_BOX.height],
@@ -1665,6 +1686,23 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
       expect(pageOf(sample(n)).pins).toEqual([]);
       expect(draw(sample(n)).querySelectorAll('[data-ip-guide]')).toHaveLength(0);
     }
+  });
+  // Amendment C's addendum (ID-29): a view whose newest night is not its chart's last point's fails C-20. The reader drops
+  // its nights and their labels, and the page draws the rest: the chart, the pins and their panel, with no night.
+  it.each([
+    ['sample 1, its newest night a session early', 1, (v) => {
+      const last = v.chart.points[v.chart.points.length - 1].i;
+      v.nights.splice(v.nights.length - 2, 1);
+      v.nights[v.nights.length - 1].i = last - 1;
+    }],
+    ['sample 10, its newest night a session late', 10, (v) => { v.nights[v.nights.length - 1].i += 1; }],
+  ])('ID-29: a view that fails C-20 draws its chart and its pins, and no "Last night" (%s)', (_why, n, plant) => {
+    const view = planted(n, plant);
+    expect(readIdeaView(view).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    const host = draw(view);
+    expect(partsOf(host)).toEqual(expect.arrayContaining(['chart', 'pin-panel']));
+    expect(partsOf(host)).toEqual(partsOf(draw(sample(n))).filter((p) => p !== 'last-night'));
+    expect(pinButtons(host)).toHaveLength(sample(n).pins.length);
   });
   it('ID-19: the guide is a hairline from the measure\'s gap under the chosen pin down to the plot\'s foot, drawn under the lines and the points', () => {
     expect(sourceOf('IdeaPageChart.jsx')).toContain("top: 'calc(var(--ip-guide-y) + var(--ip-guide-gap))'");

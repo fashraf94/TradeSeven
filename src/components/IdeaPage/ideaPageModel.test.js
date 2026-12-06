@@ -444,10 +444,28 @@ describe('C-20: the newest night is the night of the chart\'s last point', () =>
     expect({ ...read.page, nights: whole.nights, nightLabels: whole.nightLabels }).toEqual(whole);
   });
   it('a last point whose i is malformed is C-8\'s problem alone: C-20 does not compare it', () => {
-    for (const bad of ['11', 11.5, null]) {
+    // Whole numbers among them: one that repeats the point before, and one past the last session.
+    for (const bad of ['11', 11.5, null, 10, 31]) {
       const view = planted(1, (v) => { v.chart.points[v.chart.points.length - 1].i = bad; });
       expect(checkIdeaView(view).problems, String(bad)).toEqual([{ path: 'chart.points[11].i', rule: 'C-8' }]);
     }
+  });
+  it('it compares the newest night with the last point\'s i, not its place in the list: points that skip a session', () => {
+    // Sample 1 with no point and no night on session 3, before its one pin: the last point, i 11, is the list's eleventh.
+    // A pin names its night by its place in the list, so the pin's night moves up one with it.
+    const skip = (v) => {
+      v.chart.points = v.chart.points.filter((p) => p.i !== 3);
+      const gone = v.nights.findIndex((n) => n.i === 3);
+      v.nights.splice(gone, 1);
+      for (const p of v.pins) if (p.night > gone) p.night -= 1;
+    };
+    const view = planted(1, skip);
+    expect(view.chart.points.map((p) => p.i).slice(-2)).toEqual([10, 11]);
+    expect(view.chart.points).toHaveLength(11);
+    expect(checkIdeaView(view)).toEqual({ ok: true, problems: [] });
+    const trails = planted(1, (v) => { skip(v); trailNewest(v); });
+    expect(trails.nights[trails.nights.length - 1].i).toBe(10);
+    expect(checkIdeaView(trails).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
   });
   it('a newest night whose i is malformed is C-12\'s problem alone: C-20 does not compare it', () => {
     for (const bad of ['11', 10, 11.5]) {
@@ -1072,7 +1090,9 @@ const CHOSEN = '(a module chosen at run time)';
 /**
  * The modules a source loads at run time: the name each import() and require() is given, and each pattern it hands to
  * import.meta.glob(), read from its syntax tree, so words in a string that only look like one are not counted. A name
- * or pattern chosen at run time is listed as CHOSEN. Amendment C (ID-28).
+ * or pattern chosen at run time is listed as CHOSEN. Amendment C (ID-28). So is each member of import.meta read by a
+ * name in brackets, and each naming of createRequire, which makes a require() of another name: what they load cannot
+ * be read.
  */
 function runTimeLoadsOf(source) {
   const out = [];
@@ -1085,6 +1105,8 @@ function runTimeLoadsOf(source) {
   while (stack.length) {
     const node = stack.pop();
     if (node.type === 'ImportExpression') out.push(written(node.source));
+    if (node.type === 'MemberExpression' && node.computed && node.object.type === 'MetaProperty' && node.object.meta.name === 'import') out.push(CHOSEN);
+    if (node.type === 'Identifier' && node.name === 'createRequire') out.push(CHOSEN);
     if (node.type === 'CallExpression') {
       const c = node.callee;
       const glob = c.type === 'MemberExpression' && !c.computed && c.property.name === 'glob'
@@ -1129,11 +1151,12 @@ describe('row 10: the boundaries', () => {
   // file; every other React module stays barred from every file, as before. The other bars hold for every file.
   // Amendment C (ID-28) widened it: it walks the folder's subfolders, the fixtures' helper among them, and reads every
   // file's import(), require() and import.meta.glob() as well as its import and export lines. A module chosen at run time
-  // cannot be read, so it is barred. The row's last lines are its control; the next row is the run-time scan's.
+  // cannot be read, so it is barred, and so is Node's own module of that name, whose createRequire makes a require() of
+  // another name. The row's last lines are its control; the next row is the run-time scan's.
   it('no file of the folder imports from api/, scripts/, the hub\'s folder or the Film Room\'s, and React only where the page draws or its test does', () => {
     const reactAllowed = (f, spec) => (f.endsWith('.jsx') && spec === 'react') || (f.endsWith('.test.jsx') && spec === 'react-dom/client');
     const barred = (f, spec) => spec === CHOSEN || /(^|\/)(api|scripts)\/|CommandCenter|filmRoomV2/.test(spec)
-      || (/^react(-dom)?(\/|$)/.test(spec) && !reactAllowed(f, spec));
+      || /^(node:)?module$/.test(spec) || (/^react(-dom)?(\/|$)/.test(spec) && !reactAllowed(f, spec));
     const files = folderFiles();
     expect(files).toEqual(expect.arrayContaining(['ideaPageModel.js', 'ideaPageModel.test.js', '__fixtures__/markedView.js']));
     for (const f of files) {
@@ -1145,10 +1168,11 @@ describe('row 10: the boundaries', () => {
     const cases = [['a.js', 'react'], ['a.mjs', 'react-dom/client'], ['a.jsx', '../../../api/b.js'], ['a.jsx', '../../../scripts/b.mjs'],
       ['a.jsx', '../CommandCenter/c.js'], ['a.jsx', '../filmRoomV2/d.js'], ['a.jsx', 'react-dom'], ['a.jsx', 'react-dom/client'],
       ['a.jsx', 'react-dom/server'], ['a.jsx', 'react/jsx-runtime'], ['a.test.js', 'react-dom/client'], ['a.test.jsx', 'react-dom'],
-      ['__fixtures__/a.js', '../../../../api/b.js'], ['a.js', CHOSEN], ['a.js', '../CommandCenter/**/*.js'],
-      ['a.jsx', 'react'], ['a.test.jsx', 'react'], ['a.test.jsx', 'react-dom/client'], ['a.js', './ideaPageModel'], ['__fixtures__/a.js', '../ideaPageModel.js']];
+      ['__fixtures__/a.js', '../../../../api/b.js'], ['a.js', CHOSEN], ['a.js', '../CommandCenter/**/*.js'], ['a.js', 'node:module'], ['a.js', 'module'],
+      ['a.jsx', 'react'], ['a.test.jsx', 'react'], ['a.test.jsx', 'react-dom/client'], ['a.js', './ideaPageModel'], ['__fixtures__/a.js', '../ideaPageModel.js'],
+      ['a.js', './module.js']];
     expect(cases.map(([f, spec]) => barred(f, spec))).toEqual([
-      true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false,
+      true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false, false,
     ]);
   });
   it('the run-time scan finds each import(), require() and import.meta.glob(), by name or chosen at run time, and passes words in a string (its control)', () => {
@@ -1160,12 +1184,14 @@ describe('row 10: the boundaries', () => {
       "const g = import.meta.glob('../../screens/filmRoomV2/**/*.js', { eager: true });",
       "const h = import.meta.glob(['./a.js', '../../../scripts/*.mjs']);",
       'const i = import.meta.glob(patterns);',
+      "const j = import.meta['glob']('../../../api/*.js');",
+      "const load = createRequire(import.meta.url); const k = load('../../../api/x.js');",
       "const words = \"import('../../../api/c.js')\";",
       'const url = import.meta.url;',
     ].join('\n');
     expect(runTimeLoadsOf(planted).sort()).toEqual([
       '../../../api/b.js', '../CommandCenter/d.js', CHOSEN, 'react-dom', '../../screens/filmRoomV2/**/*.js', './a.js',
-      '../../../scripts/*.mjs', CHOSEN,
+      '../../../scripts/*.mjs', CHOSEN, CHOSEN, CHOSEN,
     ].sort());
     // The run-time scan reads the files too: each of the folder's files parses, and none loads a module at run time.
     for (const f of folderFiles()) expect(runTimeLoadsOf(readFileSync(path.join(HERE, f), 'utf8')), f).toEqual([]);

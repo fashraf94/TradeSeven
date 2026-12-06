@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
 // The guard, as the model's rows have it: this file runs in Node and imports the module by its real path, so a
 // browser-only dependency in its import graph fails it here. Never mock it.
 import { PIN_SPACE, PIN_STEP, PIN_STEPS, spreadPins } from './ideaPageSpread.js';
@@ -60,6 +61,26 @@ const ninePinned = (pins) => planted(9, (v) => {
   v.pins = pins;
   v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }, { kind: 'delisted', text: 'Removed by a delisting' }];
 });
+/** Sample 1 with close 6 not final and two sales on closes 7 and 8: the line does not run from 5 to 7. */
+const gapView = () => planted(1, (v) => {
+  v.chart.points[6] = { i: 6, idea: null, context: null, final: false };
+  v.pins = [{ kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }, { kind: 'sold_at_line', from: 8, to: 8, fact: 'Another sale' }];
+  v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
+  v.held = { text: 'Not shaken yet', form: 'none' };
+});
+/** Views whose pins the spread moves, by name. Most samples move none, so the rows that hold for every pin run here too. */
+const MOVING = [
+  ['sample 10', () => sample(10)],
+  ['twins on one session of sample 1', () => planted(1, (v) => { v.pins = [{ ...v.pins[0], fact: 'The first' }, { ...v.pins[0], fact: 'Its twin' }]; })],
+  ['two sales 5.5 sessions apart on a flat line', () => flatView(64, 40, [[20, 20], [25, 26]])],
+  ['two sales past a close of sample 1 that is not final', gapView],
+  ['a delisting on 10 and a sale on 11 of sample 9', () => ninePinned([
+    { kind: 'delisted', from: 10, to: 10, fact: 'A delisting' }, { kind: 'sold_at_line', from: 11, to: 11, fact: 'A sale' },
+  ])],
+  ['a sale and a delisting on 13 of sample 9', () => ninePinned([
+    { kind: 'sold_at_line', from: 13, to: 13, fact: 'A sale' }, { kind: 'delisted', from: 13, to: 13, fact: 'A delisting' },
+  ])],
+];
 
 const PINNED = SAMPLES.filter((n) => { const p = readIdeaView(sample(n)).page; return p.chart !== null && p.pins.length > 1; });
 
@@ -115,6 +136,31 @@ describe('the spread: the samples', () => {
   });
 });
 
+describe('the spread: views whose pins move', () => {
+  it.each(MOVING)('%s: a pin moved, and each pin stands where the model puts it or on the idea\'s drawn line at a quarter session', (_name, make) => {
+    const page = pageOf(make());
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    const moved = at.filter((p, k) => p.x !== model[k].x || p.y !== model[k].y);
+    expect(moved.length).toBeGreaterThan(0);
+    for (const p of moved) {
+      const s = sessionAt(page.chart, p.x);
+      expect(Math.abs(s * 4 - Math.round(s * 4)), `a pin at session ${s}`).toBeLessThan(1e-9);
+      expect(p.y, `a pin at session ${s}`).toBeCloseTo(drawnY(page.chart, Math.round(s * 4) / 4), 9);
+    }
+  });
+  it.each(MOVING)('%s: the latest pin never moves, no pin moves forward, and every two stand at least 30 units apart', (_name, make) => {
+    const page = pageOf(make());
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    expect(at).toHaveLength(model.length);
+    expect(at[at.length - 1]).toEqual({ x: model[model.length - 1].x, y: model[model.length - 1].y });
+    at.forEach((p, k) => expect(p.x, `pin ${k}`).toBeLessThanOrEqual(model[k].x));
+    expect(at.some((p, k) => p.x < model[k].x)).toBe(true);
+    for (let a = 0; a < at.length; a += 1) for (let b = a + 1; b < at.length; b += 1) expect(apart(at[a], at[b]), `pins ${a} and ${b}`).toBeGreaterThanOrEqual(PIN_SPACE);
+  });
+});
+
 describe('the spread: planted views', () => {
   it('with no pin, or one, each pin stands where the model puts it; with no chart, nowhere', () => {
     for (const n of [1, 2, 4, 9]) {
@@ -150,6 +196,13 @@ describe('the spread: planted views', () => {
     expect(sessionAt(near.chart, at[0].x)).toBe(19.75);
     expect(apart(at[0], at[1])).toBe(30.1875);
   });
+  // On a flat line of 56 sessions, each session is 6 units: pins 5 sessions apart stand exactly 30 apart.
+  it('on a flat line, pins exactly 30 units apart (5 sessions of 56) stay where the model puts them', () => {
+    const page = pageOf(flatView(56, 40, [[15, 15], [20, 20]]));
+    const model = pinGeometry(page.pins, page.chart);
+    expect(apart(model[0], model[1])).toBe(PIN_SPACE);
+    expect(spreadPins(page.pins, page.chart)).toEqual(model.map(({ x, y }) => ({ x, y })));
+  });
   it('a pin never slides past the first close, where the line starts', () => {
     const page = pageOf(flatView(64, 11, [[0, 1], [1, 1]]));
     const at = spreadPins(page.pins, page.chart);
@@ -164,13 +217,7 @@ describe('the spread: planted views', () => {
     expect(apart(at[0], at[1])).toBe(6.5625);
   });
   it('a pin never stands where the line does not run: it steps over a close that is not final to the line before it, and stops there once clear', () => {
-    const view = planted(1, (v) => {
-      v.chart.points[6] = { i: 6, idea: null, context: null, final: false };
-      v.pins = [{ kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }, { kind: 'sold_at_line', from: 8, to: 8, fact: 'Another sale' }];
-      v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }];
-      v.held = { text: 'Not shaken yet', form: 'none' };
-    });
-    const page = pageOf(view);
+    const page = pageOf(gapView());
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
     expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
@@ -226,6 +273,10 @@ describe('the spread: pure and Node-clean', () => {
     const named = [...source.matchAll(/^\s*import\s[^;]*?\bfrom\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
     expect(named).toEqual(['./ideaPageModel.js']);
     expect(source).not.toMatch(/\bimport\s*\(|\brequire\s*\(|import\.meta/);
+    // Read from its syntax tree too: every import and export line that names a module, a bare import among them.
+    const body = parse(readFileSync(path.join(HERE, 'ideaPageSpread.js'), 'utf8'), { sourceType: 'module' }).program.body;
+    const loads = body.filter((s) => ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(s.type) && s.source);
+    expect(loads.map((s) => s.source.value)).toEqual(['./ideaPageModel.js']);
   });
   it('it names no browser API and no React', () => {
     expect(source).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|requestAnimationFrame|ResizeObserver|IntersectionObserver|MutationObserver|addEventListener|setTimeout|setInterval|React|react)\b/);
