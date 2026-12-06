@@ -5,7 +5,7 @@
 // (counting.mjs), and the report's tables (render.mjs). No network, no store, no model.
 
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,7 +19,8 @@ import { stopFloorPasses, aboveAveragePasses, entryTests, STOP_FLOOR_ATR } from 
 import { rowOf, rowsOfResponse, reflectedAt, resultsInsideHold, calendarIndex, fetchCalendar, calendarSymbolOf, CAP_CALENDAR } from './calendar.mjs';
 import { measuresOf, setsOf, onePerStockSetsOf, readingsOf, lostBeyondPlan, combined, supportOf, groupCountsOf, bandsOf, holdSplitOf, GROUPS, LINES } from './counting.mjs';
 import { renderReportTables } from './render.mjs';
-import { todaysList } from './run.mjs';
+import { todaysList, failedSymbols, intradayFailedEntry } from './run.mjs';
+import { retryPlan, retryIntraday, retryCalendar, reachesFirstEntry, calendarFailedEntry, RULED, FIRST_ATTEMPT } from './retry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CARD = { C: 100, L: 98, A: 1.6, H: 104 }; // S 97.60 exactly, T 104
@@ -510,5 +511,111 @@ describe('the report\'s tables', () => {
     for (const g of GROUPS) expect(text).toContain(g.label);
     expect(text).toMatch(/\| Group \| Candidate F, the stop floor \| Candidate A, the average check \|/);
     expect(text).not.toMatch(/\bS\d+\b/); // no item's symbol reaches the tables
+  });
+});
+
+describe('the one retry (the founder\'s ruling on Q-1, 5 Dec 2026: re-ask once)', () => {
+  const SAT = Date.parse('2026-12-05T23:00:00Z'); // a Saturday: no session's hours
+  const now = () => SAT;
+  const TUE_11AM = () => Date.parse('2026-12-08T16:00:00Z'); // a Tuesday, 11:00 am Eastern: inside a session
+  const putJson = (f, v) => { mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(v)); };
+  const readCounter = (dir, ...p) => JSON.parse(readFileSync(path.join(dir, ...p), 'utf8'));
+  const candles = [{ datetime: '2026-01-05 14:55:00', open: 1, high: 1, low: 1, close: 1, volume: 1 }];
+  const LOG = Object.freeze([
+    { n: 1, symbol: 'SPY', outcome: 'rows:18005' },
+    { n: 2, symbol: 'XLK', outcome: 'failed:fetch failed' },
+    { n: 3, symbol: 'XLV', outcome: 'rows:0' },
+  ]);
+  const intradayRun = (made = LOG.length) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'v02-retry-'));
+    putJson(path.join(dir, 'intraday', 'requests.json'), { cap: 150, made, from: '2026-01-05', to: '2026-06-12', log: LOG });
+    return dir;
+  };
+  const ask = (dir, symbols, request, clock = now) => retryIntraday({ runDir: dir, symbols, hoursBack: 8100, from: '2026-01-05', to: '2026-06-12', request, now: clock });
+
+  it('re-asks only a request asked once, that failed, and that no entry retries yet; the ruling names five', () => {
+    expect(retryPlan(LOG, ['XLK', 'XLV'], 'symbol', intradayFailedEntry).map((e) => e.n)).toEqual([2, 3]);
+    expect(() => retryPlan(LOG, ['XLB'], 'symbol', intradayFailedEntry)).toThrow(/never asked/);
+    expect(() => retryPlan(LOG, ['SPY'], 'symbol', intradayFailedEntry)).toThrow(/answered the first time/);
+    expect(() => retryPlan([...LOG, { n: 4, symbol: 'XLK', retryOf: 2, outcome: 'failed:x' }], ['XLK'], 'symbol', intradayFailedEntry)).toThrow(/already retried/);
+    expect(() => retryPlan([...LOG, { n: 4, symbol: 'XLK', outcome: 'failed:x' }], ['XLK'], 'symbol', intradayFailedEntry)).toThrow(/2 entries/);
+    expect(calendarFailedEntry({ outcome: 'rows:0' })).toBe(false); // a window with no rows answered
+    expect(RULED).toEqual({ intraday: ['XLK', 'XLV', 'XLF', 'XLE'], calendar: ['w01-2026-01-02'] });
+    expect(FIRST_ATTEMPT).toBe('run-20261205');
+  });
+
+  it('a 5-minute retry takes its place in the counter, asks once through the frozen fetcher and moves the bars in', async () => {
+    const dir = intradayRun();
+    const request = vi.fn(async () => candles);
+    const out = await ask(dir, ['XLK', 'XLV'], request);
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['XLK', { interval: '5m', hoursBack: 8100 }], ['XLV', { interval: '5m', hoursBack: 8100 }]]);
+    const counter = readCounter(dir, 'intraday', 'requests.json');
+    expect(counter.made).toBe(5);
+    expect(counter.log.slice(0, 3)).toEqual(LOG); // the first attempt's entries are kept as they were
+    expect(counter.log.slice(3).map((e) => [e.n, e.symbol, e.retryOf, e.hoursBack, e.outcome])).toEqual([[4, 'XLK', 2, 8100, 'rows:1'], [5, 'XLV', 3, 8100, 'rows:1']]);
+    expect(out.map((e) => e.outcome)).toEqual(['rows:1', 'rows:1']);
+    expect(readCounter(dir, 'intraday', 'bars', 'XLK.json').payload).toEqual(candles);
+    expect(existsSync(path.join(dir, 'retry', 'intraday', 'bars', 'XLK.json'))).toBe(false); // moved, not copied
+    // Once only: a second retry is refused before any request, and the counter is unchanged.
+    await expect(ask(dir, ['XLK'], request)).rejects.toThrow(/already retried/);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(readCounter(dir, 'intraday', 'requests.json').made).toBe(5);
+  });
+
+  it('a retry that fails again is recorded and counted, and nothing is moved in', async () => {
+    const dir = intradayRun();
+    const out = await ask(dir, ['XLK'], vi.fn(async () => { throw new Error('fetch failed'); }));
+    expect(out.map((e) => [e.n, e.retryOf, e.outcome])).toEqual([[4, 2, 'failed:fetch failed']]);
+    expect(readCounter(dir, 'intraday', 'requests.json').made).toBe(4);
+    expect(existsSync(path.join(dir, 'intraday', 'bars', 'XLK.json'))).toBe(false);
+  });
+
+  it('a retry over the cap, or inside a session\'s hours, spends nothing', async () => {
+    const dir = intradayRun(149);
+    const request = vi.fn(async () => candles);
+    await expect(ask(dir, ['XLK', 'XLV'], request)).rejects.toThrow(/above the cap of 150/);
+    await expect(ask(dir, ['XLK'], request, TUE_11AM)).rejects.toThrow(/trading session's hours/);
+    expect(request).not.toHaveBeenCalled();
+    const counter = readCounter(dir, 'intraday', 'requests.json');
+    expect([counter.made, counter.log.length]).toEqual([149, 3]);
+    expect(existsSync(path.join(dir, 'retry'))).toBe(false);
+  });
+
+  it('a symbol whose retry answered is not failed; with no retry the failed list is as before', () => {
+    const first = [{ symbol: 'SPY', outcome: 'rows:5' }, { symbol: 'XLK', outcome: 'failed:fetch failed' }, { symbol: 'XLV', outcome: 'rows:0' }];
+    expect(failedSymbols(first, intradayFailedEntry)).toEqual(first.filter(intradayFailedEntry).map((e) => e.symbol));
+    expect(failedSymbols(first, intradayFailedEntry)).toEqual(['XLK', 'XLV']);
+    const after = [...first, { symbol: 'XLK', retryOf: 2, outcome: 'rows:9' }, { symbol: 'XLV', retryOf: 3, outcome: 'failed:fetch failed' }];
+    expect(failedSymbols(after, intradayFailedEntry)).toEqual(['XLV']);
+    expect(failedSymbols([{ symbol: 'D', outcome: 'rows:0' }], (e) => !e.outcome.startsWith('rows:'))).toEqual([]); // daily: an empty answer is an answer
+  });
+
+  it('a calendar retry asks the run\'s own window once and moves its file in', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'v02-retry-cal-'));
+    const plan = calendarWindows('2026-01-02', '2026-06-12');
+    const [w01, w02] = plan;
+    putJson(path.join(dir, 'calendar-requests.json'), { cap: 30, made: 2, log: [{ n: 1, label: w01.label, from: w01.from, to: w01.to, outcome: 'failed:fetch failed' }, { n: 2, label: w02.label, from: w02.from, to: w02.to, outcome: 'rows:280' }] });
+    const request = vi.fn(async () => ({ ok: true, json: async () => ({ earnings: [{ code: 'AAA.US', report_date: w01.from, before_after_market: 'AfterMarket' }] }) }));
+    const out = await retryCalendar({ runDir: dir, labels: [w01.label], plan, apiKey: 'k', request, now });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toContain(`from=${w01.from}&to=${w01.to}`);
+    expect(out.map((e) => [e.n, e.label, e.retryOf, e.outcome])).toEqual([[3, w01.label, 1, 'rows:1']]);
+    expect(readCounter(dir, 'calendar-requests.json').made).toBe(3);
+    const saved = readCounter(dir, 'calendar', `${w01.label}.json`);
+    expect([saved.rawRows, saved.rows.length]).toEqual([1, 1]);
+    await expect(retryCalendar({ runDir: dir, labels: [w01.label], plan, apiKey: 'k', request, now })).rejects.toThrow(/already retried/);
+    await expect(retryCalendar({ runDir: dir, labels: [w02.label], plan, apiKey: 'k', request, now })).rejects.toThrow(/answered the first time/);
+    const other = mkdtempSync(path.join(tmpdir(), 'v02-retry-cal-'));
+    putJson(path.join(other, 'calendar-requests.json'), { cap: 30, made: 1, log: [{ n: 1, label: w01.label, from: w01.from, to: w01.to, outcome: 'failed:fetch failed' }] });
+    await expect(retryCalendar({ runDir: other, labels: [w01.label], plan: plan.slice(1), apiKey: 'k', request, now })).rejects.toThrow(/not the run's window/);
+    expect(readCounter(other, 'calendar-requests.json').made).toBe(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('the 5 Jan check: a series reaches the first entry session\'s 10:00 bar, or it does not', () => {
+    const at = (session, close) => ({ datetime: new Date(windowBarStart(session, 'open30')).toISOString().replace('T', ' ').slice(0, 19), open: close, high: close, low: close, close, volume: 1 });
+    expect(reachesFirstEntry([at('2026-01-05', 140.2), at('2026-01-06', 141)], '2026-01-05', '2026-06-12')).toBe(true);
+    expect(reachesFirstEntry([at('2026-01-06', 141)], '2026-01-05', '2026-06-12')).toBe(false); // starts a session late
+    expect(reachesFirstEntry([], '2026-01-05', '2026-06-12')).toBe(false);
   });
 });

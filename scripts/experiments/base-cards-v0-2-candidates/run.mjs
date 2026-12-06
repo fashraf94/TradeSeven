@@ -1,7 +1,8 @@
 // scripts/experiments/base-cards-v0-2-candidates/run.mjs
 //
 // Two v0.2 candidates for the base cards, tested on an earlier stretch (experiment prompt of 5 Dec 2026) — THE RUN.
-// Code only: no model call, no search, no production read or write. The test imports only its todaysList.
+// Code only: no model call, no search, no production read or write. The test imports its todaysList, failedSymbols and
+// intradayFailedEntry; retry.mjs imports otherLocks and intradayFailedEntry.
 //
 //   0  the write-verb grep; the run window (a trading day from 5:05 pm Central, or a day the market is closed); no
 //      other experiment's fetch holding a lock in any worktree's scripts/output (checked before every request stage)
@@ -22,6 +23,10 @@
 //      L = the edge; the entry tests (entry.mjs); the benchmarks (follow.mjs benchmarkReturn); the hold (calendar.mjs).
 //      Checks: no trade still running; F skips exactly the baseline trades in the replay's closest stop band.
 //   9  the counts (counting.mjs), the tables and the readable file (render.mjs)
+//
+// After the founder's ruling on Q-1 (5 Dec 2026, "re-ask once"), retry.mjs re-asks the five failed requests once into
+// a copy of the run's folder, and this script re-counts that copy with no request (every series is in the counters).
+// A symbol whose retry answered is not counted as failed (failedSymbols); nothing else here changed.
 //
 // --dry   every step on invented data (dry.mjs) through the same guarded fetchers: no network, no key read.
 //
@@ -87,6 +92,18 @@ export function otherLocks(ownDir, parents = OUTPUT_PARENTS) {
   };
   for (const parent of parents) walk(parent, 0);
   return hits;
+}
+
+/** A 5-minute request failed when it returned no bars (stage 2 reads an empty series as failed too). */
+export const intradayFailedEntry = (e) => !e.outcome.startsWith('rows:') || e.outcome === 'rows:0';
+
+/**
+ * The symbols whose every request failed by `bad`. A symbol a later retry answered (retry.mjs, the founder's ruling of
+ * 5 Dec 2026) is not failed; with no retry in the log this is every symbol of a failed entry, as before.
+ */
+export function failedSymbols(log, bad) {
+  const failed = [...new Set(log.filter(bad).map((e) => e.symbol))];
+  return failed.filter((s) => !log.some((e) => e.symbol === s && !bad(e)));
 }
 
 /** Today's candidate list: the first measurement's run.mjs todaysList, restated (that file is not imported; a test pins the two equal). */
@@ -217,7 +234,7 @@ async function main() {
   const payloads = {};
   for (const s of dailyPlan) { const f = path.join(runDir, 'daily', 'bars', `${s}.json`); if (existsSync(f)) payloads[s] = cutDaily(readJson(f).payload, stretch.edge); }
   const dailyLog = readJson(path.join(runDir, 'daily', 'requests.json')).log;
-  const dailyFailed = dailyLog.filter((e) => !e.outcome.startsWith('rows:')).map((e) => e.symbol);
+  const dailyFailed = failedSymbols(dailyLog, (e) => !e.outcome.startsWith('rows:'));
   say(`daily: ${Object.keys(payloads).length} of ${dailyPlan.length} series on hand; requests ${dailyLog.length}; failed: ${dailyFailed.join(', ') || 'none'}`);
   for (const s of [SPY, ...SECTOR_FUNDS]) if (!payloads[s]) die(`no daily series for ${s}`);
   const gaps = lookbackGaps(payloads, { spy: SPY });
@@ -252,8 +269,10 @@ async function main() {
   const candles = {};
   for (const s of intradayPlan) { const f = path.join(runDir, 'intraday', 'bars', `${s}.json`); if (existsSync(f)) candles[s] = cutCandles(readJson(f).payload, stretch.edge); }
   const intradayLog = readJson(path.join(runDir, 'intraday', 'requests.json')).log;
-  const intradayFailed = intradayLog.filter((e) => !e.outcome.startsWith('rows:') || e.outcome === 'rows:0').map((e) => e.symbol);
+  const intradayFailed = failedSymbols(intradayLog, intradayFailedEntry);
   say(`5-minute: ${Object.keys(candles).length} of ${intradayPlan.length} series on hand; requests ${intradayLog.length}; failed or empty: ${intradayFailed.join(', ') || 'none'}; hoursBack ${hoursBack}`);
+  const retried = intradayLog.filter((e) => e.retryOf !== undefined);
+  if (retried.length > 0) say(`5-minute retries (the founder's ruling of 5 Dec 2026, once): ${retried.map((e) => `${e.symbol} ${e.outcome}`).join('; ')}`);
 
   // ── 6. Stage 2. ──
   const checks = {};
@@ -266,6 +285,9 @@ async function main() {
   const index = calendarIndex({ plan: windows, windows: cal.windows });
   const noRowDays = Object.entries(index.covered).filter(([d, v]) => v === false && new Date(`${d}T12:00:00Z`).getUTCDay() % 6 !== 0).map(([d]) => d);
   say(`calendar: ${Object.keys(cal.windows).length} of ${windows.length} windows answered; requests ${cal.made}; failed: ${cal.failed.join(', ') || 'none'}; weekdays with no row of any exchange: ${noRowDays.join(', ') || 'none'}`);
+  const calCounter = path.join(runDir, 'calendar-requests.json');
+  const calRetried = existsSync(calCounter) ? readJson(calCounter).log.filter((e) => e.retryOf !== undefined) : [];
+  if (calRetried.length > 0) say(`calendar retries (the founder's ruling of 5 Dec 2026, once): ${calRetried.map((e) => `${e.label} ${e.outcome}`).join('; ')}`);
   const rawRows = Object.fromEntries(Object.entries(cal.windows).map(([k, w]) => [k, w.rawRows ?? null]));
   say(`calendar rows per window (raw, any exchange): ${Object.entries(rawRows).map(([k, n]) => `${k.slice(0, 3)} ${n}`).join(', ')}`);
 
