@@ -255,9 +255,25 @@ for (const size of SIZES) {
         const atCentre = await pressed();
         let atReach = null;
         if (p.reachPoint) { await page.mouse.click(r.left + p.reachPoint.dx, r.top + p.reachPoint.dy); atReach = await pressed(); }
+        // The part of its mark drawn on top now, with whichever pin these taps left chosen (a chosen mark is lifted).
+        const shownNow = await page.evaluate((k) => {
+          const mark = document.querySelector(`[data-ip-mark-for="${k}"] [data-ip-pin-mark]`).getBoundingClientRect();
+          const pts = [];
+          for (let y = mark.top + 1; y < mark.bottom; y += 2) {
+            for (let x = mark.left + 1; x < mark.right; x += 2) {
+              const hit = document.elementFromPoint(x, y);
+              const holder = hit && hit.closest('[data-ip-mark-for]');
+              if (holder && Number(holder.dataset.ipMarkFor) === k) pts.push([x, y]);
+            }
+          }
+          if (!pts.length) return null;
+          const mx = pts.reduce((t, q) => t + q[0], 0) / pts.length;
+          const my = pts.reduce((t, q) => t + q[1], 0) / pts.length;
+          return pts.reduce((b, q) => ((q[0] - mx) ** 2 + (q[1] - my) ** 2 < (b[0] - mx) ** 2 + (b[1] - my) ** 2 ? q : b));
+        }, p.pin);
         let atShown = null;
-        if (p.markPoint) { await page.mouse.click(r.left + p.markPoint.dx, r.top + p.markPoint.dy); atShown = await pressed(); }
-        m.taps.push({ pin: p.pin, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, tapOnShownMarkPresses: atShown });
+        if (shownNow) { await page.mouse.click(shownNow[0], shownNow[1]); atShown = await pressed(); }
+        m.taps.push({ pin: p.pin, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, markShownAtTap: !!shownNow, tapOnShownMarkPresses: atShown });
       }
     }
     report.samples[`${sample}@${size.name}`] = m;
@@ -310,9 +326,10 @@ for (const [at, m] of Object.entries(report.samples)) {
   const small = m.pins.filter((p) => p.button.width < 44 || p.button.height < 44).map((p) => p.pin);
   const overlaps = m.pinMeets.length ? ` pins sharing: ${m.pinMeets.map((x) => `${x.pins.join('+')} (${x.marksShare ? 'marks too' : 'buttons only'})`).join(', ')}` : '';
   const sideways = m.pastTheEdge.length || m.scrollWidth > m.width ? ` SIDEWAYS: ${m.scrollWidth} > ${m.width} ${m.pastTheEdge.join(' ')}` : '';
-  const missed = (m.taps || []).filter((t) => t.tapOnShownMarkPresses !== t.pin).map((t) => t.pin);
+  const missed = (m.taps || []).filter((t) => t.markShownAtTap && t.tapOnShownMarkPresses !== t.pin).map((t) => t.pin);
   const hidden = m.pins.filter((p) => !p.markPoint).map((p) => p.pin);
-  const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}` : '';
+  const hiddenAtTap = (m.taps || []).filter((t) => !t.markShownAtTap).map((t) => t.pin);
+  const marks = m.pins.length ? ` marks shown ${m.pins.map((p) => p.markShownShare).join('/')}${missed.length ? ` TAP ON A SHOWN MARK MISSED: ${missed}` : ''}${hidden.length ? ` MARK HIDDEN: ${hidden}` : ''}${hiddenAtTap.length ? ` MARK COVERED WHEN TAPPED: ${hiddenAtTap}` : ''}` : '';
   const figs = m.figures ? ` figures ${m.figures.sideBySide ? 'side by side' : 'stacked'}${m.figures.figuresMeet || m.figures.wordsOutsideCell ? ` FIGURES MEET ${m.figures.figuresMeet} / OUTSIDE ${m.figures.wordsOutsideCell}` : ''}` : '';
   lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
 }
