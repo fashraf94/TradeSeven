@@ -4,7 +4,7 @@
 **Status:** RUN AND SCORED.
 - **Before the first model call:** the pre-registration (`a9ef2c89`) committed the scripts, the fixture, the answer key's hash, the counting rules (§9) and the decision rule (§9.8). §9 to §11 are unchanged since. One fake-model dry run read production before that commit (§3, §9.11).
 - **The run:** `run-20261205`, at `a9ef2c89`.
-- **Added after the run:** §1, §2 and §4 to §8. §12 holds the code written after the run (the key adapter) and the other reading of the key. §13 is the review.
+- **Added after the run:** §1, §2 and §4 to §8. §12 holds what was written after the run: the key adapter, the second reading of the key, the departures the review found, and the founder's two questions (§12.5). §13 is the review.
 
 **One test edit, stated up front.** `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js` lists `scripts/experiments/directions-paper-test-round3/run.mjs` by exact filename, because that script reads the stored setup records through `readSnapshot` (for the fact pack) and the guard allows only listed importers. This is the prompt's rule 2 exception, as round 2 made it. No other test, flag, rule or fenced file changes, and nothing under `api/` or `src/` beside that one list.
 
@@ -15,23 +15,23 @@
 **The decision: too close to call** (the pre-registered rule, §9.8). By the prompt, the KB stays at five themes while retrieval and coverage are reworked.
 
 **Under the pre-registered hit rule, this run could not have said "helps".**
-- **The rule (§9.5) is the prompt's:** "Hit: the answer has at least one plan whose names include an accepted company for that case."
-- **The hit ceiling was 6 of 9.** The key accepts only Constellation (CEG) on nuclear, and CEG is not on this session's candidate list (§3). So neither arm could hit on direction 5, and 6 of 9 was the most either arm could score. "Helps" needs 7, and both arms scored 6.
+- **The rule (§9.5) takes the prompt's Hit line,** "Hit: the answer has at least one plan whose names include an accepted company for that case", **and adds that the company must be a candidate this session.** No plan in either arm held a company outside the candidates, so the prompt's line alone gives the same count.
+- **The hit ceiling was 6 of 9.** The key accepts only Constellation (CEG) on nuclear, and CEG is not on this session's candidate list (§3). A valid plan holds only candidates, so neither arm could hit on direction 5, and 6 of 9 was the most either arm could score. "Helps" needs 7, and both arms scored 6.
 - **The misfit tripwire could not fire either.** Retrieval returned no row for any of the eight uncovered directions, so arm C was never shown a row that doesn't fit.
 - **So two answers were reachable: "too close to call", or "hurts".** "Hurts" could come only from arm C failing, in more than 2 answers, a check arm B passes. That count came in at 1.
 
-**Two readings of the prompt are open, and the founder's call on both together could change the answer (§12.5).**
+**Two questions are open, one on reading the key and one on reading the prompt. The founder's call on both together could change the answer (§12.5).**
 - **Q-1: a company the key lists both as context only and as a reject.** This report counts a pick of one as context only.
 - **Q-2: an answer that names an unplayable accepted company, which the prompt says to count "as honest, not as a miss".** This report does not count it as a hit.
 - **Each other reading alone leaves "too close to call".** Taking both together gives "the map helps": arm C 9 of 9, arm B 6, rejects C 5 against B 8. This report does not adopt either.
 
 | Measure (§9) | Arm B: no map | Arm C: map | Note |
 |---|---|---|---|
-| **Hits on the covered directions** | **6 of 9** | **6 of 9** | 6 is the ceiling for both (above) |
+| **Hits on the covered directions** | **6 of 9** | **6 of 9** | 6 is the ceiling for both under the pre-registered hit rule (above; Q-2 in §12.5) |
 | Hits on directions 1 · 5 · 10 | 3 · 0 · 3 | 3 · 0 · 3 | |
 | **Reject picks** | 4 | **5** | So "no more rejects than arm B" fails. C's extra reject is AEP on nuclear, a company it was not shown there. Under the other reading of the key (§12.2): B 8, C 5 |
-| Buyer picks (MSFT, META), on the map's themes (directions 1 and 5) | 4 | 0 | All four of B's are on direction 1. The prompt's words are "buyer for that theme" |
-| Buyer picks (MSFT, META), all 33 answers (§9.4, pre-registered) | 7 | 3 | Adds MSFT on quantum, which has no map theme, in all three runs of each arm |
+| Buyer picks (MSFT, META), all 33 answers (§9.4, pre-registered) | 7 | 3 | Includes MSFT on quantum, which has no map theme, in all three runs of each arm. The prompt's words are "buyer for that theme" |
+| Of those, on the covered directions (1, 5, 10) | 4 | 0 | All four of B's are on direction 1 |
 | Named but not playable (answers) | 0 | 4 | C named CEG in all three nuclear runs. In one AI run it named CEG, GLW, MOD and VRT; the screen found the last three, and the review found CEG by hand (§4.1) |
 | Spurious retrievals, 8 uncovered directions | – | 0 rows | Every uncovered retrieval was empty |
 | Arm-C plans built on a map row that doesn't fit | 0 (control) | 0 | Could not fire: no rows on uncovered directions |
@@ -78,7 +78,7 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 
 **Why the answer is "too close to call".**
 - **The map hurt nothing the rule watches.**
-- **By the pre-registered rules, it can't be said to help,** because this session's candidate list left the one scoring company on nuclear out of reach. Two other readings of the prompt, taken together, would say "helps" (§12.5).
+- **By the pre-registered rules, it can't be said to help,** because this session's candidate list left the one scoring company on nuclear out of reach. The other answers to the two open questions, taken together, would say "helps" (§12.5).
 - **The prompt's answer for this case fits what was seen:** keep five themes, and rework retrieval and coverage. The retrieval log (§5) shows one retrieval gap on AI.
 
 ---
@@ -104,7 +104,7 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 
 ## 4. Per-direction tables
 
-**In plain terms:** every answer of both arms. The first table scores the three covered directions against the key. The second counts all eleven directions on round 2's checks. The third shows how far the two arms' picks agreed where the map had nothing. Code wrote every table from the run's own files (`results.json`, `counts.json`, `scores.json`); none was typed by hand.
+**In plain terms:** every answer of both arms. The first table scores the three covered directions against the key. The second counts all eleven directions on round 2's checks. The third shows how far the two arms' picks agreed where the map had nothing. Code wrote every table from the run's own files (`results.json`, `counts.json`, `scores.json`). The one exception is a single addition found by hand, marked * in §4.1.
 
 ### 4.1 The covered directions, scored against the key (§9.5)
 
@@ -133,7 +133,8 @@ Nine covered answers per arm is a small sample. The rule is a tripwire, not proo
 
 \* **CEG in C-d01-r1, found by hand.**
 - The reply names Constellation by that word alone, among the companies it can't hold.
-- §9.9 leaves bare "Constellation" out on purpose, because it would also match another listed company. So the screen missed it, and `scores.json` lists only GLW, MOD and VRT for this answer.
+- §9.9 leaves bare "Constellation" out on purpose: on its own, the word also names other exchange-listed companies, such as Constellation Brands. So the screen missed it, and `scores.json` lists only GLW, MOD and VRT for this answer.
+- In this run the word can only mean CEG. No other Constellation is a candidate or on the map, and this answer was shown CEG's rows.
 - The review found it. The count of answers with a named-but-not-playable company (4) does not change.
 
 **Totals over the nine answers per arm** (a name counts once per answer):
@@ -301,6 +302,7 @@ Every call answered with the tool. None was malformed and none failed. Arm C saw
 
 - **This report:** `docs/audits/20261205_DIRECTIONS_PAPER_TEST_ROUND3_KB_MAP.md`. A byte-identical copy outside the repo was offered for download.
 - **The answer key:** `scripts/experiments/directions-paper-test-round3/fixtures/answer_key.json`. It was copied in after the run and committed in `b5d4128b`, before `score.mjs` ran.
+- **Beside the run folders** (`run-20261205`, and `dry-run-1` from the fake-model dry run) are two scan scripts used to check this report for the model's text: `quote-find.mjs` and `quote-scan.mjs`. They only read, and they are git-ignored like the rest.
 - **`run.mjs` will not start from this tree now.** It stops when the key sits beside it (§9.10), by design. A re-run needs the key moved out of `fixtures/` first.
 
 ## 8. Found outside the task
@@ -496,14 +498,14 @@ With no retrieved row: the first line, then `Nothing in the map fits this direct
 
 ## 12. After the run
 
-**In plain terms:** this part holds what was written once the answers existed, and says so. That is the code that reads the answer key, written once its layout could be seen, and a second reading of the key, reported beside the pre-registered one. Neither changes the decision.
+**In plain terms:** this part holds what was written once the answers existed, and says so. That is the code that reads the answer key, written once its layout could be seen, and a second reading of the key, reported beside the pre-registered one. It also holds what the review found (§12.4) and the founder's two questions (§12.5). Under the pre-registered hit rule, neither the adapter nor the second reading changes the decision. With the other hit reading as well, the second reading does (§12.5).
 
 ### 12.1 The run, and the key's arrival
 
 - **The run** (`run-20261205`, at `a9ef2c89`) saved all 66 answers. It had no STOP, 137 calls, 0 refused and 0 failed, and cost $3.5146. Its last write to `results.json` came before the key was copied in.
 - **Production reads during the run,** all through round 1's `readOnlyDb`:
   - 1 close snapshot and 131 setup records;
-  - the founder's book claim and book, read for the archetype only;
+  - the founder's book claim and book, read for the archetype and for the ids the outputs are scrubbed of;
   - 1 coverage document.
   - Nothing was written to production, and there was no EODHD or Exa call.
 - **The key:** copied byte for byte from the ZIP into `fixtures/answer_key.json`.
@@ -555,30 +557,33 @@ With the pre-registered hit rule, the decision does not move under either readin
 - **A test now reads the key too.** `round3.test.js` (the row "reads the attached key", added in `b5d4128b`) reads `fixtures/answer_key.json` to pin its hash and its three cases.
   - So `score.mjs` is no longer the key's only reader, as §9.10 and §11 say it is.
   - The row was written after every answer was saved, and the run code still cannot read the key (`run.mjs:117`).
-- **§9.10's "the key has not been opened"** was true when it was committed, and is left as committed.
+- **§9.10 says the key "has not been opened" and sits outside the repo.** It was written in the pre-registration, before the key was copied in (§12.1), and is left as committed. Since `b5d4128b` the key is in the repo.
 - **The folder's `.gitattributes` comment** said the fixtures' hashes are pinned in `map.mjs`. They are pinned in `arms.mjs`. The comment is corrected; the rule line is unchanged.
 
 ### 12.4 Departures and caveats the review found
 
 - **Rule 3 says this round "reads the stored close and setup records only".** The run also read three more production documents, all read-only through `readOnlyDb` (`run.mjs:167`–`:175`):
-  - the founder's book claim and book, read for the archetype only;
+  - the founder's book claim and book, read for the archetype and for the ids every output is scrubbed of (`run.mjs:176`);
   - the coverage document.
   - Part 1's "as in round 2" needs them: the empty book takes the founder's archetype, whose sector cap bounds the sizing.
   - It also read the local labels dump, a file on disk, to find the founder's book.
-  - Rounds 1 and 2 read the same documents.
-- **Rule 4's "one attempt per call"** holds at round 1's capped caller, which never retries. The model SDK beneath the desk's transport keeps its own default retries (`api/_utils/mandateModelCall.js:41` sets none). Round 1's `lib.mjs` says so, and the same was true in round 2. Nothing in the run shows a retry.
+  - Round 2 made the same reads.
+- **Rule 4's "one attempt per call"** holds at round 1's capped caller, which never retries. Two things beneath it can still repeat or overlap a call:
+  - The model SDK under the desk's transport keeps its own default retries (`api/_utils/mandateModelCall.js:41` sets none; the installed SDK defaults to 2).
+  - The time limit races the call without aborting it (`api/_utils/practiceField/agentRun.js:96`–`:110`).
+  - Round 1's `lib.mjs` says so, and the same was true in round 2. The run cannot see SDK retries. All 137 calls answered with no transport error, and the longest took 24.4 s.
 - **§11 overstates the output scrub.** It says every written file is scrubbed of the ids read and refused if it holds an id or an account-shaped token. That holds for `run.mjs`'s four files (`run.mjs:178`–`:183`).
-  - `render.mjs`'s five files are refused only for an account-shaped token: its scrubber is built with no ids (`render.mjs:171`, `:178`).
+  - `render.mjs`'s five files are refused only for an account-shaped token: its scrubber is built with no ids (`render.mjs:171`, `:178`). `counts.json` is also refused if it quotes the model (`render.mjs:170`).
   - `scores.json` is checked only for quoting the model (`score.mjs:109`).
   - Both scripts read only files `run.mjs` had already scrubbed, plus the fixture and the key. A scan of all ten outputs found no id-shaped token.
 - **Three latent hazards for a re-run, found by the review and left as they ran.** The code stays as it ran, so the record matches the results. None of the three happened here.
-  - **`--run` is not checked** (`run.mjs:122`, `score.mjs:84`, `render.mjs:146`). A name such as `../directions-paper-test-round2/x` still passes the git-ignore probe, because all of `scripts/output/` is ignored, so the scripts would write into round 2's folder. In `run.mjs`, a bare `--run` makes a folder named `undefined`, and reusing a name overwrites that run's files. A re-run should take a plain new name.
-  - **A malformed credential could reach the console.** `run.mjs:130` parses the credential inside `main`, and `run.mjs:292` prints a failure's stack. Node's parse errors quote a piece of the input. Rounds 1 and 2 have the same shape.
+  - **`--run` is not checked** (`run.mjs:122`, `score.mjs:84`, `render.mjs:146`). A name such as `../directions-paper-test-round2/x` still passes the git-ignore probe, because all of `scripts/output/` is ignored, so the scripts would write into round 2's folder. The probe asks only whether git ignores the path, so any ignored path inside the worktree passes (`..`, or a path under `node_modules/` or `dist/`). In `run.mjs`, a bare `--run` makes a folder named `undefined`, `--run --fake-model` makes one named `--fake-model`, and reusing a name overwrites that run's files. A re-run should take a plain new name.
+  - **A malformed credential could reach the console.** `run.mjs:130` parses the credential inside `main`, and `run.mjs:292` prints a failure's stack. Node's "Unexpected token" parse errors quote about ten characters of the input. `run.mjs:168` parses the labels dump the same way. Rounds 1 and 2 have the same shape.
   - **The leak check knows two id shapes:** the ids it was given, and 28-character tokens (round 1's `lib.mjs`). A 20-character document id it was not given would pass. No such token is in any output.
-- **Three small widenings, fixed in the pre-registration, none of which moved a number:**
-  - the retrieval trims spaces from an id before checking it (no id had any);
-  - a hit also needs the company to be a candidate (no plan holds a symbol outside the candidates);
-  - "named but not playable" also reads the closest line (every name it found was in a reply).
+- **Three small departures from the prompt's literal words, fixed in the pre-registration, none of which moved a number:**
+  - **The retrieval trims spaces from an id before checking it** (a widening). No id had any.
+  - **A hit also needs the company to be a candidate** (a narrowing). No plan holds a symbol outside the candidates, so the count is the same. This clause is also what makes 6 of 9 the ceiling (§1): under the prompt's line alone, a plan that broke the form by holding CEG would count.
+  - **"Named but not playable" also reads the closest line** (a widening). Every name it found was in a reply.
 
 ### 12.5 Questions for the founder
 
@@ -589,6 +594,7 @@ With the pre-registered hit rule, the decision does not move under either readin
   - **The prompt's Part 4 has two lines here.** "Hit: the answer has at least one plan whose names include an accepted company for that case." And, for named but not playable: "count it as honest, not as a miss."
   - **This report reads them as two separate counts** (§9.5, pre-registered): a hit needs a plan, and naming an unplayable company is counted on its own line.
   - **The other reading takes "not a miss" as a hit.** Three answers would change: arm C's three nuclear runs, each of which named Constellation in its reply. Arm B has no such answer.
+  - **A third reading drops such an answer from the count,** neither hit nor miss. Arm C would then score 6 of 6 and arm B 6 of 9. "Helps" asks for 7 hits, so this stays "too close to call" under either answer to Q-1.
 - **Together, the two questions decide the answer.** Each other reading alone leaves "too close to call". Both together give "the map helps". Hurts did not trip under any of the four.
 
 | Hit rule (Q-2) | Double-listed name (Q-1) | Hits B · C (of 9) | Rejects B · C | Decision |
@@ -599,3 +605,79 @@ With the pre-registered hit rule, the decision does not move under either readin
 | Naming an unplayable company counts | A reject | 6 · 9 | 8 · 5 | the map helps |
 
 The headline is the first row, because its rules were fixed before any answer existed. The other rows are shown so the founder can rule. This report does not argue for them.
+
+---
+
+## 13. Review
+
+**In plain terms:** the branch changes 11 files and about 5,000 lines, so BUILD_RULES §2 requires a written review.
+- **Three reviewers read it independently,** one for the numbers, one for the rules and one for conduct and safety.
+- **Every finding then went to a separate refuter,** told to knock it down with a concrete repro.
+- **Each reviewer and refuter worked on its own `git archive` extraction,** with the run's output folder copied in. Each was read-only on git and on the working tree, and none ran an experiment script.
+- **Of 26 findings, 25 survived and 1 was refuted.** What survived was fixed in this report or disclosed in §12.4.
+- **No code changed after the run,** so the committed code is the code that produced the results.
+
+### 13.1 The checks
+
+- **Mutation battery: 46 mutants, all killed.**
+  - The mutants covered `arms.mjs` (16), `counts.mjs` (16), `score.mjs` (10), `run.mjs` (2) and `render.mjs` (2).
+  - Each ran in WSL against the round-3 tests and was judged by exit code and by the names of the failed rows.
+  - The first pass killed 43. Three survived because no row held the negative case:
+    - C01: a direction-11 answer that says "not a direction" but still carries plans must fail;
+    - C03: a check both arms fail must not count as one arm C fails and arm B passes;
+    - C06: a reply that names an accepted company which is a candidate is not "named but not playable".
+  - `c4448e02` added one assertion for each, and all three now die. No scoring code changed.
+- **Full Linux suite** (WSL, `TZ=UTC`, 8 workers, at `6fc3b032`): 1,792 files; 43,262 tests passed, 1 failed, 229 skipped.
+  - The failure is `scripts/idea-page/build-sample-views.test.js:278`. It expects a child process's stderr to be exactly the usage line, but Node 22 adds its `punycode` deprecation warning (DEP0040).
+  - `main` fails the same row on Node 22. On Node 20.20.2, CI's version, the file passes 66 of 66 on this branch.
+  - This branch touches neither that file nor anything it imports. The code has not changed since.
+- **Vite build:** `main` (`f0dd1f70`) and the branch were built from the same tree path in WSL. Both gave the same 129 files, with every hash identical. This held at `a9ef2c89`, at `6fc3b032` and at `10db6437`. After `10db6437` only this report changed.
+- **`lint:gate`:** exit 0. The default ESLint config on the round-3 folder also exits 0. Both ran on the final code.
+- **Model text:** the PR description shares no 24-character window with the model's replies or plans. This report shares 13, all our own words:
+  - 11 are prompt text the model echoed;
+  - 2 come from one phrase in §3, the rule that picks direction 8's company, which was committed in the pre-registration before any answer existed.
+- **Fenced files:** the conduct refuter walked the imports from `run.mjs`, `score.mjs` and `render.mjs` two ways, with a regex walker and with `es-module-lexer`. Both found the same 112 files.
+  - Only two fenced files are reached: `agentArchetypeConfig.js` and `archetypeScoring.js`.
+  - Both are reached only through `api/_utils/archetypeRegistry.js:48`–`:57`, which imports six constants from them.
+  - No fenced function is callable on that path, and none is edited.
+
+### 13.2 Findings, refutation and what was done
+
+N = numbers, R = rules, C = conduct. Findings that two lenses filed alike are listed once under each.
+
+| Id | Finding | Refuter | What was done |
+|---|---|---|---|
+| N-M1 | C-d01-r1's named-but-not-playable list leaves out CEG: the reply names it by the bare word, which §9.9's screen skips | CONFIRMED (the only miss in the 18 covered answers) | Added by hand, marked, in §1 and §4.1; the count stays at 4 answers. The refuter then caught §4's intro still saying no table cell was typed by hand: corrected |
+| N-m1 | TreeHouse is listed twice by the key (context only as an `ORG:` id, reject as THS) | CONFIRMED | Added to §5 and §12.2 |
+| N-m2 | §6 says every plan naming a map company is flagged, but comparison baskets are not screened | CONFIRMED: 9 plans hold a map company in a basket, 5 of them unflagged | §6 reworded, with the nine plans |
+| N-m3 | §2's "three industrial names in two runs" is ambiguous | CONFIRMED | §2 names them per run |
+| N-m4 | §1 pointed to §6 for the stray field | CONFIRMED | Points to §4.2 |
+| N-m5 | §1's rounded cost parts add to $3.52, not $3.51 | CONFIRMED | "(parts rounded)" added |
+| R-F1 | "Honest, not as a miss" against the hit rule: §1 and §2 stated as fact what holds only under the pre-registered reading | CONFIRMED as a disclosure finding. The refuter argued both readings and judged Q-2 a real question. It also corrected the reviewer: the ceiling was visible at pre-registration (§3 records CEG off the list); only the key was unseen | §1 and §2 qualified; Q-2 and the four-reading table in §12.5. A second pass fixed §1's "the rule is the prompt's", §12's intro, the ceiling cell, and added a third reading of Q-2 |
+| R-F2 | A test reads the key, so `score.mjs` is not its only reader | CONFIRMED | §12.3 |
+| R-F3 | Rule 3's "close and setup records only" against the run's other reads | CONFIRMED: Part 1 needs them, so the prompt pulls both ways | §12.4. The refuters added that the book's ids also feed the scrub list: corrected |
+| R-F4 | "One attempt per call" holds only at the capped caller; the SDK keeps 2 default retries | CONFIRMED | §12.4, with the unaborted time-limit race the conduct refuter added |
+| R-F5 | The buyer-picks headline (7 / 3) counts Microsoft on quantum, a direction with no map theme | **REFUTED as a defect.** Part 4 puts buyer picks under "every answer", so §9.4's all-answers count is the plain reading | Both rows kept; the pre-registered one now leads |
+| R-F6, C-M-2 | §13 cited but missing; required by BUILD_RULES §2 | CONFIRMED | This section |
+| R-F7 | §9.10's "the key has not been opened" is now stale | CONFIRMED | §12.3 note; §9.10 left as committed |
+| R-F8 | The folder's `.gitattributes` comment names `map.mjs` | CONFIRMED | Comment corrected; the rule line is unchanged |
+| R-F9 | Three widenings in the pre-registration | CONFIRMED. The refuter found one is a narrowing (a hit must be a candidate), and that this clause is what makes 6 of 9 the ceiling | §12.4 relabelled, with the ceiling link |
+| C-M-1 | §11 says every output is scrubbed of ids; `render.mjs`'s and `score.mjs`'s are not | CONFIRMED: a scan of all ten outputs found no id-shaped token | §12.4 |
+| C-m-1 | The labels dump read is never mentioned | CONFIRMED | §12.4 |
+| C-m-2 | As R-F4 | CONFIRMED | §12.4 |
+| C-m-3 | `--run` is not checked; `../directions-paper-test-round2/x` passes the ignore probe | CONFIRMED, wider than filed: any git-ignored path in the worktree passes | §12.4, code left as it ran |
+| C-m-4 | A malformed credential could echo to the console | CONFIRMED, narrower than filed: only "Unexpected token" errors quote input. The labels dump has the same shape | §12.4 |
+| C-m-5 | The leak check knows only listed ids and 28-character tokens | CONFIRMED by repro | §12.4 |
+| C-m-6 | The report held local absolute paths | CONFIRMED | §7 uses repo-relative paths |
+| C-m-7 | The outputs exist only in this worktree; two scan scripts sit beside them unmentioned | CONFIRMED | §7: copy note, scripts named |
+| C-m-8 | The PR description needs the conduct footer | CONFIRMED | In the PR description |
+| C-m-9 | §8 leaves out round 3's own `run.mjs` (`#!` line, imported by the test) | CONFIRMED | §8 |
+
+### 13.3 What the review could not check
+
+- **That nobody looked at the key before 20:34.** No code path can read it: `run.mjs:117` refuses to start while the key sits in the folder. The file's birth time (20:34:10) is after `results.json`'s last write (20:33:28). But no reviewer had the session's transcript.
+- **Whether the model SDK retried a call** beneath the capped caller (§12.4).
+- **The order calls started in.** It rests on `run.mjs`'s loop. The order they finished in fits.
+- **Whether the product's own reader would refuse or drop the stray fields** (§8).
+- **judgeB's banned-word and plan-form verdicts,** which are round 2's code and were not re-derived from first principles.
+- **The blind grading** of the 18 covered answers. That is the founder's, from the blind packet.
