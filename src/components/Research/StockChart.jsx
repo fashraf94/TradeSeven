@@ -7,7 +7,7 @@ import { detectTrendlines } from './trendlineDetection';
 import OHLCDisplay from '../shared/OHLCDisplay';
 import { getDailyHL } from '../../services/websocketService';
 import { priceDecimals } from './priceFormat';
-import { RuleMarksPrimitive, SQUARE } from './ChartRead/ruleMarksPrimitive.js';
+import { RuleMarksPrimitive, SQUARE, dotMarkers, dotBarsOf } from './ChartRead/ruleMarksPrimitive.js';
 import { placeMarks, placePlan } from './ChartRead/placeMarks.js';
 import { formatPriceBare } from './ChartRead/format.js';
 import { recentRange } from './ChartRead/chartProps.js';
@@ -133,6 +133,8 @@ const StockChart = ({
   //   recentBars   SE-1 (build prompt of 4 Dec 2026): true on the read's 1D and 1W charts — on open and on a change of
   //                timeframe the chart shows its last N bars (chartProps.recentRange), unless the player has moved the
   //                range by then; a range the player sets is kept. Absent (false): the range as today.
+  //   holdBuild    NR-1 (build prompt of 5 Dec 2026): true for the one commit in which the modal measures a phone's plot
+  //                room — the chart is not built in it, so it is built once, at that room. Absent (false): as today.
   //   lastPriceTone  SE-5: 'up' or 'down' — the day's change as the header's ▲ / ▼ reads it (ShellHeader.dayToneOf); on
   //                1D and 1W the last-price tag and its line take the candles' up or down colour from it, not from the
   //                last candle's open. Absent (null): the library's own (the last candle's), as today.
@@ -145,6 +147,7 @@ const StockChart = ({
   planRoom = null,
   recentBars = false,
   lastPriceTone = null,
+  holdBuild = false,
 }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
@@ -194,6 +197,16 @@ const StockChart = ({
   const sheetLinesRef = useRef({ series: null, lines: [] });
   const markersPluginRef = useRef(null);
   const ruleMarksRef = useRef(null); // { series, primitive } — the read's marks on the current candle series
+  // NR-4 (build prompt of 5 Dec 2026): the record-day dots while the read's marks are drawn with the Rule chip on — the
+  // marks' layout places them (above the bar as today; else below; else lifted clear) and hands back their sides; with
+  // the chip off, or no marks drawn, every dot is exactly as built.
+  const dotSidesRef = useRef(new Map()); // dot key → { side: 'belowBar' } | { side: 'lift', price }
+  const dotBaseRef = useRef({ series: null, list: [] }); // the markers as built, on that series
+  const dotsOnRef = useRef(false);
+  const dotInRef = useRef(null); // { bars, sides } for the marks' layout, or null
+  // NR-5: the open pin's caption's box in the pane, for the Battle stub's words to keep off.
+  const captionElRef = useRef(null);
+  const captionBoxRef = useRef(null);
   const [isSpectateMode, setIsSpectateMode] = useState(false);
   const [spectateLevel, setSpectateLevel] = useState(null);
 
@@ -475,7 +488,7 @@ const StockChart = ({
 
   // Main chart setup
   useEffect(() => {
-    if (!chartContainerRef.current || chartData.length === 0) return;
+    if (holdBuild || !chartContainerRef.current || chartData.length === 0) return;
 
     const container = chartContainerRef.current;
     // LV-9 (V1.3's reading; review LV2-1): on 1D and 1W, while the setup's levels can be drawn, the chart is built with the
@@ -891,11 +904,12 @@ const StockChart = ({
       chartRef.current = null;
       candleSeriesRef.current = null;
     };
-  }, [chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [chartData, height, holdBuild, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // The read's path: the chart is rebuilt when its height changes (a wide view resized; a phone's plot is one height,
   // ST-1); the overlays below re-apply to the new chart then. Off the read's path (null) their dependencies are today's.
-  const overlayRebuild = readPath ? height : null;
+  // NR-1: none while the build is held (no chart to re-apply to); the height once it is built.
+  const overlayRebuild = readPath ? (holdBuild ? null : height) : null;
 
   // Bomb view: subtle style enhancement when price is within 0.5% of a threshold
   // No animation — just thicker line + brighter color to signal proximity
@@ -1124,7 +1138,51 @@ const StockChart = ({
         console.warn('[StockChart] Sheet line error:', e);
       }
     }
-  }, [priceLines, showIdea, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [priceLines, showIdea, chartData, height, holdBuild, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+
+  // NR-4: the dots handed to the library again, each where the marks' layout put it (no sides: as built).
+  const pushDots = () => {
+    const plugin = markersPluginRef.current;
+    const base = dotBaseRef.current;
+    if (!plugin || plugin.series !== candleSeriesRef.current || base.series !== plugin.series) return;
+    try { plugin.api.setMarkers(dotMarkers(base.list, dotSidesRef.current)); } catch { /* the dots stay */ }
+  };
+  // NR-4: what the marks' layout is handed — the dots' bars and their sides, while the Rule chip is on and marks are
+  // drawn; else nothing, and any dot moved goes back to its place.
+  const syncDots = () => {
+    const base = dotBaseRef.current;
+    const on = dotsOnRef.current && !!base.series && base.series === candleSeriesRef.current && base.list.length > 0;
+    if (!on && dotSidesRef.current.size > 0) { dotSidesRef.current = new Map(); pushDots(); }
+    const next = on ? { bars: dotBarsOf(base.list, chartData), sides: dotSidesRef.current } : null;
+    const prev = dotInRef.current;
+    const same = prev === next || (prev && next && prev.sides === next.sides && JSON.stringify(prev.bars) === JSON.stringify(next.bars));
+    if (same) return;
+    dotInRef.current = next;
+    ruleMarksRef.current?.primitive?.refresh?.();
+  };
+  // NR-5: the open pin's caption's box in the pane, for the stub's words; true where it changed.
+  const measureCaption = () => {
+    const el = captionElRef.current;
+    const host = chartContainerRef.current;
+    let box = null;
+    if (el && host && ruleMarksRef.current) {
+      const r = el.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) box = { x0: r.left - h.left, x1: r.right - h.left, y0: r.top - h.top, y1: r.bottom - h.top };
+    }
+    const prev = captionBoxRef.current;
+    if (prev === box || (prev && box && ['x0', 'x1', 'y0', 'y1'].every((k) => Math.abs(prev[k] - box[k]) < 0.5))) return false;
+    captionBoxRef.current = box;
+    ruleMarksRef.current?.primitive?.refresh?.();
+    return true;
+  };
+  const onDotsRef = useRef(null);
+  onDotsRef.current = (sides) => {
+    if (!dotsOnRef.current || !(sides instanceof Map)) return;
+    dotSidesRef.current = sides;
+    pushDots();
+    syncDots();
+  };
 
   // Build C (BC-8): the record as dots, 1D only (1W draws the price pins only),
   // through createSeriesMarkers — re-applied whenever the series is rebuilt
@@ -1138,6 +1196,8 @@ const StockChart = ({
     const plugin = markersPluginRef.current;
     const want = !!series && !isBombView && (timeframe === '1D' || (battlePill != null && (timeframe === '1W' || isBattleView))) && Array.isArray(markers) && markers.length > 0;
     if (!want) {
+      dotBaseRef.current = { series, list: [] };
+      syncDots();
       if (plugin && plugin.series === series && series) { try { plugin.api.setMarkers([]); } catch { /* ok */ } }
       return;
     }
@@ -1153,13 +1213,18 @@ const StockChart = ({
         ...(m.id ? { id: m.id } : {}),
       }))
       .sort((a, b) => a.time - b.time);
+    // NR-4: each dot where the marks' layout last put it (none: as built).
+    if (dotBaseRef.current.series !== series) dotSidesRef.current = new Map();
+    dotBaseRef.current = { series, list };
+    const shown = dotMarkers(list, dotSidesRef.current);
     try {
-      if (plugin && plugin.series === series) plugin.api.setMarkers(list);
-      else markersPluginRef.current = { series, api: createSeriesMarkers(series, list) };
+      if (plugin && plugin.series === series) plugin.api.setMarkers(shown);
+      else markersPluginRef.current = { series, api: createSeriesMarkers(series, shown) };
     } catch (e) {
       console.warn('[StockChart] Markers error:', e);
     }
-  }, [markers, chartData, height, timeframe, isBombView, isBattleView, battlePill, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]); // eslint-disable-line react-hooks/exhaustive-deps -- markerBarTime reads chartData, timeframe and isBattleView, all listed
+    syncDots();
+  }, [markers, chartData, height, holdBuild, timeframe, isBombView, isBattleView, battlePill, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]); // eslint-disable-line react-hooks/exhaustive-deps -- markerBarTime reads chartData, timeframe and isBattleView, all listed
 
   // A tap on a marker (BC2-3: the 1D / 1W counted marker opens Battle): the library's own hit test.
   useEffect(() => {
@@ -1168,7 +1233,7 @@ const StockChart = ({
     const onClick = (param) => { if (typeof param?.hoveredObjectId === 'string') onMarkerTap(param.hoveredObjectId); };
     chart.subscribeClick(onClick);
     return () => { try { chart.unsubscribeClick(onClick); } catch { /* the chart is gone */ } };
-  }, [onMarkerTap, chartData, height, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [onMarkerTap, chartData, height, holdBuild, timeframe, isBombView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // The Chart view's read (MK-4 – MK-6): the rule's marks, as one series primitive on the candle series, re-attached
   // whenever the series is rebuilt (this effect carries the chart effect's dependencies, as the markers' does —
@@ -1194,6 +1259,7 @@ const StockChart = ({
     axisFixedRef.current = out.filter(num);
     linePricesRef.current = lines.filter(num);
   }, [showSR, levels, activeHighlight, priceLines, showIdea]);
+  const ruleOn = ruleChip?.on === true;
   const wantsRuleMarks = (ruleMarks != null && typeof ruleMarks === 'object' && Array.isArray(ruleMarks.shown) && (ruleMarks.shown.length > 0 || (ruleMarks.plan != null && typeof ruleMarks.plan === 'object') || (ruleMarks.planScale != null && typeof ruleMarks.planScale === 'object'))) || (dailyStub != null && typeof dailyStub === 'object');
   useEffect(() => {
     const series = candleSeriesRef.current;
@@ -1204,13 +1270,14 @@ const StockChart = ({
       const cur = ruleMarksRef.current;
       if (cur && cur.series === series && series) { try { series.detachPrimitive(cur.primitive); } catch { /* ok */ } }
       ruleMarksRef.current = null;
+      if (dotsOnRef.current) { dotsOnRef.current = false; syncDots(); }
       return;
     }
     if (typeof series.attachPrimitive !== 'function') return;
     let cur = ruleMarksRef.current;
     if (!cur) {
       const token = (name, fallback) => { try { return readToken(name) || fallback; } catch { return fallback; } };
-      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') }, fixedPrices: () => axisFixedRef.current, linePrices: () => linePricesRef.current });
+      const primitive = new RuleMarksPrimitive({ ink: token('ink', 'white'), paper: token('bg-dashboard', 'black'), font: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', format: formatPriceBare, plan: { stop: token('neg', 'white'), target: token('pos', 'white') }, fixedPrices: () => axisFixedRef.current, linePrices: () => linePricesRef.current, dots: () => dotInRef.current, onDots: (sides) => onDotsRef.current?.(sides), caption: () => captionBoxRef.current, stubBack: { fill: HOLO_COLORS.bgDeep, stroke: HOLO_COLORS.borderSubtle } });
       try { series.attachPrimitive(primitive); } catch (e) { console.warn('[StockChart] Rule marks error:', e); return; }
       cur = { series, primitive };
       ruleMarksRef.current = cur;
@@ -1245,8 +1312,12 @@ const StockChart = ({
       try { series.applyOptions({ autoscaleInfoProvider: cur.provider }); } catch { /* the base scale stays */ }
     }
     cur.primitive.setTopInset?.(overlayClearRef.current.px);
+    // NR-4: the dots are the layout's to place only with the Rule chip on and marks drawn.
+    dotsOnRef.current = ruleOn && items.length > 0;
+    syncDots();
+    measureCaption();
     cur.primitive.setScene({ items, stub: isBattleView && dailyStub ? dailyStub : null, ...(plan ? { plan } : {}), ...(planScale ? { planScale } : {}) });
-  }, [ruleMarks, dailyStub, wantsRuleMarks, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [ruleMarks, ruleOn, dailyStub, wantsRuleMarks, chartData, height, holdBuild, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]); // eslint-disable-line react-hooks/exhaustive-deps -- syncDots reads refs and chartData, listed
 
   // LV-9 (V1.3's reading; review LV2-1): while the record's levels can be drawn, the 1D / 1W range leaves the plan its room
   // past the last bar — on every card alike, so a step of the strip never moves the range — and the plan lines run from
@@ -1272,7 +1343,7 @@ const StockChart = ({
       else if (at === 'back') ts.setVisibleLogicalRange(r);
       built.room = room;
     } catch { /* the range as it is */ }
-  }, [planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [planRoom, chartData, height, holdBuild, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // SE-1 (build prompt of 4 Dec 2026): on open and on a change of timeframe, the read's 1D and 1W charts show their last N
   // bars (N = the plot's width ÷ 7 px, at least 30, at most every bar: chartProps.recentRange), the plan's room kept. Once
@@ -1303,7 +1374,7 @@ const StockChart = ({
     };
     frame = requestAnimationFrame(settle);
     return () => { if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame); };
-  }, [recentBars, planRoom, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [recentBars, planRoom, chartData, height, holdBuild, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // SE-5 (build prompt of 4 Dec 2026; Phase 0 point 4): the last-price tag's colour follows the day's change — the header's
   // ▲ / ▼ (ShellHeader.dayToneOf), handed as `lastPriceTone` — not the last candle's open (the library's default, which on
@@ -1318,7 +1389,7 @@ const StockChart = ({
       if (tone) { series.applyOptions({ priceLineColor: tone }); toneSeriesRef.current = series; }
       else if (toneSeriesRef.current === series) { series.applyOptions({ priceLineColor: '' }); toneSeriesRef.current = null; }
     } catch { /* the library's own colour */ }
-  }, [lastPriceTone, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [lastPriceTone, chartData, height, holdBuild, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FA-6 (build prompt of 4 Dec 2026, founder Q-7): on the read's path a touch's crosshair leaves when the finger lifts — the
   // library's own setting (its default keeps it until the next tap, so the top line stayed on a bar's O/H/L/C). Handed to
@@ -1331,7 +1402,7 @@ const StockChart = ({
       if (readPath) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onTouchEnd } }); trackChartRef.current = chart; }
       else if (trackChartRef.current === chart) { chart.applyOptions({ trackingMode: { exitMode: TRACKING_EXIT.onNextTap } }); trackChartRef.current = null; }
     } catch { /* the library's own */ }
-  }, [readPath, chartData, height, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
+  }, [readPath, chartData, height, holdBuild, timeframe, isBombView, isBattleView, isSpectateView, bombLevels, triggeredLevels, spectateLevel, bombDailyOhlc, symbol, controlled, scaffoldTime]);
 
   // FU-6: the height the price scale keeps clear — the bottom of the plot's top line (the OHLC row, or ST-9's today so
   // far; it wraps on a narrow plot, FX-10); held at its largest for this plot's height and width, so a crosshair that
@@ -1362,6 +1433,9 @@ const StockChart = ({
     if (!m || markerBarTime(m) == null) return null;
     return m;
   })();
+  // NR-5: after each render, while the marks' primitive is on the chart, the open pin's caption's box (in the chart's
+  // box, the pane's frame) — handed on only when it moves; none without a caption.
+  useLayoutEffect(() => { measureCaption(); });
 
   const pillStyle = (active, variant) => {
     const isBomb = variant === 'bomb';
@@ -1456,7 +1530,7 @@ const StockChart = ({
         {/* Build C: the open pin's label, bottom-left above the time axis, clear of the
             library's attribution logo (x 10–45 px at every size; review D6) */}
         {openPin && (
-          <div data-pin-caption={openPin.id || ''} style={{
+          <div ref={captionElRef} data-pin-caption={openPin.id || ''} style={{
             position: 'absolute', left: 52, bottom: 30, zIndex: 2, pointerEvents: 'none',
             maxWidth: 'calc(100% - 120px)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
             fontSize: 10.5, fontWeight: 700, lineHeight: 1.3, padding: '1px 6px', borderRadius: 6,

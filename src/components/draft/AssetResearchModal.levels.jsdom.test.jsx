@@ -213,7 +213,10 @@ const scene = () => live()?.scene ?? { items: [], stub: null };
 const litNs = () => scene().items.filter((i) => i.lit).map((i) => i.n).sort((a, b) => a - b);
 const tags = () => (live() ? live().priceAxisViews().map((v) => v.text()) : []);
 /** The plan's tags on the price scale: every label less the lit marks' own (jsdom's token colours cannot tell them apart). */
-const planTags = () => tags().length - scene().items.filter((i) => i.lit).length;
+// LT-2 (build prompt of 5 Dec 2026): mark 5 at the target's price to the cent has no label of its own while the Target's
+// tag shows (the plan in the scene).
+const ownLabel = (i) => !(i.n === 5 && Number.isFinite(scene().plan?.target) && Math.round(i.value * 100) === Math.round(scene().plan.target * 100));
+const planTags = () => tags().length - scene().items.filter((i) => i.lit && ownLabel(i)).length;
 const shownKey = () => $('[data-strip-shown]')?.dataset.stripCard ?? null;
 const shownCard = () => $('[data-strip-shown] [data-strip-card-kind]');
 const toLevelsCard = async () => { await click($('[data-strip-tab="levels"]')); expect(shownKey()).toBe('levels'); };
@@ -260,7 +263,9 @@ describe('LV-2 / LV-4 / LV-8 / LV-11 — a phone: the setup\'s levels are the st
     expect(card.querySelectorAll('button, a, [role="button"], [tabindex], input, select')).toHaveLength(0);
   });
 
-  it('VALID_PULLBACK (below 1:1): "Below 1:1 at this close." under the ratio, in the ratio\'s own type and colour', async () => {
+  // LT-1 (build prompt of 5 Dec 2026, founder Q-1): in the ratio's row, in the note's smaller type (was: under the ratio, in
+  // the ratio's own type).
+  it('VALID_PULLBACK (below 1:1): "Below 1:1 at this close." in the ratio\'s row, after the ratio, in the note\'s smaller type (LT-1)', async () => {
     expect(LV.VALID_PULLBACK.ratio).toBeLessThan(1);
     await open('VALID_PULLBACK');
     await toLevelsCard();
@@ -269,7 +274,8 @@ describe('LV-2 / LV-4 / LV-8 / LV-11 — a phone: the setup\'s levels are the st
     const below = card.querySelector('[data-levels-below-one]');
     expect(ratio.textContent).toBe(formatRatio(LV.VALID_PULLBACK.ratio));
     expect(below.textContent).toBe(C.levels.belowOne);
-    expect(below.getAttribute('style')).toBe(ratio.getAttribute('style'));
+    expect(below.parentElement.hasAttribute('data-levels-ratio-row')).toBe(true);
+    expect([below.style.fontSize, below.style.color, below.style.fontWeight]).toEqual(['10.5px', 'var(--ft-ink-2)', '']);
     expect(ratio.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -331,6 +337,8 @@ describe('LV-9 — the plan lines only while the card is shown; nothing on the B
           const card = shownCard();
           for (const k of ['stop', 'target']) expect(tags(), `${tf} ${k}`).toContain(bare(card.querySelector(`[data-levels-row="${k}"] [data-levels-price]`).textContent));
           expect(planTags(), tf).toBe(2);
+          // LT-2: the target is mark 5's own value — one label at that price, the Target's
+          expect(tags().filter((t) => t === formatPriceBare(lv.target)), tf).toHaveLength(1);
 
         } else {
           expect('plan' in scene(), `${tf} ${key}`).toBe(false);

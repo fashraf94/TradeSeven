@@ -387,10 +387,14 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     };
   };
   /** What follows the levels, in order: the ratio, LV-5's line, the footer (and on a battle mount FA-1's line). */
+  // LT-1 (build prompt of 5 Dec 2026): the footer and FA-1's line share one row — read in its order, inside that row.
   const after = (card) => {
     const pair = card.querySelector('[data-levels-pair]');
     const out = [];
-    for (let el = pair?.nextElementSibling; el; el = el.nextElementSibling) out.push(Object.keys(el.dataset).find((k) => k.startsWith('levels')) ?? null);
+    const key = (el) => Object.keys(el.dataset).find((k) => k.startsWith('levels')) ?? null;
+    for (let el = pair?.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.hasAttribute('data-levels-foot-row')) out.push(...[...el.children].map(key)); else out.push(key(el));
+    }
     return out;
   };
   const TWO = { cols: '2', pair: ['stop', 'target'], grid: 'repeat(2, minmax(0, 1fr))', rowsInCard: [false, false], parts: [[true, true, true, true], [true, true, true, true]] };
@@ -412,6 +416,10 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     await toLevelsCard();
     expect(shape(shownCard())).toMatchObject({ cols: '2', pair: ['stop', 'target'] });
     expect(after(shownCard()).at(-1)).toBe('levelsAgent');
+    // LT-1: FA-1's line in the footer's row, in the footer's type
+    const agent = shownCard().querySelector('[data-levels-agent]');
+    expect(agent.parentElement.hasAttribute('data-levels-foot-row')).toBe(true);
+    expect([agent.style.fontSize, agent.style.lineHeight]).toEqual(['10px', '13px']);
     await click(chartBtn('battle'));
     const card = shownCard();
     expect(shape(card)).toEqual({ ...TWO, parts: [[true, true, false, true], [true, true, false, true]] });
@@ -430,7 +438,8 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     expect(shownCard().dataset.levelsState).toBe('unavailable');
     expect(shownCard().querySelectorAll('[data-levels-row], [data-levels-pair]').length).toBe(0);
   }, 30_000);
-  it('side by side the card keeps the rule cards\' gap (4), and "Below 1:1 at this close." rides in the ratio\'s row; stacked, as today', async () => {
+  // LT-1 (build prompt of 5 Dec 2026, founder Q-1): "Below 1:1 at this close." in the ratio's row stacked too (was: its own line).
+  it('side by side the card keeps the rule cards\' gap (4); "Below 1:1 at this close." rides in the ratio\'s row, side by side and stacked (LT-1)', async () => {
     await open('VALID_PULLBACK', { width: 390 });
     await toLevelsCard();
     let card = shownCard();
@@ -443,8 +452,8 @@ describe('FA-8 — from 360 px wide the Levels card sets Stop and Target side by
     card = shownCard();
     expect(card.dataset.levelsCols).toBe('1');
     expect(card.style.gap).toBe('6px');
-    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')).toBeNull();
-    expect(card.querySelector(':scope > [data-levels-below-one]')?.previousElementSibling.matches('[data-levels-ratio-row]')).toBe(true);
+    expect(card.querySelector('[data-levels-ratio-row] [data-levels-below-one]')?.textContent).toBe(C.levels.belowOne);
+    expect(card.querySelector(':scope > [data-levels-below-one]')).toBeNull();
   }, 30_000);
   it('the card under the chart on a wide screen: two columns', async () => {
     await open('LEVELS_ABOVE_ONE', { width: 1024 });

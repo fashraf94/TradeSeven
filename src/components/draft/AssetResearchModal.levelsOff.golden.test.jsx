@@ -21,6 +21,10 @@
 // MARKS_ROOM) whenever the read has marks, the levels' flag off or not, a time-scale option PR A's golden never saw. It is
 // checked, then stripped (stripMarksRoom): exactly MARKS_ROOM, at build only (no option handed after), never on the Battle
 // chart; everything else is compared byte for byte. The golden is not regenerated.
+//
+// NR-1, NR-2 (build prompt of 5 Dec 2026): the read's strip is as tall as its tallest card (hidden sizers in the cards'
+// cell, no stretch) and the Read card's header is one line — the read's own markup, the levels' flag off or not. Each is
+// checked, then undone on a copy of the view before it is hashed (chartRoomUndo.js); the golden is not regenerated.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
@@ -116,6 +120,7 @@ import { selectBombRecord } from '../Research/BombMode/selectBombRecord.js';
 import { enrichHeldPosition } from '../../screens/AgentBattleScreen.jsx';
 import { buildResearchAsset } from '../../utils/researchAssetBuilder.js';
 import { STATE_ROWS, bodyFor } from '../Research/ChartRead/__fixtures__/chartReadRecords.js';
+import { undoChartRoom } from '../Research/ChartRead/__fixtures__/chartRoomUndo.js';
 import { MARKS_ROOM } from '../Research/ChartRead/chartProps.js';
 import AssetResearchModal from './AssetResearchModal';
 
@@ -204,8 +209,11 @@ const live = () => {
   return e && e.series === candle && !rec.detached.includes(e.primitive) ? e.primitive : null;
 };
 /** One step: the view's HTML (hashed), the chart's state, and what the primitive draws and labels. */
+const undone = { sizers: 0, headers: 0, boxes: 0, tracks: 0, strips: 0, footRows: 0, belowOnes: 0 };
 const snap = () => {
-  const html = renumber($('[data-shell-scroll="chart"]').outerHTML);
+  const view = $('[data-shell-scroll="chart"]').cloneNode(true);
+  for (const [k, v] of Object.entries(undoChartRoom(view))) undone[k] += v;
+  const html = renumber(view.outerHTML);
   const p = live();
   const out = {
     html: sha(html), len: html.length,
@@ -309,6 +317,10 @@ describe("CHART_LEVELS_MODE 'off': the Chart view is PR A's, byte for byte, on r
       expect(Object.keys(got[k]), k).toEqual(Object.keys(want[k]));
       for (const step of Object.keys(want[k])) expect(stripMarksRoom(`${k} ${step}`, step, got[k][step]), `${k} ${step}`).toEqual(want[k][step]);
     }
+    // NR-1 / NR-2: the undo did undo — sizers, headers, card boxes, tracks and strips on the phone's steps; nothing of LT-1
+    // (levels off: no Levels card).
+    for (const k of ['sizers', 'headers', 'boxes', 'tracks', 'strips']) expect(undone[k], k).toBeGreaterThan(0);
+    expect([undone.footRows, undone.belowOnes]).toEqual([0, 0]);
     // the strip did strip: the 30 read charts built across the 12 runs (3 records × 2 widths × 2 mounts), each with the room
     expect(stripped.n).toBe(30);
   }, 120_000);

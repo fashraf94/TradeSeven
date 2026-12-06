@@ -55,10 +55,10 @@ import { useChartRead } from '../Research/ChartRead/useChartRead';
 import { readLineOf, backLineOf } from '../Research/ChartRead/chartRead';
 import { CHART_READ_COPY } from '../Research/ChartRead/chartReadCopy';
 import { etDateOf, etClockLabel } from '../Research/ChartRead/format';
-import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
+import { chartReadProps, barsMatchTimeframe, weeklyAveragesHideMarks, readPlotHeight, PHONE_PLOT_H, READ_CONTROL_ROW_H, READ_WIDE_MIN, LEVELS_TWO_COL_MIN } from '../Research/ChartRead/chartProps';
 import { stripOf } from '../Research/ChartRead/strip';
 import { levelsCardOf, withLevels } from '../Research/ChartRead/levelsCard';
-import { LevelsCard } from '../Research/ChartRead/ChartReadCards';
+import { LevelsCard, READ_HEADER_FULL_MIN } from '../Research/ChartRead/ChartReadCards';
 import ChartReadBand from '../Research/ChartRead/ChartReadBand';
 import ChartReadChecks from '../Research/ChartRead/ChartReadChecks';
 import ChartReadStrip, { TopLine } from '../Research/ChartRead/ChartReadStrip';
@@ -646,6 +646,18 @@ const AssetResearchModal = ({
     ? levelsCardOf(chartRead.body, readLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null })
     : null;
   const readStrip = checksShown ? withLevels(stripOf(chartRead.body, readLine), readWide ? null : levelsCard) : null;
+  // NR-1 (build prompt of 5 Dec 2026): on a battle mount's phone the other chart's strip (Battle's plain text, or 1D's with its
+  // numbers and notes) — never shown, only sized for, so the strip is as tall as its tallest card in every state of this open.
+  const readOtherLine = readStrip && !readWide && battleSpec ? readLineOf(chartRead.body, {
+    todayEt: readTodayEt, todayIsSession: readSession?.isTradingDay === true, battle: !battleShown,
+    sessionOpened: readSession?.isTradingDay === true && Number.isFinite(readSession.openMs) && readNowMs >= readSession.openMs,
+    headerPrice: readHeaderPrice,
+    time: readTime,
+  }) : null;
+  const readOtherCards = readOtherLine?.hasChecks === true
+    ? withLevels(stripOf(chartRead.body, readOtherLine), levelsCard ? levelsCardOf(chartRead.body, readOtherLine, { headerPrice: readHeaderPrice, agent: sheetView ? voiceName(sheetView) : null }) : null)
+    : null;
+  const readOthers = readOtherCards ? { cards: readOtherCards.cards, battle: !battleShown } : null;
   const [readRuleOn, setReadRuleOn] = useState(true); // CR-5: the Rule chip, on by default
   const [readLit, setReadLit] = useState(null); // ST-13: the tapped rule on a wide screen — { key, marks } (PG-4)
   const [stripIndex, setStripIndex] = useState(0); // ST-8: the strip's place, kept across 1D / 1W and Chart → Analysis → Chart
@@ -672,7 +684,26 @@ const AssetResearchModal = ({
   // ST-1 (CL-1): the plot is one height, set by the view — never by a scroll, a tab or a card. For an admitted player a
   // phone's is PHONE_PLOT_H (quiet and failed reads alike) and a wide screen keeps the shell's; otherwise today's. A
   // placeholder is the plot and one control row.
-  const plotH = readAdmitted && !readWide ? PHONE_PLOT_H : shellChartH;
+  // NR-1 (build prompt of 5 Dec 2026): where the strip shows on a phone, the plot takes the rest of the view above the action
+  // row once the chart's control row and the strip (its tabs and its tallest card in every state, unstretched) are out —
+  // PHONE_PLOT_H at least (a short view: the page scrolls), READ_PLOT_MAX at most. Measured in the commit where the strip
+  // first lays out (a layout effect, before the frame paints); laid out again only for a new window size (a resize, a
+  // rotation) — and where the chart's block above the plot changes (a placeholder giving way to the chart, whose control
+  // row can be two rows) the plot gives up exactly that, so the strip keeps its place. Never a scroll, a swipe, a tab, a card,
+  // a pill, a timeframe or the Levels card. A quiet or failed read (no strip): PHONE_PLOT_H, as before.
+  const [readRoom, setReadRoom] = useState(null); // { key, h }
+  const [readWin, setReadWin] = useState(() => (typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : ''));
+  const readChartUp = battleShown ? battleSeries.status === 'ready' : chartShown;
+  const readRoomKey = readAdmitted && readStrip && !readWide ? `${currentAsset?.symbol ?? ''}|${readWin}|${readChartUp ? 'chart' : 'held'}` : null;
+  const readRoomH = readRoom && readRoom.key === readRoomKey ? readRoom.h : null;
+  const lastPlotHRef = useRef(null);
+  const plotH = readAdmitted && !readWide
+    ? (readRoomH ?? (readRoomKey && lastPlotHRef.current != null ? lastPlotHRef.current : PHONE_PLOT_H))
+    : shellChartH;
+  lastPlotHRef.current = plotH;
+  // NR-1: the one commit in which the room is measured (the key new, the view laid out): the chart is not built in it (its
+  // control row is drawn, its box keeps the height it had), so the read's arrival builds it once, at its room, as before.
+  const readHold = readRoomKey !== null && readRoomH === null && shellBodyHeight > 0;
   // A placeholder stands in for the whole chart block: the plot and one control row — on the read's path the constant
   // READ_CONTROL_ROW_H (Phase 0 point 1: the placeholders' measured rows came out with the compact chart, review
   // RS3-2); before admission and off the read's path, today's 44 px.
@@ -768,6 +799,29 @@ const AssetResearchModal = ({
     observer.observe(v2ContainerRef.current);
     return () => observer.disconnect();
   }, [version, shellOn]);
+
+  // NR-1: the plot's height where the strip shows on a phone — measured in the commit where the strip first lays out (a layout
+  // effect: before the frame paints), and again only for a new key (another stock's read, a new window size, the chart
+  // taking a placeholder's place). Unmeasured (the body not yet laid out) it keeps the height it had.
+  const readPlotWrapRef = useRef(null);
+  React.useLayoutEffect(() => {
+    if (!readRoomKey || readRoom?.key === readRoomKey || !(shellBodyHeight > 0)) return;
+    const strip = stripRef.current;
+    const wrap = readPlotWrapRef.current;
+    // Nothing to measure (no strip or plot in the page): PHONE_PLOT_H, so the hold above never outlives this commit.
+    if (!strip || !wrap) { setReadRoom({ key: readRoomKey, h: PHONE_PLOT_H }); return; }
+    const above = wrap.getBoundingClientRect().height - plotH;
+    setReadRoom({ key: readRoomKey, h: readPlotHeight({ view: shellBodyHeight, above, strip: strip.getBoundingClientRect().height }) });
+  }, [readRoomKey, readRoom, plotH, shellBodyHeight]);
+  // NR-1: a resize or a rotation is the one thing that lays the plot out again — followed only on the read's path.
+  useEffect(() => {
+    if (!readAdmitted) return undefined;
+    const on = () => setReadWin(`${window.innerWidth}x${window.innerHeight}`);
+    on();
+    window.addEventListener('resize', on);
+    window.addEventListener('orientationchange', on);
+    return () => { window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
+  }, [readAdmitted]);
 
   // The shell: its views' measured height (the Chart and 💣 plots take it — SB-8, SB-9).
   useEffect(() => {
@@ -1155,7 +1209,8 @@ const AssetResearchModal = ({
                 {...(readChart || {})}
                 // An admitted player (ST-9, ST-12): 44 px tap targets in the control row, and the plot's top line at rest
                 // where today so far shows; every other chart is handed neither.
-                {...(readAdmitted ? { readPath: true, ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}), ...(readTone ? { lastPriceTone: readTone } : {}) } : {})}
+                // NR-1: `holdBuild` only in the commit where the plot's room is measured.
+                {...(readAdmitted ? { readPath: true, ...(readHold ? { holdBuild: true } : {}), ...(readTop ? { topLine: <TopLine top={readTop} /> } : {}), ...(readTone ? { lastPriceTone: readTone } : {}) } : {})}
               />
             )}
               </>);
@@ -1214,7 +1269,7 @@ const AssetResearchModal = ({
               </div>
             )}
             <div data-chart-read-first style={firstStyle}>
-              <div data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>
+              <div ref={readPlotWrapRef} data-chart-read-plot style={{ minWidth: 0, flexShrink: 0 }}>
                 {chartBlock}
                 {/* LV-10: on a wide screen the setup's levels sit under the chart (screen J). */}
                 {readWide && levelsCard && (
@@ -1240,8 +1295,10 @@ const AssetResearchModal = ({
               {!readAdmitted && chips}
               {band}
               {stripped && (
+                // NR-1: the strip as tall as its tallest card in every state of this open (`others`: a battle mount's other chart),
+                // never stretched; NR-2: the header's tight form under READ_HEADER_FULL_MIN.
                 <ChartReadStrip ref={stripRef} strip={readStrip} index={stripAt} onIndex={setStripIndex} battle={battleShown}
-                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} reducedMotion={reducedMotion} style={{ flex: '1 0 auto' }} />
+                  weeklyHide={readWeeklyHide} levelsTwoCol={levelsTwoCol} headerTight={viewportW < READ_HEADER_FULL_MIN} others={readOthers} reducedMotion={reducedMotion} />
               )}
             </div>
             {/* ST-10: the page — the other reading and what separates them, today so far, the context, the footer. */}

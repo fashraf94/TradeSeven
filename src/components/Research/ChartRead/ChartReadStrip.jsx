@@ -49,10 +49,13 @@ function Edge({ dir, card, onStep }) {
   );
 }
 
-function Card({ card, battle, weeklyHide, levelsTwoCol }) {
+/** ST-8 / FX-4: a card that cites marks 1 – 3 carries the weekly note on 1W with SMA on (never on the Battle chart). */
+const citesHidden = (card) => (card.lit || []).some((n) => WEEKLY_AVERAGES_HIDE.includes(n));
+
+function Card({ card, battle, weeklyHide, levelsTwoCol, headerTight = false }) {
   // ST-8 / FX-4: on 1W with SMA on, a card that cites marks 1 – 3 says where they went.
-  const weeklyNote = weeklyHide && !battle && (card.lit || []).some((n) => WEEKLY_AVERAGES_HIDE.includes(n));
-  if (card.kind === 'read') return <ReadCard card={card} weeklyNote={weeklyNote} />;
+  const weeklyNote = weeklyHide && !battle && citesHidden(card);
+  if (card.kind === 'read') return <ReadCard card={card} weeklyNote={weeklyNote} tight={headerTight} />;
   if (card.kind === 'rule') return <RuleCard card={card} battle={battle} weeklyNote={weeklyNote} />;
   if (card.kind === 'notRead') return <NotReadCard card={card} />;
   // LV-4: the setup's levels, the strip's last card where it exists (the modal appends it, levelsCard.js withLevels).
@@ -61,15 +64,36 @@ function Card({ card, battle, weeklyHide, levelsTwoCol }) {
 }
 
 /**
+ * NR-1 (build prompt of 5 Dec 2026): every state the strip can show in this open, each card at its tallest — the weekly
+ * note on where 1W with SMA on would add it, and on a battle mount the other chart's cards (`others`: the Battle chart's
+ * plain text, or 1D's with its numbers and notes) — laid hidden in the cards' one cell, so the cell is as tall as the
+ * tallest card of any state, from the first frame, and no swipe, tab, pill or timeframe later makes it grow. Pure.
+ * @returns {Array<{ key: string, card: object, battle: boolean, weeklyHide: boolean }>}
+ */
+export function sizersOf(cards, { battle = false, weeklyHide = false, others = null } = {}) {
+  const out = [];
+  // The weekly note on 1W with SMA on (never on the Battle chart): where it is not shown now, a copy with it.
+  if (!battle && !weeklyHide) for (const c of cards) if (citesHidden(c)) out.push({ key: `w:${c.key}`, card: c, battle: false, weeklyHide: true });
+  for (const o of Array.isArray(others?.cards) ? others.cards : []) {
+    const b = others.battle === true;
+    out.push({ key: `o:${o.key}`, card: o, battle: b, weeklyHide: false });
+    if (!b && citesHidden(o)) out.push({ key: `ow:${o.key}`, card: o, battle: false, weeklyHide: true });
+  }
+  return out;
+}
+
+/**
  * @param {{ strip: { cards: object[], tabs: object[] }, index: number, onIndex: (i: number) => void, battle?: boolean,
  *   weeklyHide?: boolean, reducedMotion?: boolean, style?: object }} p
  *   `battle`: the Battle chart shows (ST-11) — cards are plain text; edges and swipe still step. `weeklyHide`: 1W with SMA
- *   on (marks 1 – 3 not drawn). `style`: the strip's box (the modal gives it the room the view leaves, ST-1). `ref`: the
- *   strip's section (the modal reads where it is, for the back bar, ST-10). `levelsTwoCol`: the window is wide enough for
- *   the levels card's stop and target side by side (FA-8).
+ *   on (marks 1 – 3 not drawn). `style`: the strip's box. `ref`: the strip's section (the modal reads where it is, for the
+ *   back bar, ST-10, and NR-1 its height). `levelsTwoCol`: the window is wide enough for the levels card's stop and target
+ *   side by side (FA-8). `headerTight`: the window is narrower than READ_HEADER_FULL_MIN (NR-2). `others`: on a battle
+ *   mount, the other chart's strip — { cards, battle } — sized for, never shown (NR-1).
  */
-export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, levelsTwoCol = false, reducedMotion = false, style = undefined, ref = undefined }) {
+export default function ChartReadStrip({ strip, index, onIndex, battle = false, weeklyHide = false, levelsTwoCol = false, headerTight = false, others = null, reducedMotion = false, style = undefined, ref = undefined }) {
   const { cards, tabs } = strip;
+  const sizers = sizersOf(cards, { battle, weeklyHide, others });
   const at = Math.min(Math.max(0, index), cards.length - 1);
   const shownRef = useRef(null);
   const lastRef = useRef(at);
@@ -127,7 +151,8 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
           );
         })}
       </div>
-      <div data-strip-track style={{ flex: '1 0 auto', display: 'flex', alignItems: 'stretch', padding: '8px 0' }}>
+      {/* NR-1: the track is as tall as its cell — the tallest card of every state — and never stretches past it. */}
+      <div data-strip-track style={{ display: 'flex', alignItems: 'stretch', padding: '8px 0' }}>
         <Edge dir={-1} card={cards[at - 1]} onStep={(focused) => { if (focused) handoffRef.current = -1; step(at - 1); }} />
         <div data-strip-cards onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
           style={{ flex: 1, minWidth: 0, display: 'grid', touchAction: 'pan-y' }}>
@@ -136,10 +161,17 @@ export default function ChartReadStrip({ strip, index, onIndex, battle = false, 
             return (
               <div key={c.key} ref={shown ? shownRef : undefined} data-strip-card={c.key} {...(shown ? { 'data-strip-shown': '' } : { 'aria-hidden': true, inert: true })}
                 style={{ gridArea: '1 / 1', minWidth: 0, visibility: shown ? 'visible' : 'hidden' }}>
-                <Card card={c} battle={battle} weeklyHide={weeklyHide} levelsTwoCol={levelsTwoCol} />
+                <Card card={c} battle={battle} weeklyHide={weeklyHide} levelsTwoCol={levelsTwoCol} headerTight={headerTight} />
               </div>
             );
           })}
+          {/* NR-1: the other states' cards at their tallest, hidden, inert and out of the accessibility tree — they size the
+              cell, nothing else. */}
+          {sizers.map((z) => (
+            <div key={z.key} data-strip-sizer={z.key} aria-hidden inert style={{ gridArea: '1 / 1', minWidth: 0, visibility: 'hidden', pointerEvents: 'none' }}>
+              <Card card={z.card} battle={z.battle} weeklyHide={z.weeklyHide} levelsTwoCol={levelsTwoCol} headerTight={headerTight} />
+            </div>
+          ))}
         </div>
         <Edge dir={1} card={cards[at + 1]} onStep={(focused) => { if (focused) handoffRef.current = 1; step(at + 1); }} />
       </div>

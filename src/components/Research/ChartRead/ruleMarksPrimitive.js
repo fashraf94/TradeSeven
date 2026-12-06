@@ -51,6 +51,17 @@ export const UNLIT_STRENGTH = 0.4;
 export const HAIRLINE = 1;
 /** FA-7: a numbered square keeps this far (px) along its row from a plan word. */
 export const WORD_ROW_CLEAR = 16;
+/** NR-4 (build prompt of 5 Dec 2026): a record-day dot keeps at least this far (px) from a mark's tick, square and hairline. */
+export const DOT_CLEAR = 3;
+/** NR-4: a dot moved off a side goes back to it only once that side clears by this much more (px) — no flicker as the scale settles. */
+export const DOT_HYST = 3;
+/** NR-5: the 20-day stub's words keep this far (px) from the open pin's caption. */
+export const STUB_CAPTION_CLEAR = 2;
+/** The stub's words: their box's height and side padding (px), as drawn (9.5 px type). */
+export const STUB_WORD_H = 14;
+export const STUB_WORD_PAD = 3;
+/** NR-4: at most this many hand-backs of the dots' sides in a row with nothing but the price scale changed. */
+export const DOT_PUSH_MAX = 3;
 
 /** LV-9: a plan line's width (px) — solid, a little heavier than an unlit mark. */
 export const PLAN_LINE = 1.6;
@@ -266,6 +277,145 @@ function segmentMeetsSquare(s, x, cy) {
     && Math.min(s.y0, s.y1) - half < cy + SQUARE / 2 && Math.max(s.y0, s.y1) + half > cy - SQUARE / 2;
 }
 
+// ── NR-4: the record-day dots (the library's own series markers) ──────────────────────────────────────────────────────
+// lightweight-charts 5.1's marker geometry (series-markers: size, shapeSize, calculateShapeHeight, shapeMargin,
+// fillSizeAndY): a marker's shape height and margin from the bar spacing, its circle's drawn radius, and where
+// 'aboveBar' / 'belowBar' put it — the bar's high (low) less (plus) half the shape and the bar's running offset.
+const ceiledOdd = (x) => { const c = Math.ceil(x); return c % 2 === 0 ? c - 1 : c; };
+const ceiledEven = (x) => { const c = Math.ceil(x); return c % 2 !== 0 ? c - 1 : c; };
+const markerSize = (barSpacing, k) => ceiledOdd(clamp(barSpacing, 12, 30) * k);
+/** A marker's shape height (px) at this bar spacing and size multiplier (the library's calculateShapeHeight × size). Pure. */
+export const markerShapeH = (barSpacing, size = 1) => ceiledEven(markerSize(barSpacing, 1)) * (isNum(size) ? Math.max(size, 0) : 1);
+/** The margin (px) between a bar and its first marker, and between stacked markers (the library's shapeMargin). Pure. */
+export const markerMargin = (barSpacing) => Math.max(markerSize(barSpacing, 0.1), 3);
+/** A circle marker's drawn radius (px) for its shape height (the library's drawCircle). Pure. */
+export const markerRadius = (shapeH) => (markerSize(shapeH, 0.8) - 1) / 2;
+
+/** NR-4: the gap (px) between a dot (a disc) and a mark's axis-aligned stroke drawn `w` wide; negative where they overlap. */
+function dotToSegment(d, g) {
+  const dx = Math.max(Math.min(g.x0, g.x1) - d.x, 0, d.x - Math.max(g.x0, g.x1));
+  const dy = Math.max(Math.min(g.y0, g.y1) - d.y, 0, d.y - Math.max(g.y0, g.y1));
+  return Math.hypot(dx, dy) - d.r - (g.w || 0) / 2;
+}
+
+/** NR-4: the gap (px) between a dot and any straight segment (a hairline), drawn `w` wide. */
+function dotToLine(d, h, w) {
+  const vx = h.x1 - h.x0; const vy = h.y1 - h.y0; const L = vx * vx + vy * vy;
+  const t = L > 0 ? clamp(((d.x - h.x0) * vx + (d.y - h.y0) * vy) / L, 0, 1) : 0;
+  return Math.hypot(d.x - (h.x0 + t * vx), d.y - (h.y0 + t * vy)) - d.r - w / 2;
+}
+
+/**
+ * NR-4 (build prompt of 5 Dec 2026; founder ruling of 5 Dec): where each bar's record-day dots go while marks are drawn — no
+ * dot within DOT_CLEAR of a mark's stroke. First where the library puts them today ('aboveBar'); else the bar's other side
+ * ('belowBar'); where both are taken, lifted clear above the bar ('lift': each at its own price, the library's
+ * 'atPriceTop', the stack kept) — the first lift, a pixel at a time, that clears every stroke, inside the pane under the
+ * top inset; where none does, the place of the three that clears most. No dot is ever dropped. A bar moved off a side
+ * goes back to it only once it clears by DOT_HYST more (`was`: its side now). The squares and hairlines keep off the
+ * dots placed here (layoutRuleMarks). Pure.
+ * @param {Array<{ x: number, hiY: number, loY: number, dots: Array<{ id: string, size?: number }>, was?: string, liftYs?: number[] }>} bars
+ *   each bar's dots in the library's stacking order, at the bar's x, its high's and low's y; `was` its side now, and
+ *   lifted, `liftYs` its dots' ys now
+ * @param {Array<{ x0, x1, y0, y1, w }>} strokes  every mark's strokes (ticks, brackets)
+ * @returns {Array<{ id, side: 'aboveBar'|'belowBar'|'lift', x, y, r, S }>}
+ */
+export function placeDots(bars, strokes, { spacing, top = 0 } = {}) {
+  const bs = isNum(spacing) && spacing > 0 ? spacing : 6;
+  const margin = markerMargin(bs);
+  const T = isNum(top) && top > 0 ? top : 0;
+  const out = [];
+  for (const b of Array.isArray(bars) ? bars : []) {
+    if (!isNum(b?.x) || !isNum(b.hiY) || !isNum(b.loY) || !Array.isArray(b.dots) || b.dots.length === 0) continue;
+    const geo = b.dots.map((d) => { const S = markerShapeH(bs, d.size); return { id: d.id, S, r: markerRadius(S) }; });
+    // The stack on a side, as the library lays it: the first a margin off the bar, each next a shape and a margin further.
+    const stack = (side, lift = 0) => {
+      let off = margin;
+      return geo.map((g) => {
+        const y = side === 'belowBar' ? b.loY + g.S / 2 + off : b.hiY - g.S / 2 - off - lift;
+        off += g.S + margin;
+        return { id: g.id, x: b.x, y, r: g.r, S: g.S };
+      });
+    };
+    const clearOf = (ds) => Math.min(...ds.flatMap((d) => (strokes.length ? strokes.map((g) => dotToSegment(d, g)) : [Infinity])));
+    const above = stack('aboveBar');
+    const below = stack('belowBar');
+    const ca = clearOf(above);
+    const cb = clearOf(below);
+    const need = (side) => DOT_CLEAR + (b.was && b.was !== side ? DOT_HYST : 0);
+    // A bar lifted now keeps its lift while it still clears (`liftYs`: its dots' ys where the library draws them).
+    const kept = b.was === 'lift' && Array.isArray(b.liftYs) && b.liftYs.length === geo.length && b.liftYs.every(isNum)
+      ? geo.map((g, i) => ({ id: g.id, x: b.x, y: b.liftYs[i], r: g.r, S: g.S })) : null;
+    let side = null; let at = null;
+    if (ca >= need('aboveBar')) { side = 'aboveBar'; at = above; }
+    else if (cb >= need('belowBar')) { side = 'belowBar'; at = below; }
+    else if (kept && clearOf(kept) >= DOT_CLEAR && Math.min(...kept.map((d) => d.y - d.r)) >= T) { side = 'lift'; at = kept; }
+    else {
+      // Lifted: the least lift that clears every stroke, the stack's top dot staying inside the pane under the inset.
+      const topOf = (ds) => Math.min(...ds.map((d) => d.y - d.r));
+      let best = { c: Math.max(ca, cb), side: ca >= cb ? 'aboveBar' : 'belowBar', ds: ca >= cb ? above : below };
+      for (let lift = 1; ; lift += 1) {
+        const ds = stack('aboveBar', lift);
+        if (topOf(ds) < T) break;
+        const c = clearOf(ds);
+        if (c >= DOT_CLEAR) { best = { c, side: 'lift', ds }; break; }
+        if (c > best.c) best = { c, side: 'lift', ds };
+      }
+      side = best.side; at = best.ds;
+    }
+    for (const d of at) out.push({ op: 'dot', id: d.id, side, x: d.x, y: d.y, r: d.r, S: d.S });
+  }
+  return out;
+}
+
+/** NR-4: a dot's key — its id, else its bar's time and its place in the list. */
+export const dotKey = (m, i) => (typeof m?.id === 'string' && m.id ? m.id : `${m?.time}#${i}`);
+
+/**
+ * NR-4: the markers as the library is handed them — each where the marks' layout put it (`sides`: key → { side, price }:
+ * 'belowBar', or 'lift' at its own price, the library's 'atPriceTop'), else exactly as built (today's place). Pure.
+ */
+export function dotMarkers(list, sides) {
+  if (!(sides instanceof Map) || sides.size === 0 || !Array.isArray(list)) return list;
+  return list.map((m, i) => {
+    const s = sides.get(dotKey(m, i));
+    if (s?.side === 'belowBar') return { ...m, position: 'belowBar' };
+    if (s?.side === 'lift' && isNum(s.price)) return { ...m, position: 'atPriceTop', price: s.price };
+    return m;
+  });
+}
+
+/**
+ * NR-4: the bars holding a dot the library puts above its bar today, each with its high and low and its dots in the
+ * library's stacking order (the list's) — what the marks' layout places. `bars` the chart's ({ time, high, low }). Pure.
+ */
+export function dotBarsOf(list, bars) {
+  const byTime = new Map((Array.isArray(bars) ? bars : []).map((b) => [b?.time, b]));
+  const out = new Map();
+  (Array.isArray(list) ? list : []).forEach((m, i) => {
+    if (!m || (m.position && m.position !== 'aboveBar')) return;
+    const b = byTime.get(m.time);
+    if (!b || !isNum(b.high) || !isNum(b.low)) return;
+    if (!out.has(m.time)) out.set(m.time, { time: m.time, high: b.high, low: b.low, dots: [] });
+    out.get(m.time).dots.push({ id: dotKey(m, i), ...(isNum(m.size) ? { size: m.size } : {}) });
+  });
+  return [...out.values()];
+}
+
+/**
+ * NR-4: dotBarsOf's bars in the pane's pixels, for placeDots — each with its side now (`sides`) and, lifted, its dots' ys
+ * where the library draws them (atPriceTop: the price's y less half the shape). Pure.
+ */
+export function dotPxBars({ bars, sides }, { toX, toY, spacing }) {
+  const s = sides instanceof Map ? sides : new Map();
+  return (Array.isArray(bars) ? bars : []).map((b) => {
+    const x = toX(b.time);
+    const first = s.get(b.dots[0]?.id);
+    const was = first?.side === 'belowBar' || first?.side === 'lift' ? first.side : 'aboveBar';
+    const liftYs = was === 'lift' ? b.dots.map((d) => { const p = s.get(d.id)?.price; const y = isNum(p) ? toY(p) : null; return isNum(y) ? y - markerShapeH(spacing, d.size) / 2 : null; }) : null;
+    return { x, hiY: toY(b.high), loY: toY(b.low), dots: b.dots, was, ...(liftYs ? { liftYs } : {}) };
+  });
+}
+
 /**
  * The drawing for one scene, in media (CSS) pixels. Pure.
  *
@@ -278,9 +428,13 @@ function segmentMeetsSquare(s, x, cy) {
  * FU-6 (build prompt of 2 Dec 2026): `top`, the height under the pane's top edge that the chart's own overlays cover (the
  * OHLC row, the basis note) — no square is placed above it.
  * @param {{ toX: (time) => number|null, toY: (price) => number|null, spacing: number, width: number, height?: number, top?: number }} at
- * @returns {Array<object>} ops: { op: 'line', x0, x1, y, w } | { op: 'path', points, w } | { op: 'square', x, y, n, lit } | { op: 'text', x, y, text, align }
+ * NR-4 (build prompt of 5 Dec 2026): `dots`, each bar's record-day dots (placeDots' bars) — placed first, off the marks'
+ * strokes, and taken places for every square and hairline (none within DOT_CLEAR of a dot); returned as { op: 'dot' }
+ * ops (the library draws them, StockChart hands it their sides). NR-5: `caption`, the open pin's caption's box in the
+ * pane ({ x0, x1, y0, y1 }), which the stub's words never meet (`textWidth` measures them).
+ * @returns {Array<object>} ops: { op: 'line', x0, x1, y, w } | { op: 'path', points, w } | { op: 'square', x, y, n, lit } | { op: 'text', x, y, text, align } | { op: 'dot', id, side, x, y, r, S }
  */
-export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0, chartLines = null }) {
+export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null, top = 0, chartLines = null, dots = null, dotSpacing = null, caption = null, textWidth = null }) {
   const W = isNum(width) && width > 0 ? width : null;
   const H = isNum(height) && height > 0 ? height : null;
   const T = isNum(top) && top > 0 ? top : 0;
@@ -328,6 +482,8 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     segments.push({ n: m.n, x0, x1, y0: y, y1: y, w });
     if (inPane(x0, x1, y, y)) wants.push({ n: m.n, lit: !!m.lit, ...dimmed, y, touch: [[x0 - SQUARE, y], [x1, y]], ends: [[x0, y], [x1, y]] });
   }
+  // NR-4: the record-day dots, off every mark's stroke (the plan's lines are not marks).
+  const dotOps = Array.isArray(dots) && dots.length > 0 ? placeDots(dots, segments.filter((g) => typeof g.n === 'number'), { spacing: isNum(dotSpacing) ? dotSpacing : spacing, top: T }) : [];
   const STEP = SQUARE + 2;
   const S2 = SQUARE / 2;
   // SE-3's joined places: the rows tried (the mark's own, then one above and below, … four off), and how many squares out.
@@ -420,9 +576,12 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
     const hairs = [];
     // Review L1-1: a place is free when it meets no square placed before it, covers no hairline drawn before it, and — joined
     // — its own hairline runs under no square placed before it.
+    // NR-4: and it keeps DOT_CLEAR off every record-day dot, its hairline too.
     const free = (x, cy, hair = null) => !placed.some((p) => Math.abs(p.x - x) < SQUARE + GAP && Math.abs(p.y - cy) < SQUARE + GAP)
       && !hairs.some((h) => hairInSquare(h, x, cy))
-      && !(hair && placed.some((p) => hairInSquare(hair, p.x, p.y)));
+      && !(hair && placed.some((p) => hairInSquare(hair, p.x, p.y)))
+      && !dotOps.some((d) => rectToPoint(x, cy, [d.x, d.y]) < d.r + DOT_CLEAR)
+      && !(hair && dotOps.some((d) => dotToLine(d, hair, HAIRLINE) < DOT_CLEAR));
     const out = [];
     for (const { s, places } of order) {
       const c = places(free);
@@ -447,12 +606,30 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
   const squares = best.out.map(({ s, x, cy }) => ({ op: 'square', x, y: cy, n: s.n, lit: s.lit, ...(s.dim ? { dim: true } : {}) }))
     .sort((p, q) => wants.findIndex((s) => s.n === p.n) - wants.findIndex((s) => s.n === q.n));
   // The plan under every mark; the hairlines over the marks' lines, under the plan's words; the squares last (FX-8).
-  const ops = [...plan.under, ...lines, ...hairs, ...plan.words, ...squares];
+  const ops = [...plan.under, ...lines, ...hairs, ...plan.words, ...squares, ...dotOps];
   if (scene?.stub && isNum(scene.stub.value)) {
     const y = toY(scene.stub.value);
     if (isNum(y) && isNum(width)) {
       ops.push({ op: 'line', x0: width - STUB_LEN, x1: width, y, w: LINE.plain, n: 'stub' });
-      ops.push({ op: 'text', x: width - STUB_LEN - 6, y, text: scene.stub.label, align: 'right' });
+      // NR-5 (build prompt of 5 Dec 2026): where the words would meet the open pin's caption, they go to their line's other
+      // side from the caption (wholly off the line), and above the caption where that side still meets it or leaves the
+      // pane; the caption keeps its place.
+      const x = width - STUB_LEN - 6;
+      let ty = y;
+      const cap = caption && [caption.x0, caption.x1, caption.y0, caption.y1].every(isNum) ? caption : null;
+      const tw = typeof textWidth === 'function' ? textWidth(scene.stub.label) : null;
+      if (cap && isNum(tw)) {
+        const K = STUB_CAPTION_CLEAR;
+        const meets = (cy) => x - tw - STUB_WORD_PAD < cap.x1 + K && x + STUB_WORD_PAD > cap.x0 - K && cy - STUB_WORD_H / 2 < cap.y1 + K && cy + STUB_WORD_H / 2 > cap.y0 - K;
+        if (meets(y)) {
+          const half = LINE.plain / 2 + K + STUB_WORD_H / 2;
+          const away = y <= (cap.y0 + cap.y1) / 2 ? y - half : y + half;
+          const inPaneY = (cy) => cy - STUB_WORD_H / 2 >= 0 && (H === null || cy + STUB_WORD_H / 2 <= H);
+          // Where the other side still meets it (the line runs through the caption) or leaves the pane: above the caption.
+          ty = !meets(away) && inPaneY(away) ? away : Math.min(y - half, cap.y0 - K - STUB_WORD_H / 2);
+        }
+      }
+      ops.push({ op: 'text', x, y: ty, text: scene.stub.label, align: 'right', ...(ty !== y ? { moved: true } : {}) });
     }
   }
   return ops;
@@ -466,9 +643,14 @@ export function layoutRuleMarks(scene, { toX, toY, spacing, width, height = null
  * mean, kept inside the pane's height; `y` stays the value's own coordinate, and a moved label gets a leader from it
  * (leaderOps), so each label still points at its own price.
  *
- * `fixed` (review LV2-2): the coordinates of labels the library draws itself and never moves — today's price (the series'
- * last value), and any price line's own tag. Handed only while the plan is in the scene: a run of labels that reaches
- * one is laid around it (that label keeps its place), so no tag or mark's label covers today's price. Never returned.
+ * `fixed` (review LV2-2; NR-3, build prompt of 5 Dec 2026): the coordinates of labels the library draws itself and never
+ * moves — today's price (the series' last value), and any price line's own tag — handed with or without a plan in the
+ * scene: a run of labels that reaches one is laid around it (that label keeps its place), so no tag or mark's label ever
+ * covers today's price; where the pane cannot hold the run around it, the run runs past the pane's edge (the scale clips
+ * it) rather than over it. Never returned.
+ *
+ * LT-2 (build prompt of 5 Dec 2026): while the plan's Target tag shows and the target is mark 5's value to the cent, the
+ * scale carries that price once — the Target's tag; mark 5's own label goes (its square, tick and number stay).
  */
 export function axisLabels(scene, { toY, format, height = null, toX = null, width = null, fixed = null }) {
   const H = isNum(height) && height > 0 ? height : null;
@@ -476,14 +658,18 @@ export function axisLabels(scene, { toY, format, height = null, toX = null, widt
   // LV-9: the plan's tags, while its lines are in view — first, so at one price (the target IS mark 5's value) the tag
   // sits above the mark's label; both are stacked like any two close labels, each with its own leader.
   const plan = scene?.plan;
+  let targetTag = null;
   if (plan && planStartX(plan, { toX, width }) !== null) {
     for (const [tone, v] of [['target', plan.target], ['stop', plan.stop]]) {
       const y = isNum(v) ? toY(v) : null;
-      if (isNum(y)) out.push({ n: tone, y, labelY: y, text: format(v), tone });
+      if (isNum(y)) { out.push({ n: tone, y, labelY: y, text: format(v), tone }); if (tone === 'target') targetTag = v; }
     }
   }
+  const cents = (v) => Math.round(v * 100);
   for (const m of scene?.items || []) {
     if (!m.lit) continue;
+    // LT-2: one tag for one price — the Target's, while it shows and mark 5 is its price to the cent.
+    if (m.n === 5 && targetTag !== null && isNum(m.value) && cents(m.value) === cents(targetTag)) continue;
     const y = toY(m.value);
     if (isNum(y)) out.push({ n: m.n, y, labelY: y, text: format(m.value) });
   }
@@ -496,13 +682,14 @@ export function axisLabels(scene, { toY, format, height = null, toX = null, widt
   // between them and the pane's edges, in order, a full label apart — the split over the gaps that moves them least
   // (review LB2-4: they were laid a full label from the first pin alone, with no clamp to the pane). False where no
   // split fits.
-  const layPinned = (g) => {
+  // NR-3: `edges` false — the first and last gaps run past the pane's edges, so a split always exists.
+  const layPinned = (g, edges = true) => {
     const pins = g.filter((l) => l.pinned).map((l) => l.y).sort((a, b) => a - b);
     const free = g.filter((l) => !l.pinned);
     const gaps = [];
-    let from = H === null ? -Infinity : S / 2;
+    let from = H === null || !edges ? -Infinity : S / 2;
     for (const p of pins) { gaps.push([from, p - S]); from = p + S; }
-    gaps.push([from, H === null ? Infinity : H - S / 2]);
+    gaps.push([from, H === null || !edges ? Infinity : H - S / 2]);
     let best = null;
     const place = (k, start, ys, cost) => {
       if (k === gaps.length) { if (start === free.length && (best === null || cost < best.cost)) best = { cost, ys }; return; }
@@ -523,7 +710,8 @@ export function axisLabels(scene, { toY, format, height = null, toX = null, widt
     return true;
   };
   const lay = (g) => {
-    if (g.some((l) => l.pinned) && layPinned(g)) return;
+    // NR-3: a run holding a label the library draws is always laid around it — inside the pane where it fits, else past its edge.
+    if (g.some((l) => l.pinned) && (layPinned(g) || layPinned(g, false))) return;
     // Stacked about their mean, inside the pane (a pinned label, where no split fits, is passed over).
     const m = g.filter((l) => !l.pinned);
     if (m.length === 0) return;
@@ -570,8 +758,16 @@ export class RuleMarksPrimitive {
    * lines whose own tags show (review LV2-2), read while the plan is drawn. `linePrices`: () => the prices of every price
    * line the chart draws across the pane, for the plan's words to keep off (review LB2-2), read while the plan is drawn.
    */
-  constructor({ ink, paper, font, format, plan = null, fixedPrices = null, linePrices = null }) {
+  // NR-4: `dots`: () => { bars, sides } (dotBarsOf's bars; the sides the library draws them at now) while the dots are
+  // the layout's to place, else null; `onDots(sides)` hands back new sides (deferred, only on a change). NR-5: `caption`:
+  // () => the open pin's caption's box in the pane, or null; `stubBack`: { fill, stroke }, the caption's backing for the
+  // stub's words (absent: the paper at 0.84, as before).
+  constructor({ ink, paper, font, format, plan = null, fixedPrices = null, linePrices = null, dots = null, onDots = null, caption = null, stubBack = null }) {
     this.colors = { ink, paper };
+    this.dots = typeof dots === 'function' ? dots : null;
+    this.onDots = typeof onDots === 'function' ? onDots : null;
+    this.caption = typeof caption === 'function' ? caption : null;
+    this.stubBack = stubBack && typeof stubBack.fill === 'string' ? stubBack : null;
     this.planColors = { stop: plan?.stop || ink, target: plan?.target || ink };
     this.fixedPrices = typeof fixedPrices === 'function' ? fixedPrices : null;
     this.linePrices = typeof linePrices === 'function' ? linePrices : null;
@@ -588,7 +784,10 @@ export class RuleMarksPrimitive {
 
   attached(param) { this.attachedTo = param; }
 
-  detached() { this.attachedTo = null; }
+  detached() {
+    this.attachedTo = null;
+    if (this._dotTimer) { clearTimeout(this._dotTimer); this._dotTimer = null; this._dotNext = null; }
+  }
 
   setScene(scene) {
     this.scene = scene || { items: [], stub: null };
@@ -601,6 +800,12 @@ export class RuleMarksPrimitive {
     const next = isNum(px) && px > 0 ? px : 0;
     if (next === (this.topInset || 0)) return;
     this.topInset = next;
+    if (this.attachedTo && typeof this.attachedTo.requestUpdate === 'function') this.attachedTo.requestUpdate();
+  }
+
+  /** NR-4 / NR-5: the dots or the caption changed — the next draw lays out afresh. */
+  refresh() {
+    this._layoutCache = null;
     if (this.attachedTo && typeof this.attachedTo.requestUpdate === 'function') this.attachedTo.requestUpdate();
   }
 
@@ -669,11 +874,12 @@ export class RuleMarksPrimitive {
   }
 
   /**
-   * Review LV2-2: while the plan is in the scene, where the labels the library draws itself sit — today's price (the
-   * series' last bar) and each price line's own tag — so the tags and the marks' labels stack around them. Else none.
+   * Review LV2-2; NR-3 (build prompt of 5 Dec 2026): with or without a plan in the scene, where the labels the library
+   * draws itself sit — today's price (the series' last bar) and each price line's own tag — so the tags and the marks'
+   * labels stack around them.
    */
   _fixedYs(toY) {
-    return this._pricedYs(toY, this.fixedPrices);
+    return this._pricedYs(toY, this.fixedPrices, true);
   }
 
   /** Review LB2-2: while the plan is in the scene, the lines the chart draws itself — today's price line (the series' last
@@ -682,9 +888,9 @@ export class RuleMarksPrimitive {
     return this._pricedYs(toY, this.linePrices);
   }
 
-  /** Today's price (the series' last bar) and `more`'s prices as ys — only while the plan is in the scene; else none. */
-  _pricedYs(toY, more) {
-    if (!this.scene?.plan) return [];
+  /** Today's price (the series' last bar) and `more`'s prices as ys — while the plan is in the scene (or `always`); else none. */
+  _pricedYs(toY, more, always = false) {
+    if (!always && !this.scene?.plan) return [];
     const prices = [];
     try {
       const last = this.attachedTo?.series?.dataByIndex?.(Number.MAX_SAFE_INTEGER, -1);
@@ -740,29 +946,79 @@ export class RuleMarksPrimitive {
    * spacing, the chart's own lines and every coordinate the layout asked the library for), so a crosshair's move does not
    * lay the squares out again (pinched out, about 1.5 ms). Any change lays them out afresh. `_layouts` counts the layouts.
    */
-  _layoutOps(at, width, height, chartLines) {
+  _layoutOps(at, width, height, chartLines, textWidth = null) {
     const top = this.topInset || 0;
     const c = this._layoutCache;
+    // NR-4: the dots only while marks are drawn; NR-5: the caption only with the stub.
+    const dotIn = (this.scene.items || []).length > 0 && this.dots ? this.dots() : null;
+    const caption = this.scene.stub && this.caption ? this.caption() : null;
     const sameLines = (p, q) => p.length === q.length && p.every((v, i) => Object.is(v, q[i]));
     if (c && c.scene === this.scene && c.width === width && c.height === height && c.top === top && Object.is(c.spacing, at.spacing)
+      && c.dotIn === dotIn && c.caption === caption && Object.is(c.dotSpacing, dotIn ? at.dotSpacing : null)
       && sameLines(c.chartLines, chartLines) && c.calls.every(([f, arg, v]) => Object.is(at[f](arg), v))) return c.ops;
     const calls = [];
     const ask = (f) => (arg) => { const v = at[f](arg); calls.push([f, arg, v]); return v; };
-    const ops = layoutRuleMarks(this.scene, { toX: ask('toX'), toY: ask('toY'), spacing: at.spacing, width, height, top, chartLines });
+    const dotSpacing = dotIn ? at.dotSpacing : null;
+    const dots = dotIn ? dotPxBars(dotIn, { toX: ask('toX'), toY: ask('toY'), spacing: isNum(dotSpacing) ? dotSpacing : at.spacing }) : null;
+    const ops = layoutRuleMarks(this.scene, { toX: ask('toX'), toY: ask('toY'), spacing: at.spacing, width, height, top, chartLines, dots, dotSpacing, caption, textWidth });
     this._layouts = (this._layouts || 0) + 1;
-    this._layoutCache = { scene: this.scene, width, height, top, spacing: at.spacing, chartLines: [...chartLines], calls, ops };
+    this._layoutCache = { scene: this.scene, width, height, top, spacing: at.spacing, dotIn, caption, dotSpacing, chartLines: [...chartLines], calls, ops };
+    if (dotIn) this._syncDots(ops, dotIn, at, width, height);
     return ops;
+  }
+
+  /**
+   * NR-4: hands the dots' new sides back (once, deferred) where the layout moved any. A lifted dot's price is where the
+   * library's 'atPriceTop' draws it at the layout's y. A run of hand-backs with nothing else changed (the scene, the dots,
+   * the bars in view, the pane) stops at DOT_PUSH_MAX — a change of side moves the price scale, and the scale the sides.
+   */
+  _syncDots(ops, dotIn, at, width, height) {
+    const toPrice = (y) => { try { return this.attachedTo?.series?.coordinateToPrice?.(y) ?? null; } catch { return null; } };
+    const next = new Map();
+    for (const o of ops) {
+      if (o.op !== 'dot' || o.side === 'aboveBar') continue;
+      if (o.side === 'belowBar') { next.set(o.id, { side: 'belowBar' }); continue; }
+      const price = toPrice(o.y + o.S / 2);
+      if (isNum(price)) next.set(o.id, { side: 'lift', price });
+    }
+    const cur = dotIn.sides instanceof Map ? dotIn.sides : new Map();
+    const same = next.size === cur.size && [...next].every(([k, v]) => {
+      const c = cur.get(k);
+      if (!c || c.side !== v.side) return false;
+      return v.side !== 'lift' || Math.abs(at.toY(c.price) - at.toY(v.price)) < 0.5;
+    });
+    if (same) return;
+    let range = null;
+    try { range = this.attachedTo?.chart?.timeScale?.()?.getVisibleLogicalRange?.() ?? null; } catch { range = null; }
+    const key = [range?.from, range?.to, width, height].join('|');
+    const run = this._dotRun;
+    const n = run && run.scene === this.scene && run.bars === dotIn.bars && run.key === key ? run.n + 1 : 1;
+    this._dotRun = { scene: this.scene, bars: dotIn.bars, key, n };
+    if (n > DOT_PUSH_MAX || !this.onDots) return;
+    this._dotNext = next;
+    if (this._dotTimer) return;
+    this._dotTimer = setTimeout(() => {
+      this._dotTimer = null;
+      const sides = this._dotNext;
+      this._dotNext = null;
+      if (sides && this.attachedTo && this.onDots) this.onDots(sides);
+    }, 0);
   }
 
   _draw(target) {
     const a = this.attachedTo;
     if (!a) return;
     const ts = a.chart.timeScale();
-    const at = { toX: (t) => ts.timeToCoordinate(t), toY: (p) => a.series.priceToCoordinate(p), spacing: this._spacing() };
+    // NR-4: the markers' own bar spacing (the time scale's option, as the library sizes them).
+    let dotSpacing = null;
+    try { dotSpacing = ts.options?.()?.barSpacing ?? null; } catch { dotSpacing = null; }
+    const at = { toX: (t) => ts.timeToCoordinate(t), toY: (p) => a.series.priceToCoordinate(p), spacing: this._spacing(), dotSpacing };
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       // The marks, then each moved axis label's leader (FX-8 fault 2), placed with the same pane height as the labels.
       const labels = axisLabels(this.scene, { toY: at.toY, format: this.format, height: mediaSize.height, toX: at.toX, width: mediaSize.width, fixed: this._fixedYs(at.toY) });
-      const ops = withLeaders(this._layoutOps(at, mediaSize.width, mediaSize.height, this._lineYs(at.toY)), leaderOps(labels, mediaSize.width));
+      // NR-5: the stub's words measured in their own type, for the caption to keep off.
+      const textWidth = (t) => { ctx.font = `9.5px ${this.font}`; return ctx.measureText(t).width; };
+      const ops = withLeaders(this._layoutOps(at, mediaSize.width, mediaSize.height, this._lineYs(at.toY), textWidth), leaderOps(labels, mediaSize.width));
       const { ink, paper } = this.colors;
       // SE-2: an unlit mark's ink while another is lit — mixed over the paper (opaque); where a colour is not hex, at that alpha.
       const faint = mixHex(ink, paper, UNLIT_STRENGTH);
@@ -830,10 +1086,20 @@ export class RuleMarksPrimitive {
           ctx.font = `9.5px ${this.font}`;
           ctx.textAlign = o.align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle';
           const w = ctx.measureText(o.text).width;
-          ctx.fillStyle = paper;
-          ctx.globalAlpha = 0.84;
-          ctx.fillRect(o.align === 'right' ? o.x - w - 3 : o.x - 3, o.y - 7, w + 6, 14);
-          ctx.globalAlpha = 1;
+          const bx = o.align === 'right' ? o.x - w - STUB_WORD_PAD : o.x - STUB_WORD_PAD;
+          if (this.stubBack) {
+            // NR-5: the caption's dark backing — opaque, with its hairline border — so no volume bar runs through the words.
+            ctx.fillStyle = this.stubBack.fill;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, o.y - STUB_WORD_H / 2, w + 2 * STUB_WORD_PAD, STUB_WORD_H, 4); else ctx.rect(bx, o.y - STUB_WORD_H / 2, w + 2 * STUB_WORD_PAD, STUB_WORD_H);
+            ctx.fill();
+            if (typeof this.stubBack.stroke === 'string') { ctx.strokeStyle = this.stubBack.stroke; ctx.lineWidth = 1; ctx.stroke(); }
+          } else {
+            ctx.fillStyle = paper;
+            ctx.globalAlpha = 0.84;
+            ctx.fillRect(bx, o.y - STUB_WORD_H / 2, w + 2 * STUB_WORD_PAD, STUB_WORD_H);
+            ctx.globalAlpha = 1;
+          }
           ctx.fillStyle = ink;
           ctx.fillText(o.text, o.x, o.y + 0.5);
         }

@@ -211,7 +211,9 @@ describe('flag on: the read under the plot (§5)', () => {
     const line = readLineOf(B.VALID_PULLBACK, CTX);
     expect(bandText()).toBe(`${line.lead}${line.rest}`);
     expect(bandText()).toBe(`Pullback and Resume · present — touched its 20-day (${formatPrice(B.VALID_PULLBACK.read.facts.SMA_fast)}) and closed back above it.`);
-    expect($('[data-chart-read-asof]').textContent).toBe('as of Tue Nov 17 close');
+    // NR-2 (build prompt of 5 Dec 2026): one header line; the behind line only while the record is behind
+    expect($('[data-chart-read-header]').textContent).toBe('Daily · unadjusted · Tue Nov 17 close');
+    expect($('[data-chart-read-asof]')).toBeNull();
     expect($('[data-chart-read-second]').textContent).toBe('Volume isn’t part of this pattern; participation is unconfirmed.');
     // CP-3: today so far, which replaces RD-8's footnote (TD-4)
     expect($('[data-chart-read-today]').textContent).toBe(line.today);
@@ -223,7 +225,7 @@ describe('flag on: the read under the plot (§5)', () => {
     const card = $('[data-chart-read-column] [data-strip-card-kind="read"]');
     expect(card.tagName).toBe('DIV');
     expect(card.closest('button, [aria-haspopup]')).toBeNull();
-    expect(card.textContent.startsWith('Setup check · daily · unadjusted')).toBe(true);
+    expect(card.textContent.startsWith('Daily · unadjusted · Tue Nov 17 close')).toBe(true); // NR-2: the one header line
     expect(document.body.textContent).not.toMatch(/Open the checks|Close the checks/);
     expect($('[data-chart-read-change]')).toBeNull();
   });
