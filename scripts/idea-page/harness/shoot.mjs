@@ -7,13 +7,19 @@
 //   2. each pin's button at least 44 × 44 px; which pin a tap on each pin's centre reaches, and how much of its button
 //      and of its drawn mark a tap reaches (pins on neighbouring sessions overlap: nothing spreads them, IC-7); and a
 //      tap on the part of each mark drawn on top, which must choose that mark's pin;
-//   2a. the first mark's two figures: apart, and inside their cell;
+//   2a. the first mark's two figures: apart, inside their cell, and their values level when side by side;
+//   2b. the chart's plot: its height the model's box's proportion of its width (IC-7);
 //   3. sample 1 at 390: where the chart and the names end against the design's first screen (the device's height less
 //      59 px), with and without the design's own bars above the page (36 + 44 + 2 px);
 //   4. sample 1 at 320: where the chart ends against the same;
 //   5. at 1280: each part's box, to set beside the design's desktop frame.
 // At 390 it also goes through sample 11's three night kinds and sample 10's five pins and their count of more, with the
 // keyboard (Tab to each pin, then Enter or Space in turn), photographing the pin panel each time.
+// On a phone, each pin's mark is tapped at its middle, and the tap must choose the pin whose mark is drawn on top there,
+// found from the marks' own boxes and their order, not from the browser's answer to the tap.
+// It ends with the faults it found, one a line, and exits 1 if there is any: a sideways scroll, a button under 44 px, a
+// tap that chose another pin than the mark drawn there, figures that meet, leave their cell or stand at two levels, a
+// plot off the box's proportions, a key that did not choose its pin, an error or warning, or a refused request.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any
 // other request is refused and counted. The harness reads only the twelve sample files, at build time.
@@ -183,7 +189,19 @@ function measure() {
     let figuresMeet = 0;
     for (const a of words[0]) for (const b of words[1]) figuresMeet += meet(a, b);
     const outside = words.flat().filter((w) => w.left < inner.left - 0.5 || w.right > inner.right + 0.5).length;
-    figures = { cell: c, sideBySide: box(figureBoxes[1]).top < box(figureBoxes[0]).bottom, figuresMeet: +figuresMeet.toFixed(0), wordsOutsideCell: outside };
+    const sideBySide = box(figureBoxes[1]).top < box(figureBoxes[0]).bottom;
+    // Side by side, the two values start on one line: how far apart their tops are.
+    const valueTop = (b) => b.querySelector('[data-ip-figure]').getBoundingClientRect().top;
+    const valuesApart = sideBySide ? +Math.abs(valueTop(figureBoxes[0]) - valueTop(figureBoxes[1])).toFixed(1) : null;
+    figures = { cell: c, sideBySide, valuesApart, figuresMeet: +figuresMeet.toFixed(0), wordsOutsideCell: outside };
+  }
+  // The plot's height against the model's box: the SVG's viewBox gives the box.
+  const svg = document.querySelector('[data-ip-plot] svg');
+  let plotShape = null;
+  if (svg) {
+    const vb = svg.viewBox.baseVal;
+    const pr = document.querySelector('[data-ip-plot]').getBoundingClientRect();
+    plotShape = { width: +pr.width.toFixed(1), height: +pr.height.toFixed(1), boxHeight: +((pr.width * vb.height) / vb.width).toFixed(1) };
   }
   return {
     width,
@@ -196,6 +214,7 @@ function measure() {
     dates,
     datesMeet: dates.length === 3 ? { entryToday: +meet(dates[0], dates[1]).toFixed(0), todayReview: +meet(dates[1], dates[2]).toFixed(0) } : null,
     plot: plot ? box(plot) : null,
+    plotShape,
     parts,
     foot,
     figures,
@@ -250,8 +269,23 @@ for (const size of SIZES) {
         await page.locator(`[data-ip-pin="${p.pin}"]`).scrollIntoViewIfNeeded();
         const r = await page.evaluate((k) => { const q = document.querySelector(`[data-ip-pin="${k}"]`).getBoundingClientRect(); return { left: q.left, top: q.top }; }, p.pin);
         // A tap on the mark's own centre; one on the middle of the part of the button a tap reaches; and one on the middle
-        // of the part of its mark drawn on top.
-        await page.mouse.click(r.left + 22, r.top + 22);
+        // of the part of its mark drawn on top. Before the first, the pin it must choose: of the marks whose boxes hold
+        // that point, the one drawn on top, from their stacking order and their place in the page alone.
+        const aim = await page.evaluate((k) => {
+          const holders = [...document.querySelectorAll('[data-ip-mark-for]')];
+          const q = holders.find((h) => Number(h.dataset.ipMarkFor) === k).getBoundingClientRect();
+          const x = q.left + q.width / 2;
+          const y = q.top + q.height / 2;
+          let top = null;
+          holders.forEach((h, order) => {
+            const b = h.getBoundingClientRect();
+            if (x < b.left || x > b.right || y < b.top || y > b.bottom) return;
+            const z = Number(getComputedStyle(h).zIndex) || 0;
+            if (!top || z > top.z || (z === top.z && order > top.order)) top = { z, order, pin: Number(h.dataset.ipMarkFor) };
+          });
+          return { x, y, drawnOnTop: top ? top.pin : null };
+        }, p.pin);
+        await page.mouse.click(aim.x, aim.y);
         const atCentre = await pressed();
         let atReach = null;
         if (p.reachPoint) { await page.mouse.click(r.left + p.reachPoint.dx, r.top + p.reachPoint.dy); atReach = await pressed(); }
@@ -273,7 +307,7 @@ for (const size of SIZES) {
         }, p.pin);
         let atShown = null;
         if (shownNow) { await page.mouse.click(shownNow[0], shownNow[1]); atShown = await pressed(); }
-        m.taps.push({ pin: p.pin, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, markShownAtTap: !!shownNow, tapOnShownMarkPresses: atShown });
+        m.taps.push({ pin: p.pin, markDrawnOnTop: aim.drawnOnTop, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, markShownAtTap: !!shownNow, tapOnShownMarkPresses: atShown });
       }
     }
     report.samples[`${sample}@${size.name}`] = m;
@@ -338,3 +372,26 @@ for (const at of ['01@390', '01@320']) console.log(at, JSON.stringify(report.sam
 console.log('fonts', JSON.stringify(report.fonts));
 for (const [s, w] of Object.entries(report.walks)) console.log(`walk ${s}:`, w.steps.map((x) => `${x.key}->${x.pressed}/${x.night || '-'}${x.more ? '+more' : ''}${x.lastNightShown ? '+last' : ''}`).join(' '), w.errors.length ? `ERRORS ${w.errors.length}` : '');
 console.log('refused requests:', refused.length);
+
+// The faults: anything here fails the run.
+const faults = [];
+for (const [at, m] of Object.entries(report.samples)) {
+  if (m.pastTheEdge.length || m.scrollWidth > m.width) faults.push(`${at}: scrolls sideways (${m.scrollWidth} > ${m.width}) ${m.pastTheEdge.join(' ')}`);
+  for (const p of m.pins) if (p.button.width < 44 || p.button.height < 44) faults.push(`${at}: pin ${p.pin}'s button is under 44 px`);
+  for (const t of m.taps || []) {
+    if (t.tapOnMarkPresses !== t.markDrawnOnTop) faults.push(`${at}: a tap on pin ${t.pin}'s mark chose pin ${t.tapOnMarkPresses}, where pin ${t.markDrawnOnTop}'s mark is drawn on top`);
+    if (t.markShownAtTap && t.tapOnShownMarkPresses !== t.pin) faults.push(`${at}: a tap on the shown part of pin ${t.pin}'s mark chose pin ${t.tapOnShownMarkPresses}`);
+  }
+  if (m.figures && (m.figures.figuresMeet || m.figures.wordsOutsideCell)) faults.push(`${at}: the figures meet (${m.figures.figuresMeet} px²) or leave their cell (${m.figures.wordsOutsideCell})`);
+  if (m.figures && m.figures.sideBySide && m.figures.valuesApart > 0.5) faults.push(`${at}: the two values stand ${m.figures.valuesApart} px apart`);
+  if (m.plotShape && Math.abs(m.plotShape.height - m.plotShape.boxHeight) > 0.5) faults.push(`${at}: the plot is ${m.plotShape.height} px high, the box's proportion gives ${m.plotShape.boxHeight}`);
+  if (m.errors.length) faults.push(`${at}: ${m.errors.length} errors or warnings: ${m.errors[0].slice(0, 120)}`);
+}
+for (const [s, w] of Object.entries(report.walks)) {
+  w.steps.forEach((x, k) => { if (x.focused !== k || x.pressed !== k) faults.push(`walk ${s}: Tab ${k + 1} focused pin ${x.focused} and ${x.key} left pin ${x.pressed} pressed`); });
+  if (w.errors.length) faults.push(`walk ${s}: ${w.errors.length} errors or warnings`);
+}
+if (refused.length) faults.push(`${refused.length} requests refused: ${refused.slice(0, 3).join(' ')}`);
+console.log(`faults: ${faults.length}`);
+for (const f of faults) console.log(`  ${f}`);
+process.exitCode = faults.length ? 1 : 0;
