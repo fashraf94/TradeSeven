@@ -476,6 +476,7 @@ No value, uid or book id was printed, copied, logged or committed.
     - Four 5-minute requests (126 of the cap of 150) and one calendar request (25 of 30).
     - The fetch counters refuse a second attempt by design (`scripts/experiments/observation-first-paper-test/bars.mjs:41-42`, `scripts/experiments/base-cards-v0-2-candidates/calendar.mjs:87-88`). Re-asking needs a small fetch-only step that admits these five once.
     - The counts would then be re-run from the saved bars with no other request. Nothing in §2 or §5 would change.
+    - The 5-minute window reaches back from the moment of the request. So before re-counting, the step would check that each fund's new series still reaches the 10:00 bar of 5 Jan, the first entry session.
   - **The choice:**
     - keep the run as it stands (one attempt per request, the headline over seven sectors); or
     - re-ask these five once outside market hours, re-count, and update this report on this PR.
@@ -496,14 +497,25 @@ No value, uid or book id was printed, copied, logged or committed.
     - **V2R-6.** The prompt's "levels come from adjusted bars" limit is worded otherwise in §7.
     - **V2F-3.** The row for a loss beyond 1.5 times the risk could not tell exact from float comparison. A row at exactly 1.5 times was added.
     - **V2F-4.** A calendar answer cut short by EODHD would go unseen if it were not cut in date order. Nothing shows EODHD cuts its answers. Each window's raw row count is now recorded.
-  - **Nits:** V2R-7 to V2R-10 and V2F-5 to V2F-8. Each became a frozen convention in §3, a recorded count or a clearer label.
+  - **Nits:**
+    - V2R-7 and V2F-5 to V2F-8 became the conventions in §3.
+    - V2R-8 became a recorded count: the trades within 1e-5 of either line, 0 on the run.
+    - V2R-9 rewrote two test rows so they assert what their titles say.
+    - Under V2R-10, the stopped trades' loss over planned risk now prints positive, and reading 4 takes its line from `LINES.tame`.
   - **Recount.** The refuter recounted the fixed dry run independently. It matched, apart from 8 trades whose report came after the close, whose hold session moved by design under V2R-5.
-  - **What this review was not.** The reviewer and the refuter worked in parallel, as the prompt set them, and each attacked the code on its own. Neither was asked to refute the other's findings one by one. So this review has no CONFIRMED/REFUTED split of the kind `docs/BUILD_RULES.md` describes for a branch of this size. No finding was set aside. The fixed code then went through the planted-bug battery below.
+  - **What this review was not.** The reviewer and the refuter worked in parallel, as the prompt set them, and each attacked the code on its own. Neither was asked to refute the other's findings one by one. So this review has no CONFIRMED/REFUTED split of the kind `docs/BUILD_RULES.md` describes for a branch of this size. Every finding was fixed or frozen as a convention, apart from two notes inside V2R-10 that called for no change:
+    - a report the calendar cannot place reads as outside the hold, which cannot happen on 2026 dates;
+    - "exact" means exact against the evaluator's 4-decimal SMA20 and ATR14.
+
+    The fixed code then went through the planted-bug battery below.
 - **Test rows.** `scripts/experiments/base-cards-v0-2-candidates/candidates.test.js` has 57 rows. They include:
   - equality passing for F and failing for A;
   - a skipped trade still followed on paper;
   - no night after the stretch's end.
-- **Planted bugs.** 48 were planted, more than the prompt's "about 20". On `35bedde3`, 47 were caught, each by its intended row.
+- **Planted bugs.** 48 were planted, more than the prompt's "about 20".
+  - All 48 ran on `92b75a4b`, and 44 were caught.
+  - Three of the four survivors showed rows that were missing. `35bedde3` added those rows, and a rerun of the four survivors on `35bedde3` caught those three.
+  - Adding test rows cannot let a caught bug through, so 47 of 48 are caught on `35bedde3`, each by its intended row.
   - The one that survived decides A in floating point instead of exact decimal. It is equivalent: A compares two plain numbers through their shortest round-trip decimals, which orders them as floats do.
 - **The probes.** Both passed on SPY: the daily series reaches 110 sessions before the first night, and the 5-minute bar ending 10:00 on 5 Jan is there.
 - **The run's own checks.** No trade is still running, and the latest sale is 12 Jun. Every one of the 377 baseline entries was followed, and F skips exactly the 72 trades of the closest stop band.
