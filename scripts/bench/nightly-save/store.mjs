@@ -104,11 +104,14 @@ export const writeLatest = (dir, text) => writeFileSync(path.join(dir, 'LATEST.m
 /**
  * Another experiment plainly fetching: a live node process (not this one) whose command line runs a script under
  * scripts\experiments\. Read from the Windows process list. Lock files are not used: a killed run's would skip forever.
+ * A test run of an experiment (vitest, or a .test/.spec file) fetches nothing and does not count (founder, 5 Dec 2026).
  */
+const EXPERIMENT = /scripts[\\/]+experiments[\\/]+/i;
+const TEST_RUN = /[\\/]vitest[\\/]|\.(?:test|spec)\.[cm]?[jt]sx?(?=$|[\s"'])/i;
 export function liveExperiments({ pid = process.pid, list = windowsNodeProcesses } = {}) {
   const procs = list();
   if (procs === null) return { known: false, running: [] };
-  return { known: true, running: procs.filter((p) => p.pid !== pid && /scripts[\\/]+experiments[\\/]+/i.test(p.commandLine)) };
+  return { known: true, running: procs.filter((p) => p.pid !== pid && EXPERIMENT.test(p.commandLine) && !TEST_RUN.test(p.commandLine)) };
 }
 
 function windowsNodeProcesses() {

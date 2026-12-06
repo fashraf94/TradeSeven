@@ -13,7 +13,7 @@ import { getSessionForDate } from '../../../api/_utils/marketSchedule.js';
 import { importSpecifiersOf, opaqueImportsOf, resolveImport } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { writeVerbGrep } from '../../experiments/directions-paper-test/lib.mjs';
 import { ALL_SYMBOLS, STOCKS, hashHolds, priorSession, sessionsAfter, sessionsBefore, windowOf } from './night.mjs';
-import { benchDirOf, inputsFile, outcomeFile, readJson, savedNights, takeLock, verifyAll, writeOnce } from './store.mjs';
+import { benchDirOf, inputsFile, liveExperiments, outcomeFile, readJson, savedNights, takeLock, verifyAll, writeOnce } from './store.mjs';
 import { fakeCalendarRow, fakeWorld, runSearches } from './sources.mjs';
 import { gitState, parseArgs, readKeys, saveRun } from './run.mjs';
 
@@ -293,6 +293,21 @@ describe('when the run leaves without saving', () => {
     expect(readFileSync(path.join(dir, 'LATEST.md'), 'utf8')).toContain('another experiment is fetching');
     expect((await runAt(dir, at(N), world, { live: () => ({ known: false, running: [] }) })).line).toMatch(/could not be ruled out/);
     expect(world.counts).toEqual({ bars: 0, calendar: 0, exa: 0 });
+  });
+
+  it('the process check: an experiment script counts; a test run of one does not (founder, 5 Dec); this run never does', () => {
+    const list = () => [
+      { pid: 1, commandLine: '"C:\\Program Files\\nodejs\\node.exe" scripts\\experiments\\trial\\run.mjs --go' },
+      { pid: 2, commandLine: 'node /home/x/repo/scripts/experiments/trial/fetch.mjs' },
+      { pid: 3, commandLine: '"C:\\Program Files\\nodejs\\node.exe" C:\\repo\\node_modules\\vitest\\vitest.mjs run scripts/experiments/cards/candidates.test.js' },
+      { pid: 4, commandLine: 'node node_modules/vitest/vitest.mjs run scripts/experiments/cards' },
+      { pid: 5, commandLine: 'node scripts\\experiments\\cards\\candidates.spec.mjs' },
+      { pid: 6, commandLine: 'node scripts/experiments/latest-tests/run.mjs' },
+      { pid: 7, commandLine: 'node scripts/bench/nightly-save/run.mjs' },
+      { pid: 8, commandLine: 'node scripts/experiments/trial/run.mjs' },
+    ];
+    expect(liveExperiments({ pid: 8, list }).running.map((p) => p.pid)).toEqual([1, 2, 6]);
+    expect(liveExperiments({ list: () => null })).toEqual({ known: false, running: [] });
   });
 
   it('a lock held by a live run skips; a lock left by a gone process is cleared and said', async () => {
