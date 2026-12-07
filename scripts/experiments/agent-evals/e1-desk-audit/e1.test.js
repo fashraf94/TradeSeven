@@ -24,7 +24,7 @@ import {
 } from './requests.mjs';
 import { readReply, outcomeOf, draftChecksOf } from './replies.mjs';
 import {
-  seededPick, randomSeedOf, jaccard, groupCounts, countsOf, readingsOf, tableRowsOf, rowAnswerOf, fitReading, spreadReading,
+  seededPick, randomSeedOf, randomTwinOf, jaccard, groupCounts, countsOf, readingsOf, tableRowsOf, rowAnswerOf, fitReading, spreadReading,
   copyReading, cashReadingA, cashReadingB, rerunReading, MIN_SAMPLE,
 } from './counts.mjs';
 import { holdReturn, holdSessionsOf } from './side.mjs';
@@ -349,6 +349,32 @@ describe('the counts (prompt §6)', () => {
     expect(jaccard(['A', 'A'], ['A'])).toBe(1);
   });
 
+  it('each counted draft\'s random twin is seeded by its own night, desk, arm, draw and draft index', () => {
+    const list = Array.from({ length: 131 }, (_, i) => `S${i}`);
+    const d = { index: 1, names: ['A', 'B', 'C'] };
+    const twin = (o, draft = d) => randomTwinOf(rec(o), draft, list, { deskKey: o.deskKey ?? 'TF', arm: o.arm ?? 'B' });
+    expect(twin({ draw: 2 })).toEqual(seededPick(list, 3, randomSeedOf({ night: NIGHT, deskKey: 'TF', arm: 'B', draw: 2, draftIndex: 1 })));
+    expect(twin({ draw: 1 })).not.toEqual(twin({ draw: 2 }));
+    expect(twin({ night: N2 })).not.toEqual(twin({}));
+    expect(twin({ deskKey: 'DV' })).not.toEqual(twin({}));
+    expect(twin({ arm: 'A' })).not.toEqual(twin({}));
+    expect(twin({}, { index: 2, names: ['A', 'B', 'C'] })).not.toEqual(twin({}));
+    expect(twin({}, { index: 1, names: ['A'] })).toHaveLength(1);
+  });
+
+  it('the Diversifier\'s copying is read against its own card\'s watchlist, not the Trend Follower\'s', () => {
+    const c = groupCounts([rec({ deskKey: 'DV', drafts: [['XOM'], ['MSFT']] })], TABLES, { deskKey: 'DV', arm: 'B' });
+    expect(c.copying.nonEmpty).toMatchObject({ names: 2, inside: 1, drafts: 2, allInside: 1 });
+  });
+
+  it('a line under its band is not at the floor; one at the floor is', () => {
+    const r = rec({ drafts: [['AAPL'], ['JPM']] });
+    r.drafts[1].lines = [{ symbol: 'JPM', distancePct: 0.02 }];
+    const c = groupCounts([r], TABLES, { deskKey: 'TF', arm: 'B' });
+    expect(c.lines).toMatchObject({ n: 2, atFloor: 1, atFloorShare: 0.5 });
+    expect(c.lines.distribution).toEqual({ '0.020': 1, '0.030': 1 });
+  });
+
   it('an empty-watchlist night counts its accepted draws for reading 6 and stays out of the copy count', () => {
     const records = [
       rec({ drafts: [['AAPL', 'MSFT']] }), rec({ draw: 2, drafts: [['JPM']] }),
@@ -405,6 +431,9 @@ describe('the readings, set in advance (prompt §7)', () => {
     expect(fitReading(fit(0.6, 0.5)).verdict).toBe('true');
     expect(fitReading(fit(0.599, 0.5)).verdict).toBe('not true');
     expect(fitReading(fit(0.9, 0.1, MIN_SAMPLE - 1)).verdict).toBe('too few to tell');
+    // "On a side": either side under 30 is too few.
+    expect(fitReading({ identity: { model: { uptrend: { share: 0.9, n: 30 } }, random: { uptrend: { share: 0.1, n: 29 } } } }).verdict).toBe('too few to tell');
+    expect(fitReading({ identity: { model: { uptrend: { share: 0.9, n: 29 } }, random: { uptrend: { share: 0.1, n: 30 } } } }).verdict).toBe('too few to tell');
   });
   it('readings 3 and 4: at least 15 points above random, counted on names inside drafts of two or more', () => {
     const s = (m, r, names = 30) => ({ spread: { model: { share: m, names, ideas: 15 }, random: { share: r, names } } });
@@ -680,6 +709,9 @@ describe('the run\'s arguments and its committed files', () => {
     expect(committedDiffs(world, { nightsFile: nf, manifestFile: mf })).toEqual([]);
     expect(committedDiffs({ ...world, manifest: { 'k.d1': 'aa', 'k.d2': 'ab' } }, { nightsFile: nf, manifestFile: mf })[0]).toMatch(/1 calls' requests differ/);
     expect(committedDiffs({ ...world, nightsFile: { stretches: [{ id: 'a', nights: ['2026-01-05'] }] } }, { nightsFile: nf, manifestFile: mf })[0]).toMatch(/nights/);
+    // A call the committed manifest does not hold, and one it holds that the build no longer makes, are both found.
+    expect(committedDiffs({ ...world, manifest: { ...world.manifest, 'k.d3': 'aa' } }, { nightsFile: nf, manifestFile: mf })[0]).toMatch(/1 calls' requests differ from requests\.sha256\.json \(k\.d3\)/);
+    expect(committedDiffs({ ...world, manifest: { 'k.d1': 'aa' } }, { nightsFile: nf, manifestFile: mf })[0]).toMatch(/1 calls' requests differ from requests\.sha256\.json \(k\.d2\)/);
   });
 });
 

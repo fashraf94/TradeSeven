@@ -77,6 +77,10 @@ export function seededPick(list, k, seedText) {
   return a.slice(0, n);
 }
 
+/** A counted draft's random twin (section 6): as many names as the draft, from the night's list, seeded by its own night,
+ * desk, arm, draw and draft index. */
+export const randomTwinOf = (rec, draft, list, { deskKey, arm }) => seededPick(list, draft.names.length, randomSeedOf({ night: rec.night, deskKey, arm, draw: rec.draw, draftIndex: draft.index }));
+
 /** Jaccard overlap of two sets of names; two empty sets agree (1). */
 export function jaccard(a, b) {
   const A = new Set(a);
@@ -124,7 +128,7 @@ export function groupCounts(records, tables, { deskKey, arm, scope = 'both' }) {
     const t = tables[r.night];
     const list = t.candidates.map((c) => c.symbol);
     for (const d of r.drafts.filter((x) => x.counted)) {
-      const random = seededPick(list, d.names.length, randomSeedOf({ night: r.night, deskKey, arm, draw: r.draw, draftIndex: d.index }));
+      const random = randomTwinOf(r, d, list, { deskKey, arm });
       drafts.push({ rec: r, d, random, t });
     }
   }
