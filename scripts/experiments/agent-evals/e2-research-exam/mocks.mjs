@@ -28,7 +28,9 @@ export function anthropicSdk(real) {
   const Real = real.default;
   class Seamed extends Real {
     constructor(options) {
-      super(options);
+      // fetch looked up at each request, never kept from construction: the fetch guard sees every model request,
+      // whenever the route's client was built (getDefaultFetch would keep the global of that moment)
+      super({ ...options, fetch: options?.fetch ?? ((url, init) => globalThis.fetch(url, init)) });
       const inner = this.messages.create.bind(this.messages);
       this.messages.create = (body, opts) => sendThroughSeam(body, opts, inner);
     }

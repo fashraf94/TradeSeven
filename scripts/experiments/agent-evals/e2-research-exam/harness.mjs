@@ -41,7 +41,7 @@ const since = (mark) => ({
 /** The request bodies of a slice, by SHA-256 (the bodies themselves are kept apart: requestsOf). */
 const sendsSummaryOf = (sends) => sends.map((s) => ({
   n: s.n, model: s.model, bodySha256: s.bodySha256, sent: s.sent, notSent: s.notSent ?? null,
-  stopReason: s.response?.stopReason ?? null, usage: s.response?.usage ?? null, costUsd: s.response?.costUsd ?? null, chargedUsd: s.response?.chargedUsd ?? null,
+  stopReason: s.response?.stopReason ?? null, usage: s.response?.usage ?? null, costUsd: s.response?.costUsd ?? null, chargedUsd: s.response?.chargedUsd ?? s.error?.chargedUsd ?? null,
   answerText: s.response?.text ?? null, error: s.error ?? null,
 }));
 const searchesSummaryOf = (searches) => searches.map((s) => ({

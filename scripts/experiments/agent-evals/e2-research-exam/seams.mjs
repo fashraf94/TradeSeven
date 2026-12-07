@@ -126,6 +126,12 @@ export async function sendThroughSeam(body, options, inner) {
     return response;
   } catch (err) {
     rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: String(err?.message ?? err).slice(0, 300) };
+    if (rec.error.status === null) {
+      // no answer from the API (a dropped connection, a timeout, an abort): the request may still have been billed, so
+      // the caps count its worst case; an error with a status (a 4xx, a 529) was refused by the API and is not billed
+      rec.error.chargedUsd = worstUsdOf(body);
+      seam.ledger?.spend(rec.error.chargedUsd);
+    }
     throw err;
   }
 }

@@ -97,41 +97,9 @@ afterEach(() => { vi.useRealTimers(); });
 
 // ── 1. the request-equality proof (§3) ────────────────────────────────────────────────────────────────────────────────
 
-// The builder route test's own fixture (api/forge/shared-research.builder.route.test.js: UID, AGENT, ITEMS, MAP(), NAMES(),
-// openOwn's words), copied: a test file cannot be imported without running its tests.
-const RT_UID = 'u1';
-const RT_AGENT = { ownerId: RT_UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
-const RT_ITEMS = [
-  { index: 0, url: 'https://news.example.com/nvda-ai', title: 'Nvidia accelerators lead AI data centers', host: 'news.example.com', publishedDate: '2026-11-06T00:00:00.000Z', highlights: ['Nvidia sells the accelerators most AI data centers buy.'] },
-  { index: 1, url: 'https://news.example.com/nvda-rev', title: 'Nvidia data-center revenue', host: 'news.example.com', publishedDate: '2026-11-07T00:00:00.000Z', highlights: ['Data-center sales were most of its revenue.'] },
-  { index: 2, url: 'https://news.example.com/buyers', title: 'Large buyers design their own chips', host: 'news.example.com', publishedDate: '2026-11-08T00:00:00.000Z', highlights: ['Several large buyers design their own chips.'] },
-];
-const rtSeed = (agentName = 'Atlas') => makeSrFirestore({
-  'agents/agent-1': { ...RT_AGENT, name: agentName },
-  'peerRankings/NVDA': { ticker: 'NVDA', name: 'NVIDIA Corporation', sector: 'Technology' },
-  'peerRankings/AMD': { ticker: 'AMD', name: 'Advanced Micro Devices, Inc.', sector: 'Technology' },
-});
-const EMPTY = { reply: '', findings: [], companies: [], themeSuggestion: null, segments: [], why: null, wrongIfOptions: [], timeFramePick: null, pick: null };
-const QUESTION = { question: 'Which companies get paid when AI spending grows?' };
-const VERIFY = { ...EMPTY, reply: 'A source discusses the player\'s words.', themeSuggestion: '', findings: [{ tempId: 'v1', kind: 'coverage', fact: 'Nvidia sells the accelerators most AI data centers buy.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] };
-const MAP = {
-  ...EMPTY, reply: 'Here is how the theme splits. The map is reasoning, not a ranking.',
-  segments: [{ label: 'GPUs and accelerators', line: 'The chips that train and run models', refs: [] }, { label: 'Data-center power', line: 'Electricity and cooling for the buildings', refs: [] }],
-  pick: { part: 'segment', value: 'GPUs and accelerators', reason: 'It is where sales tie most directly to the theme.', refs: [], reasons: [] },
-};
-const NAMES = {
-  ...EMPTY, reply: 'One listed company has a sourced connection to this segment.',
-  findings: [{ tempId: 'n1', kind: 'relationship', fact: 'Nvidia sells the accelerators most AI data centers buy.', symbolCandidate: 'NVDA', companyName: 'Nvidia', support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }],
-  companies: [{ companyName: 'Nvidia', symbolCandidate: 'NVDA', role: 'Supplier', relationshipRef: 'n1', openRef: null, claim: null }],
-  pick: { part: 'names', value: 'NVDA', reason: 'It has the sourced connection.', refs: ['n1'], reasons: [] },
-};
-const OUTPUTS = [QUESTION, VERIFY, MAP, NAMES];
-const turnOk = (output, model) => ({ ok: true, output, usage: { input: 8000, output: 600 }, model, attempts: 1, elapsedMs: 900, costUsd: 0.022, stopReason: 'end_turn' });
-const rtIds = () => {
-  const ids = ['req-own-1', '9a8b7c6d-5e4f-4a3b-8c2d-000000000001', '9a8b7c6d-5e4f-4a3b-8c2d-000000000002', '1b2c3d4e-5f6a-4b7c-8d9e-000000000001', '9a8b7c6d-5e4f-4a3b-8c2d-000000000003', '1b2c3d4e-5f6a-4b7c-8d9e-000000000002'];
-  return () => ids.shift();
-};
-const FROZEN = new Date('2026-11-20T15:00:00.000Z');
+// The builder route test's own fixture (routeTestFixture.mjs, copied from api/forge/shared-research.builder.route.test.js).
+const { RT_UID, RT_ITEMS, rtSeedDocs, QUESTION, VERIFY, MAP, NAMES, OUTPUTS, turnOk, rtIds, FROZEN } = await import('./routeTestFixture.mjs');
+const rtSeed = (agentName = 'Atlas') => makeSrFirestore(rtSeedDocs(agentName));
 
 /** Arm "route": the route driven as its route test drives it, runTurn and retrieve replaced; each captured turn's body built by modelTurn.js itself. */
 async function routeArm() {
