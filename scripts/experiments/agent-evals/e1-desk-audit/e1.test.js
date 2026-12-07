@@ -30,7 +30,8 @@ import {
 import { holdReturn, holdSessionsOf } from './side.mjs';
 import { sendOnce, noHttpAnswer, installFetchGuard, otherLocks, fakeModel, listedOf, TIMEOUT_CODE } from './runtime.mjs';
 import { argsOf, committedDiffs, seatProblems, gitStateOf } from './run.mjs';
-import { blindPacketOf, maskSlotWords } from './blind.mjs';
+import { blindPacketOf, maskSlotWords, maskHorizonWords, maskThesis } from './blind.mjs';
+import { reblind, packetDiffs } from './reblind.mjs';
 import { costCapped } from '../../directions-paper-test/lib.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -753,12 +754,72 @@ describe('the blind packet (prompt §8)', () => {
     expect(p.markdown).toContain('"The [slot] idea: JPM keeps its trend."');
     expect(p.key.find((k) => k.deskKey === 'TF')).toMatchObject({ thesis, slotWordsMasked: 1 });
   });
+
+  it('each thesis\'s own holding period is shown as [horizon] (Q-5); reading names and other figures stay', () => {
+    const shown = (t) => maskHorizonWords(t).text;
+    expect(shown('JPM should beat its peers over 30 sessions.')).toBe('JPM should beat its peers over [horizon].');
+    expect(shown('Within ten sessions, or for up to 10 sessions.')).toBe('Within [horizon], or for up to [horizon].');
+    expect(shown('A ten-session ride; the 60-session window; for 10 trading days.')).toBe('A [horizon] ride; the [horizon] window; for [horizon].');
+    expect(shown('Over about six weeks, then over a quarter.')).toBe('Over [horizon], then over [horizon].');
+    expect(maskHorizonWords('over 30 sessions and within ten sessions')).toEqual({ text: 'over [horizon] and within [horizon]', masked: 2 });
+    for (const kept of ['rising 10-session trends', 'its 10-session trend rising', 'XLE +9.1% over 20 sessions', 'by 20-session change', 'over a quarter of its sales', 'a 52-week high', 'a 30-day average', '100 sessions']) {
+      expect(maskHorizonWords(kept), kept).toEqual({ text: kept, masked: 0 });
+    }
+    expect(maskThesis('The medium idea holds for 60 sessions.')).toEqual({ text: 'The [slot] idea holds for [horizon].', slotMasked: 1, horizonMasked: 1 });
+  });
+
+  it('the packet shows [horizon], its header names both masks, and the key counts each', () => {
+    const thesis = 'The long idea: JPM over 60 sessions, with rising 10-session trends.';
+    const records = [{ ...rec({ deskKey: 'SH', arm: 'A', draw: 1, drafts: [['JPM']] }), drafts: [{ index: 0, slot: 'long', counted: true, names: ['JPM'], lines: [], thesis, checks: { passes: true, refusals: [] } }] }];
+    const p = blindPacketOf(records, { [NIGHT]: TABLE });
+    expect(p.markdown).toContain('"The [slot] idea: JPM over [horizon], with rising 10-session trends."');
+    expect(p.markdown).toContain('shown as [slot] or [horizon]');
+    expect(p.markdown).not.toMatch(/position size or horizon/);
+    expect(p.key[0]).toMatchObject({ thesis, slotWordsMasked: 1, horizonWordsMasked: 1 });
+  });
+});
+
+describe('rebuilding a finished run\'s blind packet (reblind.mjs, Q-5)', () => {
+  const draft = (slot, names, thesis) => ({ index: 0, slot, counted: true, names, lines: [], thesis, checks: { passes: true, refusals: [] } });
+  const records = [
+    { ...rec({ deskKey: 'SH', arm: 'A', draw: 1, drafts: [['JPM']] }), label: 'n.SH.A.d1', drafts: [draft('medium', ['JPM'], 'JPM over 30 sessions.')] },
+    { ...rec({ deskKey: 'TF', arm: 'B', draw: 1, drafts: [['XOM']] }), label: 'n.TF.B.d1', drafts: [draft('short', ['XOM'], 'XOM within ten sessions.')] },
+  ];
+  const world = { calls: records.map((r) => ({ label: r.label })), tables: { [NIGHT]: TABLE } };
+  const runFolderOf = (packet) => {
+    const dir = tmp();
+    writeFileSync(path.join(dir, 'records.jsonl'), `${records.map((r) => JSON.stringify(r)).join('\n')}\n`);
+    writeFileSync(path.join(dir, 'blind-packet.md'), packet.markdown);
+    writeFileSync(path.join(dir, 'blind-key.json'), JSON.stringify({ key: packet.key }));
+    return dir;
+  };
+
+  it('agrees with the run\'s own packet when only the thesis lines and the header differ', () => {
+    const own = blindPacketOf(records, world.tables);
+    // The run's packet as the earlier mask wrote it: horizons left in its thesis lines, and the old header line.
+    const asRun = { key: own.key, markdown: own.markdown.split('[horizon]').join('30 sessions').split('shown as [slot] or [horizon]').join('shown as [slot]') };
+    const { rebuilt, diffs } = reblind(runFolderOf(asRun), world);
+    expect(diffs).toEqual([]);
+    expect(rebuilt.markdown).toBe(own.markdown);
+    expect(rebuilt.markdown).toContain('[horizon]');
+  });
+
+  it('finds a different entry, record, thesis or input line, so nothing is written', () => {
+    const own = blindPacketOf(records, world.tables);
+    const base = { runKey: own.key, runMarkdown: own.markdown };
+    expect(packetDiffs(base, own)).toEqual([]);
+    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, label: 'other' } : k)) }, own)).toEqual([`${own.key[0].id}: label`]);
+    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, thesis: 'changed' } : k)) }, own)).toEqual([`${own.key[0].id}: thesis`]);
+    expect(packetDiffs({ ...base, runKey: own.key.slice(1) }, own)[0]).toBe('entries: the run 1, rebuilt 2');
+    const xom = own.key.find((k) => k.names.includes('XOM')).id;
+    expect(packetDiffs({ ...base, runMarkdown: own.markdown.replace('- XOM: uptrend', '- XOM: downtrend') }, own)).toEqual([`${xom}: date or input lines`]);
+  });
 });
 
 describe('the imports', () => {
   it('no module here imports a bar fetcher, a search client or the Admin SDK, and only the guard calls fetch', () => {
     const files = readdirSync(HERE).filter((f) => f.endsWith('.mjs'));
-    expect(files.sort()).toEqual(['blind.mjs', 'counts.mjs', 'render.mjs', 'replies.mjs', 'requests.mjs', 'run.mjs', 'runtime.mjs', 'side.mjs', 'sources.mjs', 'table.mjs']);
+    expect(files.sort()).toEqual(['blind.mjs', 'counts.mjs', 'reblind.mjs', 'render.mjs', 'replies.mjs', 'requests.mjs', 'run.mjs', 'runtime.mjs', 'side.mjs', 'sources.mjs', 'table.mjs']);
     for (const f of [...files, '__fixtures__/synthetic.mjs']) {
       const text = readFileSync(path.join(HERE, f), 'utf8');
       const imports = [...text.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);

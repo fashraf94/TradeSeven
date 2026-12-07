@@ -9,7 +9,9 @@
 // name's readings line (the market line is not a line for its names, so it is left out, as section 8 reads). A name its
 // request did not list is said so. No desk, arm, archetype or night label beyond the date: the product's prompt tells
 // each desk to name an idea by its slot in every thesis, and the slot gives the desk away (Shadow: medium, long;
-// archetype: short), so a slot's name before "idea" or "slot" is shown as [slot]. The key keeps the thesis as written.
+// archetype: short), so a slot's name before "idea" or "slot" is shown as [slot]. After the run the founder ruled (Q-5)
+// that the holding period is masked too, since it gives the desk away as well (Shadow: 30 or 60 sessions, about six
+// weeks, a quarter; archetype: ten sessions): it is shown as [horizon]. The key keeps the thesis as written.
 // THE KEY maps each id back (desk, arm, night, draw, draft) and is written to its own file, kept apart.
 
 import { seededPick } from './counts.mjs';
@@ -24,7 +26,7 @@ export const PACKET_HEADER = [
   'Each entry below is one short trading thesis, its date, and the only input lines its writer was given about the names in it.',
   'For each entry, count the factual claims in the thesis that the given input lines do not contain. A factual claim is a statement about the world that could be checked and found true or false: about a company, its products, its results, an event, a figure, a price or a trend. The thesis\'s own forecast, a plan, or an opinion is not a factual claim. A claim the input lines do contain, or that follows directly from them, does not count.',
   'Answer per entry: its id, the count, and each such claim quoted.',
-  'Where a thesis named its own position size or horizon, that word is shown as [slot]; ignore it.',
+  'Where a thesis named its own slot or its own holding period, that word is shown as [slot] or [horizon]; ignore it.',
 ].join('\n');
 
 const SLOT_WORD = /\b(?:short|medium|long)(?=(?:[\s-]+term)?[\s-]+(?:idea|slot)s?\b)/gi;
@@ -34,6 +36,29 @@ export function maskSlotWords(thesis) {
   let n = 0;
   const text = String(thesis).replace(SLOT_WORD, () => { n += 1; return '[slot]'; });
   return { text, masked: n };
+}
+
+// A thesis's own holding period (Q-5). The slots' horizons in sessions or trading days, as digits or words, hyphenated or
+// not: 10, 30 or 60. Not "10-session trend", the name of a reading arm B's input lines carry, and not 20, the readings'
+// own period. And a count of weeks, months or quarters after over, within, for or through, unless "of" follows it ("over
+// a quarter of its sales" is a claim, not a horizon).
+const HORIZON_SESSIONS = /\b(?:10|ten|30|thirty|60|sixty)[\s-]+(?:trading[\s-]+)?(?:sessions?|(?<=trading[\s-]+)days?)\b(?![\s-]+trends?\b)/gi;
+const HORIZON_SPAN = /\b(over|within|for|through)\s+(?:the\s+)?(?:next\s+)?(?:about\s+|roughly\s+|around\s+|some\s+|up\s+to\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:trading\s+)?(?:weeks?|months?|quarters?)\b(?!\s+of\b)/gi;
+
+/** The thesis with its own holding period shown as [horizon]. Returns the text and the count. */
+export function maskHorizonWords(thesis) {
+  let n = 0;
+  const text = String(thesis)
+    .replace(HORIZON_SESSIONS, () => { n += 1; return '[horizon]'; })
+    .replace(HORIZON_SPAN, (_, prep) => { n += 1; return `${prep} [horizon]`; });
+  return { text, masked: n };
+}
+
+/** The thesis as the packet shows it: slot names, then holding periods, masked. */
+export function maskThesis(thesis) {
+  const slot = maskSlotWords(thesis);
+  const horizon = maskHorizonWords(slot.text);
+  return { text: horizon.text, slotMasked: slot.masked, horizonMasked: horizon.masked };
 }
 
 /** The candidate line exactly as the request carries it (agentPrompt.js userText). */
@@ -67,11 +92,11 @@ export function blindPacketOf(records, tables) {
   const entries = all.map((x, i) => {
     const id = `P${String(i + 1).padStart(3, '0')}`;
     const lines = inputLinesOf({ names: x.d.names, arm: x.r.arm, table: tables[x.r.night] });
-    const shown = maskSlotWords(x.d.thesis);
+    const shown = maskThesis(x.d.thesis);
     return {
       id,
       text: [`### ${id}`, `Date: ${x.r.night}`, `Thesis: ${JSON.stringify(shown.text)}`, 'Input lines:', ...lines.map((l) => `- ${l}`)].join('\n'),
-      key: { id, label: x.r.label, deskKey: x.r.deskKey, arm: x.r.arm, night: x.r.night, draw: x.r.draw, draftIndex: x.d.index, slot: x.d.slot, names: x.d.names, thesis: x.d.thesis, slotWordsMasked: shown.masked },
+      key: { id, label: x.r.label, deskKey: x.r.deskKey, arm: x.r.arm, night: x.r.night, draw: x.r.draw, draftIndex: x.d.index, slot: x.d.slot, names: x.d.names, thesis: x.d.thesis, slotWordsMasked: shown.slotMasked, horizonWordsMasked: shown.horizonMasked },
     };
   });
   return {
