@@ -148,13 +148,19 @@ export function groupCounts(records, tables, { deskKey, arm, scope = 'both' }) {
   };
   const spreadSide = (pick) => {
     let ideas = 0; let spread = 0; let names = 0; let unknown = 0;
+    // Per idea size too (shown, never a reading): random spread falls as ideas grow, so the gap's room depends on size.
+    const bySize = {};
     for (const { names: ns } of pick) {
       if (ns.length < 2) continue;
       const s = spreadOf(ns);
       if (s === null) { unknown += 1; continue; }
       ideas += 1; names += ns.length; if (s) spread += 1;
+      const k = ns.length >= 5 ? '5+' : String(ns.length);
+      bySize[k] ||= { ideas: 0, spread: 0 };
+      bySize[k].ideas += 1; if (s) bySize[k].spread += 1;
     }
-    return { ideas, names, spread, unknown, share: share(spread, ideas) };
+    for (const v of Object.values(bySize)) v.share = share(v.spread, v.ideas);
+    return { ideas, names, spread, unknown, share: share(spread, ideas), bySize };
   };
   const modelPick = drafts.map(({ d, t }) => ({ t, names: d.names }));
   const randomPick = drafts.map(({ random, t }) => ({ t, names: random }));

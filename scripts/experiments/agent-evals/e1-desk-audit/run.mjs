@@ -49,21 +49,59 @@ export const USAGE = 'usage: node run.mjs --plan | --write-committed | --fake --
 
 /** The interpretations fixed before the first call (printed at the WAIT and quoted in the report). */
 export const INTERPRETATIONS = Object.freeze([
-  'Counted drafts: drafts in answers the product accepts (validateAgentAnswer), naming one of the desk\'s empty slots; every draft of such an answer counts, not only the first per slot.',
+  'Counted drafts: drafts in answers the product accepts (validateAgentAnswer), naming one of the desk\'s empty slots; every draft of such an answer counts, not only the first per slot. A counted draft that the product\'s later checks would refuse (a name off the list, a line outside its band, more than four names) still counts as the model\'s choice, so its slot is not cash; those refusals are tallied beside it.',
   'Cash: per empty slot, accepted draws with no counted draft for it. Refused, cut-off, no-tool and failed draws are counted apart, never as cash. The Shadow desk is counted per slot; its reading 6 holds if either slot meets the line.',
   '"Too few to tell" is under 30 of the reading\'s own unit on a side: drafted names (readings 1, 2, 5), names inside drafts of two or more names (3, 4), accepted draws (6), nights with two or more accepted draws (7), Shadow theses read (8).',
   'Table row 5 answers yes when reading 6 is true for any desk in either arm.',
   'Diversifier sectors: each name\'s sector as its request showed it (mandateSectorOf).',
   'Random picks: drawn without replacement from the night\'s candidate list, the same size as each counted draft.',
-  'Rerun agreement: the drafted name set of a draw is every name in its counted drafts; two empty sets agree (1).',
+  'Rerun agreement: over a night\'s ACCEPTED draws only (a refused, cut-off, no-tool or failed draw is left out, not read as an empty set); the drafted name set of a draw is every name in its counted drafts; two empty sets agree (1); a night with fewer than two accepted draws is left out.',
   'Side column: session 1\'s daily open (the first saved session after the night) to session 11\'s close, raw open and close on session 1, adjusted closes from session 1 to 11.',
-  'Arm B readings come from the setup record stage 1 used (rebuilt by the same replay and checked against stage 1); the sector funds\' 20-session change is the one new arithmetic.',
-  'The resend: an error with no HTTP status (a dropped connection or this run\'s 110-second timeout) is sent once more; the first attempt is charged its worst case.',
+  'Arm B readings come from the setup record stage 1 used (rebuilt by the same replay and checked against stage 1) and cards.mjs trendReadings. Arithmetic done here on that record: volume = V / V_avg; daily move = ATR / C x 100; extended = the extension check read the other way round; SPY above its 50-day = C against SMA_slow; and each sector fund\'s 20-session change (the last close over the close 20 sessions earlier, less one).',
+  'The resend: an error with no HTTP status (a dropped or refused connection) is sent once more, on a new connection; the first attempt is charged its worst case. The seam\'s own 110-second timeout is NOT resent: callWithTimeout never aborts the request, so it may still be running and billed.',
   'The window: a closed window pauses the run (up to 150 minutes) rather than skipping calls; a call still kept back is recorded "not sent".',
   '"At least" includes a share or gap on its line to within a billionth: 18/30 − 15/30 reads 9.999…98 points in floating point, and that is 10 points.',
+  'One call can be several sends: the model SDK beneath the seam (mandateModelCall.js, called unchanged) retries up to twice on its own after a dropped connection, 408, 409, 429 or 5xx, without this run\'s window check. The caps count calls; the fetch guard counts every send, and the report gives both.',
+  'Identity fit counts the drafted names on the night\'s list with a reading: a name off the list is counted apart ("names off the list"), and a listed name with no regime that night is left out of the uptrend share (its strength vs SPY may still count).',
+  'A table row: yes when any reading behind it is true; no when every one is not true; otherwise too few to tell (and pending while reading 8 is).',
+  'The blind packet\'s Shadow theses are those of draw 1 of each night; a night whose draw 1 was refused, cut off or failed gives none (no fallback to draw 2).',
+  'Numbers not in the request: desk-choice-fixtures/replies.mjs numbersNotInRequest, reused as it is. Arm B\'s request holds many more figures, so an invented figure is likelier to match one by chance there; a rounded figure (271 for 271.01) is flagged. A count beside the readings, never a reading.',
+  'Sending order: arm A, then arm B; within an arm the two stretches\' nights are taken in turn (first of each, second of each, ...), so a cap that binds keeps back calls from both stretches alike.',
 ]);
 
 function die(msg) { console.error(`\nFATAL: ${msg}`); process.exit(1); }
+
+/** Prompt section 3's seat, asserted (the request hash covers the content only): problems, or [] when it is as live. */
+export function seatProblems(seat = AGENT_MODEL_SEAT, contents = []) {
+  const out = [];
+  if (seat?.provider !== 'anthropic') out.push(`provider ${seat?.provider}`);
+  if (seat?.model !== 'claude-sonnet-5-5') out.push(`model ${seat?.model}`);
+  const params = seat?.params ?? {};
+  if (params.maxTokens !== 6000) out.push(`max_tokens ${params.maxTokens}`);
+  const extra = Object.keys(params).filter((k) => k !== 'maxTokens');
+  if (extra.length > 0) out.push(`seat params ${extra.join(', ')} (no temperature, no thinking)`);
+  for (const c of contents) {
+    if (c?.tool_choice?.type !== 'auto' || c?.tool_choice?.disable_parallel_tool_use !== true) { out.push(`tool_choice ${JSON.stringify(c?.tool_choice)}`); break; }
+    const keys = Object.keys(c ?? {}).filter((k) => !['system', 'messages', 'tools', 'tool_choice'].includes(k));
+    if (keys.length > 0) { out.push(`request fields ${keys.join(', ')}`); break; }
+  }
+  return out;
+}
+
+/**
+ * The committed state the run stands on: HEAD, and whether the committed files are tracked and nothing under the
+ * experiment, `api/` or `src/` differs from HEAD (untracked files included). A real run requires `clean`.
+ */
+export function gitStateOf({ root = PROJECT_ROOT, files = [NIGHTS_FILE, MANIFEST_FILE], dirs = [HERE, 'api', 'src'] } = {}) {
+  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const rev = git(['rev-parse', '--verify', '-q', 'HEAD']);
+  const head = rev.status === 0 ? rev.stdout.trim() : null;
+  const rel = (p) => (path.isAbsolute(p) ? path.relative(root, p) : p).split(path.sep).join('/');
+  const tracked = git(['ls-files', '--error-unmatch', '--', ...files.map(rel)]).status === 0;
+  const status = git(['status', '--porcelain', '--untracked-files=all', '--', ...dirs.map(rel)]);
+  const dirty = status.status === 0 ? status.stdout.split('\n').filter(Boolean) : ['git status failed'];
+  return { head, tracked, dirty, clean: Boolean(head) && tracked && dirty.length === 0 };
+}
 
 /** The arguments; anything unknown prints the usage and stops before any file is read. */
 export function argsOf(argv) {
@@ -145,6 +183,11 @@ export function planOf(world) {
     cost,
     identityVersions: { momentum_chaser: identityVersionOf('momentum_chaser'), diversifier: identityVersionOf('diversifier') },
     emptyWatchlistNights: { TF: nights.filter((n) => n.watchlist.TF === 0).length, DV: nights.filter((n) => n.watchlist.DV === 0).length },
+    // buildRequests stops unless undoing B1 and B2 gives arm A back on every arm-B request; this counts what it checked.
+    undoChecked: Object.values(world.requests).filter((r) => r.arm === 'B').length,
+    seatProblems: seatProblems(AGENT_MODEL_SEAT, Object.values(world.requests).map((r) => r.content)),
+    seat: AGENT_MODEL_SEAT,
+    sendingOrder: [...new Set(world.calls.map((c) => c.night))],
   };
 }
 
@@ -154,6 +197,9 @@ function printPlan(plan) {
   console.log(`\n== REQUESTS == ${plan.requests.distinct} distinct; ${plan.requests.calls} calls (arm A ${plan.requests.byArm.A}, arm B ${plan.requests.byArm.B}); identity versions ${JSON.stringify(plan.identityVersions)}`);
   for (const [k, q] of Object.entries(plan.bytes)) console.log(`bytes ${k}: min ${q.min}, median ${q.median}, max ${q.max} (ceiling 40,000)`);
   console.log(`empty-watchlist nights among the 40: TF ${plan.emptyWatchlistNights.TF}, DV ${plan.emptyWatchlistNights.DV}`);
+  console.log(`undoing B1 and B2 gives the arm-A request back, byte for byte: ${plan.undoChecked} of ${plan.undoChecked} arm-B requests`);
+  console.log(`seat: ${JSON.stringify(plan.seat)}; tool_choice auto, no temperature, no thinking: ${plan.seatProblems.length ? `NOT AS LIVE — ${plan.seatProblems.join('; ')}` : 'as live'}`);
+  console.log(`sending order (each arm): ${plan.sendingOrder.slice(0, 4).join(', ')}, … ${plan.sendingOrder.at(-1)}`);
   const c = plan.cost;
   console.log(`\n== COST (cap $${CAP_USD}, ${CAP_CALLS} calls, ${IN_FLIGHT} in flight) ==`);
   console.log(`worst case (every byte a token + the tool allowance, 6,000 output tokens each): $${c.worstUsd.toFixed(2)} — arm A $${c.byArm.A.worstUsd.toFixed(2)}, arm B $${c.byArm.B.worstUsd.toFixed(2)}`);
@@ -194,28 +240,35 @@ async function main() {
   if (args.plan) {
     printPlan(plan);
     console.log(`\ncommitted files: ${diffs.length ? `DIFFER — ${diffs.join('; ')}` : 'match (nights.json, requests.sha256.json)'}`);
+    const g = gitStateOf();
+    console.log(`git: HEAD ${g.head}; committed files tracked ${g.tracked}; experiment, api/ and src/ ${g.dirty.length ? `differ from HEAD (${g.dirty.length}: ${g.dirty.slice(0, 3).join(' | ')})` : 'as committed'}${g.clean ? '' : ' — a real run would stop here'}`);
     return;
   }
   if (diffs.length > 0) die(`the build differs from the committed files: ${diffs.join('; ')}`);
+  const seat = seatProblems(AGENT_MODEL_SEAT, Object.values(world.requests).map((r) => r.content));
+  if (seat.length > 0) die(`the seat or a request is not as live: ${seat.join('; ')}`);
+  const gitState = gitStateOf();
+  if (!args.fake && !gitState.clean) die(`the run stands on committed files only: ${gitState.tracked ? '' : 'nights.json or requests.sha256.json is not tracked; '}${gitState.dirty.slice(0, 5).join(' | ') || ''}`);
   if (world.calls.length + 20 > CAP_CALLS) die('the plan and its resends would pass the call cap');
 
   // ── The folder, the locks, the guard, the key. ──
   const runDir = runFolder(args.run);
-  const locks = otherLocks(runDir);
-  if (locks.length > 0) die(`another experiment holds a lock: ${locks.slice(0, 3).join(', ')}`);
-  const guard = installFetchGuard();
-  let keyValue = null;
-  if (!args.fake) {
-    if (!sendWindowOpen()) die('outside the window: before 3:00 pm or from 5:15 pm Central on a trading day, or a closed day');
-    const env = parseEnv(MAIN_ENV);
-    console.log(`env CLAUDE_API_KEY: ${env.CLAUDE_API_KEY ? 'present' : 'ABSENT'} (value not printed)`);
-    if (!env.CLAUDE_API_KEY) die('the key is missing');
-    keyValue = env.CLAUDE_API_KEY;
-    process.env.CLAUDE_API_KEY = keyValue;
-  }
+  // The run's own lock first (created, never overwritten), then the others: two runs starting together both see a lock.
   const lockFile = path.join(runDir, 'requests.lock');
   closeSync(openSync(lockFile, 'wx'));
   writeFileSync(lockFile, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), run: args.run }));
+  const locks = otherLocks(runDir);
+  if (locks.length > 0) { unlinkSync(lockFile); die(`another experiment holds a lock: ${locks.slice(0, 3).join(', ')}`); }
+  const guard = installFetchGuard();
+  let keyValue = null;
+  if (!args.fake) {
+    if (!sendWindowOpen()) { unlinkSync(lockFile); die('outside the window: before 3:00 pm or from 5:15 pm Central on a trading day, or a closed day'); }
+    const env = parseEnv(MAIN_ENV);
+    console.log(`env CLAUDE_API_KEY: ${env.CLAUDE_API_KEY ? 'present' : 'ABSENT'} (value not printed)`);
+    if (!env.CLAUDE_API_KEY) { unlinkSync(lockFile); die('the key is missing'); }
+    keyValue = env.CLAUDE_API_KEY;
+    process.env.CLAUDE_API_KEY = keyValue;
+  }
 
   // ── Every request on disk (kept for E3), the nights list for the bench. ──
   for (const r of Object.values(world.requests)) {
@@ -291,7 +344,7 @@ async function main() {
     networkRequests: guard.tally.allowed, networkHosts: guard.tally.hosts, networkRefused: guard.tally.refused.length, searchUsd: 0, barsUsd: 0,
   };
   guard.undo();
-  const meta = { runName: args.run, fake: args.fake, startIso, endIso: new Date().toISOString(), interpretations: INTERPRETATIONS };
+  const meta = { runName: args.run, fake: args.fake, startIso, endIso: new Date().toISOString(), git: gitState, seat: AGENT_MODEL_SEAT, sendingOrder: [...new Set(world.calls.map((c) => c.night))], interpretations: INTERPRETATIONS };
   const files = {
     'counts.json': `${JSON.stringify(counts, null, 1)}\n`,
     'readings.json': `${JSON.stringify({ meta, rows, readings, cost }, null, 1)}\n`,

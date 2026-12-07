@@ -7,7 +7,7 @@
 //               worst case, is settled at its priced usage, and a reply with no readable usage is charged its whole
 //               reservation); at most three in flight; one attempt per call, at this layer.
 //   THE RESEND  a call that fails before any HTTP answer arrives (an error with no HTTP status: a dropped or refused
-//               connection, or this module's own timeout) may be sent once more. The window is checked again first.
+//               connection; never the seam's 110-second timeout, see noHttpAnswer) may be sent once more. The window is checked again first.
 //               Both attempts are logged and both count against the cap. The failed attempt's connection is gone, so the
 //               resend opens a new one. The model SDK beneath the seam keeps its own default retries (2, on a dropped
 //               connection, 408, 409, 429 and 5xx); those are not this layer's and are counted by the guard below.
@@ -41,8 +41,13 @@ export async function pool(jobs, n) {
   await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, worker));
 }
 
-/** A failure before any HTTP answer arrived: an error that carries no HTTP status. */
-export const noHttpAnswer = (err) => Boolean(err) && !Number.isInteger(err.status);
+/**
+ * A failure before any HTTP answer arrived: an error that carries no HTTP status. The seam's own 110-second timeout is
+ * NOT one: callWithTimeout (agentRun.js) only races the request and never aborts it, so the first request may still be
+ * running, may still be billed, and a resend would put a second one in flight beside it. A timed-out call is not resent.
+ */
+export const TIMEOUT_CODE = 'agent_call_timeout';
+export const noHttpAnswer = (err) => Boolean(err) && !Number.isInteger(err.status) && err.code !== TIMEOUT_CODE;
 
 /**
  * One call through the capped caller, and the one resend the prompt allows. `capped` is costCapped's; `windowOpen()` is
@@ -92,17 +97,19 @@ export function installFetchGuard(target = globalThis, { allowHost = MODEL_HOST 
   return { tally, undo: () => { target.fetch = original; } };
 }
 
-/** Any `*.lock` under the output folders other than the run's own (depth 6, `bars` folders skipped). */
+/** Any `*.lock` under the output folders other than the run's own (depth 6; `bars`, `raw` and `requests` folders skipped). */
 export function otherLocks(ownDir, parents = outputParents()) {
   const hits = [];
   const own = ownDir ? path.resolve(ownDir) : null;
+  // Inside the run's own folder only: a sibling run whose name merely starts with this one's (run-1, run-10) is another run.
+  const insideOwn = (p) => { if (!own) return false; const rel = path.relative(own, path.resolve(p)); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); };
   const walk = (dir, depth) => {
     if (depth > 6) return;
     let entries;
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'bars' && e.name !== 'raw' && e.name !== 'requests') walk(p, depth + 1); } else if (e.name.endsWith('.lock') && !(own && path.resolve(p).startsWith(own))) hits.push(p);
+      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'bars' && e.name !== 'raw' && e.name !== 'requests') walk(p, depth + 1); } else if (e.name.endsWith('.lock') && !insideOwn(p)) hits.push(p);
     }
   };
   for (const parent of parents) walk(parent, 0);

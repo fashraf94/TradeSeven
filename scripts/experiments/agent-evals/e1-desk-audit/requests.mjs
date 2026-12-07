@@ -92,7 +92,10 @@ const count = (hay, needle) => hay.split(needle).length - 1;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const signed1 = (v) => (isNum(v) ? `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(1)}` : 'n/a');
 const yesNo = (v) => (v === true ? 'yes' : v === false ? 'no' : 'n/a');
-const SETUP_WORDS = Object.freeze({ pullback_resume: 'pullback-and-resume', breakout: 'breakout', none: 'none', gap: 'no reading' });
+// The prompt's own words (section 4: "valid pullback-and-resume, valid breakout, none, or gap"). Stage 1's `gap` means no setup
+// reading that night (a missing, refused, stale or unknown record), not a price gap: a WAIT question asks whether to print
+// "no reading" instead.
+export const SETUP_WORDS = Object.freeze({ pullback_resume: 'valid pullback-and-resume', breakout: 'valid breakout', none: 'none', gap: 'gap' });
 
 /** The market line. */
 export function marketLineOf(market) {
@@ -173,6 +176,9 @@ export function buildRequests(tables) {
           out[key] = { key, night: t.night, stretch: t.stretch, deskKey, arm, content: a.content, mods: [], bytes: requestBytesOf(a.content) };
         } else {
           const b = armBRequest(t, deskKey);
+          // Section 4: undoing B1 and B2 gives the arm-A request back, byte for byte, on every arm-B request built.
+          const twin = out[requestKeyOf(t.night, deskKey, 'A')];
+          if (!twin || JSON.stringify(undoArmB(b.content, b.mods)) !== JSON.stringify(twin.content)) throw new Error(`buildRequests ${key}: undoing B1 and B2 does not give the arm-A request back`);
           out[key] = { key, night: t.night, stretch: t.stretch, deskKey, arm, content: b.content, mods: b.mods, bytes: b.bytes };
         }
       }
@@ -181,12 +187,31 @@ export function buildRequests(tables) {
   return out;
 }
 
-/** The calls: every request three times, arm A first. Each carries its label and draw. */
+/**
+ * The nights in sending order: the stretches taken in turn (first night of each, then the second of each, ...), each
+ * stretch in date order. Should the dollar cap bind, the calls it keeps back fall on both stretches alike.
+ */
+export function sendingOrderOf(requests) {
+  const byStretch = new Map();
+  for (const r of Object.values(requests)) {
+    if (!byStretch.has(r.stretch)) byStretch.set(r.stretch, new Set());
+    byStretch.get(r.stretch).add(r.night);
+  }
+  const lists = [...byStretch.keys()].sort().map((s) => [...byStretch.get(s)].sort());
+  const out = [];
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i += 1) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
+}
+
+/** The calls: every request three times, arm A first, then arm B; within an arm, nights in sending order. */
 export function callsOf(requests) {
   const out = [];
+  const order = sendingOrderOf(requests);
   for (const arm of ['A', 'B']) {
-    for (const r of Object.values(requests).filter((x) => x.arm === arm)) {
-      for (let draw = 1; draw <= DRAWS; draw += 1) out.push({ label: callLabelOf(r.key, draw), requestKey: r.key, night: r.night, stretch: r.stretch, deskKey: r.deskKey, arm, draw });
+    for (const night of order) {
+      for (const r of Object.values(requests).filter((x) => x.arm === arm && x.night === night)) {
+        for (let draw = 1; draw <= DRAWS; draw += 1) out.push({ label: callLabelOf(r.key, draw), requestKey: r.key, night: r.night, stretch: r.stretch, deskKey: r.deskKey, arm, draw });
+      }
     }
   }
   return out;

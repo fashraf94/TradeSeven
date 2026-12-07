@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { assembleAgentRequest } from '../../../../api/_utils/practiceField/agentPrompt.js';
 import { AGENT_TOOL_NAME } from '../../../../api/_utils/practiceField/agentTool.js';
@@ -18,7 +19,8 @@ import { pickEvenly, eligibleNights, findRunFolder, pickAll, sessionsAfter, STRE
 import { nightTable, fundChange20, setupWordOf, rowOn } from './table.mjs';
 import {
   armARequest, armBRequest, applyArmB, undoArmB, readingsBlockOf, requestBytesOf, buildRequests, callsOf, manifestOf, sha256Of,
-  B1_ANCHOR, B1_TEXT, B2_HEADING, DESKS_E1, BOOK, identityOfDesk, snapshotKeyOf, requestTextOf,
+  B1_ANCHOR, B1_TEXT, B2_HEADING, DESKS_E1, BOOK, identityOfDesk, snapshotKeyOf, requestTextOf, SETUP_WORDS, nameLineOf,
+  sendingOrderOf,
 } from './requests.mjs';
 import { readReply, outcomeOf, draftChecksOf } from './replies.mjs';
 import {
@@ -26,8 +28,8 @@ import {
   copyReading, cashReadingA, cashReadingB, rerunReading, MIN_SAMPLE,
 } from './counts.mjs';
 import { holdReturn, holdSessionsOf } from './side.mjs';
-import { sendOnce, noHttpAnswer, installFetchGuard, otherLocks, fakeModel, listedOf } from './runtime.mjs';
-import { argsOf, committedDiffs } from './run.mjs';
+import { sendOnce, noHttpAnswer, installFetchGuard, otherLocks, fakeModel, listedOf, TIMEOUT_CODE } from './runtime.mjs';
+import { argsOf, committedDiffs, seatProblems, gitStateOf } from './run.mjs';
 import { blindPacketOf } from './blind.mjs';
 import { costCapped } from '../../directions-paper-test/lib.mjs';
 
@@ -219,7 +221,14 @@ describe('arm B, the same request with code\'s readings (prompt §4)', () => {
     expect(lines.slice(2).map((l) => l.split(':')[0])).toEqual(TABLE.candidates.map((c) => c.symbol));
     for (const c of TABLE.candidates) expect(readingsBlockOf(TABLE)).not.toContain(c.lastClose.toFixed(2));
     const jpm = lines.find((l) => l.startsWith('JPM:'));
-    expect(jpm).toContain('uptrend yes; setup pullback-and-resume; extended no;');
+    expect(jpm).toContain('uptrend yes; setup valid pullback-and-resume; extended no;');
+  });
+
+  it('the setup words are the prompt\'s own: valid pullback-and-resume, valid breakout, none, or gap', () => {
+    expect(SETUP_WORDS).toEqual({ pullback_resume: 'valid pullback-and-resume', breakout: 'valid breakout', none: 'none', gap: 'gap' });
+    const row = { ...TABLE.names.JPM, setup: 'gap' };
+    expect(nameLineOf('JPM', row)).toContain('; setup gap; ');
+    expect(nameLineOf('JPM', { ...row, setup: 'breakout' })).toContain('; setup valid breakout; ');
   });
 
   it('the manifest holds one hash per call, three draws a request sharing it, arm A first', () => {
@@ -354,6 +363,13 @@ describe('the counts (prompt §6)', () => {
     expect(c.spread.singleName).toBe(1);
   });
 
+  it('spread is also shown per idea size (never a reading): two-name and three-name ideas apart', () => {
+    const records = [rec({ deskKey: 'DV', drafts: [['AAPL', 'MSFT'], ['AAPL', 'JPM'], ['AAPL', 'JPM', 'XOM']] })];
+    const c = groupCounts(records, TABLES, { deskKey: 'DV', arm: 'B' });
+    expect(c.spread.model.bySize).toEqual({ 2: { ideas: 2, spread: 1, share: 0.5 }, 3: { ideas: 1, spread: 1, share: 1 } });
+    expect(Object.values(c.spread.random.bySize).reduce((s, v) => s + v.ideas, 0)).toBe(3);
+  });
+
   it('rerun agreement averages each night\'s pairs of accepted draws, over nights with two or more', () => {
     const records = [rec({ drafts: [['AAPL']] }), rec({ draw: 2, drafts: [['AAPL']] }), rec({ draw: 3, drafts: [['JPM']] }), rec({ night: N2, drafts: [['AAPL']] })];
     const c = groupCounts(records, TABLES, { deskKey: 'TF', arm: 'B' });
@@ -454,6 +470,18 @@ describe('the runtime (prompt §9)', () => {
     expect(b.state.calls).toBe(1);
   });
 
+  it('the seam\'s own timeout is not resent: callWithTimeout never aborts, so the first request may still be running', async () => {
+    const t = await callWithTimeout(() => new Promise(() => {}), {}, 5).catch((e) => e);
+    expect(t.code).toBe(TIMEOUT_CODE);
+    expect(noHttpAnswer(t)).toBe(false);
+    const a = costCapped(scripted([t, okReply]), { capCalls: 10, capUsd: 5 });
+    const out = await sendOnce(a, 'L', content, { windowOpen: () => true });
+    expect(out.response).toBeNull();
+    expect(out.error.code).toBe(TIMEOUT_CODE);
+    expect(out.attempts).toHaveLength(1);
+    expect(a.state.calls).toBe(1);
+  });
+
   it('a resend the window keeps back leaves the call failed with its first error; a closed window sends nothing', async () => {
     let open = true;
     const a = costCapped(async () => { open = false; throw Object.assign(new Error('reset'), { code: 'ECONNRESET' }); }, { capCalls: 10, capUsd: 5 });
@@ -488,6 +516,26 @@ describe('the runtime (prompt §9)', () => {
     expect(otherLocks(own, [root])).toEqual([]);
     writeFileSync(path.join(other, 'requests.lock'), '{}');
     expect(otherLocks(own, [root])).toEqual([path.join(other, 'requests.lock')]);
+  });
+
+  it('a sibling run whose name starts with this run\'s name is another run', () => {
+    const root = tmp();
+    const own = path.join(root, 'e1', 'run-1');
+    const sibling = path.join(root, 'e1', 'run-10');
+    mkdirSync(own, { recursive: true }); mkdirSync(sibling, { recursive: true });
+    writeFileSync(path.join(own, 'requests.lock'), '{}');
+    writeFileSync(path.join(sibling, 'requests.lock'), '{}');
+    expect(otherLocks(own, [root])).toEqual([path.join(sibling, 'requests.lock')]);
+  });
+
+  it('the seat is asserted as live: Sonnet 5.5, 6,000 output tokens, no temperature or thinking, tool choice auto', () => {
+    const c = armARequest(TABLE, 'TF').content;
+    expect(seatProblems(AGENT_MODEL_SEAT, [c, armARequest(TABLE, 'SH').content])).toEqual([]);
+    expect(seatProblems({ ...AGENT_MODEL_SEAT, model: 'claude-opus-5-5' }, [c])).toEqual(['model claude-opus-5-5']);
+    expect(seatProblems({ ...AGENT_MODEL_SEAT, params: { maxTokens: 4000 } }, [c])).toEqual(['max_tokens 4000']);
+    expect(seatProblems({ ...AGENT_MODEL_SEAT, params: { maxTokens: 6000, temperature: 0 } }, [c])[0]).toMatch(/temperature/);
+    expect(seatProblems(AGENT_MODEL_SEAT, [{ ...c, tool_choice: { type: 'any' } }])[0]).toMatch(/^tool_choice/);
+    expect(seatProblems(AGENT_MODEL_SEAT, [{ ...c, thinking: { type: 'enabled', budget_tokens: 1024 } }])).toEqual(['request fields thinking']);
   });
 
   it('the fake model gives every outcome the counts must handle', async () => {
@@ -565,6 +613,41 @@ describe('the runtime (prompt §9)', () => {
 });
 
 describe('the run\'s arguments and its committed files', () => {
+  it('sends arm A, then arm B, each taking the two stretches\' nights in turn', () => {
+    const reqs = {};
+    const nights = [['2026-01-05', 'jan-may'], ['2026-02-05', 'jan-may'], ['2026-03-05', 'jan-may'], ['2026-06-15', 'jun-nov'], ['2026-07-15', 'jun-nov']];
+    for (const arm of ['A', 'B']) for (const [night, stretch] of nights) reqs[`${night}.TF.${arm}`] = { key: `${night}.TF.${arm}`, night, stretch, deskKey: 'TF', arm };
+    expect(sendingOrderOf(reqs)).toEqual(['2026-01-05', '2026-06-15', '2026-02-05', '2026-07-15', '2026-03-05']);
+    const calls = callsOf(reqs);
+    expect(calls).toHaveLength(30);
+    expect(calls.slice(0, 15).every((c) => c.arm === 'A')).toBe(true);
+    expect(calls.filter((c) => c.draw === 1).map((c) => `${c.arm} ${c.night}`)).toEqual([
+      'A 2026-01-05', 'A 2026-06-15', 'A 2026-02-05', 'A 2026-07-15', 'A 2026-03-05',
+      'B 2026-01-05', 'B 2026-06-15', 'B 2026-02-05', 'B 2026-07-15', 'B 2026-03-05',
+    ]);
+  });
+
+  it('a real run stands on committed files: tracked, and nothing under the experiment, api/ or src/ differs from HEAD', () => {
+    const root = tmp();
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=e1', '-c', 'user.email=e1@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    mkdirSync(path.join(root, 'exp')); mkdirSync(path.join(root, 'api'));
+    writeFileSync(path.join(root, 'exp', 'nights.json'), '{}');
+    writeFileSync(path.join(root, 'api', 'x.js'), '//');
+    const opts = { root, files: [path.join(root, 'exp', 'nights.json')], dirs: ['exp', 'api'] };
+    expect(gitStateOf(opts)).toMatchObject({ head: null, tracked: false, clean: false });
+    git('add', '-A'); git('commit', '-q', '-m', 'c');
+    expect(gitStateOf(opts)).toMatchObject({ tracked: true, dirty: [], clean: true });
+    expect(gitStateOf(opts).head).toMatch(/^[0-9a-f]{40}$/);
+    writeFileSync(path.join(root, 'api', 'x.js'), '// changed');
+    expect(gitStateOf(opts)).toMatchObject({ tracked: true, clean: false });
+    git('checkout', '-q', '--', 'api/x.js');
+    expect(gitStateOf(opts).clean).toBe(true);
+    writeFileSync(path.join(root, 'exp', 'new.mjs'), '//');
+    expect(gitStateOf(opts).clean).toBe(false);
+    expect(gitStateOf({ ...opts, files: [path.join(root, 'exp', 'new.mjs')], dirs: ['api'] })).toMatchObject({ tracked: false, clean: false });
+  });
+
   it('accepts only its known arguments', () => {
     expect(argsOf(['--plan'])).toMatchObject({ plan: true });
     expect(argsOf(['--run', 'run-20261207'])).toMatchObject({ run: 'run-20261207', fake: false });

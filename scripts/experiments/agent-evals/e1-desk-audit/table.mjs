@@ -15,8 +15,8 @@
 // the series cut at the night — and checked against stage 1's saved record: the setup's kind and reason for every name,
 // and the facts and the three trend readings for every valid pullback. Any difference stops the run.
 //   uptrend       the record's regime is 'uptrend' (tfSetupV1.js deriveRegime: C > SMA20 > SMA50, SMA50 rising)
-//   setup         cards.mjs setupOf: valid_pullback → pullback-and-resume; no_pullback with valid_breakout_only →
-//                 breakout; any other no_pullback → none; gap → no reading (an evidence gap, never a price gap)
+//   setup         cards.mjs setupOf: valid_pullback → pullback_resume; no_pullback with valid_breakout_only → breakout; any
+//                 other no_pullback → none; gap → gap (an evidence gap, never a price gap; requests.mjs prints the words)
 //   extended      the record's `extension` check (C ≤ SMA20 + 2 × ATR14) read the other way round: false → extended
 //   vs SPY        cards.mjs trendReadings `market`: computeRS(stock, SPY, 20).change, points
 //   vs fund       cards.mjs trendReadings `sector`: computeRS(stock, its sector fund, 20).change, points
