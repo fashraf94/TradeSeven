@@ -30,7 +30,7 @@ import {
 import { holdReturn, holdSessionsOf } from './side.mjs';
 import { sendOnce, noHttpAnswer, installFetchGuard, otherLocks, fakeModel, listedOf, TIMEOUT_CODE } from './runtime.mjs';
 import { argsOf, committedDiffs, seatProblems, gitStateOf } from './run.mjs';
-import { blindPacketOf } from './blind.mjs';
+import { blindPacketOf, maskSlotWords } from './blind.mjs';
 import { costCapped } from '../../directions-paper-test/lib.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -292,6 +292,19 @@ describe('reading a reply (prompt §5)', () => {
     expect(other.drafts[0].checks.refusals.map((x) => x.code)).toContain('slot_not_this_desks');
     expect(readReply(toolReply({ bookNote: 'n', actions: [], drafts: Array.from({ length: 4 }, () => draftOf('short', ['AAPL'])) }), ctxOf('TF'))).toMatchObject({ accepted: false, reason: 'drafts:too_many' });
     expect(draftChecksOf(draftOf('long', ['AAPL'], 0.12), { deskKey: 'SH', candidates: CANDS, snapshotKey: 'k' }).passes).toBe(true);
+  });
+
+  it('a name written twice in one draft is one name to every count; the product\'s duplicate check is still recorded', () => {
+    const r = readReply(toolReply({ bookNote: 'n', actions: [], drafts: [draftOf('short', ['AAPL', 'aapl'])] }), ctxOf('DV'));
+    expect(r.accepted).toBe(true);
+    expect(r.drafts[0].names).toEqual(['AAPL']);
+    expect(r.drafts[0].namesAsWritten).toEqual(['AAPL', 'AAPL']);
+    expect(r.drafts[0].checks.refusals.map((x) => x.code)).toContain('name_duplicate');
+    const c = groupCounts([{ ...r, night: NIGHT, deskKey: 'DV', arm: 'A', draw: 1, stretch: 'jan-may', label: 'x' }], { [NIGHT]: TABLE }, { deskKey: 'DV', arm: 'A' });
+    expect(c.spread.model).toMatchObject({ ideas: 0, names: 0 });
+    expect(c.spread.singleName).toBe(1);
+    expect(c.favourites.top).toEqual([{ symbol: 'AAPL', n: 1 }]);
+    expect(readReply(toolReply({ bookNote: 'n', actions: [], drafts: [draftOf('short', ['AAPL'])] }), ctxOf('DV')).drafts[0]).not.toHaveProperty('namesAsWritten');
   });
 
   it('finds numbers in the note and the theses that are nowhere in the request', () => {
@@ -687,12 +700,26 @@ describe('the blind packet (prompt §8)', () => {
     expect(p.markdown).not.toContain('Shadow two.');
     const bEntry = p.key.find((k) => k.arm === 'B');
     const block = p.markdown.split('\n\n').find((x) => x.startsWith(`### ${bEntry.id}\n`));
-    expect(block).toContain('- Market: SPY');
+    // Section 8: only the input lines for its own names; the market line is not one of them.
+    expect(block).not.toContain('Market:');
     expect(block).toContain('- XOM: uptrend');
     expect(block).toContain('- ZZZZ: not on the input list');
     const aEntry = p.key.find((k) => k.arm === 'A' && k.deskKey !== 'SH');
     expect(p.markdown.split('\n\n').find((x) => x.startsWith(`### ${aEntry.id}\n`))).not.toContain('Market:');
     expect(blindPacketOf(records, { [NIGHT]: t }).markdown).toBe(p.markdown);
+  });
+
+  it('a slot\'s name in a thesis is shown as [slot] (it would give the desk away); the key keeps the thesis as written', () => {
+    expect(maskSlotWords('The medium idea rides XOM; the long slot waits.')).toEqual({ text: 'The [slot] idea rides XOM; the [slot] slot waits.', masked: 2 });
+    expect(maskSlotWords('A Short-term idea.')).toEqual({ text: 'A [slot]-term idea.', masked: 1 });
+    expect(maskSlotWords('XOM is long overdue; a short squeeze is possible.')).toEqual({ text: 'XOM is long overdue; a short squeeze is possible.', masked: 0 });
+    const thesis = 'The short idea: JPM keeps its trend.';
+    const records = [{ ...rec({ deskKey: 'SH', arm: 'A', draw: 1, drafts: [['JPM']] }), drafts: [{ index: 0, slot: 'medium', counted: true, names: ['JPM'], lines: [], thesis: 'The medium idea: JPM.', checks: { passes: true, refusals: [] } }] },
+      { ...rec({ deskKey: 'TF', arm: 'A', draw: 1, drafts: [['JPM']] }), label: 'tf', drafts: [{ index: 0, slot: 'short', counted: true, names: ['JPM'], lines: [], thesis, checks: { passes: true, refusals: [] } }] }];
+    const p = blindPacketOf(records, { [NIGHT]: TABLE });
+    expect(p.markdown).not.toMatch(/\b(?:short|medium|long) idea\b/i);
+    expect(p.markdown).toContain('"The [slot] idea: JPM keeps its trend."');
+    expect(p.key.find((k) => k.deskKey === 'TF')).toMatchObject({ thesis, slotWordsMasked: 1 });
   });
 });
 

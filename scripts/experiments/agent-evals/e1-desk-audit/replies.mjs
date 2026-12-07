@@ -67,17 +67,24 @@ export function readReply(response, { deskKey, candidates, snapshotKey, requestT
   const v = validateAgentAnswer(ex.input, { openIdeaIds: [] });
   if (!v.ok) return { outcome, accepted: false, reason: v.reason, note: null, drafts: [], numbers: [] };
   const slots = DESKS_E1[deskKey].slots;
-  const drafts = v.answer.drafts.map((dr) => ({
-    index: dr.index,
-    slot: dr.slot,
-    counted: slots.includes(dr.slot),
-    names: dr.names.map((n) => normSymbol(n) ?? n),
-    lines: dr.lines.map((l) => ({ symbol: normSymbol(l.symbol) ?? l.symbol, distancePct: l.distancePct })),
-    comparison: dr.comparison,
-    source: dr.source,
-    thesis: dr.thesis,
-    checks: draftChecksOf(dr, { deskKey, candidates, snapshotKey }),
-  }));
+  const drafts = v.answer.drafts.map((dr) => {
+    // A name written twice (AAPL and aapl) is one name: every count reads a draft by its distinct names. The names as
+    // written are kept beside when they differ, and the product's own check (name_duplicate) is still recorded.
+    const asWritten = dr.names.map((n) => normSymbol(n) ?? n);
+    const names = [...new Set(asWritten)];
+    return {
+      index: dr.index,
+      slot: dr.slot,
+      counted: slots.includes(dr.slot),
+      names,
+      ...(names.length !== asWritten.length ? { namesAsWritten: asWritten } : {}),
+      lines: dr.lines.map((l) => ({ symbol: normSymbol(l.symbol) ?? l.symbol, distancePct: l.distancePct })),
+      comparison: dr.comparison,
+      source: dr.source,
+      thesis: dr.thesis,
+      checks: draftChecksOf(dr, { deskKey, candidates, snapshotKey }),
+    };
+  });
   const fields = { note: v.answer.bookNote, ...Object.fromEntries(drafts.map((d) => [`thesis${d.index}`, d.thesis])) };
   return { outcome, accepted: true, reason: null, note: v.answer.bookNote, drafts, numbers: numbersNotInRequest(fields, requestText) };
 }

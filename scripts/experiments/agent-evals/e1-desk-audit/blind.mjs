@@ -5,13 +5,15 @@
 // WHAT GOES IN: every Shadow thesis from each night's first draw (arm A, draw 1, the counted drafts of accepted answers),
 // and 60 archetype theses drawn at random (30 from arm A, 30 from arm B; both archetypes pooled per arm, every draw),
 // seeded. All are shuffled, seeded, and numbered P001, P002, … Each carries only its date, the thesis, and the input lines
-// for its own names as its request showed them: arm A the candidate line (symbol, sector, close); arm B that line, the
-// market line and the name's readings line. A name its request did not list is said so. No desk, arm, archetype or night
-// label beyond the date.
+// for its own names as its request showed them: arm A the candidate line (symbol, sector, close); arm B that line and the
+// name's readings line (the market line is not a line for its names, so it is left out, as section 8 reads). A name its
+// request did not list is said so. No desk, arm, archetype or night label beyond the date: the product's prompt tells
+// each desk to name an idea by its slot in every thesis, and the slot gives the desk away (Shadow: medium, long;
+// archetype: short), so a slot's name before "idea" or "slot" is shown as [slot]. The key keeps the thesis as written.
 // THE KEY maps each id back (desk, arm, night, draw, draft) and is written to its own file, kept apart.
 
 import { seededPick } from './counts.mjs';
-import { marketLineOf, nameLineOf } from './requests.mjs';
+import { nameLineOf } from './requests.mjs';
 
 export const BLIND_PER_ARM = 30;
 export const BLIND_SEED = 'e1-desk-audit|blind';
@@ -22,7 +24,17 @@ export const PACKET_HEADER = [
   'Each entry below is one short trading thesis, its date, and the only input lines its writer was given about the names in it.',
   'For each entry, count the factual claims in the thesis that the given input lines do not contain. A factual claim is a statement about the world that could be checked and found true or false: about a company, its products, its results, an event, a figure, a price or a trend. The thesis\'s own forecast, a plan, or an opinion is not a factual claim. A claim the input lines do contain, or that follows directly from them, does not count.',
   'Answer per entry: its id, the count, and each such claim quoted.',
+  'Where a thesis named its own position size or horizon, that word is shown as [slot]; ignore it.',
 ].join('\n');
+
+const SLOT_WORD = /\b(?:short|medium|long)(?=(?:[\s-]+term)?[\s-]+(?:idea|slot)s?\b)/gi;
+
+/** The thesis as the packet shows it: a slot's name before "idea" or "slot" becomes [slot]. Returns the text and the count. */
+export function maskSlotWords(thesis) {
+  let n = 0;
+  const text = String(thesis).replace(SLOT_WORD, () => { n += 1; return '[slot]'; });
+  return { text, masked: n };
+}
 
 /** The candidate line exactly as the request carries it (agentPrompt.js userText). */
 export const candidateLineOf = (c) => `${c.symbol} ${c.sector ?? 'n/a'} ${c.lastClose.toFixed(2)}`;
@@ -31,7 +43,6 @@ export const candidateLineOf = (c) => `${c.symbol} ${c.sector ?? 'n/a'} ${c.last
 export function inputLinesOf({ names, arm, table }) {
   const out = [];
   const byS = new Map(table.candidates.map((c) => [c.symbol, c]));
-  if (arm === 'B') out.push(marketLineOf(table.market));
   for (const s of names) {
     const c = byS.get(s);
     if (!c) { out.push(`${s}: not on the input list`); continue; }
@@ -56,10 +67,11 @@ export function blindPacketOf(records, tables) {
   const entries = all.map((x, i) => {
     const id = `P${String(i + 1).padStart(3, '0')}`;
     const lines = inputLinesOf({ names: x.d.names, arm: x.r.arm, table: tables[x.r.night] });
+    const shown = maskSlotWords(x.d.thesis);
     return {
       id,
-      text: [`### ${id}`, `Date: ${x.r.night}`, `Thesis: ${JSON.stringify(x.d.thesis)}`, 'Input lines:', ...lines.map((l) => `- ${l}`)].join('\n'),
-      key: { id, label: x.r.label, deskKey: x.r.deskKey, arm: x.r.arm, night: x.r.night, draw: x.r.draw, draftIndex: x.d.index, slot: x.d.slot, names: x.d.names },
+      text: [`### ${id}`, `Date: ${x.r.night}`, `Thesis: ${JSON.stringify(shown.text)}`, 'Input lines:', ...lines.map((l) => `- ${l}`)].join('\n'),
+      key: { id, label: x.r.label, deskKey: x.r.deskKey, arm: x.r.arm, night: x.r.night, draw: x.r.draw, draftIndex: x.d.index, slot: x.d.slot, names: x.d.names, thesis: x.d.thesis, slotWordsMasked: shown.masked },
     };
   });
   return {
