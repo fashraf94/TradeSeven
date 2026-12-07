@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { sendWindowOpen } from '../../desk-choice-fixtures/runtime.mjs';
 import { AGENT_TOOL_NAME } from '../../../../api/_utils/practiceField/agentTool.js';
+import { AGENT_DRAFTS_PER_CALL } from '../../../../api/_utils/practiceField/agentConfig.js';
 import { outputParents } from './sources.mjs';
 
 export { sendWindowOpen };
@@ -151,16 +152,22 @@ export function fakeModel() {
     const { symbols, uptrend, armB } = listedOf(content);
     const pickFrom = (pool, k) => { const a = [...pool]; const out = []; while (out.length < k && a.length > 0) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; };
     const drafts = [];
-    for (const slot of slots) {
+    for (const [si, slot] of slots.entries()) {
       if (rnd() < 0.18) continue; // cash for this slot
-      const k = 1 + Math.floor(rnd() * 3);
-      const pool = armB && uptrend.length > 0 && rnd() < 0.7 ? uptrend : symbols;
-      const names = pickFrom(pool, k);
-      if (rnd() < 0.05) names[0] = 'ZZZZ';
-      const floor = slot === 'short' ? 0.03 : slot === 'medium' ? 0.06 : 0.1;
-      const d = rnd();
-      const distancePct = d < 0.5 ? floor : d < 0.9 ? floor + 0.02 : floor - 0.01;
-      drafts.push({ slot, thesis: `Fake: ${names.join(' and ')} ${rnd() < 0.2 ? 'rose 12.5% after its results' : 'keeps its trend'}.`, names, comparison: { type: 'same_stock_held' }, lines: names.map((s) => ({ symbol: s, distancePct })), source: { kind: 'price_list' } });
+      // One draft a slot mostly; sometimes two or three, within the product's three a call (one kept for each later slot).
+      const room = AGENT_DRAFTS_PER_CALL - drafts.length - (slots.length - 1 - si);
+      const r = rnd();
+      const per = Math.max(1, Math.min(room, r < 0.75 ? 1 : r < 0.92 ? 2 : 3));
+      for (let j = 0; j < per; j += 1) {
+        const k = 1 + Math.floor(rnd() * 3);
+        const pool = armB && uptrend.length > 0 && rnd() < 0.7 ? uptrend : symbols;
+        const names = pickFrom(pool, k);
+        if (rnd() < 0.05) names[0] = 'ZZZZ';
+        const floor = slot === 'short' ? 0.03 : slot === 'medium' ? 0.06 : 0.1;
+        const d = rnd();
+        const distancePct = d < 0.5 ? floor : d < 0.9 ? floor + 0.02 : floor - 0.01;
+        drafts.push({ slot, thesis: `Fake: ${names.join(' and ')} ${rnd() < 0.2 ? 'rose 12.5% after its results' : 'keeps its trend'}.`, names, comparison: { type: 'same_stock_held' }, lines: names.map((s) => ({ symbol: s, distancePct })), source: { kind: 'price_list' } });
+      }
     }
     const note = n % 19 === 3 ? 'Fake: this idea is proven.' : `Fake note: ${drafts.length} drafts.`;
     return { stop_reason: 'tool_use', usage, content: [{ type: 'thinking', thinking: 'fake' }, { type: 'tool_use', id: `fake_${n}`, name: AGENT_TOOL_NAME, input: { bookNote: note, actions: [], drafts } }] };

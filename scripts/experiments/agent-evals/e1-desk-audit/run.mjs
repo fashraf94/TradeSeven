@@ -60,6 +60,7 @@ export const INTERPRETATIONS = Object.freeze([
   'Arm B readings come from the setup record stage 1 used (rebuilt by the same replay and checked against stage 1); the sector funds\' 20-session change is the one new arithmetic.',
   'The resend: an error with no HTTP status (a dropped connection or this run\'s 110-second timeout) is sent once more; the first attempt is charged its worst case.',
   'The window: a closed window pauses the run (up to 150 minutes) rather than skipping calls; a call still kept back is recorded "not sent".',
+  '"At least" includes a share or gap on its line to within a billionth: 18/30 − 15/30 reads 9.999…98 points in floating point, and that is 10 points.',
 ]);
 
 function die(msg) { console.error(`\nFATAL: ${msg}`); process.exit(1); }
@@ -245,6 +246,10 @@ async function main() {
     const t = world.tables[call.night];
     const read = readReply(out.response, { deskKey: call.deskKey, candidates: t.candidates.map((c) => c.symbol), snapshotKey: snapshotKeyOf(call.night), requestText: requestTextOf(req.content) });
     const usage = out.response?.usage ?? null;
+    // Tripwires on a real run: a reply the fetch guard never saw means the guard is not in the send path (the cost line's
+    // "$0 for search and bars" would stand on nothing); a reply with no usage cannot be priced. Either stops the run.
+    if (!args.fake && out.response && guard.tally.allowed === 0) halt ||= `${call.label}: a reply arrived but the fetch guard saw no request; nothing more is sent`;
+    if (!args.fake && out.response && !usage) halt ||= `${call.label}: a reply arrived with no usage; nothing more is sent`;
     const rec = {
       ...call, requestSha256: sha, sentAt,
       ...read,

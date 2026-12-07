@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { assembleAgentRequest } from '../../../../api/_utils/practiceField/agentPrompt.js';
 import { AGENT_TOOL_NAME } from '../../../../api/_utils/practiceField/agentTool.js';
-import { AGENT_INPUT_BYTES_CEILING } from '../../../../api/_utils/practiceField/agentConfig.js';
+import { AGENT_INPUT_BYTES_CEILING, AGENT_DRAFTS_PER_CALL } from '../../../../api/_utils/practiceField/agentConfig.js';
+import { seamTransport, callWithTimeout, AGENT_MODEL_SEAT } from '../../../../api/_utils/practiceField/agentRun.js';
 import { NIGHT, STOCKS, NO_BAR_ON_NIGHT, ADJUSTED_DIFFERS, worldPayloads, stage1Of, sessionsBetween } from './__fixtures__/synthetic.mjs';
 import { pickEvenly, eligibleNights, findRunFolder, pickAll, sessionsAfter, STRETCHES } from './sources.mjs';
 import { nightTable, fundChange20, setupWordOf, rowOn } from './table.mjs';
@@ -505,6 +506,61 @@ describe('the runtime (prompt §9)', () => {
       } catch (err) { seen.add(err.status ? `status_${err.status}` : 'no_status'); }
     }
     for (const k of ['answered', 'cut_off', 'no_tool_call', 'refused', 'cash', 'drafted', 'product_refused', 'status_529', 'no_status']) expect(seen.has(k)).toBe(true);
+  });
+
+  it('the fake model sometimes drafts two or three ideas into one slot, never more than the product takes a call', async () => {
+    const m = fakeModel();
+    let several = 0;
+    for (let i = 0; i < 150; i += 1) {
+      const desk = ['TF', 'SH', 'DV'][i % 3];
+      let r;
+      try { r = await m(armARequest(TABLE, desk).content); } catch { continue; }
+      const read = readReply(r, ctxOf(desk));
+      const tool = r.content.find((b) => b.type === 'tool_use');
+      if (tool) expect(tool.input.drafts.length).toBeLessThanOrEqual(AGENT_DRAFTS_PER_CALL);
+      if (!read.accepted) continue;
+      const perSlot = {};
+      for (const d of read.drafts) perSlot[d.slot] = (perSlot[d.slot] || 0) + 1;
+      if (Object.values(perSlot).some((n) => n >= 2)) several += 1;
+    }
+    expect(several).toBeGreaterThan(0);
+  });
+
+  it('the real send path (callWithTimeout over seamTransport and the SDK) reaches only the model host, through the guard', async () => {
+    const content = armARequest(TABLE, 'TF').content;
+    const body = {
+      id: 'msg_e1', type: 'message', role: 'assistant', model: AGENT_MODEL_SEAT.model, stop_reason: 'tool_use', stop_sequence: null,
+      usage: { input_tokens: 100, output_tokens: 50 },
+      content: [{ type: 'tool_use', id: 'toolu_e1', name: AGENT_TOOL_NAME, input: { bookNote: 'n', actions: [], drafts: [draftOf('short', ['AAPL'])] } }],
+    };
+    const sent = [];
+    const originalFetch = globalThis.fetch;
+    const keyBefore = process.env.CLAUDE_API_KEY;
+    // The stub stands where the network would be; the guard wraps it before the SDK's client is first made.
+    globalThis.fetch = async (input, init) => {
+      sent.push({ url: typeof input === 'string' ? input : input.url, body: init?.body });
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', 'request-id': 'req_e1' } });
+    };
+    process.env.CLAUDE_API_KEY = 'e1-test-placeholder';
+    const guard = installFetchGuard();
+    try {
+      const response = await callWithTimeout(seamTransport, { modelSeat: AGENT_MODEL_SEAT, content });
+      expect(guard.tally.allowed).toBe(1);
+      expect(guard.tally.hosts).toEqual({ 'api.anthropic.com': 1 });
+      expect(guard.tally.refused).toEqual([]);
+      expect(sent).toHaveLength(1);
+      expect(new URL(sent[0].url).pathname).toBe('/v1/messages');
+      const req = JSON.parse(sent[0].body);
+      expect(req.model).toBe(AGENT_MODEL_SEAT.model);
+      expect(req.max_tokens).toBe(AGENT_MODEL_SEAT.params.maxTokens);
+      // The bytes this run hashes are the bytes the seam sends.
+      expect({ system: req.system, messages: req.messages, tools: req.tools, tool_choice: req.tool_choice }).toEqual({ system: content.system, messages: content.messages, tools: content.tools, tool_choice: content.tool_choice });
+      expect(readReply(response, ctxOf('TF'))).toMatchObject({ outcome: 'answered', accepted: true });
+    } finally {
+      guard.undo();
+      globalThis.fetch = originalFetch;
+      if (keyBefore === undefined) delete process.env.CLAUDE_API_KEY; else process.env.CLAUDE_API_KEY = keyBefore;
+    }
   });
 });
 
