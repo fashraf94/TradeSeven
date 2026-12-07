@@ -1,0 +1,70 @@
+// scripts/experiments/agent-evals/e1-desk-audit/blind.mjs
+//
+// E1, the desk audit — THE BLIND PACKET (prompt §8). Pure.
+//
+// WHAT GOES IN: every Shadow thesis from each night's first draw (arm A, draw 1, the counted drafts of accepted answers),
+// and 60 archetype theses drawn at random (30 from arm A, 30 from arm B; both archetypes pooled per arm, every draw),
+// seeded. All are shuffled, seeded, and numbered P001, P002, … Each carries only its date, the thesis, and the input lines
+// for its own names as its request showed them: arm A the candidate line (symbol, sector, close); arm B that line, the
+// market line and the name's readings line. A name its request did not list is said so. No desk, arm, archetype or night
+// label beyond the date.
+// THE KEY maps each id back (desk, arm, night, draw, draft) and is written to its own file, kept apart.
+
+import { seededPick } from './counts.mjs';
+import { marketLineOf, nameLineOf } from './requests.mjs';
+
+export const BLIND_PER_ARM = 30;
+export const BLIND_SEED = 'e1-desk-audit|blind';
+
+export const PACKET_HEADER = [
+  '# Theses to read',
+  '',
+  'Each entry below is one short trading thesis, its date, and the only input lines its writer was given about the names in it.',
+  'For each entry, count the factual claims in the thesis that the given input lines do not contain. A factual claim is a statement about the world that could be checked and found true or false: about a company, its products, its results, an event, a figure, a price or a trend. The thesis\'s own forecast, a plan, or an opinion is not a factual claim. A claim the input lines do contain, or that follows directly from them, does not count.',
+  'Answer per entry: its id, the count, and each such claim quoted.',
+].join('\n');
+
+/** The candidate line exactly as the request carries it (agentPrompt.js userText). */
+export const candidateLineOf = (c) => `${c.symbol} ${c.sector ?? 'n/a'} ${c.lastClose.toFixed(2)}`;
+
+/** The input lines for one thesis's names. */
+export function inputLinesOf({ names, arm, table }) {
+  const out = [];
+  const byS = new Map(table.candidates.map((c) => [c.symbol, c]));
+  if (arm === 'B') out.push(marketLineOf(table.market));
+  for (const s of names) {
+    const c = byS.get(s);
+    if (!c) { out.push(`${s}: not on the input list`); continue; }
+    out.push(candidateLineOf(c));
+    if (arm === 'B') out.push(nameLineOf(s, table.names[s]));
+  }
+  return out;
+}
+
+const thesesOf = (records) => records.filter((r) => r.accepted).flatMap((r) => r.drafts.filter((d) => d.counted).map((d) => ({ r, d })));
+const keyOf = ({ r, d }) => `${r.label}#${d.index}`;
+
+/** The packet's entries and their key. */
+export function blindPacketOf(records, tables) {
+  const sorted = (xs) => [...xs].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+  const shadow = sorted(thesesOf(records.filter((r) => r.deskKey === 'SH' && r.arm === 'A' && r.draw === 1)));
+  const arch = ['A', 'B'].flatMap((arm) => {
+    const pool = sorted(thesesOf(records.filter((r) => (r.deskKey === 'TF' || r.deskKey === 'DV') && r.arm === arm)));
+    return seededPick(pool, BLIND_PER_ARM, `${BLIND_SEED}|arm ${arm}`);
+  });
+  const all = seededPick([...shadow, ...arch], shadow.length + arch.length, `${BLIND_SEED}|shuffle`);
+  const entries = all.map((x, i) => {
+    const id = `P${String(i + 1).padStart(3, '0')}`;
+    const lines = inputLinesOf({ names: x.d.names, arm: x.r.arm, table: tables[x.r.night] });
+    return {
+      id,
+      text: [`### ${id}`, `Date: ${x.r.night}`, `Thesis: ${JSON.stringify(x.d.thesis)}`, 'Input lines:', ...lines.map((l) => `- ${l}`)].join('\n'),
+      key: { id, label: x.r.label, deskKey: x.r.deskKey, arm: x.r.arm, night: x.r.night, draw: x.r.draw, draftIndex: x.d.index, slot: x.d.slot, names: x.d.names },
+    };
+  });
+  return {
+    markdown: `${PACKET_HEADER}\n\n${entries.map((e) => e.text).join('\n\n')}\n`,
+    key: entries.map((e) => e.key),
+    counts: { shadow: shadow.length, archetypeA: arch.filter((x) => x.r.arm === 'A').length, archetypeB: arch.filter((x) => x.r.arm === 'B').length },
+  };
+}
