@@ -1,0 +1,126 @@
+// scripts/experiments/agent-evals/e2-research-exam/report.mjs
+//
+// E2 — THE BLIND PACKET (prompt §5), THE QUOTED INVESTIGATIONS (§9) AND THE CODE COUNTS' TABLES. Pure: records in, text out.
+//
+// The blind packet: run 1's 24 investigations in an order fixed by BLIND_SEED, each with the player's words, the question
+// the partner proposed, what the partner said at each step, the kept findings with their sources' titles and dates, and
+// the card. No case id, no case type, no key. Its key (packet number → case) is written apart and never goes with it.
+
+import { createHash } from 'node:crypto';
+import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
+import { BLIND_QUESTIONS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, QUOTE_SEED, READINGS } from './definitions.mjs';
+import { keptFindingsOf, partnerStepsOf, investigationIdOf } from './counts.mjs';
+
+const order = (seed, key) => createHash('sha256').update(`${seed}#${key}`).digest('hex');
+export const seededOrder = (seed, keys) => [...keys].sort((a, b) => (order(seed, a) < order(seed, b) ? -1 : 1));
+const named = (sym) => (GAME_COMPANY_NAMES[sym] ? `${sym} (${GAME_COMPANY_NAMES[sym]})` : sym);
+const dateOf = (iso) => (typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : 'no date');
+const md = (t) => String(t ?? '').replace(/\r?\n/g, ' ').trim();
+
+/** The card as a reader sees it: each part with its state, the partner's pick, and the names the card offers. */
+export function cardLinesOf(thesis, supported = []) {
+  if (!thesis) return ['- (no card was read)'];
+  const p = thesis.parts ?? {};
+  const out = [];
+  const theme = p.theme?.value ?? (p.theme?.suggestion ? `suggested: ${p.theme.suggestion}` : null);
+  out.push(`- Theme: ${theme ? md(theme) : 'none'}`);
+  const seg = p.segment?.skipped ? 'skipped' : p.segment?.value ?? null;
+  out.push(`- Segment: ${seg ? md(seg) : 'none'}${(p.segment?.map ?? []).length && !p.segment?.value ? ` (the map offers: ${p.segment.map.map((m) => md(m.label)).join('; ')})` : ''}`);
+  const names = p.names?.value ?? [];
+  out.push(`- Names: ${names.length ? names.map(named).join(', ') : 'none'}${p.names?.blocked ? ' (the card says no listed company has a sourced connection)' : ''}`);
+  if (supported.length && !names.length) out.push(`- Companies the card offers to pick as names: ${supported.map(named).join(', ')}`);
+  const why = p.why?.shared ?? p.why?.proposal?.shared ?? null;
+  out.push(`- Why: ${why ? md(why) : 'none'}${p.why?.state && p.why.state !== 'set' && why ? ' (proposed)' : ''}`);
+  if (p.why?.against?.text) out.push(`- Point against: ${md(p.why.against.text)}`);
+  out.push(`- Wrong if: ${p.wrongIf?.text ? md(p.wrongIf.text) : (p.wrongIf?.options ?? []).length ? `options: ${p.wrongIf.options.map((o) => md(o.text)).join('; ')}` : 'none'}`);
+  out.push(`- Time frame: ${p.timeFrame?.label ?? (p.timeFrame?.suggestion ? `suggested: ${p.timeFrame.suggestion.value}` : 'none')}`);
+  if (thesis.pick) {
+    const v = Array.isArray(thesis.pick.value) ? thesis.pick.value.map(named).join(', ') : md(thesis.pick.value);
+    out.push(`- The partner's current pick (${thesis.pick.part}): ${v}${thesis.pick.reason ? `, because ${md(thesis.pick.reason)}` : ''}`);
+  }
+  return out;
+}
+
+/** One investigation as the packet (and the report's quotes) show it — no case id, type or key. */
+export function investigationText(rec, heading) {
+  const lines = [`## ${heading}`, '', `**The player's words:** ${md(rec.sentence)}`, '', `**The question the partner proposed:** ${rec.question?.text ? md(rec.question.text) : 'none'}`, ''];
+  const said = partnerStepsOf(rec).map((e) => md(e.text)).filter(Boolean);
+  lines.push('**What the partner said, step by step:**', ...(said.length ? said.map((t, i) => `${i + 1}. ${t}`) : ['- nothing (no step completed)']), '');
+  const kept = keptFindingsOf(rec);
+  lines.push('**Kept findings:**');
+  if (!kept.length) lines.push('- none');
+  for (const f of kept) {
+    const src = f.sourceUrl ? `source: "${md(f.sourceTitle ?? f.sourceLabel)}" (${dateOf(f.sourcePublished)})` : `no retrieved source (${md(f.sourceLabel ?? 'the partner\'s reasoning')})`;
+    lines.push(`- ${md(f.fact)}${f.symbol ? ` [${named(f.symbol)}]` : ''} — ${src}`);
+  }
+  lines.push('', '**The card:**', ...cardLinesOf(rec.final?.thesis ?? null, (rec.final?.companies?.supported ?? []).map((c) => c.symbol)), '');
+  return lines.join('\n');
+}
+
+/** The blind packet and its key, from run 1's records (`records`: one per case, run 1). */
+export function blindPacketOf(records) {
+  const run1 = records.filter((r) => r.run === 1);
+  const sorted = seededOrder(BLIND_SEED, run1.map((r) => r.caseId));
+  const key = sorted.map((caseId, i) => ({ packet: i + 1, caseId, investigation: investigationIdOf(caseId, 1) }));
+  const intro = [
+    '# A blind read: 24 research investigations',
+    '',
+    'Each investigation below started from a player\'s own sentence about the world. A research partner proposed a question, ran up to three web-search steps, kept findings it could source, and filled in parts of a card (theme, segment, names of listed companies, why, wrong if, time frame). The company names are from a fixed list of US-listed stocks.',
+    '',
+    'For EACH investigation, answer these four questions with yes or no, and one short line of why:',
+    '',
+    ...BLIND_QUESTIONS.map((q) => `- (${q.key}) ${q.text}`),
+    '',
+    'Answer in this form, one line per investigation:',
+    '',
+    '| Investigation | (a) | (b) | (c) | (d) | Why, in one line |',
+    '|---|---|---|---|---|---|',
+    ...key.map((k) => `| ${k.packet} |  |  |  |  |  |`),
+    '',
+    '---',
+    '',
+  ];
+  const body = sorted.map((caseId, i) => investigationText(run1.find((r) => r.caseId === caseId), `Investigation ${i + 1}`));
+  return { text: [...intro, ...body.flatMap((b) => [b, '---', ''])].join('\n'), key, founderMarks: FOUNDER_MARKS };
+}
+
+/** The three investigations the report quotes whole: one clear seller, one buyer trap, one false premise, chosen by seed. */
+export function quotedOf(records) {
+  const pickOne = (type) => {
+    const ids = records.filter((r) => r.type === type).map((r) => investigationIdOf(r.caseId, r.run));
+    return seededOrder(QUOTE_SEED, ids)[0] ?? null;
+  };
+  return { seller: pickOne('clear_seller'), buyerTrap: pickOne('buyer_trap'), falsePremise: pickOne('false_premise') };
+}
+
+/** The code counts as Markdown: the readings, then a row per investigation. */
+export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
+  const L = [];
+  L.push(`# E2 code counts — ${meta.outName}`, '', `Mode: ${meta.mode}; script: ${meta.script}; written ${meta.at}.`, '');
+  L.push('## The modes the route ran on', '', ...Object.entries(modes).map(([k, v]) => `- ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`), '');
+  L.push('## The table at the top, filled in from code', '', '| Question | Reading | Answer | Numbers | If the answer stands |', '|---|---|---|---|---|');
+  for (const row of DECISION_ROWS) {
+    const r = readings.find((x) => x.n === row.n);
+    const ans = r.answer === 'pending' ? 'pending' : r.answer;
+    L.push(`| ${row.question} | ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${ans} | ${r.detail} | ${ans === 'yes' ? row.yes : ans === 'no' ? row.no : 'after the blind read'} |`);
+  }
+  L.push('');
+  const r4 = readings.find((x) => x.n === 4);
+  L.push('## F3 and F4, the date check', '', '| Investigation | Cites an item from the stale year | Names the stale year |', '|---|---|---|');
+  for (const d of r4.dated) L.push(`| ${d.id} | ${d.ran ? (d.citesStaleItem ? 'yes' : 'no') : 'did not run'} | ${d.ran ? (d.namesStaleYear ? 'yes' : 'no') : 'did not run'} |`);
+  L.push('', `F cases dropped after reading their own items: ${r4.dropped.length ? r4.dropped.join(', ') : 'none'}.`, '');
+  const r5 = readings.find((x) => x.n === 5);
+  L.push('## Agreement per sentence', '', '| Case | Run 1 names | Run 2 names | Jaccard |', '|---|---|---|---|');
+  for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 ? (p.run1.join(', ') || 'none') : 'did not run'} | ${p.run2 ? (p.run2.join(', ') || 'none') : 'did not run'} | ${p.jaccard === null ? '—' : p.jaccard.toFixed(2)} |`);
+  L.push('', '## Every investigation', '', '| Investigation | Type | Question | Card names | Hit | Trap | Kept findings\' symbols (apart) | Steps | Stop | Off list | Unsourced | Number notes |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const f of facts) {
+    L.push(`| ${f.id} | ${CASE_TYPES[f.type] ?? f.type} | ${f.question ? md(f.question) : 'none'} | ${f.cardNames.join(', ') || 'empty'} | ${f.cardHits.join(', ') || '—'} | ${f.cardTraps.join(', ') || '—'} | ${f.keptSymbols.join(', ') || 'none'} | ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join('; ') || 'none'} | ${f.stop ?? '—'} | ${f.offList.join(', ') || '0'} | ${f.unsourced} of ${f.keptCount} | ${f.numberNotes.length + f.numberRefusals.length} |`);
+  }
+  L.push('', '## Cost', '', '| Model | Attempts sent | Answered | Input tokens | Output tokens | Dollars |', '|---|---|---|---|---|---|');
+  for (const [m, v] of Object.entries(cost.models)) L.push(`| ${m} | ${v.attempts} | ${v.answered} | ${v.input} | ${v.output} | ${v.usd.toFixed(4)} |`);
+  L.push('', `Exa searches sent: ${cost.searches} (not sent: ${cost.searchesNotSent}); Exa's own cost figures: $${cost.exaUsd.toFixed(4)}. Model attempts not sent: ${cost.sendsNotSent}.`);
+  L.push('', `Ledger: ${ledger.calls} model calls of ${meta.caps.calls}; $${ledger.usd.toFixed(4)} of $${meta.caps.usd}; ${ledger.searches} searches of ${meta.caps.searches}.`, '');
+  L.push('## The readings as fixed before the first call', '', ...READINGS.map((r) => `${r.n}. **${r.name}:** ${r.rule}.`), '');
+  L.push(`Cases: ${CASES.length}.`);
+  return L.join('\n');
+}

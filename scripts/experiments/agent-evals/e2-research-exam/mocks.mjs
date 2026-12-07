@@ -1,0 +1,56 @@
+// scripts/experiments/agent-evals/e2-research-exam/mocks.mjs
+//
+// E2 — THE MODULE MOCKS' BODIES (prompt §3: "the module mocks the route tests use for the store, auth, the gate and the
+// shadow log only"). Each test file declares its own `vi.mock(path, factory)` (vitest hoists them per file) and the
+// factory returns one of these. The flags are NOT mocked: Work an Idea runs on the modes committed on main.
+//
+//   the gate       callRecords/mode.js (the allowlist: the exam's player only), hypothesisRecords/gate.js (idea-record
+//                  admission: the exam's player only), security.js (the per-IP middleware, as the route tests stub it)
+//   auth           authMiddleware.js — the exam's player, verified
+//   the store      firebaseAdmin.js — the in-memory store (srFirestore.js), fresh for each investigation
+//   the shadow log shadowLogger.js — kept in memory, never written anywhere else
+//
+// And three pass-through seams that change nothing the route sends or decides (seams.mjs): the model SDK's
+// `messages.create`, exaClient.js `queryExa`, and a recorder around thesisSchema.js validateBuildTurn.
+
+import { seam, sendThroughSeam, searchThroughSeam, recordValidation } from './seams.mjs';
+
+export const gateAllowlist = () => ({ isCockpitOwnerAllowlisted: (uid) => typeof uid === 'string' && uid === seam.uid });
+export const gateIdeaRecords = () => ({ hypothesisRecordsOnFor: (uid) => typeof uid === 'string' && uid === seam.uid });
+export const gateSecurity = () => ({ applySecurityMiddleware: () => false });
+export const auth = () => ({ requireAuth: async (req, res) => { if (!seam.uid) { res.status(401).json({ error: 'unauthorized' }); return null; } return { uid: seam.uid }; } });
+export const store = () => ({ getFirebaseAdmin: () => seam.db });
+export const shadowLog = () => ({ logConversation: async (record) => { seam.logs.push(JSON.parse(JSON.stringify(record))); return true; } });
+export const vercelFunctions = () => ({ waitUntil: (p) => p });
+
+/** The model SDK, its client's `messages.create` routed through the seam; everything else the SDK's own. */
+export function anthropicSdk(real) {
+  const Real = real.default;
+  class Seamed extends Real {
+    constructor(options) {
+      super(options);
+      const inner = this.messages.create.bind(this.messages);
+      this.messages.create = (body, opts) => sendThroughSeam(body, opts, inner);
+    }
+  }
+  return { ...real, default: Seamed, Anthropic: Seamed };
+}
+
+/** exaClient.js, its `queryExa` routed through the seam. */
+export const exaClient = (real) => ({ ...real, queryExa: (body, opts) => searchThroughSeam(body, opts, real.queryExa) });
+
+/** thesisSchema.js, validateBuildTurn recorded (what it was handed, what it answered); its answer returned as is. */
+export const thesisSchema = (real) => ({
+  ...real,
+  validateBuildTurn: (output, ctx) => {
+    let result;
+    try {
+      result = real.validateBuildTurn(output, ctx);
+    } catch (err) {
+      recordValidation(output, ctx, null, err);
+      throw err;
+    }
+    recordValidation(output, ctx, result);
+    return result;
+  },
+});
