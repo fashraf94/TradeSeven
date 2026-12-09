@@ -657,7 +657,16 @@ The refuter's own additions: the `REVIEW2_PENDING` placeholder in `da2bb6af` (re
 `no_goal_offered` stops (E2J-12); answering Q-1 before the blind answers (E2J-1); B1-r1's date part (E2J-2); and that
 F3-r1's step-2 reply, checked whole, would also have been replaced for its year (section 5.5).
 
-FINAL_CHECKS_PENDING
+### Checks on the final code, `143b55ea`
+
+- The exam's 67 rows pass; `eslint` and `lint:gate` are clean on `post-run.mjs`; no `\u` escape in the report, the
+  script or the README row's change.
+- The full Linux suite (WSL, Node 20.20.2, `TZ=UTC`, 8 workers): 44,019 passed, 0 failed, 230 skipped; 1,788 files
+  passed, 16 skipped. The same on `da2bb6af`.
+- Every route function and definition the report names is in the committed tree, and no placeholder is left.
+- `post-run.mjs` reproduces every table in sections 3 to 5 from the run folder; the files kept for Q-1's other answer
+  (`*-if-f2-dropped.*`) were left as written, checked by hash; `f2-drop-proposed.json`'s reason was rewritten (E2J-8).
+- After this commit only this section changed (documentation).
 
 ## 11. For the thread
 
