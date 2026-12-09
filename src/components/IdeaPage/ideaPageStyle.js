@@ -71,8 +71,16 @@ export const PANEL = { boxSizing: 'border-box', minWidth: 0, borderRadius: 14, b
  * row's shares, so the thesis is as wide as the side.
  *
  * THE FORCED PALETTE (Amendment C, ID-15). With the system's colours forced, the chosen pin's ring becomes an outline in
- * the system's colour for a chosen item, and the chart's strokes and dots take its text colour, on its ground. The system
- * colours in that one rule are the only colours this stylesheet writes but the focus ring's teal.
+ * the system's colour for a chosen item, and the chart's strokes and dots take its text colour, on its ground; the chosen
+ * pin's span and guide are strokes of the chart too (Amendment D, IE-6). Amendment D (IE-8) extends the one rule outside
+ * the chart, to the page's own marks: the second mark's ring and centre take the text colour, and the foot's bar keeps
+ * its pieces apart, the filled in the text colour and the empty in the system's grey. A forced palette would paint each
+ * piece's ground in its own ground colour, so each piece opts out of that (forced-color-adjust) and takes one of the two.
+ * The book's LineGauge, on a held name's tile, is the book's and is not touched here. The system colours in that one rule
+ * are the only colours this stylesheet writes but the focus ring's teal.
+ *
+ * THE LINK TO THE PANEL (Amendment D, IE-9). Drawn on a phone and a narrow page, where the panel stands below the names;
+ * hidden from 900 px, where it stands beside the chart.
  */
 export const IP_CSS = `
 .ip-root { container-type: inline-size; container-name: ${NAME}; width: 100%; min-width: 0; box-sizing: border-box; }
@@ -122,13 +130,17 @@ ${AT_RULE} ${NAME} (min-width: ${WIDE_FROM_PX}px) {
   .ip-col { gap: 14px; }
   .ip-names-box { max-width: 420px; }
   .ip-last-box { max-width: 520px; }
+  .ip-to-panel { display: none; }
 }
 @media (forced-colors: active) {
   .ip-page [data-ip-ring] { box-shadow: none !important; }
   .ip-page .ip-pin[aria-pressed="true"] [data-ip-ring] { outline: 2px solid Highlight; outline-offset: 2.5px; }
-  .ip-page [data-ip-part="chart"] svg line, .ip-page [data-ip-part="chart"] svg path, .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"] { stroke: CanvasText !important; }
-  .ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"] { fill: CanvasText !important; }
+  .ip-page [data-ip-part="chart"] svg line, .ip-page [data-ip-part="chart"] svg path, .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"], .ip-page [data-ip-held-ring] { stroke: CanvasText !important; }
+  .ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"], .ip-page [data-ip-held-mark] [data-ip-fill="ink"] { fill: CanvasText !important; }
   .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"] { fill: Canvas !important; }
-  .ip-page [data-ip-guide] { border-color: CanvasText !important; opacity: 1 !important; }
+  .ip-page [data-ip-guide] { opacity: 1 !important; }
+  .ip-page [data-ip-bar] [data-ip-piece] { forced-color-adjust: none; }
+  .ip-page [data-ip-bar] [data-ip-piece="filled"] { background: CanvasText !important; }
+  .ip-page [data-ip-bar] [data-ip-piece="empty"] { background: GrayText !important; }
 }
 `;

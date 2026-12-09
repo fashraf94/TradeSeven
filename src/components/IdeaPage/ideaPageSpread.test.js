@@ -44,6 +44,21 @@ function drawnY(chart, at) {
   }
   return null;
 }
+/**
+ * The path a pin slides along at session `at` (Amendment D, IE-7), read here apart from the module: the drawn idea line;
+ * where no run passes, the level of the last final close at or before `at`, off the model's runs; the zero level before
+ * any final close.
+ */
+function pathY(chart, at) {
+  const drawn = drawnY(chart, at);
+  if (drawn !== null) return drawn;
+  const g = chartGeometry(chart);
+  let y = g.zeroY;
+  for (const run of g.idea) for (const p of run) if (p.i <= at) y = p.y;
+  return y;
+}
+/** A place on the path at session `at`. */
+const onPathAt = (chart, at) => ({ x: CHART_BOX.padLeft + (at / chart.sessions) * PLOT_WIDTH, y: pathY(chart, at) });
 /** A flat chart of `sessions`, every close final at one value, its last close at `last`: pins on it differ by x alone. */
 const flatView = (sessions, last, pins) => planted(1, (v) => {
   v.chart.sessions = sessions;
@@ -61,6 +76,25 @@ const ninePinned = (pins) => planted(9, (v) => {
   v.pins = pins;
   v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }, { kind: 'delisted', text: 'Removed by a delisting' }];
 });
+/**
+ * Sample 9, whose closes 10 to 13 are not final, with its closes 14 to `last` not final too: the foot's day, and the
+ * newest night, move to the new last close (IB-18, C-20). Its pins carry no night.
+ */
+const nineGap = (last, pins) => planted(9, (v) => {
+  for (let i = 14; i <= last; i += 1) v.chart.points[i] = { i, idea: null, context: null, final: false };
+  v.pins = pins;
+  v.pinsLegend = [{ kind: 'sold_at_line', text: 'Sold at its line' }, { kind: 'delisted', text: 'Removed by a delisting' }];
+  v.foot.day = last; v.foot.progress = last / v.foot.of;
+  v.nights[v.nights.length - 1].i = last;
+});
+/** Amendment D's first plant (ID-34): closes 10 to 60 not final, a delisting on 40 and a sale on 41, inside the gap. */
+const longGap = () => nineGap(60, [
+  { kind: 'delisted', from: 40, to: 40, fact: 'A delisting' }, { kind: 'sold_at_line', from: 41, to: 41, fact: 'A sale' },
+]);
+/** The I2 review's plant (R40): closes 10 to 30 not final, a sale and a delisting both on 30. */
+const reviewGap = () => nineGap(30, [
+  { kind: 'sold_at_line', from: 30, to: 30, fact: 'A sale' }, { kind: 'delisted', from: 30, to: 30, fact: 'A delisting' },
+]);
 /** Sample 1 with close 6 not final and two sales on closes 7 and 8: the line does not run from 5 to 7. */
 const gapView = () => planted(1, (v) => {
   v.chart.points[6] = { i: 6, idea: null, context: null, final: false };
@@ -80,6 +114,8 @@ const MOVING = [
   ['a sale and a delisting on 13 of sample 9', () => ninePinned([
     { kind: 'sold_at_line', from: 13, to: 13, fact: 'A sale' }, { kind: 'delisted', from: 13, to: 13, fact: 'A delisting' },
   ])],
+  ['a delisting on 40 and a sale on 41 of sample 9, its closes 10 to 60 not final', longGap],
+  ['a sale and a delisting on 30 of sample 9, its closes 10 to 30 not final', reviewGap],
 ];
 
 const PINNED = SAMPLES.filter((n) => { const p = readIdeaView(sample(n)).page; return p.chart !== null && p.pins.length > 1; });
@@ -115,7 +151,7 @@ describe('the spread: the samples', () => {
     const model = pinGeometry(page.pins, page.chart);
     expect(at.slice(3)).toEqual(model.slice(3).map(({ x, y }) => ({ x, y })));
   });
-  it.each(SAMPLES.filter((n) => readIdeaView(sample(n)).page.chart !== null))('sample %i: each pin stands where the model puts it, or on the idea\'s drawn line at a quarter session', (n) => {
+  it.each(SAMPLES.filter((n) => readIdeaView(sample(n)).page.chart !== null))('sample %i: each pin stands where the model puts it, or on the path at a quarter session', (n) => {
     const page = readIdeaView(sample(n)).page;
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
@@ -123,7 +159,7 @@ describe('the spread: the samples', () => {
       if (p.x === model[k].x && p.y === model[k].y) return;
       const s = sessionAt(page.chart, p.x);
       expect(Math.abs(s * 4 - Math.round(s * 4)), `pin ${k} at session ${s}`).toBeLessThan(1e-9);
-      expect(p.y, `pin ${k}`).toBeCloseTo(drawnY(page.chart, Math.round(s * 4) / 4), 9);
+      expect(p.y, `pin ${k}`).toBeCloseTo(pathY(page.chart, Math.round(s * 4) / 4), 9);
     });
   });
   it.each(SAMPLES)('sample %i: the latest pin never moves, and no pin moves forward', (n) => {
@@ -137,7 +173,7 @@ describe('the spread: the samples', () => {
 });
 
 describe('the spread: views whose pins move', () => {
-  it.each(MOVING)('%s: a pin moved, and each pin stands where the model puts it or on the idea\'s drawn line at a quarter session', (_name, make) => {
+  it.each(MOVING)('%s: a pin moved, and each pin stands where the model puts it or on the path at a quarter session', (_name, make) => {
     const page = pageOf(make());
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
@@ -146,7 +182,16 @@ describe('the spread: views whose pins move', () => {
     for (const p of moved) {
       const s = sessionAt(page.chart, p.x);
       expect(Math.abs(s * 4 - Math.round(s * 4)), `a pin at session ${s}`).toBeLessThan(1e-9);
-      expect(p.y, `a pin at session ${s}`).toBeCloseTo(drawnY(page.chart, Math.round(s * 4) / 4), 9);
+      expect(p.y, `a pin at session ${s}`).toBeCloseTo(pathY(page.chart, Math.round(s * 4) / 4), 9);
+    }
+  });
+  it.each(MOVING)('%s: no pin is drawn on a session the path does not pass, from the entry\'s close to the last close (IE-7)', (_name, make) => {
+    const page = pageOf(make());
+    const last = page.chart.points[page.chart.points.length - 1].i;
+    for (const p of spreadPins(page.pins, page.chart)) {
+      const s = sessionAt(page.chart, p.x);
+      expect(s, 'a place before the entry').toBeGreaterThanOrEqual(-1e-9);
+      expect(s, 'a place past the last close').toBeLessThanOrEqual(last + 1e-9);
     }
   });
   it.each(MOVING)('%s: the latest pin never moves, no pin moves forward, and every two stand at least 30 units apart', (_name, make) => {
@@ -225,33 +270,64 @@ describe('the spread: planted views', () => {
     expect(sessionAt(page.chart, at[0].x)).toBe(50 - PIN_STEPS * PIN_STEP);
     expect(apart(at[0], at[1])).toBe(6.5625);
   });
-  it('a pin never stands where the line does not run: it steps over a close that is not final to the line before it, and stops there once clear', () => {
+  it('a pin slides through a close that is not final along the level, at the height of the last final close, and stops there once clear (IE-7)', () => {
     const page = pageOf(gapView());
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
     expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
-    // No run passes between closes 5 and 7, so the steps from 6.75 to 5.25 place nothing; at 5 the line runs again, and
-    // the first sale stands there, clear of the second.
-    for (const gap of [6.75, 6.5, 6.25, 6, 5.75, 5.5, 5.25]) expect(drawnY(page.chart, gap), `session ${gap}`).toBeNull();
-    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(5, 9);
+    // No run passes between closes 5 and 7: the path there is the level at close 5's height. The first sale steps back
+    // from 7 onto it and stands at 6, clear of the second; one step fewer, at 6.25, it was not. Before Amendment D the
+    // steps on the gap placed nothing, and it stood on the line at 5.
+    for (const gap of [6.75, 6.5, 6.25, 6]) expect(drawnY(page.chart, gap), `session ${gap}`).toBeNull();
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(6, 9);
     expect(at[0].y).toBeCloseTo(drawnY(page.chart, 5), 9);
     expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(apart(onPathAt(page.chart, 6.25), at[1])).toBeLessThan(PIN_SPACE);
     expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
   });
-  it('the steps over a gap count among the 80: a gap of 20 sessions before the pin spends them all, and it stays', () => {
+  it('a gap spends no step that places nothing: after a gap of 20 sessions, a pin slides back along its level until clear (IE-7)', () => {
     // A flat line of 64 sessions whose closes 10 to 29 are not final, so the line runs to 9 and again from 30; two sales
-    // on 30 and 31, 5.25 units apart. The 80 steps back from 30 reach 10, where no run passes, and place nothing.
+    // on 30 and 31, 5.25 units apart. Before Amendment D the 80 steps back from 30 reached 10 placing nothing, and the
+    // first sale stayed on the second's shoulder. Now it slides along the level, 19 steps, to 25.25.
     const page = pageOf(planted(1, (v) => {
       Object.assign(v, flatView(64, 40, [[30, 30], [31, 31]]));
       for (let i = 10; i <= 29; i += 1) v.chart.points[i] = { i, idea: null, context: null, final: false };
     }));
     expect([drawnY(page.chart, 9), drawnY(page.chart, 10), drawnY(page.chart, 29.75), drawnY(page.chart, 30)].map((y) => y === null)).toEqual([false, true, true, false]);
-    expect(30 - PIN_STEPS * PIN_STEP).toBe(10);
     const model = pinGeometry(page.pins, page.chart);
     expect(apart(model[0], model[1])).toBe(5.25);
-    expect(spreadPins(page.pins, page.chart)).toEqual(model.map(({ x, y }) => ({ x, y })));
+    const at = spreadPins(page.pins, page.chart);
+    expect(sessionAt(page.chart, at[0].x)).toBe(25.25);
+    expect(drawnY(page.chart, 25.25)).toBeNull();
+    expect(at[0].y).toBe(pathY(page.chart, 25.25));
+    expect(apart(at[0], at[1])).toBe(30.1875);
   });
-  it('a pin the model sets off the line, on a close that is not final, comes onto the line before it and slides on until clear (sample 9: a delisting on 10, a sale on 11)', () => {
+  it('sample 9 with closes 10 to 60 not final: a delisting on 40 and a sale on 41 stand apart, each on the level at close 9\'s height (IE-7)', () => {
+    const page = pageOf(longGap());
+    const model = pinGeometry(page.pins, page.chart);
+    expect(apart(model[0], model[1])).toBeLessThan(PIN_SPACE);
+    const at = spreadPins(page.pins, page.chart);
+    const level = drawnY(page.chart, 9);
+    expect([drawnY(page.chart, 35.5), drawnY(page.chart, 41)]).toEqual([null, null]);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(35.5, 9);
+    expect([at[0].y, at[1].y]).toEqual([level, level]);
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(apart(onPathAt(page.chart, 35.75), at[1])).toBeLessThan(PIN_SPACE);
+  });
+  it('the I2 review\'s plant: closes 10 to 30 of sample 9 not final and two pins on 30 no longer stand at one place (IE-7, R40)', () => {
+    const page = pageOf(reviewGap());
+    const model = pinGeometry(page.pins, page.chart);
+    expect(model[0]).toEqual(model[1]);
+    // 80 steps back from 30 stay inside the gap, which runs back to 10: before Amendment D they placed nothing.
+    expect(30 - PIN_STEPS * PIN_STEP).toBe(10);
+    const at = spreadPins(page.pins, page.chart);
+    expect(at[1]).toEqual({ x: model[1].x, y: model[1].y });
+    expect(apart(at[0], at[1])).toBeGreaterThanOrEqual(PIN_SPACE);
+    expect(sessionAt(page.chart, at[0].x)).toBeCloseTo(24.5, 9);
+    expect(at[0].y).toBe(drawnY(page.chart, 9));
+  });
+  it('a pin the model sets on a close that is not final slides back along the level, onto the line before it, and on until clear (sample 9: a delisting on 10, a sale on 11)', () => {
     const page = pageOf(ninePinned([
       { kind: 'delisted', from: 10, to: 10, fact: 'A delisting' }, { kind: 'sold_at_line', from: 11, to: 11, fact: 'A sale' },
     ]));
@@ -266,7 +342,7 @@ describe('the spread: planted views', () => {
     // One step fewer, and it would not yet be clear.
     expect(apart(onLineAt(page.chart, 6.75), at[1])).toBeLessThan(PIN_SPACE);
   });
-  it('two pins the model draws at one place, on one close that is not final, stand 30 units apart once spread, the first on the line (sample 9: a sale and a delisting on 13)', () => {
+  it('two pins the model draws at one place, on one close that is not final, stand 30 units apart once spread, the first slid along the level onto the line (sample 9: a sale and a delisting on 13)', () => {
     const page = pageOf(ninePinned([
       { kind: 'sold_at_line', from: 13, to: 13, fact: 'A sale' }, { kind: 'delisted', from: 13, to: 13, fact: 'A delisting' },
     ]));

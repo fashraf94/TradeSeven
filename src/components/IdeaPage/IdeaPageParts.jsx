@@ -83,14 +83,15 @@ export function SellingLine({ selling }) {
 
 /**
  * The second mark's shape (the design's HeldMark): not shaken a dashed ring, shaken a ring with a solid centre. Its size
- * is the page's measure for the width (16 px, 14 on a narrow page).
+ * is the page's measure for the width (16 px, 14 on a narrow page). Its ring and its centre are marked, so a forced
+ * palette draws them in the system's text colour (ideaPageStyle.js; Amendment D, IE-8).
  */
 function HeldMark({ form }) {
   const ring = form === 'shaken' ? IB.ink : IB.ink2;
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ display: 'block', flexShrink: 0, width: 'var(--ip-held)', height: 'var(--ip-held)' }}>
-      <circle cx="8" cy="8" r="6" style={{ fill: 'none', stroke: ring, strokeWidth: 1.8, strokeDasharray: form === 'shaken' ? 'none' : '2.6 2.4' }} />
-      {form === 'shaken' ? <circle cx="8" cy="8" r="2.7" style={{ fill: IB.ink }} /> : null}
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" data-ip-held-mark="" style={{ display: 'block', flexShrink: 0, width: 'var(--ip-held)', height: 'var(--ip-held)' }}>
+      <circle data-ip-held-ring="" cx="8" cy="8" r="6" style={{ fill: 'none', stroke: ring, strokeWidth: 1.8, strokeDasharray: form === 'shaken' ? 'none' : '2.6 2.4' }} />
+      {form === 'shaken' ? <circle data-ip-fill="ink" cx="8" cy="8" r="2.7" style={{ fill: IB.ink }} /> : null}
     </svg>
   );
 }
@@ -297,12 +298,12 @@ export function LastNight({ label, night }) {
 /**
  * The pin panel (spec §4 item 6; IC-9): the selected pin's mark, its fact and its tag, then that night; and the count of
  * more shakes, as the design's R9Panel holds it. It is a polite live region, read out whole, so a new selection is read
- * out as one (IC-8; Amendment C, ID-24).
+ * out as one (IC-8; Amendment C, ID-24). `id` is the page's, which the chart block's link names (Amendment D, IE-9).
  */
-export function PinPanel({ pin, night, label, more }) {
+export function PinPanel({ id, pin, night, label, more }) {
   const indent = { marginLeft: 36, minWidth: 0 };
   return (
-    <div data-ip-part="pin-panel" aria-live="polite" aria-atomic="true" style={{ ...PANEL, borderRadius: 16, border: `1px solid ${IB.hair2}`, padding: 'var(--ip-panel-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-panel-gap)' }}>
+    <div id={id} data-ip-part="pin-panel" aria-live="polite" aria-atomic="true" style={{ ...PANEL, borderRadius: 16, border: `1px solid ${IB.hair2}`, padding: 'var(--ip-panel-pad)', display: 'flex', flexDirection: 'column', gap: 'var(--ip-panel-gap)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
         <span style={{ width: 26, flexShrink: 0, display: 'inline-flex', justifyContent: 'center' }}><PinMark kind={pin.kind} size={22} flat /></span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
@@ -327,12 +328,14 @@ export function NoPins({ text }) {
  * The foot (IC-5): the sessions as a bar cut into `of` pieces, those before `progress` filled, and the view's line beside
  * it, on the same row (the design drew it under the bar; IC-5 says beside). Where the row is too narrow for both, the line
  * wraps under the bar. The bar is a picture of the line, so it is hidden from assistive technology. The design also draws
- * the pins on the bar; the page leaves them out, as the build report says (§5): they are drawn on the chart.
+ * the pins on the bar; the page leaves them out, as the build report says (§5): they are drawn on the chart. Each piece
+ * is marked filled or empty, so a forced palette draws the two in two of the system's colours (Amendment D, IE-8).
  */
 export function Foot({ foot }) {
   const pieces = [];
   for (let k = 0; k < foot.of; k += 1) {
-    pieces.push(<span key={k} style={{ flex: 1, height: 6, borderRadius: 1, background: (k + 0.5) / foot.of < foot.progress ? IB.ink2 : IB.hair2 }} />);
+    const filled = (k + 0.5) / foot.of < foot.progress;
+    pieces.push(<span key={k} data-ip-piece={filled ? 'filled' : 'empty'} style={{ flex: 1, height: 6, borderRadius: 1, background: filled ? IB.ink2 : IB.hair2 }} />);
   }
   return (
     <section data-ip-part="foot" style={{ ...PANEL, borderRadius: 16, padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>

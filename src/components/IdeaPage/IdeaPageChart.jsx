@@ -1,13 +1,22 @@
 // src/components/IdeaPage/IdeaPageChart.jsx
 //
 // THE IDEA'S PAGE, slice I2 — the chart block (spec §4 items 3 and 4; the design's R9ChartBlock, R9Key, R9Chart,
-// R9Legend and R9Pin): the key, the chart with its pins, the three dates and the legend.
+// R9Legend and R9Pin): the key, the chart with its pins, the three dates and the legend; below the legend on a phone, a
+// link to the chosen pin's panel (Amendment D, IE-9).
+//
+// THE KEY (Amendment D, IE-1). The idea's and the comparison's figures, and after them, when the view dates them, the
+// key's date ("As of 16 Nov"): the figures are then the last final close's, not today's. The date is the view's own word,
+// in the key's size and the book's second ink.
 //
 // THE CHART (spec RP-7; IC-7, IC-12). The plot keeps the model's fixed box (ideaPageModel.js CHART_BOX): its width the
 // block's and its height from the box's proportions, so it never measures itself. Every position is the model's:
 // chartGeometry for the lines and points, the pins spread along the idea's line (below). The x scale is the model's, `i`
 // from 0 (the entry session's own close) to `sessions`. It is drawn in three layers, each over the last:
-//   - the chosen pin's guide, a hairline from a set gap under the pin down to the plot's foot;
+//   - where a pin is chosen, its span and its guide (Amendment D, IE-6), an SVG with no box of its own, as the points'
+//     is: the span a short teal bar on the plot's foot, from the pin's first session to its second (pinGeometry's fromX
+//     and toX), or a tick one session wide, centred on its session, where the two are one; and the guide a hairline from
+//     a set gap under the pin's mark, where it is drawn, down to the middle of its span. Where the spread did not move
+//     the pin the guide is upright; where it did, it slants back to the span;
 //   - the lines, an SVG with the box as its viewBox: the zero level, the review date's edge, the idea's level and the
 //     two lines, their strokes in px whatever the chart's size;
 //   - the points, an SVG with no box of its own, so its units are px: each point at its place as a share of the plot,
@@ -17,7 +26,8 @@
 //
 // THE PINS (IC-7; Amendment C, ID-4). Each is an HTML button over the chart, at its place as a share of the box: left
 // x ÷ width, top y ÷ height. The places are spread along the idea's line (ideaPageSpread.js), so no two pins stand closer
-// than 30 of the box's units; the button moves with its mark, and the chosen pin's guide drops from where it is drawn.
+// than 30 of the box's units; the button moves with its mark, and the chosen pin's guide runs from where it is drawn to
+// the span of sessions it belongs to.
 // Its hit area is 44 × 44 px around the design's mark; its name is the pin's fact, and its kind's legend entry describes
 // it (ID-17); it is pressed when selected. The tab order is the list's. Each button holds its own mark, lifted above every
 // button's box, the selected one on top: a tap on a mark chooses the pin whose mark is drawn on top there, and a tap on
@@ -25,8 +35,13 @@
 // neighbours'. Nothing is measured (the build report says which part of each button a tap reaches).
 //
 // THE TEXT FORM (IC-8; RP-15). The SVG and the drawn key, dates and level label are hidden from assistive technology. Their
-// words are the view's own, in a list out of sight: the key's two lines, the three dates, the level's label and each pin's
-// fact.
+// words are the view's own, in a list out of sight: the key's two lines and its date, the three dates, the level's label
+// and each pin's fact.
+//
+// THE LINK TO THE PANEL (Amendment D, IE-9). On a phone the chosen pin's panel stands below the names and "Last night",
+// so a tap on a pin changes what is out of sight. Under the legend, a link whose words are the chosen pin's own fact
+// leads to the panel: an anchor to the panel's id within the page (IdeaPage.jsx gives the id). It moves nothing itself:
+// no effect, scroll or timer. On a wide page, where the panel stands beside the chart, the page's rule hides it.
 //
 // COLOUR (IC-10). The book's tokens, set through `style` in the SVG; the lines in ink tones; the key's figures in their
 // own sign's colour (RP-5).
@@ -101,14 +116,19 @@ function ChartPoints({ g, end }) {
 }
 
 /**
- * The chart block: the key, the chart with its pins and the level's label, the three dates, the legend, and the chart's
- * text form. `selected` is the selected pin's place in `pins` (−1 for none); `onSelect(k)` selects pin k.
+ * The chart block: the key, the chart with its pins and the level's label, the three dates, the legend, the link to the
+ * chosen pin's panel, and the chart's text form. `selected` is the selected pin's place in `pins` (−1 for none);
+ * `onSelect(k)` selects pin k; `panel` is the pin panel's id.
  */
-export default function ChartBlock({ chart, pins, legend, selected, onSelect }) {
+export default function ChartBlock({ chart, pins, legend, selected, onSelect, panel }) {
   const g = chartGeometry(chart);
   // Each pin where it is drawn, spread along the idea's line: its button, its mark and its guide stand there.
   const at = spreadPins(pins, chart);
-  const guide = selected >= 0 ? at[selected] : null;
+  const chosen = selected >= 0 ? pins[selected] : null;
+  const guide = chosen ? at[selected] : null;
+  // The chosen pin's span, in the model's own places (IE-6): from its first session to its second, or, where the two are
+  // one, half a session either side of it. The span's middle is the model's own x for the pin.
+  const [span] = chosen ? pinGeometry([chosen.from === chosen.to ? { from: chosen.from - 0.5, to: chosen.to + 0.5 } : chosen], chart) : [];
   // The idea's line ends in a dot on its last final close, unless a pin sits on that close where the model puts it,
   // before any spread (the design's R9Chart: a pin's own session against the line's last).
   const lastIdea = g.idea.length ? g.idea[g.idea.length - 1] : null;
@@ -132,17 +152,18 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
       <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 16px', fontSize: 'var(--ip-key)', lineHeight: 1.35, color: IB.ink2 }}>
         <KeyItem figure={chart.key.idea} dashed={false} />
         <KeyItem figure={chart.key.context} dashed />
+        {chart.key.asOf !== null ? <span data-ip-as-of="" style={{ color: IB.ink2, whiteSpace: 'nowrap' }}>{chart.key.asOf}</span> : null}
       </div>
       <div data-ip-plot="" style={{ position: 'relative', width: '100%', aspectRatio: `${BOX.width} / ${BOX.height}` }}>
         {guide ? (
-          <span
-            aria-hidden="true"
-            data-ip-guide=""
-            style={{
-              '--ip-guide-y': down(guide.y), position: 'absolute', left: across(guide.x), top: 'calc(var(--ip-guide-y) + var(--ip-guide-gap))',
-              bottom: 0, width: 0, marginLeft: -0.5, borderLeft: `1px solid ${IB.teal}`, opacity: 0.55,
-            }}
-          />
+          <svg aria-hidden="true" focusable="false" data-ip-pin-span-layer="" style={LAYER}>
+            <line
+              data-ip-guide=""
+              x1={across(guide.x)} y1={down(guide.y)} x2={across(span.x)} y2="100%"
+              style={{ stroke: IB.teal, strokeWidth: 1, strokeDasharray: '0 var(--ip-guide-gap) 100000', opacity: 0.55 }}
+            />
+            <line data-ip-span="" x1={across(span.fromX)} x2={across(span.toX)} y1="100%" y2="100%" style={{ stroke: IB.teal, strokeWidth: 3 }} />
+          </svg>
         ) : null}
         <ChartLines g={g} />
         <ChartPoints g={g} end={end} />
@@ -187,9 +208,20 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect }) 
           ))}
         </div>
       ) : null}
+      {chosen ? (
+        <a
+          href={`#${panel}`}
+          className="ip-to-panel"
+          data-ip-to-panel=""
+          style={{ alignSelf: 'flex-start', padding: '4px 0', fontSize: 12.5, lineHeight: 1.4, color: IB.ink, textDecoration: 'underline', textDecorationColor: IB.teal, textUnderlineOffset: 3, overflowWrap: 'anywhere' }}
+        >
+          {chosen.fact}
+        </a>
+      ) : null}
       <ul data-ip-text-form="" role="list" style={{ ...UNSEEN, listStyle: 'none' }}>
         <li><span style={{ display: 'block' }}>{chart.key.idea.label}</span><span style={{ display: 'block' }}>{chart.key.idea.text}</span></li>
         <li><span style={{ display: 'block' }}>{chart.key.context.label}</span><span style={{ display: 'block' }}>{chart.key.context.text}</span></li>
+        {chart.key.asOf !== null ? <li>{chart.key.asOf}</li> : null}
         <li>{chart.labels.entry}</li>
         <li>{chart.labels.today}</li>
         <li>{chart.labels.review}</li>

@@ -387,35 +387,44 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     expect([...drawing.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => !['line', 'path'].includes(t))).toEqual([]);
     const points = host.querySelector('[data-ip-plot] [data-ip-points]');
     expect([...points.querySelectorAll('*')].map((el) => el.tagName.toLowerCase()).filter((t) => t !== 'circle')).toEqual([]);
-    expect(host.querySelectorAll('[data-ip-plot] svg')).toHaveLength(2);
-    // The plot's own layer holds the chart's parts alone, in order: the opening pin's guide, the two drawings, the
-    // level's label when the idea has one, and each pin's button, which holds its mark alone. Nothing else is drawn
-    // there that could run to a point. The guide drops from the opening pin's place as the spread sets it (ID-4).
+    expect(host.querySelectorAll('[data-ip-plot] svg')).toHaveLength(page.pins.length ? 3 : 2);
+    // The plot's own layer holds the chart's parts alone, in order: the opening pin's span and guide (one drawing of two
+    // lines, Amendment D, IE-6), the two drawings, the level's label when the idea has one, and each pin's button, which
+    // holds its mark alone. Nothing else is drawn there that could run to a point. The guide runs from the opening pin's
+    // place as the spread sets it (ID-4).
     const plot = host.querySelector('[data-ip-plot]');
     const open = page.pins.length ? openingPin(page.pins) : -1;
     const kindOf = (el) => {
       const tag = el.tagName.toLowerCase();
-      if (el.hasAttribute('data-ip-guide') && tag === 'span' && el.children.length === 0) return 'guide';
+      if (tag === 'svg' && el.hasAttribute('data-ip-pin-span-layer')) return 'span';
       if (tag === 'svg') return 'svg';
       if (tag === 'button' && el.classList.contains('ip-pin')) return 'pin';
       if (tag === 'span' && el.children.length === 0 && page.chart.line && el.textContent === page.chart.line.label) return 'level';
       return tag;
     };
     expect([...plot.children].map(kindOf)).toEqual([
-      ...(open >= 0 ? ['guide'] : []), 'svg', 'svg', ...(page.chart.line ? ['level'] : []), ...page.pins.map(() => 'pin'),
+      ...(open >= 0 ? ['span'] : []), 'svg', 'svg', ...(page.chart.line ? ['level'] : []), ...page.pins.map(() => 'pin'),
     ]);
     for (const b of pinButtons(host)) expect([...b.children].map((el) => el.hasAttribute('data-ip-mark-for'))).toEqual([true]);
     if (open >= 0) {
       const from = spreadPins(page.pins, page.chart)[open];
+      const layer = plot.querySelector('[data-ip-pin-span-layer]');
+      expect([...layer.children].map((el) => [el.tagName.toLowerCase(), el.getAttributeNames().sort()])).toEqual([
+        ['line', ['data-ip-guide', 'style', 'x1', 'x2', 'y1', 'y2']],
+        ['line', ['data-ip-span', 'style', 'x1', 'x2', 'y1', 'y2']],
+      ]);
       const guide = plot.querySelector('[data-ip-guide]');
-      expect([guide.style.left, styleOf(guide, '--ip-guide-y')]).toEqual([`${acrossOf(from.x)}%`, `${downOf(from.y)}%`]);
+      expect([guide.getAttribute('x1'), guide.getAttribute('y1')]).toEqual([`${acrossOf(from.x)}%`, `${downOf(from.y)}%`]);
     }
     // And each holds its own alone: the guide and the level's label their own styles, and each mark's holder its mark,
     // whose shape is one element at the most. Beside the plot, the chart part holds the key, the plot, the dates, the
     // legend and its words for a reader, and the dates' row its three dates, so no tick reaches a point from there. The
     // guide may run past a point that is not final, as the design draws it (Amendment C, ID-26).
     const keysOf = (el) => (el.getAttribute('style') || '').split(';').map((d) => d.slice(0, d.indexOf(':')).trim()).filter(Boolean).sort();
-    if (open >= 0) expect(keysOf(plot.querySelector('[data-ip-guide]'))).toEqual(['--ip-guide-y', 'border-left', 'bottom', 'left', 'margin-left', 'opacity', 'position', 'top', 'width']);
+    if (open >= 0) {
+      expect(keysOf(plot.querySelector('[data-ip-guide]'))).toEqual(['opacity', 'stroke', 'stroke-dasharray', 'stroke-width']);
+      expect(keysOf(plot.querySelector('[data-ip-span]'))).toEqual(['stroke', 'stroke-width']);
+    }
     const level = [...plot.children].find((el) => kindOf(el) === 'level');
     if (level) expect(keysOf(level)).toEqual(['color', 'font-size', 'left', 'line-height', 'margin-top', 'position', 'top', 'white-space']);
     for (const holder of plot.querySelectorAll('[data-ip-mark-for]')) {
@@ -427,8 +436,9 @@ describe('row 3: no figure from a close that is not final (samples 5 and 8; spec
     const dates = chartPart.querySelector('[data-ip-dates]');
     const legend = chartPart.querySelector(':scope > [data-ip-part="legend"]');
     const words = chartPart.querySelector(':scope > [data-ip-text-form]');
-    expect([...chartPart.children].map((el) => (el === plot ? 'plot' : el === dates ? 'dates' : el === legend ? 'legend' : el === words ? 'words' : 'key')))
-      .toEqual(['key', 'plot', 'dates', ...(legend ? ['legend'] : []), 'words']);
+    const link = chartPart.querySelector(':scope > [data-ip-to-panel]');
+    expect([...chartPart.children].map((el) => (el === plot ? 'plot' : el === dates ? 'dates' : el === legend ? 'legend' : el === words ? 'words' : el === link ? 'link' : 'key')))
+      .toEqual(['key', 'plot', 'dates', ...(legend ? ['legend'] : []), ...(open >= 0 ? ['link'] : []), 'words']);
     expect([...dates.children].map((el) => [el.tagName.toLowerCase(), el.children.length, el.textContent]))
       .toEqual(['entry', 'today', 'review'].map((k) => ['span', 0, page.chart.labels[k]]));
     // The straight lines are exactly the chart's own, each where it belongs: the zero level, the review date's edge and
@@ -654,13 +664,28 @@ const activityIn = (src) => {
 const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'Image',
   'onSnapshot', 'getDoc', 'getDocs', 'getDocFromServer', 'getDocsFromServer', 'query', 'onAuthStateChanged'];
 const RESOURCE_ATTRIBUTES = ['src', 'srcSet', 'href', 'xlinkHref', 'action', 'formAction', 'poster', 'data', 'background'];
+/**
+ * The one resource attribute the page may write (Amendment D, IE-9): an anchor's `href` that is a place within the page
+ * and nothing else, written as `#${id}`, a template of the mark and one name. A fragment alone loads nothing.
+ */
+function inPageAnchor(element, attribute) {
+  if (element.name.type !== 'JSXIdentifier' || element.name.name !== 'a' || attribute.name.name !== 'href') return false;
+  const value = attribute.value;
+  if (!value || value.type !== 'JSXExpressionContainer' || value.expression.type !== 'TemplateLiteral') return false;
+  const { quasis, expressions } = value.expression;
+  return expressions.length === 1 && expressions[0].type === 'Identifier' && quasis.length === 2
+    && quasis[0].value.cooked === '#' && quasis[1].value.cooked === '';
+}
 const requestsIn = (src) => {
   const nodes = nodesOf(src);
   const names = namesIn(nodes);
+  const resources = nodes.filter((n) => n.type === 'JSXOpeningElement').flatMap((el) => el.attributes
+    .filter((a) => a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' && RESOURCE_ATTRIBUTES.includes(a.name.name) && !inPageAnchor(el, a))
+    .map((a) => `${a.name.name}=`));
   return [
     ...REQUESTS.filter((name) => names.has(name)),
     ...importsIn(nodes).filter((m) => /firebase|firestore/i.test(m)),
-    ...nodes.filter((n) => n.type === 'JSXAttribute' && n.name.type === 'JSXIdentifier' && RESOURCE_ATTRIBUTES.includes(n.name.name)).map((n) => `${n.name.name}=`),
+    ...resources,
     ...textsIn(nodes).filter((t) => /url\s*\(|@import/i.test(t)),
   ];
 };
@@ -804,10 +829,12 @@ function rulesOf(css) {
  */
 const POINT_SIZE = /^\.ip-page \[data-ip-(?:dot="idea"|dot="context"|context-end|end|hollow)\]$/;
 const FORCED_AT = '@media (forced-colors: active)';
-const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid Highlight|outline-offset: 2\.5px|stroke: CanvasText !important|fill: (?:Canvas|CanvasText) !important|border-color: CanvasText !important|opacity: 1 !important)$/;
+const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid Highlight|outline-offset: 2\.5px|stroke: CanvasText !important|fill: (?:Canvas|CanvasText) !important|opacity: 1 !important|forced-color-adjust: none|background: (?:CanvasText|GrayText) !important)$/;
 const mayTouch = (r) => (r.at === '' && r.selector === '.ip-pin:focus-visible')
   || (r.at === '' && POINT_SIZE.test(r.selector) && /^r: var\(--ip-[a-z-]+-r\);$/.test(r.body))
-  || (r.at === FORCED_AT && r.body.split(';').map((d) => d.trim()).filter(Boolean).every((d) => FORCED_DECLARATION.test(d)));
+  || (r.at === FORCED_AT && r.body.split(';').map((d) => d.trim()).filter(Boolean).every((d) => FORCED_DECLARATION.test(d)))
+  // Amendment D, IE-9: the link to the panel, hidden on a wide page and touched nowhere else.
+  || (r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`) && r.selector === '.ip-to-panel' && r.body === 'display: none;');
 
 /** Each scan, the defects planted to prove it sees them, and a clean module it passes. */
 const SCANS = [
@@ -827,6 +854,10 @@ const SCANS = [
     "const s = window['localStorage'];", "new Image().src = '/a.png';", 'const t = e.view[`localStorage`];', 'const off = onSnapshot(ref, go);',
     'const d = getDocs(q);', 'const q = query(col);', 'onAuthStateChanged(auth, go);', 'const a = <img src="https://example.invalid/a.png" alt="" />;',
     'const b = <svg><image href="/a.png" /></svg>;', "const c = { backgroundImage: 'url(/a.png)' };", 'const d = `@import "x.css";`;',
+    // An anchor that leaves the page, or reaches past a place within it, is a request (Amendment D, IE-9).
+    'const e = <a href="/b">x</a>;', 'const f = <a href={`/b${id}`}>x</a>;', 'const g = <a href={`#${id}/b`}>x</a>;', 'const h = <a href={`${base}#${id}`}>x</a>;',
+    "const i = <a href={'#' + id}>x</a>;", 'const j = <a href={`#${go()}`}>x</a>;', 'const k = <link href={`#${id}`} />;', 'const l = <a xlinkHref={`#${id}`}>x</a>;',
+    'const m = <a href={where}>x</a>;', 'const n = <image href={`#${id}`} />;',
   ] },
   { what: 'a module of the hub, the Film Room or api/', scan: barredImportsIn, planted: [
     "import a from '../CommandCenter/hub/x';", "import b from '../../screens/filmRoomV2/y';", "import c from '../../../api/_utils/z.js';",
@@ -846,7 +877,8 @@ const SCANS = [
 ];
 const CLEAN = "import React from 'react';\nimport { IB } from '../PracticeField/ideaBookStyle';\n"
   + "export const A = () => <svg><path d=\"M0 0\" style={{ stroke: IB.ink, fill: 'none' }} /><text style={{ color: 'var(--ip-fig)' }}>x</text></svg>;\n"
-  + 'export const B = ({ go }) => <button type="button" onClick={() => go(1)}>x</button>;\n';
+  + 'export const B = ({ go }) => <button type="button" onClick={() => go(1)}>x</button>;\n'
+  + 'export const C = ({ id }) => <a href={`#${id}`}>x</a>;\n';
 
 describe('row 5: the guards, by scanning the folder\'s own modules', () => {
   it('the scans read the folder\'s modules, in its subfolders too: the page\'s four and the model', () => {
@@ -969,10 +1001,12 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       expect([b.style.width, b.style.height]).toEqual(['44px', '44px']);
     });
   });
-  it.each(PIN_SAMPLES)('sample %i: the tab order is the list\'s, as nothing on the page sets one of its own', (n) => {
+  it.each(PIN_SAMPLES)('sample %i: the tab order is the list\'s, then the link to the panel (IE-9), as nothing on the page sets one of its own', (n) => {
     const host = draw(sample(n));
     expect(host.querySelectorAll('[tabindex]')).toHaveLength(0);
-    expect([...host.querySelectorAll('button, a, input, select, textarea')]).toEqual(pinButtons(host));
+    const link = host.querySelector('[data-ip-to-panel]');
+    expect(link).not.toBeNull();
+    expect([...host.querySelectorAll('button, a, input, select, textarea, [href]')]).toEqual([...pinButtons(host), link]);
   });
   it.each(PIN_SAMPLES)('sample %i: the opening pin is pressed and the panel holds its fact, tag and night', (n) => {
     const view = sample(n);
@@ -1205,18 +1239,25 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
   });
   it('the page\'s stylesheet touches the pins, the plot and the text form only where it must: the focus ring, each point\'s size, and the forced palette\'s colours (and the check sees each planted)', () => {
     const touching = (css) => rulesOf(css)
-      .filter((r) => /ip-pin|data-ip-(pin|mark-for|pin-mark|ring|plot|points|dot|context-end|end|hollow|fill|guide|text-form|dates|today)|\bbutton\b|\bsvg\b|\bul\b|\bli\b|\bcircle\b|\*/.test(r.selector))
+      .filter((r) => /ip-pin|ip-to-panel|data-ip-(pin|mark-for|pin-mark|ring|plot|points|dot|context-end|end|hollow|fill|guide|span|text-form|dates|today|to-panel)|\bbutton\b|\bsvg\b|\bline\b|\bul\b|\bli\b|\bcircle\b|\ba\b|\*/.test(r.selector))
       .filter((r) => !mayTouch(r))
       .map((r) => `${r.at ? `${r.at} ` : ''}${r.selector}`);
     expect(touching(IP_CSS)).toEqual([]);
     // The rules that may: as many as there are of each, and no more.
-    expect(rulesOf(IP_CSS).filter(mayTouch).map((r) => (r.at ? 'forced' : r.selector === '.ip-pin:focus-visible' ? 'focus' : 'size'))).toEqual([
-      'size', 'size', 'size', 'size', 'size', 'focus', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
+    const AT_WORD = '@' + 'container';
+    const kindOf = (r) => (r.at === FORCED_AT ? 'forced' : r.at ? 'wide' : r.selector === '.ip-pin:focus-visible' ? 'focus' : 'size');
+    expect(rulesOf(IP_CSS).filter(mayTouch).map(kindOf)).toEqual([
+      'size', 'size', 'size', 'size', 'size', 'focus', 'wide', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
     for (const rule of ['.ip-pin { pointer-events: none; }', '[data-ip-text-form] { position: static !important; }', '[data-ip-mark-for] { display: none; }',
       '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }',
       '.ip-page [data-ip-end] { r: 0; }', '.ip-page [data-ip-end] { r: var(--ip-end-r); visibility: hidden; }', '.ip-page [data-ip-points] circle { r: var(--ip-end-r); }',
       '@media (forced-colors: active) { .ip-page .ip-pin { pointer-events: none; } }', '@media (forced-colors: active) { .ip-page [data-ip-points] { display: none !important; } }',
-      '@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: Canvas !important; } }']) {
+      '@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: Canvas !important; } }',
+      // Amendment D: the chosen pin's span and the link to the panel.
+      '@media (forced-colors: active) { .ip-page [data-ip-span] { display: none !important; } }', '.ip-page [data-ip-span] { visibility: hidden; }',
+      '.ip-page svg line { stroke-width: 0; }', '.ip-to-panel { display: none; }', '.ip-page a { pointer-events: none; }',
+      `${AT_WORD} idea-page (min-width: ${WIDE_FROM_PX}px) { .ip-to-panel { display: block; } }`,
+      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: none; } }`]) {
       expect(touching(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     }
   });
@@ -1273,10 +1314,11 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
   it.each(PIN_SAMPLES)('sample %i: the chart\'s words are out of sight in a list: the key, the three dates, the line, each pin\'s fact', (n) => {
     const page = pageOf(sample(n));
     const host = draw(sample(n));
-    // The drawing's layers: the guide, the lines and the points, each hidden.
-    const layers = [...host.querySelectorAll('[data-ip-plot] svg, [data-ip-plot] [data-ip-guide]')];
+    // The drawing's layers: the chosen pin's span and guide, the lines and the points, each hidden.
+    const layers = [...host.querySelectorAll('[data-ip-plot] svg')];
     expect(layers.length).toBe(3);
     expect(layers.map((el) => el.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true']);
+    expect(layers[0].contains(host.querySelector('[data-ip-guide]'))).toBe(true);
     const list = host.querySelector('[data-ip-text-form]');
     // A list, out of sight: one pixel, clipped to nothing.
     expect(list.getAttribute('role')).toBe('list');
@@ -1285,13 +1327,14 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     expect(styleOf(list, 'clip')).toMatch(/^rect\(\s*0(px)?(\s*,?\s*0(px)?)*\s*\)$/);
     const c = page.chart;
     expect(textNodesOf(list).map((t) => t.nodeValue)).toEqual([
-      c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text, c.labels.entry, c.labels.today, c.labels.review,
-      ...(c.line ? [c.line.label] : []), ...page.pins.map((p) => p.fact),
+      c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text, ...(c.key.asOf !== null ? [c.key.asOf] : []),
+      c.labels.entry, c.labels.today, c.labels.review, ...(c.line ? [c.line.label] : []), ...page.pins.map((p) => p.fact),
     ]);
-    // What is drawn of the same words is hidden, so the key, the dates and the line are read once, in the list. Each pin's
-    // fact is read again as its button's name (and a third time in the panel when it is chosen).
+    // What is drawn of the same words is hidden, so the key and its date, the dates and the line are read once, in the
+    // list. Each pin's fact is read again as its button's name (and in the panel when it is chosen, and as the link's
+    // name below the legend on a phone, IE-9).
     for (const t of textNodesOf(host.querySelector('[data-ip-part="chart"]'))) {
-      if (!list.contains(t)) expect(t.parentElement.closest('[aria-hidden="true"], [data-ip-part="legend"]'), t.nodeValue).not.toBeNull();
+      if (!list.contains(t)) expect(t.parentElement.closest('[aria-hidden="true"], [data-ip-part="legend"], [data-ip-to-panel]'), t.nodeValue).not.toBeNull();
     }
   });
 });
@@ -1436,10 +1479,12 @@ describe('row 8: the states (spec §4; IC-2)', () => {
       // Shown (hidden from assistive technology): the key, the level's label, the three dates and the legend; then the
       // text form, which reads them out with each pin's fact.
       const c = page.chart;
-      const key = [c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text];
+      const key = [c.key.idea.label, c.key.idea.text, c.key.context.label, c.key.context.text, ...(c.key.asOf !== null ? [c.key.asOf] : [])];
       const dates = [c.labels.entry, c.labels.today, c.labels.review];
       const level = c.line ? [c.line.label] : [];
-      expect(wordsIn(part('chart'))).toEqual([...key, ...level, ...dates, ...page.pinsLegend.map((e) => e.text), ...key, ...dates, ...level, ...page.pins.map((p) => p.fact)]);
+      // Under the legend, the link to the chosen pin's panel, in the pin's own words (IE-9).
+      const link = page.pins.length ? [page.pins[openingPin(page.pins)].fact] : [];
+      expect(wordsIn(part('chart'))).toEqual([...key, ...level, ...dates, ...page.pinsLegend.map((e) => e.text), ...link, ...key, ...dates, ...level, ...page.pins.map((p) => p.fact)]);
     }
     if (drawn.includes('legend')) expect(wordsIn(part('legend'))).toEqual(page.pinsLegend.map((e) => e.text));
     if (drawn.includes('names')) {
@@ -1627,7 +1672,10 @@ describe('row 8: the states (spec §4; IC-2)', () => {
   });
   it.each(SAMPLES.filter((n) => pageOf(sample(n)).chart && ['holding', 'selling'].includes(pageOf(sample(n)).state)))('sample %i: the chart keeps the model\'s box, its height from the box\'s proportions alone (IC-7)', (n) => {
     const plot = draw(sample(n)).querySelector('[data-ip-plot]');
-    expect(plot.querySelector('svg').getAttribute('viewBox')).toBe(`0 0 ${CHART_BOX.width} ${CHART_BOX.height}`);
+    // One drawing has the box as its viewBox, the lines'; the points' and the chosen pin's span have none, so are px.
+    const boxed = [...plot.querySelectorAll('svg')].filter((s) => s.hasAttribute('viewBox'));
+    expect(boxed).toHaveLength(1);
+    expect(boxed[0].getAttribute('viewBox')).toBe(`0 0 ${CHART_BOX.width} ${CHART_BOX.height}`);
     expect(['aspect-ratio', 'height', 'min-height', 'max-height'].map((p) => styleOf(plot, p))).toEqual([`${CHART_BOX.width} / ${CHART_BOX.height}`, null, null, null]);
   });
   it('the today date: under the last close, on the dates\' own row early in the sessions and on a line of its own later on', () => {
@@ -1718,12 +1766,14 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     expect(moved).toEqual([0, 1, 2]);
     const host = draw(sample(10));
     for (const k of moved) expect(pinButtons(host)[k].style.left, `pin ${k}`).not.toBe(`${acrossOf(model[k].x)}%`);
-    // Choosing each pin: one guide, from that pin's own spread place; the pressed pin and the order are the list's.
+    // Choosing each pin: one guide, from that pin's own spread place to the model's own x for it, the middle of its span
+    // (Amendment D, IE-6); the pressed pin and the order are the list's.
     page.pins.forEach((_, k) => {
       press(pinButtons(host)[k]);
       const guides = [...host.querySelectorAll('[data-ip-plot] [data-ip-guide]')];
       expect(guides).toHaveLength(1);
-      expect([guides[0].style.left, styleOf(guides[0], '--ip-guide-y')], `pin ${k}`).toEqual([`${acrossOf(spread[k].x)}%`, `${downOf(spread[k].y)}%`]);
+      expect([guides[0].getAttribute('x1'), guides[0].getAttribute('y1')], `pin ${k}`).toEqual([`${acrossOf(spread[k].x)}%`, `${downOf(spread[k].y)}%`]);
+      expect([guides[0].getAttribute('x2'), guides[0].getAttribute('y2')], `pin ${k}`).toEqual([`${acrossOf(model[k].x)}%`, '100%']);
       expect(pinButtons(host).map((b) => b.getAttribute('aria-pressed') === 'true')).toEqual(page.pins.map((_, j) => j === k));
       expect(pinButtons(host).map((b) => b.getAttribute('data-ip-pin'))).toEqual(page.pins.map((_, j) => String(j)));
     });
@@ -1765,13 +1815,18 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     expect(again.querySelectorAll('[data-ip-night]')).toHaveLength(0);
   });
   it('ID-19: the guide is a hairline from the measure\'s gap under the chosen pin down to the plot\'s foot, drawn under the lines and the points', () => {
-    expect(sourceOf('IdeaPageChart.jsx')).toContain("top: 'calc(var(--ip-guide-y) + var(--ip-guide-gap))'");
+    // Amendment D (IE-6): a line of the span's drawing, which has no box of its own, so its width and its gap are px. The
+    // gap is the dash pattern's first space: a dash of nothing, the gap, then the rest of the line.
+    expect(sourceOf('IdeaPageChart.jsx')).toContain("strokeDasharray: '0 var(--ip-guide-gap) 100000'");
     const host = draw(sample(1));
     const guide = host.querySelector('[data-ip-guide]');
-    expect([styleOf(guide, 'position'), styleOf(guide, 'bottom'), styleOf(guide, 'width'), styleOf(guide, 'margin-left'), styleOf(guide, 'opacity')])
-      .toEqual(['absolute', '0px', '0px', '-0.5px', '0.55']);
-    expect(guide.getAttribute('style')).toContain(IB.teal);
-    expect(host.querySelector('[data-ip-plot]').firstElementChild).toBe(guide);
+    expect(guide.tagName.toLowerCase()).toBe('line');
+    expect([styleOf(guide, 'stroke'), styleOf(guide, 'stroke-width'), styleOf(guide, 'stroke-dasharray'), styleOf(guide, 'opacity')])
+      .toEqual([IB.teal, '1', '0 var(--ip-guide-gap) 100000', '0.55']);
+    expect(guide.getAttribute('y2')).toBe('100%');
+    const layer = guide.parentElement;
+    expect([layer.tagName.toLowerCase(), layer.hasAttribute('viewBox')]).toEqual(['svg', false]);
+    expect(host.querySelector('[data-ip-plot]').firstElementChild).toBe(layer);
     expect([...host.querySelector('[data-ip-plot]').children].slice(1, 3).map((el) => el.tagName.toLowerCase())).toEqual(['svg', 'svg']);
   });
   it('ID-19: each point\'s size and the guide\'s gap are the design\'s px at every width, set as the page\'s measures and read by one rule for each kind of point', () => {
@@ -1858,11 +1913,17 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     expect(rulesOf(IP_CSS).filter((r) => r.at === FORCED_AT).map((r) => [r.selector, r.body])).toEqual([
       ['.ip-page [data-ip-ring]', 'box-shadow: none !important;'],
       ['.ip-page .ip-pin[aria-pressed="true"] [data-ip-ring]', 'outline: 2px solid Highlight; outline-offset: 2.5px;'],
-      ['.ip-page [data-ip-part="chart"] svg line, .ip-page [data-ip-part="chart"] svg path, .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"]', 'stroke: CanvasText !important;'],
-      ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"]', 'fill: CanvasText !important;'],
+      ['.ip-page [data-ip-part="chart"] svg line, .ip-page [data-ip-part="chart"] svg path, .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"], .ip-page [data-ip-held-ring]', 'stroke: CanvasText !important;'],
+      ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"], .ip-page [data-ip-held-mark] [data-ip-fill="ink"]', 'fill: CanvasText !important;'],
       ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"]', 'fill: Canvas !important;'],
-      ['.ip-page [data-ip-guide]', 'border-color: CanvasText !important; opacity: 1 !important;'],
+      ['.ip-page [data-ip-guide]', 'opacity: 1 !important;'],
+      ['.ip-page [data-ip-bar] [data-ip-piece]', 'forced-color-adjust: none;'],
+      ['.ip-page [data-ip-bar] [data-ip-piece="filled"]', 'background: CanvasText !important;'],
+      ['.ip-page [data-ip-bar] [data-ip-piece="empty"]', 'background: GrayText !important;'],
     ]);
+    // The chosen pin's span and guide are lines of the chart's drawings, so the strokes' rule reaches them (IE-6).
+    const chosen = draw(sample(10));
+    for (const sel of ['[data-ip-guide]', '[data-ip-span]']) expect(chosen.querySelector(sel).matches('.ip-page [data-ip-part="chart"] svg line'), sel).toBe(true);
     // What it reaches: each pin's ringed shape on the chart, the chosen one's among them, and no flat mark.
     const host = draw(sample(10));
     expect(host.querySelectorAll('[data-ip-plot] [data-ip-ring]')).toHaveLength(pageOf(sample(10)).pins.length);
@@ -1897,7 +1958,9 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     const again = ids(draw(sample(n)));
     expect(ids(host).filter((id) => again.includes(id))).toEqual([]);
     expect(new Set(ids(host)).size).toBe(ids(host).length);
-    expect(ids(host)).toHaveLength(page.pinsLegend.length);
+    // Each legend entry's, and the pin panel's, which the link under the legend names (Amendment D, IE-9).
+    expect([...host.querySelectorAll('[id]')].map((el) => (el === panelOf(host) ? 'panel' : el.parentElement.getAttribute('data-ip-part'))))
+      .toEqual([...page.pinsLegend.map(() => 'legend'), 'panel']);
   });
   it('ID-23: sample 1\'s quotes are signed as the book signs them, each caption one text: its night\'s and its thesis\'s; a thesis that names neither who wrote it nor when has none', () => {
     const host = draw(sample(1));
@@ -1914,6 +1977,178 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
     expect([...called.querySelectorAll('[data-ip-part="last-night"] figcaption')].map((c) => c.textContent)).toEqual(['Pellow’s desk · after the close, the call\'s own date']);
     const bare = draw(planted(1, (v) => { v.thesis.byline = null; v.thesis.date = null; }));
     expect(bare.querySelectorAll('[data-ip-part="thesis"] figcaption')).toHaveLength(0);
+  });
+});
+
+// ── AMENDMENT D: THE PAGE'S CHANGES ─────────────────────────────────────────────────────────────────────────────────
+// The key's date (IE-1), a view whose nights fail (IE-5), the chosen pin's span and guide (IE-6), the forced palette
+// outside the chart (IE-8) and the link to the panel (IE-9).
+
+const DATED = SAMPLES.filter((n) => { const p = pageOf(sample(n)); return p.chart !== null && p.chart.key.asOf !== null; });
+const PLOT_WIDTH = CHART_BOX.width - CHART_BOX.padLeft - CHART_BOX.padRight;
+/** A session's x in the box, read here from the box's own measures: session 0 at the plot's left, `sessions` at its right. */
+const xAt = (chart, s) => CHART_BOX.padLeft + (s / chart.sessions) * PLOT_WIDTH;
+/** A pin's span, as shares of the plot: its two sessions, or, where the two are one, half a session either side of it. */
+const spanAt = (chart, pin) => (pin.from === pin.to ? [pin.from - 0.5, pin.to + 0.5] : [pin.from, pin.to]).map((s) => acrossOf(xAt(chart, s)));
+/** The forced palette's rules whose selector an element matches, by their bodies. */
+const forcedOn = (el) => rulesOf(IP_CSS).filter((r) => r.at === FORCED_AT && el.matches(r.selector)).map((r) => r.body);
+
+describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () => {
+  it('IE-1: samples 5, 8 and 9 carry the key\'s date, and only they', () => {
+    expect(DATED).toEqual([5, 8, 9]);
+  });
+  it.each(DATED)('IE-1: sample %i draws the key\'s date after its two figures, in the view\'s own words, in the second ink at the key\'s size', (n) => {
+    const page = pageOf(sample(n));
+    const key = draw(sample(n)).querySelector('[data-ip-part="chart"]').firstElementChild;
+    expect(key.getAttribute('aria-hidden')).toBe('true');
+    const items = [...key.children];
+    expect(items).toHaveLength(3);
+    expect(items.slice(0, 2).map((el) => el.querySelector('[data-ip-figure]').textContent)).toEqual([page.chart.key.idea.text, page.chart.key.context.text]);
+    const date = items[2];
+    expect([date.tagName.toLowerCase(), date.hasAttribute('data-ip-as-of'), date.textContent, date.children.length]).toEqual(['span', true, page.chart.key.asOf, 0]);
+    expect(styleOf(date, 'color')).toBe(IB.ink2);
+    // The key's size: the row's measure, which the date takes, setting none of its own.
+    expect([styleOf(key, 'font-size'), styleOf(date, 'font-size')]).toEqual(['var(--ip-key)', null]);
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).chart && !DATED.includes(n)))('IE-1: sample %i, its last close final, draws no date on its key', (n) => {
+    const host = draw(sample(n));
+    expect(host.querySelectorAll('[data-ip-as-of]')).toHaveLength(0);
+    expect(host.querySelector('[data-ip-part="chart"]').firstElementChild.children).toHaveLength(2);
+  });
+  it('IE-5: sample 11 with no nights draws its chart and its three pins; the chosen pin\'s panel holds its fact and no night, and there is no "Last night"', () => {
+    const view = planted(11, (v) => { v.nights = []; });
+    expect(readIdeaView(view).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    const host = draw(view);
+    expect(partsOf(draw(sample(11)))).toContain('last-night');
+    expect(partsOf(host)).toEqual(partsOf(draw(sample(11))).filter((p) => p !== 'last-night'));
+    expect(pinButtons(host)).toHaveLength(3);
+    const page = pageOf(view);
+    for (const [k, b] of pinButtons(host).entries()) {
+      press(b);
+      expect(panelOf(host).querySelector('[data-ip-fact]').textContent, `pin ${k}`).toBe(page.pins[k].fact);
+      expect(host.querySelectorAll('[data-ip-night]'), `pin ${k}`).toHaveLength(0);
+    }
+  });
+  it.each(PIN_SAMPLES)('IE-6: sample %i, each pin chosen in turn: its span on the plot\'s foot, and the guide from its mark to the span\'s middle', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    const spread = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    page.pins.forEach((pin, k) => {
+      press(pinButtons(host)[k]);
+      const spans = [...host.querySelectorAll('[data-ip-span]')];
+      expect(spans, `pin ${k}`).toHaveLength(1);
+      const [from, to] = spanAt(page.chart, pin);
+      expect([shareOf(spans[0].getAttribute('x1')), shareOf(spans[0].getAttribute('x2'))], `pin ${k}`).toEqual([expect.closeTo(from, 9), expect.closeTo(to, 9)]);
+      expect([spans[0].getAttribute('y1'), spans[0].getAttribute('y2')]).toEqual(['100%', '100%']);
+      // A pin on one session: a tick one session wide, centred on it.
+      if (pin.from === pin.to) expect(to - from, `pin ${k}`).toBeCloseTo(acrossOf(PLOT_WIDTH / page.chart.sessions), 9);
+      // A short bar in the chosen ring's teal (PinMark's).
+      expect([styleOf(spans[0], 'stroke'), styleOf(spans[0], 'stroke-width')]).toEqual([IB.teal, '3']);
+      const guide = host.querySelector('[data-ip-guide]');
+      expect([shareOf(guide.getAttribute('x1')), shareOf(guide.getAttribute('y1'))], `pin ${k}`).toEqual([expect.closeTo(acrossOf(spread[k].x), 9), expect.closeTo(downOf(spread[k].y), 9)]);
+      expect(shareOf(guide.getAttribute('x2')), `pin ${k}`).toBeCloseTo((from + to) / 2, 9);
+      expect(guide.getAttribute('y2')).toBe('100%');
+      // Upright where the spread left the pin at the model's place, slanted where it moved it.
+      const moved = spread[k].x !== model[k].x;
+      expect(guide.getAttribute('x1') === guide.getAttribute('x2'), `pin ${k}`).toBe(!moved);
+    });
+  });
+  it('IE-6: sample 10\'s first three pins are drawn off their spans, so their guides slant; its last two stand on theirs', () => {
+    const page = pageOf(sample(10));
+    const host = draw(sample(10));
+    const slants = page.pins.map((_, k) => {
+      press(pinButtons(host)[k]);
+      const guide = host.querySelector('[data-ip-guide]');
+      return shareOf(guide.getAttribute('x2')) - shareOf(guide.getAttribute('x1'));
+    });
+    expect(slants.map((d) => d > 1e-9)).toEqual([true, true, true, false, false]);
+    expect(slants.slice(3)).toEqual([0, 0]);
+  });
+  it('IE-6: with no pin there is no span and no guide (samples 2 and 8), and the span\'s drawing holds no words', () => {
+    for (const n of [2, 8]) {
+      const host = draw(sample(n));
+      expect(host.querySelectorAll('[data-ip-pin-span-layer], [data-ip-span], [data-ip-guide]'), `sample ${n}`).toHaveLength(0);
+    }
+    const layer = draw(sample(10)).querySelector('[data-ip-pin-span-layer]');
+    expect([layer.textContent, layer.getAttribute('aria-hidden'), layer.getAttribute('focusable')]).toEqual(['', 'true', 'false']);
+  });
+  it('IE-8: the second mark\'s ring and centre are marked for the forced palette: sample 1 shaken, sample 2 not', () => {
+    const marks = (n) => [...draw(sample(n)).querySelectorAll('[data-ip-part="held"] svg *')]
+      .map((el) => [el.tagName.toLowerCase(), el.hasAttribute('data-ip-held-ring'), el.getAttribute('data-ip-fill')]);
+    expect([pageOf(sample(1)).held.form, pageOf(sample(2)).held.form]).toEqual(['shaken', 'none']);
+    expect(marks(1)).toEqual([['circle', true, null], ['circle', false, 'ink']]);
+    expect(marks(2)).toEqual([['circle', true, null]]);
+    expect(draw(sample(1)).querySelector('[data-ip-part="held"] svg').hasAttribute('data-ip-held-mark')).toBe(true);
+  });
+  it('IE-8: the forced palette\'s rule reaches the second mark\'s ring and centre, in the text colour, and each piece of the bar, filled in the text colour and empty in the grey', () => {
+    const host = draw(sample(1));
+    expect(forcedOn(host.querySelector('[data-ip-held-ring]'))).toEqual(['stroke: CanvasText !important;']);
+    expect(forcedOn(host.querySelector('[data-ip-held-mark] [data-ip-fill="ink"]'))).toEqual(['fill: CanvasText !important;']);
+    const pieces = [...host.querySelectorAll('[data-ip-part="foot"] [data-ip-bar] > *')];
+    expect(new Set(pieces.map((p) => p.getAttribute('data-ip-piece')))).toEqual(new Set(['filled', 'empty']));
+    for (const p of pieces) {
+      const filled = p.getAttribute('data-ip-piece') === 'filled';
+      expect(forcedOn(p)).toEqual(['forced-color-adjust: none;', `background: ${filled ? 'CanvasText' : 'GrayText'} !important;`]);
+      // Marked as it is drawn: filled in the second ink, empty in the hairline's.
+      expect(styleOf(p, 'background')).toBe(filled ? IB.ink2 : IB.hair2);
+    }
+  });
+  it.each(SAMPLES.filter((n) => pageOf(sample(n)).foot))('IE-8: sample %i: every piece of the foot\'s bar is marked, filled exactly where it is drawn filled', (n) => {
+    const pieces = [...draw(sample(n)).querySelector('[data-ip-part="foot"] [data-ip-bar]').children];
+    expect(pieces.length).toBe(pageOf(sample(n)).foot.of);
+    expect(pieces.map((p) => p.getAttribute('data-ip-piece'))).toEqual(pieces.map((p) => (styleOf(p, 'background') === IB.ink2 ? 'filled' : 'empty')));
+  });
+  it('IE-8: only the second mark and the foot carry those marks: the names\' tiles, whose gauge is the book\'s LineGauge, carry none', () => {
+    for (const n of SAMPLES) {
+      const host = draw(sample(n));
+      for (const el of host.querySelectorAll('[data-ip-held-mark], [data-ip-held-ring]')) expect(el.closest('[data-ip-part="held"]'), `sample ${n}`).not.toBeNull();
+      for (const el of host.querySelectorAll('[data-ip-piece]')) expect(el.closest('[data-ip-part="foot"]'), `sample ${n}`).not.toBeNull();
+      expect(host.querySelectorAll('[data-ip-part="names"] [data-ip-fill]'), `sample ${n}`).toHaveLength(0);
+    }
+  });
+  it.each(PIN_SAMPLES)('IE-9: sample %i: under the legend, a link in the chosen pin\'s own words to its panel, by the panel\'s id; it follows each pin chosen', (n) => {
+    const page = pageOf(sample(n));
+    const host = draw(sample(n));
+    const linkOf = () => host.querySelector('[data-ip-to-panel]');
+    expect(linkOf().tagName.toLowerCase()).toBe('a');
+    expect(linkOf().previousElementSibling.getAttribute('data-ip-part')).toBe('legend');
+    expect(linkOf().getAttributeNames().sort()).toEqual(['class', 'data-ip-to-panel', 'href', 'style']);
+    expect(linkOf().textContent).toBe(page.pins[openingPin(page.pins)].fact);
+    const panel = panelOf(host);
+    expect(panel.id).toMatch(/^_r_[0-9a-z]+_$/);
+    expect(linkOf().getAttribute('href')).toBe(`#${panel.id}`);
+    expect(document.getElementById(linkOf().getAttribute('href').slice(1))).toBe(panel);
+    page.pins.forEach((pin, k) => {
+      press(pinButtons(host)[k]);
+      expect([linkOf().textContent, textNodesOf(linkOf()).length], `pin ${k}`).toEqual([pin.fact, 1]);
+      expect(linkOf().getAttribute('href'), `pin ${k}`).toBe(`#${panelOf(host).id}`);
+    });
+  });
+  it('IE-9: with no pin there is no link and no panel id (samples 2 and 8)', () => {
+    for (const n of [2, 8]) {
+      const host = draw(sample(n));
+      expect([host.querySelectorAll('a, [href]').length, panelOf(host)], `sample ${n}`).toEqual([0, null]);
+    }
+  });
+  it('IE-9: the link is drawn on a phone and a narrow page and hidden from 900 px, by the page\'s one rule for it: nothing new on a wide page', () => {
+    expect(rulesOf(IP_CSS).filter((r) => /to-panel/.test(r.selector)).map((r) => [r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`), r.selector, r.body]))
+      .toEqual([[true, '.ip-to-panel', 'display: none;']]);
+    expect(wideRule('.ip-to-panel')).toBe('display: none;');
+    // Nothing in its own style hides it below 900 px.
+    const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
+    expect(link.className).toBe('ip-to-panel');
+    expect(['display', 'visibility', 'width', 'height', 'position', 'clip', 'opacity', 'overflow'].map((p) => styleOf(link, p))).toEqual(Array(8).fill(null));
+  });
+  it('IE-9: the link moves nothing itself: it has no handler, and no page module names a scroll, a focus or the address\'s fragment (and the check sees each planted)', () => {
+    const moves = (src) => [...namesIn(nodesOf(src))].filter((name) => /^scroll|^focus$|^blur$|^hash$|^hashchange$|^onhashchange$/i.test(name));
+    for (const f of PAGE_FILES) expect(moves(sourceOf(f)), f).toEqual([]);
+    for (const p of ['el.scrollIntoView();', 'window.scrollTo(0, 1);', 'el.focus();', 'const h = loc.hash;', 'el.scrollBy(0, 1);', "const f = el['focus'];"]) {
+      expect(moves(p).length, p).toBeGreaterThan(0);
+    }
+    const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
+    expect(link.getAttributeNames().filter((a) => /^on/i.test(a))).toEqual([]);
+    expect(activityIn(sourceOf('IdeaPageChart.jsx'))).toEqual([]);
   });
 });
 

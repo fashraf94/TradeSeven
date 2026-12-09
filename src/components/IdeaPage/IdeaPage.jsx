@@ -23,12 +23,15 @@
 // pins have moved up a place, keeps the same pin pressed; a pin no longer in the view gives way to the opening pin.
 // "Last night" is left out while the selected pin's night is the newest (repeatsLastNight).
 //
+// THE PANEL'S ID (Amendment D, IE-9). The pin panel takes an id from useId, and the chart block's link under the legend
+// points to it, so on a phone, where the panel stands below the names, a reader can go from the chart to it.
+//
 // THE HUB'S RULES (spec RP-1, RP-7, RP-13). No effect, timer, listener, observer or read; no ref and no measure; event
 // handlers are React props. Imports: React, the model, this folder's parts and style, and the book's (PracticeField/).
 //
 // Plain words only in this file (spec RP-16): the app's style scanner reads it.
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { THESIS_PARTS, readIdeaView, openingPin, nightOf, lastNight, repeatsLastNight } from './ideaPageModel';
 import ChartBlock from './IdeaPageChart';
 import { Head, SellingLine, Marks, Thesis, Names, LastNight, PinPanel, NoPins, Foot } from './IdeaPageParts';
@@ -51,6 +54,7 @@ function pinNames(pins) {
 export default function IdeaPage({ view }) {
   const read = useMemo(() => readIdeaView(view), [view]);
   const [chosen, setChosen] = useState(null);
+  const panelId = useId();
   if (!read.readable) return null;
   const page = read.page;
   const running = RUNNING.includes(page.state);
@@ -82,14 +86,14 @@ export default function IdeaPage({ view }) {
         <div className="ip-row">
           <div className="ip-col ip-run">
             {running && page.chart ? (
-              <ChartBlock chart={page.chart} pins={pins} legend={page.pinsLegend} selected={selected} onSelect={(k) => setChosen(names[k])} />
+              <ChartBlock chart={page.chart} pins={pins} legend={page.pinsLegend} selected={selected} onSelect={(k) => setChosen(names[k])} panel={panelId} />
             ) : null}
             {page.names ? <div className="ip-names-box"><Names names={page.names} /></div> : null}
             {showLast ? <div className="ip-last-box"><LastNight label={page.nightLabels.last} night={newest} /></div> : null}
           </div>
           {running ? (
             <div className="ip-col ip-side">
-              {pin ? <PinPanel pin={pin} night={nightOf(pin, nights)} label={page.nightLabels ? page.nightLabels.call : null} more={page.morePins} /> : null}
+              {pin ? <PinPanel id={panelId} pin={pin} night={nightOf(pin, nights)} label={page.nightLabels ? page.nightLabels.call : null} more={page.morePins} /> : null}
               {!pin && page.noPins !== null ? <NoPins text={page.noPins} /> : null}
               {page.foot ? <Foot foot={page.foot} /> : null}
             </div>
