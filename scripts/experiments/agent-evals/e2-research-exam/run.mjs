@@ -22,12 +22,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlink
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { ACTION_WORST, AGENT_DOC, AGENT_ID, CAPS, CASES, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, CAPS, CASES, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
 import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
 import { windowAt, investigationWindow, otherLocks, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
-import { blindPacketOf, countsMarkdown, quotedOf } from './report.mjs';
+import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf } from './report.mjs';
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -169,18 +169,21 @@ export async function runExam(deps, opts) {
   const droppedFile = path.join(dir, 'f-dropped.json');
   const dropped = existsSync(droppedFile) ? JSON.parse(readFileSync(droppedFile, 'utf8')) : [];
   const blindFile = path.join(dir, 'blind-answers.json');
-  const blind = existsSync(blindFile) ? JSON.parse(readFileSync(blindFile, 'utf8')).byInvestigation ?? null : null;
-  const readings = readingsOf(facts, { blind, dropped });
+  // the blind read's table, by packet number (blindAnswersOf refuses a partial one), mapped through the packet's key
+  const keyFile = path.join(dir, 'blind-key.json');
+  const blind = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  const readings = readingsOf(facts, { blind, dropped, script });
   const cost = costOf(records);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
   writeFileSync(path.join(dir, 'counts.md'), countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } }));
-  if (records.filter((r) => r.run === 1).length === CASES.length) {
+  if (records.filter((r) => BLIND_RUNS.includes(r.run)).length === CASES.length * BLIND_RUNS.length) {
     const packet = blindPacketOf(records);
     writeFileSync(path.join(dir, 'blind-packet.md'), packet.text);
     writeFileSync(path.join(dir, 'blind-key.json'), json({ seedNote: 'packet number to case: never sent with the packet', key: packet.key }));
   }
-  writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records)));
+  const skip = [...facts.filter((x) => x.incomplete).map((x) => x.id), ...facts.filter((x) => dropped.some((d) => d.caseId === x.caseId)).map((x) => x.id)];
+  writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records, { skip })));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
   return { dir, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };

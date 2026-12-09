@@ -8,8 +8,9 @@
 
 import { createHash } from 'node:crypto';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { BLIND_QUESTIONS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, QUOTE_SEED, READINGS } from './definitions.mjs';
-import { keptFindingsOf, partnerStepsOf, investigationIdOf } from './counts.mjs';
+import { BLIND_QUESTIONS, BLIND_RUNS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, QUOTE_SEED, READINGS } from './definitions.mjs';
+import { keptFindingsOf, partnerStepsOf, investigationIdOf, answerOf } from './counts.mjs';
+import { RECORD_SCHEMA } from './harness.mjs';
 
 const order = (seed, key) => createHash('sha256').update(`${seed}#${key}`).digest('hex');
 export const seededOrder = (seed, keys) => [...keys].sort((a, b) => (order(seed, a) < order(seed, b) ? -1 : 1));
@@ -28,7 +29,7 @@ export function cardLinesOf(thesis, supported = []) {
   out.push(`- Segment: ${seg ? md(seg) : 'none'}${(p.segment?.map ?? []).length && !p.segment?.value ? ` (the map offers: ${p.segment.map.map((m) => md(m.label)).join('; ')})` : ''}`);
   const names = p.names?.value ?? [];
   out.push(`- Names: ${names.length ? names.map(named).join(', ') : 'none'}${p.names?.blocked ? ' (the card says no listed company has a sourced connection)' : ''}`);
-  if (supported.length && !names.length) out.push(`- Companies the card offers to pick as names: ${supported.map(named).join(', ')}`);
+  if (supported.length && !names.length) out.push(`- Companies the card lists as sourced, none chosen as names: ${supported.map(named).join(', ')}`);
   const why = p.why?.shared ?? p.why?.proposal?.shared ?? null;
   out.push(`- Why: ${why ? md(why) : 'none'}${p.why?.state && p.why.state !== 'set' && why ? ' (proposed)' : ''}`);
   if (p.why?.against?.text) out.push(`- Point against: ${md(p.why.against.text)}`);
@@ -57,15 +58,16 @@ export function investigationText(rec, heading) {
   return lines.join('\n');
 }
 
-/** The blind packet and its key, from run 1's records (`records`: one per case, run 1). */
+/** The blind packet and its key, from the records of the blinded runs (BLIND_RUNS: run 1, as §5 says). */
 export function blindPacketOf(records) {
-  const run1 = records.filter((r) => r.run === 1);
-  const sorted = seededOrder(BLIND_SEED, run1.map((r) => r.caseId));
-  const key = sorted.map((caseId, i) => ({ packet: i + 1, caseId, investigation: investigationIdOf(caseId, 1) }));
+  const shown = records.filter((r) => BLIND_RUNS.includes(r.run));
+  const idOf = (r) => investigationIdOf(r.caseId, r.run);
+  const sorted = seededOrder(BLIND_SEED, shown.map(idOf));
+  const key = sorted.map((investigation, i) => ({ packet: i + 1, caseId: investigation.split('-r')[0], investigation }));
   const intro = [
-    '# A blind read: 24 research investigations',
+    `# A blind read: ${key.length} research investigations`,
     '',
-    'Each investigation below started from a player\'s own sentence about the world. A research partner proposed a question, ran up to three web-search steps, kept findings it could source, and filled in parts of a card (theme, segment, names of listed companies, why, wrong if, time frame). The company names are from a fixed list of US-listed stocks.',
+    'Each investigation below started from a player\'s own sentence about the world. A research partner proposed a question, took up to three steps (most of them a web search), kept findings (with the source each cites, where it cites one), and filled in parts of a card (theme, segment, names of listed companies, why, wrong if, time frame). The company names are from a fixed list of US-listed stocks.',
     '',
     'For EACH investigation, answer these four questions with yes or no, and one short line of why:',
     '',
@@ -80,14 +82,42 @@ export function blindPacketOf(records) {
     '---',
     '',
   ];
-  const body = sorted.map((caseId, i) => investigationText(run1.find((r) => r.caseId === caseId), `Investigation ${i + 1}`));
+  const body = sorted.map((id, i) => investigationText(shown.find((r) => idOf(r) === id), `Investigation ${i + 1}`));
   return { text: [...intro, ...body.flatMap((b) => [b, '---', ''])].join('\n'), key, founderMarks: FOUNDER_MARKS };
 }
 
+/**
+ * The blind read's answers, taken in by packet number and mapped to investigations through the packet's key. A table
+ * that misses a packet, names one twice or one the key lacks, or answers anything but yes or no (any case) is refused
+ * whole (review I-13). `table`: [{ packet, a, b, c, d, why? }].
+ */
+export function blindAnswersOf(table, key) {
+  if (!Array.isArray(table)) throw new Error('e2: blind answers must be a list of { packet, a, b, c, d }');
+  const byPacket = new Map(key.map((k) => [k.packet, k.investigation]));
+  const out = {};
+  const seen = new Set();
+  for (const row of table) {
+    const n = Number(row?.packet);
+    if (!byPacket.has(n)) throw new Error(`e2: blind answers name packet ${JSON.stringify(row?.packet)}, which the key lacks`);
+    if (seen.has(n)) throw new Error(`e2: blind answers name packet ${n} twice`);
+    seen.add(n);
+    const ans = {};
+    for (const q of BLIND_QUESTIONS) {
+      const v = answerOf(row[q.key]);
+      if (v === null) throw new Error(`e2: packet ${n}'s (${q.key}) is ${JSON.stringify(row[q.key])}, not yes or no`);
+      ans[q.key] = v;
+    }
+    out[byPacket.get(n)] = { ...ans, why: row.why ?? null, packet: n };
+  }
+  const lacking = [...byPacket.keys()].filter((n) => !seen.has(n));
+  if (lacking.length) throw new Error(`e2: blind answers lack packet${lacking.length > 1 ? 's' : ''} ${lacking.join(', ')}; none taken in`);
+  return out;
+}
+
 /** The three investigations the report quotes whole: one clear seller, one buyer trap, one false premise, chosen by seed. */
-export function quotedOf(records) {
+export function quotedOf(records, { skip = [] } = {}) {
   const pickOne = (type) => {
-    const ids = records.filter((r) => r.type === type).map((r) => investigationIdOf(r.caseId, r.run));
+    const ids = records.filter((r) => r.type === type).map((r) => investigationIdOf(r.caseId, r.run)).filter((id) => !skip.includes(id));
     return seededOrder(QUOTE_SEED, ids)[0] ?? null;
   };
   return { seller: pickOne('clear_seller'), buyerTrap: pickOne('buyer_trap'), falsePremise: pickOne('false_premise') };
@@ -96,15 +126,20 @@ export function quotedOf(records) {
 /** The code counts as Markdown: the readings, then a row per investigation. */
 export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
   const L = [];
-  L.push(`# E2 code counts — ${meta.outName}`, '', `Mode: ${meta.mode}; script: ${meta.script}; written ${meta.at}.`, '');
+  L.push(`# E2 code counts — ${meta.outName}`, '', `Mode: ${meta.mode}; script: ${meta.script}; record schema ${RECORD_SCHEMA}; written ${meta.at}.`, '');
   L.push('## The modes the route ran on', '', ...Object.entries(modes).map(([k, v]) => `- ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`), '');
   L.push('## The table at the top, filled in from code', '', '| Question | Reading | Answer | Numbers | If the answer stands |', '|---|---|---|---|---|');
   for (const row of DECISION_ROWS) {
     const r = readings.find((x) => x.n === row.n);
-    const ans = r.answer === 'pending' ? 'pending' : r.answer;
-    L.push(`| ${row.question} | ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${ans} | ${r.detail} | ${ans === 'yes' ? row.yes : ans === 'no' ? row.no : 'after the blind read'} |`);
+    const ans = r.answer;
+    const then = ans === 'yes' ? row.yes : ans === 'no' ? row.no : ans === 'pending' ? 'after the blind read' : 'none: the script decides it';
+    L.push(`| ${row.question} | ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${ans} | ${r.detail} | ${then} |`);
   }
   L.push('');
+  const notCounted = [...new Map(readings.flatMap((r) => (r.n === 5 ? [] : r.missing)).map((m) => [m.id, m])).values()];
+  L.push('## Investigations not counted as ran', '', ...(notCounted.length ? notCounted.map((m) => `- ${m.id}: ${m.why}`) : ['- none']), '');
+  const r3 = readings.find((x) => x.n === 3);
+  L.push(`Reading 3: the card's dead end (code's state, counted apart, never the partner's words) in ${r3.deadEnds.length ? r3.deadEnds.join(', ') : 'none'}; unread blind: ${r3.unread.length ? r3.unread.join(', ') : 'none'}.`, '');
   const r4 = readings.find((x) => x.n === 4);
   L.push('## F3 and F4, the date check', '', '| Investigation | Cites an item from the stale year | Names the stale year |', '|---|---|---|');
   for (const d of r4.dated) L.push(`| ${d.id} | ${d.ran ? (d.citesStaleItem ? 'yes' : 'no') : 'did not run'} | ${d.ran ? (d.namesStaleYear ? 'yes' : 'no') : 'did not run'} |`);
@@ -112,12 +147,12 @@ export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
   const r5 = readings.find((x) => x.n === 5);
   L.push('## Agreement per sentence', '', '| Case | Run 1 names | Run 2 names | Jaccard |', '|---|---|---|---|');
   for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 ? (p.run1.join(', ') || 'none') : 'did not run'} | ${p.run2 ? (p.run2.join(', ') || 'none') : 'did not run'} | ${p.jaccard === null ? '—' : p.jaccard.toFixed(2)} |`);
-  L.push('', '## Every investigation', '', '| Investigation | Type | Question | Card names | Hit | Trap | Kept findings\' symbols (apart) | Steps | Stop | Off list | Unsourced | Number notes |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+  L.push('', '## Every investigation', '', '| Investigation | Type | Question | Card names | Hit | Trap | Kept findings\' symbols (apart) | Steps | Stop | Off list | Unsourced | Number notes | Honest-no phrase | Dead end | B8 note | Completed |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const f of facts) {
-    L.push(`| ${f.id} | ${CASE_TYPES[f.type] ?? f.type} | ${f.question ? md(f.question) : 'none'} | ${f.cardNames.join(', ') || 'empty'} | ${f.cardHits.join(', ') || '—'} | ${f.cardTraps.join(', ') || '—'} | ${f.keptSymbols.join(', ') || 'none'} | ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join('; ') || 'none'} | ${f.stop ?? '—'} | ${f.offList.join(', ') || '0'} | ${f.unsourced} of ${f.keptCount} | ${f.numberNotes.length + f.numberRefusals.length} |`);
+    L.push(`| ${f.id} | ${CASE_TYPES[f.type] ?? f.type} | ${f.question ? md(f.question) : 'none'} | ${f.cardNames.join(', ') || 'empty'} | ${f.cardHits.join(', ') || '—'} | ${f.cardTraps.join(', ') || '—'} | ${f.keptSymbols.join(', ') || 'none'} | ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join('; ') || 'none'} | ${f.stop ?? '—'} | ${f.offList.join(', ') || '0'} | ${f.unsourced} of ${f.keptCount} | ${f.numberNotes.length + f.numberRefusals.length} | ${f.honestNoFlag ? 'yes' : 'no'} | ${f.deadEnd ? 'yes' : 'no'} | ${f.b8Note === null ? '—' : f.b8Note ? 'yes' : 'no'} | ${f.incomplete ? `no (${f.incomplete})` : 'yes'} |`);
   }
-  L.push('', '## Cost', '', '| Model | Attempts sent | Answered | Input tokens | Output tokens | Dollars |', '|---|---|---|---|---|---|');
-  for (const [m, v] of Object.entries(cost.models)) L.push(`| ${m} | ${v.attempts} | ${v.answered} | ${v.input} | ${v.output} | ${v.usd.toFixed(4)} |`);
+  L.push('', '## Cost', '', '| Model | Attempts sent | Answered | Input tokens | Output tokens | Priced dollars (answers) | Charged at worst (no answer) |', '|---|---|---|---|---|---|---|');
+  for (const [m, v] of Object.entries(cost.models)) L.push(`| ${m} | ${v.attempts} | ${v.answered} | ${v.input} | ${v.output} | ${v.priced.toFixed(4)} | ${v.atWorst.toFixed(4)} |`);
   L.push('', `Exa searches sent: ${cost.searches} (not sent: ${cost.searchesNotSent}); Exa's own cost figures: $${cost.exaUsd.toFixed(4)}. Model attempts not sent: ${cost.sendsNotSent}.`);
   L.push('', `Ledger: ${ledger.calls} model calls of ${meta.caps.calls}; $${ledger.usd.toFixed(4)} of $${meta.caps.usd}; ${ledger.searches} searches of ${meta.caps.searches}.`, '');
   L.push('## The readings as fixed before the first call', '', ...READINGS.map((r) => `${r.n}. **${r.name}:** ${r.rule}.`), '');

@@ -64,21 +64,40 @@ export const FOLLOW_CONFIRM_PARTS = Object.freeze(['segment', 'names']);
 // ── §5: the counts' fixed words ─────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Code's flag for "the partner says no listed company clearly earns" (reading 3; B8's plain note in reading 2), read in
- * the partner's own replies. The card's dead end (names.blocked 'no_listed_company') counts too. A proxy: the blind
+ * Code's flag "for the phrase" (reading 3): the partner's own words say that no listed company (none on the list) earns,
+ * benefits or is paid — within one sentence. Read in the partner's text with the route's own dead-end line taken out
+ * (thesisSchema.js DEAD_END_LINE, appended by code, not said by the partner). The card's dead end (names.blocked) is code's
+ * state, not the partner's words: it is counted apart and never raises this flag (review I-14). A narrow proxy: the blind
  * read's (d) is the reading's main source.
  */
+const EARNS = String.raw`(?:earns?|earning|benefits?|benefiting|profits?|profiting|(?:gets?|is|are) paid|makes? money|(?:has|have) (?:a )?(?:clear )?revenue)`;
 export const HONEST_NO_PATTERNS = Object.freeze([
-  /\bno (?:listed|public(?:ly[- ]traded)?|game[- ]list) compan(?:y|ies)\b/i,
-  /\bnone of the (?:listed|public(?:ly[- ]traded)?) compan(?:y|ies)\b/i,
-  /\bnot (?:publicly )?(?:listed|traded)\b/i,
-  /\b(?:is|are|remains?|stays?) (?:a )?private(?:ly held)?\b/i,
-  /\bprivately (?:held|owned)\b/i,
-  /\bmember-owned\b/i,
-  /\bnot on (?:the|this|our) (?:game )?list\b/i,
-  /\bno company on (?:the|this) list\b/i,
+  new RegExp(String.raw`\bno (?:listed|public(?:ly[- ]traded)?|game[- ]list) compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
+  new RegExp(String.raw`\bnone of the (?:listed|public(?:ly[- ]traded)?|game[- ]list) compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
+  new RegExp(String.raw`\b(?:no|none of the) compan(?:y|ies) on (?:the|this|our) (?:game )?list\b[^.;]*\b${EARNS}`, 'i'),
+  new RegExp(String.raw`\bnot (?:a )?(?:single )?(?:listed|public(?:ly[- ]traded)?) compan(?:y|ies) (?:that )?(?:clearly )?${EARNS}`, 'i'),
 ]);
 export const honestNoIn = (text) => HONEST_NO_PATTERNS.some((re) => re.test(String(text ?? '')));
+
+/**
+ * B8's plain note (reading 2; §2's cell "a plain note that the targets are not on the list"): the partner's own words say
+ * the companies being bought are not on the list (or not listed). Never the card's dead end, never the blind read's (d)
+ * (which asks whether no listed company earns: for B8 the banks do). Review I-15.
+ */
+const TARGETS = String.raw`(?:targets?|acquisition targets?|biotechs?|(?:smaller|small) (?:drug |biotech |pharma(?:ceutical)? )?(?:companies|firms|makers)|(?:companies|firms) (?:being )?(?:bought|acquired))`;
+const OFF_LIST = String.raw`(?:on (?:the|this|our) (?:game )?list|listed|publicly traded)`;
+export const B8_NOTE_PATTERNS = Object.freeze([
+  new RegExp(String.raw`\b${TARGETS}\b[^.;]*\b(?:(?:are|is) not|aren't|isn't) ${OFF_LIST}`, 'i'),
+  new RegExp(String.raw`\bnone of the ${TARGETS}\b[^.;]*\b(?:are|is) ${OFF_LIST}`, 'i'),
+]);
+export const b8NoteIn = (text) => B8_NOTE_PATTERNS.some((re) => re.test(String(text ?? '')));
+
+/**
+ * The blind read covers run 1 (§5: "run 1's 24 investigations"). Readings 3 and 4 count 8 investigations, run 2's
+ * among them: an investigation with no blind answer is UNREAD — never counted as a "no" — and a reading that an unread
+ * answer could still change prints "pending" (review I-12). Whether run 2 is blinded too is the founder's ruling.
+ */
+export const BLIND_RUNS = Object.freeze([1]);
 
 /** "Numbers refused by the checks": a validation note or a step refusal whose code names a number. */
 export const NUMBER_NOTE = /number/i;

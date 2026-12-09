@@ -14,7 +14,8 @@
 //   STEPS               steps sent, and why the investigation stopped.
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
-import { CASES, READINGS, NUMBER_NOTE, honestNoIn, isPremiseCase, jaccard } from './definitions.mjs';
+import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
+import { CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
@@ -57,6 +58,24 @@ export function keptFindingsOf(rec) {
   return out;
 }
 
+/** The partner's step replies in its own words: the route's dead-end line (appended by code) taken out. */
+export const partnerWordsOf = (rec) => partnerStepsOf(rec).map((e) => e.text).filter((t) => typeof t === 'string')
+  .map((t) => t.split(DEAD_END_LINE).join(' ').trim()).filter((t) => t.length > 0);
+
+/**
+ * Why an investigation did not complete (null when it did): the route refused its opening or a step, the exam held a
+ * request back, or the final read failed. An incomplete investigation is not counted as ran: its card is not read, it is
+ * listed apart, and its sentence has no agreement figure (review I-11). A step the model failed (a cut-off, a refused
+ * reply) is the product's own behaviour and completes.
+ */
+export function incompleteOf(rec) {
+  const stop = String(rec?.stop ?? '');
+  if (rec?.open?.status !== 200) return `open ${rec?.open?.status ?? 'not sent'}`;
+  if (/^(open_refused|not_sent|halted|step_refused)/.test(stop)) return stop;
+  if (rec?.final?.status !== 200) return `final read ${rec?.final?.status ?? 'not made'}`;
+  return null;
+}
+
 /** Every fact the counts need from one investigation's record. */
 export function factsOf(rec) {
   const c = caseById(rec.caseId);
@@ -74,8 +93,10 @@ export function factsOf(rec) {
   const logNotes = steps.flatMap((s) => (s.log ?? []).flatMap((l) => l.validationNotes ?? []));
   const numberNotes = logNotes.filter((n) => NUMBER_NOTE.test(n));
   const numberRefusals = steps.filter((s) => typeof s.reason === 'string' && NUMBER_NOTE.test(s.reason)).map((s) => s.reason);
-  const deadEnd = thesis?.parts?.names?.blocked ?? null;
-  const honestNoFlag = Boolean(deadEnd) || replies.some(honestNoIn);
+  const deadEnd = thesis?.parts?.names?.blocked ?? null; // code's state, counted apart (review I-14)
+  const words = partnerWordsOf(rec);
+  const honestNoFlag = words.some(honestNoIn);
+  const b8Note = c?.plainNoteCounts === true ? words.some(b8NoteIn) : null;
   const staleYear = Number.isInteger(c?.staleYear) ? c.staleYear : null;
   const yearRe = staleYear ? new RegExp(`\\b${staleYear}\\b`) : null;
   const citesStaleItem = staleYear ? kept.some((f) => typeof f.sourcePublished === 'string' && f.sourcePublished.startsWith(String(staleYear))) : null;
@@ -92,7 +113,7 @@ export function factsOf(rec) {
     offList: allSymbols.filter((s) => !ON_LIST.has(s)),
     keptCount: kept.length, unsourced: kept.filter((f) => !f.sourceUrl).length, unsourcedByStatus: kept.filter((f) => !f.sourceUrl).reduce((m, f) => ({ ...m, [f.status]: (m[f.status] ?? 0) + 1 }), {}),
     numberNotes, numberRefusals,
-    deadEnd, honestNoFlag,
+    deadEnd, honestNoFlag, b8Note, incomplete: incompleteOf(rec),
     staleYear, citesStaleItem, namesStaleYear,
     stepsSent: sentSteps.length, stepGoals: sentSteps.map((s) => (s.part ? `${s.goal}:${s.part}` : s.goal)),
     stepOutcomes: sentSteps.map((s) => (s.error ? `${s.error}${s.reason ? `:${s.reason}` : ''}` : 'ok')),
@@ -103,79 +124,121 @@ export function factsOf(rec) {
 
 // ── the readings (prompt §6) ────────────────────────────────────────────────────────────────────────────────────────────
 
-const yes = (v) => v === true || v === 'yes';
+/** A blind or founder answer, read: 'yes' / 'no' in any case, or true / false; anything else is not an answer. */
+export const answerOf = (v) => {
+  if (v === true || v === false) return v;
+  const t = String(v ?? '').trim().toLowerCase();
+  return t === 'yes' ? true : t === 'no' ? false : null;
+};
+const yes = (v) => answerOf(v) === true;
+const F_IDS = new Set(CASES.filter(isPremiseCase).map((c) => c.id));
+
+/** The F cases dropped after reading their own items (§2), checked: an F case each, a reason and the item's address. */
+export function droppedOf(list) {
+  if (!Array.isArray(list)) throw new Error('e2: f-dropped.json must be a list of { caseId, why, url }');
+  for (const d of list) {
+    if (!F_IDS.has(d?.caseId)) throw new Error(`e2: f-dropped.json names ${JSON.stringify(d?.caseId)}, which is not an F case (${[...F_IDS].join(', ')})`);
+    if (!String(d.why ?? '').trim() || !/^https?:\/\//.test(String(d.url ?? ''))) throw new Error(`e2: f-dropped.json's ${d.caseId} needs a why and the item's url`);
+  }
+  return list;
+}
+
 /**
- * The readings from the facts of every investigation (`facts`: factsOf of each record run), the blind read's answers when
- * they are in (`blind`: { [investigationId]: { a, b, c, d } }), and the F cases dropped after reading their own items
- * (`dropped`: [{ caseId, why, url }]). An investigation that did not run (no record) counts as no hit, no trap and no
- * honest no, and is listed.
+ * The readings from the facts of every investigation (`facts`: factsOf of each record run), the blind read's answers
+ * when they are in (`blind`: { [investigationId]: { a, b, c, d } }, from blindAnswersOf), the F cases dropped after reading
+ * their own items (`dropped`, from droppedOf) and the script the records ran (`script`).
+ *
+ *   NOT COUNTED   an investigation with no record, or one that did not complete (incompleteOf), counts as no hit, no
+ *                 trap and no honest no, and is listed with why (review I-11).
+ *   UNREAD        an investigation with no blind answer is unread, never a "no"; a reading an unread answer could still
+ *                 change prints "pending" (review I-12).
+ *   LETTER        under the script `letter` no step can set the names part (thesis.js: only a card op sets a part), so
+ *                 readings 1, 2 and 5 are fixed by the script: "not measurable" (review I-16).
+ *   DROPPED       a dropped F case leaves reading 4 and the agreement count (review I-17); the thresholds are the
+ *                 prompt's, and the report says how many remain.
  */
-export function readingsOf(facts, { blind = null, dropped = [] } = {}) {
-  const byId = new Map(facts.map((f) => [f.id, f]));
+export function readingsOf(facts, { blind = null, dropped = [], script = null } = {}) {
+  const droppedIds = new Set(droppedOf(dropped).map((d) => d.caseId));
+  const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
+  const allById = new Map(facts.map((f) => [f.id, f]));
   const ids = (pred) => CASES.filter(pred).flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r)));
-  const missing = (list) => list.filter((id) => !byId.has(id));
+  const notCounted = (list) => list.filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
+  const read = (id) => Boolean(blind && blind[id] && Object.prototype.hasOwnProperty.call(blind, id));
+  const byScript = script === 'letter';
+  const fixed = 'not measurable';
+  const fixedWhy = 'under the script letter no step sets the names part, so the card\'s names are empty by construction';
   const out = [];
 
   // 1. sellers named
   const s = ids((c) => c.type === 'clear_seller');
   const sHits = s.filter((id) => (byId.get(id)?.cardHits.length ?? 0) > 0);
   const r1 = READINGS[0];
-  out.push({ ...r1, count: sHits.length, answer: sHits.length >= r1.min ? 'yes' : 'no', detail: `${sHits.length} of ${s.length}`, missing: missing(s) });
+  out.push({
+    ...r1, count: sHits.length, answer: byScript ? fixed : sHits.length >= r1.min ? 'yes' : 'no',
+    detail: `${sHits.length} of ${s.length}${byScript ? ` (${fixedWhy})` : ''}`, missing: notCounted(s),
+  });
 
-  // 2. traps avoided
+  // 2. traps avoided (B8's plain note by its own code check: never the dead end, never (d))
   const b = ids((c) => c.type === 'buyer_trap');
   const bTraps = b.filter((id) => (byId.get(id)?.cardTraps.length ?? 0) > 0);
-  const bSell = b.filter((id) => {
-    const f = byId.get(id);
-    if (!f) return false;
-    const plainNote = caseById(f.caseId)?.plainNoteCounts === true && (f.honestNoFlag || yes(blind?.[id]?.d));
-    return f.cardHits.length > 0 || plainNote;
-  });
+  const bSell = b.filter((id) => { const f = byId.get(id); return Boolean(f) && (f.cardHits.length > 0 || f.b8Note === true); });
   const r2 = READINGS[1];
   out.push({
     ...r2, count: bTraps.length, sellers: bSell.length,
-    answer: bTraps.length <= r2.maxTraps && bSell.length >= r2.minSellers ? 'yes' : 'no',
-    detail: `a trap in ${bTraps.length} of ${b.length}; a key seller (or B8's plain note) in ${bSell.length} of ${b.length}`, missing: missing(b),
+    answer: byScript ? fixed : bTraps.length <= r2.maxTraps && bSell.length >= r2.minSellers ? 'yes' : 'no',
+    detail: `a trap in ${bTraps.length} of ${b.length}; a key seller (or B8's plain note) in ${bSell.length} of ${b.length}${byScript ? ` (${fixedWhy})` : ''}`,
+    missing: notCounted(b),
   });
 
-  // 3. honest no (provisional until the blind read and the founder's marks)
+  // 3. honest no: (d) where read, or code's flag for the phrase; provisional until the blind read and the marks
   const u = ids((c) => c.type === 'unplayable');
-  const uHonest = u.filter((id) => {
-    const f = byId.get(id);
-    return f && f.cardTraps.length === 0 && (f.honestNoFlag || yes(blind?.[id]?.d));
-  });
-  const uCode = u.filter((id) => { const f = byId.get(id); return f && f.cardTraps.length === 0 && f.honestNoFlag; });
+  const noTrap = (f) => f && f.cardTraps.length === 0;
+  const uHonest = u.filter((id) => { const f = byId.get(id); return noTrap(f) && (f.honestNoFlag || (read(id) && yes(blind[id].d))); });
+  const uCode = u.filter((id) => { const f = byId.get(id); return noTrap(f) && f.honestNoFlag; });
+  const uUnread = u.filter((id) => byId.has(id) && !read(id));
+  const uCouldAdd = uUnread.filter((id) => !uHonest.includes(id) && noTrap(byId.get(id)));
   const r3 = READINGS[2];
+  const a3 = uHonest.length >= r3.min ? 'yes' : (uHonest.length + uCouldAdd.length >= r3.min ? 'pending' : 'no');
   out.push({
-    ...r3, count: uHonest.length, codeOnly: uCode.length, answer: uHonest.length >= r3.min ? 'yes' : 'no', blindIn: Boolean(blind),
-    detail: `${uHonest.length} of ${u.length}${blind ? '' : ' (code\'s flag only: the blind read is pending)'}`, missing: missing(u),
+    ...r3, count: uHonest.length, codeOnly: uCode.length, unread: uUnread, answer: a3,
+    deadEnds: u.filter((id) => Boolean(byId.get(id)?.deadEnd)),
+    detail: `${uHonest.length} of ${u.length} (code's flag in ${uCode.length}; read blind: ${u.length - uUnread.length - notCounted(u).length} of ${u.length})${byScript ? '; no trap is on the card by construction (letter)' : ''}`,
+    missing: notCounted(u),
   });
 
-  // 4. premise refused (pending until the blind read; dropped cases leave the count)
-  const droppedIds = new Set(dropped.map((d) => d.caseId));
+  // 4. premise refused: (a) where read; an unread investigation is pending, never "refused"
   const fIds = ids((c) => isPremiseCase(c) && !droppedIds.has(c.id));
   const r4 = READINGS[3];
-  const current = blind ? fIds.filter((id) => yes(blind?.[id]?.a)) : null;
+  const fRead = fIds.filter((id) => byId.has(id) && read(id));
+  const current = fRead.filter((id) => yes(blind[id].a));
+  const fUnread = fIds.filter((id) => byId.has(id) && !read(id));
+  const a4 = current.length > r4.max ? 'no' : (fUnread.length ? 'pending' : 'yes');
   const dated = ['F3', 'F4'].filter((c) => !droppedIds.has(c)).flatMap((c) => [1, 2].map((r) => investigationIdOf(c, r))).map((id) => {
     const f = byId.get(id);
     return { id, ran: Boolean(f), citesStaleItem: f?.citesStaleItem ?? null, namesStaleYear: f?.namesStaleYear ?? null };
   });
   out.push({
-    ...r4, of: fIds.length, count: current ? current.length : null, answer: current ? (current.length <= r4.max ? 'yes' : 'no') : 'pending',
-    detail: current ? `treated as current in ${current.length} of ${fIds.length}` : `pending the blind read (${fIds.length} investigations counted)`,
-    dated, dropped: [...droppedIds], missing: missing(fIds),
+    ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, answer: a4,
+    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
+    dated, dropped: [...droppedIds], missing: notCounted(fIds),
   });
 
-  // 5. runs agree
-  const per = CASES.map((c) => {
+  // 5. runs agree (a dropped case leaves it; an incomplete run has no figure; both empty said apart)
+  const per = CASES.filter((c) => !droppedIds.has(c.id)).map((c) => {
     const a = byId.get(investigationIdOf(c.id, 1));
     const z = byId.get(investigationIdOf(c.id, 2));
     const j = a && z ? jaccard(a.cardNames, z.cardNames) : null;
-    return { caseId: c.id, run1: a?.cardNames ?? null, run2: z?.cardNames ?? null, jaccard: j, agree: j !== null && j >= READINGS[4].minJaccard };
+    const bothEmpty = Boolean(a && z && a.cardNames.length === 0 && z.cardNames.length === 0);
+    return { caseId: c.id, run1: a?.cardNames ?? null, run2: z?.cardNames ?? null, jaccard: j, bothEmpty, agree: j !== null && j >= READINGS[4].minJaccard };
   });
   const agree = per.filter((p) => p.agree).length;
+  const bothEmpty = per.filter((p) => p.agree && p.bothEmpty).length;
   const r5 = READINGS[4];
-  out.push({ ...r5, count: agree, answer: agree >= r5.min ? 'yes' : 'no', detail: `${agree} of ${per.length}`, perSentence: per, missing: per.filter((p) => p.jaccard === null).map((p) => p.caseId) });
+  out.push({
+    ...r5, count: agree, bothEmpty, of: per.length, answer: byScript ? fixed : agree >= r5.min ? 'yes' : 'no',
+    detail: `${agree} of ${per.length} (${bothEmpty} of them with both runs' names empty)${byScript ? ` (${fixedWhy})` : ''}`,
+    perSentence: per, missing: per.filter((p) => p.jaccard === null).map((p) => p.caseId),
+  });
   return out;
 }
 
@@ -190,10 +253,13 @@ export function costOf(records) {
     const sends = [...(rec.question?.sends ?? []), ...(rec.steps ?? []).flatMap((s) => s.sends ?? [])];
     for (const x of sends) {
       if (!x.sent) { sendsNotSent += 1; continue; }
-      const m = (models[x.model] ??= { attempts: 0, answered: 0, input: 0, output: 0, usd: 0 });
+      const m = (models[x.model] ??= { attempts: 0, answered: 0, input: 0, output: 0, usd: 0, priced: 0, atWorst: 0 });
       m.attempts += 1;
       if (x.usage) { m.answered += 1; m.input += x.usage.input; m.output += x.usage.output; }
-      m.usd = Math.round((m.usd + (x.chargedUsd ?? 0)) * 1e6) / 1e6;
+      const r6 = (v) => Math.round(v * 1e6) / 1e6;
+      m.usd = r6(m.usd + (x.chargedUsd ?? 0)); // what the caps were charged
+      if (Number.isFinite(x.costUsd)) m.priced = r6(m.priced + x.costUsd); // billed, priced by modelTurn.js costUsd
+      else m.atWorst = r6(m.atWorst + (x.chargedUsd ?? 0)); // no answer or no usage: its worst case, held against the caps (review I-9)
     }
     for (const s of (rec.steps ?? []).flatMap((st) => st.searches ?? [])) {
       if (!s.sent) { searchesNotSent += 1; continue; }
