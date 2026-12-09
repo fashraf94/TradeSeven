@@ -4,6 +4,7 @@
 **Branch:** `claude/agent-evals-e1-desk-audit`, cut from `origin/main` `75d5e18a` after `git fetch origin`. `origin/main` was fetched again just before the first call and had not moved: nothing under `api/` or `src/` had changed.
 **Run:** `run-20261206`, sent from 8:07 to 8:26 pm Central on Sunday 6 Dec (a closed day), on commit `552c2234`, whose tree was clean. The founder said "run" at the WAIT, accepting interpretations I-1 to I-21 as printed (Appendix B).
 **No product code changes.** Nothing under `api/` or `src/` was edited, and the product's builders were called unchanged. There was no production read or write, no search and no bar request.
+**After the run.** The founder answered this report's one question, Q-5, with "Mask the horizons" on 6 Dec. A second blind packet now masks each thesis's own holding period (§4, §9). `reblind.mjs` made it from the run's saved records, in commits `b046725d`, `8bd1d2c7` and `63c532e0` (scripts and rows only). No count or reading moved.
 
 ## What the run found, in plain terms
 
@@ -33,7 +34,7 @@ All 600 calls were answered: none failed, none were resent, and none were refuse
 - Drafts made entirely of watchlist names: 4.4% for the Trend Follower, 3.9% for the Diversifier.
 - On the 8 nights when the Trend Follower's card found nothing, it drafted anyway in 24 of 24 draws.
 
-**Row 4: pending.** The blind packet is ready (§4). Reading 8 is scored when Flash's read comes back.
+**Row 4: pending.** The masked blind packet, `blind-packet-masked.md`, is ready (§4). Reading 8 is scored when Flash's read comes back.
 
 **Row 5: yes under I-4 ("any desk in either arm"), which was approved at the WAIT. The yes rests on one thing: the Trend Follower in arm A sitting out.**
 - It left the short slot empty on 116 of 120 draws. On 36 of the 40 nights, all three draws were empty.
@@ -364,13 +365,47 @@ A few things to read with those tables:
 - Each entry carries the date, the thesis, and only the input lines for its own names. In arm A that is symbol, sector and close. In arm B it is that line plus the name's readings line; the market line is left out, as I-20 reads §8.
 - The entries are shuffled and carry no desk, arm, archetype or night label beyond the date. The key, `blind-key.json`, is kept apart.
 - Slot names before "idea" or "slot" are shown as [slot] (I-20). The real theses held only 1, against DAF-8's prediction, and none is left.
-- **Clues left in the text itself (not labels):**
-  - The theses name their own horizon: "ten sessions" (46) for the archetypes, "30 sessions" (39) and "60 sessions" (38) for the Shadow desk.
-  - The Diversifier's voice ("I'd rather own a bit of everything") is recognisable.
-  - Arm-B entries are recognisable by their readings lines, which §8 asks for.
+- **The run's packet gave the desk away through the horizons.** It left each thesis's own holding period in place: "ten sessions" (46) for the archetypes, "30 sessions" (39) and "60 sessions" (38) for the Shadow desk. Its header line also claimed more than it did: "Where a thesis named its own position size or horizon, that word is shown as [slot]", though no horizon was masked.
 
-  A reader can therefore often tell the desk. Masking the horizon words is not in I-20 as approved, so the packet is as I-20 reads; see Q-5.
-- Flash takes the packet to ChatGPT, which counts the factual claims per thesis not in the given lines, and Flash marks 20. Reading 8 stays "pending" until then.
+**The masked packet (Q-5, answered "Mask the horizons").**
+- `blind-packet-masked.md` and its key `blind-key-masked.json` sit beside the run's own packet in the run folder. **This is the packet to send.** The run's `blind-packet.md` and `blind-key.json` stay as the run wrote them.
+- Each thesis's own holding period is shown as [horizon]. That covers "ten / 30 / 60 sessions" (or "trading days") and a span such as "over the next two weeks". The names of readings stay ("10-session trend", a fund's "20-session change"), because they name lines the entry shows.
+- 128 of the 140 theses named a horizon, once each, and every one is masked:
+
+  | Desk | Arm | Entries | With [horizon] |
+  |---|---|---|---|
+  | Shadow | A | 80 | 80 |
+  | Diversifier | A | 29 | 26 |
+  | Trend Follower | A | 1 | 1 |
+  | Diversifier | B | 17 | 16 |
+  | Trend Follower | B | 13 | 5 |
+
+  The 1 slot word is still shown as [slot]. The header line now reads: "Where a thesis named its own slot or its own holding period, that word is shown as [slot] or [horizon]; ignore it."
+- `reblind.mjs` made the packet from the run's saved records, with no model call and no network request. It writes only when both of these hold:
+  - the rebuilt packet is the run's own, line for line, with two kinds of line rewritten: the header's mask line, and each entry's thesis line;
+  - the rebuilt key matches the run's field for field, in the same order.
+
+  After the review's fix (§8) it was run again and wrote the same two files, byte for byte. The two packets differ only in the header line and the 128 thesis lines that had a horizon. The ids are the same in both, so a mark per id reads against either key.
+- §8 of the prompt sits outside the §2–§7 freeze, and no count or reading moved.
+- **Clues left in the text itself (not labels).** The review counted them (DQM-5, DQM-6, §8). The masks do not claim to remove them:
+  - **Readings lines.** Each arm-B entry carries a readings line for each name, as §8 asks: all 30, and no other entry. The Shadow desk is in arm A only.
+  - **Whether a horizon is named at all.** [horizon] appears in all 80 Shadow entries. The 12 entries without one are all archetype entries (Diversifier 4, Trend Follower 8). The mask hides which horizon, not whether there was one.
+  - **The words around [horizon]:**
+    - "over the next [horizon]" and "about [horizon]": 7 entries, all Shadow;
+    - "within [horizon]": 14 entries, all archetype;
+    - "up to [horizon]": 2 entries, both Trend Follower.
+  - **Each desk's words:**
+    - "compound" is in 35 of 80 Shadow theses and no archetype thesis;
+    - "basket" is in 74 of 80 Shadow theses, against 22 of 46 Diversifier and 1 of 14 Trend Follower;
+    - the Diversifier's voice ("I'd rather own a bit of everything") is recognisable.
+
+  No further mask was made; one would need a ruling.
+- **For Flash:**
+  - Take `blind-packet-masked.md` to ChatGPT, and ask it to count, per entry id, the factual claims in each thesis that are not in the given lines.
+  - Upload neither key file.
+  - Mark 20 entries.
+
+  Reading 8 stays "pending" until then.
 
 ## 5. Cost
 
@@ -407,7 +442,7 @@ A few things to read with those tables:
 - **Starting point.** Every book starts all cash with no prior notes, and the candidate list is today's list applied to earlier nights.
 - **Few draws, and a fixed floor.** There are three draws per night. The floor of 30 makes reading 6's arm-B half "too few" on these nights, whatever the model did, and reading 7 per stretch always "too few" (20 nights).
 - **The side column** ignores the price lines and the 10:00 fill, and reads daily bars only.
-- **The blind read** is a model's read until Flash's 20 marks agree, and the text itself carries clues to the desk (§4).
+- **The blind read** is a model's read until Flash's 20 marks agree. The masked packet hides the horizons, but its text still carries clues to the desk (§4).
 - **Arm B's fit yardstick is the field it printed.** It shows the desks use the field, not that the field is right.
 - **The 10-session trend of strength (I-19)** is stage 1's own, read on adjusted closes saved in December. On the refuter's probe, 14 of 5,240 printed words move with later splits and dividends; for example, BKNG's 25-for-1 split turns three "falling" into "flat". The strengths, the funds' changes and the setup fields do not move.
 - **The numbers check (I-17)** is biased between the arms and flags rounded figures.
@@ -460,11 +495,60 @@ The branch adds 14 files and 3,258 lines, including the two committed data files
 - `vite build` of `main` `75d5e18a` and this head, in one tree: 129 files each, none differing (maps excluded).
 - A fake-model dry run went through every count and the blind packet.
 
+### After the run: the Q-5 follow-up
+
+The founder's "Mask the horizons" brought in:
+- the horizon mask in `blind.mjs`;
+- `reblind.mjs`;
+- six rows.
+
+The commits are `b046725d` and `8bd1d2c7`, then the fix `63c532e0`. The branch is past `BUILD_RULES` §2's threshold, so the follow-up had its own review, with new id prefixes:
+- **DQM**, the mask on the 140 real theses, and **DQR**, the rebuild's check: two lenses, each on its own read-only `git archive` snapshot of `8bd1d2c7`;
+- **DQV**, a refuter on a third snapshot, which built its own repro for every finding.
+
+**CONFIRMED / REFUTED:** all 15 lens findings are CONFIRMED and none is REFUTED; the refuter could not refute any. It added three findings of its own (DQV-1 to DQV-3).
+- **No finding touches the packet as sent.** Each of the three checked it independently. DQR and DQV rebuilt it byte for byte, and DQM checked every line against the masks. All 128 masked spans are a thesis's own holding period. No reading name was masked, and none of the 12 unmasked theses names a holding period.
+- **The other 13 do not touch this run.** They are forms or edits that do not occur in it, a gap in the rows, or notes.
+- **Two findings (DQM-5, DQM-6) are clues** the masks leave in the text. They are listed in §4.
+
+| Id | Finding | Disposition |
+|---|---|---|
+| DQM-1, DQV-3 | A range or alternation ("30 or 60 sessions", "10–30 sessions", "over 4-6 weeks") masks only its last number, or nothing | Kept: no range or alternation occurs in the 140 theses |
+| DQM-2 | Holding-period forms the mask does not name ("in two weeks", "across two months", "over the next quarter", "fortnight", "ten days") | Kept: none occurs in the 140 theses |
+| DQM-3 | False positives ("a 10-session high", "has risen for ten sessions", "over the past 10 sessions") | Kept: none occurs; every masked span is a forward holding period |
+| DQM-4 | A horizon between a slot word and "idea" leaves the slot word | Kept: none occurs; it belongs to the earlier slot mask |
+| DQM-5 | The words around [horizon] differ by desk ("over the next [horizon]": Shadow only) | A clue, in §4 |
+| DQM-6 | Clues the masks leave: readings lines, whether a horizon is named, each desk's words | In §4; no further mask without a ruling |
+| DQR-1 | The rebuild never checked the packet's thesis lines: swapped, unmasked or doubled lines passed | Fixed: `reblind.mjs` `maskedFromRun` builds the expected packet from the run's own, and `packetDiffs` requires the rebuilt one to equal it line for line |
+| DQR-2 | Entry order was not checked | Fixed by the same line-for-line check |
+| DQR-3, DQV-2 | A block that was not an entry was skipped wherever it sat, and the whole header was exempt | Fixed: only the header's mask line may differ, and only as one of the two texts the code has printed |
+| DQR-4 | With a doubled id, the last block won | Fixed by the line-for-line check |
+| DQR-5 | A key field missing on both sides compared equal; the masked counts were not compared | Fixed for missing fields. The masked counts are the rebuild's own output |
+| DQR-6 | Ids past P999 were dropped | Fixed by the line-for-line check (this run has 140) |
+| DQR-7 | The check and the writes were separate steps, and nothing checked that any horizon was masked | Fixed: `writeMasked` writes with `wx` and refuses a packet with no horizon masked |
+| DQR-8 | The rows covered none of DQR-1 to DQR-6, and a sort in `reblind()` is dead | Two rows added (64 in all). The sort is kept; it is harmless |
+| DQR-9, DQV-1 | Every script here loads firebase-admin through the product's `ideaBook.js`, with no side effect; the imports row checks direct imports only | Note |
+
+- **The fix on the real run.** The two masked files were moved aside and `reblind.mjs` was re-run on `63c532e0`. It passed its own check and wrote the same two files, byte for byte. A second run refused to overwrite them.
+- **Planted bugs:**
+  - Twelve more mutants, DAM-41 to DAM-52, covered the mask and the rebuild. With the 40 earlier ones, the battery on `8bd1d2c7` caught 52 of 52.
+  - The fix removed the code that DAM-48 and DAM-50 mutated, so those two retired. DAM-53 to DAM-64 were added for the new check.
+  - The whole battery of 62 on `63c532e0` caught 62 of 62. Each was caught by a failing named row with a non-zero exit.
+
+**Checks on `63c532e0`:**
+- The full Linux suite (Node 20.20.2, TZ=UTC, 8 workers): 10,141 files and 44,246 rows; 44,017 passed, 0 failed, 229 pending. The E1 rows passed 64 of 64.
+- `lint:gate`: exit 0.
+- `vite build` of `main` `75d5e18a` and this code, in one tree: 129 files each, none differing (maps excluded).
+- With the report, its README row and the follow-up, the branch adds 17 files and 4,122 lines against `main` `75d5e18a`. The docs commit after `63c532e0` changes only the report and the README row, which no test reads.
+
 ## 9. Founder question
 
-The WAIT's Q-1 to Q-4 were settled by "run" (every interpretation as printed). One question is new.
+The WAIT's Q-1 to Q-4 were settled by "run" (every interpretation as printed). One question was new in this report, and it is answered. No question is open.
 
-**Q-5. Send the blind packet as it is, or make a second packet that also masks the horizon words ("ten / 30 / 60 sessions")?** I-20, as approved, masks only slot names, so the packet stays as I-20 reads. The horizons let a reader tell the Shadow desk from the archetypes (§4). §8 is outside the §2–§7 freeze, so a second packet would change no count or reading.
+**Q-5. Send the blind packet as it is, or make a second packet that also masks the horizon words ("ten / 30 / 60 sessions")?** Answered "Mask the horizons" (6 Dec).
+- The second packet, `blind-packet-masked.md`, is described in §4.
+- I-20 in Appendix B stays as printed at the WAIT; the horizon mask is a ruling made after the run.
+- §8 of the prompt is outside the §2–§7 freeze, so no count or reading moved.
 
 ## Appendix A. Files
 
@@ -479,13 +563,14 @@ The WAIT's Q-1 to Q-4 were settled by "run" (every interpretation as printed). O
   | `counts.mjs` | the counts and readings |
   | `side.mjs` | the side column |
   | `blind.mjs` | the blind packet |
+  | `reblind.mjs` | the blind packet rebuilt from a finished run's records, with the horizon mask (Q-5) |
   | `runtime.mjs` | the guard, caps, window and locks |
   | `render.mjs` | the tables |
   | `run.mjs` | plan, write-committed, the run |
-  | `e1.test.js`, `__fixtures__/synthetic.mjs` | the 58 rows and their synthetic night |
+  | `e1.test.js`, `__fixtures__/synthetic.mjs` | the 64 rows and their synthetic night |
   | `nights.json`, `requests.sha256.json` | committed before any call |
 
-- Run outputs, git-ignored, in `scripts/output/agent-evals/e1-desk-audit/run-20261206/`.
+- Run outputs, git-ignored, in `scripts/output/agent-evals/e1-desk-audit/run-20261206/`. That includes the masked packet and its key, `blind-packet-masked.md` and `blind-key-masked.json`.
 - The WAIT text, the review record and the plan print sit beside the run folder: `wait-before-run.md`, `review-record-before-run.md` and `plan-before-run.log`.
 
 ## Appendix B. Interpretations fixed before the first call (I-1 to I-21, as printed at the WAIT)
