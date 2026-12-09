@@ -27,7 +27,7 @@ import {
   dayLabel, pctText, signedAmount, moneyText, deskNamesOf, deskOwnWords, NEAR_LINE_PCT,
 } from '../../api/_utils/practiceField/bookView.js';
 import {
-  BUYS_NEXT_WINDOW, FAILED_CHECK, SLOT_NAMES, SOURCE_CHIPS, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES,
+  BUYS_NEXT_WINDOW, SLOT_NAMES, SOURCE_CHIPS, COMPARISON_NAMES, NAME_SENTENCES, GROUP_LINES,
   QUALITY_REASONS, THESIS_BY_FOUNDER, EXIT_NOT_CARRIED, SELLING_WORDS, SELLS_NEXT_WINDOW,
 } from '../../api/_utils/practiceField/bookViewCopy.js';
 import { sessionAfter, slotSessions } from '../../api/_utils/practiceField/windows.js';
@@ -72,7 +72,8 @@ const unsignedPct1 = (n) => pctText(n, 1).replace(/^\+/, '');
 const NEW_LINES = Object.freeze({
   soFar: 'So far',
   gainOrLoss: 'Gain or loss',
-  against: (comparison) => `Against ${comparison}`,
+  /** Amendment D IE-2 (Astra AS-4): the first mark's second label, "Gap to {fund}", where the design's was "Against". */
+  against: (comparison) => `Gap to ${comparison}`,
   held: (n) => (n === 0 ? 'Not shaken yet' : n === 1 ? 'Held through 1 shake' : `Held through ${n} shakes`),
   legend: Object.freeze({ shake: 'Shook it', sold_at_line: 'Sold at its line', delisted: 'Removed by a delisting' }),
   shakeFact: (range, fell, symbol, move) => `${range} · fell ${unsignedPct1(fell)} · ${symbol} ${move < 0 ? 'fell' : 'rose'} ${unsignedPct1(Math.abs(move))}`,
@@ -97,6 +98,18 @@ const NEW_LINES = Object.freeze({
   soldAtLinePin: (date, symbol) => `${date} · ${symbol} sold at its line by code`,
   delistedWaitingPin: (date, symbol) => `${date} · ${symbol} delisted · code sells it when a price comes`,
   closedByDelistingPin: (date, symbol) => `${date} · ${symbol} closed by its delisting`,
+  /** Amendment D IE-1 (Astra AS-1): the chart key's date, when the last close is not final; after the book's MARKS_AS_OF. */
+  asOf: (date) => `As of ${date}`,
+  /**
+   * Amendment D IE-3 (Astra AS-6): a held name's distance above its line, the twin of the book's NAME_SENTENCES.belowLine,
+   * in place of the book's "{pct} away". For the idea's view only: the hub keeps the book's line.
+   */
+  aboveLine: (pct) => `${pct} above its line`,
+  /**
+   * Amendment D IE-4 (Astra AS-5): a failed night, in place of the book's FAILED_CHECK.sentence, for the idea's view's
+   * nights only. The book's CODE_FALLBACK_NOTE, the hub's sentence and the stored note keep theirs.
+   */
+  failedNight: (desk) => `${desk} could not complete that night's check.`,
 });
 
 /** "5 to 6 Nov" (§5): one month named once; "28 Nov to 1 Dec" across two. */
@@ -190,7 +203,7 @@ function nameOf(n, dateOf, dayBase) {
         entry,
         line,
         distance: distancePct === null ? null : {
-          text: distancePct < 0 ? NAME_SENTENCES.belowLine(unsignedPct1(-distancePct)) : `${unsignedPct1(distancePct)} away`,
+          text: distancePct < 0 ? NAME_SENTENCES.belowLine(unsignedPct1(-distancePct)) : NEW_LINES.aboveLine(unsignedPct1(distancePct)),
           near: distancePct < NEAR_LINE_PCT,
           gauge: Math.max(0, 1 - Math.min(1, Math.max(0, distancePct) / GAUGE_FULL_PCT)),
         },
@@ -218,7 +231,7 @@ function callOf(night, dateOf) {
 function nightOf(night, dateOf) {
   const head = { i: night.i, label: dayLabel(dateOf(night.i)), kind: night.kind };
   if (night.kind === 'call') return { ...head, call: callOf(night, dateOf) };
-  if (night.kind === 'failed') return { ...head, text: FAILED_CHECK.sentence(DESK_NAMES.shadow.name) };
+  if (night.kind === 'failed') return { ...head, text: NEW_LINES.failedNight(DESK_NAMES.shadow.name) };
   return { ...head, text: NEW_LINES.noCall };
 }
 
@@ -346,10 +359,14 @@ function viewOf(spec) {
   const { pins, notShown, shakeCount } = pinsOf(spec, dateOf, nights, points);
   view.shakesLive = spec.shakesLive;
   view.held = spec.shakesLive ? { text: NEW_LINES.held(shakeCount), form: shakeCount === 0 ? 'none' : 'shaken' } : null;
+  // Amendment D IE-1: the key's figures are the last final close's, so when the last close is not final the key says
+  // which close they are from, in the book's date form.
+  const key = { idea: keyOf(NEW_LINES.thisIdea, lastFinal.idea), context: keyOf(comparison, lastFinal.context) };
+  if (!last.final) key.asOf = NEW_LINES.asOf(dayLabel(dateOf(lastFinal.i)));
   const chart = {
     points,
     sessions,
-    key: { idea: keyOf(NEW_LINES.thisIdea, lastFinal.idea), context: keyOf(comparison, lastFinal.context) },
+    key,
     labels: { entry: dayLabel(dateOf(0)), today: dayLabel(dateOf(last.i)), review: NEW_LINES.review(dayLabel(dateOf(sessions))) },
   };
   if (spec.names.length === 1) {

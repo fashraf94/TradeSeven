@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STOCKS } from '../../src/data/assets.js';
 import { PRACTICE_FIELD_FUNDS } from '../../src/data/practiceFieldFunds.js';
+import { FAILED_CHECK } from '../../api/_utils/practiceField/bookViewCopy.js';
 import { buildSampleViews, houseSymbols, main, FIXTURES_DIR, USAGE } from './build-sample-views.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -226,6 +227,68 @@ describe('Amendment B: the rebuilt samples', () => {
     const words = v.nights.find((n) => n.i === 8).call.text;
     expect(words).toContain('A dip today');
     expect(words).not.toMatch(/\bup\b/);
+  });
+});
+
+// ── AMENDMENT D: THE REBUILT SAMPLES ────────────────────────────────────────────────────────────────────────────────
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * A session's date, read from the view itself: the first night at or after the session, stepped back one weekday per
+ * session between. The samples' sessions are the weekdays of Oct and Nov 2026, before any holiday.
+ */
+function sessionDate(view, i) {
+  const night = view.nights.find((n) => n.i >= i);
+  const [day, month] = night.label.split(' ');
+  const date = new Date(Date.UTC(2026, MONTHS.indexOf(month), Number(day)));
+  for (let k = night.i; k > i; k -= 1) {
+    do date.setUTCDate(date.getUTCDate() - 1); while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
+  }
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
+
+describe('Amendment D: the rebuilt samples', () => {
+  it('the key is dated "As of" the last final close in samples 5, 8 and 9 alone, after its two figures (IE-1)', () => {
+    const dated = {};
+    for (const [k, { view }] of SAMPLES.entries()) {
+      if (view.chart === null) continue;
+      const { points, key } = view.chart;
+      if (points[points.length - 1].final) { expect(key, `sample ${k + 1}`).not.toHaveProperty('asOf'); continue; }
+      const lastFinal = points.filter((p) => p.final).pop();
+      expect(key.asOf, `sample ${k + 1}`).toBe(`As of ${sessionDate(view, lastFinal.i)}`);
+      expect(Object.keys(key), `sample ${k + 1}`).toEqual(['idea', 'context', 'asOf']);
+      dated[k + 1] = key.asOf;
+    }
+    expect(dated).toEqual({ 5: 'As of 16 Nov', 8: 'As of 12 Nov', 9: 'As of 30 Oct' });
+    // The control on the reading: sample 9's last final close has no night of its own, so its date is stepped back.
+    expect(viewOf(9).nights.map((n) => n.i)).not.toContain(9);
+  });
+  it('the first mark\'s second figure reads "Gap to" its fund, and no line says "Against" (IE-2)', () => {
+    const gaps = SAMPLES.filter(({ view }) => view.soFar && view.soFar.against).map(({ view }) => view.soFar.against.label);
+    expect(gaps).toEqual(['Gap to XLI', 'Gap to its fixed basket', 'Gap to XLB', 'Gap to XLE', 'Gap to XLK', 'Gap to XLP', 'Gap to XLI']);
+    for (const { file, view } of SAMPLES) for (const line of stringsOf(view)) expect(line, file).not.toMatch(/\bAgainst\b/);
+  });
+  it('a held name above its line reads "above its line", and no distance reads "away" (IE-3)', () => {
+    const above = [];
+    const below = [];
+    for (const { file, view } of SAMPLES) {
+      for (const name of view.names) {
+        if (!name.distance) continue;
+        if (/^\d+\.\d% above its line$/.test(name.distance.text)) above.push(name.distance.text);
+        else { expect(name.distance.text, file).toMatch(/^\d+\.\d% below its line$/); below.push(name.distance.text); }
+      }
+      // A desk's call may say "away" in its own words (sample 1's does); no line of a name says a percent is away.
+      for (const line of stringsOf(view.names)) expect(line, file).not.toMatch(/%\s*away\b/);
+    }
+    expect(above).toHaveLength(13);
+    expect(below).toHaveLength(1);
+  });
+  it('sample 11\'s failed night reads that the desk could not complete that night\'s check, not the book\'s line (IE-4)', () => {
+    const failed = SAMPLES.flatMap(({ view }) => view.nights.filter((n) => n.kind === 'failed'));
+    expect(failed.map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night\'s check.']);
+    // The book's sentence, which the hub and the stored note keep, is another line.
+    expect(FAILED_CHECK.sentence('Pellow’s desk')).not.toBe(failed[0].text);
+    expect(FAILED_CHECK.sentence('Pellow’s desk')).toContain('today');
   });
 });
 

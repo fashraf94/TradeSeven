@@ -25,7 +25,7 @@
       "dir": -1
     },
     "against": {
-      "label": "Against XLK",
+      "label": "Gap to XLK",
       "text": "−2.61%",
       "sub": "−$504.93",
       "dir": -1
@@ -323,7 +323,7 @@
       "entry": "64.00",
       "line": "57.60",
       "distance": {
-        "text": "11.9% away",
+        "text": "11.9% above its line",
         "near": false,
         "gauge": 0.4056906837999079
       }

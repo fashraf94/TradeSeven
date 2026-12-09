@@ -3,7 +3,7 @@
 // THE IDEA'S PAGE, slice I1 — the page's pure model (spec V1.1, docs/specs/20261204_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1.md,
 // with Amendments A and B). Three things, and nothing that draws:
 //
-//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-20 below). It never throws.
+//   the checker   checkIdeaView: the idea's view against Appendix A, rule by rule (C-1 to C-21 below). It never throws.
 //   the reader    readIdeaView: the page's model. A field it does not know is ignored; a part with a problem is dropped
 //                 and the rest is read (RP-10); while shakes are not measured, nothing about them is read (RP-9). It makes
 //                 no string and no figure: every text it returns is the view's own, unchanged (RP-2).
@@ -30,7 +30,8 @@
 //   C-10  pinsLegend: exactly one entry per kind present in pins
 //   C-11  noPins: sent when, and only when, there is a chart, shakes are live and pins is empty
 //   C-12  nights: rising by i; a call night holds the book's call object; a failed or unchecked night holds a text
-//   C-13  a pin's night is a place in the nights list, and that night's i is the pin's to (IB-20)
+//   C-13  a pin's night is a place in the nights list, and that night's i is the pin's to (IB-20); where the nights part
+//         fails its own rules, only that the night is a place, a whole number from 0 (Amendment D, IE-5)
 //   C-14  names: a symbol, one of the eight states, and the sentence (a held name: its distance, or null); a bought-today
 //         name's entry, text or null (IB-7)
 //   C-15  foot: absent before the first close; else day, of, progress and the sessions-left line; with a chart, of is its
@@ -40,6 +41,8 @@
 //   C-18  nightLabels: the two labels
 //   C-19  selling: { word, rest }, both text, while the idea is selling, and absent otherwise (IB-6)
 //   C-20  with a chart, nights holds at least one night, and the newest night's i is the chart's last point's i (ID-29)
+//   C-21  the chart key's asOf: text when the last point is not final and an earlier point is final, and absent otherwise
+//         (Amendment D, IE-1)
 
 import { PRACTICE_FIELD_SLOT_NAMES } from '../../data/practiceFieldSlots.js';
 
@@ -202,29 +205,35 @@ function checkChartBody(v, bad) {
   if (!isPlain(c)) { bad('chart', 'C-8'); return { indexes, finals }; }
   const sessionsOk = isWhole(c.sessions) && c.sessions > 0;
   if (!sessionsOk) bad('chart.sessions', 'C-8');
+  // Whether each point passes C-8 whole: C-21 reads a point only where it does (RP-10).
+  const pointOk = [];
   if (!Array.isArray(c.points) || c.points.length === 0) bad('chart.points', 'C-8');
   else {
     let prev = -1;
     for (let k = 0; k < c.points.length; k += 1) {
       const p = c.points[k];
       const at = `chart.points[${k}]`;
-      if (!isPlain(p)) { bad(at, 'C-8'); continue; }
-      if (!(isWhole(p.i) && p.i > prev && (!sessionsOk || p.i <= c.sessions))) bad(`${at}.i`, 'C-8');
+      let ok = true;
+      const fault = (path) => { ok = false; bad(path, 'C-8'); };
+      if (!isPlain(p)) { fault(at); pointOk.push(false); continue; }
+      if (!(isWhole(p.i) && p.i > prev && (!sessionsOk || p.i <= c.sessions))) fault(`${at}.i`);
       if (isWhole(p.i)) { indexes.add(p.i); prev = Math.max(prev, p.i); }
       if (isWhole(p.i) && p.final === true) finals.add(p.i);
       if (p.final === true) {
-        if (!isNumber(p.idea)) bad(`${at}.idea`, 'C-8');
-        if (!isNumber(p.context)) bad(`${at}.context`, 'C-8');
+        if (!isNumber(p.idea)) fault(`${at}.idea`);
+        if (!isNumber(p.context)) fault(`${at}.context`);
       } else if (p.final === false) {
-        if (p.idea !== null) bad(`${at}.idea`, 'C-8');
-        if (p.context !== null) bad(`${at}.context`, 'C-8');
-      } else bad(`${at}.final`, 'C-8');
+        if (p.idea !== null) fault(`${at}.idea`);
+        if (p.context !== null) fault(`${at}.context`);
+      } else fault(`${at}.final`);
+      pointOk.push(ok);
     }
   }
   if (!isPlain(c.key)) bad('chart.key', 'C-8');
   else {
     checkFigure(c.key.idea, 'chart.key.idea', 'C-8', bad, false);
     checkFigure(c.key.context, 'chart.key.context', 'C-8', bad, false);
+    checkAsOf(c, pointOk, bad);
   }
   if (!isPlain(c.labels)) bad('chart.labels', 'C-8');
   else for (const k of ['entry', 'today', 'review']) if (!isText(c.labels[k])) bad(`chart.labels.${k}`, 'C-8');
@@ -240,6 +249,26 @@ function checkChartBody(v, bad) {
   return { indexes, finals };
 }
 
+/**
+ * The key's date: C-21 (Amendment D, IE-1). `asOf` is text exactly when the chart's last point is not final and an
+ * earlier point is final, and absent otherwise; where it is sent at all it must be text. As C-20 does, each side is read
+ * only where it passes its own rule (RP-10): the last point where it passes C-8 whole, and an earlier point as final only
+ * where it passes C-8 whole. "No earlier point is final" is concluded only when every earlier point passes; otherwise
+ * nothing is compared, and a malformed point stays the chart's own problem under C-8.
+ */
+function checkAsOf(c, pointOk, bad) {
+  const asOf = c.key.asOf;
+  if (asOf !== undefined && !isText(asOf)) { bad('chart.key.asOf', 'C-21'); return; }
+  const k = pointOk.length - 1;
+  if (k < 0 || !pointOk[k]) return;
+  const earlier = c.points.slice(0, k);
+  let want = null;
+  if (c.points[k].final === true) want = false;
+  else if (earlier.some((p, j) => pointOk[j] && p.final === true)) want = true;
+  else if (pointOk.slice(0, k).every(Boolean)) want = false;
+  if (want !== null && want !== (asOf !== undefined)) bad('chart.key.asOf', 'C-21');
+}
+
 /** The chart with its pins: C-8 to C-11, C-13, C-17. */
 function checkChart(v, bad) {
   const { indexes, finals } = checkChartBody(v, bad);
@@ -248,8 +277,10 @@ function checkChart(v, bad) {
   if (!Array.isArray(pins)) bad('pins', 'C-9');
   else {
     if (pins.length > MAX_PINS) bad('pins', 'C-9');
-    // IB-20 reads a pin's night; a night whose own `i` fails C-12 is the nights' problem, so it is not compared (RP-10).
-    const nightsBad = Array.isArray(v.nights) ? failingPaths(checkNights, v) : new Set();
+    // C-13 reads a pin's night against the nights only where the nights part passes its own rules (Amendment D, IE-5;
+    // RP-10, as C-20 does): a nights part that fails is dropped whole by the reader, so a pin's night is then not read
+    // against it at all, and the pins stay. The pin's own field, a place (a whole number from 0), is always checked.
+    const nightsOk = Array.isArray(v.nights) && failingPaths(checkNights, v).size === 0;
     let prevFrom = -Infinity;
     for (let k = 0; k < pins.length; k += 1) {
       const p = pins[k];
@@ -266,13 +297,9 @@ function checkChart(v, bad) {
       if (!isText(p.fact)) bad(`${at}.fact`, 'C-9');
       if (p.tag !== undefined && !isText(p.tag)) bad(`${at}.tag`, 'C-9');
       // The night is checked to be whole before it is compared: a value that cannot be compared stays this pin's problem.
-      if (p.night !== undefined && !(isWhole(p.night) && p.night >= 0 && (!Array.isArray(v.nights) || p.night < v.nights.length))) {
-        bad(`${at}.night`, 'C-13');
-      } else if (p.night !== undefined && Array.isArray(v.nights)) {
-        // IB-20: the night is the night of the pin's `to`, read only where that night passes C-12.
-        const night = v.nights[p.night];
-        if (isPlain(night) && !nightsBad.has(`nights[${p.night}].i`) && night.i !== p.to) bad(`${at}.night`, 'C-13');
-      }
+      // Then, with nights that pass their own rules, it is a place in the list, and (IB-20) the night of the pin's `to`.
+      if (p.night !== undefined && !(isWhole(p.night) && p.night >= 0)) bad(`${at}.night`, 'C-13');
+      else if (p.night !== undefined && nightsOk && (p.night >= v.nights.length || v.nights[p.night].i !== p.to)) bad(`${at}.night`, 'C-13');
     }
   }
   const legend = v.pinsLegend;
@@ -491,7 +518,7 @@ const copySoFar = (s) => (s.waiting !== undefined
 const copyChart = (c) => ({
   points: c.points.map((p) => ({ i: p.i, idea: p.idea, context: p.context, final: p.final })),
   sessions: c.sessions,
-  key: { idea: copyFigure(c.key.idea, false), context: copyFigure(c.key.context, false) },
+  key: { idea: copyFigure(c.key.idea, false), context: copyFigure(c.key.context, false), asOf: c.key.asOf === undefined ? null : c.key.asOf },
   labels: { entry: c.labels.entry, today: c.labels.today, review: c.labels.review },
   line: c.line === undefined ? null : { label: c.line.label, at: c.line.at },
 });
@@ -525,7 +552,8 @@ const copyNight = (n) => ({
  *   order: state; head; selling (the selling line); soFar (the first mark); held (the second mark); chart, pins,
  *   pinsLegend, morePins and noPins (the chart with its pins, one part); names; nights and nightLabels (one part); thesis;
  *   thesisParts (each later part on its own); foot. A dropped or absent part reads null (the pins as empty lists); an
- *   absent pin tag, pin night or exit note reads null, and so does the entry of a name that is not bought today.
+ *   absent pin tag, pin night, exit note or key date (asOf) reads null, and so does the entry of a name that is not
+ *   bought today.
  * Every string in `page` is a string of the view, unchanged; every number is the view's own. Never throws: a view that
  * cannot be read through at all is not readable ({ path: '', rule: 'C-1' }), as the checker says.
  */
