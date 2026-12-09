@@ -170,3 +170,47 @@ All at 163ee629, the final code (main at 75d5e18a has not moved). Nothing under 
   `index.html`, so the comparison can fail.
 - **Both dry runs** (fake model and fake search, no network; the guard let nothing through): 48 records each, 201 calls,
   141 searches (follow) and 96 (letter); no investigation cut or not counted.
+
+## The founder's rulings, before the first call (9 Dec 2026)
+
+The founder answered the WAIT's questions and said to start the run. The rulings, as given:
+
+| Question | Ruling | Built as |
+|---|---|---|
+| Letter or follow | follow | the setting `E2_SCRIPT=follow` |
+| Blind run 2 too | both runs blinded | the setting `E2_BLIND_RUNS=1,2` |
+| Flash's 8 marks | code picks them by seed from run 1; Flash's mark wins over ChatGPT's; the report prints how often they agreed | **code** (4247a303) |
+| The route's dead-end line | counted apart, shown beside the honest-no reading | as built |
+| A dropped false-premise case | the bar stays "at most 1"; two or more dropped print "not settled"; the date check is shown beside the reading and does not decide it | **code** (4247a303) |
+| The partner's replies in the packet | kept | as built |
+| A failed step's goal | counts as taken | as built |
+| The halt on latency | kept | as built |
+| A failed search | stays "not counted" | as built |
+| A stop on the share not counted | none; if more than about 8 of 48 end up not counted, their records are deleted and the run resumed | as built (an operating rule, no code) |
+| Two empty runs | count as agreeing, with the count printed (E1's rule) | the setting `E2_BOTH_EMPTY=agree` |
+
+The two that change code, in 4247a303 (the exam's files only):
+
+- **Flash's marks.** `founderMarksOf` picks 8 of run 1's investigations in the packet by `MARKS_SEED`, by packet
+  number only. The run writes `founder-marks.md` naming them. After `blind-answers.json`, it takes `founder-marks.json`
+  in, exactly those 8 packets, read as strictly as the blind table. On each of the four questions Flash's yes or no
+  replaces ChatGPT's, and ChatGPT's is kept beside it. The run writes `founder-agreement.json` and a line in `counts.md`:
+  the same answer in N of 32, all four alike in M of 8.
+- **Two dropped F cases.** `F_DROPPED_NOT_SETTLED = 2`. With that many F cases dropped, reading 4 is "not settled", and
+  its detail says why.
+
+### Checks on 4247a303
+
+- **The exam's rows:** 67 pass. Three rows are new or extended: the marks (seed, run 1, packet order, Flash wins, the
+  agreement, strict intake), the run's marks files, and the two-dropped case.
+- **Planted bugs on the new code:** 20, each run on its own against a fresh `git archive` tree of 4247a303. All 20 were
+  killed, each by its named row, and each part's clean control was green (67 rows).
+  - A first attempt ran four parts at once with one shared report file. They read each other's reports, and two
+    controls showed 0 rows and stopped. Those results were thrown away, and the parts were rerun with a report folder
+    each.
+- **lint:gate:** clean (no output, exit 0).
+- **The dry run with the rulings** (`E2_SCRIPT=follow`, `E2_BLIND_RUNS=1,2`, `E2_BOTH_EMPTY=agree`; no network): 48
+  records, 201 calls, 141 searches. The packet carries 48 investigations, and `founder-marks.md` names 8 packets, all
+  from run 1. Readings: 1 yes (13 of 16), 2 no, 3 pending, 4 pending (8 of 8 not read yet), 5 yes (21 of 24, 9 both
+  empty).
+- origin/main has not moved from 75d5e18a, so nothing was merged.
