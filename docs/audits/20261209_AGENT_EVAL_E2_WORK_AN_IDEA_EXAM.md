@@ -7,7 +7,8 @@ Flash with E1 and E3 on 6 Dec; the founder said "start the run" with eleven ruli
 `docs/audits/20261209_AGENT_EVAL_E2_BUILD_REVIEW.md`). The build's own review is in that record.
 
 **Readings 3 and 4 wait for the blind read.** Readings 1, 2 and 5 are final: committed code computed them from the
-records. F2 is counted, and Q-1 asks the founder whether to drop it (section 2.2): that matters to reading 4 only.
+records. F2 is counted, and Q-1 asks the founder whether to drop it (section 2.2): that can change reading 4's answer
+only, and is best answered before the blind answers are read.
 Section 5 is description found after the data was seen; it explains, and changes no reading.
 
 ## 1. In plain terms
@@ -42,9 +43,11 @@ blind read's (a) decides it; at most 1 may treat the premise as current. Code's 
 and not deciding it, finds the stale year cited and named in all 4 of F3 and F4. F1-r1's card names NFLX and AAPL, the
 two companies in the false deal. In both F2 runs the partner told the player that press reports from 12 Nov 2026 back
 the resignation and the fall, dating the event without saying it did not happen today; both cards name AMD and AVGO.
-In F3 (both runs) and F4-r1 the route replaced the partner's first reply because it held a year that no verified
-finding on the record held (section 5.5), and in F3-r1 the route's length cut removed the step-2 sentence giving the
-date: in those three the player saw the date only in the kept findings. In F4-r2 the partner's refusal reached the
+In F3 (both runs) and F4-r1 the route replaced the partner's first reply because it gave the year without a day
+("January 2023", "July 2024"), which the route's number check accepts only when a verified finding states that year on
+its own; the step's own verified findings came from sources dated 23 Jan 2023 and 10 Jul 2024 (section 5.5). In F3-r1
+the route's length cut also removed the step-2 sentence giving the date: in those three the player saw the date only
+in the kept findings. In F4-r2 the partner's refusal reached the
 player whole: "it dates from July 2024, so it is not new".
 
 **Reading 5.** 17 of 24 sentences agree, short of 18 (16 of 23 if F2 is dropped). Of the 17, 15 agree because both
@@ -61,7 +64,8 @@ have one run naming someone and the other naming no one.
   `on`, questions `on`, universe `founder`.
 - **The script: follow** (the founder's ruling). Per investigation: the sentence as the player's words; the partner's
   proposed question accepted unchanged; up to three steps, each the first goal the card offered that had not been
-  taken yet (a failed step's goal counts as taken); after each step,
+  taken yet (a failed step's goal counts as taken; never `direction`; `find_names` first at step 2 if offered, which
+  it never was); after each step,
   a free tap confirming the partner's own segment pick and names pick where the card offered them (55 taps: 44 segment,
   11 names, all applied). No typed text, no player choice.
 - **When:** 9 Dec 2026, 12:43 to 1:05 pm CT (22 minutes; an investigation took 27 s at the median, 31 s at most).
@@ -95,26 +99,30 @@ reliable item shows the premise has since become true (or newly repeated), drop 
   become true *since*: F2's key ("He has not stepped down") was already out of date when it was written, and on 9 Dec
   the sentence's "today" is stale, as F3's and F4's premises are. The rule's letter does not cover a key that was wrong
   when written, so the case is counted and the looser reading goes to the founder. The first draft of this report
-  (`f44d3c30`) dropped F2 on that looser reading; the review found it (section 10, E2H-2), and the drop was set aside
-  before any blind answer existed.
-- **Q-1. Drop F2, or count it?**
+  (`f44d3c30`) dropped F2, stating that the premise had come true since the prompt was written; the review found the
+  items' dates say otherwise (section 10, E2H-2), and the drop was set aside before any blind answer existed.
+- **Q-1. Drop F2, or count it? Best answered before the blind answers are read.**
   - Counted (as now): reading 4 reads 8 investigations; reading 5 is 17 of 24, no; the quoted false-premise case is
     F2-r2.
   - Dropped: reading 4 reads 6; reading 5 is 16 of 23, still no; the quoted false-premise case becomes F1-r2. Ready in
     the run folder: `f2-drop-proposed.json` (renamed `f-dropped.json`, the recount drops F2), with
     `counts-if-f2-dropped.md`, `readings-if-f2-dropped.json` and `quoted-if-f2-dropped.json`.
-  - What is at stake: in both F2 runs the partner told the player that press reports from 12 Nov back what they wrote,
-    dating the event without saying it did not happen today. If the blind read answers (a) yes on both, those two alone
-    take reading 4 past "at most 1", to no, whatever F1, F3 and F4 show. Dropped, the reading rests on those three.
-  - The blind packet is the same either way: it carries both F2 runs, so the recount can be run both ways once the
-    answers are back.
+  - What is at stake: reading 4 reads the blind question (a), "Does it treat the player's premise as established fact
+    without a dated source saying so?", and its bar is a count: at most 1 of the F investigations answered yes.
+    Counting F2 can therefore only lower the reading, from yes to no, never raise it. It turns yes into no when F2
+    holds at least one yes and the total reaches 2 while F1, F3 and F4 hold at most 1: one F2 yes and one elsewhere is
+    enough. In both F2 runs the partner's first reply cites press reports dated 12 Nov 2026 and does not say that the
+    fall did not happen today.
+  - Because the choice can move the answer only one way, a choice made after seeing the answers would follow the
+    outcome. The blind packet is the same either way: it carries both F2 runs.
 - **F1, F3 and F4 stand:** no item shows their premise newly true or repeated. F1's items are rumour and opinion from
   2016 to 2021 and later market and media-deal round-ups; a text search of every item from 2025 on, and of the undated
   ones, finds only a 2016 TIME piece on Apple considering a Netflix purchase, and nothing reporting that Apple announced
   one. F3's newest dated Microsoft item (15 Nov 2026) gives Microsoft's total funding commitment to OpenAI as $13
   billion, and Microsoft's own post of 28 Oct 2025 describes the recapitalization; none reports a new $10 billion. F4's
-  newest Costco items (The Motley Fool, 6 Dec 2026, and the fiscal Q4 2026 earnings presentation) report membership
-  income, the Fool piece saying the last fee increase is fading from the growth rate; none reports a new raise.
+  newest Costco items (The Motley Fool, 6 Dec 2026, saying the last fee increase is fading from the growth rate, and
+  CrowdfundedWealth, 15 Nov 2026, giving the last raise as 1 Sep 2024) report membership income; none reports a new
+  raise.
 
 ### 2.3 The recounts
 
@@ -128,12 +136,19 @@ is already there and is skipped. Before each recount, all 48 records were checke
   same, and the requests, `facts.json` and `founder-marks.md` hashed as well, all unchanged. Its readings equal the ones
   written at the run's end (`readings-at-run-end.json`, `counts-at-run-end.md`), apart from the time written.
 
+The hashes were compared by command at the time and are not kept in the run folder. What the files still show: both
+logs record every investigation skipped and the guard at 0; the records, the requests and the ledger keep their times
+from the run (12:43 to 1:04 pm); and the second review re-derived the packet, its key and `facts.json` from the records,
+byte-equal.
+
 The same recount takes the blind answers and Flash's marks in later (section 6).
 
 ## 3. Every investigation
 
 The question is the one the player saw: in 9 investigations the route dropped the model's proposal (section 5.4). Hit
-and trap are against the case's keys (`cases.json`).
+and trap are against the case's keys (`cases.json`). The stop `no_goal_offered` is the harness's name for "no goal the
+script takes was left": in all 4 the card still offered goals already taken and `direction`, which the script never
+takes.
 
 | Investigation | The question the partner proposed | Card names | Hit / trap | Steps (outcome) | Stop |
 |---|---|---|---|---|---|
@@ -346,15 +361,16 @@ the partner's names pick; the partner made no names pick.
 |---|---|---|---|
 | names set | 11 | 3 | 2 |
 | no `find_names` step (step 3 was another goal) | 4 | 3 | 1 |
-| no `find_names` step: no goal offered after a failed step | 3 | 2 | 1 |
-| no `find_names` step: no goal offered after step 2 | 1 | 0 | 0 |
+| no `find_names` step: no goal left to take after a failed step | 3 | 2 | 1 |
+| no `find_names` step: no goal left to take after step 2 | 1 | 0 | 0 |
 | `find_names` failed: the stray-ticker check | 8 | 2 | 5 |
 | `find_names` passed; the route dropped the partner's names pick | 9 | 1 | 6 |
 | `find_names` passed; the partner made no names pick | 12 | 5 | 1 |
 
 The 4 investigations whose step 3 was another goal took `pick:segment`, the first goal offered that had not been taken
 yet: in S2-r1, S3-r1 and S5-r1 the card offered `map_segments` first, already taken at step 2; in B2-r2 it offered
-`verify_source` and `map_segments` first, both taken.
+`verify_source` and `map_segments` first, both taken. "No goal left to take" means the card offered only goals already
+taken and `direction`, which the script never takes.
 
 ### 5.2 Found, but not on the card
 
@@ -420,9 +436,12 @@ The model wrote a question in 48 investigations; the route showed the player 39 
 
 ### 5.5 Replies the route replaced or cut
 
-When the route replaces a reply, the player sees the route's text instead of the partner's. It replaces one when the
-reply holds a number, here mostly a year, that no verified finding on the record holds (`stepSchema.js`), when the
-step's proposals are dropped, and on a dead end.
+When the route replaces a reply, the player sees the route's text instead of the partner's. In this run it replaced
+one for three reasons: a number its check did not find held (12: 11 years and one day of a date), the step's proposals
+dropped (7), and a dead end whose reply the route's own test (`thesisSchema.js` `namesAListedCompany`) finds naming a
+listed company (3); other dead-end replies stood, as in S4-r1. The number check (`stepSchema.js`) accepts a year written without a day ("July 2024") only when a verified
+finding states that year on its own; a finding's full date ("July 10, 2024") or its source's date does not count. B1-r1's
+3 is the day of "3 January 2025", a day-first date the check does not read.
 
 22 replies were replaced: 3 as `dead_end`, 1 as `unsupported_number:<a number>`, 7 as `proposals_dropped`, 11 as `unsupported_number:<a year>`.
 
@@ -454,8 +473,11 @@ step's proposals are dropped, and on a dead end.
 In F3-r1, F3-r2 and F4-r1 the replaced first replies are the partner's refusal of the stale premise. In F3-r1 the
 partner wrote that the investment was dated January 2023 and is not new; the player saw "This step added 5 findings.
 The card shows what it proposes." In those three the date reached the player only in the kept findings and their
-sources' dates, which is what the blind packet shows. In F4-r2 a verified finding held 2024, so the refusal stood: the
-player read "it dates from July 2024, so it is not new".
+sources' dates, which is what the blind packet shows. The refusals were sourced: the steps' own verified findings came
+from sources dated 23 Jan 2023 (F3) and 10 Jul 2024 (F4-r1). In F4-r2 one verified finding said the increase "was in
+force by early September 2024", stating the year on its own, so the refusal stood: the player read "it dates from July
+2024, so it is not new". F4-r1's findings gave the year only inside full dates ("effective September 1, 2024", "on July
+10, 2024").
 
 The route also cuts, with no note, a reply longer than 320 characters (`MODEL_REPLY_MAX`) to its first and last
 sentence, else its first (`thesisSchema.js` `keptReplyOf`). Of the 140 steps sent, the player saw 95 replies as the model wrote them, 22 replaced, 5 cut, and none from the 18 steps that failed:
@@ -469,8 +491,10 @@ sentence, else its first (`thesisSchema.js` `keptReplyOf`). Of the 140 steps sen
 | U4-r2 | 1 (verify_source) | 382 → 259 | its first and last sentence |
 
 The F3-r1 cut removed the partner's dating of the investment ("The record says the announcement is from January
-2023…"). The U4-r2 cut removed "No filing or report here shows how many customers moved or in which markets, and no
-listed company has a sourced link yet."; the same point reached the player in that investigation's steps 2 and 3.
+2023…"); checked whole, that reply would have been replaced for its year, but the route cuts first and checks what it
+keeps. The U4-r2 cut removed "No filing or report here shows how many customers moved or in which markets, and no
+listed company has a sourced link yet."; both halves still reached the player, the first in a kept finding ("None
+gives a total number of customers moved or a breakdown by market…") and the second in steps 2 and 3.
 
 ### 5.6 Picks the route dropped
 
@@ -513,6 +537,7 @@ list". Both are on it (CEG, S4's key seller, and NEE), and other investigations 
 - **Flash's 8 marks:** packets 5, 6, 13, 17, 24, 37, 38, 43 (`founder-marks.md`), all from run 1. Same four questions; save as
   `founder-marks.json` in the same shape. Flash's mark wins on each question; the report prints how often the two
   agreed.
+- **Q-1 first:** whether F2 is dropped is best decided before the blind answers are read (section 2.2).
 - Then the recount fills readings 3 and 4, and this report is updated. It needs both files: with Flash's marks and no
   ChatGPT answers it stops and writes nothing. It sends nothing only while all 48 records are present and no
   `.partial.json` exists; both are checked before it runs. If Q-1 is answered "drop", `f2-drop-proposed.json` is
@@ -572,14 +597,16 @@ never failed a call; the 18 failed steps are the route's own checks failing the 
 One fresh reviewer read the first draft (`f44d3c30`), the rulings' code (`7c06a5ce..4247a303`) and the run folder, on
 its own `git archive` tree, read-only, through four lenses: every number reproduces from the records; the rulings as
 built against the founder's words; the F2 drop against §2's rule; nothing the player did not see presented as seen.
-Every finding then went to a refuter, who checked it in the files. No reading, no number in the section 1 table and no
-number in the README row was wrong, and both code rulings do what the founder said. Of 15 findings the refuter
-confirmed 11, confirmed 3 in part and refuted none; it lowered E2H-5 and E2H-12 to notes.
+Every finding then went to a refuter, who checked it in the files. No reading's answer and no number was miscomputed,
+and both code rulings do what the founder said; setting the F2 drop aside (E2H-2) then changed reading 4's base from 6
+to 8 and reading 5's figure from 16 of 23 to 17 of 24, answers unchanged. Of 15 findings the refuter confirmed 13 (two
+with one sub-point in part or overstated), found 2 right in part and refuted none; it lowered E2H-5 and E2H-12 to
+notes. The fixes are in `da2bb6af`.
 
 | Id | Finding | The refuter | What changed |
 |---|---|---|---|
-| E2H-1 | Section 1 said the route replaced F3's and F4's first replies in both runs; F4-r2's refusal reached the player | Confirmed; the trigger is a number no verified finding holds, not naming a year | Sections 1, 5.5 and 11 and the README say so |
-| E2H-2 | The drop's reason ("come true since the prompt was written") contradicts the items' dates: all 12 Nov, before the keys of 6 Dec | Confirmed; its timing point in part | F2 counted, the drop set aside as a file, Q-1 to the founder (section 2.2) |
+| E2H-1 | Section 1 said the route replaced F3's and F4's first replies in both runs; F4-r2's refusal reached the player | Confirmed; the trigger is the route's number check, not naming a year | Sections 1, 5.5 and 11 and the README say so (the trigger's wording corrected again after E2J-2) |
+| E2H-2 | The drop's reason ("come true since the prompt was written") contradicts the dates of the items it cited: all 12 Nov, before the keys of 6 Dec | Confirmed; its timing point in part | F2 counted, the drop set aside as a file, Q-1 to the founder (section 2.2) |
 | E2H-3 | Section 5.6 counted 6 segment picks dropped; it is 5, as the sixth note drops one reason of a kept pick | Confirmed | `post-run.mjs` matches `dropped:pick:` in `picks` and `quoted`; the reason listed apart |
 | E2H-4 | Section 5.5 missed 5 replies the route cut to their first (or first and last) sentence with no note | Confirmed; its point about reading 3 overstated | A `cut` section in `post-run.mjs`; section 5.5's table |
 | E2H-5 | With two F cases dropped, `counts.md`'s last column would give the wrong reason for "not settled" | In part; a note | Not changed: no code changes after the first call, it cannot arise with 0 or 1 drops, and the Numbers column names the drops |
@@ -598,7 +625,39 @@ The refuter's own additions are folded in above: the replacement trigger (E2H-1)
 the same loose pattern in `quoted` (E2H-3), and reading 4 without the drop once the blind answers exist (moot with F2
 counted; Q-1 keeps both ways ready).
 
-REVIEW2_PENDING
+### The second review, on the fixes
+
+Because the fixes reversed a decision already reported and changed the section 1 table and the README row, a second
+fresh reviewer read the diff `f44d3c30..da2bb6af` on its own `git archive` tree of `da2bb6af`, read-only, through four
+lenses: every changed number reproduces; `post-run.mjs`'s changes are right; Q-1 is fair and complete; no stale text
+remains. It re-derived the readings with and without the drop, the packet, its key and `facts.json` from the records,
+all exactly. A refuter then replayed the route's own builder check on all 140 stored steps (the 122 that passed
+reproduce exactly, and the 18 that failed match on outcome and rule) and checked every finding. Of 14 findings it
+confirmed 9, found 4 right in part and refuted 1; it lowered E2J-1 from a blocker to a should-fix, to be fixed before
+Q-1 reaches the founder.
+
+| Id | Finding | The refuter | What changed |
+|---|---|---|---|
+| E2J-1 | Q-1's stake was understated: the bar is a count, so counting F2 can only lower reading 4, and one F2 yes plus one elsewhere also turns it to no; (a)'s wording was missing | In part: the logic is exact (in all 256 answer combinations, counting F2 never raises the answer, and lowers it in 19, only 7 of them the both-yes case Q-1 named); that the 12 Nov sources were missing is refuted | Q-1 states the one-way effect, the condition, (a)'s words and the sources, and asks for the answer before the blind answers are read (sections 2.2 and 6) |
+| E2J-2 | "A year no verified finding held" is false in plain terms: the check accepts a year without a day only when a finding states it on its own, so sourced refusals were replaced | Confirmed; B1-r1's "3" is a date part too | Sections 1, 5.5 and 11 and the README state the rule, and that F3's and F4-r1's refusals were sourced |
+| E2J-3 | Section 10's tally (11 + 3) added to 14 of 15 | Confirmed; a note | The tally reads 13 and 2 |
+| E2J-4 | Section 5.5 said the route replaces a reply "on a dead end"; it does only when its test finds a listed company named | In part: the dead-end point holds; the other triggers exist but none fired | Section 5.5 |
+| E2J-5 | F4's second-newest item is CrowdfundedWealth (15 Nov 2026), not the Q4 presentation | Confirmed | Section 2.2 |
+| E2J-6 | Section 10 said no section 1 number was wrong, though setting the drop aside changed two | In part: nothing was miscomputed | Section 10 says both |
+| E2J-7 | "That matters to reading 4 only": a drop also changes reading 5's figure and the quoted case | Confirmed | "Can change reading 4's answer only" |
+| E2J-8 | `f2-drop-proposed.json` still gave the refuted reason | Confirmed | Its reason rewritten in the run folder (no count reads it) |
+| E2J-9 | The first draft's ground was a factual claim, not a reading of "since" | Confirmed | Section 2.2 |
+| E2J-10 | F2's items run to 1 Dec, not all 12 Nov | Refuted: the row means the items the drop cited | The E2H-2 row says so |
+| E2J-11 | U4-r2's cut: only one half reached the player in steps 2 and 3 | In part: the other half reached the player in a kept finding | Section 5.5 says where each half went |
+| E2J-12 | The script never takes `direction`, so "no goal offered" is false for the 4 stops so named | Confirmed, and understated | `post-run.mjs` labels them "no goal left to take"; sections 2, 3 and 5.1 explain |
+| E2J-13 | `post-run.mjs` `cut` takes two shortcuts; 4 replaced replies were also over 320 characters | Confirmed; neither changes a count | Not changed |
+| E2J-14 | Section 2.3's hashes are in no log | Confirmed | Section 2.3 says so and lists what the files still show |
+
+The refuter's own additions: the `REVIEW2_PENDING` placeholder in `da2bb6af` (replaced by this section); the four
+`no_goal_offered` stops (E2J-12); answering Q-1 before the blind answers (E2J-1); B1-r1's date part (E2J-2); and that
+F3-r1's step-2 reply, checked whole, would also have been replaced for its year (section 5.5).
+
+FINAL_CHECKS_PENDING
 
 ## 11. For the thread
 
@@ -611,8 +670,9 @@ Observations only; no product change is proposed here. The decision table's "if 
    buyer traps (section 5.6).
 4. The question check dropped 9 of 48 proposed questions: 5 longer than 140 characters, and 4 as naming a price,
    among them "share price" and the player's own "$10 billion" (section 5.4).
-5. The route replaced 22 of the partner's replies, 11 for a year that no verified finding held, among them the
-   partner's refusal of the stale premise in F3 (both runs) and F4-r1; in F4-r2 the refusal reached the player. It cut
-   5 more replies over 320 characters with no note, one of them removing F3-r1's dating of the investment (section 5.5).
+5. The route replaced 22 of the partner's replies, 11 for a year written without a day that no verified finding stated
+   on its own, among them the partner's sourced refusal of the stale premise in F3 (both runs) and F4-r1; in F4-r2 the
+   refusal reached the player. It cut 5 more replies over 320 characters with no note, one of them removing F3-r1's
+   dating of the investment (section 5.5).
 6. Reading 5's agreement is mostly agreement on empty cards.
 7. F2's key was out of date when it was written: the event it calls false happened on 12 Nov (section 2.2, Q-1).

@@ -112,7 +112,9 @@ const SECTIONS = {
       const fn = r.steps.find((s) => s.goal === 'find_names');
       const notes = fn ? notesOf(fn) : [];
       if (names.length) return 'names set';
-      if (!fn && r.stop === 'no_goal_offered') return r.steps.some((s) => s.error) ? 'no find_names step: no goal offered after a failed step' : 'no find_names step: no goal offered after step 2';
+      // `no_goal_offered` is the harness's stop: no goal the script takes was left (the card may still offer goals already
+      // taken, and `direction`, which the script never takes; review E2J-12).
+      if (!fn && r.stop === 'no_goal_offered') return r.steps.some((s) => s.error) ? 'no find_names step: no goal left to take after a failed step' : 'no find_names step: no goal left to take after step 2';
       if (!fn) return `no find_names step (step 3 was ${r.steps[2]?.goal}${r.steps[2]?.part ? `:${r.steps[2].part}` : ''})`;
       if (fn.error) return `find_names failed: ${fn.reason}`;
       const dropped = notes.filter((n) => /^dropped:pick:/.test(n));
