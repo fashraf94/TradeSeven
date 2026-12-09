@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlink
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, HALT_AFTER_UNCOUNTED, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID, uncountedForTheApi } from './definitions.mjs';
 import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
 import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
@@ -64,6 +64,9 @@ export async function runExam(deps, opts) {
   // the founder's two cheap rulings, as settings (each pinned in the folder's modes.json): which runs the blind packet
   // carries (§5 says run 1) and how reading 5 counts two empty runs (the stated reading: they agree)
   const { blindRuns = BLIND_RUNS, bothEmpty = BOTH_EMPTY } = opts;
+  // a guard beside the caps: halt once this many investigations in a row were not counted for an API reason (E2G-1)
+  const { haltAfterUncounted = HALT_AFTER_UNCOUNTED } = opts;
+  if (!Number.isInteger(haltAfterUncounted) || haltAfterUncounted < 1) throw new Error('e2: the halt after investigations not counted must be a whole number, at least 1');
   const world = { ...REAL_WORLD, ...(opts.world ?? {}) };
   if (mode === 'real' && (opts.dryModel || opts.drySearch)) throw new Error('e2: a real run takes no fake transport');
   if (!['dry', 'real'].includes(mode)) throw new Error(`e2: mode must be dry or real, not ${mode}`);
@@ -135,6 +138,7 @@ export async function runExam(deps, opts) {
   };
   let own = null;
   const stopped = [];
+  const uncounted = []; // the investigations not counted for an API reason since the last one counted (this process)
   const notSentFile = path.join(dir, 'not-sent.json');
   try {
     if (mode === 'real') {
@@ -172,7 +176,12 @@ export async function runExam(deps, opts) {
         writeFileSync(recordFile(id), json(record));
         unlinkSync(partialFile(id));
         const f = factsOf(record);
-        log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
+        log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
+        if (!f.incomplete) uncounted.length = 0;
+        else if (uncountedForTheApi(f.incomplete)) uncounted.push(id);
+        if (uncounted.length >= haltAfterUncounted) {
+          throw new Error(`e2: ${uncounted.length} investigations in a row not counted (${uncounted.join(', ')}); their records stay and a resume skips them (delete a record to send it again); nothing more sent — the founder decides`);
+        }
       }
     }
   } finally {

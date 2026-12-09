@@ -166,13 +166,19 @@ export async function runInvestigation(deps, { caseRow, run, mode, runMode = nul
 }
 
 /**
- * Why the exam (not the route) cut a request short: the run halted (seams.mjs), or a model attempt or a search was not
- * sent (a cap, the window, the bench's save). Such an investigation stops there (prompt §7: "recorded 'not sent'").
+ * Why the exam (not the route) cut an investigation short after a request: the run halted (seams.mjs); a search failed
+ * or the API never answered the last model attempt, so the investigation can no longer count (counts.mjs incompleteOf)
+ * and nothing more is spent on it (review E2G-1); or a model attempt or a search was not sent (a cap, the window, the
+ * bench's save; prompt §7: "recorded 'not sent'"). The failed search comes before the model call it blocked, so the
+ * record names the search. A turn the model answered (a refusal, a cut-off, an invalid answer) never cuts.
  */
-function cutOf(got) {
+export function cutOf(got) {
   if (seam.halt) return `halted_${seam.halt}`;
+  if (got.searches.some((x) => x.sent && x.error)) return 'cut_search_failed';
   const why = [...got.searches, ...got.sends].find((x) => x.notSent)?.notSent;
-  return why ? `not_sent_${why}` : null;
+  if (why) return `not_sent_${why}`;
+  if (got.sends.filter((x) => x.sent).at(-1)?.error) return 'cut_unanswered';
+  return null;
 }
 
 /** 4. the read the client makes, and the store as it stands; then the record and its request bodies, apart. */

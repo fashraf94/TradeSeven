@@ -209,7 +209,9 @@ export async function searchThroughSeam(body, opts, realQueryExa) {
     else if (m && Number(m[1]) >= 400 && Number(m[1]) < 500 && Number(m[1]) !== 429) haltOn(`search_${m[1]}`);
     seam.searchErrorsInARow += 1;
     if (seam.searchErrorsInARow >= HALT_AFTER_SEARCH_ERRORS) haltOn('search_errors_in_a_row');
-    if (seam.halt) { rec.error.halted = seam.halt; seam.blockNextModel = 'halted'; } // the route's model call after it is not sent
+    // the route's model call after a failed search is not sent: the investigation can no longer count (review E2G-1).
+    // The route always makes that call after its retrieval (an empty item list), and each investigation clears the block.
+    if (seam.halt) { rec.error.halted = seam.halt; seam.blockNextModel = 'halted'; } else seam.blockNextModel = 'search_failed';
     throw err;
   }
 }

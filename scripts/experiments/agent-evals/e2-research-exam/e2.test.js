@@ -76,7 +76,7 @@ const { chooseGoal, nextFollowTap, goalKeyOf } = await import('./script.mjs');
 const { factsOf, readingsOf, investigationIdOf, costOf, incompleteOf, NOT_SETTLED } = await import('./counts.mjs');
 const { blindPacketOf, blindAnswersOf } = await import('./report.mjs');
 const { windowAt, investigationWindow, otherLocks, benchLock, loadKeys, takeOwnLock } = await import('./runtime.mjs');
-const { CASES, CAPS, ACTION_WORST, HONEST_NO_PATTERNS, honestNoIn, B8_NOTE_PATTERNS, b8NoteIn, jaccard, PLAYER_UID } = await import('./definitions.mjs');
+const { CASES, CAPS, ACTION_WORST, HONEST_NO_PATTERNS, honestNoIn, B8_NOTE_PATTERNS, b8NoteIn, jaccard, PLAYER_UID, uncountedForTheApi } = await import('./definitions.mjs');
 
 const caseOf = (id) => CASES.find((c) => c.id === id);
 let n = 0;
@@ -666,35 +666,109 @@ describe('the halt (review I-1): a run the API or Exa refuses stops at once, for
     const ledger = readJson(path.join(root, 'x401', 'ledger.json'));
     expect([ledger.calls, ledger.searches]).toEqual([1, 1]);
   });
-  it('model errors in a row (500s, which no rule names) halt the run after HALT_AFTER_ERRORS attempts of one model', async () => {
+  it('model errors in a row (500s, which no rule names): an investigation that cannot count is cut, three in a row halt the run, and the errors-in-a-row halt stands behind it (review E2G-1)', async () => {
     const root = tmpRoot('h500');
-    const opts = {
-      mode: 'dry', script: 'follow', outName: 'h500', runs: [1], caseIds: ['S1', 'U1', 'B1'], outRoot: root, log: quiet,
+    const base = {
+      mode: 'dry', script: 'follow', runs: [1], outRoot: root, log: quiet,
       dryModel: async () => { throw Object.assign(new Error('server error'), { status: 500 }); },
     };
-    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_model_errors_in_a_row/);
-    // each investigation: a Haiku question and two Sonnet steps (a 500 is not retried); Sonnet's fourth error halts
-    expect(readJson(path.join(root, 'h500', 'ledger.json')).calls).toBe(6);
-    expect(incompleteOf(readJson(path.join(root, 'h500', 'records', 'S1-r1.json')))).toBe('question: model 500');
-    expect(readdirSync(path.join(root, 'h500', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['B1-r1.partial.json']); // the cases file's order: S1, B1, U1
+    await expect(runExam(examDeps, { ...base, outName: 'h500', caseIds: ['S1', 'U1', 'B1'] })).rejects.toThrow(/3 investigations in a row not counted \(S1-r1, B1-r1, U1-r1\)/);
+    // each investigation: the Haiku question only (a 500 is not retried, and the cut sends no step); each record stays
+    expect(readJson(path.join(root, 'h500', 'ledger.json')).calls).toBe(3);
+    const s1 = readJson(path.join(root, 'h500', 'records', 'S1-r1.json'));
+    expect([incompleteOf(s1), s1.stop, s1.steps.length]).toEqual(['question: model 500', 'cut_unanswered', 0]);
+    expect(readdirSync(path.join(root, 'h500', 'records')).sort()).toEqual(['B1-r1.json', 'S1-r1.json', 'U1-r1.json']);
+    // with that halt set higher, Haiku's fourth error in a row halts the run, its investigation kept as a .partial.json
+    await expect(runExam(examDeps, { ...base, outName: 'h500-k', caseIds: ['S1', 'S2', 'U1', 'B1'], haltAfterUncounted: 10 })).rejects.toThrow(/halted_model_errors_in_a_row/);
+    expect(readJson(path.join(root, 'h500-k', 'ledger.json')).calls).toBe(4);
+    expect(readdirSync(path.join(root, 'h500-k', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['U1-r1.partial.json']); // the cases file's order: S1, S2, B1, U1
   });
-  it("one model failing while the other answers still halts: an answer from Haiku never clears Sonnet's count (review E2F-1)", async () => {
+  it("one model failing while the other answers still halts: an answer from Haiku never clears Sonnet's count (review E2F-1, E2G-1)", async () => {
     const root = tmpRoot('hson');
     const fm = fakeModel();
-    const opts = {
-      mode: 'dry', script: 'follow', outName: 'hson', runs: [1], caseIds: ['S1', 'U1', 'B1'], outRoot: root, log: quiet,
+    const base = {
+      mode: 'dry', script: 'follow', runs: [1], outRoot: root, log: quiet,
       dryModel: async (body, o) => {
         if (String(body.model).includes('haiku')) return fm(body, o);
         throw Object.assign(new Error('rate limited'), { status: 429 });
       },
     };
-    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_model_errors_in_a_row/);
+    await expect(runExam(examDeps, { ...base, outName: 'hson', caseIds: ['S1', 'U1', 'B1'] })).rejects.toThrow(/3 investigations in a row not counted \(S1-r1, B1-r1, U1-r1\)/);
+    // each investigation: the question (answered) and step 1 (a 429, not retried), then the cut: no step 2 or 3
     expect(readJson(path.join(root, 'hson', 'ledger.json')).calls).toBe(6);
     const s1 = readJson(path.join(root, 'hson', 'records', 'S1-r1.json'));
     expect(s1.question.text).toBeTruthy();
-    expect(incompleteOf(s1)).toBe('step 1: model 429');
-    expect(factsOf(s1).incomplete).toBe('step 1: model 429');
-    expect(readdirSync(path.join(root, 'hson', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['B1-r1.partial.json']); // the cases file's order: S1, B1, U1
+    expect([incompleteOf(s1), factsOf(s1).incomplete, s1.stop, s1.steps.length]).toEqual(['step 1: model 429', 'step 1: model 429', 'cut_unanswered', 1]);
+    // with that halt set higher, Sonnet's fourth error in a row halts the run, though Haiku answered between them
+    await expect(runExam(examDeps, { ...base, outName: 'hson-k', caseIds: ['S1', 'S2', 'U1', 'B1'], haltAfterUncounted: 10 })).rejects.toThrow(/halted_model_errors_in_a_row/);
+    // 4 questions and 4 Sonnet steps, and one more: the fake model (shared with the run above) fails its fifth call with a
+    // network error (n % 17 === 5, S2's question here), retried and answered
+    expect(readJson(path.join(root, 'hson-k', 'ledger.json')).calls).toBe(9);
+    expect(readdirSync(path.join(root, 'hson-k', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['U1-r1.partial.json']); // the cases file's order: S1, S2, B1, U1
+  });
+  it('a failed search cuts its investigation: the model call after it is not sent, and the record names the search (review E2G-1)', async () => {
+    const root = tmpRoot('cut');
+    let calls = 0;
+    let searches = 0;
+    const fm = fakeModel();
+    const fs = fakeSearch();
+    const opts = {
+      mode: 'dry', script: 'follow', outName: 'cut', runs: [1], caseIds: ['S1', 'S2'], outRoot: root, log: quiet,
+      dryModel: async (b, o) => { calls += 1; return fm(b, o); },
+      drySearch: async (b, o) => { searches += 1; if (searches === 1) throw new Error('Exa API error 503: unavailable'); return fs(b, o); },
+    };
+    const out = await runExam(examDeps, opts);
+    const s1 = readJson(path.join(root, 'cut', 'records', 'S1-r1.json'));
+    expect([s1.stop, s1.steps.length, incompleteOf(s1)]).toEqual(['cut_search_failed', 1, 'step 1: a search failed']);
+    expect(s1.steps[0].sends).toEqual([expect.objectContaining({ sent: false, notSent: 'search_failed' })]);
+    const s2 = readJson(path.join(root, 'cut', 'records', 'S2-r1.json'));
+    expect([s2.stop, incompleteOf(s2)]).toEqual(['three_steps', null]); // the block is gone by the next investigation
+    // S1: its question only; S2: its question and three steps, each with its search, and one more call: the fake model's
+    // fifth call is a network error (n % 17 === 5, S2's step 3), retried and answered — it does not cut
+    expect([calls, searches]).toEqual([6, 4]);
+    expect(s2.steps[2].sends.map((x) => [x.sent, x.error?.status ?? null, Boolean(x.error)])).toEqual([[true, null, true], [true, null, false]]);
+    expect(out.readings[0].missing.find((m) => m.id === 'S1-r1')).toEqual({ id: 'S1-r1', why: 'step 1: a search failed' });
+    expect(out.readings[0].missing.some((m) => m.id === 'S2-r1')).toBe(false);
+  });
+  it('a 529 retried and answered does not cut; a question the API never answered sends no step (review E2G-1)', async () => {
+    const root = tmpRoot('c529');
+    const fm = fakeModel();
+    let sonnet = 0;
+    const once529 = async (body, o) => {
+      if (String(body.model).includes('sonnet') && (sonnet += 1) === 1) throw Object.assign(new Error('overloaded'), { status: 529 });
+      return fm(body, o);
+    };
+    await runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'c529', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, dryModel: once529 });
+    const s1 = readJson(path.join(root, 'c529', 'records', 'S1-r1.json'));
+    expect([s1.stop, s1.steps.length, incompleteOf(s1)]).toEqual(['three_steps', 3, null]);
+    expect(s1.steps[0].sends.map((x) => x.sent)).toEqual([true, true]);
+    let sent = 0;
+    const haikuDown = async (body, o) => {
+      sent += 1;
+      if (String(body.model).includes('haiku')) throw Object.assign(new Error('server error'), { status: 500 });
+      return fm(body, o);
+    };
+    await runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'qdown', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, dryModel: haikuDown });
+    const q = readJson(path.join(root, 'qdown', 'records', 'S1-r1.json'));
+    expect([q.stop, q.steps.length, incompleteOf(q), sent]).toEqual(['cut_unanswered', 0, 'question: model 500', 1]);
+  });
+  it('the halt after investigations not counted: a counted one resets the count; a cap, the window or the bench never adds to it', async () => {
+    const root = tmpRoot('kreset');
+    const fm = fakeModel();
+    let haiku = 0;
+    const fails = new Set([1, 3, 4, 5]); // S1 fails; S2 counts; S3, S4, S5 fail
+    const dryModel = async (body, o) => {
+      if (String(body.model).includes('haiku') && fails.has((haiku += 1))) throw Object.assign(new Error('server error'), { status: 500 });
+      return fm(body, o);
+    };
+    await expect(runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'kreset', runs: [1], caseIds: ['S1', 'S2', 'S3', 'S4', 'S5'], outRoot: root, log: quiet, dryModel }))
+      .rejects.toThrow(/3 investigations in a row not counted \(S3-r1, S4-r1, S5-r1\)/);
+    expect(['question: model 500', 'step 2: model 500', 'step 1: a search failed', 'step 3: 504 deadline'].every(uncountedForTheApi)).toBe(true);
+    expect(['not_sent_cap_calls', 'not_sent_window', 'not_sent_bench', 'open 500', 'open_refused_forbidden', null].some(uncountedForTheApi)).toBe(false);
+    for (const bad of [0, -1, 2.5, Number.NaN]) {
+      await expect(runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'kbad', runs: [1], caseIds: [], outRoot: root, log: quiet, haltAfterUncounted: bad }), String(bad)).rejects.toThrow(/must be a whole number, at least 1/);
+    }
+    expect(existsSync(path.join(root, 'kbad'))).toBe(false);
   });
   it('at the seam: a 4xx but 429 halts at once; 429s, 529s and no-answer errors halt only in a row; an answer clears the count', async () => {
     const body = { model: 'claude-sonnet-5-5', max_tokens: 2500, system: 's', messages: [{ role: 'user', content: 'u' }], output_config: {} };

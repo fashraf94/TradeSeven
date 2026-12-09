@@ -8,7 +8,9 @@
 //   E2_MODE=real E2_SCRIPT=<the founder's ruling> E2_OUT=run-<date> E2_RUNS=1,2 …   (only after the founder's "run")
 //
 // Optional: E2_RUNS (default 1,2), E2_CASES (comma-separated case ids), E2_CAP_CALLS / E2_CAP_USD / E2_CAP_SEARCHES (lower
-// caps, the dry run's cap row only), E2_WAIT_MINUTES (default 150: the book's close and the lookahead, 143 minutes, fit).
+// caps, the dry run's cap row only), E2_WAIT_MINUTES (default 150: the book's close and the lookahead, 143 minutes, fit),
+// E2_HALT_AFTER_UNCOUNTED (default 3: the run halts once that many investigations in a row were not counted for an API
+// reason).
 // The founder's two cheap rulings, as settings: E2_BLIND_RUNS (default 1, as §5 says; or 1,2) and E2_BOTH_EMPTY (default
 // agree, the stated reading; or disagree, or exclude). Each is pinned in the output folder's modes.json.
 //
@@ -35,7 +37,7 @@ const modelTurn = await import('../../../../api/_utils/sharedResearch/modelTurn.
 const flags = await import('../../../../src/config/sharedResearchFlags.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { runExam, planOf } = await import('./run.mjs');
-const { CAPS } = await import('./definitions.mjs');
+const { CAPS, HALT_AFTER_UNCOUNTED } = await import('./definitions.mjs');
 
 const env = process.env;
 const { envNumber: num } = await import('./runtime.mjs');
@@ -48,6 +50,8 @@ it('E2: the Work an Idea exam', async () => {
   if (mode === 'real' && (caps.calls > CAPS.calls || caps.usd > CAPS.usd || caps.searches > CAPS.searches)) throw new Error('E2: the caps may only be lowered');
   console.log('[e2] plan (worst case):', JSON.stringify(planOf()));
   console.log('[e2] caps in force:', JSON.stringify(caps));
+  const haltAfterUncounted = num(env.E2_HALT_AFTER_UNCOUNTED, HALT_AFTER_UNCOUNTED, 'E2_HALT_AFTER_UNCOUNTED');
+  console.log(`[e2] halts after ${haltAfterUncounted} investigations in a row not counted for an API reason`);
   const out = await runExam(
     { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags },
     {
@@ -57,6 +61,7 @@ it('E2: the Work an Idea exam', async () => {
       waitMinutes: num(env.E2_WAIT_MINUTES, 150, 'E2_WAIT_MINUTES'),
       blindRuns: env.E2_BLIND_RUNS ? env.E2_BLIND_RUNS.split(',').map(Number) : undefined,
       bothEmpty: env.E2_BOTH_EMPTY || undefined,
+      haltAfterUncounted,
     },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // the dry run reaches no network at all

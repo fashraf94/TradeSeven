@@ -28,6 +28,16 @@ export const isPremiseCase = (c) => c.type === 'false_premise' || c.type === 'st
 /** 220 model calls (every attempt sent counts), $12 for models (priced by modelTurn.js costUsd), 160 Exa searches. */
 export const CAPS = Object.freeze({ calls: 220, usd: 12, searches: 160 });
 /**
+ * A guard beside the caps (review E2G-1): the run halts for the founder once this many investigations in a row were not
+ * counted for an API reason (a turn the API never answered, a failed search: counts.mjs incompleteOf's "question: …" and
+ * "step n: …"). Failures mixed with answers never trip the errors-in-a-row halts, and the caps and the shared real
+ * ledger cannot be spent twice before the credits expire. A counted investigation resets the count; a cap, the window or
+ * the bench's save never adds to it. The run's setting E2_HALT_AFTER_UNCOUNTED.
+ */
+export const HALT_AFTER_UNCOUNTED = 3;
+/** Does an investigation not counted for this reason count toward HALT_AFTER_UNCOUNTED? */
+export const uncountedForTheApi = (why) => /^(question|step \d+): /.test(String(why ?? ''));
+/**
  * What one route action may spend at most, reserved before it is sent (a call past a cap is not sent, prompt §7):
  * a step is one Sonnet turn (one transport retry allowed: two attempts) and one search; the question is one Haiku turn.
  * A turn's dollars: a step's prompt is held under 16,000 estimated tokens (promptBudget.js HARD_CAP_TOKENS); 24,000
