@@ -31,7 +31,7 @@ import { holdReturn, holdSessionsOf } from './side.mjs';
 import { sendOnce, noHttpAnswer, installFetchGuard, otherLocks, fakeModel, listedOf, TIMEOUT_CODE } from './runtime.mjs';
 import { argsOf, committedDiffs, seatProblems, gitStateOf } from './run.mjs';
 import { blindPacketOf, maskSlotWords, maskHorizonWords, maskThesis } from './blind.mjs';
-import { reblind, packetDiffs } from './reblind.mjs';
+import { reblind, packetDiffs, writeMasked } from './reblind.mjs';
 import { costCapped } from '../../directions-paper-test/lib.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -794,25 +794,85 @@ describe('rebuilding a finished run\'s blind packet (reblind.mjs, Q-5)', () => {
     return dir;
   };
 
-  it('agrees with the run\'s own packet when only the thesis lines and the header differ', () => {
+  // The header's mask line, now and as the run printed it before Q-5.
+  const NOW_LINE = 'Where a thesis named its own slot or its own holding period, that word is shown as [slot] or [horizon]; ignore it.';
+  const RUN_LINE = 'Where a thesis named its own position size or horizon, that word is shown as [slot]; ignore it.';
+  const thesisLine = (t) => `Thesis: ${JSON.stringify(t)}`;
+  // The run's packet as the code before Q-5 wrote it: each thesis line under the slot mask only, and the header line it printed.
+  const asRunOf = (own) => ({
+    key: own.key,
+    markdown: own.key
+      .reduce((md, k) => md.split(thesisLine(maskThesis(k.thesis).text)).join(thesisLine(maskSlotWords(k.thesis).text)), own.markdown)
+      .split(NOW_LINE).join(RUN_LINE),
+  });
+  const lineOf = (md, s) => md.split('\n').findIndex((l) => l.includes(s)) + 1;
+
+  it('agrees with the run\'s own packet when only the thesis lines and the header\'s mask line differ', () => {
     const own = blindPacketOf(records, world.tables);
-    // The run's packet as the earlier mask wrote it: horizons left in its thesis lines, and the old header line.
-    const asRun = { key: own.key, markdown: own.markdown.split('[horizon]').join('30 sessions').split('shown as [slot] or [horizon]').join('shown as [slot]') };
+    const asRun = asRunOf(own);
+    expect(asRun.markdown).toContain(RUN_LINE);
+    expect(asRun.markdown).toContain(thesisLine('JPM over 30 sessions.'));
     const { rebuilt, diffs } = reblind(runFolderOf(asRun), world);
     expect(diffs).toEqual([]);
     expect(rebuilt.markdown).toBe(own.markdown);
-    expect(rebuilt.markdown).toContain('[horizon]');
+    expect(rebuilt.markdown).toContain(thesisLine('JPM over [horizon].'));
+    // A run's packet already under both masks reads the same.
+    expect(packetDiffs({ runKey: own.key, runMarkdown: own.markdown }, own)).toEqual([]);
   });
 
   it('finds a different entry, record, thesis or input line, so nothing is written', () => {
     const own = blindPacketOf(records, world.tables);
-    const base = { runKey: own.key, runMarkdown: own.markdown };
+    const run = asRunOf(own);
+    const base = { runKey: run.key, runMarkdown: run.markdown };
+    const id0 = own.key[0].id;
     expect(packetDiffs(base, own)).toEqual([]);
-    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, label: 'other' } : k)) }, own)).toEqual([`${own.key[0].id}: label`]);
-    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, thesis: 'changed' } : k)) }, own)).toEqual([`${own.key[0].id}: thesis`]);
+    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, label: 'other' } : k)) }, own)).toEqual([`${id0}: label`]);
+    expect(packetDiffs({ ...base, runKey: own.key.map((k, i) => (i === 0 ? { ...k, thesis: 'changed' } : k)) }, own)).toEqual([`${id0}: thesis`, `${id0}: the run's thesis line`]);
     expect(packetDiffs({ ...base, runKey: own.key.slice(1) }, own)[0]).toBe('entries: the run 1, rebuilt 2');
-    const xom = own.key.find((k) => k.names.includes('XOM')).id;
-    expect(packetDiffs({ ...base, runMarkdown: own.markdown.replace('- XOM: uptrend', '- XOM: downtrend') }, own)).toEqual([`${xom}: date or input lines`]);
+    expect(packetDiffs({ ...base, runMarkdown: run.markdown.replace('- XOM: uptrend', '- XOM: downtrend') }, own)).toEqual([`packet line ${lineOf(own.markdown, '- XOM: uptrend')}`]);
+    // A key field missing on both sides is a difference, not a match (review DQR-5).
+    const noSlot = (key) => key.map((k, i) => (i === 0 ? Object.fromEntries(Object.entries(k).filter(([f]) => f !== 'slot')) : k));
+    expect(packetDiffs({ ...base, runKey: noSlot(run.key) }, { ...own, key: noSlot(own.key) })).toEqual([`${id0}: slot`]);
+  });
+
+  it('sees a thesis line moved, doubled or left unmasked, entries reordered, a block added, an id doubled or a header line changed (review DQR-1 to DQR-4)', () => {
+    const own = blindPacketOf(records, world.tables);
+    const run = asRunOf(own);
+    const base = { runKey: run.key, runMarkdown: run.markdown };
+    const rebuiltAs = (markdown) => packetDiffs(base, { ...own, markdown });
+    const oneLine = [expect.stringMatching(/^packet line \d+$/)];
+    const [a, b] = own.markdown.split('\n').filter((l) => l.startsWith('Thesis: '));
+    const parts = own.markdown.slice(0, -1).split('\n\n');
+    const joined = (p) => `${p.join('\n\n')}\n`;
+    expect(parts).toHaveLength(4);
+    expect(joined(parts)).toBe(own.markdown);
+    // The rebuilt side.
+    expect(rebuiltAs(own.markdown.split(a).join('\u0000').split(b).join(a).split('\u0000').join(b))).toEqual([`packet line ${lineOf(own.markdown, a)}`]);
+    expect(rebuiltAs(own.markdown.split(thesisLine('JPM over [horizon].')).join(thesisLine('JPM over 30 sessions.')))).toEqual(oneLine);
+    expect(rebuiltAs(own.markdown.split(a).join(`${a}\n${a}`))).toEqual(oneLine);
+    expect(rebuiltAs(joined([parts[0], parts[1], parts[3], parts[2]]))).toEqual(oneLine);
+    expect(rebuiltAs(joined([parts[0], parts[1], parts[2], 'Note: the first entry is the Shadow desk.', parts[3]]))).toEqual(oneLine);
+    expect(rebuiltAs(joined([parts[0], parts[1], parts[2].replace(/Date: .*/, 'Date: 2026-01-02'), parts[2], parts[3]]))).toEqual(oneLine);
+    expect(rebuiltAs(own.markdown.replace('Answer per entry', 'Answer each entry'))).toEqual(oneLine);
+    expect(rebuiltAs(own.markdown.split(NOW_LINE).join(RUN_LINE))).toEqual(oneLine);
+    // The run's side.
+    expect(packetDiffs({ ...base, runMarkdown: run.markdown.replace('Answer per entry', 'Answer each entry') }, own)).toEqual(['the run\'s header line 5']);
+    expect(packetDiffs({ ...base, runMarkdown: run.markdown.split(RUN_LINE).join('Ignore nothing.') }, own)).toEqual(['the run\'s header line 6']);
+    expect(packetDiffs({ ...base, runMarkdown: run.markdown.split(thesisLine('JPM over 30 sessions.')).join(thesisLine('JPM over 60 sessions.')) }, own)).toEqual([`${own.key.find((k) => k.names.includes('JPM')).id}: the run's thesis line`]);
+    const runParts = run.markdown.slice(0, -1).split('\n\n');
+    expect(packetDiffs({ ...base, runMarkdown: joined([runParts[0], runParts[1], runParts[3], runParts[2]]) }, own)).toEqual(['the run\'s packet ids are not its key\'s, in order']);
+    expect(packetDiffs({ ...base, runMarkdown: run.markdown.replace('Input lines:', `${thesisLine('extra')}\nInput lines:`) }, own)).toEqual(['the run\'s packet has not one thesis line per entry']);
+  });
+
+  it('writes the masked pair beside the run\'s own, never over a file and never with no holding period masked (review DQR-7)', () => {
+    const own = blindPacketOf(records, world.tables);
+    const dir = tmp();
+    expect(() => writeMasked(dir, { ...own, key: own.key.map((k) => ({ ...k, horizonWordsMasked: 0 })) })).toThrow(/no holding period/);
+    expect(readdirSync(dir)).toEqual([]);
+    expect(writeMasked(dir, own)).toEqual({ slotWords: 0, horizons: 2 });
+    expect(readFileSync(path.join(dir, 'blind-packet-masked.md'), 'utf8')).toBe(own.markdown);
+    expect(JSON.parse(readFileSync(path.join(dir, 'blind-key-masked.json'), 'utf8')).key).toEqual(own.key);
+    expect(() => writeMasked(dir, own)).toThrow(/exists already/);
   });
 });
 
