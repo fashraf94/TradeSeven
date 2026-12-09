@@ -763,6 +763,15 @@ describe('the halt (review I-1): a run the API or Exa refuses stops at once, for
     };
     await expect(runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'kreset', runs: [1], caseIds: ['S1', 'S2', 'S3', 'S4', 'S5'], outRoot: root, log: quiet, dryModel }))
       .rejects.toThrow(/3 investigations in a row not counted \(S3-r1, S4-r1, S5-r1\)/);
+    // two questions fail (an API reason), then a 4-call cap cuts S3 after its question and holds S4 back: no halt
+    let down = 0;
+    const twoDown = async (body, o) => {
+      if (String(body.model).includes('haiku') && (down += 1) <= 2) throw Object.assign(new Error('server error'), { status: 500 });
+      return fm(body, o);
+    };
+    const capped = await runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'kcap', runs: [1], caseIds: ['S1', 'S2', 'S3', 'S4'], outRoot: root, log: quiet, dryModel: twoDown, caps: { calls: 4, usd: 12, searches: 160 } });
+    expect(incompleteOf(readJson(path.join(root, 'kcap', 'records', 'S3-r1.json')))).toBe('not_sent_cap_calls');
+    expect(capped.readings[0].missing.map((m) => [m.id, m.why]).filter(([id]) => /^S[1-4]-r1$/.test(id))).toEqual([['S1-r1', 'question: model 500'], ['S2-r1', 'question: model 500'], ['S3-r1', 'not_sent_cap_calls'], ['S4-r1', 'no record']]);
     expect(['question: model 500', 'step 2: model 500', 'step 1: a search failed', 'step 3: 504 deadline'].every(uncountedForTheApi)).toBe(true);
     expect(['not_sent_cap_calls', 'not_sent_window', 'not_sent_bench', 'open 500', 'open_refused_forbidden', null].some(uncountedForTheApi)).toBe(false);
     for (const bad of [0, -1, 2.5, Number.NaN]) {
