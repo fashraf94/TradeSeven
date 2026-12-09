@@ -110,6 +110,16 @@ export function takeOwnLock(dir, { run, pid = process.pid, nowIso = new Date().t
   return { file, release: () => { try { unlinkSync(file); } catch { /* already gone */ } } };
 }
 
+// ── the run's numbers ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A number from the environment, or the default; anything else (`5usd`, `x`, a negative) throws: a cap is never off. */
+export function envNumber(v, d, name = 'a number') {
+  if (v === undefined || v === '') return d;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`E2: ${name} must be a finite number of at least 0`);
+  return n;
+}
+
 // ── the keys ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -133,6 +143,24 @@ export function loadKeys(text, target = process.env, names = KEY_NAMES) {
   return status;
 }
 export const envFileOf = (root = MAIN_ROOT) => `${root}/.env.local`;
+
+/**
+ * The Anthropic SDK reads these at construction (client.js: the host, a second credential sent as a Bearer header, the
+ * log level). Production sets none of them; a shell may (this machine's Claude Code sessions set ANTHROPIC_BASE_URL).
+ */
+export const SDK_ENV = Object.freeze(['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_LOG']);
+
+/**
+ * The real run's environment, before its first call: the SDK's own variables and any inherited copy of the two keys
+ * cleared, the Firestore variables cleared, then the two keys read from the env file's text. Names only, never values.
+ */
+export function prepareRealEnv(text, target = process.env) {
+  const scrubbed = [...SDK_ENV, ...KEY_NAMES].filter((k) => k in target);
+  for (const k of scrubbed) delete target[k];
+  const cleared = clearFirestoreEnv(target);
+  const keyStatus = loadKeys(text, target);
+  return { keyStatus, scrubbed, cleared };
+}
 
 /** The names (never the values) of environment variables that would reach Firestore; the run clears them for itself. */
 export const FIRESTORE_ENV = /^(GOOGLE_APPLICATION_CREDENTIALS|FIREBASE_[A-Z0-9_]*|GCLOUD_[A-Z0-9_]*|GOOGLE_CLOUD_[A-Z0-9_]*)$/;

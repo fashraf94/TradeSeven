@@ -59,7 +59,7 @@ const logsSummaryOf = (logs) => logs.map((l) => ({
  * fresh seeded store), `mintId()` (the player's request, step and op ids — a UUID each) and `canAct(kind)` (null, or why an
  * action of that kind may not be sent: the window, a lock, a cap). Returns the record and, apart, every request body sent.
  */
-export async function runInvestigation(deps, { caseRow, run, mode }) {
+export async function runInvestigation(deps, { caseRow, run, mode, runMode = null }) {
   const { handler, resetUidRateLimits, readInvestigation, makeDb, mintId, canAct } = deps;
   const uid = deps.uid ?? PLAYER_UID; // the exam's player; the request-equality proof passes the route test's own
   const db = makeDb();
@@ -70,7 +70,7 @@ export async function runInvestigation(deps, { caseRow, run, mode }) {
   const get = async (query) => { resetUidRateLimits(); const r = resOf(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
   const t0 = Date.now();
   const rec = {
-    schema: RECORD_SCHEMA, caseId: caseRow.id, type: caseRow.type, run, mode, sentence: caseRow.sentence, player: uid,
+    schema: RECORD_SCHEMA, caseId: caseRow.id, type: caseRow.type, run, mode, runMode, sentence: caseRow.sentence, player: uid,
     startedAt: new Date(t0).toISOString(), finishedAt: null, open: null, question: null, steps: [], taps: [], final: null, stored: null, stop: null, errors: [],
   };
 
@@ -107,6 +107,8 @@ export async function runInvestigation(deps, { caseRow, run, mode }) {
       sends: sendsSummaryOf(got.sends), log: logsSummaryOf(got.logs),
     };
     rec.requests = [...(rec.requests ?? []), ...got.sends.map((x) => ({ action: 'question', ...x }))];
+    const cut = cutOf(got);
+    if (cut) { rec.stop = cut; return finish(rec, t0, { get, readInvestigation, db, sessionId, uid }); }
   } else {
     rec.question = { sent: false, notSent: 'not_asked', text: s.question?.text ?? null };
   }
@@ -116,7 +118,7 @@ export async function runInvestigation(deps, { caseRow, run, mode }) {
   for (let k = 1; k <= STEPS_MAX; k += 1) {
     const offered = Array.isArray(thesis?.choices?.research) ? thesis.choices.research.map((g) => ({ goal: g.goal, ...(g.part ? { part: g.part } : {}) })) : [];
     const choice = chooseGoal({ offered, taken, stepNumber: k });
-    if (!choice) { rec.stop = 'no_goal_offered'; break; }
+    if (!choice) { rec.stop = 'no_goal_offered'; rec.offeredAtStop = offered; break; }
     const kind = choice.goal === 'pick' ? 'pick' : 'step';
     const why = canAct(kind);
     if (why) {
@@ -143,6 +145,8 @@ export async function runInvestigation(deps, { caseRow, run, mode }) {
     rec.validationRecords = [...(rec.validationRecords ?? []), ...got.validations.map((x) => ({ stepN: k, ...x }))];
     if (b.thesis) thesis = b.thesis;
     if (r.statusCode !== 200 && b.error !== 'step_failed') { rec.stop = `step_refused_${b.error ?? r.statusCode}`; break; }
+    const cut = cutOf(got);
+    if (cut) { rec.stop = cut; break; }
 
     if (mode === 'follow') {
       const done = new Set();
@@ -159,6 +163,16 @@ export async function runInvestigation(deps, { caseRow, run, mode }) {
     if (k === STEPS_MAX) rec.stop = 'three_steps';
   }
   return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
+}
+
+/**
+ * Why the exam (not the route) cut a request short: the run halted (seams.mjs), or a model attempt or a search was not
+ * sent (a cap, the window, the bench's save). Such an investigation stops there (prompt §7: "recorded 'not sent'").
+ */
+function cutOf(got) {
+  if (seam.halt) return `halted_${seam.halt}`;
+  const why = [...got.searches, ...got.sends].find((x) => x.notSent)?.notSent;
+  return why ? `not_sent_${why}` : null;
 }
 
 /** 4. the read the client makes, and the store as it stands; then the record and its request bodies, apart. */

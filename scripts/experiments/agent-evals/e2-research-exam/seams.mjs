@@ -37,9 +37,18 @@ export const seam = {
   /** 'real' (exaClient's own queryExa) or a function (body, opts) => { results, costDollars }. */
   searchTransport: null,
   ledger: null,
-  /** The window and the locks, read before every send. */
-  canSend: () => true,
+  /** The window and the bench's lock, read before every send: null (or true) to send, else why not (false reads 'window'). */
+  canSend: () => null,
   blockNextModel: null,
+  /**
+   * THE HALT — sticky for the whole run once set (only the run's start clears it): every later attempt and search is
+   * refused 'halted'. Set when the API refuses the run itself (a 4xx other than 429: a bad key, no credit, an unknown
+   * model; Exa's 4xx or a missing key), when the network guard refuses a host, or after HALT_AFTER_ERRORS model attempts
+   * (or HALT_AFTER_SEARCH_ERRORS searches) in a row came back with an error. A run that halts stops for the founder.
+   */
+  halt: null,
+  modelErrorsInARow: 0,
+  searchErrorsInARow: 0,
   /**
    * modelTurn.js's own MODEL_PRICES and costUsd, set by the caller after its imports (this module never imports
    * modelTurn.js: the SDK's mock factory imports this module, and modelTurn.js imports the SDK).
@@ -47,7 +56,7 @@ export const seam = {
   pricing: null,
 };
 
-/** Clear what one investigation records (the ledger and the transports stay). */
+/** Clear what one investigation records (the ledger, the transports and the halt stay). */
 export function resetRecording() {
   seam.logs = [];
   seam.sends = [];
@@ -56,10 +65,30 @@ export function resetRecording() {
   seam.blockNextModel = null;
 }
 
+export const HALT_AFTER_ERRORS = 4; // model attempts in a row with an error: two turns that each failed their one retry
+export const HALT_AFTER_SEARCH_ERRORS = 3;
+/** Clear the halt and its counters: the start of a run (and of a test row). */
+export function resetHalt() {
+  seam.halt = null;
+  seam.modelErrorsInARow = 0;
+  seam.searchErrorsInARow = 0;
+}
+const haltOn = (why) => { if (!seam.halt) seam.halt = why; };
+
+/** The send gate's answer as a reason: null to send. */
+const gateOf = () => {
+  const g = seam.canSend();
+  if (g === true || g === null || g === undefined) return null;
+  return typeof g === 'string' ? g : 'window';
+};
+
 // ── the ledger (prompt §7) ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The caps' ledger. `state` is plain data (saved between invocations); `onChange` is called after every change. */
 export function makeLedger(caps, initial = null, onChange = () => {}) {
+  for (const k of ['calls', 'usd', 'searches']) {
+    if (!Number.isFinite(caps?.[k]) || caps[k] < 0) throw new Error(`e2: cap ${k} must be a finite number of at least 0`);
+  }
   const state = { calls: 0, usd: 0, searches: 0, exaUsd: 0, notSent: [], ...(initial ?? {}) };
   const changed = () => onChange(state);
   return {
@@ -105,7 +134,7 @@ export async function sendThroughSeam(body, options, inner) {
   const json = JSON.stringify(body);
   const rec = { n: seam.sends.length + 1, at: new Date().toISOString(), model: body?.model ?? null, bodySha256: sha256(json), body: JSON.parse(json), sent: false };
   seam.sends.push(rec);
-  const refusal = seam.blockNextModel ?? (seam.canSend() ? null : 'window') ?? seam.ledger?.refuseCall(worstUsdOf(body)) ?? null;
+  const refusal = (seam.halt ? 'halted' : null) ?? seam.blockNextModel ?? gateOf() ?? seam.ledger?.refuseCall(worstUsdOf(body)) ?? null;
   if (refusal) {
     seam.blockNextModel = null;
     rec.notSent = refusal;
@@ -123,6 +152,7 @@ export async function sendThroughSeam(body, options, inner) {
     const charged = priced ?? worstUsdOf(body); // an answer with no readable usage is charged its worst case
     seam.ledger?.spend(charged);
     rec.response = { stopReason: response?.stop_reason ?? null, usage, costUsd: priced, chargedUsd: charged, text: textOf(response) };
+    seam.modelErrorsInARow = 0; // an answer (a cut-off one too) is not an error
     return response;
   } catch (err) {
     rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: String(err?.message ?? err).slice(0, 300) };
@@ -132,6 +162,11 @@ export async function sendThroughSeam(body, options, inner) {
       rec.error.chargedUsd = worstUsdOf(body);
       seam.ledger?.spend(rec.error.chargedUsd);
     }
+    const s = rec.error.status;
+    if (s !== null && s >= 400 && s < 500 && s !== 429) haltOn(`model_${s}`); // the API refuses the run itself
+    seam.modelErrorsInARow += 1;
+    if (seam.modelErrorsInARow >= HALT_AFTER_ERRORS) haltOn('model_errors_in_a_row');
+    if (seam.halt) rec.error.halted = seam.halt;
     throw err;
   }
 }
@@ -143,7 +178,7 @@ export async function searchThroughSeam(body, opts, realQueryExa) {
   const json = JSON.stringify(body);
   const rec = { n: seam.searches.length + 1, at: new Date().toISOString(), query: body?.query ?? null, bodySha256: sha256(json), body: JSON.parse(json), sent: false };
   seam.searches.push(rec);
-  const refusal = (seam.canSend() ? null : 'window') ?? seam.ledger?.refuseSearch() ?? null;
+  const refusal = (seam.halt ? 'halted' : null) ?? gateOf() ?? seam.ledger?.refuseSearch() ?? null;
   if (refusal) {
     rec.notSent = refusal;
     seam.blockNextModel = refusal; // the route's model call after a refused search is not sent either
@@ -161,9 +196,17 @@ export async function searchThroughSeam(body, opts, realQueryExa) {
     rec.costDollars = out?.costDollars ?? null;
     const usd = Number.isFinite(out?.costDollars?.total) ? out.costDollars.total : (Number.isFinite(out?.costDollars) ? out.costDollars : null);
     seam.ledger?.searchSpend(usd);
+    seam.searchErrorsInARow = 0;
     return out;
   } catch (err) {
     rec.error = { message: String(err?.message ?? err).slice(0, 300) };
+    // exaClient.js's own wording: `Exa API error <status>: …`, `EXA_API_KEY not configured`
+    const m = /Exa API error (\d{3})/.exec(rec.error.message);
+    if (/EXA_API_KEY not configured/.test(rec.error.message)) haltOn('search_no_key');
+    else if (m && Number(m[1]) >= 400 && Number(m[1]) < 500 && Number(m[1]) !== 429) haltOn(`search_${m[1]}`);
+    seam.searchErrorsInARow += 1;
+    if (seam.searchErrorsInARow >= HALT_AFTER_SEARCH_ERRORS) haltOn('search_errors_in_a_row');
+    if (seam.halt) { rec.error.halted = seam.halt; seam.blockNextModel = 'halted'; } // the route's model call after it is not sent
     throw err;
   }
 }
@@ -194,7 +237,7 @@ export function recordValidation(output, ctx, result, error = null) {
 export const MODEL_HOST = 'api.anthropic.com';
 export const SEARCH_HOST = 'api.exa.ai';
 
-/** Wrap the global fetch: only `allowHosts` pass (none in the dry run); every request is counted. */
+/** Wrap the global fetch: only `allowHosts` pass (none in the dry run); every request is counted. A refusal halts the run. */
 export function installFetchGuard(allowHosts, target = globalThis) {
   const original = target.fetch;
   const tally = { allowed: 0, refused: [], hosts: {} };
@@ -205,6 +248,7 @@ export function installFetchGuard(allowHosts, target = globalThis) {
     tally.hosts[host ?? '?'] = (tally.hosts[host ?? '?'] || 0) + 1;
     if (!allowHosts.includes(host)) {
       tally.refused.push(host ?? url.slice(0, 80));
+      haltOn('guard_refused');
       throw new Error(`e2 fetch guard: ${host ?? 'an unreadable address'} is refused`);
     }
     tally.allowed += 1;

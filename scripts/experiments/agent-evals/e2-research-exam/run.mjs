@@ -10,15 +10,21 @@
 //
 // Resumable: each investigation's record is written when it ends (records/<case>-r<run>.json) and skipped when found. One
 // that was under way when the process stopped leaves a `.partial.json` and stops the next invocation (never re-sent
-// without the founder's word). The caps' ledger is kept in ledger.json across invocations.
+// without the founder's word). A run that HALTS (seams.mjs: the API or Exa refuses the run itself, the guard refuses a
+// host, errors in a row; or the window or the bench's save cuts an investigation short) keeps that investigation's
+// `.partial.json` (with what it recorded), writes no record for it and stops: the founder decides.
+//
+// One folder holds one kind of run: its modes.json (dry or real, the script, the flags, the models) must match, and every
+// record carries its runMode. The dry run's caps ledger is the folder's ledger.json; every real run shares ONE ledger,
+// `real-ledger.json` at the output root, and a real run is stopped by a `.partial.json` in any real folder.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
 import { ACTION_WORST, AGENT_DOC, AGENT_ID, CAPS, CASES, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
-import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
-import { windowAt, investigationWindow, otherLocks, benchLock, benchDirOf, takeOwnLock, loadKeys, envFileOf, clearFirestoreEnv } from './runtime.mjs';
+import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
+import { windowAt, investigationWindow, otherLocks, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, countsMarkdown, quotedOf } from './report.mjs';
@@ -48,14 +54,19 @@ export function planOf(nCases = CASES.length, runs = 2) {
 /**
  * Run the exam. `deps`: { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags }. `opts`:
  * { mode: 'dry'|'real', script: 'letter'|'follow', outName, runs: [1,2], caseIds?: string[], caps?, waitMinutes?, log? }.
+ * The exam's own test rows also pass: `outRoot` (a temporary folder), `dryModel` / `drySearch` (dry only), `readEnvText`
+ * and `world` ({ locksOf, windowOf, sendWindowOf, benchOf, sleep }) in place of the machine's.
  */
 export async function runExam(deps, opts) {
   const { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags } = deps;
-  const { mode, script, outName, runs = [1, 2], caseIds = null, caps = CAPS, waitMinutes = 120, log = console.log, idOf = randomUUID } = opts;
+  const { mode, script, outName, runs = [1, 2], caseIds = null, caps = CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
+  const { readEnvText = () => readFileSync(envFileOf(), 'utf8'), outRoot = OUTPUT_ROOT } = opts;
+  const world = { ...REAL_WORLD, ...(opts.world ?? {}) };
+  if (mode === 'real' && (opts.dryModel || opts.drySearch)) throw new Error('e2: a real run takes no fake transport');
   if (!['dry', 'real'].includes(mode)) throw new Error(`e2: mode must be dry or real, not ${mode}`);
   if (!SCRIPT_MODES.includes(script)) throw new Error(`e2: script must be one of ${SCRIPT_MODES.join(', ')}, not ${script}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(outName ?? '')) throw new Error('e2: outName must be lowercase letters, digits and dashes');
-  const dir = path.join(OUTPUT_ROOT, outName);
+  const dir = path.join(outRoot, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const cases = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
 
@@ -64,62 +75,79 @@ export async function runExam(deps, opts) {
     SHARED_RESEARCH_QUESTIONS_MODE: flags.SHARED_RESEARCH_QUESTIONS_MODE, SHARED_RESEARCH_UNIVERSE_MODE: flags.SHARED_RESEARCH_UNIVERSE_MODE,
     models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode,
   };
-  writeFileSync(path.join(dir, 'modes.json'), json(modes));
+  const modesFile = path.join(dir, 'modes.json');
+  if (existsSync(modesFile)) {
+    const was = JSON.parse(readFileSync(modesFile, 'utf8'));
+    const differ = [...new Set([...Object.keys(was), ...Object.keys(modes)])].filter((k) => JSON.stringify(was[k]) !== JSON.stringify(modes[k]));
+    if (differ.length) throw new Error(`e2: folder "${outName}" holds another kind of run (${differ.join(', ')} differ); nothing sent — use another folder`);
+  }
+  writeFileSync(modesFile, json(modes));
   log(`[e2] ${mode} run "${outName}", script ${script}: ${cases.length} cases x runs ${runs.join(',')}`);
   log(`[e2] modes: ${Object.entries(modes).filter(([k]) => k.startsWith('SHARED')).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 
   seam.pricing = { costUsd: modelTurn.costUsd, MODEL_PRICES: modelTurn.MODEL_PRICES };
   let keyStatus = null;
   let cleared = [];
+  let scrubbed = [];
   if (mode === 'real') {
-    keyStatus = loadKeys(readFileSync(envFileOf(), 'utf8'));
-    cleared = clearFirestoreEnv();
-    log(`[e2] keys: ${Object.entries(keyStatus).map(([k, v]) => `${k} ${v}`).join(', ')}; Firestore variables cleared for this process: ${cleared.length ? cleared.join(', ') : 'none set'}`);
+    ({ keyStatus, cleared, scrubbed } = prepareRealEnv(readEnvText()));
+    log(`[e2] keys: ${Object.entries(keyStatus).map(([k, v]) => `${k} ${v}`).join(', ')}; cleared for this process first: ${[...scrubbed, ...cleared].join(', ') || 'none set'}`);
     if (Object.values(keyStatus).some((v) => v !== 'present')) throw new Error('e2: a key is missing; nothing sent');
   }
+  resetHalt();
   const guard = installFetchGuard(mode === 'real' ? [MODEL_HOST, SEARCH_HOST] : []);
-  seam.transport = mode === 'real' ? 'real' : fakeModel();
-  seam.searchTransport = mode === 'real' ? 'real' : fakeSearch();
-  const ledgerFile = path.join(dir, 'ledger.json');
+  seam.transport = mode === 'real' ? 'real' : (opts.dryModel ?? fakeModel());
+  seam.searchTransport = mode === 'real' ? 'real' : (opts.drySearch ?? fakeSearch());
+  const ledgerFile = mode === 'real' ? path.join(outRoot, 'real-ledger.json') : path.join(dir, 'ledger.json');
   const prior = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
   const ledger = makeLedger(caps, prior, (state) => writeFileSync(ledgerFile, json(state)));
   seam.ledger = ledger;
-  seam.canSend = mode === 'real' ? () => windowAt().open : () => true;
+  seam.canSend = mode === 'real' ? sendGateOf(world) : () => null;
 
   const recordFile = (id) => path.join(dir, 'records', `${id}.json`);
   const partialFile = (id) => path.join(dir, 'records', `${id}.partial.json`);
-  const partials = readdirSync(path.join(dir, 'records')).filter((f) => f.endsWith('.partial.json'));
+  const partialFolders = mode === 'real' ? [dir, ...realFoldersOf(outRoot).filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
+  const partials = partialFolders.flatMap((d) => {
+    try { return readdirSync(path.join(d, 'records')).filter((f) => f.endsWith('.partial.json')).map((f) => `${path.basename(d)}/${f}`); } catch { return []; }
+  });
   if (partials.length) throw new Error(`e2: an investigation was under way when a run stopped (${partials.join(', ')}); nothing sent — the founder decides`);
 
   const canAct = (kind) => {
-    if (mode === 'real' && !windowAt().open) return 'window';
-    return ledger.room(ACTION_WORST[kind]);
+    const why = (seam.halt ? 'halted' : null) ?? (mode === 'real' ? sendGateOf(world)() : null) ?? ledger.room(ACTION_WORST[kind]);
+    if (why) ledger.notSent({ what: kind, why, at: new Date().toISOString() });
+    return why;
   };
   let own = null;
   const stopped = [];
+  const notSentFile = path.join(dir, 'not-sent.json');
   try {
+    if (mode === 'real') {
+      own = takeOwnLock(dir, { run: outName }); // first, so a run starting now sees this one
+      const locks = world.locksOf(dir);
+      if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); nothing sent`);
+    }
     for (const run of runs) {
       for (const c of cases) {
         const id = investigationIdOf(c.id, run);
         if (existsSync(recordFile(id))) { log(`[e2] ${id}: done before, skipped`); continue; }
-        if (ledger.room({ calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) { stopped.push({ id, why: 'caps' }); log(`[e2] ${id}: not sent (the caps)`); continue; }
-        if (mode === 'real') {
-          const locks = otherLocks(dir);
-          if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); stopped before ${id}`);
-          for (let waited = 0; ; waited += 1) {
-            const w = investigationWindow();
-            const b = benchLock(benchDirOf());
-            if (w.open && !b.live) break;
-            if (waited >= waitMinutes) throw new Error(`e2: waited ${waitMinutes} minutes (${w.open ? 'the bench\'s save' : w.why}); stopped before ${id}`);
-            if (waited % 10 === 0) log(`[e2] ${id}: waiting — ${w.open ? `the bench's save holds ${b.file}` : w.why}`);
-            await sleep(60_000);
-          }
-          if (!own) own = takeOwnLock(dir, { run: outName });
+        if (ledger.room({ calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) {
+          stopped.push({ id, why: 'caps', at: new Date().toISOString() });
+          ledger.notSent({ what: 'investigation', id, why: 'caps', at: new Date().toISOString() });
+          writeFileSync(notSentFile, json(stopped));
+          log(`[e2] ${id}: not sent (the caps)`);
+          continue;
         }
-        writeFileSync(partialFile(id), json({ id, startedAt: new Date().toISOString() }));
+        if (mode === 'real') await preflight({ id, dir, waitMinutes, log, world });
+        const startedAt = new Date().toISOString();
+        writeFileSync(partialFile(id), json({ id, startedAt }));
         const { record, requests } = await runInvestigation({
           handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
-        }, { caseRow: c, run, mode: script });
+        }, { caseRow: c, run, mode: script, runMode: mode });
+        const haltedWhy = haltOf(record);
+        if (haltedWhy) {
+          writeFileSync(partialFile(id), json({ id, startedAt, haltedAt: new Date().toISOString(), why: haltedWhy, record, requests }));
+          throw new Error(`e2: halted during ${id} (${haltedWhy}); its .partial.json stays, no record written, nothing more sent — the founder decides`);
+        }
         writeFileSync(path.join(dir, 'requests', `${id}.json`), json(requests));
         writeFileSync(recordFile(id), json(record));
         unlinkSync(partialFile(id));
@@ -135,6 +163,8 @@ export async function runExam(deps, opts) {
   // the counts, from every record in the folder
   const records = readdirSync(path.join(dir, 'records')).filter((f) => /^[A-Z]\d-r[12]\.json$/.test(f)).sort()
     .map((f) => JSON.parse(readFileSync(path.join(dir, 'records', f), 'utf8')));
+  const foreign = records.filter((r) => (r.runMode ?? 'dry') !== mode || r.mode !== script).map((r) => `${r.caseId}-r${r.run}`);
+  if (foreign.length) throw new Error(`e2: records of another kind of run in "${outName}" (${foreign.join(', ')}); no counts written`);
   const facts = records.map(factsOf);
   const droppedFile = path.join(dir, 'f-dropped.json');
   const dropped = existsSync(droppedFile) ? JSON.parse(readFileSync(droppedFile, 'utf8')) : [];
@@ -153,5 +183,52 @@ export async function runExam(deps, opts) {
   writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records)));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
-  return { dir, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared };
+  return { dir, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };
+}
+
+/** The machine's window, locks and bench, as the real run reads them (test rows pass their own). */
+export const REAL_WORLD = Object.freeze({
+  locksOf: (dir) => otherLocks(dir),
+  windowOf: () => investigationWindow(),
+  sendWindowOf: () => windowAt(),
+  benchOf: () => benchLock(benchDirOf()),
+  sleep: (ms) => sleep(ms),
+});
+
+/** Before each send (seam.canSend) and each action (canAct): null, or why not — the window, then the bench's save. */
+export function sendGateOf(world) {
+  return () => (!world.sendWindowOf().open ? 'window' : (world.benchOf().live ? 'bench' : null));
+}
+
+/**
+ * Before each investigation of a real run: wait (a minute at a time, up to `waitMinutes`) for the window to be open for
+ * the lookahead and the bench's save to be over; then look for another run's lock again, after the wait.
+ */
+export async function preflight({ id, dir, waitMinutes, log, world }) {
+  for (let waited = 0; ; waited += 1) {
+    const w = world.windowOf();
+    const b = world.benchOf();
+    if (w.open && !b.live) break;
+    if (waited >= waitMinutes) throw new Error(`e2: waited ${waitMinutes} minutes (${w.open ? "the bench's save" : w.why}); stopped before ${id}`);
+    if (waited % 10 === 0) log(`[e2] ${id}: waiting — ${w.open ? `the bench's save holds ${b.file}` : w.why}`);
+    await world.sleep(60_000);
+  }
+  const locks = world.locksOf(dir);
+  if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); stopped before ${id}`);
+}
+
+/** Why an investigation's record must not be kept as done: the run halted, or the window or the bench's save cut it. */
+export function haltOf(record) {
+  if (seam.halt) return `halted_${seam.halt}`;
+  const stop = String(record?.stop ?? '');
+  return /^(halted_|not_sent_(window|bench|halted)$)/.test(stop) ? stop : null;
+}
+
+/** Every folder under the output root whose modes.json says it holds a real run. */
+export function realFoldersOf(root) {
+  let names = [];
+  try { names = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { names = []; }
+  return names.map((n) => path.join(root, n)).filter((d) => {
+    try { return JSON.parse(readFileSync(path.join(d, 'modes.json'), 'utf8')).mode === 'real'; } catch { return false; }
+  });
 }

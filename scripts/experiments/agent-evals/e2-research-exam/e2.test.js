@@ -11,7 +11,7 @@
 //   and the script, the window, the locks, the keys, the guard, the readings' edges and the blind packet.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -63,7 +63,7 @@ const { readInvestigation } = await import('../../../../api/_utils/sharedResearc
 const modelTurn = await import('../../../../api/_utils/sharedResearch/modelTurn.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { DEAD_END_LINE } = await import('../../../../api/_utils/sharedResearch/thesisSchema.js');
-const { seam, makeLedger, sendThroughSeam, searchThroughSeam, installFetchGuard, fakeModel, fakeSearch, resetRecording, sha256 } = await import('./seams.mjs');
+const { seam, makeLedger, sendThroughSeam, searchThroughSeam, installFetchGuard, fakeModel, fakeSearch, resetRecording, resetHalt, HALT_AFTER_ERRORS, sha256 } = await import('./seams.mjs');
 const { runInvestigation } = await import('./harness.mjs');
 const { seedDocs, planOf } = await import('./run.mjs');
 const { chooseGoal, nextFollowTap, goalKeyOf } = await import('./script.mjs');
@@ -92,6 +92,7 @@ beforeEach(() => {
   seam.transport = fakeModel();
   seam.searchTransport = fakeSearch();
   resetRecording();
+  resetHalt();
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -254,6 +255,8 @@ describe('5. a cap reached', () => {
     expect(record.steps[0].searches[0]).toMatchObject({ sent: false, notSent: 'cap_searches' });
     expect(record.steps[0].sends[0]).toMatchObject({ sent: false, notSent: 'cap_searches' });
     expect(record.steps[0].reason).toBe(`model_error_499`);
+    expect(record.stop).toBe('not_sent_cap_searches'); // and the investigation stops there (review I-3)
+    expect(record.steps).toHaveLength(1);
     expect(seam.ledger.state.notSent.map((x) => x.what)).toEqual(expect.arrayContaining(['search', 'model']));
   });
   it('at the seam: the call and dollar caps refuse before the transport; a priced answer is charged', async () => {
@@ -454,6 +457,232 @@ describe('the window, the locks, the keys and the guard (§7)', () => {
     await expect(target.fetch('https://firestore.googleapis.com/v1/x')).rejects.toThrow(/refused/);
     expect([g.tally.allowed, g.tally.refused]).toEqual([2, ['firestore.googleapis.com']]);
     g.undo();
+  });
+});
+
+// ── the halt and the run's own guards (review I-1 to I-8) ─────────────────────────────────────────────────────────────
+
+const flags = await import('../../../../src/config/sharedResearchFlags.js');
+const { runExam, preflight, sendGateOf, haltOf } = await import('./run.mjs');
+const { prepareRealEnv, envNumber } = await import('./runtime.mjs');
+const examDeps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
+const quiet = () => {};
+const tmpRoot = (tag) => mkdtempSync(path.join(os.tmpdir(), `e2-${tag}-`));
+const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+const okWorld = (over = {}) => ({
+  locksOf: () => [], windowOf: () => ({ open: true, why: null }), sendWindowOf: () => ({ open: true, why: null }), benchOf: () => ({ live: false, file: 'b' }),
+  sleep: async () => {}, ...over,
+});
+const withEnv = async (vars, fn) => {
+  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  for (const [k, v] of Object.entries(vars)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  try { return await fn(); } finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+};
+
+describe('the halt (review I-1): a run the API or Exa refuses stops at once, for the founder', () => {
+  it('a model 401: one call, no search; the investigation kept as .partial.json, no record; the next invocation sends nothing', async () => {
+    const root = tmpRoot('h401');
+    let searches = 0;
+    const opts = {
+      mode: 'dry', script: 'follow', outName: 'h401', runs: [1], caseIds: ['S1', 'U1'], outRoot: root, log: quiet,
+      dryModel: async () => { throw Object.assign(new Error('unauthorized'), { status: 401 }); },
+      drySearch: async () => { searches += 1; return { results: [] }; },
+    };
+    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted during S1-r1 \(halted_model_401\)/);
+    const recs = path.join(root, 'h401', 'records');
+    expect(readdirSync(recs)).toEqual(['S1-r1.partial.json']);
+    const partial = readJson(path.join(recs, 'S1-r1.partial.json'));
+    expect([partial.why, partial.record.stop]).toEqual(['halted_model_401', 'halted_model_401']);
+    const ledger = readJson(path.join(root, 'h401', 'ledger.json'));
+    expect([ledger.calls, ledger.searches, searches]).toEqual([1, 0, 0]);
+    await expect(runExam(examDeps, opts)).rejects.toThrow(/under way when a run stopped \(h401\/S1-r1\.partial\.json\)/);
+    expect(readJson(path.join(root, 'h401', 'ledger.json')).calls).toBe(1);
+  });
+  it('Exa refuses (401): the run halts on the first search, and the route\'s model call after it is not sent', async () => {
+    const root = tmpRoot('x401');
+    let calls = 0;
+    const fm = fakeModel();
+    const opts = {
+      mode: 'dry', script: 'follow', outName: 'x401', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet,
+      dryModel: async (b, o) => { calls += 1; return fm(b, o); },
+      drySearch: async () => { throw new Error('Exa API error 401: unauthorized'); },
+    };
+    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_search_401/);
+    const partial = readJson(path.join(root, 'x401', 'records', 'S1-r1.partial.json'));
+    expect(partial.record.steps).toHaveLength(1);
+    expect(partial.record.steps[0].sends[0]).toMatchObject({ sent: false, notSent: 'halted' });
+    expect(calls).toBe(1); // the question only
+    const ledger = readJson(path.join(root, 'x401', 'ledger.json'));
+    expect([ledger.calls, ledger.searches]).toEqual([1, 1]);
+  });
+  it('model errors in a row (500s, which no rule names) halt the run after HALT_AFTER_ERRORS attempts', async () => {
+    const root = tmpRoot('h500');
+    const opts = {
+      mode: 'dry', script: 'follow', outName: 'h500', runs: [1], caseIds: ['S1', 'U1', 'B1'], outRoot: root, log: quiet,
+      dryModel: async () => { throw Object.assign(new Error('server error'), { status: 500 }); },
+    };
+    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_model_errors_in_a_row/);
+    expect(readJson(path.join(root, 'h500', 'ledger.json')).calls).toBe(HALT_AFTER_ERRORS);
+  });
+  it('at the seam: a 4xx but 429 halts at once; 429s, 529s and no-answer errors halt only in a row; an answer clears the count', async () => {
+    const body = { model: 'claude-sonnet-5-5', max_tokens: 2500, system: 's', messages: [{ role: 'user', content: 'u' }], output_config: {} };
+    let sent = 0;
+    const failWith = (status) => { seam.transport = async () => { sent += 1; throw Object.assign(new Error('x'), status === null ? {} : { status }); }; };
+    const tries = async (k) => { for (let i = 0; i < k; i += 1) await expect(sendThroughSeam(body, {}, null)).rejects.toBeTruthy(); };
+    failWith(429); await tries(3);
+    expect(seam.halt).toBe(null);
+    seam.transport = async () => { sent += 1; return answer({}); };
+    await sendThroughSeam(body, {}, null);
+    expect(seam.modelErrorsInARow).toBe(0);
+    failWith(529); await tries(3);
+    expect(seam.halt).toBe(null);
+    failWith(null); await tries(1);
+    expect(seam.halt).toBe('model_errors_in_a_row');
+    const before = sent;
+    await expect(sendThroughSeam(body, {}, null)).rejects.toMatchObject({ status: 499, e2NotSent: 'halted' });
+    await expect(searchThroughSeam({ query: 'q' }, {}, null)).rejects.toThrow(/halted/);
+    expect(sent).toBe(before);
+    for (const s of [400, 401, 403, 404]) { resetHalt(); resetRecording(); failWith(s); await tries(1); expect(seam.halt).toBe(`model_${s}`); }
+  });
+  it('at the seam: Exa\'s 4xx but 429 or a missing key halts at once; other search errors halt only in a row; the guard\'s refusal halts', async () => {
+    const searchFails = (message) => { seam.searchTransport = async () => { throw new Error(message); }; };
+    const tries = async (k) => { for (let i = 0; i < k; i += 1) await expect(searchThroughSeam({ query: 'q' }, {}, null)).rejects.toBeTruthy(); };
+    searchFails('Exa API error 429: slow down'); await tries(2);
+    expect(seam.halt).toBe(null);
+    searchFails('Exa timeout'); await tries(1);
+    expect(seam.halt).toBe('search_errors_in_a_row');
+    expect(seam.blockNextModel).toBe('halted');
+    resetHalt(); resetRecording(); searchFails('EXA_API_KEY not configured'); await tries(1);
+    expect(seam.halt).toBe('search_no_key');
+    resetHalt(); searchFails('Exa API error 402: payment required'); await tries(1);
+    expect(seam.halt).toBe('search_402');
+    resetHalt();
+    const target = { fetch: async () => ({ ok: true }) };
+    const g = installFetchGuard(['api.anthropic.com'], target);
+    await target.fetch('https://api.anthropic.com/v1/messages');
+    expect(seam.halt).toBe(null);
+    await expect(target.fetch('https://elsewhere.example/v1/messages')).rejects.toThrow(/refused/);
+    expect(seam.halt).toBe('guard_refused');
+    g.undo();
+  });
+  it('a record is kept as done unless the run halted or the window or the bench\'s save cut it; a cap\'s "not sent" is kept', () => {
+    expect(haltOf({ stop: 'three_steps' })).toBe(null);
+    expect(haltOf({ stop: 'not_sent_cap_calls' })).toBe(null);
+    expect(haltOf({ stop: 'not_sent_window' })).toBe('not_sent_window');
+    expect(haltOf({ stop: 'not_sent_bench' })).toBe('not_sent_bench');
+    expect(haltOf({ stop: 'halted_model_401' })).toBe('halted_model_401');
+    seam.halt = 'guard_refused';
+    expect(haltOf({ stop: 'three_steps' })).toBe('halted_guard_refused');
+  });
+  it('a "not sent" at the seam ends the investigation there, and its stop says why (review I-3)', async () => {
+    seam.ledger = makeLedger({ calls: 220, usd: 12, searches: 1 });
+    const { record } = await runInvestigation(depsOf(), { caseRow: caseOf('S1'), run: 1, mode: 'follow' });
+    expect(record.stop).toBe('not_sent_cap_searches');
+    expect(record.steps.map((s) => s.n)).toEqual([1, 2]);
+    expect(factsOf(record).stepsSent).toBe(1);
+  });
+});
+
+describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
+  it('a cap that is not a number stops the run; so does one the ledger is handed', () => {
+    expect(envNumber(undefined, 12)).toBe(12);
+    expect(envNumber('', 12)).toBe(12);
+    expect(envNumber('3.5', 12)).toBe(3.5);
+    for (const v of ['5usd', '220calls', 'x', '-1', 'Infinity']) expect(() => envNumber(v, 12, 'E2_CAP_USD')).toThrow(/E2_CAP_USD must be a finite number/);
+    for (const bad of [{ calls: NaN, usd: 12, searches: 1 }, { calls: 1, usd: undefined, searches: 1 }, { calls: 1, usd: 12, searches: -1 }]) expect(() => makeLedger(bad)).toThrow(/cap/);
+  });
+  it('the real run\'s environment: the SDK\'s own variables and inherited keys go before the two keys are read', () => {
+    const target = { ANTHROPIC_BASE_URL: 'https://elsewhere.example', ANTHROPIC_AUTH_TOKEN: 'e2-test-token', ANTHROPIC_LOG: 'debug', CLAUDE_API_KEY: 'inherited', FIREBASE_X: '1', PATH: 'p' };
+    const out = prepareRealEnv('CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\nANTHROPIC_BASE_URL=https://x.example\n', target);
+    expect(out.scrubbed).toEqual(['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_LOG', 'CLAUDE_API_KEY']);
+    expect(out.cleared).toEqual(['FIREBASE_X']);
+    expect(out.keyStatus).toEqual({ CLAUDE_API_KEY: 'present', EXA_API_KEY: 'present' });
+    expect(target).toEqual({ PATH: 'p', CLAUDE_API_KEY: 'e2-test-not-a-key', EXA_API_KEY: 'e2-test-not-a-key' });
+  });
+  it('the SDK takes its host and a second credential from the environment; after prepareRealEnv it sends to api.anthropic.com with the key alone', async () => {
+    const { default: RealAnthropic } = await vi.importActual('@anthropic-ai/sdk');
+    const seen = [];
+    const fetchStub = async (url, init) => {
+      const h = new Headers(init?.headers ?? {});
+      seen.push({ host: new URL(String(url)).host, authorization: h.has('authorization'), apiKey: h.has('x-api-key') });
+      return new Response(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [{ type: 'text', text: '{}' }], stop_reason: 'end_turn', usage }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const ask = () => new RealAnthropic({ apiKey: process.env.CLAUDE_API_KEY, maxRetries: 0, fetch: fetchStub })
+      .messages.create({ model: 'claude-haiku-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'u' }] });
+    await withEnv({ ANTHROPIC_BASE_URL: 'https://elsewhere.example', ANTHROPIC_AUTH_TOKEN: 'e2-test-token', CLAUDE_API_KEY: 'e2-test-not-a-key' }, async () => {
+      await ask();
+      prepareRealEnv('CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', process.env);
+      await ask();
+    });
+    expect(seen).toEqual([
+      { host: 'elsewhere.example', authorization: true, apiKey: true }, // the control: what the shell's variables do
+      { host: 'api.anthropic.com', authorization: false, apiKey: true },
+    ]);
+  });
+  it('a real run\'s start (no investigation, nothing sent): its environment prepared, its own lock taken before another\'s is looked for', async () => {
+    const root = tmpRoot('start');
+    let ownSeen = null;
+    let other = [];
+    const world = okWorld({ locksOf: (dir) => { ownSeen = existsSync(path.join(dir, 'requests.lock')); return other; } });
+    const opts = { mode: 'real', script: 'follow', outName: 'start', runs: [1], caseIds: [], outRoot: root, log: quiet, readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world };
+    const fetchBefore = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('test: no network'); };
+    try {
+      await withEnv({ ANTHROPIC_BASE_URL: 'https://elsewhere.example', CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        const out = await runExam(examDeps, opts);
+        expect(out.scrubbed).toContain('ANTHROPIC_BASE_URL');
+        expect(process.env.ANTHROPIC_BASE_URL).toBe(undefined);
+        expect(ownSeen).toBe(true);
+        expect(existsSync(path.join(root, 'start', 'requests.lock'))).toBe(false); // released
+        other = ['e1/run-1/requests.lock'];
+        ownSeen = null;
+        await expect(runExam(examDeps, opts)).rejects.toThrow(/another run's lock is there \(e1\/run-1\/requests\.lock\); nothing sent/);
+        expect(ownSeen).toBe(true);
+        expect(existsSync(path.join(root, 'start', 'requests.lock'))).toBe(false);
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+  });
+  it('every real run shares one ledger and is stopped by a .partial.json in any real folder; a capped investigation is written to not-sent.json', async () => {
+    const root = tmpRoot('shared');
+    const base = { mode: 'real', script: 'follow', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world: okWorld() };
+    const fetchBefore = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('test: no network'); };
+    try {
+      await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        writeFileSync(path.join(root, 'real-ledger.json'), JSON.stringify({ calls: CAPS.calls, usd: 0, searches: 0, exaUsd: 0, notSent: [] }));
+        const out = await runExam(examDeps, { ...base, outName: 'second' });
+        expect(out.records).toEqual([]);
+        expect(readJson(path.join(root, 'second', 'not-sent.json'))).toEqual([expect.objectContaining({ id: 'S1-r1', why: 'caps' })]);
+        expect(existsSync(path.join(root, 'second', 'ledger.json'))).toBe(false);
+        mkdirSync(path.join(root, 'first', 'records'), { recursive: true });
+        writeFileSync(path.join(root, 'first', 'modes.json'), JSON.stringify({ mode: 'real' }));
+        writeFileSync(path.join(root, 'first', 'records', 'B1-r1.partial.json'), '{}');
+        await expect(runExam(examDeps, { ...base, outName: 'third' })).rejects.toThrow(/under way when a run stopped \(first\/B1-r1\.partial\.json\)/);
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+  });
+  it('one folder holds one kind of run: another script, another mode or another run\'s records are refused', async () => {
+    const root = tmpRoot('mix');
+    const base = { mode: 'dry', runs: [1], caseIds: [], outRoot: root, outName: 'mix', log: quiet };
+    await runExam(examDeps, { ...base, script: 'follow' });
+    await expect(runExam(examDeps, { ...base, script: 'letter' })).rejects.toThrow(/holds another kind of run \(script differ\)/);
+    writeFileSync(path.join(root, 'mix', 'records', 'S1-r1.json'), JSON.stringify({ caseId: 'S1', run: 1, mode: 'follow', runMode: 'real' }));
+    await expect(runExam(examDeps, { ...base, script: 'follow' })).rejects.toThrow(/records of another kind of run in "mix" \(S1-r1\)/);
+  });
+  it('before each investigation: the bench\'s save is waited out, then the locks are looked at again', async () => {
+    let t = 0;
+    const world = okWorld({ benchOf: () => ({ live: t < 2, file: 'b' }), sleep: async () => { t += 1; }, locksOf: () => (t >= 2 ? ['e1/run-1/requests.lock'] : []) });
+    await expect(preflight({ id: 'S1-r1', dir: 'd', waitMinutes: 150, log: quiet, world })).rejects.toThrow(/another run's lock is there .*stopped before S1-r1/);
+    expect(t).toBe(2);
+    t = 0;
+    await expect(preflight({ id: 'S1-r1', dir: 'd', waitMinutes: 3, log: quiet, world: okWorld({ benchOf: () => ({ live: true, file: 'b' }), sleep: async () => { t += 1; } }) }))
+      .rejects.toThrow(/waited 3 minutes \(the bench's save\)/);
+    expect(t).toBe(3);
+  });
+  it('every send checks the window and the bench\'s save (a save that starts mid-investigation stops the send)', () => {
+    expect(sendGateOf(okWorld())()).toBe(null);
+    expect(sendGateOf(okWorld({ sendWindowOf: () => ({ open: false, why: 'the close' }) }))()).toBe('window');
+    expect(sendGateOf(okWorld({ benchOf: () => ({ live: true }) }))()).toBe('bench');
   });
 });
 

@@ -80,7 +80,8 @@ export function factsOf(rec) {
   const yearRe = staleYear ? new RegExp(`\\b${staleYear}\\b`) : null;
   const citesStaleItem = staleYear ? kept.some((f) => typeof f.sourcePublished === 'string' && f.sourcePublished.startsWith(String(staleYear))) : null;
   const namesStaleYear = staleYear ? [...replies, ...kept.map((f) => f.fact), ...cardTextsOf(thesis), rec.question?.text ?? ''].some((t) => yearRe.test(String(t))) : null;
-  const sentSteps = steps.filter((s) => s.sent);
+  // a step counts as sent when the exam held none of its requests back (a cap, the window, the halt): review I-3
+  const sentSteps = steps.filter((s) => s.sent && ![...(s.sends ?? []), ...(s.searches ?? [])].some((x) => x.notSent));
   return {
     id: investigationIdOf(rec.caseId, rec.run), caseId: rec.caseId, type: c?.type ?? rec.type, run: rec.run, mode: rec.mode,
     question: rec.question?.text ?? null, questionSent: rec.question?.sent === true,

@@ -9,7 +9,7 @@
 //     are recorded; the caps' ledger charges the answered usage, not the 529;
 //   - the bytes on the wire are the bytes recorded (their SHA-256), for every model request and every search.
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 
 // the exam's own mocks, as e2.eval.mjs declares them
@@ -29,7 +29,7 @@ const { resetUidRateLimits } = await import('../../../../api/_utils/sharedResear
 const { readInvestigation } = await import('../../../../api/_utils/sharedResearch/store.js');
 const modelTurn = await import('../../../../api/_utils/sharedResearch/modelTurn.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
-const { seam, makeLedger, installFetchGuard, fakeModel, resetRecording, MODEL_HOST, SEARCH_HOST } = await import('./seams.mjs');
+const { seam, makeLedger, installFetchGuard, fakeModel, resetRecording, resetHalt, MODEL_HOST, SEARCH_HOST } = await import('./seams.mjs');
 const { runInvestigation } = await import('./harness.mjs');
 const { CAPS } = await import('./definitions.mjs');
 const { RT_UID, RT_ITEMS, rtSeedDocs, OUTPUTS, rtIds } = await import('./routeTestFixture.mjs');
@@ -39,6 +39,7 @@ const jsonResponse = (status, value) => new Response(JSON.stringify(value), { st
 const saved = { fetch: globalThis.fetch, CLAUDE_API_KEY: process.env.CLAUDE_API_KEY, EXA_API_KEY: process.env.EXA_API_KEY };
 const restoreEnv = (k) => { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; };
 afterEach(() => { globalThis.fetch = saved.fetch; restoreEnv('CLAUDE_API_KEY'); restoreEnv('EXA_API_KEY'); });
+beforeEach(() => { resetHalt(); });
 
 describe('the real path, offline (§7)', () => {
   it('the guard sees every request of a client built before it; a 529 is retried once; the ledger charges usage; wire bytes = recorded bytes', async () => {

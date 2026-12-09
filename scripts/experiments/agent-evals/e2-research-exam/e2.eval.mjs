@@ -8,7 +8,7 @@
 //   E2_MODE=real E2_SCRIPT=<the founder's ruling> E2_OUT=run-<date> E2_RUNS=1,2 …   (only after the founder's "run")
 //
 // Optional: E2_RUNS (default 1,2), E2_CASES (comma-separated case ids), E2_CAP_CALLS / E2_CAP_USD / E2_CAP_SEARCHES (lower
-// caps, the dry run's cap row only), E2_WAIT_MINUTES (default 120).
+// caps, the dry run's cap row only), E2_WAIT_MINUTES (default 150: the book's close and the lookahead, 143 minutes, fit).
 //
 // The module mocks (mocks.mjs): the store, auth, the gate and the shadow log, as the route tests mock them; and the
 // pass-through seams for the model SDK, the Exa client and the step validator. The flags are not mocked.
@@ -36,22 +36,23 @@ const { runExam, planOf } = await import('./run.mjs');
 const { CAPS } = await import('./definitions.mjs');
 
 const env = process.env;
-const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
+const { envNumber: num } = await import('./runtime.mjs');
 
 it('E2: the Work an Idea exam', async () => {
   const mode = env.E2_MODE;
   if (mode !== 'dry' && mode !== 'real') throw new Error('E2_MODE must be dry or real');
   if (mode === 'real' && env.E2_FOUNDER_SAID_RUN !== 'yes') throw new Error('E2: a real run needs the founder\'s "run" (set E2_FOUNDER_SAID_RUN=yes only after it)');
-  const caps = { calls: num(env.E2_CAP_CALLS, CAPS.calls), usd: num(env.E2_CAP_USD, CAPS.usd), searches: num(env.E2_CAP_SEARCHES, CAPS.searches) };
+  const caps = { calls: num(env.E2_CAP_CALLS, CAPS.calls, 'E2_CAP_CALLS'), usd: num(env.E2_CAP_USD, CAPS.usd, 'E2_CAP_USD'), searches: num(env.E2_CAP_SEARCHES, CAPS.searches, 'E2_CAP_SEARCHES') };
   if (mode === 'real' && (caps.calls > CAPS.calls || caps.usd > CAPS.usd || caps.searches > CAPS.searches)) throw new Error('E2: the caps may only be lowered');
   console.log('[e2] plan (worst case):', JSON.stringify(planOf()));
+  console.log('[e2] caps in force:', JSON.stringify(caps));
   const out = await runExam(
     { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags },
     {
       mode, script: env.E2_SCRIPT, outName: env.E2_OUT, caps,
       runs: (env.E2_RUNS ?? '1,2').split(',').map(Number),
       caseIds: env.E2_CASES ? env.E2_CASES.split(',') : null,
-      waitMinutes: num(env.E2_WAIT_MINUTES, 120),
+      waitMinutes: num(env.E2_WAIT_MINUTES, 150, 'E2_WAIT_MINUTES'),
     },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // the dry run reaches no network at all
