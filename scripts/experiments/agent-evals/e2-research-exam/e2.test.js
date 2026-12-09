@@ -11,13 +11,17 @@
 //      (nothing sent past it, a refused search keeping its model call back too); 6. a dropped F case;
 //   and the script, the window, the locks, the keys, the guard, the readings' edges and the blind packet.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 // the route's SDK client is built once, at its first call: with a test key (never a real one), so the proof's arm can send through it to a stubbed network
-const state = vi.hoisted(() => { process.env.CLAUDE_API_KEY = 'e2-test-not-a-key'; return { arm: 'harness', turns: [], turnQueue: [], retrievalQueue: [], uuid: 0 }; });
+const state = vi.hoisted(() => {
+  const keyBefore = process.env.CLAUDE_API_KEY;
+  process.env.CLAUDE_API_KEY = 'e2-test-not-a-key';
+  return { arm: 'harness', turns: [], turnQueue: [], retrievalQueue: [], uuid: 0, keyBefore };
+});
 
 // the exam's own mocks, as e2.eval.mjs declares them
 vi.mock('../../../../api/_utils/callRecords/mode.js', async () => (await import('./mocks.mjs')).gateAllowlist());
@@ -97,17 +101,21 @@ beforeEach(() => {
   resetHalt();
 });
 afterEach(() => { vi.useRealTimers(); });
+afterAll(() => { if (state.keyBefore === undefined) delete process.env.CLAUDE_API_KEY; else process.env.CLAUDE_API_KEY = state.keyBefore; });
 
 // ── 1. the request-equality proof (§3) ────────────────────────────────────────────────────────────────────────────────
 
 // The builder route test's own fixture (routeTestFixture.mjs, copied from api/forge/shared-research.builder.route.test.js).
-const { RT_UID, RT_ITEMS, rtSeedDocs, QUESTION, VERIFY, MAP, NAMES, OUTPUTS, turnOk, rtIds, FROZEN } = await import('./routeTestFixture.mjs');
+const { RT_UID, RT_ITEMS, rtSeedDocs, QUESTION, VERIFY, MAP, NAMES, OUTPUTS, LETTER_OUTPUTS, turnOk, rtIds, FROZEN } = await import('./routeTestFixture.mjs');
 
 const QRT = await import('./questionsRouteFixture.mjs');
 /** The two route tests' fixtures: the builder route test's (questions off there; QUESTION and VERIFY the exam's) and the questions route test's (questions on, every answer its own). */
+const FOLLOW = { script: 'follow', goals: ['verify_source', 'map_segments', 'find_names'], taps: [['segment', 200], ['names', 200]], searches: 3, segment: 'GPUs and accelerators', names: ['NVDA'] };
 const FIXTURES = {
-  builder: { UID: RT_UID, ITEMS: RT_ITEMS, seedDocs: rtSeedDocs, OBSERVATION: 'I want to play AI', OUTPUTS, segment: 'GPUs and accelerators', names: ['NVDA'] },
-  questions: { UID: QRT.Q_UID, ITEMS: QRT.Q_ITEMS, seedDocs: QRT.qSeedDocs, OBSERVATION: QRT.Q_OBSERVATION, OUTPUTS: QRT.Q_OUTPUTS, segment: 'GPUs and accelerators', names: ['NVDA'] },
+  builder: { ...FOLLOW, UID: RT_UID, ITEMS: RT_ITEMS, seedDocs: rtSeedDocs, OBSERVATION: 'I want to play AI', OUTPUTS },
+  questions: { ...FOLLOW, UID: QRT.Q_UID, ITEMS: QRT.Q_ITEMS, seedDocs: QRT.qSeedDocs, OBSERVATION: QRT.Q_OBSERVATION, OUTPUTS: QRT.Q_OUTPUTS },
+  // the script letter: no tap; its third step is a pick on the segment (no search), and the names part stays empty
+  builderLetter: { script: 'letter', goals: ['verify_source', 'map_segments', 'pick'], taps: [], searches: 2, names: [], UID: RT_UID, ITEMS: RT_ITEMS, seedDocs: rtSeedDocs, OBSERVATION: 'I want to play AI', OUTPUTS: LETTER_OUTPUTS },
 };
 
 /** Arm "route": the route driven as its route test drives it, runTurn and retrieve replaced; each captured turn's body built by modelTurn.js itself. */
@@ -118,7 +126,7 @@ async function routeArm(fx) {
   state.uuid = 0;
   state.turns = [];
   state.turnQueue = fx.OUTPUTS.map((o, i) => turnOk(o, i === 0 ? 'claude-haiku-5-5' : 'claude-sonnet-5-5'));
-  state.retrievalQueue = [0, 1, 2].map(() => ({ items: fx.ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() }));
+  state.retrievalQueue = Array.from({ length: fx.searches }, () => ({ items: fx.ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() }));
   const env = makeSrFirestore(fx.seedDocs());
   seam.db = env.db;
   seam.uid = fx.UID;
@@ -130,9 +138,13 @@ async function routeArm(fx) {
   await post({ action: 'question', sessionId: id, mode: 'propose' });
   await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'verify_source' });
   let b = await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'map_segments' });
-  b = await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'segment', value: fx.segment });
-  b = await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'find_names' });
-  await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'names', value: fx.names });
+  if (fx.script === 'letter') {
+    await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'pick', part: 'segment' });
+  } else {
+    b = await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'segment', value: fx.segment });
+    b = await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'find_names' });
+    await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'names', value: fx.names });
+  }
   const bodies = [];
   const real = await vi.importActual('../../../../api/_utils/sharedResearch/modelTurn.js');
   for (const args of state.turns) {
@@ -170,7 +182,7 @@ async function harnessArm(fx, agentName = 'Atlas') {
   try {
     const { record } = await runInvestigation(
       depsOf({ makeDb: () => makeSrFirestore(fx.seedDocs(agentName)).db, mintId: rtIds(), uid: fx.UID }),
-      { caseRow: { id: 'X0', type: 'clear_seller', sentence: fx.OBSERVATION }, run: 1, mode: 'follow' },
+      { caseRow: { id: 'X0', type: 'clear_seller', sentence: fx.OBSERVATION }, run: 1, mode: fx.script },
     );
     return { bodies: seam.sends.filter((s) => s.sent).map((s) => JSON.stringify(s.body)), wire, record };
   } finally {
@@ -179,13 +191,17 @@ async function harnessArm(fx, agentName = 'Atlas') {
   }
 }
 
-describe.each([['the builder route test\'s fixture', 'builder'], ['the questions route test\'s fixture (questions on there, every answer its own)', 'questions']])('1. the request bodies equal the route test\'s, byte for byte, on the wire (§3): %s', (_title, which) => {
+describe.each([
+  ['the builder route test\'s fixture, script follow', 'builder'],
+  ['the questions route test\'s fixture (questions on there, every answer its own), script follow', 'questions'],
+  ['the builder route test\'s fixture, script letter (its third step a pick)', 'builderLetter'],
+])('1. the request bodies equal the route test\'s, byte for byte, on the wire (§3): %s', (_title, which) => {
   const fx = FIXTURES[which];
   it('the question and the three steps: same bodies, same SHA-256, same order — as recorded and as sent', async () => {
     const route = await routeArm(fx);
     const { bodies, wire, record } = await harnessArm(fx);
-    expect(record.steps.map((s) => s.goal)).toEqual(['verify_source', 'map_segments', 'find_names']);
-    expect(record.taps.map((t) => [t.part, t.status])).toEqual([['segment', 200], ['names', 200]]);
+    expect(record.steps.map((s) => s.goal)).toEqual(fx.goals);
+    expect(record.taps.map((t) => [t.part, t.status])).toEqual(fx.taps);
     expect(route).toHaveLength(4);
     expect(wire).toHaveLength(4);
     expect(JSON.parse(route[0]).model).toBe('claude-haiku-5-5');
@@ -400,6 +416,16 @@ describe('the readings\' edges (§6)', () => {
     const r = readingsOf(cut);
     expect(r[4].perSentence.find((p) => p.caseId === 'S2')).toMatchObject({ jaccard: null, agree: false });
     expect(r[0].missing).toEqual([{ id: 'S2-r1', why: 'not_sent_cap_calls' }]);
+  });
+  it('the both-empty rule, each value: agree (stated), disagree, or left out of the count', () => {
+    const facts = base();
+    facts.filter((f) => f.caseId.startsWith('S')).forEach((f) => { f.cardNames = ['A']; });
+    expect(readingsOf(facts)[4]).toMatchObject({ count: 24, bothEmpty: 16, of: 24, answer: 'yes' });
+    expect(readingsOf(facts, { bothEmpty: 'disagree' })[4]).toMatchObject({ count: 8, bothEmpty: 0, of: 24, answer: 'no' });
+    const ex = readingsOf(facts, { bothEmpty: 'exclude' })[4];
+    expect(ex).toMatchObject({ count: 8, of: 8, excludedBothEmpty: 16, answer: 'no' });
+    expect(ex.perSentence.filter((p) => p.excluded).map((p) => p.caseId)).toHaveLength(16);
+    expect(() => readingsOf(facts, { bothEmpty: 'maybe' })).toThrow(/both-empty rule/);
   });
   it('under the script letter, readings 1, 2 and 5 are not measurable (no step sets the names part)', () => {
     const r = readingsOf(base(), { script: 'letter' });
@@ -803,4 +829,14 @@ describe('the blind packet (§5)', () => {
     const order = packet.key.map((k) => k.caseId);
     expect(blindPacketOf([...records].reverse()).key.map((k) => k.caseId)).toEqual(order); // the seed fixes the order
   }, 60_000);
+  it('run 1 only, as §5 says; or both runs, should the founder rule so: each investigation once, the key naming its run', () => {
+    const recs = CASES.flatMap((c) => [1, 2].map((run) => ({ caseId: c.id, run, type: c.type, sentence: c.sentence, question: { text: 'q?' }, final: null, stored: null })));
+    expect(blindPacketOf(recs).key.map((k) => k.investigation).sort()).toEqual(CASES.map((c) => `${c.id}-r1`).sort());
+    const both = blindPacketOf(recs, { runs: [1, 2] });
+    expect(both.key).toHaveLength(48);
+    expect(both.key.map((k) => k.investigation).sort()).toEqual(recs.map((r) => `${r.caseId}-r${r.run}`).sort());
+    expect(both.key.every((k) => k.investigation.startsWith(`${k.caseId}-r`))).toBe(true);
+    expect(both.text).toMatch(/^# A blind read: 48 research investigations/);
+    expect(both.text).not.toMatch(/-r[12]/);
+  });
 });

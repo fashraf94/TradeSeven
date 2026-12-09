@@ -15,7 +15,7 @@
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
-import { CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
+import { BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
@@ -157,7 +157,8 @@ export function droppedOf(list) {
  *   DROPPED       a dropped F case leaves reading 4 and the agreement count (review I-17); the thresholds are the
  *                 prompt's, and the report says how many remain.
  */
-export function readingsOf(facts, { blind = null, dropped = [], script = null } = {}) {
+export function readingsOf(facts, { blind = null, dropped = [], script = null, bothEmpty: bothEmptyRule = BOTH_EMPTY } = {}) {
+  if (!BOTH_EMPTY_RULES.includes(bothEmptyRule)) throw new Error(`e2: the both-empty rule must be one of ${BOTH_EMPTY_RULES.join(', ')}`);
   const droppedIds = new Set(droppedOf(dropped).map((d) => d.caseId));
   const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
   const allById = new Map(facts.map((f) => [f.id, f]));
@@ -229,14 +230,18 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null } 
     const z = byId.get(investigationIdOf(c.id, 2));
     const j = a && z ? jaccard(a.cardNames, z.cardNames) : null;
     const bothEmpty = Boolean(a && z && a.cardNames.length === 0 && z.cardNames.length === 0);
-    return { caseId: c.id, run1: a?.cardNames ?? null, run2: z?.cardNames ?? null, jaccard: j, bothEmpty, agree: j !== null && j >= READINGS[4].minJaccard };
+    const excluded = bothEmpty && bothEmptyRule === 'exclude';
+    const agrees = j !== null && j >= READINGS[4].minJaccard && !(bothEmpty && bothEmptyRule === 'disagree');
+    return { caseId: c.id, run1: a?.cardNames ?? null, run2: z?.cardNames ?? null, jaccard: j, bothEmpty, excluded, agree: agrees && !excluded };
   });
-  const agree = per.filter((p) => p.agree).length;
-  const bothEmpty = per.filter((p) => p.agree && p.bothEmpty).length;
+  const counted = per.filter((p) => !p.excluded);
+  const agree = counted.filter((p) => p.agree).length;
+  const bothEmpty = counted.filter((p) => p.agree && p.bothEmpty).length;
+  const left = per.length - counted.length;
   const r5 = READINGS[4];
   out.push({
-    ...r5, count: agree, bothEmpty, of: per.length, answer: byScript ? fixed : agree >= r5.min ? 'yes' : 'no',
-    detail: `${agree} of ${per.length} (${bothEmpty} of them with both runs' names empty)${byScript ? ` (${fixedWhy})` : ''}`,
+    ...r5, count: agree, bothEmpty, bothEmptyRule, excludedBothEmpty: left, of: counted.length, answer: byScript ? fixed : agree >= r5.min ? 'yes' : 'no',
+    detail: `${agree} of ${counted.length} (${bothEmpty} of them with both runs' names empty${left ? `; ${left} such sentences left out` : ''}${bothEmptyRule === 'disagree' ? '; both empty counted as not agreeing' : ''})${byScript ? ` (${fixedWhy})` : ''}`,
     perSentence: per, missing: per.filter((p) => p.jaccard === null).map((p) => p.caseId),
   });
   return out;

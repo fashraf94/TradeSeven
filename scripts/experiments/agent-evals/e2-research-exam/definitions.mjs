@@ -107,6 +107,13 @@ export const NUMBER_NOTE = /number/i;
  * both runs put no name on the card. A stated reading, put to the founder at the WAIT.
  */
 export const JACCARD_BOTH_EMPTY = 1;
+/**
+ * How reading 5 counts a sentence whose two runs both left the names part empty: 'agree' (the stated reading: the Jaccard
+ * of two empty sets is 1), 'disagree', or 'exclude' (the sentence leaves the count). The founder's ruling at the WAIT;
+ * every value is built and tested, so a ruling changes this one word.
+ */
+export const BOTH_EMPTY_RULES = Object.freeze(['agree', 'disagree', 'exclude']);
+export const BOTH_EMPTY = 'agree';
 export function jaccard(a, b) {
   const A = new Set(a);
   const B = new Set(b);

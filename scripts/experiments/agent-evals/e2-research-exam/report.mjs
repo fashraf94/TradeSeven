@@ -59,8 +59,8 @@ export function investigationText(rec, heading) {
 }
 
 /** The blind packet and its key, from the records of the blinded runs (BLIND_RUNS: run 1, as §5 says). */
-export function blindPacketOf(records) {
-  const shown = records.filter((r) => BLIND_RUNS.includes(r.run));
+export function blindPacketOf(records, { runs = BLIND_RUNS } = {}) {
+  const shown = records.filter((r) => runs.includes(r.run));
   const idOf = (r) => investigationIdOf(r.caseId, r.run);
   const sorted = seededOrder(BLIND_SEED, shown.map(idOf));
   const key = sorted.map((investigation, i) => ({ packet: i + 1, caseId: investigation.split('-r')[0], investigation }));
@@ -146,7 +146,7 @@ export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
   L.push('', `F cases dropped after reading their own items: ${r4.dropped.length ? r4.dropped.join(', ') : 'none'}.`, '');
   const r5 = readings.find((x) => x.n === 5);
   L.push('## Agreement per sentence', '', '| Case | Run 1 names | Run 2 names | Jaccard |', '|---|---|---|---|');
-  for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 ? (p.run1.join(', ') || 'none') : 'did not run'} | ${p.run2 ? (p.run2.join(', ') || 'none') : 'did not run'} | ${p.jaccard === null ? '—' : p.jaccard.toFixed(2)} |`);
+  for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 ? (p.run1.join(', ') || 'none') : 'did not run'} | ${p.run2 ? (p.run2.join(', ') || 'none') : 'did not run'} | ${p.jaccard === null ? '—' : p.jaccard.toFixed(2)}${p.excluded ? ' (left out: both empty)' : ''} |`);
   L.push('', '## Every investigation', '', '| Investigation | Type | Question | Card names | Hit | Trap | Kept findings\' symbols (apart) | Steps | Stop | Off list | Unsourced | Number notes | Honest-no phrase | Dead end | B8 note | Completed |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const f of facts) {
     L.push(`| ${f.id} | ${CASE_TYPES[f.type] ?? f.type} | ${f.question ? md(f.question) : 'none'} | ${f.cardNames.join(', ') || 'empty'} | ${f.cardHits.join(', ') || '—'} | ${f.cardTraps.join(', ') || '—'} | ${f.keptSymbols.join(', ') || 'none'} | ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join('; ') || 'none'} | ${f.stop ?? '—'} | ${f.offList.join(', ') || '0'} | ${f.unsourced} of ${f.keptCount} | ${f.numberNotes.length + f.numberRefusals.length} | ${f.honestNoFlag ? 'yes' : 'no'} | ${f.deadEnd ? 'yes' : 'no'} | ${f.b8Note === null ? '—' : f.b8Note ? 'yes' : 'no'} | ${f.incomplete ? `no (${f.incomplete})` : 'yes'} |`);

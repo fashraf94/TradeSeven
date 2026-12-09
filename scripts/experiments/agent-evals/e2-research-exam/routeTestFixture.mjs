@@ -32,6 +32,9 @@ export const NAMES = {
   pick: { part: 'names', value: 'NVDA', reason: 'It has the sourced connection.', refs: ['n1'], reasons: [] },
 };
 export const OUTPUTS = [QUESTION, VERIFY, MAP, NAMES];
+/** The script `letter`'s third step, a pick on the segment: the builder route test's own pick answer (its row at :292). */
+export const PICK = { ...EMPTY, reply: 'I would stand on GPUs and accelerators.', pick: { part: 'segment', value: 'GPUs and accelerators', reason: 'Sales tie to it most directly.', refs: [], reasons: [{ text: 'It is the easiest to tie to sales.', refs: [] }, { text: 'The theme names it first.', refs: [] }] } };
+export const LETTER_OUTPUTS = [QUESTION, VERIFY, MAP, PICK];
 export const turnOk = (output, model) => ({ ok: true, output, usage: { input: 8000, output: 600 }, model, attempts: 1, elapsedMs: 900, costUsd: 0.022, stopReason: 'end_turn' });
 export const rtIds = () => {
   const ids = ['req-own-1', '9a8b7c6d-5e4f-4a3b-8c2d-000000000001', '9a8b7c6d-5e4f-4a3b-8c2d-000000000002', '1b2c3d4e-5f6a-4b7c-8d9e-000000000001', '9a8b7c6d-5e4f-4a3b-8c2d-000000000003', '1b2c3d4e-5f6a-4b7c-8d9e-000000000002'];
