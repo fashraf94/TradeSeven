@@ -7,13 +7,15 @@
 //
 //   node scripts/experiments/agent-evals/e2-research-exam/post-run.mjs <run folder> <section>
 //
-// Sections: cost, steps, cases, quoted, names, stray, questions, replaced, picks, kept, e3.
-// `stray` and `quoted` import two of the route's pure functions (strayTickersOf, and the packet's investigationText).
+// Sections: cost, steps, cases, quoted, names, stray, questions, replaced, cut, picks, kept, e3.
+// `stray` and `cut` import the route's own pure functions (strayTickersOf; MODEL_REPLY_MAX and keptReplyOf), and `quoted`
+// the packet's investigationText.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { strayTickersOf } from '../../../../api/_utils/sharedResearch/stepSchema.js';
+import { MODEL_REPLY_MAX, keptReplyOf } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
 import { investigationText } from './report.mjs';
 import { CASES } from './definitions.mjs';
 
@@ -96,7 +98,7 @@ const SECTIONS = {
         const notes = notesOf(s);
         console.log(`- Step ${s.n}, ${s.goal}${s.part ? ` (${s.part})` : ''}: ${s.error ? `failed, ${s.reason}` : 'passed'}. Search "${s.searches?.[0]?.query ?? '—'}", ${s.searches?.[0]?.items?.length ?? 0} items.${notes.length ? ` The route's notes: ${notes.join(', ')}.` : ''}`);
         if (ans?.reply && (s.error || notes.some((n) => /^reply_replaced/.test(n)))) console.log(`  - The partner's own reply, which the player did not see: "${ans.reply}"`);
-        if (ans?.pick) console.log(`  - The partner's pick: ${ans.pick.value}${notes.some((n) => /^dropped:pick/.test(n)) ? ' (dropped by the route)' : ''}.`);
+        if (ans?.pick) console.log(`  - The partner's pick: ${ans.pick.value}${notes.some((n) => /^dropped:pick:/.test(n)) ? ' (dropped by the route)' : ''}.`);
       }
       for (const t of r.taps) console.log(`- Tap after step ${t.afterStep}: ${t.op} ${t.part} "${t.value}" (${t.applied ? 'applied' : 'not applied'}).`);
       console.log(`\nCode's counts: card names ${f.cardNames?.length ? f.cardNames.join(', ') : 'empty'}; hits ${f.cardHits?.join(', ') || 'none'}; traps ${f.cardTraps?.join(', ') || 'none'}; stop ${r.stop}.\n`);
@@ -171,14 +173,44 @@ const SECTIONS = {
     for (const x of rows) console.log(`  ${x.id} step ${x.step} ${x.goal}: ${x.note}`);
   },
 
-  // The partner's picks the route dropped, by the part picked (names or segment).
+  // The partner's picks the route dropped, by the part picked (names or segment). A `dropped:pick.reason:` note drops one
+  // of a kept pick's reasons, not the pick: it is listed apart (review E2H-3).
   picks() {
-    const rows = recs.flatMap((r) => r.steps.flatMap((s) => notesOf(s).filter((n) => /^dropped:pick/.test(n)).map((n) => ({ id: idOf(r), goal: s.goal, part: s.goal === 'find_names' || s.part === 'names' ? 'names' : 'segment', note: n }))));
+    const partOf = (s) => (s.goal === 'find_names' || s.part === 'names' ? 'names' : 'segment');
+    const rows = recs.flatMap((r) => r.steps.flatMap((s) => notesOf(s).filter((n) => /^dropped:pick:/.test(n)).map((n) => ({ id: idOf(r), goal: s.goal, part: partOf(s), note: n }))));
     for (const part of ['names', 'segment']) {
       const sub = rows.filter((x) => x.part === part);
       console.log(`${part} picks dropped: ${sub.length}: ${JSON.stringify(count(sub.map((x) => x.note)))}`);
       for (const x of sub) console.log(`  ${x.id} ${x.goal}: ${x.note}`);
     }
+    const reasons = recs.flatMap((r) => r.steps.flatMap((s) => notesOf(s).filter((n) => /^dropped:pick\.reason:/.test(n)).map((n) => ({ id: idOf(r), goal: s.goal, part: partOf(s), note: n }))));
+    console.log(`a reason dropped from a kept pick: ${reasons.length}`);
+    for (const x of reasons) console.log(`  ${x.id} ${x.goal} (${x.part}): ${x.note}`);
+  },
+
+  // Every step's reply as the model wrote it beside the reply the player was shown (the stored partner exchange): the
+  // same, replaced (a `reply_replaced` note), not shown (the step failed), or cut with no note: the route keeps a reply
+  // over MODEL_REPLY_MAX to its first and last sentence, else its first (thesisSchema.js keptReplyOf; review E2H-4).
+  cut() {
+    const tally = { same: 0, replaced: 0, failed: 0, cut: 0, other: 0 };
+    const cuts = [];
+    for (const r of recs) {
+      const shown = (r.stored?.session?.exchanges ?? []).filter((x) => x.who === 'partner');
+      for (const s of r.steps.filter((x) => x.sent)) {
+        const wrote = answerOf({ sends: (s.sends ?? []).filter((x) => x.answerText) })?.reply ?? null;
+        const saw = shown.find((x) => x.stepId === s.stepId)?.text ?? null;
+        const notes = notesOf(s);
+        if (saw === null) tally.failed += 1;
+        else if (notes.some((n) => /^reply_replaced:/.test(n))) tally.replaced += 1;
+        else if (wrote === saw) tally.same += 1;
+        else if (wrote !== null && wrote.length > MODEL_REPLY_MAX && saw === keptReplyOf(wrote).text) {
+          tally.cut += 1;
+          cuts.push({ id: idOf(r), n: s.n, goal: s.goal, from: wrote.length, to: saw.length, kept: wrote.startsWith(saw) ? 'its first sentence' : 'its first and last sentence', wrote });
+        } else tally.other += 1;
+      }
+    }
+    console.log(`steps sent ${Object.values(tally).reduce((a, b) => a + b, 0)}: ${JSON.stringify(tally)}`);
+    for (const x of cuts) console.log(`  ${x.id} step ${x.n} (${x.goal}): ${x.from} -> ${x.to} characters, kept ${x.kept}\n    the model wrote: ${x.wrote}`);
   },
 
   // Did the partner find a key seller (kept findings' symbols), and did it reach the card? Clear sellers and buyer traps.
