@@ -49,7 +49,9 @@ describe('the real path, offline (§7)', () => {
     seam.canSend = () => true;
     resetRecording();
 
-    // the route's client is built now, before the guard: one turn through the fake transport (no network)
+    // the route's client is built now, before the guard: one turn through the fake transport (no network). The global
+    // fetch then is a stub that throws, so a client that kept its construction-time fetch fails here, offline
+    globalThis.fetch = async () => { throw new Error('test: the network before the guard was reached'); };
     seam.transport = fakeModel();
     await modelTurn.runTurn({ kind: 'frame', system: 's', user: 'u', schema: { type: 'object', properties: {}, additionalProperties: false } });
     resetRecording();

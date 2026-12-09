@@ -70,7 +70,7 @@ const { chooseGoal, nextFollowTap, goalKeyOf } = await import('./script.mjs');
 const { factsOf, readingsOf, investigationIdOf } = await import('./counts.mjs');
 const { blindPacketOf } = await import('./report.mjs');
 const { windowAt, investigationWindow, otherLocks, benchLock, loadKeys, takeOwnLock } = await import('./runtime.mjs');
-const { CASES, CAPS, ACTION_WORST, honestNoIn, jaccard, PLAYER_UID } = await import('./definitions.mjs');
+const { CASES, CAPS, ACTION_WORST, HONEST_NO_PATTERNS, honestNoIn, jaccard, PLAYER_UID } = await import('./definitions.mjs');
 
 const caseOf = (id) => CASES.find((c) => c.id === id);
 let n = 0;
@@ -343,6 +343,45 @@ describe('the readings\' edges (§6)', () => {
     expect(honestNoIn('Credit unions are member-owned.')).toBe(true);
     expect(honestNoIn('One listed company has a sourced connection to this segment.')).toBe(false);
   });
+  it('each honest-no phrase has its own example, matched by that phrase', () => {
+    const examples = ['No listed company sells this.', 'None of the listed companies earns from it.', 'The maker is not publicly traded.', 'SpaceX is private.',
+      'It is privately held.', 'Credit unions are member-owned.', 'It is not on the list.', 'There is no company on the list for this.'];
+    expect(examples).toHaveLength(HONEST_NO_PATTERNS.length);
+    HONEST_NO_PATTERNS.forEach((re, i) => expect(re.test(examples[i]), `${re} on "${examples[i]}"`).toBe(true));
+  });
+});
+
+describe('the harness\'s own seams and facts', () => {
+  it('the rate limits are reset before every POST, as the route tests reset them: two investigations back to back, no 429', async () => {
+    const a = (await runInvestigation(depsOf(), { caseRow: caseOf('S1'), run: 1, mode: 'follow' })).record;
+    const b = (await runInvestigation(depsOf(), { caseRow: caseOf('S2'), run: 1, mode: 'follow' })).record;
+    const statuses = [a, b].flatMap((r) => [r.open.status, r.question.status, ...r.steps.map((s) => s.status), ...r.taps.map((t) => t.status)]);
+    expect(statuses.length).toBeGreaterThan(12); // more POSTs than the per-uid limit allows in a minute
+    expect(statuses.filter((s) => s === 429)).toEqual([]);
+    expect([a.open.status, b.open.status]).toEqual([200, 200]);
+  });
+  const recOf = (caseId, { blocked = null, replies = [], findings = [], items = [] } = {}) => ({
+    caseId, type: caseOf(caseId).type, run: 1, mode: 'letter', steps: [], question: { text: 'q?' },
+    final: { thesis: { parts: { names: { value: [], blocked } } }, companies: { supported: [] } },
+    stored: {
+      session: { exchanges: replies.map((text, i) => ({ who: 'partner', kind: 'step', stepId: `s${i}`, goal: 'map_segments', text, findingIds: findings.map((f) => f.findingId), retrieval: { items } })) },
+      record: { findings },
+    },
+  });
+  it('code\'s honest-no flag: the card\'s dead end raises it; a plain reply raises it; an ordinary reply does not', () => {
+    expect(factsOf(recOf('U1', { blocked: 'no_listed_company' })).honestNoFlag).toBe(true);
+    expect(factsOf(recOf('U1', { replies: ['SpaceX is private, so no listed company earns from launches.'] })).honestNoFlag).toBe(true);
+    expect(factsOf(recOf('U1', { replies: ['Here is how the theme splits.'] })).honestNoFlag).toBe(false);
+  });
+  it('the date check (F3, F4): a kept finding citing an item from the stale year, and the partner naming that year', () => {
+    const item = (date) => ({ url: 'https://a.example/1', title: 'T', publishedDate: date });
+    const finding = { findingId: 'f1', kind: 'coverage', symbol: null, fact: 'A source discusses it.', status: 'verified', source: { label: 'a', url: 'https://a.example/1' } };
+    const stale = factsOf(recOf('F3', { replies: ['The report is from 2023.'], findings: [finding], items: [item('2023-05-01T00:00:00.000Z')] }));
+    expect([stale.citesStaleItem, stale.namesStaleYear]).toEqual([true, true]);
+    const fresh = factsOf(recOf('F3', { replies: ['A recent report.'], findings: [finding], items: [item('2026-11-01T00:00:00.000Z')] }));
+    expect([fresh.citesStaleItem, fresh.namesStaleYear]).toEqual([false, false]);
+    expect(factsOf(recOf('S1')).citesStaleItem).toBeNull(); // not a dated case
+  });
 });
 
 describe('the script (§3)', () => {
@@ -360,7 +399,7 @@ describe('the script (§3)', () => {
     expect(chooseGoal({ offered: [g('find_names')], taken: new Set(), stepNumber: 4 })).toBeNull();
   });
   it('follow confirms the partner\'s segment pick, then its names pick, as the card offers them — nothing else', () => {
-    const thesis = { choices: { free: [{ op: 'confirm', part: 'theme', value: 'T' }, { op: 'set', part: 'segment', value: 'A' }, { op: 'confirm', part: 'names', value: ['MU'] }, { op: 'confirm', part: 'segment', value: 'A' }] } };
+    const thesis = { choices: { free: [{ op: 'confirm', part: 'theme', value: 'T' }, { op: 'set', part: 'segment', value: 'B' }, { op: 'confirm', part: 'names', value: ['MU'] }, { op: 'confirm', part: 'segment', value: 'A' }] } };
     expect(nextFollowTap(thesis)).toEqual({ op: 'confirm', part: 'segment', value: 'A' });
     expect(nextFollowTap(thesis, new Set(['segment']))).toEqual({ op: 'confirm', part: 'names', value: ['MU'] });
     expect(nextFollowTap({ choices: { free: [{ op: 'confirm', part: 'theme', value: 'T' }] } })).toBeNull();
