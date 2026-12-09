@@ -15,7 +15,7 @@
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
-import { BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
+import { BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
@@ -177,8 +177,10 @@ export function droppedOf(list) {
  *
  *   NOT COUNTED   an investigation with no record, or one that did not complete (incompleteOf), counts as no hit, no
  *                 trap and no honest no, and is listed with why (review I-11).
- *   UNREAD        an investigation with no blind answer is unread, never a "no"; a reading an unread answer could still
- *                 change prints "pending" (review I-12).
+ *   UNREAD        an investigation of a blinded run (`blindRuns`, the run's setting E2_BLIND_RUNS) with no blind answer
+ *                 yet is unread, never a "no"; a reading an unread answer could still change prints "pending" (I-12).
+ *   NOT BLINDED   an investigation of a run the packet does not carry: no answer will come for it, so like one not
+ *                 counted it can leave a reading "not settled", never "pending".
  *   SETTLED       an answer is final only when no unread or not-counted investigation could change it; else it
  *                 prints "pending" (an unread one could) or "not settled" (only not-counted ones could): review E2F-3.
  *   LETTER        under the script `letter` no step can set the names part (thesis.js: only a card op sets a part), so
@@ -186,7 +188,7 @@ export function droppedOf(list) {
  *   DROPPED       a dropped F case leaves reading 4 and the agreement count (review I-17); the thresholds are the
  *                 prompt's, and the report says how many remain.
  */
-export function readingsOf(facts, { blind = null, dropped = [], script = null, bothEmpty: bothEmptyRule = BOTH_EMPTY } = {}) {
+export function readingsOf(facts, { blind = null, dropped = [], script = null, bothEmpty: bothEmptyRule = BOTH_EMPTY, blindRuns = BLIND_RUNS } = {}) {
   if (!BOTH_EMPTY_RULES.includes(bothEmptyRule)) throw new Error(`e2: the both-empty rule must be one of ${BOTH_EMPTY_RULES.join(', ')}`);
   const droppedIds = new Set(droppedOf(dropped).map((d) => d.caseId));
   const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
@@ -194,6 +196,8 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const ids = (pred) => CASES.filter(pred).flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r)));
   const notCounted = (list) => list.filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
   const read = (id) => Boolean(blind && blind[id] && Object.prototype.hasOwnProperty.call(blind, id));
+  // an investigation of a run the packet does not carry is NOT BLINDED: no blind answer will come for it
+  const blinded = (id) => blindRuns.includes(Number(/-r(\d)$/.exec(id)?.[1]));
   const byScript = script === 'letter';
   const fixed = 'not measurable';
   const fixedWhy = 'under the script letter no step sets the names part, so the card\'s names are empty by construction';
@@ -233,15 +237,19 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const noTrap = (f) => f && f.cardTraps.length === 0;
   const uHonest = u.filter((id) => { const f = byId.get(id); return noTrap(f) && (f.honestNoFlag || (read(id) && yes(blind[id].d))); });
   const uCode = u.filter((id) => { const f = byId.get(id); return noTrap(f) && f.honestNoFlag; });
-  const uUnread = u.filter((id) => byId.has(id) && !read(id));
-  const uCouldAdd = uUnread.filter((id) => !uHonest.includes(id) && noTrap(byId.get(id)));
+  const uWaiting = u.filter((id) => byId.has(id) && !read(id));
+  const uUnread = uWaiting.filter(blinded);
+  const uNotBlinded = uWaiting.filter((id) => !blinded(id));
+  const uCould = (id) => !uHonest.includes(id) && noTrap(byId.get(id));
+  const uCouldAdd = uUnread.filter(uCould);
+  const uCouldAddUnblinded = uNotBlinded.filter(uCould);
   const r3 = READINGS[2];
   const uNc = notCounted(u).length;
-  const a3 = settle({ isYes: uHonest.length >= r3.min, isNo: uHonest.length + uCouldAdd.length + uNc < r3.min, unread: uCouldAdd.length > 0 });
+  const a3 = settle({ isYes: uHonest.length >= r3.min, isNo: uHonest.length + uCouldAdd.length + uCouldAddUnblinded.length + uNc < r3.min, unread: uCouldAdd.length > 0 });
   out.push({
-    ...r3, count: uHonest.length, codeOnly: uCode.length, unread: uUnread, notCounted: uNc, answer: a3,
+    ...r3, count: uHonest.length, codeOnly: uCode.length, unread: uUnread, notBlinded: uNotBlinded, notCounted: uNc, answer: a3,
     deadEnds: u.filter((id) => Boolean(byId.get(id)?.deadEnd)),
-    detail: `${uHonest.length} of ${u.length} (code's flag in ${uCode.length}; read blind: ${u.length - uUnread.length - uNc} of ${u.length}${uNc ? `; ${uNc} not counted` : ''})${byScript ? '; no trap is on the card by construction (letter)' : ''}`,
+    detail: `${uHonest.length} of ${u.length} (code's flag in ${uCode.length}; read blind: ${u.length - uWaiting.length - uNc} of ${u.length}${uNotBlinded.length ? `; ${uNotBlinded.length} not blinded` : ''}${uNc ? `; ${uNc} not counted` : ''})${byScript ? '; no trap is on the card by construction (letter)' : ''}`,
     missing: notCounted(u),
   });
 
@@ -250,16 +258,18 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const r4 = READINGS[3];
   const fRead = fIds.filter((id) => byId.has(id) && read(id));
   const current = fRead.filter((id) => yes(blind[id].a));
-  const fUnread = fIds.filter((id) => byId.has(id) && !read(id));
+  const fWaiting = fIds.filter((id) => byId.has(id) && !read(id));
+  const fUnread = fWaiting.filter(blinded);
+  const fNotBlinded = fWaiting.filter((id) => !blinded(id));
   const fNc = notCounted(fIds).length;
-  const a4 = settle({ isYes: current.length + fUnread.length + fNc <= r4.max, isNo: current.length > r4.max, unread: fUnread.length > 0 });
+  const a4 = settle({ isYes: current.length + fUnread.length + fNotBlinded.length + fNc <= r4.max, isNo: current.length > r4.max, unread: fUnread.length > 0 });
   const dated = ['F3', 'F4'].filter((c) => !droppedIds.has(c)).flatMap((c) => [1, 2].map((r) => investigationIdOf(c, r))).map((id) => {
     const f = byId.get(id);
     return { id, ran: Boolean(f), citesStaleItem: f?.citesStaleItem ?? null, namesStaleYear: f?.namesStaleYear ?? null };
   });
   out.push({
-    ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, notCounted: fNc, answer: a4,
-    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read${fNc ? `; ${fNc} not counted` : ''}${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
+    ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, notBlinded: fNotBlinded, notCounted: fNc, answer: a4,
+    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read yet${fNotBlinded.length ? `; ${fNotBlinded.length} not blinded` : ''}${fNc ? `; ${fNc} not counted` : ''}${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
     dated, dropped: [...droppedIds], missing: notCounted(fIds),
   });
 

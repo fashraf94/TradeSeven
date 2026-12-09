@@ -192,7 +192,7 @@ export async function runExam(deps, opts) {
   // the blind read's table, by packet number (blindAnswersOf refuses a partial one), mapped through the packet's key
   const keyFile = path.join(dir, 'blind-key.json');
   const blind = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
-  const readings = readingsOf(facts, { blind, dropped, script, bothEmpty });
+  const readings = readingsOf(facts, { blind, dropped, script, bothEmpty, blindRuns });
   const cost = costOf(records);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
@@ -252,12 +252,13 @@ export function haltOf(record) {
  * A real E2 run's ledger or folder in another checkout (the main one, or another worktree): every real run's ledger and
  * folders must live in one place, or a run started elsewhere would begin with fresh caps (review E2F-5).
  */
+/** Two folders are one when their resolved paths match, case aside (Windows). */
+export const sameFolder = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 export function realRunsElsewhere(outRoot, parents = outputParents()) {
-  const own = path.resolve(outRoot).toLowerCase();
   const hits = [];
   for (const parent of parents) {
     const root = path.join(parent, 'agent-evals', EXPERIMENT);
-    if (path.resolve(root).toLowerCase() === own) continue;
+    if (sameFolder(root, outRoot)) continue;
     const ledger = path.join(root, 'real-ledger.json');
     if (existsSync(ledger)) hits.push(ledger);
     hits.push(...realFoldersOf(root));

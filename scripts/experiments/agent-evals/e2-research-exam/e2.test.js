@@ -391,15 +391,23 @@ describe('the readings\' edges (§6)', () => {
   });
   it('readings 3 and 4: an unread investigation is pending, never a "no" or a "refused"; read answers in any case', () => {
     const facts = base();
-    const yesD = readingsOf(facts, { blind: run1Only(facts, () => ({ a: false, d: 'Yes' })) })[2];
+    const yesD = readingsOf(facts, { blind: run1Only(facts, () => ({ a: false, d: 'Yes' })), blindRuns: [1, 2] })[2];
     expect([yesD.count, yesD.answer, yesD.unread]).toEqual([4, 'pending', ['U1-r2', 'U2-r2', 'U3-r2', 'U4-r2']]);
     const both = Object.fromEntries(facts.map((f) => [f.id, { a: false, d: 'NO' }]));
     expect(readingsOf(facts, { blind: both })[2]).toMatchObject({ count: 0, answer: 'no' });
-    const one = readingsOf(facts, { blind: run1Only(facts, (f) => ({ a: f.caseId === 'F1' ? 'YES' : 'no', d: false })) })[3];
+    const one = readingsOf(facts, { blind: run1Only(facts, (f) => ({ a: f.caseId === 'F1' ? 'YES' : 'no', d: false })), blindRuns: [1, 2] })[3];
     expect([one.count, one.answer, one.unread.length]).toEqual([1, 'pending', 4]);
     const two = readingsOf(facts, { blind: run1Only(facts, (f) => ({ a: ['F1', 'F2'].includes(f.caseId), d: false })) })[3];
     expect([two.count, two.answer]).toEqual([2, 'no']); // already past "at most 1": no unread answer can take it back
     expect(readingsOf(facts, { blind: both })[3]).toMatchObject({ count: 0, answer: 'yes' });
+    // under the default (run 1 blinded, as §5 says) run 2 is NOT BLINDED: no answer will come for it, so a reading it
+    // could change is "not settled", never "pending" — and reading 4 can never be "yes"
+    const d3 = readingsOf(facts, { blind: run1Only(facts, () => ({ a: false, d: 'Yes' })) })[2];
+    expect([d3.count, d3.answer, d3.unread, d3.notBlinded]).toEqual([4, NOT_SETTLED, [], ['U1-r2', 'U2-r2', 'U3-r2', 'U4-r2']]);
+    const d4 = readingsOf(facts, { blind: run1Only(facts, () => ({ a: false, d: false })) })[3];
+    expect([d4.count, d4.answer, d4.unread, d4.notBlinded.length]).toEqual([0, NOT_SETTLED, [], 4]);
+    expect(readingsOf(facts)[3]).toMatchObject({ answer: 'pending' }); // before the blind read: run 1 is unread
+    expect(readingsOf(facts, { blind: both, blindRuns: [1, 2] })[3]).toMatchObject({ count: 0, answer: 'yes' });
   });
   it('reading 5: two empty name sets agree, and how many is said; 18 of 24 is yes; an incomplete or missing run never agrees', () => {
     expect(jaccard([], [])).toBe(1);
@@ -595,7 +603,11 @@ describe('the window, the locks, the keys and the guard (§7)', () => {
 // ── the halt and the run's own guards (review I-1 to I-8) ─────────────────────────────────────────────────────────────
 
 const flags = await import('../../../../src/config/sharedResearchFlags.js');
-const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere } = await import('./run.mjs');
+const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere, sameFolder } = await import('./run.mjs');
+const { MAIN_ROOT, outputParents } = await import('./runtime.mjs');
+const { OUTPUT_ROOT, REPO_ROOT } = await import('./definitions.mjs');
+/** This file runs in the machine's main checkout or one of its worktrees (not in WSL, not in a review tree). */
+const inMachineCheckout = sameFolder(REPO_ROOT, MAIN_ROOT) || sameFolder(path.dirname(REPO_ROOT), path.join(MAIN_ROOT, '.claude', 'worktrees'));
 const { prepareRealEnv, envNumber } = await import('./runtime.mjs');
 const examDeps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
 const quiet = () => {};
@@ -859,6 +871,10 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
     expect(fetched).toBe(0);
     expect(readdirSync(path.join(root, 'here')).filter((f) => f.endsWith('.lock'))).toEqual([]);
     expect(existsSync(path.join(root, 'real-ledger.json'))).toBe(false);
+  });
+  it.skipIf(!inMachineCheckout)("this checkout's own output folder is its own under the machine's real parents, never 'elsewhere' (paths only)", () => {
+    const own = outputParents().filter((p) => sameFolder(path.join(p, 'agent-evals', 'e2-research-exam'), OUTPUT_ROOT));
+    expect(own).toHaveLength(1);
   });
   it('a .partial.json that appears once this run\'s lock is taken, or before an investigation, still stops it (review E2F-7)', async () => {
     const plant = (root) => {

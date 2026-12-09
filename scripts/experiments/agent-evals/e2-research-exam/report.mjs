@@ -133,7 +133,7 @@ export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
   for (const row of DECISION_ROWS) {
     const r = readings.find((x) => x.n === row.n);
     const ans = r.answer;
-    const then = ans === 'yes' ? row.yes : ans === 'no' ? row.no : ans === 'pending' ? 'after the blind read' : ans === 'not settled' ? 'none: too few investigations were counted to settle it' : 'none: the script decides it';
+    const then = ans === 'yes' ? row.yes : ans === 'no' ? row.no : ans === 'pending' ? 'after the blind read' : ans === 'not settled' ? 'none: investigations not counted or not blinded could still change it' : 'none: the script decides it';
     L.push(`| ${row.question} | ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${ans} | ${r.detail} | ${then} |`);
   }
   L.push('');
