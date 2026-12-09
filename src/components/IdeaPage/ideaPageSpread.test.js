@@ -151,10 +151,12 @@ describe('the spread: the samples', () => {
     const model = pinGeometry(page.pins, page.chart);
     expect(at.slice(3)).toEqual(model.slice(3).map(({ x, y }) => ({ x, y })));
   });
-  it.each(SAMPLES.filter((n) => readIdeaView(sample(n)).page.chart !== null))('sample %i: each pin stands where the model puts it, or on the path at a quarter session', (n) => {
+  // The samples that draw pins: with none there would be nothing to check (the planted views' first row holds them).
+  it.each(SAMPLES.filter((n) => { const p = readIdeaView(sample(n)).page; return p.chart !== null && p.pins.length > 0; }))('sample %i: each pin stands where the model puts it, or on the path at a quarter session', (n) => {
     const page = readIdeaView(sample(n)).page;
     const at = spreadPins(page.pins, page.chart);
     const model = pinGeometry(page.pins, page.chart);
+    expect(at).toHaveLength(page.pins.length);
     at.forEach((p, k) => {
       if (p.x === model[k].x && p.y === model[k].y) return;
       const s = sessionAt(page.chart, p.x);
