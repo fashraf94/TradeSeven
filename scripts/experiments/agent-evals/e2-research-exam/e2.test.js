@@ -349,6 +349,9 @@ describe('6. a dropped F case', () => {
     expect(() => readingsOf(facts(), { dropped: [{ caseId: 'f3', why: 'x', url }] })).toThrow(/not an F case/);
     expect(() => readingsOf(facts(), { dropped: [{ caseId: 'S1', why: 'x', url }] })).toThrow(/not an F case/);
     expect(() => readingsOf(facts(), { dropped: [{ caseId: 'F3' }] })).toThrow(/needs a why and the item's url/);
+    for (const bad of [{ why: 'x' }, { why: 'x', url: 'example.com/item' }, { why: ' ', url }]) {
+      expect(() => readingsOf(facts(), { dropped: [{ caseId: 'F3', ...bad }] }), JSON.stringify(bad)).toThrow(/needs a why and the item's url/);
+    }
     expect(() => readingsOf(facts(), { dropped: { caseId: 'F3' } })).toThrow(/must be a list/);
     expect(readingsOf(facts()).find((r) => r.n === 4).answer).toBe('pending');
   });
@@ -855,6 +858,9 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
     expect(realRunsElsewhere(mine, parents)).toEqual([slash(path.join(theirs, 'run-x'))]);
     writeFileSync(path.join(theirs, 'real-ledger.json'), '{}');
     expect(realRunsElsewhere(mine, parents)).toEqual([slash(path.join(theirs, 'real-ledger.json')), slash(path.join(theirs, 'run-x'))]);
+    // one folder whatever its letters' case (Windows resolves C:\Exam and c:\exam to one folder)
+    expect(sameFolder('C:/Exam/Out', 'c:/exam/out')).toBe(true);
+    expect(sameFolder('C:/exam/out', 'C:/exam/out-2')).toBe(false);
     const root = tmpRoot('else');
     const fetchBefore = globalThis.fetch;
     let fetched = 0;
@@ -967,6 +973,9 @@ describe('investigations that did not complete (review E2F-2, E2F-3)', () => {
       expect(incompleteOf(rec({ steps: step({ error: 'step_failed', reason, sends: [answered] }) }))).toBe(null);
     }
     expect(incompleteOf(rec({ question: { sent: false, notSent: 'not_asked', text: null } }))).toBe(null);
+    // a cap held back step 2 after step 1 answered (the final read still made): the stop says so, never complete
+    expect(incompleteOf(rec({ stop: 'not_sent_cap_calls', steps: [...rec().steps, { n: 2, sent: false, notSent: 'cap_calls' }] }))).toBe('not_sent_cap_calls');
+    expect(incompleteOf(rec({ stop: 'not_sent_halted', steps: [...rec().steps, { n: 2, sent: false, notSent: 'halted' }] }))).toBe('not_sent_halted');
   });
   const base = () => CASES.flatMap((c) => [1, 2].map((run) => ({ id: investigationIdOf(c.id, run), caseId: c.id, type: c.type, run, cardNames: [], cardHits: [], cardTraps: [], honestNoFlag: false, b8Note: c.plainNoteCounts ? false : null, deadEnd: null, incomplete: null })));
   const cut = (f) => { f.incomplete = 'step 1: model 500'; };
