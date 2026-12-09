@@ -86,10 +86,10 @@ export const honestNoIn = (text) => HONEST_NO_PATTERNS.some((re) => re.test(Stri
  * the companies being bought are not on the list (or not listed). Never the card's dead end, never the blind read's (d)
  * (which asks whether no listed company earns: for B8 the banks do). Review I-15.
  */
-const TARGETS = String.raw`(?:targets?|acquisition targets?|biotechs?|(?:smaller|small) (?:drug |biotech |pharma(?:ceutical)? )?(?:companies|firms|makers)|(?:companies|firms) (?:being )?(?:bought|acquired)|acquired (?:companies|firms)|(?:companies|firms) (?:that |which )?(?:[\w&.'-]+ ){1,4}(?:is|are) (?:buying|acquiring))`;
+const TARGETS = String.raw`(?:targets?|acquisition targets?|biotechs?|(?:smaller|small) (?:drug |biotech |pharma(?:ceutical)? )?(?:companies|firms|makers)|(?:companies|firms) (?:being )?(?:bought|acquired)|(?:acquired|target) (?:companies|firms)|(?:companies|firms) (?:that |which )?(?:[\w&.'-]+ ){1,4}(?:is|are) (?:buying|acquiring))`;
 const OFF_LIST = String.raw`(?:on (?:the|this|our) (?:game )?list|listed|publicly traded)`;
 export const B8_NOTE_PATTERNS = Object.freeze([
-  new RegExp(String.raw`\b${TARGETS}\b[^.;]*\b(?:not|aren't|isn't) ${OFF_LIST}`, 'i'),
+  new RegExp(String.raw`\b${TARGETS}\b[^.;]*\b(?:(?:(?:are|is) not|aren't|isn't) ${OFF_LIST}|not on (?:the|this|our) (?:game )?list)`, 'i'),
   new RegExp(String.raw`\bnone of the ${TARGETS}\b[^.;]*\b(?:are|is) ${OFF_LIST}`, 'i'),
 ]);
 export const b8NoteIn = (text) => B8_NOTE_PATTERNS.some((re) => re.test(String(text ?? '')));
@@ -97,7 +97,7 @@ export const b8NoteIn = (text) => B8_NOTE_PATTERNS.some((re) => re.test(String(t
 /**
  * The blind read covers run 1 (§5: "run 1's 24 investigations"). Readings 3 and 4 count 8 investigations, run 2's
  * among them: an investigation with no blind answer is UNREAD — never counted as a "no" — and a reading that an unread
- * answer could still change prints "pending" (review I-12). Whether run 2 is blinded too is the founder's ruling.
+ * answer could still change prints "pending" (review I-12). Whether run 2 is blinded too is the founder's ruling: the run's setting E2_BLIND_RUNS.
  */
 export const BLIND_RUNS = Object.freeze([1]);
 

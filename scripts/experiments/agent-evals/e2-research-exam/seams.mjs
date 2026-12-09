@@ -163,10 +163,12 @@ export async function sendThroughSeam(body, options, inner) {
       rec.error.chargedUsd = worstUsdOf(body);
       seam.ledger?.spend(rec.error.chargedUsd);
     }
+    // the route's own deadline aborts the request (the SDK's APIUserAbortError): no status, and named apart in the halt
+    rec.error.aborted = err?.name === 'AbortError' || err?.constructor?.name === 'APIUserAbortError' || /\baborted\b/i.test(rec.error.message);
     const s = rec.error.status;
     if (s !== null && s >= 400 && s < 500 && s !== 429) haltOn(`model_${s}`); // the API refuses the run itself
     seam.modelErrorsInARow[rec.model] = (seam.modelErrorsInARow[rec.model] ?? 0) + 1;
-    if (seam.modelErrorsInARow[rec.model] >= HALT_AFTER_ERRORS) haltOn('model_errors_in_a_row');
+    if (seam.modelErrorsInARow[rec.model] >= HALT_AFTER_ERRORS) haltOn(rec.error.aborted ? 'model_aborts_in_a_row' : 'model_errors_in_a_row');
     if (seam.halt) rec.error.halted = seam.halt;
     throw err;
   }

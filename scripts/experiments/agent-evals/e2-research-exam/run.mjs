@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlink
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, CAPS, CASES, EXPERIMENT, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
 import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
 import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
@@ -61,11 +61,17 @@ export async function runExam(deps, opts) {
   const { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags } = deps;
   const { mode, script, outName, runs = [1, 2], caseIds = null, caps = CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
   const { readEnvText = () => readFileSync(envFileOf(), 'utf8'), outRoot = OUTPUT_ROOT } = opts;
+  // the founder's two cheap rulings, as settings (each pinned in the folder's modes.json): which runs the blind packet
+  // carries (§5 says run 1) and how reading 5 counts two empty runs (the stated reading: they agree)
+  const { blindRuns = BLIND_RUNS, bothEmpty = BOTH_EMPTY } = opts;
   const world = { ...REAL_WORLD, ...(opts.world ?? {}) };
   if (mode === 'real' && (opts.dryModel || opts.drySearch)) throw new Error('e2: a real run takes no fake transport');
   if (!['dry', 'real'].includes(mode)) throw new Error(`e2: mode must be dry or real, not ${mode}`);
   if (!SCRIPT_MODES.includes(script)) throw new Error(`e2: script must be one of ${SCRIPT_MODES.join(', ')}, not ${script}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(outName ?? '')) throw new Error('e2: outName must be lowercase letters, digits and dashes');
+  if (!Array.isArray(runs) || runs.length === 0 || runs.some((r) => r !== 1 && r !== 2) || new Set(runs).size !== runs.length) throw new Error('e2: runs must be 1, 2 or 1,2');
+  if (!Array.isArray(blindRuns) || blindRuns.length === 0 || blindRuns.some((r) => r !== 1 && r !== 2) || new Set(blindRuns).size !== blindRuns.length) throw new Error('e2: the blinded runs must be 1 or 1,2');
+  if (!BOTH_EMPTY_RULES.includes(bothEmpty)) throw new Error(`e2: the both-empty rule must be one of ${BOTH_EMPTY_RULES.join(', ')}`);
   const dir = path.join(outRoot, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const cases = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
@@ -73,7 +79,7 @@ export async function runExam(deps, opts) {
   const modes = {
     SHARED_RESEARCH_MODE: flags.SHARED_RESEARCH_MODE, SHARED_RESEARCH_BUILDER_MODE: flags.SHARED_RESEARCH_BUILDER_MODE,
     SHARED_RESEARCH_QUESTIONS_MODE: flags.SHARED_RESEARCH_QUESTIONS_MODE, SHARED_RESEARCH_UNIVERSE_MODE: flags.SHARED_RESEARCH_UNIVERSE_MODE,
-    models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode,
+    models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode, blindRuns: [...blindRuns].sort(), bothEmpty,
   };
   const modesFile = path.join(dir, 'modes.json');
   if (existsSync(modesFile)) {
@@ -186,13 +192,13 @@ export async function runExam(deps, opts) {
   // the blind read's table, by packet number (blindAnswersOf refuses a partial one), mapped through the packet's key
   const keyFile = path.join(dir, 'blind-key.json');
   const blind = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
-  const readings = readingsOf(facts, { blind, dropped, script });
+  const readings = readingsOf(facts, { blind, dropped, script, bothEmpty });
   const cost = costOf(records);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
   writeFileSync(path.join(dir, 'counts.md'), countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } }));
-  if (records.filter((r) => BLIND_RUNS.includes(r.run)).length === CASES.length * BLIND_RUNS.length) {
-    const packet = blindPacketOf(records);
+  if (records.filter((r) => blindRuns.includes(r.run)).length === CASES.length * blindRuns.length) {
+    const packet = blindPacketOf(records, { runs: [...blindRuns].sort() });
     writeFileSync(path.join(dir, 'blind-packet.md'), packet.text);
     writeFileSync(path.join(dir, 'blind-key.json'), json({ seedNote: 'packet number to case: never sent with the packet', key: packet.key }));
   }

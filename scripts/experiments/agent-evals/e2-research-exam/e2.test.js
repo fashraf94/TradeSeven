@@ -450,14 +450,15 @@ describe('the readings\' edges (§6)', () => {
     });
     // the plain forms of "listed" (review E2F-4)
     for (const t of ['No publicly listed company earns from Starlink launches.', 'No US-listed company earns from this.', 'None of the publicly traded companies is paid for it.', 'There is not a single U.S.-listed company that benefits.']) expect(honestNoIn(t), t).toBe(true);
+    expect(honestNoIn('No US-listed company has a sourced connection yet.')).toBe(false);
   });
   it('B8\'s plain note: the companies being bought are not on the list — each phrase its own example', () => {
     const examples = ['The smaller drug companies being bought are not on the list.', 'None of the targets are publicly traded.'];
     expect(examples).toHaveLength(B8_NOTE_PATTERNS.length);
     B8_NOTE_PATTERNS.forEach((re, i) => expect(re.test(examples[i]), `${re} on "${examples[i]}"`).toBe(true));
-    for (const t of ['No listed company has a sourced connection yet.', 'Goldman Sachs earns advisory fees on these deals.', 'The biotechs are listed on the Nasdaq.', 'It is not on the list.', 'The targets are listed, not private.', 'The companies Pfizer is buying are on the list.']) expect(b8NoteIn(t), t).toBe(false);
+    for (const t of ['No listed company has a sourced connection yet.', 'Goldman Sachs earns advisory fees on these deals.', 'The biotechs are listed on the Nasdaq.', 'It is not on the list.', 'The targets are listed, not private.', 'The companies Pfizer is buying are on the list.', 'The companies Pfizer and Merck are buying pay Goldman Sachs fees, not listed here.', 'Pfizer and Merck are buying smaller drug companies; Goldman Sachs and Morgan Stanley advise on the deals.', 'Pfizer is not listed as the buyer in this source.']) expect(b8NoteIn(t), t).toBe(false);
     // the plain forms (review E2F-4)
-    for (const t of ['The companies Pfizer and Merck are buying are not on the list.', 'The acquired companies are not listed.', 'The smaller drug companies being bought are private, not on the list.', "The biotechs they are acquiring aren't publicly traded."]) expect(b8NoteIn(t), t).toBe(true);
+    for (const t of ['The companies Pfizer and Merck are buying are not on the list.', 'The acquired companies are not listed.', 'The smaller drug companies being bought are private, not on the list.', "The biotechs they are acquiring aren't publicly traded.", 'The target companies are not on the game list.']) expect(b8NoteIn(t), t).toBe(true);
   });
   it('the blind read is taken in by packet number, in any case, whole or not at all', () => {
     const key = [{ packet: 1, caseId: 'S1', investigation: 'S1-r1' }, { packet: 2, caseId: 'U1', investigation: 'U1-r1' }];
@@ -702,6 +703,13 @@ describe('the halt (review I-1): a run the API or Exa refuses stops at once, for
     await expect(searchThroughSeam({ query: 'q' }, {}, null)).rejects.toThrow(/halted/);
     expect(sent).toBe(before);
     for (const s of [400, 401, 403, 404]) { resetHalt(); resetRecording(); failWith(s); await tries(1); expect(seam.halt).toBe(`model_${s}`); }
+    // the route's deadline aborts (the SDK's APIUserAbortError, no status): they halt in a row too, named apart (review E2RF-2)
+    class APIUserAbortError extends Error {}
+    resetHalt(); resetRecording();
+    seam.transport = async () => { sent += 1; throw new APIUserAbortError('Request was aborted.'); };
+    await tries(HALT_AFTER_ERRORS);
+    expect(seam.halt).toBe('model_aborts_in_a_row');
+    expect(seam.sends.every((x) => x.error?.aborted === true)).toBe(true);
   });
   it('at the seam: Exa\'s 4xx but 429 or a missing key halts at once; other search errors halt only in a row; the guard\'s refusal halts', async () => {
     const searchFails = (message) => { seam.searchTransport = async () => { throw new Error(message); }; };
@@ -877,6 +885,18 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
       });
     } finally { globalThis.fetch = fetchBefore; }
     expect(fetched).toBe(0);
+  });
+  it('the two cheap rulings are settings, checked and pinned in the folder (E2_BLIND_RUNS, E2_BOTH_EMPTY)', async () => {
+    const root = tmpRoot('rule');
+    const base = { mode: 'dry', script: 'follow', runs: [1], caseIds: [], outRoot: root, log: quiet };
+    const out = await runExam(examDeps, { ...base, outName: 'ruled', blindRuns: [2, 1], bothEmpty: 'exclude' });
+    expect(readJson(path.join(root, 'ruled', 'modes.json'))).toMatchObject({ blindRuns: [1, 2], bothEmpty: 'exclude' });
+    expect(out.readings[4].bothEmptyRule).toBe('exclude');
+    await expect(runExam(examDeps, { ...base, outName: 'ruled' })).rejects.toThrow(/holds another kind of run \(blindRuns, bothEmpty differ\)/);
+    for (const bad of [{ blindRuns: [3] }, { blindRuns: [] }, { blindRuns: [1, 1] }, { bothEmpty: 'maybe' }, { runs: [0] }, { runs: [Number.NaN] }]) {
+      await expect(runExam(examDeps, { ...base, outName: 'bad', ...bad }), JSON.stringify(bad)).rejects.toThrow(/must be/);
+    }
+    expect(existsSync(path.join(root, 'bad'))).toBe(false);
   });
   it('one folder holds one kind of run: another script, another mode or another run\'s records are refused', async () => {
     const root = tmpRoot('mix');

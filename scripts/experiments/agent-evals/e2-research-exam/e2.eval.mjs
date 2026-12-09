@@ -9,6 +9,8 @@
 //
 // Optional: E2_RUNS (default 1,2), E2_CASES (comma-separated case ids), E2_CAP_CALLS / E2_CAP_USD / E2_CAP_SEARCHES (lower
 // caps, the dry run's cap row only), E2_WAIT_MINUTES (default 150: the book's close and the lookahead, 143 minutes, fit).
+// The founder's two cheap rulings, as settings: E2_BLIND_RUNS (default 1, as §5 says; or 1,2) and E2_BOTH_EMPTY (default
+// agree, the stated reading; or disagree, or exclude). Each is pinned in the output folder's modes.json.
 //
 // The module mocks (mocks.mjs): the store, auth, the gate and the shadow log, as the route tests mock them; and the
 // pass-through seams for the model SDK, the Exa client and the step validator. The flags are not mocked.
@@ -53,6 +55,8 @@ it('E2: the Work an Idea exam', async () => {
       runs: (env.E2_RUNS ?? '1,2').split(',').map(Number),
       caseIds: env.E2_CASES ? env.E2_CASES.split(',') : null,
       waitMinutes: num(env.E2_WAIT_MINUTES, 150, 'E2_WAIT_MINUTES'),
+      blindRuns: env.E2_BLIND_RUNS ? env.E2_BLIND_RUNS.split(',').map(Number) : undefined,
+      bothEmpty: env.E2_BOTH_EMPTY || undefined,
     },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // the dry run reaches no network at all
