@@ -27,7 +27,7 @@ import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, 
 import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
-import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf } from './report.mjs';
+import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -200,16 +200,34 @@ export async function runExam(deps, opts) {
   const blindFile = path.join(dir, 'blind-answers.json');
   // the blind read's table, by packet number (blindAnswersOf refuses a partial one), mapped through the packet's key
   const keyFile = path.join(dir, 'blind-key.json');
-  const blind = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  const chatgpt = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  // Flash's marks (the founder's ruling, 9 Dec): the 8 packets founderMarksOf picks; Flash's yes or no wins over ChatGPT's
+  const marksFile = path.join(dir, 'founder-marks.json');
+  const marked = existsSync(marksFile) ? withFounderMarks(chatgpt, JSON.parse(readFileSync(marksFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  const blind = marked ? marked.blind : chatgpt;
   const readings = readingsOf(facts, { blind, dropped, script, bothEmpty, blindRuns });
   const cost = costOf(records);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
-  writeFileSync(path.join(dir, 'counts.md'), countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } }));
+  const agreementLine = marked
+    ? `Flash marked ${marked.agreement.investigations} investigations; Flash and ChatGPT gave the same yes or no in ${marked.agreement.agreed} of ${marked.agreement.of} answers (all four alike in ${marked.agreement.whole} of ${marked.agreement.investigations}). Flash's mark wins.`
+    : null;
+  if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
+  const md = countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
+  writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
+  if (agreementLine) log(`[e2] ${agreementLine}`);
   if (records.filter((r) => blindRuns.includes(r.run)).length === CASES.length * blindRuns.length) {
     const packet = blindPacketOf(records, { runs: [...blindRuns].sort() });
     writeFileSync(path.join(dir, 'blind-packet.md'), packet.text);
     writeFileSync(path.join(dir, 'blind-key.json'), json({ seedNote: 'packet number to case: never sent with the packet', key: packet.key }));
+    writeFileSync(path.join(dir, 'founder-marks.md'), [
+      '# Flash\'s 8 marks',
+      '',
+      `Mark these investigations of blind-packet.md yourself, with the same four questions: ${packet.founderMarks.join(', ')}.`,
+      'Code picked them by seed from run 1 (the founder\'s ruling, 9 Dec 2026). Your yes or no wins over ChatGPT\'s, and the',
+      'report prints how often the two agreed. Save them as founder-marks.json: { "answers": [{ "packet": n, "a": "yes", "b": "no", "c": "no", "d": "no" }, ...] }.',
+      '',
+    ].join('\n'));
   }
   const skip = [...facts.filter((x) => x.incomplete).map((x) => x.id), ...facts.filter((x) => dropped.some((d) => d.caseId === x.caseId)).map((x) => x.id)];
   writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records, { skip })));

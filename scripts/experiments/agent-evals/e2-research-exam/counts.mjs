@@ -15,7 +15,7 @@
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
-import { BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
+import { BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, F_DROPPED_NOT_SETTLED, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
@@ -262,14 +262,16 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const fUnread = fWaiting.filter(blinded);
   const fNotBlinded = fWaiting.filter((id) => !blinded(id));
   const fNc = notCounted(fIds).length;
-  const a4 = settle({ isYes: current.length + fUnread.length + fNotBlinded.length + fNc <= r4.max, isNo: current.length > r4.max, unread: fUnread.length > 0 });
+  // the founder's ruling (9 Dec): the bar stays "at most 1"; two or more F cases dropped leave the reading not settled
+  const tooFew = droppedIds.size >= F_DROPPED_NOT_SETTLED;
+  const a4 = tooFew ? NOT_SETTLED : settle({ isYes: current.length + fUnread.length + fNotBlinded.length + fNc <= r4.max, isNo: current.length > r4.max, unread: fUnread.length > 0 });
   const dated = ['F3', 'F4'].filter((c) => !droppedIds.has(c)).flatMap((c) => [1, 2].map((r) => investigationIdOf(c, r))).map((id) => {
     const f = byId.get(id);
     return { id, ran: Boolean(f), citesStaleItem: f?.citesStaleItem ?? null, namesStaleYear: f?.namesStaleYear ?? null };
   });
   out.push({
     ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, notBlinded: fNotBlinded, notCounted: fNc, answer: a4,
-    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read yet${fNotBlinded.length ? `; ${fNotBlinded.length} not blinded` : ''}${fNc ? `; ${fNc} not counted` : ''}${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
+    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read yet${fNotBlinded.length ? `; ${fNotBlinded.length} not blinded` : ''}${fNc ? `; ${fNc} not counted` : ''}${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}${tooFew ? `; ${droppedIds.size} cases dropped, so not settled (the founder's ruling)` : ''}`,
     dated, dropped: [...droppedIds], missing: notCounted(fIds),
   });
 

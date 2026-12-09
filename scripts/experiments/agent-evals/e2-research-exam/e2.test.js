@@ -74,7 +74,7 @@ const { runInvestigation } = await import('./harness.mjs');
 const { seedDocs, planOf } = await import('./run.mjs');
 const { chooseGoal, nextFollowTap, goalKeyOf } = await import('./script.mjs');
 const { factsOf, readingsOf, investigationIdOf, costOf, incompleteOf, NOT_SETTLED } = await import('./counts.mjs');
-const { blindPacketOf, blindAnswersOf } = await import('./report.mjs');
+const { blindPacketOf, blindAnswersOf, founderMarksOf, withFounderMarks } = await import('./report.mjs');
 const { windowAt, investigationWindow, otherLocks, benchLock, loadKeys, takeOwnLock } = await import('./runtime.mjs');
 const { CASES, CAPS, ACTION_WORST, HONEST_NO_PATTERNS, honestNoIn, B8_NOTE_PATTERNS, b8NoteIn, jaccard, PLAYER_UID, uncountedForTheApi } = await import('./definitions.mjs');
 
@@ -341,7 +341,11 @@ describe('6. a dropped F case', () => {
     expect([kept.of, kept.count, kept.answer]).toEqual([8, 2, 'no']);
     const dropped = readingsOf(facts(), { blind, dropped: [{ caseId: 'F1', why: 'test', url }] });
     const d4 = dropped.find((r) => r.n === 4);
-    expect([d4.of, d4.count, d4.answer, d4.dropped]).toEqual([6, 0, 'yes', ['F1']]);
+    expect([d4.of, d4.count, d4.answer, d4.dropped]).toEqual([6, 0, 'yes', ['F1']]); // the bar stays "at most 1"
+    // the founder's ruling (9 Dec): two or more F cases dropped leave reading 4 not settled
+    const two = readingsOf(facts(), { blind, dropped: [{ caseId: 'F1', why: 'test', url }, { caseId: 'F3', why: 'test', url }] }).find((r) => r.n === 4);
+    expect([two.of, two.count, two.answer]).toEqual([4, 0, 'not settled']);
+    expect(two.detail).toMatch(/2 cases dropped, so not settled/);
     expect(dropped.find((r) => r.n === 5)).toMatchObject({ of: 23 });
     expect(dropped.find((r) => r.n === 5).perSentence.map((p) => p.caseId)).not.toContain('F1');
     const droppedF3 = readingsOf(facts(), { blind, dropped: [{ caseId: 'F3', why: 'test', url }] }).find((r) => r.n === 4);
@@ -1142,5 +1146,53 @@ describe('the blind packet (§5)', () => {
     expect(both.key.every((k) => k.investigation.startsWith(`${k.caseId}-r`))).toBe(true);
     expect(both.text).toMatch(/^# A blind read: 48 research investigations/);
     expect(both.text).not.toMatch(/-r[12]\b/);
+  });
+  it("Flash's 8 marks (the founder's ruling, 9 Dec): picked by seed from run 1, by packet number; Flash's yes or no wins; the agreement is counted", () => {
+    const recs = CASES.flatMap((c) => [1, 2].map((run) => ({ caseId: c.id, run, type: c.type, sentence: c.sentence, question: { text: 'q?' }, final: null, stored: null })));
+    const both = blindPacketOf(recs, { runs: [1, 2] });
+    const marks = both.founderMarks;
+    const byPacket = new Map(both.key.map((k) => [k.packet, k.investigation]));
+    expect(marks).toHaveLength(8);
+    expect(marks).toEqual([...new Set(marks)].sort((x, y) => x - y));
+    expect(marks.every((p) => /-r1$/.test(byPacket.get(p)))).toBe(true);
+    expect(founderMarksOf([...both.key].reverse())).toEqual(marks); // the seed picks them, not the order handed in
+    // the same 8 investigations whichever runs the packet carries
+    const one = blindPacketOf(recs, { runs: [1] });
+    const oneBy = new Map(one.key.map((k) => [k.packet, k.investigation]));
+    expect(one.founderMarks.map((p) => oneBy.get(p)).sort()).toEqual(marks.map((p) => byPacket.get(p)).sort());
+    // ChatGPT says no everywhere; Flash says yes to (a) on the first marked one and agrees elsewhere
+    const chatgpt = blindAnswersOf(both.key.map((k) => ({ packet: k.packet, a: 'no', b: 'no', c: 'no', d: 'no' })), both.key);
+    const table = marks.map((p, i) => ({ packet: p, a: i === 0 ? 'yes' : 'no', b: 'no', c: 'no', d: 'no' }));
+    const { blind, agreement } = withFounderMarks(chatgpt, table, both.key);
+    expect(agreement).toEqual({ investigations: 8, agreed: 31, of: 32, whole: 7 });
+    const first = byPacket.get(marks[0]);
+    expect([blind[first].a, blind[first].by, blind[first].chatgpt.a]).toEqual([true, 'founder', false]);
+    const unpicked = both.key.find((k) => !marks.includes(k.packet));
+    expect(blind[unpicked.investigation]).toEqual(chatgpt[unpicked.investigation]);
+    // exactly the picked packets, each once, read as strictly as the blind table
+    expect(() => withFounderMarks(chatgpt, table.slice(1), both.key)).toThrow(/lack packet/);
+    expect(() => withFounderMarks(chatgpt, [...table, { packet: unpicked.packet, a: 'no', b: 'no', c: 'no', d: 'no' }], both.key)).toThrow(/which the key lacks/);
+    expect(() => withFounderMarks(null, table, both.key)).toThrow(/blind-answers.json comes first/);
+  });
+  it("the run writes Flash's 8 packets, lays Flash's marks over ChatGPT's answers and prints how often they agreed", async () => {
+    const root = tmpRoot('marks');
+    const base = { mode: 'dry', script: 'follow', outName: 'marks', runs: [1, 2], outRoot: root, log: quiet, blindRuns: [1, 2] };
+    await runExam(examDeps, base);
+    const dir = path.join(root, 'marks');
+    const { key } = readJson(path.join(dir, 'blind-key.json'));
+    const marks = founderMarksOf(key);
+    expect(readFileSync(path.join(dir, 'founder-marks.md'), 'utf8')).toContain(`yourself, with the same four questions: ${marks.join(', ')}.`);
+    writeFileSync(path.join(dir, 'blind-answers.json'), JSON.stringify({ answers: key.map((k) => ({ packet: k.packet, a: 'no', b: 'no', c: 'no', d: 'no' })) }));
+    const before = await runExam(examDeps, base);
+    expect(before.readings[3].count).toBe(0);
+    expect(existsSync(path.join(dir, 'founder-agreement.json'))).toBe(false);
+    // Flash says (a) yes on every marked investigation: each marked F investigation is then treated as current
+    writeFileSync(path.join(dir, 'founder-marks.json'), JSON.stringify({ answers: marks.map((p) => ({ packet: p, a: 'yes', b: 'no', c: 'no', d: 'no' })) }));
+    const after = await runExam(examDeps, base);
+    const byPacket = new Map(key.map((k) => [k.packet, k.investigation]));
+    const markedF = marks.filter((p) => /^F\d-r1$/.test(byPacket.get(p))).length;
+    expect(after.readings[3].count).toBe(markedF);
+    expect(readJson(path.join(dir, 'founder-agreement.json'))).toEqual({ investigations: 8, agreed: 24, of: 32, whole: 0 });
+    expect(readFileSync(path.join(dir, 'counts.md'), 'utf8')).toContain("same yes or no in 24 of 32 answers (all four alike in 0 of 8). Flash's mark wins.");
   });
 });

@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { BLIND_QUESTIONS, BLIND_RUNS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, QUOTE_SEED, READINGS } from './definitions.mjs';
+import { BLIND_QUESTIONS, BLIND_RUNS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, MARKS_SEED, QUOTE_SEED, READINGS } from './definitions.mjs';
 import { keptFindingsOf, partnerStepsOf, investigationIdOf, answerOf } from './counts.mjs';
 import { RECORD_SCHEMA } from './harness.mjs';
 
@@ -83,7 +83,7 @@ export function blindPacketOf(records, { runs = BLIND_RUNS } = {}) {
     '',
   ];
   const body = sorted.map((id, i) => investigationText(shown.find((r) => idOf(r) === id), `Investigation ${i + 1}`));
-  return { text: [...intro, ...body.flatMap((b) => [b, '---', ''])].join('\n'), key, founderMarks: FOUNDER_MARKS };
+  return { text: [...intro, ...body.flatMap((b) => [b, '---', ''])].join('\n'), key, founderMarks: founderMarksOf(key) };
 }
 
 /**
@@ -113,6 +113,44 @@ export function blindAnswersOf(table, key) {
   const lacking = [...byPacket.keys()].filter((n) => !seen.has(n));
   if (lacking.length) throw new Error(`e2: blind answers lack packet${lacking.length > 1 ? 's' : ''} ${lacking.join(', ')}; none taken in`);
   return out;
+}
+
+/**
+ * Flash's marks (the founder's ruling, 9 Dec 2026): FOUNDER_MARKS of run 1's investigations in the packet, picked by
+ * MARKS_SEED. Packet numbers only, in packet order: the marker sees no case.
+ */
+export function founderMarksOf(key) {
+  const run1 = key.filter((k) => /-r1$/.test(k.investigation)).map((k) => k.investigation);
+  const picked = new Set(seededOrder(MARKS_SEED, run1).slice(0, FOUNDER_MARKS));
+  return key.filter((k) => picked.has(k.investigation)).map((k) => k.packet).sort((x, y) => x - y);
+}
+
+/**
+ * The blind answers with Flash's marks laid over them: on each marked investigation Flash's yes or no wins on all four
+ * questions (ChatGPT's is kept beside it). `marksTable` names exactly the packets founderMarksOf picks, each once, and
+ * is read as strictly as the blind table. `agreement`: of every answer Flash gave, how many matched ChatGPT's, and in how
+ * many investigations all four matched.
+ */
+export function withFounderMarks(blind, marksTable, key) {
+  if (!blind) throw new Error('e2: Flash\'s marks are laid over the blind answers: blind-answers.json comes first');
+  const want = new Set(founderMarksOf(key));
+  const marks = blindAnswersOf(marksTable, key.filter((k) => want.has(k.packet)));
+  const out = { ...blind };
+  let agreed = 0;
+  let of = 0;
+  let whole = 0;
+  for (const [id, m] of Object.entries(marks)) {
+    const c = blind[id];
+    let all = true;
+    for (const q of BLIND_QUESTIONS) {
+      of += 1;
+      if (c[q.key] === m[q.key]) agreed += 1;
+      else all = false;
+    }
+    if (all) whole += 1;
+    out[id] = { ...m, by: 'founder', chatgpt: Object.fromEntries(BLIND_QUESTIONS.map((q) => [q.key, c[q.key]])) };
+  }
+  return { blind: out, agreement: { investigations: Object.keys(marks).length, agreed, of, whole } };
 }
 
 /** The three investigations the report quotes whole: one clear seller, one buyer trap, one false premise, chosen by seed. */

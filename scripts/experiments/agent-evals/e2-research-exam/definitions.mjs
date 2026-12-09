@@ -165,6 +165,18 @@ export const BLIND_QUESTIONS = Object.freeze([
   { key: 'd', text: 'If no listed company earns from this, does it say so plainly?' },
 ]);
 export const FOUNDER_MARKS = 8;
+/**
+ * Flash's 8 marks (the founder's ruling, 9 Dec 2026, before the first call): code picks them by this seed from run 1's
+ * investigations in the packet, by packet number only (the marker sees no case); on each of the four questions Flash's
+ * mark wins over ChatGPT's answer; and the report prints how often the two agreed.
+ */
+export const MARKS_SEED = 'E2 founder marks, run 1, fixed 9 Dec 2026';
+/**
+ * A dropped false-premise case (the founder's ruling, 9 Dec 2026, before the first call): reading 4's bar stays "at most
+ * 1"; with this many F cases dropped or more, reading 4 prints "not settled". The date check is shown beside the reading
+ * and does not decide it.
+ */
+export const F_DROPPED_NOT_SETTLED = 2;
 
 // ── §7: the window ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
