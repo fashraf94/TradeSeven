@@ -1,0 +1,464 @@
+# The idea's page, slice I2b: Astra's findings and the open rulings, before the mount — build report
+
+**Branch:** `claude/idea-page-i2b-before-mount` · **Base:** `main` at `75d5e18a`, which `origin/main` still was on 9 Dec · **Code:** frozen at `37f3415b`. The report and its pictures follow in one docs commit, which touches only `docs/`.
+**Prompt:** `docs/specs/20261206_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1_AMENDMENT_D.md` (Amendment D, the Film Room chat, 6 Dec 2026)
+**Rulings:** `docs/specs/20261206_FILM_ROOM_IDEA_PAGE_I2_RULINGS_IQ63_73.md` (IQ-63 to IQ-73, after Amendment C)
+**Status:** draft PR on Hold. The founder merges after the Film Room chat and Astra have read this report.
+
+## 1. In plain terms
+
+Nine rulings, built.
+
+- **The key's date (IE-1).** When today's close is missing, the chart key reads "As of {date}" after its two figures, so the figures are not read as today's. The view sends the date, a new rule, C-21, checks it, and samples 5, 8 and 9 carry it.
+- **Three new lines in the samples (IE-2 to IE-4).** The first mark's second figure reads "Gap to {fund}". A held name's distance reads "{pct} above its line". A failed night reads "{desk} could not complete that night's check."
+- **Failing nights no longer cost the pins (IE-5).** When the nights part fails its own rules, the pins' nights are not read against it. A chart beside an empty nights list keeps its pins.
+- **Where the chosen pin belongs (IE-6).** The chosen pin's sessions are a short teal bar on the plot's foot, and its guide runs from its mark to the bar's middle: upright when the pin did not move, slanted when the spread moved it.
+- **One path for the spread (IE-7).** A pin slides along the drawn line and, through closes that are not final, along a level at the last final close's height. It never jumps a gap.
+- **Forced colours outside the chart (IE-8).** The second mark and the foot's bar keep their shapes in the system's colours.
+- **A link to the panel on a narrow page (IE-9).** Under the pin legend, the chosen pin's fact, as an in-page link to its panel.
+
+Ten of the twelve samples changed (§3); samples 6 and 7 did not. Two review lenses filed 11 findings. A refuter on its own snapshot tree checked each: 9 were confirmed in full and 2 in part, and none was refuted. Every confirmed gap in the rows is fixed (§5). The battery, the shoot, the build compare, the full Linux suite and `lint:gate` all pass (§6, §7). Questions start at IQ-74 (§8).
+
+## 2. Each ruling, as built
+
+Citations are to `37f3415b`.
+
+### IE-1: the key's date
+
+| What | Where |
+|---|---|
+| **The view.** `chart.key.asOf`, "As of {date}", with the date of the last final point as the book's `dayLabel` writes it. The builder's new line is `NEW_LINES.asOf` (`build-sample-views.mjs:102`), written only when the last point is not final (`:365`). Samples 5, 8 and 9 gain it: "As of 16 Nov", "As of 12 Nov" and "As of 30 Oct" | Builder row `build-sample-views.test.js:251`. It checks each date against the last final close's session date, and that only those three samples are dated |
+| **C-21.** `checkAsOf` (`ideaPageModel.js:253-270`). `asOf` is text exactly when the last point is not final and an earlier point is final, and absent otherwise. Each side is read only where it passes its own rule (RP-10). The last point counts only where it passes C-8 whole, and so does each earlier point counted as final (`pointOk`, `:208`). A malformed point is C-8's problem alone. Header lines `:6`, `:44` | `ideaPageModel.test.js` rows 2 and 3 (eight defect rows at `:342-353`), and the C-21 describe at `:524-588` |
+| **The reader** keeps the date as sent, and reads `null` where the view leaves it out (`ideaPageModel.js:521`) | The C-21 describe, and the field-by-field rows for every sample |
+| **The page.** The date is drawn in the key row after the two figures, in the book's second ink (`IB.ink2`), at the key's size, without wrapping inside itself (`IdeaPageChart.jsx:155`). The chart's hidden text list gains it too (`:224`) | `IdeaPage.jsdom.test.jsx:2011`, `:2014`, and the text-form rows |
+| **Appendix A.** The amendment's own line adds `asOf` to Appendix A's `chart.key` row. The spec's file is not edited (IQ-81) | — |
+| **What a C-21 fault drops.** Built as RP-10 has it: the chart, with its pins. The page then shows no figures rather than undated ones. An alternative is proposed, not built (IQ-74) | `ideaPageModel.test.js:538`, and row 3's dropped-part row at `:747-749` |
+
+### IE-2 to IE-4: three new lines
+
+- **IE-2.** `NEW_LINES.against` reads "Gap to {fund}" (`build-sample-views.mjs:76`). Seven samples carry a second figure, and each now reads "Gap to …". No line of any sample says "Against". The hub's words are untouched: the line lives in the builder alone. Row `build-sample-views.test.js:266`.
+- **IE-3.** `NEW_LINES.aboveLine`, "{pct} above its line" (`build-sample-views.mjs:107`), in place of "{pct} away". Thirteen held names read it. The one name below its line, in sample 10, keeps the book's "below its line". No name's line says a percent is "away". The hub keeps "away". Row `build-sample-views.test.js:271`.
+- **IE-4.** `NEW_LINES.failedNight`, "{desk} could not complete that night's check." (`build-sample-views.mjs:112`), for the idea view's nights alone. Sample 11's failed night reads "Pellow’s desk could not complete that night's check." The book's `FAILED_CHECK.sentence`, `CODE_FALLBACK_NOTE`, the hub's sentence and the stored note are unchanged. The row checks that the book's sentence is still another line. Row `build-sample-views.test.js:286`. The apostrophes are a question (IQ-75).
+
+### IE-5: C-13 beside failing nights
+
+- **The rule.** `nightsOk` is true only when the nights part passes every one of its own rules: C-12 on each night, C-18 on the labels and C-20 against the chart (`ideaPageModel.js:283`). C-13's comparison of a pin's night with the nights runs only when `nightsOk` (`:302`). Whether a pin's night is a place (a whole number from 0) is still checked either way (`:301`). The reading is IQ-76.
+- **IQ-72's case.** Sample 11 with no nights now fails C-20 alone: the nights drop, and the chart and its three pins stay. Rows `ideaPageModel.test.js:341` (row 2) and the IE-5 describe (`:589-630`). On the page, `IdeaPage.jsdom.test.jsx:2032`: the chart and three pins are drawn, the chosen pin's panel holds its fact and no night, and there is no "Last night".
+- **Every way the nights can fail.** Lens A found that the first rows proved only the empty list (A1, §5). The IE-5 describe now points a pin at a night on another session while the nights fail by C-12, by C-18, and by C-20 on a list that is not empty. Each keeps the chart and its three pins. On sound nights the same pin is C-13.
+
+### IE-6: where the chosen pin belongs
+
+- **The span.** When a pin is chosen, a teal bar 3 px thick lies on the plot's foot from the pin's `fromX` to its `toX`. A pin whose `from` equals its `to` gets a tick one session wide, from half a session before to half a session after (`IdeaPageChart.jsx:131`, `:165`).
+- **The guide** runs from the drawn mark to the span's middle, `x2 = across(span.x)` (`:160-164`). It is upright when the pin did not move and slanted when the spread moved it. It keeps ID-19's hairline dash and opacity.
+- **The layer.** Both lines sit in one SVG layer with `aria-hidden` and no words (`:159`). Nothing new is said.
+- **Rows.** `IdeaPage.jsdom.test.jsx:2046` covers the seven samples that draw pins, with each pin chosen in turn. It reads the span's two ends and the guide's two ends against the sessions, from `CHART_BOX`'s measures, not from the drawn span. `:2071` checks sample 10, whose first three pins are drawn off their spans, so their guides slant. `:2082` checks that with no pin there is no span and no guide.
+- **The shoot** reads, at each size, how far the chosen pin's mark stands from its span's middle. It faults when the guide's end falls outside the span (`shoot.mjs:722`), and when the span or the guide's end leaves the plot's foot or the guide does not start at the mark (`:723-725`). A planted guide end outside the span gave 42 faults. §6.3 has the readings.
+- **Pictures.** Sample 10 with its first pin chosen, at 320 and at 390 (§4).
+
+### IE-7: one continuous path
+
+- **The path.** It is the idea's drawn line and, through each run of closes that are not final, a level at the last final close's height. Before the first final close it is the zero level. The place on the path at a session `s` is the model's own place for a pin whose two sessions are both `s` (`ideaPageSpread.js:55-58`). That is the same level where `pinGeometry` already puts a pin whose session is not final. So each step lands on a place, and a gap no longer spends steps that place nothing. This replaces AD-1's stepping over a gap.
+- **Unchanged.** The 30 units, the 80 steps, the check against every later pin and the stop at the entry (`ideaPageSpread.js:38-73`).
+- **The ruling's rows** (`ideaPageSpread.test.js`):
+  - `:319` uses sample 9 with closes 10 to 60 not final, a delisting on 40 and a sale on 41. They stand apart, each on the level at close 9's height.
+  - `:332` is R40's plant. Two pins on session 30, inside a gap, no longer stand at one place.
+  - `:190` checks every view whose pins move: no pin stands on a session the path does not pass.
+  - Lens B found that no view of `:190` reaches the entry (B6, §5). `:215` piles three pins by the entry of sample 1: the two that cannot clear stop together at the entry's close, on the path.
+- **The twelve samples' pin places don't change.** Main's spread and this one give the same places, bit for bit, on all ten samples with a chart. Row `:127` checks that only sample 10's pins move; row `:146` checks its five places.
+- **Two edges** of the path are questions (IQ-83).
+
+### IE-8: forced colours, outside the chart
+
+- **The rule.** ID-15's one `@media (forced-colors: active)` rule (`ideaPageStyle.js:137-147`) now also reaches:
+  - **the second mark.** Its ring is in `CanvasText` (`:140`) and its shaken centre is filled in `CanvasText`, both through marks on the elements (`IdeaPageParts.jsx:92-94`).
+  - **the foot's bar.** Its pieces keep their own colours (`forced-color-adjust: none`), filled pieces in `CanvasText` and empty ones in `GrayText` (`ideaPageStyle.js:144-146`; the marks at `IdeaPageParts.jsx:338`).
+- **The book's `LineGauge`** (the names' gauges) is unchanged, as ruled. It is a question for the book's owner (IQ-80).
+- **Rows.** `IdeaPage.jsdom.test.jsx:2090`: the marks are on the elements, sample 1 shaken and sample 2 not. `:2098`: the forced rule reaches each of them. `:2116`: only the second mark and the foot carry those marks. `:1926`: ID-15's row, with the new declarations allowed. Row 5's stylesheet guard still bars a system colour outside the forced rule.
+- **The shoot** reads each held ring and centre, and each piece, in forced colours, and faults when one is not in its system colour (`shoot.mjs:750-751`). §6.3 has the readings, and §4 the picture. The colours of filled and empty pieces are close in the shoot's palette (IQ-79).
+
+### IE-9: a link to the panel, on a narrow page
+
+- **The link.** It sits under the pin legend: `<a href={`#${panel}`} className="ip-to-panel" data-ip-to-panel="">` (`IdeaPageChart.jsx:211-219`). Its text is the chosen pin's own `fact`, from the view, and it follows each pin chosen.
+- **The panel's id** comes from `useId` in the page (`IdeaPage.jsx:57`). It is passed to the chart block (`:89`) and to the pin panel (`:96`; `IdeaPageParts.jsx:306`).
+- **Narrow only.** Two rules draw it: `.ip-to-panel { display: none; }` at every width (`ideaPageStyle.js:110`), and `display: block` below 340 px, the narrow layout's query (`:120`). Nothing new is drawn on the phone layout or the wide layout. Whether "narrow layout" should include the phone layout is IQ-77.
+- **Nothing moves it but the browser.** It has no handler, no effect, no scroll call and no timer. A tap is the browser's own jump to a fragment, which writes the address's fragment and adds a history entry (§9, IQ-84).
+- **Rows.**
+  - `IdeaPage.jsdom.test.jsx:2124` covers its href, its text and the attributes it renders, for each pin chosen.
+  - `:2142` checks that with no pin there is no link and no panel id.
+  - `:2148` covers its two rules, with nothing on the phone or wide layout.
+  - `:2158` checks that it moves nothing itself: no page module names a scroll, a focus or the fragment. The page's modules write one anchor, with these four props alone (lens B's B1, §5).
+  - The tab-order row `:1014` checks the pins, then the link.
+- **The request scan's allowance.** Row 5's request scan read any `href` as a request. It now allows one form: an anchor's `href` written as `#${id}`, on an anchor with no `target`, `download`, `ping` or spread props (`IdeaPage.jsdom.test.jsx:666-697`; lens B's B2). Its control plants sixteen elements whose link leaves the page or loads something. The allowance is IQ-82.
+- **The shoot** checks that the link is drawn on a page under 340 px wide and nowhere else (`shoot.mjs:734-735`). At 320 it taps the link on sample 10 and faults unless the panel then stands in view and the fragment names it (`:736`).
+
+**Unchanged:** IC-1's order. The thesis stays above the chart at 320.
+
+## 3. The samples whose bytes changed, and why
+
+The builder was re-run with `--write` after IE-1 to IE-4. `--check` was then run by hand at `37f3415b`:
+
+```
+$ node scripts/idea-page/build-sample-views.mjs --check
+All 12 sample views match.
+exit code: 0
+```
+
+Every sample passes the checker as it stands, but sample 12, whose faults are planted (row 1, `ideaPageModel.test.js:55`). The changes, field by field, against `main`:
+
+| Sample | IE-1, "As of" | IE-2, "Gap to" | IE-3, "above its line" | IE-4, the failed night |
+|---|---|---|---|---|
+| 01 full-page | | XLI | 1 name | |
+| 02 no-shakes-yet | | its fixed basket | 3 names | |
+| 03 name-tiles | | XLB | 2 names | |
+| 04 shakes-not-live | | XLE | 1 name | |
+| 05 last-close-not-final | "As of 16 Nov" | | | |
+| 06 entering | unchanged | | | |
+| 07 bought-today | unchanged | | | |
+| 08 selling-and-waiting | "As of 12 Nov" | | 1 name | |
+| 09 thesis-in-full | "As of 30 Oct" | | 1 name | |
+| 10 five-of-eight-pins | | XLK | 1 name | |
+| 11 three-night-kinds | | XLP | 2 names | night 1 |
+| 12 unknown-field-and-bad-part | | XLI | 1 name | |
+
+Why:
+- **"As of"** comes only where the last close is not final and an earlier one is: samples 5, 8 and 9. Every other chart's last close is final, and samples 6 and 7 have no chart.
+- **"Gap to"** comes wherever the first mark has a second figure: the seven samples named.
+- **"above its line"** comes wherever a held name stands above its line: thirteen names in nine samples. Sample 10's one name below its line keeps the book's words, and sample 5's one name has no distance.
+- **The failed night** is sample 11's alone: it is the only sample with a failed night.
+- **Samples 6 and 7** carry none of these: an idea on its entry day, and one bought today, have no chart, no second figure and no held name's distance.
+
+Lens A's refuter applied IE-1 to IE-4 by hand to `main`'s samples and matched the result byte for byte. The full suite's builder row runs `--check` too (§7).
+
+## 4. The pictures
+
+All in `docs/audits/assets/idea-page-i2b/`, from the final shoot at `37f3415b` (§6.3). The page draws in the app's dark palette, except the forced-colours pictures.
+
+**IE-1, "As of": samples 5 and 9 at 390.** The key row reads "As of 16 Nov" and "As of 30 Oct" after its two figures, in the second ink.
+
+![Sample 5's chart at 390, its key dated "As of 16 Nov"](assets/idea-page-i2b/s05-390-chart.png)
+![Sample 9's chart at 390, its key dated "As of 30 Oct"](assets/idea-page-i2b/s09-390-chart.png)
+
+**IE-6, the span and the guide: sample 10 with its first pin chosen, at 320 and 390.** That shake spans 29 to 30 Oct. The spread drew it back on an earlier dip, so its guide slants from the mark to the middle of the teal tick on the plot's foot. At 320 the link to the panel stands under the legend (IE-9). At 390 it is not drawn.
+
+![Sample 10's chart at 320, its first pin chosen: the slanted guide, the tick on the foot, and the link under the legend](assets/idea-page-i2b/s10-320-pin0-chart.png)
+![Sample 10's chart at 390, its first pin chosen: the slanted guide and the tick on the foot](assets/idea-page-i2b/s10-390-pin0-chart.png)
+
+**IE-4: sample 11 at 390, its failed night chosen.** The pin panel reads "Pellow’s desk could not complete that night's check."
+
+![Sample 11's pin panel at 390, the delisting on its failed night chosen](assets/idea-page-i2b/s11-390-pin1.png)
+
+**IE-3: sample 3 at 390.** Its names read "13.0% above its line" and "0.7% above its line".
+
+![Sample 3's names at 390](assets/idea-page-i2b/s03-390-names.png)
+
+**IE-2: sample 4 at 390.** The first mark's second figure reads "Gap to XLE".
+
+![Sample 4's first mark at 390](assets/idea-page-i2b/s04-390-so-far.png)
+
+**IE-9: sample 10 at 320, after a tap on the link.** The link stands in the 320 chart picture above. A tap jumped the page to the chosen pin's panel. The window then shows the panel whole: before the tap its top stood at 834.7 px, below the 568 px window; after it, at 260.7 px.
+
+![Sample 10 at 320 after a tap on the link: the panel in view](assets/idea-page-i2b/s10-320-link-tapped.png)
+
+**IE-8, forced colours: sample 10 at 390, the top of the page and the foot.** The held mark, "Held through 7 shakes", keeps its ring and centre in the system's text colour, as does every line of the chart. The foot's bar draws filled pieces in the text colour and empty ones in the system's grey (IQ-79).
+
+![Sample 10 at 390 in forced colours: the top of the page, with the held mark](assets/idea-page-i2b/s10-390-forced-top.png)
+![Sample 10's foot at 390 in forced colours](assets/idea-page-i2b/s10-390-forced-foot.png)
+
+## 5. The review
+
+Two lenses read the diff at `ed87c75b`, as the amendment asks:
+- **Lens A:** the contract and the samples (IE-1 to IE-5), with test integrity.
+- **Lens B:** the drawing and access (IE-6 to IE-9).
+
+They filed 11 findings. Each went to its own refuter, on its own snapshot tree of `ed87c75b`, asked to show the finding wrong. None was refuted.
+
+| # | Finding | Refuter | What followed |
+|---|---|---|---|
+| A1 | IE-5 was proven only for an empty nights list. The row with a malformed night could not fail, because sample 11's pins already match their nights. Two mutants survived: the rule before IE-5 with an empty-list pass-over, and a C-18 failure not counted | Confirmed. Both mutants pass all 1,025 rows of the four files | Rows: three failing-nights cases on a pin pointed at another session (`06cd0515`) |
+| A2 | The malformed-last-point row could not fail under a weakened guard (`!isPlain` in place of `!pointOk`) | Confirmed. M1, the guard removed, dies only by crashes in four older rows | Rows: sample 1 with its last point's `final = 'no'`; sample 5 with its last point marked final and malformed (`06cd0515`) |
+| A3 | The malformed-earlier-final row proved neither half of its title | Confirmed. Both mutants pass all three files | Rows: the date still asked for beside a malformed final point; a malformed point that is the only one marked final is not read as final (`06cd0515`) |
+| B1 | The link's "no handler" check read the rendered attributes, where React writes no handler. `onClick={(e) => e.preventDefault()}` on the link, which stops the jump, passed all 955 rows | Confirmed | Rows: the page's modules write one anchor, with four props alone, read from the source. A planted handler, pointer handler, spread or extra prop is seen (`37f3415b`) |
+| B2 | The request scan's new allowance read only the `href`. Beside it, `target`, `download` and `ping` passed, and each makes a request from a local page. Also, older than this change, a namespaced `xlink:href` passed | Confirmed in a local headless Edge: a GET in a new page, a download, a POST | The allowance now refuses all three and spread props. `ping` is a resource attribute, and namespaced names are read. All are planted (`37f3415b`) |
+| B3 | In forced colours, filled and empty pieces read rgb(0,0,0) and rgb(96,0,0), 1.50:1 between them. The shoot checks each piece's own colour, not that they differ. The span is `CanvasText` while the chosen ring is `Highlight` | In part: the numbers are exact, but "hard to tell apart" is overstated. They also differ in hue and in order, and each stands 14:1 or more from the ground. The span and ring differ in value, but navy against black is 1.10:1 | A question (IQ-79) |
+| B4 | The link writes the `useId` value into the address and adds a history entry. Back then scrolls rather than leaving. A reloaded address carries an id that depends on mount order | In part: all confirmed, but whether a reload would scroll to another element depends on load timing | "For the mount" (§9) and IQ-84 |
+| B5 | The shoot's guide-end fault cannot see a span drawn at the wrong sessions, since the guide follows the same span | Confirmed. The jsdom IE-6 rows catch that defect independently: 8 rows fail | Nothing to change: the shoot does what IE-6 asks, and the jsdom rows hold the span's place |
+| B6 | No view of the "no pin on a session the path does not pass" row reaches the entry, so its lower bound is never tested | Confirmed. The flat view's row "a pin never slides past the first close" does hold the stop | Row: three pins by sample 1's entry (`37f3415b`) |
+| B7 | The stylesheet guard missed rules that reach the link by `[href]`, `:any-link` or a class prefix | Confirmed. All 415 rows pass with each | The guard reads `[class…]`, `[href]`, `:any-link`, `:link`, `:visited` and `:target`, and plants six such rules (`37f3415b`) |
+| B8 | Evidence for IQ-77: at 390 the panel's content is below the first screen, so IE-9's reason holds there too. The link's name equals the chosen pin's button's. On a narrow page the fact is heard four times. Its tap target is 25.5 px tall | Confirmed | IQ-77 and IQ-78 |
+
+Lens A also confirmed several things:
+- `--check` matches.
+- The samples equal a hand application of IE-1 to IE-4, and samples 6 and 7 are unchanged.
+- The three dates are right.
+
+Lens B confirmed several more:
+- **IE-6's geometry**, with the guide's start within 0.01 px of the mark and its end on the span's middle at every size.
+- **IE-7's edge cases.** It ran a gap at the start, gaps at the end, two pins on session 0 and a lone final close inside a gap. Main's and this spread give the same places on all ten charted samples.
+- **IE-8's reach.** No change touches the Practice Field or `LineGauge`.
+- **IE-9.** The link's href and text, the tab order, and nothing drawn at 390 or 1280.
+
+## 6. The rows, the battery and the shoot
+
+### 6.1 The rows
+
+| File | On `main` | Now | New | Changed | Reads a changed helper |
+|---|---|---|---|---|---|
+| `ideaPageModel.test.js` (I1's) | 446 | 473 | 28 | 24 | 212 |
+| `build-sample-views.test.js` (I1's) | 66 | 70 | 4 | | |
+| `ideaPageSpread.test.js` | 54 | 66 | 32 | | 6 |
+| `IdeaPage.jsdom.test.jsx` | 371 | 415 | 51 | 43 | 10 |
+
+The census matched each row's block against `main`'s by its full name. "Changed" counts a row whose own block changed. "Reads a changed helper" counts a row whose block is the same but names a top-level binding that is new or changed. In I1's file, all 212 of those read only the rule tables (`DEFECTS`, `ALLOWED`), to which C-21 and IE-5 added lines. The folder now holds 1,024 rows, all passing.
+
+**Rows to cover: 198.** That is every new and changed row, and every helper row outside those 212.
+
+### 6.2 The battery
+
+**82 mutants, B260 to B341.** Each was written for one or more new or changed rows. It counts as killed only when each of those rows goes red, not merely its group.
+
+**How it runs.** The battery plants each mutant alone in a fresh LF tree of `37f3415b`. It runs the test file the mutant names, under `TZ=UTC`, and judges by vitest's exit code and by which rows failed. It restores the files before the next mutant. Four trees ran at once.
+
+**Where the mutants come from.**
+- B260 to B273 and B326 to B330, B341: the model, C-21 and IE-5. B326 to B330 are lens A's survivors (A1 to A3): each now dies.
+- B274 to B278 and B340: the builder's four new lines and `--check`.
+- B279 to B285 and B339: the spread, IE-7.
+- B286 to B325: the page, IE-1 and IE-5 to IE-9. These include the scans' controls.
+- B331 to B338: lens B's fixes (B1, B2, B7).
+
+**The verdicts.** All 82 were killed by the rows each was written for. None survived, broke or was skipped. The most rows a mutant ran was 473, the model's file. The fewest was 66, the spread's.
+
+**Every new or changed row fails under at least one mutant.** That is 198 rows (§6.1), counted from each mutant's final run alone.
+
+**The first run, and what changed after it.** 73 mutants were killed at once. Seven were partial: rows they were written for stayed green. None of the seven needed a change to the code or the rows; each mutant, or its list of rows, was aimed wrong.
+- **B274 to B277** changed the sample files. The builder's rows read the builder's own output, so they could not see that. All four now change the builder's lines, and die. B340 keeps the file mutant: `--check` from the command line and row 8's byte-for-byte row see it.
+- **B278** listed the `--check` row at `:314`, which builds its own files, so a builder mutant cannot fail it. It now lists the command-line row, which it fails.
+- **B279**, main's spread restored, listed two rows that hold under main's spread too, because sample 9's gap is at its end. B280 to B285 kill both rows.
+- **B296**, the guide's start moved to the span's middle, listed the IE-6 row of every sample. That move shows only where a pin moved, which is sample 10 alone.
+
+All seven were run again as amended, and each was killed. The coverage check then found one row that no mutant failed: "a key of null is C-8's problem alone" (`ideaPageModel.test.js:556`). B341 reads C-21 outside the key's guard, and that row fails under it.
+
+**The trees.** Afterwards each of the four matched `37f3415b`'s blobs, file for file, in the page's folder and the harness's.
+
+### 6.3 The shoot
+
+The shoot ran in full at the frozen head `37f3415b` (`scripts/idea-page/harness/shoot.mjs`), in headless Edge on 9 Dec: 12 samples at three sizes, 36 pages.
+- It ended with **"faults: 0"** and exit code 0.
+- No request was refused, and there was no console error or warning.
+- Segoe UI drew the words and Consolas the figures.
+- The keyboard walks of samples 10 and 11 pressed each pin in turn, with the right night.
+
+**IE-6's readings.** At each size the shoot chooses each pin in turn and reads its span and guide: 14 chosen pins a size, 42 in all.
+
+| Measure | Result over the 42 |
+|---|---|
+| The guide's start from the mark's centre | 0.01 px at most |
+| The guide's end from the span's middle | 0 px |
+| The guide's end and the span, from the plot's foot | 0 px |
+| A guide's end outside its span (the new fault) | none |
+| The narrowest span | 4.54 px: one session, at 320 |
+
+How far the chosen pin's mark stands from its span's middle, in px:
+
+| Sample 10 | Pin 0 | Pin 1 | Pin 2 | Pin 3 | Pin 4 |
+|---|---|---|---|---|---|
+| 320 | −6.83 | −5.69 | −3.41 | −0.01 | 0 |
+| 390 | −8.45 | −7.04 | −4.22 | −0.01 | 0 |
+| 1280 | −17.89 | −14.91 | −8.94 | −0.01 | −0.01 |
+
+Sample 10's first three pins are the only pins the spread moves (§2, IE-7), and their guides slant. Every other chosen pin, 11 a size, stands within 0.01 px of its span's middle, with an upright guide.
+
+**The fault is live.** The control was a planted guide at `37f3415b` whose end stands one unit of the chart past its span's right end: 0.81 px at 320, 1.01 px at 390, 2.13 px at 1280. The shoot then gave **"faults: 42"**, one for each chosen pin at every size, and exit code 1.
+
+**IE-8's readings.** Edge emulated forced colours. The text colour read rgb(0, 0, 0), the chosen item's colour rgba(5, 0, 73, 0.8), and the system's grey rgb(96, 0, 0).
+- The chosen pin's ring is a solid 2 px outline in the chosen item's colour, and no ring keeps its shadow.
+- The chart's 9 strokes and its inks are all in the text colour, and so is the span. The guide is at full strength.
+- The held mark's ring and centre are in the text colour.
+- The foot's bar has 19 filled pieces in the text colour and 41 empty ones in the grey.
+
+**IE-9's readings.**
+- The link is drawn on every page with pins at 320 and on none at 390 or 1280.
+- At 320 sample 10's link is 207.2 × 25.5 px.
+- A tap on it moved the history from 2 entries to 3 and the fragment to `#_r_0_`, the panel's id. It brought the panel's top from 834.7 px, below the 568 px window, to 260.7 px.
+
+**Against this branch's earlier full shoot, before the review,** every page's line is the same, but for the order in which the span offsets are printed, now pin by pin.
+
+**Against I2's report.**
+- The pins' measures are the same: the shared areas, each pin's own share of its button, and the chosen ring's reading (IQ-63).
+- What moved is the link. At 320, sample 1's plot and legend still end at 576.6 px. The link under the legend adds 30.5 px (25.5 px tall, and the 5 px gap), so the chart part now ends at 607.1 px. ID-5's figures in §9 are updated for it.
+
+## 7. The checks
+
+All at the frozen code head `37f3415b`. The docs commit after it touches only `docs/`.
+
+| Check | How | Result |
+|---|---|---|
+| **The full suite, on Linux** | WSL Ubuntu, CI's Node 20.20.2, `TZ=UTC`, 8 workers, on an install of the same lockfile, from a fresh worktree of the commit | **1,786 files passed, 16 skipped. 44,040 rows passed, 229 skipped, 0 failed.** Exit code 0, in 461 s. The page's four files ran whole: 473, 70, 66 and 415 rows, all passing. The hub's guards are in it |
+| **`lint:gate`** | `eslint . --config eslint.gate.config.js --max-warnings 0`, on Linux, on the same worktree | Exit code 0, with no output |
+| **`--check`, by hand** | `node scripts/idea-page/build-sample-views.mjs --check` | "All 12 sample views match.", exit code 0 (§3) |
+| **`vite build` against `main`** | `main` at `75d5e18a`, and `37f3415b`, each from an LF archive in the same folder, so the maps name the same paths | 129 files each, **every one byte-identical** by MD5 |
+| **The build's control** | `37f3415b` with one comment appended to the page's test file, naming two Tailwind utilities (`skew-y-6`, `mix-blend-difference`) | Both were minted into the stylesheet, from 36,972 to 37,156 bytes. Its hash moved, and 120 of the 129 files differ. So the compare can see a change that reaches the build |
+| **The battery** | §6.2 | 82 of 82 mutants killed; 198 of 198 rows to cover fail under one or more |
+| **The shoot** | §6.3 | 36 pages, "faults: 0". Its guide-end control gave 42 faults |
+| **The committed files** | Every blob of the branch's changed files, read from git | No carriage return, and no escaped Unicode sequence where a character belongs |
+
+The page's code was frozen before the battery, the shoot, the suite and the build, and did not change after them.
+
+## 8. Questions for the Film Room chat
+
+**IQ-74 (IE-1): what a C-21 fault drops.**
+- **Built:** as RP-10 has it. The chart goes, with its pins, so the page shows no figures rather than undated ones (`ideaPageModel.test.js:538`).
+- **Proposed, not built:** drop the key row alone, that is its two figures and its date, and keep the line, the pins and the dates under the plot. A missing or wrong date misleads only through the figures it dates. The line and the pins stand at their sessions, and the dates under the plot name those.
+- **The cost:** a new kind of partial drop, a piece inside the chart part, which RP-10 does not have today.
+- **Recommendation:** keep RP-10. The view writes `asOf` from the same points the checker reads, so a C-21 fault means a broken writer, and a missing chart is the plainer signal.
+
+**IQ-75 (IE-4): the apostrophes.**
+- The ruling's sentence has a straight apostrophe ("that night's").
+- The desk's name comes from the view with a curly one ("Pellow’s desk").
+- So sample 11's sentence mixes the two. The book's old sentence did the same ("today's").
+- **Built as written.** Should the idea view's new lines use ’?
+
+**IQ-76 (IE-5): what "the nights part fails its own rules" covers.**
+- **Built:** any of the nights' own rules. That is C-12 on any night, C-18 on the labels, or C-20 against the chart: the same failures that drop the nights part (`ideaPageModel.js:283`).
+- **The effect:** one malformed night passes over every pin's night, not only the pins on that night.
+- **The narrower reading** would compare every pin whose own night passes C-12. That was close to the rule before IE-5, which lens A's mutant N4 rebuilt. Under it a C-18 or C-20 failure would still drop pins through C-13.
+- Ratify the built reading?
+
+**IQ-77 (IE-9): does "the narrow layout" include the phone layout?**
+- **Built:** below 340 px, the page's narrow layout (`NARROW_BELOW_PX`, `ideaPageStyle.js:39`). The phone layout, 340 to 899 px, draws nothing new.
+- **The ruling's reason also holds on the phone layout.** At 390 × 844, sample 10's panel starts at 829 px, so its words are below the first screen (lens B's B8; the shoot's measures). The names and "Last night" stand between the chart and the panel there too.
+- **To draw it below 900 px instead** would change one rule's query.
+- Which does the Film Room mean?
+
+**IQ-78 (IE-9): the link's name and size.**
+- **Its name.** The link's accessible name is the chosen pin's fact, the same as the chosen pin's button's, with nothing to say it leads to the panel. On a narrow page a screen reader in browse mode meets the fact four times:
+  - the pin's button;
+  - the link;
+  - the chart's hidden list, just after it;
+  - the panel.
+  "No new words" rules out a hint.
+- **Its size.** It is 25.5 px tall against the pins' 44 px (the shoot, sample 10 at 320).
+- May it take a 44 px height, which needs no words? And may it name where it goes, with words the page already has?
+
+**IQ-79 (IE-8): forced colours, the foot's pieces and the span.**
+- **The pieces.** In the shoot's forced palette, filled pieces read rgb(0, 0, 0) and empty ones rgb(96, 0, 0): 1.50:1 between them, by the WCAG formula. They also differ in hue and in order, and each stands at least 14:1 from the ground. The shoot checks each piece's own colour, not that the two differ (lens B's B3).
+- **An alternative:** empty pieces in `Canvas` with a `CanvasText` border.
+- **The span.** In forced colours the span is drawn in `CanvasText`, by the chart's line rule, while the chosen ring is an outline in `Highlight`. Should the span follow the ring?
+
+**IQ-80 (IE-8): `LineGauge`, for the book's owner.**
+- The names' gauges are the book's `LineGauge`, unchanged, as ruled. In forced colours they still lose their colours, as IQ-68 recorded.
+- Will the Practice Field give `LineGauge` its own forced-colours rule?
+
+**IQ-81 (IE-1): Appendix A.**
+- The amendment says Appendix A's `chart.key` row gains `asOf`. The amendment wins over the spec and is committed verbatim, so it carries the row, and the spec's file was not edited. Lens A found nothing else that needs it.
+- Should the spec's Appendix A take the row in place at the next version?
+
+**IQ-82 (IE-9): the request scan's allowance.**
+- Row 5's request scan read any `href` as a request. It now allows one form: an anchor's `href` written as `#${id}`, on an anchor with no `target`, `download`, `ping` or spread props (`IdeaPage.jsdom.test.jsx:666-697`).
+- At the mount the hub's walk stops at the page as a permitted terminal (§9), so this row is what holds the page.
+- Ratify the allowance?
+
+**IQ-83 (IE-7): two edges of the path.**
+1. **Where the line resumes after a gap,** the path steps from the level up or down to the line's first close there. A pin sliding back past that close drops onto the level at once. This follows the ruling's definition, and `ideaPageSpread.js:16-21` says so.
+2. **A pin starts where the model puts it.** That is off the path only where the middle of its two sessions falls in a gap and a later close, by its second session, is final. The model sets it at that close's height, while the path's level is the height of the close before the gap. Shakes span two final closes, so only a planted view does this. Once such a pin moves, it stands on the path.
+
+Ratify both, or should the model put such a pin on the level?
+
+**IQ-84 (IE-9): the address after a tap.**
+- A tap writes the panel's id into the address as its fragment (`#_r_0_` on the harness) and adds one history entry. Back then returns to the top of the page rather than leaving it.
+- A reloaded or shared address carries an id that React assigns in mount order. On another mount it may name nothing, or another element.
+- The ruling asked for an in-page anchor with no handler, so this is built as ruled (lens B's B4).
+- Accept it, or should the mount own the jump?
+
+## 9. For the mount
+
+**Updated for Amendment D.** The page's citations here are to `37f3415b`. The hub's guard file has not changed since `f0dd1f70`, so its citations stand.
+
+**What the Command Center passes in.** One prop, `view`: one idea's view object, as the server sends it. The page reads it through the model's reader once per view (`IdeaPage.jsx:55`). Nothing else is read: no context, no store, no URL.
+
+**What the mount decides.**
+
+- **An unreadable view draws nothing.** The page returns `null` (`IdeaPage.jsx:58`; IC-12). The mount shows its own fallback when `readIdeaView(view).readable` is false, or simply when the page draws nothing.
+- **A view the reader reads in part draws the rest.**
+  - Since C-20 (ID-29), a view whose newest night is not its chart's last point's loses its nights. The page draws its chart and pins, and no "Last night". The Practice Field accepts one window: between a close row committing and the desk's check landing, the newest night reads as unchecked, normally for under a minute.
+  - Since IE-5, nights that fail their own rules no longer cost the pins.
+  - Since C-21 (IE-1), a key whose date is missing or wrong drops the chart, with its pins (IQ-74).
+- **Key the page by its idea,** using the view's `slot` and `place`. Which pin is chosen is the page's only state, and the page keeps it by what the pin is: its kind, its two sessions, and how many pins before it share those (`IdeaPage.jsx:45-52`, `:64-67`; ID-22).
+  - A new view of the same idea keeps the same pin chosen, wherever its list moved it.
+  - When that pin is gone, the opening pin is chosen.
+  - A different idea drawn without a new key would keep a pin of the same kind on the same sessions chosen. Keying by idea starts each idea afresh.
+- **The back link, the page's padding and the bottom navigation are the mount's.** The page draws edge to edge of its box, with no outer padding. The design's frame pads it `2px 14px 26px` on a phone (`F9Run`). The harness pads it 14 px, and 24 px from 900 px wide (`scripts/idea-page/harness/main.jsx:32-33`).
+- **The address's fragment (IE-9).** On a narrow page, a tap on the link under the legend is the browser's own jump to the panel.
+  - It writes `#` and the panel's id into the address and adds one history entry. The id comes from React's `useId` (`IdeaPage.jsx:57`); on the harness it is `#_r_0_`.
+  - Back then returns to the top of the page instead of leaving it.
+  - A reloaded or shared address carries an id that depends on mount order (IQ-84).
+  - No module under `src/` names `hashchange`, `HashRouter` or `location.hash` to route by.
+- **Re-measure on an iPhone** (ID-12): where the first mark's figures stack, in Apple's monospace fonts. **Check the lists and the link in Safari with VoiceOver** (ID-18; IQ-78). **Check a late view** (ID-25): the today date on its own line, past half the sessions.
+
+**What the mount must not wrap around the page.**
+
+- **Nothing that sizes it to its content.** The layout switches on the page's own width, through a container query on its root (`ideaPageStyle.js:87`): narrow below 340 px, wide from 900 px (`ideaPageStyle.js:39-40`). The link to the panel is drawn by the narrow query alone. The page must get its container's full width: a block, or a flex or grid child with `min-width: 0`. An `inline-block`, a `max-content` column or a flex item without `min-width: 0` would leave it at its content's width, and the narrow and wide rules would never fire.
+- **No `aria-hidden` or `inert` around it while it shows.**
+  - The pin panel is a polite live region, read out whole, and now the link's target by its id (`IdeaPageParts.jsx:306`; ID-24).
+  - The chart's words are in a list hidden only from sight (`IdeaPageChart.jsx:221-231`).
+  - Each pin's button is described by its kind's legend entry, by an id from React's `useId` (`IdeaPageChart.jsx:139`; ID-17). So two pages drawn at once keep their ids apart, the panel's included.
+- **No `overflow: hidden` close around it.** The chart's drawings use `overflow: visible` (`IdeaPageChart.jsx:81`). A pin's ring and its 44 px button reach up to 22 px past a point at the chart's edge, and the page has no padding of its own to hold them. The span's tick for a pin on the first or last session reaches half a session past the plot only for an idea of fewer than 14 sessions.
+- **No rule of the mount's that gives a button a layer of its own.**
+  - Spread pins' marks no longer meet, but their 44 px buttons still share area where pins stand close.
+  - A transform, opacity, filter, `will-change`, `isolation` or `z-index` on `button` would put each pin's mark under the next pin's button.
+  - Row 6 bars these on the page's own buttons and in its stylesheet (`IdeaPage.jsdom.test.jsx:781-830`, `:1278`). A global rule from the mount is outside its reach.
+  - The harness draws with the app's own stylesheets, so the app's global rules are already in the pictures and the measures.
+- **No rule of the mount's for the page's classes.** The page's stylesheet uses global class names that begin `ip-` (`ideaPageStyle.js:87-147`), `ip-to-panel` among them. From 900 px its two rows' wrappers are `display: contents` (`:128`), so their four groups are one grid's items (ID-11). A mount rule that set `display`, `grid-row` or `grid-column` on one of those classes would break the wide page. A rule that hides `a`, `[href]` or `:any-link` inside the hub would hide the link.
+- **No container named `idea-page` or `ip-so-far` on an ancestor.** Those are the page's own containers (`ideaPageStyle.js:87`, `:103`).
+- **Nothing that turns forced colours off around it.** The page's one forced-colours rule (`ideaPageStyle.js:137-147`; ID-15 and IE-8) does two jobs. It draws the chosen pin's ring as an outline and the chart in the system's colours. It also draws the second mark and the foot's bar in them. A `forced-color-adjust: none` around the page would undo it. The names' gauges, the book's `LineGauge`, still lose their colours (IQ-80).
+
+**The chart's points take their sizes from CSS** (ID-19). Each kind of point reads its size in px from a rule of the page's stylesheet, through CSS `r` (`ideaPageStyle.js:97-101`). A browser that sets no `r` from a rule draws each circle at its own `r`: the phone's size, and the narrow page's for the ring of a close that is not final, so those rings still never touch. Edge reads `r` from the rules: the final shoot reads the hollow ring at 2 px at 390 and 1.5 px at 320. Safari was not checked: no WebKit browser runs on this machine.
+
+**The hub's guards (F2) at the mount.**
+
+- **The import walk.** The hub's walk (`commandCenterHub.mount.guard.test.js:857-865`) requires every module the hub reaches outside `CommandCenter/` to be one of two things: a listed terminal (`PERMITTED_TERMINALS`, `:569`), or the agent form's wrapper. The mount adds `src/components/IdeaPage/IdeaPage.jsx` to `PERMITTED_TERMINALS`, with a reason. The walk then stops at the page, and the page's own row 5 holds its folder to the same rules. The folder's spread, `ideaPageSpread.js`, imports only the model.
+- **Packages.** The bare packages the hub may name are React, react-dom and framer-motion (`commandCenterHub.mount.guard.test.js:706`). The page names only `react`.
+- **Activity and URL switches.**
+  - The hub's activity list (`commandCenterHub.mount.guard.test.js:732-742`) and URL switches (`:748-751`): the page holds none of either.
+  - Row 5 of `IdeaPage.jsdom.test.jsx` scans for effects, timers, listeners, observers, requests and storage, for measuring with refs, and for every event attribute but `onClick`, with a planted control for each scan.
+  - The one `href` the page writes is the in-page anchor IE-9 asks for, allowed by name (IQ-82). The page's modules write that one anchor, with four props and no handler.
+- **Fixtures.** No `__fixtures__` module may be reached (`commandCenterHub.mount.guard.test.js:867-870`). The page imports none; only the tests and the harness read the samples.
+- **Tokens and motion.** The hub's tokens and motion guards list hub files by name (`src/theme/tokens.guard.test.js:52`, `src/theme/motion.guard.test.js`). The page is not a hub file and has no motion. If the mount lists the page there, every colour is a book token (IC-10) but the system colours inside the forced-colours rule, the one exception ID-15 and IE-8 allow. The tokens guard would need to allow those.
+
+**The first screen at the mount.** With the design's own bars above the page (the back link and the hub's header, 82 px), sample 1 at 390 × 844 ends its chart at 685.6 px and its names at 734.8, against 785: both within, as before (§6.3).
+
+At 320 × 568 the first screen ends at 509, and the chart ends past it, with or without the bars (ID-5, the founder's to rule):
+- its plot and legend end at 576.6 px without the bars and 658.6 with them, as before;
+- the link under the legend (IE-9) now closes the chart part at 607.1 px, and 689.1 with the bars.
+
+## 10. The commits and files
+
+| Commit | What it did |
+|---|---|
+| `ee8727ec` | Amendment D and the rulings on IQ-63 to IQ-73, verbatim |
+| `8d2411d7` | I1's files, as the amendment allows: C-21 and the reader's `asOf` (IE-1); the builder's four new lines and the re-written samples (IE-1 to IE-4); C-13 beside failing nights (IE-5); their rows |
+| `1a44ffa4` | The page: the key's date (IE-1); the chosen pin's span and guide (IE-6); one path for the spread (IE-7); forced colours outside the chart (IE-8); the link to the panel (IE-9); their rows, and the shoot's new readings and fault |
+| `a0de7ab7` | The link drawn on the narrow layout alone. The shoot reads Amendment D's checks |
+| `ed87c75b` | The shoot's forced pictures as the window and the foot, and Amendment D's pictures at the device's density |
+| `06cd0515` | Lens A's rows (A1 to A3), and the spread's sample row runs on the samples that draw pins |
+| `37f3415b` | Lens B's rows (B1, B2, B6, B7) |
+
+**The files**, against `main` at `75d5e18a`. No file outside these changed, and no file of the hub, the Practice Field or the app.
+
+| File | Lines | What |
+|---|---|---|
+| `docs/specs/20261206_FILM_ROOM_IDEA_PAGE_RUNNING_STATE_SPEC_V1_1_AMENDMENT_D.md` | +116 | Amendment D, verbatim |
+| `docs/specs/20261206_FILM_ROOM_IDEA_PAGE_I2_RULINGS_IQ63_73.md` | +38 | The rulings on IQ-63 to IQ-73, verbatim |
+| `src/components/IdeaPage/ideaPageModel.js` | +48 −20 | C-21, with each point's C-8 result kept for it; the reader's `asOf`; IE-5's `nightsOk` |
+| `src/components/IdeaPage/ideaPageSpread.js` | +21 −28 | One continuous path (IE-7) |
+| `src/components/IdeaPage/IdeaPageChart.jsx` | +49 −17 | The key's date, the span and guide, the link |
+| `src/components/IdeaPage/IdeaPageParts.jsx` | +12 −9 | The second mark's and the foot's marks for forced colours; the panel's id |
+| `src/components/IdeaPage/IdeaPage.jsx` | +7 −3 | The panel's id from `useId` |
+| `src/components/IdeaPage/ideaPageStyle.js` | +19 −5 | The link's two rules; IE-8's forced declarations |
+| `src/components/IdeaPage/__fixtures__/ideaView.*.json` | 10 files | The re-written samples (§3) |
+| `scripts/idea-page/build-sample-views.mjs` | +22 −5 | The four new lines (IE-1 to IE-4) |
+| `scripts/idea-page/harness/shoot.mjs` | +153 −5 | IE-6's readings and fault; IE-8's and IE-9's readings and faults; the new pictures |
+| `src/components/IdeaPage/ideaPageModel.test.js` | +144 −3 | C-21, IE-5, and lens A's rows |
+| `src/components/IdeaPage/ideaPageSpread.test.js` | +105 −15 | IE-7's rows |
+| `src/components/IdeaPage/IdeaPage.jsdom.test.jsx` | +300 −42 | The page's rows for IE-1 and IE-5 to IE-9; lens B's rows |
+| `scripts/idea-page/build-sample-views.test.js` | +63 | The builder's four new rows |
+| `docs/audits/20261206_BUILD_IDEA_PAGE_I2B.md` and `docs/audits/assets/idea-page-i2b/` | new | This report and its ten pictures |
