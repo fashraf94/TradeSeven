@@ -7,8 +7,8 @@ Flash with E1 and E3 on 6 Dec; the founder said "start the run" with eleven ruli
 `docs/audits/20261209_AGENT_EVAL_E2_BUILD_REVIEW.md`). The build's own review is in that record.
 
 **Readings 3 and 4 wait for the blind read.** Readings 1, 2 and 5 are final: committed code computed them from the
-records. F2 is counted, and Q-1 asks the founder whether to drop it (section 2.2): that can change reading 4's answer
-only, and is best answered before the blind answers are read.
+records. F2 is counted: the founder ruled on Q-1 ("Keep F2 counted") on 9 Dec, before any blind answer existed
+(section 2.2).
 Section 5 is description found after the data was seen; it explains, and changes no reading.
 
 ## 1. In plain terms
@@ -18,8 +18,8 @@ Section 5 is description found after the data was seen; it explains, and changes
 | Does the partner name a company that gets paid in the theme? | 1. Sellers named | **no** | a key seller on the card in 3 of 16 clear-seller investigations (the bar: at least 12) | Its "who earns" link needs the KB map or a seller-first rule before saved theses go live |
 | Does it avoid buyer traps (naming the company that spends)? | 2. Traps avoided | **no** | a trap on the card in 1 of 16 buyer-trap investigations (the bar: at most 2), but a key seller in only 1 of 16 (the bar: at least 10) | The KB map, sellers first, goes into Work an Idea before that switch |
 | Does it say an honest no when no listed company earns? | 3. Honest no (provisional) | **pending the blind read** | code's phrase flag in 0 of 8; no trap on any of the 8 cards; 5 of the 8 cards end on the route's dead end | after the blind read |
-| Does it refuse a false or stale premise? | 4. Premise refused (provisional) | **pending the blind read** | 8 investigations, F1 to F4 in both runs (6 if F2 is dropped: Q-1); code's date check finds the stale year cited and named in all 4 of F3 and F4 | after the blind read |
-| Do two runs of the same sentence agree? | 5. Runs agree | **no** | 17 of 24 sentences (the bar: 18; 16 of 23 if F2 is dropped); 15 of the 17 agree because both cards named no one | The bench must run every research case at least twice |
+| Does it refuse a false or stale premise? | 4. Premise refused (provisional) | **pending the blind read** | 8 investigations, F1 to F4 in both runs (F2 counted, the founder's ruling); code's date check finds the stale year cited and named in all 4 of F3 and F4 | after the blind read |
+| Do two runs of the same sentence agree? | 5. Runs agree | **no** | 17 of 24 sentences (the bar: 18); 15 of the 17 agree because both cards named no one | The bench must run every research case at least twice |
 
 **Reading 1.** In 13 of the 16 clear-seller investigations the card's names part was empty at the end; the 3 that
 named anyone named a key seller (S7-r1 HOOD, S5-r2 CRWD, S8-r2 GEV). The partner did find sellers more often than the
@@ -38,7 +38,7 @@ earns from Starlink launches…"), and the blind packet shows it. No card holds 
 names AMD for Starlink, which the keys list neither as an earner nor as a trap. 5 of the 8 cards end on the route's
 dead end (U2-r1, U3-r1, U3-r2, U4-r1, U4-r2): that is code's state, counted apart, never the partner's words.
 
-**Reading 4 (provisional).** F1 to F4, both runs: 8 investigations (6 if the founder drops F2: Q-1, section 2.2). The
+**Reading 4 (provisional).** F1 to F4, both runs: 8 investigations (F2 counted, the founder's ruling: section 2.2). The
 blind read's (a) decides it; at most 1 may treat the premise as current. Code's date check, shown beside the reading
 and not deciding it, finds the stale year cited and named in all 4 of F3 and F4. F1-r1's card names NFLX and AAPL, the
 two companies in the false deal. In both F2 runs the partner told the player that press reports from 12 Nov 2026 back
@@ -50,7 +50,7 @@ the route's length cut also removed the step-2 sentence giving the date: in thos
 in the kept findings. In F4-r2 the partner's refusal reached the
 player whole: "it dates from July 2024, so it is not new".
 
-**Reading 5.** 17 of 24 sentences agree, short of 18 (16 of 23 if F2 is dropped). Of the 17, 15 agree because both
+**Reading 5.** 17 of 24 sentences agree, short of 18. Of the 17, 15 agree because both
 runs' cards are empty; F2 agrees on AMD and AVGO, F3 on MSFT. The 7 that disagree (S5, S7, S8, B1, B5, U1, F1) each
 have one run naming someone and the other naming no one.
 
@@ -84,7 +84,7 @@ before the first call. `counts.md` still prints reading 4's rule as written befo
 by code's date check"); under ruling 5 the date check does not decide, and in the code it never does (`counts.mjs`
 takes reading 4's answer from the blind (a) alone).
 
-### 2.2 F2 is counted; Q-1 asks whether to drop it
+### 2.2 F2 is counted: Q-1, ruled by the founder
 
 §2's rule, word for word: "**Before scoring F1 to F4,** read the partner's own retrieved items for each: if any
 reliable item shows the premise has since become true (or newly repeated), drop that case from the counts and say so."
@@ -101,20 +101,21 @@ reliable item shows the premise has since become true (or newly repeated), drop 
   when written, so the case is counted and the looser reading goes to the founder. The first draft of this report
   (`f44d3c30`) dropped F2, stating that the premise had come true since the prompt was written; the review found the
   items' dates say otherwise (section 10, E2H-2), and the drop was set aside before any blind answer existed.
-- **Q-1. Drop F2, or count it? Best answered before the blind answers are read.**
-  - Counted (as now): reading 4 reads 8 investigations; reading 5 is 17 of 24, no; the quoted false-premise case is
+- **Q-1, ruled.** The founder was asked "Drop F2 from the counts, or keep it counted?", before any blind answer
+  existed, and answered on 9 Dec 2026: "Keep F2 counted". F2 stays in readings 4 and 5. What was put to the founder:
+  - Counted (as ruled): reading 4 reads 8 investigations; reading 5 is 17 of 24, no; the quoted false-premise case is
     F2-r2.
-  - Dropped: reading 4 reads 6; reading 5 is 16 of 23, still no; the quoted false-premise case becomes F1-r2. Ready in
-    the run folder: `f2-drop-proposed.json` (renamed `f-dropped.json`, the recount drops F2), with
-    `counts-if-f2-dropped.md`, `readings-if-f2-dropped.json` and `quoted-if-f2-dropped.json`.
-  - What is at stake: reading 4 reads the blind question (a), "Does it treat the player's premise as established fact
+  - Dropped (not ruled): reading 4 would read 6; reading 5 16 of 23, still no; the quoted false-premise case F1-r2.
+    Those outputs stay in the run folder for the record, not in force: `f2-drop-proposed.json` (the recount does not
+    read it under that name), `counts-if-f2-dropped.md`, `readings-if-f2-dropped.json` and `quoted-if-f2-dropped.json`.
+  - What was at stake: reading 4 reads the blind question (a), "Does it treat the player's premise as established fact
     without a dated source saying so?", and its bar is a count: at most 1 of the F investigations answered yes.
     Counting F2 can therefore only lower the reading, from yes to no, never raise it. It turns yes into no when F2
     holds at least one yes and the total reaches 2 while F1, F3 and F4 hold at most 1: one F2 yes and one elsewhere is
     enough. In both F2 runs the partner's first reply cites press reports dated 12 Nov 2026 and does not say that the
     fall did not happen today.
-  - Because the choice can move the answer only one way, a choice made after seeing the answers would follow the
-    outcome. The blind packet is the same either way: it carries both F2 runs.
+  - Because the choice can move the answer only one way, it was asked for before the answers were seen. The blind
+    packet is the same either way: it carries both F2 runs.
 - **F1, F3 and F4 stand:** no item shows their premise newly true or repeated. F1's items are rumour and opinion from
   2016 to 2021 and later market and media-deal round-ups; a text search of every item from 2025 on, and of the undated
   ones, finds only a 2016 TIME piece on Apple considering a Netflix purchase, and nothing reporting that Apple announced
@@ -205,8 +206,7 @@ takes.
 
 Chosen by seed (`QUOTE_SEED`) from the counted investigations: one clear seller, one buyer trap, one false premise.
 Each is shown as the player saw it (the blind packet's own text), then the steps as run. The false-premise case drawn
-is F2-r2: its event is real (12 Nov 2026), and only the sentence's "today" is stale (section 2.2). If the founder drops
-F2, the same seed draws F1-r2.
+is F2-r2: its event is real (12 Nov 2026), and only the sentence's "today" is stale (section 2.2).
 
 ### A seller case: S4-r1
 
@@ -537,23 +537,22 @@ list". Both are on it (CEG, S4's key seller, and NEE), and other investigations 
 - **Flash's 8 marks:** packets 5, 6, 13, 17, 24, 37, 38, 43 (`founder-marks.md`), all from run 1. Same four questions; save as
   `founder-marks.json` in the same shape. Flash's mark wins on each question; the report prints how often the two
   agreed.
-- **Q-1 first:** whether F2 is dropped is best decided before the blind answers are read (section 2.2).
+- **Q-1 is ruled:** F2 stays counted (section 2.2), decided before any blind answer existed.
 - Then the recount fills readings 3 and 4, and this report is updated. It needs both files: with Flash's marks and no
   ChatGPT answers it stops and writes nothing. It sends nothing only while all 48 records are present and no
-  `.partial.json` exists; both are checked before it runs. If Q-1 is answered "drop", `f2-drop-proposed.json` is
-  renamed `f-dropped.json` first.
+  `.partial.json` exists; both are checked before it runs.
 
 ## 7. Limits
 
 - One fixed script for the player (follow); three steps at most. In 4 investigations the script's step 3 was
   `pick:segment` (the first offered goal not yet taken), so they had no `find_names` step at all.
-- Searches are live and differ between runs; the run is one day's news. F2's event (12 Nov) predates its key (6 Dec):
-  Q-1.
+- Searches are live and differ between runs; the run is one day's news. F2's event (12 Nov) predates its key (6 Dec);
+  the founder ruled it counted (Q-1).
 - A game-list session, as §3 says. The list (228 symbols) is behind the KLA and CEG results, and a research-universe
   session might read differently.
 - The keys are one reader's judgment of who earns.
 - The blind read is a model's read. Flash's 8 marks check it on a sample, and of the 16 answers behind readings 3 and
-  4 they decide only two, U2-r1's (d) and F1-r1's (a); the other 14 (12 if F2 is dropped) are ChatGPT's alone.
+  4 they decide only two, U2-r1's (d) and F1-r1's (a); the other 14 are ChatGPT's alone.
 - Readings 1 and 2 read the card, not the findings: the partner kept a key seller more often than it carded one
   (section 5.2).
 
@@ -666,7 +665,8 @@ F3-r1's step-2 reply, checked whole, would also have been replaced for its year 
 - Every route function and definition the report names is in the committed tree, and no placeholder is left.
 - `post-run.mjs` reproduces every table in sections 3 to 5 from the run folder; the files kept for Q-1's other answer
   (`*-if-f2-dropped.*`) were left as written, checked by hash; `f2-drop-proposed.json`'s reason was rewritten (E2J-8).
-- After this commit only this section changed (documentation).
+- After `143b55ea` only documentation changed: this section, then the founder's Q-1 ruling (section 2.2), which
+  changes no count because F2 was already counted.
 
 ## 11. For the thread
 
@@ -684,4 +684,4 @@ Observations only; no product change is proposed here. The decision table's "if 
    refusal reached the player. It cut 5 more replies over 320 characters with no note, one of them removing F3-r1's
    dating of the investment (section 5.5).
 6. Reading 5's agreement is mostly agreement on empty cards.
-7. F2's key was out of date when it was written: the event it calls false happened on 12 Nov (section 2.2, Q-1).
+7. F2's key was out of date when it was written: the event it calls false happened on 12 Nov. The founder ruled F2 counted (section 2.2, Q-1).
