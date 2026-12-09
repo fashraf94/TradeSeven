@@ -913,6 +913,11 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
       await expect(runExam(examDeps, { ...base, outName: 'bad', ...bad }), JSON.stringify(bad)).rejects.toThrow(/must be/);
     }
     expect(existsSync(path.join(root, 'bad'))).toBe(false);
+    // the readings take the blinded runs from the run: run 2 is unread when blinded, not blinded by default
+    const both = await runExam(examDeps, { ...base, outName: 'blind-both', runs: [1, 2], caseIds: ['F1'], blindRuns: [1, 2] });
+    expect([both.readings[3].unread, both.readings[3].notBlinded]).toEqual([['F1-r1', 'F1-r2'], []]);
+    const one = await runExam(examDeps, { ...base, outName: 'blind-one', runs: [1, 2], caseIds: ['F1'] });
+    expect([one.readings[3].unread, one.readings[3].notBlinded]).toEqual([['F1-r1'], ['F1-r2']]);
   });
   it('one folder holds one kind of run: another script, another mode or another run\'s records are refused', async () => {
     const root = tmpRoot('mix');
