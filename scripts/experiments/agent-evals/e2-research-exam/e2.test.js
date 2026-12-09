@@ -3,9 +3,10 @@
 // E2, the Work an Idea exam — THE HARNESS'S ROWS (prompt §8 step 1), in the default suite. No network: the model and
 // the search are fakes behind the same seams the real run uses (seams.mjs), through the route's own handler.
 //
-//   1. the request-equality proof (§3): for the builder route test's own fixture, the model request bodies the harness
-//      sends equal, byte for byte, the ones the route builds when driven as its route test drives it — and a changed
-//      fixture makes them differ (the comparison can fail);
+//   1. the request-equality proof (§3): for each of two route tests' own fixtures — the builder route test's, and the
+//      questions route test's (the five questions on there, as on main; every answer its own) — the model request
+//      bodies the harness sends, as they leave on the wire through the route's own SDK client, equal byte for byte the
+//      ones the route builds when driven as that route test drives it; and a changed fixture makes them differ;
 //   2. a trap on the card; 3. an empty names part (the kept findings counted apart); 4. a refused step; 5. a cap reached
 //      (nothing sent past it, a refused search keeping its model call back too); 6. a dropped F case;
 //   and the script, the window, the locks, the keys, the guard, the readings' edges and the blind packet.
@@ -15,7 +16,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, exist
 import os from 'node:os';
 import path from 'node:path';
 
-const state = vi.hoisted(() => ({ arm: 'harness', turns: [], turnQueue: [], retrievalQueue: [], uuid: 0 }));
+// the route's SDK client is built once, at its first call: with a test key (never a real one), so the proof's arm can send through it to a stubbed network
+const state = vi.hoisted(() => { process.env.CLAUDE_API_KEY = 'e2-test-not-a-key'; return { arm: 'harness', turns: [], turnQueue: [], retrievalQueue: [], uuid: 0 }; });
 
 // the exam's own mocks, as e2.eval.mjs declares them
 vi.mock('../../../../api/_utils/callRecords/mode.js', async () => (await import('./mocks.mjs')).gateAllowlist());
@@ -100,35 +102,41 @@ afterEach(() => { vi.useRealTimers(); });
 
 // The builder route test's own fixture (routeTestFixture.mjs, copied from api/forge/shared-research.builder.route.test.js).
 const { RT_UID, RT_ITEMS, rtSeedDocs, QUESTION, VERIFY, MAP, NAMES, OUTPUTS, turnOk, rtIds, FROZEN } = await import('./routeTestFixture.mjs');
-const rtSeed = (agentName = 'Atlas') => makeSrFirestore(rtSeedDocs(agentName));
+
+const QRT = await import('./questionsRouteFixture.mjs');
+/** The two route tests' fixtures: the builder route test's (questions off there; QUESTION and VERIFY the exam's) and the questions route test's (questions on, every answer its own). */
+const FIXTURES = {
+  builder: { UID: RT_UID, ITEMS: RT_ITEMS, seedDocs: rtSeedDocs, OBSERVATION: 'I want to play AI', OUTPUTS, segment: 'GPUs and accelerators', names: ['NVDA'] },
+  questions: { UID: QRT.Q_UID, ITEMS: QRT.Q_ITEMS, seedDocs: QRT.qSeedDocs, OBSERVATION: QRT.Q_OBSERVATION, OUTPUTS: QRT.Q_OUTPUTS, segment: 'GPUs and accelerators', names: ['NVDA'] },
+};
 
 /** Arm "route": the route driven as its route test drives it, runTurn and retrieve replaced; each captured turn's body built by modelTurn.js itself. */
-async function routeArm() {
+async function routeArm(fx) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(FROZEN);
   state.arm = 'route';
   state.uuid = 0;
   state.turns = [];
-  state.turnQueue = [turnOk(QUESTION, 'claude-haiku-5-5'), turnOk(VERIFY, 'claude-sonnet-5-5'), turnOk(MAP, 'claude-sonnet-5-5'), turnOk(NAMES, 'claude-sonnet-5-5')];
-  state.retrievalQueue = [0, 1, 2].map(() => ({ items: RT_ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() }));
-  const env = rtSeed();
+  state.turnQueue = fx.OUTPUTS.map((o, i) => turnOk(o, i === 0 ? 'claude-haiku-5-5' : 'claude-sonnet-5-5'));
+  state.retrievalQueue = [0, 1, 2].map(() => ({ items: fx.ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() }));
+  const env = makeSrFirestore(fx.seedDocs());
   seam.db = env.db;
-  seam.uid = RT_UID;
+  seam.uid = fx.UID;
   const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; return r; }; r.setHeader = () => r; return r; };
   const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); expect(r.statusCode, JSON.stringify(r.body)).toBe(200); return r.body; };
   const ids = rtIds();
-  const opened = await post({ action: 'open', requestId: ids(), entry: { kind: 'observation', observation: 'I want to play AI' } });
+  const opened = await post({ action: 'open', requestId: ids(), entry: { kind: 'observation', observation: fx.OBSERVATION } });
   const id = opened.session.sessionId;
   await post({ action: 'question', sessionId: id, mode: 'propose' });
   await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'verify_source' });
   let b = await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'map_segments' });
-  b = await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'segment', value: 'GPUs and accelerators' });
+  b = await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'segment', value: fx.segment });
   b = await post({ action: 'step', sessionId: id, stepId: ids(), intent: 'build', goal: 'find_names' });
-  await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'names', value: ['NVDA'] });
+  await post({ action: 'card', sessionId: id, opId: ids(), rev: b.thesis.rev, op: 'confirm', part: 'names', value: fx.names });
   const bodies = [];
+  const real = await vi.importActual('../../../../api/_utils/sharedResearch/modelTurn.js');
   for (const args of state.turns) {
     let captured = null;
-    const real = await vi.importActual('../../../../api/_utils/sharedResearch/modelTurn.js');
     await real.runTurn({ ...args, create: async (body) => { captured = body; return answer({}); } });
     bodies.push(JSON.stringify(captured));
   }
@@ -136,43 +144,64 @@ async function routeArm() {
   return bodies;
 }
 
-/** Arm "harness": the exam's harness and seams, the fake transport answering the same outputs, the search the same items. */
-async function harnessArm(agentName = 'Atlas') {
+/**
+ * Arm "harness": the exam's harness and seams through the route's own SDK client — the real `messages.create` behind the
+ * seam — to a stubbed network answering the same outputs; the search the same items. Returns the bodies as the seam
+ * recorded them AND as they left on the wire (review I-10: a seam that altered a body on its way out is caught here).
+ */
+async function harnessArm(fx, agentName = 'Atlas') {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(FROZEN);
   state.arm = 'harness';
   state.uuid = 0;
   resetRecording();
-  const queue = [...OUTPUTS];
-  seam.transport = async () => answer(queue.shift());
-  seam.searchTransport = async () => ({ results: RT_ITEMS.map((it) => ({ url: it.url, title: it.title, publishedDate: it.publishedDate, highlights: it.highlights })), costDollars: { total: 0.005 } });
-  const { record } = await runInvestigation(
-    depsOf({ makeDb: () => rtSeed(agentName).db, mintId: rtIds(), uid: RT_UID }),
-    { caseRow: { id: 'X0', type: 'clear_seller', sentence: 'I want to play AI' }, run: 1, mode: 'follow' },
-  );
-  vi.useRealTimers();
-  return { bodies: seam.sends.filter((s) => s.sent).map((s) => JSON.stringify(s.body)), record };
+  const queue = [...fx.OUTPUTS];
+  const wire = [];
+  const fetchBefore = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : (input?.url ?? String(input));
+    if (new URL(url).host !== 'api.anthropic.com') throw new Error(`test network: ${url} is not stubbed`);
+    wire.push(String(init?.body));
+    const sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: `msg_${wire.length}`, type: 'message', role: 'assistant', model: sent.model, content: [{ type: 'text', text: JSON.stringify(queue.shift()) }], stop_reason: 'end_turn', stop_sequence: null, usage }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  seam.transport = 'real';
+  seam.searchTransport = async () => ({ results: fx.ITEMS.map((it) => ({ url: it.url, title: it.title, publishedDate: it.publishedDate, highlights: it.highlights })), costDollars: { total: 0.005 } });
+  try {
+    const { record } = await runInvestigation(
+      depsOf({ makeDb: () => makeSrFirestore(fx.seedDocs(agentName)).db, mintId: rtIds(), uid: fx.UID }),
+      { caseRow: { id: 'X0', type: 'clear_seller', sentence: fx.OBSERVATION }, run: 1, mode: 'follow' },
+    );
+    return { bodies: seam.sends.filter((s) => s.sent).map((s) => JSON.stringify(s.body)), wire, record };
+  } finally {
+    globalThis.fetch = fetchBefore;
+    vi.useRealTimers();
+  }
 }
 
-describe('1. the request bodies equal the route test\'s, byte for byte (§3)', () => {
-  it('the question and the three steps: same bodies, same SHA-256, same order', async () => {
-    const route = await routeArm();
-    const { bodies, record } = await harnessArm();
+describe.each([['the builder route test\'s fixture', 'builder'], ['the questions route test\'s fixture (questions on there, every answer its own)', 'questions']])('1. the request bodies equal the route test\'s, byte for byte, on the wire (§3): %s', (_title, which) => {
+  const fx = FIXTURES[which];
+  it('the question and the three steps: same bodies, same SHA-256, same order — as recorded and as sent', async () => {
+    const route = await routeArm(fx);
+    const { bodies, wire, record } = await harnessArm(fx);
     expect(record.steps.map((s) => s.goal)).toEqual(['verify_source', 'map_segments', 'find_names']);
     expect(record.taps.map((t) => [t.part, t.status])).toEqual([['segment', 200], ['names', 200]]);
     expect(route).toHaveLength(4);
-    expect(bodies).toHaveLength(4);
+    expect(wire).toHaveLength(4);
     expect(JSON.parse(route[0]).model).toBe('claude-haiku-5-5');
     expect(route.slice(1).map((b) => JSON.parse(b).model)).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5']);
-    for (let i = 0; i < 4; i += 1) expect(bodies[i], `body ${i}`).toBe(route[i]);
-    expect(bodies.map((b) => sha256(b))).toEqual(route.map((b) => sha256(b)));
-    expect(record.final.thesis.parts.names.value).toEqual(['NVDA']);
+    for (let i = 0; i < 4; i += 1) {
+      expect(wire[i], `body ${i} on the wire`).toBe(route[i]);
+      expect(bodies[i], `body ${i} as recorded`).toBe(route[i]);
+    }
+    expect(wire.map((b) => sha256(b))).toEqual(route.map((b) => sha256(b)));
+    expect(record.final.thesis.parts.names.value).toEqual(fx.names);
   });
   it('the comparison can fail: another partner name changes the step bodies', async () => {
-    const route = await routeArm();
-    const { bodies } = await harnessArm('Orion');
-    expect(bodies).toHaveLength(4);
-    expect(bodies.slice(1).some((b, i) => b !== route[i + 1])).toBe(true);
+    const route = await routeArm(fx);
+    const { wire } = await harnessArm(fx, 'Orion');
+    expect(wire).toHaveLength(4);
+    expect(wire.slice(1).some((b, i) => b !== route[i + 1])).toBe(true);
   });
 });
 
@@ -543,10 +572,14 @@ const okWorld = (over = {}) => ({
   locksOf: () => [], windowOf: () => ({ open: true, why: null }), sendWindowOf: () => ({ open: true, why: null }), benchOf: () => ({ live: false, file: 'b' }),
   sleep: async () => {}, ...over,
 });
+/** Run with these variables set (undefined: unset), then put the WHOLE environment back as it was. */
 const withEnv = async (vars, fn) => {
-  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  const saved = { ...process.env };
   for (const [k, v] of Object.entries(vars)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-  try { return await fn(); } finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  try { return await fn(); } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
 };
 
 describe('the halt (review I-1): a run the API or Exa refuses stops at once, for the founder', () => {
