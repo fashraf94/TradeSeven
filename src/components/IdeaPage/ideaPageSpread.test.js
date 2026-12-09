@@ -209,6 +209,18 @@ describe('the spread: views whose pins move', () => {
 });
 
 describe('the spread: planted views', () => {
+  // The IE-7 row's views never reach the entry (the lens B review's B6); the flat view's row below holds the stop there.
+  // This one holds it on a sample's own path: three pins on session 1 of sample 1, whose first two cannot clear the
+  // third before the entry's close, and stop there together, on the path, as IE-7 allows.
+  it('pins piled by the entry stop at the entry\'s close: none stands before it, the latest stays, and the two stopped share the entry\'s place (IE-7)', () => {
+    const page = pageOf(planted(1, (v) => { v.pins = [0, 1, 2].map((k) => { const { night, ...pin } = v.pins[0]; void night; return { ...pin, from: 1, to: 1, fact: `Pin ${k}` }; }); }));
+    const at = spreadPins(page.pins, page.chart);
+    const model = pinGeometry(page.pins, page.chart);
+    expect(at.map((p) => sessionAt(page.chart, p.x))).toEqual([0, 0, 1].map((s) => expect.closeTo(s, 9)));
+    expect(at[0]).toEqual(at[1]);
+    expect(at[0].y).toBeCloseTo(pathY(page.chart, 0), 9);
+    expect(at[2]).toEqual({ x: model[2].x, y: model[2].y });
+  });
   it('with no pin, or one, each pin stands where the model puts it; with no chart, nowhere', () => {
     for (const n of [1, 2, 4, 9]) {
       const page = pageOf(sample(n));

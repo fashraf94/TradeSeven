@@ -663,13 +663,19 @@ const activityIn = (src) => {
  */
 const REQUESTS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'Image',
   'onSnapshot', 'getDoc', 'getDocs', 'getDocFromServer', 'getDocsFromServer', 'query', 'onAuthStateChanged'];
-const RESOURCE_ATTRIBUTES = ['src', 'srcSet', 'href', 'xlinkHref', 'action', 'formAction', 'poster', 'data', 'background'];
+const RESOURCE_ATTRIBUTES = ['src', 'srcSet', 'href', 'xlinkHref', 'xlink:href', 'ping', 'action', 'formAction', 'poster', 'data', 'background'];
+/** An attribute's name as written, a namespaced one (`xlink:href`) included. */
+const attributeName = (a) => (a.name.type === 'JSXNamespacedName' ? `${a.name.namespace.name}:${a.name.name.name}` : a.name.name);
+/** What turns a fragment's anchor into a request: a new page, a download, a ping, or props spread in that may carry one. */
+const LEAVES_THE_PAGE = ['target', 'download', 'ping'];
 /**
  * The one resource attribute the page may write (Amendment D, IE-9): an anchor's `href` that is a place within the page
- * and nothing else, written as `#${id}`, a template of the mark and one name. A fragment alone loads nothing.
+ * and nothing else, written as `#${id}`, a template of the mark and one name, on an anchor that opens no other page,
+ * downloads nothing and pings nothing (the lens B review's B2). A fragment alone loads nothing.
  */
 function inPageAnchor(element, attribute) {
-  if (element.name.type !== 'JSXIdentifier' || element.name.name !== 'a' || attribute.name.name !== 'href') return false;
+  if (element.name.type !== 'JSXIdentifier' || element.name.name !== 'a' || attributeName(attribute) !== 'href') return false;
+  if (element.attributes.some((a) => a.type === 'JSXSpreadAttribute' || LEAVES_THE_PAGE.includes(attributeName(a)))) return false;
   const value = attribute.value;
   if (!value || value.type !== 'JSXExpressionContainer' || value.expression.type !== 'TemplateLiteral') return false;
   const { quasis, expressions } = value.expression;
@@ -680,8 +686,8 @@ const requestsIn = (src) => {
   const nodes = nodesOf(src);
   const names = namesIn(nodes);
   const resources = nodes.filter((n) => n.type === 'JSXOpeningElement').flatMap((el) => el.attributes
-    .filter((a) => a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' && RESOURCE_ATTRIBUTES.includes(a.name.name) && !inPageAnchor(el, a))
-    .map((a) => `${a.name.name}=`));
+    .filter((a) => a.type === 'JSXAttribute' && RESOURCE_ATTRIBUTES.includes(attributeName(a)) && !inPageAnchor(el, a))
+    .map((a) => `${attributeName(a)}=`));
   return [
     ...REQUESTS.filter((name) => names.has(name)),
     ...importsIn(nodes).filter((m) => /firebase|firestore/i.test(m)),
@@ -859,6 +865,9 @@ const SCANS = [
     'const e = <a href="/b">x</a>;', 'const f = <a href={`/b${id}`}>x</a>;', 'const g = <a href={`#${id}/b`}>x</a>;', 'const h = <a href={`${base}#${id}`}>x</a>;',
     "const i = <a href={'#' + id}>x</a>;", 'const j = <a href={`#${go()}`}>x</a>;', 'const k = <link href={`#${id}`} />;', 'const l = <a xlinkHref={`#${id}`}>x</a>;',
     'const m = <a href={where}>x</a>;', 'const n = <image href={`#${id}`} />;',
+    // Beside a fragment, what still makes a request (the lens B review's B2), and a namespaced link.
+    'const o = <a href={`#${id}`} target="_blank">x</a>;', 'const p = <a href={`#${id}`} download>x</a>;', 'const q = <a href={`#${id}`} ping="/p">x</a>;',
+    'const r = <a ping="/p">x</a>;', 'const s = <a href={`#${id}`} {...more}>x</a>;', 'const t = <svg><image xlink:href="/a.png" /></svg>;',
   ] },
   { what: 'a module of the hub, the Film Room or api/', scan: barredImportsIn, planted: [
     "import a from '../CommandCenter/hub/x';", "import b from '../../screens/filmRoomV2/y';", "import c from '../../../api/_utils/z.js';",
@@ -1240,7 +1249,7 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
   });
   it('the page\'s stylesheet touches the pins, the plot and the text form only where it must: the focus ring, each point\'s size, and the forced palette\'s colours (and the check sees each planted)', () => {
     const touching = (css) => rulesOf(css)
-      .filter((r) => /ip-pin|ip-to-panel|data-ip-(pin|mark-for|pin-mark|ring|plot|points|dot|context-end|end|hollow|fill|guide|span|text-form|dates|today|to-panel)|\bbutton\b|\bsvg\b|\bline\b|\bul\b|\bli\b|\bcircle\b|\ba\b|\*/.test(r.selector))
+      .filter((r) => /ip-pin|ip-to|data-ip-(pin|mark-for|pin-mark|ring|plot|points|dot|context-end|end|hollow|fill|guide|span|text-form|dates|today|to-panel)|\bbutton\b|\bsvg\b|\bline\b|\bul\b|\bli\b|\bcircle\b|\ba\b|\[class|\[href|:any-link|:link|:visited|:target|\*/.test(r.selector))
       .filter((r) => !mayTouch(r))
       .map((r) => `${r.at ? `${r.at} ` : ''}${r.selector}`);
     expect(touching(IP_CSS)).toEqual([]);
@@ -1259,7 +1268,10 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       '.ip-page svg line { stroke-width: 0; }', '.ip-to-panel { display: block; }', '.ip-page a { pointer-events: none; }',
       `${AT_WORD} idea-page (min-width: ${WIDE_FROM_PX}px) { .ip-to-panel { display: block; } }`,
       `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: none; } }`,
-      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: block; visibility: hidden; } }`]) {
+      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: block; visibility: hidden; } }`,
+      // Rules that reach the link by what it is rather than by its name (the lens B review's B7).
+      '.ip-page [href] { display: none !important; }', '.ip-page :any-link { display: none; }', '.ip-page :link { display: none; }',
+      '.ip-page [class^="ip-to"] { display: none; }', '.ip-page [class*="panel"] { display: none; }', '.ip-page :target { outline: none; }']) {
       expect(touching(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     }
   });
@@ -2149,8 +2161,16 @@ describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () =
     for (const p of ['el.scrollIntoView();', 'window.scrollTo(0, 1);', 'el.focus();', 'const h = loc.hash;', 'el.scrollBy(0, 1);', "const f = el['focus'];"]) {
       expect(moves(p).length, p).toBeGreaterThan(0);
     }
-    const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
-    expect(link.getAttributeNames().filter((a) => /^on/i.test(a))).toEqual([]);
+    // React writes no handler to the page, so the source is where one shows (the lens B review's B1): the page's modules
+    // write one anchor, and it carries these four props alone.
+    const anchorsIn = (src) => nodesOf(src).filter((n) => n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier' && n.name.name === 'a')
+      .map((n) => n.attributes.map((a) => (a.type === 'JSXSpreadAttribute' ? '...' : attributeName(a))).sort());
+    expect(PAGE_FILES.flatMap((f) => anchorsIn(sourceOf(f)))).toEqual([['className', 'data-ip-to-panel', 'href', 'style']]);
+    for (const p of ['const a = <a href={`#${id}`} onClick={(e) => e.preventDefault()}>x</a>;', 'const b = <a href={`#${id}`} onClick={go}>x</a>;',
+      'const c = <a href={`#${id}`} onPointerDown={go}>x</a>;', 'const d = <a href={`#${id}`} {...more}>x</a>;', 'const e = <a href={`#${id}`} tabIndex={-1}>x</a>;']) {
+      expect(anchorsIn(p)[0], p).not.toEqual(['className', 'data-ip-to-panel', 'href', 'style']);
+      expect(anchorsIn(p)[0].filter((name) => !['className', 'data-ip-to-panel', 'href', 'style'].includes(name)).length, p).toBeGreaterThan(0);
+    }
     expect(activityIn(sourceOf('IdeaPageChart.jsx'))).toEqual([]);
   });
 });
