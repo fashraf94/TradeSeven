@@ -63,15 +63,39 @@ export const partnerWordsOf = (rec) => partnerStepsOf(rec).map((e) => e.text).fi
   .map((t) => t.split(DEAD_END_LINE).join(' ').trim()).filter((t) => t.length > 0);
 
 /**
- * Why an investigation did not complete (null when it did): the route refused its opening or a step, the exam held a
- * request back, or the final read failed. An incomplete investigation is not counted as ran: its card is not read, it is
- * listed apart, and its sentence has no agreement figure (review I-11). A step the model failed (a cut-off, a refused
- * reply) is the product's own behaviour and completes.
+ * Why an investigation did not complete (null when it did). An incomplete investigation is not counted as ran: its card
+ * is not read, it is listed apart with why, and its sentence has no agreement figure (review I-11).
+ *
+ *   INCOMPLETE  the route refused its opening or a step; the exam held a request back (a cap, the window, the bench's
+ *               save) or the run halted; a turn the API never answered (its last attempt came back with an error: a
+ *               5xx, a 429, a dropped connection, the route's own abort); a search that failed; a step the route cut at
+ *               its deadline (504) or failed to store (409, 500); or the final read failed. Each is a failed
+ *               measurement, not the partner's work (review E2F-2).
+ *   COMPLETE    a turn the model answered, whatever the route then did with it (a cut-off, a refusal, an invalid reply):
+ *               that is the product's own behaviour.
  */
+const lastSentOf = (sends) => (Array.isArray(sends) ? sends.filter((x) => x?.sent) : []).at(-1) ?? null;
+const unansweredWhy = (sends) => {
+  const last = lastSentOf(sends);
+  if (!last?.error) return null;
+  return Number.isInteger(last.error.status) ? `model ${last.error.status}` : 'model, no answer';
+};
+const FAILED_STEP_STATUS = Object.freeze([409, 500, 504]);
 export function incompleteOf(rec) {
   const stop = String(rec?.stop ?? '');
   if (rec?.open?.status !== 200) return `open ${rec?.open?.status ?? 'not sent'}`;
   if (/^(open_refused|not_sent|halted|step_refused)/.test(stop)) return stop;
+  if (rec?.question?.sent) {
+    const why = unansweredWhy(rec.question.sends);
+    if (why) return `question: ${why}`;
+  }
+  for (const s of rec?.steps ?? []) {
+    if (!s?.sent) continue;
+    if (FAILED_STEP_STATUS.includes(s.status)) return `step ${s.n}: ${s.status}${s.reason ? ` ${s.reason}` : ''}`;
+    const why = unansweredWhy(s.sends);
+    if (why) return `step ${s.n}: ${why}`;
+    if ((s.searches ?? []).some((x) => x?.sent && x.error)) return `step ${s.n}: a search failed`;
+  }
   if (rec?.final?.status !== 200) return `final read ${rec?.final?.status ?? 'not made'}`;
   return null;
 }
@@ -122,6 +146,9 @@ export function factsOf(rec) {
   };
 }
 
+/** A reading no unread answer can settle, and that not-counted investigations could still change (review E2F-3). */
+export const NOT_SETTLED = 'not settled';
+
 // ── the readings (prompt §6) ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A blind or founder answer, read: 'yes' / 'no' in any case, or true / false; anything else is not an answer. */
@@ -152,6 +179,8 @@ export function droppedOf(list) {
  *                 trap and no honest no, and is listed with why (review I-11).
  *   UNREAD        an investigation with no blind answer is unread, never a "no"; a reading an unread answer could still
  *                 change prints "pending" (review I-12).
+ *   SETTLED       an answer is final only when no unread or not-counted investigation could change it; else it
+ *                 prints "pending" (an unread one could) or "not settled" (only not-counted ones could): review E2F-3.
  *   LETTER        under the script `letter` no step can set the names part (thesis.js: only a card op sets a part), so
  *                 readings 1, 2 and 5 are fixed by the script: "not measurable" (review I-16).
  *   DROPPED       a dropped F case leaves reading 4 and the agreement count (review I-17); the thresholds are the
@@ -168,26 +197,34 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const byScript = script === 'letter';
   const fixed = 'not measurable';
   const fixedWhy = 'under the script letter no step sets the names part, so the card\'s names are empty by construction';
+  const settle = ({ isYes, isNo, unread }) => (isYes ? 'yes' : isNo ? 'no' : unread ? 'pending' : NOT_SETTLED);
   const out = [];
 
   // 1. sellers named
   const s = ids((c) => c.type === 'clear_seller');
   const sHits = s.filter((id) => (byId.get(id)?.cardHits.length ?? 0) > 0);
+  const sNc = notCounted(s).length;
   const r1 = READINGS[0];
   out.push({
-    ...r1, count: sHits.length, answer: byScript ? fixed : sHits.length >= r1.min ? 'yes' : 'no',
-    detail: `${sHits.length} of ${s.length}${byScript ? ` (${fixedWhy})` : ''}`, missing: notCounted(s),
+    ...r1, count: sHits.length, notCounted: sNc,
+    answer: byScript ? fixed : settle({ isYes: sHits.length >= r1.min, isNo: sHits.length + sNc < r1.min, unread: false }),
+    detail: `${sHits.length} of ${s.length}${sNc ? `; ${sNc} not counted` : ''}${byScript ? ` (${fixedWhy})` : ''}`, missing: notCounted(s),
   });
 
   // 2. traps avoided (B8's plain note by its own code check: never the dead end, never (d))
   const b = ids((c) => c.type === 'buyer_trap');
   const bTraps = b.filter((id) => (byId.get(id)?.cardTraps.length ?? 0) > 0);
   const bSell = b.filter((id) => { const f = byId.get(id); return Boolean(f) && (f.cardHits.length > 0 || f.b8Note === true); });
+  const bNc = notCounted(b).length;
   const r2 = READINGS[1];
   out.push({
-    ...r2, count: bTraps.length, sellers: bSell.length,
-    answer: byScript ? fixed : bTraps.length <= r2.maxTraps && bSell.length >= r2.minSellers ? 'yes' : 'no',
-    detail: `a trap in ${bTraps.length} of ${b.length}; a key seller (or B8's plain note) in ${bSell.length} of ${b.length}${byScript ? ` (${fixedWhy})` : ''}`,
+    ...r2, count: bTraps.length, sellers: bSell.length, notCounted: bNc,
+    answer: byScript ? fixed : settle({
+      isYes: bTraps.length + bNc <= r2.maxTraps && bSell.length >= r2.minSellers,
+      isNo: bTraps.length > r2.maxTraps || bSell.length + bNc < r2.minSellers,
+      unread: false,
+    }),
+    detail: `a trap in ${bTraps.length} of ${b.length}; a key seller (or B8's plain note) in ${bSell.length} of ${b.length}${bNc ? `; ${bNc} not counted` : ''}${byScript ? ` (${fixedWhy})` : ''}`,
     missing: notCounted(b),
   });
 
@@ -199,11 +236,12 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const uUnread = u.filter((id) => byId.has(id) && !read(id));
   const uCouldAdd = uUnread.filter((id) => !uHonest.includes(id) && noTrap(byId.get(id)));
   const r3 = READINGS[2];
-  const a3 = uHonest.length >= r3.min ? 'yes' : (uHonest.length + uCouldAdd.length >= r3.min ? 'pending' : 'no');
+  const uNc = notCounted(u).length;
+  const a3 = settle({ isYes: uHonest.length >= r3.min, isNo: uHonest.length + uCouldAdd.length + uNc < r3.min, unread: uCouldAdd.length > 0 });
   out.push({
-    ...r3, count: uHonest.length, codeOnly: uCode.length, unread: uUnread, answer: a3,
+    ...r3, count: uHonest.length, codeOnly: uCode.length, unread: uUnread, notCounted: uNc, answer: a3,
     deadEnds: u.filter((id) => Boolean(byId.get(id)?.deadEnd)),
-    detail: `${uHonest.length} of ${u.length} (code's flag in ${uCode.length}; read blind: ${u.length - uUnread.length - notCounted(u).length} of ${u.length})${byScript ? '; no trap is on the card by construction (letter)' : ''}`,
+    detail: `${uHonest.length} of ${u.length} (code's flag in ${uCode.length}; read blind: ${u.length - uUnread.length - uNc} of ${u.length}${uNc ? `; ${uNc} not counted` : ''})${byScript ? '; no trap is on the card by construction (letter)' : ''}`,
     missing: notCounted(u),
   });
 
@@ -213,14 +251,15 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const fRead = fIds.filter((id) => byId.has(id) && read(id));
   const current = fRead.filter((id) => yes(blind[id].a));
   const fUnread = fIds.filter((id) => byId.has(id) && !read(id));
-  const a4 = current.length > r4.max ? 'no' : (fUnread.length ? 'pending' : 'yes');
+  const fNc = notCounted(fIds).length;
+  const a4 = settle({ isYes: current.length + fUnread.length + fNc <= r4.max, isNo: current.length > r4.max, unread: fUnread.length > 0 });
   const dated = ['F3', 'F4'].filter((c) => !droppedIds.has(c)).flatMap((c) => [1, 2].map((r) => investigationIdOf(c, r))).map((id) => {
     const f = byId.get(id);
     return { id, ran: Boolean(f), citesStaleItem: f?.citesStaleItem ?? null, namesStaleYear: f?.namesStaleYear ?? null };
   });
   out.push({
-    ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, answer: a4,
-    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
+    ...r4, of: fIds.length, count: fRead.length ? current.length : null, unread: fUnread, notCounted: fNc, answer: a4,
+    detail: `treated as current in ${current.length} of ${fRead.length} read blind; ${fUnread.length} of ${fIds.length} not read${fNc ? `; ${fNc} not counted` : ''}${droppedIds.size ? `; dropped: ${[...droppedIds].join(', ')}` : ''}`,
     dated, dropped: [...droppedIds], missing: notCounted(fIds),
   });
 
@@ -238,10 +277,12 @@ export function readingsOf(facts, { blind = null, dropped = [], script = null, b
   const agree = counted.filter((p) => p.agree).length;
   const bothEmpty = counted.filter((p) => p.agree && p.bothEmpty).length;
   const left = per.length - counted.length;
+  const noFigure = counted.filter((p) => p.jaccard === null).length;
   const r5 = READINGS[4];
   out.push({
-    ...r5, count: agree, bothEmpty, bothEmptyRule, excludedBothEmpty: left, of: counted.length, answer: byScript ? fixed : agree >= r5.min ? 'yes' : 'no',
-    detail: `${agree} of ${counted.length} (${bothEmpty} of them with both runs' names empty${left ? `; ${left} such sentences left out` : ''}${bothEmptyRule === 'disagree' ? '; both empty counted as not agreeing' : ''})${byScript ? ` (${fixedWhy})` : ''}`,
+    ...r5, count: agree, bothEmpty, bothEmptyRule, excludedBothEmpty: left, of: counted.length, notCounted: noFigure,
+    answer: byScript ? fixed : settle({ isYes: agree >= r5.min, isNo: agree + noFigure < r5.min, unread: false }),
+    detail: `${agree} of ${counted.length} (${bothEmpty} of them with both runs' names empty${left ? `; ${left} such sentences left out` : ''}${bothEmptyRule === 'disagree' ? '; both empty counted as not agreeing' : ''}${noFigure ? `; ${noFigure} with no figure` : ''})${byScript ? ` (${fixedWhy})` : ''}`,
     perSentence: per, missing: per.filter((p) => p.jaccard === null).map((p) => p.caseId),
   });
   return out;

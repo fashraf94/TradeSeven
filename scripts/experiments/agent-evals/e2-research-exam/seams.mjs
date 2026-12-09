@@ -43,11 +43,12 @@ export const seam = {
   /**
    * THE HALT — sticky for the whole run once set (only the run's start clears it): every later attempt and search is
    * refused 'halted'. Set when the API refuses the run itself (a 4xx other than 429: a bad key, no credit, an unknown
-   * model; Exa's 4xx or a missing key), when the network guard refuses a host, or after HALT_AFTER_ERRORS model attempts
-   * (or HALT_AFTER_SEARCH_ERRORS searches) in a row came back with an error. A run that halts stops for the founder.
+   * model; Exa's 4xx or a missing key), when the network guard refuses a host, or after HALT_AFTER_ERRORS attempts of one
+   * model (or HALT_AFTER_SEARCH_ERRORS searches) in a row came back with an error. A run that halts stops for the founder.
+   * The count is kept per model: an answer from Haiku never clears Sonnet's count (review E2F-1).
    */
   halt: null,
-  modelErrorsInARow: 0,
+  modelErrorsInARow: {},
   searchErrorsInARow: 0,
   /**
    * modelTurn.js's own MODEL_PRICES and costUsd, set by the caller after its imports (this module never imports
@@ -65,12 +66,12 @@ export function resetRecording() {
   seam.blockNextModel = null;
 }
 
-export const HALT_AFTER_ERRORS = 4; // model attempts in a row with an error: two turns that each failed their one retry
+export const HALT_AFTER_ERRORS = 4; // attempts of one model in a row with an error: two turns that each failed their one retry
 export const HALT_AFTER_SEARCH_ERRORS = 3;
 /** Clear the halt and its counters: the start of a run (and of a test row). */
 export function resetHalt() {
   seam.halt = null;
-  seam.modelErrorsInARow = 0;
+  seam.modelErrorsInARow = {};
   seam.searchErrorsInARow = 0;
 }
 const haltOn = (why) => { if (!seam.halt) seam.halt = why; };
@@ -152,7 +153,7 @@ export async function sendThroughSeam(body, options, inner) {
     const charged = priced ?? worstUsdOf(body); // an answer with no readable usage is charged its worst case
     seam.ledger?.spend(charged);
     rec.response = { stopReason: response?.stop_reason ?? null, usage, costUsd: priced, chargedUsd: charged, text: textOf(response) };
-    seam.modelErrorsInARow = 0; // an answer (a cut-off one too) is not an error
+    seam.modelErrorsInARow[rec.model] = 0; // an answer (a cut-off one too) is not an error: it clears its own model's count
     return response;
   } catch (err) {
     rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: String(err?.message ?? err).slice(0, 300) };
@@ -164,8 +165,8 @@ export async function sendThroughSeam(body, options, inner) {
     }
     const s = rec.error.status;
     if (s !== null && s >= 400 && s < 500 && s !== 429) haltOn(`model_${s}`); // the API refuses the run itself
-    seam.modelErrorsInARow += 1;
-    if (seam.modelErrorsInARow >= HALT_AFTER_ERRORS) haltOn('model_errors_in_a_row');
+    seam.modelErrorsInARow[rec.model] = (seam.modelErrorsInARow[rec.model] ?? 0) + 1;
+    if (seam.modelErrorsInARow[rec.model] >= HALT_AFTER_ERRORS) haltOn('model_errors_in_a_row');
     if (seam.halt) rec.error.halted = seam.halt;
     throw err;
   }

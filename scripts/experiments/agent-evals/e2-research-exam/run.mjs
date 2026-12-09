@@ -22,9 +22,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlink
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, CAPS, CASES, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, CAPS, CASES, EXPERIMENT, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID } from './definitions.mjs';
 import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
-import { windowAt, investigationWindow, otherLocks, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
+import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf } from './report.mjs';
@@ -106,11 +106,21 @@ export async function runExam(deps, opts) {
 
   const recordFile = (id) => path.join(dir, 'records', `${id}.json`);
   const partialFile = (id) => path.join(dir, 'records', `${id}.partial.json`);
-  const partialFolders = mode === 'real' ? [dir, ...realFoldersOf(outRoot).filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
-  const partials = partialFolders.flatMap((d) => {
-    try { return readdirSync(path.join(d, 'records')).filter((f) => f.endsWith('.partial.json')).map((f) => `${path.basename(d)}/${f}`); } catch { return []; }
-  });
-  if (partials.length) throw new Error(`e2: an investigation was under way when a run stopped (${partials.join(', ')}); nothing sent — the founder decides`);
+  if (mode === 'real') {
+    // every real run's ledger and folders live in one checkout: a real run elsewhere would start with fresh caps (review E2F-5)
+    const elsewhere = world.realRunsElsewhereOf(outRoot);
+    if (elsewhere.length) throw new Error(`e2: a real E2 run is in another checkout (${elsewhere.join(', ')}); nothing sent — resume it there, or the founder decides`);
+  }
+  // a .partial.json in this folder (or, for a real run, in any real folder) stops the run: looked for now, again once this
+  // run's own lock is taken, and before each investigation (review E2F-7)
+  const stopOnPartials = (when) => {
+    const folders = mode === 'real' ? [dir, ...realFoldersOf(outRoot).filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
+    const partials = folders.flatMap((d) => {
+      try { return readdirSync(path.join(d, 'records')).filter((f) => f.endsWith('.partial.json')).map((f) => `${path.basename(d)}/${f}`); } catch { return []; }
+    });
+    if (partials.length) throw new Error(`e2: an investigation was under way when a run stopped (${partials.join(', ')}); nothing sent${when} — the founder decides`);
+  };
+  stopOnPartials('');
 
   const canAct = (kind) => {
     const why = (seam.halt ? 'halted' : null) ?? (mode === 'real' ? sendGateOf(world)() : null) ?? ledger.room(ACTION_WORST[kind]);
@@ -125,6 +135,7 @@ export async function runExam(deps, opts) {
       own = takeOwnLock(dir, { run: outName }); // first, so a run starting now sees this one
       const locks = world.locksOf(dir);
       if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); nothing sent`);
+      stopOnPartials(' (found once this run\'s lock was taken)');
     }
     for (const run of runs) {
       for (const c of cases) {
@@ -137,7 +148,10 @@ export async function runExam(deps, opts) {
           log(`[e2] ${id}: not sent (the caps)`);
           continue;
         }
-        if (mode === 'real') await preflight({ id, dir, waitMinutes, log, world });
+        if (mode === 'real') {
+          await preflight({ id, dir, waitMinutes, log, world });
+          stopOnPartials(` (found before ${id})`);
+        }
         const startedAt = new Date().toISOString();
         writeFileSync(partialFile(id), json({ id, startedAt }));
         const { record, requests } = await runInvestigation({
@@ -196,6 +210,7 @@ export const REAL_WORLD = Object.freeze({
   sendWindowOf: () => windowAt(),
   benchOf: () => benchLock(benchDirOf()),
   sleep: (ms) => sleep(ms),
+  realRunsElsewhereOf: (outRoot) => realRunsElsewhere(outRoot),
 });
 
 /** Before each send (seam.canSend) and each action (canAct): null, or why not — the window, then the bench's save. */
@@ -225,6 +240,23 @@ export function haltOf(record) {
   if (seam.halt) return `halted_${seam.halt}`;
   const stop = String(record?.stop ?? '');
   return /^(halted_|not_sent_(window|bench|halted)$)/.test(stop) ? stop : null;
+}
+
+/**
+ * A real E2 run's ledger or folder in another checkout (the main one, or another worktree): every real run's ledger and
+ * folders must live in one place, or a run started elsewhere would begin with fresh caps (review E2F-5).
+ */
+export function realRunsElsewhere(outRoot, parents = outputParents()) {
+  const own = path.resolve(outRoot).toLowerCase();
+  const hits = [];
+  for (const parent of parents) {
+    const root = path.join(parent, 'agent-evals', EXPERIMENT);
+    if (path.resolve(root).toLowerCase() === own) continue;
+    const ledger = path.join(root, 'real-ledger.json');
+    if (existsSync(ledger)) hits.push(ledger);
+    hits.push(...realFoldersOf(root));
+  }
+  return hits.map((p) => p.replace(/\\/g, '/'));
 }
 
 /** Every folder under the output root whose modes.json says it holds a real run. */

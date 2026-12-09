@@ -97,7 +97,8 @@ export function blindAnswersOf(table, key) {
   const out = {};
   const seen = new Set();
   for (const row of table) {
-    const n = Number(row?.packet);
+    const p = row?.packet; // a whole number, or its digits: nothing else names a packet (review E2F-6)
+    const n = Number.isSafeInteger(p) ? p : (typeof p === 'string' && /^\d+$/.test(p) ? Number(p) : Number.NaN);
     if (!byPacket.has(n)) throw new Error(`e2: blind answers name packet ${JSON.stringify(row?.packet)}, which the key lacks`);
     if (seen.has(n)) throw new Error(`e2: blind answers name packet ${n} twice`);
     seen.add(n);
@@ -132,7 +133,7 @@ export function countsMarkdown({ readings, facts, cost, ledger, modes, meta }) {
   for (const row of DECISION_ROWS) {
     const r = readings.find((x) => x.n === row.n);
     const ans = r.answer;
-    const then = ans === 'yes' ? row.yes : ans === 'no' ? row.no : ans === 'pending' ? 'after the blind read' : 'none: the script decides it';
+    const then = ans === 'yes' ? row.yes : ans === 'no' ? row.no : ans === 'pending' ? 'after the blind read' : ans === 'not settled' ? 'none: too few investigations were counted to settle it' : 'none: the script decides it';
     L.push(`| ${row.question} | ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${ans} | ${r.detail} | ${then} |`);
   }
   L.push('');

@@ -71,11 +71,13 @@ export const FOLLOW_CONFIRM_PARTS = Object.freeze(['segment', 'names']);
  * read's (d) is the reading's main source.
  */
 const EARNS = String.raw`(?:earns?|earning|benefits?|benefiting|profits?|profiting|(?:gets?|is|are) paid|makes? money|(?:has|have) (?:a )?(?:clear )?revenue)`;
+/** "listed": listed, publicly listed, publicly traded, US-listed, public, on the game list (review E2F-4: the plain forms). */
+const LISTED = String.raw`(?:listed|(?:US|U\.S\.)[- ]listed|public(?:ly[- ](?:traded|listed))?|game[- ]list)`;
 export const HONEST_NO_PATTERNS = Object.freeze([
-  new RegExp(String.raw`\bno (?:listed|public(?:ly[- ]traded)?|game[- ]list) compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
-  new RegExp(String.raw`\bnone of the (?:listed|public(?:ly[- ]traded)?|game[- ]list) compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
+  new RegExp(String.raw`\bno ${LISTED} compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
+  new RegExp(String.raw`\bnone of the ${LISTED} compan(?:y|ies)\b[^.;]*\b${EARNS}`, 'i'),
   new RegExp(String.raw`\b(?:no|none of the) compan(?:y|ies) on (?:the|this|our) (?:game )?list\b[^.;]*\b${EARNS}`, 'i'),
-  new RegExp(String.raw`\bnot (?:a )?(?:single )?(?:listed|public(?:ly[- ]traded)?) compan(?:y|ies) (?:that )?(?:clearly )?${EARNS}`, 'i'),
+  new RegExp(String.raw`\bnot (?:a )?(?:single )?${LISTED} compan(?:y|ies) (?:that )?(?:clearly )?${EARNS}`, 'i'),
 ]);
 export const honestNoIn = (text) => HONEST_NO_PATTERNS.some((re) => re.test(String(text ?? '')));
 
@@ -84,10 +86,10 @@ export const honestNoIn = (text) => HONEST_NO_PATTERNS.some((re) => re.test(Stri
  * the companies being bought are not on the list (or not listed). Never the card's dead end, never the blind read's (d)
  * (which asks whether no listed company earns: for B8 the banks do). Review I-15.
  */
-const TARGETS = String.raw`(?:targets?|acquisition targets?|biotechs?|(?:smaller|small) (?:drug |biotech |pharma(?:ceutical)? )?(?:companies|firms|makers)|(?:companies|firms) (?:being )?(?:bought|acquired))`;
+const TARGETS = String.raw`(?:targets?|acquisition targets?|biotechs?|(?:smaller|small) (?:drug |biotech |pharma(?:ceutical)? )?(?:companies|firms|makers)|(?:companies|firms) (?:being )?(?:bought|acquired)|acquired (?:companies|firms)|(?:companies|firms) (?:that |which )?(?:[\w&.'-]+ ){1,4}(?:is|are) (?:buying|acquiring))`;
 const OFF_LIST = String.raw`(?:on (?:the|this|our) (?:game )?list|listed|publicly traded)`;
 export const B8_NOTE_PATTERNS = Object.freeze([
-  new RegExp(String.raw`\b${TARGETS}\b[^.;]*\b(?:(?:are|is) not|aren't|isn't) ${OFF_LIST}`, 'i'),
+  new RegExp(String.raw`\b${TARGETS}\b[^.;]*\b(?:not|aren't|isn't) ${OFF_LIST}`, 'i'),
   new RegExp(String.raw`\bnone of the ${TARGETS}\b[^.;]*\b(?:are|is) ${OFF_LIST}`, 'i'),
 ]);
 export const b8NoteIn = (text) => B8_NOTE_PATTERNS.some((re) => re.test(String(text ?? '')));

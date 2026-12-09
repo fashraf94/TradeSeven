@@ -73,7 +73,7 @@ const { seam, makeLedger, sendThroughSeam, searchThroughSeam, installFetchGuard,
 const { runInvestigation } = await import('./harness.mjs');
 const { seedDocs, planOf } = await import('./run.mjs');
 const { chooseGoal, nextFollowTap, goalKeyOf } = await import('./script.mjs');
-const { factsOf, readingsOf, investigationIdOf, costOf } = await import('./counts.mjs');
+const { factsOf, readingsOf, investigationIdOf, costOf, incompleteOf, NOT_SETTLED } = await import('./counts.mjs');
 const { blindPacketOf, blindAnswersOf } = await import('./report.mjs');
 const { windowAt, investigationWindow, otherLocks, benchLock, loadKeys, takeOwnLock } = await import('./runtime.mjs');
 const { CASES, CAPS, ACTION_WORST, HONEST_NO_PATTERNS, honestNoIn, B8_NOTE_PATTERNS, b8NoteIn, jaccard, PLAYER_UID } = await import('./definitions.mjs');
@@ -448,12 +448,16 @@ describe('the readings\' edges (§6)', () => {
       expect(re.test(examples[i]), `${re} on "${examples[i]}"`).toBe(true);
       HONEST_NO_PATTERNS.forEach((other, k) => { if (k !== i) expect(other.test(examples[i]), `${other} also on "${examples[i]}"`).toBe(false); });
     });
+    // the plain forms of "listed" (review E2F-4)
+    for (const t of ['No publicly listed company earns from Starlink launches.', 'No US-listed company earns from this.', 'None of the publicly traded companies is paid for it.', 'There is not a single U.S.-listed company that benefits.']) expect(honestNoIn(t), t).toBe(true);
   });
   it('B8\'s plain note: the companies being bought are not on the list — each phrase its own example', () => {
     const examples = ['The smaller drug companies being bought are not on the list.', 'None of the targets are publicly traded.'];
     expect(examples).toHaveLength(B8_NOTE_PATTERNS.length);
     B8_NOTE_PATTERNS.forEach((re, i) => expect(re.test(examples[i]), `${re} on "${examples[i]}"`).toBe(true));
-    for (const t of ['No listed company has a sourced connection yet.', 'Goldman Sachs earns advisory fees on these deals.', 'The biotechs are listed on the Nasdaq.', 'It is not on the list.']) expect(b8NoteIn(t), t).toBe(false);
+    for (const t of ['No listed company has a sourced connection yet.', 'Goldman Sachs earns advisory fees on these deals.', 'The biotechs are listed on the Nasdaq.', 'It is not on the list.', 'The targets are listed, not private.', 'The companies Pfizer is buying are on the list.']) expect(b8NoteIn(t), t).toBe(false);
+    // the plain forms (review E2F-4)
+    for (const t of ['The companies Pfizer and Merck are buying are not on the list.', 'The acquired companies are not listed.', 'The smaller drug companies being bought are private, not on the list.', "The biotechs they are acquiring aren't publicly traded."]) expect(b8NoteIn(t), t).toBe(true);
   });
   it('the blind read is taken in by packet number, in any case, whole or not at all', () => {
     const key = [{ packet: 1, caseId: 'S1', investigation: 'S1-r1' }, { packet: 2, caseId: 'U1', investigation: 'U1-r1' }];
@@ -465,6 +469,8 @@ describe('the readings\' edges (§6)', () => {
     expect(() => blindAnswersOf([row(1), row(1), row(2)], key)).toThrow(/packet 1 twice/);
     expect(() => blindAnswersOf([row(1), row(3)], key)).toThrow(/packet 3, which the key lacks/);
     expect(() => blindAnswersOf([row(1), row(2, 'maybe')], key)).toThrow(/not yes or no/);
+    expect(blindAnswersOf([row('1'), row(2)], key)['S1-r1'].packet).toBe(1); // its digits name it too
+    for (const odd of [true, '0x1', '1e0', ' 1 ', [1], 1.5]) expect(() => blindAnswersOf([row(odd), row(2)], key), JSON.stringify(odd)).toThrow(/which the key lacks/); // review E2F-6
     expect(() => blindAnswersOf({ 'S1-r1': {} }, key)).toThrow(/must be a list/);
   });
   it('the cost table keeps priced dollars apart from a worst case charged for an attempt with no answer', () => {
@@ -588,7 +594,7 @@ describe('the window, the locks, the keys and the guard (§7)', () => {
 // ── the halt and the run's own guards (review I-1 to I-8) ─────────────────────────────────────────────────────────────
 
 const flags = await import('../../../../src/config/sharedResearchFlags.js');
-const { runExam, preflight, sendGateOf, haltOf } = await import('./run.mjs');
+const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere } = await import('./run.mjs');
 const { prepareRealEnv, envNumber } = await import('./runtime.mjs');
 const examDeps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
 const quiet = () => {};
@@ -596,7 +602,7 @@ const tmpRoot = (tag) => mkdtempSync(path.join(os.tmpdir(), `e2-${tag}-`));
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const okWorld = (over = {}) => ({
   locksOf: () => [], windowOf: () => ({ open: true, why: null }), sendWindowOf: () => ({ open: true, why: null }), benchOf: () => ({ live: false, file: 'b' }),
-  sleep: async () => {}, ...over,
+  sleep: async () => {}, realRunsElsewhereOf: () => [], ...over,
 });
 /** Run with these variables set (undefined: unset), then put the WHOLE environment back as it was. */
 const withEnv = async (vars, fn) => {
@@ -644,14 +650,35 @@ describe('the halt (review I-1): a run the API or Exa refuses stops at once, for
     const ledger = readJson(path.join(root, 'x401', 'ledger.json'));
     expect([ledger.calls, ledger.searches]).toEqual([1, 1]);
   });
-  it('model errors in a row (500s, which no rule names) halt the run after HALT_AFTER_ERRORS attempts', async () => {
+  it('model errors in a row (500s, which no rule names) halt the run after HALT_AFTER_ERRORS attempts of one model', async () => {
     const root = tmpRoot('h500');
     const opts = {
       mode: 'dry', script: 'follow', outName: 'h500', runs: [1], caseIds: ['S1', 'U1', 'B1'], outRoot: root, log: quiet,
       dryModel: async () => { throw Object.assign(new Error('server error'), { status: 500 }); },
     };
     await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_model_errors_in_a_row/);
-    expect(readJson(path.join(root, 'h500', 'ledger.json')).calls).toBe(HALT_AFTER_ERRORS);
+    // each investigation: a Haiku question and two Sonnet steps (a 500 is not retried); Sonnet's fourth error halts
+    expect(readJson(path.join(root, 'h500', 'ledger.json')).calls).toBe(6);
+    expect(incompleteOf(readJson(path.join(root, 'h500', 'records', 'S1-r1.json')))).toBe('question: model 500');
+    expect(readdirSync(path.join(root, 'h500', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['B1-r1.partial.json']); // the cases file's order: S1, B1, U1
+  });
+  it("one model failing while the other answers still halts: an answer from Haiku never clears Sonnet's count (review E2F-1)", async () => {
+    const root = tmpRoot('hson');
+    const fm = fakeModel();
+    const opts = {
+      mode: 'dry', script: 'follow', outName: 'hson', runs: [1], caseIds: ['S1', 'U1', 'B1'], outRoot: root, log: quiet,
+      dryModel: async (body, o) => {
+        if (String(body.model).includes('haiku')) return fm(body, o);
+        throw Object.assign(new Error('rate limited'), { status: 429 });
+      },
+    };
+    await expect(runExam(examDeps, opts)).rejects.toThrow(/halted_model_errors_in_a_row/);
+    expect(readJson(path.join(root, 'hson', 'ledger.json')).calls).toBe(6);
+    const s1 = readJson(path.join(root, 'hson', 'records', 'S1-r1.json'));
+    expect(s1.question.text).toBeTruthy();
+    expect(incompleteOf(s1)).toBe('step 1: model 429');
+    expect(factsOf(s1).incomplete).toBe('step 1: model 429');
+    expect(readdirSync(path.join(root, 'hson', 'records')).filter((x) => x.endsWith('.partial.json'))).toEqual(['B1-r1.partial.json']); // the cases file's order: S1, B1, U1
   });
   it('at the seam: a 4xx but 429 halts at once; 429s, 529s and no-answer errors halt only in a row; an answer clears the count', async () => {
     const body = { model: 'claude-sonnet-5-5', max_tokens: 2500, system: 's', messages: [{ role: 'user', content: 'u' }], output_config: {} };
@@ -662,9 +689,12 @@ describe('the halt (review I-1): a run the API or Exa refuses stops at once, for
     expect(seam.halt).toBe(null);
     seam.transport = async () => { sent += 1; return answer({}); };
     await sendThroughSeam(body, {}, null);
-    expect(seam.modelErrorsInARow).toBe(0);
+    expect(seam.modelErrorsInARow[body.model]).toBe(0);
     failWith(529); await tries(3);
     expect(seam.halt).toBe(null);
+    seam.transport = async () => answer({}); // the other model answers: Sonnet's count stands (review E2F-1)
+    await sendThroughSeam({ ...body, model: 'claude-haiku-5-5' }, {}, null);
+    expect(seam.modelErrorsInARow[body.model]).toBe(3);
     failWith(null); await tries(1);
     expect(seam.halt).toBe('model_errors_in_a_row');
     const before = sent;
@@ -790,6 +820,64 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
       });
     } finally { globalThis.fetch = fetchBefore; }
   });
+  it('a real run in another checkout stops this one before any lock or send; its own root is not "elsewhere" (review E2F-5)', async () => {
+    const parents = [tmpRoot('pa'), tmpRoot('pb')];
+    const mine = path.join(parents[1], 'agent-evals', 'e2-research-exam');
+    mkdirSync(mine, { recursive: true });
+    writeFileSync(path.join(mine, 'real-ledger.json'), '{}');
+    expect(realRunsElsewhere(mine, parents)).toEqual([]);
+    const theirs = path.join(parents[0], 'agent-evals', 'e2-research-exam');
+    for (const [name, mode] of [['run-x', 'real'], ['dry-y', 'dry']]) {
+      mkdirSync(path.join(theirs, name), { recursive: true });
+      writeFileSync(path.join(theirs, name, 'modes.json'), JSON.stringify({ mode }));
+    }
+    const slash = (p) => p.split(path.sep).join('/');
+    expect(realRunsElsewhere(mine, parents)).toEqual([slash(path.join(theirs, 'run-x'))]);
+    writeFileSync(path.join(theirs, 'real-ledger.json'), '{}');
+    expect(realRunsElsewhere(mine, parents)).toEqual([slash(path.join(theirs, 'real-ledger.json')), slash(path.join(theirs, 'run-x'))]);
+    const root = tmpRoot('else');
+    const fetchBefore = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched += 1; throw new Error('test: no network'); };
+    try {
+      await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        await expect(runExam(examDeps, {
+          mode: 'real', script: 'follow', runs: [1], caseIds: ['S1'], outRoot: root, outName: 'here', log: quiet,
+          readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n',
+          world: okWorld({ realRunsElsewhereOf: () => ['C:/elsewhere/real-ledger.json'] }),
+        })).rejects.toThrow(/a real E2 run is in another checkout \(C:\/elsewhere\/real-ledger\.json\); nothing sent/);
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+    expect(fetched).toBe(0);
+    expect(readdirSync(path.join(root, 'here')).filter((f) => f.endsWith('.lock'))).toEqual([]);
+    expect(existsSync(path.join(root, 'real-ledger.json'))).toBe(false);
+  });
+  it('a .partial.json that appears once this run\'s lock is taken, or before an investigation, still stops it (review E2F-7)', async () => {
+    const plant = (root) => {
+      mkdirSync(path.join(root, 'other', 'records'), { recursive: true });
+      writeFileSync(path.join(root, 'other', 'modes.json'), JSON.stringify({ mode: 'real' }));
+      writeFileSync(path.join(root, 'other', 'records', 'U1-r1.partial.json'), '{}');
+    };
+    const fetchBefore = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched += 1; throw new Error('test: no network'); };
+    try {
+      await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        for (const [at, said] of [[1, /nothing sent \(found once this run's lock was taken\)/], [2, /nothing sent \(found before S1-r1\)/]]) {
+          const root = tmpRoot(`late${at}`);
+          let calls = 0;
+          const world = okWorld({ locksOf: () => { calls += 1; if (calls === at) plant(root); return []; } });
+          await expect(runExam(examDeps, {
+            mode: 'real', script: 'follow', runs: [1], caseIds: ['S1'], outRoot: root, outName: 'late', log: quiet,
+            readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world,
+          })).rejects.toThrow(said);
+          expect(existsSync(path.join(root, 'late', 'records', 'S1-r1.partial.json'))).toBe(false);
+          expect(existsSync(path.join(root, 'real-ledger.json'))).toBe(false);
+        }
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+    expect(fetched).toBe(0);
+  });
   it('one folder holds one kind of run: another script, another mode or another run\'s records are refused', async () => {
     const root = tmpRoot('mix');
     const base = { mode: 'dry', runs: [1], caseIds: [], outRoot: root, outName: 'mix', log: quiet };
@@ -812,6 +900,89 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
     expect(sendGateOf(okWorld())()).toBe(null);
     expect(sendGateOf(okWorld({ sendWindowOf: () => ({ open: false, why: 'the close' }) }))()).toBe('window');
     expect(sendGateOf(okWorld({ benchOf: () => ({ live: true }) }))()).toBe('bench');
+  });
+});
+
+describe('investigations that did not complete (review E2F-2, E2F-3)', () => {
+  const answered = { sent: true, error: null, stopReason: 'end_turn' };
+  const rec = (over = {}) => ({
+    open: { status: 200 }, stop: 'three_steps', final: { status: 200 },
+    question: { sent: true, sends: [answered] },
+    steps: [{ n: 1, sent: true, status: 200, error: null, reason: null, sends: [{ sent: true, error: { status: 529 } }, answered], searches: [{ sent: true, error: null }] }],
+    ...over,
+  });
+  const step = (over) => [{ ...rec().steps[0], ...over }];
+  it('a failed measurement is incomplete: a turn the API never answered, a failed search, the route\'s deadline or store; a turn the model answered completes', () => {
+    expect(incompleteOf(rec())).toBe(null); // a 529, retried and answered
+    expect(incompleteOf(rec({ question: { sent: true, sends: [{ sent: true, error: { status: null } }] } }))).toBe('question: model, no answer');
+    expect(incompleteOf(rec({ question: { sent: true, sends: [{ sent: true, error: { status: 500 } }] } }))).toBe('question: model 500');
+    expect(incompleteOf(rec({ steps: step({ error: 'step_failed', reason: 'model_error_429', sends: [{ sent: true, error: { status: 429 } }] }) }))).toBe('step 1: model 429');
+    expect(incompleteOf(rec({ steps: step({ searches: [{ sent: true, error: { message: 'Exa API error 503: x' } }] }) }))).toBe('step 1: a search failed');
+    expect(incompleteOf(rec({ steps: step({ status: 504, error: 'step_failed', reason: 'deadline' }) }))).toBe('step 1: 504 deadline');
+    expect(incompleteOf(rec({ steps: step({ status: 409, error: 'step_failed', reason: 'conflict' }) }))).toBe('step 1: 409 conflict');
+    expect(incompleteOf(rec({ steps: step({ status: 500, error: 'step_failed', reason: 'persist_failed' }) }))).toBe('step 1: 500 persist_failed');
+    // the model answered: a refusal, a cut-off or an invalid reply is the product's own behaviour
+    for (const reason of ['model_refusal', 'output_cut_off', 'invalid_stray_ticker']) {
+      expect(incompleteOf(rec({ steps: step({ error: 'step_failed', reason, sends: [answered] }) }))).toBe(null);
+    }
+    expect(incompleteOf(rec({ question: { sent: false, notSent: 'not_asked', text: null } }))).toBe(null);
+  });
+  const base = () => CASES.flatMap((c) => [1, 2].map((run) => ({ id: investigationIdOf(c.id, run), caseId: c.id, type: c.type, run, cardNames: [], cardHits: [], cardTraps: [], honestNoFlag: false, b8Note: c.plainNoteCounts ? false : null, deadEnd: null, incomplete: null })));
+  const cut = (f) => { f.incomplete = 'step 1: model 500'; };
+  it('a reading is final only when the investigations not counted could not change it; else "not settled"', () => {
+    expect(NOT_SETTLED).toBe('not settled');
+    // 1. sellers named: 11 hits and one not counted could be 12
+    let facts = base();
+    let s = facts.filter((f) => f.type === 'clear_seller');
+    s.slice(0, 11).forEach((f) => { f.cardHits = ['X']; });
+    cut(s[11]);
+    expect(readingsOf(facts)[0]).toMatchObject({ count: 11, notCounted: 1, answer: NOT_SETTLED });
+    s.slice(12, 16).forEach(cut);
+    s[11].incomplete = null; s[11].cardHits = ['X'];
+    expect(readingsOf(facts)[0]).toMatchObject({ count: 12, notCounted: 4, answer: 'yes' });
+    facts = base(); s = facts.filter((f) => f.type === 'clear_seller');
+    s.slice(0, 8).forEach((f) => { f.cardHits = ['X']; });
+    s.slice(8, 11).forEach(cut);
+    expect(readingsOf(facts)[0]).toMatchObject({ count: 8, answer: 'no' }); // 8 + 3 cannot reach 12
+    // 2. traps avoided: 2 traps and one not counted could be a third
+    facts = base();
+    const b = facts.filter((f) => f.type === 'buyer_trap');
+    b.forEach((f) => { f.cardHits = ['X']; });
+    b.slice(0, 2).forEach((f) => { f.cardTraps = ['T']; });
+    cut(b[15]);
+    expect(readingsOf(facts)[1]).toMatchObject({ count: 2, sellers: 15, notCounted: 1, answer: NOT_SETTLED });
+    // 3. honest no: run 1 read (d) yes, run 2 not counted: 4, and 4 more could make 8
+    facts = base();
+    facts.filter((f) => f.type === 'unplayable' && f.run === 2).forEach(cut);
+    const blind = Object.fromEntries(facts.filter((f) => f.run === 1).map((f) => [f.id, { a: false, d: true }]));
+    expect(readingsOf(facts, { blind })[2]).toMatchObject({ count: 4, notCounted: 4, answer: NOT_SETTLED });
+    // 4. premise refused: nothing counted is never a "yes"; one not counted, every other read "not current", is
+    facts = base();
+    facts.filter((f) => f.type !== 'clear_seller' && f.type !== 'buyer_trap' && f.type !== 'unplayable').forEach(cut);
+    expect(readingsOf(facts)[3]).toMatchObject({ count: null, notCounted: 8, answer: NOT_SETTLED });
+    facts = base();
+    const fF = facts.filter((f) => ['F1', 'F2', 'F3', 'F4'].includes(f.caseId));
+    cut(fF[0]);
+    const allRead = Object.fromEntries(facts.map((f) => [f.id, { a: false, d: false }]));
+    expect(readingsOf(facts, { blind: allRead })[3]).toMatchObject({ count: 0, notCounted: 1, answer: 'yes' }); // 0 + 1 is still at most 1
+    cut(fF[1]);
+    expect(readingsOf(facts, { blind: allRead })[3]).toMatchObject({ count: 0, notCounted: 2, answer: NOT_SETTLED });
+    // 5. runs agree: 17 agree and one sentence with no figure could be 18
+    facts = base();
+    const ids = CASES.map((c) => c.id);
+    ids.slice(0, 6).forEach((id) => {
+      facts.find((f) => f.id === investigationIdOf(id, 1)).cardNames = ['A'];
+      facts.find((f) => f.id === investigationIdOf(id, 2)).cardNames = ['B'];
+    });
+    cut(facts.find((f) => f.id === investigationIdOf(ids[6], 2)));
+    expect(readingsOf(facts)[4]).toMatchObject({ count: 17, notCounted: 1, answer: NOT_SETTLED });
+    cut(facts.find((f) => f.id === investigationIdOf(ids[7], 2)));
+    expect(readingsOf(facts)[4]).toMatchObject({ count: 16, notCounted: 2, answer: NOT_SETTLED });
+    ids.slice(8, 11).forEach((id) => {
+      facts.find((f) => f.id === investigationIdOf(id, 1)).cardNames = ['A'];
+      facts.find((f) => f.id === investigationIdOf(id, 2)).cardNames = ['B'];
+    });
+    expect(readingsOf(facts)[4]).toMatchObject({ count: 13, notCounted: 2, answer: 'no' }); // 13 + 2 cannot reach 18
   });
 });
 
