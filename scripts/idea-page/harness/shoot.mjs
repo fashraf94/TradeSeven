@@ -541,14 +541,14 @@ for (const size of SIZES) {
     }
     // Amendment D: the parts the report shows, each photographed alone.
     for (const part of PART_SHOTS[`${sample}@${size.name}`] || []) {
-      await page.locator(`[data-ip-part="${part}"]`).screenshot({ path: path.join(OUT, `s${sample}-${size.name}-${part}.png`), scale: 'css' });
+      await page.locator(`[data-ip-part="${part}"]`).screenshot({ path: path.join(OUT, `s${sample}-${size.name}-${part}.png`), scale: 'device' });
     }
     // IE-6: sample 10's chart block with its first pin chosen, on a phone. IE-9: at 320, a tap on the link under the legend.
     if (sample === '10' && size.phone) {
       await page.evaluate(() => window.scrollTo(0, 0));
       // Chosen by the button's own click, as a key would: pins' marks may lie over each other's buttons.
       await page.evaluate(() => document.querySelector('[data-ip-pin="0"]').click());
-      await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, `s10-${size.name}-pin0-chart.png`), scale: 'css' });
+      await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, `s10-${size.name}-pin0-chart.png`), scale: 'device' });
       const before = await page.evaluate(() => ({ hash: location.hash, entries: history.length }));
       const link = await page.evaluate(() => { const a = document.querySelector('[data-ip-to-panel]'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : null; });
       if (link !== null) {
@@ -562,7 +562,7 @@ for (const size of SIZES) {
           const r = panel.getBoundingClientRect();
           return { hash: location.hash, panelId: panel.id, entries: history.length, panelTop: +r.top.toFixed(1), panelInView: r.top >= 0 && r.top < innerHeight, scrollY: Math.round(scrollY), height: innerHeight, pressed: Number(document.querySelector('[data-ip-plot] button[aria-pressed="true"]').dataset.ipPin) };
         });
-        await page.screenshot({ path: path.join(OUT, `s10-${size.name}-link-tapped.png`), scale: 'css' });
+        await page.screenshot({ path: path.join(OUT, `s10-${size.name}-link-tapped.png`), scale: 'device' });
         m.linkTap = { text: link, before, panelBefore, after, shot: `s10-${size.name}-link-tapped.png` };
       }
     }
@@ -647,8 +647,12 @@ await phone.close();
     };
   });
   await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, 's10-390-forced.png'), scale: 'css' });
-  await page.screenshot({ path: path.join(OUT, 's10-390-forced-page.png'), fullPage: true, scale: 'css' });
-  report.forced = { ...forced, errors, shot: 's10-390-forced.png', page: 's10-390-forced-page.png' };
+  // No picture of the whole page here: in this Edge that turns forced colours off (I2's report). The window's own picture,
+  // at the page's top with the second mark, and the foot alone keep them on.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(OUT, 's10-390-forced-top.png'), scale: 'device' });
+  await page.locator('[data-ip-part="foot"]').screenshot({ path: path.join(OUT, 's10-390-forced-foot.png'), scale: 'device' });
+  report.forced = { ...forced, errors, shot: 's10-390-forced.png', top: 's10-390-forced-top.png', foot: 's10-390-forced-foot.png' };
   await page.close();
   await context.close();
 }
