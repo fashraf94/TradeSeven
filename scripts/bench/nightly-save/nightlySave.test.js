@@ -551,6 +551,10 @@ describe('the library', () => {
     expect(files.map((f) => f.run.scriptVersion)).toEqual(['1.0.0', '1.1.0', '1.2.0']);
     expect(files.map((f) => f.settings.bigMovePct)).toEqual([undefined, undefined, 6]);
     expect(files.map((f) => f.settings.capSearches)).toEqual([30, 32, 32]);
+    // The files above are sealed by the code under test. This one carries a hash taken with script 1.1.0's code, so a
+    // change to the hash itself (which would break every saved night) shows here too.
+    const sealedBefore = { schema: 'ft.bench-night.v1', night: { sessionDate: '2026-12-04' }, settings: { topMoves: 5, capSearches: 32 }, picks: { picked: [], overLimit: [] }, run: { scriptVersion: '1.1.0', contentSha256: '508e0f941a4cbf89099368cdc2b85e1be94b0fbbc0953596c8ee1fd8655b93e4' } };
+    expect(hashHolds(sealedBefore)).toBe(true);
   }, SLOW);
 });
 
