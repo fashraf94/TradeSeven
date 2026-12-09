@@ -79,8 +79,9 @@ export const PANEL = { boxSizing: 'border-box', minWidth: 0, borderRadius: 14, b
  * The book's LineGauge, on a held name's tile, is the book's and is not touched here. The system colours in that one rule
  * are the only colours this stylesheet writes but the focus ring's teal.
  *
- * THE LINK TO THE PANEL (Amendment D, IE-9). Drawn on a phone and a narrow page, where the panel stands below the names;
- * hidden from 900 px, where it stands beside the chart.
+ * THE LINK TO THE PANEL (Amendment D, IE-9). Drawn on the narrow layout alone, the root under 340 px, as the ruling
+ * names it; hidden at every other width. On the phone layout the panel also stands below the names: whether the link
+ * belongs there too is a question in the build report (IQ-77). On a wide page the panel stands beside the chart.
  */
 export const IP_CSS = `
 .ip-root { container-type: inline-size; container-name: ${NAME}; width: 100%; min-width: 0; box-sizing: border-box; }
@@ -106,6 +107,7 @@ ${AT_RULE} ${CELL} (max-width: ${FIGURES_STACK_BELOW_PX - 0.02}px) {
   .ip-figures { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--ip-fig-gap); }
 }
 .ip-pin:focus-visible { outline: 2px solid ${IB.teal}; outline-offset: 2px; border-radius: 50%; }
+.ip-to-panel { display: none; }
 ${AT_RULE} ${NAME} (max-width: ${NARROW_BELOW_PX - 0.02}px) {
   .ip-page {
     --ip-gap: 9px; --ip-subject: 19px; --ip-mark-word: 12.5px; --ip-fig-label: 9.5px; --ip-fig: 11.5px; --ip-held: 14px;
@@ -115,6 +117,7 @@ ${AT_RULE} ${NAME} (max-width: ${NARROW_BELOW_PX - 0.02}px) {
     --ip-hollow-r: 1.5px;
   }
   .ip-names { grid-template-columns: repeat(var(--ip-names-narrow), minmax(0, 1fr)); }
+  .ip-to-panel { display: block; }
 }
 ${AT_RULE} ${NAME} (min-width: ${WIDE_FROM_PX}px) {
   .ip-page {
@@ -130,7 +133,6 @@ ${AT_RULE} ${NAME} (min-width: ${WIDE_FROM_PX}px) {
   .ip-col { gap: 14px; }
   .ip-names-box { max-width: 420px; }
   .ip-last-box { max-width: 520px; }
-  .ip-to-panel { display: none; }
 }
 @media (forced-colors: active) {
   .ip-page [data-ip-ring] { box-shadow: none !important; }

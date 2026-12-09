@@ -28,12 +28,23 @@
 // at 390 with the system's colours forced (ID-15), photographs the chart's block and reads what the forced rule did.
 // On a phone, each pin's mark is tapped at its middle, and the tap must choose the pin whose mark is drawn on top there,
 // found from the marks' own boxes and their order, not from the browser's answer to the tap.
+// Amendment D adds, on every page with pins and with each pin chosen in turn (IE-6): the chosen pin's span on the plot's
+// foot and its guide, read from the browser's own drawing (each line's ends as the browser resolved them, in px), with
+// the chosen mark's offset from its span's middle; on every page, each name tile's words, inside the tile and broken only
+// at a space (IE-3, which the hub held back for a check at 320); the link to the panel, drawn on a narrow page alone
+// (IE-9); at 320, a tap on sample 10's link, after which the panel's top must be in the window; and, with the colours
+// forced, the second mark's ring and centre and the foot's pieces (IE-8). Pictures for the report as well: sample 10's
+// chart block with its first pin chosen at 390 and 320, and named parts of samples 3, 4, 5, 9 and 10.
+//
 // It ends with the faults it found, one a line, and exits 1 if there is any: a sideways scroll, a button under 44 px, a
 // mark off its button's centre, a tap that chose another pin than the mark drawn there, two pins' marks that meet, a pin
 // whose own share of its button is under 576 px², rings of points not final that touch, a wide page whose chart starts
 // lower than the gap under the marks, figures that meet, leave their cell or stand at two levels, a plot off the box's
 // proportions, a today date that meets another date, a key that did not choose its pin, a forced palette the page did not
-// follow, an error or warning, or a refused request.
+// follow, an error or warning, or a refused request; and from Amendment D, a chosen pin with no span, a guide whose end
+// falls outside its span or off the plot's foot, or whose start is off the chosen mark, a name tile's words outside the
+// tile or a word broken across two lines, a link drawn on a page that is not narrow or not drawn on one that is, a tap on
+// the link that leaves the panel's top out of the window, and a forced palette the second mark or the foot did not follow.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any
 // other request is refused and counted. The harness reads only the twelve sample files, at build time.
@@ -64,6 +75,10 @@ mkdirSync(OUT, { recursive: true });
 const ORIGIN = 'http://idea-page-harness.invalid';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 const SAMPLES = Array.from({ length: 12 }, (_, k) => String(k + 1).padStart(2, '0'));
+/** Amendment D: the parts the report shows, photographed alone (sample@size: the parts' names). */
+const PART_SHOTS = {
+  '05@390': ['chart'], '09@390': ['chart'], '03@390': ['names'], '03@320': ['names'], '04@390': ['so-far'], '10@390': ['names'],
+};
 const SIZES = [
   { name: '390', width: 390, height: 844, phone: true },
   { name: '320', width: 320, height: 568, phone: true },
@@ -240,7 +255,40 @@ function measure() {
     runBesideThesis: thesisCol ? run.getBoundingClientRect().top < thesisCol.getBoundingClientRect().bottom : null,
     columns: getComputedStyle(document.querySelector('.ip-page')).gridTemplateColumns,
   } : null;
+  // Amendment D, IE-3: each name tile's words, inside the tile's content box, and each line of them starting after a space.
+  const nameWords = [...document.querySelectorAll('[data-ip-name]')].map((tile) => {
+    const t = tile.getBoundingClientRect();
+    const ts = getComputedStyle(tile);
+    const inner = { left: t.left + parseFloat(ts.borderLeftWidth) + parseFloat(ts.paddingLeft), right: t.right - parseFloat(ts.borderRightWidth) - parseFloat(ts.paddingRight) };
+    const leaves = [...tile.querySelectorAll('span')].filter((s) => !s.children.length && s.textContent.trim());
+    const outside = leaves.filter((s) => { const r = s.getBoundingClientRect(); return r.left < inner.left - 0.5 || r.right > inner.right + 0.5; }).map((s) => s.textContent);
+    const broken = [];
+    let lines = 0;
+    for (const s of leaves) {
+      const node = s.firstChild;
+      const text = node.textContent;
+      const range = document.createRange();
+      let lastTop = null;
+      for (let i = 0; i < text.length; i += 1) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const r = range.getClientRects()[0];
+        if (!r) continue;
+        if (lastTop === null || r.top > lastTop + 1) {
+          lines += 1;
+          if (lastTop !== null && !/\s/.test(text[i - 1]) && !/\s/.test(text[i])) broken.push(`${text.slice(0, i)}|${text.slice(i)}`);
+        }
+        lastTop = lastTop === null ? r.top : Math.max(lastTop, r.top);
+      }
+    }
+    return { name: tile.dataset.ipName, width: +t.width.toFixed(1), lines, outside, broken };
+  });
+  // IE-9: the link to the panel, drawn or not, and its box.
+  const linkEl = document.querySelector('[data-ip-to-panel]');
+  const link = linkEl ? { shown: getComputedStyle(linkEl).display !== 'none', box: box(linkEl), text: linkEl.textContent } : null;
   return {
+    nameWords,
+    link,
     width,
     rootWidth: root ? +root.getBoundingClientRect().width.toFixed(1) : null,
     scrollWidth: document.documentElement.scrollWidth,
@@ -357,7 +405,35 @@ async function spreadMeasure() {
         pairs.push(pair);
       }
     }
-    states.push({ chosen, pressed: pressedNow(), own: buttons().map((b, k) => ownArea(b, k)), pairs });
+    // Amendment D, IE-6: the chosen pin's span and its guide, as the browser resolved each line's ends, in px of the
+    // window; the chosen mark's centre from its own box.
+    const layer = document.querySelector('[data-ip-pin-span-layer]');
+    const spanEl = layer && layer.querySelector('[data-ip-span]');
+    const guideEl = layer && layer.querySelector('[data-ip-guide]');
+    let span = null;
+    if (spanEl && guideEl) {
+      const l = layer.getBoundingClientRect();
+      const ends = [spanEl.x1.baseVal.value, spanEl.x2.baseVal.value].map((v) => l.left + v);
+      const left = Math.min(...ends);
+      const right = Math.max(...ends);
+      const middle = (left + right) / 2;
+      const footY = l.top + spanEl.y1.baseVal.value;
+      const g = { x1: l.left + guideEl.x1.baseVal.value, y1: l.top + guideEl.y1.baseVal.value, x2: l.left + guideEl.x2.baseVal.value, y2: l.top + guideEl.y2.baseVal.value };
+      const mark = shapes[chosen];
+      span = {
+        left: +left.toFixed(2), right: +right.toFixed(2), width: +(right - left).toFixed(2),
+        footFromPlot: +(footY - l.bottom).toFixed(2), level: Math.abs(spanEl.y2.baseVal.value - spanEl.y1.baseVal.value) < 0.01,
+        markFromMiddle: +(mark.cx - middle).toFixed(2),
+        guideStartFromMark: [+(g.x1 - mark.cx).toFixed(2), +(g.y1 - mark.cy).toFixed(2)],
+        guideEndFromMiddle: +(g.x2 - middle).toFixed(2),
+        guideEndInside: g.x2 >= left - 0.01 && g.x2 <= right + 0.01,
+        guideEndFromFoot: +(g.y2 - footY).toFixed(2),
+        upright: Math.abs(g.x2 - g.x1) < 0.01,
+        dash: getComputedStyle(guideEl).strokeDasharray,
+        stroke: getComputedStyle(spanEl).strokeWidth,
+      };
+    }
+    states.push({ chosen, pressed: pressedNow(), own: buttons().map((b, k) => ownArea(b, k)), pairs, span });
   }
   if (pressedNow() !== opening) { buttons()[opening].click(); await frame(); }
   window.scrollTo(0, 0);
@@ -370,6 +446,8 @@ async function spreadMeasure() {
     apartLeast: pairs.length ? Math.min(...pairs.map((p) => p.apart)) : null,
     ringClearLeast: pairs.length ? Math.min(...pairs.filter((p) => p.ringClear !== undefined).map((p) => p.ringClear)) : null,
     openingAgain: pressedNow() === opening,
+    // IE-6's reading: each pin's offset from its span's middle, in px, at this size, in the pins' own order.
+    markFromMiddle: buttons().map((_, k) => { const s = states.find((x) => x.chosen === k); return s && s.span ? s.span.markFromMiddle : null; }),
   };
 }
 
@@ -461,6 +539,33 @@ for (const size of SIZES) {
         m.taps.push({ pin: p.pin, markDrawnOnTop: aim.drawnOnTop, tapOnMarkPresses: atCentre, tapOnReachPresses: atReach, markShownAtTap: !!shownNow, tapOnShownMarkPresses: atShown });
       }
     }
+    // Amendment D: the parts the report shows, each photographed alone.
+    for (const part of PART_SHOTS[`${sample}@${size.name}`] || []) {
+      await page.locator(`[data-ip-part="${part}"]`).screenshot({ path: path.join(OUT, `s${sample}-${size.name}-${part}.png`), scale: 'css' });
+    }
+    // IE-6: sample 10's chart block with its first pin chosen, on a phone. IE-9: at 320, a tap on the link under the legend.
+    if (sample === '10' && size.phone) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // Chosen by the button's own click, as a key would: pins' marks may lie over each other's buttons.
+      await page.evaluate(() => document.querySelector('[data-ip-pin="0"]').click());
+      await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, `s10-${size.name}-pin0-chart.png`), scale: 'css' });
+      const before = await page.evaluate(() => ({ hash: location.hash, entries: history.length }));
+      const link = await page.evaluate(() => { const a = document.querySelector('[data-ip-to-panel]'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : null; });
+      if (link !== null) {
+        await page.locator('[data-ip-to-panel]').scrollIntoViewIfNeeded();
+        const at = await page.evaluate(() => { const r = document.querySelector('[data-ip-to-panel]').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; });
+        const panelBefore = await page.evaluate(() => { const r = document.querySelector('[data-ip-part="pin-panel"]').getBoundingClientRect(); return { top: +r.top.toFixed(1), inView: r.top >= 0 && r.top < innerHeight }; });
+        await page.mouse.click(at.x, at.y);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+        const after = await page.evaluate(() => {
+          const panel = document.querySelector('[data-ip-part="pin-panel"]');
+          const r = panel.getBoundingClientRect();
+          return { hash: location.hash, panelId: panel.id, entries: history.length, panelTop: +r.top.toFixed(1), panelInView: r.top >= 0 && r.top < innerHeight, scrollY: Math.round(scrollY), height: innerHeight, pressed: Number(document.querySelector('[data-ip-plot] button[aria-pressed="true"]').dataset.ipPin) };
+        });
+        await page.screenshot({ path: path.join(OUT, `s10-${size.name}-link-tapped.png`), scale: 'css' });
+        m.linkTap = { text: link, before, panelBefore, after, shot: `s10-${size.name}-link-tapped.png` };
+      }
+    }
     report.samples[`${sample}@${size.name}`] = m;
     await page.close();
   }
@@ -501,7 +606,11 @@ for (const sample of ['11', '10']) {
 }
 await phone.close();
 
-/** Sample 10 at 390 with the system's colours forced (ID-15): the chart's block photographed, and what the rule did. */
+/**
+ * Sample 10 at 390 with the system's colours forced (ID-15): the chart's block photographed, and what the rule did. From
+ * Amendment D (IE-8), the second mark's ring and centre and the foot's pieces as well, the guide's strength, and the whole
+ * page photographed.
+ */
 {
   const context = await openContext(SIZES[0]);
   const { page, errors } = await open(context, '10');
@@ -527,10 +636,19 @@ await phone.close();
       strokes: [...new Set(strokes)],
       strokeCount: strokes.length,
       inks: [...new Set(inks)],
+      held: {
+        ring: [...document.querySelectorAll('[data-ip-held-ring]')].map((el) => getComputedStyle(el).stroke),
+        centre: [...document.querySelectorAll('[data-ip-held-mark] [data-ip-fill="ink"]')].map((el) => getComputedStyle(el).fill),
+      },
+      pieces: [...document.querySelectorAll('[data-ip-bar] [data-ip-piece]')].map((el) => [el.dataset.ipPiece, getComputedStyle(el).backgroundColor]),
+      grey: (() => { const p = document.createElement('span'); p.style.color = 'GrayText'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })(),
+      guideOpacity: [...document.querySelectorAll('[data-ip-guide]')].map((el) => getComputedStyle(el).opacity),
+      spanStroke: [...document.querySelectorAll('[data-ip-span]')].map((el) => getComputedStyle(el).stroke),
     };
   });
   await page.locator('[data-ip-part="chart"]').screenshot({ path: path.join(OUT, 's10-390-forced.png'), scale: 'css' });
-  report.forced = { ...forced, errors, shot: 's10-390-forced.png' };
+  await page.screenshot({ path: path.join(OUT, 's10-390-forced-page.png'), fullPage: true, scale: 'css' });
+  report.forced = { ...forced, errors, shot: 's10-390-forced.png', page: 's10-390-forced-page.png' };
   await page.close();
   await context.close();
 }
@@ -553,11 +671,14 @@ for (const [at, m] of Object.entries(report.samples)) {
   const spread = m.spread ? ` own ≥ ${m.spread.ownLeast} px²${m.spread.apartLeast !== null ? ` centres ≥ ${m.spread.apartLeast} px apart, marks ≥ ${m.spread.clearLeast} px apart, shared ≤ ${m.spread.sharedMost} px², chosen ring ≥ ${m.spread.ringClearLeast} px from a mark` : ''}` : '';
   const rings = m.ringGaps.length ? ` rings ≥ ${Math.min(...m.ringGaps)} px apart` : '';
   const wideAt = at.endsWith('@1280') && m.wide ? ` chart ${m.wide.runUnderLead} px under the marks` : '';
-  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${spread}${rings}${wideAt}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
+  const spans = m.spread && m.spread.states.some((s) => s.span) ? ` marks from their spans' middles ${m.spread.markFromMiddle.join('/')} px` : '';
+  const linkShown = m.link ? ` link ${m.link.shown ? 'drawn' : 'not drawn'}` : '';
+  lines.push(`${at.padEnd(8)} height ${String(m.pageHeight).padStart(5)}  pins ${m.pins.length}${small.length ? ` UNDER 44: ${small}` : ''}${sideways}${overlaps}${marks}${spread}${spans}${linkShown}${rings}${wideAt}${figs}${m.errors.length ? ` ERRORS: ${m.errors.length}` : ''}`);
 }
 console.log('forced', JSON.stringify(report.forced));
 console.log(lines.join('\n'));
 for (const at of ['01@390', '01@320']) console.log(at, JSON.stringify(report.samples[at].firstScreen));
+for (const at of ['10@390', '10@320']) if (report.samples[at].linkTap) console.log(at, 'link tap', JSON.stringify(report.samples[at].linkTap));
 console.log('fonts', JSON.stringify(report.fonts));
 for (const [s, w] of Object.entries(report.walks)) console.log(`walk ${s}:`, w.steps.map((x) => `${x.key}->${x.pressed}/${x.night || '-'}${x.more ? '+more' : ''}${x.lastNightShown ? '+last' : ''}`).join(' '), w.errors.length ? `ERRORS ${w.errors.length}` : '');
 console.log('refused requests:', refused.length);
@@ -590,6 +711,25 @@ for (const [at, m] of Object.entries(report.samples)) {
   if (m.plotShape && Math.abs(m.plotShape.height - m.plotShape.boxHeight) > 0.5) faults.push(`${at}: the plot is ${m.plotShape.height} px high, the box's proportion gives ${m.plotShape.boxHeight}`);
   if (m.datesMeet && (m.datesMeet.entryToday || m.datesMeet.todayReview)) faults.push(`${at}: the today date meets another date (${m.datesMeet.entryToday} and ${m.datesMeet.todayReview} px²)`);
   if (m.errors.length) faults.push(`${at}: ${m.errors.length} errors or warnings: ${m.errors[0].slice(0, 120)}`);
+  // Amendment D, IE-6: a chosen pin's span on the plot's foot, its guide from the mark to inside the span.
+  for (const s of (m.spread ? m.spread.states : [])) {
+    const g = s.span;
+    if (!g) { faults.push(`${at}: with pin ${s.chosen} chosen, no span is drawn`); continue; }
+    if (!g.guideEndInside) faults.push(`${at}: with pin ${s.chosen} chosen, the guide ends ${g.guideEndFromMiddle} px from its span's middle, outside the span (${g.width} px wide)`);
+    if (Math.abs(g.guideEndFromFoot) > 0.5 || Math.abs(g.footFromPlot) > 0.5 || !g.level) faults.push(`${at}: with pin ${s.chosen} chosen, the span or the guide's end is off the plot's foot (${g.footFromPlot}, ${g.guideEndFromFoot} px)`);
+    if (Math.abs(g.guideStartFromMark[0]) > 1 || Math.abs(g.guideStartFromMark[1]) > 1) faults.push(`${at}: with pin ${s.chosen} chosen, the guide starts ${g.guideStartFromMark.join(', ')} px off the mark's centre`);
+    if (!(g.width > 0)) faults.push(`${at}: with pin ${s.chosen} chosen, the span is ${g.width} px wide`);
+  }
+  // IE-3: each name tile's words inside it, broken only at a space.
+  for (const w of m.nameWords) {
+    if (w.outside.length) faults.push(`${at}: ${w.name}'s words leave its tile: ${w.outside.join(' | ')}`);
+    if (w.broken.length) faults.push(`${at}: ${w.name}'s words break inside a word: ${w.broken.join(' | ')}`);
+  }
+  // IE-9: the link drawn on a narrow page alone, and only where a pin is chosen.
+  const narrowPage = m.rootWidth !== null && m.rootWidth < 340;
+  if (m.pins.length && (!m.link || m.link.shown !== narrowPage)) faults.push(`${at}: the link to the panel is ${m.link && m.link.shown ? 'drawn' : 'not drawn'} on a page ${m.rootWidth} px wide`);
+  if (!m.pins.length && m.link) faults.push(`${at}: a link to the panel with no pin`);
+  if (m.linkTap && (!m.linkTap.after.panelInView || m.linkTap.after.hash !== `#${m.linkTap.after.panelId}`)) faults.push(`${at}: a tap on the link left the panel's top at ${m.linkTap.after.panelTop} px, the address at ${m.linkTap.after.hash}`);
 }
 for (const [s, w] of Object.entries(report.walks)) {
   w.steps.forEach((x, k) => { if (x.focused !== k || x.pressed !== k) faults.push(`walk ${s}: Tab ${k + 1} focused pin ${x.focused} and ${x.key} left pin ${x.pressed} pressed`); });
@@ -602,6 +742,10 @@ for (const [s, w] of Object.entries(report.walks)) {
   if (f.shadows.some((s) => s !== 'none')) faults.push(`forced palette: a ring keeps its shadow (${f.shadows.join(' | ')})`);
   if (!f.strokeCount || f.strokes.some((s) => s !== f.text) || f.inks.some((s) => s !== f.text)) faults.push(`forced palette: the chart draws ${[...f.strokes, ...f.inks].join(', ')}, not the system's text colour ${f.text}`);
   if (f.errors.length) faults.push(`forced palette: ${f.errors.length} errors or warnings`);
+  // IE-8: the second mark and the foot, in the system's colours; the guide at full strength.
+  if (!f.held.ring.length || [...f.held.ring, ...f.held.centre].some((c) => c !== f.text)) faults.push(`forced palette: the second mark draws ${[...f.held.ring, ...f.held.centre].join(', ')}, not the system's text colour`);
+  if (!f.pieces.length || f.pieces.some(([kind, c]) => c !== (kind === 'filled' ? f.text : f.grey))) faults.push(`forced palette: the foot's pieces are ${f.pieces.map((p) => p.join(' ')).join(', ')}`);
+  if (f.guideOpacity.some((o) => o !== '1') || f.spanStroke.some((c) => c !== f.text)) faults.push(`forced palette: the guide's strength is ${f.guideOpacity.join(', ')}, the span's colour ${f.spanStroke.join(', ')}`);
 }
 if (refused.length) faults.push(`${refused.length} requests refused: ${refused.slice(0, 3).join(' ')}`);
 console.log(`faults: ${faults.length}`);

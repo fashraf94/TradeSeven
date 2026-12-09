@@ -24,7 +24,7 @@
 // "Last night" is left out while the selected pin's night is the newest (repeatsLastNight).
 //
 // THE PANEL'S ID (Amendment D, IE-9). The pin panel takes an id from useId, and the chart block's link under the legend
-// points to it, so on a phone, where the panel stands below the names, a reader can go from the chart to it.
+// points to it, so on a narrow page, where the panel stands below the names, a reader can go from the chart to it.
 //
 // THE HUB'S RULES (spec RP-1, RP-7, RP-13). No effect, timer, listener, observer or read; no ref and no measure; event
 // handlers are React props. Imports: React, the model, this folder's parts and style, and the book's (PracticeField/).

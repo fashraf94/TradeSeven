@@ -833,8 +833,9 @@ const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid H
 const mayTouch = (r) => (r.at === '' && r.selector === '.ip-pin:focus-visible')
   || (r.at === '' && POINT_SIZE.test(r.selector) && /^r: var\(--ip-[a-z-]+-r\);$/.test(r.body))
   || (r.at === FORCED_AT && r.body.split(';').map((d) => d.trim()).filter(Boolean).every((d) => FORCED_DECLARATION.test(d)))
-  // Amendment D, IE-9: the link to the panel, hidden on a wide page and touched nowhere else.
-  || (r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`) && r.selector === '.ip-to-panel' && r.body === 'display: none;');
+  // Amendment D, IE-9: the link to the panel, hidden, and drawn on the narrow layout alone; touched nowhere else.
+  || (r.at === '' && r.selector === '.ip-to-panel' && r.body === 'display: none;')
+  || (r.at.endsWith(`(max-width: ${NARROW_BELOW_PX - 0.02}px)`) && r.selector === '.ip-to-panel' && r.body === 'display: block;');
 
 /** Each scan, the defects planted to prove it sees them, and a clean module it passes. */
 const SCANS = [
@@ -1245,9 +1246,9 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     expect(touching(IP_CSS)).toEqual([]);
     // The rules that may: as many as there are of each, and no more.
     const AT_WORD = '@' + 'container';
-    const kindOf = (r) => (r.at === FORCED_AT ? 'forced' : r.at ? 'wide' : r.selector === '.ip-pin:focus-visible' ? 'focus' : 'size');
+    const kindOf = (r) => (r.at === FORCED_AT ? 'forced' : r.at ? 'narrow' : r.selector === '.ip-pin:focus-visible' ? 'focus' : r.selector === '.ip-to-panel' ? 'link' : 'size');
     expect(rulesOf(IP_CSS).filter(mayTouch).map(kindOf)).toEqual([
-      'size', 'size', 'size', 'size', 'size', 'focus', 'wide', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
+      'size', 'size', 'size', 'size', 'size', 'focus', 'link', 'narrow', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
     for (const rule of ['.ip-pin { pointer-events: none; }', '[data-ip-text-form] { position: static !important; }', '[data-ip-mark-for] { display: none; }',
       '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }',
       '.ip-page [data-ip-end] { r: 0; }', '.ip-page [data-ip-end] { r: var(--ip-end-r); visibility: hidden; }', '.ip-page [data-ip-points] circle { r: var(--ip-end-r); }',
@@ -1255,9 +1256,10 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       '@media (forced-colors: active) { .ip-page [data-ip-guide] { border-color: Canvas !important; } }',
       // Amendment D: the chosen pin's span and the link to the panel.
       '@media (forced-colors: active) { .ip-page [data-ip-span] { display: none !important; } }', '.ip-page [data-ip-span] { visibility: hidden; }',
-      '.ip-page svg line { stroke-width: 0; }', '.ip-to-panel { display: none; }', '.ip-page a { pointer-events: none; }',
+      '.ip-page svg line { stroke-width: 0; }', '.ip-to-panel { display: block; }', '.ip-page a { pointer-events: none; }',
       `${AT_WORD} idea-page (min-width: ${WIDE_FROM_PX}px) { .ip-to-panel { display: block; } }`,
-      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: none; } }`]) {
+      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: none; } }`,
+      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: block; visibility: hidden; } }`]) {
       expect(touching(`${IP_CSS}\n${rule}`).length, rule).toBeGreaterThan(0);
     }
   });
@@ -2131,11 +2133,12 @@ describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () =
       expect([host.querySelectorAll('a, [href]').length, panelOf(host)], `sample ${n}`).toEqual([0, null]);
     }
   });
-  it('IE-9: the link is drawn on a phone and a narrow page and hidden from 900 px, by the page\'s one rule for it: nothing new on a wide page', () => {
-    expect(rulesOf(IP_CSS).filter((r) => /to-panel/.test(r.selector)).map((r) => [r.at.endsWith(`(min-width: ${WIDE_FROM_PX}px)`), r.selector, r.body]))
-      .toEqual([[true, '.ip-to-panel', 'display: none;']]);
-    expect(wideRule('.ip-to-panel')).toBe('display: none;');
-    // Nothing in its own style hides it below 900 px.
+  it('IE-9: the link is drawn on the narrow layout alone, by the page\'s two rules for it: hidden, then drawn under 340 px; nothing new on a phone or a wide page', () => {
+    const narrow = `(max-width: ${NARROW_BELOW_PX - 0.02}px)`;
+    expect(rulesOf(IP_CSS).filter((r) => /to-panel/.test(r.selector)).map((r) => [r.at === '' ? 'every width' : r.at.endsWith(narrow) ? 'narrow' : r.at, r.selector, r.body]))
+      .toEqual([['every width', '.ip-to-panel', 'display: none;'], ['narrow', '.ip-to-panel', 'display: block;']]);
+    expect(wideRule('.ip-to-panel')).toBe('0 rules');
+    // Nothing in its own style hides it on a narrow page, or draws it on another.
     const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
     expect(link.className).toBe('ip-to-panel');
     expect(['display', 'visibility', 'width', 'height', 'position', 'clip', 'opacity', 'overflow'].map((p) => styleOf(link, p))).toEqual(Array(8).fill(null));
