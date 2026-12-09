@@ -64,7 +64,7 @@ Citations are to `37f3415b`.
   - `:332` is R40's plant. Two pins on session 30, inside a gap, no longer stand at one place.
   - `:190` checks every view whose pins move: no pin stands on a session the path does not pass.
   - Lens B found that no view of `:190` reaches the entry (B6, §5). `:215` piles three pins by the entry of sample 1: the two that cannot clear stop together at the entry's close, on the path.
-- **The twelve samples' pin places don't change.** Main's spread and this one give the same places, bit for bit, on all ten samples with a chart. Row `:127` checks that only sample 10's pins move; row `:146` checks its five places.
+- **The twelve samples' pin places don't change.** Main's spread and this one give the same places, bit for bit, on all ten samples with a chart. Row `:127` checks that only sample 10's pins move; row `:144` checks its five places.
 - **Two edges** of the path are questions (IQ-83).
 
 ### IE-8: forced colours, outside the chart
@@ -201,14 +201,22 @@ Lens B confirmed several more:
 
 ### 6.1 The rows
 
-| File | On `main` | Now | New | Changed | Reads a changed helper |
-|---|---|---|---|---|---|
-| `ideaPageModel.test.js` (I1's) | 446 | 473 | 28 | 24 | 212 |
-| `build-sample-views.test.js` (I1's) | 66 | 70 | 4 | | |
-| `ideaPageSpread.test.js` | 54 | 66 | 32 | | 6 |
-| `IdeaPage.jsdom.test.jsx` | 371 | 415 | 51 | 43 | 10 |
+| File | On `main` | Gone | New | Now | Changed | Reads a changed helper |
+|---|---|---|---|---|---|---|
+| `ideaPageModel.test.js` (I1's) | 446 | 1 | 28 | 473 | 24 | 212 |
+| `build-sample-views.test.js` (I1's) | 66 | | 4 | 70 | | |
+| `ideaPageSpread.test.js` | 54 | 20 | 32 | 66 | | 6 |
+| `IdeaPage.jsdom.test.jsx` | 371 | 7 | 51 | 415 | 43 | 10 |
 
 The census matched each row's block against `main`'s by its full name. "Changed" counts a row whose own block changed. "Reads a changed helper" counts a row whose block is the same but names a top-level binding that is new or changed. In I1's file, all 212 of those read only the rule tables (`DEFECTS`, `ALLOWED`), to which C-21 and IE-5 added lines. The folder now holds 1,024 rows, all passing.
+
+**Gone from `main`: 28 row names.** None of them is a check dropped. Rows are matched by full name, so a renamed row counts as one gone and one new.
+- **25 were renamed, and their rows run on.**
+  - The tab-order row of each of seven samples now ends "then the link to the panel (IE-9)".
+  - "every rule from C-1 to C-20 has a row" now reads C-21.
+  - In the spread's file, "on the idea's drawn line" now reads "on the path" (IE-7). That covers seven sample rows and the six moving views, which gained two views beside them.
+  - AD-1's four planted rows, which stepped a pin over a gap, became IE-7's: the pin now slides along the level.
+- **3 went for good:** the spread's sample row for samples 2, 8 and 12. Those samples have no pins, so the row checked nothing there. The row now runs only on the samples that draw pins, and checks that it found them (`06cd0515`).
 
 **Rows to cover: 198.** That is every new and changed row, and every helper row outside those 212.
 
@@ -231,7 +239,7 @@ The census matched each row's block against `main`'s by its full name. "Changed"
 
 **The first run, and what changed after it.** 73 mutants were killed at once. Seven were partial: rows they were written for stayed green. None of the seven needed a change to the code or the rows; each mutant, or its list of rows, was aimed wrong.
 - **B274 to B277** changed the sample files. The builder's rows read the builder's own output, so they could not see that. All four now change the builder's lines, and die. B340 keeps the file mutant: `--check` from the command line and row 8's byte-for-byte row see it.
-- **B278** listed the `--check` row at `:314`, which builds its own files, so a builder mutant cannot fail it. It now lists the command-line row, which it fails.
+- **B278** listed the `--check` row at `build-sample-views.test.js:314`, which builds its own files, so a builder mutant cannot fail it. It now lists the command-line row (`:336`), which it fails.
 - **B279**, main's spread restored, listed two rows that hold under main's spread too, because sample 9's gap is at its end. B280 to B285 kill both rows.
 - **B296**, the guide's start moved to the span's middle, listed the IE-6 row of every sample. That move shows only where a pin moved, which is sample 10 alone.
 
@@ -405,7 +413,7 @@ Ratify both, or should the model put such a pin on the level?
 - **No rule of the mount's that gives a button a layer of its own.**
   - Spread pins' marks no longer meet, but their 44 px buttons still share area where pins stand close.
   - A transform, opacity, filter, `will-change`, `isolation` or `z-index` on `button` would put each pin's mark under the next pin's button.
-  - Row 6 bars these on the page's own buttons and in its stylesheet (`IdeaPage.jsdom.test.jsx:781-830`, `:1278`). A global rule from the mount is outside its reach.
+  - Row 6 bars these on the page's own buttons and in its stylesheet (`IdeaPage.jsdom.test.jsx:781-811`, `:1278`). A global rule from the mount is outside its reach.
   - The harness draws with the app's own stylesheets, so the app's global rules are already in the pictures and the measures.
 - **No rule of the mount's for the page's classes.** The page's stylesheet uses global class names that begin `ip-` (`ideaPageStyle.js:87-147`), `ip-to-panel` among them. From 900 px its two rows' wrappers are `display: contents` (`:128`), so their four groups are one grid's items (ID-11). A mount rule that set `display`, `grid-row` or `grid-column` on one of those classes would break the wide page. A rule that hides `a`, `[href]` or `:any-link` inside the hub would hide the link.
 - **No container named `idea-page` or `ip-so-far` on an ancestor.** Those are the page's own containers (`ideaPageStyle.js:87`, `:103`).
