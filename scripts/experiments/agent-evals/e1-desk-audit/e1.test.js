@@ -769,13 +769,13 @@ describe('the blind packet (prompt §8)', () => {
   });
 
   it('the packet shows [horizon], its header names both masks, and the key counts each', () => {
-    const thesis = 'The long idea: JPM over 60 sessions, with rising 10-session trends.';
+    const thesis = 'The long idea: JPM over 60 sessions, a 60-session window, with rising 10-session trends.';
     const records = [{ ...rec({ deskKey: 'SH', arm: 'A', draw: 1, drafts: [['JPM']] }), drafts: [{ index: 0, slot: 'long', counted: true, names: ['JPM'], lines: [], thesis, checks: { passes: true, refusals: [] } }] }];
     const p = blindPacketOf(records, { [NIGHT]: TABLE });
-    expect(p.markdown).toContain('"The [slot] idea: JPM over [horizon], with rising 10-session trends."');
+    expect(p.markdown).toContain('"The [slot] idea: JPM over [horizon], a [horizon] window, with rising 10-session trends."');
     expect(p.markdown).toContain('shown as [slot] or [horizon]');
     expect(p.markdown).not.toMatch(/position size or horizon/);
-    expect(p.key[0]).toMatchObject({ thesis, slotWordsMasked: 1, horizonWordsMasked: 1 });
+    expect(p.key[0]).toMatchObject({ thesis, slotWordsMasked: 1, horizonWordsMasked: 2 });
   });
 });
 
