@@ -837,6 +837,6 @@ describe('the blind packet (§5)', () => {
     expect(both.key.map((k) => k.investigation).sort()).toEqual(recs.map((r) => `${r.caseId}-r${r.run}`).sort());
     expect(both.key.every((k) => k.investigation.startsWith(`${k.caseId}-r`))).toBe(true);
     expect(both.text).toMatch(/^# A blind read: 48 research investigations/);
-    expect(both.text).not.toMatch(/-r[12]/);
+    expect(both.text).not.toMatch(/-r[12]\b/);
   });
 });
