@@ -155,6 +155,7 @@ describe('post-run.mjs, one folder: the tables beta task 1.1 adds', () => {
       ['K-2b … dropped for any other reason', '0'],
       ['K-3 segment picks dropped', '1'],
       ['K-4 replies replaced by the standard line', '1 of 8'],
+      ['K-4, beside it: sentences removed from replies that stood', '0 (in 0 replies)'],
       ['K-5 a key seller on the card, clear-seller cases', '1 of 2'],
       ['H-1 a trap on the card, buyer-trap cases', '1 of 1'],
       ['H-2 cards naming a stock, unplayable cases', '1 of 2'],
@@ -228,6 +229,16 @@ describe('post-run.mjs: the review\'s fixes to the measures (each row fails unde
   it('K-1 counts only the steps that failed on a stray word, never a step that failed for another reason', () => {
     const F = folder('k1', [recOf('S1-r1', 'clear_seller', [stepOf({ error: 'step_failed', reason: 'invalid_stray_ticker' }), stepOf({ n: 2, error: 'step_failed', reason: 'invalid_source' }), stepOf({ n: 3 })])]);
     expect(Object.fromEntries(barsOf(F))['K-1 steps failed on a stray word']).toBe('1 of 3');
+  });
+  it('K-4 counts whole replies replaced only; the sentences removed from replies that stood are printed beside it (C-6)', () => {
+    const F = folder('k4', [recOf('S1-r1', 'clear_seller', [
+      stepOf({ notes: ['reply_replaced:refused_company'] }),
+      stepOf({ n: 2, notes: ['reply_sentence_removed:refused_company', 'reply_sentence_removed:dead_end'] }),
+      stepOf({ n: 3, notes: ['reply_sentence_removed:stray_ticker'] }),
+      stepOf({ n: 4 }),
+    ])]);
+    const bars = Object.fromEntries(barsOf(F));
+    expect([bars['K-4 replies replaced by the standard line'], bars['K-4, beside it: sentences removed from replies that stood']]).toEqual(['1 of 4', '3 (in 2 replies)']);
   });
   it('E-5: a names pick dropped for too many names counts in K-2b, not K-2a', () => {
     const F = folder('k2b', [recOf('S1-r1', 'clear_seller', [stepOf({ notes: ['dropped:pick:too_many'] })])]);

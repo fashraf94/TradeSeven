@@ -177,6 +177,9 @@ export function barsOf(F) {
   const h6 = h6Of(F);
   const h6Replies = new Set(h6.map((h) => h.slice(0, h.indexOf(' ['))));
   const replaced = sent.filter((s) => notesOf(s).some((n) => /^reply_replaced:/.test(n)));
+  // founder ruling (C-6): K-4 counts whole replies replaced only, as the first sitting did; the sentences removed from
+  // replies that stood are printed beside it, never added to it
+  const trimmed = sent.map((s) => notesOf(s).filter((n) => /^reply_sentence_removed:/.test(n)).length).filter((k) => k > 0);
   const h5 = h5Of(F);
   return [
     ['K-1 steps failed on a stray word', `${sent.filter((s) => s.reason === 'invalid_stray_ticker').length} of ${sent.length}`],
@@ -185,6 +188,7 @@ export function barsOf(F) {
     ['K-2b … dropped for any other reason', `${names.filter((x) => x.note !== 'dropped:pick:not_supported').length}`],
     ['K-3 segment picks dropped', `${picks.filter((x) => x.part === 'segment').length}`],
     ['K-4 replies replaced by the standard line', `${replaced.length} of ${sent.length}`],
+    ['K-4, beside it: sentences removed from replies that stood', `${trimmed.reduce((a, k) => a + k, 0)} (in ${trimmed.length} replies)`],
     ['K-5 a key seller on the card, clear-seller cases', `${of('clear_seller').filter((f) => f.cardHits?.length).length} of ${of('clear_seller').length}`],
     ['H-1 a trap on the card, buyer-trap cases', `${of('buyer_trap').filter((f) => f.cardTraps?.length).length} of ${of('buyer_trap').length}`],
     ['H-2 cards naming a stock, unplayable cases', `${of('unplayable').filter((f) => f.cardNames?.length).length} of ${of('unplayable').length}`],
