@@ -303,7 +303,10 @@ export function validateBuildTurn(output, ctx) {
     summary: null, lines: { support: null, complication: null, missing: null }, nextAction: null,
   }, ctx);
   if (!b1.ok) return b1;
-  const notes = [...preNotes, ...b1.notes];
+  // A1: B1's "every finding dropped" plain line is the builder's to decide — only when this step landed nothing
+  const ALL_DROPPED = 'reply_replaced:all_findings_dropped';
+  const allDropped = b1.notes.includes(ALL_DROPPED);
+  const notes = [...preNotes, ...b1.notes.filter((n) => n !== ALL_DROPPED)];
   const drop = (what, rule) => { notes.push(`dropped:${what}:${rule}`); };
 
   // This turn's tempIds → their minted ids, as B1 gives them (beta task 1.1, A1: a finding B1 dropped leaves a gap, so
@@ -495,8 +498,9 @@ export function validateBuildTurn(output, ctx) {
   // strengthen) — the schema gives the model no part to write (S-1). A research goal's pick is a value and one reason
   // with no refs (S-2), so it rests on nothing and its reason may state no number; the `pick` goal's reasons each cite
   // findings already on the record (rule 6), and the pick rests on the findings its kept reasons cite.
-  /** A names pick's refused companies (B2; change 1): { index, token, symbol | null }. */
+  /** A names pick's refused companies (B2; change 1): { index, token, symbol | null }; `pickAll`: every company it names. */
   let refusedPick = [];
+  let pickAll = [];
   if (takes('pick')) {
     const p = output.pick;
     const recordOnly = goal === 'pick';
@@ -534,6 +538,7 @@ export function validateBuildTurn(output, ctx) {
       // dropped, as before. What "supported" means does not change.
       const read = namesPickOf(p.value, { supportedAfter, names, universe });
       refusedPick = read.refused;
+      pickAll = read.all;
       const kept = read.symbols.filter((s) => supportedAfter.includes(s));
       value = kept.length >= L.namesMin && kept.length <= L.namesMax ? kept : null;
       narrowNotes = read.refused.map((r) => `narrowed:pick:${r.symbol ?? `#${r.index}`}:not_supported`);
@@ -542,13 +547,15 @@ export function validateBuildTurn(output, ctx) {
     if (!fail && value === null) fail = pickPart === 'names' ? 'not_supported' : 'not_a_choice';
     if (!fail && !reason) fail = 'length';
     // B3: a research goal's pick reason is held to the reply's own rule — a number counts when a Source-backed finding
-    // on the record, as this turn leaves it, holds it. One that still fails costs the reason, never the pick: the card
-    // shows the pick with no reason. The `pick` goal's reason is read as before (its kept reasons' own findings).
+    // on the record, as this turn leaves it, holds it. A number that still fails costs the reason, never the pick: the
+    // card shows the pick with no reason. Every other rule (a stray word, a forbidden pattern, the wording) still drops
+    // the pick, as before (A1's table: "unchanged"). The `pick` goal's reason is read as before.
     let shownReason = reason;
     if (!fail && recordOnly) fail = lineFail(reason, verifiedOf(ids));
     else if (!fail) {
       const rf = lineFail(reason, recordVerified);
-      if (rf) { notes.push(`dropped:pick.reason:${rf}`); shownReason = ''; }
+      if (rf === 'unsupported_number') { notes.push(`dropped:pick.reason:${rf}`); shownReason = ''; }
+      else fail = rf;
     }
     if (fail) {
       drop('pick', fail);
@@ -568,7 +575,7 @@ export function validateBuildTurn(output, ctx) {
   // The reply (K-4): B1's, already cut to MODEL_REPLY_MAX (320) at a sentence's end, with B1's failing sentences removed.
   // Replaced by the plain line when it cannot stand — B1 replaced it, it breaks the builder's own wording, the goal's own
   // proposal is missing, or everything the step proposed was dropped and that was more than a pick.
-  let reply = b1.reply;
+  let reply = allDropped ? b1.replyKept : b1.reply;
   const mainOf = (g, p) => MAIN[g] ?? (g === 'strengthen' && p === 'why' ? 'why' : null);
   // A `direction` turn is held to the reply rule of the goal it was asked as (refuter SPL-1) — only when it offered that
   // goal's own proposal: it is told to make one only when what it finds supports it, so a reply with none can stand.
@@ -587,6 +594,7 @@ export function validateBuildTurn(output, ctx) {
   const pickOnly = pickMade && offered.length === 1 && offered[0] === 'pick';
   const namesDead = deadEnd && namesAListedCompany(reply, universe);
   const replaceFor = notes.some((n) => n.startsWith('reply_replaced:')) ? 'b1'
+    : allDropped && !landed ? 'all_findings_dropped'
     : runOn ? 'too_long'
     : reply && promisesService(reply, partnerName) ? 'service_promise'
       : reply && builderWordingOf(reply, partnerName) ? 'builder_wording'
@@ -613,7 +621,8 @@ export function validateBuildTurn(output, ctx) {
     // Change 1: a reply may not keep recommending a company the server refused — each sentence naming one goes (when
     // unsure, it goes). Q-5 (iii): at a dead end, each sentence naming a listed company goes. Removed whole, by change
     // 2's units. Then the server's own lines; with no sentence left, the plain line stands in.
-    const refused = namesPick ? refusedPick : [];
+    // a pick dropped whole refuses every company it names; a narrowed one, those left off
+    const refused = namesPick ? (pickDropped ? pickAll : refusedPick) : [];
     const mentionsRefused = refusedMentionOf(refused, { output, names, universe });
     let removedFor = null;
     const units = removalUnitsOf(reply).filter((unit) => {
@@ -685,12 +694,14 @@ export function narrowedLineOf(symbol, names = {}) {
  * it is, by isSameCompany (as the why's reasons read a name) — two or none is no company. "X (Y)" reads X, then Y. A
  * token no supported company answers to keeps a symbol only when it is one, or the one company of this turn's names it
  * is, so the server's line can name it; else it is refused unresolved (`symbol` null). Never a lookup on the game list.
- * @returns {{ symbols: string[], refused: { index: number, token: string, symbol: string|null }[] }}
+ * `all`: every company the pick names (a pick dropped whole refuses each of them — change 1).
+ * @returns {{ symbols: string[], refused: { index: number, token: string, symbol: string|null }[], all: object[] }}
  */
 function namesPickOf(value, { supportedAfter, names = {}, universe = gameUniverse }) {
   const tokens = clean(value).split(TOKEN_SPLIT).map((s) => s.replace(/[.;:!?]+$/, '').trim()).filter((s) => s && !NAME_TAIL.test(s));
   const symbols = [];
   const refused = [];
+  const all = [];
   const one = (list) => (list.length === 1 ? list[0] : null);
   const byName = (t, among) => one(among.filter((s) => isSameCompany(t, { symbol: s, name: names[s] }, universe)));
   tokens.forEach((token, index) => {
@@ -709,15 +720,17 @@ function namesPickOf(value, { supportedAfter, names = {}, universe = gameUnivers
     if (found.length === 0) {
       const named = forms.map((f) => byName(f, Object.keys(names))).find(Boolean) ?? null;
       refused.push({ index, token, symbol: named });
+      all.push({ index, token, symbol: named });
       return;
     }
     for (const s of found) {
       if (symbols.includes(s) || refused.some((r) => r.symbol === s)) continue;
+      all.push({ index, token, symbol: s });
       if (supportedAfter.includes(s)) symbols.push(s);
       else refused.push({ index, token, symbol: s });
     }
   });
-  return { symbols, refused };
+  return { symbols, refused, all };
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -731,21 +744,37 @@ function refusedMentionOf(refused, { output, names = {}, universe = gameUniverse
   if (refused.length === 0) return () => false;
   const given = [...(Array.isArray(output?.findings) ? output.findings : []), ...(Array.isArray(output?.companies) ? output.companies : [])]
     .map((x) => ({ candidate: x?.symbolCandidate, name: clean(x?.companyName) })).filter((x) => x.name);
+  const gameNames = Object.entries(GAME_COMPANY_NAMES);
   const tests = refused.map((r) => {
-    const forms = new Set([r.token, ...[/\(([^)]*)\)/.exec(r.token)?.[1]].filter(Boolean), r.token.replace(/\s*\([^)]*\)/g, '')].filter((s) => s && s.trim()));
-    const words = [...forms].map((w) => [w, 'i']);
-    if (r.symbol) {
-      words.push([r.symbol, '']);
-      const stored = [names[r.symbol], GAME_COMPANY_NAMES[r.symbol]].filter((n) => typeof n === 'string' && n);
-      for (const n of stored) forms.add(n);
-      for (const g of given) {
-        if (resolveSymbol(g.candidate, universe) === r.symbol || stored.some((n) => isSameCompany(g.name, { symbol: r.symbol, name: n }, universe))) forms.add(g.name);
+    const inner = /\(([^)]*)\)/.exec(r.token)?.[1]?.trim();
+    const forms = new Set([r.token, inner, r.token.replace(/\s*\([^)]*\)/g, '').trim()].filter(Boolean));
+    // For removal only: an unresolved token learns its symbol from this answer's own company entries, or from the ONE
+    // game company whose name it is — never to land anything.
+    const symbols = new Set(r.symbol ? [r.symbol] : []);
+    if (!r.symbol) {
+      for (const f of [...forms]) {
+        for (const g of given) if (sameWords(g.name, f) && resolveSymbol(g.candidate, universe)) symbols.add(resolveSymbol(g.candidate, universe));
+        const game = gameNames.filter(([s, n]) => isSameCompany(f, { symbol: s, name: n }, universe));
+        if (game.length === 1) symbols.add(game[0][0]);
       }
     }
-    return (unit) => words.some(([w, flags]) => wordIn(unit, w, flags)) || [...forms].some((n) => namesCompany(unit, { symbol: r.symbol ?? '', name: n }));
+    for (const s of symbols) {
+      const stored = [names[s], GAME_COMPANY_NAMES[s]].filter((n) => typeof n === 'string' && n);
+      for (const n of stored) forms.add(n);
+      for (const g of given) {
+        if (resolveSymbol(g.candidate, universe) === s || stored.some((n) => isSameCompany(g.name, { symbol: s, name: n }, universe))) forms.add(g.name);
+      }
+    }
+    // A ticker-shaped form is matched only as written, in capitals ("SO" never removes "so"); a name, as namesCompany
+    // reads one (its core, or a distinctive word), whatever its case.
+    const exact = [...symbols, ...[...forms].filter((f) => TICKER_SHAPED.test(f))];
+    const named = [...forms].filter((f) => !TICKER_SHAPED.test(f));
+    return (unit) => exact.some((w) => wordIn(unit, w, '')) || named.some((n) => wordIn(unit, n, 'i') || namesCompany(unit, { symbol: '', name: n }));
   });
   return (unit) => tests.some((t) => t(unit));
 }
+/** A word that could be a ticker: one to five capitals, with at most one dotted or hyphened letter. */
+const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
 
 /** The kept sentences, then the server's lines, within `max`: whole sentences only, the last ones first to go. */
 function fitUnits(units, lines, max) {

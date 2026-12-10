@@ -948,10 +948,14 @@ export function validateStepTurn(output, ctx) {
       reply = kept.join(' ');
     }
   }
-  // A1: a step whose every finding was dropped is still a step that ran, and says so with the plain line.
-  if (rawFindings.length > 0 && droppedTemp.size === rawFindings.length && !notes.some((n) => n.startsWith('reply_replaced:'))) {
+  // A1: a step whose every finding was dropped, and that landed nothing else (no summary, no claim), is still a step
+  // that ran, and says so with the plain line. `replyKept` is the reply before that line: the builder decides by what
+  // its own step landed (a pick resting on earlier findings can).
+  const replyKept = reply;
+  const allDropped = rawFindings.length > 0 && droppedTemp.size === rawFindings.length;
+  if (allDropped && summary === null && !built.some((f) => f.kind === 'idea') && !notes.some((n) => n.startsWith('reply_replaced:'))) {
     notes.push('reply_replaced:all_findings_dropped');
-    reply = replacedReplyOf(built.length, summary !== null);
+    reply = replacedReplyOf(built.length, false);
   }
   // KB-1: the KB method's three checks, after every B1 rule — on a `kb` turn only (Rule 4).
   const kb = kbTurnFailOf({ method, findings: built, nextActionId, current: [...afterById.values()], summaryText, replyText, partnerName });
@@ -959,7 +963,7 @@ export function validateStepTurn(output, ctx) {
   // A1: the builder maps its refs through these, never by position — a dropped finding leaves a gap.
   const tempIds = Object.fromEntries([...temp].filter(([t]) => !droppedTemp.has(t)));
   // excusedNames: rule (d)'s names, so the builder's lines read the same wider scan (ruling Q-7).
-  return { ok: true, findings: built, summary, lines, reply, notes, tempIds, droppedTempIds: [...droppedTemp], excusedNames };
+  return { ok: true, findings: built, summary, lines, reply, notes, tempIds, droppedTempIds: [...droppedTemp], excusedNames, replyKept };
 }
 
 // ── the KB method's three checks (Amendment A §A4.6; KB-1) ─────────────────────
