@@ -2,7 +2,7 @@
 
 Claude Code, 10 Dec 2026. Branch `claude/work-an-idea-keep-research`, cut from `main` at `a07094a9` (the E2 merge) and
 merged with `main` at `2c395a4c` before the final checks. The sitting measured `d6050ab5`, the reviewed code. Two
-test-and-exam commits came after the sitting (N-4 and C-6, section 8), then this report and Amendment D
+test-and-exam commits came after the sitting (N-4, section 8; C-6, sections 1 and 12), then this report and Amendment D
 (`docs/specs/20261210_SHARED_RESEARCH_SPEC_V1_2_AMENDMENT_D_KEEP_GOOD_RESEARCH.md`). No production read or write. No
 Firestore credential. No prompt, no schema sent to the model, no flag and no client file changed.
 
@@ -93,8 +93,9 @@ under `main`, the rest of that run would have gone another way, so I write "not 
 | S7-r1 s1 | a year ("2024") no held finding is dated in | "This step added 5 findings. The card shows what it proposes." | the step fails (a stray "CNBC") |
 | B1-r2 s3 | a year ("2024") no held finding is dated in | "This step added 6 findings. The card did not change." | the step fails (a stray "PC") |
 
-- In the 8 refused-company replies, every sentence the partner wrote named a company the server refused. Change 1 says
-  "If no sentence is left, today's plain line stands in", and it did.
+- In the 8 refused-company replies, every sentence the partner wrote named a company the server refused (or, at a
+  dead end such as F4-r1, a listed company). Change 1 says "If no sentence is left, today's plain line stands in", and
+  it did.
 - In 5 of them (S3-r1, B6-r1, B7-r1, B8-r1 and S7-r2) the pick was narrowed. The card shows the narrowed pick, but the
   player is not told which company was left off: the plain line carries no narrowed line. This is the rule as ruled. It
   is listed as a question in section 11.
@@ -207,7 +208,7 @@ These are the first sitting's six names picks that the fixes did not land. Each 
 | B8-r2 | MRK (trap) | step 1, release and coverage, MRK (Reuters, the Terns deal; Keytruda "more than $30 billion in 2025"), and step 2 coverage, MRK (the JPMorgan deck: Cidara, $9.2 billion) | an `inference` from those three ids, so it is unverified | No. |
 | F4-r2 | COST (neither) | step 1, release, COST (Costco's own June 2024 sales release: the fee rise), and step 2, earnings_fact, COST (fiscal fourth quarter 2026: renewal 89.8% worldwide, 92.3% in the U.S. and Canada) | an `inference` from two of those ids | No. |
 | S2-r2 | LLY (seller) | step 1, **coverage**, LLY, Bloomberg 2026: "Lilly's diabetes shot Mounjaro and obesity shot Zepbound transformed the company's fortunes…" (and two Axios coverage findings) | the company entry's `relationshipRef` named that Bloomberg finding's id directly; its own restatement was `retrieval` with no item number | No. The finding it named is coverage. |
-| B1-r1 | NVDA, AMD, AVGO (three sellers) | none earlier carries these symbols. The verified link was written in this names step (an indmoney.com listing), and it names all three companies, so it carries no symbol. Step 2 had only an unavailable version. | all three entries pointed at that one link | Yes, as far as I read the rules: one `relationship` per company from the same search item would carry each symbol. This was not tested. |
+| B1-r1 | NVDA, AMD, AVGO (three sellers) | none earlier carries these symbols. The verified link was written in this names step (an indmoney.com listing), and it names all three companies, so it carries no symbol. Step 2 had only an unavailable version. | all three entries pointed at that one link | Yes. Tested offline: the same answer, with its one link written as three `relationship` findings (one per company, each citing the same search item), lands whole through the final checker: NVDA, AMD and AVGO. |
 
 In five of the six, the partner pointed at a real, Source-backed finding, and no form of pointing could make it count.
 Only a `relationship` carries a company for a pick, the earlier steps wrote these facts as coverage, release or
@@ -249,10 +250,12 @@ The rules as built are in Amendment D. In short:
 - **Q-5 (iii):** at a dead end, the reply loses each sentence that names a listed company.
 - The server's lines are kept within 600 characters (`:845`).
 
-Every line a player can read was shown to the founder, old beside new, before it was built:
-- the Phase 0 appendix, with all 22 replaced replies;
-- the founder's own texts in rulings Q-6 and change 1;
-- the run request, with the review's changes (B-1, C-1, B-2 and the six smaller changes).
+How the founder saw each line a player can read:
+- **Before it was built:** the Phase 0 appendix (all 22 replaced replies, old beside new), and the founder's own texts
+  in rulings Q-6 and change 1.
+- **Built during the review, then shown before the sitting:** the review's changes (B-1, C-1 and the six smaller
+  changes) were built first, then shown old beside new in the run request. The founder ruled on them before the
+  sitting: B-1 strict, C-1 no line, and the six smaller changes stand. B-2 was shown as a question and not built.
 
 The server's lines:
 - "{Name} ({SYM}) is left off the card: its link to this idea is not yet checked against a source." (`:700-703`, ruling
@@ -361,7 +364,8 @@ The prompt changed every one of these rows. No row changed for any other reason.
   - **`lint:gate`** exited 0, in WSL.
   - **A vite build** of an LF archive of `5cd3f1c9` gives all 129 dist files byte-identical to `main`'s build, CSS
     included. It prints the same 4 css-syntax warnings `main`'s build prints.
-  - The one commit after these checks only fills in these results in this report.
+  - The commits after these checks change only this report's text: they fill in these results and correct its
+    wording.
 
 ## 10. Limits
 
