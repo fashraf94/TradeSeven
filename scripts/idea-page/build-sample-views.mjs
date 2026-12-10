@@ -69,7 +69,7 @@ const unsignedPct1 = (n) => pctText(n, 1).replace(/^\+/, '');
 
 // ── THE NEW LINES (spec §5, the design's wording) ───────────────────────────────────────────────────────────────────
 
-const NEW_LINES = Object.freeze({
+export const NEW_LINES = Object.freeze({
   soFar: 'So far',
   gainOrLoss: 'Gain or loss',
   /** Amendment D IE-2 (Astra AS-4): the first mark's second label, "Gap to {fund}", where the design's was "Against". */
@@ -84,9 +84,10 @@ const NEW_LINES = Object.freeze({
   nightCall: 'Said that night',
   noCall: 'No call that night',
   lastNight: 'Last night',
+  /** Amendment E IF-2: every apostrophe of the builder's own lines is the curly ’, as the desk names the view sends. */
   thesisParts: Object.freeze({
     observation: 'What it saw', question: 'The question', wrongIf: 'Wrong if',
-    ifItWorks: 'If it works', ifItDoesnt: "If it doesn't", riskLimit: 'Risk limit',
+    ifItWorks: 'If it works', ifItDoesnt: 'If it doesn’t', riskLimit: 'Risk limit',
   }),
   review: (date) => `Review date · ${date}`,
   itsLine: 'Its line',
@@ -107,9 +108,10 @@ const NEW_LINES = Object.freeze({
   aboveLine: (pct) => `${pct} above its line`,
   /**
    * Amendment D IE-4 (Astra AS-5): a failed night, in place of the book's FAILED_CHECK.sentence, for the idea's view's
-   * nights only. The book's CODE_FALLBACK_NOTE, the hub's sentence and the stored note keep theirs.
+   * nights only. The book's CODE_FALLBACK_NOTE, the hub's sentence and the stored note keep theirs. Its apostrophe is the
+   * curly ’ (Amendment E IF-2).
    */
-  failedNight: (desk) => `${desk} could not complete that night's check.`,
+  failedNight: (desk) => `${desk} could not complete that night’s check.`,
 });
 
 /** "5 to 6 Nov" (§5): one month named once; "28 Nov to 1 Dec" across two. */

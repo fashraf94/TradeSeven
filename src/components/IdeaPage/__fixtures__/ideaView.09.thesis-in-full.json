@@ -32,7 +32,7 @@
       "text": "Hold to the review date, then look again at the next season’s visits."
     },
     "ifItDoesnt": {
-      "label": "If it doesn't",
+      "label": "If it doesn’t",
       "text": "Exit after a month of falling visits, before either line is reached."
     },
     "riskLimit": {

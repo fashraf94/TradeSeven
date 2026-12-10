@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { STOCKS } from '../../src/data/assets.js';
 import { PRACTICE_FIELD_FUNDS } from '../../src/data/practiceFieldFunds.js';
 import { FAILED_CHECK } from '../../api/_utils/practiceField/bookViewCopy.js';
-import { buildSampleViews, houseSymbols, main, FIXTURES_DIR, USAGE } from './build-sample-views.mjs';
+import { buildSampleViews, houseSymbols, main, FIXTURES_DIR, USAGE, NEW_LINES } from './build-sample-views.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUILDER = path.join(HERE, 'build-sample-views.mjs');
@@ -285,10 +285,52 @@ describe('Amendment D: the rebuilt samples', () => {
   });
   it('sample 11\'s failed night reads that the desk could not complete that night\'s check, not the book\'s line (IE-4)', () => {
     const failed = SAMPLES.flatMap(({ view }) => view.nights.filter((n) => n.kind === 'failed'));
-    expect(failed.map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night\'s check.']);
+    expect(failed.map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night’s check.']);
     // The book's sentence, which the hub and the stored note keep, is another line.
     expect(FAILED_CHECK.sentence('Pellow’s desk')).not.toBe(failed[0].text);
     expect(FAILED_CHECK.sentence('Pellow’s desk')).toContain('today');
+  });
+});
+
+/**
+ * Every line `NEW_LINES` can write: its texts at any depth, and each of its lines that takes words, called with each of
+ * 0, 1, 2 and -1 in every place, so each branch of a line is read. Each member read is counted, so a walk that passes a
+ * member by is seen.
+ */
+function linesOf(lines) {
+  const out = [];
+  let members = 0;
+  const walk = (value) => {
+    if (typeof value === 'string') { members += 1; out.push(value); }
+    else if (typeof value === 'function') {
+      members += 1;
+      for (const v of [0, 1, 2, -1]) out.push(String(value(...Array.from({ length: value.length }, () => v))));
+    } else for (const x of Object.values(value)) walk(x);
+  };
+  walk(lines);
+  return { out, members };
+}
+
+describe('Amendment E: the builder\'s apostrophes', () => {
+  it('no line of NEW_LINES holds a straight apostrophe: each is the curly ’ (IF-2)', () => {
+    const { out, members } = linesOf(NEW_LINES);
+    // Every member of NEW_LINES is read: its 22 lines, and the six thesis labels and three legend entries in its two groups.
+    expect(members).toBe(Object.keys(NEW_LINES).length - 2 + 6 + 3);
+    expect(members).toBe(31);
+    for (const line of out) expect(line).not.toContain("'");
+    expect(out).toContain('If it doesn’t');
+    expect(out).toContain('1 could not complete that night’s check.');
+    // The control: a straight apostrophe planted in a text at depth, and in a line that takes words, is seen.
+    const planted = (patch) => linesOf({ ...NEW_LINES, ...patch }).out.some((line) => line.includes("'"));
+    expect(planted({ thesisParts: { ...NEW_LINES.thesisParts, ifItDoesnt: "If it doesn't" } })).toBe(true);
+    expect(planted({ failedNight: (desk) => `${desk} could not complete that night's check.` })).toBe(true);
+    expect(planted({ held: (n) => (n === 2 ? "Held through 2 shakes, it's" : NEW_LINES.held(n)) })).toBe(true);
+    expect(planted({})).toBe(false);
+  });
+  it('the two lines it changed reach the samples, sample 9\'s thesis label and sample 11\'s failed night, and no sample holds a straight apostrophe (IF-2)', () => {
+    expect(viewOf(9).thesis.ifItDoesnt.label).toBe('If it doesn’t');
+    expect(viewOf(11).nights.filter((n) => n.kind === 'failed').map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night’s check.']);
+    for (const { file, view } of SAMPLES) for (const line of stringsOf(view)) expect(line, file).not.toContain("'");
   });
 });
 
