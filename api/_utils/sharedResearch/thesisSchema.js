@@ -506,6 +506,13 @@ export function validateBuildTurn(output, ctx) {
     const recordOnly = goal === 'pick';
     const pickPart = pickPartOf(shape.goal, shape.part);
     const supportedAfter = supportedAfterOf();
+    // B1 and B2 (beta task 1.1): a names pick is read token by token first, so a reason that names a company the pick
+    // leaves off is kept off the card with it (review B-1: "the unsupported one is on no part of the card").
+    const read = pickPart === 'names' ? namesPickOf(p?.value, { supportedAfter, names, universe }) : null;
+    const namesLeftOff = read ? refusedMentionOf(read.refused, { output, names, universe }) : () => false;
+    const leftOffSymbols = new Set((read?.refused ?? []).map((r) => r.symbol).filter(Boolean));
+    /** A pick goal's reason that names a company the pick leaves off, or rests on a finding about one, goes (review B-1). */
+    const aboutLeftOff = (text, rids) => namesLeftOff(text) || verifiedOf(rids).some((f) => leftOffSymbols.has(f.symbol));
     const reason = lineOf(p?.reason, L.pickReason);
     const reasons = [];
     const reasonNotes = [];
@@ -513,7 +520,7 @@ export function validateBuildTurn(output, ctx) {
       (Array.isArray(p.reasons) ? p.reasons : []).forEach((r, i) => {
         const text = lineOf(r?.text, L.pickReason);
         const rids = resolveAll(r?.refs, true);
-        const f = !text ? 'length' : rids === null ? 'not_on_record' : lineFail(text, verifiedOf(rids));
+        const f = !text ? 'length' : rids === null ? 'not_on_record' : lineFail(text, verifiedOf(rids)) || (aboutLeftOff(text, rids) ? 'refused_company' : null);
         if (f) return reasonNotes.push(`dropped:pick.reason:${i}:${f}`);
         if (reasons.length >= L.pickReasons) return reasonNotes.push(`dropped:pick.reason:${i}:too_many`);
         reasons.push({ text, findingIds: rids });
@@ -536,15 +543,16 @@ export function validateBuildTurn(output, ctx) {
       // B1 and B2 (beta task 1.1; RB-4 narrowed): each token is a symbol, a run of symbols, or the one supported company
       // whose name it is. The supported ones land; each other is left off with a note — a pick with none supported is
       // dropped, as before. What "supported" means does not change.
-      const read = namesPickOf(p.value, { supportedAfter, names, universe });
       refusedPick = read.refused;
       pickAll = read.all;
       const kept = read.symbols.filter((s) => supportedAfter.includes(s));
       value = kept.length >= L.namesMin && kept.length <= L.namesMax ? kept : null;
-      narrowNotes = read.refused.map((r) => `narrowed:pick:${r.symbol ?? `#${r.index}`}:not_supported`);
+      // one note per company left off (review B-6: "Procter & Gamble" is one company, not two)
+      narrowNotes = [...new Set(read.refused.map((r) => `narrowed:pick:${r.symbol ?? `#${r.index}`}:not_supported`))];
     } else if (pickPart === 'wrongIf') value = (proposals.wrongIfOptions ?? card.wrongIf.options).find((o) => o.text.toLowerCase() === clean(p.value).toLowerCase())?.text ?? null;
     else value = ADOPTABLE_HORIZONS.includes(clean(p.value)) ? clean(p.value) : null;
-    if (!fail && value === null) fail = pickPart === 'names' ? 'not_supported' : 'not_a_choice';
+    // review E-5: a names pick with more supported names than the card holds is dropped for that, not for its links
+    if (!fail && value === null) fail = pickPart === 'names' ? (read.symbols.filter((s) => supportedAfter.includes(s)).length > L.namesMax ? 'too_many' : 'not_supported') : 'not_a_choice';
     if (!fail && !reason) fail = 'length';
     // B3: a research goal's pick reason is held to the reply's own rule — a number counts when a Source-backed finding
     // on the record, as this turn leaves it, holds it. A number that still fails costs the reason, never the pick: the
@@ -557,6 +565,9 @@ export function validateBuildTurn(output, ctx) {
       if (rf === 'unsupported_number') { notes.push(`dropped:pick.reason:${rf}`); shownReason = ''; }
       else fail = rf;
     }
+    // review B-1: a narrowed pick's own reason was written for every name the partner gave ("Both have…"), so it is not
+    // shown — the pick lands without it, as B3's does. A pick goal's reasons each cite findings and were read above.
+    if (!fail && shownReason && read !== null && read.refused.length > 0) { notes.push('dropped:pick.reason:narrowed'); shownReason = ''; }
     if (fail) {
       drop('pick', fail);
     } else {
@@ -635,9 +646,11 @@ export function validateBuildTurn(output, ctx) {
     // The server's lines (rulings Q-6 and change 1): each company left off a narrowed pick, by name and symbol (an
     // unresolved word is never repeated); a pick that did not land; the dead end's line where it was added before.
     const lines = [];
-    if (proposals.pick && namesPick) for (const r of refused) if (r.symbol) lines.push(narrowedLineOf(r.symbol, names));
-    if (pickDropped && (namesPick || (pickOnly && !landed))) lines.push(PICK_NOT_LANDED_LINE);
-    if (deadEndLine) lines.push(DEAD_END_LINE);
+    if (proposals.pick && namesPick) {
+      for (const s of new Set(refused.map((r) => r.symbol).filter(Boolean))) lines.push({ text: narrowedLineOf(s, names), narrowed: s });
+    }
+    if (pickDropped && (namesPick || (pickOnly && !landed))) lines.push({ text: PICK_NOT_LANDED_LINE });
+    if (deadEndLine) lines.push({ text: DEAD_END_LINE });
     if (units.length === 0 && removedFor !== null) {
       // no sentence is left: the plain line stands in (one note, as for any replaced reply)
       for (let i = notes.length - 1; i >= 0; i -= 1) if (notes[i].startsWith('reply_sentence_removed:')) notes.splice(i, 1);
@@ -647,7 +660,7 @@ export function validateBuildTurn(output, ctx) {
       notes.push('reply_replaced:proposals_dropped'); // no reply was written: the plain line, as before
       reply = plainLine();
     } else {
-      reply = fitUnits(units, lines, L.reply);
+      reply = fitUnits(units, lines, L.reply, notes);
     }
   }
   if (incomplete.length) {
@@ -703,17 +716,19 @@ function namesPickOf(value, { supportedAfter, names = {}, universe = gameUnivers
   const refused = [];
   const all = [];
   const one = (list) => (list.length === 1 ? list[0] : null);
-  const byName = (t, among) => one(among.filter((s) => isSameCompany(t, { symbol: s, name: names[s] }, universe)));
+  // review B-5: a word written all in lower case is never read as a symbol — "so", "on", "all" and "be" are words
+  const asSymbol = (w) => (lowerWord(w) ? null : resolveSymbol(w, universe));
+  const byName = (t, among) => one(among.filter((s) => sameCompanyAs(t, s, names[s], universe)));
   tokens.forEach((token, index) => {
     const inner = /\(([^)]*)\)/.exec(token)?.[1]?.trim() || null;
     const outer = token.replace(/\s*\([^)]*\)/g, '').trim() || null;
     const forms = [outer, inner].filter(Boolean);
     let found = [];
     for (const f of forms) {
-      const sym = resolveSymbol(f, universe);
+      const sym = asSymbol(f);
       const run = f.split(/\s+/);
       if (sym) found = [sym];
-      else if (run.length > 1 && run.every((w) => resolveSymbol(w, universe))) found = run.map((w) => resolveSymbol(w, universe));
+      else if (run.length > 1 && run.every((w) => asSymbol(w))) found = run.map((w) => asSymbol(w));
       else { const s = byName(f, supportedAfter); if (s) found = [s]; }
       if (found.length) break;
     }
@@ -743,44 +758,102 @@ const wordIn = (text, w, flags) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(w)}
 function refusedMentionOf(refused, { output, names = {}, universe = gameUniverse }) {
   if (refused.length === 0) return () => false;
   const given = [...(Array.isArray(output?.findings) ? output.findings : []), ...(Array.isArray(output?.companies) ? output.companies : [])]
-    .map((x) => ({ candidate: x?.symbolCandidate, name: clean(x?.companyName) })).filter((x) => x.name);
+    .map((x) => ({ candidate: clean(x?.symbolCandidate), name: clean(x?.companyName) })).filter((x) => x.name || x.candidate);
   const gameNames = Object.entries(GAME_COMPANY_NAMES);
+  const research = typeof universe.sameCompany === 'function';
+  const storedOf = (s) => [names[s], GAME_COMPANY_NAMES[s]].filter((n) => typeof n === 'string' && n).map(matchNameOf);
   const tests = refused.map((r) => {
     const inner = /\(([^)]*)\)/.exec(r.token)?.[1]?.trim();
     const forms = new Set([r.token, inner, r.token.replace(/\s*\([^)]*\)/g, '').trim()].filter(Boolean));
-    // For removal only: an unresolved token learns its symbol from this answer's own company entries, or from the ONE
-    // game company whose name it is — never to land anything.
+    // For removal only: an unresolved token learns its symbol from this answer's own company entries (by the candidate
+    // as written, or by name), or from the ONE game company whose name it is — never to land anything.
     const symbols = new Set(r.symbol ? [r.symbol] : []);
     if (!r.symbol) {
       for (const f of [...forms]) {
-        for (const g of given) if (sameWords(g.name, f) && resolveSymbol(g.candidate, universe)) symbols.add(resolveSymbol(g.candidate, universe));
-        const game = gameNames.filter(([s, n]) => isSameCompany(f, { symbol: s, name: n }, universe));
+        for (const g of given) if ((g.candidate === f || sameWords(g.name, f)) && resolveSymbol(g.candidate, universe)) symbols.add(resolveSymbol(g.candidate, universe));
+        const game = gameNames.filter(([s, n]) => sameCompanyAs(f, s, matchNameOf(n), universe));
         if (game.length === 1) symbols.add(game[0][0]);
       }
     }
-    for (const s of symbols) {
-      const stored = [names[s], GAME_COMPANY_NAMES[s]].filter((n) => typeof n === 'string' && n);
-      for (const n of stored) forms.add(n);
-      for (const g of given) {
-        if (resolveSymbol(g.candidate, universe) === s || stored.some((n) => isSameCompany(g.name, { symbol: s, name: n }, universe))) forms.add(g.name);
-      }
+    // This answer's own entries for it (review B-3): by the candidate as written, by name, by symbol, or by a name that
+    // is the same company as a stored one — each gives its name, and its candidate when that could be a ticker.
+    for (const g of given) {
+      const sym = resolveSymbol(g.candidate, universe);
+      const same = (g.candidate && forms.has(g.candidate)) || [...forms].some((f) => sameWords(g.name, f)) || (sym !== null && symbols.has(sym))
+        || (g.name !== '' && [...symbols].some((s) => storedOf(s).some((n) => sameCompanyAs(g.name, s, n, universe))));
+      if (!same) continue;
+      if (g.name) forms.add(g.name);
+      if (TICKER_SHAPED.test(g.candidate)) forms.add(g.candidate);
     }
-    // A ticker-shaped form is matched only as written, in capitals ("SO" never removes "so"); a name, as namesCompany
-    // reads one (its core, or a distinctive word), whatever its case.
-    const exact = [...symbols, ...[...forms].filter((f) => TICKER_SHAPED.test(f))];
+    // the stored names and the game list's (its share-class tail aside: review E-1, "General Motors Company Common Stock")
+    for (const s of symbols) for (const n of storedOf(s)) forms.add(n);
+    // A ticker-shaped form is matched only as written, in capitals ("SO" never removes "so"), its dotted form too
+    // ("BRK.B" for BRK-B: review B-3); a name as namesCompany reads one (its core, or a distinctive word), whatever its
+    // case — a very long one as plain text, never built into a pattern (review B-9). On a research session, a span of
+    // capitalized words the session's own rule says is the company ("Google", "TSMC": review B-3) counts too.
+    const exact = [...new Set([...symbols, ...[...symbols].map((s) => s.replace(/-/g, '.')), ...[...forms].filter((f) => TICKER_SHAPED.test(f))])];
     const named = [...forms].filter((f) => !TICKER_SHAPED.test(f));
-    return (unit) => exact.some((w) => wordIn(unit, w, '')) || named.some((n) => wordIn(unit, n, 'i') || namesCompany(unit, { symbol: '', name: n }));
+    const byName = (unit, n) => (n.length > FORM_MAX ? unit.toLowerCase().includes(n.toLowerCase()) : wordIn(unit, n, 'i') || namesCompany(unit, { symbol: '', name: n }));
+    const bySpan = (unit) => research && [...symbols].some((s) => capitalSpansOf(unit).some((span) => universe.sameCompany(span, { symbol: s, name: names[s] }) === true));
+    return (unit) => exact.some((w) => wordIn(unit, w, '')) || named.some((n) => byName(unit, n)) || bySpan(unit);
   });
   return (unit) => tests.some((t) => t(unit));
 }
 /** A word that could be a ticker: one to five capitals, with at most one dotted or hyphened letter. */
 const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
+/** A form this long is matched as plain text, never built into a pattern (review B-9). */
+const FORM_MAX = 120;
+/** A word written all in lower case ("so", "on", "all"): never read as a symbol (review B-5). */
+const lowerWord = (w) => w === w.toLowerCase();
+/**
+ * isSameCompany for a name the partner wrote — except that a word written all in lower case is never the symbol it
+ * spells on the game list's upper-casing shortcut ("so" is not Southern Company; "Meta" is still Meta Platforms).
+ */
+function sameCompanyAs(text, symbol, name, universe) {
+  const word = lowerWord(text) && text.toUpperCase().replace(/\./g, '-') === symbol;
+  return isSameCompany(text, { symbol: word ? '' : symbol, name }, universe);
+}
+/** A game name for matching only, its share-class tail aside ("… Company Common Stock", "… Ordinary Shares"). No data change. */
+const matchNameOf = (n) => String(n).replace(/(?:\s+Class\s+[A-C])?\s+(?:Common\s+Stock|Ordinary\s+Shares)$/i, '').trim();
+/** Words that may sit inside a company's name between capitalized words ("Bank of America", "Johnson and Johnson"). */
+const SPAN_LINK = /^(?:of|and|&|de|la|du)$/;
+const SPAN_WORDS_MAX = 5;
+/** The runs of capitalized words in a unit, each part of a run up to five words, never starting or ending in a link. */
+function capitalSpansOf(unit) {
+  const words = String(unit).split(/\s+/).map((w) => w.replace(/^[("'“‘[]+/u, '').replace(/[)"'”’\].,;:!?]+$/u, '').replace(/['’]s$/u, '')).filter(Boolean);
+  const spans = [];
+  let run = [];
+  const flush = () => {
+    for (let i = 0; i < run.length; i += 1) {
+      for (let j = i; j < Math.min(run.length, i + SPAN_WORDS_MAX); j += 1) if (!SPAN_LINK.test(run[i]) && !SPAN_LINK.test(run[j])) spans.push(run.slice(i, j + 1).join(' '));
+    }
+    run = [];
+  };
+  for (const w of words) {
+    if (/^[\p{Lu}\p{N}]/u.test(w) || (run.length > 0 && SPAN_LINK.test(w))) run.push(w);
+    else flush();
+  }
+  flush();
+  return spans;
+}
 
-/** The kept sentences, then the server's lines, within `max`: whole sentences only, the last ones first to go. */
-function fitUnits(units, lines, max) {
+/**
+ * The kept sentences, then the server's lines, never past `max` (review B-4): a company's line past the first goes
+ * first, the last first; then the partner's sentences, the last first; then any server line left. Each one that goes
+ * leaves a note, so the counts see it.
+ */
+function fitUnits(units, lines, max, notes) {
   const kept = [...units];
-  const whole = () => [...kept, ...lines].join(' ');
-  while (kept.length > 0 && whole().length > max) kept.pop();
+  const shown = [...lines];
+  const whole = () => [...kept, ...shown.map((l) => l.text)].join(' ');
+  while (whole().length > max) {
+    const first = shown.findIndex((l) => l.narrowed);
+    const extra = shown.findLastIndex((l, i) => l.narrowed && i !== first);
+    if (extra >= 0) notes.push(`reply_line_dropped:narrowed:${shown.splice(extra, 1)[0].narrowed}`);
+    else if (kept.length > 0) { kept.pop(); notes.push('reply_sentence_removed:too_long'); }
+    else if (shown.length > 0) notes.push(`reply_line_dropped:${shown.pop().narrowed ?? 'server'}`);
+    else break;
+  }
   return whole();
 }
 

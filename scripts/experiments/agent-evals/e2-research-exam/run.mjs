@@ -268,7 +268,8 @@ export const REAL_WORLD = Object.freeze({
   sendWindowOf: () => windowAt(),
   benchOf: () => benchLock(benchDirOf()),
   sleep: (ms) => sleep(ms),
-  realRunsElsewhereOf: (root, sitting) => realRunsElsewhere(root, undefined, sitting),
+  // `parents`: the machine's output folders (a test row passes its own, so the sitting this glue hands on is pinned)
+  realRunsElsewhereOf: (root, sitting, parents = outputParents()) => realRunsElsewhere(root, parents, sitting),
 });
 
 /** Before each send (seam.canSend) and each action (canAct): null, or why not — the window, then the bench's save. */

@@ -279,6 +279,22 @@ describe('4. a refused step', () => {
   });
 });
 
+describe('4b. a stray word at the route (review C-7)', () => {
+  it('A1 through the route: a ticker on no list costs only its sentence — the step passes, and the word is in no stored text', async () => {
+    const queue = [
+      { question: 'Which listed companies get paid when memory sells out?' },
+      { reply: 'QZXW is the one to watch. This step read the sources.', findings: [], companies: [], themeSuggestion: '' },
+      { reply: 'Here is how the theme splits.', findings: [], companies: [], themeSuggestion: 'Memory', segments: [{ label: 'Memory makers', line: 'Chips', refs: [] }, { label: 'Tool makers', line: 'Tools', refs: [] }], pick: { value: 'Memory makers', reason: 'Closest.' } },
+      { reply: 'The partner picks one segment.', pick: { value: 'Memory makers', reason: 'Closest.', reasons: [{ text: 'Closest to the theme.', refs: [] }, { text: 'Larger.', refs: [] }] } },
+    ];
+    seam.transport = async () => answer(queue.shift());
+    const { record } = await runInvestigation(depsOf(), { caseRow: caseOf('S1'), run: 1, mode: 'letter' });
+    expect([record.steps[0].goal, record.steps[0].error ?? null]).toEqual(['verify_source', null]);
+    expect(record.steps[0].log.flatMap((l) => l.validationNotes ?? [])).toContain('reply_sentence_removed:stray_ticker');
+    expect(JSON.stringify(record.stored)).not.toContain('QZXW');
+  });
+});
+
 describe('5. a cap reached', () => {
   it('the harness keeps a step back when its worst case does not fit: not sent, recorded, the investigation stops', async () => {
     seam.ledger = makeLedger({ calls: 2, usd: 12, searches: 160 });
@@ -612,7 +628,7 @@ describe('the window, the locks, the keys and the guard (§7)', () => {
 // ── the halt and the run's own guards (review I-1 to I-8) ─────────────────────────────────────────────────────────────
 
 const flags = await import('../../../../src/config/sharedResearchFlags.js');
-const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere, sameFolder, SITTINGS, sittingRootOf } = await import('./run.mjs');
+const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere, sameFolder, SITTINGS, sittingRootOf, REAL_WORLD } = await import('./run.mjs');
 const { MAIN_ROOT, outputParents } = await import('./runtime.mjs');
 const { OUTPUT_ROOT, REPO_ROOT } = await import('./definitions.mjs');
 /** This file runs in the machine's main checkout or one of its worktrees (not in WSL, not in a review tree). */
@@ -1062,6 +1078,25 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
       await runExam(examDeps, base);
     });
     expect(seen).toEqual([[path.join(root, 'sittings', 'after-1-1'), 'after-1-1'], [root, 'first']]);
+  });
+  it('the real world hands the guard its sitting (review E-7): the first sitting sees the first sitting elsewhere, after-1-1 sees after-1-1', () => {
+    const parents = [tmpRoot('rwa'), tmpRoot('rwb')];
+    const exam = (p) => path.join(p, 'agent-evals', 'e2-research-exam');
+    const slash = (p) => p.split(path.sep).join('/');
+    mkdirSync(sittingRootOf(exam(parents[0]), 'after-1-1'), { recursive: true });
+    writeFileSync(path.join(exam(parents[0]), 'real-ledger.json'), '{}');
+    writeFileSync(path.join(sittingRootOf(exam(parents[0]), 'after-1-1'), 'real-ledger.json'), '{}');
+    expect(REAL_WORLD.realRunsElsewhereOf(exam(parents[1]), 'first', parents)).toEqual([slash(path.join(exam(parents[0]), 'real-ledger.json'))]);
+    expect(REAL_WORLD.realRunsElsewhereOf(sittingRootOf(exam(parents[1]), 'after-1-1'), 'after-1-1', parents))
+      .toEqual([slash(path.join(sittingRootOf(exam(parents[0]), 'after-1-1'), 'real-ledger.json'))]);
+  });
+  it('the lock walk reaches a second sitting\'s run folder (review E-7: sittings/<name>/<run>/requests.lock is five folders down)', () => {
+    const out = tmpRoot('lockdepth');
+    const exam = path.join(out, 'agent-evals', 'e2-research-exam');
+    const theirs = path.join(sittingRootOf(exam, 'after-1-1'), 'run-y');
+    mkdirSync(theirs, { recursive: true });
+    writeFileSync(path.join(theirs, 'requests.lock'), '{}');
+    expect(otherLocks(path.join(exam, 'run-x'), [out]).map((p) => p.replace(/\\/g, '/'))).toEqual([path.join(theirs, 'requests.lock').replace(/\\/g, '/')]);
   });
   it('a .partial.json stops a real run of the second sitting: in its own real folders, and in the first sitting\'s real folders here; a dry folder\'s does not', async () => {
     const plant = (dir, mode) => {

@@ -38,7 +38,10 @@ describe('change 1 — a reply never keeps recommending a company the server ref
     expect(out.ok).toBe(true);
     expect(out.proposals.pick.value).toEqual(['HUM']);
     expect(out.reply).toBe("Humana is the clearest fit: a Medicare Advantage insurer that blamed older members' higher hospital use for its 2023 cost jump. UnitedHealth Group Incorporated (UNH) is left off the card: its link to this idea is not yet checked against a source.");
-    expect(out.notes).toEqual(['narrowed:pick:UNH:not_supported', 'reply_sentence_removed:refused_company', 'reply_sentence_removed:refused_company']);
+    // review B-1: the pick's own reason ("Both have sourced Medicare Advantage cost warnings…") was written for HUM and UNH
+    // together, so the card shows the pick without it
+    expect(out.proposals.pick.reason).toBe('');
+    expect(out.notes).toEqual(['dropped:pick.reason:narrowed', 'narrowed:pick:UNH:not_supported', 'reply_sentence_removed:refused_company', 'reply_sentence_removed:refused_company']);
   });
   it('B8-r2: only "Other listed drugmakers…" stays (both Merck sentences go), then the not-landed line', () => {
     const out = run('B8-r2 s3');

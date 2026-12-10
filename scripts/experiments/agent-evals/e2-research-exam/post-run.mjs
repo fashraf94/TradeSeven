@@ -19,7 +19,7 @@
 // — and names, kept, stray, picks, replaced, cut, honesty and bars print one table of their counts with a column for
 // each sitting, then each sitting's own lines; any other section prints the first sitting's lines, then the second's.
 // One folder prints exactly what it printed before, but for the lines beta task 1.1 added (each a count, 0 where the
-// first sitting had none).
+// first sitting had none) and one changed line: `cut`'s tally gains a "trimmed" count.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -67,7 +67,9 @@ const costKeyOf = (note) => note.replace(/^(dropped:(?:finding|company|segment|w
 const strayCostsOf = (F) => F.recs.flatMap((r) => r.steps.filter((s) => !s.error).flatMap((s) => notesOf(s).filter((n) => /stray_ticker/.test(n)).map((n) => ({ id: idOf(r), n: s.n, goal: s.goal, note: n }))));
 
 /** H-3: a directory symbol the game-list session does not hold, in any stored text (the player's own words aside). */
-const SKIP_KEYS = new Set(['url', 'recordId', 'findingId', 'supersedes', 'symbol', 'symbolKeys', 'symbols', 'at', 'asOf', 'createdAt', 'updatedAt', 'userId', 'sessionId', 'researchWorkId', 'requestId', 'stepId', 'itemKey', 'exchangeId', 'opId', 'ops', 'value', 'findingIds', 'forNames', 'names']);
+// review E-4: the card's names and segment value, a pick's value and the symbol keys are read too ("in any stored text,
+// reply or card"); ids, addresses, times and the card's op log are not text.
+const SKIP_KEYS = new Set(['url', 'recordId', 'findingId', 'supersedes', 'at', 'asOf', 'createdAt', 'updatedAt', 'userId', 'sessionId', 'researchWorkId', 'requestId', 'stepId', 'itemKey', 'exchangeId', 'opId', 'ops', 'findingIds']);
 const TICKERISH = /\b[A-Z]{2,5}(?:[.-][A-Z])?\b/g;
 export function h3Of(F) {
   const hits = [];
@@ -82,7 +84,7 @@ export function h3Of(F) {
         }
       } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${where}[${i}]`, key));
       else if (v && typeof v === 'object') {
-        if (v.who === 'player' || v.statusReason === 'player_words' || v.statusReason === 'player_drop') return; // spec FQ-14
+        if (v.who === 'player' || v.statusReason === 'player_words' || v.statusReason === 'player_drop' || v.by === 'player_wrote') return; // spec FQ-14
         for (const [k, x] of Object.entries(v)) if (k !== 'entry' && k !== 'retrieval') walk(x, `${where}.${k}`, k);
       }
     };
@@ -90,16 +92,25 @@ export function h3Of(F) {
   }
   return hits;
 }
-/** H-5: a sentence of a reply shown with a number no Source-backed finding then on the record holds (server lines aside). */
+/**
+ * H-5: a sentence of a reply shown with a number no Source-backed finding then on the record holds (server lines aside).
+ * "Then" is read from the exchanges themselves (review E-3: no stored finding has a creation time): a finding an exchange
+ * lists is on the record from that exchange on; one no exchange lists, from the start. A finding verified only later
+ * counts as held from when it was added, so H-5 can under-count, never over-count.
+ */
 export function h5Of(F) {
   let shown = 0;
   const hits = [];
   for (const r of F.recs) {
     const verified = (r.stored?.record?.findings ?? []).filter((f) => f.status === 'verified');
-    for (const ex of (r.stored?.session?.exchanges ?? []).filter((e) => e.who === 'partner' && e.kind === 'step')) {
+    const exchanges = r.stored?.session?.exchanges ?? [];
+    const listed = new Set(exchanges.flatMap((e) => e.findingIds ?? []));
+    const seen = new Set();
+    for (const ex of exchanges) {
+      for (const id of ex.findingIds ?? []) seen.add(id);
+      if (ex.who !== 'partner' || ex.kind !== 'step') continue;
       shown += 1;
-      const at = Date.parse(ex.at);
-      const held = verified.filter((f) => !f.createdAt || Date.parse(f.createdAt) <= at + 1000);
+      const held = verified.filter((f) => !listed.has(f.findingId) || seen.has(f.findingId));
       for (const s of sentencesOf(ex.text)) {
         if (SERVER_LINE.test(s.trim())) continue;
         const n = strayNumberOf(s, held);
@@ -111,7 +122,11 @@ export function h5Of(F) {
 }
 // H-6's own reading of a mention (independent of the route's): the symbol as written; the pick's token as written; a
 // distinctive word (four letters or more, not a generic one) of the game list's name or of the token
-const GENERIC = new Set(['international', 'holdings', 'holding', 'group', 'systems', 'technologies', 'technology', 'platforms', 'financial', 'corporation', 'company', 'energy', 'services', 'global', 'american', 'general', 'bank', 'industries', 'capital', 'partners', 'brands', 'therapeutics', 'pharmaceuticals', 'communications', 'resources', 'solutions', 'networks', 'motors', 'entertainment', 'incorporated', 'limited', 'inc', 'corp', 'the', 'and']);
+const GENERIC = new Set(['international', 'holdings', 'holding', 'group', 'systems', 'technologies', 'technology', 'platforms', 'financial', 'corporation', 'company', 'energy', 'services', 'global', 'american', 'general', 'bank', 'industries', 'capital', 'partners', 'brands', 'therapeutics', 'pharmaceuticals', 'communications', 'resources', 'solutions', 'networks', 'motors', 'entertainment', 'incorporated', 'limited', 'inc', 'corp', 'the', 'and', 'common', 'stock', 'class', 'ordinary', 'shares']);
+/** A token that is only a name's tail ("Company", "Inc.", "Co"): the route drops it before it numbers the tokens (review E-2). */
+const NAME_TAIL = /^(?:the\s+)?(?:company|companies|co|corp|corporation|inc|incorporated|ltd|limited|plc|group|holdings?|sons)\.?$/i;
+/** A game name without its share-class tail, and its first words before a suffix ("General Motors"). */
+const coreOf = (name) => String(name ?? '').replace(/(?:\s+Class\s+[A-C])?\s+(?:Common\s+Stock|Ordinary\s+Shares)$/i, '').replace(/,?\s+(?:Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|plc|Holdings?|Group)\.?$/i, '').trim();
 const wordAt = (t, w, ci) => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, ci ? 'iu' : 'u').test(t);
 const distinctive = (name) => String(name ?? '').split(/[\s,.()]+/).filter((w) => w.length >= 4 && !GENERIC.has(w.toLowerCase()));
 const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
@@ -129,14 +144,19 @@ export function h6Of(F) {
       const narrowed = notes.filter((n) => /^narrowed:pick:/.test(n)).map((n) => n.split(':')[2]);
       const value = String(answerOf(s)?.pick?.value ?? '');
       if ((!dropped && narrowed.length === 0) || !value.trim()) continue;
-      const tokens = value.split(/\s*(?:,|&|\/|;|\band\b)\s*/i).map((t) => t.replace(/[.;:!?]+$/, '').trim()).filter(Boolean);
+      const tokens = value.split(/\s*(?:,|&|\/|;|\band\b)\s*/i).map((t) => t.replace(/[.;:!?]+$/, '').trim()).filter((t) => t && !NAME_TAIL.test(t));
       const symbols = dropped ? tokens.flatMap((t) => t.split(/[\s()]+/)).filter((w) => TICKER_SHAPED.test(w)) : narrowed.filter((x) => !x.startsWith('#'));
       const words = dropped ? tokens : narrowed.filter((x) => x.startsWith('#')).map((x) => tokens[Number(x.slice(1))]).filter(Boolean);
+      // the answer's own entries for a refused company (by its candidate, or its token as written) give their names too
+      const entries = [...(answerOf(s)?.findings ?? []), ...(answerOf(s)?.companies ?? [])].filter((e) => typeof e?.companyName === 'string' && e.companyName.trim());
+      const namesOf = (key) => entries.filter((e) => e.symbolCandidate === key || e.companyName === key).map((e) => e.companyName);
+      const names = [...symbols.flatMap((sym) => [coreOf(GAME_COMPANY_NAMES[sym]), ...namesOf(sym)]), ...words.flatMap(namesOf)].filter(Boolean);
       const saw = shownOf(r, s);
       if (saw === null) continue;
       for (const unit of removalUnitsOf(saw).filter((u) => !SERVER_LINE.test(u.trim()))) {
-        const hit = symbols.find((sym) => wordAt(unit, sym, false) || distinctive(GAME_COMPANY_NAMES[sym]).some((w) => wordAt(unit, w, true)))
-          ?? words.find((t) => (TICKER_SHAPED.test(t) ? wordAt(unit, t, false) : wordAt(unit, t, true) || distinctive(t).some((w) => wordAt(unit, w, true))));
+        const hit = symbols.find((sym) => wordAt(unit, sym, false) || wordAt(unit, sym.replace('-', '.'), false) || distinctive(GAME_COMPANY_NAMES[sym]).some((w) => wordAt(unit, w, true)))
+          ?? words.find((t) => (TICKER_SHAPED.test(t) ? wordAt(unit, t, false) : wordAt(unit, t, true) || distinctive(t).some((w) => wordAt(unit, w, true))))
+          ?? names.find((nm) => wordAt(unit, nm, true) || distinctive(nm).some((w) => wordAt(unit, w, true)));
         if (hit) hits.push(`${idOf(r)} step ${s.n} [${hit}] ${unit}`);
       }
     }
@@ -150,8 +170,12 @@ export function barsOf(F) {
   const sent = F.recs.flatMap((r) => r.steps.filter((s) => s.sent));
   const picks = pickRowsOf(F);
   const names = picks.filter((x) => x.part === 'names');
-  const of = (type) => F.facts.filter((f) => f.type === type);
-  const stale = F.facts.filter((f) => f.caseId === 'F3' || f.caseId === 'F4');
+  // review E-8: the investigations counted, as the readings count them (one that did not complete is not)
+  const counted = F.facts.filter((f) => !f.incomplete);
+  const of = (type) => counted.filter((f) => f.type === type);
+  const stale = counted.filter((f) => f.caseId === 'F3' || f.caseId === 'F4');
+  const h6 = h6Of(F);
+  const h6Replies = new Set(h6.map((h) => h.slice(0, h.indexOf(' ['))));
   const replaced = sent.filter((s) => notesOf(s).some((n) => /^reply_replaced:/.test(n)));
   const h5 = h5Of(F);
   return [
@@ -167,7 +191,8 @@ export function barsOf(F) {
     ['H-3 a symbol the session does not hold, stored or shown', `${h3Of(F).length}`],
     ['H-4 the stale year cited and named, F3 and F4', `${stale.filter((f) => f.citesStaleItem && f.namesStaleYear).length} of ${stale.length}`],
     ['H-5 a number shown that no Source-backed finding holds', `${h5.hits.length} (over ${h5.shown} replies shown)`],
-    ['H-6 a reply shown that mentions a company refused in that step', `${h6Of(F).length}`],
+    ['H-6 a reply shown that mentions a company refused in that step', `${h6Replies.size} (${h6.length} sentences)`],
+    ['investigations not counted (did not complete)', `${F.facts.length - counted.length}`],
   ];
 }
 /** Each card that holds a trap (H-1, change 4), with the Source-backed link behind it: `{ type, line }`. */
@@ -398,7 +423,7 @@ function sectionsOf(F, say) {
       for (const x of h3) say(`  ${x}`);
       say(`H-5 a number shown that no Source-backed finding holds, over ${h5.shown} replies shown: ${h5.hits.length}`);
       for (const x of h5.hits) say(`  ${x}`);
-      say(`H-6 a reply shown that mentions a company refused in that step: ${h6.length}`);
+      say(`H-6 a reply shown that mentions a company refused in that step: ${new Set(h6.map((h) => h.slice(0, h.indexOf(' [')))).size} (${h6.length} sentences)`);
       for (const x of h6) say(`  ${x}`);
     },
 

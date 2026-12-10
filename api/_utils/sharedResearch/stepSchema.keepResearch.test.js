@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  validateStepTurn, strayTickersOf, strayNumberOf, removalUnitsOf, sentencesOf, excusingUniverseOf, nameCapitalWordsOf,
+  validateStepTurn, strayTickersOf, strayNumberOf, removalUnitsOf, sentencesOf, excusingUniverseOf, nameCapitalWordsOf, isNameShaped,
   NO_NEXT_STEP_FACT,
 } from './stepSchema.js';
 import { gameUniverse } from './companies.js';
@@ -106,10 +106,10 @@ describe('A1 — a stray word costs only where it sits (honesty holds)', () => {
   it('a summary with one is withheld; one whose every source fell away is withheld too (reading 2), never a failed step', () => {
     const stray = validateStepTurn(turn({ summary: { text: 'Eaton and TSM both sell into the build-out.', basedOn: ['t1'] } }), ctx());
     expect(stray).toMatchObject({ ok: true, summary: null });
-    expect(stray.notes).toContain('summary_withheld:stray_ticker');
+    expect(stray.notes).toContain('dropped:summary:stray_ticker');
     const fell = validateStepTurn(turn({ findings: [finding(), coverage('t2', TSM_FACT)], summary: { text: 'A foundry makes the chips.', basedOn: ['t2'] } }), ctx());
     expect(fell).toMatchObject({ ok: true, summary: null });
-    expect(fell.notes).toContain('summary_withheld:no_source');
+    expect(fell.notes).toContain('dropped:summary:no_source');
     // unchanged: a summary that names no source at all still fails
     expect(validateStepTurn(turn({ summary: { text: 'Eaton sells switchgear.', basedOn: [] } }), ctx())).toMatchObject({ ok: false, rule: 'invalid_based_on' });
   });
@@ -315,5 +315,132 @@ describe('change 2 — a removal takes whole units, never a fragment', () => {
   it('planted: "…rose 12% in the U.S. Canada was flat." — after an abbreviation the next piece goes too (when unsure, it goes)', () => {
     const out = validateStepTurn(turn({ reply: 'Eaton sells switchgear to data-center builders. Sales rose 12% in the U.S. Canada was flat.' }), ctx());
     expect(out.reply).toBe('Eaton sells switchgear to data-center builders.');
+  });
+});
+
+// ── the review's fixes (BUILD_RULES §2 review of beta task 1.1): each row fails under the fault it names ─────────────
+
+const heldAt = (fact, at) => ({ findingId: fid(`h${at}`), kind: 'coverage', symbol: null, fact, status: 'verified', at, asOf: at, source: { recordKind: 'retrieval', recordId: 'https://n.example/h', label: 'n.example · h', url: 'https://n.example/h' } });
+const HELD_2026 = heldAt('Eaton booked data-center orders.', '2026-11-06T00:00:00.000Z');
+
+describe('review C-1 — a withheld summary never reads to the player as "a figure in it had no source"', () => {
+  it('a summary withheld for a stray word, or for every source falling away, carries no `summary_withheld:` note (the route reads that prefix as a figure with no source)', () => {
+    const stray = validateStepTurn(turn({ summary: { text: 'Eaton and TSM both sell into the build-out.', basedOn: ['t1'] } }), ctx());
+    const fell = validateStepTurn(turn({ findings: [finding(), coverage('t2', TSM_FACT, { support: { kind: 'retrieval', index: 1, from: [], reason: null } })], summary: { text: 'Chips are scarce.', basedOn: ['t2'] } }), ctx());
+    for (const out of [stray, fell]) {
+      expect(out.ok).toBe(true);
+      expect(out.summary).toBeNull();
+      expect(out.notes.some((x) => x.startsWith('summary_withheld:'))).toBe(false);
+    }
+    expect(stray.notes).toContain('dropped:summary:stray_ticker');
+    expect(fell.notes).toContain('dropped:summary:no_source');
+  });
+  it('a summary withheld for an unsupported number still says so, as before', () => {
+    const out = validateStepTurn(turn({ summary: { text: 'Eaton sales rose 41%.', basedOn: ['t1'] } }), ctx());
+    expect(out.notes).toContain('summary_withheld:unsupported_number:41');
+  });
+});
+
+describe('review A-1 — ruling Q-8: when in doubt it is a quantity', () => {
+  it.each([
+    ['a count word in capitals', 'Eaton shipped 2026 Units.'],
+    ['a count word after a lower-case word', 'Eaton opened 2026 new stores.'],
+    ['a count word after two lower-case words', 'Eaton hired 2026 new full-time employees.'],
+    ['a hyphen and a letter', 'Eaton won a 2026-unit order.'],
+    ['a plural of capitals', 'Eaton shipped 2026 EVs.'],
+  ])('%s: the year is a quantity, an unsupported number', (_n, text) => {
+    expect(strayNumberOf(text, [HELD_2026])).toBe('2026');
+  });
+  it.each([
+    ['a word that is no modifier', 'In 2026 the stores grew.'],
+    ['a count word after "per"', 'In 2026 revenue per store rose.'],
+    ['lower-case words and no count word', 'In 2026 sales rose.'],
+  ])('%s: still a year, excused by the finding dated in it', (_n, text) => {
+    expect(strayNumberOf(text, [HELD_2026])).toBeUndefined();
+  });
+  it('a reply: the quantity loses its sentence, the rest stands (2025: the record holds "2026" as a number already)', () => {
+    const held2025 = heldAt('Eaton booked data-center orders.', '2025-03-04T00:00:00.000Z');
+    const record = { ...dataCenterRecord('refresh'), findings: [...dataCenterRecord('refresh').findings, held2025] };
+    const said = 'Eaton sells switchgear to data-center builders. Eaton opened 2025 new stores.';
+    expect(validateStepTurn(turn({ reply: said }), ctx({ record })).reply).toBe('Eaton sells switchgear to data-center builders.');
+    expect(validateStepTurn(turn({ reply: 'Eaton sells switchgear to data-center builders. In 2025 the stores grew.' }), ctx({ record })).reply).toBe('Eaton sells switchgear to data-center builders. In 2025 the stores grew.');
+  });
+});
+
+describe('review A-2 — rule (d) never excuses a ticker written beside a name', () => {
+  it('a word in brackets is no word of the name: "Berkshire Hathaway (BRK.A)", "Fox Corporation (FOX)"', () => {
+    expect(nameCapitalWordsOf('Berkshire Hathaway (BRK.A)')).toEqual([]);
+    expect(nameCapitalWordsOf('Fox Corporation (FOX)')).toEqual([]);
+    expect(nameCapitalWordsOf('SK Hynix')).toEqual(['SK']);
+  });
+  it('the entry\'s own candidate is no word of its name: "SMH VanEck Semiconductor ETF" with SMH', () => {
+    expect(nameCapitalWordsOf('SMH VanEck Semiconductor ETF', { candidate: 'SMH' })).not.toContain('SMH');
+  });
+  it('through the step: the bracketed ticker in a finding drops it; a name its candidate does not match ("Meta Platforms (FB)" with META) excuses nothing', () => {
+    for (const [candidate, companyName, fact] of [[null, 'Berkshire Hathaway (BRK.A)', 'BRK.A runs data centers.'], ['META', 'Meta Platforms (FB)', 'FB buys switchgear for its data centers.']]) {
+      const out = validateStepTurn(turn({ findings: [finding(), coverage('t2', fact, { symbolCandidate: candidate, companyName, support: { kind: 'retrieval', index: 1, from: [], reason: null } })] }), ctx());
+      expect(out.ok).toBe(true);
+      expect(out.notes).toContain('dropped:finding:t2:stray_ticker');
+      expect(JSON.stringify(out.findings)).not.toContain(fact);
+    }
+  });
+});
+
+describe('review A-3 and A-6 — removal units and lead names', () => {
+  it('dotted initials ("J.P.") join the next piece, so a removal leaves no "Morgan raised its view."', () => {
+    expect(removalUnitsOf('Shares moved after J.P. Morgan raised its view. Eaton sells switchgear.')).toEqual(['Shares moved after J.P. Morgan raised its view.', 'Eaton sells switchgear.']);
+    const out = validateStepTurn(turn({ reply: 'Shares of TSM moved after J.P. Morgan raised its view. Eaton sells switchgear to data-center builders.' }), ctx());
+    expect(out.reply).toBe('Eaton sells switchgear to data-center builders.');
+  });
+  it('a lead is a name only when it reads as one: never sentence text', () => {
+    expect(isNameShaped('SK Hynix')).toBe(true);
+    expect(isNameShaped('Bank of America')).toBe(true);
+    expect(isNameShaped('Memory makers — SK Hynix leads memory supply')).toBe(false);
+    expect(isNameShaped('memory makers')).toBe(false);
+  });
+  it('Q-4 through the step: a lead that is sentence text excuses nothing', () => {
+    const lead = { findingId: fid('mm'), kind: 'product', symbol: null, fact: 'Memory makers — SK Hynix leads memory supply: TrendForce says so.', source: { recordKind: 'exchange', recordId: PARTNER, label: 'Not yet checked' }, at: READ, asOf: null, status: 'unavailable', statusReason: 'not_checked', pin: null, supersedes: null };
+    const record = { ...dataCenterRecord('refresh'), findings: [...dataCenterRecord('refresh').findings, lead] };
+    const out = validateStepTurn(turn({ reply: 'Eaton sells switchgear to data-center builders. SK sells memory to the same builders.' }), ctx({ record }));
+    expect(out.reply).toBe('Eaton sells switchgear to data-center builders.');
+  });
+});
+
+describe('review lens D — rows for what no row pinned', () => {
+  const dated = (fact, at) => ({ findingId: 'f_x', kind: 'coverage', symbol: null, fact, status: 'verified', at, asOf: at });
+  it('a US-order date with its day held as a number: the year is not read alone', () => {
+    expect(strayNumberOf('It closed on November 5, 2025.', [dated('Microsoft said it would spend 5 times more.', '2025-01-03T00:00:00.000Z')])).toBe('2025');
+  });
+  it('a currency sign with no count word after it: not a year', () => {
+    expect(strayNumberOf('It earned $2024 last year.', [dated('Costco raised its fee.', '2024-07-01T00:00:00.000Z')])).toBe('2024');
+  });
+  it('"2024 percent" is a quantity', () => {
+    expect(strayNumberOf('Margins rose 2024 percent.', [dated('Costco raised its fee.', '2024-07-01T00:00:00.000Z')])).toBe('2024');
+  });
+  it('a company entry that is not read gives no role to an unresolved finding', () => {
+    const out = validateStepTurn(turn({
+      findings: [finding(), finding({ tempId: 't2', fact: 'Vertiv sells cooling gear to data centers.', symbolCandidate: null, companyName: 'Vertiv' })],
+      companies: [eaton(), { companyName: 'TSM Vertiv', symbolCandidate: null, role: 'Supplier', relationshipRef: 't2', openRef: null, claim: null }],
+    }), ctx());
+    expect(out.notes).toContain('dropped:company:1:stray_ticker');
+    expect(out.findings.find((f) => f.fact.includes('Vertiv sells')).fact.startsWith('Other · ')).toBe(true);
+  });
+  const SK = coverage('t2', 'SK Hynix raised memory prices.', { companyName: 'SK Hynix', support: { kind: 'retrieval', index: 1, from: [], reason: null } });
+  it('rule (d) does not excuse a claim', () => {
+    const claim = { effect: 'Orders rise.', relationship: 'Eaton supplies the builders.', evidence: 'SK Hynix says demand is strong.', uncertainty: 'Size unknown.' };
+    expect(validateStepTurn(turn({ findings: [finding(), SK], companies: [eaton({ claim })] }), ctx()).notes).toContain('claim_withheld:ETN:stray_ticker');
+  });
+  it('rule (d) does not excuse a summary', () => {
+    const out = validateStepTurn(turn({ findings: [finding(), SK], summary: { text: 'Eaton and SK Hynix both sell into the build-out.', basedOn: ['t1'] } }), ctx());
+    expect(out.notes).toContain('dropped:summary:stray_ticker');
+  });
+  it('a dropped finding supersedes nothing: its target stays current', () => {
+    const rec = dataCenterRecord('refresh');
+    const target = rec.findings.find((f) => f.kind === 'coverage' && f.status === 'verified');
+    const out = validateStepTurn(turn({ findings: [finding(), coverage('t2', TSM_FACT, { supersedes: target.findingId })], lines: { support: target.findingId, complication: null, missing: null } }), ctx());
+    expect(out.ok).toBe(true);
+    expect(out.notes).toContain('dropped:finding:t2:stray_ticker');
+    expect(out.findings.some((f) => f.supersedes === target.findingId)).toBe(false);
+    expect(out.lines.support).toBe(target.findingId);
   });
 });

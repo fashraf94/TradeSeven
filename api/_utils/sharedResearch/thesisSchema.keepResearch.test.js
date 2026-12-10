@@ -99,7 +99,7 @@ describe('change 1 — a reply never keeps recommending a company the server ref
     expect(v.notes).toContain('reply_replaced:refused_company');
     expect(v.reply).toBe('This step added 0 findings. The card did not change.');
   });
-  it('the whole stays within the reply limit (600): the last kept sentences go first, the server lines stay', () => {
+  it('a whole within the reply limit (600) is kept as it is: the partner\'s sentences, then every server line', () => {
     const said = 'Nvidia has the clearest sourced link to the accelerator build-out this step read. Its supply deals are on the record. The others named here still need a source.';
     const v = validate({ reply: said, pick: pick('NVDA, AVGO, INTC, QCOM, TXN') });
     const lines = ['AVGO', 'INTC', 'QCOM', 'TXN'].map((s) => narrowedLineOf(s, NAMES)).join(' ');
@@ -191,5 +191,162 @@ describe('Q-5 (iii) — at a dead end, a sentence naming a listed company goes, 
   it('an honest dead-end reply stands whole, with no line added (as before)', () => {
     const v = validate({ reply: 'No listed company has a sourced connection to this segment.' }, { record: vrec([]) });
     expect(v.reply).toBe('No listed company has a sourced connection to this segment.');
+  });
+});
+
+// ── the review's fixes (BUILD_RULES §2 review of beta task 1.1): each row fails under the fault it names ─────────────
+
+describe('review B-1 — a company the pick leaves off is on no part of the card', () => {
+  it('a narrowed pick\'s own reason was written for every name ("Nvidia and Broadcom…"): the pick lands without it', () => {
+    const v = validate({ reply: 'Nvidia has the link.', pick: pick('NVDA, AVGO', 'Nvidia and Broadcom both sell accelerators.') });
+    expect(v.proposals.pick).toMatchObject({ value: ['NVDA'], reason: '' });
+    expect(v.notes).toContain('dropped:pick.reason:narrowed');
+    expect(JSON.stringify(v.proposals)).not.toMatch(/Broadcom|AVGO/);
+  });
+  it('a pick that lands whole keeps its reason (only a narrowed one loses it)', () => {
+    const v = validate({ pick: pick('NVDA, AMD', 'Nvidia and AMD both sell accelerators.') });
+    expect(v.proposals.pick).toMatchObject({ value: ['NVDA', 'AMD'], reason: 'Nvidia and AMD both sell accelerators.' });
+  });
+  it('the pick goal: a reason naming the company left off, or resting on a finding about it, goes; the others stay', () => {
+    const record = vrec([...RECORD.findings, vf(7, 'earnings_fact', 'AVGO', 'Broadcom sold custom chips.')]);
+    const out = {
+      value: 'NVDA, AVGO', reason: 'Both sell accelerators.',
+      reasons: [{ text: 'Nvidia sells accelerators.', refs: [id(1)] }, { text: 'Broadcom also sells custom chips.', refs: [id(1)] }, { text: 'Custom chips sell well.', refs: [id(7)] }],
+    };
+    const v = validate({ pick: out }, { goal: 'pick', part: 'names', record });
+    expect(v.proposals.pick.value).toEqual(['NVDA']);
+    expect(v.proposals.pick.reasons.map((r) => r.text)).toEqual(['Nvidia sells accelerators.']);
+    expect(v.notes).toEqual(expect.arrayContaining(['dropped:pick.reason:1:refused_company', 'dropped:pick.reason:2:refused_company', 'dropped:pick.reason:narrowed']));
+    expect(JSON.stringify(v.proposals)).not.toMatch(/Broadcom|AVGO|Both/);
+  });
+});
+
+describe('review B-3 and E-1 — a refused company is found under the names it goes by', () => {
+  it('by the answer\'s own entry for its candidate, as written ("Taiwan Semiconductor" for TSM, a symbol on no list here)', () => {
+    const v = validate({
+      reply: 'Nvidia has the clearer link. Taiwan Semiconductor makes the chips, so it belongs too.',
+      companies: [{ companyName: 'Taiwan Semiconductor', symbolCandidate: 'TSM', role: 'Supplier', relationshipRef: null, openRef: null, claim: null }],
+      pick: pick('NVDA, TSM'),
+    });
+    expect(v.proposals.pick.value).toEqual(['NVDA']);
+    expect(v.reply).toBe('Nvidia has the clearer link.');
+  });
+  it('a class-share symbol written with a dot ("BRK.B" for BRK-B)', () => {
+    const v = validate({ reply: 'Nvidia has the link. BRK.B also fits.', pick: pick('NVDA, BRK-B') }, { names: { ...NAMES, 'BRK-B': 'Berkshire Hathaway Inc' } });
+    expect(v.reply).toBe(`Nvidia has the link. ${narrowedLineOf('BRK-B', { 'BRK-B': 'Berkshire Hathaway Inc' })}`);
+  });
+  it('a game name with a share-class tail: "General Motors" goes, a sentence about "the stock" stays (E-1)', () => {
+    const names = { ...NAMES, GM: 'General Motors Company Common Stock' };
+    const v = validate({ reply: 'Nvidia fits. General Motors buys the chips too. The stock has run hard this year.', pick: pick('NVDA, GM') }, { names });
+    expect(v.reply).toBe(`Nvidia fits. The stock has run hard this year. ${narrowedLineOf('GM', names)}`);
+  });
+  it('on a research session, the session\'s own everyday name: "Google" for GOOGL, "TSMC" for TSM', async () => {
+    const { RESEARCH_SESSION_UNIVERSE: universe } = await import('./sessionUniverse.js');
+    const at = (reply, value) => validateBuildTurn({ ...EMPTY, reply, pick: pick(value) }, {
+      record: RECORD, items: ITEMS, readAt: READ, partnerExchangeId: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', partnerAt: NOW, nowIso: NOW,
+      mintFindingId: (() => { let k = 300; return () => id(++k); })(), names: NAMES, partnerName: 'Atlas', card: cardOf(), goal: 'find_names', universe,
+    });
+    expect(at('Nvidia has the link. Google buys the chips too.', 'NVDA, GOOGL').reply).not.toContain('Google buys');
+    expect(at('Nvidia has the link. TSMC makes them.', 'NVDA, TSM').reply).not.toContain('TSMC makes');
+  });
+});
+
+describe('review B-5, B-6 and B-9 — the names pick read token by token', () => {
+  it('a word in lower case is never read as a symbol: "be" names no Bloom Energy, and no server line is made up', () => {
+    const v = validate({ reply: 'Nvidia has the link.', pick: pick('NVDA, be') }, { names: { ...NAMES, BE: 'Bloom Energy Corp', SO: 'Southern Company' } });
+    expect(v.proposals.pick.value).toEqual(['NVDA']);
+    expect(v.notes).toContain('narrowed:pick:#1:not_supported');
+    expect(v.reply).toBe('Nvidia has the link.');
+  });
+  it('one company written twice ("AVGO, Broadcom") is one note and one line', () => {
+    const v = validate({ reply: 'Nvidia has the link.', pick: pick('NVDA, AVGO, Broadcom') });
+    expect(v.notes.filter((x) => x.startsWith('narrowed:'))).toEqual(['narrowed:pick:AVGO:not_supported']);
+    expect(v.reply).toBe(`Nvidia has the link. ${narrowedLineOf('AVGO', NAMES)}`);
+  });
+  it('a 10,000-character token is read, never built into a pattern', () => {
+    const v = validate({ reply: 'Nvidia has the link.', pick: pick(`NVDA, ${'Q'.repeat(10000)}`) });
+    expect(v.ok).toBe(true);
+    expect(v.proposals.pick.value).toEqual(['NVDA']);
+  });
+});
+
+describe('review B-4 and D-1 — the reply never passes 600', () => {
+  const names = { ...NAMES, INTC: 'Intel Corporation', QCOM: 'QUALCOMM Incorporated', TXN: 'Texas Instruments Incorporated', MU: 'Micron Technology Inc', AMAT: 'Applied Materials Inc', LRCX: 'Lam Research Corporation', ADI: 'Analog Devices Inc' };
+  const first = 'Nvidia has the clearest sourced link to the accelerator build-out that this step read about in the sources.';
+  const second = 'Its supply deals with the largest cloud buyers are on the record, and each one is tied to a dated source.';
+  const third = 'The rest of this pick still needs a source that ties it to the same build-out.';
+  it('over 600: a company\'s line past the first goes first, the last first; the partner\'s sentences stay', () => {
+    const said = `${first} ${second} ${third}`;
+    const v = validate({ reply: said, pick: pick('NVDA, INTC, QCOM, TXN') }, { names });
+    const all = ['INTC', 'QCOM', 'TXN'].map((s) => narrowedLineOf(s, names));
+    expect(said.length + 1 + all.join(' ').length).toBeGreaterThan(600); // the fit must run
+    expect(v.reply).toBe(`${said} ${all.slice(0, 2).join(' ')}`);
+    expect(v.notes).toContain('reply_line_dropped:narrowed:TXN');
+  });
+  it('lines alone past 600 (eight refused names): within 600, the partner\'s sentence and the first line stay', () => {
+    const v = validate({ reply: first, pick: pick('NVDA, AVGO, INTC, QCOM, TXN, MU, AMAT, LRCX, ADI') }, { names });
+    expect(v.reply.length).toBeLessThanOrEqual(600);
+    expect(v.reply.startsWith(`${first} ${narrowedLineOf('AVGO', names)}`)).toBe(true);
+    expect(v.notes.filter((x) => x.startsWith('reply_line_dropped:narrowed:')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('review lens D — rows for what no row pinned', () => {
+  it('Q-7: a word excused in a finding does not drop the segment line that repeats it', () => {
+    const v = validate({
+      findings: [coverage('t1', 'A CNBC report says data centers order accelerators and power gear.')],
+      segments: [{ label: 'GPUs', line: 'CNBC says chips lead', refs: ['t1'] }, { label: 'Power gear', line: 'switchgear and cooling', refs: ['t1'] }],
+    }, { goal: 'map_segments', card: cardOf({ segment: 'unset' }) });
+    expect(v.proposals.map.map((m) => m.label)).toEqual(['GPUs', 'Power gear']);
+  });
+  it('a pick dropped whole for a stray word in its reason refuses its supported name too (change 1: every name it named)', () => {
+    const v = validate({ reply: 'Nvidia is the one to build on. Supply is tight.', pick: pick('NVDA', 'TSM makes its chips.') });
+    expect(v.notes).toContain('dropped:pick:stray_ticker');
+    expect(v.reply).toBe(`Supply is tight. ${PICK_NOT_LANDED_LINE}`);
+  });
+  it('an unresolved refused token, as the partner wrote it, takes its sentence', () => {
+    expect(validate({ reply: 'Nvidia has the link. Vertiv also fits.', pick: pick('NVDA, Vertiv') }).reply).toBe('Nvidia has the link.');
+  });
+  it('a run of symbols split by a space lands', () => {
+    expect(validate({ pick: pick('NVDA AMD') }).proposals.pick.value).toEqual(['NVDA', 'AMD']);
+  });
+  it('a name tail ("and Company") is no token', () => {
+    const v = validate({ reply: 'Nvidia is the company to build on.', pick: pick('NVDA and Company') });
+    expect(v.notes.filter((x) => x.startsWith('narrowed:'))).toEqual([]);
+    expect(v.reply).toBe('Nvidia is the company to build on.');
+  });
+  it('B3 reads the record as this turn leaves it: a number held only by this turn\'s own finding keeps the reason', () => {
+    const v = validate({ findings: [coverage('t1', 'Nvidia sold 61% of data-center accelerators.')], pick: pick('NVDA', 'It sells 61% of accelerators.') });
+    expect(v.proposals.pick.reason).toBe('It sells 61% of accelerators.');
+  });
+  it('an empty reply and a dropped names pick: the plain line', () => {
+    const v = validate({ pick: pick('AVGO') });
+    expect(v.notes).toContain('reply_replaced:proposals_dropped');
+    expect(v.reply).toBe('This step added 0 findings. The card did not change.');
+  });
+  it('an empty pick value is the schema\'s "none": no not-landed line', () => {
+    expect(validate({ reply: 'Nvidia leads, but I am not picking yet.', pick: pick('', '') }).reply).not.toContain(PICK_NOT_LANDED_LINE);
+  });
+  it('a refused company the names map lacks is still found by its game-list name', () => {
+    const v = validate({ reply: 'Nvidia has the link. Broadcom also sells chips.', pick: pick('NVDA, AVGO') }, { names: { NVDA: 'NVIDIA Corporation', AMD: 'Advanced Micro Devices, Inc.' } });
+    expect(v.reply).toBe(`Nvidia has the link. ${narrowedLineOf('AVGO', {})}`);
+  });
+  it('a refused company by the name this answer gives it ("Avago")', () => {
+    const v = validate({ reply: 'Nvidia has the link. Avago also sells chips.', companies: [{ companyName: 'Avago', symbolCandidate: 'AVGO', role: 'Competitor', relationshipRef: null, openRef: null, claim: null }], pick: pick('NVDA, AVGO') });
+    expect(v.reply).toBe(`Nvidia has the link. ${narrowedLineOf('AVGO', NAMES)}`);
+  });
+  it('a reply B1 replaced carries no second "reply_replaced:b1" note', () => {
+    const v = validate({ reply: 'Its orders rose 47% last quarter.' }, { goal: 'direction' });
+    expect(v.notes.filter((x) => x.startsWith('reply_replaced:'))).toEqual(['reply_replaced:unsupported_number:47']);
+  });
+});
+
+describe('review E-5 — a pick with more supported names than the card holds', () => {
+  it('is dropped for that ("too_many"), never as an unsupported link', () => {
+    const record = vrec(['NVDA', 'AMD', 'AVGO', 'INTC', 'QCOM'].map((s, i) => vf(20 + i, 'relationship', s, `Supplier · ${s} sells accelerators.`)));
+    const v = validate({ pick: pick('NVDA, AMD, AVGO, INTC, QCOM') }, { record });
+    expect(v.proposals.pick).toBeNull();
+    expect(v.notes).toContain('dropped:pick:too_many');
+    expect(v.notes).not.toContain('dropped:pick:not_supported');
   });
 });

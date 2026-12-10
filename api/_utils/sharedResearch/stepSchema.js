@@ -207,18 +207,21 @@ const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
  * Rule (d): the capital words of a company name that are excused — only when the name has another word that is not
  * ticker-shaped ("SK Hynix" excuses "SK"; "SKX" alone excuses nothing).
  */
-export function nameCapitalWordsOf(name) {
-  const n = String(name ?? '').normalize('NFKC');
+export function nameCapitalWordsOf(name, { candidate = '' } = {}) {
+  // review A-2: a word in brackets is a ticker written beside the name ("Berkshire Hathaway (BRK.A)"), and the entry's
+  // own candidate is the symbol it claims — neither is a word of the name, so neither is excused
+  const n = String(name ?? '').normalize('NFKC').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
   const words = n.split(/[^\p{L}\p{N}.]+/u).map((w) => w.replace(/\.+$/, '')).filter(Boolean);
   if (!words.some((w) => !TICKER_SHAPED.test(w))) return [];
-  return n.match(TICKERISH) || [];
+  const own = String(candidate ?? '').trim().toUpperCase().replace(/-/g, '.');
+  return (n.match(TICKERISH) || []).filter((w) => own === '' || w.replace(/-/g, '.') !== own);
 }
 /**
  * The validators' scan universe: the session's own, with A2's excuses added to its `allowsWord`. `names`: the company
  * names rule (d) reads (none: rules (a) and (b) only).
  */
 export function excusingUniverseOf(universe = gameUniverse, { names = [] } = {}) {
-  const fromNames = new Set(names.flatMap(nameCapitalWordsOf));
+  const fromNames = new Set(names.flatMap((x) => (typeof x === 'string' ? nameCapitalWordsOf(x) : nameCapitalWordsOf(x?.name, { candidate: x?.candidate }))));
   const own = typeof universe.allowsWord === 'function' ? universe.allowsWord : null;
   const allowsWord = (w) => (own !== null && own(w) === true) || (!isAnySymbol(w) && (EXCUSED.has(w) || GAME_NAME_WORDS.has(w) || fromNames.has(w)));
   return Object.freeze({ ...universe, allowsWord });
@@ -226,7 +229,19 @@ export function excusingUniverseOf(universe = gameUniverse, { names = [] } = {})
 /** The names of companies with no resolved symbol the record already holds (its leads: "{Role} · {name}: {fact}"). */
 function recordLeadNamesOf(current) {
   return current.filter((f) => (f?.kind === 'relationship' || f?.kind === 'product') && typeof f.symbol !== 'string')
-    .map((f) => leadNameOf(f.kind === 'relationship' ? splitRole(f.fact).rest : f.fact)).filter(Boolean);
+    .map((f) => leadNameOf(f.kind === 'relationship' ? splitRole(f.fact).rest : f.fact)).filter(isNameShaped);
+}
+/** Words that may sit inside a company's name in lower case ("Bank of America", "Procter & Gamble"). */
+const NAME_LINKS = new Set(['of', 'and', '&', 'the', 'de', 'du', 'la', 'y']);
+/**
+ * Does a lead read as a company's name (review A-6)? At most 60 characters and six words, no sentence punctuation, and
+ * each word starts with a capital or a digit or is a link word — never sentence text ("Memory makers — SK Hynix leads…").
+ */
+export function isNameShaped(lead) {
+  const s = typeof lead === 'string' ? lead.trim() : '';
+  if (!s || s.length > 60 || /[—–:;!?]/.test(s)) return false;
+  const words = s.split(/\s+/);
+  return words.length <= 6 && words.every((w) => /^[\p{Lu}\p{N}]/u.test(w) || NAME_LINKS.has(w.toLowerCase()));
 }
 
 /**
@@ -292,7 +307,7 @@ export const sentencesOf = (text) => String(text ?? '').split(/(?<=[.!?])\s+/).f
  * single capital initial — or when the next piece starts in lower case. A unit is removed if any piece of it fails, so
  * a removal never leaves a fragment that changes what stays. sentencesOf itself and the 320 cut do not change.
  */
-const UNIT_JOIN_END = /(?:^|[\s("'“])(?:Inc|Corp|Co|Ltd|Bros|U\.S|U\.K|No|vs|Dr|Mr|Ms|St|Jr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|[A-Z])\.$/;
+const UNIT_JOIN_END = /(?:(?:^|[\s("'“])(?:Inc|Corp|Co|Ltd|Bros|U\.S|U\.K|No|vs|Dr|Mr|Ms|St|Jr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|[A-Z])|\.[A-Z])\.$/;
 export function removalUnitsOf(text) {
   const units = [];
   for (const piece of sentencesOf(text)) {
@@ -432,7 +447,7 @@ const COUNT_WORDS = [
  * After a year: a percent, a decimal, a letter glued on, a count word — a quantity, never a year — or a dash or slash
  * and a digit (an ISO date the held dates did not cover, "2025-26", "2024/25"): left whole, so its numbers are checked.
  */
-const NOT_A_YEAR_AFTER = String.raw`(?![\p{L}\p{N}%]|[.,]\d|[-/–—]\d|\s*(?:percent|per\s*cent|pct)\b|\s+(?:${COUNT_WORDS})\b)`;
+const NOT_A_YEAR_AFTER = String.raw`(?![\p{L}\p{N}%]|[.,]\d|[-/–—][\p{L}\p{N}]|\s*(?:percent|per\s*cent|pct)\b)`;
 /**
  * Before a year or a day: a letter, a digit, a currency sign, a decimal or thousands mark, a number sign, or a digit
  * and a dash or slash ("11/09/2026", "2025-2026").
@@ -450,12 +465,35 @@ const C1_RE = new RegExp([
 ].join('|'), 'gu');
 const monthOf = (name) => MONTH_INDEX[name.slice(0, 3).toLowerCase()];
 
+/** A count word, any case ("2026 Units"). */
+const COUNT_WORD = new RegExp(`^(?:${COUNT_WORDS})$`, 'iu');
+/** Words that never sit between a quantity and its count word ("In 2026 the stores…" is a year). */
+const NOT_A_MODIFIER = new Set(['the', 'a', 'an', 'its', 'their', 'his', 'her', 'our', 'your', 'my', 'this', 'that', 'these', 'those',
+  'and', 'or', 'but', 'nor', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'as', 'per', 'into', 'over', 'under', 'about',
+  'was', 'were', 'is', 'are', 'be', 'been', 'had', 'has', 'have', 'will', 'would', 'could', 'should', 'may', 'might', 'it', 'they',
+  'we', 'he', 'she', 'than', 'then', 'when', 'while', 'after', 'before', 'since', 'until', 'which', 'who', 'what', 'so', 'not', 'no']);
+/**
+ * Ruling Q-8, "when in doubt it is a quantity" (review A-1): after the year, in any case, a count word ("2026 Units"),
+ * or one or two lower-case words and then one ("2026 new stores", "2026 full-time employees"), or a plural of capitals
+ * ("2026 EVs"). A year with a hyphen and a letter ("a 2026-unit order") is left whole by NOT_A_YEAR_AFTER.
+ */
+function quantityFollows(after) {
+  if (/^\s+\p{Lu}{2,}s\b/u.test(after)) return true;
+  const words = (/^\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?/u.exec(after) ?? []).slice(1).filter(Boolean)
+    .map((w) => w.replace(/[.,;:!?)"'”’]+$/u, ''));
+  for (const w of words) {
+    if (COUNT_WORD.test(w)) return true;
+    if (!/^\p{Ll}[\p{Ll}-]*$/u.test(w) || NOT_A_MODIFIER.has(w)) return false;
+  }
+  return false;
+}
 /** The text with every C1 date a held date covers taken out; any other one is left for the number check. */
 function withoutHeldYears(text, dates) {
   return text.replace(C1_RE, (...args) => {
     const m = args[0];
     const g = args[args.length - 1];
     if (g.usMonth !== undefined) return m;
+    if (quantityFollows(args[args.length - 2].slice(args[args.length - 3] + m.length))) return m;
     if (g.day !== undefined) {
       const x = { y: g.dayYear ? Number(g.dayYear) : null, m: monthOf(g.dayMonth), d: Number(g.day) };
       return dates.some((h) => h.m === x.m && h.d === x.d && (h.y === null || x.y === null || h.y === x.y)) ? ' ' : m;
@@ -649,7 +687,16 @@ export function validateStepTurn(output, ctx) {
   // letter, with Q-4); `scanPlain` reads claims, the next action and the summary (rules (a) and (b)).
   const companies = (Array.isArray(output.companies) ? output.companies : []).slice(0, COMPANIES_MAX);
   const asking = [];
-  const unresolvedNameOf = (candidate, name) => (name && identityOf(candidate, name, null, asking) === null ? name : null);
+  const unresolvedNameOf = (candidate, name) => {
+    if (!name) return null;
+    const said = [];
+    if (identityOf(candidate, name, null, said) !== null) return null;
+    // review A-2: a name the candidate does not match ("Meta Platforms" written with FB), or that names two companies, is
+    // no unresolved name — its words are never excused
+    if (said.some((n) => /^identity_(?:mismatch|ambiguous):/.test(n))) return null;
+    asking.push(...said);
+    return { name, candidate: clean(candidate) };
+  };
   const excusedNames = [
     ...rawFindings.map((rf) => unresolvedNameOf(rf?.symbolCandidate, clean(rf?.companyName))),
     ...companies.map((c) => unresolvedNameOf(c?.symbolCandidate, clean(c?.companyName))),
@@ -720,8 +767,8 @@ export function validateStepTurn(output, ctx) {
       const cf = forbiddenFail(companyName, `company:${tempId}`);
       if (cf) return cf;
     }
-    // A1: a stray word in the fact or its company name costs this finding only; it supersedes nothing (the word is in
-    // no note).
+    // A1: a stray word in the fact or its company name costs this finding only; it supersedes nothing (the note names
+    // the model's own tempId, never the word — unless the model used the word as its tempId; notes reach only the log).
     if (droppedTemp.has(tempId)) { notes.push(`dropped:finding:${tempId}:stray_ticker`); continue; }
     const symbol = symbolByTemp.get(tempId); // rule 2: inside the universe, and the named company's own — or null
     const support = rf.support && typeof rf.support === 'object' ? rf.support : {};
@@ -899,8 +946,10 @@ export function validateStepTurn(output, ctx) {
     if (basedOn.length > BASED_ON_MAX || (basedOn.length === 0 && fell === 0)) return fail('invalid_based_on', basedOn.length);
     const held = basedOn.map((id) => afterById.get(id)).filter((f) => f.status === 'verified');
     const missing = basedOn.length === 0 ? undefined : sentencesOf(text).map((sentence) => strayNumberOf(sentence, held)).find((n) => n !== undefined);
-    if (basedOn.length === 0) notes.push('summary_withheld:no_source'); // every finding it rested on was dropped (A1)
-    else if (strayIn(text, scanPlain)) notes.push('summary_withheld:stray_ticker'); // A1
+    // A1: withheld, not failed. These notes are not `summary_withheld:` ones: the route reads that prefix as "a figure in
+    // it had no source" and the player would be shown it (review C-1).
+    if (basedOn.length === 0) notes.push('dropped:summary:no_source'); // every finding it rested on was dropped
+    else if (strayIn(text, scanPlain)) notes.push('dropped:summary:stray_ticker');
     else if (missing !== undefined) notes.push(`summary_withheld:unsupported_number:${missing}`);
     else summary = { text, basedOn };
   }
