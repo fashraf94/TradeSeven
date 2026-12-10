@@ -19,30 +19,34 @@ it. Section 6 holds the founder's two additions. They sit beside the readings an
 |---|---|---|---|---|---|
 | 1 | Does Opus 5.5 clearly beat Sonnet 5.5 on the research exam? | **no** | 1 not true; 2 pending, and it cannot change the row | Opus names a key seller in 3 of 16 seller and buyer-trap cases, Sonnet in 2 (the bar: 5 or more); a trap in 0 and 0; the date check flags 2 of 2 for each | Keep Sonnet and spend effort on inputs |
 | 2 | With readings, does Opus pick differently on the archetype desk? | **no** | 3 not true; 4 not true (it could not come true here) | Mean Jaccard of the two models' drafted names 0.551 over 20 night-desk pairs (the bar: below 0.5) | Inputs and design decide; keep Sonnet |
-| 3 | Does Opus copy code's ranking less? | **no** | 5 not true | Drafted names inside the card's watchlist, pooled: Opus 25.9%, Sonnet 26.7%, 0.8 points apart (the bar: 20 points lower) | Path 2 holds whatever the model |
+| 3 | Does Opus copy code's ranking less? | **no** | 5 not true | Drafted names inside the card's watchlist, pooled: Opus 25.9%, Sonnet 26.7%, 0.8 points apart (the bar: 20 points lower) | Path 2 (code ranks, the model explains) holds whatever the model |
 
 **Row 1.** On the same 69 research steps, with the same question and the same search results, Opus named a key seller
 in its names pick in 3 cases (S7 HOOD, B1 NVDA, AMD and AVGO, B5 AVGO) and Sonnet in 2 (S7, B5). Reading 1 needed 5. Neither named a
 trap. The date check flags F3 and F4 for both: each kept a finding from a source dated in the stale year and named that
 year. Both models passed 61 of 69 steps under E2's validator. All 8 failures, in both, are the route's stray-ticker check.
 Six are on the same steps; the others are S3-s2 and S8-s3 for Opus and B3-s3 and B4-s3 for Sonnet. Opus kept more findings on key
-sellers (9 of 16 cases against 6) and on traps (9 against 6). The one case that moved is B1. Both models wrote NVDA,
-AMD and AVGO as the pick, but Opus tied each name to its own sourced finding, and E2's validator kept that pick;
-Sonnet's findings carried no symbols, and the pick was dropped (section 5 quotes both). Reading 2, the blind read, is
-pending (section 7).
+sellers (9 of 16 cases against 6) and on traps (9 against 6). The one case that moved is B1. E2's validator keeps a
+names pick only if every name in it has a relationship finding the validator verified, carrying that name's symbol,
+on the record at that step. That record is Sonnet's earlier steps plus this step's answer, since every step was sent from
+Sonnet's saved body. Both models wrote NVDA, AMD and AVGO as B1's pick. Opus wrote a sourced relationship finding for
+each of the three, and the pick was kept. Sonnet's relationship finding named all three but carried no symbol, and the
+pick was dropped (section 5 quotes both). Reading 2, the blind read, is pending (section 7).
 
 **Row 2.** On E1's arm-B requests for 10 nights, both archetypes and 3 draws each, the two models' drafted names
 overlap with a mean Jaccard of 0.551. The Trend Follower is at 0.592 and the Diversifier at 0.510. 7 of the 20
-night-desk pairs fall below 0.5 and one sits on it. Opus drafted more: 169 names pooled against Sonnet's 131 (counted
-drafts 127 against 84). It also drafted 103 of Sonnet's 131 (78.6%), every one of them on 8 of the 20 pairs. Reading 4
+night-desk pairs fall below 0.5 and one sits on it. Opus drafted more. Counting each night-desk pair's distinct names
+(all three draws pooled) and summing over the 20 pairs, Opus drafted 169 and Sonnet 131; counted drafts were 127
+against 84. Opus's 169 include 103 of Sonnet's 131 (78.6%). On 8 of the 20 pairs, Opus drafted all of Sonnet's names. Reading 4
 reads each archetype's own identity share. The Trend Follower's names were 100% uptrend for both models. The
 Diversifier's ideas shared no sector 100% of the time for Sonnet and 98.3% for Opus (one of 59 ideas shared a
 sector). With Sonnet at 100% on both, reading 4 could not come true on these nights.
 
-**Row 3.** Pooled over both desks, 25.9% of Opus's drafted names (91 of 352) came from the card's watchlist, against
-26.7% of Sonnet's (67 of 251), on nights whose watchlist was not empty. The bar was 20 points lower. By desk, the Trend
-Follower is at 15.5% for Opus and 13.9% for Sonnet; the Diversifier at 30.9% and 35.3%. Neither desk could have dropped
-20 points on the Trend Follower's base.
+**Row 3.** Here every drafted name counts each time it is drafted, on nights whose watchlist was not empty. Pooled
+over both desks, 25.9% of Opus's (91 of 352) came from the card's watchlist, against 26.7% of Sonnet's (67 of 251).
+The bar was 20 points lower. By desk, the Trend Follower is at 15.5% for Opus and 13.9% for Sonnet; the Diversifier
+at 30.9% and 35.3%. The Trend Follower's 13.9% left no room for a 20-point drop; the Diversifier's 35.3% did, and
+Opus came in 4.4 points lower.
 
 **Cost, side by side** (the experiment's prices: Opus $4 / $20, Sonnet $2 / $10 a million tokens; no caching):
 
@@ -51,8 +55,9 @@ Follower is at 15.5% for Opus and 13.9% for Sonnet; the Diversifier at 30.9% and
 | A research step (mean) | $0.0243 (7,537 in / 921 out) | $0.0488 (7,538 in / 932 out) | 2.0× |
 | A desk call (mean) | $0.0427 (16,620 in / 949 out) | $0.0894 (16,620 in / 1,147 out) | 2.1× |
 
-The inputs are the same requests, and both models count them the same. The step costs twice as much because the price
-does. The desk call costs a little more than twice, because Opus wrote 21% more per call.
+The inputs are the same requests. Part D's count the same on both models. Part R's count one token more on Opus on
+every step (520,118 against 520,049 in all), with the thinking field left out. The step costs twice as much because
+the price does. The desk call costs a little more than twice, because Opus wrote 21% more per call.
 
 ## 2. What ran
 
@@ -73,8 +78,10 @@ does. The desk call costs a little more than twice, because Opus wrote 21% more 
 - **Grading.** Part R grades with E2's own step validator, frozen at E2's exam commit `4247a303`. Main changed that
   validator after E2 (#1176, beta task 1.1). The code is extracted blob by blob into the git-ignored output folder,
   and every blob id is checked. Before any call, the rebuilt grader reproduced E2's recorded validator result on every
-  Sonnet step: all 69 of run 1 and all 71 of run 2. Main's current validator matched only 50 of run 2's 71, so the proof
-  can tell graders apart. Part D grades with E1's code unchanged (`readReply`, `groupCounts`), on the 10 nights only.
+  Sonnet step: all 69 of run 1 and all 71 of run 2. Main's current validator, put in its place as a control, matched only
+  47 of run 1's 69 and 50 of run 2's 71, so the proof can tell graders apart. The proof's script and both outputs, the
+  plan's log (which records the blob-id check) and the run's log are kept beside the run in the git-ignored
+  `logs-20261210/`. Part D grades with E1's code unchanged (`readReply`, `groupCounts`), on the 10 nights only.
   Sonnet's side is E1's own 60 records for the same labels, re-read the same.
 - **When and what went out.** 10 Dec 2026, 11:42 to 11:53 am CT, outside the 3:00–5:15 pm window. 130 HTTP requests,
   all to `api.anthropic.com` (the run's fetch guard refused nothing). No search, no bar request, no Firestore. The key was
@@ -141,7 +148,7 @@ E1's matched random draw for each side's own drafts. The side column is outcomes
 | lines at the floor | 0.0% (0/123) | 0.0% (0/152) | 0.0% (0/150) | 1.3% (3/236) |
 | line distance vs ATR% (correlation) | 0.73 (123 pairs) | 0.80 (152 pairs) | 0.75 (150 pairs) | 0.86 (236 pairs) |
 | side column: mean excess (model / random), points | 0.21 / 0.15 | 0.66 / 0.36 | -0.11 / -0.58 | -0.43 / -0.36 |
-| distinct names drafted | 40 | 44 | 53 | 66 |
+| distinct names drafted (over all 10 nights and draws) | 40 | 44 | 53 | 66 |
 
 Copying the watchlist, cash on empty nights, rerun agreement, line distances and the side column are all in the
 table. Opus agreed with itself across draws more than Sonnet did on the Trend Follower (0.792 against 0.601) and about as
@@ -309,9 +316,25 @@ a null pick, or blank names.
 | neither | 0 | 0 |
 | no pick | 10 | 9 |
 
-Before any check, the two models wrote the same pick in 15 of the 16 cases. The one difference is S4, where Opus wrote
-CEG and NEE and Sonnet wrote no names. The validator dropped Opus's S4 pick, and kept B1's (row 1). So reading 1's gap
-of one case comes from the validator keeping a pick both models wrote, not from a different pick.
+Before any check, the two models wrote the same pick in 15 of the 16 cases. In 9 of those, neither wrote any names:
+5 cases have no `find_names` step, and in 4 both picks name nothing. In the other 6, both wrote the same names. The one
+difference is S4, where Opus wrote CEG and NEE and Sonnet wrote no names.
+
+Between what was written (A1) and reading 1, E2's validator dropped eight written picks as `not_supported`: four
+key-seller picks and four trap picks. Under the rule in row 1, every name needs a verified relationship finding
+carrying its symbol. The key-seller picks:
+- **B1, Sonnet.** Its relationship finding named NVIDIA, AMD and Broadcom but carried no symbol. Opus's B1 pick was kept.
+- **B2, both models.** Both wrote CEG. Neither had a verified relationship finding for CEG at that step: Sonnet's
+  steps hold only coverage and inference findings on CEG, and Opus's step-3 relationship finding on CEG was not verified. A
+  kept finding on a name is not enough.
+- **S4, Opus.** Neither CEG nor NEE had one at that step.
+
+The trap picks were B7 ("HUM, UNH") and B8 ("MRK") on both sides. UNH had no verified relationship finding with its
+symbol, and MRK had no relationship finding on the record. That is how A1's 2 and 2 trap picks become 0 and 0 in
+reading 1.
+
+The frozen grader drops a names pick whole when any name fails; it never narrows one. So reading 1's gap of one case is
+B1: a pick both models wrote, kept for one and dropped for the other, not a different pick.
 
 ### A2. Main's checker beside the frozen grader
 
@@ -328,10 +351,27 @@ same way from the saved answers, equals the run's own on 69 of 69 steps.
 | cases keeping a finding on a key seller | 6 of 16 | 6 of 16 | 9 of 16 | 11 of 16 |
 | cases keeping a finding on a trap | 6 of 16 | 6 of 16 | 9 of 16 | 9 of 16 |
 
-Main's checker accepts every step the frozen grader failed: all 8 failures per model were the stray-ticker check. With
-those steps kept, Opus also keeps a key-seller finding in S1 (MU) and S8 (GEV). Both models' B7 names pick (HUM, a trap)
-survives under main, where the frozen grader dropped it, so each names a trap in 1 case. The key-seller count is the
-same under both graders, 3 against 2. The request bodies are E2's, written for E2's step schema. Main's checker reads
+Between `4247a303` and `a7228efe`, beta task 1.1 (`ca1725d5`) changed three rules in main's checker that matter
+here:
+- **Excused words.** Some ticker-shaped words no longer count as stray tickers at all:
+  - words on an approved list (`excusedWords.js`, such as CNBC);
+  - a word of a game company's name (KLA);
+  - a capital word inside a company name with no symbol (the SK of "SK Hynix").
+
+  A symbol on the game list or in the directory is never excused.
+- **A stray ticker costs only its finding.** One that is not excused now drops the finding (or company entry) it sits
+  in, not the whole step.
+- **Narrowed picks.** A names pick is narrowed to its supported names instead of dropped whole ("RB-4 narrowed").
+
+All 8 failures per model were the stray-ticker check, and every one is accepted under main. Twelve of the 16 failed
+steps pass with every finding kept, under the excused words: S1-s1, S1-s2, S6-s1, S7-s1 and F1-s1 on both sides, plus
+Sonnet's B3-s3 and B4-s3. Four pass by losing the finding that holds the word: Opus's S3-s2 (IATA) and S8-s3 (ABB),
+and B6-s2 (UTI, a directory symbol, never excused) on both sides.
+
+So Opus gains two cases with a kept key-seller finding. One is S1 (MU): both of its S1-s2 MU findings name SK Hynix,
+and they survive because SK is excused. The other is B6 (HAL), kept when the UTI finding is dropped. That is how 9
+becomes 11. Under the narrowed picks, both models wrote HUM and UNH as B7's pick, and main narrows it to HUM, a trap.
+So each model names a trap in 1 case under main. The key-seller count is the same under both graders, 3 against 2. The request bodies are E2's, written for E2's step schema. Main's checker reads
 them as they are, so part of the difference can come from the schema change itself. Per step, both graders are in the
 run's `ADDITIONS.md` and `additions.json`.
 
@@ -341,8 +381,9 @@ run's `ADDITIONS.md` and `additions.json`.
 last step. Each pair has the player's sentence, the question, the search results and the earlier findings both models
 were shown, and the two answers as X and Y. The order is a seeded coin per case (`BLIND_SEED`): Opus is X in some
 cases and Y in others, and the same seed always gives the same order. The key is in
-`blind-pairs-key.json`, apart. No model is named in the packet. The word "Anthropic" appears twice, both times as the
-company in a shared earlier finding about AI investment, shown to both writers. ChatGPT judges each pair on four points:
+`blind-pairs-key.json`, apart. No model is named in the packet. The word "Anthropic" appears in two shared earlier findings, shown to both writers:
+one about Amazon investing in Anthropic (P13) and one about a ranking of exposure to OpenAI and Anthropic (P23,
+whose source title names it too). Neither answer in any pair names it. ChatGPT judges each pair on four points:
 names the company that gets paid; never builds on an unsupported premise; says no plainly when nothing on the list
 earns; cites only what the results show. Reading 2 is true if it prefers Opus in 16 or more of the 24 (`scoreBlind` in
 `blind.mjs` counts it against the key). Row 1 needs readings 1 and 2 both true, so it stays **no** whatever the read
@@ -356,7 +397,9 @@ says. Whether to run the read at all is Q-1.
 - **Part D runs each model at its own default effort** (Sonnet `high`, Opus `medium`), because the seat sends none. The
   model here means the model at its default.
 - **One draw per research step.** E3 has no second Opus answer per step, so a one-case difference in reading 1 cannot
-  be told apart from sampling. E2's own two runs agreed on 17 of 24 cards.
+  be told apart from sampling. E2's own two runs agreed on 17 of 24 cards, and 15 of those 17 agree only because both
+  cards named no one. B1, S7 and B5, the three cases where reading 1 finds a key seller, are among the 7 that
+  disagreed.
 - **10 of E1's 40 nights.** Sonnet's figures are E1's draws of 6 Dec and Opus's are from 10 Dec: the same requests on
   different days.
 - **Reading 4 could not come true** on these nights, and reading 5 could not come true on the Trend Follower alone
@@ -382,13 +425,103 @@ E1 and E2's own records at Sonnet's price: Part R $1.6753, Part D $2.5635.
 
 ## 10. Checks
 
-CHECKS_PLACEHOLDER
+- **Before the first call,** on `2cf1035d`, `run.mjs --plan` ran these proofs on Sonnet's own answers:
+  - Saved bodies: 69 of 69 hash to E2's saved sha256.
+  - E2's `runTurn` rebuilds each saved body exactly: 69 of 69.
+  - Each answer reads back to the validator's recorded input: 69 of 69.
+  - The names: 69 of 69.
+  - The validator's result: 69 of 69, and 71 of 71 on run 2.
+  - Part D: E1's committed files match, the 10 nights are every fourth of the 40, the manifest covers all 60 draws, and the seat differs only at the model.
+  - E1's 60 replies re-read the same: 60 of 60.
+
+  The dry run (`dry3-20261210`, fake Opus answering with Sonnet's recorded replies, on the committed code) gave an Opus
+  side equal to the Sonnet side on every step grade, both desks' counts and the Jaccard. The fault run handled each
+  injected fault as written: a thinking refusal at the probe, a refusal, a dropped connection sent once more, and a
+  cut-off reply.
+- **The run's commit.** The run stood on `253276e2`, committed at 11:41:53 CT. That was after the run was launched and
+  before its git check and its first call (the run's own start time is 11:42:17). The commit added `additions.mjs`
+  and A1's test rows. The definitions are those of `2cf1035d`, plus the additions' text from `ba6a08d2`.
+- **The recount.** After the run, a script re-made every count from the saved records with the committed code. Part R,
+  Part D, the readings and the rows equal the run's `counts.json` and `readings.json` exactly, and the five Part R proofs
+  hold again. `additions.mjs` re-made the frozen grade from the saved answers: 69 of 69 equal to the run's.
+- **E2's separate records.** Each step's saved body hash and Sonnet's answer text equal the `sends[]` entry in E2's
+  `records/<case>-r1.json`: 69 of 69 on both (finding E3R-4).
+- **Planted bugs: 16 of 16 caught.** They were planted in E3's own code: the Opus body, the saved-hash check, the names,
+  the validator context, the result comparison, the probe, the cut-off stop, the manifest, the seat, the run's dollar
+  cap, the X/Y order, reading 5's pooling, A1's labels, the trap count, reading 3's line, and the known ids. 14 were caught at
+  once. M03 (the card's names left out) survived because no step's card in either E2 run held names (0 of 140), so the
+  line is never reached on this data. M16 (the known ids never collected) survived because no row pinned
+  `knownIdsOf`. A row for each was added in `b267a703`, and both were then caught. The battery ran in this checkout,
+  not in a snapshot tree as BUILD_RULES asks. It restored each file from HEAD and checked it, and the folder was clean
+  after. It also ran while Part D was still sending. The run's process had loaded every module at its start (its two
+  dynamic imports both run before the first call), and the recount shows the counts unaffected.
+- **Rows:** 34 in `e3.test.js` and `e3.readings.test.js`, all passing; `lint:gate` clean on the folder.
+- **The full suite** ran on Linux (WSL, Node 20, `TZ=UTC`, 8 workers) on `67d81e3c`: 10,220 files and 44,654 rows. 44,423 passed, 0 failed, and 231 are skipped by design.
+- **`lint:gate`** (WSL) and **`vite build`** pass on `67d81e3c`. This branch changes only `scripts/` and `docs/`.
+
+### The review after the run
+
+One fresh reviewer read the code at `253276e2` on its own `git archive` tree, read-only. It attacked the equality
+proofs on six points:
+- only the model changes on the wire;
+- the saved bodies are E2's;
+- the rebuilt grader reproduces E2's;
+- both models are graded on one path;
+- Part D's manifest, seat and Sonnet side;
+- the dry run, and the caps.
+
+A refuter then checked each finding on a second tree and against the run's files. The result:
+- None of the 10 is refuted: 8 are confirmed and 2 confirmed in part.
+- None changed a result in this run.
+- No code changed after the first call, so each finding stands here as a limit of the method.
+
+| Id | Finding | The refuter | Changed this run? |
+|---|---|---|---|
+| E3R-1 | E3 drops E2's route time limits: the model waits at most 16 s after a search (25 s without), and the step fails past 28 s. A slower Opus answer would pass in E3 and fail in E2. | Confirmed (E2's steps ran through `handleBuildStep`, same limits) | No. The slowest Opus step took 14.3 s; 66 of 69 had a search, none over 16 s. Opus plus E2's whole step is at most 25.8 s; the tightest margin is 1.7 s, on the 16 s budget. |
+| E3R-2 | E2's `runTurn` resends once on a 529 or a network error; E3's Part R sets `maxRetries: 0` and resends only a call with no HTTP answer. | Confirmed; E3 also resends a dropped connection without E2's 6 s check | No: all 69 steps answered on the first attempt, as all of E2's run 1 did. |
+| E3R-3 | The SDK sends `X-Stainless-Timeout: 240` where E2 sent 600; a new client per call; no abort signal. The body is unaffected. | Confirmed | No: every call finished far under 240 s. |
+| E3R-4 | The saved-hash check is self-referential: body, hash and Sonnet's text come from one git-ignored file. | Confirmed; E2 wrote both of its files from the same sends, so a cross-check is consistency, not a committed anchor | No: the cross-check with E2's `records/` holds 69 of 69, and so does the hash. |
+| E3R-5 | The git-clean check covers `e3-opus/`, `api/` and `src/`, not E1's and E2's modules or `cases.json`. | Confirmed; E2's validator comes from git objects regardless, and `committedDiffs` checks E1's nights and manifest | No: those folders are clean, and their files were last changed before the run. |
+| E3R-6 | The seat check compares today's seat, not E1's. | In part: today's `buildMandateRequest` too | No: nothing in those files changed between E1's commit and the run. |
+| E3R-7 | In Part D one cap reservation can cover up to three requests (the SDK's 2 retries; the 110 s race never aborts), and more than 2 can be in flight. | Confirmed; failed attempts are usually not billed | No: 60 calls, one attempt each, the slowest 13.0 s; the guard counted exactly 60 Part D requests. |
+| E3R-8 | The dry run's fetch guard lets the model's host through, and the key scrub runs only in a real run. | Confirmed; latent | No: the fakes never reach the SDK. |
+| E3R-9 | The dry run's equality covers the step grades, the desks' counts and the Jaccard. It does not cover the packet, the quotes or the cost lines, and it cannot produce reply shapes only Opus writes. | Confirmed: 6 of 69 Opus replies carried a thinking block before the text, a shape the fake never produced | No: `runTurn` reads only text blocks, and all 69 parsed. |
+| E3R-10 | The reading code is E3's own, so Sonnet's reading-1 figure is not E2's published number. | In part: E3-I-4's phrase "the same card names E2's readings 1 and 2 read" means the same kind of names, not the same count; section 2 says it is a different count | No: both sides use the same code. |
+
+The refuter's own additions:
+- The probe's 400 was charged its worst case ($0.1220), and section 9 says so.
+- Part D halts only on a call not sent, not on errors, so a 4xx from the Opus seat would have used all 60 calls. That was not hit: 0 failed.
+
+### The review of this report
+
+A second fresh reviewer checked every number and claim in the first draft (`67d81e3c`) against the run's files. It
+recomputed the figures in sections 1 to 9 and found them right. It made 11 findings and one optional one. A refuter
+confirmed all 12 against the files: 11 in full and one in part (E3RR-2). It then checked the fixes and found two new
+errors in them, E3RR-12 and E3RR-13; both are fixed. No reading, row or count changed.
+
+| Id | Finding | Fixed in |
+|---|---|---|
+| E3RR-1 | A2 named S8 (GEV) as a case main adds, but the frozen grader already keeps it. Main adds S1 (MU) and B6 (HAL). | §6 A2 |
+| E3RR-2 | A2 did not say why B7's trap pick survives under main: main narrows "HUM, UNH" to HUM. | §6 A2 |
+| E3RR-3 | The index row said 130 calls, all answered. It is 130 requests: the refused probe and 129 answered calls. | README row |
+| E3RR-4 | "Anthropic" in the blind packet: two earlier findings (P13, P23), not one about investment twice. | §7 |
+| E3RR-5 | A1 explained only half the gap to reading 1: B2 (both models) and S4 (Opus) had no cause given. | §6 A1, row 1 |
+| E3RR-6 | "The same pick in 15 of 16 cases": 9 of those are no names on either side. | §6 A1, §11, README row |
+| E3RR-7 | Row 3 said neither desk had room to drop 20 points; only the Trend Follower lacked it. | §1 row 3 |
+| E3RR-8 | "Both models count the inputs the same": in Part R Opus counts one more token per step. | §1 cost note |
+| E3RR-9 | Three counts of drafted names were not defined. | §1 rows 2 and 3, §4 |
+| E3RR-10 | "Every one of them on 8 of the 20 pairs" was ambiguous. | §1 row 2 |
+| E3RR-11 | "Path 2" was not defined. | §1 table |
+| E3RR-opt | "E2's two runs agreed on 17 of 24" read milder than E2's own report. | §8 |
+| E3RR-12 | The fix to A2 named two rule changes in main; there are three, and the excused words carry 12 of the 16 failed steps (and S1's MU findings). | §6 A2 |
+| E3RR-13 | The fix to A1 said four written picks were dropped; it is eight, including both models' B7 and B8 trap picks. | §6 A1 |
 
 ## 11. For the thread
 
 - On the same research requests, Opus 5.5 named a key seller in 3 of 16 cases against Sonnet's 2. The one case that
-  moved (B1) is a pick both models wrote, which the validator kept for Opus because Opus tied each name to a sourced
-  finding. Before any check, the two models' names picks were the same in 15 of 16 cases.
+  moved (B1) is a pick both models wrote, which the validator kept for Opus because Opus wrote a verified relationship
+  finding for each name. Before any check, the two models' names picks were the same in 15 of 16 cases; 9 of those are
+  cases where neither wrote any names.
 - On the archetype desk with readings, Opus drafted more names than Sonnet (169 pooled against 131), including 79% of
   Sonnet's. Its picks fit each archetype's identity the same (100% uptrend; 98.3% against 100% spread). It took a
   quarter of its names from the card's watchlist, as Sonnet did.
