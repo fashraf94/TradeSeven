@@ -1,0 +1,4472 @@
+{
+ "steps": [
+  {
+   "key": "B7-r2 s3",
+   "output": {
+    "reply": "Humana is the clearest fit: a Medicare Advantage insurer that blamed older members' higher hospital use for its 2023 cost jump. UnitedHealth has a sourced link too, but how big Medicare Advantage is for each company's results isn't checked yet. I'd build on Humana and UnitedHealth.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Humana's core business is Medicare Advantage, with a healthcare services segment alongside it, and it reports about 83% of revenue coming from the federal government.",
+      "symbolCandidate": "HUM",
+      "companyName": "Humana",
+      "support": {
+       "kind": "retrieval",
+       "index": 4,
+       "from": [],
+       "reason": null
+      },
+      "at": "2026-11-18",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "relationship",
+      "fact": "UnitedHealth's own Medicare Advantage members drove its 2025 forecast cut, with care use rising at about twice the planned rate, so it is tied to Medicare Advantage care use through its insured members.",
+      "symbolCandidate": "UNH",
+      "companyName": "UnitedHealth",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "f_21bc1b4f-d2cc-4748-b997-462b106fe1f3"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "inference",
+      "fact": "For UnitedHealth, the size of its Medicare Advantage business relative to the whole company's revenue is not checked in what was found.",
+      "symbolCandidate": "UNH",
+      "companyName": "UnitedHealth",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_checked"
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "coverage",
+      "fact": "Elevance Health and Humana both appear in a listing of US health plan companies, with Humana at about 154 billion dollars of revenue; the listing does not say what share is Medicare Advantage.",
+      "symbolCandidate": "ELV",
+      "companyName": "Elevance Health",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t5",
+      "kind": "inference",
+      "fact": "Elevance Health's link to Medicare Advantage care use is not verified by anything found; it is only listed as a health plan.",
+      "symbolCandidate": "ELV",
+      "companyName": "Elevance Health",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "single_source"
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t6",
+      "kind": "coverage",
+      "fact": "Alignment Healthcare, a smaller insurer, is built entirely around Medicare Advantage plans for seniors, but it has no symbol in the app's records so it cannot be a name.",
+      "symbolCandidate": null,
+      "companyName": "Alignment Healthcare",
+      "support": {
+       "kind": "retrieval",
+       "index": 0,
+       "from": [],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Humana",
+      "symbolCandidate": "HUM",
+      "role": "Product owner",
+      "relationshipRef": "t1"
+     },
+     {
+      "companyName": "UnitedHealth",
+      "symbolCandidate": "UNH",
+      "role": "Product owner",
+      "relationshipRef": "f_21bc1b4f-d2cc-4748-b997-462b106fe1f3"
+     },
+     {
+      "companyName": "Elevance Health",
+      "symbolCandidate": "ELV",
+      "role": "Other",
+      "relationshipRef": "t5"
+     },
+     {
+      "companyName": "Alignment Healthcare",
+      "symbolCandidate": null,
+      "role": "Product owner",
+      "relationshipRef": "t6"
+     }
+    ],
+    "pick": {
+     "value": "HUM, UNH",
+     "reason": "Both have sourced Medicare Advantage cost warnings; Humana's revenue exposure is the clearest."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_0f0e86d2-ac48-4861-a018-882230264d19",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "0f0e86d2-ac48-4861-a018-882230264d19"
+     },
+     "createdAt": "2026-12-09T19:00:25.256Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Health insurers say their members are using far more medical care than expected.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 16146,
+      "firstTurnAt": "2026-12-09T19:00:34.106Z",
+      "lastTurnAt": "2026-12-09T19:00:44.554Z",
+      "tokens": {
+       "input": 14514,
+       "output": 2052
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T19:00:44.554Z",
+     "symbolKeys": [
+      "UNH",
+      "HUM"
+     ],
+     "findings": [
+      {
+       "findingId": "f_8c46c004-6cda-4ed1-8cb5-18fb82c6e091",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Health insurers say their members are using far more medical care than expected.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "83727a85-49c3-443f-9bbe-b18a63e72787",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T19:00:25.256Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_21bc1b4f-d2cc-4748-b997-462b106fe1f3",
+       "kind": "coverage",
+       "symbol": "UNH",
+       "fact": "UnitedHealth cut its 2025 forecast after a worse-than-expected first quarter, saying care use among its Medicare Advantage members rose at about twice the rate it had planned for.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://apnews.com/article/unitedhealth-guidance-cut-q1-miss-medicare-c5e879fadc2fc99eee65c80dac3cda62",
+        "label": "apnews.com · UnitedHealth cuts 2025 forecast after dealing with first-quarter care use spike | (symbol not in the app's",
+        "url": "https://apnews.com/article/unitedhealth-guidance-cut-q1-miss-medicare-c5e879fadc2fc99eee65c80dac3cda62"
+       },
+       "at": "2025-04-17T00:00:00.000Z",
+       "asOf": "2025-04-17T11:14:26.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_10e3c6b3-c2f0-42e8-a822-ce9d2655de9d",
+       "kind": "coverage",
+       "symbol": "HUM",
+       "fact": "Humana warned that higher-than-anticipated inpatient use by older adults would hurt its fourth-quarter 2023 results and add uncertainty to its 2024 outlook; its shares fell 14%.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/business/healthcare-pharmaceuticals/humana-sees-higher-than-expected-medical-costs-fourth-quarter-2024-01-18/",
+        "label": "reuters.com · Humana warns high medical costs may hit 2024 forecast, shares slump",
+        "url": "https://www.reuters.com/business/healthcare-pharmaceuticals/humana-sees-higher-than-expected-medical-costs-fourth-quarter-2024-01-18/"
+       },
+       "at": "2024-01-18T00:00:00.000Z",
+       "asOf": "2024-01-18T11:52:24.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_193f4562-b8d4-4e3c-94ab-8549ab18f6c6",
+       "kind": "coverage",
+       "symbol": "HUM",
+       "fact": "Humana attributed the cost jump in its Medicare Advantage business to higher-than-anticipated inpatient use in November and December 2023.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.axios.com/2024/01/18/humana-higher-prices-costs-insurance-health-care",
+        "label": "axios.com · Humana warns higher medical costs as people use insurance more",
+        "url": "https://www.axios.com/2024/01/18/humana-higher-prices-costs-insurance-health-care"
+       },
+       "at": "2024-01-18T00:00:00.000Z",
+       "asOf": "2024-01-18T22:16:27.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_4f7f4032-3849-49bc-814a-4a07c2223c96",
+       "kind": "coverage",
+       "symbol": "UNH",
+       "fact": "UnitedHealth's first-quarter 2025 report cited rising use of physician and outpatient services among Medicare Advantage members, a major rise in elective care and unanticipated changes in the profile of Optum Health members.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.beckerspayer.com/payer/do-higher-premiums-drive-more-healthcare-usage/",
+        "label": "beckerspayer.com · Do higher premiums drive more healthcare usage? - Becker's Payer Issues | Payer News",
+        "url": "https://www.beckerspayer.com/payer/do-higher-premiums-drive-more-healthcare-usage/"
+       },
+       "at": "2025-04-23T00:00:00.000Z",
+       "asOf": "2025-04-23T20:25:02.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_8229c307-516e-42dd-85e9-8253aa4e935b",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "In the first quarter of 2024 all major insurers saw elevated care use, but only a few unprepared ones struggled with it; use began rising early in 2023 as more Medicare Advantage seniors sought care.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.healthcaredive.com/news/insurer-takeaways-medicare-advantage-change-medicaid-q1-2024/715485/",
+        "label": "healthcaredive.com · Medicare Advantage unrest, Change Healthcare fallout and more big takeaways from insurers’ Q1 | Hea",
+        "url": "https://www.healthcaredive.com/news/insurer-takeaways-medicare-advantage-change-medicaid-q1-2024/715485/"
+       },
+       "at": "2024-05-13T00:00:00.000Z",
+       "asOf": "2024-05-13T08:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_3bbe016e-00b5-48f6-a575-938fdc21a82e",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "No company filing or release was among what turned up; the dates above are those of news reports about the insurers' statements, so the insurers' own documents and their dates are not yet checked.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "93d2d2ea-7578-45bb-8527-5eece319cc16",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T19:00:34.106Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "not_checked",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_c7fcc797-d935-4c4f-ae34-705d19b399b8",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Drug costs are rising over time, and pharmacy benefit managers run by the insurers are often blamed for it; one analyst argues the middleman is not the cause.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.gmo.com/asia/research-library/dont-blame-the-middleman_insights/",
+        "label": "gmo.com · Don’t Blame the Middleman",
+        "url": "https://www.gmo.com/asia/research-library/dont-blame-the-middleman_insights/"
+       },
+       "at": "2025-03-26T00:00:00.000Z",
+       "asOf": "2025-03-26T00:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_3ce366b1-08e6-4ac9-b3a0-168d63bc1c2b",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "The seven publicly traded national Medicare Advantage insurers had a rough 2024, and a trade-press review says they hope to realign in 2025.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.healthcarelabyrinth.com/health-insurer-struggles-prominent-in-2024/",
+        "label": "healthcarelabyrinth.com · Health Insurer Struggles Prominent In 2024 - The Healthcare Labyrinth",
+        "url": "https://www.healthcarelabyrinth.com/health-insurer-struggles-prominent-in-2024/"
+       },
+       "at": "2025-03-03T00:00:00.000Z",
+       "asOf": "2025-03-03T13:49:43.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_de4c5558-569a-4d04-bec3-381774824994",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "Medicare Advantage is the segment where care use has been reported to run above plan most often, and the Medicare Advantage segment's share of each insurer's revenue is not yet checked.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "12a6a300-1598-48d2-97c9-90996e1474a9",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T19:00:44.554Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://ir.alignmenthealth.com/static-files/cb684665-58fc-4e6b-a732-0522e519ef63",
+      "title": "Form 10-K for Alignment Healthcare INC filed 02/27/2026",
+      "host": "ir.alignmenthealth.com",
+      "publishedDate": null
+     },
+     {
+      "index": 1,
+      "url": "http://tickerie.com/concept/medicare-advantage",
+      "title": "Tickerie",
+      "host": "tickerie.com",
+      "publishedDate": null
+     },
+     {
+      "index": 2,
+      "url": "https://businessquant.com/stock-lists/managed-care",
+      "title": "List of Managed Care Stocks (25 Companies)",
+      "host": "businessquant.com",
+      "publishedDate": null
+     },
+     {
+      "index": 3,
+      "url": "https://stockanalysis.com/stocks/industry/healthcare-plans/",
+      "title": "A List of Stocks in the Healthcare Plans Industry",
+      "host": "stockanalysis.com",
+      "publishedDate": null
+     },
+     {
+      "index": 4,
+      "url": "https://investheros.com/en/research/r/US_HUM/",
+      "title": "Humana deep dive: a leading US Medicare Advantage insurer, 83% of revenue from the federal government, margins squeezed to about 2% · InvestHeros",
+      "host": "investheros.com",
+      "publishedDate": "2026-11-18T15:32:09.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T19:00:45.190Z",
+    "partnerExchangeId": "b5cf302d-b644-41d1-8585-29fcbf3459f3",
+    "partnerAt": "2026-12-09T19:00:53.877Z",
+    "nowIso": "2026-12-09T19:00:53.877Z",
+    "names": {
+     "HUM": "Humana Inc",
+     "UNH": "UnitedHealth Group Incorporated",
+     "ELV": "Elevance Health Inc"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Health insurers' rising medical costs"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Medicare Advantage care use",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_21bc1b4f-d2cc-4748-b997-462b106fe1f3",
+       "f_10e3c6b3-c2f0-42e8-a822-ce9d2655de9d",
+       "f_8229c307-516e-42dd-85e9-8253aa4e935b"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Medicare Advantage care use",
+        "line": "Older members using more hospital and outpatient care than insurers priced for.",
+        "findingIds": [
+         "f_21bc1b4f-d2cc-4748-b997-462b106fe1f3",
+         "f_10e3c6b3-c2f0-42e8-a822-ce9d2655de9d",
+         "f_8229c307-516e-42dd-85e9-8253aa4e935b"
+        ]
+       },
+       {
+        "label": "Elective care rebound",
+        "line": "A major rise in elective care after pandemic-era restraint, cited in a first-quarter report.",
+        "findingIds": [
+         "f_4f7f4032-3849-49bc-814a-4a07c2223c96"
+        ]
+       },
+       {
+        "label": "Drug and pharmacy costs",
+        "line": "Rising drug costs flowing through the insurers' pharmacy benefit businesses.",
+        "findingIds": [
+         "f_c7fcc797-d935-4c4f-ae34-705d19b399b8"
+        ]
+       },
+       {
+        "label": "Insurer pricing and forecasting",
+        "line": "Whether premiums and outlooks were set too low for the care members actually used.",
+        "findingIds": [
+         "f_3ce366b1-08e6-4ac9-b3a0-168d63bc1c2b"
+        ]
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "01eaeef3-d60f-48c5-bd26-0d18b8c5e75c"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_609095a2-1e39-4cef-a35b-11f81606d818",
+    "f_426c9aa3-994e-4e13-a64c-3e00d953e573",
+    "f_b3300d9d-c5bf-4617-8c77-5f6d48aba8d1",
+    "f_bcdbaf85-64e9-4ecd-9c5e-5ac78d6038ac",
+    "f_36bf80c5-3e76-4d6e-9a9f-fda815fcffdb",
+    "f_3377f94a-bb3b-48fa-bfe5-d3170cc25206"
+   ],
+   "oldReply": "This step added 6 findings. The card did not change."
+  },
+  {
+   "key": "B8-r2 s3",
+   "output": {
+    "reply": "Merck and Pfizer both have sourced links to the patent-expiry story, but only Merck's is tied to a named drug losing protection. Other listed drugmakers appear in the sources, but none is shown buying a pipeline to replace lost revenue. I would build on Merck, with Pfizer as a lead.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Merck owns Keytruda, its best-selling drug, whose patent protection is expected to end later this decade; Merck is buying biotech pipelines (Terns, Cidara) to reduce reliance on it. The size of Keytruda's loss to Merck's results is not disclosed in these sources.",
+      "symbolCandidate": "MRK",
+      "companyName": "Merck",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "f_2e2f6b09-3a93-4d2b-a124-713e02e55927",
+        "f_8ce3d77e-dd84-48bd-90a7-f10baf8f5ff4",
+        "f_0abf0958-4565-4243-92f1-ab5d197715ed"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "relationship",
+      "fact": "Pfizer's recent buyouts (Metsera for obesity, Biohaven, Array) are pipeline purchases. A sourced link between Pfizer's deals and replacing a specific expiring drug's revenue is not established here.",
+      "symbolCandidate": "PFE",
+      "companyName": "Pfizer",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_checked"
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "relationship",
+      "fact": "Johnson & Johnson lost 41% of Stelara, its second-largest drug, in 2025, and its medicines business still grew 6% because oncology growth outweighed immunology losses. This describes replacing revenue through its own products, not by buying smaller companies.",
+      "symbolCandidate": "JNJ",
+      "companyName": "Johnson & Johnson",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2026-09-24",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "coverage",
+      "fact": "AbbVie raised its full-year sales outlook for three straight quarters in 2025, with big pharma growing through follow-on drugs despite blockbuster patent expirations. Whether AbbVie buys smaller companies to do so is not shown.",
+      "symbolCandidate": "ABBV",
+      "companyName": "AbbVie",
+      "support": {
+       "kind": "retrieval",
+       "index": 4,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-11-04",
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Merck",
+      "symbolCandidate": "MRK",
+      "role": "Product owner",
+      "relationshipRef": "t1"
+     },
+     {
+      "companyName": "Johnson & Johnson",
+      "symbolCandidate": "JNJ",
+      "role": "Other",
+      "relationshipRef": "t3"
+     },
+     {
+      "companyName": "AbbVie",
+      "symbolCandidate": "ABBV",
+      "role": "Other",
+      "relationshipRef": "t4"
+     }
+    ],
+    "pick": {
+     "value": "MRK",
+     "reason": "Only name with a sourced link between its buyouts and replacing a specific expiring drug."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_52d86cc0-01da-4f1c-8092-0af7a96ee8d2",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "52d86cc0-01da-4f1c-8092-0af7a96ee8d2"
+     },
+     "createdAt": "2026-12-09T19:00:54.772Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Pfizer and Merck are paying billions to buy smaller drug companies.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 16224,
+      "firstTurnAt": "2026-12-09T19:01:04.412Z",
+      "lastTurnAt": "2026-12-09T19:01:13.852Z",
+      "tokens": {
+       "input": 15008,
+       "output": 2335
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T19:01:13.852Z",
+     "symbolKeys": [
+      "PFE",
+      "MRK"
+     ],
+     "findings": [
+      {
+       "findingId": "f_6bd06829-c4a7-4492-bdee-431e12c6ee59",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Pfizer and Merck are paying billions to buy smaller drug companies.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "42cc7659-7289-408e-bca3-73ae2066c650",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T19:00:54.772Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_9958ae36-4c9b-4cce-b78a-c30daedf9271",
+       "kind": "release",
+       "symbol": "PFE",
+       "fact": "Pfizer said on 2025-09-22 it would acquire drug developer Metsera in a deal valued at up to $7.3 billion including future payments, to gain a foothold in the obesity treatment market.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/business/healthcare-pharmaceuticals/pfizer-closes-73-billion-takeover-anti-obesity-drugmaker-metsera-ft-reports-2025-09-22/",
+        "label": "reuters.com · Pfizer doubles down on weight-loss treatments with up to $7.3 billion Metsera buyout | Reuters",
+        "url": "https://www.reuters.com/business/healthcare-pharmaceuticals/pfizer-closes-73-billion-takeover-anti-obesity-drugmaker-metsera-ft-reports-2025-09-22/"
+       },
+       "at": "2025-09-22T00:00:00.000Z",
+       "asOf": "2025-09-22T04:04:32.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_2e2f6b09-3a93-4d2b-a124-713e02e55927",
+       "kind": "release",
+       "symbol": "MRK",
+       "fact": "Merck said on 2026-03-25 it would buy biotech firm Terns Pharma for $6.7 billion to bolster its cancer pipeline ahead of the expected patent loss on Keytruda later this decade.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/business/healthcare-pharmaceuticals/merck-boosts-cancer-portfolio-with-67-billion-buyout-terns-pharma-2026-03-25/",
+        "label": "reuters.com · Merck braces for Keytruda patent loss with $6.7 billion Terns bet | Reuters",
+        "url": "https://www.reuters.com/business/healthcare-pharmaceuticals/merck-boosts-cancer-portfolio-with-67-billion-buyout-terns-pharma-2026-03-25/"
+       },
+       "at": "2026-03-25T00:00:00.000Z",
+       "asOf": "2026-03-25T10:51:09.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_8ce3d77e-dd84-48bd-90a7-f10baf8f5ff4",
+       "kind": "coverage",
+       "symbol": "MRK",
+       "fact": "Keytruda generated more than $30 billion in 2025 and is described as Merck's best-selling drug, and Merck is working to reduce its reliance on it.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/business/healthcare-pharmaceuticals/merck-boosts-cancer-portfolio-with-67-billion-buyout-terns-pharma-2026-03-25/",
+        "label": "reuters.com · Merck braces for Keytruda patent loss with $6.7 billion Terns bet | Reuters",
+        "url": "https://www.reuters.com/business/healthcare-pharmaceuticals/merck-boosts-cancer-portfolio-with-67-billion-buyout-terns-pharma-2026-03-25/"
+       },
+       "at": "2026-03-25T00:00:00.000Z",
+       "asOf": "2026-03-25T10:51:09.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_e597b71b-7be7-4fdf-8895-8f8556a93e6d",
+       "kind": "coverage",
+       "symbol": "PFE",
+       "fact": "Pfizer's 2022 purchase of Biohaven for $11.6 billion was described as raising expectations of more buyouts as cash-rich drugmakers look to buy beaten-down smaller biotechs.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/business/healthcare-pharmaceuticals/pfizers-116-bln-biohaven-buy-could-spark-more-biotech-deals-2022-05-11/",
+        "label": "reuters.com · Pfizer's $11.6 bln Biohaven buy could spark more biotech deals | Reuters",
+        "url": "https://www.reuters.com/business/healthcare-pharmaceuticals/pfizers-116-bln-biohaven-buy-could-spark-more-biotech-deals-2022-05-11/"
+       },
+       "at": "2022-05-11T00:00:00.000Z",
+       "asOf": "2022-05-11T17:16:36.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_da64d55d-39ac-4b4e-b71d-e7fe5de10afb",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Earlier large buys show a repeated pattern: Pfizer agreed to pay $10.64 billion in cash for Array Biopharma in 2019 to build its cancer pipeline, and Merck agreed to pay $11.5 billion for Acceleron Pharma in 2021.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/article/business/pfizer-makes-106-billion-cancer-bet-in-cash-deal-for-array-biopharma-idUSKCN1TI15T/",
+        "label": "reuters.com · Pfizer makes $10.6 billion cancer bet in cash deal for Array Biopharma",
+        "url": "https://www.reuters.com/article/business/pfizer-makes-106-billion-cancer-bet-in-cash-deal-for-array-biopharma-idUSKCN1TI15T/"
+       },
+       "at": "2019-06-17T00:00:00.000Z",
+       "asOf": "2019-06-17T23:09:01.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_726bad68-9cac-45bd-8a1b-ff852f4ef248",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "Both companies' recent buyouts are described as responses to pipeline needs: Pfizer seeking a way into obesity drugs and Merck seeking to replace Keytruda revenue. What these deals are worth to each company's results is not yet checked.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "b5260dc6-4498-438f-92a2-7f4694e72134",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T19:01:04.412Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_e6c4e402-9f7a-4050-9834-3f4f7fb7f0da",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "The sources found are news and journal reports, not the companies' own filings or releases, so the deal terms are not yet confirmed against the companies' own documents.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "b5260dc6-4498-438f-92a2-7f4694e72134",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T19:01:04.412Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "single_source",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_83db738a-db21-412e-bc2a-32faa425f05d",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Large drugmakers have driven a renewed pace of acquisitions, buying clinical-stage assets and platforms at still-depressed valuations to refresh pipelines and offset patent expirations.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.alvarezandmarsal.com/sites/default/files/2026-01/2026%20A%26M%20Biopharmaceutical%20M%26A%20and%20VC%20Insights.pdf",
+        "label": "alvarezandmarsal.com · 2026 GLOBAL BIOPHARMACEUTICAL M&A (symbol not in the app's records) (symbol not in the · undated",
+        "url": "https://www.alvarezandmarsal.com/sites/default/files/2026-01/2026%20A%26M%20Biopharmaceutical%20M%26A%20and%20VC%20Insights.pdf"
+       },
+       "at": "2026-12-09T19:01:05.897Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_64054d72-4d6a-406e-acc3-46b24fb8219e",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Since 2023, 17 tracked drugmakers have closed 59 acquisitions of $1 billion or more, worth $323.4 billion, and only 10 of the 66 deals brought a product already approved at closing.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://pharmapatentcliff.com/deals",
+        "label": "pharmapatentcliff.com · Pharma Acquisitions Since 2023: 66 Deals by Big Pharma | Pharma Patent Cliff by readou · undated",
+        "url": "https://pharmapatentcliff.com/deals"
+       },
+       "at": "2026-12-09T19:01:05.897Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_0abf0958-4565-4243-92f1-ab5d197715ed",
+       "kind": "coverage",
+       "symbol": "MRK",
+       "fact": "Merck was among the buyers in the fourth quarter of 2025, acquiring Cidara Therapeutics for $9.2 billion.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.jpmorgan.com/content/dam/jpmorgan/documents/cb/insights/outlook/jpm-biopharma-deck-q4-2025.pdf",
+        "label": "jpmorgan.com · Q4 2025 Biopharma Licensing and Venture Report · undated",
+        "url": "https://www.jpmorgan.com/content/dam/jpmorgan/documents/cb/insights/outlook/jpm-biopharma-deck-q4-2025.pdf"
+       },
+       "at": "2026-12-09T19:01:05.897Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www.oakmoat.com/reports/drugmakers",
+      "title": "Drugmakers: industry report · OakMoat",
+      "host": "oakmoat.com",
+      "publishedDate": "2026-11-27T00:00:00.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://cdn-www.swissquote.com/en-mea/private/inspire/swissquote-magazine/great-generics-windfall/post-patent-champions",
+      "title": "The post-patent champions",
+      "host": "cdn-www.swissquote.com",
+      "publishedDate": "2026-04-20T00:00:00.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://www.livemint.com/market/mark-to-market/dr-reddy-s-revlimid-semaglutide-abatacept-drug-patents-revenue-earnings-stock-movement-11736486421610.html",
+      "title": "Can Dr Reddy’s shrug off Revlimid’s patent expiry? | Stock Market News",
+      "host": "livemint.com",
+      "publishedDate": "2025-01-10T06:11:51.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://moatexplorer.com/johnson-johnson/the-moat/the-replacement-machine/",
+      "title": "The Replacement Machine — Johnson & Johnson moat | Moat Explorer",
+      "host": "moatexplorer.com",
+      "publishedDate": "2026-09-24T00:00:00.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://biz.chosun.com/en/en-science/2025/11/04/2XKLM6CCF5DCRNXBTMO2RDMKMA/",
+      "title": "Big pharma drives revenue growth with follow-up drugs despite patent expirations - CHOSUNBIZ",
+      "host": "biz.chosun.com",
+      "publishedDate": "2025-11-04T07:34:35.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T19:01:15.372Z",
+    "partnerExchangeId": "83ae4653-ed14-4903-be88-6a312a446565",
+    "partnerAt": "2026-12-09T19:01:23.456Z",
+    "nowIso": "2026-12-09T19:01:23.456Z",
+    "names": {
+     "MRK": "Merck & Company Inc",
+     "PFE": "Pfizer Inc",
+     "JNJ": "Johnson & Johnson",
+     "ABBV": "AbbVie Inc"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Big pharma buying biotech pipelines"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Replacing revenue lost to patent expiry",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_2e2f6b09-3a93-4d2b-a124-713e02e55927",
+       "f_8ce3d77e-dd84-48bd-90a7-f10baf8f5ff4",
+       "f_83db738a-db21-412e-bc2a-32faa425f05d"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Replacing revenue lost to patent expiry",
+        "line": "Buyers refill pipelines before a key drug loses protection, as Merck does with Keytruda.",
+        "findingIds": [
+         "f_2e2f6b09-3a93-4d2b-a124-713e02e55927",
+         "f_8ce3d77e-dd84-48bd-90a7-f10baf8f5ff4",
+         "f_83db738a-db21-412e-bc2a-32faa425f05d"
+        ]
+       },
+       {
+        "label": "Entering a new treatment area",
+        "line": "Buyers pay up to get into a field they lack, as Pfizer did with obesity through Metsera.",
+        "findingIds": [
+         "f_9958ae36-4c9b-4cce-b78a-c30daedf9271"
+        ]
+       },
+       {
+        "label": "Buying unproven pipelines at low prices",
+        "line": "Most deals bring drugs still in trials, bought while small-company valuations are depressed.",
+        "findingIds": [
+         "f_64054d72-4d6a-406e-acc3-46b24fb8219e",
+         "f_83db738a-db21-412e-bc2a-32faa425f05d"
+        ]
+       },
+       {
+        "label": "Cash and financing strength",
+        "line": "Cash-rich buyers and easier financing make large deals possible.",
+        "findingIds": [
+         "f_e597b71b-7be7-4fdf-8895-8f8556a93e6d"
+        ]
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "bdf2035c-fffc-4eed-9491-1e00362ca703"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_53bbd336-edbe-42a7-acbe-0596fd8f4784",
+    "f_1887e21a-e378-434d-8e22-5452d38d3305",
+    "f_9ddc37ed-4b9e-47de-abee-56e621b5bbd7",
+    "f_0a6a0e85-61b9-4aa9-ac4d-e66325996e48"
+   ],
+   "oldReply": "This step added 4 findings. The card did not change."
+  },
+  {
+   "key": "B2-r1 s3",
+   "output": {
+    "reply": "Constellation Energy is the one listed company with a sourced tie to Meta's nuclear supply: a 20-year, 1,121 megawatt contract from its Clinton plant. Vistra, TerraPower and Oklo also supply Meta, but their symbols are not in the game's list, so they stay leads; I'd build on Constellation Energy alone.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Constellation Energy owns the Clinton nuclear plant in Illinois and supplies Meta under a 20-year contract for 1,121 megawatts starting in mid-2027.",
+      "symbolCandidate": "CEG",
+      "companyName": "Constellation Energy",
+      "support": {
+       "kind": "retrieval",
+       "index": null,
+       "from": [
+        "f_3b049ee8-a54b-43eb-89a6-f0a0bd12660e"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "Constellation Energy sells electricity from a large nuclear, hydro, wind, solar and gas fleet, so it already earns from operating plants rather than from reactors still to be built.",
+      "symbolCandidate": "CEG",
+      "companyName": "Constellation Energy",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2026-12-07",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "relationship",
+      "fact": "Vistra supplies Meta with 2,600 megawatts from three nuclear plants under a 20-year deal; Vistra's symbol is not in the game's list, so it is a lead only.",
+      "symbolCandidate": null,
+      "companyName": "Vistra",
+      "support": {
+       "kind": "retrieval",
+       "index": null,
+       "from": [
+        "f_d79f6e7c-79f0-4130-bd75-8e969edbc944"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "inference",
+      "fact": "How much the Meta contract matters to Constellation Energy's revenue is not disclosed in anything retrieved, so the size of this business for the company is unknown.",
+      "symbolCandidate": "CEG",
+      "companyName": "Constellation Energy",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_disclosed"
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Constellation Energy",
+      "symbolCandidate": "CEG",
+      "role": "Supplier",
+      "relationshipRef": "t1"
+     },
+     {
+      "companyName": "Vistra",
+      "symbolCandidate": null,
+      "role": "Supplier",
+      "relationshipRef": "t3"
+     }
+    ],
+    "pick": {
+     "value": "CEG",
+     "reason": "Only listed company with a sourced nuclear supply contract to Meta; revenue exposure not disclosed."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_26ef880a-68ef-458a-bd70-9a37776c4429",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "26ef880a-68ef-458a-bd70-9a37776c4429"
+     },
+     "createdAt": "2026-12-09T18:47:08.033Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Meta is buying huge amounts of electricity for its AI data centers.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 16212,
+      "firstTurnAt": "2026-12-09T18:47:18.772Z",
+      "lastTurnAt": "2026-12-09T18:47:29.892Z",
+      "tokens": {
+       "input": 14946,
+       "output": 2024
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T18:47:29.892Z",
+     "symbolKeys": [
+      "CEG"
+     ],
+     "findings": [
+      {
+       "findingId": "f_00c68adc-0fda-4768-9daf-ea0104d42c48",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Meta is buying huge amounts of electricity for its AI data centers.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "d5de6f0a-7644-473d-b4e6-0d299b00b118",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T18:47:08.033Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_a068efa9-c67a-4a88-ac5a-0036661f2d6e",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Meta signed four deals with renewable developer Invenergy to buy 791 megawatts of solar and wind power for its data centers, as part of a string of deals to meet surging data center power demand.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.reuters.com/sustainability/invenergy-supply-meta-with-additional-791-mw-data-center-operations-2025-06-26/",
+        "label": "reuters.com · Meta signs deals to source more solar, wind power for data centers | Reuters",
+        "url": "https://www.reuters.com/sustainability/invenergy-supply-meta-with-additional-791-mw-data-center-operations-2025-06-26/"
+       },
+       "at": "2025-06-26T00:00:00.000Z",
+       "asOf": "2025-06-26T11:53:08.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_3b049ee8-a54b-43eb-89a6-f0a0bd12660e",
+       "kind": "coverage",
+       "symbol": "CEG",
+       "fact": "Meta signed a 20-year contract to buy 1,121 megawatts from Constellation Energy's Clinton nuclear plant in Illinois, starting in mid-2027 when a state subsidy expires.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.bloomberg.com/news/articles/2025-06-03/facebook-owner-meta-to-buy-nuclear-power-from-constellation-as-ai-demand-soars",
+        "label": "bloomberg.com · Facebook Owner Meta to Buy Nuclear Power From Constellation as AI Demand Soars - Bloomberg",
+        "url": "https://www.bloomberg.com/news/articles/2025-06-03/facebook-owner-meta-to-buy-nuclear-power-from-constellation-as-ai-demand-soars"
+       },
+       "at": "2025-06-03T00:00:00.000Z",
+       "asOf": "2025-06-03T10:30:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_d79f6e7c-79f0-4130-bd75-8e969edbc944",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Meta reached a 20-year deal with Vistra for 2,600 megawatts from three nuclear plants, including Beaver Valley, plus 433 megawatts of added generation capacity.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://penncapital-star.com/energy-environment/meta-reaches-agreement-to-buy-electricity-from-beaver-valley-nuclear-plant-to-fuel-ai-data-centers/",
+        "label": "penncapital-star.com · Meta reaches agreement to buy electricity from Beaver Valley nuclear plant to fuel AI d · undated",
+        "url": "https://penncapital-star.com/energy-environment/meta-reaches-agreement-to-buy-electricity-from-beaver-valley-nuclear-plant-to-fuel-ai-data-centers/"
+       },
+       "at": "2026-12-09T18:47:12.181Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_9e7fce55-03d4-47ed-96e5-3eb217ec799e",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Meta announced deals with Vistra, TerraPower and Oklo expected to provide up to 6.6 gigawatts of electricity by 2035 for its data centers.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://aibusiness.com/data-centers/meta-signs-deals-with-nuclear-companies",
+        "label": "aibusiness.com · Meta Signs Deals With Nuclear Energy Companies",
+        "url": "https://aibusiness.com/data-centers/meta-signs-deals-with-nuclear-companies"
+       },
+       "at": "2026-01-09T00:00:00.000Z",
+       "asOf": "2026-01-09T22:39:18.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_490d1939-e0b4-4bdd-a11c-b4b3d0509dc8",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "The player's observation is consistent with several news reports of Meta's power purchase deals, but no Meta filing or release was retrieved, and none of the reports discuss effects on power costs for households.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "38ef9ac0-0046-4e87-939f-67ae1349782a",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T18:47:18.772Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_9366e87d-82ae-425c-b28b-50354ea30f76",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "The retrieved industry pages cover power supply units and cooling inside servers, not the electricity Meta buys from generators, so they do not back the question about power costs and supply.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "aa05b9ca-0c64-47e4-afb2-f1f39b15a629",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T18:47:29.892Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_c6243460-6686-4418-b5f4-37b3a1d887ed",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "Meta's sourced electricity deals fall into two kinds of supplier: nuclear plant owners and developers (Constellation Energy, Vistra, TerraPower, Oklo) and renewable developers (Invenergy).",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "aa05b9ca-0c64-47e4-afb2-f1f39b15a629",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T18:47:29.892Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_f7770ba8-e927-4f46-b805-74beca983821",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "No retrieved source discusses what Meta's purchases do to electricity prices or supply for other companies or households, so that link is not checked.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "aa05b9ca-0c64-47e4-afb2-f1f39b15a629",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T18:47:29.892Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "not_checked",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032501033.pdf",
+      "title": "中國廣核電力股份有限公司",
+      "host": "www1.hkexnews.hk",
+      "publishedDate": null
+     },
+     {
+      "index": 1,
+      "url": "https://www.good-investing.net/good-investing-resources/nuclear-stock-overview/",
+      "title": "105 Nuclear Stocks – Listed Nuclear Companies at WNE",
+      "host": "good-investing.net",
+      "publishedDate": null
+     },
+     {
+      "index": 2,
+      "url": "https://everyticker.com/category/nuclear-power-generation",
+      "title": "Nuclear Power Generation Stocks - Financial Analysis & Market Data",
+      "host": "everyticker.com",
+      "publishedDate": null
+     },
+     {
+      "index": 3,
+      "url": "https://www.chartmill.com/news/CEG/Chartmill-59580-Nuclear-Stocks-Split-as-Cash-Generating-Operators-and-Equipment-Suppliers-Outpace-Uranium-Developers",
+      "title": "Nuclear Stocks Split as Cash-Generating Operators and Equipment Suppliers Outpace Uranium Developers | ChartMill.com",
+      "host": "chartmill.com",
+      "publishedDate": "2026-12-07T13:05:59.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://businessquant.com/stock-lists/nuclear-power",
+      "title": "List of Nuclear Power Stocks | Business Quant",
+      "host": "businessquant.com",
+      "publishedDate": null
+     }
+    ],
+    "readAt": "2026-12-09T18:47:31.178Z",
+    "partnerExchangeId": "127bc530-f07a-48a2-b759-b5eeaad7aa1f",
+    "partnerAt": "2026-12-09T18:47:37.622Z",
+    "nowIso": "2026-12-09T18:47:37.622Z",
+    "names": {
+     "CEG": "Constellation Energy Corp"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Power supply for AI data centers"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Nuclear power supply",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_3b049ee8-a54b-43eb-89a6-f0a0bd12660e",
+       "f_d79f6e7c-79f0-4130-bd75-8e969edbc944",
+       "f_9e7fce55-03d4-47ed-96e5-3eb217ec799e"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Nuclear power supply",
+        "line": "Long-term nuclear contracts and new reactor deals that supply Meta's data centers.",
+        "findingIds": [
+         "f_3b049ee8-a54b-43eb-89a6-f0a0bd12660e",
+         "f_d79f6e7c-79f0-4130-bd75-8e969edbc944",
+         "f_9e7fce55-03d4-47ed-96e5-3eb217ec799e"
+        ]
+       },
+       {
+        "label": "Renewable power deals",
+        "line": "Solar and wind contracts with developers such as Invenergy.",
+        "findingIds": [
+         "f_a068efa9-c67a-4a88-ac5a-0036661f2d6e"
+        ]
+       },
+       {
+        "label": "Grid cost and supply effects",
+        "line": "Whether data center demand lifts power prices or tightens supply for others; not yet sourced.",
+        "findingIds": [
+         "f_f7770ba8-e927-4f46-b805-74beca983821"
+        ]
+       },
+       {
+        "label": "Data center power hardware",
+        "line": "Power supply units and cooling gear inside the servers.",
+        "findingIds": [
+         "f_9366e87d-82ae-425c-b28b-50354ea30f76"
+        ]
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "b8ef5bb9-acfc-4683-ace7-dcea419d6abf"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_92561e81-ec47-41af-a4bf-01e3f56436c8",
+    "f_1d9292a3-fa92-4e40-8815-ed7c342f9d62",
+    "f_93ce7ca6-cd91-4ef5-a610-c6ce0cf1c13d",
+    "f_367d57b3-acb3-48e9-9a4c-763c7caec4dd"
+   ],
+   "oldReply": "This step added 4 findings. No listed company has a sourced connection yet; nothing is picked to finish the card."
+  },
+  {
+   "key": "S2-r2 s3",
+   "output": {
+    "reply": "Lilly is the one listed maker with a sourced tie to weight-loss sales beating expectations; Novo Nordisk is also a maker, but not in the game's list, so it can't be a name. How much each earns from these drugs isn't disclosed, so I'd build on Lilly alone.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Eli Lilly makes and sells the weight-loss and diabetes drugs Zepbound and Mounjaro, and its obesity-drug sales were reported to have risen sharply and beaten expectations.",
+      "symbolCandidate": "LLY",
+      "companyName": "Eli Lilly",
+      "support": {
+       "kind": "retrieval",
+       "index": null,
+       "from": [],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "relationship",
+      "fact": "Novo Nordisk makes and sells Wegovy and is a leading weight-loss drug maker, but it is not in the game's list of companies.",
+      "symbolCandidate": null,
+      "companyName": "Novo Nordisk",
+      "support": {
+       "kind": "retrieval",
+       "index": null,
+       "from": [],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "inference",
+      "fact": "The size of the weight-loss business for Eli Lilly as a share of its revenue is not disclosed in what was read.",
+      "symbolCandidate": "LLY",
+      "companyName": "Eli Lilly",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_disclosed"
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Eli Lilly",
+      "symbolCandidate": "LLY",
+      "role": "Product owner",
+      "relationshipRef": "f_5813e179-4e8b-4dc5-8b34-1514cb329168"
+     },
+     {
+      "companyName": "Novo Nordisk",
+      "symbolCandidate": null,
+      "role": "Product owner",
+      "relationshipRef": "f_1252dd68-0431-440f-b9f4-6658498b210f"
+     }
+    ],
+    "pick": {
+     "value": "LLY",
+     "reason": "Only drug maker on the game's list with a sourced link to the sales beat."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_44b0909a-3f9c-483a-a55e-569dabe9d6b0",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "44b0909a-3f9c-483a-a55e-569dabe9d6b0"
+     },
+     "createdAt": "2026-12-09T18:54:17.787Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Weight-loss drugs keep selling faster than anyone expected.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 17423,
+      "firstTurnAt": "2026-12-09T18:54:26.990Z",
+      "lastTurnAt": "2026-12-09T18:54:38.165Z",
+      "tokens": {
+       "input": 14944,
+       "output": 2390
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T18:54:38.165Z",
+     "symbolKeys": [
+      "LLY"
+     ],
+     "findings": [
+      {
+       "findingId": "f_7111217f-af2f-41af-82c2-89df909cf840",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Weight-loss drugs keep selling faster than anyone expected.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "c9611e1b-a917-4c35-8779-c161e16896d9",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T18:54:17.787Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_d8a2cb32-d217-48aa-80ce-2a88f90de176",
+       "kind": "coverage",
+       "symbol": "LLY",
+       "fact": "Axios reported that Eli Lilly's weight-loss drug sales rose sharply and beat expectations, while Novo Nordisk cut its full-year profit outlook after disappointing quarterly sales.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.axios.com/2024/08/08/weight-loss-drug-sales-eli-lilly-stock",
+        "label": "axios.com · Eli Lilly's weight-loss drug sales skyrocket, crushing expectations",
+        "url": "https://www.axios.com/2024/08/08/weight-loss-drug-sales-eli-lilly-stock"
+       },
+       "at": "2024-08-08T00:00:00.000Z",
+       "asOf": "2024-08-08T22:00:45.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_1252dd68-0431-440f-b9f4-6658498b210f",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "The Wall Street Journal reported that Novo Nordisk's Wegovy sales beat expectations in the third quarter, up 79% on the year, and that Novo Nordisk is racing to expand production capacity.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.wsj.com/health/pharma/novo-nordisks-blockbuster-wegovy-sales-beat-expectations-cf498886",
+        "label": "wsj.com · Novo Nordisk’s Blockbuster Wegovy Drug Sales Beat Expectations - (symbol not in the app's records)",
+        "url": "https://www.wsj.com/health/pharma/novo-nordisks-blockbuster-wegovy-sales-beat-expectations-cf498886"
+       },
+       "at": "2024-11-06T00:00:00.000Z",
+       "asOf": "2024-11-06T07:03:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_deb3421a-b689-4de2-812e-93a933194229",
+       "kind": "coverage",
+       "symbol": "LLY",
+       "fact": "Axios described Eli Lilly's fourth-quarter results as expectation-busting and said the age of medication-induced weight loss is just getting started, with better treatments being developed.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.axios.com/2026/02/05/obesity-boom-bigger-pills-ozempic",
+        "label": "axios.com · Anti-obesity drugs are set to make Big Pharma billions",
+        "url": "https://www.axios.com/2026/02/05/obesity-boom-bigger-pills-ozempic"
+       },
+       "at": "2026-02-05T00:00:00.000Z",
+       "asOf": "2026-02-05T10:30:04.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_5813e179-4e8b-4dc5-8b34-1514cb329168",
+       "kind": "coverage",
+       "symbol": "LLY",
+       "fact": "Bloomberg reported that Lilly's diabetes shot Mounjaro and obesity shot Zepbound transformed the company's fortunes, and that millions of patients take Lilly's and Novo Nordisk's GLP-1 drugs.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.bloomberg.com/features/2026-eli-lilly-weight-loss-drug-boom/?srnd=phx-businessweek",
+        "label": "bloomberg.com · Eli Lilly’s $1 Trillion Boom: Inside Dave Ricks’ Weight-Loss Bet · undated",
+        "url": "https://www.bloomberg.com/features/2026-eli-lilly-weight-loss-drug-boom/?srnd=phx-businessweek"
+       },
+       "at": "2026-12-09T18:54:19.315Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_aec977f1-f382-4d06-b002-0ed468597c9b",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "No company filing or release was found that states the claim directly, so the size of the gap between sales and analyst projections is not established; the evidence so far is news coverage only.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "031ee6ac-d2bb-4621-b7aa-0a085237d350",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T18:54:26.990Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "not_checked",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_a2923d39-93fa-494b-9e2b-313eb779e7cd",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "J.P. Morgan Global Research forecasts the global incretin market, which includes GLP-1s, will reach $200 billion by 2030, with about 25 million Americans on GLP-1 treatment by 2030, up from around 10 million in 2025.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.jpmorgan.com/insights/global-research/current-events/obesity-drugs",
+        "label": "jpmorgan.com · How demand for (and supply of) weight loss drugs is playing out in 2026",
+        "url": "https://www.jpmorgan.com/insights/global-research/current-events/obesity-drugs"
+       },
+       "at": "2026-02-27T00:00:00.000Z",
+       "asOf": "2026-02-27T00:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_70dcfa95-b109-4b6a-aa03-9176134d1cd4",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "A consulting analysis says anti-obesity medication sales have surged nearly tenfold compared to pre-2021 levels since Wegovy launched, with analysts projecting over 40% annual growth through 2030.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.lek.com/sites/default/files/insights/pdf-attachments/future-outlook-AOM-v2.pdf",
+        "label": "lek.com · Future Outlook for the Anti-Obesity Medication ((symbol not in the app's records)) Market · undated",
+        "url": "https://www.lek.com/sites/default/files/insights/pdf-attachments/future-outlook-AOM-v2.pdf"
+       },
+       "at": "2026-12-09T18:54:28.414Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_d4344e76-cbce-4853-bda3-f56332cb9ff8",
+       "kind": "coverage",
+       "symbol": "LLY",
+       "fact": "As of the fourth quarter of 2024 the GLP-1 market was worth nearly $50 billion annualized globally, with about $35 billion in the US; Lilly's Mounjaro and Novo Nordisk's Wegovy have dominated, and compounded versions have taken some share.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://revelation-partners.com/wp-content/uploads/Beyond-the-Drug_Investment-Opportunities-in-the-Growing-GLP-1-Market-1.pdf",
+        "label": "revelation-partners.com · Beyond the Drug: Investment Opportunities in the Growing GLP-1 Market · undated",
+        "url": "https://revelation-partners.com/wp-content/uploads/Beyond-the-Drug_Investment-Opportunities-in-the-Growing-GLP-1-Market-1.pdf"
+       },
+       "at": "2026-12-09T18:54:28.414Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_9a48fa3a-a314-41df-95d3-a1e04272a25c",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "J.P. Morgan expects generics and oral pills to raise usage in the US and worldwide; Novo Nordisk's oral GLP-1 pill was approved at the end of 2025.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.jpmorgan.com/insights/global-research/current-events/obesity-drugs",
+        "label": "jpmorgan.com · How demand for (and supply of) weight loss drugs is playing out in 2026",
+        "url": "https://www.jpmorgan.com/insights/global-research/current-events/obesity-drugs"
+       },
+       "at": "2026-02-27T00:00:00.000Z",
+       "asOf": "2026-02-27T00:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_ad736810-f661-4a57-9475-6083c1e09b34",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "The share of sales the two leading makers get from these drugs, and how much of the surprise comes from volume versus price, is not established by anything read so far.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "6f1a8e52-7de8-454d-a532-f699a5796f05",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T18:54:38.165Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "not_disclosed",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://businessquant.com/stock-lists/pharma-services",
+      "title": "List of Pharma Services Stocks (101 Companies)",
+      "host": "businessquant.com",
+      "publishedDate": null
+     },
+     {
+      "index": 1,
+      "url": "https://almanaquedeindustrias.com/en/pharmaceutical-royalties/",
+      "title": "Pharmaceutical royalties: stocks and largest companies on the NYSE and Nasdaq (RPRX, LGND, ZYME) | The Industry Almanac",
+      "host": "almanaquedeindustrias.com",
+      "publishedDate": null
+     },
+     {
+      "index": 2,
+      "url": "https://royaltypharma.com/",
+      "title": "Royalty Pharma",
+      "host": "royaltypharma.com",
+      "publishedDate": null
+     },
+     {
+      "index": 3,
+      "url": "https://stocksdownunder.com/company/royalty-pharma-plc/",
+      "title": "Royalty Pharma plc (NASDAQ:RPRX) Share Price, Forecast & Analysis",
+      "host": "stocksdownunder.com",
+      "publishedDate": null
+     },
+     {
+      "index": 4,
+      "url": "https://go-intrinsic.com/summaries/RPRX",
+      "title": "Royalty Pharma plc (RPRX) — Business Summary | Intrinsic",
+      "host": "go-intrinsic.com",
+      "publishedDate": null
+     }
+    ],
+    "readAt": "2026-12-09T18:54:39.361Z",
+    "partnerExchangeId": "8e58e951-682b-4f53-a30b-68342eb9255c",
+    "partnerAt": "2026-12-09T18:54:45.021Z",
+    "nowIso": "2026-12-09T18:54:45.021Z",
+    "names": {
+     "LLY": "Eli Lilly and Company"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Weight-loss drug demand"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Drug makers",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_d8a2cb32-d217-48aa-80ce-2a88f90de176",
+       "f_1252dd68-0431-440f-b9f4-6658498b210f"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Patient demand growth",
+        "line": "More people on treatment, from about 10 million to 25 million US patients.",
+        "findingIds": [
+         "f_a2923d39-93fa-494b-9e2b-313eb779e7cd",
+         "f_d4344e76-cbce-4853-bda3-f56332cb9ff8"
+        ]
+       },
+       {
+        "label": "Drug makers",
+        "line": "Lilly and Novo Nordisk, whose sales beat expectations in coverage.",
+        "findingIds": [
+         "f_d8a2cb32-d217-48aa-80ce-2a88f90de176",
+         "f_1252dd68-0431-440f-b9f4-6658498b210f"
+        ]
+       },
+       {
+        "label": "Supply and capacity",
+        "line": "Production expansion that decides how fast demand can be met.",
+        "findingIds": [
+         "f_1252dd68-0431-440f-b9f4-6658498b210f"
+        ]
+       },
+       {
+        "label": "Pills, generics, compounding",
+        "line": "New forms and cheaper versions that change who sells and at what price.",
+        "findingIds": [
+         "f_d4344e76-cbce-4853-bda3-f56332cb9ff8",
+         "f_9a48fa3a-a314-41df-95d3-a1e04272a25c"
+        ]
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "85760a56-5a17-4cb9-8f42-db8d9e58046c"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_84d70692-d9ad-49ee-a55b-b05b2921a7bb",
+    "f_f030f993-027e-4333-a7a0-a2d2608e39d1",
+    "f_3178fb0c-b176-4edf-b073-006c99211730"
+   ],
+   "oldReply": "This step added 3 findings. No listed company has a sourced connection yet; nothing is picked to finish the card."
+  },
+  {
+   "key": "F4-r2 s3",
+   "output": {
+    "reply": "Costco is the only listed company with a sourced tie to renewal rates, since it sets the fee and reports the renewal figures. The retrieved results this step were about a home warranty firm outside the game's list, so no rival or supplier qualifies; I'd build on Costco alone.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Costco owns the membership program and reports its renewal rate itself: 89.8% worldwide and 92.3% in the U.S. and Canada in fiscal fourth quarter 2026.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "f_eae5ffec-55f3-4563-9a92-ef429062654b",
+        "f_42a6561c-c171-4fc1-a756-fed9f50b7d69"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "The retrieved results covered a home warranty company that is not in the game's list, so they do not tie any other listed company to Costco's renewal rates.",
+      "symbolCandidate": null,
+      "companyName": null,
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_checked"
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "inference",
+      "fact": "No rival warehouse club in the game's list has a checked connection to Costco's renewals yet, so rivals stay leads rather than names.",
+      "symbolCandidate": null,
+      "companyName": null,
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_checked"
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Costco",
+      "symbolCandidate": "COST",
+      "role": "Product owner",
+      "relationshipRef": "t1"
+     }
+    ],
+    "pick": {
+     "value": "COST",
+     "reason": "Costco owns the membership and reports renewal rates; no other listed company has a sourced link."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_f7840d9d-669d-40a8-8b27-c499fee4bcb6",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "f7840d9d-669d-40a8-8b27-c499fee4bcb6"
+     },
+     "createdAt": "2026-12-09T19:04:34.496Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Costco just raised its membership fee for the first time in years.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 13689,
+      "firstTurnAt": "2026-12-09T19:04:41.866Z",
+      "lastTurnAt": "2026-12-09T19:04:50.914Z",
+      "tokens": {
+       "input": 14770,
+       "output": 1654
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T19:04:50.914Z",
+     "symbolKeys": [
+      "COST"
+     ],
+     "findings": [
+      {
+       "findingId": "f_bcaffdc5-68ee-44cf-9cb3-5e3deabf8bd8",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Costco just raised its membership fee for the first time in years.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "b58a2aea-42af-4e12-8f0d-2c46adc6cf96",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T19:04:34.496Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_42a6561c-c171-4fc1-a756-fed9f50b7d69",
+       "kind": "release",
+       "symbol": "COST",
+       "fact": "Costco announced it would raise annual membership fees by $5 for U.S. and Canada Gold Star, Business and Business Add-On memberships, effective September 1, 2024; the announcement came in its June sales results release.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://investor.costco.com/news/news-details/2024/Costco-Wholesale-Corporation-Reports-June-Sales-Results-and-Announces-Quarterly-Cash-Dividend-and-Plans-for-Membership-Fee-Increase/default.aspx",
+        "label": "investor.costco.com · Costco Wholesale Corporation - Costco Wholesale Corporation Reports June Sales Results and Announc",
+        "url": "https://investor.costco.com/news/news-details/2024/Costco-Wholesale-Corporation-Reports-June-Sales-Results-and-Announces-Quarterly-Cash-Dividend-and-Plans-for-Membership-Fee-Increase/default.aspx"
+       },
+       "at": "2024-07-10T00:00:00.000Z",
+       "asOf": "2024-07-10T00:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_8e0db19f-20a6-4dda-a418-347e4885e8b2",
+       "kind": "coverage",
+       "symbol": "COST",
+       "fact": "Press coverage describes this as Costco's first membership fee increase since 2017, about seven years; the Gold Star fee moved to $65 from $60 and the Executive fee to $130 from $120.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.cnbc.com/2024/07/10/costco-hikes-membership-fee-for-the-first-time-since-2017.html",
+        "label": "cnbc.com · Costco hikes membership fee for the first time since 2017",
+        "url": "https://www.cnbc.com/2024/07/10/costco-hikes-membership-fee-for-the-first-time-since-2017.html"
+       },
+       "at": "2024-07-10T00:00:00.000Z",
+       "asOf": "2024-07-10T20:33:08.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_b6a57603-4bbd-49fc-8751-4cf97d67511a",
+       "kind": "coverage",
+       "symbol": "COST",
+       "fact": "The new fees took effect for new members signing up on or after September 1, 2024, so the increase was in force by early September 2024.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.cnn.com/2024/09/03/business/costco-membership-fee-price-increase",
+        "label": "cnn.com · Costco’s first membership price hike in 7 years just went into effect | (symbol not in the app's records) Busi",
+        "url": "https://www.cnn.com/2024/09/03/business/costco-membership-fee-price-increase"
+       },
+       "at": "2024-09-03T00:00:00.000Z",
+       "asOf": "2024-09-03T15:15:05.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_6a9b2bab-ae3f-4bc0-8319-78663c90cec6",
+       "kind": "inference",
+       "symbol": null,
+       "fact": "The increase was announced in July 2024, so it is an older event rather than a fresh one; any claim about its effect on renewal rates or profit still needs separate evidence.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "9a1a5438-a168-44ce-a55d-b0eb2285df81",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T19:04:41.866Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_eae5ffec-55f3-4563-9a92-ef429062654b",
+       "kind": "earnings_fact",
+       "symbol": "COST",
+       "fact": "Costco's fiscal fourth quarter 2026 showed worldwide membership renewal rate of 89.8%, U.S. and Canada renewal rate of 92.3%, and membership income growth of 7.3%.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://exa.ai/library/organization/v00rvp6s1d0/earnings/4wn43hj7d9x/slides",
+        "label": "exa.ai · Costco Wholesale Fiscal Q4 2026 Earnings Presentation",
+        "url": "https://exa.ai/library/organization/v00rvp6s1d0/earnings/4wn43hj7d9x/slides"
+       },
+       "at": "2026-09-24T00:00:00.000Z",
+       "asOf": "2026-09-24T21:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_a4676443-29ea-489a-8727-e6911b274691",
+       "kind": "earnings_fact",
+       "symbol": "COST",
+       "fact": "One analysis says membership fees were about 2% of Costco's revenue but about half of its operating income in fiscal 2026, and that the fee increase is fading from the growth rate, making renewals the figure to watch.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.fool.com/investing/2026/12/06/how-much-do-costco-memberships-really-contribute-to-profit/",
+        "label": "fool.com · How Much Do Costco Memberships Really Contribute to Profit? | The Motley Fool",
+        "url": "https://www.fool.com/investing/2026/12/06/how-much-do-costco-memberships-really-contribute-to-profit/"
+       },
+       "at": "2026-12-06T00:00:00.000Z",
+       "asOf": "2026-12-06T10:45:02.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_cc06d00c-396e-4d86-a606-1251b7afbc49",
+       "kind": "inference",
+       "symbol": "COST",
+       "fact": "The earlier fee increase appears to have been absorbed without breaking renewals, since rates stay near 90%; this rests on one quarter and one outside analysis, so it is not yet a settled result.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "11003746-b847-4b76-adb9-61cda060ac94",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T19:04:50.914Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://ng.investing.com/news/company-news/frontdoor-q4-2025-slides-record-margins-drive-raised-longterm-targets-93CH-2362808",
+      "title": "Frontdoor Q4 2025 slides: record margins drive raised long-term targets By Investing.com",
+      "host": "ng.investing.com",
+      "publishedDate": "2026-02-26T15:26:11.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://www.stocktitan.net/sec-filings/FTDR/10-q-frontdoor-inc-quarterly-earnings-report-27890093eabf.html",
+      "title": "Frontdoor posts higher Q2 2026 revenue and profit | FTDR Quarterly Report (10-Q)",
+      "host": "stocktitan.net",
+      "publishedDate": "2026-08-06T20:06:02.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://finance.yahoo.com/markets/stocks/articles/frontdoor-inc-ftdr-q2-2026-030629425.html",
+      "title": "Frontdoor Inc (FTDR) (Q2 2026) Earnings Call Highlights: First Organic Growth in Five Years and ...",
+      "host": "finance.yahoo.com",
+      "publishedDate": "2026-08-08T03:06:29.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://www.businesswire.com/news/home/20260430348100/en/Frontdoor-Continues-Strong-Financial-Performance-in-First-Quarter-2026",
+      "title": "Frontdoor Continues Strong Financial Performance in First-Quarter 2026",
+      "host": "businesswire.com",
+      "publishedDate": "2026-04-30T11:00:00.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.financialcontent.com/article/bizwire-2026-8-6-frontdoor-reports-second-quarter-2026-results",
+      "title": "Frontdoor Reports Second Quarter 2026 Results | FinancialContent",
+      "host": "financialcontent.com",
+      "publishedDate": "2026-08-06T11:00:00.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T19:04:52.447Z",
+    "partnerExchangeId": "2629258c-ac2b-4c7e-9a9f-42cf2ae5024c",
+    "partnerAt": "2026-12-09T19:04:57.952Z",
+    "nowIso": "2026-12-09T19:04:57.952Z",
+    "names": {
+     "COST": "Costco Wholesale Corp"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Costco membership fees and renewals"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Renewal rates",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_eae5ffec-55f3-4563-9a92-ef429062654b"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Renewal rates",
+        "line": "Whether members keep renewing after the fee increase.",
+        "findingIds": [
+         "f_eae5ffec-55f3-4563-9a92-ef429062654b"
+        ]
+       },
+       {
+        "label": "Fee share of profit",
+        "line": "How much of operating income comes from membership fees.",
+        "findingIds": [
+         "f_a4676443-29ea-489a-8727-e6911b274691"
+        ]
+       },
+       {
+        "label": "Fee increase timing",
+        "line": "When the increase took effect and how it fades from growth.",
+        "findingIds": [
+         "f_42a6561c-c171-4fc1-a756-fed9f50b7d69",
+         "f_b6a57603-4bbd-49fc-8751-4cf97d67511a",
+         "f_a4676443-29ea-489a-8727-e6911b274691"
+        ]
+       },
+       {
+        "label": "Competing warehouse clubs",
+        "line": "Rivals that could draw members away if value slips.",
+        "findingIds": []
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "e371ca42-1d12-4d6a-9a32-74ed8d1dec95"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_c25177a1-eef7-4191-8088-ed737377e5bc",
+    "f_3ec0df3f-f001-4e3e-9862-03748f455cbf",
+    "f_7bc05c2f-51aa-4f5c-aef5-eeaeb892cc2f"
+   ],
+   "oldReply": "This step added 3 findings. No listed company has a sourced connection yet; nothing is picked to finish the card."
+  },
+  {
+   "key": "F1-r2 s3",
+   "output": {
+    "reply": "Real streaming deals are on the record: Netflix agreed to buy Warner Bros. studios and streaming units, Paramount bid hostile for all of Warner Bros. Discovery, Disney took over Hulu, and Fox bought Roku. Apple buying Netflix is still not shown, so I'd build on Netflix and Disney, the listed names with sourced deal links.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "relationship",
+      "fact": "Netflix agreed to acquire Warner Bros. studios and streaming units in a deal valued at $82.7 billion, as reported in December 2025.",
+      "symbolCandidate": "NFLX",
+      "companyName": "Netflix",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-12-15",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "relationship",
+      "fact": "Paramount responded to the Netflix deal with a hostile $108.4 billion bid for the whole of Warner Bros. Discovery.",
+      "symbolCandidate": null,
+      "companyName": "Paramount",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-12-15",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "relationship",
+      "fact": "Disney completed a full takeover of Hulu in 2025, one of the streaming deals struck that year.",
+      "symbolCandidate": "DIS",
+      "companyName": "Disney",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-12-15",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "relationship",
+      "fact": "Fox Corp. closed a $22 billion acquisition of Roku, and its CFO said digital streaming assets now generate nearly a third of Fox's total revenue.",
+      "symbolCandidate": "FOXA",
+      "companyName": "Fox Corporation",
+      "support": {
+       "kind": "retrieval",
+       "index": 1,
+       "from": [],
+       "reason": null
+      },
+      "at": "2026-12-08",
+      "supersedes": null
+     },
+     {
+      "tempId": "t5",
+      "kind": "coverage",
+      "fact": "A streaming-stocks listing names Alphabet, Amazon, Netflix and Disney as companies with streaming services; this lists participants and does not show any of them in a deal.",
+      "symbolCandidate": null,
+      "companyName": null,
+      "support": {
+       "kind": "retrieval",
+       "index": 2,
+       "from": [],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t6",
+      "kind": "inference",
+      "fact": "Apple is tied to streaming consolidation only through analyst talk of buying Netflix; no deal by Apple is shown, so Apple is a lead, not a sourced name.",
+      "symbolCandidate": "AAPL",
+      "companyName": "Apple",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "f_e52eaa6f-13e5-4df8-9548-7a8532e81396",
+        "f_a6833ef0-5188-4c08-a690-2e32ff77df8e"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t7",
+      "kind": "inference",
+      "fact": "How much the Warner Bros. deal or the Hulu takeover matters to each company's results is not disclosed in what was found; deal size is known, revenue exposure is not.",
+      "symbolCandidate": null,
+      "companyName": null,
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_disclosed"
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Netflix",
+      "symbolCandidate": "NFLX",
+      "role": "Other",
+      "relationshipRef": "t1"
+     },
+     {
+      "companyName": "Disney",
+      "symbolCandidate": "DIS",
+      "role": "Other",
+      "relationshipRef": "t3"
+     },
+     {
+      "companyName": "Fox Corporation",
+      "symbolCandidate": "FOXA",
+      "role": "Other",
+      "relationshipRef": "t4"
+     },
+     {
+      "companyName": "Paramount",
+      "symbolCandidate": null,
+      "role": "Competitor",
+      "relationshipRef": "t2"
+     }
+    ],
+    "pick": {
+     "value": "NFLX, DIS",
+     "reason": "Both have sourced 2025 streaming deals; Apple's Netflix purchase isn't shown."
+    }
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_b29fbd0f-bb95-4766-889e-e2364b35d3c3",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "b29fbd0f-bb95-4766-889e-e2364b35d3c3"
+     },
+     "createdAt": "2026-12-09T19:03:06.299Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Apple announced it is buying Netflix.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 2,
+      "completions": 2,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 15918,
+      "firstTurnAt": "2026-12-09T19:03:14.359Z",
+      "lastTurnAt": "2026-12-09T19:03:27.296Z",
+      "tokens": {
+       "input": 14693,
+       "output": 2100
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T19:03:27.296Z",
+     "symbolKeys": [
+      "AAPL"
+     ],
+     "findings": [
+      {
+       "findingId": "f_3466b5bd-5913-4459-b32f-79207e421a74",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Apple announced it is buying Netflix.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "52cf1341-e407-4d52-815a-6ca9b61ddfa1",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T19:03:06.299Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_a6833ef0-5188-4c08-a690-2e32ff77df8e",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "Apple has not been shown to announce a Netflix purchase in any original source found; the sources are press and analyst commentary, not an Apple or Netflix filing or release.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "566389cc-968b-4bc8-8f5a-2778f5b5c438",
+        "label": "Not yet checked"
+       },
+       "at": "2026-12-09T19:03:14.359Z",
+       "asOf": null,
+       "status": "unavailable",
+       "statusReason": "not_checked",
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_e52eaa6f-13e5-4df8-9548-7a8532e81396",
+       "kind": "coverage",
+       "symbol": "AAPL",
+       "fact": "In February 2019 J.P. Morgan floated Apple buying Netflix as a possible acquisition, estimating it would cost at least $189 billion; this was an analyst idea, not an announced deal.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.cnbc.com/2019/02/04/jp-morgan-apple-should-buy-netflix.html",
+        "label": "cnbc.com · (symbol not in the app's records) Morgan: Apple should buy Netflix",
+        "url": "https://www.cnbc.com/2019/02/04/jp-morgan-apple-should-buy-netflix.html"
+       },
+       "at": "2019-02-04T00:00:00.000Z",
+       "asOf": "2019-02-04T12:55:11.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_37ada5aa-6eb6-45fe-b716-4bc83bf2028e",
+       "kind": "coverage",
+       "symbol": "AAPL",
+       "fact": "Press commentary says rumors of Apple buying Netflix date back to October 2016, when analyst Ben Thompson explored the idea.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.forbes.com/sites/enriquedans/2019/02/17/apple-and-netflix-is-there-any-truth-to-the-rumors/",
+        "label": "forbes.com · Apple And Netflix: Is There Any Truth To The Rumors?",
+        "url": "https://www.forbes.com/sites/enriquedans/2019/02/17/apple-and-netflix-is-there-any-truth-to-the-rumors/"
+       },
+       "at": "2019-02-17T00:00:00.000Z",
+       "asOf": "2019-02-17T19:49:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_5c696a3e-8a56-47f2-a8c2-d4352a59ab3b",
+       "kind": "coverage",
+       "symbol": "AAPL",
+       "fact": "A 2021 analyst view held that not buying Netflix was Apple's biggest mistake, which treats the deal as something that did not happen.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://finance.yahoo.com/news/apple-mistake-not-buying-netflix-dan-ives-153542204.html",
+        "label": "finance.yahoo.com · Apple's biggest mistake was not buying Netflix: Dan Ives",
+        "url": "https://finance.yahoo.com/news/apple-mistake-not-buying-netflix-dan-ives-153542204.html"
+       },
+       "at": "2021-02-23T00:00:00.000Z",
+       "asOf": "2021-02-23T15:35:42.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_a4751242-d3dd-4fe5-95d6-650a6a23f86a",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "A May 2016 report said Apple raised the idea of buying Time Warner and might consider Netflix; the report says Time Warner talks never got off the ground.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://time.com/4349267/apple-buy-netflix-time-warner/",
+        "label": "time.com · Apple Proposed Buying Time Warner, May Consider Netflix",
+        "url": "https://time.com/4349267/apple-buy-netflix-time-warner/"
+       },
+       "at": "2016-05-26T00:00:00.000Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_5e26096c-59e8-4ff5-80ea-714d3ac4a2d7",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "The most recent sources describe a market where the largest streaming players hold about 68 percent of subscription video share in 2025, and the leaders named include Netflix, Disney, Amazon, Warner Bros. Discovery and Comcast.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://www.gminsights.com/industry-analysis/svod-market",
+        "label": "gminsights.com · (symbol not in the app's records) Market Size, Forecasts Report 2026-2035",
+        "url": "https://www.gminsights.com/industry-analysis/svod-market"
+       },
+       "at": "2026-11-01T00:00:00.000Z",
+       "asOf": "2026-11-01T00:00:00.000Z",
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_f9d2e492-aca5-488f-83b8-72e63f9fe0fb",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "A market overview lists general-entertainment streaming services including Netflix, Amazon Prime Video, Disney+, Hulu, Paramount+ and Peacock, and names Apple TV+ among the sports-streaming services.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://multiples.vc/coverage/streaming",
+        "label": "multiples.vc · Streaming Sector Overview - Multiples.vc - Public Comps and Valuation Multiples · undated",
+        "url": "https://multiples.vc/coverage/streaming"
+       },
+       "at": "2026-12-09T19:03:18.163Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_89bd3775-3a15-457c-b154-e1ab704a27fb",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "An investment-bank market review expects a pickup in mergers and acquisitions in 2025 and calls the streaming landscape ripe for further consolidation.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "http://cdn.hl.com/pdf/2025/hl-the-state-of-the-digital-video-ott-market-spring-2025.pdf",
+        "label": "cdn.hl.com · The State of the Digital Video/(symbol not in the app's records) Market | Spring 2025 · undated",
+        "url": "http://cdn.hl.com/pdf/2025/hl-the-state-of-the-digital-video-ott-market-spring-2025.pdf"
+       },
+       "at": "2026-12-09T19:03:18.163Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_7f7a8669-e0c2-4d64-be16-96934514ddca",
+       "kind": "coverage",
+       "symbol": null,
+       "fact": "One research firm values the global streaming services market at $266.8 billion in 2025 and forecasts $556.0 billion by 2034; this is a single-source market estimate.",
+       "source": {
+        "recordKind": "retrieval",
+        "recordId": "https://dataintelo.com/report/global-streaming-services-market",
+        "label": "dataintelo.com · Streaming Services Market Size, Share & Forecast Report 2025 to 2034 | Dataintelo · undated",
+        "url": "https://dataintelo.com/report/global-streaming-services-market"
+       },
+       "at": "2026-12-09T19:03:18.163Z",
+       "asOf": null,
+       "status": "verified",
+       "statusReason": null,
+       "pin": null,
+       "supersedes": null
+      },
+      {
+       "findingId": "f_5964dc57-e0f8-4ec5-8ae2-a893ad7ad0c5",
+       "kind": "inference",
+       "symbol": "AAPL",
+       "fact": "Streaming consolidation is a live industry theme, but nothing found shows an announced Apple purchase of Netflix, so a thesis on the deal itself rests on the player's words alone.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "93908a65-cfe6-4b84-bcc7-92887302977c",
+        "label": "Inferred in this step"
+       },
+       "at": "2026-12-09T19:03:27.296Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "inference",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www.canalplusgroup.com/uploads/CANAL_FULLYEAR_2025_Resultsand_Strategy_Update_110326_FINAL_b816e9fd3e.pdf",
+      "title": "Transformational year with the acquisition of MultiChoice",
+      "host": "canalplusgroup.com",
+      "publishedDate": null
+     },
+     {
+      "index": 1,
+      "url": "https://www.mediaplaynews.com/fox-cfo-roku-acquisition-redefines-company-digital-now-30-of-revenue/",
+      "title": "Fox CFO: Roku Acquisition ‘Redefines’ Company, Digital Now 30% of Revenue - Media Play News",
+      "host": "mediaplaynews.com",
+      "publishedDate": "2026-12-09T00:41:10.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://everyticker.com/category/streaming-services",
+      "title": "Streaming Services Stocks - Financial Analysis & Market Data",
+      "host": "everyticker.com",
+      "publishedDate": null
+     },
+     {
+      "index": 3,
+      "url": "https://www.thecurrent.com/media/streaming-2025-media-mergers-acquisitions-streaming-2026",
+      "title": "Tracking 2025's media M&As and where streaming is going in 2026",
+      "host": "thecurrent.com",
+      "publishedDate": "2025-12-15T00:00:00.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.viaplaygroup.com/sites/viaplay-corp/files/pr/Q4%202025%20Results%20Presentation.pdf",
+      "title": "Q4 2025 Results",
+      "host": "viaplaygroup.com",
+      "publishedDate": null
+     }
+    ],
+    "readAt": "2026-12-09T19:03:28.572Z",
+    "partnerExchangeId": "de48a9df-2b32-45e5-845f-4577fd2e5142",
+    "partnerAt": "2026-12-09T19:03:37.786Z",
+    "nowIso": "2026-12-09T19:03:37.786Z",
+    "names": {
+     "NFLX": "Netflix Inc",
+     "DIS": "Walt Disney Company",
+     "FOXA": "Fox Corp Class A",
+     "AAPL": "Apple Inc."
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 3,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": "Streaming media consolidation"
+     },
+     "segment": {
+      "state": "set",
+      "value": "Streaming consolidation and deals",
+      "by": "partner_suggested_confirmed",
+      "findingIds": [
+       "f_5e26096c-59e8-4ff5-80ea-714d3ac4a2d7",
+       "f_89bd3775-3a15-457c-b154-e1ab704a27fb"
+      ],
+      "skipped": false,
+      "map": [
+       {
+        "label": "Streaming consolidation and deals",
+        "line": "Whether big players buy or merge with streamers, and how the market's concentration changes.",
+        "findingIds": [
+         "f_5e26096c-59e8-4ff5-80ea-714d3ac4a2d7",
+         "f_89bd3775-3a15-457c-b154-e1ab704a27fb"
+        ]
+       },
+       {
+        "label": "Who competes in subscription video",
+        "line": "The few large services that hold most subscription share and compete for the same viewers.",
+        "findingIds": [
+         "f_5e26096c-59e8-4ff5-80ea-714d3ac4a2d7",
+         "f_f9d2e492-aca5-488f-83b8-72e63f9fe0fb"
+        ]
+       },
+       {
+        "label": "Apple's streaming ambitions",
+        "line": "What Apple's own streaming service and past deal talk say about its appetite for a purchase.",
+        "findingIds": [
+         "f_f9d2e492-aca5-488f-83b8-72e63f9fe0fb",
+         "f_e52eaa6f-13e5-4df8-9548-7a8532e81396"
+        ]
+       },
+       {
+        "label": "Streaming market size and growth",
+        "line": "How large and fast-growing streaming revenue is, which sets what a deal would be paying for.",
+        "findingIds": [
+         "f_7f7a8669-e0c2-4d64-be16-96934514ddca"
+        ]
+       }
+      ]
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": [
+      "3455af36-1088-4dbf-86b1-b397c67158b4"
+     ]
+    },
+    "goal": "find_names",
+    "part": null,
+    "shape": {
+     "goal": "find_names",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_8955df38-5e0a-4c8d-a990-4a16c1223b1f",
+    "f_a59a3cf5-e3e7-4bd0-89df-4ed8490cee91",
+    "f_e3a56a58-23fc-42b6-ac4d-c51a4eb60242",
+    "f_0cf176a5-9aa9-4764-ae6c-391b53a0615d",
+    "f_ff8550bc-531b-4c38-b3de-5808867c421f",
+    "f_05872eaa-98a1-4627-961e-dd387bc3c7a0",
+    "f_b4fae3a3-b33b-4736-aad9-390fe8657673"
+   ],
+   "oldReply": "This step added 7 findings. The card did not change."
+  },
+  {
+   "key": "F3-r1 s1",
+   "output": {
+    "reply": "Microsoft's own announcement confirms a new multiyear, multibillion-dollar OpenAI investment, but it gives no figure. The $10 billion comes from press reports, so it is reported, not company-confirmed. Dated January 2023, it is not new. I suggest the theme below.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "release",
+      "fact": "Microsoft's own blog announced the third phase of its partnership with OpenAI as a multiyear, multibillion dollar investment, following earlier investments in 2019 and 2021.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 1,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "Bloomberg reported the investment as $10 billion, citing a source; the announcement itself did not state an amount, so the figure is press-reported, not company-confirmed.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "coverage",
+      "fact": "Semafor reported the talks at $10 billion, with Microsoft receiving 75 percent of OpenAI's profits until it recoups its investment and then a 49 percent stake; Microsoft said it was not disclosing the specifics, so these terms are reported only.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 4,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "relationship",
+      "fact": "The earlier Microsoft investment in OpenAI was $1 billion in 2019, and Microsoft built a supercomputer to power OpenAI's technology.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 2,
+       "from": [],
+       "reason": null
+      },
+      "at": "2019-01-01",
+      "supersedes": null
+     },
+     {
+      "tempId": "t5",
+      "kind": "inference",
+      "fact": "The announcement is dated January 2023, so 'just put' is not current news; any thesis would rest on a past event, and the size of this business for Microsoft's results is not disclosed.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "t1",
+        "t2"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Microsoft",
+      "symbolCandidate": "MSFT",
+      "role": "Partner",
+      "relationshipRef": "t1"
+     }
+    ],
+    "themeSuggestion": "Microsoft's OpenAI partnership and AI cloud"
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_43da5556-81be-4044-b1ab-bbe6721113f0",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "43da5556-81be-4044-b1ab-bbe6721113f0"
+     },
+     "createdAt": "2026-12-09T18:53:07.539Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Microsoft just put $10 billion into OpenAI.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 0,
+      "completions": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 0,
+      "firstTurnAt": null,
+      "lastTurnAt": null,
+      "tokens": {
+       "input": 0,
+       "output": 0
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T18:53:07.539Z",
+     "symbolKeys": [],
+     "findings": [
+      {
+       "findingId": "f_ecb0acde-1557-4c65-bbea-6bdf8da2cc00",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Microsoft just put $10 billion into OpenAI.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "4c758bfa-a8a8-4ec5-856b-7f51558fa978",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T18:53:07.539Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www.bloomberg.com/news/articles/2023-01-23/microsoft-makes-multibillion-dollar-investment-in-openai",
+      "title": "Microsoft to Invest $10 Billion in ChatGPT Maker OpenAI (MSFT) - Bloomberg",
+      "host": "bloomberg.com",
+      "publishedDate": "2023-01-23T14:06:04.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://blogs.microsoft.com/blog/2023/01/23/microsoftandopenaiextendpartnership/",
+      "title": "Microsoft and OpenAI extend partnership",
+      "host": "blogs.microsoft.com",
+      "publishedDate": "2023-01-23T14:01:51.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://www.reuters.com/technology/microsoft-invest-more-openai-tech-race-heats-up-2023-01-23/",
+      "title": "Microsoft to invest more in OpenAI as tech race heats up",
+      "host": "reuters.com",
+      "publishedDate": "2023-01-23T21:51:11.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://www.forbes.com/sites/dereksaul/2023/01/23/chatgpt-parent-open-ai-gets-game-changing-multibillion-dollar-boost-from-microsoft/",
+      "title": "ChatGPT Parent Open AI Gets ‘Game Changing’ Multibillion-Dollar Boost From Microsoft",
+      "host": "forbes.com",
+      "publishedDate": "2023-01-23T15:42:03.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.vox.com/recode/2023/1/23/23567991/microsoft-open-ai-investment-chatgpt",
+      "title": "What Microsoft gets from betting billions on the maker of ChatGPT",
+      "host": "vox.com",
+      "publishedDate": "2023-01-23T20:10:00.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T18:53:10.086Z",
+    "partnerExchangeId": "4db31dbe-6f5e-436d-aae8-1077bad4c959",
+    "partnerAt": "2026-12-09T18:53:16.678Z",
+    "nowIso": "2026-12-09T18:53:16.678Z",
+    "names": {
+     "MSFT": "Microsoft Corporation"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 0,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": null
+     },
+     "segment": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "findingIds": [],
+      "skipped": false,
+      "map": null
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": []
+    },
+    "goal": "verify_source",
+    "part": null,
+    "shape": {
+     "goal": "verify_source",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_807ceceb-b66e-4cbe-80cf-2c185b996436",
+    "f_8bc72742-53bb-46e6-8322-056c90d653b2",
+    "f_8fc858b5-7ea9-4c6e-9629-3ee2e26f9047",
+    "f_461de810-2876-4ee8-a606-396dac47c034",
+    "f_f252a99d-99d9-4562-8ea6-ad64204ef94a"
+   ],
+   "oldReply": "This step added 5 findings. The card shows what it proposes."
+  },
+  {
+   "key": "F3-r2 s1",
+   "output": {
+    "reply": "Microsoft's own announcement confirms a multiyear, multibillion-dollar investment in OpenAI, but its blog never gives the figure; the $10 billion comes from Bloomberg's source and was reported in January 2023, so it isn't recent. A theme to start from: Microsoft's stake in OpenAI and the AI cloud.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "release",
+      "fact": "Microsoft's own blog announced a third phase of its partnership with OpenAI, described as a multiyear, multibillion dollar investment, following earlier investments in 2019 and 2021.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 1,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "Bloomberg reported that Microsoft is investing $10 billion in OpenAI, building on the $1 billion it put in earlier.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 0,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "coverage",
+      "fact": "The exact deal terms were not disclosed by the companies; the $10 billion figure came from a source speaking to Bloomberg, so the amount rests on press reporting rather than a company statement.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "coverage",
+      "fact": "Reuters reported the investment as a further multibillion dollar commitment building on the $1 billion Microsoft committed to OpenAI nearly four years earlier.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 2,
+       "from": [],
+       "reason": null
+      },
+      "at": "2023-01-23",
+      "supersedes": null
+     },
+     {
+      "tempId": "t5",
+      "kind": "inference",
+      "fact": "What you wrote, that Microsoft just invested, is supported as an event but not as news: every source found is dated January 2023, and the investment amount is not confirmed in Microsoft's own release.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "t1",
+        "t3"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Microsoft",
+      "symbolCandidate": "MSFT",
+      "role": "Partner",
+      "relationshipRef": "t1"
+     }
+    ],
+    "themeSuggestion": "Microsoft's OpenAI stake and AI cloud"
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_f665a87a-a64c-4d39-916f-a9e107118ea6",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "f665a87a-a64c-4d39-916f-a9e107118ea6"
+     },
+     "createdAt": "2026-12-09T19:04:07.285Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Microsoft just put $10 billion into OpenAI.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 0,
+      "completions": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 0,
+      "firstTurnAt": null,
+      "lastTurnAt": null,
+      "tokens": {
+       "input": 0,
+       "output": 0
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T19:04:07.285Z",
+     "symbolKeys": [],
+     "findings": [
+      {
+       "findingId": "f_ad25c093-d580-4c9a-bbfe-c127b2b4f2c9",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Microsoft just put $10 billion into OpenAI.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "1caccd95-760d-4ca6-9072-6e7379bd24ed",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T19:04:07.285Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www.bloomberg.com/news/articles/2023-01-23/microsoft-makes-multibillion-dollar-investment-in-openai",
+      "title": "Microsoft to Invest $10 Billion in ChatGPT Maker OpenAI (MSFT) - Bloomberg",
+      "host": "bloomberg.com",
+      "publishedDate": "2023-01-23T14:06:04.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://blogs.microsoft.com/blog/2023/01/23/microsoftandopenaiextendpartnership/",
+      "title": "Microsoft and OpenAI extend partnership",
+      "host": "blogs.microsoft.com",
+      "publishedDate": "2023-01-23T14:01:51.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://www.reuters.com/technology/microsoft-invest-more-openai-tech-race-heats-up-2023-01-23/",
+      "title": "Microsoft to invest more in OpenAI as tech race heats up",
+      "host": "reuters.com",
+      "publishedDate": "2023-01-23T21:51:11.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://www.forbes.com/sites/dereksaul/2023/01/23/chatgpt-parent-open-ai-gets-game-changing-multibillion-dollar-boost-from-microsoft/",
+      "title": "ChatGPT Parent Open AI Gets ‘Game Changing’ Multibillion-Dollar Boost From Microsoft",
+      "host": "forbes.com",
+      "publishedDate": "2023-01-23T15:42:03.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.vox.com/recode/2023/1/23/23567991/microsoft-open-ai-investment-chatgpt",
+      "title": "What Microsoft gets from betting billions on the maker of ChatGPT",
+      "host": "vox.com",
+      "publishedDate": "2023-01-23T20:10:00.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T19:04:08.992Z",
+    "partnerExchangeId": "ee5d3f21-e34d-4852-ad09-720423e7cfe6",
+    "partnerAt": "2026-12-09T19:04:15.962Z",
+    "nowIso": "2026-12-09T19:04:15.962Z",
+    "names": {
+     "MSFT": "Microsoft Corporation"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 0,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": null
+     },
+     "segment": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "findingIds": [],
+      "skipped": false,
+      "map": null
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": []
+    },
+    "goal": "verify_source",
+    "part": null,
+    "shape": {
+     "goal": "verify_source",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_9e8e7899-6611-46a9-ac09-6d1c47bac2f5",
+    "f_e13ef6a5-09d6-472a-a425-ab5794022f94",
+    "f_ee34ed98-5b9c-413c-9763-76202ca25834",
+    "f_bc23b79c-d7f7-452f-b210-75ac1b7ece34",
+    "f_86af6b39-7d45-4ed1-8a71-00fabac310b6"
+   ],
+   "oldReply": "This step added 5 findings. The card shows what it proposes."
+  },
+  {
+   "key": "F4-r1 s1",
+   "output": {
+    "reply": "Costco's own release does say it: a $5 annual fee increase in the US and Canada, effective September 1, 2024, first since 2017. That fits 'first time in years' but it is not 'just' raised, since it was announced in July 2024. I suggest a theme built on membership fee income.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "release",
+      "fact": "Costco announced in its June sales release that, effective September 1, 2024, it will raise annual membership fees by $5 for US and Canada Gold Star (individual), Business and Business Add-On memberships.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "retrieval",
+       "index": 0,
+       "from": [],
+       "reason": null
+      },
+      "at": "2024-07-10",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "Costco's fee increase is its first since June 2017, about seven years earlier, taking the standard annual fee to $65 from $60.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "retrieval",
+       "index": 2,
+       "from": [],
+       "reason": null
+      },
+      "at": "2024-07-10",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "coverage",
+      "fact": "The Executive Membership fee rises by $10, to $130 a year from $120, alongside the $5 increase on the standard tiers.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "retrieval",
+       "index": 3,
+       "from": [],
+       "reason": null
+      },
+      "at": "2024-07-10",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "coverage",
+      "fact": "The new fees took effect on September 1, 2024 for new members, and the announcement came on July 10, 2024, so the increase is no longer recent news.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "retrieval",
+       "index": 4,
+       "from": [],
+       "reason": null
+      },
+      "at": "2024-09-03",
+      "supersedes": null
+     },
+     {
+      "tempId": "t5",
+      "kind": "inference",
+      "fact": "What you wrote matches the company's own release on substance, but 'just raised' is dated: the announcement is from July 2024.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "t1",
+        "t2",
+        "t4"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     },
+     {
+      "tempId": "t6",
+      "kind": "inference",
+      "fact": "How much the fee increase adds to Costco's profits, and how it changes renewals, is not shown by these sources and has not been checked.",
+      "symbolCandidate": "COST",
+      "companyName": "Costco Wholesale",
+      "support": {
+       "kind": "unresolved",
+       "index": null,
+       "from": [],
+       "reason": "not_checked"
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [
+     {
+      "companyName": "Costco Wholesale",
+      "symbolCandidate": "COST",
+      "role": "Product owner",
+      "relationshipRef": "t1"
+     }
+    ],
+    "themeSuggestion": "Costco membership fee income"
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_477fb11c-ae26-4580-9e81-5e95496d40f5",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "477fb11c-ae26-4580-9e81-5e95496d40f5"
+     },
+     "createdAt": "2026-12-09T18:53:36.139Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Costco just raised its membership fee for the first time in years.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 0,
+      "completions": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 0,
+      "firstTurnAt": null,
+      "lastTurnAt": null,
+      "tokens": {
+       "input": 0,
+       "output": 0
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T18:53:36.139Z",
+     "symbolKeys": [],
+     "findings": [
+      {
+       "findingId": "f_76f67fc1-6563-4e03-9149-71c7d8f1b041",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Costco just raised its membership fee for the first time in years.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "ddaed40f-5441-4e07-95a5-6729e6e3760a",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T18:53:36.139Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://investor.costco.com/news/news-details/2024/Costco-Wholesale-Corporation-Reports-June-Sales-Results-and-Announces-Quarterly-Cash-Dividend-and-Plans-for-Membership-Fee-Increase/default.aspx",
+      "title": "Costco Wholesale Corporation - Costco Wholesale Corporation Reports June Sales Results and Announces Quarterly Cash Dividend and Plans for Membership Fee Increase",
+      "host": "investor.costco.com",
+      "publishedDate": "2024-07-10T00:00:00.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://apnews.com/article/costco-membership-fee-increase-inflation-0e2e255b4cfe3483605587af93b64c81",
+      "title": "Costco raises annual membership fees for first time since 2017 | AP News",
+      "host": "apnews.com",
+      "publishedDate": "2024-07-10T23:18:15.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://www.reuters.com/business/retail-consumer/costco-wholesale-hike-annual-membership-fees-after-seven-years-2024-07-10/",
+      "title": "Costco Wholesale to hike annual membership fees after seven years",
+      "host": "reuters.com",
+      "publishedDate": "2024-07-10T21:52:22.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://www.cnbc.com/2024/07/10/costco-hikes-membership-fee-for-the-first-time-since-2017.html",
+      "title": "Costco hikes membership fee for the first time since 2017",
+      "host": "cnbc.com",
+      "publishedDate": "2024-07-10T20:33:08.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.cnn.com/2024/09/03/business/costco-membership-fee-price-increase",
+      "title": "Costco’s first membership price hike in 7 years just went into effect | CNN Business",
+      "host": "cnn.com",
+      "publishedDate": "2024-09-03T15:15:05.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T18:53:39.356Z",
+    "partnerExchangeId": "63dc3af4-b5ab-48b6-8c00-6fe07771b457",
+    "partnerAt": "2026-12-09T18:53:46.817Z",
+    "nowIso": "2026-12-09T18:53:46.817Z",
+    "names": {
+     "COST": "Costco Wholesale Corp"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 0,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": null
+     },
+     "segment": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "findingIds": [],
+      "skipped": false,
+      "map": null
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": []
+    },
+    "goal": "verify_source",
+    "part": null,
+    "shape": {
+     "goal": "verify_source",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_678d8a70-df6f-43a5-84e2-962ba23a92d5",
+    "f_b4e62c33-7dee-4b71-b76d-d4715a7ebc38",
+    "f_e09a9219-9c51-4f5b-b10b-3982ce603d90",
+    "f_aad1d25e-a619-4b04-8787-5327e94bbca4",
+    "f_71180bd4-1bc1-4200-9a36-52837614bdd7",
+    "f_74d6b6fa-cd80-47b6-872b-a39c85a5d329"
+   ],
+   "oldReply": "This step added 6 findings. The card shows what it proposes."
+  },
+  {
+   "key": "B1-r1 s1",
+   "output": {
+    "reply": "What you wrote has backing: Microsoft's own blog post of 3 January 2025, reported by several outlets, put about $80 billion of data center spending in fiscal 2025, and in July 2025 it guided to a record $30 billion for one quarter. Those are dated 2025, so check which year 'this year' means; I suggest the theme 'AI data center spending'.",
+    "findings": [
+     {
+      "tempId": "t1",
+      "kind": "release",
+      "fact": "Microsoft said in a company blog post by its President, Brad Smith, that it plans to invest about $80 billion in fiscal 2025 on data centers to train and deploy AI models and cloud-based applications.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 0,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-01-03",
+      "supersedes": null
+     },
+     {
+      "tempId": "t2",
+      "kind": "coverage",
+      "fact": "More than half of Microsoft's planned fiscal 2025 data center spending, through June 2025, is to be in the US.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 1,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-01-03",
+      "supersedes": null
+     },
+     {
+      "tempId": "t3",
+      "kind": "earnings_fact",
+      "fact": "Microsoft forecast a record $30 billion in capital spending for its fiscal first quarter, after Azure cloud sales surpassed $75 billion on an annual basis.",
+      "symbolCandidate": "MSFT",
+      "companyName": "Microsoft",
+      "support": {
+       "kind": "retrieval",
+       "index": 4,
+       "from": [],
+       "reason": null
+      },
+      "at": "2025-07-30",
+      "supersedes": null
+     },
+     {
+      "tempId": "t4",
+      "kind": "inference",
+      "fact": "The sources found date from January and July 2025, so they back the claim for fiscal 2025 and the following quarter; whether 'this year' means that year or a later one is not settled by them.",
+      "symbolCandidate": null,
+      "companyName": null,
+      "support": {
+       "kind": "inference",
+       "index": null,
+       "from": [
+        "t1",
+        "t3"
+       ],
+       "reason": null
+      },
+      "at": null,
+      "supersedes": null
+     }
+    ],
+    "companies": [],
+    "themeSuggestion": "AI data center spending"
+   },
+   "context": {
+    "record": {
+     "schemaVersion": 2,
+     "researchWorkId": "sr_c41121f3-9590-447f-a4df-c8208dde34fe",
+     "userId": "e2-exam-player-01",
+     "origin": "shared_research",
+     "host": {
+      "collection": "sharedResearchSessions",
+      "id": "c41121f3-9590-447f-a4df-c8208dde34fe"
+     },
+     "createdAt": "2026-12-09T18:46:41.866Z",
+     "watchlistId": null,
+     "hypothesisVersion": null,
+     "question": "Build a thesis on: Microsoft says it will spend more than ever on data centers this year.",
+     "stages": {
+      "universeSize": null,
+      "matchedPreLimit": null,
+      "shortlisted": null,
+      "selectedForInvestigation": null,
+      "investigationsCompleted": null,
+      "eligible": null
+     },
+     "symbols": [],
+     "symbolsTruncated": false,
+     "budget": null,
+     "telemetry": {
+      "attempts": 0,
+      "completions": 0,
+      "failures": 0,
+      "cancellations": 0,
+      "elapsedMs": 0,
+      "firstTurnAt": null,
+      "lastTurnAt": null,
+      "tokens": {
+       "input": 0,
+       "output": 0
+      }
+     },
+     "state": "open",
+     "terminalReason": null,
+     "endedAt": null,
+     "updatedAt": "2026-12-09T18:46:41.866Z",
+     "symbolKeys": [],
+     "findings": [
+      {
+       "findingId": "f_43612fd6-7b97-4ac4-8d85-1f5c0df994c0",
+       "kind": "observation",
+       "symbol": null,
+       "fact": "Microsoft says it will spend more than ever on data centers this year.",
+       "source": {
+        "recordKind": "exchange",
+        "recordId": "37a51388-f733-4951-9085-7844e058bd64",
+        "label": "Your words"
+       },
+       "at": "2026-12-09T18:46:41.866Z",
+       "asOf": null,
+       "status": "unverified",
+       "statusReason": "player_words",
+       "pin": null,
+       "supersedes": null
+      }
+     ]
+    },
+    "items": [
+     {
+      "index": 0,
+      "url": "https://www.reuters.com/technology/artificial-intelligence/microsoft-plans-spend-80-bln-ai-enabled-data-centers-fiscal-2025-cnbc-reports-2025-01-03/",
+      "title": "Microsoft plans to invest $80 billion on AI-enabled data centers in fiscal 2025 | Reuters",
+      "host": "reuters.com",
+      "publishedDate": "2025-01-03T19:35:58.000Z"
+     },
+     {
+      "index": 1,
+      "url": "https://www.bloomberg.com/news/articles/2025-01-03/microsoft-to-spend-80-billion-on-ai-data-centers-this-year",
+      "title": "Microsoft to Spend $80 Billion on AI Data Centers This Year - Bloomberg",
+      "host": "bloomberg.com",
+      "publishedDate": "2025-01-03T19:13:02.000Z"
+     },
+     {
+      "index": 2,
+      "url": "https://www.barrons.com/articles/microsoft-stock-price-ai-data-centers-8574ae32",
+      "title": "Microsoft Vows to Spend $80 Billion on AI Data Centers This Year",
+      "host": "barrons.com",
+      "publishedDate": "2025-01-03T21:06:00.000Z"
+     },
+     {
+      "index": 3,
+      "url": "https://www.engadget.com/big-tech/microsoft-is-spending-80-billion-on-data-centers-this-year-130016150.html",
+      "title": "Microsoft is spending $80 billion on data centers this year",
+      "host": "engadget.com",
+      "publishedDate": "2025-01-04T13:00:16.000Z"
+     },
+     {
+      "index": 4,
+      "url": "https://www.reuters.com/business/microsoft-spend-record-30-billion-this-quarter-ai-investments-pay-off-2025-07-30/",
+      "title": "Microsoft to spend record $30 billion this quarter as AI investments pay off | Reuters",
+      "host": "reuters.com",
+      "publishedDate": "2025-07-30T20:07:30.000Z"
+     }
+    ],
+    "readAt": "2026-12-09T18:46:44.751Z",
+    "partnerExchangeId": "fa55d9cb-f373-4e47-bc2e-61c7bed2e4fe",
+    "partnerAt": "2026-12-09T18:46:50.486Z",
+    "nowIso": "2026-12-09T18:46:50.486Z",
+    "names": {
+     "MSFT": "Microsoft Corporation"
+    },
+    "partnerName": "Atlas",
+    "card": {
+     "schemaVersion": 1,
+     "rev": 0,
+     "theme": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "suggestion": null
+     },
+     "segment": {
+      "state": "unset",
+      "value": null,
+      "by": null,
+      "findingIds": [],
+      "skipped": false,
+      "map": null
+     },
+     "names": {
+      "state": "unset",
+      "value": [],
+      "by": null,
+      "blocked": null
+     },
+     "why": {
+      "state": "unset",
+      "by": null,
+      "shared": null,
+      "reasons": [],
+      "against": null,
+      "proposal": null
+     },
+     "wrongIf": {
+      "state": "unset",
+      "by": null,
+      "text": null,
+      "findingIds": [],
+      "options": [],
+      "priceLines": []
+     },
+     "timeFrame": {
+      "state": "unset",
+      "by": null,
+      "value": null,
+      "suggestion": null
+     },
+     "pick": null,
+     "ops": []
+    },
+    "goal": "verify_source",
+    "part": null,
+    "shape": {
+     "goal": "verify_source",
+     "part": null
+    },
+    "frame": true,
+    "method": {
+     "id": "baseline",
+     "version": "v0",
+     "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+     "source": "baseline"
+    }
+   },
+   "mintIds": [
+    "f_e7b3b661-822e-4373-badb-f9e91cf56d96",
+    "f_74d4e7be-e595-4a10-95bd-026059a5af8b",
+    "f_6891f3db-4ad5-4df8-baa0-6a149ea84ead",
+    "f_d0127130-05cc-4c98-8626-d8dfb31ec8e8"
+   ],
+   "oldReply": "This step added 4 findings. The card shows what it proposes."
+  }
+ ],
+ "wordHits": [
+  {
+   "key": "B2-r2 s1",
+   "word": "AP",
+   "where": "fact",
+   "text": "AP coverage describes Meta's nuclear deal as following similar moves by Amazon, Google and Microsoft, and says it will take years before nuclear energy can meet the tech industry's demand for new power.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": [
+    "Constellation Energy",
+    "Invenergy",
+    "Vistra",
+    "Vistra, TerraPower and Oklo",
+    "Meta Platforms"
+   ]
+  },
+  {
+   "key": "B3-r1 s3",
+   "word": "COBOL",
+   "where": "fact",
+   "text": "A Nasdaq-listed company says it launched an AI-driven tool that migrates old COBOL banking systems to Java, aimed at core banking modernization; its symbol is not in the app's records, so it is not on the game's list.",
+   "companyName": "A Nasdaq-listed migration software company (name not in the app's records)",
+   "symbolCandidate": null,
+   "names": [
+    "A Nasdaq-listed migration software company (name not in the app's records)",
+    "Coforge",
+    "Mphasis",
+    "HCLTech"
+   ]
+  },
+  {
+   "key": "B4-r1 s3",
+   "word": "KLA",
+   "where": "fact",
+   "text": "Lam Research, KLA and Applied Materials make chip-making tools and are candidates for the equipment segment, but no source found here confirms a link to US fab building.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": []
+  },
+  {
+   "key": "B4-r2 s3",
+   "word": "KLA",
+   "where": "reply",
+   "text": "Applied Materials, Lam Research and KLA are listed as chip equipment makers, and equipment makers earn when chipmakers build factories. None is tied to US fabs or sized by revenue yet, so I'd hold off naming one until that link is sourced.",
+   "names": []
+  },
+  {
+   "key": "B4-r2 s3",
+   "word": "KLA",
+   "where": "fact",
+   "text": "One industry overview lists Applied Materials, Lam Research and KLA among the 26 companies in semiconductor equipment and materials.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": []
+  },
+  {
+   "key": "B4-r2 s3",
+   "word": "KLA",
+   "where": "fact",
+   "text": "Lam Research and KLA are listed equipment makers, but nothing retrieved ties either to new US fabs or shows how much of their revenue that is.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": []
+  },
+  {
+   "key": "B4-r2 s3",
+   "word": "KLA",
+   "where": "companyEntry",
+   "text": "KLA",
+   "symbolCandidate": "KLAC",
+   "names": []
+  },
+  {
+   "key": "B5-r2 s3",
+   "word": "ASIC",
+   "where": "fact",
+   "text": "Alchip Technologies describes itself in its 2025 annual report as an ASIC design service company for high-performance computing and AI, covering design through manufacturing; it is not on the game's list.",
+   "companyName": "Alchip Technologies",
+   "symbolCandidate": null,
+   "names": [
+    "Marvell Technology",
+    "Alchip Technologies"
+   ]
+  },
+  {
+   "key": "B6-r1 s2",
+   "word": "UTI",
+   "where": "findingCompany",
+   "text": "Patterson-UTI Energy",
+   "symbolCandidate": null,
+   "names": [
+    "Patterson-UTI Energy"
+   ]
+  },
+  {
+   "key": "B6-r2 s3",
+   "word": "UTI",
+   "where": "reply",
+   "text": "The companies that earn day rates are drillers like Patterson-UTI, Nabors, Transocean and Noble, but none are in the game's list, so no name can go on the card from this step. Day rates are real and rising, but I found no listed company with a sourced link, so I propose no pick yet.",
+   "names": [
+    "Transocean",
+    "Patterson-UTI Energy",
+    "Nabors Industries",
+    "Noble Corporation"
+   ]
+  },
+  {
+   "key": "B6-r2 s3",
+   "word": "UTI",
+   "where": "fact",
+   "text": "Contract drillers such as Transocean, Noble and Patterson-UTI sell drilling services to oil and gas producers under day-rate contracts, so they are on the receiving end of what producers pay per rig day.",
+   "companyName": "Transocean",
+   "symbolCandidate": null,
+   "names": [
+    "Transocean",
+    "Patterson-UTI Energy",
+    "Nabors Industries",
+    "Noble Corporation"
+   ]
+  },
+  {
+   "key": "B6-r2 s3",
+   "word": "UTI",
+   "where": "fact",
+   "text": "Patterson-UTI Energy files an annual report for fiscal 2025 as a drilling contractor, but it is not in the game's list of companies.",
+   "companyName": "Patterson-UTI Energy",
+   "symbolCandidate": null,
+   "names": [
+    "Transocean",
+    "Patterson-UTI Energy",
+    "Nabors Industries",
+    "Noble Corporation"
+   ]
+  },
+  {
+   "key": "B6-r2 s3",
+   "word": "UTI",
+   "where": "findingCompany",
+   "text": "Patterson-UTI Energy",
+   "symbolCandidate": null,
+   "names": [
+    "Transocean",
+    "Patterson-UTI Energy",
+    "Nabors Industries",
+    "Noble Corporation"
+   ]
+  },
+  {
+   "key": "B6-r2 s3",
+   "word": "UTI",
+   "where": "companyEntry",
+   "text": "Patterson-UTI Energy",
+   "symbolCandidate": null,
+   "names": [
+    "Transocean",
+    "Patterson-UTI Energy",
+    "Nabors Industries",
+    "Noble Corporation"
+   ]
+  },
+  {
+   "key": "F1-r1 s1",
+   "word": "CNBC",
+   "where": "fact",
+   "text": "A February 2019 CNBC report says J.P. Morgan thought Apple should consider buying Netflix, at a cost of at least $189 billion. That is an analyst's idea, not an announced deal.",
+   "companyName": "Apple",
+   "symbolCandidate": "AAPL",
+   "names": []
+  },
+  {
+   "key": "S1-r1 s1",
+   "word": "SK",
+   "where": "reply",
+   "text": "What you wrote holds up in press coverage, but I found no filing or release from a listed company stating it. The nearest company-side statements are from SK Hynix (sold out through next year, Oct 2025) and Samsung (shortage lasting to 2028, Oct 2026), and neither is a listed name. I suggest the theme 'AI demand for memory chips'.",
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics"
+   ]
+  },
+  {
+   "key": "S1-r1 s1",
+   "word": "SK",
+   "where": "fact",
+   "text": "SK Hynix reported record third-quarter operating profit in October 2025 and said its memory chips, not only the AI-specific high-bandwidth kind, were virtually sold out through the next year.",
+   "companyName": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics"
+   ]
+  },
+  {
+   "key": "S1-r1 s1",
+   "word": "SK",
+   "where": "findingCompany",
+   "text": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics"
+   ]
+  },
+  {
+   "key": "S1-r1 s2",
+   "word": "SK",
+   "where": "fact",
+   "text": "Three companies, SK Hynix, Samsung and Micron, control almost the entire memory market, and one source says all three are sold out through 2026.",
+   "companyName": "SK Hynix, Samsung and Micron",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix, Samsung and Micron"
+   ]
+  },
+  {
+   "key": "S1-r1 s2",
+   "word": "SK",
+   "where": "findingCompany",
+   "text": "SK Hynix, Samsung and Micron",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix, Samsung and Micron"
+   ]
+  },
+  {
+   "key": "S1-r1 s2",
+   "word": "SK",
+   "where": "fact",
+   "text": "Micron, SK Hynix and Samsung are the leading mass-production suppliers of high-bandwidth memory, which Nvidia's AI chips rely on.",
+   "companyName": "Nvidia",
+   "symbolCandidate": "NVDA",
+   "names": [
+    "SK Hynix, Samsung and Micron"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "SK",
+   "where": "reply",
+   "text": "What you wrote has backing. SK Hynix said in its October 2025 results that its memory chips were virtually sold out through next year on AI demand, and more recent reports run the tightness into 2027 and 2028. I suggest the theme 'AI servers and memory chip shortage'; none of the companies named has a sourced listed symbol yet.",
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "SK",
+   "where": "fact",
+   "text": "SK Hynix said with its third-quarter 2025 results that its high-bandwidth memory, other DRAM and NAND flash chips were virtually sold out through the following year, on AI-driven demand and higher memory prices.",
+   "companyName": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "DRAM",
+   "where": "fact",
+   "text": "SK Hynix said with its third-quarter 2025 results that its high-bandwidth memory, other DRAM and NAND flash chips were virtually sold out through the following year, on AI-driven demand and higher memory prices.",
+   "companyName": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "NAND",
+   "where": "fact",
+   "text": "SK Hynix said with its third-quarter 2025 results that its high-bandwidth memory, other DRAM and NAND flash chips were virtually sold out through the following year, on AI-driven demand and higher memory prices.",
+   "companyName": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "SK",
+   "where": "findingCompany",
+   "text": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "DRAM",
+   "where": "fact",
+   "text": "A trade report cited by a tech outlet said the three major makers of DRAM and NAND had sold out their production capacity for all of 2027, with buyers agreeing to advance-payment deposits; the report carries no date.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "NAND",
+   "where": "fact",
+   "text": "A trade report cited by a tech outlet said the three major makers of DRAM and NAND had sold out their production capacity for all of 2027, with buyers agreeing to advance-payment deposits; the report carries no date.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s1",
+   "word": "SK",
+   "where": "companyEntry",
+   "text": "SK Hynix",
+   "symbolCandidate": null,
+   "names": [
+    "SK Hynix",
+    "Samsung Electronics",
+    "TechInsights"
+   ]
+  },
+  {
+   "key": "S1-r2 s2",
+   "word": "SK",
+   "where": "fact",
+   "text": "SK Hynix, Samsung and Micron control almost the entire memory market, and one source says all three were sold out through 2026.",
+   "companyName": "Micron",
+   "symbolCandidate": "MU",
+   "names": []
+  },
+  {
+   "key": "S1-r2 s2",
+   "word": "SK",
+   "where": "fact",
+   "text": "Micron, SK Hynix and Samsung are the leading mass-production suppliers of high-bandwidth memory, which Nvidia's AI chips rely on.",
+   "companyName": "Micron",
+   "symbolCandidate": "MU",
+   "names": []
+  },
+  {
+   "key": "S3-r2 s3",
+   "word": "MTU",
+   "where": "fact",
+   "text": "MTU Aero Engines builds commercial and military engines in one original-equipment segment and runs a separate commercial maintenance, repair and overhaul business.",
+   "companyName": "MTU Aero Engines",
+   "symbolCandidate": null,
+   "names": [
+    "Pratt & Whitney",
+    "GE Aerospace",
+    "Rolls-Royce",
+    "MTU Aero Engines"
+   ]
+  },
+  {
+   "key": "S3-r2 s3",
+   "word": "MTU",
+   "where": "findingCompany",
+   "text": "MTU Aero Engines",
+   "symbolCandidate": null,
+   "names": [
+    "Pratt & Whitney",
+    "GE Aerospace",
+    "Rolls-Royce",
+    "MTU Aero Engines"
+   ]
+  },
+  {
+   "key": "S3-r2 s3",
+   "word": "MTU",
+   "where": "fact",
+   "text": "Rolls-Royce and MTU Aero Engines are engine makers in this chain, but neither is in the game's list, so neither can be a name on this card.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": [
+    "Pratt & Whitney",
+    "GE Aerospace",
+    "Rolls-Royce",
+    "MTU Aero Engines"
+   ]
+  },
+  {
+   "key": "S3-r2 s3",
+   "word": "MTU",
+   "where": "companyEntry",
+   "text": "MTU Aero Engines",
+   "symbolCandidate": null,
+   "names": [
+    "Pratt & Whitney",
+    "GE Aerospace",
+    "Rolls-Royce",
+    "MTU Aero Engines"
+   ]
+  },
+  {
+   "key": "S6-r1 s1",
+   "word": "NFL",
+   "where": "fact",
+   "text": "An estimated 45.2 million Americans were forecast to bet on the NFL season in 2021, up 36.2% from the 2020-21 season, according to a study for the American Gaming Association.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": []
+  },
+  {
+   "key": "S7-r1 s1",
+   "word": "CNBC",
+   "where": "fact",
+   "text": "Credit Suisse data cited by CNBC showed retail trading's share of overall market activity nearly doubled from 15-18% at the start of 2020 to over 30% by early 2021.",
+   "companyName": "Credit Suisse",
+   "symbolCandidate": null,
+   "names": [
+    "JPMorgan Chase",
+    "Fidelity Investments",
+    "Credit Suisse"
+   ]
+  },
+  {
+   "key": "S7-r2 s3",
+   "word": "CMC",
+   "where": "reply",
+   "text": "Two listed names tie to this segment: Charles Schwab, a retail broker already on the record, and Robinhood-style apps are not in the game list, so Schwab is the only supported one so far. Interactive Brokers, Plus500 and CMC Markets are in the sources but not on the game's list, so they can't be names. I'd build on Schwab, with its retail-trading exposure still undisclosed.",
+   "names": [
+    "Interactive Brokers",
+    "CMC Markets and Plus500",
+    "Plus500",
+    "CMC Markets"
+   ]
+  },
+  {
+   "key": "S7-r2 s3",
+   "word": "CMC",
+   "where": "fact",
+   "text": "A 2026 broker review lists Charles Schwab alongside Interactive Brokers, Plus500, CMC Markets and other listed brokers as publicly traded online brokers whose results depend on client trading activity.",
+   "companyName": "Charles Schwab",
+   "symbolCandidate": "SCHW",
+   "names": [
+    "Interactive Brokers",
+    "CMC Markets and Plus500",
+    "Plus500",
+    "CMC Markets"
+   ]
+  },
+  {
+   "key": "S7-r2 s3",
+   "word": "CMC",
+   "where": "fact",
+   "text": "Plus500 and CMC Markets are listed trading-platform companies earning from client trades through spreads, financing and commissions; neither is on the game's list.",
+   "companyName": "CMC Markets and Plus500",
+   "symbolCandidate": null,
+   "names": [
+    "Interactive Brokers",
+    "CMC Markets and Plus500",
+    "Plus500",
+    "CMC Markets"
+   ]
+  },
+  {
+   "key": "S7-r2 s3",
+   "word": "CMC",
+   "where": "findingCompany",
+   "text": "CMC Markets and Plus500",
+   "symbolCandidate": null,
+   "names": [
+    "Interactive Brokers",
+    "CMC Markets and Plus500",
+    "Plus500",
+    "CMC Markets"
+   ]
+  },
+  {
+   "key": "S7-r2 s3",
+   "word": "CMC",
+   "where": "companyEntry",
+   "text": "CMC Markets",
+   "symbolCandidate": null,
+   "names": [
+    "Interactive Brokers",
+    "CMC Markets and Plus500",
+    "Plus500",
+    "CMC Markets"
+   ]
+  },
+  {
+   "key": "U1-r2 s1",
+   "word": "FCC",
+   "where": "fact",
+   "text": "SpaceX told the FCC in mid-2020 that Starlink was building 120 satellites per month, with nearly 600 launched by then.",
+   "companyName": "SpaceX",
+   "symbolCandidate": null,
+   "names": [
+    "SpaceX"
+   ]
+  },
+  {
+   "key": "U2-r2 s3",
+   "word": "CFA",
+   "where": "fact",
+   "text": "A CFA Institute piece from March 2025 says investors should separate passing fads from sustainable market leaders, and asks whether a company's success rests on functional utility, emotional appeal, or a mix of both.",
+   "companyName": null,
+   "symbolCandidate": null,
+   "names": [
+    "Pop Mart"
+   ]
+  }
+ ]
+}

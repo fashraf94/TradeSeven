@@ -1,10 +1,12 @@
 // api/_utils/sharedResearch/gameCompanyNames.js
 //
-// Research universe Build 3b (lens 2 of the review, finding L2-1): THE 228 GAME COMPANIES' NAMES, AS DATA, for two uses
+// Research universe Build 3b (lens 2 of the review, finding L2-1): THE 228 GAME COMPANIES' NAMES, AS DATA, for three uses
 // only. The second (beta task 1.1, fix A2 rule (a), ruling Q-3): the step and builder validators excuse a ticker-shaped
 // word of one of these names ("KLA" of "KLA Corporation") in their stray-ticker scan (stepSchema.js excusingUniverseOf);
-// no symbol is ever read from a name here. The first: the research session's name lookup (sessionUniverse.js
-// lookupName) must know when a name written in words is
+// that rule reads no symbol from a name. The third (beta task 1.1, change 1): when a names pick is refused, the builder
+// removes each reply sentence that mentions the refused company, by its name here too (thesisSchema.js
+// refusedMentionOf) — for removal only: nothing lands, and no pick is read, by a name here. The first: the research
+// session's name lookup (sessionUniverse.js lookupName) must know when a name written in words is
 // a GAME company's name, or its leading words, so that "Vertex" (Vertex Pharmaceuticals, VRTX) is never read as
 // Vertex Inc (VERX): such a name is ambiguous, and an ambiguous name resolves to no company (never a guess). (The
 // directory's own names do the same among research companies: "Prudential" is Prudential plc's whole name and
