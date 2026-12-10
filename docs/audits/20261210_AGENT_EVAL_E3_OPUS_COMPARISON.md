@@ -396,6 +396,16 @@ says. Whether to run the read at all is Q-1.
   steps. Sonnet ran with `between_tools`, which skips thinking before the answer.
 - **Part D runs each model at its own default effort** (Sonnet `high`, Opus `medium`), because the seat sends none. The
   model here means the model at its default.
+- **Opus was graded on Sonnet's record.** Every step was sent from Sonnet's saved body. So the record the validator
+  reads before each step holds Sonnet's earlier findings, not Opus's, and a names pick needs a verified relationship
+  finding for each name on that record. Keeping Opus's answers as they are, its own earlier findings could change at
+  most two cases:
+  - B2 could be gained: Opus's B2-s1 holds a verified relationship finding on CEG.
+  - B5 could be lost: AVGO's support at B5-s3 comes from Sonnet's earlier steps, and Opus's own hold none.
+
+  S7 and B1 are supported by the step's own findings, and S4 fails either way. So Opus would name a key seller in 2 to
+  4 cases against Sonnet's 2, short of reading 1's 5, and row 1 stays no. This is a bound, not a regrade: Opus's
+  answers would themselves differ had it seen its own earlier findings.
 - **One draw per research step.** E3 has no second Opus answer per step, so a one-case difference in reading 1 cannot
   be told apart from sampling. E2's own two runs agreed on 17 of 24 cards, and 15 of those 17 agree only because both
   cards named no one. B1, S7 and B5, the three cases where reading 1 finds a key seller, are among the 7 that
@@ -497,7 +507,8 @@ The refuter's own additions:
 A second fresh reviewer checked every number and claim in the first draft (`67d81e3c`) against the run's files. It
 recomputed the figures in sections 1 to 9 and found them right. It made 11 findings and one optional one. A refuter
 confirmed all 12 against the files: 11 in full and one in part (E3RR-2). It then checked the fixes and found two new
-errors in them, E3RR-12 and E3RR-13; both are fixed. No reading, row or count changed.
+errors in them, E3RR-12 and E3RR-13; both are fixed. No reading, row or count changed. After the review, one more limit
+was added to section 8, on Opus being graded on Sonnet's record; it bounds row 1 and does not change it.
 
 | Id | Finding | Fixed in |
 |---|---|---|
