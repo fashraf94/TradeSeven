@@ -45,6 +45,11 @@
 // falls outside its span or off the plot's foot, or whose start is off the chosen mark, a name tile's words outside the
 // tile or a word broken across two lines, a link drawn on a page that is not narrow or not drawn on one that is, a tap on
 // the link that leaves the panel's top out of the window, and a forced palette the second mark or the foot did not follow.
+// Amendment E moves the link's line to 900 px: it must be drawn below 900 px and not from it (IF-4), and 44 px tall where
+// drawn (IF-5); at 390 it is tapped too. With the colours forced (IF-6), the filled pieces must be in the text colour
+// with no line and the empty ones in the ground colour inside a 1 px line of the text colour, the two drawn differently,
+// with every piece's box as it was before the palette was forced (an empty one 1 px wider on each side, its line); and
+// the chosen pin's span in the chosen item's colour, as its ring is.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any
 // other request is refused and counted. The harness reads only the twelve sample files, at build time.
@@ -543,7 +548,8 @@ for (const size of SIZES) {
     for (const part of PART_SHOTS[`${sample}@${size.name}`] || []) {
       await page.locator(`[data-ip-part="${part}"]`).screenshot({ path: path.join(OUT, `s${sample}-${size.name}-${part}.png`), scale: 'device' });
     }
-    // IE-6: sample 10's chart block with its first pin chosen, on a phone. IE-9: at 320, a tap on the link under the legend.
+    // IE-6: sample 10's chart block with its first pin chosen, on a phone. IE-9: a tap on the link under the legend, at 320
+    // and, from Amendment E (IF-4), at 390; the tap lands in its padding, 3 px under its top, above its words (IF-5).
     if (sample === '10' && size.phone) {
       await page.evaluate(() => window.scrollTo(0, 0));
       // Chosen by the button's own click, as a key would: pins' marks may lie over each other's buttons.
@@ -553,7 +559,7 @@ for (const size of SIZES) {
       const link = await page.evaluate(() => { const a = document.querySelector('[data-ip-to-panel]'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : null; });
       if (link !== null) {
         await page.locator('[data-ip-to-panel]').scrollIntoViewIfNeeded();
-        const at = await page.evaluate(() => { const r = document.querySelector('[data-ip-to-panel]').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; });
+        const at = await page.evaluate(() => { const r = document.querySelector('[data-ip-to-panel]').getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + 3 }; });
         const panelBefore = await page.evaluate(() => { const r = document.querySelector('[data-ip-part="pin-panel"]').getBoundingClientRect(); return { top: +r.top.toFixed(1), inView: r.top >= 0 && r.top < innerHeight }; });
         await page.mouse.click(at.x, at.y);
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -614,8 +620,15 @@ await phone.close();
 {
   const context = await openContext(SIZES[0]);
   const { page, errors } = await open(context, '10');
+  // Amendment E, IF-6: each piece's box before the palette is forced, to read that the empty pieces' line moves nothing.
+  const pieceBoxes = () => page.evaluate(() => [...document.querySelectorAll('[data-ip-bar] [data-ip-piece]')].map((el) => {
+    const r = el.getBoundingClientRect();
+    return [el.dataset.ipPiece, +r.left.toFixed(2), +r.top.toFixed(2), +r.width.toFixed(2), +r.height.toFixed(2)];
+  }));
+  const piecesUnforced = await pieceBoxes();
   await page.emulateMedia({ forcedColors: 'active' });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const piecesForced = await pieceBoxes();
   const forced = await page.evaluate(() => {
     const probe = document.createElement('span');
     probe.style.color = 'CanvasText';
@@ -623,9 +636,12 @@ await phone.close();
     const text = getComputedStyle(probe).color;
     probe.style.color = 'Highlight';
     const chosenColour = getComputedStyle(probe).color;
+    probe.style.color = 'Canvas';
+    const canvas = getComputedStyle(probe).color;
     probe.remove();
     const ring = getComputedStyle(document.querySelector('[data-ip-plot] .ip-pin[aria-pressed="true"] [data-ip-ring]'));
-    const strokes = [...document.querySelectorAll('[data-ip-part="chart"] svg line, [data-ip-part="chart"] svg path, [data-ip-part="chart"] svg [data-ip-fill="ground"]')].map((el) => getComputedStyle(el).stroke);
+    // The chosen pin's span is read on its own (IF-6): it takes the chosen item's colour, not the text colour.
+    const strokes = [...document.querySelectorAll('[data-ip-part="chart"] svg line:not([data-ip-span]), [data-ip-part="chart"] svg path, [data-ip-part="chart"] svg [data-ip-fill="ground"]')].map((el) => getComputedStyle(el).stroke);
     const inks = [...document.querySelectorAll('[data-ip-part="chart"] svg [data-ip-fill="ink"]')].map((el) => getComputedStyle(el).fill);
     return {
       matches: matchMedia('(forced-colors: active)').matches,
@@ -640,8 +656,13 @@ await phone.close();
         ring: [...document.querySelectorAll('[data-ip-held-ring]')].map((el) => getComputedStyle(el).stroke),
         centre: [...document.querySelectorAll('[data-ip-held-mark] [data-ip-fill="ink"]')].map((el) => getComputedStyle(el).fill),
       },
-      pieces: [...document.querySelectorAll('[data-ip-bar] [data-ip-piece]')].map((el) => [el.dataset.ipPiece, getComputedStyle(el).backgroundColor]),
-      grey: (() => { const p = document.createElement('span'); p.style.color = 'GrayText'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })(),
+      canvas,
+      // Each piece: its kind, its ground, and its line (style, width and colour of its top border; IF-6 asks all four sides).
+      pieces: [...document.querySelectorAll('[data-ip-bar] [data-ip-piece]')].map((el) => {
+        const s = getComputedStyle(el);
+        const sides = ['Top', 'Right', 'Bottom', 'Left'].map((k) => `${s[`border${k}Style`]} ${s[`border${k}Width`]} ${s[`border${k}Color`]}`);
+        return [el.dataset.ipPiece, s.backgroundColor, new Set(sides).size === 1 ? sides[0] : sides.join(' / ')];
+      }),
       guideOpacity: [...document.querySelectorAll('[data-ip-guide]')].map((el) => getComputedStyle(el).opacity),
       spanStroke: [...document.querySelectorAll('[data-ip-span]')].map((el) => getComputedStyle(el).stroke),
     };
@@ -652,7 +673,7 @@ await phone.close();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(OUT, 's10-390-forced-top.png'), scale: 'device' });
   await page.locator('[data-ip-part="foot"]').screenshot({ path: path.join(OUT, 's10-390-forced-foot.png'), scale: 'device' });
-  report.forced = { ...forced, errors, shot: 's10-390-forced.png', top: 's10-390-forced-top.png', foot: 's10-390-forced-foot.png' };
+  report.forced = { ...forced, piecesUnforced, piecesForced, errors, shot: 's10-390-forced.png', top: 's10-390-forced-top.png', foot: 's10-390-forced-foot.png' };
   await page.close();
   await context.close();
 }
@@ -729,9 +750,11 @@ for (const [at, m] of Object.entries(report.samples)) {
     if (w.outside.length) faults.push(`${at}: ${w.name}'s words leave its tile: ${w.outside.join(' | ')}`);
     if (w.broken.length) faults.push(`${at}: ${w.name}'s words break inside a word: ${w.broken.join(' | ')}`);
   }
-  // IE-9: the link drawn on a narrow page alone, and only where a pin is chosen.
-  const narrowPage = m.rootWidth !== null && m.rootWidth < 340;
-  if (m.pins.length && (!m.link || m.link.shown !== narrowPage)) faults.push(`${at}: the link to the panel is ${m.link && m.link.shown ? 'drawn' : 'not drawn'} on a page ${m.rootWidth} px wide`);
+  // IE-9: the link drawn only where a pin is chosen; below 900 px, on the narrow and the phone layouts (Amendment E, IF-4),
+  // and with a tap area 44 px tall (IF-5).
+  const linkPage = m.rootWidth !== null && m.rootWidth < 900;
+  if (m.pins.length && (!m.link || m.link.shown !== linkPage)) faults.push(`${at}: the link to the panel is ${m.link && m.link.shown ? 'drawn' : 'not drawn'} on a page ${m.rootWidth} px wide`);
+  if (m.link && m.link.shown && !(m.link.box.height >= 44 - 0.01)) faults.push(`${at}: the link to the panel is ${m.link.box.height} px tall, under 44`);
   if (!m.pins.length && m.link) faults.push(`${at}: a link to the panel with no pin`);
   if (m.linkTap && (!m.linkTap.after.panelInView || m.linkTap.after.hash !== `#${m.linkTap.after.panelId}`)) faults.push(`${at}: a tap on the link left the panel's top at ${m.linkTap.after.panelTop} px, the address at ${m.linkTap.after.hash}`);
 }
@@ -748,8 +771,22 @@ for (const [s, w] of Object.entries(report.walks)) {
   if (f.errors.length) faults.push(`forced palette: ${f.errors.length} errors or warnings`);
   // IE-8: the second mark and the foot, in the system's colours; the guide at full strength.
   if (!f.held.ring.length || [...f.held.ring, ...f.held.centre].some((c) => c !== f.text)) faults.push(`forced palette: the second mark draws ${[...f.held.ring, ...f.held.centre].join(', ')}, not the system's text colour`);
-  if (!f.pieces.length || f.pieces.some(([kind, c]) => c !== (kind === 'filled' ? f.text : f.grey))) faults.push(`forced palette: the foot's pieces are ${f.pieces.map((p) => p.join(' ')).join(', ')}`);
-  if (f.guideOpacity.some((o) => o !== '1') || f.spanStroke.some((c) => c !== f.text)) faults.push(`forced palette: the guide's strength is ${f.guideOpacity.join(', ')}, the span's colour ${f.spanStroke.join(', ')}`);
+  // IF-6: filled pieces in the text colour with no line; empty pieces in the ground colour inside a 1 px line of the text
+  // colour, so the two differ in any palette; and that line moves no piece: each filled piece's box is as it was before
+  // the palette was forced, and each empty piece's reaches 1 px past it on every side.
+  const drawnAsRuled = ([kind, ground, line]) => (kind === 'filled' ? ground === f.text && /^none 0px /.test(line) : ground === f.canvas && line === `solid 1px ${f.text}`);
+  const kinds = new Set(f.pieces.map(([kind]) => kind));
+  if (kinds.size !== 2 || !f.pieces.every(drawnAsRuled)) faults.push(`forced palette: the foot's pieces are ${f.pieces.map((p) => p.join(' ')).join(', ')}`);
+  const drawn = (kind) => new Set(f.pieces.filter(([k]) => k === kind).map(([, ground, line]) => `${ground} ${line}`));
+  if ([...drawn('filled')].some((d) => drawn('empty').has(d))) faults.push('forced palette: a filled piece and an empty piece are drawn alike');
+  const moved = f.piecesUnforced.length !== f.piecesForced.length || f.piecesUnforced.some(([kind, x, y, w, h], k) => {
+    const [kind2, x2, y2, w2, h2] = f.piecesForced[k];
+    const d = kind === 'filled' ? 0 : 1;
+    return kind2 !== kind || Math.abs(x2 - (x - d)) > 0.02 || Math.abs(y2 - (y - d)) > 0.02 || Math.abs(w2 - (w + 2 * d)) > 0.02 || Math.abs(h2 - (h + 2 * d)) > 0.02;
+  });
+  if (moved) faults.push('forced palette: the empty pieces\' line moved the bar\'s pieces');
+  if (f.guideOpacity.some((o) => o !== '1')) faults.push(`forced palette: the guide's strength is ${f.guideOpacity.join(', ')}`);
+  if (!f.spanStroke.length || f.spanStroke.some((c) => c !== f.chosenColour)) faults.push(`forced palette: the span's colour is ${f.spanStroke.join(', ')}, not the chosen item's colour ${f.chosenColour}`);
 }
 if (refused.length) faults.push(`${refused.length} requests refused: ${refused.slice(0, 3).join(' ')}`);
 console.log(`faults: ${faults.length}`);

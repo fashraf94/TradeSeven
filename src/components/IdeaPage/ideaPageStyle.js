@@ -72,16 +72,19 @@ export const PANEL = { boxSizing: 'border-box', minWidth: 0, borderRadius: 14, b
  *
  * THE FORCED PALETTE (Amendment C, ID-15). With the system's colours forced, the chosen pin's ring becomes an outline in
  * the system's colour for a chosen item, and the chart's strokes and dots take its text colour, on its ground; the chosen
- * pin's span and guide are strokes of the chart too (Amendment D, IE-6). Amendment D (IE-8) extends the one rule outside
- * the chart, to the page's own marks: the second mark's ring and centre take the text colour, and the foot's bar keeps
- * its pieces apart, the filled in the text colour and the empty in the system's grey. A forced palette would paint each
- * piece's ground in its own ground colour, so each piece opts out of that (forced-color-adjust) and takes one of the two.
+ * pin's guide is a stroke of the chart too (Amendment D, IE-6), and its span takes the chosen item's colour, as the ring
+ * does, so the two read as one thing (Amendment E, IF-6). Amendment D (IE-8) extends the one rule outside the chart, to
+ * the page's own marks: the second mark's ring and centre take the text colour, and the foot's bar keeps its pieces
+ * apart, the filled in the text colour and the empty in the ground colour inside a 1 px line of the text colour, so the
+ * two differ in any palette (IF-6). That line is a border with a margin of -1 px, so an empty piece takes the same room
+ * as a filled one and the bar's pieces keep their widths. A forced palette would paint each piece's ground in its own
+ * ground colour, so each piece opts out of that (forced-color-adjust) and takes its own.
  * The book's LineGauge, on a held name's tile, is the book's and is not touched here. The system colours in that one rule
  * are the only colours this stylesheet writes but the focus ring's teal.
  *
- * THE LINK TO THE PANEL (Amendment D, IE-9). Drawn on the narrow layout alone, the root under 340 px, as the ruling
- * names it; hidden at every other width. On the phone layout the panel also stands below the names: whether the link
- * belongs there too is a question in the build report (IQ-77). On a wide page the panel stands beside the chart.
+ * THE LINK TO THE PANEL (Amendment D, IE-9; Amendment E, IF-4). Drawn below 900 px, on the narrow and the phone
+ * layouts, where the panel stands below the names: one rule draws it, under the wide layout's edge. On the wide layout
+ * the panel stands beside the chart, and the link is hidden. Its tap area is 44 px tall (IF-5; IdeaPageChart.jsx).
  */
 export const IP_CSS = `
 .ip-root { container-type: inline-size; container-name: ${NAME}; width: 100%; min-width: 0; box-sizing: border-box; }
@@ -108,6 +111,9 @@ ${AT_RULE} ${CELL} (max-width: ${FIGURES_STACK_BELOW_PX - 0.02}px) {
 }
 .ip-pin:focus-visible { outline: 2px solid ${IB.teal}; outline-offset: 2px; border-radius: 50%; }
 .ip-to-panel { display: none; }
+${AT_RULE} ${NAME} (max-width: ${WIDE_FROM_PX - 0.02}px) {
+  .ip-to-panel { display: block; }
+}
 ${AT_RULE} ${NAME} (max-width: ${NARROW_BELOW_PX - 0.02}px) {
   .ip-page {
     --ip-gap: 9px; --ip-subject: 19px; --ip-mark-word: 12.5px; --ip-fig-label: 9.5px; --ip-fig: 11.5px; --ip-held: 14px;
@@ -117,7 +123,6 @@ ${AT_RULE} ${NAME} (max-width: ${NARROW_BELOW_PX - 0.02}px) {
     --ip-hollow-r: 1.5px;
   }
   .ip-names { grid-template-columns: repeat(var(--ip-names-narrow), minmax(0, 1fr)); }
-  .ip-to-panel { display: block; }
 }
 ${AT_RULE} ${NAME} (min-width: ${WIDE_FROM_PX}px) {
   .ip-page {
@@ -141,8 +146,9 @@ ${AT_RULE} ${NAME} (min-width: ${WIDE_FROM_PX}px) {
   .ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"], .ip-page [data-ip-held-mark] [data-ip-fill="ink"] { fill: CanvasText !important; }
   .ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"] { fill: Canvas !important; }
   .ip-page [data-ip-guide] { opacity: 1 !important; }
+  .ip-page [data-ip-part="chart"] svg [data-ip-span] { stroke: Highlight !important; }
   .ip-page [data-ip-bar] [data-ip-piece] { forced-color-adjust: none; }
   .ip-page [data-ip-bar] [data-ip-piece="filled"] { background: CanvasText !important; }
-  .ip-page [data-ip-bar] [data-ip-piece="empty"] { background: GrayText !important; }
+  .ip-page [data-ip-bar] [data-ip-piece="empty"] { background: Canvas !important; border: 1px solid CanvasText; margin: -1px; }
 }
 `;

@@ -835,13 +835,16 @@ function rulesOf(css) {
  */
 const POINT_SIZE = /^\.ip-page \[data-ip-(?:dot="idea"|dot="context"|context-end|end|hollow)\]$/;
 const FORCED_AT = '@media (forced-colors: active)';
-const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid Highlight|outline-offset: 2\.5px|stroke: CanvasText !important|fill: (?:Canvas|CanvasText) !important|opacity: 1 !important|forced-color-adjust: none|background: (?:CanvasText|GrayText) !important)$/;
+const FORCED_DECLARATION = /^(?:box-shadow: none !important|outline: 2px solid Highlight|outline-offset: 2\.5px|stroke: (?:CanvasText|Highlight) !important|fill: (?:Canvas|CanvasText) !important|opacity: 1 !important|forced-color-adjust: none|background: CanvasText !important)$/;
 const mayTouch = (r) => (r.at === '' && r.selector === '.ip-pin:focus-visible')
   || (r.at === '' && POINT_SIZE.test(r.selector) && /^r: var\(--ip-[a-z-]+-r\);$/.test(r.body))
   || (r.at === FORCED_AT && r.body.split(';').map((d) => d.trim()).filter(Boolean).every((d) => FORCED_DECLARATION.test(d)))
-  // Amendment D, IE-9: the link to the panel, hidden, and drawn on the narrow layout alone; touched nowhere else.
+  // Amendment D, IE-9: the link to the panel, hidden, and drawn below 900 px alone (Amendment E, IF-4); touched nowhere else.
   || (r.at === '' && r.selector === '.ip-to-panel' && r.body === 'display: none;')
-  || (r.at.endsWith(`(max-width: ${NARROW_BELOW_PX - 0.02}px)`) && r.selector === '.ip-to-panel' && r.body === 'display: block;');
+  || (r.at === `${'@' + 'container'} idea-page (max-width: ${WIDE_FROM_PX - 0.02}px)` && r.selector === '.ip-to-panel' && r.body === 'display: block;')
+  // Amendment E, IF-6: the foot's empty pieces, in the ground colour inside a 1 px line of the text colour, which a margin
+  // of -1 px keeps from taking room; this rule alone may write a line or a margin in the forced palette.
+  || (r.at === FORCED_AT && r.selector === '.ip-page [data-ip-bar] [data-ip-piece="empty"]' && r.body === 'background: Canvas !important; border: 1px solid CanvasText; margin: -1px;');
 
 /** Each scan, the defects planted to prove it sees them, and a clean module it passes. */
 const SCANS = [
@@ -1255,9 +1258,10 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
     expect(touching(IP_CSS)).toEqual([]);
     // The rules that may: as many as there are of each, and no more.
     const AT_WORD = '@' + 'container';
-    const kindOf = (r) => (r.at === FORCED_AT ? 'forced' : r.at ? 'narrow' : r.selector === '.ip-pin:focus-visible' ? 'focus' : r.selector === '.ip-to-panel' ? 'link' : 'size');
+    const kindOf = (r) => (r.at === FORCED_AT ? 'forced' : r.at.endsWith(`(max-width: ${WIDE_FROM_PX - 0.02}px)`) ? 'below wide' : r.at ? r.at
+      : r.selector === '.ip-pin:focus-visible' ? 'focus' : r.selector === '.ip-to-panel' ? 'link' : 'size');
     expect(rulesOf(IP_CSS).filter(mayTouch).map(kindOf)).toEqual([
-      'size', 'size', 'size', 'size', 'size', 'focus', 'link', 'narrow', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
+      'size', 'size', 'size', 'size', 'size', 'focus', 'link', 'below wide', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced', 'forced']);
     for (const rule of ['.ip-pin { pointer-events: none; }', '[data-ip-text-form] { position: static !important; }', '[data-ip-mark-for] { display: none; }',
       '.ip-page button { opacity: 0.5; }', '[data-ip-plot] svg { display: none; }', '.ip-page * { pointer-events: none; }', '.ip-page ul { position: static; }',
       '.ip-page [data-ip-end] { r: 0; }', '.ip-page [data-ip-end] { r: var(--ip-end-r); visibility: hidden; }', '.ip-page [data-ip-points] circle { r: var(--ip-end-r); }',
@@ -1269,6 +1273,15 @@ describe('row 6: the pins (IC-7, IC-8, IC-9)', () => {
       `${AT_WORD} idea-page (min-width: ${WIDE_FROM_PX}px) { .ip-to-panel { display: block; } }`,
       `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: none; } }`,
       `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: block; visibility: hidden; } }`,
+      // Amendment E (IF-4): Amendment D's rule on the narrow layout alone, a line moved past 900 px, and the link hidden or
+      // emptied under its own line; and (IF-6) a line or a margin the forced palette writes anywhere but the empty pieces.
+      `${AT_WORD} idea-page (max-width: ${NARROW_BELOW_PX - 0.02}px) { .ip-to-panel { display: block; } }`,
+      `${AT_WORD} idea-page (max-width: 1279.98px) { .ip-to-panel { display: block; } }`,
+      `${AT_WORD} idea-page (max-width: ${WIDE_FROM_PX - 0.02}px) { .ip-to-panel { display: none; } }`,
+      `${AT_WORD} idea-page (max-width: ${WIDE_FROM_PX - 0.02}px) { .ip-to-panel { display: block; visibility: hidden; } }`,
+      `${AT_WORD} card (max-width: ${WIDE_FROM_PX - 0.02}px) { .ip-to-panel { display: block; } }`,
+      '@media (forced-colors: active) { .ip-page .ip-pin [data-ip-ring] { margin: -1px; } }',
+      '@media (forced-colors: active) { .ip-page [data-ip-part="chart"] svg [data-ip-span] { stroke: Highlight !important; display: none; } }',
       // Rules that reach the link by what it is rather than by its name (the lens B review's B7).
       '.ip-page [href] { display: none !important; }', '.ip-page :any-link { display: none; }', '.ip-page :link { display: none; }',
       '.ip-page [class^="ip-to"] { display: none; }', '.ip-page [class*="panel"] { display: none; }', '.ip-page :target { outline: none; }']) {
@@ -1931,13 +1944,22 @@ describe('Amendment C: the page\'s changes (ID-4, ID-7, ID-9, ID-11, ID-15 to ID
       ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ink"], .ip-page [data-ip-held-mark] [data-ip-fill="ink"]', 'fill: CanvasText !important;'],
       ['.ip-page [data-ip-part="chart"] svg [data-ip-fill="ground"]', 'fill: Canvas !important;'],
       ['.ip-page [data-ip-guide]', 'opacity: 1 !important;'],
+      ['.ip-page [data-ip-part="chart"] svg [data-ip-span]', 'stroke: Highlight !important;'],
       ['.ip-page [data-ip-bar] [data-ip-piece]', 'forced-color-adjust: none;'],
       ['.ip-page [data-ip-bar] [data-ip-piece="filled"]', 'background: CanvasText !important;'],
-      ['.ip-page [data-ip-bar] [data-ip-piece="empty"]', 'background: GrayText !important;'],
+      ['.ip-page [data-ip-bar] [data-ip-piece="empty"]', 'background: Canvas !important; border: 1px solid CanvasText; margin: -1px;'],
     ]);
-    // The chosen pin's span and guide are lines of the chart's drawings, so the strokes' rule reaches them (IE-6).
+    // The chosen pin's span and guide are lines of the chart's drawings, so the strokes' rule reaches them (IE-6). The span
+    // has a rule of its own as well, in the chosen item's colour, as its ring (Amendment E, IF-6): it stands after the
+    // strokes' rule and outranks it, so it is the one a browser draws.
     const chosen = draw(sample(10));
     for (const sel of ['[data-ip-guide]', '[data-ip-span]']) expect(chosen.querySelector(sel).matches('.ip-page [data-ip-part="chart"] svg line'), sel).toBe(true);
+    expect(forcedOn(chosen.querySelector('[data-ip-span]'))).toEqual(['stroke: CanvasText !important;', 'stroke: Highlight !important;']);
+    expect(forcedOn(chosen.querySelector('[data-ip-guide]'))).toEqual(['stroke: CanvasText !important;', 'opacity: 1 !important;']);
+    const outranks = (a, b) => { const k = a.findIndex((x, i) => x !== b[i]); return k >= 0 && a[k] > b[k]; };
+    expect(outranks(specificityOf('.ip-page [data-ip-part="chart"] svg [data-ip-span]'), specificityOf('.ip-page [data-ip-part="chart"] svg line'))).toBe(true);
+    // The control on the reading: the span's own selector, cut to its attribute, would not outrank the strokes' rule.
+    expect(outranks(specificityOf('.ip-page [data-ip-span]'), specificityOf('.ip-page [data-ip-part="chart"] svg line'))).toBe(false);
     // What it reaches: each pin's ringed shape on the chart, the chosen one's among them, and no flat mark.
     const host = draw(sample(10));
     expect(host.querySelectorAll('[data-ip-plot] [data-ip-ring]')).toHaveLength(pageOf(sample(10)).pins.length);
@@ -2006,6 +2028,11 @@ const xAt = (chart, s) => CHART_BOX.padLeft + (s / chart.sessions) * PLOT_WIDTH;
 const spanAt = (chart, pin) => (pin.from === pin.to ? [pin.from - 0.5, pin.to + 0.5] : [pin.from, pin.to]).map((s) => acrossOf(xAt(chart, s)));
 /** The forced palette's rules whose selector an element matches, by their bodies. */
 const forcedOn = (el) => rulesOf(IP_CSS).filter((r) => r.at === FORCED_AT && el.matches(r.selector)).map((r) => r.body);
+/** A plain selector's weight, as a browser ranks it: its ids, its classes and attributes, its element names. */
+const specificityOf = (selector) => {
+  const s = selector.replace(/\[[^\]]*\]/g, '[]');
+  return [(s.match(/#[\w-]+/g) || []).length, (s.match(/\[\]|\.[\w-]+|:(?!:)[\w-]+/g) || []).length, s.split(/[\s>+~]+/).filter((part) => /^[a-z]/i.test(part)).length];
+};
 
 describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () => {
   it('IE-1: samples 5, 8 and 9 carry the key\'s date, and only they', () => {
@@ -2095,15 +2122,20 @@ describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () =
     expect(marks(2)).toEqual([['circle', true, null]]);
     expect(draw(sample(1)).querySelector('[data-ip-part="held"] svg').hasAttribute('data-ip-held-mark')).toBe(true);
   });
-  it('IE-8: the forced palette\'s rule reaches the second mark\'s ring and centre, in the text colour, and each piece of the bar, filled in the text colour and empty in the grey', () => {
+  it('IE-8, IF-6: the forced palette\'s rule reaches the second mark\'s ring and centre, in the text colour, and each piece of the bar, filled in the text colour and empty in the ground colour inside a 1 px line of the text colour that takes no room', () => {
     const host = draw(sample(1));
     expect(forcedOn(host.querySelector('[data-ip-held-ring]'))).toEqual(['stroke: CanvasText !important;']);
     expect(forcedOn(host.querySelector('[data-ip-held-mark] [data-ip-fill="ink"]'))).toEqual(['fill: CanvasText !important;']);
     const pieces = [...host.querySelectorAll('[data-ip-part="foot"] [data-ip-bar] > *')];
     expect(new Set(pieces.map((p) => p.getAttribute('data-ip-piece')))).toEqual(new Set(['filled', 'empty']));
+    const EMPTY = 'background: Canvas !important; border: 1px solid CanvasText; margin: -1px;';
+    // The empty piece's line is as wide as its margin is deep, so its margin box is a filled piece's box (Amendment E, IF-6).
+    expect(/border: (\d+)px solid/.exec(EMPTY)[1]).toBe(/margin: -(\d+)px/.exec(EMPTY)[1]);
     for (const p of pieces) {
       const filled = p.getAttribute('data-ip-piece') === 'filled';
-      expect(forcedOn(p)).toEqual(['forced-color-adjust: none;', `background: ${filled ? 'CanvasText' : 'GrayText'} !important;`]);
+      expect(forcedOn(p)).toEqual(['forced-color-adjust: none;', filled ? 'background: CanvasText !important;' : EMPTY]);
+      // Nothing in the piece's own style sets a line or a margin, which the rule's would add to.
+      expect(['border', 'margin', 'outline', 'box-sizing'].map((k) => styleOf(p, k))).toEqual([null, null, null, null]);
       // Marked as it is drawn: filled in the second ink, empty in the hairline's.
       expect(styleOf(p, 'background')).toBe(filled ? IB.ink2 : IB.hair2);
     }
@@ -2145,15 +2177,31 @@ describe('Amendment D: the page\'s changes (IE-1, IE-5, IE-6, IE-8, IE-9)', () =
       expect([host.querySelectorAll('a, [href]').length, panelOf(host)], `sample ${n}`).toEqual([0, null]);
     }
   });
-  it('IE-9: the link is drawn on the narrow layout alone, by the page\'s two rules for it: hidden, then drawn under 340 px; nothing new on a phone or a wide page', () => {
-    const narrow = `(max-width: ${NARROW_BELOW_PX - 0.02}px)`;
-    expect(rulesOf(IP_CSS).filter((r) => /to-panel/.test(r.selector)).map((r) => [r.at === '' ? 'every width' : r.at.endsWith(narrow) ? 'narrow' : r.at, r.selector, r.body]))
-      .toEqual([['every width', '.ip-to-panel', 'display: none;'], ['narrow', '.ip-to-panel', 'display: block;']]);
+  it('IE-9, IF-4: the link is drawn below 900 px, on the narrow and the phone layouts, by the page\'s two rules for it: hidden, then drawn under the wide layout\'s edge; nothing new on a wide page', () => {
+    const belowWide = `${'@' + 'container'} idea-page (max-width: ${WIDE_FROM_PX - 0.02}px)`;
+    expect(rulesOf(IP_CSS).filter((r) => /to-panel/.test(r.selector)).map((r) => [r.at === '' ? 'every width' : r.at === belowWide ? 'below wide' : r.at, r.selector, r.body]))
+      .toEqual([['every width', '.ip-to-panel', 'display: none;'], ['below wide', '.ip-to-panel', 'display: block;']]);
     expect(wideRule('.ip-to-panel')).toBe('0 rules');
-    // Nothing in its own style hides it on a narrow page, or draws it on another.
+    // The one edge is the wide layout's, so the narrow layout (under 340 px) and the phone layout both lie under it.
+    expect([NARROW_BELOW_PX, WIDE_FROM_PX]).toEqual([340, 900]);
+    // Nothing in its own style hides it below 900 px, or draws it on a wide page.
     const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
     expect(link.className).toBe('ip-to-panel');
     expect(['display', 'visibility', 'width', 'height', 'position', 'clip', 'opacity', 'overflow'].map((p) => styleOf(link, p))).toEqual(Array(8).fill(null));
+  });
+  it('IF-5: the link\'s tap area is 44 px tall, by padding round its one line of words, and it says nothing new: its name stays the pin\'s fact', () => {
+    const page = pageOf(sample(10));
+    const link = draw(sample(10)).querySelector('[data-ip-to-panel]');
+    const px = (v) => { const m = /^(\d+(?:\.\d+)?)px$/.exec(v); return m ? Number(m[1]) : NaN; };
+    const { paddingTop, paddingBottom, fontSize, lineHeight } = link.style;
+    expect([paddingTop, paddingBottom, fontSize, lineHeight]).toEqual(['13.25px', '13.25px', '12.5px', '1.4']);
+    expect(px(paddingTop) + px(fontSize) * Number(lineHeight) + px(paddingBottom)).toBeCloseTo(44, 9);
+    // The rule draws it as a block, so its padding is part of its box, above and below its words.
+    expect(rulesOf(IP_CSS).filter((r) => r.selector === '.ip-to-panel').map((r) => r.body)).toEqual(['display: none;', 'display: block;']);
+    expect(['min-height', 'max-height', 'margin', 'margin-top', 'margin-bottom'].map((p) => styleOf(link, p))).toEqual(Array(5).fill(null));
+    // No new words: its name is its text, the chosen pin's fact, and nothing names it otherwise.
+    expect(link.getAttributeNames().sort()).toEqual(['class', 'data-ip-to-panel', 'href', 'style']);
+    expect(link.textContent).toBe(page.pins[openingPin(page.pins)].fact);
   });
   it('IE-9: the link moves nothing itself: it has no handler, and no page module names a scroll, a focus or the address\'s fragment (and the check sees each planted)', () => {
     const moves = (src) => [...namesIn(nodesOf(src))].filter((name) => /^scroll|^focus$|^blur$|^hash$|^hashchange$|^onhashchange$/i.test(name));

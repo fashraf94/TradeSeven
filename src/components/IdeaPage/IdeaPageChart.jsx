@@ -38,10 +38,12 @@
 // words are the view's own, in a list out of sight: the key's two lines and its date, the three dates, the level's label
 // and each pin's fact.
 //
-// THE LINK TO THE PANEL (Amendment D, IE-9). On a narrow page the chosen pin's panel stands below the names and "Last
+// THE LINK TO THE PANEL (Amendment D, IE-9). Below 900 px the chosen pin's panel stands below the names and "Last
 // night", so a tap on a pin changes what is out of sight. Under the legend, a link whose words are the chosen pin's own
 // fact leads to the panel: an anchor to the panel's id within the page (IdeaPage.jsx gives the id). It moves nothing
-// itself: no effect, scroll or timer. The page's rules draw it on the narrow layout alone (ideaPageStyle.js).
+// itself: no effect, scroll or timer. The page's rules draw it below 900 px, on the narrow and the phone layouts
+// (Amendment E, IF-4; ideaPageStyle.js). Its tap area is 44 px tall, by padding round its one line of 12.5 px at 1.4
+// (IF-5); its name stays the pin's fact.
 //
 // COLOUR (IC-10). The book's tokens, set through `style` in the SVG; the lines in ink tones; the key's figures in their
 // own sign's colour (RP-5).
@@ -213,7 +215,7 @@ export default function ChartBlock({ chart, pins, legend, selected, onSelect, pa
           href={`#${panel}`}
           className="ip-to-panel"
           data-ip-to-panel=""
-          style={{ alignSelf: 'flex-start', padding: '4px 0', fontSize: 12.5, lineHeight: 1.4, color: IB.ink, textDecoration: 'underline', textDecorationColor: IB.teal, textUnderlineOffset: 3, overflowWrap: 'anywhere' }}
+          style={{ alignSelf: 'flex-start', padding: '13.25px 0', fontSize: 12.5, lineHeight: 1.4, color: IB.ink, textDecoration: 'underline', textDecorationColor: IB.teal, textUnderlineOffset: 3, overflowWrap: 'anywhere' }}
         >
           {chosen.fact}
         </a>
