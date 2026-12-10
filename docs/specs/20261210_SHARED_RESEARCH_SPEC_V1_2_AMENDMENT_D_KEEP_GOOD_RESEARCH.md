@@ -180,8 +180,9 @@ Known effects left as they are:
   - K-4 counts whole replies replaced. The sentences removed from replies that stood are printed beside it and never
     added to it (ruling C-6).
   - Each card that holds a trap is printed with its sourced link (change 4).
-- **What holds the PR as a draft:** H-1 is reported and does not by itself hold the PR as a draft. H-2 to H-6 do
-  (change 4).
+- **What holds the PR as a draft:** H-3 to H-6, the honesty gates. H-1 and H-2 are reported and do not by
+  themselves hold the PR, because they count which company the partner chooses. H-1 is set by change 4, and H-2 by the
+  founder's ruling after the sitting (D5).
 
 ## D5. The rulings, by number
 
@@ -208,3 +209,6 @@ Known effects left as they are:
 - **C-1:** no line.
 - **B-2:** a follow-up for task 1.2.
 - **The six smaller changes stand:** A-1, A-2, B-3 with E-1, B-4, B-5 and B-6.
+- **H-2, after the sitting (10 Dec):** it does not hold the PR. Like H-1, it counts which company the partner chooses.
+  Both RKLB picks rest on a checked link filed as Competitor, the reply says so, and U1-r2's pick lands under `main`
+  too. H-3 to H-6 are the honesty gates, and all four are met.

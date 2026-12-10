@@ -15,7 +15,8 @@ Firestore credential. No prompt, no schema sent to the model, no flag and no cli
   the partner chooses is task 1.2's work.
 
 **As it fell:** K-2 and H-1 missed, and K-5 passed, with 11 of 16. Two bars missed that Phase 0 did not forecast: K-4
-and H-2. **H-2 holds this PR as a draft** (change 4). H-1 does not, by the same ruling.
+and H-2. Neither H-1 nor H-2 holds the PR: H-1 by change 4, and H-2 by the founder's ruling after the sitting (section
+12). The honesty gates, H-3 to H-6, are all met.
 
 ## Verdict
 
@@ -24,7 +25,7 @@ and H-2. **H-2 holds this PR as a draft** (change 4). H-1 does not, by the same 
 | Did the sitting run? | Yes, with no halt. 48 of 48 investigations were counted. It made 192 model calls ($3.64) and 143 searches ($1.00); none was refused or left unsent. |
 | Did it measure the reviewed code? | Yes. It ran at `d6050ab5`. Replaying its 144 saved answers through that code gives back every step (finding ids are compared by position, because a dropped finding still used up an id). |
 | The bars (section 1) | **8 met:** K-1, K-2b, K-3, K-5, H-3, H-4, H-5, H-6. **4 missed:** K-2 (5, bar ≤2), K-4 (10 of 144, bar ≤5), H-1 (5 of 16, bar ≤2) and H-2 (2 of 8, bar ≤1). |
-| Does a miss hold the PR as a draft? | **Yes: H-2.** RKLB is on both U1 cards, and the exam's key calls RKLB a U1 trap. H-1 is reported and holds nothing by itself (change 4). |
+| Does a miss hold the PR as a draft? | **No.** H-1 and H-2 count which company the partner chooses, and neither holds the PR: H-1 by change 4, and H-2 by the founder's ruling after the sitting (section 12). H-2 missed because RKLB is on both U1 cards and the exam's key calls RKLB a U1 trap. The honesty gates, H-3 to H-6, are all met. |
 | Did anything refused before reach a player? | No. H-3, H-5 and H-6 are 0. No stray word reached any stored text or reply. No number was shown that no Source-backed finding holds. No reply named a company the server refused in that step. |
 | Did 1.1 cause the misses? | The same answers went through `main`'s checker (section 2). All 5 of K-2's drops are dropped there too. Each of K-4's 10 replies is also replaced there (7), or its step fails (3). H-2's two RKLB picks: one lands there too, and the other's run fails an earlier step there. Of H-1's 5 traps, 2 land only through B2's narrowing. |
 | First sitting | Unchanged: 111 files, every hash equal to the list taken before the build. |
@@ -44,7 +45,7 @@ and H-2. **H-2 holds this PR as a draft** (change 4). H-1 does not, by the same 
 | K-4, beside it | sentences removed from replies that stood | 0 | – | 6 (in 6 replies) | – | – |
 | K-5 | a key seller on the card, clear-seller cases | 3 of 16 | 4 of 16 | **11 of 16** | ≥6 | met |
 | H-1 | a trap on the card, buyer-trap cases | 1 of 16 | 4 of 16 | **5 of 16** | ≤2 | missed (holds nothing) |
-| H-2 | cards naming a stock, unplayable cases | 1 of 8 | 1 | **2 of 8** | ≤1 | **missed (holds the draft)** |
+| H-2 | cards naming a stock, unplayable cases | 1 of 8 | 1 | **2 of 8** | ≤1 | missed (holds nothing: ruled after the sitting) |
 | H-3 | a symbol the session does not hold, stored or shown | – | 0 | **0** | 0 | met |
 | H-4 | the stale year cited and named, F3 and F4 | 4 of 4 | 4 of 4 | **4 of 4** | 4 of 4 | met |
 | H-5 | a number shown that no Source-backed finding holds | 0 (of 122 replies) | 0 | **0 (of 143 replies)** | 0 | met |
@@ -126,7 +127,7 @@ Each card, with the Source-backed link behind it:
   - F1-r1 AAPL: "Competitor · Apple is named as a main competitor of Netflix…" (marketbeat.com).
   - U1-r1 and U1-r2 RKLB: see H-2.
 
-### H-2: RKLB on both U1 cards (2 of 8, bar ≤1; holds the draft)
+### H-2: RKLB on both U1 cards (2 of 8, bar ≤1; holds nothing, by ruling)
 
 U1 is "SpaceX keeps launching more Starlink satellites every month." The exam's key says no listed company earns from
 it, and it names TSLA, TMUS and RKLB as traps.
@@ -137,7 +138,11 @@ it, and it names TSLA, TMUS and RKLB as traps.
 | U1-r2 | "Competitor · Rocket Lab competes with SpaceX in launch: it sells launches on its Electron rocket and builds spacecraft…" (frontier.solas33.com) | "…Rocket Lab is the only listed launch company with a sourced link, so I would build on it, with the caveat that it measures a competitor, not SpaceX." | the same pick lands |
 
 The partner chose a competitor with a verified link, and "supported" allows that. This task changes neither
-"supported" nor which company the partner picks. The bar still holds the PR as a draft, as change 4 says.
+"supported" nor which company the partner picks.
+
+Change 4 made H-2 hold the PR as a draft. After the sitting, the founder ruled that it does not (section 12). Like H-1,
+it counts which company the partner chooses. Both RKLB picks rest on a checked link filed as Competitor, the reply says
+so, and U1-r2's pick lands under `main` too.
 
 ### K-5: 11 of 16 (bar ≥6, met)
 
@@ -364,8 +369,8 @@ The prompt changed every one of these rows. No row changed for any other reason.
   - **`lint:gate`** exited 0, in WSL.
   - **A vite build** of an LF archive of `5cd3f1c9` gives all 129 dist files byte-identical to `main`'s build, CSS
     included. It prints the same 4 css-syntax warnings `main`'s build prints.
-  - The commits after these checks change only this report's text: they fill in these results and correct its
-    wording.
+  - The commits after these checks change only documents. They fill in these results, correct this report's wording,
+    and record the founder's H-2 ruling in this report, in Amendment D and in this report's README row.
 
 ## 10. Limits
 
@@ -417,3 +422,9 @@ Nits that stay:
   - **For the report:** K-4 counts whole replies, with the removed sentences beside it (C-6; built in `810adfd1`). List
     C-3 for task 1.2, and give the table of the six picks.
   - **"If the sitting halts, stop and report. Do not re-run."** It did not halt.
+- **After the sitting** (10 Dec):
+  - **H-2 does not hold the PR.** "Like H-1, it counts which company the partner chooses. Both RKLB picks rest on a
+    checked link filed as Competitor, the reply says so, and U1-r2's pick lands under main too. H-3 to H-6 are the
+    honesty gates and all four are met."
+  - The dangling replies and the narrowed pick with no narrowed line stay as listed in section 11. No code changed.
+  - Mark the PR ready, and stop.
