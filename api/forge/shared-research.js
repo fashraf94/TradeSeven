@@ -1061,7 +1061,13 @@ const dayAfter = (day, n) => new Date(Date.parse(`${day}T12:00:00.000Z`) + n * 8
 
 /** A form session's answer: the session, the record, its companies and the form so far, with what comes next. */
 async function formAnswer(res, db, { session, record, day, replay = false, status = 200, extra = {} }, pending = null, settleBy = null) {
-  const companies = await companiesFor(db, record, session);
+  let companies;
+  try {
+    companies = await companiesFor(db, record, session);
+  } catch (err) {
+    await settle(pending, settleBy); // the call's record is never left unsettled, as on the ledger step (review C4)
+    throw err;
+  }
   return answer(res, status, {
     ...extra,
     session: sessionViewOf(session),
@@ -1143,7 +1149,7 @@ async function stepForm(body, res, { db, uid }) {
   // a failed attempt's search and cost stay on the form (ruling R1: a re-run never gets a free search)
   const formFailedOf = (reason, turn, retrievalTally, atIso) => (f) => failedFormStep(f, {
     step: {
-      stepId, pass: form.pass, kind, searched: (retrievalTally?.calls ?? 0) > 0, calls: turn ? 1 : 0, failed: reason,
+      stepId, pass: form.pass, kind, searched: (retrievalTally?.calls ?? 0) > 0, calls: turn ? (turn.attempts ?? 1) : 0, failed: reason,
       costUsd: Math.round(((turn?.costUsd ?? 0) + (retrievalTally?.costDollars ?? 0)) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: atIso,
     },
     nowIso: atIso,
@@ -1230,7 +1236,7 @@ async function stepForm(body, res, { db, uid }) {
   ]);
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
   const step = {
-    stepId, pass: form.pass, kind, searched: Boolean(r), calls: 1,
+    stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
   const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso }), checked.notes);

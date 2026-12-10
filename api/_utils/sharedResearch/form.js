@@ -178,13 +178,14 @@ export const openFieldsOf = (form) => FORM_FIELDS.filter((k) => (k === 'nextChec
 /**
  * The next step's kind, or null when the form waits for the choice or is final. Pass 1: `find`, then `link` only while
  * a candidate waits for a link (and a search and a pass-1 step are left). Pass 2: `fill` while a search is left and a
- * step is held back; then the `retry` (no search). Searches stay within three by arithmetic.
+ * step is held back; then the `retry` (no search). Searches stay within three: no step that searches runs once three
+ * are spent (a failed attempt's search counts too), and a form left with nothing it can run settles (failedFormStep).
  */
 export function formStepKindOf(form) {
   if (!form || form.state !== 'running' || form.stepsUsed >= FORM_STEP_MAX) return null;
   if (form.pass === 1) {
     const pass1 = form.steps.filter((s) => s.pass === 1).length;
-    if (pass1 === 0) return 'find';
+    if (pass1 === 0) return form.searches < FORM_SEARCHES_MAX ? 'find' : null;
     if (form.pending.length > 0 && pass1 < FORM_PASS1_STEPS_MAX && form.searches < FORM_SEARCHES_MAX) return 'link';
     return null;
   }
@@ -346,6 +347,7 @@ const LINK_REASONS = Object.freeze({
   link_not_from_search: 'Its link does not come from a search in this session.',
   link_other_company: 'Its link is about another company.',
   link_names_many: 'Its link names several companies, so it supports none of them.',
+  searches_spent: 'Its link could not be looked for: the searches for this idea were used up.',
 });
 
 /**
@@ -810,11 +812,38 @@ const FAILED_STEPS_KEPT = 10;
  * the cost the idea took counts every call made (section 2.3).
  */
 export function failedFormStep(form, { step, nowIso }) {
-  return {
+  return searchesSpentOf({
     ...form,
     failedSteps: [...(form.failedSteps ?? []), step].slice(-FAILED_STEPS_KEPT),
     searches: form.searches + (step.searched ? 1 : 0),
     costUsd: Math.round((form.costUsd + (Number.isFinite(step.costUsd) ? step.costUsd : 0)) * 1e6) / 1e6,
     updatedAt: nowIso,
-  };
+  });
+}
+
+const SEARCHES_SPENT = 'The searches for this idea were used up by steps that failed, so no company could be looked for.';
+
+/**
+ * A pass-1 form whose next step would need a search after failed attempts spent all three (ruling R1) settles at once,
+ * so it never waits on a step that cannot run (review B1, B2). With no find made: the form ends incomplete, every field
+ * not verified with the reason. With candidates waiting for their link: each turns to context, unsupported, as when no
+ * link step is left (passOneOf), and the choice comes next. Pass 2 needs nothing here: its retry never searches.
+ */
+function searchesSpentOf(form) {
+  if (form.state !== 'running' || form.pass !== 1 || form.searches < FORM_SEARCHES_MAX) return form;
+  if (form.steps.filter((s) => s.pass === 1).length === 0) {
+    const fields = Object.fromEntries(FORM_FIELDS.map((k) => [k, { ...form.fields[k], state: 'not_verified', reason: SEARCHES_SPENT }]));
+    return withNotes({ ...form, fields, state: 'incomplete', next: 'done' }, [{ code: 'searches_spent', field: 'form', reason: SEARCHES_SPENT }]);
+  }
+  if (form.next !== 'step' || form.pending.length === 0) return form;
+  const context = [...form.context];
+  for (const p of form.pending) {
+    if (context.some((c) => sameCompany(c, p)) || context.length >= CONTEXT_MAX) continue;
+    context.push({ name: p.name, symbol: p.symbol, role: p.role ?? null, findingId: null, reason: 'unsupported', detail: 'searches_spent', why: contextWhyOf('unsupported', 'searches_spent'), line: null });
+  }
+  const premiseBlocks = form.premise?.state === 'not_shown' || form.premise?.state === 'stale';
+  const listedPaid = (form.flow?.paid ?? []).some((c) => c.symbol);
+  const blocked = form.candidates.length === 0 && !listedPaid && !premiseBlocks ? 'no_listed_company' : form.blocked;
+  const notes = form.pending.map((p) => ({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${contextWhyOf('unsupported', 'searches_spent')}` }));
+  return withNotes({ ...form, context, pending: [], blocked, next: 'choose' }, notes);
 }

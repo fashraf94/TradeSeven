@@ -243,6 +243,44 @@ describe('a step a request (ruling R2)', () => {
     expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.retry);
     expect(r.body.form).toMatchObject({ searches: 3, stepsUsed: 1, next: 'done' });
   });
+  it('review B2: on a sentence, three failed finds spend the searches; the form ends incomplete, and a fourth step is refused before any search or call', async () => {
+    const o = await openForm('Data centers are running short of power.');
+    const id = o.body.session.sessionId;
+    const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
+    for (const n of [1, 2, 3]) {
+      searched();
+      state.turnQueue.push(cut);
+      expect((await stepForm(id, n)).body.reason).toBe('output_cut_off');
+    }
+    const f = sessionDoc(id).form;
+    expect(f).toMatchObject({ searches: 3, stepsUsed: 0, state: 'incomplete', next: 'done' });
+    expect(Object.values(f.fields).map((x) => x.state)).toEqual(Array(5).fill('not_verified'));
+    const r = await stepForm(id, 4);
+    expect(r.body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
+    expect([state.retrievals.length, state.turns.length]).toEqual([3, 3]);
+  });
+  it('review B1: a candidate waiting for its link turns to context when failed link attempts spend the searches; the choice comes next, never a stuck form', async () => {
+    const o = await openForm('Data centers are running short of power.');
+    const id = o.body.session.sessionId;
+    const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
+    searched();
+    const find = FIND();
+    find.output.candidates[0].link = 'nope';
+    state.turnQueue.push(find);
+    const p1 = await stepForm(id, 1);
+    expect(p1.body.form).toMatchObject({ next: 'step', searches: 1 });
+    expect(p1.body.form.pending.map((p) => p.symbol)).toEqual(['ETN']);
+    for (const n of [2, 3]) {
+      searched();
+      state.turnQueue.push(cut);
+      expect((await stepForm(id, n)).body.reason).toBe('output_cut_off');
+    }
+    const f = sessionDoc(id).form;
+    expect(f).toMatchObject({ searches: 3, next: 'choose', pending: [], state: 'running' });
+    expect(f.context.find((c) => c.symbol === 'ETN')).toMatchObject({ reason: 'unsupported', detail: 'searches_spent' });
+    expect((await stepForm(id, 4, { choice: { agent: true } })).body).toMatchObject({ error: 'invalid_intent', reason: 'no_candidate' });
+    expect([state.retrievals.length, state.turns.length]).toEqual([3, 3]);
+  });
   it('pass 1, then the choice: without one the step is refused at no cost; the agent\'s choice is the first candidate', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;

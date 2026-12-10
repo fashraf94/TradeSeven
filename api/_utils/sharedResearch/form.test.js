@@ -14,7 +14,7 @@ import { excusingUniverseOf } from './stepSchema.js';
 import { FORM_STEP_MAX, FORM_FIRST_CHECK_SESSIONS, FORM_REVIEW_SESSIONS, FORM_STEP_FINDINGS_MAX } from '../../../src/constants/sharedResearch.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
-  formSymbolsOf, formFindingIdsOf,
+  formSymbolsOf, formFindingIdsOf, failedFormStep,
 } from './form.js';
 import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
@@ -547,6 +547,31 @@ describe('steps and searches (rule 8, ruling R1)', () => {
     const chosen = { ...f, pass: 2, pending: [], choice: { symbol: 'ETN' }, steps: [step(), step({ kind: 'link' })], stepsUsed: 2, searches: 2 };
     expect(formStepKindOf(chosen)).toBe('fill');
     expect(formStepKindOf({ ...chosen, stepsUsed: 3, searches: 3 })).toBe('retry');
+  });
+  it('review B2: no find runs once three searches are spent; three failed finds end the form incomplete, each field with the reason', () => {
+    const f = sentenceForm(OBS);
+    expect(formStepKindOf({ ...f, searches: 3 })).toBe(null);
+    let g = f;
+    for (let i = 0; i < 3; i += 1) g = failedFormStep(g, { step: { stepId: `s${i}`, pass: 1, kind: 'find', searched: true, calls: 1, failed: 'output_cut_off', costUsd: 0.04 }, nowIso: NOW });
+    expect(g).toMatchObject({ searches: 3, stepsUsed: 0, state: 'incomplete', next: 'done' });
+    expect(Object.values(g.fields).map((x) => [x.state, x.reason])).toEqual(Array(5).fill(['not_verified', 'The searches for this idea were used up by steps that failed, so no company could be looked for.']));
+    expect(formStepKindOf(g)).toBe(null);
+    // two failed finds leave the form running, with its third search for the find
+    const two = failedFormStep(failedFormStep(f, { step: { searched: true, kind: 'find' }, nowIso: NOW }), { step: { searched: true, kind: 'find' }, nowIso: NOW });
+    expect([two.state, two.next, formStepKindOf(two)]).toEqual(['running', f.next, 'find']);
+  });
+  it('review B1: a candidate waiting for its link, its searches spent by failed link attempts, turns to context; the choice comes next', () => {
+    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }] };
+    expect(formStepKindOf(f)).toBe('link');
+    const g = failedFormStep(f, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW });
+    expect(g).toMatchObject({ searches: 3, state: 'running', next: 'choose', pending: [], blocked: null });
+    expect(g.context.map((c) => [c.symbol, c.reason, c.detail])).toEqual([['ETN', 'unsupported', 'searches_spent']]);
+    expect(formStepKindOf(g)).toBe(null);
+    // a failed attempt that did not search leaves it waiting
+    expect(failedFormStep(f, { step: { searched: false, kind: 'link' }, nowIso: NOW })).toMatchObject({ searches: 2, next: 'step', pending: [{ symbol: 'ETN' }] });
+    // pass 2 is never settled here: its retry needs no search
+    const two = { ...deereForm(), searches: 2 };
+    expect(failedFormStep(two, { step: { searched: true, kind: 'fill' }, nowIso: NOW })).toMatchObject({ searches: 3, state: 'running' });
   });
 });
 
