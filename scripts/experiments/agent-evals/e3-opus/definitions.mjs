@@ -24,7 +24,7 @@ export const SONNET_PRICE = Object.freeze({ inputPerMTok: 2, outputPerMTok: 10 }
 export const CACHE_READ_MULTIPLIER = 0.05;
 
 /** Section 4: the price as read on the run day, before the first call. */
-export const PRICE_AS_READ = 'platform.claude.com/docs/en/about-claude/pricing, read 2026-12-10 about 11:55 am CT: Claude Opus 5.5 $4 / MTok base input, $5 5m cache writes, $0.20 cache hits, $20 / MTok output; Claude Sonnet 5.5 $2 / $10. Equal to the experiment constant: the run may go ahead.';
+export const PRICE_AS_READ = 'platform.claude.com/docs/en/about-claude/pricing, read 2026-12-10 about 10:45 am CT: Claude Opus 5.5 $4 / MTok base input, $5 5m cache writes, $0.20 cache hits, $20 / MTok output; Claude Sonnet 5.5 $2 / $10. Equal to the experiment constant: the run may go ahead.';
 /** Section 3: each model's default as Anthropic's docs give it on the run day. */
 export const MODEL_DEFAULTS_AS_READ = 'platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-10: Opus 5.5 defaults to effort medium; adaptive thinking is always on and cannot be turned off (thinking disabled is a 400 at every effort). Sonnet 5.5 defaults to effort high; with no thinking field it runs adaptive thinking; thinking between_tools (Sonnet 5.5 only) runs without up-front thinking at low, medium or high effort. So Part D (no thinking field, no effort): Sonnet at high, Opus at medium, both adaptive. Part R (E2\'s body: effort low): Sonnet between_tools; Opus as the probe decides.';
 
