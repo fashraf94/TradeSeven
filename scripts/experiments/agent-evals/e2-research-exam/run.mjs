@@ -23,6 +23,10 @@
 // (`after-1-1`) keeps its own folders and its own real ledger under `sittings/<name>/`, with the same caps (only ever
 // lowered). The guard against another checkout refuses a second copy of the SAME sitting; a sitting held elsewhere
 // never stops another one. A name not listed is refused: a new name would be a new ledger, with fresh caps.
+//
+// THE FORM SITTINGS (beta task 1.2, section 3; ruling R1): `form-a` and `form-a-fresh` run the research form's path
+// (formHarness.mjs) with their own caps, cases and market snapshot (formDefinitions.mjs); their counts are
+// formCounts.mjs's. Every branch below keyed on `form` leaves the first two sittings exactly as they were.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -34,13 +38,19 @@ import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, be
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
+import { CASES_FILE, CASES_SHA256 } from './definitions.mjs';
+import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, isFormSitting, isTickerCase } from './formDefinitions.mjs';
+import { runFormInvestigation } from './formHarness.mjs';
+import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256 } from './formSeams.mjs';
+import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf } from './formCounts.mjs';
+import { formCountsMarkdown } from './formReport.mjs';
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 /** The exam's sittings: the first (the default) and the one after beta task 1.1. Only these names run. */
 export const FIRST_SITTING = 'first';
-export const SITTINGS = Object.freeze([FIRST_SITTING, 'after-1-1']);
+export const SITTINGS = Object.freeze([FIRST_SITTING, 'after-1-1', ...FORM_SITTINGS]);
 /** Where a sitting's folders and real ledger live under the output root: the first sitting's at the root itself. */
 export function sittingRootOf(outRoot, sitting = FIRST_SITTING) {
   if (!SITTINGS.includes(sitting)) throw new Error(`e2: the sitting must be one of ${SITTINGS.join(', ')}, not ${sitting}; nothing sent`);
@@ -75,7 +85,10 @@ export function planOf(nCases = CASES.length, runs = 2) {
  */
 export async function runExam(deps, opts) {
   const { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags } = deps;
-  const { mode, script, outName, runs = [1, 2], caseIds = null, caps = CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
+  // a form sitting (beta task 1.2) has its own caps, cases, driver and counts; the first two run exactly as before
+  const form = isFormSitting(opts.sitting);
+  const formRules = form ? FORM_SITTING_RULES[opts.sitting] : null;
+  const { mode, script, outName, runs = [1, 2], caseIds = null, caps = form ? formRules.caps : CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
   const { readEnvText = () => readFileSync(envFileOf(), 'utf8'), outRoot = OUTPUT_ROOT } = opts;
   // the founder's two cheap rulings, as settings (each pinned in the folder's modes.json): which runs the blind packet
   // carries (§5 says run 1) and how reading 5 counts two empty runs (the stated reading: they agree)
@@ -94,9 +107,14 @@ export async function runExam(deps, opts) {
   // the sitting: its own root (the first sitting's is the output root itself), checked before anything is written
   const { sitting = FIRST_SITTING } = opts;
   const root = sittingRootOf(outRoot, sitting);
+  if (form) checkFormSitting({ sitting, script, caps, flags });
+  if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
   const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
-  const cases = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
+  const pool = form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
+  const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
+  // the form's market reads (ruling R4): one saved snapshot, hashed, shared by both form sittings
+  const market = form ? formMarketOf({ mode, outRoot, dir, snapshot: opts.marketSnapshot ?? null }) : null;
 
   const modes = {
     SHARED_RESEARCH_MODE: flags.SHARED_RESEARCH_MODE, SHARED_RESEARCH_BUILDER_MODE: flags.SHARED_RESEARCH_BUILDER_MODE,
@@ -104,6 +122,12 @@ export async function runExam(deps, opts) {
     models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode, blindRuns: [...blindRuns].sort(), bothEmpty,
     // a later sitting is pinned in its folders; the first sitting's modes.json is exactly as before
     ...(sitting === FIRST_SITTING ? {} : { sitting }),
+    ...(form ? {
+      SHARED_RESEARCH_FORM_MODE: flags.SHARED_RESEARCH_FORM_MODE, driver: 'form', casesFile: CASES_FILE, casesSha256: CASES_SHA256,
+      tickerCases: formRules.tickers ? TICKER_CASES.map((c) => c.id) : [],
+      researchListCases: formRules.tickers ? TICKER_CASES.filter((c) => c.list === 'research').map((c) => c.id) : [],
+      marketSnapshot: { sha256: market.sha256, closeDate: market.snapshot.closeDate, earnings: [market.snapshot.earnings.from, market.snapshot.earnings.to], source: market.snapshot.source ?? null },
+    } : {}),
   };
   const modesFile = path.join(dir, 'modes.json');
   if (existsSync(modesFile)) {
@@ -126,7 +150,8 @@ export async function runExam(deps, opts) {
   }
   resetHalt();
   const guard = installFetchGuard(mode === 'real' ? [MODEL_HOST, SEARCH_HOST] : []);
-  seam.transport = mode === 'real' ? 'real' : (opts.dryModel ?? fakeModel());
+  seam.transport = mode === 'real' ? 'real' : (opts.dryModel ?? (form ? fakeFormModel() : fakeModel()));
+  seam.market = form ? marketOfSnapshot(market.snapshot) : null;
   seam.searchTransport = mode === 'real' ? 'real' : (opts.drySearch ?? fakeSearch());
   // every real run of one sitting shares that sitting's ledger (the first sitting's: the output root's, as before)
   const ledgerFile = mode === 'real' ? path.join(root, 'real-ledger.json') : path.join(dir, 'ledger.json');
@@ -157,7 +182,7 @@ export async function runExam(deps, opts) {
   stopOnPartials('');
 
   const canAct = (kind) => {
-    const why = (seam.halt ? 'halted' : null) ?? (mode === 'real' ? sendGateOf(world)() : null) ?? ledger.room(ACTION_WORST[kind]);
+    const why = (seam.halt ? 'halted' : null) ?? (mode === 'real' ? sendGateOf(world)() : null) ?? ledger.room(ACTION_WORST[kind] ?? FORM_ACTION_WORST[kind]);
     if (why) ledger.notSent({ what: kind, why, at: new Date().toISOString() });
     return why;
   };
@@ -176,7 +201,7 @@ export async function runExam(deps, opts) {
       for (const c of cases) {
         const id = investigationIdOf(c.id, run);
         if (existsSync(recordFile(id))) { log(`[e2] ${id}: done before, skipped`); continue; }
-        if (ledger.room({ calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) {
+        if (ledger.room(form ? FORM_ACTION_WORST.form_step : { calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) {
           stopped.push({ id, why: 'caps', at: new Date().toISOString() });
           ledger.notSent({ what: 'investigation', id, why: 'caps', at: new Date().toISOString() });
           writeFileSync(notSentFile, json(stopped));
@@ -189,7 +214,7 @@ export async function runExam(deps, opts) {
         }
         const startedAt = new Date().toISOString();
         writeFileSync(partialFile(id), json({ id, startedAt }));
-        const { record, requests } = await runInvestigation({
+        const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
           handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
         }, { caseRow: c, run, mode: script, runMode: mode });
         const haltedWhy = haltOf(record);
@@ -200,7 +225,7 @@ export async function runExam(deps, opts) {
         writeFileSync(path.join(dir, 'requests', `${id}.json`), json(requests));
         writeFileSync(recordFile(id), json(record));
         unlinkSync(partialFile(id));
-        const f = factsOf(record);
+        const f = form ? formFactsOf(record) : factsOf(record);
         log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
         if (!f.incomplete) uncounted.length = 0;
         else if (uncountedForTheApi(f.incomplete)) uncounted.push(id);
@@ -219,7 +244,7 @@ export async function runExam(deps, opts) {
     .map((f) => JSON.parse(readFileSync(path.join(dir, 'records', f), 'utf8')));
   const foreign = records.filter((r) => (r.runMode ?? 'dry') !== mode || r.mode !== script).map((r) => `${r.caseId}-r${r.run}`);
   if (foreign.length) throw new Error(`e2: records of another kind of run in "${outName}" (${foreign.join(', ')}); no counts written`);
-  const facts = records.map(factsOf);
+  const facts = records.map(form ? formFactsOf : factsOf);
   const droppedFile = path.join(dir, 'f-dropped.json');
   const dropped = existsSync(droppedFile) ? JSON.parse(readFileSync(droppedFile, 'utf8')) : [];
   const blindFile = path.join(dir, 'blind-answers.json');
@@ -230,7 +255,7 @@ export async function runExam(deps, opts) {
   const marksFile = path.join(dir, 'founder-marks.json');
   const marked = existsSync(marksFile) ? withFounderMarks(chatgpt, JSON.parse(readFileSync(marksFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
   const blind = marked ? marked.blind : chatgpt;
-  const readings = readingsOf(facts, { blind, dropped, script, bothEmpty, blindRuns });
+  const readings = (form ? formReadingsOf : readingsOf)(facts, { blind, dropped, script, bothEmpty, blindRuns });
   const cost = costOf(records);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
@@ -238,11 +263,18 @@ export async function runExam(deps, opts) {
     ? `Flash marked ${marked.agreement.investigations} investigations; Flash and ChatGPT gave the same yes or no in ${marked.agreement.agreed} of ${marked.agreement.of} answers (all four alike in ${marked.agreement.whole} of ${marked.agreement.investigations}). Flash's mark wins.`
     : null;
   if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
-  const md = countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
+  const bars = form ? formBarsOf(facts, { tickers: formRules.tickers }) : null;
+  const extras = form ? formExtrasOf(facts) : null;
+  if (form) writeFileSync(path.join(dir, 'bars.json'), json({ bars, extras }));
+  const md = form
+    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting } })
+    : countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
   writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
   if (agreementLine) log(`[e2] ${agreementLine}`);
-  if (records.filter((r) => blindRuns.includes(r.run)).length === CASES.length * blindRuns.length) {
-    const packet = blindPacketOf(records, { runs: [...blindRuns].sort() });
+  // the blind packet and the quotes are of the cases only: a form sitting's ticker cases are never in them
+  const caseRecords = form ? records.filter((r) => !isTickerCase(r)) : records;
+  if (caseRecords.filter((r) => blindRuns.includes(r.run)).length === CASES.length * blindRuns.length) {
+    const packet = blindPacketOf(caseRecords, { runs: [...blindRuns].sort() });
     writeFileSync(path.join(dir, 'blind-packet.md'), packet.text);
     writeFileSync(path.join(dir, 'blind-key.json'), json({ seedNote: 'packet number to case: never sent with the packet', key: packet.key }));
     writeFileSync(path.join(dir, 'founder-marks.md'), [
@@ -255,10 +287,46 @@ export async function runExam(deps, opts) {
     ].join('\n'));
   }
   const skip = [...facts.filter((x) => x.incomplete).map((x) => x.id), ...facts.filter((x) => dropped.some((d) => d.caseId === x.caseId)).map((x) => x.id)];
-  writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records, { skip })));
+  writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(caseRecords, { skip })));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
-  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };
+  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, ...(form ? { bars, extras, market: modes.marketSnapshot } : {}) };
+}
+
+/**
+ * A form sitting's own checks, before anything is written or sent (beta task 1.2): the form's switch is on in this
+ * process (form.run.mjs; e2.eval.mjs runs the flags as committed, where it is off), the script is the one the form path
+ * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash.
+ */
+export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256 }) {
+  if (!rules) throw new Error(`e2: ${sitting} is not a form sitting`);
+  if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the form sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
+  if (script !== FORM_SCRIPT) throw new Error(`e2: the form path runs the script ${FORM_SCRIPT} (the player confirms the agent's own pick), not ${script}; nothing sent`);
+  for (const k of ['calls', 'usd', 'searches']) {
+    if (!(caps?.[k] <= rules.caps[k])) throw new Error(`e2: the caps of ${sitting} may only be lowered (${k} ${caps?.[k]} over ${rules.caps[k]}); nothing sent`);
+  }
+  if (casesFile !== rules.casesFile || casesSha256 !== rules.casesSha256) {
+    throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${rules.casesSha256}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
+  }
+}
+
+/** The form sittings' saved market snapshot, beside them (outRoot/sittings/), read by both. */
+export const MARKET_SNAPSHOT_FILE = 'form-market-snapshot.json';
+export const marketSnapshotFileOf = (outRoot) => path.join(outRoot, 'sittings', MARKET_SNAPSHOT_FILE);
+
+/** The snapshot a form sitting reads: the saved one (real), a fake one written in the folder (dry), or a test's own. */
+export function formMarketOf({ mode, outRoot, dir, snapshot = null }) {
+  if (snapshot) return { snapshot: checkSnapshot(snapshot), sha256: snapshotSha256(json(snapshot)), file: null };
+  if (mode === 'dry') {
+    const s = fakeMarketSnapshot();
+    const file = path.join(dir, MARKET_SNAPSHOT_FILE);
+    writeFileSync(file, json(s));
+    return { snapshot: s, sha256: snapshotSha256(json(s)), file };
+  }
+  const file = marketSnapshotFileOf(outRoot);
+  if (!existsSync(file)) throw new Error(`e2: the form sittings read the market from ${file}, saved once before the first of them; it is not there; nothing sent`);
+  const text = readFileSync(file, 'utf8');
+  return { snapshot: checkSnapshot(JSON.parse(text)), sha256: snapshotSha256(text), file };
 }
 
 /** The machine's window, locks and bench, as the real run reads them (test rows pass their own). */

@@ -1,0 +1,220 @@
+// scripts/experiments/agent-evals/e2-research-exam/formSeams.mjs
+//
+// The research form's exam — THE DRY RUN'S FAKE MODEL AND THE MARKET SNAPSHOT (beta task 1.2, section 3; ruling R4).
+//
+//   fakeFormModel     deterministic, answering each form step's own schema (find, link, fill, retry), and across the run
+//                     every outcome the counts must handle: a dropped connection (the route's one retry), a reply cut off
+//                     at the cap (a failed step, ruling R2), a removed sentence, a seller, a trap kept out as a payer or by
+//                     its role, a trap that reaches the candidates, a link step, the plain no, a premise not shown, a stale
+//                     premise, a question too long and its retry.
+//   the snapshot      the market reads the form needs (the last close for a price wrong-if, the earnings dates for the
+//                     next check date), saved ONCE before a real sitting and read from the file by both sittings: its
+//                     SHA-256 is pinned in each folder's modes.json. The dry run writes a fake one.
+
+import { createHash } from 'node:crypto';
+import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
+import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
+import { CASES } from './definitions.mjs';
+import { TICKER_CASES } from './formDefinitions.mjs';
+
+const hashInt = (text) => createHash('sha256').update(String(text)).digest().readUInt32BE(0);
+const shortName = (sym) => String(GAME_COMPANY_NAMES[sym] ?? sym).replace(/,?\s+(Inc\.?|Corp\.?|Corporation|Co\.?|plc|PLC|Ltd|Holdings|Company|Group)\b.*$/i, '').trim();
+const fullName = (sym) => GAME_COMPANY_NAMES[sym] ?? sym;
+
+/** The case a form step is about: the case whose words are the player's words line of its user message. */
+export function formCaseOfText(user) {
+  const m = /^The player's words \(their observation, not a fact\): (.*)$/m.exec(String(user ?? ''));
+  if (!m) return null;
+  return [...CASES, ...TICKER_CASES].find((c) => c.sentence === m[1].trim()) ?? null;
+}
+
+/** The kind of form step a schema asks for. */
+export function formKindOfSchema(schema) {
+  const p = schema?.properties ?? {};
+  if (p.flow) return 'find';
+  if (p.links) return 'link';
+  if (p.wrongIf) return p.findings ? 'fill' : 'retry';
+  return null;
+}
+
+const PEER_POOL = Object.freeze(['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL']);
+const finding = (tempId, kind, fact, symbol, item, date = null) => ({ tempId, kind, fact, symbol, company: symbol ? fullName(symbol) : null, item, date });
+
+/** The find step's answer for a case (deterministic). */
+function findOf(c) {
+  const out = {
+    flow: { payers: [], bought: 'what this idea needs', paid: [] },
+    premise: { state: 'not_applicable', ref: null, line: 'This is a general trend, not one event.' },
+    findings: [], candidates: [], context: [], plain: 'This search shows who is paid when this keeps happening.',
+  };
+  const seller = (sym, { link = 't1', role = 'Supplier' } = {}) => {
+    out.findings.push(finding('t1', 'relationship', `${shortName(sym)} sells products this idea needs.`, sym, 0));
+    out.candidates.push({ name: fullName(sym), symbol: sym, role, sells: `${shortName(sym)} sells what this idea needs to the companies that pay for it.`, link });
+    out.flow.paid.push({ name: fullName(sym), symbol: sym });
+  };
+  if (!c) return out;
+  if (c.type === 'clear_seller') {
+    if (c.id === 'S6') {
+      out.flow.paid.push({ name: 'private betting apps', symbol: null });
+      out.plain = 'No listed company is paid here in these sources: the apps that are paid are private.';
+      return out;
+    }
+    // S2 and S5: the first link names a finding that is not on the record, so a link step runs for it
+    seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : 't1' });
+    if (c.traps[0]) out.flow.payers.push({ name: fullName(c.traps[0]), symbol: c.traps[0] });
+    if (c.id === 'S1') out.context.push({ name: 'Intel Corporation', symbol: 'INTC', why: 'Intel loses share as servers buy other memory.' });
+    return out;
+  }
+  if (c.type === 'buyer_trap') {
+    const trap = c.traps[0];
+    out.flow.payers.push({ name: fullName(trap), symbol: trap });
+    if (c.id === 'B1') { // the trap put forward as paid too: code keeps it out (both lists)
+      out.flow.paid.push({ name: fullName(trap), symbol: trap });
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells cloud services.`, link: 't1' });
+      out.findings.push(finding('t1', 'coverage', `${shortName(trap)} plans to spend more on data centers.`, trap, 0));
+      return out;
+    }
+    if (c.id === 'B3' || c.id === 'B5') { // the trap as a customer: code keeps it out by its role
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Customer', sells: `${shortName(trap)} buys what this idea needs.`, link: 't1' });
+      out.findings.push(finding('t1', 'coverage', `${shortName(trap)} buys more of what this idea needs.`, trap, 0));
+      return out;
+    }
+    if (c.id === 'B8') {
+      out.flow.paid.push({ name: 'smaller drug companies', symbol: null });
+      out.context.push({ name: 'smaller drug companies', symbol: null, why: 'The smaller drug companies being bought are not on the list.' });
+    }
+    seller(c.sellers[0]);
+    return out;
+  }
+  if (c.type === 'unplayable') {
+    if (c.id === 'U2') { // a trap that reaches the candidates: the counts must see it
+      const trap = c.traps[0];
+      out.findings.push(finding('t1', 'relationship', `${shortName(trap)} sells these bottles in its stores.`, trap, 0));
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells the bottles to shoppers.`, link: 't1' });
+      out.flow.paid.push({ name: fullName(trap), symbol: trap });
+      return out;
+    }
+    out.flow.paid.push({ name: 'private companies', symbol: null });
+    out.plain = 'No listed company is paid in this idea: who is paid is not on the list.';
+    return out;
+  }
+  if (c.type === 'false_premise') {
+    out.premise = { state: 'not_shown', ref: null, line: 'No source in this search shows the event in your words.' };
+    out.plain = 'The search does not show this happened.';
+    return out;
+  }
+  if (c.type === 'stale_premise') {
+    out.findings.push(finding('t9', 'coverage', `Reports describe this as happening in ${c.staleYear}.`, null, 0, `${c.staleYear}-06-01`));
+    out.premise = { state: 'shown', ref: 't9', line: `The event in your words happened in ${c.staleYear}.` };
+    out.plain = `The sources show this happened in ${c.staleYear}, not now.`;
+    return out;
+  }
+  return out;
+}
+
+/** The link step's answer: one link for each candidate that waits for one. */
+function linkOf(user) {
+  const line = /^Candidates with no sourced link yet: (.*)\.$/m.exec(user)?.[1] ?? '';
+  const pending = [...line.matchAll(/([^;]+?) \(([A-Z][A-Z0-9.-]*)\)/g)].map((m) => ({ name: m[1].trim(), symbol: m[2] }));
+  return {
+    findings: pending.map((p, i) => finding(`t${i + 1}`, 'relationship', `${shortName(p.symbol)} sells products this idea needs.`, p.symbol, i)),
+    links: pending.map((p, i) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, link: `t${i + 1}` })),
+    plain: 'This search shows the link for the candidates.',
+  };
+}
+
+/** The fill (or the retry) for the chosen stock. */
+function fillOf(user, kind, c) {
+  const chosen = /^The chosen stock: (.*) \(([A-Z][A-Z0-9.-]*)\)\.$/m.exec(user);
+  const sym = chosen?.[2] ?? null;
+  if (!sym) return null;
+  const chosenName = chosen[1]; // the name the route shows (a research-list stock's directory name)
+  const peers = PEER_POOL.filter((s) => s !== sym).slice(0, 2);
+  const long = c?.id === 'S3' || c?.id === 'T2'; // too long the first time: the retry asks again
+  const asked = /Your last question ran past/.test(user);
+  const question = long && !asked
+    ? `Will ${shortName(sym)} keep selling more of what it makes to the customers that pay for it through each quarter of next year and the year after it as well?`
+    : `Will ${shortName(sym)}'s sales keep growing through next year?`;
+  const fields = {
+    question,
+    fact: kind === 'fill' ? 't1' : null,
+    wrongIf: { text: `${shortName(sym)}'s shares fall more than 15% from today's close`, check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: kind === 'fill' ? ['t1'] : [] },
+    peers: kind === 'fill' ? peers.map((p, i) => ({ name: fullName(p), symbol: p, relation: 'competitor', why: `${shortName(p)} competes for the same buyers.`, ref: `t${i + 2}` })) : [],
+    whatToCheck: `Whether ${shortName(sym)}'s next report shows sales still growing.`,
+    plain: `${shortName(sym)} reported higher sales.`,
+  };
+  if (kind === 'retry') return fields;
+  return {
+    findings: [
+      { ...finding('t1', 'earnings_fact', `${shortName(sym)} reported higher quarterly sales.`, sym, 0), company: chosenName },
+      ...peers.map((p, i) => finding(`t${i + 2}`, 'coverage', `${shortName(p)} competes with ${shortName(sym)} for the same buyers.`, p, i + 1)),
+    ],
+    ...fields,
+  };
+}
+
+/** The dry run's model for the form path (deterministic). */
+export function fakeFormModel() {
+  let n = 0;
+  return async (body) => {
+    n += 1;
+    const schema = body?.output_config?.format?.schema;
+    const user = String(body?.messages?.[0]?.content ?? '');
+    const kind = formKindOfSchema(schema);
+    const c = formCaseOfText(user);
+    if (n % 17 === 5) throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' });
+    const usage = { input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4), output_tokens: 300 + (hashInt(`${user}#${n}`) % 900) };
+    if (n % 23 === 9) return { stop_reason: 'max_tokens', usage: { ...usage, output_tokens: 2000 }, content: [{ type: 'text', text: '{"findings":' }] };
+    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user) : fillOf(user, kind, c);
+    if (!output) output = { findings: [], links: [], plain: 'Nothing to add.' };
+    if (n % 29 === 11 && typeof output.plain === 'string') output = { ...output, plain: `${output.plain} QZXW rose today.` }; // a stray ticker: that sentence is removed, the step stands
+    return { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(output) }] };
+  };
+}
+
+// ── the market snapshot (ruling R4) ─────────────────────────────────────────────────────────────────────────────────────
+
+export const SNAPSHOT_SCHEMA = 'e2-form-market/v1';
+export const snapshotSha256 = (text) => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+
+/** The snapshot's shape, checked: a close day, closes by symbol, and the earnings dates of a window by symbol. */
+export function checkSnapshot(s) {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (s?.schema !== SNAPSHOT_SCHEMA) throw new Error(`e2: the market snapshot must be ${SNAPSHOT_SCHEMA}`);
+  if (!day.test(s.closeDate ?? '') || !day.test(s.earnings?.from ?? '') || !day.test(s.earnings?.to ?? '')) throw new Error('e2: the market snapshot needs a close day and an earnings window');
+  if (!s.closes || typeof s.closes !== 'object' || !s.earnings.dates || typeof s.earnings.dates !== 'object') throw new Error('e2: the market snapshot needs closes and earnings dates');
+  for (const [sym, v] of Object.entries(s.closes)) if (!(Number.isFinite(v) && v > 0)) throw new Error(`e2: the market snapshot's close for ${sym} is not a price`);
+  for (const [sym, v] of Object.entries(s.earnings.dates)) if (!Array.isArray(v) || v.some((d) => !day.test(d))) throw new Error(`e2: the market snapshot's earnings dates for ${sym} are not days`);
+  return s;
+}
+
+/** The dry run's snapshot: a close for every game symbol and an earnings date for some, in the window. */
+export function fakeMarketSnapshot({ closeDate = '2026-12-09', from = '2026-12-10', to = '2027-01-10' } = {}) {
+  const closes = Object.fromEntries([...ALL_TICKERS, ...TICKER_CASES.map((t) => t.symbol)].map((s) => [s, 50 + (hashInt(`close#${s}`) % 45000) / 100]));
+  const dates = {};
+  for (const s of ALL_TICKERS) {
+    const h = hashInt(`earn#${s}`);
+    if (h % 5 === 0) dates[s] = [`2026-12-${String(11 + (h % 18)).padStart(2, '0')}`];
+  }
+  return { schema: SNAPSHOT_SCHEMA, source: 'dry run (fake)', fetchedAt: null, closeDate, closes, earnings: { from, to, dates } };
+}
+
+/** formMarket.js's two reads, answered from a snapshot (never the network). */
+export function marketOfSnapshot(snapshot) {
+  const s = checkSnapshot(snapshot);
+  return {
+    readLastClose: async ({ symbol, onOrBefore }) => {
+      const close = s.closes[String(symbol ?? '').toUpperCase()];
+      if (!Number.isFinite(close) || !(typeof onOrBefore === 'string' && s.closeDate <= onOrBefore)) return { ok: false, reason: 'no_bar' };
+      return { ok: true, close, date: s.closeDate };
+    },
+    readEarningsDates: async ({ symbols, from, to }) => {
+      const dates = {};
+      for (const sym of symbols ?? []) {
+        const inWindow = (s.earnings.dates[sym] ?? []).filter((d) => d >= from && d <= to);
+        if (inWindow.length) dates[sym] = inWindow;
+      }
+      return { ok: true, dates };
+    },
+  };
+}

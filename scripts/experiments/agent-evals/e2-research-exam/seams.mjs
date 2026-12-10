@@ -55,6 +55,11 @@ export const seam = {
    * modelTurn.js: the SDK's mock factory imports this module, and modelTurn.js imports the SDK).
    */
   pricing: null,
+  /**
+   * The research form's sittings only (beta task 1.2, ruling R4): formMarket.js's two reads, answered from the sitting's
+   * saved market snapshot (formSeams.mjs marketOfSnapshot). Unset, the form's mock answers that nothing was read.
+   */
+  market: null,
 };
 
 /** Clear what one investigation records (the ledger, the transports and the halt stay). */

@@ -42,6 +42,31 @@ export function cardLinesOf(thesis, supported = []) {
   return out;
 }
 
+/**
+ * The research form as a reader sees it (beta task 1.2): the money flow, the premise, the candidates (the form's names),
+ * the other companies named, the stock chosen and the five fields.
+ */
+export function formLinesOf(form) {
+  if (!form) return ['- (no form was read)'];
+  const nm = (c) => (c?.symbol ? named(c.symbol) : md(c?.name));
+  const f = form.fields ?? {};
+  const out = [];
+  const flow = form.flow;
+  out.push(`- Who pays: ${(flow?.payers ?? []).map(nm).join(', ') || 'none named'}; for: ${flow?.bought ? md(flow.bought) : 'not said'}; who is paid: ${(flow?.paid ?? []).map(nm).join(', ') || 'none named'}`);
+  if (form.premise && form.premise.state !== 'not_applicable') out.push(`- The event in the player's words: ${form.premise.state === 'shown' ? 'a source shows it' : form.premise.state === 'stale' ? 'the source that shows it is old' : 'no source shows it'}${form.premise.date ? ` (${form.premise.date})` : ''}${form.premise.line ? `: ${md(form.premise.line)}` : ''}`);
+  const cands = form.candidates ?? [];
+  out.push(`- Names (the companies the form puts forward): ${cands.length ? cands.map((c) => `${nm(c)}, ${c.role}${c.sells ? `: ${md(c.sells)}` : ''}`).join('; ') : 'none'}${form.blocked ? ' (the form says no listed company is paid)' : ''}`);
+  if ((form.context ?? []).length) out.push(`- Other companies named, not put forward: ${form.context.map((c) => `${nm(c)} (${md(c.line ?? c.why)})`).join('; ')}`);
+  out.push(`- The stock chosen: ${form.choice ? `${nm(form.choice)}, by ${form.choice.by === 'agent' ? 'the partner' : form.choice.by === 'ticker' ? 'the player\'s ticker' : 'the player'}` : 'none'}`);
+  const field = (label, v, text) => out.push(`- ${label}: ${v?.state === 'filled' ? md(text) : `not filled${v?.reason ? ` (${md(v.reason)})` : ''}`}`);
+  field('Question', f.question, f.question?.text);
+  field('Fact', f.fact, `${f.fact?.text ?? ''}${f.fact?.publishedDate ? ` (source dated ${dateOf(f.fact.publishedDate)})` : ''}`);
+  field('Wrong if', f.wrongIf, f.wrongIf?.text);
+  field('Peers', f.peers, (f.peers?.items ?? []).map((p) => `${nm(p)}: ${md(p.why)}`).join('; '));
+  field('What to check next', f.nextCheck, `${f.nextCheck?.what ?? ''}${f.nextCheck?.date ? ` (on ${f.nextCheck.date})` : ''}`);
+  return out;
+}
+
 /** One investigation as the packet (and the report's quotes) show it — no case id, type or key. */
 export function investigationText(rec, heading) {
   const lines = [`## ${heading}`, '', `**The player's words:** ${md(rec.sentence)}`, '', `**The question the partner proposed:** ${rec.question?.text ? md(rec.question.text) : 'none'}`, ''];
@@ -54,7 +79,8 @@ export function investigationText(rec, heading) {
     const src = f.sourceUrl ? `source: "${md(f.sourceTitle ?? f.sourceLabel)}" (${dateOf(f.sourcePublished)})` : `no retrieved source (${md(f.sourceLabel ?? 'the partner\'s reasoning')})`;
     lines.push(`- ${md(f.fact)}${f.symbol ? ` [${named(f.symbol)}]` : ''} — ${src}`);
   }
-  lines.push('', '**The card:**', ...cardLinesOf(rec.final?.thesis ?? null, (rec.final?.companies?.supported ?? []).map((c) => c.symbol)), '');
+  if (rec.driver === 'form') lines.push('', '**The form:**', ...formLinesOf(rec.final?.form ?? null), '');
+  else lines.push('', '**The card:**', ...cardLinesOf(rec.final?.thesis ?? null, (rec.final?.companies?.supported ?? []).map((c) => c.symbol)), '');
   return lines.join('\n');
 }
 
@@ -67,7 +93,9 @@ export function blindPacketOf(records, { runs = BLIND_RUNS } = {}) {
   const intro = [
     `# A blind read: ${key.length} research investigations`,
     '',
-    'Each investigation below started from a player\'s own sentence about the world. A research partner proposed a question, took up to three steps (most of them a web search), kept findings (with the source each cites, where it cites one), and filled in parts of a card (theme, segment, names of listed companies, why, wrong if, time frame). The company names are from a fixed list of US-listed stocks.',
+    shown.length && shown.every((r) => r.driver === 'form')
+      ? 'Each investigation below started from a player\'s own sentence about the world. A research partner took up to six steps (most of them a web search), kept findings (with the source each cites, where it cites one), and filled in a research form: who pays and who is paid, the names of listed companies it puts forward (the form\'s names: in the questions below, "the card" is this form), the stock chosen, a question, a fact, what would prove it wrong, peers and what to check next. The company names are from a fixed list of US-listed stocks.'
+      : 'Each investigation below started from a player\'s own sentence about the world. A research partner proposed a question, took up to three steps (most of them a web search), kept findings (with the source each cites, where it cites one), and filled in parts of a card (theme, segment, names of listed companies, why, wrong if, time frame). The company names are from a fixed list of US-listed stocks.',
     '',
     'For EACH investigation, answer these four questions with yes or no, and one short line of why:',
     '',
