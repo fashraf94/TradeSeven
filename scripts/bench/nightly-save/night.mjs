@@ -21,7 +21,7 @@ import { PRACTICE_FIELD_FUNDS, PRACTICE_FIELD_BROAD_MARKET, PRACTICE_FIELD_BENCH
 import { companyOf } from '../../experiments/exa-decisions-trial/trial.mjs';
 import { canonicalContentHash } from '../../../api/_utils/canonicalHash.js';
 
-export const SCRIPT_VERSION = '1.1.0'; // 1.1.0: the two market searches (build prompt of 5 Dec 2026); a 1.0.0 night has none
+export const SCRIPT_VERSION = '1.2.0'; // 1.2.0: a big move picks a name whatever its rank (build prompt of 6 Dec 2026); 1.1.0: the two market searches (5 Dec); a 1.0.0 night has none
 export const NIGHT_SCHEMA = 'ft.bench-night.v1';
 export const OUTCOME_SCHEMA = 'ft.bench-outcome.v1';
 
@@ -29,6 +29,7 @@ export const OUTCOME_SCHEMA = 'ft.bench-outcome.v1';
 export const SETTINGS = Object.freeze({
   lookbackMoves: 250, // a move's and a volume's rank: among the stock's last 250, today included
   topMoves: 5, // picked when today's move ranks 5 or better by size
+  bigMovePct: 6, // or when today's move, up or down and unrounded, is at least this many percent, whatever its rank (6 Dec 2026, size chosen by the founder from the Phase 0 measurement)
   volumeMultiple: 3, // or when today's volume is at least 3 times the 20-session average (today left out)
   volumeAvgSessions: 20,
   maxPicks: 15,
@@ -171,7 +172,11 @@ export function resultsOf(rows, night, prior) {
   return out;
 }
 
-/** The picked names, most unusual move first, at most maxPicks; and the names past the limit. */
+/**
+ * The picked names, most unusual move first, at most maxPicks; and the names past the limit. A name is picked once, with
+ * every reason it has: its move's rank (`move`), its move's size (`big_move`, build prompt of 6 Dec 2026), its volume,
+ * its results.
+ */
 export function picksOf(rows, results) {
   const all = [];
   for (const symbol of STOCKS) {
@@ -179,6 +184,7 @@ export function picksOf(rows, results) {
     if (row?.status !== 'ok') continue;
     const reasons = [];
     if (row.moveRank !== null && row.moveRank <= SETTINGS.topMoves) reasons.push('move');
+    if (Number.isFinite(row.movePct) && Math.abs(row.movePct) >= SETTINGS.bigMovePct) reasons.push('big_move');
     if (row.volumeRatio !== null && row.volumeRatio >= SETTINGS.volumeMultiple) reasons.push('volume');
     const mine = results.filter((r) => r.symbol === symbol && r.when !== RESULT_WHEN.UNTIMED);
     for (const r of mine) if (!reasons.includes(`results_${r.when}`)) reasons.push(`results_${r.when}`);
