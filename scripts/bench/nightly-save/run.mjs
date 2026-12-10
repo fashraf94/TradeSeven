@@ -188,7 +188,7 @@ const marketSearchOf = (r) => {
   if (r.outcome !== 'ok') return `${r.label} "${r.query}" had no answer (${r.outcome})`;
   return `${r.label} "${r.query}" returned ${r.results ?? 'unreadable'} result${r.results === 1 ? '' : 's'}, $${r.costUsd}`;
 };
-const WHY = { move: (p) => `move ranks ${p.moveRank} of its last ${SETTINGS.lookbackMoves}`, volume: (p) => `volume ${p.volumeRatio.toFixed(1)}x its 20-day average`, results_after_prior_close: () => 'reported after the prior close', results_before_open: () => 'reported before this open', results_after_close: () => 'reports after this close' };
+const WHY = { move: (p) => `move ranks ${p.moveRank} of its last ${SETTINGS.lookbackMoves}`, big_move: () => `moved ${SETTINGS.bigMovePct.toFixed(1)}% or more`, volume: (p) => `volume ${p.volumeRatio.toFixed(1)}x its 20-day average`, results_after_prior_close: () => 'reported after the prior close', results_before_open: () => 'reported before this open', results_after_close: () => 'reports after this close' };
 
 export function latestOf(dir, report, nowMs) {
   const L = ['# The bench: nightly save', '', `Last run: ${central(nowMs)} Central (${new Date(nowMs).toISOString()}).`, ''];
