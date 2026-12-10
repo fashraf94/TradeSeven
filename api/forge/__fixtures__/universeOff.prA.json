@@ -696,7 +696,7 @@
         "status": 200,
         "body": {
           "error": "step_failed",
-          "reason": "invalid_stray_ticker",
+          "reason": "invalid_forbidden",
           "session": {
             "sessionId": "00000000-0000-4000-8000-000000000003",
             "status": "open",
@@ -745,7 +745,7 @@
               "status": "failed",
               "startedAt": "2026-11-27T15:00:00.000Z",
               "endedAt": "2026-11-27T15:00:00.000Z",
-              "error": "invalid_stray_ticker"
+              "error": "invalid_forbidden"
             },
             "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
             "adoption": null,
@@ -6647,7 +6647,7 @@
         "status": 200,
         "body": {
           "error": "step_failed",
-          "reason": "invalid_stray_ticker",
+          "reason": "invalid_forbidden",
           "session": {
             "sessionId": "00000000-0000-4000-8000-000000000032",
             "status": "open",
@@ -6713,7 +6713,7 @@
               "status": "failed",
               "startedAt": "2026-11-27T15:00:00.000Z",
               "endedAt": "2026-11-27T15:00:00.000Z",
-              "error": "invalid_stray_ticker"
+              "error": "invalid_forbidden"
             },
             "researchWorkId": "sr_00000000-0000-4000-8000-000000000032",
             "adoption": null,
@@ -6806,7 +6806,7 @@
               "status": "failed",
               "startedAt": "2026-11-27T15:00:00.000Z",
               "endedAt": "2026-11-27T15:00:00.000Z",
-              "error": "invalid_stray_ticker"
+              "error": "invalid_forbidden"
             },
             "researchWorkId": "sr_00000000-0000-4000-8000-000000000032",
             "adoption": null,
@@ -7196,7 +7196,7 @@
               "status": "failed",
               "startedAt": "2026-11-27T15:00:00.000Z",
               "endedAt": "2026-11-27T15:00:00.000Z",
-              "error": "invalid_stray_ticker"
+              "error": "invalid_forbidden"
             },
             "researchWorkId": "sr_00000000-0000-4000-8000-000000000032",
             "adoption": {
@@ -8745,7 +8745,7 @@
       "methodSha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
       "methodSource": "baseline",
       "outcome": "failure",
-      "failureReason": "invalid_stray_ticker",
+      "failureReason": "invalid_forbidden",
       "validationNotes": [],
       "goal": "find_names",
       "part": null,
@@ -9002,7 +9002,7 @@
       "methodSha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
       "methodSource": "baseline",
       "outcome": "failure",
-      "failureReason": "invalid_stray_ticker",
+      "failureReason": "invalid_forbidden",
       "validationNotes": []
     },
     {
@@ -11225,7 +11225,7 @@
         "status": "failed",
         "startedAt": "2026-11-27T15:00:00.000Z",
         "endedAt": "2026-11-27T15:00:00.000Z",
-        "error": "invalid_stray_ticker"
+        "error": "invalid_forbidden"
       },
       "researchWorkId": "sr_00000000-0000-4000-8000-000000000032",
       "retrieval": {

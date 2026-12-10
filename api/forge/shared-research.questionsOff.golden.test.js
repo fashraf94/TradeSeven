@@ -226,7 +226,9 @@ async function storyLedger() {
   r.direction = await post({ action: 'step', sessionId: id, stepId: '44444444-4444-4444-8444-000000000003', intent: 'direction', direction: 'look at GLW and the glass suppliers' });
   r.replay = await post({ action: 'step', sessionId: id, stepId: '44444444-4444-4444-8444-000000000002', intent: 'examine', target: { symbol: 'NVDA', relationshipFindingId: rel.findingId, openFindingId: null } });
   state.retrievalQueue.push(search());
-  state.turnQueue.push(turnOk({ ...QUIET().output, findings: [{ tempId: 'q1', kind: 'coverage', fact: 'QZXW also sells them.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
+  // beta task 1.1 (A1): a stray word alone no longer fails a step (its finding is dropped); a forbidden word still does,
+  // so each failed step is planted with one and the golden moves only in its reason string
+  state.turnQueue.push(turnOk({ ...QUIET().output, findings: [{ tempId: 'q1', kind: 'coverage', fact: 'QZXW also sells them, guaranteed.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
   r.failed = await post({ action: 'step', sessionId: id, stepId: '44444444-4444-4444-8444-000000000004', intent: 'refresh' });
   r.cardRefused = await post({ action: 'card', sessionId: id, opId: '66666666-6666-4666-8666-000000000001', rev: 0, op: 'set', part: 'timeFrame', value: 'swing' });
   r.buildRefused = await post({ action: 'step', sessionId: id, stepId: '44444444-4444-4444-8444-000000000005', intent: 'build', goal: 'map_segments' });
@@ -283,7 +285,7 @@ async function ownWords() {
   r.pick = await b.step('pick', PICK_SEGMENT(), { part: 'segment' });
   r.themeRefused = await b.tap('confirm', 'theme');
   r.segment = await b.tap('set', 'segment', 'GPUs and accelerators');
-  r.namesFailed = await b.step('find_names', out({ reply: 'One company.', findings: [{ tempId: 'x1', kind: 'relationship', fact: 'QZXW sells the accelerators.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
+  r.namesFailed = await b.step('find_names', out({ reply: 'One company.', findings: [{ tempId: 'x1', kind: 'relationship', fact: 'QZXW sells the accelerators, guaranteed.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
   r.names = await b.step('find_names', NAMES());
   r.readAfterNames = await get({ sessionId: id });
   r.setNames = await b.tap('set', 'names', ['NVDA']);
@@ -415,7 +417,7 @@ describe('N-2, with the switch off nothing changes: every answer, prompt and sto
     expect(g.answers.storyBuilder.questionRefused.body.error).toBe('invalid_request');
     expect(g.answers.ownWords.whyNotOffered.body).toMatchObject({ error: 'invalid_intent', reason: 'goal_not_offered' });
     expect(g.answers.ownWords.verifyNotOffered.body).toMatchObject({ error: 'invalid_intent', reason: 'goal_not_offered' });
-    expect(g.answers.ownWords.namesFailed.body).toMatchObject({ error: 'step_failed', reason: 'invalid_stray_ticker' });
+    expect(g.answers.ownWords.namesFailed.body).toMatchObject({ error: 'step_failed', reason: 'invalid_forbidden' });
     expect(g.answers.ownWords.replay.body.replay).toBe(true);
     expect(g.answers.ownWords.confirm.body.thesis.parts.why.state).toBe('set');
     expect(g.answers.ownWords.confirm.body.thesis.parts.why.against).not.toBeNull();

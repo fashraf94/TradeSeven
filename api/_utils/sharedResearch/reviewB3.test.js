@@ -152,11 +152,23 @@ function validate(over, { goal = 'find_names', part = null, card = cardNoNames()
   });
 }
 
-describe('RB-4 — a names pick is dropped, never narrowed', () => {
-  it.each([['NVDA, AMD and Broadcom'], ['NVDA and QZXW'], ['Nvidia and AMD']])('"%s" → dropped', (value) => {
+// beta task 1.1, B1 and B2 (founder ruling Q-1): RB-4 narrowed. These rows pinned "dropped, never narrowed" before.
+describe('RB-4, narrowed — a names pick lands whole or narrowed to its supported names, never with another', () => {
+  it.each([
+    ['NVDA, AMD and Broadcom', ['NVDA', 'AMD'], ['narrowed:pick:#2:not_supported'], 'Broadcom'],
+    ['NVDA and QZXW', ['NVDA'], ['narrowed:pick:#1:not_supported'], 'QZXW'],
+    ['Nvidia and AMD', ['NVDA', 'AMD'], [], null], // B1: a token read by name, as the one supported company it is
+  ])('"%s" → %j', (value, kept, narrowed, leftOff) => {
     const v = validate({ pick: { part: 'names', value, reason: 'All of them sell accelerators.', refs: [], reasons: [] } });
+    expect(v.proposals.pick.value).toEqual(kept);
+    expect(v.notes.filter((n) => n.startsWith('narrowed:'))).toEqual(narrowed);
+    if (leftOff) expect(JSON.stringify({ proposals: v.proposals, reply: v.reply, notes: v.notes })).not.toContain(leftOff);
+  });
+  it.each([['QZXW and Broadcom'], ['AVGO']])('"%s": no name supported → dropped, the card unchanged', (value) => {
+    const v = validate({ pick: { part: 'names', value, reason: 'They sell accelerators.', refs: [], reasons: [] } });
     expect(v.proposals.pick).toBeNull();
     expect(v.notes).toContain('dropped:pick:not_supported');
+    expect(v.cardChanged).toBe(false);
   });
   it.each([['NVDA and AMD'], ['NVDA, AMD.']])('"%s" lands whole', (value) => {
     expect(validate({ pick: { part: 'names', value, reason: 'Both sell accelerators.', refs: [], reasons: [] } }).proposals.pick.value).toEqual(['NVDA', 'AMD']);

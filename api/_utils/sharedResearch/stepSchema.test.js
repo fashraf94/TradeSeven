@@ -121,9 +121,18 @@ describe('rule 2 — no ticker the universe does not hold', () => {
     // No company cites the finding, so its role is "Other"; the unresolved company is named first.
     expect(out.findings[0]).toMatchObject({ symbol: null, fact: 'Other · Vertiv: Eaton sells switchgear to data-center builders.' });
   });
-  it('a ticker-shaped word outside the universe, the index names and the acronyms fails the step', () => {
-    expect(validateStepTurn(turn({ findings: [finding({ fact: 'VRT sells cooling gear.' })] }), ctx())).toMatchObject({ ok: false, rule: 'stray_ticker' });
-    expect(validateStepTurn(turn({ reply: 'TSMC builds the chips.' }), ctx())).toMatchObject({ ok: false, rule: 'stray_ticker' });
+  // beta task 1.1, A1: the word costs where it sits — its finding, its reply sentence — never the step (this row pinned
+  // the step's failure before); the default scan itself is unchanged
+  it('a ticker-shaped word outside the universe, the index names and the acronyms costs its finding or its reply sentence, never the step', () => {
+    const f = validateStepTurn(turn({ findings: [finding({ fact: 'VRT sells cooling gear.' })] }), ctx());
+    expect(f.ok).toBe(true);
+    expect(f.notes).toContain('dropped:finding:t1:stray_ticker');
+    expect(JSON.stringify({ findings: f.findings, reply: f.reply, lines: f.lines, notes: f.notes })).not.toContain('VRT');
+    const r = validateStepTurn(turn({ reply: 'TSMC builds the chips.' }), ctx());
+    expect(r.ok).toBe(true);
+    expect(r.notes).toContain('reply_replaced:stray_ticker');
+    expect(r.reply).not.toContain('TSMC');
+    expect(strayTickersOf('VRT sells cooling gear.')).toEqual(['VRT']);
     expect(strayTickersOf('ETN and SPY rose; the CEO spoke about AI and EPS.')).toEqual([]);
   });
   it('ACRONYMS is the Huddle script\'s list, exactly (the S1 note: one list to share)', () => {
