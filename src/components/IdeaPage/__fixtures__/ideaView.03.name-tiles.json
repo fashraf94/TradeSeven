@@ -25,7 +25,7 @@
       "dir": -1
     },
     "against": {
-      "label": "Against XLB",
+      "label": "Gap to XLB",
       "text": "−2.09%",
       "sub": "−$349.95",
       "dir": -1
@@ -206,7 +206,7 @@
       "entry": "44.00",
       "line": "40.10",
       "distance": {
-        "text": "13.0% away",
+        "text": "13.0% above its line",
         "near": false,
         "gauge": 0.3492407809110629
       }
@@ -231,7 +231,7 @@
       "entry": "31.50",
       "line": "30.00",
       "distance": {
-        "text": "0.7% away",
+        "text": "0.7% above its line",
         "near": true,
         "gauge": 0.9668874172185432
       }

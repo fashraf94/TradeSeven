@@ -337,13 +337,27 @@ const DEFECTS = [
   { rule: 'C-20', at: 'nights', n: 1, why: 'a newest night one session before the last point, still rising', only: true, plant: (v) => trailNewest(v) },
   { rule: 'C-20', at: 'nights', n: 1, why: 'a newest night one session past the last point, within the sessions', only: true, plant: (v) => { v.nights[v.nights.length - 1].i += 1; } },
   { rule: 'C-20', at: 'nights', n: 2, why: 'a chart with points and no nights', only: true, plant: (v) => { v.nights = []; } },
+  // Amendment D, IE-5 (ID-40, IQ-72): with no nights, the pins' nights are passed over, so the nights drop alone.
+  { rule: 'C-20', at: 'nights', n: 11, why: 'a chart with three pins and no nights: the pins are not read against them (IE-5)', only: true, plant: (v) => { v.nights = []; } },
+  // C-21: the key's date (Amendment D, IE-1)
+  { rule: 'C-21', at: 'chart.key.asOf', n: 5, why: 'no date on the key while the last close is not final', only: true, plant: (v) => del(v.chart.key, 'asOf') },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 9, why: 'no date on the key while four closes at the end are not final', only: true, plant: (v) => del(v.chart.key, 'asOf') },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 1, why: 'a date on the key while the last close is final', only: true, plant: (v) => { v.chart.key.asOf = 'As of 13 Nov'; } },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 5, why: 'a date of null, where it is text (IB-12)', only: true, plant: (v) => { v.chart.key.asOf = null; } },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 1, why: 'a date of null on a final close, where it is absent (IB-12)', only: true, plant: (v) => { v.chart.key.asOf = null; } },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 8, why: 'an empty date', only: true, plant: (v) => { v.chart.key.asOf = ''; } },
+  { rule: 'C-21', at: 'chart.key.asOf', n: 9, why: 'a date sent as a number', only: true, plant: (v) => { v.chart.key.asOf = 30; } },
+  {
+    rule: 'C-21', at: 'chart.key.asOf', n: 5, why: 'a date on the key while no close is final at all', only: false,
+    plant: (v) => { v.chart.points = v.chart.points.map((p) => ({ i: p.i, idea: null, context: null, final: false })); },
+  },
 ];
 
 describe('row 2: every rule can fail, at its path', () => {
-  it('every rule from C-1 to C-20 has a row', () => {
+  it('every rule from C-1 to C-21 has a row', () => {
     const rules = new Set(DEFECTS.map((d) => d.rule));
     expect([...rules].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))).toEqual(
-      Array.from({ length: 20 }, (_, k) => `C-${k + 1}`),
+      Array.from({ length: 21 }, (_, k) => `C-${k + 1}`),
     );
   });
   it.each(DEFECTS)('$rule at "$at": $why (sample $n)', ({ rule, at, n, only, plant }) => {
@@ -404,6 +418,15 @@ const ALLOWED = [
   },
   { why: 'a sale starting on the same session as a shake', n: 3, plant: (v) => { v.pins = [v.pins[0], { kind: 'sold_at_line', from: 7, to: 7, fact: 'A sale' }]; } },
   { why: 'a field the page does not know, at the top and inside parts', n: 1, plant: (v) => { v.extra = 1; v.chart.extra = 'x'; v.names[0].extra = [1]; v.pins[0].extra = null; } },
+  // C-21 (Amendment D, IE-1): sample 1 the night its last close is not final, its key dated by the close before.
+  {
+    why: 'a dated key on a chart whose last close is not final, the first mark waiting (IE-1)', n: 1,
+    plant: (v) => {
+      v.chart.points[11] = { i: 11, idea: null, context: null, final: false };
+      v.soFar = { label: 'So far', waiting: 'Waiting on the close' };
+      v.chart.key.asOf = 'As of 16 Nov';
+    },
+  },
 ];
 
 describe('row 2, its other half: what Appendix A allows passes', () => {
@@ -492,6 +515,118 @@ describe('C-20: the newest night is the night of the chart\'s last point', () =>
     expect(checkIdeaView(view).problems).toContainEqual({ path: 'chart', rule: 'C-8' });
     expect(rulesOf(view)).not.toContain('C-20');
   });
+});
+
+// ── C-21 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Amendment D, IE-1 (ID-31): the key's date is there exactly when the last point is not final and an earlier point is
+// final. The rows that fail it at its path are in row 2's table above; these are its reading, and where it asks nothing.
+
+describe('C-21: the key is dated when its figures are an earlier close\'s', () => {
+  it('samples 5, 8 and 9 carry a date and the other charts none, and every sample meets C-21 as it is', () => {
+    const dated = [];
+    for (let n = 1; n <= 12; n += 1) {
+      const v = sample(n);
+      expect(rulesOf(v), `sample ${n}`).not.toContain('C-21');
+      if (v.chart !== null && v.chart.key.asOf !== undefined) dated.push(n);
+    }
+    expect(dated).toEqual([5, 8, 9]);
+  });
+  it('the reader keeps the date as sent, and reads null where the view leaves it out', () => {
+    expect(readIdeaView(sample(5)).page.chart.key.asOf).toBe('As of 16 Nov');
+    expect(readIdeaView(sample(1)).page.chart.key.asOf).toBeNull();
+  });
+  it('a C-21 fault drops the chart under RP-10, with its pins (row 3 shows nothing else goes)', () => {
+    const read = readIdeaView(planted(5, (v) => del(v.chart.key, 'asOf')));
+    expect(read.problems).toEqual([{ path: 'chart.key.asOf', rule: 'C-21' }]);
+    expect([read.page.chart, read.page.pins]).toEqual([null, []]);
+  });
+  it('a malformed last point is C-8\'s problem alone: C-21 does not judge the date beside it', () => {
+    for (const bad of ['no', null, 1]) {
+      const view = planted(5, (v) => { v.chart.points[v.chart.points.length - 1].final = bad; });
+      expect(checkIdeaView(view).problems, String(bad)).toEqual([{ path: 'chart.points[10].final', rule: 'C-8' }]);
+    }
+    // Marked final, but malformed otherwise: still C-8's alone, and not read as a final close that forbids the date.
+    const markedFinal = planted(5, (v) => { const p = v.chart.points[v.chart.points.length - 1]; p.final = true; p.idea = 'x'; p.context = 0.5; });
+    expect(checkIdeaView(markedFinal).problems).toEqual([{ path: 'chart.points[10].idea', rule: 'C-8' }]);
+    // And on an undated key (sample 1): a malformed last point is not read as not final, which would ask for a date.
+    const undated = planted(1, (v) => { v.chart.points[v.chart.points.length - 1].final = 'no'; });
+    const lastAt = sample(1).chart.points.length - 1;
+    expect(checkIdeaView(undated).problems).toEqual([{ path: `chart.points[${lastAt}].final`, rule: 'C-8' }]);
+  });
+  it('a key of null is C-8\'s problem alone', () => {
+    expect(checkIdeaView(planted(5, (v) => { v.chart.key = null; })).problems).toEqual([{ path: 'chart.key', rule: 'C-8' }]);
+  });
+  it('a malformed earlier point leaves no proof that no close was final: C-21 asks nothing of a date then', () => {
+    // Sample 5 with every close but one not final; that one is malformed, so it cannot be read as final or not.
+    const view = planted(5, (v) => {
+      v.chart.points = v.chart.points.map((p) => ({ i: p.i, idea: null, context: null, final: false }));
+      v.chart.points[4].final = 'yes';
+    });
+    expect(rulesOf(view)).toContain('C-8');
+    expect(checkIdeaView(view).problems).not.toContainEqual({ path: 'chart.key.asOf', rule: 'C-21' });
+    // The same view with that point mended to not final: now no close is final, and the date is C-21's.
+    const mended = planted(5, (v) => { v.chart.points = v.chart.points.map((p) => ({ i: p.i, idea: null, context: null, final: false })); });
+    expect(checkIdeaView(mended).problems).toContainEqual({ path: 'chart.key.asOf', rule: 'C-21' });
+  });
+  it('an earlier final point that is malformed does not count: one well-formed final close still dates the key', () => {
+    const view = planted(5, (v) => { v.chart.points[2].idea = 'up'; });
+    expect(checkIdeaView(view).problems).toEqual([{ path: 'chart.points[2].idea', rule: 'C-8' }]);
+    // The date is still asked for, by the well-formed final closes beside it (the lens A review's A3).
+    const undated = planted(5, (v) => { v.chart.points[2].idea = 'up'; del(v.chart.key, 'asOf'); });
+    expect(checkIdeaView(undated).problems).toEqual([{ path: 'chart.points[2].idea', rule: 'C-8' }, { path: 'chart.key.asOf', rule: 'C-21' }]);
+    // A malformed point marked final is the only close marked final: it is not read as one, so no date is asked for.
+    const alone = planted(5, (v) => {
+      v.chart.points = v.chart.points.map((p) => ({ i: p.i, idea: null, context: null, final: false }));
+      v.chart.points[2] = { i: v.chart.points[2].i, idea: 'up', context: 0.1, final: true };
+      del(v.chart.key, 'asOf');
+    });
+    // (Its pins then stand on closes that are not final, C-9's; only the chart's own problems are read here.)
+    expect(checkIdeaView(alone).problems.filter((p) => p.path.startsWith('chart'))).toEqual([{ path: 'chart.points[2].idea', rule: 'C-8' }]);
+  });
+});
+
+// ── C-13 beside failing nights ──────────────────────────────────────────────────────────────────────────────────────
+// Amendment D, IE-5 (ID-40, IQ-72): where the nights part fails its own rules, C-13 passes over a pin's night against
+// them, and asks only that the night is a place: a whole number from 0.
+
+describe('IE-5: a pin\'s night is not read against nights that fail', () => {
+  it('sample 11 with no nights drops the nights alone: its chart and its three pins stay', () => {
+    const view = planted(11, (v) => { v.nights = []; });
+    expect(view.pins.map((p) => p.night)).toEqual([0, 1, 2]);
+    const read = readIdeaView(view);
+    expect(read.problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    expect([read.page.nights, read.page.nightLabels]).toEqual([null, null]);
+    expect(read.page.chart).not.toBeNull();
+    expect(read.page.pins).toHaveLength(3);
+    const whole = readIdeaView(sample(11)).page;
+    expect({ ...read.page, nights: whole.nights, nightLabels: whole.nightLabels }).toEqual(whole);
+  });
+  it('a pin night past the end of failing nights passes; past the end of sound nights it is C-13', () => {
+    const past = (v) => { v.pins[2].night = 9; };
+    expect(checkIdeaView(planted(11, (v) => { past(v); v.nights = []; })).problems).toEqual([{ path: 'nights', rule: 'C-20' }]);
+    expect(checkIdeaView(planted(11, past)).problems).toEqual([{ path: 'pins[2].night', rule: 'C-13' }]);
+  });
+  // Sample 11's pins already name their own nights, so each row points pin 2 at night 1, on another session (the lens A
+  // review's A1): the nights part fails in each way it can while the list is not empty, and the pin is passed over.
+  it.each([
+    ['a malformed night (C-12)', (v) => { v.nights[0].label = ''; }, { path: 'nights[0].label', rule: 'C-12' }],
+    ['no labels for the nights (C-18)', (v) => { delete v.nightLabels; }, { path: 'nightLabels', rule: 'C-18' }],
+    ['a newest night off the last close (C-20)', (v) => { v.nights[v.nights.length - 1].i -= 1; }, { path: 'nights', rule: 'C-20' }],
+  ])('nights that fail by %s: a pin night on the wrong session is passed over, and the chart and its three pins stay; on sound nights it is C-13', (_, fail, fault) => {
+    const wrong = (v) => { v.pins[2].night = 1; };
+    const read = readIdeaView(planted(11, (v) => { wrong(v); fail(v); }));
+    expect(read.problems).toEqual([fault]);
+    expect(read.page.chart).not.toBeNull();
+    expect(read.page.pins).toHaveLength(3);
+    expect(checkIdeaView(planted(11, wrong)).problems).toEqual([{ path: 'pins[2].night', rule: 'C-13' }]);
+  });
+  it.each([['words', '2'], ['a part', 1.5], ['below 0', -1], ['null', null]])(
+    'a pin night that is not a place (%s) is still C-13 beside failing nights',
+    (_, bad) => {
+      const view = planted(11, (v) => { v.pins[2].night = bad; v.nights = []; });
+      expect(checkIdeaView(view).problems).toEqual([{ path: 'pins[2].night', rule: 'C-13' }, { path: 'nights', rule: 'C-20' }]);
+    },
+  );
 });
 
 // ── ROW 3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -609,6 +744,11 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
       lost: () => ({ chart: null, pins: [], pinsLegend: [], morePins: null, noPins: null }),
     },
     { part: 'the names, by a bought-today entry (IB-7)', n: 7, plant: (v) => { v.names[0].entry = 31.4; }, lost: () => ({ names: null }) },
+    // Amendment D: a C-21 fault drops the chart (RP-10); the report asks whether only the date should go.
+    {
+      part: 'the chart, by its key\'s date (C-21, IE-1)', n: 5, plant: (v) => del(v.chart.key, 'asOf'),
+      lost: () => ({ chart: null, pins: [], pinsLegend: [], morePins: null, noPins: null }),
+    },
   ];
   it.each(PARTS)('$part is dropped on its own (sample $n)', ({ n, plant, lost }) => {
     const clean = readIdeaView(sample(n)).page;
@@ -726,7 +866,8 @@ describe('row 3: the reader drops a bad part and reads the rest', () => {
     expect(page.selling).toEqual(orNull(v.selling));
     expect(page.soFar).toEqual(n === 12 ? null : orNull(v.soFar));
     expect(page.held).toEqual(v.held);
-    expect(page.chart).toEqual(v.chart === null ? null : { ...v.chart, line: orNull(v.chart.line) });
+    // The key's date (Amendment D, IE-1) reads null where the view leaves it out, as the level does.
+    expect(page.chart).toEqual(v.chart === null ? null : { ...v.chart, key: { ...v.chart.key, asOf: orNull(v.chart.key.asOf) }, line: orNull(v.chart.line) });
     expect(page.pins).toEqual(v.pins.map((p) => ({ ...p, tag: orNull(p.tag), night: orNull(p.night) })));
     expect(page.pinsLegend).toEqual(v.pinsLegend);
     expect(page.morePins).toEqual(orNull(v.morePins));

@@ -25,7 +25,7 @@
       "dir": 1
     },
     "against": {
-      "label": "Against its fixed basket",
+      "label": "Gap to its fixed basket",
       "text": "+0.67%",
       "sub": "+$102.48",
       "dir": 1
@@ -170,7 +170,7 @@
       "entry": "18.20",
       "line": "16.90",
       "distance": {
-        "text": "8.9% away",
+        "text": "8.9% above its line",
         "near": false,
         "gauge": 0.5552560646900264
       }
@@ -195,7 +195,7 @@
       "entry": "25.40",
       "line": "23.60",
       "distance": {
-        "text": "8.2% away",
+        "text": "8.2% above its line",
         "near": false,
         "gauge": 0.589653831194088
       }
@@ -220,7 +220,7 @@
       "entry": "31.00",
       "line": "28.75",
       "distance": {
-        "text": "8.4% away",
+        "text": "8.4% above its line",
         "near": false,
         "gauge": 0.5809432759719568
       }

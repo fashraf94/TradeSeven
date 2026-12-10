@@ -124,7 +124,8 @@
         "label": "holding the same stocks",
         "text": "−0.21%",
         "dir": -1
-      }
+      },
+      "asOf": "As of 12 Nov"
     },
     "labels": {
       "entry": "27 Oct",
@@ -206,7 +207,7 @@
       "entry": "37.80",
       "line": "34.70",
       "distance": {
-        "text": "5.3% away",
+        "text": "5.3% above its line",
         "near": false,
         "gauge": 0.7339699863574358
       }

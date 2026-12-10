@@ -15,7 +15,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STOCKS } from '../../src/data/assets.js';
 import { PRACTICE_FIELD_FUNDS } from '../../src/data/practiceFieldFunds.js';
-import { buildSampleViews, houseSymbols, main, FIXTURES_DIR, USAGE } from './build-sample-views.mjs';
+import { FAILED_CHECK } from '../../api/_utils/practiceField/bookViewCopy.js';
+import { buildSampleViews, houseSymbols, main, FIXTURES_DIR, USAGE, NEW_LINES } from './build-sample-views.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUILDER = path.join(HERE, 'build-sample-views.mjs');
@@ -226,6 +227,117 @@ describe('Amendment B: the rebuilt samples', () => {
     const words = v.nights.find((n) => n.i === 8).call.text;
     expect(words).toContain('A dip today');
     expect(words).not.toMatch(/\bup\b/);
+  });
+});
+
+// ── AMENDMENT D: THE REBUILT SAMPLES ────────────────────────────────────────────────────────────────────────────────
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * A session's date, read from the view itself: the first night at or after the session, stepped back one weekday per
+ * session between. The samples' sessions are the weekdays of Oct and Nov 2026, before any holiday.
+ */
+function sessionDate(view, i) {
+  const night = view.nights.find((n) => n.i >= i);
+  const [day, month] = night.label.split(' ');
+  const date = new Date(Date.UTC(2026, MONTHS.indexOf(month), Number(day)));
+  for (let k = night.i; k > i; k -= 1) {
+    do date.setUTCDate(date.getUTCDate() - 1); while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
+  }
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
+
+describe('Amendment D: the rebuilt samples', () => {
+  it('the key is dated "As of" the last final close in samples 5, 8 and 9 alone, after its two figures (IE-1)', () => {
+    const dated = {};
+    for (const [k, { view }] of SAMPLES.entries()) {
+      if (view.chart === null) continue;
+      const { points, key } = view.chart;
+      if (points[points.length - 1].final) { expect(key, `sample ${k + 1}`).not.toHaveProperty('asOf'); continue; }
+      const lastFinal = points.filter((p) => p.final).pop();
+      expect(key.asOf, `sample ${k + 1}`).toBe(`As of ${sessionDate(view, lastFinal.i)}`);
+      expect(Object.keys(key), `sample ${k + 1}`).toEqual(['idea', 'context', 'asOf']);
+      dated[k + 1] = key.asOf;
+    }
+    expect(dated).toEqual({ 5: 'As of 16 Nov', 8: 'As of 12 Nov', 9: 'As of 30 Oct' });
+    // The control on the reading: sample 9's last final close has no night of its own, so its date is stepped back.
+    expect(viewOf(9).nights.map((n) => n.i)).not.toContain(9);
+  });
+  it('the first mark\'s second figure reads "Gap to" its fund, and no line says "Against" (IE-2)', () => {
+    const gaps = SAMPLES.filter(({ view }) => view.soFar && view.soFar.against).map(({ view }) => view.soFar.against.label);
+    expect(gaps).toEqual(['Gap to XLI', 'Gap to its fixed basket', 'Gap to XLB', 'Gap to XLE', 'Gap to XLK', 'Gap to XLP', 'Gap to XLI']);
+    for (const { file, view } of SAMPLES) for (const line of stringsOf(view)) expect(line, file).not.toMatch(/\bAgainst\b/);
+  });
+  it('a held name above its line reads "above its line", and no distance reads "away" (IE-3)', () => {
+    const above = [];
+    const below = [];
+    for (const { file, view } of SAMPLES) {
+      for (const name of view.names) {
+        if (!name.distance) continue;
+        if (/^\d+\.\d% above its line$/.test(name.distance.text)) above.push(name.distance.text);
+        else { expect(name.distance.text, file).toMatch(/^\d+\.\d% below its line$/); below.push(name.distance.text); }
+      }
+      // A desk's call may say "away" in its own words (sample 1's does); no line of a name says a percent is away.
+      for (const line of stringsOf(view.names)) expect(line, file).not.toMatch(/%\s*away\b/);
+    }
+    expect(above).toHaveLength(13);
+    expect(below).toHaveLength(1);
+  });
+  it('sample 11\'s failed night reads that the desk could not complete that night\'s check, not the book\'s line (IE-4)', () => {
+    const failed = SAMPLES.flatMap(({ view }) => view.nights.filter((n) => n.kind === 'failed'));
+    expect(failed.map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night’s check.']);
+    // The book's sentence, which the hub and the stored note keep, is another line.
+    expect(FAILED_CHECK.sentence('Pellow’s desk')).not.toBe(failed[0].text);
+    expect(FAILED_CHECK.sentence('Pellow’s desk')).toContain('today');
+  });
+});
+
+/**
+ * Every line `NEW_LINES` can write: its texts at any depth, and each of its lines that takes words, called with each of
+ * the probe's values in every place. Those reach each branch of today's lines (a count of 0, 1 or more, a move below
+ * 0 or not), and reach past them, small and large, whole and part, either side of 0, so a branch whose edge lies
+ * between two of them is read too. No fixed probe passes every edge: a new line whose branch turns on a value the probe
+ * does not straddle, or on a word, needs that value here. Each member read is counted, so a walk that passes a member by
+ * is seen.
+ */
+const PROBE = [0, 1, 2, -1, -2, 0.5, -0.5, 7, -7, 100, -100, 1e6, -1e6];
+function linesOf(lines) {
+  const out = [];
+  let members = 0;
+  const walk = (value) => {
+    if (typeof value === 'string') { members += 1; out.push(value); }
+    else if (typeof value === 'function') {
+      members += 1;
+      for (const v of PROBE) out.push(String(value(...Array.from({ length: value.length }, () => v))));
+    } else for (const x of Object.values(value)) walk(x);
+  };
+  walk(lines);
+  return { out, members };
+}
+
+describe('Amendment E: the builder\'s apostrophes', () => {
+  it('no line of NEW_LINES holds a straight apostrophe: each is the curly ’ (IF-2)', () => {
+    const { out, members } = linesOf(NEW_LINES);
+    // Every member of NEW_LINES is read: its 22 lines, and the six thesis labels and three legend entries in its two groups.
+    expect(members).toBe(Object.keys(NEW_LINES).length - 2 + 6 + 3);
+    expect(members).toBe(31);
+    for (const line of out) expect(line).not.toContain("'");
+    expect(out).toContain('If it doesn’t');
+    expect(out).toContain('1 could not complete that night’s check.');
+    // The control: a straight apostrophe planted in a text at depth, and in a line that takes words, is seen.
+    const planted = (patch) => linesOf({ ...NEW_LINES, ...patch }).out.some((line) => line.includes("'"));
+    expect(planted({ thesisParts: { ...NEW_LINES.thesisParts, ifItDoesnt: "If it doesn't" } })).toBe(true);
+    expect(planted({ failedNight: (desk) => `${desk} could not complete that night's check.` })).toBe(true);
+    expect(planted({ held: (n) => (n === 2 ? "Held through 2 shakes, it's" : NEW_LINES.held(n)) })).toBe(true);
+    // A straight apostrophe past an edge of a line's own, a move below -1 or a count of 50 or more, is read too.
+    expect(planted({ shakeFact: (r, f, s, move) => (move < -1 ? "fell'" : NEW_LINES.shakeFact(r, f, s, move)) })).toBe(true);
+    expect(planted({ held: (n) => (n >= 50 ? "Held through 50 shakes'" : NEW_LINES.held(n)) })).toBe(true);
+    expect(planted({})).toBe(false);
+  });
+  it('the two lines it changed reach the samples, sample 9\'s thesis label and sample 11\'s failed night, and no sample holds a straight apostrophe (IF-2)', () => {
+    expect(viewOf(9).thesis.ifItDoesnt.label).toBe('If it doesn’t');
+    expect(viewOf(11).nights.filter((n) => n.kind === 'failed').map((n) => n.text)).toEqual(['Pellow’s desk could not complete that night’s check.']);
+    for (const { file, view } of SAMPLES) for (const line of stringsOf(view)) expect(line, file).not.toContain("'");
   });
 });
 

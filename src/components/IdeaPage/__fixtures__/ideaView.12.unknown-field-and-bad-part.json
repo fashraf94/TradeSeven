@@ -25,7 +25,7 @@
       "dir": 2
     },
     "against": {
-      "label": "Against XLI",
+      "label": "Gap to XLI",
       "text": "+0.72%",
       "sub": "+$72.00",
       "dir": 1
@@ -168,7 +168,7 @@
       "entry": "50.00",
       "line": "46.56",
       "distance": {
-        "text": "9.0% away",
+        "text": "9.0% above its line",
         "near": false,
         "gauge": 0.5495407465311707
       }
