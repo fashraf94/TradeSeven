@@ -398,7 +398,7 @@ function withoutDates(text, keep = () => true) {
 /** The numbers a finding's fact states — never a date's parts, in its dates or in its text (review B2; refuter SH-8). */
 export const heldNumbersOf = (f) => (f ? numberTokensOf(withoutDates(f.fact)) : []);
 
-const isUndated = (f) => typeof f?.source?.label === 'string' && f.source.label.endsWith(LABELS.undated);
+export const isUndated = (f) => typeof f?.source?.label === 'string' && f.source.label.endsWith(LABELS.undated);
 /**
  * The dates held findings carry: their `at` — unless it is only the day an
  * undated item was read (refuter SH-7: the read day is no fact date) — their

@@ -22,12 +22,12 @@
 import {
   FORM_SCHEMA_ID, FORM_STEP_MAX, FORM_PASS1_STEPS_MAX, FORM_SEARCHES_MAX, FORM_CANDIDATES_MAX, FORM_CANDIDATE_ROLES,
   FORM_PEERS_MIN, FORM_PEERS_MAX, FORM_PEER_RELATIONS, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS,
-  FORM_PREMISE_STALE_DAYS, FORM_FIELDS, RELATIONSHIP_ROLES, ROLE_SEPARATOR, INVESTIGATION_QUESTION_MAX,
+  FORM_PREMISE_STALE_DAYS, FORM_FIELDS, RELATIONSHIP_ROLES, ROLE_SEPARATOR, INVESTIGATION_QUESTION_MAX, FORM_STEP_FINDINGS_MAX,
 } from '../../../src/constants/sharedResearch.js';
 import { FINDING_FACT_MAX_LEN, buildFinding, currentFindingsOf } from '../researchRecords/model.js';
 import {
   validateStepTurn, forbiddenIn, strayTickersOf, excusingUniverseOf, strayNumberOf, removalUnitsOf, dateMentionsOf,
-  numberTokensOf, ACRONYMS, INDEX_NAMES, STEP_FINDINGS_MAX,
+  numberTokensOf, ACRONYMS, INDEX_NAMES, isUndated,
 } from './stepSchema.js';
 import { gameUniverse, resolveSymbol, nameAsTickerOf, isSameCompany, namesCompany, coreNameOf, splitRole } from './companies.js';
 import { lookupGameName } from './sessionUniverse.js';
@@ -160,6 +160,7 @@ export function openingFormOf({ text, input, universe = gameUniverse, names = {}
     pass: ticker ? 2 : 1,
     next: 'step',
     steps: [],
+    failedSteps: [],
     stepsUsed: 0,
     searches: 0,
     costUsd: 0,
@@ -282,7 +283,7 @@ function screenedFindingsOf(raw, { items, current, universe, names, partnerName 
       continue;
     }
     if (!Number.isInteger(rf.item) || !indexes.has(rf.item)) { drop('uncited', 'A finding that cites no item from this step\'s search was dropped.'); continue; }
-    if (out.length >= STEP_FINDINGS_MAX) { drop('too_many', 'A finding past the step\'s limit was dropped.'); continue; }
+    if (out.length >= FORM_STEP_FINDINGS_MAX) { drop('too_many', 'A finding past the step\'s limit was dropped.'); continue; }
     const named = company ? companyOf({ name: company, symbol: rf.symbol }, { universe, names }) : null;
     out.push({
       tempId, kind: rf.kind, fact, companyName: company, symbolCandidate: named?.symbol ?? (clean(rf.symbol) || null),
@@ -386,10 +387,16 @@ function premiseOf(raw, { resolveRef, urls, todayEt }) {
   if (said === 'not_applicable') return { state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null };
   if (said === 'not_shown') return { state: 'not_shown', findingId: f?.findingId ?? null, date: null, ageDays: null, reason: 'No source in this session shows the event or figure in your words.' };
   if (!isSearchFinding(f, urls)) return { state: 'not_shown', findingId: null, date: null, ageDays: null, reason: 'No sourced finding from this session shows the event or figure in your words.' };
-  const date = publishedDayOf(f, urls);
+  // the event's age: the older of the fact's own date (when the finding is dated) and the source's publication date —
+  // a recent article retelling an old deal shows an old event
+  const published = publishedDayOf(f, urls);
+  const factDay = !isUndated(f) && typeof f.at === 'string' && ISO_DAY.test(f.at.slice(0, 10)) ? f.at.slice(0, 10) : null;
+  const date = [published, factDay].filter(Boolean).sort()[0] ?? null;
   if (!date) return { state: 'not_shown', findingId: f.findingId, date: null, ageDays: null, reason: 'The source that shows it has no date.' };
   const ageDays = daysBetween(date, todayEt);
   if (ageDays > FORM_PREMISE_STALE_DAYS) return { state: 'stale', findingId: f.findingId, date, ageDays, reason: `The only source that shows it is from ${date}, more than a year old.` };
+  // code only tightens the partner's reading: a premise it read as stale stays stale, whatever the dates say
+  if (said === 'stale') return { state: 'stale', findingId: f.findingId, date, ageDays, reason: 'The source that shows it tells of an event more than a year old.' };
   return { state: 'shown', findingId: f.findingId, date, ageDays, reason: null };
 }
 
@@ -429,6 +436,9 @@ function passOneOf(kind, output, x) {
   const context = [...form.context];
   const placed = () => [...candidates, ...context];
   const addContext = (c, reason, extra = {}) => {
+    // a name already placed as context keeps its first reason, and takes the partner's own line when it has none yet
+    const at = context.findIndex((p) => sameCompany(p, c));
+    if (at >= 0) { if (!context[at].line && extra.line) context[at] = { ...context[at], line: extra.line }; return; }
     if (placed().some((p) => sameCompany(p, c)) || context.length >= CONTEXT_MAX) return;
     context.push({ name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null, why: contextWhyOf(reason, extra.detail), line: extra.line ?? null });
     notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
@@ -791,3 +801,20 @@ export const formFindingIdsOf = (form) => [
 
 /** Notes join the form's own list, bounded (every removed sentence and narrowed name, with its reason). */
 export const withNotes = (form, notes) => ({ ...form, notes: [...form.notes, ...notes].slice(-NOTES_MAX) });
+
+const FAILED_STEPS_KEPT = 10;
+
+/**
+ * A step that failed (a reply cut off at the cap, a timeout, a check that threw, a lost save). It uses no step, but its
+ * search and its cost stay on the form: a re-run never gets a free search (ruling R1: at most three for one idea), and
+ * the cost the idea took counts every call made (section 2.3).
+ */
+export function failedFormStep(form, { step, nowIso }) {
+  return {
+    ...form,
+    failedSteps: [...(form.failedSteps ?? []), step].slice(-FAILED_STEPS_KEPT),
+    searches: form.searches + (step.searched ? 1 : 0),
+    costUsd: Math.round((form.costUsd + (Number.isFinite(step.costUsd) ? step.costUsd : 0)) * 1e6) / 1e6,
+    updatedAt: nowIso,
+  };
+}

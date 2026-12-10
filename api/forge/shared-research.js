@@ -76,7 +76,7 @@ import { sharedResearchFormOnFor } from '../_utils/sharedResearch/gate.js';
 import { shapeIn } from '../_utils/sharedResearch/store.js';
 import { etDateOf } from '../_utils/sharedResearch/session.js';
 import {
-  readFormInput, openingFormOf, chooseIn, formStepKindOf, openFieldsOf, checkFormTurn, settleFormStep, withNotes, formSymbolsOf, formFindingIdsOf,
+  readFormInput, openingFormOf, chooseIn, formStepKindOf, openFieldsOf, checkFormTurn, settleFormStep, withNotes, failedFormStep, formSymbolsOf, formFindingIdsOf,
 } from '../_utils/sharedResearch/form.js';
 import { buildFormSystemPrompt, renderFormUser, formFocusOf } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
@@ -1140,9 +1140,17 @@ async function stepForm(body, res, { db, uid }) {
   const universe = universeOf(session);
   const kind = formStepKindOf(form);
   const observation = session.entry?.observation ?? form.input.text;
+  // a failed attempt's search and cost stay on the form (ruling R1: a re-run never gets a free search)
+  const formFailedOf = (reason, turn, retrievalTally, atIso) => (f) => failedFormStep(f, {
+    step: {
+      stepId, pass: form.pass, kind, searched: (retrievalTally?.calls ?? 0) > 0, calls: turn ? 1 : 0, failed: reason,
+      costUsd: Math.round(((turn?.costUsd ?? 0) + (retrievalTally?.costDollars ?? 0)) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: atIso,
+    },
+    nowIso: atIso,
+  });
   const failed = async (status, reason, { turn = null, retrievalTally = null, refundCall = false } = {}) => {
     const atIso = new Date().toISOString();
-    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall });
+    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall, formFailed: formFailedOf(reason, turn, retrievalTally, atIso) });
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
     }
@@ -1175,7 +1183,8 @@ async function stepForm(body, res, { db, uid }) {
     }),
   });
   if (!fit.ok) {
-    await failStep(db, { uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: new Date().toISOString(), refundCall: true });
+    const atIso = new Date().toISOString();
+    await failStep(db, { uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: atIso, refundCall: true, formFailed: formFailedOf('prompt_too_large', null, retrievalTally, atIso) });
     if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
     throw refuse(400, 'prompt_too_large');
   }

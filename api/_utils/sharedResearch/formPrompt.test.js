@@ -10,7 +10,9 @@ import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { RESEARCH_NAMES_RULE } from './stepPrompt.js';
 import { PROMPT_CONTRIBUTING_MODULES, FORBIDDEN_SIGNALS } from '../__fixtures__/promptHonestyRegistry.js';
-import { FORM_PRICE_MOVE_PERCENTS, RELATIONSHIP_ROLES } from '../../../src/constants/sharedResearch.js';
+import {
+  FORM_PRICE_MOVE_PERCENTS, RELATIONSHIP_ROLES, FORM_STEP_FINDINGS_MAX, FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_STEP_OUTPUT_TOKENS,
+} from '../../../src/constants/sharedResearch.js';
 import { buildFormSystemPrompt, renderFormUser, formFocusOf, FORM_HONESTY_LINES, nameWithSymbol } from './formPrompt.js';
 import { FORM_SCHEMAS, FORM_STEP_KINDS, SEARCHING_KINDS, FORM_FINDING_KINDS } from './formSchema.js';
 import { openingFormOf } from './form.js';
@@ -124,6 +126,20 @@ describe('the answers asked for (formSchema.js)', () => {
     }
     expect(Object.keys(FORM_SCHEMAS.retry.properties)).not.toContain('findings');
     expect(SEARCHING_KINDS).toEqual(['find', 'link', 'fill']);
+  });
+  it('what a step asks for fits the 2,000-token cap (ruling R2): the asks come from the settings, and an estimate of the largest find answer stays under the cap', () => {
+    expect([FORM_STEP_FINDINGS_MAX, FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_STEP_OUTPUT_TOKENS]).toEqual([6, 250, 5, 2000]);
+    expect(FORM_SCHEMAS.find.properties.findings.description).toBe(`At most ${FORM_STEP_FINDINGS_MAX} new findings, each one fact from this step's search items.`);
+    expect(FORM_SCHEMAS.find.properties.findings.items.properties.fact.description).toContain(`at most ${FORM_FINDING_FACT_CHARS} characters`);
+    expect(FORM_SCHEMAS.find.properties.context.description).toMatch(new RegExp(`^At most ${FORM_MODEL_CONTEXT_MAX} companies`));
+    const prompt = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
+    expect(prompt).toContain(`3. findings: at most ${FORM_STEP_FINDINGS_MAX}, each one fact a search item states in at most ${FORM_FINDING_FACT_CHARS} characters`);
+    // An estimate, in characters at 3.5 a token: each finding its fact plus about 160 of keys and values; three
+    // candidates of about 420; each context name about 260; the flow 600, the premise 300, the plain line 300. At the
+    // old asks (10 findings of 400 characters) the same sum is about 2,670 tokens, over the cap.
+    const chars = FORM_STEP_FINDINGS_MAX * (FORM_FINDING_FACT_CHARS + 160) + 3 * 420 + FORM_MODEL_CONTEXT_MAX * 260 + 600 + 300 + 300;
+    expect(Math.ceil(chars / 3.5)).toBeLessThan(FORM_STEP_OUTPUT_TOKENS);
+    expect(Math.ceil((10 * (400 + 160) + 3 * 420 + FORM_MODEL_CONTEXT_MAX * 260 + 1200) / 3.5)).toBeGreaterThan(FORM_STEP_OUTPUT_TOKENS);
   });
   it('the lists the schemas offer are the settings\' own', () => {
     expect(FORM_SCHEMAS.fill.properties.wrongIf.anyOf[0].properties.percent.anyOf[0].enum).toEqual([...FORM_PRICE_MOVE_PERCENTS]);

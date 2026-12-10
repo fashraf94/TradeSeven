@@ -219,8 +219,29 @@ describe('a step a request (ruling R2)', () => {
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode).toBe(200);
     expect(r.body).toMatchObject({ error: 'step_failed', reason: 'output_cut_off' });
-    expect(r.body.form).toMatchObject({ stepsUsed: 0, steps: [] });
+    // no step used, but its search and its cost stay on the form
+    expect(r.body.form).toMatchObject({ stepsUsed: 0, steps: [], searches: 1, costUsd: 0.045 });
+    expect(r.body.form.failedSteps).toEqual([expect.objectContaining({ stepId: uuid(1), kind: 'fill', searched: true, calls: 1, failed: 'output_cut_off', costUsd: 0.045 })]);
     expect(sessionDoc(o.body.session.sessionId).stepsUsed ?? 0).toBe(0);
+  });
+  it('ruling R1 holds through failures: after three failed searching attempts the next step is the retry, which never searches', async () => {
+    const o = await openForm('DE');
+    const id = o.body.session.sessionId;
+    const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
+    for (const n of [1, 1, 2]) { // the same id re-run, then a new one: each re-run searched again
+      searched();
+      state.turnQueue.push(cut);
+      const r = await stepForm(id, n);
+      expect(r.body.reason).toBe('output_cut_off');
+    }
+    expect(state.retrievals).toHaveLength(3);
+    expect(sessionDoc(id).form.searches).toBe(3);
+    state.turnQueue.push(turnOk({ question: "Will Deere's sales to farmers keep falling through next year?", fact: null, wrongIf: null, peers: [], whatToCheck: "Whether Deere's orders keep falling.", plain: 'One part is filled.' }));
+    const r = await stepForm(id, 3);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.retrievals).toHaveLength(3);
+    expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.retry);
+    expect(r.body.form).toMatchObject({ searches: 3, stepsUsed: 1, next: 'done' });
   });
   it('pass 1, then the choice: without one the step is refused at no cost; the agent\'s choice is the first candidate', async () => {
     const o = await openForm('Data centers are running short of power.');

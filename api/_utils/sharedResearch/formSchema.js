@@ -13,7 +13,10 @@
 //          and what to check); never a date for the check
 //   retry  pass 2's held-back step: the fill without new findings (no search runs)
 
-import { RELATIONSHIP_ROLES, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS, FORM_PEER_RELATIONS } from '../../../src/constants/sharedResearch.js';
+import {
+  RELATIONSHIP_ROLES, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS, FORM_PEER_RELATIONS, FORM_STEP_FINDINGS_MAX,
+  FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX,
+} from '../../../src/constants/sharedResearch.js';
 
 /** The finding kinds a form step may write: the step's own, less `inference` (a form field rests on a source). */
 export const FORM_FINDING_KINDS = Object.freeze(['coverage', 'release', 'earnings_fact', 'product', 'relationship']);
@@ -27,12 +30,12 @@ const arr = (items, description) => ({ type: 'array', description, items });
 const FINDINGS = arr(obj({
   tempId: str('Your own id for this finding in this answer, e.g. "t1".'),
   kind: { type: 'string', enum: [...FORM_FINDING_KINDS] },
-  fact: str('One fact a search item states, in your own words, at most 400 characters. No ticker outside the list.'),
+  fact: str(`One fact a search item states, in your own words, at most ${FORM_FINDING_FACT_CHARS} characters. No ticker outside the list.`),
   symbol: nullable(str('The symbol, only from the list you were given; otherwise null.')),
   company: nullable(str('The company the fact is about, in words; null when it is about no one company.')),
   item: nullable({ type: 'integer', description: "The number of this step's search item that states the fact. A fact no item states is not written." }),
   date: nullable(str("The fact's own date, YYYY-MM-DD, when the item states one; else null.")),
-}), 'At most 10 new findings, each one fact from this step\'s search items.');
+}), `At most ${FORM_STEP_FINDINGS_MAX} new findings, each one fact from this step's search items.`);
 
 const NAMED = obj({ name: str('The company, in words.'), symbol: nullable(str('Its symbol, only from the list; otherwise null.')) });
 
@@ -60,7 +63,7 @@ export const FORM_FIND_SCHEMA = Object.freeze(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     why: str('One line: why it is context, not a candidate.'),
-  }), 'Companies named or found that are not candidates (buyers, partners, competitors, companies off the list).'),
+  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (buyers, partners, competitors, companies off the list).`),
   plain: str('One or two plain sentences on what this search shows. If no company on the list is paid, say so plainly.'),
 }));
 

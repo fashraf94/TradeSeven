@@ -17,7 +17,9 @@ import { WRITTEN_OPENING_RULES, RESEARCH_NAMES_RULE } from './stepPrompt.js';
 import { ACRONYMS, INDEX_NAMES, maskStrayTickers, excusingUniverseOf } from './stepSchema.js';
 import { gameUniverse } from './companies.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
-import { FORM_PRICE_MOVE_PERCENTS, INVESTIGATION_QUESTION_MAX } from '../../../src/constants/sharedResearch.js';
+import {
+  FORM_PRICE_MOVE_PERCENTS, INVESTIGATION_QUESTION_MAX, FORM_STEP_FINDINGS_MAX, FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX,
+} from '../../../src/constants/sharedResearch.js';
 
 /** The step's rules the form keeps: all but "one next action" (index 6) and the answer's length (index 8). */
 export const FORM_OPENING_RULES = Object.freeze(WRITTEN_OPENING_RULES.filter((_, i) => i !== 6 && i !== 8));
@@ -40,9 +42,9 @@ const KIND_LINES = Object.freeze({
     "This step finds who gets paid if the player's idea is right. Work in this order:",
     "1. flow: before any candidate, write the money flow in the player's sentence. payers: every company the sentence shows spending or buying, and the listed members of any group it names (for example the big banks). One hop only: a company that is paid in this flow is never a payer, even though it buys from others. bought: what they buy. paid: who is paid for it.",
     "2. premise: when the sentence states a specific event or figure (a deal, an announcement, a number), say whether a source in this step or on the record shows it: shown; not_shown; or stale when the only source is old. Cite that finding in ref. A general observation with no specific event is not_applicable. When it is not shown or is stale, offer no candidates.",
-    '3. findings: at most 10, each one fact a search item states, citing its item number. A fact no item states is not written.',
+    `3. findings: at most ${FORM_STEP_FINDINGS_MAX}, each one fact a search item states in at most ${FORM_FINDING_FACT_CHARS} characters, citing its item number. A fact no item states is not written.`,
     '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying.',
-    '5. context: every other company named or found (a buyer, a partner, a competitor, a company off the list), with one line on why.',
+    `5. context: the other companies named or found (a buyer, a partner, a competitor, a company off the list), at most ${FORM_MODEL_CONTEXT_MAX}, each with one line on why.`,
     '6. plain: one or two plain sentences on what the search shows. When no company on the list is paid, say so plainly.',
   ],
   link: [

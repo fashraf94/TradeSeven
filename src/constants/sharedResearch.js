@@ -222,6 +222,14 @@ export const FORM_PASS1_STEPS_MAX = 2;
 export const FORM_SEARCHES_MAX = 3;
 /** A form step's model answer is capped at this many output tokens (ruling R2); a reply cut off at it fails its step. */
 export const FORM_STEP_OUTPUT_TOKENS = 2000;
+/**
+ * What a form step asks for, sized to fit that cap: at most this many new findings a step, each at most this many
+ * characters, and at most this many context names from the model. At 10 findings of 400 characters a find answer could
+ * reach about 2,100 tokens; at these it stays near 1,300 (beta task 1.2, the run stop's note).
+ */
+export const FORM_STEP_FINDINGS_MAX = 6;
+export const FORM_FINDING_FACT_CHARS = 250;
+export const FORM_MODEL_CONTEXT_MAX = 5;
 /** Pass 1 offers at most this many candidates (prompt §2.1). */
 export const FORM_CANDIDATES_MAX = 3;
 /** Only these roles can be a candidate (prompt §2.1); every other role is stored as context, with its reason. */

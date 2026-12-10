@@ -670,7 +670,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
  * has already ended keeps its `updatedAt` (its close), which `previous` reads
  * (refuter SI-1).
  */
-export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS }) {
+export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS, formFailed = null }) {
   let timer = null;
   try {
     const ref = sessionRefOf(db, sessionId);
@@ -682,7 +682,9 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
       const refund = refundCall && started === etDate; // a call counted on another ET day is never refunded into today
       const playerSnap = refund ? await tx.get(quotaRefOf(db, uid)) : null;
       const globalSnap = refund ? await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID)) : null;
-      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt });
+      // `formFailed` (beta task 1.2): a research form step's failed attempt, landed on the form read in this transaction
+      const formAfter = formFailed && s.form ? formFailed(s.form) : null;
+      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt, ...(formAfter ? { form: formAfter } : {}) });
       if (refund) {
         const day = playerDayOf(dataOf(playerSnap), etDate);
         const g = globalDayOf(dataOf(globalSnap), etDate);

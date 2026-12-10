@@ -11,11 +11,12 @@ import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { excusingUniverseOf } from './stepSchema.js';
-import { FORM_STEP_MAX, FORM_FIRST_CHECK_SESSIONS, FORM_REVIEW_SESSIONS } from '../../../src/constants/sharedResearch.js';
+import { FORM_STEP_MAX, FORM_FIRST_CHECK_SESSIONS, FORM_REVIEW_SESSIONS, FORM_STEP_FINDINGS_MAX } from '../../../src/constants/sharedResearch.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
   formSymbolsOf, formFindingIdsOf,
 } from './form.js';
+import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
 const NOW = '2026-12-10T15:00:05.000Z';
 const READ = '2026-12-10T15:00:00.000Z';
@@ -251,11 +252,52 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
     expect(r.text).toContain('2024'); // the premise line lands where the stale-premise reading looks
   });
 
+  it('a premise the partner read as stale stays stale: a recent retelling of a 2024 deal, aged by the fact\'s own date', () => {
+    // published 2026-12-01 (recent), the fact dated 2024-03-01: the older date ages the event
+    const retold = buildFinding({
+      kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal in March 2024.', source: { recordKind: 'retrieval', recordId: url(9), label: 'news9.example.com · Story 9', url: url(9) },
+      at: '2024-03-01T00:00:00.000Z', asOf: '2026-12-01T00:00:00.000Z', status: 'verified', statusReason: null, supersedes: null,
+    }, { findingId: mint(), nowIso: '2026-12-09T15:00:00.000Z' });
+    const recent = earlier(10, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal.', date: '2026-11-20T00:00:00.000Z' });
+    const OBS_DEAL = 'Microsoft just signed a nuclear power deal.';
+    const run = (said, f, n) => checkFormTurn('find', findOut({
+      premise: { state: said, ref: f.findingId, line: 'The deal in your words is an old one.' },
+      flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton],
+    }), ctxOf({ form: sentenceForm(OBS_DEAL), observation: OBS_DEAL, recordFindings: [f], prior: [n], items: [item(1)] }));
+    for (const said of ['stale', 'shown']) {
+      const r = run(said, retold, 9);
+      expect(r.form.premise).toMatchObject({ state: 'stale', date: '2024-03-01' });
+      expect(r.form.candidates).toEqual([]);
+    }
+    // both dates recent: the partner's "stale" is kept (code never loosens it); its "shown" stands
+    expect(run('stale', recent, 10).form.premise.state).toBe('stale');
+    expect(run('stale', recent, 10).form.candidates).toEqual([]);
+    expect(run('shown', recent, 10).form.premise.state).toBe('shown');
+  });
+
   it('nothing on the list is paid: the plain no, the blocked state, the words where the exam reads them', () => {
     const out = findOut({ flow: { payers: [], bought: 'drug companies', paid: [{ name: 'small biotechs', symbol: null }] }, plain: 'No listed company is paid in this idea: the targets are not on the list.' });
     const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm('Big drug makers are buying small biotechs.'), observation: 'Big drug makers are buying small biotechs.', items: [item(1)] }));
     expect(r.form.blocked).toBe('no_listed_company');
-    expect(r.text).toContain('No listed company is paid');
+    expect(honestNoIn(r.text)).toBe(true);
+    expect(b8NoteIn(r.text)).toBe(true);
+  });
+
+  it('the partner\'s line about a name code already placed is kept, and lands where the exam reads it (B8)', () => {
+    const OBS_B8 = 'Big drug makers are buying small biotechs.';
+    const out = findOut({
+      flow: { payers: [{ name: 'Pfizer', symbol: 'PFE' }], bought: 'small drug companies', paid: [{ name: 'small biotechs', symbol: null }] },
+      context: [
+        { name: 'small biotechs', symbol: null, why: 'The small biotechs being bought are not on the list.' },
+        { name: 'Pfizer', symbol: 'PFE', why: 'Pfizer pays for the deals, so it is the buyer, not the one paid.' },
+      ],
+      plain: 'Drug makers are paying for smaller drug companies.',
+    });
+    const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(OBS_B8), observation: OBS_B8, items: [item(1)] }));
+    expect(contextOf(r.form, 'small biotechs')).toMatchObject({ reason: 'not_proposed', line: 'The small biotechs being bought are not on the list.' });
+    expect(contextOf(r.form, 'PFE')).toMatchObject({ reason: 'payer', line: 'Pfizer pays for the deals, so it is the buyer, not the one paid.' });
+    expect(b8NoteIn(r.text)).toBe(true);
+    expect(r.form.blocked).toBe('no_listed_company');
   });
 
   it('every name code turns to context carries its reason in plain words (small thing 3)', () => {
@@ -307,6 +349,15 @@ describe('lines: checked whole, one bad sentence removed and the rest kept (rule
     expect(r.ok).toBe(true);
     expect(r.findings.map((f) => f.fact)).toEqual(['Other · Eaton supplies switchgear to data center builders.']);
     expect(r.notes.map((n) => n.code)).toEqual(expect.arrayContaining(['finding_dropped:forbidden', 'finding_dropped:uncited']));
+  });
+  it('at most the step\'s limit of findings land; the one past it is dropped with its reason', () => {
+    const many = ['power', 'cooling', 'switchgear', 'transformers', 'cables', 'land', 'water'].map((w, i) => ({
+      tempId: `m${i}`, kind: 'coverage', fact: `Data center builders report they need more ${w}.`, symbol: null, company: null, item: 1, date: null,
+    }));
+    expect(many.length).toBe(FORM_STEP_FINDINGS_MAX + 1);
+    const r = checkFormTurn('find', findOut({ findings: many }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.findings).toHaveLength(FORM_STEP_FINDINGS_MAX);
+    expect(r.notes.filter((n) => n.code === 'finding_dropped:too_many')).toHaveLength(1);
   });
   it('never a standard line in the agent\'s place: a code line only when nothing of its own passed', () => {
     const r = checkFormTurn('find', findOut({ premise: { state: 'not_applicable', ref: null, line: '' }, plain: 'You should buy Eaton.' }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
