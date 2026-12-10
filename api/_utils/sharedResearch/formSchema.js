@@ -1,0 +1,112 @@
+// api/_utils/sharedResearch/formSchema.js
+//
+// The research form, slice A (beta task 1.2) — WHAT EACH FORM STEP ASKS THE MODEL FOR (structured outputs). One schema
+// per step kind, each small: a one-for-all schema was refused by the API ("the compiled grammar is too large"; memory
+// note structured-outputs-union-limit), and the per-goal schemas that compiled had at most 9 objects, 7 arrays and 15
+// unions. formSchema.test.js pins each schema's size under those numbers. Limits live in the descriptions; the form's
+// checks (form.js) enforce them.
+//
+//   find   pass 1, step one: the money flow, the premise, up to three candidates (each with what it sells and one
+//          link), the names kept as context, and the plain line
+//   link   pass 1, step two (only when a candidate's link is not yet supported): one link per such candidate
+//   fill   pass 2: the five fields' parts the model writes (the question, the fact's finding, the wrong-if, the peers
+//          and what to check); never a date for the check
+//   retry  pass 2's held-back step: the fill without new findings (no search runs)
+
+import { RELATIONSHIP_ROLES, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS, FORM_PEER_RELATIONS } from '../../../src/constants/sharedResearch.js';
+
+/** The finding kinds a form step may write: the step's own, less `inference` (a form field rests on a source). */
+export const FORM_FINDING_KINDS = Object.freeze(['coverage', 'release', 'earnings_fact', 'product', 'relationship']);
+export const PREMISE_STATES = Object.freeze(['shown', 'not_shown', 'stale', 'not_applicable']);
+
+const str = (description) => ({ type: 'string', description });
+const nullable = (t) => ({ anyOf: [t, { type: 'null' }] });
+const obj = (properties) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const arr = (items, description) => ({ type: 'array', description, items });
+
+const FINDINGS = arr(obj({
+  tempId: str('Your own id for this finding in this answer, e.g. "t1".'),
+  kind: { type: 'string', enum: [...FORM_FINDING_KINDS] },
+  fact: str('One fact a search item states, in your own words, at most 400 characters. No ticker outside the list.'),
+  symbol: nullable(str('The symbol, only from the list you were given; otherwise null.')),
+  company: nullable(str('The company the fact is about, in words; null when it is about no one company.')),
+  item: nullable({ type: 'integer', description: "The number of this step's search item that states the fact. A fact no item states is not written." }),
+  date: nullable(str("The fact's own date, YYYY-MM-DD, when the item states one; else null.")),
+}), 'At most 10 new findings, each one fact from this step\'s search items.');
+
+const NAMED = obj({ name: str('The company, in words.'), symbol: nullable(str('Its symbol, only from the list; otherwise null.')) });
+
+/** Pass 1, step one. */
+export const FORM_FIND_SCHEMA = Object.freeze(obj({
+  flow: obj({
+    payers: arr(NAMED, 'Every company the player\'s sentence shows spending or buying, and the listed members of a group it names. One hop only.'),
+    bought: str('What the payers are buying, in a few words.'),
+    paid: arr(NAMED, 'Who is paid for it: the companies that sell it.'),
+  }),
+  premise: obj({
+    state: { type: 'string', enum: [...PREMISE_STATES] },
+    ref: nullable(str('The finding (tempId or id) that shows the event or figure, or shows it is old; else null.')),
+    line: str('One sentence on whether a source shows the event or figure in the player\'s sentence.'),
+  }),
+  findings: FINDINGS,
+  candidates: arr(obj({
+    name: str('The company, in words.'),
+    symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+    role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
+    sells: str('What it sells into the idea and who pays for it, one sentence.'),
+    link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
+  }), 'At most 3 companies that get paid if the idea is right.'),
+  context: arr(obj({
+    name: str('The company, in words.'),
+    symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+    why: str('One line: why it is context, not a candidate.'),
+  }), 'Companies named or found that are not candidates (buyers, partners, competitors, companies off the list).'),
+  plain: str('One or two plain sentences on what this search shows. If no company on the list is paid, say so plainly.'),
+}));
+
+/** Pass 1, step two. */
+export const FORM_LINK_SCHEMA = Object.freeze(obj({
+  findings: FINDINGS,
+  links: arr(obj({
+    name: str('The candidate, in words, as named before.'),
+    symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+    sells: str('What it sells into the idea and who pays for it, one sentence.'),
+    link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
+  }), 'One link for each candidate named in the request.'),
+  plain: str('One or two plain sentences on what this search shows.'),
+}));
+
+const WRONG_IF = nullable(obj({
+  text: str('The condition, written to follow "It\'s wrong if", at most 200 characters. No price target.'),
+  check: { type: 'string', enum: [...FORM_WRONG_IF_CHECKS] },
+  direction: nullable({ type: 'string', enum: [...FORM_PRICE_DIRECTIONS] }),
+  percent: nullable({ type: 'integer', enum: [...FORM_PRICE_MOVE_PERCENTS] }),
+  date: nullable(str('date check only: the day, YYYY-MM-DD, after today.')),
+  figure: nullable(str('figure check only: the reported number, as a cited finding writes it.')),
+  refs: arr({ type: 'string' }, 'The finding ids or tempIds it rests on.'),
+}));
+const PEERS = arr(obj({
+  name: str('The company, in words.'),
+  symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+  relation: { type: 'string', enum: [...FORM_PEER_RELATIONS] },
+  why: str('One sentence: how it moves the chosen stock.'),
+  ref: str('The tempId or finding id of the finding that shows its link.'),
+}), 'Two or three stocks on the list.');
+const FILL_PARTS = {
+  question: nullable(str("The player's observation as one testable question, one sentence ending with ?, 20 to 140 characters.")),
+  fact: nullable(str('The tempId or finding id of one dated fact about the chosen stock, from a search item.')),
+  wrongIf: WRONG_IF,
+  peers: PEERS,
+  whatToCheck: nullable(str('What will be checked on the next check day, one sentence. Never a date.')),
+  plain: str('One or two plain sentences on what this step found.'),
+};
+
+/** Pass 2. */
+export const FORM_FILL_SCHEMA = Object.freeze(obj({ findings: FINDINGS, ...FILL_PARTS }));
+/** Pass 2's held-back step: no search ran, so no new finding. */
+export const FORM_RETRY_SCHEMA = Object.freeze(obj({ ...FILL_PARTS }));
+
+export const FORM_SCHEMAS = Object.freeze({ find: FORM_FIND_SCHEMA, link: FORM_LINK_SCHEMA, fill: FORM_FILL_SCHEMA, retry: FORM_RETRY_SCHEMA });
+export const FORM_STEP_KINDS = Object.freeze(Object.keys(FORM_SCHEMAS));
+/** The kinds that run a search (the retry never searches — ruling R1). */
+export const SEARCHING_KINDS = Object.freeze(['find', 'link', 'fill']);

@@ -1,0 +1,793 @@
+// api/_utils/sharedResearch/form.js
+//
+// The research form, slice A (beta task 1.2) — THE FORM'S RULES, pure. The agent fills a fixed form for one idea in two
+// passes; code decides every count, every date and every rule that needs no judgment (prompt §1 rule 6). Dark behind
+// SHARED_RESEARCH_FORM_MODE: only the route's `form` action calls this module.
+//
+//   pass 1 (the stocks)   step `find`: the money flow first, the premise, up to three candidates, the context names;
+//                         step `link` (only when a candidate's link is not yet supported): one link per such candidate
+//   the choice            the player's pick (any stock on the list, a context name included) or the agent's (only a
+//                         candidate: the first); a ticker-first input is the choice and skips pass 1
+//   pass 2 (the form)     steps `fill` while a search is still allowed and a step is held back; then `retry` (no search)
+//                         for the fields still open; then the form is final: every field `filled` or `not_verified`
+//                         with its reason in plain words, the match check, the state
+//
+// The step's own checks are called, never copied: validateStepTurn (stepSchema.js) builds this step's findings, after a
+// screen that drops one bad finding instead of failing the step (rule 7); forbiddenIn, strayTickersOf, strayNumberOf
+// and removalUnitsOf read every line the player will read, one whole unit at a time (faults 4 to 6); the question goes
+// through investigationQuestion.js proposedQuestionOf with the form's narrow price check (ruling R5).
+//
+// Nothing here calls a model, reads a store or the network, or reads a clock: the route hands in `nowIso` and `todayEt`.
+
+import {
+  FORM_SCHEMA_ID, FORM_STEP_MAX, FORM_PASS1_STEPS_MAX, FORM_SEARCHES_MAX, FORM_CANDIDATES_MAX, FORM_CANDIDATE_ROLES,
+  FORM_PEERS_MIN, FORM_PEERS_MAX, FORM_PEER_RELATIONS, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS,
+  FORM_PREMISE_STALE_DAYS, FORM_FIELDS, RELATIONSHIP_ROLES, ROLE_SEPARATOR, INVESTIGATION_QUESTION_MAX,
+} from '../../../src/constants/sharedResearch.js';
+import { FINDING_FACT_MAX_LEN, buildFinding, currentFindingsOf } from '../researchRecords/model.js';
+import {
+  validateStepTurn, forbiddenIn, strayTickersOf, excusingUniverseOf, strayNumberOf, removalUnitsOf, dateMentionsOf,
+  numberTokensOf, ACRONYMS, INDEX_NAMES, STEP_FINDINGS_MAX,
+} from './stepSchema.js';
+import { gameUniverse, resolveSymbol, nameAsTickerOf, isSameCompany, namesCompany, coreNameOf, splitRole } from './companies.js';
+import { lookupGameName } from './sessionUniverse.js';
+import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
+import { researchNameOf } from '../researchUniverse.js';
+import { proposedQuestionOf } from './investigationQuestion.js';
+import { FORM_NAMES_A_PRICE, POINTS_BACK } from './formWords.js';
+import { FORM_FINDING_KINDS, PREMISE_STATES } from './formSchema.js';
+import { nextCheckOf, priceLevelOf } from './formSchedule.js';
+
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+const daysBetween = (fromDay, toDay) => Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / DAY_MS);
+const FORBIDDEN_OPTIONS = Object.freeze({ reportedPlans: true, units: true });
+const NOTES_MAX = 80;
+const CONTEXT_MAX = 24;
+const FIELD_TEXT_MAX = 200;
+const LINE_MAX = 300;
+const EXCHANGE_TEXT_ROOM = 1900;
+
+// ── names ───────────────────────────────────────────────────────────────────
+
+/** The company's display name (small thing 2: every line about a company shows its name with its symbol). */
+export function displayNameOf(symbol, names = {}) {
+  if (!symbol) return null;
+  return (typeof names[symbol] === 'string' && names[symbol]) || GAME_COMPANY_NAMES[symbol] || researchNameOf(symbol) || symbol;
+}
+
+/**
+ * A company named in words → its symbol on the session's list (fault 1): the game list's names data on a game-list
+ * session; on a research session the research lookup first, then the game list's names when no research-only company
+ * shares them. Exactly one company, or none.
+ */
+function symbolByName(name, universe) {
+  const n = clean(name);
+  if (!n) return null;
+  const found = universe?.research === true
+    ? ((typeof universe.lookupName === 'function' ? universe.lookupName(n) : null) ?? lookupGameName(n, { research: true }))
+    : lookupGameName(n);
+  return found ? resolveSymbol(found, universe) : null;
+}
+
+/**
+ * A company the model wrote as `{ name, symbol }` → `{ name, symbol }` on the session's list, or with symbol null. A
+ * symbol stands only when the name (if any) is that company's; else the name is looked up (fault 1), then read as a
+ * ticker written as a name.
+ */
+export function companyOf(raw, { universe = gameUniverse, names = {} } = {}) {
+  const name = clean(raw?.name).slice(0, 120);
+  let symbol = resolveSymbol(clean(raw?.symbol), universe);
+  if (symbol !== null && name && !isSameCompany(name, { symbol, name: displayNameOf(symbol, names) }, universe)) symbol = null;
+  if (symbol === null && name) symbol = symbolByName(name, universe) ?? nameAsTickerOf(name, universe);
+  return { name: symbol ? displayNameOf(symbol, names) : name, symbol };
+}
+
+const keyOf = (c) => (c.symbol ? `$${c.symbol}` : `~${coreNameOf(c.name).toLowerCase()}`);
+const sameCompany = (a, b) => keyOf(a) === keyOf(b);
+/** "Eaton (ETN)" — a name with no symbol stands alone. */
+export const labelOf = (c) => (c?.symbol ? `${c.name || c.symbol} (${c.symbol})` : String(c?.name ?? ''));
+
+// ── the input: ticker-first or a sentence (prompt §2.1) ─────────────────────
+
+const FILLER = /^(?:stocks?|shares?|ticker|the|company)$/i;
+const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
+
+/**
+ * How the input is read. Ticker-first only when the WHOLE input is a stock: one symbol in capitals on the session's
+ * list, or one company's name on it (by the list's names), with nothing else but a leading "$", end punctuation and the
+ * filler words "stock", "stocks", "share", "shares", "ticker", "the", "company" at its ends. A capital ticker-shaped word
+ * the list does not hold is refused before any call ("TSM is not on this session's list"). Anything else is a sentence:
+ * when in doubt, it is a sentence.
+ * @returns {{ read: 'ticker', symbol: string } | { read: 'sentence', symbol: null } | { read: 'off_list', word: string }}
+ */
+export function readFormInput(text, { universe = gameUniverse } = {}) {
+  const words = clean(text).replace(/^\$/, '').replace(/[.!?]+$/, '').split(' ').filter(Boolean);
+  const sentence = { read: 'sentence', symbol: null };
+  if (words.length === 0 || words.length > 6) return sentence;
+  let a = 0;
+  let b = words.length;
+  while (a < b && FILLER.test(words[a])) a += 1;
+  while (b > a && FILLER.test(words[b - 1])) b -= 1;
+  const core = words.slice(a, b);
+  if (core.length === 0) return sentence;
+  if (core.length === 1 && /^\$?[A-Z][A-Z0-9.-]*$/.test(core[0])) {
+    const word = core[0].replace(/^\$/, '');
+    const symbol = resolveSymbol(word, universe);
+    if (symbol) return { read: 'ticker', symbol };
+    if (TICKER_SHAPED.test(word) && !ACRONYMS.includes(word) && !INDEX_NAMES.includes(word)) return { read: 'off_list', word };
+    return sentence;
+  }
+  // a name: the whole input first ("Deere & Company"), then without its filler ("the Home Depot shares")
+  for (const candidate of [words.join(' '), core.join(' ')]) {
+    const symbol = symbolByName(candidate, universe);
+    if (symbol) return { read: 'ticker', symbol };
+  }
+  return sentence;
+}
+
+// ── the stored form (prompt §2.3) ───────────────────────────────────────────
+
+const NOT_YET = 'Not filled yet.';
+const CLOSE_UNREAD = 'The latest close could not be read, so the price level could not be set.';
+const openField = (extra = {}) => ({ state: 'not_verified', reason: NOT_YET, ...extra });
+const emptyFields = () => ({
+  question: openField({ text: null, findingIds: [], askedShorter: false }),
+  fact: openField({ text: null, findingId: null, url: null, publishedDate: null }),
+  wrongIf: openField({ text: null, check: null, value: null, findingIds: [] }),
+  peers: openField({ items: [], dropped: [] }),
+  nextCheck: openField({ date: null, rule: null, what: null, firstCheckSessions: null, reviewSessions: null, earningsWithin15: [], earningsRead: null }),
+});
+
+/** The form a session opens with. `input`: readFormInput's answer (sentence or ticker). */
+export function openingFormOf({ text, input, universe = gameUniverse, names = {}, nowIso }) {
+  const ticker = input?.read === 'ticker';
+  return {
+    schema: FORM_SCHEMA_ID,
+    input: { text, read: ticker ? 'ticker' : 'sentence', symbol: ticker ? input.symbol : null },
+    list: universe?.research === true ? 'research' : 'game',
+    premise: null,
+    flow: null,
+    candidates: [],
+    pending: [],
+    context: [],
+    blocked: null,
+    choice: ticker ? { symbol: input.symbol, name: displayNameOf(input.symbol, names), by: 'ticker', fromContext: false } : null,
+    fields: emptyFields(),
+    match: null,
+    state: 'running',
+    pass: ticker ? 2 : 1,
+    next: 'step',
+    steps: [],
+    stepsUsed: 0,
+    searches: 0,
+    costUsd: 0,
+    notes: [],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+/** The fields still open (pass 2). The next check is open until its `what` is written; code sets its date at the end. */
+export const openFieldsOf = (form) => FORM_FIELDS.filter((k) => (k === 'nextCheck' ? !form.fields.nextCheck.what
+  : k === 'wrongIf' ? form.fields.wrongIf.state !== 'filled' && form.fields.wrongIf.awaitingClose !== true
+    : form.fields[k].state !== 'filled'));
+
+/**
+ * The next step's kind, or null when the form waits for the choice or is final. Pass 1: `find`, then `link` only while
+ * a candidate waits for a link (and a search and a pass-1 step are left). Pass 2: `fill` while a search is left and a
+ * step is held back; then the `retry` (no search). Searches stay within three by arithmetic.
+ */
+export function formStepKindOf(form) {
+  if (!form || form.state !== 'running' || form.stepsUsed >= FORM_STEP_MAX) return null;
+  if (form.pass === 1) {
+    const pass1 = form.steps.filter((s) => s.pass === 1).length;
+    if (pass1 === 0) return 'find';
+    if (form.pending.length > 0 && pass1 < FORM_PASS1_STEPS_MAX && form.searches < FORM_SEARCHES_MAX) return 'link';
+    return null;
+  }
+  if (!form.choice) return null;
+  return form.searches < FORM_SEARCHES_MAX && form.stepsUsed < FORM_STEP_MAX - 1 ? 'fill' : 'retry';
+}
+
+/**
+ * The choice, applied before pass 2's first step. `{ agent: true }`: the first candidate (the agent may choose only a
+ * candidate). `{ symbol }`: the player's pick, any stock on the session's list — a context name too, recorded as the
+ * player's. A refusal never costs a step.
+ * @returns {{ ok: true, form: object } | { ok: false, reason: string }}
+ */
+export function chooseIn(form, choice, { universe = gameUniverse, names = {} } = {}) {
+  if (!form || form.pass !== 1 || form.next !== 'choose' || form.state !== 'running') return { ok: false, reason: 'not_choosing' };
+  let picked = null;
+  if (choice?.agent === true) {
+    const first = form.candidates[0];
+    if (!first) return { ok: false, reason: 'no_candidate' };
+    picked = { symbol: first.symbol, name: first.name, by: 'agent', fromContext: false };
+  } else {
+    const symbol = resolveSymbol(clean(choice?.symbol), universe);
+    if (!symbol) return { ok: false, reason: 'not_on_list' };
+    picked = { symbol, name: displayNameOf(symbol, names), by: 'player', fromContext: form.context.some((c) => c.symbol === symbol) };
+  }
+  return { ok: true, form: { ...form, choice: picked, pass: 2, next: 'step' } };
+}
+
+// ── lines the player reads: whole units, checked alone (rule 7, faults 4 to 6) ──
+
+/**
+ * Keep the units of a model text that pass; remove the rest whole, with a note each. A unit fails on a forbidden
+ * pattern (a company's reported plan passes — fault 5), a word in capitals no list holds, a number the held findings do
+ * not hold, a price target, and — after any removal — a pointer back at a removed unit (fault 6). Shortening ends at a
+ * unit, never inside one.
+ * @returns {{ text: string|null, removed: string[] }}
+ */
+export function keptLinesOf(text, { partnerName = null, scan, held = null, max = LINE_MAX, noDates = false }) {
+  const removed = [];
+  const kept = [];
+  for (const unit of removalUnitsOf(clean(text))) {
+    let why = null;
+    if (forbiddenIn(unit, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0) why = 'forbidden';
+    else if (FORM_NAMES_A_PRICE.test(unit)) why = 'names_a_price';
+    else if (strayTickersOf(unit, scan.universe).length > 0) why = 'stray_ticker';
+    else if (noDates && dateMentionsOf(unit).length > 0) why = 'names_a_date';
+    else if (held !== null && strayNumberOf(unit, held) !== undefined) why = 'unsupported_number';
+    else if (removed.length > 0 && POINTS_BACK.test(unit)) why = 'points_back';
+    if (why) removed.push(why);
+    else kept.push(unit);
+  }
+  let out = '';
+  for (const unit of kept) {
+    const next = out ? `${out} ${unit}` : unit;
+    if (next.length > max) { removed.push('too_long'); break; }
+    out = next;
+  }
+  return { text: out || null, removed };
+}
+
+const REMOVED_REASONS = Object.freeze({
+  forbidden: 'A sentence broke an honesty rule (advice, a forecast, a confidence word or a promise to trade) and was removed.',
+  names_a_price: 'A sentence named a price target and was removed.',
+  stray_ticker: 'A sentence held a symbol that is not on the list and was removed.',
+  unsupported_number: 'A sentence held a number no cited source states and was removed.',
+  names_a_date: 'A sentence named a date the server sets itself and was removed.',
+  points_back: 'A sentence pointed back at a removed one and was removed too.',
+  too_long: 'A sentence ran past the field\'s length and was left out.',
+});
+const notesOfRemoved = (removed, field) => removed.map((code) => ({ code: `sentence_removed:${code}`, field, reason: REMOVED_REASONS[code] }));
+
+// ── this step's findings: screened, then the step's own validator ───────────
+
+/**
+ * The model's findings, screened so one bad finding is dropped instead of failing the step (rule 7): a kind the form
+ * does not write, a bad or repeated tempId, an empty fact, a forbidden word in the fact or its company, no item from this
+ * step. A company named in words gets its symbol from the list's names (fault 1). The rest go to validateStepTurn in its
+ * own shape (support by item index; never a supersedes, a summary, a next action or a reply).
+ */
+function screenedFindingsOf(raw, { items, current, universe, names, partnerName }) {
+  const notes = [];
+  const indexes = new Set(items.map((it) => it.index));
+  const seen = new Set(current.map((f) => f.findingId));
+  const out = [];
+  for (const rf of (Array.isArray(raw) ? raw : [])) {
+    const tempId = clean(rf?.tempId);
+    const drop = (code, reason) => notes.push({ code: `finding_dropped:${code}`, field: 'findings', reason });
+    if (!tempId || seen.has(tempId)) { drop('temp_id', 'A finding with a missing or repeated id was dropped.'); continue; }
+    seen.add(tempId);
+    if (!FORM_FINDING_KINDS.includes(rf.kind)) { drop('kind', 'A finding of a kind the form does not write was dropped.'); continue; }
+    const fact = clean(rf.fact);
+    if (!fact) { drop('empty', 'An empty finding was dropped.'); continue; }
+    const company = clean(rf.company) || null;
+    if (forbiddenIn(fact, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0 || (company && forbiddenIn(company, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0)) {
+      drop('forbidden', 'A finding broke an honesty rule and was dropped.');
+      continue;
+    }
+    if (!Number.isInteger(rf.item) || !indexes.has(rf.item)) { drop('uncited', 'A finding that cites no item from this step\'s search was dropped.'); continue; }
+    if (out.length >= STEP_FINDINGS_MAX) { drop('too_many', 'A finding past the step\'s limit was dropped.'); continue; }
+    const named = company ? companyOf({ name: company, symbol: rf.symbol }, { universe, names }) : null;
+    out.push({
+      tempId, kind: rf.kind, fact, companyName: company, symbolCandidate: named?.symbol ?? (clean(rf.symbol) || null),
+      at: typeof rf.date === 'string' && ISO_DAY.test(rf.date) ? rf.date : null, supersedes: null, support: { kind: 'retrieval', index: rf.item },
+    });
+  }
+  return { findings: out, notes };
+}
+
+/**
+ * validateStepTurn on the screened findings. A failure it still names (a finding's tempId or minted id) drops that
+ * finding and runs again, at most as many times as there are findings: one bad finding never fails the step.
+ * @returns {{ ok: true, checked: object, notes: object[] } | { ok: false, rule: string }}
+ */
+function validatedOf(findings, ctx) {
+  let list = findings;
+  const notes = [];
+  for (let attempt = 0; attempt <= findings.length; attempt += 1) {
+    const minted = [];
+    const checked = validateStepTurn(
+      { findings: list, companies: [], summary: null, lines: null, nextAction: null, reply: '' },
+      { ...ctx, universe: ctx.universe, forbiddenOptions: FORBIDDEN_OPTIONS, mintFindingId: () => { const id = ctx.mintFindingId(); minted.push(id); return id; } },
+    );
+    if (checked.ok) return { ok: true, checked, notes };
+    const detail = String(checked.detail ?? '');
+    const byTemp = list.findIndex((f) => detail === f.tempId || detail.startsWith(`${f.tempId}:`) || detail.endsWith(`:${f.tempId}`) || detail.includes(`:${f.tempId}:`));
+    const byMinted = minted.indexOf(detail);
+    const at = byTemp >= 0 ? byTemp : (byMinted >= 0 && byMinted < list.length ? byMinted : (checked.rule === 'findings_full' && list.length ? list.length - 1 : -1));
+    if (at < 0) return { ok: false, rule: checked.rule };
+    notes.push({ code: `finding_dropped:${checked.rule}`, field: 'findings', reason: 'A finding the record could not take was dropped.' });
+    list = list.filter((_, i) => i !== at);
+  }
+  return { ok: false, rule: 'unvalidated' };
+}
+
+// ── what a link, a fact or a peer may rest on ───────────────────────────────
+
+/** The searches this session ran: url → the item's publication date (null when undated). This step's items included. */
+function searchedUrlsOf(session, items) {
+  const urls = new Map();
+  const add = (it) => { if (typeof it?.url === 'string' && it.url) urls.set(it.url, typeof it.publishedDate === 'string' && it.publishedDate ? it.publishedDate : (urls.get(it.url) ?? null)); };
+  for (const e of Array.isArray(session?.exchanges) ? session.exchanges : []) {
+    if (e?.who === 'partner' && e.kind === 'step' && Array.isArray(e.retrieval?.items)) e.retrieval.items.forEach(add);
+  }
+  items.forEach(add);
+  return urls;
+}
+
+/** A sourced fact: current, verified, not an inference, its source a search this session ran. */
+const isSearchFinding = (f, urls) => Boolean(f) && f.status === 'verified' && f.kind !== 'inference' && f.source?.recordKind === 'retrieval' && urls.has(f.source.url);
+/** Its publication date (YYYY-MM-DD): the item's own date, else the finding's asOf; null when it has none. */
+const publishedDayOf = (f, urls) => {
+  const d = urls.get(f?.source?.url) ?? f?.asOf ?? null;
+  return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
+};
+
+const LINK_REASONS = Object.freeze({
+  link_not_found: 'Its link does not name a finding on the record.',
+  link_not_verified: 'Its link is not a sourced fact (an inference, an unchecked finding or your own words).',
+  link_not_from_search: 'Its link does not come from a search in this session.',
+  link_other_company: 'Its link is about another company.',
+  link_names_many: 'Its link names several companies, so it supports none of them.',
+});
+
+/**
+ * Does the finding `ref` names support `company`'s link (prompt §2.1)? From this step's search, or a finding already on
+ * the record named by its id — current, verified, from a search in this session, and about this one company: the same
+ * resolved symbol, or (with no symbol) its name in the text and no other company of the form named there.
+ */
+function linkOf(ref, company, { resolveRef, urls, known }) {
+  const f = resolveRef(ref);
+  if (!f) return { ok: false, reason: 'link_not_found' };
+  if (f.status !== 'verified' || f.kind === 'inference' || f.source?.recordKind !== 'retrieval') return { ok: false, reason: 'link_not_verified', finding: f };
+  if (!urls.has(f.source.url)) return { ok: false, reason: 'link_not_from_search', finding: f };
+  if (f.symbol) return f.symbol === company.symbol ? { ok: true, finding: f } : { ok: false, reason: 'link_other_company', finding: f };
+  if (!namesCompany(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
+  const others = known.filter((k) => !sameCompany(k, company) && namesCompany(f.fact, { symbol: k.symbol, name: k.name }));
+  return others.length > 0 ? { ok: false, reason: 'link_names_many', finding: f } : { ok: true, finding: f };
+}
+
+// ── pass 1 ──────────────────────────────────────────────────────────────────
+
+const CONTEXT_REASONS = Object.freeze({
+  payer: 'It pays in this idea, so it is context, not a candidate.',
+  both_lists: 'It is both a payer and paid in this idea, so it is kept as context.',
+  role: 'Its link is not as a seller (a product owner or a supplier).',
+  off_list: 'It is not on this session\'s stock list.',
+  named_by_player: 'You named it, and the flow does not show it being paid (and not paying).',
+  premise: 'The event in your words was not shown by a current source, so no candidate is offered.',
+  no_sells_line: 'It has no line on what it sells into the idea.',
+  not_in_flow: 'It is neither paying nor paid in this idea.',
+  not_proposed: 'It is paid in this idea, but it was not proposed as a candidate.',
+  over_limit: 'Only three candidates are kept.',
+});
+const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
+
+/** The premise (prompt §2.1): the model's state, checked by code against the finding it cites and its date. */
+function premiseOf(raw, { resolveRef, urls, todayEt }) {
+  const said = PREMISE_STATES.includes(raw?.state) ? raw.state : 'not_applicable';
+  const f = resolveRef(raw?.ref);
+  if (said === 'not_applicable') return { state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null };
+  if (said === 'not_shown') return { state: 'not_shown', findingId: f?.findingId ?? null, date: null, ageDays: null, reason: 'No source in this session shows the event or figure in your words.' };
+  if (!isSearchFinding(f, urls)) return { state: 'not_shown', findingId: null, date: null, ageDays: null, reason: 'No sourced finding from this session shows the event or figure in your words.' };
+  const date = publishedDayOf(f, urls);
+  if (!date) return { state: 'not_shown', findingId: f.findingId, date: null, ageDays: null, reason: 'The source that shows it has no date.' };
+  const ageDays = daysBetween(date, todayEt);
+  if (ageDays > FORM_PREMISE_STALE_DAYS) return { state: 'stale', findingId: f.findingId, date, ageDays, reason: `The only source that shows it is from ${date}, more than a year old.` };
+  return { state: 'shown', findingId: f.findingId, date, ageDays, reason: null };
+}
+
+/** The candidate's relationship finding, written by code: "{Role} · {sells}", with its link's source and dates. */
+function relationshipOf(candidate, link, { nowIso, mintFindingId }) {
+  let sells = candidate.sells;
+  if (!namesCompany(sells, { symbol: candidate.symbol, name: candidate.name })) sells = `${candidate.name}: ${sells}`;
+  const fact = `${candidate.role}${ROLE_SEPARATOR}${sells}`.slice(0, FINDING_FACT_MAX_LEN);
+  return buildFinding({
+    kind: 'relationship', symbol: candidate.symbol, fact, source: { ...link.source }, at: link.at, asOf: link.asOf ?? null,
+    status: 'verified', statusReason: null, supersedes: null,
+  }, { findingId: mintFindingId(), nowIso });
+}
+
+/**
+ * One pass-1 step's form. `kind`: find or link. Rules that need no judgment, in order (prompt §2.1): the premise (on
+ * not_shown or stale, no candidates); a name on both lists; a payer; a name the player named that the flow does not show
+ * paid and not paying; a role that is not a seller's; a company off the list; no sells line; then the link — supported
+ * (code writes the relationship), waiting for the link step, or refused with its reason. Every payer and every paid name
+ * not kept is context too.
+ */
+function passOneOf(kind, output, x) {
+  const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
+  const notes = [];
+  const written = [];
+  const company = (raw) => companyOf(raw, { universe, names });
+  const lineOf = (text, field, opts = {}) => {
+    const k = keptLinesOf(text, { partnerName, scan, held, ...opts });
+    notes.push(...notesOfRemoved(k.removed, field));
+    return k.text;
+  };
+  const namedByPlayer = (c) => namesCompany(observation, { symbol: c.symbol, name: c.name });
+
+  let flow = form.flow;
+  let premise = form.premise;
+  let candidates = [...form.candidates];
+  const context = [...form.context];
+  const placed = () => [...candidates, ...context];
+  const addContext = (c, reason, extra = {}) => {
+    if (placed().some((p) => sameCompany(p, c)) || context.length >= CONTEXT_MAX) return;
+    context.push({ name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null, why: contextWhyOf(reason, extra.detail), line: extra.line ?? null });
+    notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
+  };
+  const known = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed(), ...x.pendingNames].filter((c) => c.name || c.symbol);
+
+  if (kind === 'find') {
+    const payers = (output.flow?.payers ?? []).map(company).filter((c) => c.name);
+    const paid = (output.flow?.paid ?? []).map(company).filter((c) => c.name);
+    flow = { payers, bought: lineOf(output.flow?.bought, 'flow', { max: FIELD_TEXT_MAX }) ?? '', paid };
+    premise = { ...premiseOf(output.premise, { resolveRef, urls, todayEt }), line: lineOf(output.premise?.line, 'premise') };
+  }
+  const blocks = premise.state === 'not_shown' || premise.state === 'stale';
+  const inList = (list, c) => list.some((p) => sameCompany(p, c));
+  const both = (c) => inList(flow.payers, c) && inList(flow.paid, c);
+
+  const pending = [];
+  const proposals = kind === 'find' ? (output.candidates ?? []) : form.pending.map((p) => ({ ...p, fromPending: true }));
+  const links = kind === 'link' ? (output.links ?? []) : [];
+  for (const raw of proposals) {
+    const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
+    if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
+    const role = RELATIONSHIP_ROLES.includes(raw.role) ? raw.role : 'Other';
+    const linkRaw = kind === 'link' ? links.find((l) => sameCompany(company(l), c)) ?? null : raw;
+    const sellsRaw = clean(linkRaw?.sells) || clean(raw.sells);
+    const by = { role, findingId: null };
+    if (blocks) { addContext(c, 'premise', by); continue; }
+    if (both(c)) { addContext(c, 'both_lists', by); continue; }
+    if (inList(flow.payers, c)) { addContext(c, 'payer', by); continue; }
+    const player = namedByPlayer(c);
+    if (player && !inList(flow.paid, c)) { addContext(c, 'named_by_player', by); continue; }
+    if (!FORM_CANDIDATE_ROLES.includes(role)) { addContext(c, 'role', by); continue; }
+    if (!c.symbol) { addContext(c, 'off_list', by); continue; }
+    if (candidates.length + pending.length >= FORM_CANDIDATES_MAX) { addContext(c, 'over_limit', by); continue; }
+    const link = linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known() });
+    const sells = lineOf(sellsRaw, 'candidates', { held: link.ok ? [link.finding, { fact: observation }] : held, max: FIELD_TEXT_MAX });
+    if (!sells) { addContext(c, 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null }); continue; }
+    const candidate = { symbol: c.symbol, name: c.name, role, sells };
+    if (!link.ok) {
+      if (kind === 'find' && link.reason !== 'link_names_many') { pending.push({ ...candidate, reason: link.reason }); continue; }
+      addContext(c, link.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { ...by, findingId: link.finding?.findingId ?? null, detail: link.reason });
+      continue;
+    }
+    const rel = relationshipOf(candidate, link.finding, x);
+    written.push(rel);
+    const playerCompanies = known().filter((k) => !sameCompany(k, c) && namedByPlayer(k));
+    candidates.push({
+      ...candidate, findingId: rel.findingId, linkFindingId: link.finding.findingId,
+      support: x.builtIds.has(link.finding.findingId) ? 'this_step' : 'earlier_finding',
+      marks: { namedByPlayer: player, findingNamesPlayerCompany: playerCompanies.some((k) => namesCompany(link.finding.fact, { symbol: k.symbol, name: k.name })) },
+    });
+  }
+  // pass 1 ends after this step unless a link step can still run
+  const linkStepLeft = kind === 'find' && pending.length > 0 && form.searches + 1 < FORM_SEARCHES_MAX;
+  const waiting = linkStepLeft ? pending : [];
+  if (!linkStepLeft) for (const p of pending) addContext(p, 'unsupported', { role: p.role, detail: p.reason });
+
+  // every payer and every paid name not kept, and the model's own context names
+  if (kind === 'find') {
+    for (const c of flow.payers) addContext(c, both(c) ? 'both_lists' : 'payer');
+    for (const c of flow.paid) if (!inList(waiting, c)) addContext(c, blocks ? 'premise' : both(c) ? 'both_lists' : 'not_proposed');
+    for (const raw of output.context ?? []) {
+      const c = company(raw);
+      if (!c.name || inList(waiting, c)) continue;
+      const line = lineOf(raw.why, 'context', { max: FIELD_TEXT_MAX });
+      const reason = blocks ? 'premise' : both(c) ? 'both_lists' : inList(flow.payers, c) ? 'payer' : inList(flow.paid, c) ? 'not_proposed' : !c.symbol ? 'off_list' : 'not_in_flow';
+      addContext(c, reason, { line });
+    }
+  }
+  candidates = candidates.slice(0, FORM_CANDIDATES_MAX);
+  const ended = !linkStepLeft;
+  const listedPaid = flow.paid.some((c) => c.symbol);
+  const blocked = ended && candidates.length === 0 && !listedPaid && !blocks ? 'no_listed_company' : null;
+  const plain = lineOf(output.plain, 'plain');
+  const contextLines = kind === 'find' ? context.filter((c) => c.line).map((c) => `${labelOf(c)}: ${c.line}`) : [];
+  return {
+    form: { ...form, flow, premise, candidates, pending: waiting, context, blocked, next: ended ? 'choose' : 'step' },
+    written, notes,
+    words: [premise.state !== 'not_applicable' ? premise.line : null, plain, ...contextLines].filter(Boolean),
+  };
+}
+
+// ── pass 2 ──────────────────────────────────────────────────────────────────
+
+const QUESTION_REASONS = Object.freeze({
+  empty: 'No question was written.',
+  length: `The question was not between 20 and ${INVESTIGATION_QUESTION_MAX} characters.`,
+  not_one_sentence: 'The question was not one sentence.',
+  not_a_question: 'The question did not end with a question mark.',
+  forbidden: 'The question broke an honesty rule.',
+  builder_wording: 'The question used words the form does not allow.',
+  names_a_price: 'The question named a price target.',
+  stray_ticker: 'The question held a symbol that is not on the list.',
+  unsupported_number: 'The question held a number you did not write.',
+  player_words: 'The question repeated your own words.',
+});
+
+/** One pass-2 step's fields. A filled field stays; an open one takes this step's answer when it passes. */
+function passTwoOf(kind, output, x) {
+  const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
+  const notes = [];
+  const lineOf = (text, field, opts = {}) => {
+    const k = keptLinesOf(text, { partnerName, scan, held, ...opts });
+    notes.push(...notesOfRemoved(k.removed, field));
+    return k.text;
+  };
+  const choice = form.choice;
+  const about = (f) => f.symbol === choice.symbol || (!f.symbol && namesCompany(f.fact, { symbol: choice.symbol, name: choice.name }));
+  const fields = { ...form.fields };
+  let needsClose = false;
+
+  // the question (fault 2: a question too long is asked once more, shorter)
+  if (fields.question.state !== 'filled' && output.question != null) {
+    const q = proposedQuestionOf({ question: output.question }, { observation, universe, partnerName, form: { namesAPrice: FORM_NAMES_A_PRICE, scanUniverse: scan.universe } });
+    const tooLong = !q.ok && q.rule === 'length' && clean(output.question).length > INVESTIGATION_QUESTION_MAX;
+    fields.question = q.ok
+      ? { ...fields.question, state: 'filled', text: q.text, reason: null }
+      : { ...fields.question, state: 'not_verified', text: null, reason: QUESTION_REASONS[q.rule] ?? 'The question did not pass its checks.', askedShorter: fields.question.askedShorter || tooLong, tooLong };
+  }
+
+  // one dated fact about the chosen stock, from a search in this run
+  if (fields.fact.state !== 'filled' && output.fact != null) {
+    const f = resolveRef(output.fact);
+    const date = f ? publishedDayOf(f, urls) : null;
+    let reason = null;
+    if (!f) reason = 'The fact it cited is not a finding on the record.';
+    else if (!isSearchFinding(f, urls)) reason = 'The fact it cited is not a sourced fact from a search in this session.';
+    else if (!f.source.url) reason = 'The fact has no link.';
+    else if (!date) reason = 'The fact has no publication date.';
+    else if (!about(f)) reason = `The fact is not about ${labelOf(choice)}.`;
+    fields.fact = reason
+      ? { ...fields.fact, state: 'not_verified', reason }
+      : { ...fields.fact, state: 'filled', text: f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null };
+  }
+
+  // the wrong-if: one condition, how it is checked, and the number or date itself (rulings R6)
+  if (fields.wrongIf.state !== 'filled' && output.wrongIf != null) {
+    const w = output.wrongIf;
+    const refs = (Array.isArray(w.refs) ? w.refs : []).map(resolveRef).filter(Boolean);
+    // the condition may state its own check's number: the percent from the list, the date it names (code checks both below)
+    const own = [
+      ...(FORM_PRICE_MOVE_PERCENTS.includes(w.percent) ? [{ fact: `${w.percent}% ${w.percent} percent` }] : []),
+      ...(typeof w.date === 'string' && ISO_DAY.test(w.date) ? [{ fact: '', at: `${w.date}T12:00:00.000Z` }] : []),
+    ];
+    const text = lineOf(clean(w.text).replace(/^it(?:'s|\s+is)\s+wrong\s+if\s+/i, ''), 'wrongIf', { held: [...held, ...refs, ...own], max: FIELD_TEXT_MAX });
+    const check = FORM_WRONG_IF_CHECKS.includes(w.check) ? w.check : null;
+    let value = null;
+    let reason = null;
+    if (!text) reason = 'No wrong-if condition was left after its checks.';
+    else if (!check) reason = 'The wrong-if did not say how it will be checked.';
+    else if (check === 'price') {
+      if (!FORM_PRICE_DIRECTIONS.includes(w.direction) || !FORM_PRICE_MOVE_PERCENTS.includes(w.percent)) reason = 'A price wrong-if needs a direction and a percent from the list.';
+      else { value = { percent: w.percent, direction: w.direction, close: null, closeDate: null, level: null }; needsClose = true; }
+    } else if (check === 'date') {
+      if (typeof w.date !== 'string' || !ISO_DAY.test(w.date) || Number.isNaN(Date.parse(`${w.date}T12:00:00Z`)) || w.date <= todayEt) reason = 'A date wrong-if needs a real date after today.';
+      else value = { date: w.date };
+    } else if (check === 'figure') {
+      const figure = clean(w.figure);
+      const nums = numberTokensOf(figure);
+      if (!figure || nums.length === 0) reason = 'A figure wrong-if needs the reported number.';
+      else if (strayNumberOf(figure, [...refs.filter((f) => f.status === 'verified'), { fact: observation }]) !== undefined) reason = 'The wrong-if\'s number is not in a cited finding or in your words.';
+      else value = { figure };
+    }
+    fields.wrongIf = reason
+      ? { ...fields.wrongIf, state: 'not_verified', reason }
+      : { ...fields.wrongIf, state: check === 'price' ? 'not_verified' : 'filled', text, check, value, findingIds: refs.map((f) => f.findingId), reason: check === 'price' ? CLOSE_UNREAD : null, awaitingClose: check === 'price' };
+  }
+
+  // peers: two or three on the list, each with a sourced finding that names it
+  if (fields.peers.state !== 'filled' && Array.isArray(output.peers)) {
+    const items = [...fields.peers.items];
+    const dropped = [...fields.peers.dropped];
+    for (const raw of output.peers) {
+      const c = companyOf(raw, { universe, names });
+      const drop = (reason) => dropped.push({ name: c.name || clean(raw?.name), symbol: c.symbol, reason });
+      if (items.length >= FORM_PEERS_MAX) { drop('Only three peers are kept.'); continue; }
+      if (!c.symbol) { drop('It is not on this session\'s stock list.'); continue; }
+      if (c.symbol === choice.symbol) { drop('It is the chosen stock itself.'); continue; }
+      if (items.some((p) => p.symbol === c.symbol)) continue;
+      if (!FORM_PEER_RELATIONS.includes(raw.relation)) { drop('It has no relation (supplier, customer or competitor).'); continue; }
+      const f = resolveRef(raw.ref);
+      if (!isSearchFinding(f, urls) || !(f.symbol === c.symbol || namesCompany(f.fact, { symbol: c.symbol, name: c.name }))) { drop('No sourced finding names it.'); continue; }
+      const why = lineOf(raw.why, 'peers', { held: [...held, f], max: FIELD_TEXT_MAX });
+      if (!why) { drop('Its line on why it moves the stock did not pass its checks.'); continue; }
+      items.push({ symbol: c.symbol, name: c.name, relation: raw.relation, why, findingId: f.findingId });
+    }
+    const filled = items.length >= FORM_PEERS_MIN;
+    fields.peers = { ...fields.peers, items, dropped, state: filled ? 'filled' : 'not_verified', reason: filled ? null : `Fewer than ${FORM_PEERS_MIN} peers have a sourced finding.` };
+  }
+
+  // what the next check looks at (the date is code's, set when the form is final)
+  if (!fields.nextCheck.what && output.whatToCheck != null) {
+    const what = lineOf(output.whatToCheck, 'nextCheck', { max: FIELD_TEXT_MAX, noDates: true });
+    fields.nextCheck = { ...fields.nextCheck, what, reason: what ? NOT_YET : 'Nothing to check was left after its checks.' };
+  }
+
+  const plain = lineOf(output.plain, 'plain');
+  return { form: { ...form, fields }, notes, written: [], words: [plain].filter(Boolean), needsClose: needsClose ? choice.symbol : null };
+}
+
+// ── one step, checked ───────────────────────────────────────────────────────
+
+/**
+ * Check one form step's model answer and build the form it leaves (before the market reads and the final checks:
+ * settleFormStep). `kind`: the step's kind (formStepKindOf). Never fails for one bad sentence or one bad finding.
+ * @param {object} ctx  { form, session, record, items, readAt, partnerExchangeId, nowIso, todayEt, mintFindingId,
+ *                        universe, names, partnerName, observation }
+ * @returns {{ ok: true, findings: object[], form: object, text: string, notes: object[], needs: { close: string|null,
+ *   earnings: string[]|null } } | { ok: false, rule: string }}
+ */
+export function checkFormTurn(kind, output, ctx) {
+  const { form, session, record, items = [], universe = gameUniverse, names = {}, partnerName = null, observation = '' } = ctx;
+  if (!output || typeof output !== 'object') return { ok: false, rule: 'unparseable' };
+  const current = currentFindingsOf(record);
+  const searched = kind === 'retry' ? [] : items;
+  const screened = screenedFindingsOf(kind === 'retry' ? [] : output.findings, { items: searched, current, universe, names, partnerName });
+  const v = validatedOf(screened.findings, {
+    record, items: searched, readAt: ctx.readAt ?? null, partnerExchangeId: ctx.partnerExchangeId, nowIso: ctx.nowIso, mintFindingId: ctx.mintFindingId,
+    universe, names, partnerName,
+  });
+  if (!v.ok) return { ok: false, rule: v.rule };
+  const built = v.checked.findings;
+  const tempIds = v.checked.tempIds ?? {};
+  const byId = new Map([...current, ...built].map((f) => [f.findingId, f]));
+  const resolveRef = (ref) => {
+    const r = clean(ref);
+    if (!r) return null;
+    return byId.get(Object.hasOwn(tempIds, r) ? tempIds[r] : r) ?? null;
+  };
+  const urls = searchedUrlsOf(session, searched);
+  const held = [...[...byId.values()].filter((f) => f.status === 'verified'), { fact: observation }];
+  // every name the answer gives with no symbol excuses its own capital words (rule (d), as validateStepTurn reads it)
+  const unnamed = [
+    ...(output.flow?.payers ?? []), ...(output.flow?.paid ?? []), ...(output.candidates ?? []), ...(output.context ?? []), ...(output.links ?? []), ...(output.peers ?? []),
+  ].filter((c) => c && !clean(c.symbol) && clean(c.name)).map((c) => ({ name: clean(c.name), candidate: null }));
+  const scan = { universe: excusingUniverseOf(universe, { names: unnamed }) };
+  const x = {
+    form, universe, names, observation, todayEt: ctx.todayEt, resolveRef, urls, held, scan, partnerName,
+    nowIso: ctx.nowIso, mintFindingId: ctx.mintFindingId, builtIds: new Set(built.map((f) => f.findingId)),
+    pendingNames: form.pending.map((p) => ({ name: p.name, symbol: p.symbol })),
+  };
+  const r = kind === 'find' || kind === 'link' ? passOneOf(kind, output, x) : passTwoOf(kind, output, x);
+  const notes = [...screened.notes, ...v.notes, ...r.notes];
+  // the step's words: the model's own lines, as they passed (a code line only when none is left — never in their place)
+  let text = '';
+  for (const w of r.words) {
+    const next = text ? `${text} ${w}` : w;
+    if (next.length > EXCHANGE_TEXT_ROOM) break;
+    text = next;
+  }
+  if (!text) text = 'No line from this step passed its checks.';
+  // pass 2 is final after this step when no field is open, or this was the retry, or no step is left
+  let next = r.form;
+  if (kind === 'fill' || kind === 'retry') {
+    const final = kind === 'retry' || openFieldsOf(next).length === 0 || next.stepsUsed + 1 >= FORM_STEP_MAX;
+    next = { ...next, next: final ? 'done' : 'step' };
+  }
+  const final = next.next === 'done';
+  return {
+    ok: true,
+    findings: [...built, ...r.written],
+    form: next,
+    text,
+    notes,
+    needs: {
+      close: r.needsClose ?? null,
+      earnings: final && next.choice ? [next.choice.symbol, ...next.fields.peers.items.map((p) => p.symbol)] : null,
+    },
+  };
+}
+
+// ── the step's end: market reads applied, and on the last step the final checks ──
+
+/**
+ * The match check (prompt §2.3): the chosen symbol, the company the fact's finding names, and — when the agent chose —
+ * that company's role as a seller (its relationship finding on the record says Product owner or Supplier). The
+ * player's pick and a ticker-first input check the first two.
+ */
+export function matchOf(form, findingsById) {
+  const choice = form.choice;
+  const no = (failedField, reason) => ({ ok: false, symbol: choice?.symbol ?? null, findingCompany: null, sellerRole: null, failedField, reason });
+  if (!choice) return no('choice', 'No stock was chosen.');
+  const fact = form.fields.fact.findingId ? findingsById.get(form.fields.fact.findingId) : null;
+  if (!fact) return no('fact', 'There is no fact to match.');
+  const named = fact.symbol ?? (namesCompany(fact.fact, { symbol: choice.symbol, name: choice.name }) ? choice.symbol : null);
+  if (named !== choice.symbol) return { ...no('fact', `The fact is about another company, not ${labelOf(choice)}.`), findingCompany: fact.symbol ?? null };
+  if (choice.by !== 'agent') return { ok: true, symbol: choice.symbol, findingCompany: named, sellerRole: null, failedField: null, reason: null };
+  const candidate = form.candidates.find((c) => c.symbol === choice.symbol);
+  const rel = candidate ? findingsById.get(candidate.findingId) : null;
+  const role = rel && rel.kind === 'relationship' && rel.status === 'verified' && rel.symbol === choice.symbol ? splitRole(rel.fact).role : null;
+  if (!FORM_CANDIDATE_ROLES.includes(role)) return { ...no('choice', `${labelOf(choice)} is not a seller in this idea on the record.`), findingCompany: named, sellerRole: role };
+  return { ok: true, symbol: choice.symbol, findingCompany: named, sellerRole: role, failedField: null, reason: null };
+}
+
+/**
+ * The step's end. `close`: readLastClose's answer for a price wrong-if (or null); `earnings`: readEarningsDates's answer
+ * (or null when this is not the last step); `step`: the step's entry (stepId, pass, kind, searched, costUsd, elapsedMs,
+ * at). On the last step: the next check date by code, every open field `not_verified` with its reason, the match check
+ * and the state (`complete` only when all five fields are filled and the match holds).
+ */
+export function settleFormStep(form, { close = null, earnings = null, todayEt, step, findingsById, nowIso }) {
+  let f = { ...form, fields: { ...form.fields } };
+  const w = f.fields.wrongIf;
+  if (w.awaitingClose === true && (close !== null || form.next === 'done')) {
+    const level = close?.ok === true ? priceLevelOf({ close: close.close, percent: w.value.percent, direction: w.value.direction }) : null;
+    f.fields.wrongIf = level === null
+      ? { ...w, check: null, value: null, state: 'not_verified', reason: CLOSE_UNREAD, awaitingClose: false }
+      : { ...w, value: { ...w.value, close: close.close, closeDate: close.date, level }, state: 'filled', reason: null, awaitingClose: false };
+  }
+  f = {
+    ...f,
+    steps: [...f.steps, step],
+    stepsUsed: f.stepsUsed + 1,
+    searches: f.searches + (step.searched ? 1 : 0),
+    costUsd: Math.round((f.costUsd + (Number.isFinite(step.costUsd) ? step.costUsd : 0)) * 1e6) / 1e6,
+    notes: f.notes,
+    updatedAt: nowIso,
+  };
+  if (f.next !== 'done') return f;
+  // the last step: the next check date by code
+  const nc = f.fields.nextCheck;
+  if (nc.what) {
+    const set = nextCheckOf({ todayEt, symbols: [f.choice.symbol, ...f.fields.peers.items.map((p) => p.symbol)], earnings });
+    f.fields.nextCheck = set.date
+      ? { ...nc, ...set, state: 'filled', reason: null }
+      : { ...nc, ...set, state: 'not_verified', reason: set.reason };
+  }
+  // every field still open is not verified, with its reason in plain words (rule 7, small thing 4)
+  for (const k of FORM_FIELDS) {
+    const field = f.fields[k];
+    if (field.state === 'filled') continue;
+    f.fields[k] = { ...field, state: 'not_verified', reason: field.reason && field.reason !== NOT_YET ? field.reason : 'It was still empty after the retry.' };
+  }
+  // a mismatch leaves the form incomplete: the fact it rests on is not verified, with the reason (an earlier reason stays)
+  const match = matchOf(f, findingsById);
+  if (!match.ok && f.fields.fact.state === 'filled') f.fields.fact = { ...f.fields.fact, state: 'not_verified', reason: match.reason };
+  const allFilled = FORM_FIELDS.every((k) => f.fields[k].state === 'filled');
+  return { ...f, match, state: allFilled && match.ok ? 'complete' : 'incomplete' };
+}
+
+/**
+ * The symbols a step's names are read for: every symbol the model wrote (resolved on the session's list), every name it
+ * wrote that the list's names resolve, and the form's own companies.
+ */
+export function formSymbolsOf(output, form, { universe = gameUniverse } = {}) {
+  const out = new Set();
+  const take = (c) => { const s = companyOf(c, { universe }).symbol; if (s) out.add(s); };
+  for (const c of [...(output?.flow?.payers ?? []), ...(output?.flow?.paid ?? []), ...(output?.candidates ?? []), ...(output?.context ?? []), ...(output?.links ?? []), ...(output?.peers ?? [])]) take(c);
+  for (const f of Array.isArray(output?.findings) ? output.findings : []) take({ name: f?.company, symbol: f?.symbol });
+  for (const c of [...(form?.candidates ?? []), ...(form?.pending ?? []), ...(form?.context ?? []), ...(form?.fields?.peers?.items ?? [])]) if (c?.symbol) out.add(c.symbol);
+  if (form?.choice?.symbol) out.add(form.choice.symbol);
+  return [...out];
+}
+
+/** The finding ids the form rests on: never trimmed out of the prompt. */
+export const formFindingIdsOf = (form) => [
+  form?.premise?.findingId, ...(form?.candidates ?? []).flatMap((c) => [c.findingId, c.linkFindingId]), form?.fields?.fact?.findingId,
+  ...(form?.fields?.wrongIf?.findingIds ?? []), ...(form?.fields?.peers?.items ?? []).map((p) => p.findingId),
+].filter((id) => typeof id === 'string');
+
+/** Notes join the form's own list, bounded (every removed sentence and narrowed name, with its reason). */
+export const withNotes = (form, notes) => ({ ...form, notes: [...form.notes, ...notes].slice(-NOTES_MAX) });

@@ -1,0 +1,142 @@
+// api/_utils/sharedResearch/formPrompt.js
+//
+// The research form, slice A (beta task 1.2) — THE FORM STEPS' PROMPTS, pure. Registered in the prompt-honesty registry
+// (api/_utils/__fixtures__/promptHonestyRegistry.js) in the commit that created it; dark behind SHARED_RESEARCH_FORM_MODE.
+//
+//   - The rules are the step's own (stepPrompt.js WRITTEN_OPENING_RULES, less the one-next-action and the answer-length
+//     rules, which a form has no use for), with the form's honesty lines beside them.
+//   - Fault 1 (names beside symbols): the list the model may write symbols from shows each game symbol WITH its name
+//     (gameCompanyNames.js); every company the form holds is shown "Name (SYMBOL)"; a research session adds the step's
+//     own research rule (stepPrompt.js RESEARCH_NAMES_RULE).
+//   - Small thing 1 (one word list for showing and for checking): every text shown back — the player's words, the
+//     record's facts, the search items — is masked with the universe the form's checker reads (stepSchema.js
+//     excusingUniverseOf), so the model never sees a word masked that the checker would let stand.
+// Nothing here calls a model or reads a store.
+
+import { WRITTEN_OPENING_RULES, RESEARCH_NAMES_RULE } from './stepPrompt.js';
+import { ACRONYMS, INDEX_NAMES, maskStrayTickers, excusingUniverseOf } from './stepSchema.js';
+import { gameUniverse } from './companies.js';
+import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
+import { FORM_PRICE_MOVE_PERCENTS, INVESTIGATION_QUESTION_MAX } from '../../../src/constants/sharedResearch.js';
+
+/** The step's rules the form keeps: all but "one next action" (index 6) and the answer's length (index 8). */
+export const FORM_OPENING_RULES = Object.freeze(WRITTEN_OPENING_RULES.filter((_, i) => i !== 6 && i !== 8));
+
+export const FORM_HONESTY_LINES = Object.freeze([
+  "Cite only this step's search items (by item number, inside a finding) and findings already on the record (by their id). The player's words are an observation, never a source.",
+  'No forecast, no buy or sell advice, no confidence words, and never a dollar level the stock should reach or a target for its price.',
+  'Write no sentence about yourself or your own process, and never promise to trade.',
+  'Never write the date of the next check: the server sets it from the market calendar.',
+]);
+
+/** "NVDA NVIDIA Corporation; …": every game symbol not retired, with its name (fault 1). */
+const GAME_LIST_LINE = Object.keys(GAME_COMPANY_NAMES).filter((s) => gameUniverse.has(s) && !gameUniverse.retired(s)).map((s) => `${s} ${GAME_COMPANY_NAMES[s]}`).join('; ');
+
+const partnerOf = (name) => (typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : 'the research partner');
+const percents = FORM_PRICE_MOVE_PERCENTS.join(', ');
+
+const KIND_LINES = Object.freeze({
+  find: [
+    "This step finds who gets paid if the player's idea is right. Work in this order:",
+    "1. flow: before any candidate, write the money flow in the player's sentence. payers: every company the sentence shows spending or buying, and the listed members of any group it names (for example the big banks). One hop only: a company that is paid in this flow is never a payer, even though it buys from others. bought: what they buy. paid: who is paid for it.",
+    "2. premise: when the sentence states a specific event or figure (a deal, an announcement, a number), say whether a source in this step or on the record shows it: shown; not_shown; or stale when the only source is old. Cite that finding in ref. A general observation with no specific event is not_applicable. When it is not shown or is stale, offer no candidates.",
+    '3. findings: at most 10, each one fact a search item states, citing its item number. A fact no item states is not written.',
+    '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying.',
+    '5. context: every other company named or found (a buyer, a partner, a competitor, a company off the list), with one line on why.',
+    '6. plain: one or two plain sentences on what the search shows. When no company on the list is paid, say so plainly.',
+  ],
+  link: [
+    'This step confirms a link for the candidates that have no sourced link yet. For each one, write the finding from this step\'s search that shows its link, and give one link per candidate, about that one company. A finding that names several companies supports none of them.',
+    'links: one entry per candidate named below. plain: one or two plain sentences on what this search shows.',
+  ],
+  fill: [
+    'This step fills the research form for the chosen stock. Fill only the parts still open (listed below):',
+    `- question: the player's observation as one testable question, one sentence ending with a question mark, 20 to ${INVESTIGATION_QUESTION_MAX} characters.`,
+    '- fact: the tempId or id of one finding about the chosen stock that a search item states, from a dated source.',
+    `- wrongIf: one concrete condition that would prove the idea wrong, written to follow "It's wrong if". check is price (a move from the latest close: direction falls or rises, percent one of ${percents}; never a dollar level), date (a day after today, YYYY-MM-DD), figure (a number a cited finding reports, as it writes it) or news (a judgment from reading). refs: the findings it rests on.`,
+    '- peers: two or three stocks on the list, each a supplier, customer or competitor of the chosen stock, with one sentence on how it moves the chosen stock and ref: the finding that shows its link.',
+    '- whatToCheck: what to look at on the next check day, one sentence. The server sets the day.',
+    '- plain: one or two plain sentences on what this step found.',
+  ],
+  retry: [
+    'No search ran this step: cite only findings already on the record, by their id, and write no new finding.',
+  ],
+});
+/** The retry asks the fill's own parts (it is the fill without a search). */
+const RETRY_LINES = Object.freeze([...KIND_LINES.retry, ...KIND_LINES.fill.slice(1)]);
+
+/** The system prompt for one form step. */
+export function buildFormSystemPrompt({ kind, partnerName = null, universe = gameUniverse } = {}) {
+  return [
+    `You are ${partnerOf(partnerName)}, the player's research partner on FantasyTrades. You fill one research form for the player's idea, one step at a time. You never trade or instruct the agent.`,
+    '',
+    'Rules (every answer):',
+    ...[...FORM_OPENING_RULES, ...FORM_HONESTY_LINES].map((r, i) => `${i + 1}. ${r}`),
+    '',
+    `Stock list (the only symbols you may write, in a fact or in a symbol field; each with its company's name): ${GAME_LIST_LINE}`,
+    ...(universe?.research === true ? [RESEARCH_NAMES_RULE] : []),
+    `Index names you may write: ${INDEX_NAMES.join(' ')}. Capital abbreviations you may write: ${ACRONYMS.join(' ')}. Write every other abbreviation and every other company in plain words.`,
+    '',
+    'This step:',
+    ...(kind === 'retry' ? RETRY_LINES : KIND_LINES[kind] ?? []),
+  ].join('\n');
+}
+
+/** "Eaton (ETN)"; a name with no symbol stands alone. */
+export const nameWithSymbol = ({ name, symbol }) => (symbol ? `${name || symbol} (${symbol})` : String(name ?? ''));
+
+/** The form's labels for the fields the fill and the retry are asked for. */
+export const FIELD_LABELS = Object.freeze({ question: 'question', fact: 'fact', wrongIf: 'wrongIf', peers: 'peers', nextCheck: 'whatToCheck' });
+
+/**
+ * The user message of one form step. `findings`: the record's current findings (fitPrompt's cut); `items`: this step's
+ * search items (none for a retry); `open`: the fields still open (pass 2); `pending`: the candidates awaiting a link
+ * (the link step); `questionTooLong`: the last question ran past the limit (fault 2: asked once for a shorter one).
+ */
+export function renderFormUser({
+  kind, observation, form, findings = [], items = [], retrieval = 'items', universe = gameUniverse, stepsLeft = 0, open = [], pending = [], questionTooLong = false,
+}) {
+  // the checker's own word list (small thing 1), named as the session's universe at the call (the call-site census)
+  const shown = { universe: excusingUniverseOf(universe) };
+  const seen = (s) => maskStrayTickers(String(s ?? '').replace(/\s+/g, ' ').trim(), shown.universe);
+  const lines = [`The player's words (their observation, not a fact): ${seen(observation)}`, ''];
+  const flow = form?.flow;
+  if (flow && (flow.payers?.length || flow.paid?.length)) {
+    lines.push(`Money flow so far: paying ${flow.payers.map(nameWithSymbol).join(', ') || 'none named'}; buying ${seen(flow.bought) || 'not said'}; paid ${flow.paid.map(nameWithSymbol).join(', ') || 'none named'}.`);
+  }
+  if (form?.candidates?.length) lines.push(`Candidates: ${form.candidates.map((c) => `${nameWithSymbol(c)}, ${c.role}`).join('; ')}.`);
+  if (form?.choice) lines.push(`The chosen stock: ${nameWithSymbol(form.choice)}.`);
+  if (kind === 'link') lines.push(`Candidates with no sourced link yet: ${pending.map(nameWithSymbol).join('; ')}.`);
+  if (kind === 'fill' || kind === 'retry') lines.push(`Open parts to fill: ${open.map((f) => FIELD_LABELS[f] ?? f).join(', ') || 'none'}.`);
+  if (questionTooLong) lines.push(`Your last question ran past ${INVESTIGATION_QUESTION_MAX} characters: write one sentence under ${INVESTIGATION_QUESTION_MAX} characters.`);
+  lines.push(`Steps left in this form after this one: ${stepsLeft}.`, '');
+  lines.push('Findings on the record (id | kind | symbol | status | date | fact):');
+  if (findings.length === 0) lines.push('(none)');
+  for (const f of findings) lines.push(`${f.findingId} | ${f.kind} | ${f.symbol ?? '-'} | ${f.status} | ${String(f.asOf ?? f.at ?? '').slice(0, 10) || '-'} | ${seen(f.fact)}`);
+  lines.push('');
+  if (kind === 'retry' || retrieval === 'none') lines.push('No search ran this step.');
+  else if (retrieval === 'failed') lines.push('The search failed this step: no items.');
+  else {
+    lines.push("This step's search items:");
+    if (items.length === 0) lines.push('(none)');
+    for (const it of items) {
+      lines.push(`item ${it.index} | ${it.host ?? '-'} | ${String(it.publishedDate ?? '').slice(0, 10) || 'undated'} | ${seen(it.title)}`);
+      for (const h of Array.isArray(it.highlights) ? it.highlights : []) lines.push(`  - ${seen(h)}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The search text of a form step (retrieval.js queryOf joins focus and names): pass 1 searches for who gets paid; the
+ * link step for the pending candidates' links, with their names in the query; the fill for the chosen stock's open
+ * parts. The retry never searches.
+ */
+export function formFocusOf({ kind, observation, form, pending = [], open = [] }) {
+  const said = String(observation ?? '').replace(/\s+/g, ' ').trim();
+  if (kind === 'find') return `who gets paid if this is right, which companies sell it: ${said}`;
+  if (kind === 'link') return `${pending.map((p) => p.name).filter(Boolean).join(', ')}: what they sell for this, and who buys it: ${said}`;
+  const name = form?.choice?.name || form?.choice?.symbol || '';
+  const wants = open.includes('peers') && !open.includes('fact') ? 'suppliers, customers and competitors' : 'latest results, guidance and news';
+  return `${name} ${wants}: ${said}`;
+}
