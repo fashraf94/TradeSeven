@@ -29,7 +29,7 @@ and H-2. **H-2 holds this PR as a draft** (change 4). H-1 does not, by the same 
 | Did 1.1 cause the misses? | The same answers went through `main`'s checker (section 2). All 5 of K-2's drops are dropped there too. Each of K-4's 10 replies is also replaced there (7), or its step fails (3). H-2's two RKLB picks: one lands there too, and the other's run fails an earlier step there. Of H-1's 5 traps, 2 land only through B2's narrowing. |
 | First sitting | Unchanged: 111 files, every hash equal to the list taken before the build. |
 | Review (BUILD_RULES section 2) | 5 lenses; every finding was sent to a refuter. 1 blocker (B-1) was found and fixed. The mutation battery ran 159 mutants: 157 killed, 2 equivalent, with the reasons written down. 3 more mutants were planted after the sitting, and all 3 were killed. |
-| Final checks on this head | [[CHECKS]] |
+| Final checks on this head | All pass on `5cd3f1c9`, the commit that added this report. The full suite exits 0: 1,794 test files passed and 16 skipped; 44,389 tests passed and 231 skipped. `lint:gate` exits 0. A vite build matches `main`: all 129 dist files are byte-identical (section 9). |
 
 ## 1. The bars as they fell
 
@@ -352,7 +352,16 @@ The prompt changed every one of these rows. No row changed for any other reason.
   build. That list's own sha256 is `bb7ce4927cc875462da25e1ed92f9e45ace5b6ee00b7530b961ccf0be956c05f`, or
   `6c002cc60ff5c4adc951598702efdc3032a9508c02360eb53134a013dd430b4e` sorted byte-wise.
 - **The replay:** `d6050ab5` gives back all 144 of the second sitting's steps (section 2's method).
-- **Final checks:** [[FINAL]]
+- **Final checks:** On `5cd3f1c9`, with `main` at `2c395a4c` (fetched again; it had not moved).
+  - **The full suite** ran once, in WSL under Node v20.20.2, with `TZ=UTC`, 8 workers and the suite lock. It exited
+    0. `Test Files  1794 passed | 16 skipped (1810)`. `Tests  44389 passed | 231 skipped (44620)`. No file failed to
+    load.
+  - At `d6050ab5` the suite had 1 failed row (N-4) and 44,387 passed. The 2 more passing rows here are N-4, now
+    re-planted, and the C-6 row.
+  - **`lint:gate`** exited 0, in WSL.
+  - **A vite build** of an LF archive of `5cd3f1c9` gives all 129 dist files byte-identical to `main`'s build, CSS
+    included. It prints the same 4 css-syntax warnings `main`'s build prints.
+  - The one commit after these checks only fills in these results in this report.
 
 ## 10. Limits
 
