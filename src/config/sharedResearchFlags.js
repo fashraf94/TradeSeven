@@ -136,3 +136,28 @@ export const SHARED_RESEARCH_QUESTIONS_MODES = Object.freeze(['off', 'on']);
  */
 // Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
 export const SHARED_RESEARCH_QUESTIONS_MODE = 'on';
+
+/** The walked states of SHARED_RESEARCH_FORM_MODE. */
+export const SHARED_RESEARCH_FORM_MODES = Object.freeze(['off', 'allowlist']);
+
+/**
+ * SHARED_RESEARCH_FORM_MODE — the research form, slice A (beta task 1.2): the form's server path beside the builder.
+ * The agent fills a fixed form (candidates in pass 1; the question, one dated fact, the wrong-if, peers and the next
+ * check date in pass 2) through one new action, `form`, on the research route. Who may use Shared Research at all is
+ * still SHARED_RESEARCH_MODE above; the builder and its card are untouched at every value.
+ *
+ * A STRING ('off' | 'allowlist'), resolved at CALL time by sharedResearchFormMode()
+ * (api/_utils/sharedResearch/gate.js), which maps any other value — or a read that throws — to 'off'. Read once per
+ * request by the route, never at module scope.
+ *
+ *   'off'        nothing changes: the `form` action answers as an unknown action does, and every other answer, stored
+ *                record and test is today's.
+ *   'allowlist'  a uid the cockpit's SERVER-SIDE allowlist admits (isCockpitOwnerAllowlisted, read at call time) may
+ *                open and run a form session (stamped `shape: 'form'` at open; the stamp never changes).
+ *
+ * RUNWAY: 'off' ships with slice A (the server and its exam, dark) and stays 'off' through slice B (the screen, dark);
+ * then the founder's own one-line PR moves it to 'allowlist' with its pin. Never a build PR.
+ * ROLLBACK: move the literal back to 'off' with its pin: the form action answers as an unknown action; a stored form stays on its session.
+ */
+// Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
+export const SHARED_RESEARCH_FORM_MODE = 'off';

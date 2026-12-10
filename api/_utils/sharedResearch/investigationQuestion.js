@@ -10,7 +10,7 @@
 // The research record's own `question` never changes (N-11).
 
 import { INVESTIGATION_QUESTION_MAX } from '../../../src/constants/sharedResearch.js';
-import { forbiddenIn, strayTickersOf, sentencesOf, numberTokensOf } from './stepSchema.js';
+import { forbiddenIn, strayTickersOf, sentencesOf, numberTokensOf, removalUnitsOf } from './stepSchema.js';
 import { builderWordingOf, NAMES_A_PRICE } from './thesisWords.js';
 import { gameUniverse } from './companies.js';
 import { cleanPlayerText } from './session.js';
@@ -46,22 +46,30 @@ const ASKED_ADVICE = /\bshould\s+(?:I|we|you|investors|players?)\s+(?:buy|sell|s
  * named (NAMES_A_PRICE), no advice asked as a question; and no single sentence of the player's words handed back. The
  * rule's name when it fails; a dropped proposal stores nothing.
  * @param {object} output   the parsed model answer
- * @param {{ observation: string, universe?: object, partnerName?: string|null }} p
+ *
+ * Beta task 1.2 (the research form, ruling R5) passes `form`: `{ namesAPrice, scanUniverse }`. `namesAPrice` replaces the
+ * price check with the form's narrower one (a price target or a forecast level for the stock — fault 3: "share price"
+ * and the player's own "$10 billion" are no target); `scanUniverse` is the stray-ticker scan's universe (the form reads
+ * the same word list the checker uses, small thing 1); and the sentence count and the forbidden check read whole
+ * removal units (fault 4: never a split after "U.S."). With no `form` every rule reads exactly as before.
+ * @param {{ observation: string, universe?: object, partnerName?: string|null, form?: { namesAPrice: RegExp, scanUniverse?: object }|null }} p
  * @returns {{ ok: true, text: string } | { ok: false, rule: string }}
  */
-export function proposedQuestionOf(output, { observation, universe = gameUniverse, partnerName = null } = {}) {
+export function proposedQuestionOf(output, { observation, universe = gameUniverse, partnerName = null, form = null } = {}) {
   const text = clean(output?.question);
+  const sentences = form ? removalUnitsOf : sentencesOf;
+  const priceCheck = form ? form.namesAPrice : NAMES_A_PRICE;
   if (!text) return { ok: false, rule: 'empty' };
   if (text.length < PROPOSED_QUESTION_MIN || text.length > PROPOSED_QUESTION_MAX) return { ok: false, rule: 'length' };
-  if (sentencesOf(text).length !== 1) return { ok: false, rule: 'not_one_sentence' };
+  if (sentences(text).length !== 1) return { ok: false, rule: 'not_one_sentence' };
   if (!text.endsWith('?')) return { ok: false, rule: 'not_a_question' };
-  if (forbiddenIn(text, { partnerName }).length > 0 || ASKED_ADVICE.test(text)) return { ok: false, rule: 'forbidden' };
+  if (forbiddenIn(text, form ? { partnerName, units: true } : { partnerName }).length > 0 || ASKED_ADVICE.test(text)) return { ok: false, rule: 'forbidden' };
   if (builderWordingOf(text, partnerName)) return { ok: false, rule: 'builder_wording' };
-  if (NAMES_A_PRICE.test(text)) return { ok: false, rule: 'names_a_price' };
-  if (strayTickersOf(text, universe).length > 0) return { ok: false, rule: 'stray_ticker' };
+  if (priceCheck.test(text)) return { ok: false, rule: 'names_a_price' };
+  if (strayTickersOf(text, form?.scanUniverse ?? universe).length > 0) return { ok: false, rule: 'stray_ticker' };
   const theirs = new Set(numberTokensOf(observation));
   if (numberTokensOf(text).some((n) => !theirs.has(n))) return { ok: false, rule: 'unsupported_number' };
-  if ([observation, ...sentencesOf(clean(observation))].some((s) => wordsOf(s) === wordsOf(text))) return { ok: false, rule: 'player_words' };
+  if ([observation, ...sentences(clean(observation))].some((s) => wordsOf(s) === wordsOf(text))) return { ok: false, rule: 'player_words' };
   return { ok: true, text };
 }
 

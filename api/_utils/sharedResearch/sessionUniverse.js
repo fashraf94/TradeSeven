@@ -30,7 +30,7 @@ import { SHARED_RESEARCH_UNIVERSE_MODE, SHARED_RESEARCH_UNIVERSE_MODES } from '.
 import { readPracticeFieldFounderList } from '../practiceField/playerList.js';
 import { researchUniverse as researchList, isResearchStock, researchNameOf } from '../researchUniverse.js';
 import { RESEARCH_DIRECTORY } from '../researchDirectory.js';
-import { gameUniverse, coreNameOf } from './companies.js';
+import { gameUniverse, coreNameOf, isSameCompany } from './companies.js';
 import { EVERYDAY_NAMES } from './everydayNames.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 
@@ -150,6 +150,32 @@ export function lookupName(name) {
   if (exact.size !== 1 || all.size !== 1) return null;
   const [symbol] = exact;
   return researchList.has(symbol) && !researchList.retired(symbol) ? symbol : null;
+}
+
+/**
+ * Beta task 1.2 (the research form, fault 1), the form path only: a company named in words, on the GAME list — the one
+ * game symbol whose name (gameCompanyNames.js) the game list's own word rule says it is (companies.js isSameCompany:
+ * every word of it is a word of that name, so "Chipotle" and "Home Depot" are Chipotle Mexican Grill and The Home
+ * Depot), when EXACTLY ONE company could be meant and it is not retired; else null, never a guess ("Constellation" is
+ * Constellation Energy's word and Constellation Brands'; "Alphabet" is two share classes, GOOG and GOOGL). Symbols are
+ * resolveSymbol's; a name of fewer than three letters reads as none. `research`: on a research session the directory's
+ * research-only companies count among those that could be meant, so a name one of them also answers to ("Apple": Apple
+ * Hospitality REIT) gives no game company.
+ */
+const GAME_LOOKUPS = new Map();
+export function lookupGameName(name, { research = false } = {}) {
+  const c = String(name ?? '').normalize('NFKC').trim();
+  if (lookupKeyOf(c).length < 3) return null;
+  const memo = `${research ? 'r' : 'g'}|${c}`;
+  if (GAME_LOOKUPS.has(memo)) return GAME_LOOKUPS.get(memo);
+  // the word rule alone (no symbol given, so a word that is also a symbol, "Meta", is read as the name it is)
+  const isName = (symbol, stored) => isSameCompany(c, { symbol: null, name: stored }, gameUniverse);
+  const hits = Object.entries(GAME_COMPANY_NAMES).filter(([symbol, stored]) => isName(symbol, stored)).map(([symbol]) => symbol);
+  let found = hits.length === 1 && gameUniverse.has(hits[0]) && !gameUniverse.retired(hits[0]) ? hits[0] : null;
+  if (found && research && Object.entries(RESEARCH_DIRECTORY).some(([symbol, [stored]]) => isResearchStock(symbol) && isName(symbol, stored))) found = null;
+  if (GAME_LOOKUPS.size > 5000) GAME_LOOKUPS.clear();
+  GAME_LOOKUPS.set(memo, found);
+  return found;
 }
 
 const EVERYDAY_BY_SYMBOL = new Map();
