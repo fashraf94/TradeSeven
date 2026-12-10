@@ -17,6 +17,12 @@
 // One folder holds one kind of run: its modes.json (dry or real, the script, the flags, the models) must match, and every
 // record carries its runMode. The dry run's caps ledger is the folder's ledger.json; every real run shares ONE ledger,
 // `real-ledger.json` at the output root, and a real run is stopped by a `.partial.json` in any real folder.
+//
+// SITTINGS (beta task 1.1, section 5). The exam is sat more than once; each sitting has a name from SITTINGS. The first
+// is the default and is exactly as above: its folders and its real ledger at the output root. A later sitting
+// (`after-1-1`) keeps its own folders and its own real ledger under `sittings/<name>/`, with the same caps (only ever
+// lowered). The guard against another checkout refuses a second copy of the SAME sitting; a sitting held elsewhere
+// never stops another one. A name not listed is refused: a new name would be a new ledger, with fresh caps.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -31,6 +37,15 @@ import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMar
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** The exam's sittings: the first (the default) and the one after beta task 1.1. Only these names run. */
+export const FIRST_SITTING = 'first';
+export const SITTINGS = Object.freeze([FIRST_SITTING, 'after-1-1']);
+/** Where a sitting's folders and real ledger live under the output root: the first sitting's at the root itself. */
+export function sittingRootOf(outRoot, sitting = FIRST_SITTING) {
+  if (!SITTINGS.includes(sitting)) throw new Error(`e2: the sitting must be one of ${SITTINGS.join(', ')}, not ${sitting}; nothing sent`);
+  return sitting === FIRST_SITTING ? outRoot : path.join(outRoot, 'sittings', sitting);
+}
 
 /** The documents every investigation's fresh store starts with: the player's agent and the game list's names. */
 export function seedDocs() {
@@ -53,7 +68,8 @@ export function planOf(nCases = CASES.length, runs = 2) {
 
 /**
  * Run the exam. `deps`: { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags }. `opts`:
- * { mode: 'dry'|'real', script: 'letter'|'follow', outName, runs: [1,2], caseIds?: string[], caps?, waitMinutes?, log? }.
+ * { mode: 'dry'|'real', script: 'letter'|'follow', outName, runs: [1,2], caseIds?: string[], caps?, waitMinutes?, log?,
+ *   sitting?: one of SITTINGS (default the first) }.
  * The exam's own test rows also pass: `outRoot` (a temporary folder), `dryModel` / `drySearch` (dry only), `readEnvText`
  * and `world` ({ locksOf, windowOf, sendWindowOf, benchOf, sleep }) in place of the machine's.
  */
@@ -75,7 +91,10 @@ export async function runExam(deps, opts) {
   if (!Array.isArray(runs) || runs.length === 0 || runs.some((r) => r !== 1 && r !== 2) || new Set(runs).size !== runs.length) throw new Error('e2: runs must be 1, 2 or 1,2');
   if (!Array.isArray(blindRuns) || blindRuns.length === 0 || blindRuns.some((r) => r !== 1 && r !== 2) || new Set(blindRuns).size !== blindRuns.length) throw new Error('e2: the blinded runs must be 1 or 1,2');
   if (!BOTH_EMPTY_RULES.includes(bothEmpty)) throw new Error(`e2: the both-empty rule must be one of ${BOTH_EMPTY_RULES.join(', ')}`);
-  const dir = path.join(outRoot, outName);
+  // the sitting: its own root (the first sitting's is the output root itself), checked before anything is written
+  const { sitting = FIRST_SITTING } = opts;
+  const root = sittingRootOf(outRoot, sitting);
+  const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const cases = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
 
@@ -83,6 +102,8 @@ export async function runExam(deps, opts) {
     SHARED_RESEARCH_MODE: flags.SHARED_RESEARCH_MODE, SHARED_RESEARCH_BUILDER_MODE: flags.SHARED_RESEARCH_BUILDER_MODE,
     SHARED_RESEARCH_QUESTIONS_MODE: flags.SHARED_RESEARCH_QUESTIONS_MODE, SHARED_RESEARCH_UNIVERSE_MODE: flags.SHARED_RESEARCH_UNIVERSE_MODE,
     models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode, blindRuns: [...blindRuns].sort(), bothEmpty,
+    // a later sitting is pinned in its folders; the first sitting's modes.json is exactly as before
+    ...(sitting === FIRST_SITTING ? {} : { sitting }),
   };
   const modesFile = path.join(dir, 'modes.json');
   if (existsSync(modesFile)) {
@@ -91,7 +112,7 @@ export async function runExam(deps, opts) {
     if (differ.length) throw new Error(`e2: folder "${outName}" holds another kind of run (${differ.join(', ')} differ); nothing sent — use another folder`);
   }
   writeFileSync(modesFile, json(modes));
-  log(`[e2] ${mode} run "${outName}", script ${script}: ${cases.length} cases x runs ${runs.join(',')}`);
+  log(`[e2] ${mode} run "${outName}", script ${script}: ${cases.length} cases x runs ${runs.join(',')}${sitting === FIRST_SITTING ? '' : `; sitting ${sitting} (${root})`}`);
   log(`[e2] modes: ${Object.entries(modes).filter(([k]) => k.startsWith('SHARED')).map(([k, v]) => `${k}=${v}`).join(' ')}`);
 
   seam.pricing = { costUsd: modelTurn.costUsd, MODEL_PRICES: modelTurn.MODEL_PRICES };
@@ -107,7 +128,8 @@ export async function runExam(deps, opts) {
   const guard = installFetchGuard(mode === 'real' ? [MODEL_HOST, SEARCH_HOST] : []);
   seam.transport = mode === 'real' ? 'real' : (opts.dryModel ?? fakeModel());
   seam.searchTransport = mode === 'real' ? 'real' : (opts.drySearch ?? fakeSearch());
-  const ledgerFile = mode === 'real' ? path.join(outRoot, 'real-ledger.json') : path.join(dir, 'ledger.json');
+  // every real run of one sitting shares that sitting's ledger (the first sitting's: the output root's, as before)
+  const ledgerFile = mode === 'real' ? path.join(root, 'real-ledger.json') : path.join(dir, 'ledger.json');
   const prior = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
   const ledger = makeLedger(caps, prior, (state) => writeFileSync(ledgerFile, json(state)));
   seam.ledger = ledger;
@@ -116,14 +138,17 @@ export async function runExam(deps, opts) {
   const recordFile = (id) => path.join(dir, 'records', `${id}.json`);
   const partialFile = (id) => path.join(dir, 'records', `${id}.partial.json`);
   if (mode === 'real') {
-    // every real run's ledger and folders live in one checkout: a real run elsewhere would start with fresh caps (review E2F-5)
-    const elsewhere = world.realRunsElsewhereOf(outRoot);
+    // every real run's ledger and folders of ONE sitting live in one checkout: a second copy elsewhere would start with
+    // fresh caps (review E2F-5). Another sitting held elsewhere does not stop this one (section 5).
+    const elsewhere = world.realRunsElsewhereOf(root, sitting);
     if (elsewhere.length) throw new Error(`e2: a real E2 run is in another checkout (${elsewhere.join(', ')}); nothing sent — resume it there, or the founder decides`);
   }
-  // a .partial.json in this folder (or, for a real run, in any real folder) stops the run: looked for now, again once this
-  // run's own lock is taken, and before each investigation (review E2F-7)
+  // a .partial.json in this folder (or, for a real run, in any real folder of this checkout — this sitting's and the
+  // first sitting's) stops the run: looked for now, again once this run's own lock is taken, and before each
+  // investigation (review E2F-7)
+  const realHere = () => [...new Set([root, outRoot].map((r) => path.resolve(r)))].flatMap((r) => realFoldersOf(r));
   const stopOnPartials = (when) => {
-    const folders = mode === 'real' ? [dir, ...realFoldersOf(outRoot).filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
+    const folders = mode === 'real' ? [dir, ...realHere().filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
     const partials = folders.flatMap((d) => {
       try { return readdirSync(path.join(d, 'records')).filter((f) => f.endsWith('.partial.json')).map((f) => `${path.basename(d)}/${f}`); } catch { return []; }
     });
@@ -233,7 +258,7 @@ export async function runExam(deps, opts) {
   writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records, { skip })));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
-  return { dir, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };
+  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };
 }
 
 /** The machine's window, locks and bench, as the real run reads them (test rows pass their own). */
@@ -243,7 +268,7 @@ export const REAL_WORLD = Object.freeze({
   sendWindowOf: () => windowAt(),
   benchOf: () => benchLock(benchDirOf()),
   sleep: (ms) => sleep(ms),
-  realRunsElsewhereOf: (outRoot) => realRunsElsewhere(outRoot),
+  realRunsElsewhereOf: (root, sitting) => realRunsElsewhere(root, undefined, sitting),
 });
 
 /** Before each send (seam.canSend) and each action (canAct): null, or why not — the window, then the bench's save. */
@@ -276,15 +301,18 @@ export function haltOf(record) {
 }
 
 /**
- * A real E2 run's ledger or folder in another checkout (the main one, or another worktree): every real run's ledger and
- * folders must live in one place, or a run started elsewhere would begin with fresh caps (review E2F-5).
+ * A real E2 run's ledger or folder of the same sitting in another checkout (the main one, or another worktree): every
+ * real run's ledger and folders of one sitting must live in one place, or a run started elsewhere would begin with fresh
+ * caps (review E2F-5). `outRoot`: this sitting's root here. Only the same sitting's root is looked at in each checkout:
+ * the first sitting's ledger and folders elsewhere never stop a later sitting (section 5), and the first sitting looks
+ * exactly where it did before.
  */
 /** Two folders are one when their resolved paths match, case aside (Windows). */
 export const sameFolder = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-export function realRunsElsewhere(outRoot, parents = outputParents()) {
+export function realRunsElsewhere(outRoot, parents = outputParents(), sitting = FIRST_SITTING) {
   const hits = [];
   for (const parent of parents) {
-    const root = path.join(parent, 'agent-evals', EXPERIMENT);
+    const root = sittingRootOf(path.join(parent, 'agent-evals', EXPERIMENT), sitting);
     if (sameFolder(root, outRoot)) continue;
     const ledger = path.join(root, 'real-ledger.json');
     if (existsSync(ledger)) hits.push(ledger);
