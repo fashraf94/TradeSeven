@@ -32,11 +32,11 @@ import {
 } from './stepSchema.js';
 import { gameUniverse, resolveSymbol, nameAsTickerOf, isSameCompany, namesCompany, coreNameOf, splitRole } from './companies.js';
 import { EVERYDAY_NAMES } from './everydayNames.js';
-import { lookupGameName, lookupKeyOf, soleRunsOf } from './sessionUniverse.js';
+import { lookupGameName, lookupKeyOf, lookupName, soleRunsOf } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
-import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_RELATIVE_DATE } from './formWords.js';
+import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_CONFIDENCE_ASKED, FORM_RELATIVE_DATE } from './formWords.js';
 import { BUILDER_FORECAST } from './thesisWords.js';
 import { FORM_FINDING_KINDS, PREMISE_STATES } from './formSchema.js';
 import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
@@ -53,21 +53,28 @@ const NUMBER_WORD = `(?:${Object.keys(NUMBER_WORDS).join('|')})`;
 const PERCENT_WORDS = new RegExp(String.raw`\b(${NUMBER_WORD})(?:[-\s](${NUMBER_WORD}))?\s+(?:percent|per\s+cent)\b`, 'gi');
 const FRACTIONS = Object.freeze({ half: 50, halves: 50, third: 100 / 3, thirds: 100 / 3, quarter: 25, quarters: 25, fifth: 20, fifths: 20, tenth: 10, tenths: 10 });
 const COUNTS = Object.freeze({ a: 1, one: 1, two: 2, three: 3, four: 4 });
-const SHARE_OF_PRICE = /\b(?:by\s+(?:(?:more\s+than|over|at\s+least|nearly|almost|about|roughly|around|close\s+to)\s+)?(?:(a|one|two|three|four)[-\s])?(half|halves|thirds?|quarters?|fifths?|tenths?)\b|in\s+(half)\b|(a|one|two|three|four)[-\s](half|thirds?|quarters?|fifths?|tenths?)\s+of\s+(?:its|their|the)\b)/gi;
+/** A fraction that names a period or a count, never a share of the price: "half-year", "third-quarter results" (review R3-5). */
+const NOT_A_PERIOD = String.raw`(?![-\u2013]|\s+(?:quarters?|half|years?|period|time|round|results?|earnings|report)\b)`;
+const SHARE_OF_PRICE = new RegExp(String.raw`\b(?:by\s+(?:(?:more\s+than|over|at\s+least|nearly|almost|about|roughly|around|close\s+to)\s+)?(?:(a|one|two|three|four)[-\s])?(half|halves|thirds?|quarters?|fifths?|tenths?)\b${NOT_A_PERIOD}|in\s+(half)\b${NOT_A_PERIOD}|(a|one|two|three|four)[-\s](half|thirds?|quarters?|fifths?|tenths?)\s+of\s+(?:its|their|the)\b)`, 'gi');
+/**
+ * A multiple of the stock's own price: "the shares halve", "the stock could double" — the stock, its shares, price or
+ * value just before it, the verb taking no object. Never "a double-digit drop", "by double digits", "after it doubled
+ * its dividend" or "the next Bitcoin halving" (review R3-5). When the reading is not sure, nothing is read (rule 7).
+ */
+const STOCK_MULTIPLE = new RegExp(String.raw`\b(?:stock|shares?|price|value)\b[^.!?,;]{0,24}?\b(doubl|tripl|halv)(?:e|es|ed|ing)\b(?![-\u2013]|\s+(?:digits?|its|their|the|a|an|his|her|our)\b)`, 'gi');
+const MULTIPLES = Object.freeze({ doubl: 100, tripl: 200, halv: 50 });
 /**
  * The percents a text states, as numbers: in digits ("15%", "15 percent", "15 per cent"), in words ("fifteen percent",
  * "twenty-five per cent"), as a share of the price ("by half", "by more than a fifth", "two-thirds of its value", "cut in
- * half") and as a multiple ("doubles", "halves"). A price wrong-if's percent is the list's, so no other may stand in its
- * words (review R2-5).
+ * half") and as a multiple of the stock's own price ("the shares halve"). A price wrong-if's percent is the list's, so no
+ * other may stand in its words (review R2-5).
  */
 function percentsIn(text) {
   const s = String(text ?? '');
   const out = [...s.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
   for (const m of s.matchAll(PERCENT_WORDS)) out.push(NUMBER_WORDS[m[1].toLowerCase()] + (m[2] ? NUMBER_WORDS[m[2].toLowerCase()] : 0));
   for (const m of s.matchAll(SHARE_OF_PRICE)) out.push(COUNTS[(m[1] ?? m[4] ?? 'a').toLowerCase()] * FRACTIONS[(m[2] ?? m[3] ?? m[5]).toLowerCase()]);
-  if (/\bdoubl(?:e|es|ed|ing)\b/i.test(s)) out.push(100);
-  if (/\btripl(?:e|es|ed|ing)\b/i.test(s)) out.push(200);
-  if (/\bhalv(?:e|es|ed|ing)\b/i.test(s)) out.push(50);
+  for (const m of s.matchAll(STOCK_MULTIPLE)) out.push(MULTIPLES[m[1].toLowerCase()]);
   return out;
 }
 /** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */
@@ -409,39 +416,75 @@ const LINK_REASONS = Object.freeze({
 const spelledOf = (t) => {
   const s = String(t ?? '').normalize('NFKC');
   const words = (x) => x.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim();
-  return ` ${words(s.replace(/['\u2019]/g, ''))} ~ ${words(s.replace(/['\u2019]s\b/gi, '').replace(/['\u2019]/g, ''))} `;
+  return ` ${words(s.replace(/['\u2018\u2019]/g, ''))} ~ ${words(s.replace(/['\u2018\u2019]s\b/gi, '').replace(/['\u2018\u2019]/g, ''))} `;
 };
-/** Does a spelled text hold this run of words ("novo nordisk")? With `capital`, only where it begins with a capital. */
-function holdsRun(spelled, run, { capital = false } = {}) {
-  const lower = spelled.toLowerCase();
+/** Lower case that keeps every index: a letter whose lower case is longer ("İ") stays as written (review R3-9). */
+const lowerKeepingIndex = (s) => s.replace(/[\s\S]/gu, (c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; });
+/** Does a listed name begin with a capital letter ("Meta" does; "3M" and "eBay" do not)? */
+const capitalOf = (s) => /^\p{Lu}/u.test(String(s ?? '').trim());
+/**
+ * Is the run at `at` part of another listed company's name in this text — "Southern" in "Norfolk Southern", or in
+ * "Southern Copper"? The word before it and the word after it are tried with it, by the game list's lookup and the
+ * directory's: the longer name wins (review R3-6).
+ */
+function inAnotherName(spelled, at, run, symbol) {
+  const said = spelled.slice(at + 1, at + 1 + run.length);
+  const before = spelled.slice(0, at).trim().split(' ').pop();
+  const after = spelled.slice(at + 2 + run.length).trim().split(' ')[0];
+  const phrases = [before && before !== '~' ? `${before} ${said}` : null, after && after !== '~' ? `${said} ${after}` : null];
+  return phrases.some((p) => {
+    if (!p) return false;
+    const s = lookupGameName(p) ?? lookupName(p);
+    return s !== null && s !== symbol;
+  });
+}
+/**
+ * Place names that begin a listed company's name and no other's: alone, each is the place ("Taiwan's exports", "Miami"),
+ * never the company (review R3-6). The company stays named by more of its name ("Taiwan Semiconductor") or an everyday
+ * name ("TSMC"). The places among the 1,909 one-word runs that name one company alone, on 10 Dec 2026.
+ */
+const PLACE_WORDS = new Set(['alaska', 'albany', 'argentina', 'atlantic', 'british', 'camden', 'china', 'cincinnati', 'cleveland', 'dutch', 'east',
+  'eastern', 'german', 'jersey', 'korea', 'louisiana', 'manchester', 'manhattan', 'miami', 'nevada', 'newjersey', 'nordic', 'norfolk',
+  'northeast', 'norwegian', 'portland', 'puerto', 'sonoma', 'south', 'taiwan', 'toronto']);
+/**
+ * Does a spelled text hold this run of words ("novo nordisk")? With `capital`, only where it begins with a capital;
+ * with `own`, only where `own(at, run)` holds.
+ */
+function holdsRun(spelled, run, { capital = false, own = () => true } = {}) {
+  const lower = lowerKeepingIndex(spelled);
   for (let at = lower.indexOf(` ${run} `); at >= 0; at = lower.indexOf(` ${run} `, at + 1)) {
     const first = spelled[at + 1];
-    if (!capital || first !== first.toLowerCase()) return true;
+    if ((!capital || first !== first.toLowerCase()) && own(at, run)) return true;
   }
   return false;
 }
 /**
- * Does a text name this company, on the form's strict reading (review R2-6, and the refuter's own find in round 2)? Its
- * symbol as a word (three or more letters, as namesCompany reads one); its whole listed name as lookupKeyOf reads it
- * ("Home Depot", "GE Vernova", "Deere"); a listed everyday name ("TSMC", "Google"); or, written with a capital, a run of
- * its name's words that no other listed company's name holds ("Meta", "Robinhood", "Schwab", "Novo Nordisk"; one word
- * alone only as the name's first word or a two-word name's second) — never a word other names hold too: "home" is not
- * The Home Depot, "Semiconductor" not Taiwan Semiconductor, "Markets" not Robinhood Markets, "Mexican" not Chipotle
- * Mexican Grill. A link, the dated fact, a peer and the match check read this one. The check that a link names more
- * than one company keeps namesCompany's looser reading, which only ever blocks.
+ * Does a text name this company, on the form's strict reading (reviews R2-6, R3-6, and the refuter's own find in round
+ * 2)? Its symbol as a word (three or more letters, in capitals, as namesCompany reads one); its whole listed name as
+ * lookupKeyOf reads it ("Home Depot", "GE Vernova", "Deere"); a listed everyday name ("TSMC", "Google"); or a run of its
+ * name's words that no other listed company's name holds ("Meta", "Robinhood", "Schwab", "Novo Nordisk"; one word alone
+ * only as the name's first word or a two-word name's second, and never a place: "Taiwan"). Each is written as the name
+ * is listed, with its capital ("Southern", never "the southern U.S."; "3M" and "eBay" need none), and not inside another
+ * listed company's longer name ("Norfolk Southern"). Never a word other names hold too: "home" is not The Home Depot,
+ * "Markets" not Robinhood Markets, "Mexican" not Chipotle Mexican Grill, a bare "Constellation" neither company.
+ * The dated fact, a peer and the match check read this one. A link reads namesCompany, "the existing name check" of
+ * prompt §2.1 (review R3-7, the founder's question); so does the check that a link names more than one company.
  */
 export function namesStockOf(text, { symbol, name }) {
   const t = String(text ?? '');
   if (namesCompany(t, { symbol, name: '' })) return true; // the symbol alone: an empty name reads no name
   const spelled = spelledOf(t);
+  // written as the name is listed: with its capital ("Southern", never "the southern U.S."; "3M" has none), and not inside
+  // another listed company's longer name ("Norfolk Southern") — review R3-6
+  const own = (at, run) => !inAnotherName(spelled, at, run, symbol);
   const key = lookupKeyOf(name);
-  if (key.length >= 2 && holdsRun(spelled, key)) return true;
-  if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday)))) return true;
+  if (key.length >= 2 && holdsRun(spelled, key, { capital: capitalOf(name), own })) return true;
+  if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday), { capital: capitalOf(everyday), own }))) return true;
   // one word alone only as a name's first word, or as a two-word name's second ("Schwab", "Heinz"): an inner word is
   // too often an ordinary one ("Mexican" of Chipotle Mexican Grill)
   const words = key.split(' ');
-  const alone = (run) => run.length >= 4 && (run === words[0] || (words.length === 2 && run === words[1]));
-  return soleRunsOf(name, symbol).some((run) => (run.includes(' ') || alone(run)) && holdsRun(spelled, run, { capital: true }));
+  const alone = (run) => run.length >= 4 && !PLACE_WORDS.has(run) && (run === words[0] || (words.length === 2 && run === words[1]));
+  return soleRunsOf(name, symbol).some((run) => (run.includes(' ') || alone(run)) && holdsRun(spelled, run, { capital: capitalOf(name), own }));
 }
 
 /**
@@ -455,7 +498,9 @@ function linkOf(ref, company, { resolveRef, urls, known }) {
   if (f.status !== 'verified' || f.kind === 'inference' || f.source?.recordKind !== 'retrieval') return { ok: false, reason: 'link_not_verified', finding: f };
   if (!urls.has(f.source.url)) return { ok: false, reason: 'link_not_from_search', finding: f };
   if (f.symbol) return f.symbol === company.symbol ? { ok: true, finding: f } : { ok: false, reason: 'link_other_company', finding: f };
-  if (!namesStockOf(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
+  // "the company's name in its text by the existing name check" (prompt §2.1): namesCompany, the letter; the stricter
+  // namesStockOf reads the fact, the peers and the match check (review R3-7, a question for the founder)
+  if (!namesCompany(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
   const others = known.filter((k) => !sameCompany(k, company) && namesCompany(f.fact, { symbol: k.symbol, name: k.name }));
   return others.length > 0 ? { ok: false, reason: 'link_names_many', finding: f } : { ok: true, finding: f };
 }
@@ -675,7 +720,7 @@ function passTwoOf(kind, output, x) {
   if (fields.question.state !== 'filled' && output.question != null) {
     const proposed = proposedQuestionOf({ question: output.question }, { observation, universe, partnerName, form: { namesAPrice: FORM_NAMES_A_PRICE, scanUniverse: scan.universe } });
     // the form's own honesty words on the question too: a confidence word, a forecast (review R2-4)
-    const wordsWhy = proposed.ok ? wordsFailOf(proposed.text, { partnerName }) : null;
+    const wordsWhy = proposed.ok ? (wordsFailOf(proposed.text, { partnerName }) ?? (FORM_CONFIDENCE_ASKED.test(proposed.text) ? 'forecast' : null)) : null;
     const q = wordsWhy ? { ok: false, rule: wordsWhy } : proposed;
     const tooLong = !q.ok && q.rule === 'length' && clean(output.question).length > INVESTIGATION_QUESTION_MAX;
     fields.question = q.ok
