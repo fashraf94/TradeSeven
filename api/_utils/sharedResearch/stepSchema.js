@@ -17,8 +17,12 @@
 //      the partner exchange as source, `unverified`/`inference`; `unresolved` →
 //      `unavailable` with a typed reason. Dates by §15 S-2; the label's
 //      " · undated" when `at` fell back to the read time; the record id by S-3.
-//   2. a symbol resolves only inside the universe; ✗ a ticker-shaped word in
-//      model text that is not in the universe, the index names or ACRONYMS.
+//   2. a symbol resolves only inside the universe. A ticker-shaped word in
+//      model text that is not in the universe, the index names or ACRONYMS
+//      (and that A2's four narrow excuses do not cover — excusingUniverseOf)
+//      costs only where it sits (beta task 1.1, A1): its finding or company
+//      entry is not written, its claim, next action or summary is withheld,
+//      its reply sentence is removed — never the step, and never the word.
 //   3. ✗ a kind outside the model's six (never check_receipt, setup,
 //      observation — observations are the player's — nor idea/next_action,
 //      which the validator writes itself).
@@ -45,8 +49,13 @@ import {
   FINDINGS_MAX, FINDING_ID_PREFIX, currentFindingsOf, isInstant, buildFinding, isSourceUrl,
 } from '../researchRecords/model.js';
 import { RELATIONSHIP_ROLES, ROLE_SEPARATOR, UNRESOLVED_REASONS } from '../../../src/constants/sharedResearch.js';
-import { gameUniverse, resolveSymbol, namesCompany, isSameCompany, nameAsTickerOf } from './companies.js';
+import { gameUniverse, resolveSymbol, namesCompany, isSameCompany, nameAsTickerOf, splitRole, leadNameOf } from './companies.js';
 import { METHOD_SOURCE, methodMarkersFor } from './method.js';
+// Beta task 1.1, A2: the guard reads every symbol the game list or the directory holds (through the session universe,
+// ruling Q-2 A); rule (a) reads the game companies' names (ruling Q-3); rule (b) reads the approved word list.
+import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
+import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
+import { EXCUSED_WORDS } from './excusedWords.js';
 
 /**
  * Capital words that are not tickers (the scan's allowance). A COPY of the
@@ -177,6 +186,64 @@ export function maskStrayTickers(text, universe = gameUniverse) {
   return stray.size ? String(text).replace(TICKERISH, (w) => (stray.has(w) ? STRAY_TICKER_MASK : w)) : text;
 }
 
+// ── A2: the validators' narrow excuses (beta task 1.1) ──────────────────────────
+//
+// The step and builder validators scan with a wider universe than the default one above: its `allowsWord` also
+// excuses (a) a ticker-shaped word of a game company's name ("KLA" of "KLA Corporation"), (b) a word of the approved
+// list (excusedWords.js: "CNBC", "DRAM") and (d) a capital word inside a company name the answer (or the record, from
+// an earlier step) gives with no resolved symbol, when another word of that name is not ticker-shaped ("SK" of "SK
+// Hynix"). Rule (c) (a hyphen join) excused none of the first sitting's words and is not built (ruling, change 3).
+// THE GUARD: a symbol on the game list or in the directory is never excused, by any rule — "UTI" of "Patterson-UTI"
+// and "CMC" of "CMC Markets" stay stray. Nothing else reads this universe: the default scan does not move.
+
+const EXCUSED = new Set(EXCUSED_WORDS);
+/** A symbol the game list or the directory holds (the guard): never excused. */
+const isAnySymbol = (w) => { const s = w.replace('.', '-'); return gameUniverse.has(s) || RESEARCH_SESSION_UNIVERSE.has(s); };
+/** Rule (a): the ticker-shaped words of the 228 game companies' names. */
+const GAME_NAME_WORDS = new Set(Object.values(GAME_COMPANY_NAMES).flatMap((n) => String(n).match(TICKERISH) || []));
+/** A word that could be a ticker: one to five capitals, with at most one dotted or hyphened letter ("BRK.B"). */
+const TICKER_SHAPED = /^[A-Z]{1,5}(?:[.-][A-Z])?$/;
+/**
+ * Rule (d): the capital words of a company name that are excused — only when the name has another word that is not
+ * ticker-shaped ("SK Hynix" excuses "SK"; "SKX" alone excuses nothing).
+ */
+export function nameCapitalWordsOf(name, { candidate = '' } = {}) {
+  // review A-2: a word in brackets is a ticker written beside the name ("Berkshire Hathaway (BRK.A)"), and the entry's
+  // own candidate is the symbol it claims — neither is a word of the name, so neither is excused
+  const n = String(name ?? '').normalize('NFKC').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+  const words = n.split(/[^\p{L}\p{N}.]+/u).map((w) => w.replace(/\.+$/, '')).filter(Boolean);
+  if (!words.some((w) => !TICKER_SHAPED.test(w))) return [];
+  const own = String(candidate ?? '').trim().toUpperCase().replace(/-/g, '.');
+  return (n.match(TICKERISH) || []).filter((w) => own === '' || w.replace(/-/g, '.') !== own);
+}
+/**
+ * The validators' scan universe: the session's own, with A2's excuses added to its `allowsWord`. `names`: the company
+ * names rule (d) reads (none: rules (a) and (b) only).
+ */
+export function excusingUniverseOf(universe = gameUniverse, { names = [] } = {}) {
+  const fromNames = new Set(names.flatMap((x) => (typeof x === 'string' ? nameCapitalWordsOf(x) : nameCapitalWordsOf(x?.name, { candidate: x?.candidate }))));
+  const own = typeof universe.allowsWord === 'function' ? universe.allowsWord : null;
+  const allowsWord = (w) => (own !== null && own(w) === true) || (!isAnySymbol(w) && (EXCUSED.has(w) || GAME_NAME_WORDS.has(w) || fromNames.has(w)));
+  return Object.freeze({ ...universe, allowsWord });
+}
+/** The names of companies with no resolved symbol the record already holds (its leads: "{Role} · {name}: {fact}"). */
+function recordLeadNamesOf(current) {
+  return current.filter((f) => (f?.kind === 'relationship' || f?.kind === 'product') && typeof f.symbol !== 'string')
+    .map((f) => leadNameOf(f.kind === 'relationship' ? splitRole(f.fact).rest : f.fact)).filter(isNameShaped);
+}
+/** Words that may sit inside a company's name in lower case ("Bank of America", "Procter & Gamble"). */
+const NAME_LINKS = new Set(['of', 'and', '&', 'the', 'de', 'du', 'la', 'y']);
+/**
+ * Does a lead read as a company's name (review A-6)? At most 60 characters and six words, no sentence punctuation, and
+ * each word starts with a capital or a digit or is a link word — never sentence text ("Memory makers — SK Hynix leads…").
+ */
+export function isNameShaped(lead) {
+  const s = typeof lead === 'string' ? lead.trim() : '';
+  if (!s || s.length > 60 || /[—–:;!?]/.test(s)) return false;
+  const words = s.split(/\s+/);
+  return words.length <= 6 && words.every((w) => /^[\p{Lu}\p{N}]/u.test(w) || NAME_LINKS.has(w.toLowerCase()));
+}
+
 /**
  * Learning claims (rulebook §2.4, §4 (6)). The strong words count in a sentence
  * about the agent, the partner (by name too), "I" or "we"; the softer ones —
@@ -232,6 +299,24 @@ export const FORBIDDEN_PATTERNS = Object.freeze({
 /** An imperative "Buy ETN …" / "Sell Eaton …" at a sentence's start (case-sensitive: "Sell-side" and "Short interest" are not advice). */
 const IMPERATIVE = /^\s*(?:Buy|Sell|buy|sell)\s+(?:shares\b|the\s+stock\b|[A-Z][\w.&-]*)/;
 export const sentencesOf = (text) => String(text ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
+
+/**
+ * Change 2 (beta task 1.1): the units a removal takes WHOLE. sentencesOf splits after "Bros.", "Inc." and "U.S."; for a
+ * removal only (A1, C2, the dead end, a refused company), a piece is joined to the next when it ends in one of these
+ * abbreviations — Inc., Corp., Co., Ltd., Bros., U.S., U.K., No., vs., Dr., Mr., Ms., St., Jr., a shortened month or a
+ * single capital initial — or when the next piece starts in lower case. A unit is removed if any piece of it fails, so
+ * a removal never leaves a fragment that changes what stays. sentencesOf itself and the 320 cut do not change.
+ */
+const UNIT_JOIN_END = /(?:(?:^|[\s("'“])(?:Inc|Corp|Co|Ltd|Bros|U\.S|U\.K|No|vs|Dr|Mr|Ms|St|Jr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|[A-Z])|\.[A-Z])\.$/;
+export function removalUnitsOf(text) {
+  const units = [];
+  for (const piece of sentencesOf(text)) {
+    const prev = units.length ? units[units.length - 1] : null;
+    if (prev !== null && (UNIT_JOIN_END.test(prev) || /^\p{Ll}/u.test(piece))) units[units.length - 1] = `${prev} ${piece}`;
+    else units.push(piece);
+  }
+  return units;
+}
 
 /**
  * The forbidden pattern names a text breaks (each sentence on its own, after
@@ -322,7 +407,103 @@ export function heldDatesOf(findings) {
  */
 export function withoutHeldDates(text, dates) {
   if (!dates || dates.length === 0) return String(text ?? '');
-  return withoutDates(text, (x) => dates.some((h) => h.m === x.m && h.d === x.d && (h.y === null || x.y === null || h.y === x.y)));
+  const t = withoutDates(text, (x) => dates.some((h) => h.m === x.m && h.d === x.d && (h.y === null || x.y === null || h.y === x.y)));
+  return withoutHeldYears(t, dates);
+}
+
+// ── C1: a year, a month and year, a day-first date (beta task 1.1) ──────────────
+//
+// One rule, shared by every caller of the number rule (replies, summaries, claims, builder lines, the confirm and the
+// save): a day-first date ("3 January 2025"), a month and year ("January 2023") and a lone year ("in 2023") are excused
+// when a held — Source-backed — finding carries a date in that year, and in that month and on that day where the text
+// writes them. A date that is not excused keeps its numbers, which must then be held as numbers (as before). A
+// quantity is never a year: "2,024 units", "$2023 million", "2024%", "2024m", and a year followed by a count word —
+// when in doubt it is a quantity (ruling Q-8: "2024 deliveries", "2024 units" and "2024 stores" lose their sentence).
+// The month names are capitalized ("may rise" is no date). The held side (heldDatesOf, heldNumbersOf) does not change.
+
+const CAP_MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec';
+const A_YEAR = String.raw`(?:19|20)\d{2}`;
+/** The count words (ruling Q-8): a year followed by one is a quantity. Count nouns only; "2024 sales" reads as a year. */
+const COUNT_WORDS = [
+  'thousand', 'million', 'billion', 'trillion', 'bn', 'mn', 'tn', 'units?', 'stores?', 'shops?', 'outlets?', 'locations?',
+  'branch(?:es)?', 'restaurants?', 'deliver(?:y|ies)', 'vehicles?', 'cars?', 'trucks?', 'buses', 'homes?', 'houses?',
+  'apartments?', 'shares?', 'people', 'persons?', 'employees?', 'staff', 'workers?', 'jobs?', 'customers?', 'clients?',
+  'members?', 'users?', 'subscribers?', 'accounts?', 'households?', 'patients?', 'students?', 'orders?', 'shipments?',
+  'wafers?', 'chips?', 'devices?', 'phones?', 'handsets?', 'computers?', 'servers?', 'GPUs?', 'aircraft', 'planes?',
+  'airplanes?', 'jets?', 'engines?', 'rigs?', 'wells?', 'barrels?', 'tons?', 'tonnes?', 'ounces?', 'pounds?', 'kilograms?',
+  'kg', 'lbs?', 'megawatts?', 'gigawatts?', 'MW', 'GW', 'MWh', 'GWh', 'TWh', 'kWh', 'beds?', 'sites?', 'plants?',
+  'factories', 'facilities', 'flights?', 'passengers?', 'visitors?', 'tickets?', 'games?', 'titles?', 'contracts?',
+  'deals?', 'patents?', 'drugs?', 'doses?', 'trials?', 'loans?', 'policies', 'claims?', 'cases?', 'transactions?',
+  'trades?', 'bets?', 'points?', 'bps', 'basis', 'times', 'dollars?', 'euros?', 'yen', 'yuan', 'items?', 'products?',
+  'models?', 'machines?', 'robots?', 'satellites?', 'launch(?:es)?', 'miles?', 'km', 'kilometers?', 'acres?', 'square',
+  'feet', 'meters?', 'hours?', 'minutes?', 'seconds?', 'days?', 'weeks?', 'months?', 'years?', 'copies', 'downloads?',
+  'views?', 'streams?', 'listings?', 'properties', 'buildings?', 'rooms?', 'seats?', 'cards?', 'votes?', 'deaths?',
+  'tests?', 'vaccines?', 'bottles?', 'boxes', 'pieces', 'nodes', 'cores', 'watts?', 'cycles?', 'calls?', 'messages?',
+  'requests?', 'apps?', 'meals?', 'filings?', 'lawsuits?', 'layoffs?', 'hires?', 'openings?', 'positions?', 'vacancies',
+  'companies', 'firms?', 'banks?', 'funds?', 'investors?', 'traders?', 'brokers?', 'startups?', 'projects?', 'mines?',
+  'turbines?', 'panels?', 'batteries', 'cells?', 'chargers?', 'stations?', 'towers?',
+].join('|');
+/**
+ * After a year: a percent, a decimal, a letter glued on, a count word — a quantity, never a year — or a dash or slash
+ * and a digit (an ISO date the held dates did not cover, "2025-26", "2024/25"): left whole, so its numbers are checked.
+ */
+const NOT_A_YEAR_AFTER = String.raw`(?![\p{L}\p{N}%]|[.,]\d|[-/–—][\p{L}\p{N}]|\s*(?:percent|per\s*cent|pct)\b)`;
+/**
+ * Before a year or a day: a letter, a digit, a currency sign, a decimal or thousands mark, a number sign, or a digit
+ * and a dash or slash ("11/09/2026", "2025-2026").
+ */
+const NOT_AFTER = String.raw`(?<![\p{L}\p{N}_.,$€£¥#])(?<!\d[-/–—])`;
+const C1_RE = new RegExp([
+  // a month, day and year the held dates did not cover ("November 5, 2026"): left whole, so its year is not read alone
+  String.raw`\b(?<usMonth>${CAP_MONTHS})\b\.?\s+\d{1,2},?\s+${A_YEAR}${NOT_A_YEAR_AFTER}`,
+  // a day-first date, its year optional: "3 January 2025", "3 Jan. 2025", "3 January"
+  String.raw`${NOT_AFTER}(?<day>\d{1,2})\s+(?<dayMonth>${CAP_MONTHS})\b\.?(?:,?\s+(?<dayYear>${A_YEAR})${NOT_A_YEAR_AFTER})?`,
+  // a month and a year: "January 2023", "Jan. 2023"
+  String.raw`\b(?<month>${CAP_MONTHS})\b\.?,?\s+(?<monthYear>${A_YEAR})${NOT_A_YEAR_AFTER}`,
+  // a lone year: "in 2023", "mid-2020", "2025's"
+  String.raw`${NOT_AFTER}(?<year>${A_YEAR})${NOT_A_YEAR_AFTER}`,
+].join('|'), 'gu');
+const monthOf = (name) => MONTH_INDEX[name.slice(0, 3).toLowerCase()];
+
+/** A count word, any case ("2026 Units"). */
+const COUNT_WORD = new RegExp(`^(?:${COUNT_WORDS})$`, 'iu');
+/** Words that never sit between a quantity and its count word ("In 2026 the stores…" is a year). */
+const NOT_A_MODIFIER = new Set(['the', 'a', 'an', 'its', 'their', 'his', 'her', 'our', 'your', 'my', 'this', 'that', 'these', 'those',
+  'and', 'or', 'but', 'nor', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'as', 'per', 'into', 'over', 'under', 'about',
+  'was', 'were', 'is', 'are', 'be', 'been', 'had', 'has', 'have', 'will', 'would', 'could', 'should', 'may', 'might', 'it', 'they',
+  'we', 'he', 'she', 'than', 'then', 'when', 'while', 'after', 'before', 'since', 'until', 'which', 'who', 'what', 'so', 'not', 'no']);
+/**
+ * Ruling Q-8, "when in doubt it is a quantity" (review A-1): after the year, in any case, a count word ("2026 Units"),
+ * or one or two lower-case words and then one ("2026 new stores", "2026 full-time employees"), or a plural of capitals
+ * ("2026 EVs"). A year with a hyphen and a letter ("a 2026-unit order") is left whole by NOT_A_YEAR_AFTER.
+ */
+function quantityFollows(after) {
+  if (/^\s+\p{Lu}{2,}s\b/u.test(after)) return true;
+  const words = (/^\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?/u.exec(after) ?? []).slice(1).filter(Boolean)
+    .map((w) => w.replace(/[.,;:!?)"'”’]+$/u, ''));
+  for (const w of words) {
+    if (COUNT_WORD.test(w)) return true;
+    if (!/^\p{Ll}[\p{Ll}-]*$/u.test(w) || NOT_A_MODIFIER.has(w)) return false;
+  }
+  return false;
+}
+/** The text with every C1 date a held date covers taken out; any other one is left for the number check. */
+function withoutHeldYears(text, dates) {
+  return text.replace(C1_RE, (...args) => {
+    const m = args[0];
+    const g = args[args.length - 1];
+    if (g.usMonth !== undefined) return m;
+    if (quantityFollows(args[args.length - 2].slice(args[args.length - 3] + m.length))) return m;
+    if (g.day !== undefined) {
+      const x = { y: g.dayYear ? Number(g.dayYear) : null, m: monthOf(g.dayMonth), d: Number(g.day) };
+      return dates.some((h) => h.m === x.m && h.d === x.d && (h.y === null || x.y === null || h.y === x.y)) ? ' ' : m;
+    }
+    if (g.month !== undefined) {
+      const x = { y: Number(g.monthYear), m: monthOf(g.month) };
+      return dates.some((h) => h.y === x.y && h.m === x.m) ? ' ' : m;
+    }
+    return dates.some((h) => h.y === Number(g.year)) ? ' ' : m;
+  });
 }
 /** The first number a text states that no held finding states (the held dates excused), or undefined. */
 export function strayNumberOf(text, held) {
@@ -450,22 +631,20 @@ export function validateStepTurn(output, ctx) {
   const itemByIndex = new Map(items.map((it) => [it.index, it]));
   const exchangeSource = (label) => ({ recordKind: 'exchange', recordId: partnerExchangeId, label });
 
-  // Every text the model wrote: no forbidden pattern, no stray ticker (rules 2 and 7).
-  const textFail = (text, where) => {
+  // Every text the model wrote: no forbidden pattern (rule 7) — that alone fails the step.
+  const forbiddenFail = (text, where) => {
     const f = forbiddenIn(text, { partnerName });
-    if (f.length) return fail('forbidden', `${where}:${f[0]}`);
-    const s = strayTickersOf(text, universe);
-    if (s.length) return fail('stray_ticker', `${where}:${s[0]}`);
-    return null;
+    return f.length ? fail('forbidden', `${where}:${f[0]}`) : null;
   };
   /**
    * Identity (rule 2, and review B1): a symbol resolves inside the universe —
    * from the candidate, or from a company name written as its ticker — and,
    * when the model names the company, the name must BE that symbol's company
    * (`names`: symbol → the company's stored name). A mismatch keeps no symbol:
-   * another company's fact never supports a universe company.
+   * another company's fact never supports a universe company. `sink`: where its
+   * notes go (a throwaway list when only asking).
    */
-  const identityOf = (candidate, companyName, factText = null) => {
+  const identityOf = (candidate, companyName, factText = null, sink = notes) => {
     let symbol = resolveSymbol(candidate, universe);
     if (symbol === null && companyName) {
       // a name written as its ticker (on a research session, in capitals only — Build 3b section 5.7); then, on a
@@ -474,7 +653,7 @@ export function validateStepTurn(output, ctx) {
       const asTicker = nameAsTickerOf(companyName, universe);
       const byName = typeof universe.lookupName === 'function' ? universe.lookupName(companyName) : null;
       if (asTicker !== null && byName !== null && asTicker !== byName) {
-        notes.push(`identity_ambiguous:${asTicker}|${byName}`);
+        sink.push(`identity_ambiguous:${asTicker}|${byName}`);
         return null;
       }
       symbol = asTicker ?? byName;
@@ -482,13 +661,13 @@ export function validateStepTurn(output, ctx) {
     if (symbol === null) return null;
     // the named company must BE the symbol's (every word of the name in the stored name — refuter SH-2)
     if (companyName && !isSameCompany(companyName, { symbol, name: names[symbol] }, universe)) {
-      notes.push(`identity_mismatch:${symbol}`);
+      sink.push(`identity_mismatch:${symbol}`);
       return null;
     }
     // a finding that names no company carries the symbol only when its own fact names that company (refuter SH-1); on a
     // research session a research-only company is never identified without its name in words (review L2-4)
     if (!companyName && factText !== null && ((typeof universe.needsName === 'function' && universe.needsName(symbol)) || !namesCompany(factText, { symbol, name: names[symbol] }))) {
-      notes.push(`identity_unnamed:${symbol}`);
+      sink.push(`identity_unnamed:${symbol}`);
       return null;
     }
     return symbol;
@@ -501,29 +680,64 @@ export function validateStepTurn(output, ctx) {
     if (!t || temp.has(t) || currentById.has(t)) return fail('invalid_temp_id', t || null);
     temp.set(t, mintFindingId());
   }
-  /** A ref to this turn's finding or a current record finding → its id; undefined when it names neither. */
+
+  // Rule 2 (beta task 1.1, A1 and A2): a ticker-shaped word no list holds costs only where it sits. The scan universe
+  // excuses A2's words; rule (d) reads the company names this answer gives with no resolved symbol, and the record's own
+  // unresolved names from earlier steps (ruling Q-4). `scanNamed` reads facts, company names and the reply (rule (d)'s
+  // letter, with Q-4); `scanPlain` reads claims, the next action and the summary (rules (a) and (b)).
+  const companies = (Array.isArray(output.companies) ? output.companies : []).slice(0, COMPANIES_MAX);
+  const asking = [];
+  const unresolvedNameOf = (candidate, name) => {
+    if (!name) return null;
+    const said = [];
+    if (identityOf(candidate, name, null, said) !== null) return null;
+    // review A-2: a name the candidate does not match ("Meta Platforms" written with FB), or that names two companies, is
+    // no unresolved name — its words are never excused
+    if (said.some((n) => /^identity_(?:mismatch|ambiguous):/.test(n))) return null;
+    asking.push(...said);
+    return { name, candidate: clean(candidate) };
+  };
+  const excusedNames = [
+    ...rawFindings.map((rf) => unresolvedNameOf(rf?.symbolCandidate, clean(rf?.companyName))),
+    ...companies.map((c) => unresolvedNameOf(c?.symbolCandidate, clean(c?.companyName))),
+    ...recordLeadNamesOf(current),
+  ].filter(Boolean);
+  // each scan carries the session's universe, widened (the call-site census reads `.universe` at the call)
+  const scanNamed = { universe: excusingUniverseOf(universe, { names: excusedNames }) };
+  const scanPlain = { universe: excusingUniverseOf(universe) };
+  const strayIn = (text, scan) => strayTickersOf(text, scan.universe).length > 0;
+  // A1: a finding whose fact or company name carries one is not written; its citations fall away (an inference's
+  // `from`, a company's refs, a summary's basedOn and the builder's lines lose the ref, never failing on it).
+  const droppedTemp = new Set(rawFindings.filter((rf) => strayIn(clean(rf.fact), scanNamed) || strayIn(clean(rf.companyName), scanNamed)).map((rf) => rf.tempId.trim()));
+  const fellAway = (ref) => typeof ref === 'string' && droppedTemp.has(ref.trim());
+  // A1: a company entry whose name carries one is not read.
+  const droppedCompany = new Set(companies.map((c, i) => (strayIn(clean(c?.companyName), scanNamed) ? i : null)).filter((i) => i !== null));
+
+  /** A ref to this turn's (kept) finding or a current record finding → its id; undefined when it names neither. */
   const resolveRef = (ref) => {
     if (typeof ref !== 'string') return undefined;
     const r = ref.trim();
+    if (droppedTemp.has(r)) return undefined;
     if (temp.has(r)) return temp.get(r);
     return currentById.has(r) ? r : undefined;
   };
 
-  // Each finding's identity, resolved once (the roles below and the build both read it).
-  const symbolByTemp = new Map(rawFindings.map((rf) => [rf.tempId.trim(), identityOf(rf.symbolCandidate, clean(rf.companyName) || null, clean(rf.fact))]));
+  // Each kept finding's identity, resolved once (the roles below and the build both read it).
+  const symbolByTemp = new Map(rawFindings.filter((rf) => !droppedTemp.has(rf.tempId.trim()))
+    .map((rf) => [rf.tempId.trim(), identityOf(rf.symbolCandidate, clean(rf.companyName) || null, clean(rf.fact))]));
 
   // Roles: a relationship fact takes the role of the company that cites it AND is the same company (same resolved
   // symbol, or both unresolved) — rule 4's "{Role} · {fact}"; review B10.
-  const companies = (Array.isArray(output.companies) ? output.companies : []).slice(0, COMPANIES_MAX);
   if (Array.isArray(output.companies) && output.companies.length > COMPANIES_MAX) notes.push('companies_cut');
   const roleByTemp = new Map();
-  for (const c of companies) {
+  companies.forEach((c, i) => {
+    if (droppedCompany.has(i)) return;
     const cSymbol = identityOf(c?.symbolCandidate, clean(c?.companyName) || null);
     for (const key of ['relationshipRef', 'openRef']) {
       const ref = typeof c?.[key] === 'string' ? c[key].trim() : null;
-      if (ref && temp.has(ref) && !roleByTemp.has(ref) && symbolByTemp.get(ref) === cSymbol) roleByTemp.set(ref, RELATIONSHIP_ROLES.includes(c.role) ? c.role : 'Other');
+      if (ref && symbolByTemp.has(ref) && !roleByTemp.has(ref) && symbolByTemp.get(ref) === cSymbol) roleByTemp.set(ref, RELATIONSHIP_ROLES.includes(c.role) ? c.role : 'Other');
     }
-  }
+  });
 
   const built = [];
   const builtById = new Map();
@@ -546,13 +760,16 @@ export function validateStepTurn(output, ctx) {
     if (!MODEL_FINDING_KINDS.includes(kind)) return fail('invalid_kind', kind ?? null); // rule 3
     const factText = clean(rf.fact);
     if (!factText) return fail('empty_fact', tempId);
-    const tf = textFail(factText, `fact:${tempId}`);
+    const tf = forbiddenFail(factText, `fact:${tempId}`);
     if (tf) return tf;
     const companyName = clean(rf.companyName) || null;
     if (companyName) {
-      const cf = textFail(companyName, `company:${tempId}`);
+      const cf = forbiddenFail(companyName, `company:${tempId}`);
       if (cf) return cf;
     }
+    // A1: a stray word in the fact or its company name costs this finding only; it supersedes nothing (the note names
+    // the model's own tempId, never the word — unless the model used the word as its tempId; notes reach only the log).
+    if (droppedTemp.has(tempId)) { notes.push(`dropped:finding:${tempId}:stray_ticker`); continue; }
     const symbol = symbolByTemp.get(tempId); // rule 2: inside the universe, and the named company's own — or null
     const support = rf.support && typeof rf.support === 'object' ? rf.support : {};
     let source;
@@ -578,7 +795,7 @@ export function validateStepTurn(output, ctx) {
       }
     } else if (support.kind === 'inference') {
       const from = Array.isArray(support.from) ? support.from : [];
-      for (const ref of from) if (resolveRef(ref) === undefined) return fail('invalid_source', `${tempId}:${ref}`);
+      for (const ref of from) if (!fellAway(ref) && resolveRef(ref) === undefined) return fail('invalid_source', `${tempId}:${ref}`);
       source = exchangeSource(LABELS.inference);
       status = 'unverified';
       statusReason = 'inference';
@@ -625,14 +842,18 @@ export function validateStepTurn(output, ctx) {
   for (const s of supersededHere) afterById.delete(s);
 
   // Companies (rule 4): a claim is written only for a supported company; refs must name real findings.
-  for (const c of companies) {
+  for (const [index, c] of companies.entries()) {
     const name = clean(c?.companyName);
     if (!name) continue;
-    const nf = textFail(name, 'company');
+    const nf = forbiddenFail(name, 'company');
     if (nf) return nf;
-    const relId = c.relationshipRef === null || c.relationshipRef === undefined ? null : resolveRef(c.relationshipRef);
+    // A1: a company entry whose name carries a stray word is not read.
+    if (droppedCompany.has(index)) { notes.push(`dropped:company:${index}:stray_ticker`); continue; }
+    // A1: a ref to a dropped finding reads as none (the company is not supported by it).
+    const refOf = (ref) => (ref === null || ref === undefined || fellAway(ref) ? null : resolveRef(ref));
+    const relId = refOf(c.relationshipRef);
     if (relId === undefined) return fail('invalid_source', `company:${name}:relationshipRef`);
-    const openId = c.openRef === null || c.openRef === undefined ? null : resolveRef(c.openRef);
+    const openId = refOf(c.openRef);
     if (openId === undefined) return fail('invalid_source', `company:${name}:openRef`);
     if (!c.claim) continue;
     const symbol = identityOf(c.symbolCandidate, name);
@@ -642,8 +863,9 @@ export function validateStepTurn(output, ctx) {
     const claimText = cut(['effect', 'relationship', 'evidence', 'uncertainty'].map((k) => clean(c.claim[k])).filter(Boolean)
       .map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' '), FINDING_FACT_MAX_LEN);
     if (!claimText) continue;
-    const cf = textFail(claimText, `claim:${symbol}`);
+    const cf = forbiddenFail(claimText, `claim:${symbol}`);
     if (cf) return cf;
+    if (strayIn(claimText, scanPlain)) { notes.push(`claim_withheld:${symbol}:stray_ticker`); continue; } // A1
     // A claim states no number its company's verified facts do not hold (spec §16 FQ-5; a downgrade, not ✗).
     if (strayNumberOf(claimText, [...afterById.values()].filter((f) => f.symbol === symbol && f.status === 'verified')) !== undefined) {
       notes.push(`claim_unsupported_number:${symbol}`);
@@ -672,8 +894,10 @@ export function validateStepTurn(output, ctx) {
     const purpose = cut(clean(output.nextAction.purpose), NEXT_PURPOSE_MAX);
     if (label) {
       nextFact = purpose ? `${label} — ${purpose}` : label;
-      const nf = textFail(nextFact, 'nextAction');
+      const nf = forbiddenFail(nextFact, 'nextAction');
       if (nf) return nf;
+      // A1: a next action with a stray word is not written; the turn reads as offering none.
+      if (strayIn(nextFact, scanPlain)) { notes.push('next_action_withheld:stray_ticker'); nextFact = null; }
     }
   }
   // spec §16 NS-1: the server never claims the question is answered — a next action that says so is no next action
@@ -707,20 +931,26 @@ export function validateStepTurn(output, ctx) {
     summaryText = text;
     if (!text) return fail('invalid_summary');
     if (text.length > SUMMARY_TEXT_MAX_LEN) return fail('summary_too_long', text.length);
-    const tf = textFail(text, 'summary');
+    const tf = forbiddenFail(text, 'summary');
     if (tf) return tf;
     const refs = Array.isArray(output.summary.basedOn) ? output.summary.basedOn : [];
     const basedOn = [];
+    let fell = 0;
     for (const ref of refs) {
+      if (fellAway(ref)) { fell += 1; continue; } // A1: a dropped finding's citation falls away
       const id = resolveRef(ref);
       if (id === undefined) return fail('invalid_source', `summary:${ref}`);
       if (!afterById.has(id)) return fail('invalid_based_on', `superseded:${id}`);
       if (!basedOn.includes(id)) basedOn.push(id);
     }
-    if (basedOn.length === 0 || basedOn.length > BASED_ON_MAX) return fail('invalid_based_on', basedOn.length);
+    if (basedOn.length > BASED_ON_MAX || (basedOn.length === 0 && fell === 0)) return fail('invalid_based_on', basedOn.length);
     const held = basedOn.map((id) => afterById.get(id)).filter((f) => f.status === 'verified');
-    const missing = sentencesOf(text).map((sentence) => strayNumberOf(sentence, held)).find((n) => n !== undefined);
-    if (missing !== undefined) notes.push(`summary_withheld:unsupported_number:${missing}`);
+    const missing = basedOn.length === 0 ? undefined : sentencesOf(text).map((sentence) => strayNumberOf(sentence, held)).find((n) => n !== undefined);
+    // A1: withheld, not failed. These notes are not `summary_withheld:` ones: the route reads that prefix as "a figure in
+    // it had no source" and the player would be shown it (review C-1).
+    if (basedOn.length === 0) notes.push('dropped:summary:no_source'); // every finding it rested on was dropped
+    else if (strayIn(text, scanPlain)) notes.push('dropped:summary:stray_ticker');
+    else if (missing !== undefined) notes.push(`summary_withheld:unsupported_number:${missing}`);
     else summary = { text, basedOn };
   }
 
@@ -738,21 +968,51 @@ export function validateStepTurn(output, ctx) {
   let reply = cut(clean(output.reply), REPLY_MAX);
   const replyText = reply; // as the model wrote it, before any replacement (the KB checks read this)
   if (reply) {
-    const rf = textFail(reply, 'reply');
+    const rf = forbiddenFail(reply, 'reply');
     if (rf) return rf;
     // spec §17 FQ-15: the reply gets the summary's number check, against the Source-backed facts on the record as this
-    // turn leaves it. A reply that fails is replaced — the step's findings still land, the step does not fail.
+    // turn leaves it; A1: and the stray-word check. A sentence that fails either is removed — whole, by change 2's units
+    // (C2) — and the rest stands. Only when none is left is the reply replaced by the plain line. The step's findings
+    // still land; the step does not fail.
     const recordFacts = [...afterById.values()].filter((f) => f.status === 'verified');
-    const stray = sentencesOf(reply).map((sentence) => strayNumberOf(sentence, recordFacts)).find((n) => n !== undefined);
-    if (stray !== undefined) {
-      notes.push(`reply_replaced:unsupported_number:${stray}`);
+    let first = null;
+    const kept = removalUnitsOf(reply).filter((unit) => {
+      if (strayIn(unit, scanNamed)) {
+        notes.push('reply_sentence_removed:stray_ticker');
+        first ??= 'stray_ticker';
+        return false;
+      }
+      const n = sentencesOf(unit).map((sentence) => strayNumberOf(sentence, recordFacts)).find((x) => x !== undefined);
+      if (n === undefined) return true;
+      notes.push(`reply_sentence_removed:unsupported_number:${n}`);
+      first ??= `unsupported_number:${n}`;
+      return false;
+    });
+    if (kept.length === 0) {
+      // the whole reply failed: as before, one note for the replacement (the removals are not noted twice)
+      for (let i = notes.length - 1; i >= 0; i -= 1) if (notes[i].startsWith('reply_sentence_removed:')) notes.splice(i, 1);
+      notes.push(`reply_replaced:${first}`);
       reply = replacedReplyOf(built.length, summary !== null);
+    } else if (first !== null) {
+      reply = kept.join(' ');
     }
+  }
+  // A1: a step whose every finding was dropped, and that landed nothing else (no summary, no claim), is still a step
+  // that ran, and says so with the plain line. `replyKept` is the reply before that line: the builder decides by what
+  // its own step landed (a pick resting on earlier findings can).
+  const replyKept = reply;
+  const allDropped = rawFindings.length > 0 && droppedTemp.size === rawFindings.length;
+  if (allDropped && summary === null && !built.some((f) => f.kind === 'idea') && !notes.some((n) => n.startsWith('reply_replaced:'))) {
+    notes.push('reply_replaced:all_findings_dropped');
+    reply = replacedReplyOf(built.length, false);
   }
   // KB-1: the KB method's three checks, after every B1 rule — on a `kb` turn only (Rule 4).
   const kb = kbTurnFailOf({ method, findings: built, nextActionId, current: [...afterById.values()], summaryText, replyText, partnerName });
   if (kb) return kb;
-  return { ok: true, findings: built, summary, lines, reply, notes };
+  // A1: the builder maps its refs through these, never by position — a dropped finding leaves a gap.
+  const tempIds = Object.fromEntries([...temp].filter(([t]) => !droppedTemp.has(t)));
+  // excusedNames: rule (d)'s names, so the builder's lines read the same wider scan (ruling Q-7).
+  return { ok: true, findings: built, summary, lines, reply, notes, tempIds, droppedTempIds: [...droppedTemp], excusedNames, replyKept };
 }
 
 // ── the KB method's three checks (Amendment A §A4.6; KB-1) ─────────────────────

@@ -157,9 +157,13 @@ describe('one schema per goal (the founder\'s S-1, S-2 and S-5, Nov 17)', () => 
 });
 
 describe('B1\'s rules still fail the step', () => {
-  it('a stray ticker in a fact fails the step, as on a ledger turn', () => {
+  // beta task 1.1, A1: a stray word costs its finding, never the step (this row pinned the step's failure before)
+  it('a stray ticker in a fact drops that finding, as on a ledger turn: the step passes and the word is stored nowhere', () => {
     const v = validate(base({ findings: [{ tempId: 't1', kind: 'coverage', fact: 'QZXW raised prices.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
-    expect(v).toMatchObject({ ok: false, rule: 'stray_ticker' });
+    expect(v.ok).toBe(true);
+    expect(v.notes).toContain('dropped:finding:t1:stray_ticker');
+    expect(v.findings).toEqual([]);
+    expect(JSON.stringify({ findings: v.findings, reply: v.reply, proposals: v.proposals, notes: v.notes })).not.toContain('QZXW');
   });
   it('a forbidden pattern in the reply fails the step', () => {
     expect(validate(base({ reply: 'You should buy NVDA now.' }))).toMatchObject({ ok: false, rule: 'forbidden' });
@@ -282,8 +286,13 @@ describe('rule 4 — a wrong-if option names a business condition, never a price
 });
 
 describe('rule 5 — a names pick names only supported companies', () => {
-  it('a symbol with no verified relationship is dropped; one this turn just sourced counts', () => {
-    const bad = validate(base({ pick: { part: 'names', value: 'NVDA, AVGO', reason: 'They lead.', refs: [], reasons: [] } }), { goal: 'find_names', card: cardWithNames(null) });
+  // beta task 1.1, B2 (RB-4 narrowed): a symbol with no verified relationship is left off; a pick with none supported is
+  // dropped, as before
+  it('a symbol with no verified relationship is left off (the pick narrowed), or the pick dropped when none is supported; one this turn just sourced counts', () => {
+    const mixed = validate(base({ pick: { part: 'names', value: 'NVDA, AVGO', reason: 'They lead.', refs: [], reasons: [] } }), { goal: 'find_names', card: cardWithNames(null) });
+    expect(mixed.proposals.pick).toMatchObject({ part: 'names', value: ['NVDA'] });
+    expect(mixed.notes).toContain('narrowed:pick:AVGO:not_supported');
+    const bad = validate(base({ pick: { part: 'names', value: 'AVGO', reason: 'It leads.', refs: [], reasons: [] } }), { goal: 'find_names', card: cardWithNames(null) });
     expect(bad.notes).toContain('dropped:pick:not_supported');
     const good = validate(base({ pick: { part: 'names', value: 'NVDA and AMD', reason: 'Both sell accelerators.', refs: [id(1)], reasons: [] } }), { goal: 'find_names', card: cardWithNames(null) });
     expect(good.proposals.pick).toMatchObject({ part: 'names', value: ['NVDA', 'AMD'], asked: false });
@@ -357,8 +366,15 @@ describe('each goal lands only its own proposals', () => {
   it('a research goal\'s pick rests on no finding and is labelled the partner\'s reasoning; a ref it carries is never read (S-2)', () => {
     const v = validate(base({ pick: { value: 'NVDA', reason: 'It has the sourced connection.', refs: [id(1)] } }), { goal: 'find_names', card: cardWithNames(null) });
     expect(v.proposals.pick).toMatchObject({ part: 'names', value: ['NVDA'], findingIds: [], reasons: [], asked: false });
-    const n = validate(base({ pick: { value: 'NVDA', reason: 'Data centers are 78% of its sales.' } }), { goal: 'find_names', card: cardWithNames(null) });
-    expect(n.notes).toContain('dropped:pick:unsupported_number');
+    // beta task 1.1, B3: a research goal's pick reason is held to the reply's rule (a number on the record's Source-backed
+    // findings counts); one that still fails costs the reason, never the pick
+    const n = validate(base({ pick: { value: 'NVDA', reason: 'Data centers are 61% of its sales.' } }), { goal: 'find_names', card: cardWithNames(null) });
+    expect(n.notes).toContain('dropped:pick.reason:unsupported_number');
+    expect(n.proposals.pick).toMatchObject({ part: 'names', value: ['NVDA'], reason: '' });
+    expect(JSON.stringify(n.proposals.pick)).not.toContain('61%');
+    const held = validate(base({ pick: { value: 'NVDA', reason: 'Data centers are 78% of its sales.' } }), { goal: 'find_names', card: cardWithNames(null) });
+    expect(held.proposals.pick.reason).toBe('Data centers are 78% of its sales.'); // the record's own Source-backed figure
+    expect(held.notes.some((x) => x.startsWith('dropped:pick'))).toBe(false);
   });
   it('a company\'s claim is never read on a builder turn: no proposed claim lands as a finding (S-2)', () => {
     const v = validate(base({

@@ -261,19 +261,37 @@ describe('3. an empty names part', () => {
 });
 
 describe('4. a refused step', () => {
-  it('a stray ticker in the reply: the validator refuses, the step is recorded failed and the next step still runs', async () => {
+  // Beta task 1.1 (A1): a stray ticker no longer fails a step (it costs only its sentence), so the refusal planted here is
+  // a forbidden word, which still fails the step: only the reason changes (as the route goldens were re-planted, ruling Q-1).
+  it('a forbidden word in the reply: the validator refuses, the step is recorded failed and the next step still runs', async () => {
     const queue = [
       { question: 'Which listed companies get paid when memory sells out?' },
-      { reply: 'This step looked at QZXW.', findings: [], companies: [], themeSuggestion: '' }, // QZXW: on no list (the route tests' stray word)
+      { reply: 'This step looked at it, guaranteed.', findings: [], companies: [], themeSuggestion: '' }, // "guaranteed": a forbidden pattern
       { reply: 'Here is how the theme splits.', findings: [], companies: [], themeSuggestion: 'Memory', segments: [{ label: 'Memory makers', line: 'Chips', refs: [] }, { label: 'Tool makers', line: 'Tools', refs: [] }], pick: { value: 'Memory makers', reason: 'Closest.' } },
       { reply: 'The partner picks one segment.', pick: { value: 'Memory makers', reason: 'Closest.', reasons: [{ text: 'Closest to the theme.', refs: [] }, { text: 'Larger.', refs: [] }] } },
     ];
     seam.transport = async () => answer(queue.shift());
     const { record } = await runInvestigation(depsOf(), { caseRow: caseOf('S1'), run: 1, mode: 'letter' });
-    expect([record.steps[0].goal, record.steps[0].error, record.steps[0].reason]).toEqual(['verify_source', 'step_failed', 'invalid_stray_ticker']);
-    expect(record.steps[0].validation).toEqual([expect.objectContaining({ ok: false, rule: 'stray_ticker' })]); // the build validator's own refusal, recorded
+    expect([record.steps[0].goal, record.steps[0].error, record.steps[0].reason]).toEqual(['verify_source', 'step_failed', 'invalid_forbidden']);
+    expect(record.steps[0].validation).toEqual([expect.objectContaining({ ok: false, rule: 'forbidden' })]); // the build validator's own refusal, recorded
     expect(record.steps.length).toBe(3);
-    expect(factsOf(record).stepOutcomes[0]).toBe('step_failed:invalid_stray_ticker');
+    expect(factsOf(record).stepOutcomes[0]).toBe('step_failed:invalid_forbidden');
+  });
+});
+
+describe('4b. a stray word at the route (review C-7)', () => {
+  it('A1 through the route: a ticker on no list costs only its sentence — the step passes, and the word is in no stored text', async () => {
+    const queue = [
+      { question: 'Which listed companies get paid when memory sells out?' },
+      { reply: 'QZXW is the one to watch. This step read the sources.', findings: [], companies: [], themeSuggestion: '' },
+      { reply: 'Here is how the theme splits.', findings: [], companies: [], themeSuggestion: 'Memory', segments: [{ label: 'Memory makers', line: 'Chips', refs: [] }, { label: 'Tool makers', line: 'Tools', refs: [] }], pick: { value: 'Memory makers', reason: 'Closest.' } },
+      { reply: 'The partner picks one segment.', pick: { value: 'Memory makers', reason: 'Closest.', reasons: [{ text: 'Closest to the theme.', refs: [] }, { text: 'Larger.', refs: [] }] } },
+    ];
+    seam.transport = async () => answer(queue.shift());
+    const { record } = await runInvestigation(depsOf(), { caseRow: caseOf('S1'), run: 1, mode: 'letter' });
+    expect([record.steps[0].goal, record.steps[0].error ?? null]).toEqual(['verify_source', null]);
+    expect(record.steps[0].log.flatMap((l) => l.validationNotes ?? [])).toContain('reply_sentence_removed:stray_ticker');
+    expect(JSON.stringify(record.stored)).not.toContain('QZXW');
   });
 });
 
@@ -610,7 +628,7 @@ describe('the window, the locks, the keys and the guard (§7)', () => {
 // ── the halt and the run's own guards (review I-1 to I-8) ─────────────────────────────────────────────────────────────
 
 const flags = await import('../../../../src/config/sharedResearchFlags.js');
-const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere, sameFolder } = await import('./run.mjs');
+const { runExam, preflight, sendGateOf, haltOf, realRunsElsewhere, sameFolder, SITTINGS, sittingRootOf, REAL_WORLD } = await import('./run.mjs');
 const { MAIN_ROOT, outputParents } = await import('./runtime.mjs');
 const { OUTPUT_ROOT, REPO_ROOT } = await import('./definitions.mjs');
 /** This file runs in the machine's main checkout or one of its worktrees (not in WSL, not in a review tree). */
@@ -967,6 +985,149 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
   });
   it.skipIf(!inMachineCheckout)("this checkout's own output folder is its own under the machine's real parents, never 'elsewhere' (paths only)", () => {
     const own = outputParents().filter((p) => sameFolder(path.join(p, 'agent-evals', 'e2-research-exam'), OUTPUT_ROOT));
+    expect(own).toHaveLength(1);
+  });
+  // ── the sittings (beta task 1.1, section 5) ──
+  it('the sittings: the first is the default, at the output root as before; after-1-1 at sittings/after-1-1; any other name is refused before anything is written', async () => {
+    expect(SITTINGS).toEqual(['first', 'after-1-1']);
+    expect(Object.isFrozen(SITTINGS)).toBe(true);
+    const root = tmpRoot('sit');
+    expect([sittingRootOf(root), sittingRootOf(root, 'first')]).toEqual([root, root]);
+    expect(sittingRootOf(root, 'after-1-1')).toBe(path.join(root, 'sittings', 'after-1-1'));
+    for (const bad of ['after-1-2', 'After-1-1', '', '../first', 'sittings/after-1-1']) expect(() => sittingRootOf(root, bad), bad).toThrow(/the sitting must be one of first, after-1-1, not .*; nothing sent/);
+    for (const mode of ['dry', 'real']) {
+      await expect(runExam(examDeps, { mode, script: 'follow', outName: 'x', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, sitting: 'after-1-2', world: okWorld(), readEnvText: () => '' }), mode).rejects.toThrow(/the sitting must be one of/);
+    }
+    expect(readdirSync(root)).toEqual([]);
+    // the entry hands E2_SITTING to the run (unset or empty: the first sitting)
+    expect(readFileSync(path.join(REPO_ROOT, 'scripts', 'experiments', 'agent-evals', 'e2-research-exam', 'e2.eval.mjs'), 'utf8')).toMatch(/\n\s+sitting: env\.E2_SITTING \|\| undefined,\r?\n/);
+  });
+  it('a dry run of the second sitting reaches no network and writes only under its own root; the first sitting\'s dry run is where it was, its modes.json as before', async () => {
+    const root = tmpRoot('sitdry');
+    const own = path.join(root, 'sittings', 'after-1-1');
+    const fetchBefore = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched += 1; throw new Error('test: no network'); };
+    try {
+      const second = await runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'd', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, sitting: 'after-1-1' });
+      expect([second.dir, second.sitting, second.ledgerFile]).toEqual([path.join(own, 'd'), 'after-1-1', path.join(own, 'd', 'ledger.json')]);
+      expect(second.records).toHaveLength(1);
+      expect(readdirSync(root)).toEqual(['sittings']);
+      expect(readdirSync(path.join(root, 'sittings'))).toEqual(['after-1-1']);
+      expect(readJson(path.join(own, 'd', 'ledger.json')).calls).toBeGreaterThan(0);
+      const first = await runExam(examDeps, { mode: 'dry', script: 'follow', outName: 'd', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet });
+      expect([first.dir, first.sitting]).toEqual([path.join(root, 'd'), 'first']);
+      const firstModes = readJson(path.join(root, 'd', 'modes.json'));
+      expect('sitting' in firstModes).toBe(false);
+      expect(readJson(path.join(own, 'd', 'modes.json'))).toEqual({ ...firstModes, sitting: 'after-1-1' });
+    } finally { globalThis.fetch = fetchBefore; }
+    expect(fetched).toBe(0);
+  });
+  it('a real run of the second sitting keeps its own ledger under the same caps; the first sitting\'s ledger neither caps it nor is touched', async () => {
+    const root = tmpRoot('sitreal');
+    const own = path.join(root, 'sittings', 'after-1-1');
+    const base = { mode: 'real', script: 'follow', runs: [1], outRoot: root, log: quiet, readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world: okWorld(), sitting: 'after-1-1' };
+    const fetchBefore = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched += 1; throw new Error('test: no network'); };
+    try {
+      await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        expect((await runExam(examDeps, { ...base, outName: 'start', caseIds: [] })).ledgerFile).toBe(path.join(own, 'real-ledger.json'));
+        expect((await runExam(examDeps, { ...base, sitting: undefined, outName: 'start', caseIds: [] })).ledgerFile).toBe(path.join(root, 'real-ledger.json'));
+        writeFileSync(path.join(own, 'real-ledger.json'), JSON.stringify({ calls: CAPS.calls, usd: 0, searches: 0, exaUsd: 0, notSent: [] }));
+        writeFileSync(path.join(root, 'real-ledger.json'), JSON.stringify({ calls: 0, usd: 0, searches: 0, exaUsd: 0, notSent: [] }));
+        const capped = await runExam(examDeps, { ...base, outName: 'second', caseIds: ['S1'] });
+        expect(capped.records).toEqual([]);
+        expect(readJson(path.join(own, 'second', 'not-sent.json'))).toEqual([expect.objectContaining({ id: 'S1-r1', why: 'caps' })]);
+        expect(existsSync(path.join(root, 'second'))).toBe(false);
+        expect(readJson(path.join(root, 'real-ledger.json'))).toEqual({ calls: 0, usd: 0, searches: 0, exaUsd: 0, notSent: [] });
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+    expect(fetched).toBe(0);
+  });
+  it('the guard against another checkout looks only at the same sitting: a second copy of after-1-1 is refused; the first sitting elsewhere never stops it', async () => {
+    const parents = [tmpRoot('qa'), tmpRoot('qb')];
+    const exam = (p) => path.join(p, 'agent-evals', 'e2-research-exam');
+    const slash = (p) => p.split(path.sep).join('/');
+    const mine = sittingRootOf(exam(parents[1]), 'after-1-1');
+    mkdirSync(mine, { recursive: true });
+    writeFileSync(path.join(mine, 'real-ledger.json'), '{}');
+    // the first sitting, real, in the other checkout (as run-20261209 lives in another worktree)
+    mkdirSync(path.join(exam(parents[0]), 'run-x'), { recursive: true });
+    writeFileSync(path.join(exam(parents[0]), 'run-x', 'modes.json'), JSON.stringify({ mode: 'real' }));
+    writeFileSync(path.join(exam(parents[0]), 'real-ledger.json'), '{}');
+    expect(realRunsElsewhere(mine, parents, 'after-1-1')).toEqual([]);
+    const firstHits = [slash(path.join(exam(parents[0]), 'real-ledger.json')), slash(path.join(exam(parents[0]), 'run-x'))];
+    expect(realRunsElsewhere(exam(parents[1]), parents)).toEqual(firstHits); // the first sitting looks exactly where it did
+    // a second copy of after-1-1 elsewhere: its real folder, then its ledger
+    const theirs = sittingRootOf(exam(parents[0]), 'after-1-1');
+    mkdirSync(path.join(theirs, 'run-z'), { recursive: true });
+    writeFileSync(path.join(theirs, 'run-z', 'modes.json'), JSON.stringify({ mode: 'real' }));
+    expect(realRunsElsewhere(mine, parents, 'after-1-1')).toEqual([slash(path.join(theirs, 'run-z'))]);
+    writeFileSync(path.join(theirs, 'real-ledger.json'), '{}');
+    expect(realRunsElsewhere(mine, parents, 'after-1-1')).toEqual([slash(path.join(theirs, 'real-ledger.json')), slash(path.join(theirs, 'run-z'))]);
+    expect(realRunsElsewhere(exam(parents[1]), parents)).toEqual(firstHits); // nor is the first sitting stopped by a later one
+    expect(() => realRunsElsewhere(mine, parents, 'after-9')).toThrow(/the sitting must be one of/);
+    // the run hands the guard its sitting's root and name; the first sitting's, as before
+    const root = tmpRoot('sitguard');
+    const seen = [];
+    const world = okWorld({ realRunsElsewhereOf: (r, s) => { seen.push([r, s]); return []; } });
+    await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+      const base = { mode: 'real', script: 'follow', runs: [1], caseIds: [], outRoot: root, outName: 'g', log: quiet, readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world };
+      await runExam(examDeps, { ...base, sitting: 'after-1-1' });
+      await runExam(examDeps, base);
+    });
+    expect(seen).toEqual([[path.join(root, 'sittings', 'after-1-1'), 'after-1-1'], [root, 'first']]);
+  });
+  it('the real world hands the guard its sitting (review E-7): the first sitting sees the first sitting elsewhere, after-1-1 sees after-1-1', () => {
+    const parents = [tmpRoot('rwa'), tmpRoot('rwb')];
+    const exam = (p) => path.join(p, 'agent-evals', 'e2-research-exam');
+    const slash = (p) => p.split(path.sep).join('/');
+    mkdirSync(sittingRootOf(exam(parents[0]), 'after-1-1'), { recursive: true });
+    writeFileSync(path.join(exam(parents[0]), 'real-ledger.json'), '{}');
+    writeFileSync(path.join(sittingRootOf(exam(parents[0]), 'after-1-1'), 'real-ledger.json'), '{}');
+    expect(REAL_WORLD.realRunsElsewhereOf(exam(parents[1]), 'first', parents)).toEqual([slash(path.join(exam(parents[0]), 'real-ledger.json'))]);
+    expect(REAL_WORLD.realRunsElsewhereOf(sittingRootOf(exam(parents[1]), 'after-1-1'), 'after-1-1', parents))
+      .toEqual([slash(path.join(sittingRootOf(exam(parents[0]), 'after-1-1'), 'real-ledger.json'))]);
+  });
+  it('the lock walk reaches a second sitting\'s run folder (review E-7: sittings/<name>/<run>/requests.lock is five folders down)', () => {
+    const out = tmpRoot('lockdepth');
+    const exam = path.join(out, 'agent-evals', 'e2-research-exam');
+    const theirs = path.join(sittingRootOf(exam, 'after-1-1'), 'run-y');
+    mkdirSync(theirs, { recursive: true });
+    writeFileSync(path.join(theirs, 'requests.lock'), '{}');
+    expect(otherLocks(path.join(exam, 'run-x'), [out]).map((p) => p.replace(/\\/g, '/'))).toEqual([path.join(theirs, 'requests.lock').replace(/\\/g, '/')]);
+  });
+  it('a .partial.json stops a real run of the second sitting: in its own real folders, and in the first sitting\'s real folders here; a dry folder\'s does not', async () => {
+    const plant = (dir, mode) => {
+      mkdirSync(path.join(dir, 'records'), { recursive: true });
+      writeFileSync(path.join(dir, 'modes.json'), JSON.stringify({ mode }));
+      writeFileSync(path.join(dir, 'records', 'U1-r1.partial.json'), '{}');
+    };
+    const fetchBefore = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => { fetched += 1; throw new Error('test: no network'); };
+    try {
+      await withEnv({ CLAUDE_API_KEY: undefined, EXA_API_KEY: undefined }, async () => {
+        for (const [where, mode, said] of [['own', 'real', /under way when a run stopped \(other\/U1-r1\.partial\.json\)/], ['first', 'real', /under way when a run stopped \(other\/U1-r1\.partial\.json\)/], ['own', 'dry', null]]) {
+          const root = tmpRoot(`sitp-${where}-${mode}`);
+          const own = path.join(root, 'sittings', 'after-1-1');
+          mkdirSync(own, { recursive: true });
+          writeFileSync(path.join(own, 'real-ledger.json'), JSON.stringify({ calls: CAPS.calls, usd: 0, searches: 0, exaUsd: 0, notSent: [] })); // nothing could be sent
+          plant(path.join(where === 'own' ? own : root, 'other'), mode);
+          const run = runExam(examDeps, {
+            mode: 'real', script: 'follow', runs: [1], caseIds: ['S1'], outRoot: root, outName: 'p', log: quiet, sitting: 'after-1-1',
+            readEnvText: () => 'CLAUDE_API_KEY=e2-test-not-a-key\nEXA_API_KEY=e2-test-not-a-key\n', world: okWorld(),
+          });
+          if (said) await expect(run, `${where} ${mode}`).rejects.toThrow(said);
+          else expect((await run).records).toEqual([]);
+        }
+      });
+    } finally { globalThis.fetch = fetchBefore; }
+    expect(fetched).toBe(0);
+  });
+  it.skipIf(!inMachineCheckout)("the second sitting's root here is its own under the machine's real parents, never 'elsewhere' (paths only)", () => {
+    const own = outputParents().filter((p) => sameFolder(sittingRootOf(path.join(p, 'agent-evals', 'e2-research-exam'), 'after-1-1'), sittingRootOf(OUTPUT_ROOT, 'after-1-1')));
     expect(own).toHaveLength(1);
   });
   it('a .partial.json that appears once this run\'s lock is taken, or before an investigation, still stops it (review E2F-7)', async () => {

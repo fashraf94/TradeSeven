@@ -13,6 +13,8 @@
 // reason).
 // The founder's two cheap rulings, as settings: E2_BLIND_RUNS (default 1, as §5 says; or 1,2) and E2_BOTH_EMPTY (default
 // agree, the stated reading; or disagree, or exclude). Each is pinned in the output folder's modes.json.
+// E2_SITTING (beta task 1.1, section 5): which sitting — unset, or `first`, is the first sitting, exactly as before;
+// `after-1-1` writes its own folders and its own real ledger under sittings/after-1-1/, with the same caps.
 //
 // The module mocks (mocks.mjs): the store, auth, the gate and the shadow log, as the route tests mock them; and the
 // pass-through seams for the model SDK, the Exa client and the step validator. The flags are not mocked.
@@ -50,6 +52,7 @@ it('E2: the Work an Idea exam', async () => {
   if (mode === 'real' && (caps.calls > CAPS.calls || caps.usd > CAPS.usd || caps.searches > CAPS.searches)) throw new Error('E2: the caps may only be lowered');
   console.log('[e2] plan (worst case):', JSON.stringify(planOf()));
   console.log('[e2] caps in force:', JSON.stringify(caps));
+  console.log(`[e2] sitting: ${env.E2_SITTING || 'first'}`);
   const haltAfterUncounted = num(env.E2_HALT_AFTER_UNCOUNTED, HALT_AFTER_UNCOUNTED, 'E2_HALT_AFTER_UNCOUNTED');
   console.log(`[e2] halts after ${haltAfterUncounted} investigations in a row not counted for an API reason`);
   const out = await runExam(
@@ -62,6 +65,7 @@ it('E2: the Work an Idea exam', async () => {
       blindRuns: env.E2_BLIND_RUNS ? env.E2_BLIND_RUNS.split(',').map(Number) : undefined,
       bothEmpty: env.E2_BOTH_EMPTY || undefined,
       haltAfterUncounted,
+      sitting: env.E2_SITTING || undefined,
     },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // the dry run reaches no network at all

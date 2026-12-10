@@ -190,7 +190,9 @@ describe('N-4: while on, every builder answer carries the view', () => {
     const map = await build(id, 1, 'map_segments', MAP());
     answers.push(map.body);
     answers.push((await card(id, 1, 'set', 'segment', 'GPUs and accelerators', map.body.thesis.rev)).body);
-    const failed = await build(id, 2, 'find_names', out({ reply: 'One.', findings: [{ tempId: 'x', kind: 'relationship', fact: 'QZXW sells them.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
+    // beta task 1.1 (A1; founder ruling on N-4): a stray word alone no longer fails a step (its finding is dropped); a
+    // forbidden word still does, so the failed step is planted with one, as Q-1 ruled for the two route goldens
+    const failed = await build(id, 2, 'find_names', out({ reply: 'One.', findings: [{ tempId: 'x', kind: 'relationship', fact: 'QZXW sells them, guaranteed.', symbolCandidate: null, companyName: null, support: { kind: 'retrieval', index: 0, from: [], reason: null }, at: null, supersedes: null }] }));
     expect(failed.body.error).toBe('step_failed');
     answers.push(failed.body);
     answers.push((await post({ action: 'step', sessionId: id, stepId: uuid(1), intent: 'build', goal: 'map_segments' })).body);

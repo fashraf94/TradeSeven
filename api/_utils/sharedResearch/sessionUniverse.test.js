@@ -133,6 +133,18 @@ const turnOf = ({ fact, symbolCandidate = null, companyName = null, kind = 'rela
   summary: null, lines: { support: 't1', complication: null, missing: null }, nextAction: { label: 'Check the share of sales', purpose: 'Significance is the weakest link.' },
   companies: companyName ? [{ companyName, symbolCandidate, role: 'Supplier', relationshipRef: 't1', openRef: null, claim: null }] : [],
 });
+/**
+ * Beta task 1.1, A1 (founder ruling Q-1): the step passes, its one finding is dropped, and the word is in no stored
+ * text (findings, summary, lines), no reply and no note.
+ */
+function expectDropped(out, word) {
+  expect(out.ok, JSON.stringify(out)).toBe(true);
+  expect(out.notes).toContain('dropped:finding:t1:stray_ticker');
+  expect(out.findings.filter((f) => f.kind !== 'next_action')).toEqual([]);
+  expect(out.reply).not.toBe('');
+  const stored = JSON.stringify({ findings: out.findings, summary: out.summary, lines: out.lines, reply: out.reply, notes: out.notes });
+  expect(stored).not.toMatch(new RegExp(`(^|[^A-Za-z])${word}([^A-Za-z]|$)`));
+}
 /** The step's one finding's symbol, and the companies the record then supports (eligibility included). */
 function run(universe, answer, names = {}) {
   const out = validateStepTurn(answer, ctxFor(universe, names));
@@ -263,11 +275,12 @@ describe('symbols that are also words (section 5.7)', () => {
     expect(isSameCompany('Well', { symbol: 'WELL', name: 'Welltower Inc' })).toBe(true); // the game list, as before
     expect(isSameCompany('Well', { symbol: 'WELL', name: 'Welltower Inc' }, R)).toBe(false);
   });
-  it('a ticker-shaped word on neither list still fails the step (stray_ticker), on a research session too', () => {
+  // beta task 1.1, A1 (founder ruling Q-1): a stray word costs its finding, never the step — and reaches nothing stored
+  it('a ticker-shaped word on neither list drops its finding, on a research session too: the step passes, and the word is in no stored text and no reply', () => {
     const out = validateStepTurn(turnOf({ fact: 'QZXW supplies the glass.', companyName: 'Corning' }), ctxFor(R, { GLW: 'Corning Incorporated' }));
-    expect(out).toMatchObject({ ok: false, rule: 'stray_ticker' });
+    expectDropped(out, 'QZXW');
     const game = validateStepTurn(turnOf({ fact: 'GLW supplies the glass.' }), ctxFor(gameUniverse));
-    expect(game).toMatchObject({ ok: false, rule: 'stray_ticker' });
+    expectDropped(game, 'GLW');
     expect(validateStepTurn(turnOf({ fact: 'GLW supplies the glass.' }), ctxFor(R)).ok).toBe(true);
   });
   it('a single capital letter opening a sentence never reads as a company in a dead end\'s reply ("A" is Agilent in the directory)', () => {
@@ -339,9 +352,10 @@ describe('review L2-3 and L2-6: every everyday name works through the validator;
     const r = run(R, turnOf({ fact: NEUTRAL, companyName: name }), { [symbol]: researchNameOf(symbol) ?? symbol });
     expect(r.symbol).toBe(symbol);
   });
-  it('TSMC may stand in a fact on a research session, and still fails the step on the game list', () => {
+  // beta task 1.1, A1 (founder ruling Q-1)
+  it('TSMC may stand in a fact on a research session; on the game list its finding is dropped, the step passes, and the word is in no stored text and no reply', () => {
     expect(validateStepTurn(turnOf({ fact: 'TSMC makes the accelerator chips.', companyName: 'TSMC' }), ctxFor(R, { TSM: researchNameOf('TSM') })).ok).toBe(true);
-    expect(validateStepTurn(turnOf({ fact: 'TSMC makes the accelerator chips.' }), ctxFor(gameUniverse))).toMatchObject({ ok: false, rule: 'stray_ticker' });
+    expectDropped(validateStepTurn(turnOf({ fact: 'TSMC makes the accelerator chips.' }), ctxFor(gameUniverse)), 'TSMC');
   });
   it('"Moody\'s" finds Moodys Corporation; "Kohl\'s" still finds Kohl\'s', () => {
     expect(lookupName("Moody's")).toBe('MCO');
