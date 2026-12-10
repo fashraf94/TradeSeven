@@ -294,9 +294,12 @@ describe('Amendment D: the rebuilt samples', () => {
 
 /**
  * Every line `NEW_LINES` can write: its texts at any depth, and each of its lines that takes words, called with each of
- * 0, 1, 2 and -1 in every place, so each branch of a line is read. Each member read is counted, so a walk that passes a
- * member by is seen.
+ * the probe's values in every place. Those reach each branch of today's lines (a count of 1 or more, a move below or
+ * above 0), and reach well past them, small and large, whole and part, either side of 0, so a line that writes a
+ * straight apostrophe only past some edge of its own is still read there. Each member read is counted, so a walk that
+ * passes a member by is seen.
  */
+const PROBE = [0, 1, 2, -1, -2, 0.5, -0.5, 7, -7, 100, -100, 1e6, -1e6];
 function linesOf(lines) {
   const out = [];
   let members = 0;
@@ -304,7 +307,7 @@ function linesOf(lines) {
     if (typeof value === 'string') { members += 1; out.push(value); }
     else if (typeof value === 'function') {
       members += 1;
-      for (const v of [0, 1, 2, -1]) out.push(String(value(...Array.from({ length: value.length }, () => v))));
+      for (const v of PROBE) out.push(String(value(...Array.from({ length: value.length }, () => v))));
     } else for (const x of Object.values(value)) walk(x);
   };
   walk(lines);
@@ -325,6 +328,9 @@ describe('Amendment E: the builder\'s apostrophes', () => {
     expect(planted({ thesisParts: { ...NEW_LINES.thesisParts, ifItDoesnt: "If it doesn't" } })).toBe(true);
     expect(planted({ failedNight: (desk) => `${desk} could not complete that night's check.` })).toBe(true);
     expect(planted({ held: (n) => (n === 2 ? "Held through 2 shakes, it's" : NEW_LINES.held(n)) })).toBe(true);
+    // A straight apostrophe past an edge of a line's own, a move below -1 or a count of 50 or more, is read too.
+    expect(planted({ shakeFact: (r, f, s, move) => (move < -1 ? "fell'" : NEW_LINES.shakeFact(r, f, s, move)) })).toBe(true);
+    expect(planted({ held: (n) => (n >= 50 ? "Held through 50 shakes'" : NEW_LINES.held(n)) })).toBe(true);
     expect(planted({})).toBe(false);
   });
   it('the two lines it changed reach the samples, sample 9\'s thesis label and sample 11\'s failed night, and no sample holds a straight apostrophe (IF-2)', () => {

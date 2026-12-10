@@ -772,13 +772,16 @@ for (const [s, w] of Object.entries(report.walks)) {
   // IE-8: the second mark and the foot, in the system's colours; the guide at full strength.
   if (!f.held.ring.length || [...f.held.ring, ...f.held.centre].some((c) => c !== f.text)) faults.push(`forced palette: the second mark draws ${[...f.held.ring, ...f.held.centre].join(', ')}, not the system's text colour`);
   // IF-6: filled pieces in the text colour with no line; empty pieces in the ground colour inside a 1 px line of the text
-  // colour, so the two differ in any palette; and that line moves no piece: each filled piece's box is as it was before
-  // the palette was forced, and each empty piece's reaches 1 px past it on every side.
+  // colour; and that line moves no piece: each filled piece's box is as it was before the palette was forced, and each
+  // empty piece's reaches 1 px past it on every side. Apart from how each piece is drawn, the two kinds must differ: no
+  // filled piece's ground may be an empty piece's, and the palette's ground and text colours must not be one colour
+  // (review EL3: a check of the whole drawing could not fail while each piece was drawn as ruled).
   const drawnAsRuled = ([kind, ground, line]) => (kind === 'filled' ? ground === f.text && /^none 0px /.test(line) : ground === f.canvas && line === `solid 1px ${f.text}`);
   const kinds = new Set(f.pieces.map(([kind]) => kind));
   if (kinds.size !== 2 || !f.pieces.every(drawnAsRuled)) faults.push(`forced palette: the foot's pieces are ${f.pieces.map((p) => p.join(' ')).join(', ')}`);
-  const drawn = (kind) => new Set(f.pieces.filter(([k]) => k === kind).map(([, ground, line]) => `${ground} ${line}`));
-  if ([...drawn('filled')].some((d) => drawn('empty').has(d))) faults.push('forced palette: a filled piece and an empty piece are drawn alike');
+  const grounds = (kind) => new Set(f.pieces.filter(([k]) => k === kind).map(([, ground]) => ground));
+  if ([...grounds('filled')].some((g) => grounds('empty').has(g))) faults.push('forced palette: a filled piece and an empty piece share a ground colour');
+  if (f.canvas === f.text) faults.push(`forced palette: the ground colour and the text colour are both ${f.text}`);
   const moved = f.piecesUnforced.length !== f.piecesForced.length || f.piecesUnforced.some(([kind, x, y, w, h], k) => {
     const [kind2, x2, y2, w2, h2] = f.piecesForced[k];
     const d = kind === 'filled' ? 0 : 1;
