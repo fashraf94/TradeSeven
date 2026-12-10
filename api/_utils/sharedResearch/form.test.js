@@ -697,6 +697,14 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     expect(readFormInput('GPU', { universe })).toEqual({ read: 'sentence', symbol: null });
   });
 
+  it('a whole name of any length is its company ("3M", "3M Company"); a fragment of two letters at the front of a name is none', () => {
+    for (const t of ['3M', '3M Company']) expect(readFormInput(t, { universe }), t).toEqual({ read: 'ticker', symbol: 'MMM' });
+    expect(readFormInput('Ge', { universe }).read).toBe('sentence');
+    // every game company's own name finds it, but the two share classes of one name (Alphabet)
+    const misses = Object.entries(GAME_COMPANY_NAMES).filter(([s, n]) => readFormInput(n, { universe }).symbol !== s).map(([s]) => s);
+    expect(misses).toEqual(['GOOG', 'GOOGL']);
+  });
+
   it('A10: a sentence past the field\'s length is left out whole and the sentences after it still count; one pointing back at it goes too', () => {
     const long = `Eaton sells ${'very '.repeat(40)}large switchgear.`;
     expect(long.length).toBeGreaterThan(200);

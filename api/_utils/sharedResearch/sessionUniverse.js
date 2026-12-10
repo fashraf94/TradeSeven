@@ -167,7 +167,11 @@ function gameIndex() {
     const key = lookupKeyOf(name);
     add(key, symbol);
     const w = key.split(' ');
-    for (let i = 1; i < w.length; i++) add(w.slice(0, i).join(' '), symbol);
+    // a name's leading words, never fewer than three letters ("ge" begins both GE companies; a fragment is not a name)
+    for (let i = 1; i < w.length; i++) {
+      const lead = w.slice(0, i).join(' ');
+      if (lead.length >= 3) add(lead, symbol);
+    }
   }
   for (const [name, symbol] of EVERYDAY_NAMES) if (Object.hasOwn(GAME_COMPANY_NAMES, symbol)) add(lookupKeyOf(name), symbol);
   GAME_INDEX = keys;
@@ -181,13 +185,14 @@ function gameIndex() {
  * name), when EXACTLY ONE company could be meant and it is not retired; else null, never a guess ("Constellation" is
  * Constellation Energy's and Constellation Brands' first word; "Alphabet" is two share classes, GOOG and GOOGL). A word
  * from the middle of a name means none ("Software" is not Take-Two Interactive Software, "Motors" not General Motors —
- * review A9). A name of fewer than three letters reads as none. `research`: on a research session every company of
+ * review A9). A whole name or an everyday name counts at any length ("3M" is 3M Company's); a fragment of fewer than
+ * three letters at the front of a name counts for none. `research`: on a research session every company of
  * the directory the name could mean counts too (lookupName's own set), so a name another company also answers to
  * ("Apple": Apple Hospitality REIT) gives no game company.
  */
 export function lookupGameName(name, { research = false } = {}) {
   const key = lookupKeyOf(name);
-  if (key.length < 3) return null;
+  if (!key) return null;
   const hits = gameIndex().get(key);
   if (!hits || hits.size !== 1) return null;
   const [symbol] = hits;
