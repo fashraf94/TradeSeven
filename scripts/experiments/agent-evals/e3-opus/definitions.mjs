@@ -119,3 +119,13 @@ export const INTERPRETATIONS = Object.freeze([
   'Each model runs at its own default thinking in Part D (the seat sends no thinking field: Sonnet 5.5 ran adaptive at its default effort, Opus 5.5 runs adaptive at its default effort). Part R keeps E2\'s effort low.',
   'The blind pairs: per case, E2\'s find_names step when run 1 took one, else its last step; each side\'s answer is the model\'s own reply as written (parsed), shown whole with its findings and proposals; a failed reply shows only why it failed, in words that do not name the model. X or Y by a seeded coin per case.',
 ]);
+
+/**
+ * The founder's two additions (Dec 10, with the "run"): defined here before the first call, built after the run from
+ * the saved answers with no further call. They sit beside the readings and change none of them.
+ */
+export const MAIN_CHECKER_COMMIT = 'a7228efe04f6d1ee81a8bae644e920d827f9b4a5';
+export const ADDITIONS = Object.freeze([
+  'A1. Each model\'s names pick as written, before any check, for the 16 clear-seller and buyer-trap cases. Per case, the answer to E2 run 1\'s find_names step (the replay sends the same steps, so both models answer the same one; no case took two). Its pick.value read as names (a list, or comma-separated text) and mapped to game symbols as E2 reads them; then labelled: "key seller" if it names a key seller of cases.json and no trap; "trap" if it names a trap and no key seller; "seller and trap" if it names both (a fifth label, kept apart rather than folded into either); "neither" if it names names but no key seller and no trap; "no pick" if the case took no find_names step, the reply failed (refused, cut off, unreadable, not sent), or the pick names nothing. The no-pick reason is shown beside.',
+  'A2. The same Sonnet and Opus answers to all 69 Part R steps graded by main\'s current checker at a7228efe (after beta task 1.1): main\'s code extracted blob by blob like the frozen copy, through main\'s runTurn read-back, main\'s names (buildCandidateNamesOf and main\'s GAME_COMPANY_NAMES, which E2 seeded peerRankings from), and main\'s validateBuildTurn, on the context E2 recorded (record, search items, card). Shown per step and per case beside the frozen grader: accepted or refused with the reason, and the same grade fields (key seller or trap picked, kept findings). The request bodies are E2\'s, written for E2\'s step schema; main\'s checker reads them as they are, so a refusal under main that is not one under the frozen grader can come from the schema change itself.',
+]);
