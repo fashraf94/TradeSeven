@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildFinding, FINDING_ID_PREFIX } from '../researchRecords/model.js';
 import { gameUniverse } from './companies.js';
-import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
+import { RESEARCH_SESSION_UNIVERSE, lookupGameName } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { excusingUniverseOf } from './stepSchema.js';
 import {
@@ -17,7 +17,7 @@ import {
 } from '../../../src/constants/sharedResearch.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
-  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf,
+  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf, namesStockOf,
 } from './form.js';
 import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
@@ -872,5 +872,145 @@ describe('the rows the planted-bug battery asked for', () => {
   it('the numbers the rulings set: six steps, three searches, a 2,000-token reply, 365 days, and the percents 10, 15, 20 and 25', () => {
     expect([FORM_STEP_MAX, FORM_SEARCHES_MAX, FORM_STEP_OUTPUT_TOKENS, FORM_PREMISE_STALE_DAYS]).toEqual([6, 3, 2000, 365]);
     expect(FORM_PRICE_MOVE_PERCENTS).toEqual([10, 15, 20, 25]);
+  });
+});
+
+describe('review round 2 (BUILD_RULES §2): the fixes, one row each', () => {
+  const hdForm = () => openingFormOf({ text: 'HD', input: { read: 'ticker', symbol: 'HD' }, universe, names, nowIso: NOW });
+  const hdFact = { tempId: 't1', kind: 'earnings_fact', fact: 'Home Depot reported quarterly sales down 2 percent.', symbol: 'HD', company: 'Home Depot', item: 1, date: null };
+  const hdFill = (over = {}) => fillOut({
+    findings: [hdFact, ...(over.findings ?? [])],
+    question: 'Will Home Depot keep selling less to home builders next year?',
+    wrongIf: { text: "Home Depot's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
+    whatToCheck: 'Whether Home Depot sales keep falling.',
+    plain: 'Home Depot reported lower sales.',
+    ...over,
+  });
+
+  it('R2-1: a stock price target is refused however it is worded; the verb\'s subject decides, not a business word earlier on', () => {
+    for (const s of [
+      'After strong earnings, can Deere get back to $500?', 'After its earnings report, Deere drops below $300.', 'Following weak orders, Deere drops below $300.',
+      'Will Nvidia shares double to $300?', 'Will booming AI sales take Nvidia to $200 by next year?', 'Will Nvidia be a $300 stock by next year?',
+      'Will Deere stock reach 500 dollars by the end of next year?', 'Can Nvidia get to $200?', 'Could Deere reach $500 a share?', 'Will Deere reach $500 to $550?',
+    ]) expect(wordsFailOf(s), s).toBe('names_a_price');
+  });
+
+  it('R2-2: a commodity\'s, a product\'s or a contract\'s price is no stock level: a unit after it, or a market price as the subject', () => {
+    for (const s of [
+      'Oil prices drop below $60 a barrel.', 'Gold falls below $2,400 an ounce.', 'Halliburton grew while crude is above $80 a barrel.',
+      'Wholesale power was above $100 per megawatt-hour last summer.', "Lilly's list price is around $1,060 a month.", 'Eaton won an agreement worth $900,000 to supply switchgear.',
+      'Oil prices could still drop below $60.', 'Bitcoin tops $100,000 for the first time.', 'The market is expected to reach $23-24 billion by 2030.',
+    ]) expect(wordsFailOf(s), s).toBe(null);
+    // in place: a sells line with the crude price stays a candidate's line; the figure wrong-if on the oil price is filled
+    const halLink = { tempId: 't1', kind: 'relationship', fact: 'Halliburton sells well services to oil producers while crude is above $80 a barrel.', symbol: 'HAL', company: 'Halliburton', item: 1, date: null };
+    const hal = { name: 'Halliburton', symbol: 'HAL', role: 'Supplier', sells: 'Halliburton sells well services to oil producers while crude is above $80 a barrel.', link: 't1' };
+    const OBS_OIL = 'Oil companies are paying more for drilling and well services.';
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Halliburton', symbol: 'HAL' }] }, findings: [halLink], candidates: [hal] }),
+      ctxOf({ form: sentenceForm(OBS_OIL), observation: OBS_OIL, items: [item(1)] }));
+    expect(r.form.candidates.map((c) => c.symbol)).toEqual(['HAL']);
+    const oil = { tempId: 't4', kind: 'coverage', fact: 'Oil traded near $60 a barrel in November.', symbol: null, company: null, item: 4, date: null };
+    const { form } = runFill(deereForm(), fillOut({ findings: [deereFact, catFinding, etnFinding, oil], wrongIf: { text: 'Oil falls below $60 a barrel and farm incomes drop', check: 'figure', direction: null, percent: null, date: null, figure: '$60 a barrel', refs: ['t4'] } }), { items: [...fillItems, item(4)] });
+    expect(form.fields.wrongIf).toMatchObject({ state: 'filled', check: 'figure', value: { figure: '$60 a barrel' } });
+  });
+
+  it('R2-3: a price wrong-if keeps the words of its move ("were to fall"); the same words elsewhere are still a forecast', () => {
+    const { form } = runFill(deereForm(), fillOut({ wrongIf: { ...fillOut().wrongIf, text: "Deere's shares were to fall more than 15% from today's close" } }));
+    expect(form.fields.wrongIf).toMatchObject({ state: 'filled', check: 'price', text: "Deere's shares were to fall more than 15% from today's close", value: { level: 340 } });
+    expect(wordsFailOf("Deere's shares were to fall more than 15% from today's close")).toBe('forecast');
+    const news = runFill(deereForm(), fillOut({ wrongIf: { text: "Deere's shares were to fall after its next report", check: 'news', direction: null, percent: null, date: null, figure: null, refs: ['t1'] } })).form;
+    expect(news.fields.wrongIf).toMatchObject({ state: 'not_verified' });
+  });
+
+  it('R2-4: a confidence word in the question is refused with its reason', () => {
+    const { form } = runFill(deereForm(), fillOut({ question: 'Will Deere definitely keep selling fewer tractors next year?' }));
+    expect(form.fields.question).toMatchObject({ state: 'not_verified', text: null, reason: 'The question made a forecast or used a confidence word.' });
+  });
+
+  it('R2-5: a price wrong-if may state no other percent, in digits, in words, as a share of the price or a multiple', () => {
+    const w = (text, percent = 15) => runFill(deereForm(), fillOut({ wrongIf: { ...fillOut().wrongIf, text, percent } })).form.fields.wrongIf;
+    for (const [text, percent] of [
+      ["Deere's shares fall more than eleven percent from today's close", 15], ["Deere's shares fall by half from today's close", 15],
+      ["Deere's shares fall by more than a fifth from today's close", 10], ["Deere's shares halve from today's close", 15],
+    ]) expect(w(text, percent), text).toMatchObject({ state: 'not_verified', reason: `The wrong-if's words state another percent than its own ${percent}%.` });
+    for (const [text, percent] of [
+      ["Deere's shares fall more than fifteen percent from today's close", 15], ["Deere's shares fall by a quarter from today's close", 25],
+      ["Deere's shares fall more than 15% in a quarter from today's close", 15],
+    ]) expect(w(text, percent), text).toMatchObject({ state: 'filled', value: { percent } });
+  });
+
+  it('R2-6: a peer\'s finding names the chosen stock by its name, never by an ordinary word of it ("home")', () => {
+    const len = { tempId: 't2', kind: 'coverage', fact: "Lennar's home deliveries rose this year.", symbol: 'LEN', company: 'Lennar', item: 2, date: null };
+    const low = { tempId: 't3', kind: 'coverage', fact: "Lowe's said comparable sales fell 2 percent as home improvement spending slowed.", symbol: 'LOW', company: "Lowe's", item: 3, date: null };
+    const peers = [
+      { name: 'Lennar', symbol: 'LEN', relation: 'customer', why: 'Lennar builds homes.', ref: 't2' },
+      { name: "Lowe's", symbol: 'LOW', relation: 'competitor', why: "Lowe's sells to the same shoppers.", ref: 't3' },
+    ];
+    const { form } = runFill(hdForm(), hdFill({ findings: [len, low], peers }));
+    expect(form.fields.peers.items).toEqual([]);
+    expect(form.fields.peers.dropped.map((d) => [d.symbol, d.reason])).toEqual([
+      ['LEN', 'Its finding does not name The Home Depot Inc (HD), so it does not support the link.'], ['LOW', 'Its finding does not name The Home Depot Inc (HD), so it does not support the link.'],
+    ]);
+    expect(form.state).not.toBe('complete');
+    // the control: findings that name Home Depot support both
+    const len2 = { ...len, fact: "Lennar's home deliveries rose, and Home Depot sells to its builders." };
+    const low2 = { ...low, fact: "Lowe's competes with Home Depot for home improvement shoppers." };
+    expect(runFill(hdForm(), hdFill({ findings: [len2, low2], peers })).form.fields.peers.items.map((p) => p.symbol)).toEqual(['LEN', 'LOW']);
+  });
+
+  it('round 2, the refuter\'s own find: a link and the dated fact rest only on a finding that names the company', () => {
+    // a link on an industry finding that names no company waits for step two; one that names Robinhood supports it
+    const OBS_T = 'Regular people are trading stocks and crypto more than ever.';
+    const hood = { name: 'Robinhood', symbol: 'HOOD', role: 'Product owner', sells: 'Robinhood runs a trading app that earns fees on trades.', link: 't1' };
+    const linkOn = (fact) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Robinhood', symbol: 'HOOD' }] }, findings: [{ tempId: 't1', kind: 'coverage', fact, symbol: null, company: null, item: 1, date: null }], candidates: [hood] }),
+      ctxOf({ form: sentenceForm(OBS_T), observation: OBS_T, items: [item(1)] })).form;
+    expect(linkOn('Retail trading in U.S. stock markets hit a record this year.').pending).toMatchObject([{ symbol: 'HOOD', reason: 'link_other_company' }]);
+    expect(linkOn("Robinhood's trading volumes hit a record this year.").candidates.map((c) => c.symbol)).toEqual(['HOOD']);
+    // the dated fact: "Home prices" is not The Home Depot
+    const homes = { tempId: 't4', kind: 'coverage', fact: 'Home prices rose 3 percent in November, a housing report showed.', symbol: null, company: null, item: 4, date: null };
+    const { r } = runFill(hdForm(), hdFill({ findings: [homes], fact: 't4' }), { items: [...fillItems, item(4)] });
+    expect(r.form.fields.fact).toMatchObject({ state: 'not_verified', reason: 'The fact is not about The Home Depot Inc (HD).' });
+  });
+
+  it('round 2: the match check reads the strict name test too', () => {
+    const home = earlier(21, { fact: 'Home prices rose 3 percent in November, a housing report showed.' });
+    const depot = earlier(22, { fact: 'Home Depot reported quarterly sales down 2 percent.' });
+    const formOn = (f) => ({ ...hdForm(), fields: { ...hdForm().fields, fact: { ...hdForm().fields.fact, state: 'filled', findingId: f.findingId } } });
+    expect(matchOf(formOn(home), byId([home]))).toMatchObject({ ok: false, failedField: 'fact' });
+    expect(matchOf(formOn(depot), byId([depot]))).toMatchObject({ ok: true, symbol: 'HD', findingCompany: 'HD' });
+  });
+
+  it('round 2: the strict name test — a possessive, a security type, an everyday name, a run one company alone holds', () => {
+    const yes = [
+      ['META', "Meta's capital spending rose."], ['HD', "Home Depot's sales fell."], ['GEV', 'GE Vernova sells gas turbines.'], ['SCHW', "Schwab's clients traded more."],
+      ['GOOGL', 'Google signed a power deal.'], ['NVDA', 'NVDA fell.'], ['LOW', "Lowe's raised its outlook."],
+    ];
+    const no = [
+      ['HD', 'Home prices rose.'], ['HOOD', 'Stock markets rose.'], ['CMG', 'Mexican restaurant chains raised prices.'], ['CEG', 'Constellation signed a deal.'],
+      ['AMAT', 'Materials firms stand to gain.'], ['GE', 'An aerospace business grew.'],
+    ];
+    for (const [symbol, text] of yes) expect(namesStockOf(text, { symbol, name: names[symbol] }), `${symbol}: ${text}`).toBe(true);
+    for (const [symbol, text] of no) expect(namesStockOf(text, { symbol, name: names[symbol] }), `${symbol}: ${text}`).toBe(false);
+  });
+
+  it('R2-7: a word another listed name holds anywhere means none; a whole name or a leading word one company alone holds means it', () => {
+    for (const t of ['Edison', 'Morgan', 'Martin']) expect(lookupGameName(t), t).toBe(null);
+    expect(lookupGameName('Air', { research: true })).toBe(null); // Delta Air Lines holds it in the directory
+    for (const [t, s] of [['Chipotle', 'CMG'], ['Southern Company', 'SO'], ['3M', 'MMM'], ['Home Depot', 'HD'], ['Google', 'GOOGL']]) expect(lookupGameName(t), t).toBe(s);
+  });
+
+  it('R2-9: a pending name past the context cap is left out with the cap\'s own note, never called context', () => {
+    const full = Array.from({ length: 24 }, (_, i) => ({ name: `Company ${i}`, symbol: null, role: null, findingId: null, reason: 'off_list', detail: null, why: 'x', line: null }));
+    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', context: full, flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }] };
+    const g = failedFormStep(f, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW });
+    expect(g).toMatchObject({ searches: 3, next: 'choose', pending: [] });
+    expect(contextOf(g, 'ETN')).toBe(undefined);
+    expect(g.notes.filter((n) => n.field === 'candidates').map((n) => n.code)).toEqual(['context:over_cap']);
+  });
+
+  it('R2-10: one payer written twice ("Meta", "Facebook") is one entry of the flow', () => {
+    const OBS_M = 'Meta is buying huge amounts of electricity for its data centers.';
+    const r = checkFormTurn('find', findOut({ flow: { payers: [{ name: 'Meta', symbol: 'META' }, { name: 'Facebook', symbol: null }], bought: 'power', paid: [] } }),
+      ctxOf({ form: sentenceForm(OBS_M), observation: OBS_M, items: [item(1)] }));
+    expect(r.form.flow.payers.map((p) => p.symbol)).toEqual(['META']);
   });
 });

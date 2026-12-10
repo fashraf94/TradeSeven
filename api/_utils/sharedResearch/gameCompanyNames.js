@@ -3,8 +3,9 @@
 // Research universe Build 3b (lens 2 of the review, finding L2-1): THE 228 GAME COMPANIES' NAMES, AS DATA, for four uses
 // only. The fourth (beta task 1.2, the research form, fault 1 — names beside symbols), on the form path only: the form's
 // prompt shows each game symbol with its name here, and a company the form's answer names in words is looked up on the
-// game list through these names (sessionUniverse.js lookupGameName: the one game company the game list's own word rule,
-// companies.js isSameCompany, says it is, when exactly one could be meant; never a guess). That lookup is the only place
+// game list through these names (sessionUniverse.js lookupGameName: the one game company whose whole name, leading words
+// or everyday name it is, when no other listed name holds it anywhere; never a guess), and the form's strict name test
+// reads which runs of a name's words one company alone holds (sessionUniverse.js soleRunsOf). That lookup is the only place
 // a name here gives a symbol. The second (beta task 1.1, fix A2 rule (a), ruling Q-3): the step and builder validators excuse a ticker-shaped
 // word of one of these names ("KLA" of "KLA Corporation") in their stray-ticker scan (stepSchema.js excusingUniverseOf);
 // that rule reads no symbol from a name. The third (beta task 1.1, change 1): when a names pick is refused, the builder

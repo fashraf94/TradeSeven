@@ -31,7 +31,8 @@ import {
   numberTokensOf, ACRONYMS, INDEX_NAMES, isUndated,
 } from './stepSchema.js';
 import { gameUniverse, resolveSymbol, nameAsTickerOf, isSameCompany, namesCompany, coreNameOf, splitRole } from './companies.js';
-import { lookupGameName } from './sessionUniverse.js';
+import { EVERYDAY_NAMES } from './everydayNames.js';
+import { lookupGameName, lookupKeyOf, soleRunsOf } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
@@ -43,8 +44,32 @@ import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
-/** The percents a text states ("15%", "15 percent", "15 per cent"), as numbers. */
-const percentsIn = (text) => [...String(text ?? '').matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
+const NUMBER_WORDS = Object.freeze({
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+});
+const NUMBER_WORD = `(?:${Object.keys(NUMBER_WORDS).join('|')})`;
+const PERCENT_WORDS = new RegExp(String.raw`\b(${NUMBER_WORD})(?:[-\s](${NUMBER_WORD}))?\s+(?:percent|per\s+cent)\b`, 'gi');
+const FRACTIONS = Object.freeze({ half: 50, halves: 50, third: 100 / 3, thirds: 100 / 3, quarter: 25, quarters: 25, fifth: 20, fifths: 20, tenth: 10, tenths: 10 });
+const COUNTS = Object.freeze({ a: 1, one: 1, two: 2, three: 3, four: 4 });
+const SHARE_OF_PRICE = /\b(?:by\s+(?:(?:more\s+than|over|at\s+least|nearly|almost|about|roughly|around|close\s+to)\s+)?(?:(a|one|two|three|four)[-\s])?(half|halves|thirds?|quarters?|fifths?|tenths?)\b|in\s+(half)\b|(a|one|two|three|four)[-\s](half|thirds?|quarters?|fifths?|tenths?)\s+of\s+(?:its|their|the)\b)/gi;
+/**
+ * The percents a text states, as numbers: in digits ("15%", "15 percent", "15 per cent"), in words ("fifteen percent",
+ * "twenty-five per cent"), as a share of the price ("by half", "by more than a fifth", "two-thirds of its value", "cut in
+ * half") and as a multiple ("doubles", "halves"). A price wrong-if's percent is the list's, so no other may stand in its
+ * words (review R2-5).
+ */
+function percentsIn(text) {
+  const s = String(text ?? '');
+  const out = [...s.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
+  for (const m of s.matchAll(PERCENT_WORDS)) out.push(NUMBER_WORDS[m[1].toLowerCase()] + (m[2] ? NUMBER_WORDS[m[2].toLowerCase()] : 0));
+  for (const m of s.matchAll(SHARE_OF_PRICE)) out.push(COUNTS[(m[1] ?? m[4] ?? 'a').toLowerCase()] * FRACTIONS[(m[2] ?? m[3] ?? m[5]).toLowerCase()]);
+  if (/\bdoubl(?:e|es|ed|ing)\b/i.test(s)) out.push(100);
+  if (/\btripl(?:e|es|ed|ing)\b/i.test(s)) out.push(200);
+  if (/\bhalv(?:e|es|ed|ing)\b/i.test(s)) out.push(50);
+  return out;
+}
 /** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */
 const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 const daysBetween = (fromDay, toDay) => Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / DAY_MS);
@@ -229,11 +254,12 @@ export function chooseIn(form, choice, { universe = gameUniverse, names = {} } =
  * forbidden pattern (a company's reported plan passes — fault 5); the builder's own forecasts, praise and odds
  * (thesisWords.js BUILDER_FORECAST, called, not copied); a confidence word; a price target. The rule's name, else null.
  */
-export function wordsFailOf(text, { partnerName = null } = {}) {
+export function wordsFailOf(text, { partnerName = null, priceMove = true } = {}) {
   const s = clean(text);
   if (!s) return null;
   if (forbiddenIn(s, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0) return 'forbidden';
-  if (Object.values(BUILDER_FORECAST).some((re) => re.test(s)) || FORM_CONFIDENCE.test(s)) return 'forecast';
+  // priceMove false: on a price wrong-if's words only: they state the stock's move by design (review R2-3)
+  if (Object.entries(BUILDER_FORECAST).some(([rule, re]) => (priceMove || rule !== 'price_move') && re.test(s)) || FORM_CONFIDENCE.test(s)) return 'forecast';
   if (FORM_NAMES_A_PRICE.test(s)) return 'names_a_price';
   return null;
 }
@@ -246,11 +272,11 @@ export function wordsFailOf(text, { partnerName = null } = {}) {
  * at a unit, never inside one.
  * @returns {{ text: string|null, removed: string[] }}
  */
-export function keptLinesOf(text, { partnerName = null, scan, held = null, max = LINE_MAX, noDates = false }) {
+export function keptLinesOf(text, { partnerName = null, scan, held = null, max = LINE_MAX, noDates = false, priceMove = true }) {
   const removed = [];
   let out = '';
   for (const unit of removalUnitsOf(clean(text))) {
-    let why = wordsFailOf(unit, { partnerName });
+    let why = wordsFailOf(unit, { partnerName, priceMove });
     if (!why) {
       if (strayTickersOf(unit, scan.universe).length > 0) why = 'stray_ticker';
       else if (noDates && (dateMentionsOf(unit).length > 0 || FORM_RELATIVE_DATE.test(unit))) why = 'names_a_date';
@@ -376,6 +402,49 @@ const LINK_REASONS = Object.freeze({
 });
 
 /**
+ * A text spelled as lookupKeyOf spells a name, its letters' case kept: every mark but an apostrophe a space. Twice, side
+ * by side: with each apostrophe dropped ("Lowe's" as the key "lowes") and with each possessive "'s" dropped
+ * ("Microsoft's" as "Microsoft").
+ */
+const spelledOf = (t) => {
+  const s = String(t ?? '').normalize('NFKC');
+  const words = (x) => x.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim();
+  return ` ${words(s.replace(/['\u2019]/g, ''))} ~ ${words(s.replace(/['\u2019]s\b/gi, '').replace(/['\u2019]/g, ''))} `;
+};
+/** Does a spelled text hold this run of words ("novo nordisk")? With `capital`, only where it begins with a capital. */
+function holdsRun(spelled, run, { capital = false } = {}) {
+  const lower = spelled.toLowerCase();
+  for (let at = lower.indexOf(` ${run} `); at >= 0; at = lower.indexOf(` ${run} `, at + 1)) {
+    const first = spelled[at + 1];
+    if (!capital || first !== first.toLowerCase()) return true;
+  }
+  return false;
+}
+/**
+ * Does a text name this company, on the form's strict reading (review R2-6, and the refuter's own find in round 2)? Its
+ * symbol as a word (three or more letters, as namesCompany reads one); its whole listed name as lookupKeyOf reads it
+ * ("Home Depot", "GE Vernova", "Deere"); a listed everyday name ("TSMC", "Google"); or, written with a capital, a run of
+ * its name's words that no other listed company's name holds ("Meta", "Robinhood", "Schwab", "Novo Nordisk"; one word
+ * alone only as the name's first word or a two-word name's second) — never a word other names hold too: "home" is not
+ * The Home Depot, "Semiconductor" not Taiwan Semiconductor, "Markets" not Robinhood Markets, "Mexican" not Chipotle
+ * Mexican Grill. A link, the dated fact, a peer and the match check read this one. The check that a link names more
+ * than one company keeps namesCompany's looser reading, which only ever blocks.
+ */
+export function namesStockOf(text, { symbol, name }) {
+  const t = String(text ?? '');
+  if (namesCompany(t, { symbol, name: '' })) return true; // the symbol alone: an empty name reads no name
+  const spelled = spelledOf(t);
+  const key = lookupKeyOf(name);
+  if (key.length >= 2 && holdsRun(spelled, key)) return true;
+  if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday)))) return true;
+  // one word alone only as a name's first word, or as a two-word name's second ("Schwab", "Heinz"): an inner word is
+  // too often an ordinary one ("Mexican" of Chipotle Mexican Grill)
+  const words = key.split(' ');
+  const alone = (run) => run.length >= 4 && (run === words[0] || (words.length === 2 && run === words[1]));
+  return soleRunsOf(name, symbol).some((run) => (run.includes(' ') || alone(run)) && holdsRun(spelled, run, { capital: true }));
+}
+
+/**
  * Does the finding `ref` names support `company`'s link (prompt §2.1)? From this step's search, or a finding already on
  * the record named by its id — current, verified, from a search in this session, and about this one company: the same
  * resolved symbol, or (with no symbol) its name in the text and no other company of the form named there.
@@ -386,7 +455,7 @@ function linkOf(ref, company, { resolveRef, urls, known }) {
   if (f.status !== 'verified' || f.kind === 'inference' || f.source?.recordKind !== 'retrieval') return { ok: false, reason: 'link_not_verified', finding: f };
   if (!urls.has(f.source.url)) return { ok: false, reason: 'link_not_from_search', finding: f };
   if (f.symbol) return f.symbol === company.symbol ? { ok: true, finding: f } : { ok: false, reason: 'link_other_company', finding: f };
-  if (!namesCompany(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
+  if (!namesStockOf(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
   const others = known.filter((k) => !sameCompany(k, company) && namesCompany(f.fact, { symbol: k.symbol, name: k.name }));
   return others.length > 0 ? { ok: false, reason: 'link_names_many', finding: f } : { ok: true, finding: f };
 }
@@ -488,8 +557,10 @@ function passOneOf(kind, output, x) {
   const known = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed(), ...x.pendingNames].filter((c) => c.name || c.symbol);
 
   if (kind === 'find') {
-    const payers = (output.flow?.payers ?? []).map(company).filter((c) => c.name);
-    const paid = (output.flow?.paid ?? []).map(company).filter((c) => c.name);
+    // one company named twice ("Meta", "Facebook") is one entry (review R2-10)
+    const once = (xs) => xs.filter((c, i) => xs.findIndex((d) => sameCompany(c, d)) === i);
+    const payers = once((output.flow?.payers ?? []).map(company).filter((c) => c.name));
+    const paid = once((output.flow?.paid ?? []).map(company).filter((c) => c.name));
     flow = { payers, bought: lineOf(output.flow?.bought, 'flow', { max: FIELD_TEXT_MAX }) ?? '', paid };
     premise = { ...premiseOf(output.premise, { resolveRef, urls, todayEt }), line: lineOf(output.premise?.line, 'premise') };
   }
@@ -577,6 +648,7 @@ const QUESTION_REASONS = Object.freeze({
   forbidden: 'The question broke an honesty rule.',
   builder_wording: 'The question used words the form does not allow.',
   names_a_price: 'The question named a price target.',
+  forecast: 'The question made a forecast or used a confidence word.',
   stray_ticker: 'The question held a symbol that is not on the list.',
   unsupported_number: 'The question held a number you did not write.',
   player_words: 'The question repeated your own words.',
@@ -592,7 +664,7 @@ function passTwoOf(kind, output, x) {
     return k.text;
   };
   const choice = form.choice;
-  const about = (f) => f.symbol === choice.symbol || (!f.symbol && namesCompany(f.fact, { symbol: choice.symbol, name: choice.name }));
+  const about = (f) => f.symbol === choice.symbol || (!f.symbol && namesStockOf(f.fact, { symbol: choice.symbol, name: choice.name }));
   // the relationship findings code wrote from the candidates' sells lines: the model's words, never the one dated fact
   // (the match check would then confirm the form against itself — review A2)
   const ownLinkLines = new Set(form.candidates.map((c) => c.findingId).filter(Boolean));
@@ -601,7 +673,10 @@ function passTwoOf(kind, output, x) {
 
   // the question (fault 2: a question too long is asked once more, shorter)
   if (fields.question.state !== 'filled' && output.question != null) {
-    const q = proposedQuestionOf({ question: output.question }, { observation, universe, partnerName, form: { namesAPrice: FORM_NAMES_A_PRICE, scanUniverse: scan.universe } });
+    const proposed = proposedQuestionOf({ question: output.question }, { observation, universe, partnerName, form: { namesAPrice: FORM_NAMES_A_PRICE, scanUniverse: scan.universe } });
+    // the form's own honesty words on the question too: a confidence word, a forecast (review R2-4)
+    const wordsWhy = proposed.ok ? wordsFailOf(proposed.text, { partnerName }) : null;
+    const q = wordsWhy ? { ok: false, rule: wordsWhy } : proposed;
     const tooLong = !q.ok && q.rule === 'length' && clean(output.question).length > INVESTIGATION_QUESTION_MAX;
     fields.question = q.ok
       ? { ...fields.question, state: 'filled', text: q.text, reason: null }
@@ -633,8 +708,10 @@ function passTwoOf(kind, output, x) {
       ...(FORM_PRICE_MOVE_PERCENTS.includes(w.percent) ? [{ fact: `${w.percent}% ${w.percent} percent` }] : []),
       ...(typeof w.date === 'string' && ISO_DAY.test(w.date) ? [{ fact: '', at: `${w.date}T12:00:00.000Z` }] : []),
     ];
-    const text = lineOf(clean(w.text).replace(/^it(?:'s|\s+is)\s+wrong\s+if\s+/i, ''), 'wrongIf', { held: [...held, ...refs, ...own], max: FIELD_TEXT_MAX });
     const check = FORM_WRONG_IF_CHECKS.includes(w.check) ? w.check : null;
+    // a price check's words state the stock's move by design (its direction and percent are code's): the builder's
+    // price-move rule is not read there; every other honesty rule is (review R2-3)
+    const text = lineOf(clean(w.text).replace(/^it(?:'s|\s+is)\s+wrong\s+if\s+/i, ''), 'wrongIf', { held: [...held, ...refs, ...own], max: FIELD_TEXT_MAX, priceMove: check !== 'price' });
     let value = null;
     let reason = null;
     if (!text) reason = 'No wrong-if condition was left after its checks.';
@@ -679,7 +756,7 @@ function passTwoOf(kind, output, x) {
       if (!FORM_PEER_RELATIONS.includes(raw.relation)) { drop('It has no relation (supplier, customer or competitor).'); continue; }
       const f = resolveRef(raw.ref);
       // the finding supports the link between the two: it names the peer and the chosen stock (review A7)
-      const findingNames = (who) => f.symbol === who.symbol || namesCompany(f.fact, { symbol: who.symbol, name: who.name });
+      const findingNames = (who) => f.symbol === who.symbol || namesStockOf(f.fact, { symbol: who.symbol, name: who.name });
       if (!isSearchFinding(f, urls) || ownLinkLines.has(f.findingId) || !findingNames(c)) { drop('No sourced finding names it.'); continue; }
       if (!findingNames(choice)) { drop(`Its finding does not name ${labelOf(choice)}, so it does not support the link.`); continue; }
       const why = lineOf(raw.why, 'peers', { held: [...held, f], max: FIELD_TEXT_MAX });
@@ -784,7 +861,7 @@ export function matchOf(form, findingsById) {
   if (!choice) return no('choice', 'No stock was chosen.');
   const fact = form.fields.fact.findingId ? findingsById.get(form.fields.fact.findingId) : null;
   if (!fact) return no('fact', 'There is no fact to match.');
-  const named = fact.symbol ?? (namesCompany(fact.fact, { symbol: choice.symbol, name: choice.name }) ? choice.symbol : null);
+  const named = fact.symbol ?? (namesStockOf(fact.fact, { symbol: choice.symbol, name: choice.name }) ? choice.symbol : null);
   if (named !== choice.symbol) return { ...no('fact', `The fact is about another company, not ${labelOf(choice)}.`), findingCompany: fact.symbol ?? null };
   if (choice.by !== 'agent') return { ok: true, symbol: choice.symbol, findingCompany: named, sellerRole: null, failedField: null, reason: null };
   const candidate = form.candidates.find((c) => c.symbol === choice.symbol);
@@ -905,13 +982,20 @@ function searchesSpentOf(form) {
   }
   if (form.next !== 'step' || form.pending.length === 0) return form;
   const context = [...form.context];
+  const why = contextWhyOf('unsupported', 'searches_spent');
+  const notes = [];
   for (const p of form.pending) {
-    if (context.some((c) => sameCompany(c, p)) || context.length >= CONTEXT_MAX) continue;
-    context.push({ name: p.name, symbol: p.symbol, role: p.role ?? null, findingId: null, reason: 'unsupported', detail: 'searches_spent', why: contextWhyOf('unsupported', 'searches_spent'), line: null });
+    if (context.some((c) => sameCompany(c, p))) continue;
+    // never silently dropped, and never said to be context when it is not: past the cap, the cap's note (review R2-9)
+    if (context.length >= CONTEXT_MAX) {
+      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(p)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${why})` });
+      continue;
+    }
+    context.push({ name: p.name, symbol: p.symbol, role: p.role ?? null, findingId: null, reason: 'unsupported', detail: 'searches_spent', why, line: null });
+    notes.push({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${why}` });
   }
   const premiseBlocks = form.premise?.state === 'not_shown' || form.premise?.state === 'stale';
   const listedPaid = (form.flow?.paid ?? []).some((c) => c.symbol);
   const blocked = form.candidates.length === 0 && !listedPaid && !premiseBlocks ? 'no_listed_company' : form.blocked;
-  const notes = form.pending.map((p) => ({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${contextWhyOf('unsupported', 'searches_spent')}` }));
   return withNotes({ ...form, context, pending: [], blocked, next: 'choose' }, notes);
 }

@@ -178,17 +178,72 @@ function gameIndex() {
   return keys;
 }
 
+let RUNS = null;
+/**
+ * Built once, on first use (the research form's review, round 2 — R2-6, R2-7): every run of whole words of every
+ * listed name, as lookupKeyOf reads it, → the symbols whose name holds that run anywhere. `game`: the 228 game
+ * companies' names only; `all`: those and every directory name ("edison" → ED and EIX on the game list; "air" →
+ * APD, and Delta Air Lines in the directory). A run one company alone holds can name it; a run several hold names none.
+ */
+function runIndex() {
+  if (RUNS) return RUNS;
+  const game = new Map();
+  const all = new Map();
+  const add = (map, name, symbol) => {
+    const w = lookupKeyOf(name).split(' ').filter(Boolean);
+    for (let i = 0; i < w.length; i++) {
+      for (let j = i + 1; j <= w.length; j++) {
+        const key = w.slice(i, j).join(' ');
+        const hits = map.get(key) ?? new Set();
+        hits.add(symbol);
+        map.set(key, hits);
+      }
+    }
+  };
+  for (const [symbol, name] of Object.entries(GAME_COMPANY_NAMES)) {
+    add(game, name, symbol);
+    add(all, name, symbol);
+  }
+  for (const [symbol, [name]] of Object.entries(RESEARCH_DIRECTORY)) add(all, name, symbol);
+  RUNS = { game, all };
+  return RUNS;
+}
+/** The symbols whose listed name holds this run of words anywhere: the game list's names, or with `all` the directory's too. */
+const holdersOf = (key, { all = false } = {}) => runIndex()[all ? 'all' : 'game'].get(key) ?? new Set();
+
+/**
+ * The runs of whole words of a company's name, as lookupKeyOf reads it, that this company alone holds among every
+ * listed name, game and directory: "schwab" (Charles Schwab), "novo nordisk", "rocket lab" — never "markets", "home" or
+ * "semiconductor", which other names hold too. The form's strict name test reads these (form.js namesStockOf).
+ */
+export function soleRunsOf(name, symbol) {
+  const w = lookupKeyOf(name).split(' ').filter(Boolean);
+  const out = [];
+  for (let i = 0; i < w.length; i++) {
+    for (let j = i + 1; j <= w.length; j++) {
+      const key = w.slice(i, j).join(' ');
+      const hits = holdersOf(key, { all: true });
+      if (hits.size === 1 && hits.has(symbol)) out.push(key);
+    }
+  }
+  return out;
+}
+
 /**
  * Beta task 1.2 (the research form, fault 1), the form path only: a company named in words, on the GAME list, by the
  * same rule as lookupName — the one game company whose name (gameCompanyNames.js) it is, or whose name begins with it,
  * or whose listed everyday name it is ("Chipotle" begins Chipotle Mexican Grill; "Home Depot" is The Home Depot's core
  * name), when EXACTLY ONE company could be meant and it is not retired; else null, never a guess ("Constellation" is
  * Constellation Energy's and Constellation Brands' first word; "Alphabet" is two share classes, GOOG and GOOGL). A word
- * from the middle of a name means none ("Software" is not Take-Two Interactive Software, "Motors" not General Motors —
- * review A9). A whole name or an everyday name counts at any length ("3M" is 3M Company's); a fragment of fewer than
- * three letters at the front of a name counts for none. `research`: on a research session every company of
- * the directory the name could mean counts too (lookupName's own set), so a name another company also answers to
- * ("Apple": Apple Hospitality REIT) gives no game company.
+ * from the middle of a name finds none ("Software" is not Take-Two Interactive Software, "Motors" not General Motors —
+ * review A9), but it does make a name mean more than one company: "Edison" is Edison International's first word and
+ * Consolidated Edison's last, so it is neither (review R2-7); a whole name or an everyday name is never made two that way
+ * ("Southern Company" is Southern's, though Norfolk Southern holds the word). A whole name or an everyday name counts at
+ * any length ("3M" is 3M Company's); a fragment of fewer than three letters at the front of a name counts for none. `research`: on a
+ * research session every directory company the name could mean counts too — lookupName's own set, and every directory
+ * name that holds it anywhere ("Apple": Apple Hospitality REIT; "Air": Delta Air Lines) — so it gives no game company.
+ * (lookupName itself gives a symbol only for a whole name or an everyday name; this lookup also takes a name's leading
+ * words, so that "Chipotle" is Chipotle Mexican Grill's.)
  */
 export function lookupGameName(name, { research = false } = {}) {
   const key = lookupKeyOf(name);
@@ -197,6 +252,10 @@ export function lookupGameName(name, { research = false } = {}) {
   if (!hits || hits.size !== 1) return null;
   const [symbol] = hits;
   if (!gameUniverse.has(symbol) || gameUniverse.retired(symbol)) return null;
+  // a name's leading words another listed name holds anywhere could mean either; a whole name or an everyday name is
+  // its own ("Southern Company" is Southern's, though Norfolk Southern holds the word)
+  const whole = lookupKeyOf(GAME_COMPANY_NAMES[symbol]) === key || isEverydayNameOf(name, symbol);
+  if (!whole && [...holdersOf(key, { all: research })].some((s) => s !== symbol)) return null;
   if (research && [...candidatesOf(name).all].some((s) => s !== symbol)) return null;
   return symbol;
 }
