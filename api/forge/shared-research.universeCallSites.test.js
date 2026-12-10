@@ -28,6 +28,8 @@ const TAKES_UNIVERSE = new Set([
   'buildStepSystemPrompt', 'buildBuildSystemPrompt', 'renderStepUser', 'renderBuildUser', 'renderFrameUser', 'targetBlockOf',
   // the route's own wrappers
   'candidateSymbolsOf', 'cardCtxIn', 'targetOf',
+  // beta task 1.2, the research form (slice A): its own universe-taking functions (form.js, formPrompt.js)
+  'readFormInput', 'companyOf', 'openingFormOf', 'chooseIn', 'checkFormTurn', 'formSymbolsOf', 'buildFormSystemPrompt', 'renderFormUser',
 ]);
 /** Calls that carry the session itself (the ROUTE's wrappers that derive the universe and the name source from it; store.js's own companiesFor is a callback the route hands it). */
 const TAKES_SESSION = { companiesFor: 3, namesFor: 3, storedRowsFor: 2 };
@@ -77,6 +79,8 @@ const MODULES = [
   'api/_utils/sharedResearch/thesisWords.js', 'api/_utils/sharedResearch/stepPrompt.js', 'api/_utils/sharedResearch/companies.js',
   // review L1-4: the card's free action (store.js applyCard) and Explore's read (explore.js) too
   'api/_utils/sharedResearch/store.js', 'api/_utils/sharedResearch/explore.js',
+  // beta task 1.2: the research form's rules and prompts
+  'api/_utils/sharedResearch/form.js', 'api/_utils/sharedResearch/formPrompt.js',
 ];
 
 describe('every call of a universe-taking function names the session\'s universe (section 5.2)', () => {
@@ -92,7 +96,7 @@ describe('every call of a universe-taking function names the session\'s universe
     // the counts at this build: a new site is checked as it lands, and a removed one is noticed here
     const count = (n) => names.filter((x) => x === n).length;
     expect({ openingFindingsOf: count('openingFindingsOf'), companiesOf: count('companiesOf'), resolveSymbol: count('resolveSymbol'), cardCtxIn: count('cardCtxIn'), candidateSymbolsOf: count('candidateSymbolsOf') })
-      .toEqual({ openingFindingsOf: 3, companiesOf: 4, resolveSymbol: 2, cardCtxIn: 3, candidateSymbolsOf: 2 }); // cardCtxIn 3: B7a's step report (Amendment C K-10)
+      .toEqual({ openingFindingsOf: 4, companiesOf: 4, resolveSymbol: 2, cardCtxIn: 3, candidateSymbolsOf: 2 }); // cardCtxIn 3: B7a's step report (Amendment C K-10); openingFindingsOf 4: the research form's open (beta task 1.2)
   });
   it("the route reads names only through the session's name source (namesFor), never readNames directly", () => {
     const calls = callsIn(read(ROUTE));

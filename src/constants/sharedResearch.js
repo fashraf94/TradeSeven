@@ -212,6 +212,8 @@ export const INVESTIGATION_QUESTION_BY = Object.freeze(['partner_proposed', 'pla
 export const FORM_SCHEMA_ID = 'research-form/v1';
 /** The session shape a form session is stamped with at open (ruling R3). The stamp never changes. */
 export const FORM_SHAPE = 'form';
+/** A form step's intent, on its running step and its exchange (the builder's is BUILD_INTENT). */
+export const FORM_INTENT = 'form';
 /** At most six steps for one idea (prompt §1 rule 8): a form session's step budget. */
 export const FORM_STEP_MAX = 6;
 /** Pass 1 uses at most two of them: find the sellers, then confirm a link (rule 8). */
