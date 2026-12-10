@@ -159,6 +159,22 @@ describe('A1 — a dropped finding\'s citations fall away (research is kept)', (
     expect(out.reply).toBe('This step added 0 findings. The answer was not updated.');
     expect(out.replyKept).toBe('Nothing else held up.');
   });
+  it('every finding dropped but a claim landed on the record\'s own verified link: the reply stands', () => {
+    const claim = { effect: 'Orders rise.', relationship: 'Eaton supplies the builders.', evidence: 'A report says so.', uncertainty: 'Size unknown.' };
+    const out = validateStepTurn(turn({
+      findings: [coverage('t1', TSM_FACT)], companies: [eaton({ relationshipRef: fid('d4'), claim })], lines: { support: null, complication: null, missing: null }, nextAction: null,
+      reply: 'Eaton is the clearest name.',
+    }), ctx({ record: dataCenterRecord('d4') })); // d4: Eaton's verified link, on the record before this step
+    expect(out.findings.map((f) => f.kind)).toEqual(['idea']);
+    expect(out.notes).not.toContain('reply_replaced:all_findings_dropped');
+    expect(out.reply).toBe('Eaton is the clearest name.');
+  });
+  it('every finding dropped and the reply already replaced for its own word: one note, never two', () => {
+    const out = validateStepTurn(turn({ findings: [coverage('t1', TSM_FACT)], companies: [], lines: { support: null, complication: null, missing: null }, nextAction: null, reply: 'TSM is the one to watch.' }), ctx());
+    expect(out.ok).toBe(true);
+    expect(out.notes.filter((x) => x.startsWith('reply_replaced:'))).toHaveLength(1);
+    expect(out.reply).not.toContain('TSM');
+  });
   it('every finding dropped but a summary landed on the record\'s own findings: the reply stands', () => {
     const out = validateStepTurn(turn({
       findings: [coverage('t1', TSM_FACT)], companies: [], lines: { support: null, complication: null, missing: null }, nextAction: null,
@@ -424,7 +440,7 @@ describe('review lens D — rows for what no row pinned', () => {
     expect(strayNumberOf('It closed on November 5, 2025.', [dated('Microsoft said it would spend 5 times more.', '2025-01-03T00:00:00.000Z')])).toBe('2025');
   });
   it('a currency sign with no count word after it: not a year', () => {
-    expect(strayNumberOf('It earned $2024 last year.', [dated('Costco raised its fee.', '2024-07-01T00:00:00.000Z')])).toBe('2024');
+    expect(strayNumberOf('Prices hit $2024.', [dated('Costco raised its fee.', '2024-07-01T00:00:00.000Z')])).toBe('2024');
   });
   it('"2024 percent" is a quantity', () => {
     expect(strayNumberOf('Margins rose 2024 percent.', [dated('Costco raised its fee.', '2024-07-01T00:00:00.000Z')])).toBe('2024');

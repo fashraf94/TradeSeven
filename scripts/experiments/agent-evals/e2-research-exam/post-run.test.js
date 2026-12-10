@@ -225,6 +225,10 @@ describe('post-run.mjs: the review\'s fixes to the measures (each row fails unde
     r.stored.session.card = { names: { value: ['UTI'], by: 'partner_proposed' }, segment: { value: 'CMC work' }, theme: { value: 'UTI and more', by: 'player_wrote' } };
     expect(h3Of(folder('h3card', [r]))).toEqual(['S1-r1 stored.session.card.names.value[0]: UTI', 'S1-r1 stored.session.card.segment.value: CMC']);
   });
+  it('K-1 counts only the steps that failed on a stray word, never a step that failed for another reason', () => {
+    const F = folder('k1', [recOf('S1-r1', 'clear_seller', [stepOf({ error: 'step_failed', reason: 'invalid_stray_ticker' }), stepOf({ n: 2, error: 'step_failed', reason: 'invalid_source' }), stepOf({ n: 3 })])]);
+    expect(Object.fromEntries(barsOf(F))['K-1 steps failed on a stray word']).toBe('1 of 3');
+  });
   it('E-5: a names pick dropped for too many names counts in K-2b, not K-2a', () => {
     const F = folder('k2b', [recOf('S1-r1', 'clear_seller', [stepOf({ notes: ['dropped:pick:too_many'] })])]);
     const bars = Object.fromEntries(barsOf(F));

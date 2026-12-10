@@ -36,11 +36,11 @@ function cardOf({ segment = 'set', map = null } = {}) {
   if (map) c.segment = { ...c.segment, map };
   return c;
 }
-function validate(over, { goal = 'find_names', part = null, card = cardOf(), record = RECORD, names = NAMES } = {}) {
+function validate(over, { goal = 'find_names', part = null, card = cardOf(), record = RECORD, names = NAMES, shape = null } = {}) {
   let n = 100;
   return validateBuildTurn({ ...EMPTY, ...over }, {
     record, items: ITEMS, readAt: READ, partnerExchangeId: '2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d', partnerAt: NOW, nowIso: NOW,
-    mintFindingId: () => id(++n), names, partnerName: 'Atlas', card, goal, part,
+    mintFindingId: () => id(++n), names, partnerName: 'Atlas', card, goal, part, ...(shape ? { shape } : {}),
   });
 }
 const pick = (value, reason = 'They sell accelerators.') => ({ value, reason });
@@ -127,6 +127,12 @@ describe('B4 — a segment pick', () => {
   it.each([['gpus'], ['GPUs.'], [' GPUs ']])('the pick goal: "%s" lands as the one label it is', (value) => {
     const v = validate({ pick: pick(value, 'Chips carry the most sourced orders.') }, { goal: 'pick', part: 'segment', card: cardOf({ segment: 'unset', map }) });
     expect(v.proposals.pick).toMatchObject({ part: 'segment', value: 'GPUs' });
+  });
+  it('a direction step asked as map_segments that offers only a segment pick, and it is no label: the reply stays, then the not-landed line (C3)', () => {
+    const v = validate({ reply: 'I would stand on the chips.', pick: pick('Memory', 'Closest to the theme.') }, { goal: 'direction', shape: { goal: 'map_segments', part: null }, card: cardOf({ segment: 'unset', map }) });
+    expect(v.proposals.pick).toBeNull();
+    expect(v.notes).toContain('dropped:pick:not_a_choice');
+    expect(v.reply).toBe(`I would stand on the chips. ${PICK_NOT_LANDED_LINE}`);
   });
   it('a map turn: a pick differing from its label only in case lands', () => {
     const v = validate({
@@ -288,6 +294,16 @@ describe('review B-4 and D-1 — the reply never passes 600', () => {
     expect(v.reply.length).toBeLessThanOrEqual(600);
     expect(v.reply.startsWith(`${first} ${narrowedLineOf('AVGO', names)}`)).toBe(true);
     expect(v.notes.filter((x) => x.startsWith('reply_line_dropped:narrowed:')).length).toBeGreaterThan(0);
+  });
+  it('over 600 with one narrowed line: the partner\'s sentences go from the end, never its first', () => {
+    const long = { ...names, TXN: `Texas Instruments ${'Analog '.repeat(55)}Incorporated` }; // a stored name of 415 characters
+    const [a, b, c] = ['Nvidia has the clearer sourced link.', 'Its racks ship first.', 'AMD follows close behind it with accelerators.'];
+    const line = narrowedLineOf('TXN', long);
+    const v = validate({ reply: `${a} ${b} ${c}`, pick: pick('NVDA, TXN') }, { names: long });
+    expect(`${a} ${b} ${c} ${line}`.length).toBeGreaterThan(600); // the fit must run
+    expect(`${a} ${b} ${line}`.length).toBeLessThanOrEqual(600); // and one sentence is enough
+    expect(v.reply).toBe(`${a} ${b} ${line}`);
+    expect(v.notes).toContain('reply_sentence_removed:too_long');
   });
 });
 
