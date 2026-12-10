@@ -11,10 +11,13 @@ import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { excusingUniverseOf } from './stepSchema.js';
-import { FORM_STEP_MAX, FORM_FIRST_CHECK_SESSIONS, FORM_REVIEW_SESSIONS, FORM_STEP_FINDINGS_MAX } from '../../../src/constants/sharedResearch.js';
+import {
+  FORM_STEP_MAX, FORM_FIRST_CHECK_SESSIONS, FORM_REVIEW_SESSIONS, FORM_STEP_FINDINGS_MAX, FORM_SEARCHES_MAX, FORM_STEP_OUTPUT_TOKENS, FORM_PREMISE_STALE_DAYS,
+  FORM_PRICE_MOVE_PERCENTS,
+} from '../../../src/constants/sharedResearch.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
-  formSymbolsOf, formFindingIdsOf, failedFormStep,
+  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf,
 } from './form.js';
 import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
@@ -747,5 +750,119 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     });
     expect(end.fields.nextCheck.state).toBe('filled');
     expect(end.notes.map((n) => n.code)).toContain('earnings_window_short');
+  });
+});
+
+// ── the planted-bug battery at f3da41b3: a row for each bug that survived (docs/audits/20261210_RESEARCH_FORM_A_BUILD_REVIEW.md) ──
+
+describe('the rows the planted-bug battery asked for', () => {
+  it('no link step runs once three searches are spent, whatever the form holds', () => {
+    const waiting = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }], next: 'step' };
+    expect(formStepKindOf({ ...waiting, searches: 2 })).toBe('link');
+    expect(formStepKindOf({ ...waiting, searches: 3 })).toBe(null);
+  });
+
+  it('a find that spends the third search leaves no link step: an unsupported link turns to context at once and the choice comes next', () => {
+    let form = sentenceForm(OBS);
+    for (let i = 0; i < 2; i += 1) form = failedFormStep(form, { step: step({ failed: 'output_cut_off' }), nowIso: NOW });
+    expect(form.searches).toBe(2);
+    const out = findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, link: 'nope' }] });
+    const r = checkFormTurn('find', out, ctxOf({ form, observation: OBS, items: [item(1)] }));
+    expect(r.form).toMatchObject({ pending: [], next: 'choose' });
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'unsupported', detail: 'link_not_found' });
+    expect(settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW })).toMatchObject({ searches: 3, next: 'choose' });
+    // the control: with a search left after the find, the candidate waits for step two
+    const one = failedFormStep(sentenceForm(OBS), { step: step({ failed: 'output_cut_off' }), nowIso: NOW });
+    expect(checkFormTurn('find', out, ctxOf({ form: one, observation: OBS, items: [item(1)] })).form).toMatchObject({ pending: [expect.objectContaining({ symbol: 'ETN' })], next: 'step' });
+  });
+
+  it('a business figure is not a price level: a size after the number, or a business measure before the verb', () => {
+    expect(wordsFailOf("Microsoft's AI unit could reach $10 billion.")).toBe(null);
+    expect(wordsFailOf("Deere's dividend could reach $2.")).toBe(null);
+    expect(wordsFailOf('Deere could reach $500.')).toBe('names_a_price'); // the control: a level with neither
+  });
+
+  it('the confidence words: "bound to", "sure to", "certain to", "a safe bet"', () => {
+    for (const s of ['Deere is bound to recover from the slump.', 'Eaton looks sure to win more orders.', 'Orders were certain to fall.', 'Eaton is a safe bet in this trend.']) {
+      expect(wordsFailOf(s), s).toBe('forecast');
+    }
+  });
+
+  it('a count of days, weeks or sessions from today is a date in what the next check looks at', () => {
+    for (const s of ['Check again in three sessions whether orders keep falling.', 'Whether orders keep falling after two trading days.']) {
+      const { r, form } = runFill(deereForm(), fillOut({ whatToCheck: s }));
+      expect(form.fields.nextCheck, s).toMatchObject({ state: 'not_verified', what: null });
+      expect(r.notes.map((n) => n.code), s).toContain('sentence_removed:names_a_date');
+    }
+  });
+
+  it('the 365 days: a premise 365 days old is shown, 366 days old is stale', () => {
+    const OBS_DEAL = 'Microsoft just signed a nuclear power deal.';
+    const premiseOn = (n, day) => {
+      const f = earlier(n, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal.', date: `${day}T00:00:00.000Z` });
+      return checkFormTurn('find', findOut({
+        premise: { state: 'shown', ref: f.findingId, line: 'A source shows the deal.' },
+        flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton],
+      }), ctxOf({ form: sentenceForm(OBS_DEAL), observation: OBS_DEAL, recordFindings: [f], prior: [[n, `${day}T00:00:00.000Z`]], items: [item(1)] })).form.premise;
+    };
+    expect(premiseOn(11, '2025-12-10')).toMatchObject({ state: 'shown', ageDays: 365 });
+    expect(premiseOn(12, '2025-12-09')).toMatchObject({ state: 'stale', ageDays: 366 });
+    expect(premiseOn(13, '2025-11-05')).toMatchObject({ state: 'stale', ageDays: 400 });
+  });
+
+  it('a link from a search in another session does not support a candidate; the same link searched in this session does', () => {
+    const old = earlier(14, { kind: 'relationship', symbol: 'ETN', fact: 'Eaton supplies switchgear to data center builders.' });
+    const out = findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, candidates: [{ ...eaton, link: old.findingId }] });
+    const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [old], items: [item(1)] }));
+    expect(r.form.candidates).toEqual([]);
+    expect(r.form.pending).toMatchObject([{ symbol: 'ETN', reason: 'link_not_from_search' }]);
+    const here = checkFormTurn('find', out, ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [old], prior: [14], items: [item(1)] }));
+    expect(here.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+  });
+
+  it('a fourth supported seller is context, over the limit, never dropped silently', () => {
+    const four = [['ETN', 'Eaton', 1], ['GEV', 'GE Vernova', 2], ['PWR', 'Quanta Services', 3], ['CEG', 'Constellation Energy', 4]];
+    const r = checkFormTurn('find', findOut({
+      flow: { payers: [], bought: 'x', paid: four.map(([symbol, name]) => ({ name, symbol })) },
+      findings: four.map(([symbol, name, n]) => ({ tempId: `t${n}`, kind: 'relationship', fact: `${name} sells power gear to data center builders.`, symbol, company: name, item: n, date: null })),
+      candidates: four.map(([symbol, name, n]) => ({ name, symbol, role: 'Supplier', sells: `${name} sells power gear that data center builders pay for.`, link: `t${n}` })),
+    }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1), item(2), item(3), item(4)] }));
+    expect(r.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV', 'PWR']);
+    expect(contextOf(r.form, 'CEG')).toMatchObject({ reason: 'over_limit' });
+  });
+
+  it('a fact about another company is refused when it is cited, with the reason', () => {
+    const { r } = runFill(deereForm(), fillOut({ fact: 't2' }));
+    expect(r.form.fields.fact).toMatchObject({ state: 'not_verified', reason: 'The fact is not about Deere & Company (DE).' });
+  });
+
+  it('a price wrong-if takes its percent from the list only (ruling R6)', () => {
+    const { form } = runFill(deereForm(), fillOut({ wrongIf: { ...fillOut().wrongIf, text: "Deere's shares fall sharply from today's close", percent: 12 } }));
+    expect(form.fields.wrongIf).toMatchObject({ state: 'not_verified', value: null, reason: 'A price wrong-if needs a direction and a percent from the list.' });
+  });
+
+  it('a date wrong-if on today is refused: its date must be after today', () => {
+    const w = (date) => runFill(deereForm(), fillOut({ wrongIf: { text: 'Deere has not reported higher orders by then', check: 'date', direction: null, percent: null, date, figure: null, refs: ['t1'] } })).form.fields.wrongIf;
+    expect(w(TODAY)).toMatchObject({ state: 'not_verified', reason: 'A date wrong-if needs a real date after today.' });
+    expect(w('2026-12-11')).toMatchObject({ state: 'filled', value: { date: '2026-12-11' } });
+  });
+
+  it('a peer may not rest on the form\'s own line about another candidate', () => {
+    const gevLink = { tempId: 't2', kind: 'relationship', fact: 'GE Vernova sells gas turbines to data center builders.', symbol: 'GEV', company: 'GE Vernova', item: 2, date: null };
+    const gev = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells turbines that run beside Eaton switchgear.', link: 't2' };
+    const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }] }, findings: [eatonLink, gevLink], candidates: [eaton, gev] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1), item(2)] }));
+    expect(ok.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV']);
+    const settled = settleFormStep(ok.form, { todayEt: TODAY, step: step(), findingsById: byId(ok.findings), nowIso: NOW });
+    const chosen = chooseIn(settled, { agent: true }, { universe, names }).form;
+    const own = ok.form.candidates[1].findingId;
+    const fill = checkFormTurn('fill', { findings: [], peers: [{ name: 'GE Vernova', symbol: 'GEV', relation: 'competitor', why: 'GE Vernova sells gear beside Eaton.', ref: own }], plain: 'x' },
+      ctxOf({ form: chosen, observation: OBS, recordFindings: ok.findings, prior: [1, 2], items: [] }));
+    expect(fill.form.fields.peers.dropped).toMatchObject([{ symbol: 'GEV', reason: 'No sourced finding names it.' }]);
+  });
+
+  it('the numbers the rulings set: six steps, three searches, a 2,000-token reply, 365 days, and the percents 10, 15, 20 and 25', () => {
+    expect([FORM_STEP_MAX, FORM_SEARCHES_MAX, FORM_STEP_OUTPUT_TOKENS, FORM_PREMISE_STALE_DAYS]).toEqual([6, 3, 2000, 365]);
+    expect(FORM_PRICE_MOVE_PERCENTS).toEqual([10, 15, 20, 25]);
   });
 });

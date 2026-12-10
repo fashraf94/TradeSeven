@@ -348,3 +348,34 @@ describe('a form session stays apart (ruling R3)', () => {
     expect(r.body).toMatchObject({ error: 'invalid_intent', reason: 'shape' });
   });
 });
+
+// ── the planted-bug battery at f3da41b3: a row for each bug that survived (docs/audits/20261210_RESEARCH_FORM_A_BUILD_REVIEW.md) ──
+
+describe('the rows the planted-bug battery asked for', () => {
+  it('a step records every attempt its model call made, answered or failed (review B8)', async () => {
+    const o = await openForm('DE');
+    const id = o.body.session.sessionId;
+    searched();
+    state.turnQueue.push({ ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 2, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' });
+    expect((await stepForm(id, 1)).body.reason).toBe('output_cut_off');
+    searched();
+    state.turnQueue.push({ ...FILL(), attempts: 2 });
+    const r = await stepForm(id, 2);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form.failedSteps).toMatchObject([{ calls: 2 }]);
+    expect(r.body.form.steps).toMatchObject([{ calls: 2 }]);
+  });
+  it('the earnings read starts today and covers the next 15 sessions', async () => {
+    const { etDateOf } = await import('../_utils/sharedResearch/session.js');
+    const { sessionAfter } = await import('../_utils/sharedResearch/formSchedule.js');
+    const { FORM_EARNINGS_LOOKAHEAD_SESSIONS } = await import('../../src/constants/sharedResearch.js');
+    const o = await openForm('DE');
+    searched();
+    state.turnQueue.push(FILL());
+    expect((await stepForm(o.body.session.sessionId, 1)).statusCode).toBe(200);
+    const { from, to } = state.earnings[0];
+    expect(from).toBe(etDateOf(new Date().toISOString()));
+    const through = sessionAfter(from, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
+    expect([typeof through, to >= through], `${from} to ${to}, the 15th session ${through}`).toEqual(['string', true]);
+  });
+});
