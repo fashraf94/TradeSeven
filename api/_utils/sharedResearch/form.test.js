@@ -1120,6 +1120,9 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
     for (const [sym, text] of [['SO', 'Norfolk Southern said coal shipments rose.'], ['MTCH', "Deere's orders did not match its forecast."], ['V', 'Many engineers work on an H-1B visa.'], ['BKNG', 'Airline booking trends stayed strong.']]) {
       expect(namesStockOf(text, { symbol: sym, name: rnames[sym] ?? RESEARCH_DIRECTORY[sym]?.[0] }), `${sym}: ${text}`).toBe(false);
     }
+    // an everyday name too is read as it is listed: "Micron", never "a micron"
+    const mu = { symbol: 'MU', name: rnames.MU ?? RESEARCH_DIRECTORY.MU[0] };
+    expect([namesStockOf('Chip makers etch features smaller than a micron.', mu), namesStockOf('Micron raised its outlook.', mu)]).toEqual([false, true]);
   });
 
   it('R3-7: the strict reading costs a link nothing (the letter), and a bare shared name ("Constellation") fills no fact', () => {
