@@ -386,6 +386,18 @@ describe('review A-2 — rule (d) never excuses a ticker written beside a name',
   });
 });
 
+describe('review A-2 — a name its candidate does not match is no unresolved name', () => {
+  it('"FB Meta Platforms" written with META: the name is not Meta\'s, so its words are never excused and FB drops the finding', () => {
+    const out = validateStepTurn(turn({ findings: [finding(), coverage('t2', 'FB buys switchgear for its data centers.', { symbolCandidate: 'META', companyName: 'FB Meta Platforms', support: { kind: 'retrieval', index: 1, from: [], reason: null } })] }), ctx({ names: { ...NAMES, META: 'Meta Platforms, Inc.' } }));
+    expect(out.ok).toBe(true);
+    expect(out.notes).toContain('dropped:finding:t2:stray_ticker');
+  });
+  it('an unresolved name with no candidate still excuses its capital word (rule (d) as ruled)', () => {
+    const out = validateStepTurn(turn({ findings: [finding(), coverage('t2', 'SK Hynix raised memory prices.', { companyName: 'SK Hynix', support: { kind: 'retrieval', index: 1, from: [], reason: null } })] }), ctx());
+    expect(out.notes.filter((x) => x.includes('stray_ticker'))).toEqual([]);
+  });
+});
+
 describe('review A-3 and A-6 — removal units and lead names', () => {
   it('dotted initials ("J.P.") join the next piece, so a removal leaves no "Morgan raised its view."', () => {
     expect(removalUnitsOf('Shares moved after J.P. Morgan raised its view. Eaton sells switchgear.')).toEqual(['Shares moved after J.P. Morgan raised its view.', 'Eaton sells switchgear.']);
