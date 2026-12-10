@@ -16,6 +16,8 @@ import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCo
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { CASES } from './definitions.mjs';
 import { TICKER_CASES } from './formDefinitions.mjs';
+import { sessionAfter } from '../../../../api/_utils/sharedResearch/formSchedule.js';
+import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../../src/constants/sharedResearch.js';
 
 const hashInt = (text) => createHash('sha256').update(String(text)).digest().readUInt32BE(0);
 const shortName = (sym) => String(GAME_COMPANY_NAMES[sym] ?? sym).replace(/,?\s+(Inc\.?|Corp\.?|Corporation|Co\.?|plc|PLC|Ltd|Holdings|Company|Group)\b.*$/i, '').trim();
@@ -216,15 +218,34 @@ export function checkSnapshot(s) {
   return s;
 }
 
-/** The dry run's snapshot: a close for every game symbol and an earnings date for some, in the window. */
-export function fakeMarketSnapshot({ closeDate = '2026-12-09', from = '2026-12-10', to = '2027-01-10' } = {}) {
+const dayAfter = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The dry run's snapshot: a close for every game symbol and an earnings date for some, in a 31-day window from
+ * `firstDay` (the dry run passes its own day and the close day before it, so it always covers the day it runs).
+ */
+export function fakeMarketSnapshot({ firstDay = '2026-12-10', closeDate = '2026-12-09' } = {}) {
+  const from = firstDay;
+  const to = dayAfter(firstDay, 31);
   const closes = Object.fromEntries([...ALL_TICKERS, ...TICKER_CASES.map((t) => t.symbol)].map((s) => [s, 50 + (hashInt(`close#${s}`) % 45000) / 100]));
   const dates = {};
   for (const s of ALL_TICKERS) {
     const h = hashInt(`earn#${s}`);
-    if (h % 5 === 0) dates[s] = [`2026-12-${String(11 + (h % 18)).padStart(2, '0')}`];
+    if (h % 5 === 0) dates[s] = [dayAfter(firstDay, 1 + (h % 18))];
   }
   return { schema: SNAPSHOT_SCHEMA, source: 'dry run (fake)', fetchedAt: null, closeDate, closes, earnings: { from, to, dates } };
+}
+
+/**
+ * Does the snapshot cover a sitting run on `todayEt` (review C5)? Its earnings window holds every day a form reads —
+ * today through the 15th session after it (the earnings dates kept for the monitor) — and its close is before today.
+ * A form sitting checks this before anything is sent; the reader below refuses a window outside it too.
+ */
+export function snapshotCoverOf(snapshot, todayEt) {
+  const through = sessionAfter(todayEt, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
+  const e = snapshot.earnings;
+  const ok = todayEt >= e.from && through !== null && through <= e.to && snapshot.closeDate < todayEt;
+  return { ok, today: todayEt, through, from: e.from, to: e.to, closeDate: snapshot.closeDate };
 }
 
 /** formMarket.js's two reads, answered from a snapshot (never the network). */
@@ -237,6 +258,9 @@ export function marketOfSnapshot(snapshot) {
       return { ok: true, close, date: s.closeDate };
     },
     readEarningsDates: async ({ symbols, from, to }) => {
+      // a window the snapshot does not hold is a read that failed, never an empty answer (review C5)
+      const through = sessionAfter(from, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
+      if (from < s.earnings.from || through === null || through > s.earnings.to) return { ok: false, reason: 'outside_snapshot' };
       const dates = {};
       for (const sym of symbols ?? []) {
         const inWindow = (s.earnings.dates[sym] ?? []).filter((d) => d >= from && d <= to);

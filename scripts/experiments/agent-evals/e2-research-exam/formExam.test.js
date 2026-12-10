@@ -5,7 +5,7 @@
 // form text. The first two sittings' own rows are in e2.test.js, unchanged but for the sitting list.
 
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +40,8 @@ const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedRese
 const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf } = await import('./run.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, casesFileOf } = await import('./definitions.mjs');
 const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX } = await import('./formDefinitions.mjs');
-const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf, factCheckOf } = await import('./formCounts.mjs');
+const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf } = await import('./formSeams.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf } = await import('./formCounts.mjs');
 const { formPlanOf } = await import('./formPlan.mjs');
 const { investigationText, blindPacketOf, formLinesOf } = await import('./report.mjs');
 const { buildMarketSnapshot, saveMarketSnapshot, closeDayBefore } = await import('./fetchMarketSnapshot.mjs');
@@ -104,6 +104,13 @@ describe('a form sitting refuses before anything is written or sent', () => {
     expect(() => checkFormSitting({ ...ok, sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: '0'.repeat(64) })).toThrow(/runs cases\.fresh-1\.json/);
     expect(() => checkFormSitting({ ...ok, sitting: 'form-a-fresh', caps: { calls: 1, usd: 0.5, searches: 1 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a-fresh'].casesSha256 })).not.toThrow();
     expect(() => checkFormSitting({ ...ok, caps: { calls: 10, usd: 1, searches: 5 } })).not.toThrow();
+  });
+  it('the pinned hash may be of the text with LF line ends or of the raw bytes, never neither (review C7)', () => {
+    const fresh = { ...ok, sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json' };
+    const pin = FORM_SITTING_RULES['form-a-fresh'].casesSha256;
+    expect(() => checkFormSitting({ ...fresh, casesSha256: '1'.repeat(64), casesRawSha256: pin })).not.toThrow(); // a CRLF pack, the raw bytes pinned
+    expect(() => checkFormSitting({ ...fresh, casesSha256: pin, casesRawSha256: '1'.repeat(64) })).not.toThrow(); // the LF text pinned
+    expect(() => checkFormSitting({ ...fresh, casesSha256: '1'.repeat(64), casesRawSha256: '2'.repeat(64) })).toThrow(/runs cases\.fresh-1\.json/);
   });
   it('a pack with the right hash but not cases.json\'s ids and types is refused (the bars would not apply)', () => {
     const fresh = { ...ok, sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a-fresh'].casesSha256 };
@@ -209,14 +216,20 @@ describe('the counts and the bars', () => {
     expect([b.count, b.of, b.answer]).toEqual([8, 24, 'not met']);
     expect(b.perSentence.find((p) => p.caseId === 'U1')).toMatchObject({ run1: null, run2: null, same: false });
   });
-  it('the complete-form bar keeps its share (48 of 64; 36 of the fresh pack\'s 48); the ticker bar only where the tickers run', () => {
+  it('the complete-form bar is every form that can be complete (48 of 64; 32 of the fresh pack\'s 48 — review C3); the ticker bar only where the tickers run', () => {
     const facts = all(() => ({ complete: true }));
     const a = formBarsOf(facts, { tickers: true });
     expect(a.find((b) => b.key === 'complete')).toMatchObject({ of: 64, min: 48, count: 64, answer: 'met' });
     expect(a.find((b) => b.key === 'ticker_complete')).toMatchObject({ of: 16, count: 16, answer: 'met' });
     const fresh = formBarsOf(facts.filter((f) => !TICKER_CASES.some((t) => f.caseId === t.id)), { tickers: false });
-    expect(fresh.find((b) => b.key === 'complete')).toMatchObject({ of: 48, min: 36 });
+    expect(fresh.find((b) => b.key === 'complete')).toMatchObject({ of: 48, min: 32 });
     expect(fresh.some((b) => b.key === 'ticker_complete')).toBe(false);
+    // a correct agent: every clear-seller and trap form complete, every unplayable and premise form without a stock
+    const playable = (f) => f.caseId.startsWith('S') || f.caseId.startsWith('B');
+    const right = all((c) => ({ complete: c.id.startsWith('S') || c.id.startsWith('B') || c.id.startsWith('T') }));
+    expect(formBarsOf(right.filter((f) => !f.caseId.startsWith('T')), { tickers: false }).find((b) => b.key === 'complete')).toMatchObject({ count: 32, answer: 'met' });
+    expect(formBarsOf(right, { tickers: true }).find((b) => b.key === 'complete')).toMatchObject({ count: 48, answer: 'met' });
+    expect(right.filter(playable).length).toBe(32);
   });
   it('a filled fact with no link from this run, or no date, is a defect, listed', () => {
     const facts = all((c, r) => ({ factCheck: c.id === 'S1' && r === 1 ? { ok: false, link: false, date: true, url: 'https://x.example/a' } : c.id === 'S2' ? { ok: true, link: true, date: true } : null }));
@@ -227,6 +240,19 @@ describe('the counts and the bars', () => {
     expect(factCheckOf(rec('https://x.example/a'))).toMatchObject({ link: true, date: true, ok: true });
     expect(factCheckOf(rec('https://x.example/b'))).toMatchObject({ link: false, ok: false });
     expect(factCheckOf({ ...rec('https://x.example/a'), final: { form: { fields: { fact: { state: 'not_verified' } } } } })).toBe(null);
+  });
+  it('payers and names on both lists are counted from the flow, whatever reason came first; names are matched as the form matches them (review C4)', () => {
+    const form = {
+      premise: { state: 'not_shown' }, blocked: null, candidates: [], fields: {},
+      flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }, { name: 'Apple', symbol: 'AAPL' }], bought: 'x', paid: [{ name: 'Microsoft', symbol: 'MSFT' }, { name: 'Acme', symbol: null }] },
+      context: [{ symbol: 'MSFT', name: 'Microsoft', reason: 'premise' }, { symbol: 'AAPL', name: 'Apple', reason: 'premise' }, { symbol: null, name: 'Acme Corp', reason: 'premise' }],
+    };
+    const rec = { driver: 'form', caseId: 'F1', run: 1, type: 'false_premise', sentence: 'x', question: { text: null }, steps: [], final: { form }, stored: { session: { exchanges: [] }, record: { findings: [] } } };
+    const f = formFactsOf(rec);
+    expect(f.flowBothLists).toEqual(['MSFT']);
+    expect(f.flowPayersOnly).toEqual(['AAPL']);
+    expect(f.contextNeitherPayerNorPaid).toEqual([]); // "Acme Corp" is the paid "Acme"
+    expect(formExtrasOf([f])).toMatchObject({ contextBothLists: 1, contextPayer: 1, contextNeitherPayerNorPaid: 0 });
   });
   it('the causes table names one bucket for each form that is not complete', () => {
     expect(causeOf({ stop: 'no_candidate' }, { state: 'running', premise: { state: 'stale' }, context: [] })).toEqual({ cause: 'no candidate: the premise', detail: 'stale' });
@@ -249,6 +275,23 @@ describe('the market snapshot (ruling R4)', () => {
     const snap = { ...fakeMarketSnapshot(), earnings: { from: '2026-12-10', to: '2027-01-10', dates: { DE: ['2026-12-15', '2027-02-01'] } } };
     expect(await marketOfSnapshot(snap).readEarningsDates({ symbols: ['DE', 'CAT'], from: '2026-12-10', to: '2027-01-10' })).toEqual({ ok: true, dates: { DE: ['2026-12-15'] } });
     for (const bad of [{}, { ...snap, schema: 'x' }, { ...snap, closeDate: 'Dec 9' }, { ...snap, closes: { DE: -1 } }, { ...snap, earnings: { ...snap.earnings, dates: { DE: ['soon'] } } }]) expect(() => checkSnapshot(bad)).toThrow(/market snapshot/);
+  });
+  it('a sitting the snapshot does not cover stops before any call; a window it does not hold is a failed read, never an empty one (review C5)', async () => {
+    const snap = fakeMarketSnapshot(); // 2026-12-10 to 2027-01-10, the close of 2026-12-09
+    expect(snapshotCoverOf(snap, '2026-12-10')).toMatchObject({ ok: true });
+    expect(snapshotCoverOf(snap, '2026-12-09')).toMatchObject({ ok: false }); // before its window, and its own close day
+    expect(snapshotCoverOf(snap, '2026-12-21')).toMatchObject({ ok: false }); // 15 sessions on runs past 2027-01-10
+    const m = marketOfSnapshot(snap);
+    expect(await m.readEarningsDates({ symbols: ['DE'], from: '2027-02-01', to: '2027-03-04' })).toEqual({ ok: false, reason: 'outside_snapshot' });
+    expect(await m.readEarningsDates({ symbols: ['DE'], from: '2026-12-10', to: '2027-01-10' })).toMatchObject({ ok: true });
+    const root = tmpRoot('cover');
+    expect(() => formMarketOf({ mode: 'dry', outRoot: root, dir: root, snapshot: snap, todayEt: '2026-12-21' })).toThrow(/covers 2026-12-10 to 2027-01-10 .* a sitting on 2026-12-21 reads through 2027-01-13; nothing sent/);
+    // the dry run's own snapshot starts on the day it runs, so it always covers that day
+    const later = formMarketOf({ mode: 'dry', outRoot: root, dir: root, todayEt: '2027-03-15' });
+    expect(later.snapshot.earnings.from).toBe('2027-03-15');
+    expect(later.snapshot.closeDate).toBe('2027-03-12');
+    expect(later.cover).toMatchObject({ ok: true });
+    rmSync(root, { recursive: true, force: true });
   });
   it('the fetch: two read-only EODHD requests, kept for the two lists, saved once', async () => {
     const seen = [];
@@ -297,6 +340,8 @@ describe('the fakes and the blind packet', () => {
     const text = investigationText(rec, 'Investigation 1');
     expect(text).toContain('**The form:**');
     expect(text).not.toContain('**The card:**');
+    // the partner's question line is the form's own question, never "none" beside it (review C6)
+    expect(text).toContain('**The question the partner proposed:** Will Eaton keep selling more switchgear?');
     expect(blindPacketOf([rec], { runs: [1] }).text).toContain('filled in a research form');
   });
 });

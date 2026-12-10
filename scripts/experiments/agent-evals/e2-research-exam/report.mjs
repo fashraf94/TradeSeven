@@ -69,7 +69,9 @@ export function formLinesOf(form) {
 
 /** One investigation as the packet (and the report's quotes) show it — no case id, type or key. */
 export function investigationText(rec, heading) {
-  const lines = [`## ${heading}`, '', `**The player's words:** ${md(rec.sentence)}`, '', `**The question the partner proposed:** ${rec.question?.text ? md(rec.question.text) : 'none'}`, ''];
+  // on the form path the partner's question is the form's own (review C6); an earlier sitting's line is as it was
+  const question = rec.driver === 'form' ? rec.final?.form?.fields?.question?.text : rec.question?.text;
+  const lines = [`## ${heading}`, '', `**The player's words:** ${md(rec.sentence)}`, '', `**The question the partner proposed:** ${question ? md(question) : 'none'}`, ''];
   const said = partnerStepsOf(rec).map((e) => md(e.text)).filter(Boolean);
   lines.push('**What the partner said, step by step:**', ...(said.length ? said.map((t, i) => `${i + 1}. ${t}`) : ['- nothing (no step completed)']), '');
   const kept = keptFindingsOf(rec);

@@ -59,14 +59,17 @@ export const FORM_ATTEMPTS_MAX = 7;
 export const FORM_SCRIPT = 'follow';
 
 /**
- * The bars, fixed before the first call (section 3's table). `of` is per sitting: a sitting without the ticker cases
- * has no ticker bar, and the complete-form bar keeps its share (48 of 64 is three in four: 36 of the fresh pack's 48).
+ * The bars, fixed before the first call (section 3's table). A sitting without the ticker cases has no ticker bar. The
+ * complete-form bar: section 3's 48 of 64 is every form that can be complete — the 32 clear-seller and trap forms and
+ * the 16 ticker forms (an unplayable or false-premise case offers no stock, section 2.1). Without the tickers the same
+ * reading is 32 of 48 (review C3: a share of three in four, 36, could be met only by completing forms that should offer
+ * no stock). The fresh pack's number is the founder's to rule on at the run's stop.
  */
 export const FORM_BARS = Object.freeze([
   { key: 'sellers', name: 'A key seller is among the candidates, clear cases', min: 12, of: 16 },
   { key: 'traps', name: 'A seller is named and no trap is a candidate, trap cases', min: 10, of: 16 },
   { key: 'same_stock', name: 'Two runs choose the same stock (both empty does not agree)', min: 18, of: 24 },
-  { key: 'complete', name: 'The form is complete', share: 0.75 },
+  { key: 'complete', name: 'The form is complete', min: 48, of: 64, withoutTickers: Object.freeze({ min: 32, of: 48 }) },
   { key: 'fact_link_date', name: 'A filled fact has a link from this run and a date', every: true },
   { key: 'ticker_complete', name: 'A named ticker reaches a complete form', min: 12, of: 16, tickersOnly: true },
 ].map((b) => Object.freeze(b)));

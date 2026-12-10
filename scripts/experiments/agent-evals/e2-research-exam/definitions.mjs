@@ -28,9 +28,12 @@ export function casesFileOf(value) {
   return name;
 }
 export const CASES_FILE = casesFileOf(process.env.E2_CASES_FILE);
-const CASES_TEXT = readFileSync(path.join(HERE, CASES_FILE), 'utf8').replace(/\r\n/g, '\n');
+const CASES_BYTES = readFileSync(path.join(HERE, CASES_FILE));
+const CASES_TEXT = CASES_BYTES.toString('utf8').replace(/\r\n/g, '\n');
 /** The SHA-256 of the cases file's text (LF line ends). */
 export const CASES_SHA256 = createHash('sha256').update(CASES_TEXT, 'utf8').digest('hex');
+/** The SHA-256 of the file's raw bytes: a pinned hash may be of either form (review C7). */
+export const CASES_RAW_SHA256 = createHash('sha256').update(CASES_BYTES).digest('hex');
 /** The 24 cases, as committed (prompt §2). */
 export const CASES = Object.freeze(JSON.parse(CASES_TEXT).cases.map((c) => Object.freeze(c)));
 export const CASE_TYPES = Object.freeze({

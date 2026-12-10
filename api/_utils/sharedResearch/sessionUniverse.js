@@ -30,7 +30,7 @@ import { SHARED_RESEARCH_UNIVERSE_MODE, SHARED_RESEARCH_UNIVERSE_MODES } from '.
 import { readPracticeFieldFounderList } from '../practiceField/playerList.js';
 import { researchUniverse as researchList, isResearchStock, researchNameOf } from '../researchUniverse.js';
 import { RESEARCH_DIRECTORY } from '../researchDirectory.js';
-import { gameUniverse, coreNameOf, isSameCompany } from './companies.js';
+import { gameUniverse, coreNameOf } from './companies.js';
 import { EVERYDAY_NAMES } from './everydayNames.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 
@@ -152,30 +152,48 @@ export function lookupName(name) {
   return researchList.has(symbol) && !researchList.retired(symbol) ? symbol : null;
 }
 
+let GAME_INDEX = null;
+/** Built once, on first use: each game company's key and every leading run of its words → the game symbols. */
+function gameIndex() {
+  if (GAME_INDEX) return GAME_INDEX;
+  const keys = new Map();
+  const add = (key, symbol) => {
+    if (!key) return;
+    const hits = keys.get(key) ?? new Set();
+    hits.add(symbol);
+    keys.set(key, hits);
+  };
+  for (const [symbol, name] of Object.entries(GAME_COMPANY_NAMES)) {
+    const key = lookupKeyOf(name);
+    add(key, symbol);
+    const w = key.split(' ');
+    for (let i = 1; i < w.length; i++) add(w.slice(0, i).join(' '), symbol);
+  }
+  for (const [name, symbol] of EVERYDAY_NAMES) if (Object.hasOwn(GAME_COMPANY_NAMES, symbol)) add(lookupKeyOf(name), symbol);
+  GAME_INDEX = keys;
+  return keys;
+}
+
 /**
- * Beta task 1.2 (the research form, fault 1), the form path only: a company named in words, on the GAME list — the one
- * game symbol whose name (gameCompanyNames.js) the game list's own word rule says it is (companies.js isSameCompany:
- * every word of it is a word of that name, so "Chipotle" and "Home Depot" are Chipotle Mexican Grill and The Home
- * Depot), when EXACTLY ONE company could be meant and it is not retired; else null, never a guess ("Constellation" is
- * Constellation Energy's word and Constellation Brands'; "Alphabet" is two share classes, GOOG and GOOGL). Symbols are
- * resolveSymbol's; a name of fewer than three letters reads as none. `research`: on a research session the directory's
- * research-only companies count among those that could be meant, so a name one of them also answers to ("Apple": Apple
- * Hospitality REIT) gives no game company.
+ * Beta task 1.2 (the research form, fault 1), the form path only: a company named in words, on the GAME list, by the
+ * same rule as lookupName — the one game company whose name (gameCompanyNames.js) it is, or whose name begins with it,
+ * or whose listed everyday name it is ("Chipotle" begins Chipotle Mexican Grill; "Home Depot" is The Home Depot's core
+ * name), when EXACTLY ONE company could be meant and it is not retired; else null, never a guess ("Constellation" is
+ * Constellation Energy's and Constellation Brands' first word; "Alphabet" is two share classes, GOOG and GOOGL). A word
+ * from the middle of a name means none ("Software" is not Take-Two Interactive Software, "Motors" not General Motors —
+ * review A9). A name of fewer than three letters reads as none. `research`: on a research session every company of
+ * the directory the name could mean counts too (lookupName's own set), so a name another company also answers to
+ * ("Apple": Apple Hospitality REIT) gives no game company.
  */
-const GAME_LOOKUPS = new Map();
 export function lookupGameName(name, { research = false } = {}) {
-  const c = String(name ?? '').normalize('NFKC').trim();
-  if (lookupKeyOf(c).length < 3) return null;
-  const memo = `${research ? 'r' : 'g'}|${c}`;
-  if (GAME_LOOKUPS.has(memo)) return GAME_LOOKUPS.get(memo);
-  // the word rule alone (no symbol given, so a word that is also a symbol, "Meta", is read as the name it is)
-  const isName = (symbol, stored) => isSameCompany(c, { symbol: null, name: stored }, gameUniverse);
-  const hits = Object.entries(GAME_COMPANY_NAMES).filter(([symbol, stored]) => isName(symbol, stored)).map(([symbol]) => symbol);
-  let found = hits.length === 1 && gameUniverse.has(hits[0]) && !gameUniverse.retired(hits[0]) ? hits[0] : null;
-  if (found && research && Object.entries(RESEARCH_DIRECTORY).some(([symbol, [stored]]) => isResearchStock(symbol) && isName(symbol, stored))) found = null;
-  if (GAME_LOOKUPS.size > 5000) GAME_LOOKUPS.clear();
-  GAME_LOOKUPS.set(memo, found);
-  return found;
+  const key = lookupKeyOf(name);
+  if (key.length < 3) return null;
+  const hits = gameIndex().get(key);
+  if (!hits || hits.size !== 1) return null;
+  const [symbol] = hits;
+  if (!gameUniverse.has(symbol) || gameUniverse.retired(symbol)) return null;
+  if (research && [...candidatesOf(name).all].some((s) => s !== symbol)) return null;
+  return symbol;
 }
 
 const EVERYDAY_BY_SYMBOL = new Map();

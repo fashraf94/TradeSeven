@@ -38,10 +38,12 @@ import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, be
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
-import { CASES_FILE, CASES_SHA256 } from './definitions.mjs';
+import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256 } from './definitions.mjs';
 import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
-import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256 } from './formSeams.mjs';
+import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256, snapshotCoverOf } from './formSeams.mjs';
+import { closeDayBefore } from './fetchMarketSnapshot.mjs';
+import { etDateOf } from '../../../../api/_utils/sharedResearch/session.js';
 import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf } from './formCounts.mjs';
 import { formCountsMarkdown } from './formReport.mjs';
 
@@ -107,7 +109,7 @@ export async function runExam(deps, opts) {
   // the sitting: its own root (the first sitting's is the output root itself), checked before anything is written
   const { sitting = FIRST_SITTING } = opts;
   const root = sittingRootOf(outRoot, sitting);
-  if (form) checkFormSitting({ sitting, script, caps, flags });
+  if (form) checkFormSitting({ sitting, script, caps, flags, casesRawSha256: CASES_RAW_SHA256 });
   else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
   const dir = path.join(root, outName);
@@ -115,7 +117,7 @@ export async function runExam(deps, opts) {
   const pool = form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
   // the form's market reads (ruling R4): one saved snapshot, hashed, shared by both form sittings
-  const market = form ? formMarketOf({ mode, outRoot, dir, snapshot: opts.marketSnapshot ?? null }) : null;
+  const market = form ? formMarketOf({ mode, outRoot, dir, snapshot: opts.marketSnapshot ?? null, todayEt: etDateOf(new Date().toISOString()) }) : null;
 
   const modes = {
     SHARED_RESEARCH_MODE: flags.SHARED_RESEARCH_MODE, SHARED_RESEARCH_BUILDER_MODE: flags.SHARED_RESEARCH_BUILDER_MODE,
@@ -124,7 +126,7 @@ export async function runExam(deps, opts) {
     // a later sitting is pinned in its folders; the first sitting's modes.json is exactly as before
     ...(sitting === FIRST_SITTING ? {} : { sitting }),
     ...(form ? {
-      SHARED_RESEARCH_FORM_MODE: flags.SHARED_RESEARCH_FORM_MODE, driver: 'form', casesFile: CASES_FILE, casesSha256: CASES_SHA256,
+      SHARED_RESEARCH_FORM_MODE: flags.SHARED_RESEARCH_FORM_MODE, driver: 'form', casesFile: CASES_FILE, casesSha256: CASES_SHA256, casesRawSha256: CASES_RAW_SHA256,
       tickerCases: formRules.tickers ? TICKER_CASES.map((c) => c.id) : [],
       researchListCases: formRules.tickers ? TICKER_CASES.filter((c) => c.list === 'research').map((c) => c.id) : [],
       marketSnapshot: { sha256: market.sha256, closeDate: market.snapshot.closeDate, earnings: [market.snapshot.earnings.from, market.snapshot.earnings.to], source: market.snapshot.source ?? null },
@@ -299,14 +301,16 @@ export async function runExam(deps, opts) {
  * process (form.run.mjs; e2.eval.mjs runs the flags as committed, where it is off), the script is the one the form path
  * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash.
  */
-export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, cases = CASES }) {
+export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, casesRawSha256 = casesSha256, cases = CASES }) {
   if (!rules) throw new Error(`e2: ${sitting} is not a form sitting`);
   if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the form sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
   if (script !== FORM_SCRIPT) throw new Error(`e2: the form path runs the script ${FORM_SCRIPT} (the player confirms the agent's own pick), not ${script}; nothing sent`);
   for (const k of ['calls', 'usd', 'searches']) {
     if (!(caps?.[k] <= rules.caps[k])) throw new Error(`e2: the caps of ${sitting} may only be lowered (${k} ${caps?.[k]} over ${rules.caps[k]}); nothing sent`);
   }
-  if (casesFile !== rules.casesFile || casesSha256 !== rules.casesSha256) {
+  // the pinned hash may be of the text with LF line ends or of the raw bytes (a pack that arrives with CRLF): either
+  // matches, never neither (review C7)
+  if (casesFile !== rules.casesFile || (casesSha256 !== rules.casesSha256 && casesRawSha256 !== rules.casesSha256)) {
     throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${rules.casesSha256}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
   }
   if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
@@ -324,18 +328,25 @@ export const MARKET_SNAPSHOT_FILE = 'form-market-snapshot.json';
 export const marketSnapshotFileOf = (outRoot) => path.join(outRoot, 'sittings', MARKET_SNAPSHOT_FILE);
 
 /** The snapshot a form sitting reads: the saved one (real), a fake one written in the folder (dry), or a test's own. */
-export function formMarketOf({ mode, outRoot, dir, snapshot = null }) {
-  if (snapshot) return { snapshot: checkSnapshot(snapshot), sha256: snapshotSha256(json(snapshot)), file: null };
+export function formMarketOf({ mode, outRoot, dir, snapshot = null, todayEt = null }) {
+  const covered = (m) => {
+    if (todayEt === null) return m;
+    const c = snapshotCoverOf(m.snapshot, todayEt);
+    if (!c.ok) throw new Error(`e2: the market snapshot covers ${c.from} to ${c.to} with the close of ${c.closeDate}; a sitting on ${c.today} reads through ${c.through ?? 'past the calendar'}; nothing sent`);
+    return { ...m, cover: c };
+  };
+  if (snapshot) return covered({ snapshot: checkSnapshot(snapshot), sha256: snapshotSha256(json(snapshot)), file: null });
   if (mode === 'dry') {
-    const s = fakeMarketSnapshot();
+    // the dry run's own snapshot, from the day it runs (so it never goes stale)
+    const s = todayEt === null ? fakeMarketSnapshot() : fakeMarketSnapshot({ firstDay: todayEt, closeDate: closeDayBefore(todayEt) });
     const file = path.join(dir, MARKET_SNAPSHOT_FILE);
     writeFileSync(file, json(s));
-    return { snapshot: s, sha256: snapshotSha256(json(s)), file };
+    return covered({ snapshot: s, sha256: snapshotSha256(json(s)), file });
   }
   const file = marketSnapshotFileOf(outRoot);
   if (!existsSync(file)) throw new Error(`e2: the form sittings read the market from ${file}, saved once before the first of them; it is not there; nothing sent`);
   const text = readFileSync(file, 'utf8');
-  return { snapshot: checkSnapshot(JSON.parse(text)), sha256: snapshotSha256(text), file };
+  return covered({ snapshot: checkSnapshot(JSON.parse(text)), sha256: snapshotSha256(text), file });
 }
 
 /** The machine's window, locks and bench, as the real run reads them (test rows pass their own). */

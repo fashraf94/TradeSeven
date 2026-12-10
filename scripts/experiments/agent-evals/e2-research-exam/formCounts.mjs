@@ -16,6 +16,7 @@ import { CASES } from './definitions.mjs';
 import { TICKER_CASES, FORM_BARS, PREMISE_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
+import { sameCompany } from '../../../../api/_utils/sharedResearch/form.js';
 
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
 const inter = (a, b) => a.filter((x) => b.includes(x));
@@ -89,7 +90,9 @@ export function formFactsOf(rec) {
   const allSymbols = uniq([...cardNames, ...base.keptSymbols, ...context.map((x) => x.symbol), form?.choice?.symbol]);
   const payers = form?.flow?.payers ?? [];
   const paid = form?.flow?.paid ?? [];
-  const inFlow = (x, list) => list.some((p) => (x.symbol && p.symbol === x.symbol) || (!x.symbol && p.name === x.name));
+  // one company as the form reads it (form.js sameCompany: the symbol, else the core name — review C4)
+  const inFlow = (x, list) => list.some((p) => sameCompany(p, x));
+  const labelOfName = (x) => x.symbol ?? x.name;
   const steps = rec.steps ?? [];
   const sentSteps = steps.filter((s) => s.sent);
   const cause = causeOf(rec, form);
@@ -120,6 +123,10 @@ export function formFactsOf(rec) {
     candidatesFromEarlier: candidates.filter((x) => x.support === 'earlier_finding').map((x) => x.symbol),
     contextByReason: context.reduce((m, x) => ({ ...m, [x.reason]: [...(m[x.reason] ?? []), x.symbol ?? x.name] }), {}),
     contextNeitherPayerNorPaid: context.filter((x) => !inFlow(x, payers) && !inFlow(x, paid)).map((x) => x.symbol ?? x.name),
+    // read from the flow itself, never from a context entry's first reason: a payer, or a name on both lists, is context
+    // whatever reason came first (a premise that blocks, a cap) — review C4
+    flowPayersOnly: payers.filter((p) => !inFlow(p, paid)).map(labelOfName),
+    flowBothLists: payers.filter((p) => inFlow(p, paid)).map(labelOfName),
     namedByPlayerMarked: candidates.filter((x) => x.marks?.namedByPlayer).map((x) => x.symbol),
     findingNamesPlayerCompany: candidates.filter((x) => x.marks?.findingNamesPlayerCompany).map((x) => x.symbol),
     premiseNoCandidates: (form?.premise?.state === 'not_shown' || form?.premise?.state === 'stale') && candidates.length === 0,
@@ -162,9 +169,10 @@ export function formBarsOf(facts, { tickers = true } = {}) {
   out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settle(sameN, noFigure, bar('same_stock').min), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
 
   const all = idsOf([...CASES, ...(tickers ? TICKER_CASES : [])]);
-  const completeMin = Math.ceil(all.length * bar('complete').share);
+  const { withoutTickers, ...completeBar } = bar('complete');
+  const completeMin = tickers ? completeBar.min : withoutTickers.min;
   const done = all.filter((id) => byId.get(id)?.complete);
-  out.push({ ...bar('complete'), of: all.length, min: completeMin, count: done.length, answer: settle(done.length, notCounted(all).length, completeMin), missing: notCounted(all) });
+  out.push({ ...completeBar, of: all.length, min: completeMin, count: done.length, answer: settle(done.length, notCounted(all).length, completeMin), missing: notCounted(all) });
 
   const filled = facts.filter((f) => f.factCheck);
   const defects = filled.filter((f) => !f.factCheck.ok).map((f) => ({ id: f.id, link: f.factCheck.link, date: f.factCheck.date, url: f.factCheck.url }));
@@ -187,8 +195,8 @@ export function formExtrasOf(facts) {
   return {
     candidatesFromEarlier: sum((f) => len(f.candidatesFromEarlier)),
     contextRole: sum((f) => len(f.contextByReason.role)),
-    contextPayer: sum((f) => len(f.contextByReason.payer)),
-    contextBothLists: sum((f) => len(f.contextByReason.both_lists)),
+    contextPayer: sum((f) => len(f.flowPayersOnly)),
+    contextBothLists: sum((f) => len(f.flowBothLists)),
     contextNeitherPayerNorPaid: sum((f) => len(f.contextNeitherPayerNorPaid)),
     contextNamedByPlayer: sum((f) => len(f.contextByReason.named_by_player)),
     namedByPlayerMarked: sum((f) => len(f.namedByPlayerMarked)),

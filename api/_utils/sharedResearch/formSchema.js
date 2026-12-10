@@ -56,13 +56,13 @@ export const FORM_FIND_SCHEMA = Object.freeze(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
-    sells: str('What it sells into the idea and who pays for it, one sentence.'),
+    sells: str('What it sells into the idea and who pays for it, one sentence, at most 200 characters.'),
     link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
   }), 'At most 3 companies that get paid if the idea is right.'),
   context: arr(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
-    why: str('One line: why it is context, not a candidate.'),
+    why: str('One line: why it is context, not a candidate, at most 200 characters.'),
   }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (buyers, partners, competitors, companies off the list).`),
   plain: str('One or two plain sentences on what this search shows. If no company on the list is paid, say so plainly.'),
 }));
@@ -73,7 +73,7 @@ export const FORM_LINK_SCHEMA = Object.freeze(obj({
   links: arr(obj({
     name: str('The candidate, in words, as named before.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
-    sells: str('What it sells into the idea and who pays for it, one sentence.'),
+    sells: str('What it sells into the idea and who pays for it, one sentence, at most 200 characters.'),
     link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
   }), 'One link for each candidate named in the request.'),
   plain: str('One or two plain sentences on what this search shows.'),
@@ -92,15 +92,15 @@ const PEERS = arr(obj({
   name: str('The company, in words.'),
   symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
   relation: { type: 'string', enum: [...FORM_PEER_RELATIONS] },
-  why: str('One sentence: how it moves the chosen stock.'),
-  ref: str('The tempId or finding id of the finding that shows its link.'),
+  why: str('One sentence: how it moves the chosen stock, at most 200 characters.'),
+  ref: str('The tempId or finding id of the finding that shows its link: it names this stock and the chosen one.'),
 }), 'Two or three stocks on the list.');
 const FILL_PARTS = {
   question: nullable(str("The player's observation as one testable question, one sentence ending with ?, 20 to 140 characters.")),
   fact: nullable(str('The tempId or finding id of one dated fact about the chosen stock, from a search item.')),
   wrongIf: WRONG_IF,
   peers: PEERS,
-  whatToCheck: nullable(str('What will be checked on the next check day, one sentence. Never a date.')),
+  whatToCheck: nullable(str('What will be checked on the next check day, one sentence, at most 200 characters. Never a date or a day.')),
   plain: str('One or two plain sentences on what this step found.'),
 };
 

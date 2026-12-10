@@ -23,6 +23,7 @@ import {
   FORM_SCHEMA_ID, FORM_STEP_MAX, FORM_PASS1_STEPS_MAX, FORM_SEARCHES_MAX, FORM_CANDIDATES_MAX, FORM_CANDIDATE_ROLES,
   FORM_PEERS_MIN, FORM_PEERS_MAX, FORM_PEER_RELATIONS, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS,
   FORM_PREMISE_STALE_DAYS, FORM_FIELDS, RELATIONSHIP_ROLES, ROLE_SEPARATOR, INVESTIGATION_QUESTION_MAX, FORM_STEP_FINDINGS_MAX,
+  FORM_EARNINGS_LOOKAHEAD_SESSIONS,
 } from '../../../src/constants/sharedResearch.js';
 import { FINDING_FACT_MAX_LEN, buildFinding, currentFindingsOf } from '../researchRecords/model.js';
 import {
@@ -34,13 +35,18 @@ import { lookupGameName } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
-import { FORM_NAMES_A_PRICE, POINTS_BACK } from './formWords.js';
+import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_RELATIVE_DATE } from './formWords.js';
+import { BUILDER_FORECAST } from './thesisWords.js';
 import { FORM_FINDING_KINDS, PREMISE_STATES } from './formSchema.js';
-import { nextCheckOf, priceLevelOf } from './formSchedule.js';
+import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
+/** The percents a text states ("15%", "15 percent", "15 per cent"), as numbers. */
+const percentsIn = (text) => [...String(text ?? '').matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
+/** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */
+const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 const daysBetween = (fromDay, toDay) => Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / DAY_MS);
 const FORBIDDEN_OPTIONS = Object.freeze({ reportedPlans: true, units: true });
 const NOTES_MAX = 80;
@@ -85,7 +91,8 @@ export function companyOf(raw, { universe = gameUniverse, names = {} } = {}) {
 }
 
 const keyOf = (c) => (c.symbol ? `$${c.symbol}` : `~${coreNameOf(c.name).toLowerCase()}`);
-const sameCompany = (a, b) => keyOf(a) === keyOf(b);
+/** One company, as the form reads it: the same symbol, or (neither with a symbol) the same core name. */
+export const sameCompany = (a, b) => keyOf(a) === keyOf(b);
 /** "Eaton (ETN)" — a name with no symbol stands alone. */
 export const labelOf = (c) => (c?.symbol ? `${c.name || c.symbol} (${c.symbol})` : String(c?.name ?? ''));
 
@@ -116,7 +123,8 @@ export function readFormInput(text, { universe = gameUniverse } = {}) {
     const word = core[0].replace(/^\$/, '');
     const symbol = resolveSymbol(word, universe);
     if (symbol) return { read: 'ticker', symbol };
-    if (TICKER_SHAPED.test(word) && !ACRONYMS.includes(word) && !INDEX_NAMES.includes(word)) return { read: 'off_list', word };
+    // refused only when it is a stock the directory knows ("TSM" on the game list); any other word is a sentence ("GPU")
+    if (TICKER_SHAPED.test(word) && !ACRONYMS.includes(word) && !INDEX_NAMES.includes(word) && researchNameOf(word)) return { read: 'off_list', word };
     return sentence;
   }
   // a name: the whole input first ("Deere & Company"), then without its filler ("the Home Depot shares")
@@ -217,37 +225,48 @@ export function chooseIn(form, choice, { universe = gameUniverse, names = {} } =
 // ── lines the player reads: whole units, checked alone (rule 7, faults 4 to 6) ──
 
 /**
- * Keep the units of a model text that pass; remove the rest whole, with a note each. A unit fails on a forbidden
- * pattern (a company's reported plan passes — fault 5), a word in capitals no list holds, a number the held findings do
- * not hold, a price target, and — after any removal — a pointer back at a removed unit (fault 6). Shortening ends at a
- * unit, never inside one.
+ * The honesty rules (prompt §1 rule 5) on any words of the model's the form keeps — a line, a figure, a name: a
+ * forbidden pattern (a company's reported plan passes — fault 5); the builder's own forecasts, praise and odds
+ * (thesisWords.js BUILDER_FORECAST, called, not copied); a confidence word; a price target. The rule's name, else null.
+ */
+export function wordsFailOf(text, { partnerName = null } = {}) {
+  const s = clean(text);
+  if (!s) return null;
+  if (forbiddenIn(s, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0) return 'forbidden';
+  if (Object.values(BUILDER_FORECAST).some((re) => re.test(s)) || FORM_CONFIDENCE.test(s)) return 'forecast';
+  if (FORM_NAMES_A_PRICE.test(s)) return 'names_a_price';
+  return null;
+}
+
+/**
+ * Keep the units of a model text that pass; remove the rest whole, with a note each. A unit fails on the honesty rules
+ * (wordsFailOf), a word in capitals no list holds, a date where code sets the date (a calendar date or a relative one),
+ * a number the held findings do not hold, — after any removal — a pointer back at a removed unit (fault 6), and the
+ * field's length: a unit that would run past it is left out whole and the units after it still count. Shortening ends
+ * at a unit, never inside one.
  * @returns {{ text: string|null, removed: string[] }}
  */
 export function keptLinesOf(text, { partnerName = null, scan, held = null, max = LINE_MAX, noDates = false }) {
   const removed = [];
-  const kept = [];
-  for (const unit of removalUnitsOf(clean(text))) {
-    let why = null;
-    if (forbiddenIn(unit, { partnerName, ...FORBIDDEN_OPTIONS }).length > 0) why = 'forbidden';
-    else if (FORM_NAMES_A_PRICE.test(unit)) why = 'names_a_price';
-    else if (strayTickersOf(unit, scan.universe).length > 0) why = 'stray_ticker';
-    else if (noDates && dateMentionsOf(unit).length > 0) why = 'names_a_date';
-    else if (held !== null && strayNumberOf(unit, held) !== undefined) why = 'unsupported_number';
-    else if (removed.length > 0 && POINTS_BACK.test(unit)) why = 'points_back';
-    if (why) removed.push(why);
-    else kept.push(unit);
-  }
   let out = '';
-  for (const unit of kept) {
-    const next = out ? `${out} ${unit}` : unit;
-    if (next.length > max) { removed.push('too_long'); break; }
-    out = next;
+  for (const unit of removalUnitsOf(clean(text))) {
+    let why = wordsFailOf(unit, { partnerName });
+    if (!why) {
+      if (strayTickersOf(unit, scan.universe).length > 0) why = 'stray_ticker';
+      else if (noDates && (dateMentionsOf(unit).length > 0 || FORM_RELATIVE_DATE.test(unit))) why = 'names_a_date';
+      else if (held !== null && strayNumberOf(unit, held) !== undefined) why = 'unsupported_number';
+      else if (removed.length > 0 && POINTS_BACK.test(unit)) why = 'points_back';
+      else if ((out ? out.length + 1 : 0) + unit.length > max) why = 'too_long';
+    }
+    if (why) removed.push(why);
+    else out = out ? `${out} ${unit}` : unit;
   }
   return { text: out || null, removed };
 }
 
 const REMOVED_REASONS = Object.freeze({
   forbidden: 'A sentence broke an honesty rule (advice, a forecast, a confidence word or a promise to trade) and was removed.',
+  forecast: 'A sentence made a forecast, praised a stock, gave odds or used a confidence word, and was removed.',
   names_a_price: 'A sentence named a price target and was removed.',
   stray_ticker: 'A sentence held a symbol that is not on the list and was removed.',
   unsupported_number: 'A sentence held a number no cited source states and was removed.',
@@ -255,6 +274,12 @@ const REMOVED_REASONS = Object.freeze({
   points_back: 'A sentence pointed back at a removed one and was removed too.',
   too_long: 'A sentence ran past the field\'s length and was left out.',
 });
+const NAME_BROKE = Object.freeze({
+  forbidden: 'advice, a promise to trade or another forbidden phrase',
+  forecast: 'a forecast, praise, odds or a confidence word',
+  names_a_price: 'a price target',
+});
+const nameRemovedNoteOf = (why, field) => ({ code: `name_removed:${why}`, field, reason: `A company name it wrote held ${NAME_BROKE[why]}, so the name was removed.` });
 const notesOfRemoved = (removed, field) => removed.map((code) => ({ code: `sentence_removed:${code}`, field, reason: REMOVED_REASONS[code] }));
 
 // ── this step's findings: screened, then the step's own validator ───────────
@@ -376,6 +401,7 @@ const CONTEXT_REASONS = Object.freeze({
   named_by_player: 'You named it, and the flow does not show it being paid (and not paying).',
   premise: 'The event in your words was not shown by a current source, so no candidate is offered.',
   no_sells_line: 'It has no line on what it sells into the idea.',
+  sells_removed: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.',
   not_in_flow: 'It is neither paying nor paid in this idea.',
   not_proposed: 'It is paid in this idea, but it was not proposed as a candidate.',
   over_limit: 'Only three candidates are kept.',
@@ -389,12 +415,13 @@ function premiseOf(raw, { resolveRef, urls, todayEt }) {
   if (said === 'not_applicable') return { state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null };
   if (said === 'not_shown') return { state: 'not_shown', findingId: f?.findingId ?? null, date: null, ageDays: null, reason: 'No source in this session shows the event or figure in your words.' };
   if (!isSearchFinding(f, urls)) return { state: 'not_shown', findingId: null, date: null, ageDays: null, reason: 'No sourced finding from this session shows the event or figure in your words.' };
-  // the event's age: the older of the fact's own date (when the finding is dated) and the source's publication date —
-  // a recent article retelling an old deal shows an old event
+  // a source with no publication date cannot show the premise (the model's own date for the finding never stands in)
   const published = publishedDayOf(f, urls);
+  if (!published) return { state: 'not_shown', findingId: f.findingId, date: null, ageDays: null, reason: 'The source that shows it has no date.' };
+  // the event's age: the older of the source's publication date and the fact's own date (when the finding is dated) —
+  // a recent article retelling an old deal shows an old event; the fact's date can only make it older
   const factDay = !isUndated(f) && typeof f.at === 'string' && ISO_DAY.test(f.at.slice(0, 10)) ? f.at.slice(0, 10) : null;
-  const date = [published, factDay].filter(Boolean).sort()[0] ?? null;
-  if (!date) return { state: 'not_shown', findingId: f.findingId, date: null, ageDays: null, reason: 'The source that shows it has no date.' };
+  const date = [published, factDay].filter(Boolean).sort()[0];
   const ageDays = daysBetween(date, todayEt);
   if (ageDays > FORM_PREMISE_STALE_DAYS) return { state: 'stale', findingId: f.findingId, date, ageDays, reason: `The only source that shows it is from ${date}, more than a year old.` };
   // code only tightens the partner's reading: a premise it read as stale stays stale, whatever the dates say
@@ -424,7 +451,15 @@ function passOneOf(kind, output, x) {
   const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
   const notes = [];
   const written = [];
-  const company = (raw) => companyOf(raw, { universe, names });
+  // a name the list does not hold is the model's own words: it passes the honesty rules or is removed, with a note
+  const company = (raw) => {
+    const c = companyOf(raw, { universe, names });
+    if (c.symbol || !c.name) return c;
+    const why = wordsFailOf(c.name, { partnerName });
+    if (!why) return c;
+    notes.push(nameRemovedNoteOf(why, 'candidates'));
+    return { name: '', symbol: null };
+  };
   const lineOf = (text, field, opts = {}) => {
     const k = keptLinesOf(text, { partnerName, scan, held, ...opts });
     notes.push(...notesOfRemoved(k.removed, field));
@@ -441,7 +476,12 @@ function passOneOf(kind, output, x) {
     // a name already placed as context keeps its first reason, and takes the partner's own line when it has none yet
     const at = context.findIndex((p) => sameCompany(p, c));
     if (at >= 0) { if (!context[at].line && extra.line) context[at] = { ...context[at], line: extra.line }; return; }
-    if (placed().some((p) => sameCompany(p, c)) || context.length >= CONTEXT_MAX) return;
+    if (placed().some((p) => sameCompany(p, c))) return;
+    // never silently dropped (§2.1, review A15): past the cap the name is left out with a note that says so
+    if (context.length >= CONTEXT_MAX) {
+      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail)})` });
+      return;
+    }
     context.push({ name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null, why: contextWhyOf(reason, extra.detail), line: extra.line ?? null });
     notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
   };
@@ -476,11 +516,15 @@ function passOneOf(kind, output, x) {
     if (!c.symbol) { addContext(c, 'off_list', by); continue; }
     if (candidates.length + pending.length >= FORM_CANDIDATES_MAX) { addContext(c, 'over_limit', by); continue; }
     const link = linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known() });
-    const sells = lineOf(sellsRaw, 'candidates', { held: link.ok ? [link.finding, { fact: observation }] : held, max: FIELD_TEXT_MAX });
-    if (!sells) { addContext(c, 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null }); continue; }
+    // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
+    // player's words (rule 5 — review A2)
+    const sells = lineOf(sellsRaw, 'candidates', { held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
+    // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10)
+    if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null }); continue; }
     const candidate = { symbol: c.symbol, name: c.name, role, sells };
     if (!link.ok) {
-      if (kind === 'find' && link.reason !== 'link_names_many') { pending.push({ ...candidate, reason: link.reason }); continue; }
+      // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
+      if (kind === 'find') { pending.push({ ...candidate, reason: link.reason }); continue; }
       addContext(c, link.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { ...by, findingId: link.finding?.findingId ?? null, detail: link.reason });
       continue;
     }
@@ -496,7 +540,7 @@ function passOneOf(kind, output, x) {
   // pass 1 ends after this step unless a link step can still run
   const linkStepLeft = kind === 'find' && pending.length > 0 && form.searches + 1 < FORM_SEARCHES_MAX;
   const waiting = linkStepLeft ? pending : [];
-  if (!linkStepLeft) for (const p of pending) addContext(p, 'unsupported', { role: p.role, detail: p.reason });
+  if (!linkStepLeft) for (const p of pending) addContext(p, p.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { role: p.role, detail: p.reason });
 
   // every payer and every paid name not kept, and the model's own context names
   if (kind === 'find') {
@@ -549,6 +593,9 @@ function passTwoOf(kind, output, x) {
   };
   const choice = form.choice;
   const about = (f) => f.symbol === choice.symbol || (!f.symbol && namesCompany(f.fact, { symbol: choice.symbol, name: choice.name }));
+  // the relationship findings code wrote from the candidates' sells lines: the model's words, never the one dated fact
+  // (the match check would then confirm the form against itself — review A2)
+  const ownLinkLines = new Set(form.candidates.map((c) => c.findingId).filter(Boolean));
   const fields = { ...form.fields };
   let needsClose = false;
 
@@ -567,6 +614,7 @@ function passTwoOf(kind, output, x) {
     const date = f ? publishedDayOf(f, urls) : null;
     let reason = null;
     if (!f) reason = 'The fact it cited is not a finding on the record.';
+    else if (ownLinkLines.has(f.findingId)) reason = 'The fact it cited is the form\'s own line on what the company sells, not a source\'s fact.';
     else if (!isSearchFinding(f, urls)) reason = 'The fact it cited is not a sourced fact from a search in this session.';
     else if (!f.source.url) reason = 'The fact has no link.';
     else if (!date) reason = 'The fact has no publication date.';
@@ -593,14 +641,16 @@ function passTwoOf(kind, output, x) {
     else if (!check) reason = 'The wrong-if did not say how it will be checked.';
     else if (check === 'price') {
       if (!FORM_PRICE_DIRECTIONS.includes(w.direction) || !FORM_PRICE_MOVE_PERCENTS.includes(w.percent)) reason = 'A price wrong-if needs a direction and a percent from the list.';
+      else if (percentsIn(text).some((p) => p !== w.percent)) reason = `The wrong-if's words state another percent than its own ${w.percent}%.`;
       else { value = { percent: w.percent, direction: w.direction, close: null, closeDate: null, level: null }; needsClose = true; }
     } else if (check === 'date') {
-      if (typeof w.date !== 'string' || !ISO_DAY.test(w.date) || Number.isNaN(Date.parse(`${w.date}T12:00:00Z`)) || w.date <= todayEt) reason = 'A date wrong-if needs a real date after today.';
+      if (!isCalendarDay(w.date) || w.date <= todayEt) reason = 'A date wrong-if needs a real date after today.';
       else value = { date: w.date };
     } else if (check === 'figure') {
       const figure = clean(w.figure);
       const nums = numberTokensOf(figure);
       if (!figure || nums.length === 0) reason = 'A figure wrong-if needs the reported number.';
+      else if (wordsFailOf(figure, { partnerName })) reason = 'The wrong-if\'s number broke an honesty rule (advice, a forecast, a confidence word or a price target).';
       else if (strayNumberOf(figure, [...refs.filter((f) => f.status === 'verified'), { fact: observation }]) !== undefined) reason = 'The wrong-if\'s number is not in a cited finding or in your words.';
       else value = { figure };
     }
@@ -615,14 +665,23 @@ function passTwoOf(kind, output, x) {
     const dropped = [...fields.peers.dropped];
     for (const raw of output.peers) {
       const c = companyOf(raw, { universe, names });
-      const drop = (reason) => dropped.push({ name: c.name || clean(raw?.name), symbol: c.symbol, reason });
+      const drop = (reason) => {
+        // a name the list does not hold is the model's words: it passes the honesty rules or is not stored
+        const name = c.name || clean(raw?.name).slice(0, 120);
+        const why = c.symbol ? null : wordsFailOf(name, { partnerName });
+        if (why) notes.push(nameRemovedNoteOf(why, 'peers'));
+        dropped.push({ name: why ? null : name, symbol: c.symbol, reason });
+      };
       if (items.length >= FORM_PEERS_MAX) { drop('Only three peers are kept.'); continue; }
       if (!c.symbol) { drop('It is not on this session\'s stock list.'); continue; }
       if (c.symbol === choice.symbol) { drop('It is the chosen stock itself.'); continue; }
       if (items.some((p) => p.symbol === c.symbol)) continue;
       if (!FORM_PEER_RELATIONS.includes(raw.relation)) { drop('It has no relation (supplier, customer or competitor).'); continue; }
       const f = resolveRef(raw.ref);
-      if (!isSearchFinding(f, urls) || !(f.symbol === c.symbol || namesCompany(f.fact, { symbol: c.symbol, name: c.name }))) { drop('No sourced finding names it.'); continue; }
+      // the finding supports the link between the two: it names the peer and the chosen stock (review A7)
+      const findingNames = (who) => f.symbol === who.symbol || namesCompany(f.fact, { symbol: who.symbol, name: who.name });
+      if (!isSearchFinding(f, urls) || ownLinkLines.has(f.findingId) || !findingNames(c)) { drop('No sourced finding names it.'); continue; }
+      if (!findingNames(choice)) { drop(`Its finding does not name ${labelOf(choice)}, so it does not support the link.`); continue; }
       const why = lineOf(raw.why, 'peers', { held: [...held, f], max: FIELD_TEXT_MAX });
       if (!why) { drop('Its line on why it moves the stock did not pass its checks.'); continue; }
       items.push({ symbol: c.symbol, name: c.name, relation: raw.relation, why, findingId: f.findingId });
@@ -744,11 +803,15 @@ export function matchOf(form, findingsById) {
 export function settleFormStep(form, { close = null, earnings = null, todayEt, step, findingsById, nowIso }) {
   let f = { ...form, fields: { ...form.fields } };
   const w = f.fields.wrongIf;
+  let notFinalYet = false;
   if (w.awaitingClose === true && (close !== null || form.next === 'done')) {
     const level = close?.ok === true ? priceLevelOf({ close: close.close, percent: w.value.percent, direction: w.value.direction }) : null;
     f.fields.wrongIf = level === null
       ? { ...w, check: null, value: null, state: 'not_verified', reason: CLOSE_UNREAD, awaitingClose: false }
       : { ...w, value: { ...w.value, close: close.close, closeDate: close.date, level }, state: 'filled', reason: null, awaitingClose: false };
+    // rule 7 (review A11): the step was called final before the close was read; with the wrong-if now empty, a step
+    // that was not the retry and a step still left, the form is not final — the next step may fill it
+    notFinalYet = level === null && form.next === 'done' && step?.kind !== 'retry' && form.stepsUsed + 1 < FORM_STEP_MAX;
   }
   f = {
     ...f,
@@ -759,6 +822,7 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
     notes: f.notes,
     updatedAt: nowIso,
   };
+  if (notFinalYet) f = { ...f, next: 'step' };
   if (f.next !== 'done') return f;
   // the last step: the next check date by code
   const nc = f.fields.nextCheck;
@@ -767,6 +831,10 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
     f.fields.nextCheck = set.date
       ? { ...nc, ...set, state: 'filled', reason: null }
       : { ...nc, ...set, state: 'not_verified', reason: set.reason };
+    // a calendar that ends inside the next 15 sessions shortens the earnings list: said, never silent (review A16)
+    if (set.date && sessionAfter(todayEt, FORM_EARNINGS_LOOKAHEAD_SESSIONS) === null) {
+      f = withNotes(f, [{ code: 'earnings_window_short', field: 'nextCheck', reason: `The market calendar does not cover all of the next ${FORM_EARNINGS_LOOKAHEAD_SESSIONS} sessions, so the earnings dates listed stop at the first check day.` }]);
+    }
   }
   // every field still open is not verified, with its reason in plain words (rule 7, small thing 4)
   for (const k of FORM_FIELDS) {
