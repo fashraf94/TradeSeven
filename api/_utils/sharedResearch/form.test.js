@@ -1078,13 +1078,17 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
     expect(form.fields.wrongIf).toMatchObject({ state: 'filled', check: 'figure' });
   });
 
-  it('R3-5: a period or a count is no share of the price ("half-year", "double-digit"); a multiple is the stock\'s own move only', () => {
+  it('R3-5: a period or a count is no share of the price ("half-year", "double-digit", "doubled its dividend")', () => {
     const w = (text, percent = 15) => runFill(deereForm(), fillOut({ wrongIf: { ...fillOut().wrongIf, text, percent } })).form.fields.wrongIf;
     for (const [text, percent] of [
       ["Deere's shares post a double-digit drop of more than 15% from today's close", 15], ["Deere's shares fall by double digits, more than 15%, from today's close", 15],
       ["Deere's shares fall more than 15% from today's close by half-year results", 15], ["Deere's shares fall more than 15% from today's close by third-quarter results", 15],
       ["Deere's shares fall more than 15% from today's close even after it doubled its dividend", 15], ["Deere's shares fall more than 20% from today's close before the next Bitcoin halving", 20],
+      // the round-3 refuter's shapes ("as orders fall by a third" is read since round 4: R4-4's trade)
+      ["Deere's shares fall more than 15% from today's close as a quarter of the dealers cut orders", 15],
+      ["Deere's shares fall more than 15% from today's close by quarter-end", 15],
     ]) expect(w(text, percent), text).toMatchObject({ state: 'filled', value: { percent } });
+    expect(w("Deere's shares lose two-thirds of their value from today's close")).toMatchObject({ state: 'not_verified' }); // the control
     expect(w("Deere's shares halve from today's close")).toMatchObject({ state: 'not_verified' }); // the control
   });
 
@@ -1147,5 +1151,59 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
   it('R3-9: a letter whose lower case is longer shifts no index; a left single quote is an apostrophe', () => {
     expect(namesStockOf("İş Bank said Meta's spending rose.", { symbol: 'META', name: names.META })).toBe(true);
     expect(namesStockOf('Lowe‘s cut its outlook.', { symbol: 'LOW', name: names.LOW })).toBe(true);
+  });
+});
+
+describe('review round 4 (BUILD_RULES §2): the fixes, one row each', () => {
+  const OBS_DE = "Deere's share price could get back to $500 after strong earnings.";
+  const deereSaid = () => ({ ...deereForm(), input: { text: OBS_DE, read: 'sentence', symbol: null } });
+
+  it('R4-1: a stock taken to a level by its name or with "stock"/"shares" is a price target; a lower-case thing pushed is not', () => {
+    for (const s of ["Will AI demand push Nvidia's stock to $200 next year?", 'Can buybacks take Home Depot shares back to $400?', 'Could data center orders lift GE Vernova to $800?',
+      "Will strong earnings send the company's stock to $500?", 'Can a pill launch take Eli Lilly to $1,200?', "Will HBM sales drive Micron's shares to $250?", 'Can buybacks push its stock to $90?',
+      'Will the restart deal take Constellation Energy to $400?', 'Strong orders could push Deere back to $500.']) expect(wordsFailOf(s), s).toBe('names_a_price');
+    const { form } = runFill(deereSaid(), fillOut({ question: "Will strong earnings push Deere's stock back to $500?" }));
+    expect(form.fields.question).toMatchObject({ state: 'not_verified', reason: 'The question named a price target.' });
+    // the controls: R3-3's honest lines, and a commodity written with a capital
+    for (const s of ['Tariffs drove lumber to $700.', 'Strong demand pushed its average ticket to $90.', "Strong demand pushed Delta's average fare to $410.", 'Higher rates push mortgage payments above $3,000.',
+      'The cold snap pushed Brent to $90 a barrel.', 'The cold snap pushed Brent above $90.']) expect(wordsFailOf(s), s).toBe(null);
+  });
+
+  it('R4-2: a plural "prices", "values" or "rates" is a market\'s ("home prices"), unless "share" or "stock" is just before it', () => {
+    for (const s of ['Used tractor prices fall below $100,000 by June.', 'Home prices could fall below $400,000 next year.', 'Average ticket prices drop below $300 before summer.', 'Coal prices fall below $100 by March.',
+      'HBM prices could climb to $20 next year.', 'Insulin prices could fall to $35 next year.', 'Farmland values could drop below $10,000 next year.', 'Hotel room rates fall below $150 this winter.']) expect(wordsFailOf(s), s).toBe(null);
+    for (const s of ["Will Deere's share price get back to $500?", "Will Deere's stock prices get back to $500?", "Will the stock's value recover to $150?"]) expect(wordsFailOf(s), s).toBe('names_a_price'); // the control
+    const used = { tempId: 't4', kind: 'coverage', fact: 'Used tractor prices averaged $100,000 in November, a dealer survey showed.', symbol: null, company: null, item: 4, date: null };
+    const { form } = runFill(deereForm(), fillOut({ findings: [deereFact, catFinding, etnFinding, used], wrongIf: { text: 'Used tractor prices fall below $100,000 by June', check: 'figure', direction: null, percent: null, date: null, figure: '$100,000', refs: ['t4'] } }), { items: [...fillItems, item(4)] });
+    expect(form.fields.wrongIf).toMatchObject({ state: 'filled', check: 'figure' });
+  });
+
+  it('R4-3: "$299 a month or less" and "$199 a month on the new plan" are unit prices', () => {
+    for (const s of ["Lilly said Zepbound's price would drop to $299 a month or less for some patients.", 'Wegovy could drop to $199 a month on the new plan.',
+      'Weight-loss drugs could fall to $150 a month or less by 2030.', 'The Gold plan could rise to $60 a year or more.']) expect(wordsFailOf(s), s).toBe(null);
+    expect(wordsFailOf('Can Deere get back to $500 a year after the drop?')).toBe('names_a_price'); // the control: R3-2 holds
+  });
+
+  it('R4-4: a price wrong-if is about the stock, so a multiple or a share is read wherever it stands ("Deere halves")', () => {
+    const w = (wrongIf) => runFill(deereForm(), fillOut({ wrongIf: { ...fillOut().wrongIf, ...wrongIf } })).form.fields.wrongIf;
+    for (const wrongIf of [
+      { text: "Deere halves from today's close", percent: 15 }, { text: "Deere doubles from today's close", direction: 'rises', percent: 25 },
+      { text: "Deere's stock falls more than 15% from today's close, and could halve", percent: 15 }, { text: "Deere's shares fall more than 15% from today's close and keep falling until they halve", percent: 15 },
+      { text: "Deere falls by half from today's close", percent: 15 }, { text: "Deere drops by a fifth from today's close", percent: 15 },
+      // the trade named in round 4: a share of something else is read too, and costs a retry
+      { text: "Deere's shares fall more than 15% from today's close as orders fall by a third", percent: 15 },
+    ]) expect(w(wrongIf), wrongIf.text).toMatchObject({ state: 'not_verified', reason: `The wrong-if's words state another percent than its own ${wrongIf.percent}%.` });
+    // the controls: R3-5's shapes stay read as no percent
+    for (const text of ["Deere's shares fall more than 15% from today's close even after it doubled its dividend", "Deere's shares post a double-digit drop of more than 15% from today's close",
+      "Deere's shares fall more than 15% from today's close as a quarter of the dealers cut orders", "Deere's shares fall more than 15% from today's close as tariffs deal a double blow"]) {
+      expect(w({ text, percent: 15 }), text).toMatchObject({ state: 'filled', value: { percent: 15 } });
+    }
+  });
+
+  it('R4-5: a confidence asked after a lead clause is refused; "making sure to" is no confidence', () => {
+    for (const q of ['After a weak harvest, is Deere bound to sell fewer tractors next year?', 'With crop prices low, are farmers certain to buy fewer Deere tractors next year?']) {
+      expect(runFill(deereForm(), fillOut({ question: q })).form.fields.question, q).toMatchObject({ state: 'not_verified', reason: 'The question made a forecast or used a confidence word.' });
+    }
+    expect(runFill(deereForm(), fillOut({ question: 'Are farmers making sure to buy Deere parts before tariffs rise next year?' })).form.fields.question).toMatchObject({ state: 'filled' });
   });
 });

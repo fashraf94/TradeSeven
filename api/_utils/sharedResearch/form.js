@@ -55,26 +55,34 @@ const FRACTIONS = Object.freeze({ half: 50, halves: 50, third: 100 / 3, thirds: 
 const COUNTS = Object.freeze({ a: 1, one: 1, two: 2, three: 3, four: 4 });
 /** A fraction that names a period or a count, never a share of the price: "half-year", "third-quarter results" (review R3-5). */
 const NOT_A_PERIOD = String.raw`(?![-\u2013]|\s+(?:quarters?|half|years?|period|time|round|results?|earnings|report)\b)`;
-const SHARE_OF_PRICE = new RegExp(String.raw`\b(?:by\s+(?:(?:more\s+than|over|at\s+least|nearly|almost|about|roughly|around|close\s+to)\s+)?(?:(a|one|two|three|four)[-\s])?(half|halves|thirds?|quarters?|fifths?|tenths?)\b${NOT_A_PERIOD}|in\s+(half)\b${NOT_A_PERIOD}|(a|one|two|three|four)[-\s](half|thirds?|quarters?|fifths?|tenths?)\s+of\s+(?:its|their|the)\b)`, 'gi');
 /**
- * A multiple of the stock's own price: "the shares halve", "the stock could double" — the stock, its shares, price or
- * value just before it, the verb taking no object. Never "a double-digit drop", "by double digits", "after it doubled
- * its dividend" or "the next Bitcoin halving" (review R3-5). When the reading is not sure, nothing is read (rule 7).
+ * A share of the price in a price wrong-if's words: "by half", "by more than a fifth", "cut in half", or a share named
+ * as one of its value or price ("two-thirds of its value"). A price wrong-if is about the stock by its build, so a share
+ * is read wherever it stands (review R4-4); only a period ("half-year"), "a quarter of the dealers" and the like are not.
+ * "as orders fall by a third" is read, and costs a retry: the trade named in review round 4.
  */
-const STOCK_MULTIPLE = new RegExp(String.raw`\b(?:stock|shares?|price|value)\b[^.!?,;]{0,24}?\b(doubl|tripl|halv)(?:e|es|ed|ing)\b(?![-\u2013]|\s+(?:digits?|its|their|the|a|an|his|her|our)\b)`, 'gi');
+const SHARE_OF_PRICE = new RegExp(String.raw`\b(?:by\s+(?:(?:more\s+than|over|at\s+least|nearly|almost|about|roughly|around|close\s+to)\s+)?(?:(a|one|two|three|four)[-\s])?(half|halves|thirds?|quarters?|fifths?|tenths?)\b${NOT_A_PERIOD}|in\s+(half)\b${NOT_A_PERIOD}|(a|one|two|three|four)[-\s](half|thirds?|quarters?|fifths?|tenths?)\s+of\s+(?:its|their|the)\s+(?:(?:stock|share|market)\s+)?(?:value|price|worth)\b)`, 'gi');
+/** A multiple's verb with no object after it, and no "-digit", "digits", "blow" or "bottom": never "doubled its dividend". */
+const NO_OBJECT = String.raw`(?![-\u2013]|\s+(?:digits?|its|their|the|a|an|his|her|our|blow|whammy|bottom|top|down|dip|time|shift)\b)`;
+/**
+ * A multiple in a price wrong-if's words: "Deere halves", "the shares could double", "until they halve" — read
+ * wherever it stands, as a price wrong-if is about the stock (review R4-4). Never "a double-digit drop", "by double
+ * digits", "after it doubled its dividend" (reviews R3-5) or a halving named as a thing ("the next Bitcoin halving").
+ */
+const STOCK_MULTIPLE = new RegExp(String.raw`\b(doubl|tripl|halv)(?:e|es|ed)\b${NO_OBJECT}|(?<!\b(?:the|a|an|next|last|this|that|its|bitcoin|crypto)\s+(?:\w+\s+)?)\b(doubl|tripl|halv)ing\b${NO_OBJECT}`, 'gi');
 const MULTIPLES = Object.freeze({ doubl: 100, tripl: 200, halv: 50 });
 /**
  * The percents a text states, as numbers: in digits ("15%", "15 percent", "15 per cent"), in words ("fifteen percent",
  * "twenty-five per cent"), as a share of the price ("by half", "by more than a fifth", "two-thirds of its value", "cut in
- * half") and as a multiple of the stock's own price ("the shares halve"). A price wrong-if's percent is the list's, so no
- * other may stand in its words (review R2-5).
+ * half") and as a multiple ("Deere halves"). A price wrong-if's percent is the list's, so no other may stand in its words
+ * (reviews R2-5, R4-4).
  */
 function percentsIn(text) {
   const s = String(text ?? '');
   const out = [...s.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
   for (const m of s.matchAll(PERCENT_WORDS)) out.push(NUMBER_WORDS[m[1].toLowerCase()] + (m[2] ? NUMBER_WORDS[m[2].toLowerCase()] : 0));
   for (const m of s.matchAll(SHARE_OF_PRICE)) out.push(COUNTS[(m[1] ?? m[4] ?? 'a').toLowerCase()] * FRACTIONS[(m[2] ?? m[3] ?? m[5]).toLowerCase()]);
-  for (const m of s.matchAll(STOCK_MULTIPLE)) out.push(MULTIPLES[m[1].toLowerCase()]);
+  for (const m of s.matchAll(STOCK_MULTIPLE)) out.push(MULTIPLES[(m[1] ?? m[2]).toLowerCase()]);
   return out;
 }
 /** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */

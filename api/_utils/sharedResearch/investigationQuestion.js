@@ -52,7 +52,7 @@ const ASKED_ADVICE = /\bshould\s+(?:I|we|you|investors|players?)\s+(?:buy|sell|s
  * and the player's own "$10 billion" are no target); `scanUniverse` is the stray-ticker scan's universe (the form reads
  * the same word list the checker uses, small thing 1); and the sentence count and the forbidden check read whole
  * removal units (fault 4: never a split after "U.S."). With no `form` every rule reads exactly as before.
- * @param {{ observation: string, universe?: object, partnerName?: string|null, form?: { namesAPrice: RegExp, scanUniverse?: object }|null }} p
+ * @param {{ observation: string, universe?: object, partnerName?: string|null, form?: { namesAPrice: { test(text: string): boolean }, scanUniverse?: object }|null }} p
  * @returns {{ ok: true, text: string } | { ok: false, rule: string }}
  */
 export function proposedQuestionOf(output, { observation, universe = gameUniverse, partnerName = null, form = null } = {}) {
