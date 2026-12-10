@@ -25,7 +25,7 @@
       "dir": -1
     },
     "against": {
-      "label": "Against XLP",
+      "label": "Gap to XLP",
       "text": "−2.07%",
       "sub": "−$279.20",
       "dir": -1
@@ -181,7 +181,7 @@
       "i": 6,
       "label": "10 Nov",
       "kind": "failed",
-      "text": "Pellow’s desk could not complete today's check; nothing changed."
+      "text": "Pellow’s desk could not complete that night’s check."
     },
     {
       "i": 9,
@@ -226,7 +226,7 @@
       "entry": "29.50",
       "line": "27.10",
       "distance": {
-        "text": "7.1% away",
+        "text": "7.1% above its line",
         "near": false,
         "gauge": 0.6435915010281017
       }
@@ -251,7 +251,7 @@
       "entry": "58.20",
       "line": "53.50",
       "distance": {
-        "text": "7.2% away",
+        "text": "7.2% above its line",
         "near": false,
         "gauge": 0.639264654873396
       }

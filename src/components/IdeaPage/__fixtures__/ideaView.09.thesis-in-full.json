@@ -32,7 +32,7 @@
       "text": "Hold to the review date, then look again at the next season’s visits."
     },
     "ifItDoesnt": {
-      "label": "If it doesn't",
+      "label": "If it doesn’t",
       "text": "Exit after a month of falling visits, before either line is reached."
     },
     "riskLimit": {
@@ -147,7 +147,8 @@
         "label": "XLV",
         "text": "+0.79%",
         "dir": 1
-      }
+      },
+      "asOf": "As of 30 Oct"
     },
     "labels": {
       "entry": "19 Oct",
@@ -215,7 +216,7 @@
       "entry": "27.30",
       "line": "25.10",
       "distance": {
-        "text": "11.9% away",
+        "text": "11.9% above its line",
         "near": false,
         "gauge": 0.4066011235955058
       }
