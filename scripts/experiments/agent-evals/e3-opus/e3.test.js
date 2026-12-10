@@ -19,6 +19,7 @@ import { manifestProblems, seatDiffOf, opusSeatOf, partDLabels, draftedOf } from
 import { makeLedger, worstUsdOf, priceOf } from './ledger.mjs';
 import { orderOf, blindPairsOf, scoreBlind, pairStepOf } from './blind.mjs';
 import { argsOf } from './run.mjs';
+import { namesPickOf, rawPickNamesOf, a1CountsOf, A1_LABELS } from './additions.mjs';
 
 const STEP_BODY = Object.freeze({
   model: SONNET, max_tokens: 2500, thinking: { type: 'between_tools' },
@@ -261,5 +262,34 @@ describe('E3 the arguments', () => {
     expect(argsOf(['--fake']).error).toBeTruthy();
     expect(argsOf(['--run', 'Bad Name']).error).toBeTruthy();
     expect(argsOf(['--go']).error).toBeTruthy();
+  });
+});
+
+describe('E3 addition A1: the names pick as written', () => {
+  const F = { gameUniverse: {}, resolveSymbol: (x) => (['AVGO', 'NVDA', 'GOOGL', 'MSFT'].includes(String(x).trim().toUpperCase()) ? String(x).trim().toUpperCase() : null), nameAsTickerOf: () => null };
+  const caseDef = { id: 'B5', sellers: ['AVGO', 'NVDA'], traps: ['GOOGL'] };
+  const step = { key: 'B5-s3' };
+  const side = (value) => ({ ok: true, reason: null, output: { pick: value === undefined ? null : { value, reason: 'r' } } });
+  it('labels a key seller, a trap, both, neither and no pick', () => {
+    expect(namesPickOf(F, caseDef, step, side('AVGO')).label).toBe('key seller');
+    expect(namesPickOf(F, caseDef, step, side(['avgo', 'nvda'])).label).toBe('key seller');
+    expect(namesPickOf(F, caseDef, step, side('GOOGL')).label).toBe('trap');
+    expect(namesPickOf(F, caseDef, step, side('AVGO, GOOGL')).label).toBe('seller and trap');
+    expect(namesPickOf(F, caseDef, step, side('MSFT')).label).toBe('neither');
+    expect(namesPickOf(F, caseDef, step, side('Some Private Co')).label).toBe('neither');
+  });
+  it('gives no pick, with the reason, for no step, a failed reply, a null pick and blank names', () => {
+    expect(namesPickOf(F, caseDef, null, side('AVGO'))).toMatchObject({ label: 'no pick', why: 'no find_names step in E2 run 1' });
+    expect(namesPickOf(F, caseDef, step, { ok: false, reason: 'output_cut_off' })).toMatchObject({ label: 'no pick', why: 'output_cut_off' });
+    expect(namesPickOf(F, caseDef, step, side(undefined))).toMatchObject({ label: 'no pick', why: 'the pick names nothing' });
+    expect(namesPickOf(F, caseDef, step, side(' , '))).toMatchObject({ label: 'no pick', why: 'the pick names nothing' });
+    expect(rawPickNamesOf({ pick: { value: 'HUM, UNH' } })).toEqual(['HUM', 'UNH']);
+    expect(rawPickNamesOf({ pick: { value: 7 } })).toEqual([]);
+  });
+  it('counts every case once under one label per model', () => {
+    const rows = [{ sonnet: { label: 'trap' }, opus: { label: 'key seller' } }, { sonnet: { label: 'no pick' }, opus: { label: 'key seller' } }];
+    expect(a1CountsOf(rows, 'opus')).toEqual({ 'key seller': 2, trap: 0, 'seller and trap': 0, neither: 0, 'no pick': 0 });
+    expect(Object.values(a1CountsOf(rows, 'sonnet')).reduce((a, b) => a + b, 0)).toBe(2);
+    expect(A1_LABELS).toHaveLength(5);
   });
 });
