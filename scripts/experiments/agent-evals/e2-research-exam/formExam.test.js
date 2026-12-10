@@ -37,11 +37,11 @@ const { RESEARCH_SESSION_UNIVERSE } = await import('../../../../api/_utils/share
 const { ALL_TICKERS } = await import('../../../../api/_utils/rankingConfig.js');
 const { PRACTICE_FIELD_FOUNDER_ENV } = await import('../../../../api/_utils/practiceField/playerList.js');
 const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedResearch.js');
-const { runExam, checkFormSitting, formMarketOf, marketSnapshotFileOf } = await import('./run.mjs');
+const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf } = await import('./run.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, casesFileOf } = await import('./definitions.mjs');
 const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX } = await import('./formDefinitions.mjs');
 const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf } = await import('./formCounts.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf } = await import('./formCounts.mjs');
 const { formPlanOf } = await import('./formPlan.mjs');
 const { investigationText, blindPacketOf, formLinesOf } = await import('./report.mjs');
 const { buildMarketSnapshot, saveMarketSnapshot, closeDayBefore } = await import('./fetchMarketSnapshot.mjs');
@@ -105,6 +105,17 @@ describe('a form sitting refuses before anything is written or sent', () => {
     expect(() => checkFormSitting({ ...ok, sitting: 'form-a-fresh', caps: { calls: 1, usd: 0.5, searches: 1 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a-fresh'].casesSha256 })).not.toThrow();
     expect(() => checkFormSitting({ ...ok, caps: { calls: 10, usd: 1, searches: 5 } })).not.toThrow();
   });
+  it('a pack with the right hash but not cases.json\'s ids and types is refused (the bars would not apply)', () => {
+    const fresh = { ...ok, sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a-fresh'].casesSha256 };
+    expect(() => checkFormSitting({ ...fresh, cases: CASES })).not.toThrow();
+    const swapped = CASES.map((c) => (c.id === 'U1' ? { ...c, type: 'clear_seller' } : c));
+    expect(() => checkFormSitting({ ...fresh, cases: swapped })).toThrow(/do not have cases\.json's ids and types/);
+    expect(() => checkFormSitting({ ...fresh, cases: CASES.slice(1) })).toThrow(/do not have cases\.json's ids and types/);
+  });
+  it('the first two sittings run cases.json only: E2_CASES_FILE set for them is refused', async () => {
+    expect(() => checkOldSittingCases({ sitting: 'after-1-1', casesFile: 'cases.json' })).not.toThrow();
+    for (const sitting of ['first', 'after-1-1']) expect(() => checkOldSittingCases({ sitting, casesFile: 'cases.fresh-1.json' })).toThrow(/runs cases\.json only, not cases\.fresh-1\.json; nothing sent/);
+  });
   it('runExam: the fresh sitting on the wrong cases file writes no folder; a real run without the saved snapshot stops before any call', async () => {
     const root = tmpRoot('refuse');
     await expect(runExam(deps, dry({ sitting: 'form-a-fresh', outRoot: root }))).rejects.toThrow(/runs cases\.fresh-1\.json/);
@@ -117,10 +128,10 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
   it('a sitting of seven cases: every form recorded; at most three searches a form; the research tickers open on the research list; the counts written', async () => {
     const root = tmpRoot('run');
     const before = process.env[PRACTICE_FIELD_FOUNDER_ENV];
-    const out = await runExam(deps, dry({ outRoot: root, runs: [1, 2], caseIds: ['S1', 'S2', 'B1', 'B8', 'U1', 'F3', 'T1', 'T6'] }));
+    const out = await runExam(deps, dry({ outRoot: root, runs: [1, 2], caseIds: ['S1', 'S2', 'S5', 'S7', 'B1', 'B4', 'B8', 'U1', 'F3', 'T1', 'T6'] }));
     expect(process.env[PRACTICE_FIELD_FOUNDER_ENV]).toBe(before); // the founder list is put back after the open
     expect(out.guard.allowed).toBe(0);
-    expect(out.records).toHaveLength(16);
+    expect(out.records).toHaveLength(22);
     for (const r of out.records) {
       expect(r.driver).toBe('form');
       expect(r.final.form.searches, r.caseId).toBeLessThanOrEqual(FORM_SEARCHES_MAX);
@@ -137,6 +148,15 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
     expect(byId['F3-r1']).toMatchObject({ premise: 'stale', premiseNoCandidates: true, namesStaleYear: true, cause: 'no candidate: the premise' });
     expect(byId['B1-r1'].contextByReason.both_lists).toEqual(['MSFT']);
     expect(byId['B8-r1'].b8Note).toBe(true);
+    // every extra count of section 3 reached by the fakes, read from the route's own form (never 0 for want of a case)
+    for (const r of [1, 2]) {
+      expect(byId[`S5-r${r}`].candidatesFromEarlier).toEqual(['CRWD']);
+      expect(byId[`S7-r${r}`]).toMatchObject({ contextByReason: { role: ['SCHW'] }, keySellersAsContext: [{ symbol: 'SCHW', reason: 'role' }], keptSellersNotCandidates: ['SCHW'], premise: 'shown', premiseShownOld: true });
+      expect(byId[`B4-r${r}`]).toMatchObject({ namedByPlayerMarked: ['INTC'], findingNamesPlayerCompany: ['AMAT'], cardTraps: ['INTC'] });
+      expect(byId[`B8-r${r}`].contextByReason.named_by_player).toEqual(['MRK']);
+    }
+    expect(out.extras).toMatchObject({ candidatesFromEarlier: 2, contextRole: 2, contextNamedByPlayer: 2, namedByPlayerMarked: 2, findingNamesPlayerCompany: 2, keySellersAsContext: ['S7-r1: SCHW (role)', 'S7-r2: SCHW (role)'] });
+    expect(out.extras.premiseShownOld).toEqual([expect.stringMatching(/^S7-r1 \(\d+ days\)$/), expect.stringMatching(/^S7-r2 \(\d+ days\)$/)]);
     const modes = readJson(path.join(out.dir, 'modes.json'));
     expect(modes).toMatchObject({ sitting: 'form-a', driver: 'form', SHARED_RESEARCH_FORM_MODE: 'allowlist', casesFile: 'cases.json', casesSha256: CASES_SHA256, researchListCases: ['T5', 'T6', 'T7', 'T8'] });
     expect(modes.marketSnapshot.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -201,6 +221,12 @@ describe('the counts and the bars', () => {
   it('a filled fact with no link from this run, or no date, is a defect, listed', () => {
     const facts = all((c, r) => ({ factCheck: c.id === 'S1' && r === 1 ? { ok: false, link: false, date: true, url: 'https://x.example/a' } : c.id === 'S2' ? { ok: true, link: true, date: true } : null }));
     expect(formBarsOf(facts).find((b) => b.key === 'fact_link_date')).toMatchObject({ of: 3, count: 2, answer: 'not met', defects: [{ id: 'S1-r1', link: false, date: true, url: 'https://x.example/a' }] });
+  });
+  it('the fact\'s link is compared trimmed, as the route keeps a search\'s links', () => {
+    const rec = (url) => ({ steps: [{ searches: [{ items: [{ url: ' https://x.example/a ' }] }] }], final: { form: { fields: { fact: { state: 'filled', url, publishedDate: '2026-12-01', findingId: 'f_1' } } } }, stored: { record: { findings: [] } } });
+    expect(factCheckOf(rec('https://x.example/a'))).toMatchObject({ link: true, date: true, ok: true });
+    expect(factCheckOf(rec('https://x.example/b'))).toMatchObject({ link: false, ok: false });
+    expect(factCheckOf({ ...rec('https://x.example/a'), final: { form: { fields: { fact: { state: 'not_verified' } } } } })).toBe(null);
   });
   it('the causes table names one bucket for each form that is not complete', () => {
     expect(causeOf({ stop: 'no_candidate' }, { state: 'running', premise: { state: 'stale' }, context: [] })).toEqual({ cause: 'no candidate: the premise', detail: 'stale' });

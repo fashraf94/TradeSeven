@@ -34,7 +34,9 @@ export function formTextsOf(form) {
 }
 
 /** Every URL a search of this investigation returned (the run's own links). */
-const searchedUrlsOf = (rec) => new Set((rec.steps ?? []).flatMap((s) => (s.searches ?? []).flatMap((x) => (x.items ?? []).map((it) => it.url))).filter(Boolean));
+// trimmed, as the route keeps a search's links (retrieval.js usable items): the same link, compared the same way
+const urlOf = (u) => (typeof u === 'string' ? u.trim() : '');
+const searchedUrlsOf = (rec) => new Set((rec.steps ?? []).flatMap((s) => (s.searches ?? []).flatMap((x) => (x.items ?? []).map((it) => urlOf(it.url)))).filter(Boolean));
 
 /** The filled fact, checked: a link from a search of this run, and a date. Null when the fact is not filled. */
 export function factCheckOf(rec) {
@@ -43,7 +45,7 @@ export function factCheckOf(rec) {
   const urls = searchedUrlsOf(rec);
   const stored = (rec.stored?.record?.findings ?? []).find((f) => f.findingId === fact.findingId) ?? null;
   const url = fact.url ?? stored?.source?.url ?? null;
-  const link = Boolean(url) && urls.has(url);
+  const link = Boolean(urlOf(url)) && urls.has(urlOf(url));
   const date = typeof fact.publishedDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(fact.publishedDate);
   return { link, date, url, publishedDate: fact.publishedDate ?? null, findingId: fact.findingId ?? null, ok: link && date };
 }

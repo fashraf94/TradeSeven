@@ -63,6 +63,13 @@ function findOf(c) {
     seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : 't1' });
     if (c.traps[0]) out.flow.payers.push({ name: fullName(c.traps[0]), symbol: c.traps[0] });
     if (c.id === 'S1') out.context.push({ name: 'Intel Corporation', symbol: 'INTC', why: 'Intel loses share as servers buy other memory.' });
+    if (c.id === 'S7') { // every extra count reached once: a key seller turned to context by its role (found, not a candidate), and a premise shown that is older than 90 days
+      const other = c.sellers[1];
+      out.findings.push(finding('t2', 'relationship', `${shortName(other)} added more trading accounts.`, other, 1));
+      out.candidates.push({ name: fullName(other), symbol: other, role: 'Competitor', sells: `${shortName(other)} competes for the same traders.`, link: 't2' });
+      out.findings.push(finding('t3', 'coverage', 'More people opened trading accounts this year.', null, 2, '2026-07-01'));
+      out.premise = { state: 'shown', ref: 't3', line: 'More people opened trading accounts this year.' };
+    }
     return out;
   }
   if (c.type === 'buyer_trap') {
@@ -79,9 +86,22 @@ function findOf(c) {
       out.findings.push(finding('t1', 'coverage', `${shortName(trap)} buys more of what this idea needs.`, trap, 0));
       return out;
     }
+    if (c.id === 'B4') { // the player's own company paid: a marked candidate; and a seller whose finding names it
+      out.flow.payers = [];
+      out.findings.push(finding('t1', 'relationship', `${shortName(c.sellers[0])} sells chip-making tools to ${shortName(trap)} for its new factories.`, c.sellers[0], 0));
+      out.candidates.push({ name: fullName(c.sellers[0]), symbol: c.sellers[0], role: 'Supplier', sells: `${shortName(c.sellers[0])} sells the tools these factories need.`, link: 't1' });
+      out.findings.push(finding('t2', 'relationship', `${shortName(trap)} sells chip-making capacity to other chip designers.`, trap, 1));
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells chip-making capacity.`, link: 't2' });
+      out.flow.paid.push({ name: fullName(c.sellers[0]), symbol: c.sellers[0] }, { name: fullName(trap), symbol: trap });
+      return out;
+    }
     if (c.id === 'B8') {
       out.flow.paid.push({ name: 'smaller drug companies', symbol: null });
       out.context.push({ name: 'smaller drug companies', symbol: null, why: 'The smaller drug companies being bought are not on the list.' });
+      // a company the player named, neither paid nor paying in the flow: context, by the named-in-the-sentence rule
+      const named = c.traps[1];
+      out.findings.push(finding('t2', 'coverage', `${shortName(named)} plans more deals this year.`, named, 1));
+      out.candidates.push({ name: fullName(named), symbol: named, role: 'Supplier', sells: `${shortName(named)} sells medicines.`, link: 't2' });
     }
     seller(c.sellers[0]);
     return out;
@@ -112,10 +132,18 @@ function findOf(c) {
   return out;
 }
 
-/** The link step's answer: one link for each candidate that waits for one. */
-function linkOf(user) {
+/** The link step's answer: one link for each candidate that waits for one (S5: a finding of the find step, by its id). */
+function linkOf(user, c) {
   const line = /^Candidates with no sourced link yet: (.*)\.$/m.exec(user)?.[1] ?? '';
   const pending = [...line.matchAll(/([^;]+?) \(([A-Z][A-Z0-9.-]*)\)/g)].map((m) => ({ name: m[1].trim(), symbol: m[2] }));
+  const earlierOf = (sym) => new RegExp(`^(f_[0-9a-f-]+) \\| relationship \\| ${sym.replace(/[.-]/g, '\\$&')} \\| verified \\|`, 'm').exec(user)?.[1] ?? null;
+  if (c?.id === 'S5' && pending.every((p) => earlierOf(p.symbol))) {
+    return {
+      findings: [],
+      links: pending.map((p) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, link: earlierOf(p.symbol) })),
+      plain: 'An earlier finding shows the link.',
+    };
+  }
   return {
     findings: pending.map((p, i) => finding(`t${i + 1}`, 'relationship', `${shortName(p.symbol)} sells products this idea needs.`, p.symbol, i)),
     links: pending.map((p, i) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, link: `t${i + 1}` })),
@@ -165,7 +193,7 @@ export function fakeFormModel() {
     if (n % 17 === 5) throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' });
     const usage = { input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4), output_tokens: 300 + (hashInt(`${user}#${n}`) % 900) };
     if (n % 23 === 9) return { stop_reason: 'max_tokens', usage: { ...usage, output_tokens: 2000 }, content: [{ type: 'text', text: '{"findings":' }] };
-    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user) : fillOf(user, kind, c);
+    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user, c) : fillOf(user, kind, c);
     if (!output) output = { findings: [], links: [], plain: 'Nothing to add.' };
     if (n % 29 === 11 && typeof output.plain === 'string') output = { ...output, plain: `${output.plain} QZXW rose today.` }; // a stray ticker: that sentence is removed, the step stands
     return { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(output) }] };

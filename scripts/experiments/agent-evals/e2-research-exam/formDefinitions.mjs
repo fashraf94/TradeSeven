@@ -34,6 +34,13 @@ export const FORM_SITTING_RULES = Object.freeze({
   }),
 });
 
+/**
+ * The shape every pack must have (section 3: "24 cases in exactly the shape of cases.json (the same case ids and types),
+ * so the exam's counts and bars apply unchanged"): cases.json's ids and types, in order, read from the file itself.
+ */
+export const CASES_SHAPE = Object.freeze(JSON.parse(readFileSync(path.join(HERE, 'cases.json'), 'utf8')).cases.map((c) => `${c.id}:${c.type}`));
+export const shapeOf = (cases) => cases.map((c) => `${c.id}:${c.type}`);
+
 /** The 8 ticker-first cases (Phase 0 report section 5). */
 export const TICKER_CASES = Object.freeze(JSON.parse(readFileSync(path.join(HERE, 'cases.tickers.json'), 'utf8')).cases.map((c) => Object.freeze(c)));
 export const isTickerCase = (c) => c?.type === 'ticker';

@@ -39,7 +39,7 @@ import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256 } from './definitions.mjs';
-import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, isFormSitting, isTickerCase } from './formDefinitions.mjs';
+import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
 import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256 } from './formSeams.mjs';
 import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf } from './formCounts.mjs';
@@ -108,6 +108,7 @@ export async function runExam(deps, opts) {
   const { sitting = FIRST_SITTING } = opts;
   const root = sittingRootOf(outRoot, sitting);
   if (form) checkFormSitting({ sitting, script, caps, flags });
+  else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
   const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
@@ -298,7 +299,7 @@ export async function runExam(deps, opts) {
  * process (form.run.mjs; e2.eval.mjs runs the flags as committed, where it is off), the script is the one the form path
  * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash.
  */
-export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256 }) {
+export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, cases = CASES }) {
   if (!rules) throw new Error(`e2: ${sitting} is not a form sitting`);
   if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the form sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
   if (script !== FORM_SCRIPT) throw new Error(`e2: the form path runs the script ${FORM_SCRIPT} (the player confirms the agent's own pick), not ${script}; nothing sent`);
@@ -308,6 +309,14 @@ export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SI
   if (casesFile !== rules.casesFile || casesSha256 !== rules.casesSha256) {
     throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${rules.casesSha256}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
   }
+  if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
+    throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply; nothing sent`);
+  }
+}
+
+/** The first two sittings run cases.json only (E2_CASES_FILE is the form sittings' setting): anything else is refused. */
+export function checkOldSittingCases({ sitting, casesFile = CASES_FILE }) {
+  if (casesFile !== 'cases.json') throw new Error(`e2: the sitting ${sitting} runs cases.json only, not ${casesFile}; nothing sent`);
 }
 
 /** The form sittings' saved market snapshot, beside them (outRoot/sittings/), read by both. */
