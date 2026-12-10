@@ -12,6 +12,7 @@ import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFiresto
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], logs: [], closes: [], earnings: [], closeAnswer: null, earningsAnswer: null,
+  logLate: false, companiesThrow: false,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -30,7 +31,14 @@ vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: 
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
 vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
-vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async (r) => { state.logs.push(r); return true; } }));
+// `logLate`: the record lands a few milliseconds after the call, as a real write does, so a row can see whether the
+// route waited for it (review B4)
+vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async (r) => { if (state.logLate) await new Promise((t) => setTimeout(t, 20)); state.logs.push(r); return true; } }));
+// `companiesThrow`: the companies read throws (review B4); otherwise the real module
+vi.mock('../_utils/sharedResearch/companies.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, companiesOf: (...args) => { if (state.companiesThrow) throw new Error('test: the companies read failed'); return real.companiesOf(...args); } };
+});
 vi.mock('@vercel/functions', () => ({ waitUntil: (p) => p }));
 vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => {
   const real = await importOriginal();
@@ -112,6 +120,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, db: env.db,
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], logs: [], closes: [], earnings: [], closeAnswer: null, earningsAnswer: null,
+    logLate: false, companiesThrow: false,
   });
 });
 
@@ -364,6 +373,16 @@ describe('the rows the planted-bug battery asked for', () => {
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
     expect(r.body.form.failedSteps).toMatchObject([{ calls: 2 }]);
     expect(r.body.form.steps).toMatchObject([{ calls: 2 }]);
+  });
+  it('a throw reading the companies after a saved step still settles the call\'s record before the answer goes (review B4)', async () => {
+    const o = await openForm('DE');
+    searched();
+    state.logLate = true;
+    state.turnQueue.push(() => { state.companiesThrow = true; return FILL(); }); // the throw comes after the step is saved
+    const r = await stepForm(o.body.session.sessionId, 1);
+    expect(r.statusCode).toBe(500);
+    expect(sessionDoc(o.body.session.sessionId).form.stepsUsed).toBe(1);
+    expect(state.logs.filter((l) => l.intent === 'form')).toMatchObject([{ outcome: 'completion' }]);
   });
   it('the earnings read starts today and covers the next 15 sessions', async () => {
     const { etDateOf } = await import('../_utils/sharedResearch/session.js');
