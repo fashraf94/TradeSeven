@@ -47,8 +47,9 @@
 // the link that leaves the panel's top out of the window, and a forced palette the second mark or the foot did not follow.
 // Amendment E moves the link's line to 900 px: it must be drawn below 900 px and not from it (IF-4), and 44 px tall where
 // drawn (IF-5); at 390 it is tapped too. With the colours forced (IF-6), the filled pieces must be in the text colour
-// with no line and the empty ones in the ground colour inside a 1 px line of the text colour, the two drawn differently,
-// with every piece's box as it was before the palette was forced (an empty one 1 px wider on each side, its line); and
+// with no line and the empty ones in the ground colour inside a 1 px line of the text colour; no filled piece may share
+// a ground colour with an empty one, and the palette's ground and text colours must differ (review EL3); every piece's
+// box must be as it was before the palette was forced (an empty one 1 px wider on each side, its line); and
 // the chosen pin's span in the chosen item's colour, as its ring is.
 //
 // NO NETWORK. Every request the page makes is answered from the built folder under a name that resolves nowhere; any

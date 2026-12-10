@@ -294,10 +294,11 @@ describe('Amendment D: the rebuilt samples', () => {
 
 /**
  * Every line `NEW_LINES` can write: its texts at any depth, and each of its lines that takes words, called with each of
- * the probe's values in every place. Those reach each branch of today's lines (a count of 1 or more, a move below or
- * above 0), and reach well past them, small and large, whole and part, either side of 0, so a line that writes a
- * straight apostrophe only past some edge of its own is still read there. Each member read is counted, so a walk that
- * passes a member by is seen.
+ * the probe's values in every place. Those reach each branch of today's lines (a count of 0, 1 or more, a move below
+ * 0 or not), and reach past them, small and large, whole and part, either side of 0, so a branch whose edge lies
+ * between two of them is read too. No fixed probe passes every edge: a new line whose branch turns on a value the probe
+ * does not straddle, or on a word, needs that value here. Each member read is counted, so a walk that passes a member by
+ * is seen.
  */
 const PROBE = [0, 1, 2, -1, -2, 0.5, -0.5, 7, -7, 100, -100, 1e6, -1e6];
 function linesOf(lines) {
