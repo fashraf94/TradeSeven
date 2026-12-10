@@ -1,0 +1,303 @@
+// scripts/experiments/agent-evals/e2-research-exam/run.mjs
+//
+// E2 — THE RUN (prompt §8 steps 2 and 4): every investigation, one at a time, run 1 for all 24 then run 2; then the code
+// counts and the blind packet. Called from e2.eval.mjs (the module mocks live there) with the route's modules.
+//
+//   dry   the fake model and the fake search (seams.mjs); the network guard refuses every host; no key is read.
+//   real  the route's own model client and Exa client; the guard lets api.anthropic.com and api.exa.ai through and
+//         nothing else; the two keys are read by name from the main checkout's .env.local; the window, the other runs'
+//         locks and the bench's lock are checked before every investigation; this run's own lock is held while it sends.
+//
+// Resumable: each investigation's record is written when it ends (records/<case>-r<run>.json) and skipped when found. One
+// that was under way when the process stopped leaves a `.partial.json` and stops the next invocation (never re-sent
+// without the founder's word). A run that HALTS (seams.mjs: the API or Exa refuses the run itself, the guard refuses a
+// host, errors in a row; or the window or the bench's save cuts an investigation short) keeps that investigation's
+// `.partial.json` (with what it recorded), writes no record for it and stops: the founder decides.
+//
+// One folder holds one kind of run: its modes.json (dry or real, the script, the flags, the models) must match, and every
+// record carries its runMode. The dry run's caps ledger is the folder's ledger.json; every real run shares ONE ledger,
+// `real-ledger.json` at the output root, and a real run is stopped by a `.partial.json` in any real folder.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, HALT_AFTER_UNCOUNTED, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID, uncountedForTheApi } from './definitions.mjs';
+import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
+import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
+import { runInvestigation } from './harness.mjs';
+import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
+import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
+
+const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** The documents every investigation's fresh store starts with: the player's agent and the game list's names. */
+export function seedDocs() {
+  return {
+    [`agents/${AGENT_ID}`]: { ...AGENT_DOC },
+    ...Object.fromEntries(Object.entries(GAME_COMPANY_NAMES).map(([s, name]) => [`peerRankings/${s}`, { ticker: s, name }])),
+  };
+}
+
+/** The worst case of the whole plan (prompt §8 step 3), from the caps' per-action reservations. */
+export function planOf(nCases = CASES.length, runs = 2) {
+  const investigations = nCases * runs;
+  const turns = investigations * 4; // the question and three steps
+  const searchesMax = investigations * 3;
+  const callsNoRetry = turns;
+  const callsAllRetried = turns * 2;
+  const usdOneAnswerEach = investigations * (ACTION_WORST.question.usd + 3 * ACTION_WORST.step.usd);
+  return { investigations, turns, callsNoRetry, callsAllRetried, searchesMax, usdOneAnswerEach: Math.round(usdOneAnswerEach * 100) / 100, caps: CAPS };
+}
+
+/**
+ * Run the exam. `deps`: { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags }. `opts`:
+ * { mode: 'dry'|'real', script: 'letter'|'follow', outName, runs: [1,2], caseIds?: string[], caps?, waitMinutes?, log? }.
+ * The exam's own test rows also pass: `outRoot` (a temporary folder), `dryModel` / `drySearch` (dry only), `readEnvText`
+ * and `world` ({ locksOf, windowOf, sendWindowOf, benchOf, sleep }) in place of the machine's.
+ */
+export async function runExam(deps, opts) {
+  const { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags } = deps;
+  const { mode, script, outName, runs = [1, 2], caseIds = null, caps = CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
+  const { readEnvText = () => readFileSync(envFileOf(), 'utf8'), outRoot = OUTPUT_ROOT } = opts;
+  // the founder's two cheap rulings, as settings (each pinned in the folder's modes.json): which runs the blind packet
+  // carries (§5 says run 1) and how reading 5 counts two empty runs (the stated reading: they agree)
+  const { blindRuns = BLIND_RUNS, bothEmpty = BOTH_EMPTY } = opts;
+  // a guard beside the caps: halt once this many investigations in a row were not counted for an API reason (E2G-1)
+  const { haltAfterUncounted = HALT_AFTER_UNCOUNTED } = opts;
+  if (!Number.isInteger(haltAfterUncounted) || haltAfterUncounted < 1) throw new Error('e2: the halt after investigations not counted must be a whole number, at least 1');
+  const world = { ...REAL_WORLD, ...(opts.world ?? {}) };
+  if (mode === 'real' && (opts.dryModel || opts.drySearch)) throw new Error('e2: a real run takes no fake transport');
+  if (!['dry', 'real'].includes(mode)) throw new Error(`e2: mode must be dry or real, not ${mode}`);
+  if (!SCRIPT_MODES.includes(script)) throw new Error(`e2: script must be one of ${SCRIPT_MODES.join(', ')}, not ${script}`);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(outName ?? '')) throw new Error('e2: outName must be lowercase letters, digits and dashes');
+  if (!Array.isArray(runs) || runs.length === 0 || runs.some((r) => r !== 1 && r !== 2) || new Set(runs).size !== runs.length) throw new Error('e2: runs must be 1, 2 or 1,2');
+  if (!Array.isArray(blindRuns) || blindRuns.length === 0 || blindRuns.some((r) => r !== 1 && r !== 2) || new Set(blindRuns).size !== blindRuns.length) throw new Error('e2: the blinded runs must be 1 or 1,2');
+  if (!BOTH_EMPTY_RULES.includes(bothEmpty)) throw new Error(`e2: the both-empty rule must be one of ${BOTH_EMPTY_RULES.join(', ')}`);
+  const dir = path.join(outRoot, outName);
+  for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
+  const cases = CASES.filter((c) => !caseIds || caseIds.includes(c.id));
+
+  const modes = {
+    SHARED_RESEARCH_MODE: flags.SHARED_RESEARCH_MODE, SHARED_RESEARCH_BUILDER_MODE: flags.SHARED_RESEARCH_BUILDER_MODE,
+    SHARED_RESEARCH_QUESTIONS_MODE: flags.SHARED_RESEARCH_QUESTIONS_MODE, SHARED_RESEARCH_UNIVERSE_MODE: flags.SHARED_RESEARCH_UNIVERSE_MODE,
+    models: modelTurn.MODELS, pricesAsOf: modelTurn.PRICES_AS_OF, player: PLAYER_UID, script, mode, blindRuns: [...blindRuns].sort(), bothEmpty,
+  };
+  const modesFile = path.join(dir, 'modes.json');
+  if (existsSync(modesFile)) {
+    const was = JSON.parse(readFileSync(modesFile, 'utf8'));
+    const differ = [...new Set([...Object.keys(was), ...Object.keys(modes)])].filter((k) => JSON.stringify(was[k]) !== JSON.stringify(modes[k]));
+    if (differ.length) throw new Error(`e2: folder "${outName}" holds another kind of run (${differ.join(', ')} differ); nothing sent — use another folder`);
+  }
+  writeFileSync(modesFile, json(modes));
+  log(`[e2] ${mode} run "${outName}", script ${script}: ${cases.length} cases x runs ${runs.join(',')}`);
+  log(`[e2] modes: ${Object.entries(modes).filter(([k]) => k.startsWith('SHARED')).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+
+  seam.pricing = { costUsd: modelTurn.costUsd, MODEL_PRICES: modelTurn.MODEL_PRICES };
+  let keyStatus = null;
+  let cleared = [];
+  let scrubbed = [];
+  if (mode === 'real') {
+    ({ keyStatus, cleared, scrubbed } = prepareRealEnv(readEnvText()));
+    log(`[e2] keys: ${Object.entries(keyStatus).map(([k, v]) => `${k} ${v}`).join(', ')}; cleared for this process first: ${[...scrubbed, ...cleared].join(', ') || 'none set'}`);
+    if (Object.values(keyStatus).some((v) => v !== 'present')) throw new Error('e2: a key is missing; nothing sent');
+  }
+  resetHalt();
+  const guard = installFetchGuard(mode === 'real' ? [MODEL_HOST, SEARCH_HOST] : []);
+  seam.transport = mode === 'real' ? 'real' : (opts.dryModel ?? fakeModel());
+  seam.searchTransport = mode === 'real' ? 'real' : (opts.drySearch ?? fakeSearch());
+  const ledgerFile = mode === 'real' ? path.join(outRoot, 'real-ledger.json') : path.join(dir, 'ledger.json');
+  const prior = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
+  const ledger = makeLedger(caps, prior, (state) => writeFileSync(ledgerFile, json(state)));
+  seam.ledger = ledger;
+  seam.canSend = mode === 'real' ? sendGateOf(world) : () => null;
+
+  const recordFile = (id) => path.join(dir, 'records', `${id}.json`);
+  const partialFile = (id) => path.join(dir, 'records', `${id}.partial.json`);
+  if (mode === 'real') {
+    // every real run's ledger and folders live in one checkout: a real run elsewhere would start with fresh caps (review E2F-5)
+    const elsewhere = world.realRunsElsewhereOf(outRoot);
+    if (elsewhere.length) throw new Error(`e2: a real E2 run is in another checkout (${elsewhere.join(', ')}); nothing sent — resume it there, or the founder decides`);
+  }
+  // a .partial.json in this folder (or, for a real run, in any real folder) stops the run: looked for now, again once this
+  // run's own lock is taken, and before each investigation (review E2F-7)
+  const stopOnPartials = (when) => {
+    const folders = mode === 'real' ? [dir, ...realFoldersOf(outRoot).filter((d) => path.resolve(d) !== path.resolve(dir))] : [dir];
+    const partials = folders.flatMap((d) => {
+      try { return readdirSync(path.join(d, 'records')).filter((f) => f.endsWith('.partial.json')).map((f) => `${path.basename(d)}/${f}`); } catch { return []; }
+    });
+    if (partials.length) throw new Error(`e2: an investigation was under way when a run stopped (${partials.join(', ')}); nothing sent${when} — the founder decides`);
+  };
+  stopOnPartials('');
+
+  const canAct = (kind) => {
+    const why = (seam.halt ? 'halted' : null) ?? (mode === 'real' ? sendGateOf(world)() : null) ?? ledger.room(ACTION_WORST[kind]);
+    if (why) ledger.notSent({ what: kind, why, at: new Date().toISOString() });
+    return why;
+  };
+  let own = null;
+  const stopped = [];
+  const uncounted = []; // the investigations not counted for an API reason since the last one counted (this process)
+  const notSentFile = path.join(dir, 'not-sent.json');
+  try {
+    if (mode === 'real') {
+      own = takeOwnLock(dir, { run: outName }); // first, so a run starting now sees this one
+      const locks = world.locksOf(dir);
+      if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); nothing sent`);
+      stopOnPartials(' (found once this run\'s lock was taken)');
+    }
+    for (const run of runs) {
+      for (const c of cases) {
+        const id = investigationIdOf(c.id, run);
+        if (existsSync(recordFile(id))) { log(`[e2] ${id}: done before, skipped`); continue; }
+        if (ledger.room({ calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) {
+          stopped.push({ id, why: 'caps', at: new Date().toISOString() });
+          ledger.notSent({ what: 'investigation', id, why: 'caps', at: new Date().toISOString() });
+          writeFileSync(notSentFile, json(stopped));
+          log(`[e2] ${id}: not sent (the caps)`);
+          continue;
+        }
+        if (mode === 'real') {
+          await preflight({ id, dir, waitMinutes, log, world });
+          stopOnPartials(` (found before ${id})`);
+        }
+        const startedAt = new Date().toISOString();
+        writeFileSync(partialFile(id), json({ id, startedAt }));
+        const { record, requests } = await runInvestigation({
+          handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
+        }, { caseRow: c, run, mode: script, runMode: mode });
+        const haltedWhy = haltOf(record);
+        if (haltedWhy) {
+          writeFileSync(partialFile(id), json({ id, startedAt, haltedAt: new Date().toISOString(), why: haltedWhy, record, requests }));
+          throw new Error(`e2: halted during ${id} (${haltedWhy}); its .partial.json stays, no record written, nothing more sent — the founder decides`);
+        }
+        writeFileSync(path.join(dir, 'requests', `${id}.json`), json(requests));
+        writeFileSync(recordFile(id), json(record));
+        unlinkSync(partialFile(id));
+        const f = factsOf(record);
+        log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
+        if (!f.incomplete) uncounted.length = 0;
+        else if (uncountedForTheApi(f.incomplete)) uncounted.push(id);
+        if (uncounted.length >= haltAfterUncounted) {
+          throw new Error(`e2: ${uncounted.length} investigations in a row not counted (${uncounted.join(', ')}); their records stay and a resume skips them (delete a record to send it again); nothing more sent — the founder decides`);
+        }
+      }
+    }
+  } finally {
+    own?.release();
+    guard.undo();
+  }
+
+  // the counts, from every record in the folder
+  const records = readdirSync(path.join(dir, 'records')).filter((f) => /^[A-Z]\d-r[12]\.json$/.test(f)).sort()
+    .map((f) => JSON.parse(readFileSync(path.join(dir, 'records', f), 'utf8')));
+  const foreign = records.filter((r) => (r.runMode ?? 'dry') !== mode || r.mode !== script).map((r) => `${r.caseId}-r${r.run}`);
+  if (foreign.length) throw new Error(`e2: records of another kind of run in "${outName}" (${foreign.join(', ')}); no counts written`);
+  const facts = records.map(factsOf);
+  const droppedFile = path.join(dir, 'f-dropped.json');
+  const dropped = existsSync(droppedFile) ? JSON.parse(readFileSync(droppedFile, 'utf8')) : [];
+  const blindFile = path.join(dir, 'blind-answers.json');
+  // the blind read's table, by packet number (blindAnswersOf refuses a partial one), mapped through the packet's key
+  const keyFile = path.join(dir, 'blind-key.json');
+  const chatgpt = existsSync(blindFile) ? blindAnswersOf(JSON.parse(readFileSync(blindFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  // Flash's marks (the founder's ruling, 9 Dec): the 8 packets founderMarksOf picks; Flash's yes or no wins over ChatGPT's
+  const marksFile = path.join(dir, 'founder-marks.json');
+  const marked = existsSync(marksFile) ? withFounderMarks(chatgpt, JSON.parse(readFileSync(marksFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
+  const blind = marked ? marked.blind : chatgpt;
+  const readings = readingsOf(facts, { blind, dropped, script, bothEmpty, blindRuns });
+  const cost = costOf(records);
+  writeFileSync(path.join(dir, 'facts.json'), json(facts));
+  writeFileSync(path.join(dir, 'readings.json'), json(readings));
+  const agreementLine = marked
+    ? `Flash marked ${marked.agreement.investigations} investigations; Flash and ChatGPT gave the same yes or no in ${marked.agreement.agreed} of ${marked.agreement.of} answers (all four alike in ${marked.agreement.whole} of ${marked.agreement.investigations}). Flash's mark wins.`
+    : null;
+  if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
+  const md = countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
+  writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
+  if (agreementLine) log(`[e2] ${agreementLine}`);
+  if (records.filter((r) => blindRuns.includes(r.run)).length === CASES.length * blindRuns.length) {
+    const packet = blindPacketOf(records, { runs: [...blindRuns].sort() });
+    writeFileSync(path.join(dir, 'blind-packet.md'), packet.text);
+    writeFileSync(path.join(dir, 'blind-key.json'), json({ seedNote: 'packet number to case: never sent with the packet', key: packet.key }));
+    writeFileSync(path.join(dir, 'founder-marks.md'), [
+      '# Flash\'s 8 marks',
+      '',
+      `Mark these investigations of blind-packet.md yourself, with the same four questions: ${packet.founderMarks.join(', ')}.`,
+      'Code picked them by seed from run 1 (the founder\'s ruling, 9 Dec 2026). Your yes or no wins over ChatGPT\'s, and the',
+      'report prints how often the two agreed. Save them as founder-marks.json: { "answers": [{ "packet": n, "a": "yes", "b": "no", "c": "no", "d": "no" }, ...] }.',
+      '',
+    ].join('\n'));
+  }
+  const skip = [...facts.filter((x) => x.incomplete).map((x) => x.id), ...facts.filter((x) => dropped.some((d) => d.caseId === x.caseId)).map((x) => x.id)];
+  writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(records, { skip })));
+  log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
+  log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
+  return { dir, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed };
+}
+
+/** The machine's window, locks and bench, as the real run reads them (test rows pass their own). */
+export const REAL_WORLD = Object.freeze({
+  locksOf: (dir) => otherLocks(dir),
+  windowOf: () => investigationWindow(),
+  sendWindowOf: () => windowAt(),
+  benchOf: () => benchLock(benchDirOf()),
+  sleep: (ms) => sleep(ms),
+  realRunsElsewhereOf: (outRoot) => realRunsElsewhere(outRoot),
+});
+
+/** Before each send (seam.canSend) and each action (canAct): null, or why not — the window, then the bench's save. */
+export function sendGateOf(world) {
+  return () => (!world.sendWindowOf().open ? 'window' : (world.benchOf().live ? 'bench' : null));
+}
+
+/**
+ * Before each investigation of a real run: wait (a minute at a time, up to `waitMinutes`) for the window to be open for
+ * the lookahead and the bench's save to be over; then look for another run's lock again, after the wait.
+ */
+export async function preflight({ id, dir, waitMinutes, log, world }) {
+  for (let waited = 0; ; waited += 1) {
+    const w = world.windowOf();
+    const b = world.benchOf();
+    if (w.open && !b.live) break;
+    if (waited >= waitMinutes) throw new Error(`e2: waited ${waitMinutes} minutes (${w.open ? "the bench's save" : w.why}); stopped before ${id}`);
+    if (waited % 10 === 0) log(`[e2] ${id}: waiting — ${w.open ? `the bench's save holds ${b.file}` : w.why}`);
+    await world.sleep(60_000);
+  }
+  const locks = world.locksOf(dir);
+  if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); stopped before ${id}`);
+}
+
+/** Why an investigation's record must not be kept as done: the run halted, or the window or the bench's save cut it. */
+export function haltOf(record) {
+  if (seam.halt) return `halted_${seam.halt}`;
+  const stop = String(record?.stop ?? '');
+  return /^(halted_|not_sent_(window|bench|halted)$)/.test(stop) ? stop : null;
+}
+
+/**
+ * A real E2 run's ledger or folder in another checkout (the main one, or another worktree): every real run's ledger and
+ * folders must live in one place, or a run started elsewhere would begin with fresh caps (review E2F-5).
+ */
+/** Two folders are one when their resolved paths match, case aside (Windows). */
+export const sameFolder = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+export function realRunsElsewhere(outRoot, parents = outputParents()) {
+  const hits = [];
+  for (const parent of parents) {
+    const root = path.join(parent, 'agent-evals', EXPERIMENT);
+    if (sameFolder(root, outRoot)) continue;
+    const ledger = path.join(root, 'real-ledger.json');
+    if (existsSync(ledger)) hits.push(ledger);
+    hits.push(...realFoldersOf(root));
+  }
+  return hits.map((p) => p.replace(/\\/g, '/'));
+}
+
+/** Every folder under the output root whose modes.json says it holds a real run. */
+export function realFoldersOf(root) {
+  let names = [];
+  try { names = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { names = []; }
+  return names.map((n) => path.join(root, n)).filter((d) => {
+    try { return JSON.parse(readFileSync(path.join(d, 'modes.json'), 'utf8')).mode === 'real'; } catch { return false; }
+  });
+}
