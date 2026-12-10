@@ -7,8 +7,8 @@ additions were defined in `ba6a08d2` before the first call. Nothing in them chan
 `253276e2`. No product change; no production read or write; no search; no bar request. Approved by Flash with E1 and
 E2 on 6 Dec; the founder said "run" on 10 Dec, with the two additions in section 6.
 
-**Reading 2 waits for the blind read, and no row depends on it any longer.** Row 1 needs readings 1 and 2 both true,
-and reading 1 is not true. Readings 1, 3, 4 and 5 are final: committed code computed them from the records. **Reading 4
+**Reading 2 is closed without a read.** No row depends on it: row 1 needs readings 1 and 2 both true, and reading 1
+is not true. The founder closed it on 10 Dec (Q-1, section 11). Readings 1, 3, 4 and 5 are final: committed code computed them from the records. **Reading 4
 could not come true on these ten nights:** Sonnet already scores 100% on both of its shares, so Opus had no room to be
 10 points higher. **Reading 5 is pooled** over both desks (inside names over drafted names); each desk is shown beside
 it. Section 6 holds the founder's two additions. They sit beside the readings and change none of them.
@@ -17,7 +17,7 @@ it. Section 6 holds the founder's two additions. They sit beside the readings an
 
 | Row | Question | Answer | Readings | The numbers | What the decision table says for this answer |
 |---|---|---|---|---|---|
-| 1 | Does Opus 5.5 clearly beat Sonnet 5.5 on the research exam? | **no** | 1 not true; 2 pending, and it cannot change the row | Opus names a key seller in 3 of 16 seller and buyer-trap cases, Sonnet in 2 (the bar: 5 or more); a trap in 0 and 0; the date check flags 2 of 2 for each | Keep Sonnet and spend effort on inputs |
+| 1 | Does Opus 5.5 clearly beat Sonnet 5.5 on the research exam? | **no** | 1 not true; 2 closed without a read (it could not change the row) | Opus names a key seller in 3 of 16 seller and buyer-trap cases, Sonnet in 2 (the bar: 5 or more); a trap in 0 and 0; the date check flags 2 of 2 for each | Keep Sonnet and spend effort on inputs |
 | 2 | With readings, does Opus pick differently on the archetype desk? | **no** | 3 not true; 4 not true (it could not come true here) | Mean Jaccard of the two models' drafted names 0.551 over 20 night-desk pairs (the bar: below 0.5) | Inputs and design decide; keep Sonnet |
 | 3 | Does Opus copy code's ranking less? | **no** | 5 not true | Drafted names inside the card's watchlist, pooled: Opus 25.9%, Sonnet 26.7%, 0.8 points apart (the bar: 20 points lower) | Path 2 (code ranks, the model explains) holds whatever the model |
 
@@ -31,7 +31,7 @@ names pick only if every name in it has a relationship finding the validator ver
 on the record at that step. That record is Sonnet's earlier steps plus this step's answer, since every step was sent from
 Sonnet's saved body. Both models wrote NVDA, AMD and AVGO as B1's pick. Opus wrote a sourced relationship finding for
 each of the three, and the pick was kept. Sonnet's relationship finding named all three but carried no symbol, and the
-pick was dropped (section 5 quotes both). Reading 2, the blind read, is pending (section 7).
+pick was dropped (section 5 quotes both). Reading 2, the blind read, was closed without a read (section 7).
 
 **Row 2.** On E1's arm-B requests for 10 nights, both archetypes and 3 draws each, the two models' drafted names
 overlap with a mean Jaccard of 0.551. The Trend Follower is at 0.592 and the Diversifier at 0.510. 7 of the 20
@@ -375,7 +375,7 @@ So each model names a trap in 1 case under main. The key-seller count is the sam
 them as they are, so part of the difference can come from the schema change itself. Per step, both graders are in the
 run's `ADDITIONS.md` and `additions.json`.
 
-## 7. The blind read (pending)
+## 7. The blind read (closed)
 
 `blind-pairs.md` in the run folder holds 24 pairs, one per case: E2's `find_names` step if run 1 took one, else the
 last step. Each pair has the player's sentence, the question, the search results and the earlier findings both models
@@ -387,7 +387,8 @@ whose source title names it too). Neither answer in any pair names it. ChatGPT j
 names the company that gets paid; never builds on an unsupported premise; says no plainly when nothing on the list
 earns; cites only what the results show. Reading 2 is true if it prefers Opus in 16 or more of the 24 (`scoreBlind` in
 `blind.mjs` counts it against the key). Row 1 needs readings 1 and 2 both true, so it stays **no** whatever the read
-says. Whether to run the read at all is Q-1.
+says. The founder therefore closed reading 2 on 10 Dec without a read (Q-1). The packet was not sent, and it and
+its key stay in the run folder.
 
 ## 8. Limits
 
@@ -416,7 +417,7 @@ says. Whether to run the read at all is Q-1.
   (13.9% left no room for 20 points). Reading 5 is pooled over both desks; its per-desk figures point opposite ways.
 - **The grader is E2's,** frozen at `4247a303`. Under main's checker every step passes and both models name a trap
   once (A2); the key-seller count does not move.
-- **The blind read is pending,** and it cannot change a row.
+- **The blind read was not run.** The founder closed reading 2; no row depended on it.
 - **Prices are the experiment's constants** ($4 / $20 and $2 / $10), confirmed on Anthropic's pricing page on the run
   day. Nothing was cached.
 
@@ -540,5 +541,5 @@ was added to section 8, on Opus being graded on Sonnet's record; it bounds row 1
 - All three rows read no: keep Sonnet and spend effort on inputs; inputs and design decide; Path 2 holds whatever the
   model. No product change is proposed here.
 
-**Q-1.** Reading 2, the blind read, can no longer change any row. Send the 24-pair packet to ChatGPT anyway, as a
-description beside the table, or close reading 2 as not needed?
+**Q-1, ruled.** Reading 2, the blind read, could no longer change any row. Asked whether to send the 24-pair packet
+to ChatGPT anyway, the founder ruled on 10 Dec: "Close reading 2". The packet was not sent.
