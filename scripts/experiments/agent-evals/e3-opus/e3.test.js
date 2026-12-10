@@ -13,7 +13,7 @@ import { sendOnce, TIMEOUT_CODE } from '../e1-desk-audit/runtime.mjs';
 import { OPUS, SONNET, OPUS_PRICE, PART_D_NIGHTS, everyFourth, coinOf, BLIND_SEED, READINGS } from './definitions.mjs';
 import {
   sha256, savedBodyOk, opusBodyOf, changedPaths, turnOf, gradeStep, caseFactsOf, readingOne, probeVerdict, cutoffStop,
-  normalizedOf, sameResult, recordedResponseOf, proposedNamesOf,
+  normalizedOf, sameResult, recordedResponseOf, proposedNamesOf, knownIdsOf, namesOf,
 } from './partR.mjs';
 import { manifestProblems, seatDiffOf, opusSeatOf, partDLabels, draftedOf } from './partD.mjs';
 import { makeLedger, worstUsdOf, priceOf } from './ledger.mjs';
@@ -291,5 +291,28 @@ describe('E3 addition A1: the names pick as written', () => {
     expect(a1CountsOf(rows, 'opus')).toEqual({ 'key seller': 2, trap: 0, 'seller and trap': 0, neither: 0, 'no pick': 0 });
     expect(Object.values(a1CountsOf(rows, 'sonnet')).reduce((a, b) => a + b, 0)).toBe(2);
     expect(A1_LABELS).toHaveLength(5);
+  });
+});
+
+describe('E3 the rebuilt route pieces the equality proof leans on', () => {
+  it('knownIdsOf collects the ids the record and the card hold, and no others', () => {
+    const a = 'f_11111111-1111-4111-8111-111111111111';
+    const b = 'f_22222222-2222-4222-8222-222222222222';
+    const c = 'f_33333333-3333-4333-8333-333333333333';
+    const known = knownIdsOf({ record: { findings: [{ findingId: a }] }, card: { why: { value: { reasons: [{ findingId: b }] } } }, items: [{ note: c }] });
+    expect([...known].sort()).toEqual([a, b]);
+    expect(knownIdsOf({}).size).toBe(0);
+  });
+  it('namesOf reads names for the answer\'s symbols and the card\'s names, from the names table only', () => {
+    const F = {
+      gameUniverse: { lookupName: (n) => (n === 'Broadcom' ? 'AVGO' : null) },
+      resolveSymbol: (x) => (['AVGO', 'MU', 'NOW'].includes(String(x ?? '').toUpperCase()) ? String(x).toUpperCase() : null),
+      nameAsTickerOf: () => null,
+      buildCandidateNamesOf: () => [],
+      GAME_COMPANY_NAMES: { AVGO: 'Broadcom Inc', MU: ' Micron Technology ', NOW: '' },
+    };
+    const output = { findings: [{ symbolCandidate: null, companyName: 'Broadcom' }], companies: [{ symbolCandidate: 'now', companyName: null }] };
+    expect(namesOf(F, output, { names: { value: ['MU'] } })).toEqual({ AVGO: 'Broadcom Inc', MU: 'Micron Technology' });
+    expect(namesOf(F, output, null)).toEqual({ AVGO: 'Broadcom Inc' });
   });
 });
