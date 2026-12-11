@@ -563,12 +563,11 @@ const CONTEXT_REASONS = Object.freeze({
 const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
 /**
  * One context entry. `ifRight`: the mark the model gave the name when it proposed it as a candidate (gains, loses), null
- * when it gave none or did not propose it; `sellsRemoved`: the reason codes of a sells line removed whole (the second
- * repair round, B and D).
+ * when it gave none or did not propose it (the second repair round, B).
  */
 const contextEntryOf = (c, reason, extra = {}) => ({
   name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null,
-  why: contextWhyOf(reason, extra.detail), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
+  why: contextWhyOf(reason, extra.detail), line: extra.line ?? null, ifRight: extra.ifRight ?? null,
 });
 /** The mark a proposal carries, or null when it carries none the list holds. */
 const ifRightOf = (x) => (FORM_IF_RIGHT.includes(x?.ifRight) ? x.ifRight : null);
@@ -760,30 +759,11 @@ function passOneOf(kind, output, x) {
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known() });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
-    const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
-    notes.push(...notesOfRemoved(kept.removed, 'candidates'));
-    // a line it wrote and removed whole: the reason codes of its removal, stored (D)
-    const sellsRemoved = !kept.text && sellsRaw ? kept.removed : null;
-    let sells = kept.text;
-    // a candidate whose link holds keeps its place when its line is removed whole: its line becomes the link finding's
-    // own fact, under the same role, when that fact passes the line checks itself (the second repair round, D). A
-    // relationship finding's fact is stored after its own role ("Other · …"): the line is the fact without it, so the
-    // candidate's role is the only one. The fact is the line whole or not at all: it is checked at its own length (a
-    // finding may be longer than a line), and a fact with any sentence removed is not used (review R6-3). With no link, or
-    // no line written at all, nothing changes
-    const factLine = !sells && Boolean(sellsRaw) && link.ok ? clean(splitRole(link.finding.fact).rest) : '';
-    const factKept = factLine ? keptLinesOf(factLine, { partnerName, scan, held: [link.finding], max: factLine.length }) : null;
-    // and the candidate's own relationship finding must hold it whole: "{Role} · {line}", the name first when the line does
-    // not name it, within a finding's length (relationshipFindingOf), so the stored finding is never cut (review R6-3)
-    const holdsWhole = (line) => `${role}${ROLE_SEPARATOR}${namesCompany(line, { symbol: c.symbol, name: c.name }) ? '' : `${c.name}: `}${line}`.length <= FINDING_FACT_MAX_LEN;
-    const replaced = factKept && factKept.removed.length === 0 && holdsWhole(factKept.text) ? factKept.text : null;
-    if (replaced) {
-      sells = replaced;
-      notes.push({ code: 'sells_replaced', field: 'candidates', reason: `${labelOf(c)}: its line on what it sells did not pass its checks, so its line is its link's own fact.` });
-    }
-    // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10)
-    if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null, sellsRemoved }); continue; }
-    const candidate = { symbol: c.symbol, name: c.name, role, sells, ifRight: mark, sellsReplaced: Boolean(replaced), sellsRemoved: replaced ? sellsRemoved : null };
+    const sells = lineOf(sellsRaw, 'candidates', { held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
+    // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10).
+    // The second repair round's D (the link's fact as the line) is left out: its size passed the letter's "a few lines"
+    if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null }); continue; }
+    const candidate = { symbol: c.symbol, name: c.name, role, sells, ifRight: mark };
     if (!link.ok) {
       // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
       if (kind === 'find') { pending.push({ ...candidate, reason: link.reason, nullLink }); continue; }

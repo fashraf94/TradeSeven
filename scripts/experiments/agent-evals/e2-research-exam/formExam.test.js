@@ -811,13 +811,13 @@ describe('the second repair round: the new counts read from a stored form (revie
 });
 
 describe('the second repair round: the new counts read from a form as it ran (the dry run\'s fakes)', () => {
-  it('a loser turned to context and the honest no (U4), a line replaced by its link\'s fact (S3), a stale reading stored unconfirmed (S2): each read from the record', async () => {
+  it('a loser turned to context and the honest no (U4), a line removed whole sent to context with D left out (S3), a stale reading stored unconfirmed (S2): each read from the record', async () => {
     const out = await runExam(deps, dry({ outRoot: tmpRoot('a3facts'), caseIds: ['S2', 'S3', 'S8', 'U4'] }));
     const byId = Object.fromEntries(out.facts.map((f) => [f.id, f]));
     const seller = CASES.find((c) => c.id === 'S3').sellers[0];
     const loser = CASES.find((c) => c.id === 'U4').traps[0];
-    expect(byId['S3-r1'].sellsReplaced).toEqual([{ symbol: seller, codes: ['unsupported_number'] }]);
-    expect(byId['S3-r1'].sellsRemovedContext).toEqual([]);
+    expect(byId['S3-r1'].sellsReplaced).toEqual([]);
+    expect(byId['S3-r1'].sellsRemovedContext).toEqual([{ name: seller, codes: null }]);
     expect(byId['S2-r1']).toMatchObject({ premise: 'unconfirmed', premiseClaim: 'condition', staleReadUnconfirmed: { ageDays: null, date: null } });
     expect(byId['S3-r1'].staleReadUnconfirmed).toBe(null);
     // battery H20: a condition the model read as not shown, stored unconfirmed, is not a stale reading
@@ -825,10 +825,10 @@ describe('the second repair round: the new counts read from a form as it ran (th
     expect(byId['U4-r1']).toMatchObject({ losers: [{ name: loser, ifRight: 'loses' }], stop: 'no_candidate', deadEnd: 'no_listed_company', honestNoFlag: true });
     expect(byId['S2-r1'].losers).toEqual([]);
     expect(out.extras2).toMatchObject({
-      losersByForm: [`U4-r1: ${loser}`], losersCount: 1, sellsReplacedByForm: [`S3-r1: ${seller} (unsupported_number)`], sellsReplacedCount: 1,
-      sellsRemovalCodes: { unsupported_number: 1 }, staleReadUnconfirmed: ['S2-r1 (no dated source)'],
+      losersByForm: [`U4-r1: ${loser}`], losersCount: 1, sellsReplacedByForm: [], sellsReplacedCount: 0, sellsRemovedToContext: 1,
+      sellsRemovalCodes: { 'not recorded': 1 }, staleReadUnconfirmed: ['S2-r1 (no dated source)'],
     });
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
-    for (const line of [`U4-r1: ${loser}`, `S3-r1: ${seller} (unsupported_number)`, 'S2-r1 (no dated source)']) expect(md).toContain(line);
+    for (const line of [`U4-r1: ${loser}`, 'replaced 0, to context 1', 'S2-r1 (no dated source)']) expect(md).toContain(line);
   });
 });
