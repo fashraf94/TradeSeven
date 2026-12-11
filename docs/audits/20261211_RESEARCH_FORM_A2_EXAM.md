@@ -586,4 +586,15 @@ No packet has been sent.
   VERIFIED
 - **The repair round's earlier checks** are in its review record: 61 planted bugs killed, the vite build, the regrade
   and lint:gate.
-- **At this report's commit:** see the last section of the review record.
+- **At `31eb329a`** (the code, the pack and this report; the commit after it adds only these results):
+  - **The full Linux suite** (WSL, Node v20.20.2, TZ=UTC, 8 workers, under flock): exit 0.
+    - `Test Files  1802 passed | 16 skipped (1818)`
+    - `Tests  44720 passed | 231 skipped (44951)`
+  - **lint:gate:** exit 0.
+  - **The vite build** of `756c688c` (the first round's head) and `31eb329a`, in one WSL worktree:
+    - both have the same 129 files;
+    - no file outside the source maps differs;
+    - the one map that differs (`assets/sharedResearch-*.js.map`) has equal sources and mappings, and only the text of
+      `src/constants/sharedResearch.js` changed.
+
+  VERIFIED (`wsl-suite.sh`, `wsl-build2.sh`, `wsl-mapcheck-exam.sh`, in the scratchpad)

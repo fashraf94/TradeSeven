@@ -123,3 +123,10 @@ The founder ruled on the STOP's questions before "run". Two commits carry the ru
 - **On the replays,** ruling 3's count gave exactly the two links the loose test would have refused: fresh pack 1's S1-r2 RTX and S6-r1 AAPL.
 
 The sittings then ran at `52a31a06`. Their report is `docs/audits/20261211_RESEARCH_FORM_A2_EXAM.md`.
+
+**At the exam report's commit, `31eb329a`:**
+- The full Linux suite: exit 0, `Test Files  1802 passed | 16 skipped (1818)`, `Tests  44720 passed | 231 skipped (44951)`.
+- lint:gate: exit 0.
+- The vite build against `756c688c`: the same as above, one map with only the constants' text.
+
+VERIFIED
