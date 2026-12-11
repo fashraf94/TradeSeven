@@ -7,9 +7,10 @@
 // checks (form.js) enforce them.
 //
 //   find   pass 1, step one: the money flow, the premise (its claim, an event or a condition, and its state), up to
-//          three candidates (each with what it sells and one link, or no link yet: the link step searches for it), the
-//          names kept as context, and the plain line
-//   link   pass 1, step two (only when a candidate's link is not yet supported): one link per such candidate
+//          three candidates (each with what it sells, whether it gains or loses if the idea is right, and one link,
+//          or no link yet: the link step searches for it), the names kept as context, and the plain line
+//   link   pass 1, step two (only when a candidate's link is not yet supported): one link per such candidate, with
+//          whether it gains or loses
 //   fill   pass 2: the five fields' parts the model writes (the question, the fact's finding, the wrong-if, the peers
 //          and what to check); never a date for the check
 //   retry  pass 2's held-back step: the fill without new findings (no search runs)
@@ -27,6 +28,13 @@ export const PREMISE_STATES = Object.freeze(['shown', 'not_shown', 'stale', 'not
  * dated source of this session shows: it stands as the player's own observation and does not stop the form).
  */
 export const FORM_PREMISE_STATES = Object.freeze([...PREMISE_STATES, 'unconfirmed']);
+/**
+ * Whether the player's idea being right brings a company more sales (the second repair round, the founder's answer to
+ * Q-B): each candidate of the find step and each link entry of the link step carries it. Only a company that gains is
+ * a candidate (form.js passOneOf).
+ */
+export const FORM_IF_RIGHT = Object.freeze(['gains', 'loses']);
+const IF_RIGHT = { type: 'string', enum: [...FORM_IF_RIGHT], description: 'gains: the idea being right brings this company more sales. loses: the sentence describes it losing customers, share or sales.' };
 
 const str = (description) => ({ type: 'string', description });
 const nullable = (t) => ({ anyOf: [t, { type: 'null' }] });
@@ -64,8 +72,9 @@ export const FORM_FIND_SCHEMA = Object.freeze(obj({
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
     sells: str('What it sells into the idea and who pays for it, one sentence, at most 200 characters.'),
+    ifRight: IF_RIGHT,
     link: nullable(str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link; null when no item names it yet (the next step searches for it).')),
-  }), 'At most 3 companies that get paid if the idea is right.'),
+  }), 'At most 3 companies that get paid if the idea is right: each one gains if it is right.'),
   context: arr(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
@@ -81,6 +90,7 @@ export const FORM_LINK_SCHEMA = Object.freeze(obj({
     name: str('The candidate, in words, as named before.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     sells: str('What it sells into the idea and who pays for it, one sentence, at most 200 characters.'),
+    ifRight: IF_RIGHT,
     link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
   }), 'One link for each candidate named in the request.'),
   plain: str('One or two plain sentences on what this search shows.'),

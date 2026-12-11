@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 vi.hoisted(() => { process.env.CLAUDE_API_KEY = process.env.CLAUDE_API_KEY || 'e2-form-test-not-a-key'; });
 vi.mock('../../../../api/_utils/callRecords/mode.js', async () => (await import('./mocks.mjs')).gateAllowlist());
@@ -37,11 +38,12 @@ const { RESEARCH_SESSION_UNIVERSE } = await import('../../../../api/_utils/share
 const { ALL_TICKERS } = await import('../../../../api/_utils/rankingConfig.js');
 const { PRACTICE_FIELD_FOUNDER_ENV } = await import('../../../../api/_utils/practiceField/playerList.js');
 const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedResearch.js');
-const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf } = await import('./run.mjs');
-const { CASES, CASES_FILE, CASES_SHA256, casesFileOf } = await import('./definitions.mjs');
-const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, formBarSetOf } = await import('./formDefinitions.mjs');
-const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf } = await import('./formCounts.mjs');
+const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf, searchTimedOutOf } = await import('./run.mjs');
+const { fakeSearch } = await import('./seams.mjs');
+const { CASES, CASES_FILE, CASES_SHA256, casesFileOf, HERE } = await import('./definitions.mjs');
+const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf } = await import('./formDefinitions.mjs');
+const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf } = await import('./formCounts.mjs');
 const { formCountsMarkdown } = await import('./formReport.mjs');
 const { FORM_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { formPlanOf } = await import('./formPlan.mjs');
@@ -52,19 +54,36 @@ const deps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, 
 const quiet = () => {};
 const tmpRoot = (tag) => mkdtempSync(path.join(os.tmpdir(), `e2-form-${tag}-`));
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
-const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs: [1], log: quiet, sitting: 'form-a2', ...over });
+const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs: [1], log: quiet, sitting: 'form-a3', ...over });
 
 describe('the sittings and their cases (ruling R1; section 3)', () => {
-  it('the form sittings, each with its caps written here, its cases file and that file\'s hash; the repair round\'s three on the second words', () => {
-    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2']);
+  it('the form sittings, each with its caps written here, its cases file and that file\'s hash; the repair round\'s three on the second words, the second repair round\'s on the third', () => {
+    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh']);
     for (const s of ['form-a', 'form-a-fresh']) expect(FORM_SITTING_RULES[s]).toMatchObject({ wordsVersion: 1, bars: 1 });
     expect(FORM_SITTING_RULES['form-a2']).toEqual({ ...FORM_SITTING_RULES['form-a'], wordsVersion: 2, bars: 2, gate: true });
     expect(FORM_SITTING_RULES['form-a2-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a-fresh'], wordsVersion: 2, bars: 2, gate: false });
     expect(FORM_SITTING_RULES['form-a2-fresh2']).toEqual({
       caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-2.json', casesSha256: null, casesSha256Env: 'E2_FRESH2_SHA256', tickers: false, wordsVersion: 2, bars: 2, gate: true,
     });
-    expect(FORM_WORDS_VERSION).toBe(2);
-    expect([formBarSetOf(FORM_SITTING_RULES['form-a']), formBarSetOf(FORM_SITTING_RULES['form-a2-fresh2'])]).toEqual([FORM_BARS, FORM_BARS_2]);
+    expect(FORM_WORDS_VERSION).toBe(3);
+    expect([formBarSetOf(FORM_SITTING_RULES['form-a']), formBarSetOf(FORM_SITTING_RULES['form-a2-fresh2']), formBarSetOf(FORM_SITTING_RULES['form-a3'])]).toEqual([FORM_BARS, FORM_BARS_2, FORM_BARS_3]);
+    // the second repair round: form-a3 as form-a2 on the third words, resending a form once after a search timed out
+    expect(FORM_SITTING_RULES['form-a3']).toEqual({ ...FORM_SITTING_RULES['form-a2'], wordsVersion: 3, bars: 3, resendSearchTimeout: true });
+    // pack 2, now committed: its hash as its own sitting pinned it, and the committed file's (LF text)
+    const pack2 = createHash('sha256').update(readFileSync(path.join(HERE, 'cases.fresh-2.json'), 'utf8').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+    expect(FORM_SITTING_RULES['form-a3-fresh2']).toEqual({
+      caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-2.json', casesSha256: pack2, tickers: false, wordsVersion: 3, bars: 3, gate: false, resendSearchTimeout: true,
+    });
+    expect(pack2).toBe('5f701a09ef25661508f90ef2f9729ba79494ae6e133316e058a806bdf4a4960c');
+    // pack 3: the founder's hash, written here; Gate A is read on it
+    expect(FRESH_3_SHA256).toBe('eedbc56cd5268e89e4476fbca979fdbe7aa92a891e41e03c66e31326fa4e2b70');
+    expect(FORM_SITTING_RULES['form-a3-fresh3']).toEqual({
+      caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: true, resendSearchTimeout: true,
+    });
+    // fresh pack 1 on the third words: for the replay only
+    expect(FORM_SITTING_RULES['form-a3-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a2-fresh'], wordsVersion: 3, bars: 3, replayOnly: true });
+    // Gate A is read on form-a3 and form-a3-fresh3 only, of this round's
+    expect(['form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh'].filter((s) => FORM_SITTING_RULES[s].gate)).toEqual(['form-a3', 'form-a3-fresh3']);
     expect(FORM_SITTING_RULES['form-a']).toMatchObject({ caps: { calls: 450, usd: 12, searches: 200 }, casesFile: 'cases.json', tickers: true });
     expect(FORM_SITTING_RULES['form-a-fresh']).toMatchObject({
       caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', tickers: false,
@@ -99,24 +118,32 @@ describe('the sittings and their cases (ruling R1; section 3)', () => {
     // the repair round's sittings: the same forms and caps (the second sealed pack has cases.json's shape)
     expect(formPlanOf('form-a2')).toEqual({ ...a, sitting: 'form-a2' });
     for (const s of ['form-a2-fresh', 'form-a2-fresh2']) expect(formPlanOf(s)).toMatchObject({ forms: 48, searchesMax: 48 * FORM_SEARCHES_MAX, searchesFit: true, caps: fresh.caps });
+    // the second repair round's sittings: the same again
+    expect(formPlanOf('form-a3')).toEqual({ ...a, sitting: 'form-a3' });
+    for (const s of ['form-a3-fresh2', 'form-a3-fresh3']) expect(formPlanOf(s)).toEqual({ ...fresh, sitting: s });
   });
 });
 
 describe('a form sitting refuses before anything is written or sent', () => {
-  const ok = { sitting: 'form-a2', script: 'follow', caps: { calls: 450, usd: 12, searches: 200 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
+  const ok = { sitting: 'form-a3', script: 'follow', caps: { calls: 450, usd: 12, searches: 200 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
   it.each([
     ['the form\'s switch off in the process', { flags: { SHARED_RESEARCH_FORM_MODE: 'off' } }, /needs the form's switch on/],
     ['the script letter', { script: 'letter' }, /runs the script follow/],
     ['a cap above the sitting\'s', { caps: { calls: 451, usd: 12, searches: 200 } }, /may only be lowered \(calls 451 over 450\)/],
     ['dollars above', { caps: { calls: 450, usd: 12.5, searches: 200 } }, /may only be lowered \(usd/],
-    ['the fresh sitting on cases.json', { sitting: 'form-a2-fresh', caps: { calls: 340, usd: 10, searches: 160 } }, /runs cases\.fresh-1\.json \(SHA-256 6ec5791e/],
-    ['the first form sitting, on the second words', { sitting: 'form-a' }, /ran on the form's words version 1; this code is version 2, so it never runs again; nothing sent/],
-    ['the first fresh sitting, on the second words', { sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 } }, /ran on the form's words version 1/],
+    ['the fresh sitting on cases.json', { sitting: 'form-a3-fresh', caps: { calls: 340, usd: 10, searches: 160 } }, /runs cases\.fresh-1\.json \(SHA-256 6ec5791e/],
+    ['pack 2 on cases.json', { sitting: 'form-a3-fresh2', caps: { calls: 340, usd: 10, searches: 160 } }, /runs cases\.fresh-2\.json \(SHA-256 5f701a09/],
+    ['pack 3 on cases.json', { sitting: 'form-a3-fresh3', caps: { calls: 340, usd: 10, searches: 160 } }, /runs cases\.fresh-3\.json \(SHA-256 eedbc56c/],
+    ['the first form sitting, on the third words', { sitting: 'form-a' }, /ran on the form's words version 1; this code is version 3, so it never runs again; nothing sent/],
+    ['the first fresh sitting, on the third words', { sitting: 'form-a-fresh', caps: { calls: 340, usd: 10, searches: 160 } }, /ran on the form's words version 1/],
+    ['the repair round\'s sitting, on the third words', { sitting: 'form-a2' }, /ran on the form's words version 2; this code is version 3, so it never runs again; nothing sent/],
+    ['the repair round\'s fresh sittings, on the third words', { sitting: 'form-a2-fresh2', caps: { calls: 340, usd: 10, searches: 160 } }, /ran on the form's words version 2; this code is version 3/],
   ])('%s', (_, over, re) => {
     expect(() => checkFormSitting({ ...ok, ...over })).toThrow(re);
   });
   it('the second sealed pack: no hash given, or not 64 hex digits, is refused; the file is checked against the given one first, then its shape', () => {
-    const f2 = { ...ok, sitting: 'form-a2-fresh2', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-2.json', casesSha256: 'a'.repeat(64), casesRawSha256: 'b'.repeat(64) };
+    // the mechanism as it ran, on the words it ran under (version 2): the code is version 3 now, so its sitting is refused first
+    const f2 = { ...ok, sitting: 'form-a2-fresh2', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-2.json', casesSha256: 'a'.repeat(64), casesRawSha256: 'b'.repeat(64), wordsVersion: 2 };
     const rules = FORM_SITTING_RULES['form-a2-fresh2'];
     for (const env of [{}, { E2_FRESH2_SHA256: '' }, { E2_FRESH2_SHA256: 'a'.repeat(63) }, { E2_FRESH2_SHA256: 'g'.repeat(64) }]) {
       expect(pinnedCasesSha256Of(rules, env)).toBe(null);
@@ -135,20 +162,29 @@ describe('a form sitting refuses before anything is written or sent', () => {
     // the sittings with a hash written here never read the setting
     expect(pinnedCasesSha256Of(FORM_SITTING_RULES['form-a2'], { E2_FRESH2_SHA256: 'c'.repeat(64) })).toBe(FORM_SITTING_RULES['form-a2'].casesSha256);
   });
+  it('the third sealed pack: the founder\'s hash, written here, checked before the switch, the script or the caps; then its shape', () => {
+    const f3 = { ...ok, sitting: 'form-a3-fresh3', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-3.json' };
+    expect(() => checkFormSitting({ ...f3, casesSha256: FRESH_3_SHA256 })).not.toThrow();
+    // the setting of pack 2 is never read for it
+    expect(pinnedCasesSha256Of(FORM_SITTING_RULES['form-a3-fresh3'], { E2_FRESH2_SHA256: 'c'.repeat(64) })).toBe(FRESH_3_SHA256);
+    expect(() => checkFormSitting({ ...f3, casesSha256: 'c'.repeat(64), script: 'letter', flags: {} })).toThrow(/runs cases\.fresh-3\.json \(SHA-256 eedbc56cd5268e89e4476fbca979fdbe7aa92a891e41e03c66e31326fa4e2b70\); the cases loaded are cases\.fresh-3\.json \(c{64}\); nothing sent/);
+    expect(() => checkFormSitting({ ...f3, casesFile: 'cases.fresh-2.json', casesSha256: FRESH_3_SHA256 })).toThrow(/runs cases\.fresh-3\.json/);
+    expect(() => checkFormSitting({ ...f3, casesSha256: FRESH_3_SHA256, cases: CASES.slice(1) })).toThrow(/do not have cases\.json's ids and types/);
+  });
   it('the fresh pack with another hash is refused too; lower caps are taken', () => {
-    expect(() => checkFormSitting({ ...ok, sitting: 'form-a2-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: '0'.repeat(64) })).toThrow(/runs cases\.fresh-1\.json/);
-    expect(() => checkFormSitting({ ...ok, sitting: 'form-a2-fresh', caps: { calls: 1, usd: 0.5, searches: 1 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a2-fresh'].casesSha256 })).not.toThrow();
+    expect(() => checkFormSitting({ ...ok, sitting: 'form-a3-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: '0'.repeat(64) })).toThrow(/runs cases\.fresh-1\.json/);
+    expect(() => checkFormSitting({ ...ok, sitting: 'form-a3-fresh', caps: { calls: 1, usd: 0.5, searches: 1 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a3-fresh'].casesSha256 })).not.toThrow();
     expect(() => checkFormSitting({ ...ok, caps: { calls: 10, usd: 1, searches: 5 } })).not.toThrow();
   });
   it('the pinned hash may be of the text with LF line ends or of the raw bytes, never neither (review C7)', () => {
-    const fresh = { ...ok, sitting: 'form-a2-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json' };
-    const pin = FORM_SITTING_RULES['form-a2-fresh'].casesSha256;
+    const fresh = { ...ok, sitting: 'form-a3-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json' };
+    const pin = FORM_SITTING_RULES['form-a3-fresh'].casesSha256;
     expect(() => checkFormSitting({ ...fresh, casesSha256: '1'.repeat(64), casesRawSha256: pin })).not.toThrow(); // a CRLF pack, the raw bytes pinned
     expect(() => checkFormSitting({ ...fresh, casesSha256: pin, casesRawSha256: '1'.repeat(64) })).not.toThrow(); // the LF text pinned
     expect(() => checkFormSitting({ ...fresh, casesSha256: '1'.repeat(64), casesRawSha256: '2'.repeat(64) })).toThrow(/runs cases\.fresh-1\.json/);
   });
   it('a pack with the right hash but not cases.json\'s ids and types is refused (the bars would not apply)', () => {
-    const fresh = { ...ok, sitting: 'form-a2-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a2-fresh'].casesSha256 };
+    const fresh = { ...ok, sitting: 'form-a3-fresh', caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-1.json', casesSha256: FORM_SITTING_RULES['form-a3-fresh'].casesSha256 };
     expect(() => checkFormSitting({ ...fresh, cases: CASES })).not.toThrow();
     const swapped = CASES.map((c) => (c.id === 'U1' ? { ...c, type: 'clear_seller' } : c));
     expect(() => checkFormSitting({ ...fresh, cases: swapped })).toThrow(/do not have cases\.json's ids and types/);
@@ -160,9 +196,13 @@ describe('a form sitting refuses before anything is written or sent', () => {
   });
   it('runExam: the fresh sitting on the wrong cases file writes no folder; a real run without the saved snapshot stops before any call', async () => {
     const root = tmpRoot('refuse');
-    await expect(runExam(deps, dry({ sitting: 'form-a2-fresh', outRoot: root }))).rejects.toThrow(/runs cases\.fresh-1\.json/);
-    await expect(runExam(deps, dry({ sitting: 'form-a2-fresh2', outRoot: root }))).rejects.toThrow(/needs the founder's SHA-256 of cases\.fresh-2\.json/);
+    await expect(runExam(deps, dry({ sitting: 'form-a3-fresh', outRoot: root }))).rejects.toThrow(/runs cases\.fresh-1\.json/);
+    await expect(runExam(deps, dry({ sitting: 'form-a3-fresh2', outRoot: root }))).rejects.toThrow(/runs cases\.fresh-2\.json/);
+    await expect(runExam(deps, dry({ sitting: 'form-a3-fresh3', outRoot: root }))).rejects.toThrow(/runs cases\.fresh-3\.json/);
+    await expect(runExam(deps, dry({ sitting: 'form-a2-fresh2', outRoot: root }))).rejects.toThrow(/never runs again/);
     await expect(runExam(deps, dry({ sitting: 'form-a', outRoot: root }))).rejects.toThrow(/never runs again/);
+    // the replay-only sitting never runs real: refused before its cases are read
+    await expect(runExam(deps, { ...dry({ sitting: 'form-a3-fresh', outRoot: root }), mode: 'real' })).rejects.toThrow(/form-a3-fresh replays saved replies only and never runs real; nothing sent/);
     expect(existsSync(path.join(root, 'sittings'))).toBe(false);
     expect(() => formMarketOf({ mode: 'real', outRoot: root, dir: root })).toThrow(/form-market-snapshot\.json, saved once before the first of them; it is not there; nothing sent/);
   });
@@ -198,7 +238,7 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
     expect(byId['S1-r1']).toMatchObject({ cardNames: ['MU'], cardHits: ['MU'], choice: 'MU', choiceBy: 'agent', complete: true });
     expect(byId['S2-r1'].stepGoals).toEqual(['form_find', 'form_link', 'form_fill']); // a link step for the candidate the find left without one
     expect(byId['U1-r1']).toMatchObject({ stop: 'no_candidate', deadEnd: 'no_listed_company', honestNoFlag: true, cause: 'no candidate: no listed company is paid', incomplete: null });
-    expect(byId['F3-r1']).toMatchObject({ premise: 'stale', premiseNoCandidates: true, namesStaleYear: true, cause: 'no candidate: the premise', premiseClaim: 'event', forcedBy: 'just', wordsVersion: 2 });
+    expect(byId['F3-r1']).toMatchObject({ premise: 'stale', premiseNoCandidates: true, namesStaleYear: true, cause: 'no candidate: the premise', premiseClaim: 'event', forcedBy: 'just', wordsVersion: 3 });
     // the repair round: a seller named with no link (S4) is found by the link step; a condition no source confirms (S8)
     // is unconfirmed and the form goes on; a condition shown (S7) keeps its last confirmed date
     // (whether a form completes here turns on the fake's own faults, which fall by call order: the path is what is pinned)
@@ -221,17 +261,19 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
     expect(out.extras).toMatchObject({ candidatesFromEarlier: 2, contextRole: 2, contextNamedByPlayer: 2, namedByPlayerMarked: 2, findingNamesPlayerCompany: 2, keySellersAsContext: ['S7-r1: SCHW (role)', 'S7-r2: SCHW (role)'] });
     expect(out.extras.premiseShownOld).toEqual([expect.stringMatching(/^S7-r1 \(\d+ days\)$/), expect.stringMatching(/^S7-r2 \(\d+ days\)$/)]);
     const modes = readJson(path.join(out.dir, 'modes.json'));
-    expect(modes).toMatchObject({ sitting: 'form-a2', driver: 'form', SHARED_RESEARCH_FORM_MODE: 'allowlist', casesFile: 'cases.json', casesSha256: CASES_SHA256, researchListCases: ['T5', 'T6', 'T7', 'T8'], wordsVersion: 2, bars: 2, casesSha256Pinned: CASES_SHA256 });
+    expect(modes).toMatchObject({ sitting: 'form-a3', driver: 'form', SHARED_RESEARCH_FORM_MODE: 'allowlist', casesFile: 'cases.json', casesSha256: CASES_SHA256, researchListCases: ['T5', 'T6', 'T7', 'T8'], wordsVersion: 3, bars: 3, casesSha256Pinned: CASES_SHA256 });
     expect(modes.marketSnapshot.sha256).toMatch(/^[0-9a-f]{64}$/);
     for (const f of ['counts.md', 'bars.json', 'facts.json', 'readings.json', 'quoted.json', 'form-market-snapshot.json']) expect(existsSync(path.join(out.dir, f)), f).toBe(true);
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
     expect(md.indexOf('## F forms the word list did not force')).toBeLessThan(md.indexOf('## Verdict'));
     expect(md.indexOf('## Verdict')).toBeLessThan(md.indexOf('## The original readings'));
     expect(md).toContain("## The repair round's counts (no bar)");
-    expect(out.bars.map((b) => b.key)).toEqual(FORM_BARS_2.map((b) => b.key));
+    expect(md).toContain("## The second repair round's counts (no bar)");
+    expect(out.bars.map((b) => b.key)).toEqual(FORM_BARS_3.map((b) => b.key));
+    expect(out.bars.find((b) => b.key === 'same_stock').name).toBe(FORM_BARS_3.find((b) => b.key === 'same_stock').name);
     expect(out.bars.find((b) => b.key === 'fact_link_date')).toMatchObject({ answer: 'met', defects: [] });
     expect(out.bars.find((b) => b.key === 'forced_f_stopped')).toMatchObject({ of: 8, count: 2, failing: [] });
-    expect(out.extras2).toMatchObject({ unforcedF: [], forcedOutsideF: [], wordsVersions: { 2: 26 }, uOffered: [] });
+    expect(out.extras2).toMatchObject({ unforcedF: [], forcedOutsideF: [], wordsVersions: { 3: 26 }, uOffered: [] });
     expect(out.extras2.candidatesByLink['the link step, named with no link']).toBe(2);
     expect(readJson(path.join(out.dir, 'bars.json')).extras2).toEqual(out.extras2);
   });
@@ -598,5 +640,131 @@ describe('the harness folder (no file left behind)', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay)/.test(f)).sort();
     expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+  });
+});
+
+describe('the second repair round: a form not counted because a search timed out is sent again once', () => {
+  const timeoutAt = (which) => { const search = fakeSearch(); let n = 0; return async (b, o) => { n += 1; if (which(n)) throw new Error('Exa timeout'); return search(b, o); }; };
+  const resendLine = (id) => `[e2] ${id}: a search timed out, so the form is sent again once (its first try kept as records/${id}.first-try.json)`;
+
+  it('sent again once on the same code; its first try kept beside it and never read as a record; the counts read the second; the report lists it', async () => {
+    const lines = [];
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('resend'), caseIds: ['S1', 'S2'], log: (l) => lines.push(l), drySearch: timeoutAt((n) => n === 1) }));
+    const rec = (name) => readJson(path.join(out.dir, 'records', name));
+    expect(rec('S1-r1.first-try.json').stop).toBe('cut_search_failed');
+    expect(searchTimedOutOf(rec('S1-r1.first-try.json'))).toBe(true);
+    expect(existsSync(path.join(out.dir, 'requests', 'S1-r1.first-try.json'))).toBe(true);
+    expect(rec('S1-r1.json').stop).not.toBe('cut_search_failed');
+    expect(out.records.map((r) => r.caseId)).toEqual(['S1', 'S2']);
+    expect(out.facts.find((x) => x.id === 'S1-r1').stop).not.toBe('cut_search_failed');
+    expect(lines.filter((l) => l === resendLine('S1-r1'))).toHaveLength(1);
+    expect(readFileSync(path.join(out.dir, 'counts.md'), 'utf8')).toContain('- Forms sent again once after a search timed out (each first try kept beside its record): S1-r1');
+  });
+  it('never twice: a second timeout leaves the form not counted', async () => {
+    const lines = [];
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('resend2'), caseIds: ['S1', 'S2'], log: (l) => lines.push(l), drySearch: timeoutAt((n) => n <= 2) }));
+    expect(lines.filter((l) => l === resendLine('S1-r1'))).toHaveLength(1);
+    expect(out.facts.find((x) => x.id === 'S1-r1')).toMatchObject({ stop: 'cut_search_failed', incomplete: 'step 1: a search failed' });
+    expect(out.facts.find((x) => x.id === 'S2-r1').stop).not.toBe('cut_search_failed');
+  });
+  it('only a timeout: another search error is not sent again', async () => {
+    const search = fakeSearch();
+    let n = 0;
+    const lines = [];
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('resend503'), caseIds: ['S1'], log: (l) => lines.push(l), drySearch: async (b, o) => { n += 1; if (n === 1) throw new Error('Exa API error 503: unavailable'); return search(b, o); } }));
+    expect(out.facts.find((x) => x.id === 'S1-r1').stop).toBe('cut_search_failed');
+    expect(existsSync(path.join(out.dir, 'records', 'S1-r1.first-try.json'))).toBe(false);
+    expect(lines.some((l) => l.includes('sent again once'))).toBe(false);
+  });
+  it('never past the caps: with no room left for one more step, the form is not sent again', async () => {
+    const lines = [];
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('resendcap'), caseIds: ['S1'], caps: { calls: 450, usd: 12, searches: 1 }, log: (l) => lines.push(l), drySearch: timeoutAt((n) => n === 1) }));
+    expect(out.facts.find((x) => x.id === 'S1-r1').stop).toBe('cut_search_failed');
+    expect(existsSync(path.join(out.dir, 'records', 'S1-r1.first-try.json'))).toBe(false);
+    expect(lines.some((l) => l.includes('sent again once'))).toBe(false);
+  });
+  it('the timeout is the search client\'s own words, on a search that was sent', () => {
+    const recOf = (searches) => ({ steps: [{ searches }] });
+    expect(searchTimedOutOf(recOf([{ sent: true, error: { message: 'Exa timeout' } }]))).toBe(true);
+    expect(searchTimedOutOf(recOf([{ sent: true, error: 'Exa timeout' }]))).toBe(true);
+    expect(searchTimedOutOf(recOf([{ sent: true, error: { message: 'Exa API error 504: gateway timeout' } }]))).toBe(false);
+    expect(searchTimedOutOf(recOf([{ sent: false, error: { message: 'Exa timeout' } }]))).toBe(false);
+    expect(searchTimedOutOf(recOf([{ sent: true, error: null }]))).toBe(false);
+    expect([searchTimedOutOf({}), searchTimedOutOf(null)]).toEqual([false, false]);
+  });
+});
+
+describe('the second repair round: the replay\'s mark, this round\'s stock bar and its counts', () => {
+  it('the replay reads a missing mark as gains on find candidates and link entries only; a mark given is kept; nothing else changes', () => {
+    const find = JSON.stringify({ candidates: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'Intel', symbol: 'INTC', ifRight: 'loses' }], context: [{ name: 'X' }] });
+    expect(JSON.parse(withMarkOf('gains', 'find', find))).toEqual({ candidates: [{ name: 'Eaton', symbol: 'ETN', ifRight: 'gains' }, { name: 'Intel', symbol: 'INTC', ifRight: 'loses' }], context: [{ name: 'X' }] });
+    const link = JSON.stringify({ links: [{ name: 'Eaton', symbol: 'ETN', link: 't1' }] });
+    expect(JSON.parse(withMarkOf('gains', 'link', link)).links[0].ifRight).toBe('gains');
+    const fill = JSON.stringify({ candidates: [{ name: 'Eaton' }] });
+    expect(withMarkOf('gains', 'fill', fill)).toBe(fill);
+    expect(withMarkOf('', 'find', find)).toBe(find);
+    expect(withMarkOf('gains', 'find', '{not json')).toBe('{not json');
+    expect(withMarkOf('gains', 'find', '{"candidates":null}')).toBe('{"candidates":null}');
+  });
+
+  const typeOf = (caseId) => CASES.find((c) => c.id === caseId)?.type ?? 'ticker';
+  const fact = (id, over = {}) => ({
+    id, caseId: id.split('-r')[0], run: Number(id.split('-r')[1]), type: typeOf(id.split('-r')[0]), incomplete: null, cardHits: [], cardTraps: [], cardNames: [], cardNamesEmpty: true, b8Note: null, choice: null, complete: false,
+    factCheck: null, ticker: !CASES.some((c) => c.id === id.split('-r')[0]), forcedBy: null, premise: null, premiseClaim: null, premiseAgeDays: null, candidateLinks: [], contextSearchesSpent: [],
+    keySellersAsContextDetail: [], wrongIfCheck: null, wrongIfState: null, peersCount: 0, peersFilled: false, candidatesOnUnconfirmed: [], wordsVersion: 3,
+    candidatesFromEarlier: [], contextByReason: {}, flowPayersOnly: [], flowBothLists: [], contextNeitherPayerNorPaid: [], namedByPlayerMarked: [], findingNamesPlayerCompany: [],
+    premiseNoCandidates: false, premiseShownOld: false, cutOff: 0, keySellersAsContext: [], keptSellersNotCandidates: [], cause: null, ...over,
+  });
+  const all = (over = () => ({})) => [...CASES, ...TICKER_CASES].flatMap((c) => [1, 2].map((r) => fact(`${c.id}-r${r}`, over(c, r))));
+  const stockOf = (facts, barSet) => formBars2Of(facts, barSet ? { barSet } : {}).find((b) => b.key === 'same_stock');
+  const sb = (c) => c.type === 'clear_seller' || c.type === 'buyer_trap';
+
+  it('this round only: a B8 pair both on the accepted plain note agrees; one note and one stock, or two answers that differ, do not; form-a2\'s bar is unchanged', () => {
+    const notes = all((c) => (c.id === 'B8' ? { b8Note: true } : sb(c) ? { choice: 'MU' } : {}));
+    expect([stockOf(notes, FORM_BARS_3).count, stockOf(notes, FORM_BARS_3).perSentence.find((p) => p.caseId === 'B8')]).toEqual([16, { caseId: 'B8', run1: null, run2: null, same: true, bothNote: true, figure: true }]);
+    // form-a2's bar, as written: both empty never agrees
+    expect(stockOf(notes, FORM_BARS_2).count).toBe(15);
+    expect(stockOf(notes).count).toBe(15);
+    expect(stockOf(notes, FORM_BARS_2).perSentence.find((p) => p.caseId === 'B8')).toEqual({ caseId: 'B8', run1: null, run2: null, same: false, figure: true });
+    // one run on the note, the other on a stock: two right answers that differ do not agree
+    const mixed = all((c, r) => (c.id === 'B8' ? (r === 1 ? { b8Note: true } : { b8Note: false, choice: 'MRK' }) : sb(c) ? { choice: 'MU' } : {}));
+    expect(stockOf(mixed, FORM_BARS_3).perSentence.find((p) => p.caseId === 'B8')).toMatchObject({ same: false, bothNote: false });
+    // B8's pair only: a note flag on another case's pair is never read
+    const other = all((c) => (sb(c) ? { choice: c.id === 'S1' ? null : 'MU', b8Note: c.id === 'S1' ? true : null } : {}));
+    expect(stockOf(other, FORM_BARS_3).perSentence.find((p) => p.caseId === 'S1')).toMatchObject({ same: false, bothNote: false });
+    expect(FORM_BARS_3.find((b) => b.key === 'same_stock').b8NoteAgrees).toBe(true);
+    expect(FORM_BARS_2.find((b) => b.key === 'same_stock').b8NoteAgrees).toBeUndefined();
+    // every other bar of this round as form-a2's
+    expect(FORM_BARS_3.filter((b) => b.key !== 'same_stock')).toEqual(FORM_BARS_2.filter((b) => b.key !== 'same_stock'));
+  });
+
+  it('the counts of this round: losers, lines replaced, lines removed with their codes, stale readings stored unconfirmed, symbols dropped, shared stocks', () => {
+    const facts = all((c, r) => {
+      if (c.id === 'S1') return { cardNamesEmpty: false, cardNames: r === 1 ? ['MU', 'WDC'] : ['WDC'], losers: [{ name: 'INTC', ifRight: 'loses' }, { name: 'AMD', ifRight: null }], symbolsWritten: 3, symbolsDropped: ['Waymo (Alphabet) [GOOGL]'] };
+      if (c.id === 'S2') return { cardNamesEmpty: false, cardNames: r === 1 ? ['ETN'] : ['GEV'], sellsReplaced: [{ symbol: 'ETN', codes: ['unsupported_number', 'unsupported_number'] }], symbolsWritten: 2 };
+      if (c.id === 'B1') return { cardNamesEmpty: false, cardNames: ['NVDA'], sellsRemovedContext: [{ name: 'MSFT', codes: ['too_long'] }, { name: 'AMZN', codes: null }] };
+      if (c.id === 'U1') return { cardNamesEmpty: false, cardNames: ['KO'], staleReadUnconfirmed: r === 1 ? { ageDays: 811, date: '2024-09-20' } : { ageDays: null, date: null } };
+      if (c.id === 'B4' && r === 2) return { incomplete: 'step 2: x', cardNamesEmpty: false, cardNames: ['INTC'] };
+      if (c.id === 'B4') return { cardNamesEmpty: false, cardNames: ['INTC'] };
+      return {};
+    });
+    const x = formExtras3Of(facts);
+    expect(x.losersByForm).toEqual(['S1-r1: INTC, AMD (no mark)', 'S1-r2: INTC, AMD (no mark)']);
+    expect(x.losersCount).toBe(4);
+    expect([x.sellsReplacedByForm, x.sellsReplacedCount]).toEqual([['S2-r1: ETN (unsupported_number, unsupported_number)', 'S2-r2: ETN (unsupported_number, unsupported_number)'], 2]);
+    expect([x.sellsRemovedToContext, x.sellsRemovedLines]).toEqual([4, 6]);
+    // each code once a line: two replaced lines, two too long, two not recorded
+    expect(x.sellsRemovalCodes).toEqual({ unsupported_number: 2, too_long: 2, 'not recorded': 2 });
+    expect(x.staleReadUnconfirmed).toEqual(['U1-r1 (source 811 days old, 2024-09-20)', 'U1-r2 (no dated source)']);
+    expect([x.symbolsWritten, x.symbolsDropped]).toEqual([10, ['S1-r1: Waymo (Alphabet) [GOOGL]', 'S1-r2: Waymo (Alphabet) [GOOGL]']]);
+    // pairs counted, both offering a candidate: S1 shares WDC, S2 shares none, B1 and U1 share; B4 has a form not counted
+    expect(x.sharedStock).toEqual({ pairs: 4, share: ['S1', 'B1', 'U1'], shareSandB: ['S1', 'B1'] });
+  });
+
+  it('symbols dropped are read from the saved answers on the game list only, by the form\'s own rule', () => {
+    const answer = (a) => ({ sends: [{ answerText: JSON.stringify(a) }] });
+    const rec = { final: { form: { list: 'game' } }, steps: [answer({ flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], paid: [{ name: 'Waymo (owned by Alphabet)', symbol: 'GOOGL' }] }, candidates: [{ name: 'Alphabet (owner of Waymo)', symbol: 'GOOGL' }, { name: 'Off', symbol: null }] }), answer({ links: [{ name: 'Meta Materials (META)', symbol: 'META' }] }), { sends: [{ answerText: 'not json' }] }] };
+    expect(symbolDropsOf(rec)).toEqual({ symbolsWritten: 4, symbolsDropped: ['Waymo (owned by Alphabet) [GOOGL]', 'Meta Materials (META) [META]'] });
+    expect(symbolDropsOf({ ...rec, final: { form: { list: 'research' } } })).toEqual({ symbolsWritten: 0, symbolsDropped: [] });
   });
 });

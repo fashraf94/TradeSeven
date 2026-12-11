@@ -15,7 +15,18 @@
 //                   the founder gives at the handover, set in E2_FRESH2_SHA256 for the run: the run refuses without it,
 //                   checks the file against it before anything else, and pins it in the folder's modes.json
 //
-// A sitting runs only under the form's words it was set for (wordsVersion): the first two never run again.
+// The second repair round, on the form's third words (FORM_WORDS_VERSION 3), with the same bar table and one change to
+// the same-stock reading (FORM_BARS_3):
+//
+//   form-a3          as form-a2: the 24 cases and the 8 tickers, twice each (Gate A is read on it)
+//   form-a3-fresh2   pack 2 (cases.fresh-2.json, committed after its sitting), twice each: now a regression pack
+//   form-a3-fresh3   the third sealed pack (cases.fresh-3.json), twice each, under the fresh caps; its SHA-256 is the one
+//                    the founder gave in the round's prompt, checked before anything else and pinned in modes.json
+//                    (Gate A is read on it)
+//   form-a3-fresh    fresh pack 1 on the third words, for the replay of its saved replies only: never a real run (fresh
+//                    pack 1 is not run this round)
+//
+// A sitting runs only under the form's words it was set for (wordsVersion): the earlier ones never run again.
 //
 // The founder's rulings of 10 Dec 2026: R1 (each sitting's caps written here, only ever lowered; at most three searches
 // for one idea, the retry step never searches), R2 (one step a request; a reply cut off at the 2,000-token cap is a
@@ -25,21 +36,27 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HERE } from './definitions.mjs';
 
-export const FORM_SITTINGS = Object.freeze(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2']);
+export const FORM_SITTINGS = Object.freeze(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh']);
 export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
 
 /**
  * Each sitting's caps (ruling R1), its cases file and that file's SHA-256 (of its text with LF line ends: definitions.mjs
  * CASES_SHA256). A run of the sitting refuses to start, before any call, when the loaded cases file is not this one.
  * `tickers`: the sitting also runs the 8 ticker-first cases. `wordsVersion`: the form's words it runs under
- * (src/constants/sharedResearch.js FORM_WORDS_VERSION). `bars`: its bar set (1: FORM_BARS; 2: FORM_BARS_2). `gate`:
- * Gate A is read on it. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
+ * (src/constants/sharedResearch.js FORM_WORDS_VERSION). `bars`: its bar set (1: FORM_BARS; 2: FORM_BARS_2; 3: FORM_BARS_3).
+ * `gate`: Gate A is read on it. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
+ * `replayOnly`: the sitting replays saved replies and never runs real. `resendSearchTimeout`: a form not counted because
+ * a search timed out is sent again once, on the same code (the second repair round).
  */
 const CASES_JSON_SHA256 = '926927685e9afdbe0ed3bdc0e7620ffd27a206edc52583c1fec942ccf734de1e';
 const FRESH_1_SHA256 = '6ec5791e092473936bb467483777790cc69c6d1001c5fb913c22652915346881';
 const MAIN_CAPS = Object.freeze({ calls: 450, usd: 12, searches: 200 });
 const FRESH_CAPS = Object.freeze({ calls: 340, usd: 10, searches: 160 });
 export const FRESH_2_SHA256_ENV = 'E2_FRESH2_SHA256';
+/** Pack 2's hash as its sitting pinned it (form-a2-fresh2's modes.json), now that the pack is committed beside the others. */
+const FRESH_2_SHA256 = '5f701a09ef25661508f90ef2f9729ba79494ae6e133316e058a806bdf4a4960c';
+/** Pack 3's hash, as the founder gave it in the second repair round's prompt (8,076 bytes, LF line ends). */
+export const FRESH_3_SHA256 = 'eedbc56cd5268e89e4476fbca979fdbe7aa92a891e41e03c66e31326fa4e2b70';
 export const FORM_SITTING_RULES = Object.freeze({
   'form-a': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 1, bars: 1, gate: true }),
   'form-a-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 1, bars: 1, gate: false }),
@@ -48,6 +65,10 @@ export const FORM_SITTING_RULES = Object.freeze({
   'form-a2-fresh2': Object.freeze({
     caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: null, casesSha256Env: FRESH_2_SHA256_ENV, tickers: false, wordsVersion: 2, bars: 2, gate: true,
   }),
+  'form-a3': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 3, bars: 3, gate: true, resendSearchTimeout: true }),
+  'form-a3-fresh2': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: FRESH_2_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: false, resendSearchTimeout: true }),
+  'form-a3-fresh3': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: true, resendSearchTimeout: true }),
+  'form-a3-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: false, replayOnly: true }),
 });
 
 /**
@@ -125,7 +146,15 @@ export const FORM_BARS_2 = Object.freeze([
   { key: 'fact_link_date', name: 'A filled fact has a link from this run and a date', every: true },
   { key: 'ticker_complete', name: 'A named ticker reaches a complete form', min: 12, of: 16, tickersOnly: true },
 ].map((b) => Object.freeze(b)));
-export const formBarSetOf = (rules) => (rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
+/**
+ * The second repair round's bars: the table above unchanged, but for one change to the same-stock reading, on this
+ * round's sittings only (form-a2's verdict stays as written): a pair where both runs end on the accepted plain note
+ * (`b8Note` true in both) agrees. Two right answers that differ still do not agree.
+ */
+export const FORM_BARS_3 = Object.freeze(FORM_BARS_2.map((b) => (b.key === 'same_stock'
+  ? Object.freeze({ ...b, name: 'Both runs choose the same stock, S and B cases (both empty does not agree; a pair both on the accepted plain note does)', b8NoteAgrees: true })
+  : b)));
+export const formBarSetOf = (rules) => (rules?.bars === 3 ? FORM_BARS_3 : rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
 
 /** Conditions shown from a source older than these many days are counted (the repair round). */
 export const CONDITION_OLD_DAYS = Object.freeze([365, 730]);

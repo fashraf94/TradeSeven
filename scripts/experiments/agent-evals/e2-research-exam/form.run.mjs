@@ -2,7 +2,8 @@
 //
 // The research form's exam (beta task 1.2, section 3) — THE RUN'S ENTRY for the form sittings (formDefinitions.mjs). The
 // first two (`form-a`, `form-a-fresh`) ran on the form's first words and never run again; the repair round's three
-// (`form-a2`, `form-a2-fresh`, `form-a2-fresh2`) run on its second.
+// (`form-a2`, `form-a2-fresh`, `form-a2-fresh2`) ran on its second and never run again; the second repair round's three
+// (`form-a3`, `form-a3-fresh2`, `form-a3-fresh3`) run on its third (`form-a3-fresh` is for the replay only).
 // Kept out of the default suite (no `.test.` in its name) and out of vitest.e2.config.mjs (no `.eval.`); run it with its own:
 //
 //   E2_MODE=dry E2_SITTING=form-a E2_SCRIPT=follow E2_OUT=dry-form-1 node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run \
@@ -12,6 +13,8 @@
 //   E2_MODE=real E2_SITTING=form-a2-fresh2 E2_CASES_FILE=cases.fresh-2.json E2_FRESH2_SHA256=<the founder's> …
 //       (the second sealed pack: copied into this folder at the handover; the run checks it against the founder's hash
 //       before anything else, refuses without one, and pins it in modes.json)
+//   E2_MODE=real E2_SITTING=form-a3-fresh3 E2_CASES_FILE=cases.fresh-3.json …
+//       (the third sealed pack: its hash is the founder's, written in formDefinitions.mjs; checked before anything else)
 //
 // The same settings as e2.eval.mjs (E2_RUNS, E2_CASES, E2_CAP_*, E2_WAIT_MINUTES, E2_HALT_AFTER_UNCOUNTED, E2_BLIND_RUNS,
 // E2_BOTH_EMPTY), and E2_CASES_FILE (definitions.mjs). The caps default to the sitting's own (formDefinitions.mjs) and

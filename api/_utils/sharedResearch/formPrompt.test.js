@@ -14,9 +14,9 @@ import {
   FORM_PRICE_MOVE_PERCENTS, RELATIONSHIP_ROLES, FORM_STEP_FINDINGS_MAX, FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_STEP_OUTPUT_TOKENS,
 } from '../../../src/constants/sharedResearch.js';
 import {
-  buildFormSystemPrompt, renderFormUser, formFocusOf, FORM_HONESTY_LINES, nameWithSymbol, WRONG_IF_EVIDENCE_FIRST, WRONG_IF_PRICE_AT_RETRY,
+  buildFormSystemPrompt, renderFormUser, formFocusOf, FORM_HONESTY_LINES, nameWithSymbol, WRONG_IF_EVIDENCE_FIRST, WRONG_IF_PRICE_AT_RETRY, FORM_NAME_RULE,
 } from './formPrompt.js';
-import { FORM_SCHEMAS, FORM_STEP_KINDS, SEARCHING_KINDS, FORM_FINDING_KINDS, PREMISE_STATES, FORM_PREMISE_STATES } from './formSchema.js';
+import { FORM_SCHEMAS, FORM_STEP_KINDS, SEARCHING_KINDS, FORM_FINDING_KINDS, PREMISE_STATES, FORM_PREMISE_STATES, FORM_IF_RIGHT } from './formSchema.js';
 import { FORM_PREMISE_CLAIMS } from '../../../src/constants/sharedResearch.js';
 import { openingFormOf } from './form.js';
 
@@ -178,5 +178,38 @@ describe('the answers asked for (formSchema.js)', () => {
     expect(FORM_SCHEMAS.fill.properties.wrongIf.anyOf[0].properties.percent.anyOf[0].enum).toEqual([...FORM_PRICE_MOVE_PERCENTS]);
     expect(FORM_SCHEMAS.find.properties.candidates.items.properties.role.enum).toEqual([...RELATIONSHIP_ROLES]);
     expect(FORM_FINDING_KINDS).not.toContain('inference');
+  });
+});
+
+describe('the second repair round: the words (version 3)', () => {
+  it.each(KINDS)('A, %s: the name rule is one of the rules, word for word, with no list of names', (kind) => {
+    const text = buildFormSystemPrompt({ kind, universe: gameUniverse });
+    expect(FORM_NAME_RULE).toBe('When a company\'s unit or brand is meant (a cloud arm, a car unit, an engine maker), write the listed parent\'s own name and symbol, as the stock list gives them, and name the unit in the sells line or the why line. No words in brackets inside a name.');
+    expect(text.split('\n').filter((l) => l.endsWith(FORM_NAME_RULE))).toHaveLength(1);
+  });
+  it('B: a candidate and a link entry each give ifRight, gains or loses, required and never null; the fill and the retry ask none', () => {
+    expect(FORM_IF_RIGHT).toEqual(['gains', 'loses']);
+    for (const items of [FORM_SCHEMAS.find.properties.candidates.items, FORM_SCHEMAS.link.properties.links.items]) {
+      expect(items.properties.ifRight).toMatchObject({ type: 'string', enum: ['gains', 'loses'] });
+      expect(items.properties.ifRight.anyOf).toBeUndefined();
+      expect(items.required).toContain('ifRight');
+    }
+    expect(JSON.stringify(FORM_SCHEMAS.fill)).not.toContain('ifRight');
+    expect(JSON.stringify(FORM_SCHEMAS.retry)).not.toContain('ifRight');
+    // the find answer's context names carry no mark: a company that loses is placed there by the model, or by code
+    expect(FORM_SCHEMAS.find.properties.context.items.properties.ifRight).toBeUndefined();
+  });
+  it('B: the find step says only a company that gains is a candidate, and a company the sentence says is losing belongs in context, not in paid', () => {
+    const find = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
+    expect(find).toContain('A company the sentence says is losing customers, share or sales is never paid: it belongs in context.');
+    expect(find).toContain('Only a company that gains is a candidate: a company the sentence says is losing belongs in context, not in paid.');
+    expect(find).toContain('ifRight: gains when the player\'s idea being right brings that company more sales; loses when the sentence describes it losing customers, share or sales.');
+    const link = buildFormSystemPrompt({ kind: 'link', universe: gameUniverse });
+    expect(link).toContain('each with ifRight: gains when the player\'s idea being right brings it more sales, loses when the sentence describes it losing customers, share or sales. Only a company that gains stays a candidate.');
+  });
+  it('C: the premise line says a condition is stale only when a source from the last year shows it has ended or reversed', () => {
+    const find = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
+    expect(find).toContain('A condition is stale only when a source from the last year shows it has ended or reversed: an old source alone never makes a condition stale.');
+    expect(find).toContain('An event is stale when the only source is old.');
   });
 });

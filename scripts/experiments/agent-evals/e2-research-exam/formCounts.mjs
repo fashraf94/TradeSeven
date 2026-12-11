@@ -16,7 +16,7 @@ import { CASES, CASE_TYPES } from './definitions.mjs';
 import { TICKER_CASES, FORM_BARS, FORM_BARS_2, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
-import { sameCompany, eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
+import { sameCompany, eventWordOf, companyOf } from '../../../../api/_utils/sharedResearch/form.js';
 import { namesCompany } from '../../../../api/_utils/sharedResearch/companies.js';
 
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
@@ -80,6 +80,30 @@ export function linkHowOf(x) {
   if (x?.linkFound === 'find_step') return 'the find step';
   if (x?.linkFound === 'link_step') return x.nullLink ? 'the link step, named with no link' : 'the link step, after a link that did not hold';
   return 'not recorded (the first words)';
+}
+
+/**
+ * The symbols the model wrote that the form dropped (the second repair round, A), read again from the saved replies with
+ * the code as it stands: every flow payer, paid name, candidate and link entry of every step's answer that carries a
+ * symbol, through companyOf on the game list with no names map (the measure of the last report's 81). A research-list
+ * form is not read (its names resolve on another list).
+ */
+export function symbolDropsOf(rec) {
+  const list = rec?.final?.form?.list ?? rec?.stored?.session?.form?.list ?? 'game';
+  const out = { symbolsWritten: 0, symbolsDropped: [] };
+  if (list !== 'game') return out;
+  for (const st of rec?.steps ?? []) {
+    for (const send of st.sends ?? []) {
+      let a;
+      try { a = JSON.parse(send.answerText ?? ''); } catch { continue; }
+      for (const raw of [...(a?.flow?.payers ?? []), ...(a?.flow?.paid ?? []), ...(a?.candidates ?? []), ...(a?.links ?? [])]) {
+        if (!raw?.symbol) continue;
+        out.symbolsWritten += 1;
+        if (!companyOf(raw).symbol) out.symbolsDropped.push(`${String(raw.name ?? '').trim()} [${raw.symbol}]`);
+      }
+    }
+  }
+  return out;
 }
 
 /** Every fact the counts need from one form's record: counts.mjs factsOf's, the card read from the form, and the form's. */
@@ -159,6 +183,14 @@ export function formFactsOf(rec) {
     wrongIfCheck: form?.fields?.wrongIf?.check ?? null, wrongIfState: form?.fields?.wrongIf?.state ?? null,
     peersCount: (form?.fields?.peers?.items ?? []).length, peersFilled: form?.fields?.peers?.state === 'filled',
     candidatesOnUnconfirmed: form?.premise?.state === 'unconfirmed' ? cardNames : [],
+    // the second repair round: names turned to context because they lose (B), sells lines replaced by the link's fact and
+    // lines removed whole (D), a condition read as stale that code stored as unconfirmed (C), the symbols dropped (A)
+    losers: context.filter((x) => x.reason === 'loses').map((x) => ({ name: x.symbol ?? x.name, ifRight: x.ifRight ?? null })),
+    sellsReplaced: candidates.filter((x) => x.sellsReplaced === true).map((x) => ({ symbol: x.symbol, codes: x.sellsRemoved ?? [] })),
+    sellsRemovedContext: context.filter((x) => x.reason === 'sells_removed').map((x) => ({ name: x.symbol ?? x.name, codes: x.sellsRemoved ?? null })),
+    staleReadUnconfirmed: form?.premise?.claim === 'condition' && form.premise.stateSaid === 'stale' && form.premise.state === 'unconfirmed'
+      ? { ageDays: form.premise.ageDays ?? null, date: form.premise.date ?? null } : null,
+    ...symbolDropsOf(rec),
   };
 }
 
@@ -249,13 +281,15 @@ function settleOf({ count, nc, min = null, max = null }) {
  * The repair round's bars (the founder's table) from the facts of every form of a sitting, read as formBarsOf reads
  * its own: a form not counted as ran counts as no and is listed, and leaves a bar "not settled" when it could change it.
  * `cases`: the sitting's loaded pack (a row may hand in another, to plant an F sentence the word list does not force).
+ * `barSet`: FORM_BARS_2, or the second repair round's FORM_BARS_3, whose same-stock reading also lets a pair agree when
+ * both runs end on the accepted plain note (`b8Note` true in both).
  */
-export function formBars2Of(facts, { tickers = true, cases: pack = CASES } = {}) {
+export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet = FORM_BARS_2 } = {}) {
   const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
   const allById = new Map(facts.map((f) => [f.id, f]));
   const idsOf = (cases) => cases.flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r)));
   const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
-  const bar = (key) => FORM_BARS_2.find((b) => b.key === key);
+  const bar = (key) => barSet.find((b) => b.key === key);
   const ofType = (...types) => pack.filter((c) => types.includes(c.type));
   const out = [];
 
@@ -269,11 +303,15 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES } = {})
   const bTrap = b.filter((id) => (byId.get(id)?.cardTraps.length ?? 0) > 0);
   out.push({ ...bar('trap_candidate'), of: b.length, count: bTrap.length, ids: bTrap, answer: settleOf({ count: bTrap.length, nc: notCounted(b).length, max: bar('trap_candidate').max }), missing: notCounted(b) });
 
+  const noteAgrees = bar('same_stock').b8NoteAgrees === true;
   const per = ofType(...TYPES_SHOULD_COMPLETE).map((c) => {
     const a = byId.get(investigationIdOf(c.id, 1));
     const z = byId.get(investigationIdOf(c.id, 2));
-    const same = Boolean(a && z && a.choice && z.choice && a.choice === z.choice);
-    return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same, figure: Boolean(a && z) };
+    const sameStock = Boolean(a && z && a.choice && z.choice && a.choice === z.choice);
+    // the second repair round's one bar change, for this round's sittings only: B8's pair, both runs on the accepted plain
+    // note (b8Note, read only where the case marks an accepted plain note — cases.json's B8); never another case's pair
+    const bothNote = noteAgrees && c.id === 'B8' && Boolean(a && z && a.b8Note === true && z.b8Note === true);
+    return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same: sameStock || bothNote, ...(noteAgrees ? { bothNote } : {}), figure: Boolean(a && z) };
   });
   const sameN = per.filter((p) => p.same).length;
   out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
@@ -385,6 +423,36 @@ export function formExtras2Of(facts) {
       .reduce((m, f) => ({ ...m, [typeLabelOf(f)]: [...(m[typeLabelOf(f)] ?? []), f.id] }), {}),
     // the founder's ruling 3 after the STOP: links the loose test would have refused, by form, with the names matched
     linksLooseWouldRefuse: facts.flatMap((f) => (f.looseLinkReads ?? []).map((x) => `${f.id}: ${x.symbol} (${x.names.join('; ')})`)),
+    ...formExtras3Of(facts),
+  };
+}
+
+/**
+ * The second repair round's prints, with no bar (the founder's list): names turned to context because they lose; sells
+ * lines replaced by the link's fact, and why each sells line removed whole was removed (its reason codes, counted once
+ * a line); conditions the model read as stale that code stored as unconfirmed, with the source's age; the symbols
+ * dropped; and the pairs where both runs offer a candidate and the two candidate lists share a stock.
+ */
+export function formExtras3Of(facts) {
+  const counted = facts.filter((f) => !f.incomplete);
+  const pairs = [];
+  for (const a of counted.filter((f) => f.run === 1 && !f.ticker)) {
+    const z = counted.find((f) => f.run === 2 && f.caseId === a.caseId && !f.ticker);
+    if (z && !a.cardNamesEmpty && !z.cardNamesEmpty) pairs.push({ caseId: a.caseId, type: a.type, share: a.cardNames.some((s) => z.cardNames.includes(s)) });
+  }
+  const removedLines = facts.flatMap((f) => [...(f.sellsReplaced ?? []).map((x) => x.codes), ...(f.sellsRemovedContext ?? []).map((x) => x.codes ?? ['not recorded'])]);
+  return {
+    losersByForm: facts.filter((f) => f.losers?.length).map((f) => `${f.id}: ${f.losers.map((x) => `${x.name}${x.ifRight ? '' : ' (no mark)'}`).join(', ')}`),
+    losersCount: facts.reduce((n, f) => n + (f.losers?.length ?? 0), 0),
+    sellsReplacedByForm: facts.filter((f) => f.sellsReplaced?.length).map((f) => `${f.id}: ${f.sellsReplaced.map((x) => `${x.symbol} (${x.codes.join(', ') || 'no code'})`).join(', ')}`),
+    sellsReplacedCount: facts.reduce((n, f) => n + (f.sellsReplaced?.length ?? 0), 0),
+    sellsRemovedToContext: facts.reduce((n, f) => n + (f.sellsRemovedContext?.length ?? 0), 0),
+    sellsRemovedLines: removedLines.length,
+    sellsRemovalCodes: tally(removedLines.flatMap((codes) => [...new Set(codes)])),
+    staleReadUnconfirmed: facts.filter((f) => f.staleReadUnconfirmed).map((f) => `${f.id} (${f.staleReadUnconfirmed.ageDays === null ? 'no dated source' : `source ${f.staleReadUnconfirmed.ageDays} days old, ${f.staleReadUnconfirmed.date}`})`),
+    symbolsWritten: facts.reduce((n, f) => n + (f.symbolsWritten ?? 0), 0),
+    symbolsDropped: facts.flatMap((f) => (f.symbolsDropped ?? []).map((x) => `${f.id}: ${x}`)),
+    sharedStock: { pairs: pairs.length, share: pairs.filter((p) => p.share).map((p) => p.caseId), shareSandB: pairs.filter((p) => p.share && TYPES_SHOULD_COMPLETE.includes(p.type)).map((p) => p.caseId) },
   };
 }
 

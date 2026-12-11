@@ -31,6 +31,13 @@ export const FORM_HONESTY_LINES = Object.freeze([
   'Never write the date of the next check: the server sets it from the market calendar.',
 ]);
 
+/**
+ * How a company's unit or brand is named (the second repair round, the founder's answer to Q-A): the listed parent, as
+ * the stock list gives it, with the unit in a line. A name with words in brackets is read by its words outside them
+ * (form.js companyOf).
+ */
+export const FORM_NAME_RULE = 'When a company\'s unit or brand is meant (a cloud arm, a car unit, an engine maker), write the listed parent\'s own name and symbol, as the stock list gives them, and name the unit in the sells line or the why line. No words in brackets inside a name.';
+
 /** "NVDA NVIDIA Corporation; …": every game symbol not retired, with its name (fault 1). */
 const GAME_LIST_LINE = Object.keys(GAME_COMPANY_NAMES).filter((s) => gameUniverse.has(s) && !gameUniverse.retired(s)).map((s) => `${s} ${GAME_COMPANY_NAMES[s]}`).join('; ');
 
@@ -47,16 +54,16 @@ export const WRONG_IF_PRICE_AT_RETRY = 'When wrongIf is among the open parts, wr
 const KIND_LINES = Object.freeze({
   find: [
     "This step finds who gets paid if the player's idea is right. Work in this order:",
-    "1. flow: before any candidate, write the money flow in the player's sentence. payers: every company the sentence shows spending or buying, and the listed members of any group it names (for example the big banks). One hop only: a company that is paid in this flow is never a payer, even though it buys from others. bought: what they buy. paid: who is paid for it.",
-    "2. premise: first its claim. event: the sentence tells of one thing that happened at a point in time (a deal, an announcement, a filing, a resignation, one day's move). condition: it tells of something ongoing or repeated (a trend, a shortage, spending that continues, deals signed over time). Then say whether a source in this step or on the record shows it: shown; not_shown; or stale. Cite that finding in ref. An event is stale when the only source is old. A condition is stale only when a source shows it has ended or reversed: an old source alone never makes a condition stale. A general observation with no specific event or figure is not_applicable. When an event is not shown, or either is stale, offer no candidates.",
+    "1. flow: before any candidate, write the money flow in the player's sentence. payers: every company the sentence shows spending or buying, and the listed members of any group it names (for example the big banks). One hop only: a company that is paid in this flow is never a payer, even though it buys from others. bought: what they buy. paid: who is paid for it. A company the sentence says is losing customers, share or sales is never paid: it belongs in context.",
+    "2. premise: first its claim. event: the sentence tells of one thing that happened at a point in time (a deal, an announcement, a filing, a resignation, one day's move). condition: it tells of something ongoing or repeated (a trend, a shortage, spending that continues, deals signed over time). Then say whether a source in this step or on the record shows it: shown; not_shown; or stale. Cite that finding in ref. An event is stale when the only source is old. A condition is stale only when a source from the last year shows it has ended or reversed: an old source alone never makes a condition stale. A general observation with no specific event or figure is not_applicable. When an event is not shown, or either is stale, offer no candidates.",
     `3. findings: at most ${FORM_STEP_FINDINGS_MAX}, each one fact a search item states in at most ${FORM_FINDING_FACT_CHARS} characters, citing its item number. A fact no item states is not written.`,
-    '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. When paid holds companies on the list, take the candidates from those first. Name the listed sellers of what is being bought even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying.',
+    '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. When paid holds companies on the list, take the candidates from those first. Name the listed sellers of what is being bought even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying. ifRight: gains when the player\'s idea being right brings that company more sales; loses when the sentence describes it losing customers, share or sales. Only a company that gains is a candidate: a company the sentence says is losing belongs in context, not in paid.',
     `5. context: the other companies named or found (a buyer, a partner, a competitor, a company off the list), at most ${FORM_MODEL_CONTEXT_MAX}, each with one line on why.`,
     '6. plain: one or two plain sentences on what the search shows. When no company on the list is paid, say so plainly.',
   ],
   link: [
     'This step confirms a link for the candidates that have no sourced link yet. For each one, write the finding from this step\'s search that shows its link, and give one link per candidate, about that one company. A finding that names several companies supports none of them.',
-    'links: one entry per candidate named below. plain: one or two plain sentences on what this search shows.',
+    'links: one entry per candidate named below, each with ifRight: gains when the player\'s idea being right brings it more sales, loses when the sentence describes it losing customers, share or sales. Only a company that gains stays a candidate. plain: one or two plain sentences on what this search shows.',
   ],
   fill: [
     'This step fills the research form for the chosen stock. Fill only the parts still open (listed below):',
@@ -83,7 +90,7 @@ export function buildFormSystemPrompt({ kind, partnerName = null, universe = gam
     `You are ${partnerOf(partnerName)}, the player's research partner on FantasyTrades. You fill one research form for the player's idea, one step at a time. You never trade or instruct the agent.`,
     '',
     'Rules (every answer):',
-    ...[...FORM_OPENING_RULES, ...FORM_HONESTY_LINES].map((r, i) => `${i + 1}. ${r}`),
+    ...[...FORM_OPENING_RULES, ...FORM_HONESTY_LINES, FORM_NAME_RULE].map((r, i) => `${i + 1}. ${r}`),
     '',
     `Stock list (the only symbols you may write, in a fact or in a symbol field; each with its company's name): ${GAME_LIST_LINE}`,
     ...(universe?.research === true ? [RESEARCH_NAMES_RULE] : []),

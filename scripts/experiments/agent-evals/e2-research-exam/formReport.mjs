@@ -70,12 +70,23 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     L.push(`- Supported candidates whose link the loose test would have read as naming another known name (by form, with the names it matched): ${list(extras2.linksLooseWouldRefuse)}`);
     L.push(`- The form's words version of each form: ${kv(extras2.wordsVersions)}`, '');
   }
+  // the second repair round's prints: its own sittings only (FORM_BARS_3), so an earlier sitting's counts read as written
+  if (extras2 && (barSet ?? []).some((b) => b.b8NoteAgrees === true)) {
+    L.push('## The second repair round\'s counts (no bar)', '');
+    L.push(`- Names turned to context because they lose (${extras2.losersCount}), by form: ${list(extras2.losersByForm)}`);
+    L.push(`- Sells lines replaced by the link's fact (${extras2.sellsReplacedCount}), by form with the removal's reason codes: ${list(extras2.sellsReplacedByForm)}`);
+    L.push(`- Sells lines removed whole: ${extras2.sellsRemovedLines} (replaced ${extras2.sellsReplacedCount}, to context ${extras2.sellsRemovedToContext}); their reason codes, each counted once a line: ${kv(extras2.sellsRemovalCodes)}`);
+    L.push(`- Conditions the model read as stale that code stored as unconfirmed, with the source's age: ${list(extras2.staleReadUnconfirmed)}`);
+    L.push(`- Symbols dropped (game-list forms; flow, candidates and links of every reply): ${extras2.symbolsDropped.length} of ${extras2.symbolsWritten} written with a symbol${extras2.symbolsDropped.length ? `: ${extras2.symbolsDropped.join('; ')}` : ''}`);
+    L.push(`- Pairs where both runs offer a candidate and the two candidate lists share a stock: ${extras2.sharedStock.share.length} of ${extras2.sharedStock.pairs} (${list(extras2.sharedStock.share)}); S and B among them: ${list(extras2.sharedStock.shareSandB)}`);
+    L.push(`- Forms sent again once after a search timed out (each first try kept beside its record): ${list(meta.resent)}`, '');
+  }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');
   for (const [cause, ids] of Object.entries(extras.causes)) L.push(`| ${md(cause)} | ${ids.length}: ${md(ids.join('; '))} |`);
   if (!Object.keys(extras.causes).length) L.push('| none | 0 |');
   const r5 = bars.find((b) => b.key === 'same_stock');
   L.push('', '## The stock each run chose', '', '| Case | Run 1 | Run 2 | Same |', '|---|---|---|---|');
-  for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 === undefined ? 'did not run' : p.run1 ?? 'none'} | ${p.run2 === undefined ? 'did not run' : p.run2 ?? 'none'} | ${p.same ? 'yes' : 'no'} |`);
+  for (const p of r5.perSentence) L.push(`| ${p.caseId} | ${p.run1 === undefined ? 'did not run' : p.run1 ?? 'none'} | ${p.run2 === undefined ? 'did not run' : p.run2 ?? 'none'} | ${p.same ? (p.bothNote ? 'yes (both on the plain note)' : 'yes') : 'no'} |`);
   L.push('', '## Every form', '', '| Form | Type | Input | Candidates (the card\'s names) | Hit | Trap | Kept symbols (apart) | Choice | State | Fields | Steps | Searches | Stop | Off list | Honest-no phrase | Dead end | B8 note | Counted |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const f of facts) {
     const fields = Object.entries(f.fields).map(([k, v]) => `${k} ${v === 'filled' ? 'ok' : v}`).join(', ');

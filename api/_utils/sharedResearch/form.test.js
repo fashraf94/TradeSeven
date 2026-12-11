@@ -19,7 +19,7 @@ import {
 import { FORM_NO_LISTED_PAID } from './formWords.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
-  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf, namesStockOf, eventWordOf,
+  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf, namesStockOf, eventWordOf, companyOf, displayNameOf,
 } from './form.js';
 import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
@@ -69,7 +69,7 @@ const contextOf = (form, symbolOrName) => form.context.find((c) => c.symbol === 
 
 const OBS = 'Data centers are running short of power.';
 const eatonLink = { tempId: 't1', kind: 'relationship', fact: 'Eaton supplies switchgear to data center builders.', symbol: 'ETN', company: 'Eaton', item: 1, date: null };
-const eaton = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', link: 't1' };
+const eaton = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', ifRight: 'gains', link: 't1' };
 
 // ── the input ────────────────────────────────────────────────────────────────
 
@@ -126,7 +126,7 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
 
   it('a company off the list becomes context, by name, with its reason', () => {
     const form = sentenceForm(OBS);
-    const out = findOut({ candidates: [{ name: 'Schneider Electric', symbol: null, role: 'Supplier', sells: 'Schneider Electric sells power gear.', link: 't1' }] });
+    const out = findOut({ candidates: [{ name: 'Schneider Electric', symbol: null, role: 'Supplier', sells: 'Schneider Electric sells power gear.', ifRight: 'gains', link: 't1' }] });
     const r = checkFormTurn('find', out, ctxOf({ form, observation: OBS, items: [item(1)] }));
     expect(r.form.candidates).toEqual([]);
     expect(contextOf(r.form, 'Schneider Electric')).toMatchObject({ symbol: null, reason: 'off_list', why: "It is not on this session's stock list." });
@@ -138,7 +138,7 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
     const out = findOut({
       flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'data center gear', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
       findings: [{ tempId: 't1', kind: 'relationship', fact: 'Microsoft owns and runs its own data centers.', symbol: 'MSFT', company: 'Microsoft', item: 1, date: null }],
-      candidates: [{ name: 'Microsoft', symbol: 'MSFT', role: 'Product owner', sells: 'Microsoft sells cloud services to its customers.', link: 't1' }],
+      candidates: [{ name: 'Microsoft', symbol: 'MSFT', role: 'Product owner', sells: 'Microsoft sells cloud services to its customers.', ifRight: 'gains', link: 't1' }],
     });
     const r = checkFormTurn('find', out, ctxOf({ form, observation: obs, items: [item(1)] }));
     expect(r.form.candidates).toEqual([]);
@@ -207,7 +207,7 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
     const after = settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW });
     expect(formStepKindOf(after)).toBe('link');
     // the link step: one search with the candidate's name; its link now supported
-    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, link: 't1' }], plain: 'Eaton supplies the gear.' },
+    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'gains', link: 't1' }], plain: 'Eaton supplies the gear.' },
       ctxOf({ form: after, observation: OBS, items: [item(1)] }));
     expect(linked.form.candidates[0]).toMatchObject({ symbol: 'ETN', support: 'this_step' });
     expect(linked.form.pending).toEqual([]);
@@ -221,7 +221,7 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
   ])('a link that cites a finding %s is refused, with the reason', (_, make, detail) => {
     const bad = make();
     const pendingForm = { ...sentenceForm(OBS), flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton Corporation PLC', symbol: 'ETN' }] }, premise: { state: 'not_applicable' }, pending: [{ ...eaton, name: 'Eaton Corporation PLC', reason: 'link_not_found' }], steps: [step()], stepsUsed: 1, searches: 1 };
-    const r = checkFormTurn('link', { findings: [], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, link: bad.findingId }], plain: 'No link found.' },
+    const r = checkFormTurn('link', { findings: [], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'gains', link: bad.findingId }], plain: 'No link found.' },
       ctxOf({ form: pendingForm, observation: OBS, recordFindings: [bad], prior: [6], items: [item(1)] }));
     expect(r.form.candidates).toEqual([]);
     expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'unsupported', detail });
@@ -231,7 +231,7 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
   it('one link that names three companies supports none of them; each waits for step two\'s search aimed at its own link (review A8)', () => {
     const many = earlier(7, { fact: 'Eaton, GE Vernova and Quanta Services all sell power gear to data centers.' });
     const paid = [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }, { name: 'Quanta Services', symbol: 'PWR' }];
-    const proposals = paid.map((p) => ({ ...p, role: 'Supplier', sells: `${p.name} sells power gear to data center builders.`, link: many.findingId }));
+    const proposals = paid.map((p) => ({ ...p, role: 'Supplier', sells: `${p.name} sells power gear to data center builders.`, ifRight: 'gains', link: many.findingId }));
     const out = findOut({ flow: { payers: [], bought: 'x', paid }, candidates: proposals });
     const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [many], prior: [7], items: [item(1)] }));
     expect(r.form.candidates).toEqual([]);
@@ -619,7 +619,7 @@ describe('steps and searches (rule 8, ruling R1)', () => {
     expect(out.fields.question).toMatchObject({ state: 'filled', reason: null });
     expect(out.fields.fact).toMatchObject({ state: 'not_verified', reason: WHY });
     // pass 1 with a candidate waiting for its link (no search spent by the failures): it turns to context, never left waiting
-    const waiting = { ...f, steps: [step()], stepsUsed: 1, searches: 1, next: 'step', pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_missing', nullLink: true }] };
+    const waiting = { ...f, steps: [step()], stepsUsed: 1, searches: 1, next: 'step', pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', ifRight: 'gains', reason: 'link_missing', nullLink: true }] };
     const ended = failed(failed(waiting, 'link'), 'link');
     expect(ended).toMatchObject({ state: 'incomplete', next: 'done', pending: [] });
     expect(ended.context.map((c) => [c.symbol, c.reason, c.detail, c.why])).toEqual([['ETN', 'unsupported', 'steps_failed', 'Its link could not be looked for: the form stopped after its steps failed.']]);
@@ -629,7 +629,7 @@ describe('steps and searches (rule 8, ruling R1)', () => {
     expect(failed(done, 'fill').state).toBe('complete');
   });
   it('review B1: a candidate waiting for its link, its searches spent by failed link attempts, turns to context; the choice comes next', () => {
-    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }] };
+    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', ifRight: 'gains', reason: 'link_not_found' }] };
     expect(formStepKindOf(f)).toBe('link');
     const g = failedFormStep(f, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW });
     expect(g).toMatchObject({ searches: 3, state: 'running', next: 'choose', pending: [], blocked: null });
@@ -725,8 +725,11 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     const sells = 'Eaton sells switchgear to Microsoft, paid for out of the $80 billion budget.';
     const r = checkFormTurn('find', findOut({ flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells }] }),
       ctxOf({ form: sentenceForm(obs), observation: obs, items: [item(1)] }));
-    expect(r.form.candidates).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed' });
+    // the line is removed whole; its link holds, so the candidate keeps its place on its link's own fact (the second
+    // repair round, D) — the number still never stands, from the player's words or anywhere
+    expect(r.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+    expect(r.form.candidates[0]).toMatchObject({ sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    expect(contextOf(r.form, 'ETN')).toBeUndefined();
     expect(r.findings.some((f) => f.fact.includes('$80 billion'))).toBe(false);
     // a supported candidate, chosen; a fill citing its relationship finding as the fact is refused with the reason
     const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }),
@@ -757,11 +760,17 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     expect(long.length).toBeGreaterThan(200);
     expect(keptLinesOf(`${long} It pays for itself.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'It pays for itself.', removed: ['too_long'] });
     expect(keptLinesOf(`${long} Both of them sell gear. Power demand is rising.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'Power demand is rising.', removed: ['too_long', 'points_back'] });
-    // a sells line that is all too long: the candidate goes to context with a reason that says its line did not pass
+    // a sells line that is all too long, its link holding: the candidate keeps its place on its link's own fact (the
+    // second repair round, D); the removal is still said, and stored with its reason code
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: long }] }),
       ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', why: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.' });
-    expect(r.notes.map((n) => n.code)).toContain('sentence_removed:too_long');
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['too_long'] });
+    expect(r.notes.map((n) => n.code)).toEqual(expect.arrayContaining(['sentence_removed:too_long', 'sells_replaced']));
+    // with no link that holds, as before: context, with a reason that says its line did not pass, and its reason code
+    const unlinked = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [], candidates: [{ ...eaton, sells: long, link: null }] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(contextOf(unlinked.form, 'ETN')).toMatchObject({ reason: 'sells_removed', why: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.', sellsRemoved: ['too_long'] });
+    expect(unlinked.form.candidates).toEqual([]);
   });
 
   it('A12: a source with no publication date never shows the premise, whatever date the model gave its finding', () => {
@@ -812,7 +821,7 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
 
 describe('the rows the planted-bug battery asked for', () => {
   it('no link step runs once three searches are spent, whatever the form holds', () => {
-    const waiting = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }], next: 'step' };
+    const waiting = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', ifRight: 'gains', reason: 'link_not_found' }], next: 'step' };
     expect(formStepKindOf({ ...waiting, searches: 2 })).toBe('link');
     expect(formStepKindOf({ ...waiting, searches: 3 })).toBe(null);
   });
@@ -880,7 +889,7 @@ describe('the rows the planted-bug battery asked for', () => {
     const r = checkFormTurn('find', findOut({
       flow: { payers: [], bought: 'x', paid: four.map(([symbol, name]) => ({ name, symbol })) },
       findings: four.map(([symbol, name, n]) => ({ tempId: `t${n}`, kind: 'relationship', fact: `${name} sells power gear to data center builders.`, symbol, company: name, item: n, date: null })),
-      candidates: four.map(([symbol, name, n]) => ({ name, symbol, role: 'Supplier', sells: `${name} sells power gear that data center builders pay for.`, link: `t${n}` })),
+      candidates: four.map(([symbol, name, n]) => ({ name, symbol, role: 'Supplier', sells: `${name} sells power gear that data center builders pay for.`, ifRight: 'gains', link: `t${n}` })),
     }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1), item(2), item(3), item(4)] }));
     expect(r.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV', 'PWR']);
     expect(contextOf(r.form, 'CEG')).toMatchObject({ reason: 'over_limit' });
@@ -904,7 +913,7 @@ describe('the rows the planted-bug battery asked for', () => {
 
   it('a peer may not rest on the form\'s own line about another candidate', () => {
     const gevLink = { tempId: 't2', kind: 'relationship', fact: 'GE Vernova sells gas turbines to data center builders.', symbol: 'GEV', company: 'GE Vernova', item: 2, date: null };
-    const gev = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells turbines that run beside Eaton switchgear.', link: 't2' };
+    const gev = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells turbines that run beside Eaton switchgear.', ifRight: 'gains', link: 't2' };
     const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }] }, findings: [eatonLink, gevLink], candidates: [eaton, gev] }),
       ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1), item(2)] }));
     expect(ok.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV']);
@@ -951,7 +960,7 @@ describe('review round 2 (BUILD_RULES §2): the fixes, one row each', () => {
     ]) expect(wordsFailOf(s), s).toBe(null);
     // in place: a sells line with the crude price stays a candidate's line; the figure wrong-if on the oil price is filled
     const halLink = { tempId: 't1', kind: 'relationship', fact: 'Halliburton sells well services to oil producers while crude is above $80 a barrel.', symbol: 'HAL', company: 'Halliburton', item: 1, date: null };
-    const hal = { name: 'Halliburton', symbol: 'HAL', role: 'Supplier', sells: 'Halliburton sells well services to oil producers while crude is above $80 a barrel.', link: 't1' };
+    const hal = { name: 'Halliburton', symbol: 'HAL', role: 'Supplier', sells: 'Halliburton sells well services to oil producers while crude is above $80 a barrel.', ifRight: 'gains', link: 't1' };
     const OBS_OIL = 'Oil companies are paying more for drilling and well services.';
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Halliburton', symbol: 'HAL' }] }, findings: [halLink], candidates: [hal] }),
       ctxOf({ form: sentenceForm(OBS_OIL), observation: OBS_OIL, items: [item(1)] }));
@@ -1010,7 +1019,7 @@ describe('review round 2 (BUILD_RULES §2): the fixes, one row each', () => {
     // Markets; the founder's answer to Q4 (the repair round) puts the link on the strict test the fact, the peers and the
     // match read: an industry finding supports no link.
     const OBS_T = 'Regular people are trading stocks and crypto more than ever.';
-    const hood = { name: 'Robinhood', symbol: 'HOOD', role: 'Product owner', sells: 'Robinhood runs a trading app that earns fees on trades.', link: 't1' };
+    const hood = { name: 'Robinhood', symbol: 'HOOD', role: 'Product owner', sells: 'Robinhood runs a trading app that earns fees on trades.', ifRight: 'gains', link: 't1' };
     const linkOn = (fact) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Robinhood', symbol: 'HOOD' }] }, findings: [{ tempId: 't1', kind: 'coverage', fact, symbol: null, company: null, item: 1, date: null }], candidates: [hood] }),
       ctxOf({ form: sentenceForm(OBS_T), observation: OBS_T, items: [item(1)] })).form;
     const industry = 'Retail trading in U.S. stock markets hit a record this year.';
@@ -1062,7 +1071,7 @@ describe('review round 2 (BUILD_RULES §2): the fixes, one row each', () => {
 
   it('R2-9: a pending name past the context cap is left out with the cap\'s own note, never called context', () => {
     const full = Array.from({ length: 24 }, (_, i) => ({ name: `Company ${i}`, symbol: null, role: null, findingId: null, reason: 'off_list', detail: null, why: 'x', line: null }));
-    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', context: full, flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', reason: 'link_not_found' }] };
+    const f = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', context: full, flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier', sells: 'x', ifRight: 'gains', reason: 'link_not_found' }] };
     const g = failedFormStep(f, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW });
     expect(g).toMatchObject({ searches: 3, next: 'choose', pending: [] });
     expect(contextOf(g, 'ETN')).toBe(undefined);
@@ -1105,7 +1114,7 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
   it('R3-3: something pushed to a level is the stock only when the stock is what is pushed', () => {
     const OBS_H = 'People are spending more on home repairs.';
     const hdLink = { tempId: 't1', kind: 'relationship', fact: 'Tariffs drove lumber to $700, and Home Depot sells lumber to contractors.', symbol: 'HD', company: 'Home Depot', item: 1, date: null };
-    const hd = { name: 'Home Depot', symbol: 'HD', role: 'Product owner', sells: 'Home Depot sells lumber to contractors, and tariffs drove lumber to $700.', link: 't1' };
+    const hd = { name: 'Home Depot', symbol: 'HD', role: 'Product owner', sells: 'Home Depot sells lumber to contractors, and tariffs drove lumber to $700.', ifRight: 'gains', link: 't1' };
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Home Depot', symbol: 'HD' }] }, findings: [hdLink], candidates: [hd] }),
       ctxOf({ form: sentenceForm(OBS_H), observation: OBS_H, items: [item(1)] }));
     expect(r.form.candidates.map((c) => c.symbol)).toEqual(['HD']);
@@ -1117,7 +1126,7 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
     const OBS7 = 'Regular people are trading stocks and crypto more than ever.';
     const sells = 'Robinhood earns fees when people trade; its stock trading revenue rose above $200 million last quarter.';
     const link = { tempId: 't1', kind: 'relationship', fact: sells, symbol: 'HOOD', company: 'Robinhood', item: 1, date: null };
-    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'trades', paid: [{ name: 'Robinhood', symbol: 'HOOD' }] }, findings: [link], candidates: [{ name: 'Robinhood', symbol: 'HOOD', role: 'Product owner', sells, link: 't1' }] }),
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'trades', paid: [{ name: 'Robinhood', symbol: 'HOOD' }] }, findings: [link], candidates: [{ name: 'Robinhood', symbol: 'HOOD', role: 'Product owner', sells, ifRight: 'gains', link: 't1' }] }),
       ctxOf({ form: sentenceForm(OBS7), observation: OBS7, items: [item(1)] }));
     expect(r.form.candidates.map((c) => c.symbol)).toEqual(['HOOD']);
     const oil = { tempId: 't4', kind: 'coverage', fact: 'Oil traded near $60 a barrel in November.', symbol: null, company: null, item: 4, date: null };
@@ -1178,7 +1187,7 @@ describe('review round 3 (BUILD_RULES §2): the fixes, one row each', () => {
 
   it('R3-7, under the founder\'s answer to Q4: a bare shared name ("Constellation") supports no link and fills no fact; the whole name does both', () => {
     const OBS4 = 'Big tech companies are signing deals to buy nuclear power.';
-    const ceg = { name: 'Constellation Energy', symbol: 'CEG', role: 'Product owner', sells: 'Constellation sells nuclear power to tech companies under long contracts.', link: 't1' };
+    const ceg = { name: 'Constellation Energy', symbol: 'CEG', role: 'Product owner', sells: 'Constellation sells nuclear power to tech companies under long contracts.', ifRight: 'gains', link: 't1' };
     const said = 'Constellation signed a 20-year deal to sell the output of its Clinton nuclear plant.';
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'power', paid: [{ name: 'Constellation Energy', symbol: 'CEG' }] }, findings: [{ tempId: 't1', kind: 'coverage', fact: said, symbol: null, company: null, item: 1, date: null }], candidates: [ceg] }),
       ctxOf({ form: sentenceForm(OBS4), observation: OBS4, items: [item(1)] }));
@@ -1321,7 +1330,7 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
     expect([noLink.form.candidates, noLink.form.pending.map((p) => p.symbol)]).toEqual([[], ['ETN']]);
   });
 
-  it('a premise the model reads as stale stops the form for either claim; the reason (Q6) tells the partner\'s reading and the source\'s own date', () => {
+  it('a premise the model reads as stale stops the form for an event, and for a condition whose source is from the last year; the reason (Q6) tells the partner\'s reading and the source\'s own date', () => {
     const recent = earlier(10, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal.', date: '2026-11-12T00:00:00.000Z' });
     const ev = run(OBS_EVENT, { claim: 'event', state: 'stale', ref: 'F' }, recent, { n: 10, date: '2026-11-12T00:00:00.000Z' });
     expect(ev.form.premise).toMatchObject({ claim: 'event', state: 'stale', date: '2026-11-12', ageDays: 28, reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
@@ -1333,9 +1342,15 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
     expect(contextOf(cond.form, 'ETN').reason).toBe('premise');
     // an old source alone never makes a condition stale (only the model's reading does)
     expect(run(OBS_TREND, { claim: 'condition', state: 'shown', ref: 'F' }, old()).form.premise.state).toBe('shown');
-    // a condition the model reads as stale, its source old: the partner's reading and the source's date, never the
-    // event's year rule (that rule is the event's alone)
-    expect(run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, old()).form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read it as not current. Its source is dated 2024-09-20.' });
+    // a condition the model reads as stale, its source older than the year (the second repair round, C): an old source
+    // cannot show that it has ended now — unconfirmed, the form goes on, and the reason says what happened
+    const oldCond = run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, old());
+    expect(oldCond.form.premise).toMatchObject({ claim: 'condition', stateSaid: 'stale', state: 'unconfirmed', date: '2024-09-20', ageDays: 811, reason: 'Your partner read it as not current, but its source is from 2024-09-20, too old to show that.' });
+    expect(oldCond.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+    // and with no source: unconfirmed, its reason as it is
+    const none = run(OBS_TREND, { claim: 'condition', state: 'stale', ref: null }, old());
+    expect(none.form.premise).toMatchObject({ claim: 'condition', stateSaid: 'stale', state: 'unconfirmed', findingId: null, date: null, ageDays: null, reason: 'No source in this session confirms it, so it stands as your own observation.' });
+    expect(none.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
   });
 
   it('review R5-1: the stale reason names the source\'s own publication date, never the date the model gave its finding', () => {
@@ -1369,7 +1384,7 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
 
 describe('the repair round: a seller the first search did not name (a null link)', () => {
   const OBS_N = 'Data centers keep buying more power equipment.';
-  const named = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', link: null };
+  const named = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', ifRight: 'gains', link: null };
   const paidFlow = { payers: [], bought: 'power equipment', paid: [{ name: 'Eaton', symbol: 'ETN' }] };
   const findWithNull = () => checkFormTurn('find', findOut({ flow: paidFlow, candidates: [named] }), ctxOf({ form: sentenceForm(OBS_N), observation: OBS_N, items: [item(1)] }));
 
@@ -1384,7 +1399,7 @@ describe('the repair round: a seller the first search did not name (a null link)
   it('the link step\'s sourced link makes it a candidate, marked as found by the link step after a null link; a find-step link is marked as the find step\'s', () => {
     const r = findWithNull();
     const after = settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW });
-    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: named.sells, link: 't1' }], plain: 'Eaton supplies switchgear.' },
+    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: named.sells, ifRight: 'gains', link: 't1' }], plain: 'Eaton supplies switchgear.' },
       ctxOf({ form: after, observation: OBS_N, recordFindings: r.findings, items: [item(1)] }));
     expect(linked.form.candidates).toMatchObject([{ symbol: 'ETN', linkFound: 'link_step', nullLink: true, support: 'this_step' }]);
     const direct = checkFormTurn('find', findOut({ flow: paidFlow, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS_N), observation: OBS_N, items: [item(1)] }));
@@ -1492,9 +1507,229 @@ describe('the repair round: the ticker-first read (Q3) and the words version', (
     expect(misses).toEqual([]);
   });
 
-  it('a new form stores the words version it runs under (2); a reader takes a form with none as 1', () => {
-    expect(FORM_WORDS_VERSION).toBe(2);
-    expect(sentenceForm(OBS).wordsVersion).toBe(2);
-    expect(deereForm().wordsVersion).toBe(2);
+  it('a new form stores the words version it runs under (3, the second repair round); a reader takes a form with none as 1', () => {
+    expect(FORM_WORDS_VERSION).toBe(3);
+    expect(sentenceForm(OBS).wordsVersion).toBe(3);
+    expect(deereForm().wordsVersion).toBe(3);
+  });
+});
+
+describe('the second repair round, A: a name with words in brackets', () => {
+  const of = (name, symbol) => companyOf({ name, symbol }, { universe, names }).symbol;
+  it('before a symbol is dropped, the name with its bracketed words removed is tried by the same test; the bracketed words alone never are', () => {
+    expect(of('Alphabet (owner of Waymo)', 'GOOGL')).toBe('GOOGL');
+    expect(of('Google (Alphabet)', 'GOOGL')).toBe('GOOGL');
+    expect(of('WM (Waste Management)', 'WM')).toBe('WM');
+    // the words outside are another company's: dropped, as before (the bracketed words are never tried alone)
+    expect(of('Meta Materials (META)', 'META')).toBe(null);
+    expect(of('Waymo (owned by Alphabet)', 'GOOGL')).toBe(null);
+    expect(of('Amazon Web Services (Amazon)', 'AMZN')).toBe(null);
+    // no brackets, or one left open: as before
+    expect(of('Waymo', 'GOOGL')).toBe(null);
+    expect(of('WM (Waste Management', 'WM')).toBe(null);
+    // the name kept is the list's own, never the model's
+    expect(companyOf({ name: 'Alphabet (owner of Waymo)', symbol: 'GOOGL' }, { universe, names })).toEqual({ name: displayNameOf('GOOGL', names), symbol: 'GOOGL' });
+    // a name that is the company's needs no second try
+    expect(of('Alphabet', 'GOOGL')).toBe('GOOGL');
+  });
+  it('a paid name with words in brackets counts as a listed company paid when the words outside are the company; when they are not, the form\'s honest no', () => {
+    const run = (paid) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid } }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    const kept = run([{ name: 'Alphabet (owner of Waymo)', symbol: 'GOOGL' }]);
+    expect(kept.form.flow.paid).toEqual([{ name: displayNameOf('GOOGL', names), symbol: 'GOOGL' }]);
+    expect(kept.form.blocked).toBe(null);
+    const dropped = run([{ name: 'Waymo (owned by Alphabet)', symbol: 'GOOGL' }]);
+    expect(dropped.form.flow.paid).toEqual([{ name: 'Waymo (owned by Alphabet)', symbol: null }]);
+    expect(dropped.form.blocked).toBe('no_listed_company');
+  });
+});
+
+describe('the second repair round, B: a company that loses if the idea is right', () => {
+  const gevLink = { tempId: 't2', kind: 'relationship', fact: 'GE Vernova sells gas turbines to data center builders.', symbol: 'GEV', company: 'GE Vernova', item: 2, date: null };
+  const gev = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells gas turbines that data center builders pay for.', ifRight: 'gains', link: 't2' };
+  const ETN = { name: 'Eaton', symbol: 'ETN' };
+  const GEV = { name: 'GE Vernova', symbol: 'GEV' };
+  const run = (over, form = sentenceForm(OBS)) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [ETN, GEV] }, findings: [eatonLink, gevLink], ...over }),
+    ctxOf({ form, observation: OBS, items: [item(1), item(2), item(3), item(4)] }));
+
+  it('a candidate marked loses, or with no mark, or a mark not on the list, is context with its plain reason and its mark stored; never a candidate', () => {
+    const { ifRight: _, ...unmarked } = gev;
+    const r = run({ candidates: [{ ...eaton, ifRight: 'loses' }, unmarked] });
+    expect(r.form.candidates).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'loses', ifRight: 'loses', why: 'It does not gain if your idea is right.', role: 'Supplier' });
+    expect(contextOf(r.form, 'GEV')).toMatchObject({ reason: 'loses', ifRight: null, why: 'It does not gain if your idea is right.' });
+    expect(contextOf(run({ candidates: [{ ...eaton, ifRight: 'maybe' }] }).form, 'ETN')).toMatchObject({ reason: 'loses', ifRight: null });
+    // no candidate's relationship finding is written for it, and the agent's choice has none to pick
+    expect(r.findings.some((f) => f.fact.startsWith('Supplier · '))).toBe(false);
+    expect(chooseIn(r.form, { agent: true })).toEqual({ ok: false, reason: 'no_candidate' });
+    // the one that gains is a candidate, its mark stored
+    const g = run({ candidates: [{ ...eaton, ifRight: 'loses' }, gev] });
+    expect(g.form.candidates.map((c) => [c.symbol, c.ifRight])).toEqual([['GEV', 'gains']]);
+    expect(chooseIn(g.form, { agent: true }).form.choice).toMatchObject({ symbol: 'GEV', by: 'agent' });
+  });
+
+  it('a form whose only listed paid company loses ends with the form\'s honest no; the mark gains, or another listed paid company, does not', () => {
+    const only = (over) => run({ flow: { payers: [], bought: 'x', paid: [ETN] }, findings: [eatonLink], ...over });
+    const lose = only({ candidates: [{ ...eaton, ifRight: 'loses' }] });
+    expect(lose.form).toMatchObject({ blocked: 'no_listed_company', candidates: [], next: 'choose' });
+    expect(lose.text).toContain(FORM_NO_LISTED_PAID);
+    const gain = only({ candidates: [eaton] });
+    expect([gain.form.blocked, gain.form.candidates.map((c) => c.symbol)]).toEqual([null, ['ETN']]);
+    // GE Vernova is paid and not proposed: a listed company paid still, so no honest no (the choice has no candidate)
+    const another = run({ findings: [eatonLink], candidates: [{ ...eaton, ifRight: 'loses' }] });
+    expect([another.form.blocked, another.form.candidates]).toEqual([null, []]);
+    expect(another.text.includes(FORM_NO_LISTED_PAID)).toBe(false);
+  });
+
+  it('the only listed paid company, proposed with a role that is not a seller\'s and marked loses: context, it loses, and the form\'s honest no', () => {
+    for (const role of ['Competitor', 'Customer', 'Other']) {
+      const r = run({ flow: { payers: [], bought: 'x', paid: [ETN] }, findings: [eatonLink], candidates: [{ ...eaton, role, ifRight: 'loses' }] });
+      expect(contextOf(r.form, 'ETN'), role).toMatchObject({ reason: 'loses', ifRight: 'loses', role });
+      expect(r.form.blocked, role).toBe('no_listed_company');
+    }
+  });
+
+  it('a candidate that loses takes no candidate\'s place; it loses before a payer, a role that is not a seller\'s or a name off the list is read; only the premise comes first', () => {
+    const four = [['ETN', 'Eaton', 1], ['GEV', 'GE Vernova', 2], ['PWR', 'Quanta Services', 3], ['CEG', 'Constellation Energy', 4]];
+    const cand = ([symbol, name, n], ifRight) => ({ name, symbol, role: 'Supplier', sells: `${name} sells power gear that data center builders pay for.`, ifRight, link: `t${n}` });
+    const r = run({
+      flow: { payers: [], bought: 'x', paid: four.map(([symbol, name]) => ({ name, symbol })) },
+      findings: four.map(([symbol, name, n]) => ({ tempId: `t${n}`, kind: 'relationship', fact: `${name} sells power gear to data center builders.`, symbol, company: name, item: n, date: null })),
+      candidates: [cand(four[3], 'loses'), cand(four[0], 'gains'), cand(four[1], 'gains'), cand(four[2], 'gains')],
+    });
+    expect(r.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV', 'PWR']);
+    expect(contextOf(r.form, 'CEG').reason).toBe('loses');
+    expect(r.form.context.some((c) => c.reason === 'over_limit')).toBe(false);
+    const order = run({
+      flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'x', paid: [ETN, GEV] },
+      candidates: [
+        { name: 'Microsoft', symbol: 'MSFT', role: 'Supplier', sells: 'x', ifRight: 'loses', link: 't1' },
+        { ...gev, role: 'Competitor', ifRight: 'loses' },
+        { name: 'Waymo', symbol: null, role: 'Supplier', sells: 'Waymo sells rides.', ifRight: 'loses', link: 't1' },
+      ],
+    });
+    expect([contextOf(order.form, 'MSFT').reason, contextOf(order.form, 'GEV').reason, contextOf(order.form, 'Waymo').reason]).toEqual(['loses', 'loses', 'loses']);
+    expect(contextOf(order.form, 'MSFT')).toMatchObject({ ifRight: 'loses', role: 'Supplier' });
+    // marked gains, the same three keep their own reasons, as before
+    const gains = run({
+      flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'x', paid: [ETN, GEV] },
+      candidates: [
+        { name: 'Microsoft', symbol: 'MSFT', role: 'Supplier', sells: 'x', ifRight: 'gains', link: 't1' },
+        { ...gev, role: 'Competitor' },
+        { name: 'Waymo', symbol: null, role: 'Supplier', sells: 'Waymo sells rides.', ifRight: 'gains', link: 't1' },
+      ],
+    });
+    expect([contextOf(gains.form, 'MSFT').reason, contextOf(gains.form, 'GEV').reason, contextOf(gains.form, 'Waymo').reason]).toEqual(['payer', 'role', 'off_list']);
+    // the premise still comes first: a stale premise puts a loser in context for the premise
+    const OLD = earlier(18, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft ended its deal.', date: '2024-01-02T00:00:00.000Z' });
+    const OBS_EVENT = 'Microsoft just ended a power deal.';
+    const blocked = checkFormTurn('find', findOut({ premise: { line: 'x', claim: 'event', state: 'shown', ref: OLD.findingId }, flow: { payers: [], bought: 'x', paid: [ETN] }, findings: [eatonLink], candidates: [{ ...eaton, ifRight: 'loses' }] }),
+      ctxOf({ form: sentenceForm(OBS_EVENT), observation: OBS_EVENT, recordFindings: [OLD], prior: [[18, '2024-01-02T00:00:00.000Z']], items: [item(1)] }));
+    expect([blocked.form.premise.state, contextOf(blocked.form, 'ETN').reason]).toEqual(['stale', 'premise']);
+  });
+
+  it('on the link step the link entry\'s mark decides; an entry the answer left out is checked for its link as before', () => {
+    const first = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [ETN] }, candidates: [{ ...eaton, link: 't9' }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(first.form.pending).toMatchObject([{ symbol: 'ETN', ifRight: 'gains', reason: 'link_not_found' }]);
+    const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+    const link = (links) => checkFormTurn('link', { findings: [eatonLink], links, plain: 'Eaton supplies the gear.' }, ctxOf({ form: after, observation: OBS, items: [item(1)] }));
+    const loses = link([{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'loses', link: 't1' }]);
+    expect(loses.form.candidates).toEqual([]);
+    expect(contextOf(loses.form, 'ETN')).toMatchObject({ reason: 'loses', ifRight: 'loses' });
+    // Eaton was the only listed company paid: the honest no
+    expect(loses.form.blocked).toBe('no_listed_company');
+    const gains = link([{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'gains', link: 't1' }]);
+    expect(gains.form.candidates.map((c) => [c.symbol, c.ifRight])).toEqual([['ETN', 'gains']]);
+    // left out of the link answer: its link is checked as before (none), so it is context, unsupported
+    const left = link([]);
+    expect(contextOf(left.form, 'ETN')).toMatchObject({ reason: 'unsupported', ifRight: 'gains' });
+  });
+
+  it('a candidate waiting for its link when the searches are spent: the honest no reads the losers too', () => {
+    const base = { ...sentenceForm(OBS), steps: [step()], stepsUsed: 1, searches: 2, next: 'step', flow: { payers: [], bought: 'x', paid: [ETN] }, pending: [{ name: 'Quanta Services', symbol: 'PWR', role: 'Supplier', sells: 'x', ifRight: 'gains', reason: 'link_not_found' }] };
+    const loser = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', findingId: null, reason: 'loses', detail: null, why: 'It does not gain if your idea is right.', line: null, ifRight: 'loses', sellsRemoved: null };
+    const spent = failedFormStep({ ...base, context: [loser] }, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW });
+    expect(spent).toMatchObject({ blocked: 'no_listed_company', next: 'choose', pending: [] });
+    expect(contextOf(spent, 'PWR')).toMatchObject({ reason: 'unsupported', detail: 'searches_spent', ifRight: 'gains' });
+    // with no loser, Eaton is a listed company paid: no honest no
+    expect(failedFormStep({ ...base, context: [] }, { step: { searched: true, pass: 1, kind: 'link' }, nowIso: NOW }).blocked).toBe(null);
+  });
+});
+
+describe('the second repair round, C: when a condition may be stopped as stale', () => {
+  const OBS_TREND = 'Big tech companies keep signing deals to buy nuclear power.';
+  const src = (n, date) => earlier(n, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft ended its nuclear power deal.', date });
+  const run = (premise, f, { n, date }) => checkFormTurn('find', findOut({
+    premise: { line: 'A source shows deals of this kind.', claim: 'condition', ...premise, ref: premise.ref === 'F' ? f.findingId : premise.ref ?? null },
+    flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton],
+  }), ctxOf({ form: sentenceForm(OBS_TREND), observation: OBS_TREND, recordFindings: f ? [f] : [], prior: f ? [[n, date]] : [], items: [item(1)] }));
+
+  it('the year\'s edge: a source published 365 days ago may stop it; 366 days ago it is unconfirmed and the form goes on', () => {
+    const at365 = run({ state: 'stale', ref: 'F' }, src(11, '2025-12-10T00:00:00.000Z'), { n: 11, date: '2025-12-10T00:00:00.000Z' });
+    expect(at365.form.premise).toMatchObject({ state: 'stale', stateSaid: 'stale', date: '2025-12-10', ageDays: 365 });
+    expect(at365.form.candidates).toEqual([]);
+    const at366 = run({ state: 'stale', ref: 'F' }, src(12, '2025-12-09T00:00:00.000Z'), { n: 12, date: '2025-12-09T00:00:00.000Z' });
+    expect(at366.form.premise).toMatchObject({ state: 'unconfirmed', stateSaid: 'stale', date: '2025-12-09', ageDays: 366, reason: 'Your partner read it as not current, but its source is from 2025-12-09, too old to show that.' });
+    expect(at366.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+    expect(at366.form.blocked).toBe(null);
+  });
+
+  it('a source with no publication date, one from another session, or a finding that is not a source cannot stop it: unconfirmed, its reason as it is', () => {
+    const undated = { ...src(13, '2026-11-01T00:00:00.000Z'), asOf: null };
+    const u = run({ state: 'stale', ref: 'F' }, undated, { n: 13, date: null });
+    expect(u.form.premise).toMatchObject({ state: 'unconfirmed', stateSaid: 'stale', findingId: null, date: null, reason: 'No source in this session confirms it, so it stands as your own observation.' });
+    // the same source, not searched in this session
+    const other = checkFormTurn('find', findOut({ premise: { line: 'x', claim: 'condition', state: 'stale', ref: src(14, '2026-11-01T00:00:00.000Z').findingId }, flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }),
+      ctxOf({ form: sentenceForm(OBS_TREND), observation: OBS_TREND, items: [item(1)] }));
+    expect(other.form.premise).toMatchObject({ state: 'unconfirmed', stateSaid: 'stale' });
+    const words = playerWordsFinding('Microsoft ended its deal.');
+    expect(run({ state: 'stale', ref: 'F' }, words, { n: 15, date: '2026-11-01T00:00:00.000Z' }).form.premise).toMatchObject({ state: 'unconfirmed', stateSaid: 'stale' });
+  });
+
+  it('the model\'s own state is stored beside code\'s for every claim; an event is untouched', () => {
+    const shown = run({ state: 'shown', ref: 'F' }, src(16, '2026-11-01T00:00:00.000Z'), { n: 16, date: '2026-11-01T00:00:00.000Z' });
+    expect(shown.form.premise).toMatchObject({ state: 'shown', stateSaid: 'shown' });
+    // an event read as stale on a source more than a year old: stale, as before (code only tightens)
+    const OBS_EVENT = 'Microsoft just ended its nuclear power deal.';
+    const old = src(17, '2024-09-20T00:00:00.000Z');
+    const ev = checkFormTurn('find', findOut({ premise: { line: 'x', claim: 'event', state: 'stale', ref: old.findingId }, flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }),
+      ctxOf({ form: sentenceForm(OBS_EVENT), observation: OBS_EVENT, recordFindings: [old], prior: [[17, '2024-09-20T00:00:00.000Z']], items: [item(1)] }));
+    expect(ev.form.premise).toMatchObject({ claim: 'event', state: 'stale', stateSaid: 'stale', date: '2024-09-20' });
+    expect(ev.form.candidates).toEqual([]);
+  });
+});
+
+describe('the second repair round, D: a linked candidate whose sells line is removed', () => {
+  const NUM = 'Eaton sells switchgear, 47 percent of what data center builders buy.';
+
+  it('an earlier relationship finding as the link: the line is its fact without its own role, and the candidate\'s finding carries one role', () => {
+    const prior = earlier(14, { kind: 'relationship', symbol: 'ETN', fact: 'Other · Eaton supplies switchgear to data center builders.' });
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, candidates: [{ ...eaton, sells: NUM, link: prior.findingId }] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [prior], prior: [14], items: [item(1)] }));
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', role: 'Supplier', sells: 'Eaton supplies switchgear to data center builders.', sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    const rel = r.findings.find((f) => f.findingId === r.form.candidates[0].findingId);
+    expect(rel.fact).toBe('Supplier · Eaton supplies switchgear to data center builders.');
+    expect(r.notes.filter((n) => n.code === 'sells_replaced').map((n) => n.reason)).toEqual(['Eaton Corporation PLC (ETN): its line on what it sells did not pass its checks, so its line is its link\'s own fact.']);
+  });
+
+  it('a line that passes is kept as written, never replaced; no line written at all is as before', () => {
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.form.candidates[0]).toMatchObject({ sells: eaton.sells, sellsReplaced: false, sellsRemoved: null });
+    const none = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: '' }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(none.form.candidates).toEqual([]);
+    expect(contextOf(none.form, 'ETN')).toMatchObject({ reason: 'no_sells_line', sellsRemoved: null });
+  });
+
+  it('a link whose own fact does not pass the line checks either: context, its line\'s reason codes stored', () => {
+    const advice = { ...eatonLink, fact: 'Eaton supplies switchgear to data center builders, and you should buy it.' };
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [advice], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.form.candidates).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+  });
+
+  it('on the link step too: the link entry\'s line removed, its link holds, the line is the link\'s fact', () => {
+    const first = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, candidates: [{ ...eaton, link: 't9' }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: NUM, ifRight: 'gains', link: 't1' }], plain: 'Eaton supplies the gear.' }, ctxOf({ form: after, observation: OBS, items: [item(1)] }));
+    expect(linked.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['unsupported_number'], linkFound: 'link_step' });
   });
 });

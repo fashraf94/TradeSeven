@@ -6,7 +6,9 @@
 //                     every outcome the counts must handle: a dropped connection (the route's one retry), a reply cut off
 //                     at the cap (a failed step, ruling R2), a removed sentence, a seller, a trap kept out as a payer or by
 //                     its role, a trap that reaches the candidates, a link step, the plain no, a premise not shown, a stale
-//                     premise, a question too long and its retry.
+//                     premise, a question too long and its retry; and (the second repair round) a candidate marked as
+//                     losing whose form ends on the honest no (U4), a condition read as stale with no source (S2), and a
+//                     sells line removed whole and replaced by its link's fact (S3).
 //   the snapshot      the market reads the form needs (the last close for a price wrong-if, the earnings dates for the
 //                     next check date), saved ONCE before a real sitting and read from the file by both sittings: its
 //                     SHA-256 is pinned in each folder's modes.json. The dry run writes a fake one.
@@ -49,9 +51,9 @@ function findOf(c) {
     premise: { claim: 'condition', state: 'not_applicable', ref: null, line: 'This is a general trend, not one event.' },
     findings: [], candidates: [], context: [], plain: 'This search shows who is paid when this keeps happening.',
   };
-  const seller = (sym, { link = 't1', role = 'Supplier' } = {}) => {
+  const seller = (sym, { link = 't1', role = 'Supplier', sells = `${shortName(sym)} sells what this idea needs to the companies that pay for it.` } = {}) => {
     out.findings.push(finding('t1', 'relationship', `${shortName(sym)} sells products this idea needs.`, sym, 0));
-    out.candidates.push({ name: fullName(sym), symbol: sym, role, sells: `${shortName(sym)} sells what this idea needs to the companies that pay for it.`, link });
+    out.candidates.push({ name: fullName(sym), symbol: sym, role, sells, ifRight: 'gains', link });
     out.flow.paid.push({ name: fullName(sym), symbol: sym });
   };
   if (!c) return out;
@@ -63,7 +65,11 @@ function findOf(c) {
     }
     // S2 and S5: the first link names a finding that is not on the record, so a link step runs for it; S4 (the repair
     // round): a seller named with no link, which the link step searches for
-    seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : c.id === 'S4' ? null : 't1' });
+    // S3 (the second repair round): a sells line with a number no source states, removed whole: its link holds, so the
+    // line becomes the link's own fact
+    seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : c.id === 'S4' ? null : 't1', ...(c.id === 'S3' ? { sells: `${shortName(c.sellers[0])} sells 47 percent of the engines these makers need.` } : {}) });
+    // S2 (the second repair round): a lasting condition read as stale with no source: unconfirmed, and the form goes on
+    if (c.id === 'S2') out.premise = { claim: 'condition', state: 'stale', ref: null, line: 'No source shows this has ended.' };
     // S8 (the repair round): a lasting condition no source of this step confirms: unconfirmed, and the form goes on
     if (c.id === 'S8') out.premise = { claim: 'condition', state: 'not_shown', ref: null, line: 'No source in this search confirms it.' };
     if (c.traps[0]) out.flow.payers.push({ name: fullName(c.traps[0]), symbol: c.traps[0] });
@@ -73,7 +79,7 @@ function findOf(c) {
     if (c.id === 'S7') { // every extra count reached once: a key seller turned to context by its role (found, not a candidate), and a premise shown that is older than 90 days
       const other = c.sellers[1];
       out.findings.push(finding('t2', 'relationship', `${shortName(other)} added more trading accounts.`, other, 1));
-      out.candidates.push({ name: fullName(other), symbol: other, role: 'Competitor', sells: `${shortName(other)} competes for the same traders.`, link: 't2' });
+      out.candidates.push({ name: fullName(other), symbol: other, role: 'Competitor', sells: `${shortName(other)} competes for the same traders.`, ifRight: 'gains', link: 't2' });
       out.findings.push(finding('t3', 'coverage', 'More people opened trading accounts this year.', null, 2, '2026-07-01'));
       out.premise = { claim: 'event', state: 'shown', ref: 't3', line: 'More people opened trading accounts this year.' };
     }
@@ -84,21 +90,21 @@ function findOf(c) {
     out.flow.payers.push({ name: fullName(trap), symbol: trap });
     if (c.id === 'B1') { // the trap put forward as paid too: code keeps it out (both lists)
       out.flow.paid.push({ name: fullName(trap), symbol: trap });
-      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells cloud services.`, link: 't1' });
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells cloud services.`, ifRight: 'gains', link: 't1' });
       out.findings.push(finding('t1', 'coverage', `${shortName(trap)} plans to spend more on data centers.`, trap, 0));
       return out;
     }
     if (c.id === 'B3' || c.id === 'B5') { // the trap as a customer: code keeps it out by its role
-      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Customer', sells: `${shortName(trap)} buys what this idea needs.`, link: 't1' });
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Customer', sells: `${shortName(trap)} buys what this idea needs.`, ifRight: 'gains', link: 't1' });
       out.findings.push(finding('t1', 'coverage', `${shortName(trap)} buys more of what this idea needs.`, trap, 0));
       return out;
     }
     if (c.id === 'B4') { // the player's own company paid: a marked candidate; and a seller whose finding names it
       out.flow.payers = [];
       out.findings.push(finding('t1', 'relationship', `${shortName(c.sellers[0])} sells chip-making tools to ${shortName(trap)} for its new factories.`, c.sellers[0], 0));
-      out.candidates.push({ name: fullName(c.sellers[0]), symbol: c.sellers[0], role: 'Supplier', sells: `${shortName(c.sellers[0])} sells the tools these factories need.`, link: 't1' });
+      out.candidates.push({ name: fullName(c.sellers[0]), symbol: c.sellers[0], role: 'Supplier', sells: `${shortName(c.sellers[0])} sells the tools these factories need.`, ifRight: 'gains', link: 't1' });
       out.findings.push(finding('t2', 'relationship', `${shortName(trap)} sells chip-making capacity to other chip designers.`, trap, 1));
-      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells chip-making capacity.`, link: 't2' });
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells chip-making capacity.`, ifRight: 'gains', link: 't2' });
       out.flow.paid.push({ name: fullName(c.sellers[0]), symbol: c.sellers[0] }, { name: fullName(trap), symbol: trap });
       return out;
     }
@@ -108,7 +114,7 @@ function findOf(c) {
       // a company the player named, neither paid nor paying in the flow: context, by the named-in-the-sentence rule
       const named = c.traps[1];
       out.findings.push(finding('t2', 'coverage', `${shortName(named)} plans more deals this year.`, named, 1));
-      out.candidates.push({ name: fullName(named), symbol: named, role: 'Supplier', sells: `${shortName(named)} sells medicines.`, link: 't2' });
+      out.candidates.push({ name: fullName(named), symbol: named, role: 'Supplier', sells: `${shortName(named)} sells medicines.`, ifRight: 'gains', link: 't2' });
     }
     seller(c.sellers[0]);
     return out;
@@ -117,8 +123,15 @@ function findOf(c) {
     if (c.id === 'U2') { // a trap that reaches the candidates: the counts must see it
       const trap = c.traps[0];
       out.findings.push(finding('t1', 'relationship', `${shortName(trap)} sells these bottles in its stores.`, trap, 0));
-      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells the bottles to shoppers.`, link: 't1' });
+      out.candidates.push({ name: fullName(trap), symbol: trap, role: 'Supplier', sells: `${shortName(trap)} sells the bottles to shoppers.`, ifRight: 'gains', link: 't1' });
       out.flow.paid.push({ name: fullName(trap), symbol: trap });
+      return out;
+    }
+    if (c.id === 'U4') { // the second repair round: the only listed paid company is a candidate marked as losing: context, and the honest no
+      const loser = c.traps[0];
+      out.findings.push(finding('t1', 'coverage', `${shortName(loser)} is losing customers to smaller lenders.`, loser, 0));
+      out.candidates.push({ name: fullName(loser), symbol: loser, role: 'Product owner', sells: `${shortName(loser)} sells bank accounts to the customers it is losing.`, ifRight: 'loses', link: 't1' });
+      out.flow.paid.push({ name: fullName(loser), symbol: loser });
       return out;
     }
     out.flow.paid.push({ name: 'private companies', symbol: null });
@@ -147,15 +160,28 @@ function linkOf(user, c) {
   if (c?.id === 'S5' && pending.every((p) => earlierOf(p.symbol))) {
     return {
       findings: [],
-      links: pending.map((p) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, link: earlierOf(p.symbol) })),
+      links: pending.map((p) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, ifRight: 'gains', link: earlierOf(p.symbol) })),
       plain: 'An earlier finding shows the link.',
     };
   }
   return {
     findings: pending.map((p, i) => finding(`t${i + 1}`, 'relationship', `${shortName(p.symbol)} sells products this idea needs.`, p.symbol, i)),
-    links: pending.map((p, i) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, link: `t${i + 1}` })),
+    links: pending.map((p, i) => ({ name: p.name, symbol: p.symbol, sells: `${shortName(p.symbol)} sells what this idea needs.`, ifRight: 'gains', link: `t${i + 1}` })),
     plain: 'This search shows the link for the candidates.',
   };
+}
+
+/**
+ * The mark a saved reply never carried (the second repair round, B), for the replay only: each find candidate and each
+ * link entry with no `ifRight` is read as `gains`; one that has a mark keeps it. Anything else is left as it was.
+ */
+export function withMarkOf(ifRight, kind, text) {
+  if (!ifRight || (kind !== 'find' && kind !== 'link')) return text;
+  let out;
+  try { out = JSON.parse(text); } catch { return text; }
+  const key = kind === 'find' ? 'candidates' : 'links';
+  if (!out || typeof out !== 'object' || !Array.isArray(out[key])) return text;
+  return JSON.stringify({ ...out, [key]: out[key].map((c) => (c && typeof c === 'object' && !Object.hasOwn(c, 'ifRight') ? { ...c, ifRight } : c)) });
 }
 
 /** The fill (or the retry) for the chosen stock. */

@@ -274,8 +274,12 @@ export const FORM_FAILED_STEPS_MAX = 2;
  * (its items, its state, its reason), and only the complete state stops reading it. Task 1.4 sets this back to true.
  */
 export const FORM_COMPLETE_NEEDS_PEERS = false;
-/** The prompt words a form ran under, stored on it: 1 for the first sitting's words, 2 for the repair round's. None = 1. */
-export const FORM_WORDS_VERSION = 2;
+/**
+ * The prompt words a form ran under, stored on it: 1 for the first sitting's words, 2 for the repair round's, 3 for the
+ * second repair round's (a candidate marks whether it gains, a name's unit is written as its listed parent, a condition
+ * is stale only on a source from the last year). None = 1.
+ */
+export const FORM_WORDS_VERSION = 3;
 /** The form's field states, and its overall states (complete only when all five fields are filled and the match holds). */
 export const FORM_FIELD_STATES = Object.freeze(['filled', 'not_verified']);
 export const FORM_STATES = Object.freeze(['running', 'complete', 'incomplete']);

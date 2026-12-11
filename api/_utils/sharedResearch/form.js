@@ -39,7 +39,7 @@ import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
 import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_CONFIDENCE_ASKED, FORM_RELATIVE_DATE, FORM_NO_LISTED_PAID } from './formWords.js';
 import { BUILDER_FORECAST } from './thesisWords.js';
-import { FORM_FINDING_KINDS, PREMISE_STATES } from './formSchema.js';
+import { FORM_FINDING_KINDS, PREMISE_STATES, FORM_IF_RIGHT } from './formSchema.js';
 import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -118,15 +118,27 @@ function symbolByName(name, universe) {
   return found ? resolveSymbol(found, universe) : null;
 }
 
+/** A name with its words in brackets removed: "WM (Waste Management)" → "WM". */
+const outsideBracketsOf = (name) => clean(String(name ?? '').replace(/\s*\([^)]*\)\s*/g, ' '));
+
 /**
  * A company the model wrote as `{ name, symbol }` → `{ name, symbol }` on the session's list, or with symbol null. A
  * symbol stands only when the name (if any) is that company's; else the name is looked up (fault 1), then read as a
  * ticker written as a name.
+ *
+ * The second repair round (the founder's answer to Q-A): before the symbol is dropped, the name with its words in
+ * brackets removed is tried by the same test — the identity test, then the name lookups — and the symbol stands when
+ * that name is the company: a name that would have passed had it been written without its note. Never the bracketed
+ * words alone: "Meta Materials (META)" is not Meta Platforms, and stays refused.
  */
 export function companyOf(raw, { universe = gameUniverse, names = {} } = {}) {
   const name = clean(raw?.name).slice(0, 120);
   let symbol = resolveSymbol(clean(raw?.symbol), universe);
-  if (symbol !== null && name && !isSameCompany(name, { symbol, name: displayNameOf(symbol, names) }, universe)) symbol = null;
+  const isIt = (n, s) => isSameCompany(n, { symbol: s, name: displayNameOf(s, names) }, universe) || (symbolByName(n, universe) ?? nameAsTickerOf(n, universe)) === s;
+  if (symbol !== null && name && !isSameCompany(name, { symbol, name: displayNameOf(symbol, names) }, universe)) {
+    const outside = outsideBracketsOf(name);
+    if (!(outside && outside !== name && isIt(outside, symbol))) symbol = null;
+  }
   if (symbol === null && name) symbol = symbolByName(name, universe) ?? nameAsTickerOf(name, universe);
   return { name: symbol ? displayNameOf(symbol, names) : name, symbol };
 }
@@ -546,8 +558,26 @@ const CONTEXT_REASONS = Object.freeze({
   not_in_flow: 'It is neither paying nor paid in this idea.',
   not_proposed: 'It is paid in this idea, but it was not proposed as a candidate.',
   over_limit: 'Only three candidates are kept.',
+  loses: 'It does not gain if your idea is right.',
 });
 const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
+/**
+ * One context entry. `ifRight`: the mark the model gave the name when it proposed it as a candidate (gains, loses), null
+ * when it gave none or did not propose it; `sellsRemoved`: the reason codes of a sells line removed whole (the second
+ * repair round, B and D).
+ */
+const contextEntryOf = (c, reason, extra = {}) => ({
+  name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null,
+  why: contextWhyOf(reason, extra.detail), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
+});
+/** The mark a proposal carries, or null when it carries none the list holds. */
+const ifRightOf = (x) => (FORM_IF_RIGHT.includes(x?.ifRight) ? x.ifRight : null);
+/**
+ * Does the flow hold a company on the list that is paid? A paid name that was a candidate the model marked as not
+ * gaining (context, `loses`) is not one (the second repair round, B): a form whose only listed paid company loses ends
+ * with the form's honest no.
+ */
+const listedPaidOf = (flow, losing) => (flow?.paid ?? []).some((c) => c.symbol && !losing.some((l) => sameCompany(l, c)));
 
 /**
  * The word of the closed list (FORM_EVENT_WORDS) the player's sentence holds — a whole word in any case, "this week" as
@@ -571,21 +601,33 @@ const UNCONFIRMED = 'No source in this session confirms it, so it stands as your
  *   - a condition: a sourced finding of this session with a publication date shows it at any age (`shown`, with
  *     `lastConfirmed`, that date, and its age); with none it is `unconfirmed` and stands as the player's observation,
  *     which does not stop the form;
- *   - either, read as stale by the model: stale still (an old source alone never makes a condition stale — the prompt
- *     says so; a stale condition is one a source shows has ended or reversed).
+ *   - an event read as stale by the model: stale still (code only tightens);
+ *   - a condition read as stale by the model (the second repair round, C): stale only on a sourced finding of this session
+ *     published within FORM_PREMISE_STALE_DAYS of today (a stale condition is one a source from the last year shows has
+ *     ended or reversed). An older source, an undated one, or none cannot show that it has ended now: the premise is
+ *     `unconfirmed` and the form goes on, the reason saying what happened.
+ * The model's own state is stored beside code's (`stateSaid`).
  */
 function premiseOf(raw, { resolveRef, urls, todayEt, observation = '' }) {
   const claimSaid = FORM_PREMISE_CLAIMS.includes(raw?.claim) ? raw.claim : null;
   const forcedBy = eventWordOf(observation);
   const claim = forcedBy === null && claimSaid === 'condition' ? 'condition' : 'event';
-  const as = (p) => ({ claim, claimSaid, forcedBy, lastConfirmed: null, ...p });
   const said = PREMISE_STATES.includes(raw?.state) ? raw.state : 'not_applicable';
+  const as = (p) => ({ claim, claimSaid, stateSaid: said, forcedBy, lastConfirmed: null, ...p });
   const f = resolveRef(raw?.ref);
   if (said === 'not_applicable') return as({ state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null });
   if (claim === 'condition' && said !== 'stale') {
     const published = said === 'shown' && isSearchFinding(f, urls) ? publishedDayOf(f, urls) : null;
     if (!published) return as({ state: 'unconfirmed', findingId: null, date: null, ageDays: null, reason: UNCONFIRMED });
     return as({ state: 'shown', findingId: f.findingId, date: published, ageDays: daysBetween(published, todayEt), lastConfirmed: published, reason: null });
+  }
+  if (claim === 'condition') {
+    // read as stale: its source's own publication date (never the fact's date, never the model's), within the year
+    const published = isSearchFinding(f, urls) ? publishedDayOf(f, urls) : null;
+    if (!published) return as({ state: 'unconfirmed', findingId: null, date: null, ageDays: null, reason: UNCONFIRMED });
+    const ageDays = daysBetween(published, todayEt);
+    if (ageDays > FORM_PREMISE_STALE_DAYS) return as({ state: 'unconfirmed', findingId: f.findingId, date: published, ageDays, reason: `Your partner read it as not current, but its source is from ${published}, too old to show that.` });
+    return as({ state: 'stale', findingId: f.findingId, date: published, ageDays, reason: `Your partner read it as not current. Its source is dated ${published}.` });
   }
   if (said === 'not_shown') return as({ state: 'not_shown', findingId: f?.findingId ?? null, date: null, ageDays: null, reason: 'No source in this session shows the event or figure in your words.' });
   if (!isSearchFinding(f, urls)) return as({ state: 'not_shown', findingId: null, date: null, ageDays: null, reason: 'No sourced finding from this session shows the event or figure in your words.' });
@@ -601,7 +643,7 @@ function premiseOf(raw, { resolveRef, urls, todayEt, observation = '' }) {
   // code only tightens the partner's reading: a premise it read as stale stays stale, whatever the dates say (Q6: the
   // founder's words — "the event" for an event, "it" for a condition (the founder's ruling after the STOP) — the partner's reading
   // and the source's own publication date, never "more than a year old" and never the model's date for its finding:
-  // review R5-1)
+  // review R5-1). Since the second repair round (C) a condition read as stale is settled above, so only an event reaches here
   if (said === 'stale') return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `Your partner read ${claim === 'event' ? 'the event' : 'it'} as not current. Its source is dated ${published}.` });
   return as({ state: 'shown', findingId: f.findingId, date, ageDays, reason: null });
 }
@@ -659,7 +701,7 @@ function passOneOf(kind, output, x) {
       notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail)})` });
       return;
     }
-    context.push({ name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null, why: contextWhyOf(reason, extra.detail), line: extra.line ?? null });
+    context.push(contextEntryOf(c, reason, extra));
     notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
   };
   const known = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed(), ...x.pendingNames].filter((c) => c.name || c.symbol);
@@ -677,6 +719,8 @@ function passOneOf(kind, output, x) {
   const both = (c) => inList(flow.payers, c) && inList(flow.paid, c);
 
   const pending = [];
+  // the candidates marked as not gaining: this step's and the steps' before (B)
+  const losing = context.filter((p) => p.reason === 'loses');
   const proposals = kind === 'find' ? (output.candidates ?? []) : form.pending.map((p) => ({ ...p, fromPending: true }));
   const links = kind === 'link' ? (output.links ?? []) : [];
   for (const raw of proposals) {
@@ -685,8 +729,15 @@ function passOneOf(kind, output, x) {
     const role = RELATIONSHIP_ROLES.includes(raw.role) ? raw.role : 'Other';
     const linkRaw = kind === 'link' ? links.find((l) => sameCompany(company(l), c)) ?? null : raw;
     const sellsRaw = clean(linkRaw?.sells) || clean(raw.sells);
-    const by = { role, findingId: null };
+    // gains or loses (B): the link entry's mark on the link step, else the proposal's (a pending candidate keeps the
+    // find step's mark; one the link answer left out goes on to its link check, as before)
+    const mark = ifRightOf(kind === 'link' && linkRaw ? linkRaw : raw);
+    const by = { role, findingId: null, ifRight: mark };
     if (blocks) { addContext(c, 'premise', by); continue; }
+    // only a company that gains if the idea is right is a candidate (the second repair round, B): one marked as losing, or
+    // with no mark, goes to context with that reason before any other check, so a paid name that is such a candidate never
+    // counts as a listed company paid, whatever role it was given; it never takes a candidate's place
+    if (mark !== 'gains') { addContext(c, 'loses', by); losing.push(c); continue; }
     if (both(c)) { addContext(c, 'both_lists', by); continue; }
     if (inList(flow.payers, c)) { addContext(c, 'payer', by); continue; }
     const player = namedByPlayer(c);
@@ -700,10 +751,23 @@ function passOneOf(kind, output, x) {
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known() });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
-    const sells = lineOf(sellsRaw, 'candidates', { held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
+    const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
+    notes.push(...notesOfRemoved(kept.removed, 'candidates'));
+    // a line it wrote and removed whole: the reason codes of its removal, stored (D)
+    const sellsRemoved = !kept.text && sellsRaw ? kept.removed : null;
+    let sells = kept.text;
+    // a candidate whose link holds keeps its place when its line is removed whole: its line becomes the link finding's
+    // own fact, under the same role, when that fact passes the line checks itself (the second repair round, D). A
+    // relationship finding's fact is stored after its own role ("Other · …"): the line is the fact without it, so the
+    // candidate's role is the only one. With no link, or no line written at all, nothing changes
+    const replaced = !sells && Boolean(sellsRaw) && link.ok ? keptLinesOf(splitRole(link.finding.fact).rest, { partnerName, scan, held: [link.finding], max: FIELD_TEXT_MAX }).text : null;
+    if (replaced) {
+      sells = replaced;
+      notes.push({ code: 'sells_replaced', field: 'candidates', reason: `${labelOf(c)}: its line on what it sells did not pass its checks, so its line is its link's own fact.` });
+    }
     // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10)
-    if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null }); continue; }
-    const candidate = { symbol: c.symbol, name: c.name, role, sells };
+    if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null, sellsRemoved }); continue; }
+    const candidate = { symbol: c.symbol, name: c.name, role, sells, ifRight: mark, sellsReplaced: Boolean(replaced), sellsRemoved: replaced ? sellsRemoved : null };
     if (!link.ok) {
       // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
       if (kind === 'find') { pending.push({ ...candidate, reason: link.reason, nullLink }); continue; }
@@ -724,7 +788,7 @@ function passOneOf(kind, output, x) {
   const linkStepLeft = kind === 'find' && pending.length > 0 && form.searches + 1 < FORM_SEARCHES_MAX;
   const waiting = linkStepLeft ? pending : [];
   // no link step can run (failed attempts spent the searches): a candidate named with no link was never looked for
-  if (!linkStepLeft) for (const p of pending) addContext(p, p.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { role: p.role, detail: p.nullLink ? 'searches_spent' : p.reason });
+  if (!linkStepLeft) for (const p of pending) addContext(p, p.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { role: p.role, detail: p.nullLink ? 'searches_spent' : p.reason, ifRight: p.ifRight });
 
   // every payer and every paid name not kept, and the model's own context names
   if (kind === 'find') {
@@ -740,7 +804,7 @@ function passOneOf(kind, output, x) {
   }
   candidates = candidates.slice(0, FORM_CANDIDATES_MAX);
   const ended = !linkStepLeft;
-  const listedPaid = flow.paid.some((c) => c.symbol);
+  const listedPaid = listedPaidOf(flow, losing);
   const blocked = ended && candidates.length === 0 && !listedPaid && !blocks ? 'no_listed_company' : null;
   const plain = lineOf(output.plain, 'plain');
   const contextLines = kind === 'find' ? context.filter((c) => c.line).map((c) => `${labelOf(c)}: ${c.line}`) : [];
@@ -1107,7 +1171,7 @@ function failedOutOf(form) {
       notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(p)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${why})` });
       continue;
     }
-    context.push({ name: p.name, symbol: p.symbol, role: p.role ?? null, findingId: null, reason: 'unsupported', detail: 'steps_failed', why, line: null });
+    context.push(contextEntryOf(p, 'unsupported', { role: p.role, detail: 'steps_failed', ifRight: p.ifRight }));
     notes.push({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${why}` });
   }
   return withNotes({ ...form, fields, context, pending: [], state: 'incomplete', next: 'done' }, notes);
@@ -1138,11 +1202,11 @@ function searchesSpentOf(form) {
       notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(p)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${why})` });
       continue;
     }
-    context.push({ name: p.name, symbol: p.symbol, role: p.role ?? null, findingId: null, reason: 'unsupported', detail: 'searches_spent', why, line: null });
+    context.push(contextEntryOf(p, 'unsupported', { role: p.role, detail: 'searches_spent', ifRight: p.ifRight }));
     notes.push({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${why}` });
   }
   const premiseBlocks = form.premise?.state === 'not_shown' || form.premise?.state === 'stale';
-  const listedPaid = (form.flow?.paid ?? []).some((c) => c.symbol);
+  const listedPaid = listedPaidOf(form.flow, context.filter((c) => c.reason === 'loses'));
   const blocked = form.candidates.length === 0 && !listedPaid && !premiseBlocks ? 'no_listed_company' : form.blocked;
   return withNotes({ ...form, context, pending: [], blocked, next: 'choose' }, notes);
 }

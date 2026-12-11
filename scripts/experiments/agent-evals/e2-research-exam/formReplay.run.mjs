@@ -11,6 +11,10 @@
 //   (a sitting of the form's first words never runs again: its saved replies are replayed under the repair round's
 //   sitting on the same cases, form-a2 for form-a and form-a2-fresh for form-a-fresh)
 //   [E2_REPLAY_READING=as-saved|event|condition]   (the claim given to every find reply; as-saved changes nothing)
+//   [E2_REPLAY_IFRIGHT=gains]   (the second repair round: a saved reply carries no `ifRight`, so for the replay only each
+//   find candidate and link entry with none is read as gains; the product reads a missing mark as not gaining)
+//   (the second repair round's sittings: form-a2's replies under form-a3, form-a2-fresh's under the replay-only
+//   form-a3-fresh, form-a2-fresh2's under form-a3-fresh2)
 //   node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run --config <this folder>/vitest.replay.config.mjs
 //
 // A replay is exact while the route asks for the same kind of step with the same search queries as the saved run. Where
@@ -42,11 +46,12 @@ const flags = await import('../../../../src/config/sharedResearchFlags.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { runExam } = await import('./run.mjs');
 const { seam } = await import('./seams.mjs');
-const { formKindOfSchema } = await import('./formSeams.mjs');
+const { formKindOfSchema, withMarkOf } = await import('./formSeams.mjs');
 
 const env = process.env;
 const ID_RX = /f_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const READINGS = ['as-saved', 'event', 'condition'];
+const IF_RIGHT_READINGS = ['', 'gains'];
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const firstIds = (s) => [...new Set(String(s).match(ID_RX) ?? [])];
 
@@ -63,6 +68,8 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   const from = env.E2_REPLAY_FROM;
   const outRoot = env.E2_REPLAY_OUT_ROOT;
   const reading = env.E2_REPLAY_READING || 'as-saved';
+  const ifRight = env.E2_REPLAY_IFRIGHT ?? '';
+  if (!IF_RIGHT_READINGS.includes(ifRight)) throw new Error('replay: E2_REPLAY_IFRIGHT must be gains, or unset');
   if (!from || !outRoot || !env.E2_REPLAY_SNAPSHOT || !env.E2_SITTING || !env.E2_OUT) throw new Error('replay: set E2_REPLAY_FROM, E2_REPLAY_OUT_ROOT, E2_REPLAY_SNAPSHOT, E2_SITTING and E2_OUT');
   if (!READINGS.includes(reading)) throw new Error(`replay: E2_REPLAY_READING must be one of ${READINGS.join(', ')}`);
   const snapshot = JSON.parse(readFileSync(env.E2_REPLAY_SNAPSHOT, 'utf8'));
@@ -126,7 +133,7 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
       while (i < mapped.length && mapped[i] === hereStr[i]) i += 1;
       st.bodyDiffs.push({ step: st.k, n: s.n, kind, at: i, saved: mapped.slice(Math.max(0, i - 120), i + 200), here: hereStr.slice(Math.max(0, i - 120), i + 200) });
     } else st.bodySame += 1;
-    const text = readingOf(reading, kind, s.response.text.replace(ID_RX, (x) => st.map.get(x) ?? x));
+    const text = withMarkOf(ifRight, kind, readingOf(reading, kind, s.response.text.replace(ID_RX, (x) => st.map.get(x) ?? x)));
     const u = s.response.usage;
     return { stop_reason: s.response.stopReason, usage: { input_tokens: u.input, output_tokens: u.output }, content: [{ type: 'text', text }] };
   };
@@ -166,6 +173,6 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
     console.log(`[replay] ${sv.id}: steps ${st.k}/${sv.record.steps.length} bodies same ${st.bodySame} differ ${st.bodyDiffs.length} left ${left.model}m/${left.search}s${st.diverged ? ` DIVERGED step ${st.diverged.step}: ${st.diverged.why}` : ''}`);
   }
   vi.useRealTimers();
-  writeFileSync(path.join(logDir, 'summary.json'), json({ from, reading, sitting: env.E2_SITTING, rows: summary.map(({ map, ...r }) => r) }));
+  writeFileSync(path.join(logDir, 'summary.json'), json({ from, reading, ifRight: ifRight || null, sitting: env.E2_SITTING, rows: summary.map(({ map, ...r }) => r) }));
   expect(summary.length).toBe(saved.length);
 });

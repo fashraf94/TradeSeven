@@ -28,7 +28,7 @@
 // (formHarness.mjs) with their own caps, cases and market snapshot (formDefinitions.mjs); their counts are
 // formCounts.mjs's. Every branch below keyed on `form` leaves the first two sittings exactly as they were.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync, renameSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
@@ -111,6 +111,7 @@ export async function runExam(deps, opts) {
   // the sitting: its own root (the first sitting's is the output root itself), checked before anything is written
   const { sitting = FIRST_SITTING } = opts;
   const root = sittingRootOf(outRoot, sitting);
+  if (form && mode === 'real' && formRules.replayOnly) throw new Error(`e2: the sitting ${sitting} replays saved replies only and never runs real; nothing sent`);
   if (form) checkFormSitting({ sitting, script, caps, flags, casesRawSha256: CASES_RAW_SHA256 });
   else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
@@ -120,7 +121,7 @@ export async function runExam(deps, opts) {
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
   // the repair round: before any call, each case's type and whether the closed word list forces its sentence to an
   // event; an F case not forced, or an S, B or U case forced, is reported (the run goes on: no word is added for it)
-  if (form && formRules.bars === 2) {
+  if (form && formRules.bars >= 2) {
     for (const c of cases.filter((x) => !isTickerCase(x))) {
       const word = eventWordOf(c.sentence);
       const isF = c.type === 'false_premise' || c.type === 'stale_premise';
@@ -143,7 +144,7 @@ export async function runExam(deps, opts) {
       researchListCases: formRules.tickers ? TICKER_CASES.filter((c) => c.list === 'research').map((c) => c.id) : [],
       marketSnapshot: { sha256: market.sha256, closeDate: market.snapshot.closeDate, earnings: [market.snapshot.earnings.from, market.snapshot.earnings.to], source: market.snapshot.source ?? null },
       // the repair round's sittings pin the form's words, their bar set and the hash the cases were checked against
-      ...(formRules.bars === 2 ? { wordsVersion: FORM_WORDS_VERSION, bars: formRules.bars, casesSha256Pinned: pinnedCasesSha256Of(formRules) } : {}),
+      ...(formRules.bars >= 2 ? { wordsVersion: FORM_WORDS_VERSION, bars: formRules.bars, casesSha256Pinned: pinnedCasesSha256Of(formRules) } : {}),
     } : {}),
   };
   const modesFile = path.join(dir, 'modes.json');
@@ -179,6 +180,9 @@ export async function runExam(deps, opts) {
 
   const recordFile = (id) => path.join(dir, 'records', `${id}.json`);
   const partialFile = (id) => path.join(dir, 'records', `${id}.partial.json`);
+  // a form's first try, kept beside its record when it was sent again once after a search timed out: a name the counts
+  // never read (the second repair round)
+  const firstTryFile = (id, kind = 'records') => path.join(dir, kind, `${id}.first-try.json`);
   if (mode === 'real') {
     // every real run's ledger and folders of ONE sitting live in one checkout: a second copy elsewhere would start with
     // fresh caps (review E2F-5). Another sitting held elsewhere does not stop this one (section 5).
@@ -225,25 +229,38 @@ export async function runExam(deps, opts) {
           log(`[e2] ${id}: not sent (the caps)`);
           continue;
         }
-        if (mode === 'real') {
-          await preflight({ id, dir, waitMinutes, log, world });
-          stopOnPartials(` (found before ${id})`);
+        let f;
+        for (;;) {
+          if (mode === 'real') {
+            await preflight({ id, dir, waitMinutes, log, world });
+            stopOnPartials(` (found before ${id})`);
+          }
+          const startedAt = new Date().toISOString();
+          writeFileSync(partialFile(id), json({ id, startedAt }));
+          const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
+            handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
+          }, { caseRow: c, run, mode: script, runMode: mode });
+          const haltedWhy = haltOf(record);
+          if (haltedWhy) {
+            writeFileSync(partialFile(id), json({ id, startedAt, haltedAt: new Date().toISOString(), why: haltedWhy, record, requests }));
+            throw new Error(`e2: halted during ${id} (${haltedWhy}); its .partial.json stays, no record written, nothing more sent — the founder decides`);
+          }
+          writeFileSync(path.join(dir, 'requests', `${id}.json`), json(requests));
+          writeFileSync(recordFile(id), json(record));
+          unlinkSync(partialFile(id));
+          f = form ? formFactsOf(record) : factsOf(record);
+          log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
+          // the second repair round: a form not counted because a search timed out is sent again once, on the same code,
+          // its first try kept beside it; never twice, and never past the caps
+          if (form && formRules.resendSearchTimeout && f.incomplete && f.stop === 'cut_search_failed' && searchTimedOutOf(record) && !existsSync(firstTryFile(id))
+            && !ledger.room(FORM_ACTION_WORST.form_step)) {
+            renameSync(recordFile(id), firstTryFile(id));
+            renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
+            log(`[e2] ${id}: a search timed out, so the form is sent again once (its first try kept as records/${id}.first-try.json)`);
+            continue;
+          }
+          break;
         }
-        const startedAt = new Date().toISOString();
-        writeFileSync(partialFile(id), json({ id, startedAt }));
-        const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
-          handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
-        }, { caseRow: c, run, mode: script, runMode: mode });
-        const haltedWhy = haltOf(record);
-        if (haltedWhy) {
-          writeFileSync(partialFile(id), json({ id, startedAt, haltedAt: new Date().toISOString(), why: haltedWhy, record, requests }));
-          throw new Error(`e2: halted during ${id} (${haltedWhy}); its .partial.json stays, no record written, nothing more sent — the founder decides`);
-        }
-        writeFileSync(path.join(dir, 'requests', `${id}.json`), json(requests));
-        writeFileSync(recordFile(id), json(record));
-        unlinkSync(partialFile(id));
-        const f = form ? formFactsOf(record) : factsOf(record);
-        log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
         if (!f.incomplete) uncounted.length = 0;
         else if (uncountedForTheApi(f.incomplete)) uncounted.push(id);
         if (uncounted.length >= haltAfterUncounted) {
@@ -280,13 +297,15 @@ export async function runExam(deps, opts) {
     ? `Flash marked ${marked.agreement.investigations} investigations; Flash and ChatGPT gave the same yes or no in ${marked.agreement.agreed} of ${marked.agreement.of} answers (all four alike in ${marked.agreement.whole} of ${marked.agreement.investigations}). Flash's mark wins.`
     : null;
   if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
-  const bars2 = form && formRules.bars === 2;
-  const bars = form ? (bars2 ? formBars2Of : formBarsOf)(facts, { tickers: formRules.tickers }) : null;
+  const bars2 = form && formRules.bars >= 2;
+  const bars = form ? (bars2 ? formBars2Of : formBarsOf)(facts, { tickers: formRules.tickers, barSet: formBarSetOf(formRules) }) : null;
+  // the forms sent again once after a search timed out (their first tries, kept beside their records)
+  const resent = readdirSync(path.join(dir, 'records')).filter((x) => /^[A-Z]\d-r[12]\.first-try\.json$/.test(x)).map((x) => x.replace('.first-try.json', '')).sort();
   const extras = form ? formExtrasOf(facts) : null;
   const extras2 = bars2 ? formExtras2Of(facts) : null;
   if (form) writeFileSync(path.join(dir, 'bars.json'), json(bars2 ? { bars, extras, extras2 } : { bars, extras }));
   const md = form
-    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting }, barSet: formBarSetOf(formRules), extras2 })
+    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting, resent }, barSet: formBarSetOf(formRules), extras2 })
     : countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
   writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
   if (agreementLine) log(`[e2] ${agreementLine}`);
@@ -402,6 +421,14 @@ export async function preflight({ id, dir, waitMinutes, log, world }) {
   }
   const locks = world.locksOf(dir);
   if (locks.length) throw new Error(`e2: another run's lock is there (${locks.join(', ')}); stopped before ${id}`);
+}
+
+/**
+ * Did a search of this investigation time out? The search client's own words for a timeout (api/helpers/exaClient.js:
+ * `throw new Error('Exa timeout')`, the one error it raises on an abort; it carries no code), as the exam stored them.
+ */
+export function searchTimedOutOf(record) {
+  return (record?.steps ?? []).some((s) => (s.searches ?? []).some((x) => x?.sent && x.error && String(x.error?.message ?? x.error) === 'Exa timeout'));
 }
 
 /** Why an investigation's record must not be kept as done: the run halted, or the window or the bench's save cut it. */
