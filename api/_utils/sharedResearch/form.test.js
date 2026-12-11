@@ -1430,12 +1430,16 @@ describe('the repair round: the fields (peers, the question\'s numbers)', () => 
       .toMatchObject({ state: 'not_verified', reason: 'The question held a number that is not in your words or in a sourced finding about the chosen stock.' });
   });
 
-  it('review R5: a question\'s number never comes from an unsourced finding about the chosen stock, nor from the form\'s own line on what it sells', () => {
+  it('review R5: a question\'s number never comes from an unsourced finding about the chosen stock, from one no search of this session made, nor from the form\'s own line on what it sells', () => {
     const q = 'Will Deere sell 7 percent fewer tractors next year?';
     const WHY = 'The question held a number that is not in your words or in a sourced finding about the chosen stock.';
-    // an inference about Deere holds the number: no source
+    // an inference about Deere holds the number: no source (and never held: held keeps verified findings only)
     const guess = inferenceFinding('Deere may sell 7 percent fewer tractors next year.');
     expect(runFill(deereForm(), fillOut({ question: q }), { recordFindings: [guess] }).form.fields.question).toMatchObject({ state: 'not_verified', reason: WHY });
+    // a verified finding about Deere whose source this session never searched (no prior search returned item 7)
+    const elsewhere = earlier(7, { kind: 'coverage', symbol: 'DE', fact: 'Deere expects to sell 7 percent fewer tractors next year.' });
+    expect(runFill(deereForm(), fillOut({ question: q }), { recordFindings: [elsewhere] }).form.fields.question).toMatchObject({ state: 'not_verified', reason: WHY });
+    expect(runFill(deereForm(), fillOut({ question: q }), { recordFindings: [elsewhere], prior: [7] }).form.fields.question).toMatchObject({ state: 'filled', text: q });
     // the form's own relationship line for the chosen stock holds it (its link no longer on the record): code's line, not a source's fact
     const own = earlier(7, { kind: 'relationship', symbol: 'DE', fact: 'Product owner · Deere sells 7 percent fewer tractors to dealers.' });
     const withOwn = { ...deereForm(), candidates: [{ symbol: 'DE', name: 'Deere', role: 'Product owner', sells: 'x', findingId: own.findingId }] };
@@ -1457,8 +1461,8 @@ describe('the repair round: a link reads the strict name test (Q4)', () => {
 
 describe('the repair round: the ticker-first read (Q3) and the words version', () => {
   it('a leading word that only begins a company\'s name and that another listed name also holds ("Air": Delta Air Lines too), and the plural "stocks", are ideas; one company\'s own name, an everyday name, or a run no other name holds still reads as its stock', () => {
-    // an everyday name that is neither the whole name nor a run only one listed name holds
-    for (const [t, s] of [['Goldman', 'GS'], ['JPMorgan', 'JPM'], ['Micron', 'MU'], ['Palantir', 'PLTR']]) {
+    // an everyday name that is neither the whole name nor a run of it (the everyday list alone reads it)
+    for (const [t, s] of [['Google', 'GOOGL'], ['Facebook', 'META'], ['BofA', 'BAC'], ['Exxon', 'XOM']]) {
       expect(readFormInput(t, { universe }), t).toEqual({ read: 'ticker', symbol: s });
     }
     for (const t of ['Bank', 'United', 'Air', 'Texas', 'Bank stocks', 'AI stocks', 'NVDA stocks', 'Bank of']) {
