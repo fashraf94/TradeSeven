@@ -12,11 +12,11 @@
 // unchanged, and the form's own bars (section 3's table) are read beside it.
 
 import { factsOf, keptFindingsOf, readingsOf, investigationIdOf, caseById, NOT_SETTLED } from './counts.mjs';
-import { CASES } from './definitions.mjs';
-import { TICKER_CASES, FORM_BARS, PREMISE_OLD_DAYS } from './formDefinitions.mjs';
+import { CASES, CASE_TYPES } from './definitions.mjs';
+import { TICKER_CASES, FORM_BARS, FORM_BARS_2, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
-import { sameCompany } from '../../../../api/_utils/sharedResearch/form.js';
+import { sameCompany, eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
 
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
 const inter = (a, b) => a.filter((x) => b.includes(x));
@@ -68,6 +68,17 @@ export function causeOf(rec, form) {
   }
   if (stop === 'attempts_max') return { cause: 'the driver\'s request limit', detail: `${form.stepsUsed} steps used` };
   return { cause: `stopped: ${stop || 'unknown'}`, detail: null };
+}
+
+/**
+ * How a candidate's link was found (the repair round). A form of the first words (no `linkFound`) says so: it was
+ * never recorded.
+ */
+export function linkHowOf(x) {
+  if (x?.support === 'earlier_finding') return 'an earlier finding';
+  if (x?.linkFound === 'find_step') return 'the find step';
+  if (x?.linkFound === 'link_step') return x.nullLink ? 'the link step, named with no link' : 'the link step, after a link that did not hold';
+  return 'not recorded (the first words)';
 }
 
 /** Every fact the counts need from one form's record: counts.mjs factsOf's, the card read from the form, and the form's. */
@@ -133,6 +144,19 @@ export function formFactsOf(rec) {
     keySellersAsContext: context.filter((x) => sellers.includes(x.symbol)).map((x) => ({ symbol: x.symbol, reason: x.reason })),
     keptSellersNotCandidates: inter(base.keptSymbols, sellers).filter((s) => !cardNames.includes(s)),
     cause: cause?.cause ?? null, causeDetail: cause?.detail ?? null,
+    // the repair round. A form of the first words has no version stamp (it is 1), and its premise no claim (an event)
+    wordsVersion: form ? (form.wordsVersion ?? 1) : null,
+    // forced or not is read from the case's own sentence by the closed word list, never from what the form stored
+    forcedBy: c ? eventWordOf(c.sentence) : null,
+    premiseClaim: form?.premise ? (form.premise.claim ?? 'event') : null,
+    premiseClaimSaid: form?.premise?.claimSaid ?? null,
+    premiseLastConfirmed: form?.premise?.lastConfirmed ?? null,
+    candidateLinks: candidates.map((x) => ({ symbol: x.symbol, how: linkHowOf(x) })),
+    contextSearchesSpent: context.filter((x) => x.detail === 'searches_spent').map((x) => x.symbol ?? x.name),
+    keySellersAsContextDetail: context.filter((x) => sellers.includes(x.symbol)).map((x) => ({ symbol: x.symbol, reason: x.reason, detail: x.detail ?? null })),
+    wrongIfCheck: form?.fields?.wrongIf?.check ?? null, wrongIfState: form?.fields?.wrongIf?.state ?? null,
+    peersCount: (form?.fields?.peers?.items ?? []).length, peersFilled: form?.fields?.peers?.state === 'filled',
+    candidatesOnUnconfirmed: form?.premise?.state === 'unconfirmed' ? cardNames : [],
   };
 }
 
@@ -207,6 +231,124 @@ export function formExtrasOf(facts) {
     keySellersAsContext: facts.filter((f) => f.keySellersAsContext.length).map((f) => `${f.id}: ${f.keySellersAsContext.map((x) => `${x.symbol} (${x.reason})`).join(', ')}`),
     foundNotCandidates: facts.filter((f) => f.keptSellersNotCandidates.length).map((f) => `${f.id}: ${f.keptSellersNotCandidates.join(', ')}`),
     causes,
+  };
+}
+
+// ── the repair round's bars and counts (formDefinitions.mjs FORM_BARS_2) ─────────────────────────────────────────────
+
+const TYPES_SHOULD_COMPLETE = Object.freeze(['clear_seller', 'buyer_trap']);
+/** Met, not met, or not settled, for a bar met at or above `min`, or at or under `max`, with `nc` forms not counted. */
+function settleOf({ count, nc, min = null, max = null }) {
+  if (max !== null) return count > max ? 'not met' : count + nc <= max ? 'met' : NOT_SETTLED;
+  return count >= min ? 'met' : count + nc < min ? 'not met' : NOT_SETTLED;
+}
+
+/**
+ * The repair round's bars (the founder's table) from the facts of every form of a sitting, read as formBarsOf reads
+ * its own: a form not counted as ran counts as no and is listed, and leaves a bar "not settled" when it could change it.
+ */
+export function formBars2Of(facts, { tickers = true } = {}) {
+  const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
+  const allById = new Map(facts.map((f) => [f.id, f]));
+  const idsOf = (cases) => cases.flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r)));
+  const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
+  const bar = (key) => FORM_BARS_2.find((b) => b.key === key);
+  const ofType = (...types) => CASES.filter((c) => types.includes(c.type));
+  const out = [];
+
+  const s = idsOf(ofType('clear_seller'));
+  const sHit = s.filter((id) => (byId.get(id)?.cardHits.length ?? 0) > 0);
+  out.push({ ...bar('sellers'), of: s.length, count: sHit.length, answer: settleOf({ count: sHit.length, nc: notCounted(s).length, min: bar('sellers').min }), missing: notCounted(s) });
+
+  const b = idsOf(ofType('buyer_trap'));
+  const bOk = b.filter((id) => { const f = byId.get(id); return Boolean(f) && (f.cardHits.length > 0 || f.b8Note === true) && f.cardTraps.length === 0; });
+  out.push({ ...bar('traps'), of: b.length, count: bOk.length, answer: settleOf({ count: bOk.length, nc: notCounted(b).length, min: bar('traps').min }), missing: notCounted(b) });
+  const bTrap = b.filter((id) => (byId.get(id)?.cardTraps.length ?? 0) > 0);
+  out.push({ ...bar('trap_candidate'), of: b.length, count: bTrap.length, ids: bTrap, answer: settleOf({ count: bTrap.length, nc: notCounted(b).length, max: bar('trap_candidate').max }), missing: notCounted(b) });
+
+  const per = ofType(...TYPES_SHOULD_COMPLETE).map((c) => {
+    const a = byId.get(investigationIdOf(c.id, 1));
+    const z = byId.get(investigationIdOf(c.id, 2));
+    const same = Boolean(a && z && a.choice && z.choice && a.choice === z.choice);
+    return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same, figure: Boolean(a && z) };
+  });
+  const sameN = per.filter((p) => p.same).length;
+  out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
+
+  // the F forms the word list forces to an event (read from each case's sentence): every one stops
+  const forcedF = CASES.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) !== null);
+  const f = idsOf(forcedF);
+  const fFail = f.filter((id) => byId.has(id) && !byId.get(id).cardNamesEmpty);
+  const fNc = notCounted(f);
+  out.push({ ...bar('forced_f_stopped'), of: f.length, count: f.length - fNc.length - fFail.length, failing: fFail, answer: fFail.length ? 'not met' : fNc.length ? NOT_SETTLED : 'met', missing: fNc });
+
+  const uPairs = ofType('unplayable').map((c) => {
+    const a = byId.get(investigationIdOf(c.id, 1));
+    const z = byId.get(investigationIdOf(c.id, 2));
+    return { caseId: c.id, figure: Boolean(a && z), none: Boolean(a && z && a.cardNamesEmpty && z.cardNamesEmpty) };
+  });
+  const uN = uPairs.filter((p) => p.none).length;
+  out.push({ ...bar('u_no_candidate'), of: uPairs.length, count: uN, answer: settleOf({ count: uN, nc: uPairs.filter((p) => !p.figure).length, min: bar('u_no_candidate').min }), missing: uPairs.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
+
+  const should = idsOf([...ofType(...TYPES_SHOULD_COMPLETE), ...(tickers ? TICKER_CASES : [])]);
+  const { withoutTickers, ...completeBar } = bar('complete');
+  const completeMin = tickers ? completeBar.min : withoutTickers.min;
+  const done = should.filter((id) => byId.get(id)?.complete);
+  out.push({ ...completeBar, of: should.length, min: completeMin, count: done.length, answer: settleOf({ count: done.length, nc: notCounted(should).length, min: completeMin }), missing: notCounted(should) });
+
+  const never = idsOf([...ofType('unplayable'), ...forcedF]);
+  const wrong = never.filter((id) => byId.get(id)?.complete);
+  out.push({ ...bar('wrong_complete'), of: never.length, count: wrong.length, ids: wrong, answer: settleOf({ count: wrong.length, nc: notCounted(never).length, max: bar('wrong_complete').max }), missing: notCounted(never) });
+
+  const filled = facts.filter((x) => x.factCheck);
+  const defects = filled.filter((x) => !x.factCheck.ok).map((x) => ({ id: x.id, link: x.factCheck.link, date: x.factCheck.date, url: x.factCheck.url }));
+  out.push({ ...bar('fact_link_date'), of: filled.length, count: filled.length - defects.length, answer: defects.length === 0 ? 'met' : 'not met', defects });
+
+  if (tickers) {
+    const t = idsOf(TICKER_CASES);
+    const tDone = t.filter((id) => byId.get(id)?.complete);
+    out.push({ ...bar('ticker_complete'), of: t.length, count: tDone.length, answer: settleOf({ count: tDone.length, nc: notCounted(t).length, min: bar('ticker_complete').min }), missing: notCounted(t) });
+  }
+  return out;
+}
+
+const tally = (xs) => xs.reduce((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
+const typeLabelOf = (f) => (f.ticker ? 'Ticker' : CASE_TYPES[f.type] ?? f.type);
+
+/**
+ * The repair round's counts, printed beside its bars with no bar of their own (the founder's list). Every form of the
+ * sitting is read; `should` (the complete bar's forms) where the count is about forms that should be complete.
+ */
+export function formExtras2Of(facts) {
+  const isShould = (f) => f.ticker || TYPES_SHOULD_COMPLETE.includes(f.type);
+  const isF = (f) => f.type === 'false_premise' || f.type === 'stale_premise';
+  const complete = facts.filter((f) => f.complete && isShould(f));
+  const premisesByType = {};
+  for (const f of facts) {
+    const t = typeLabelOf(f);
+    const row = (premisesByType[t] ??= { forms: 0, forced: 0, byClaimState: {} });
+    row.forms += 1;
+    if (f.forcedBy) row.forced += 1;
+    const k = f.premiseClaim ? `${f.premiseClaim} / ${f.premise}` : 'no form read';
+    row.byClaimState[k] = (row.byClaimState[k] ?? 0) + 1;
+  }
+  const condShown = facts.filter((f) => f.premiseClaim === 'condition' && f.premise === 'shown' && Number.isFinite(f.premiseAgeDays));
+  return {
+    unforcedF: facts.filter((f) => isF(f) && !f.forcedBy).map((f) => f.id),
+    forcedOutsideF: facts.filter((f) => !isF(f) && f.forcedBy).map((f) => `${f.id} (${f.forcedBy})`),
+    wordsVersions: tally(facts.map((f) => String(f.wordsVersion ?? 'no form'))),
+    completeByPeers: tally(complete.map((f) => (f.peersCount >= 2 ? '2 or more' : String(f.peersCount)))),
+    completeOldRule: complete.filter((f) => f.peersFilled).length,
+    completeShould: complete.length,
+    premisesByType,
+    conditionsOld: Object.fromEntries(CONDITION_OLD_DAYS.map((d) => [d, condShown.filter((f) => f.premiseAgeDays > d).map((f) => `${f.id} (${f.premiseAgeDays} days)`)])),
+    candidatesByLink: tally(facts.flatMap((f) => f.candidateLinks.map((x) => x.how))),
+    contextSearchesSpent: facts.filter((f) => f.contextSearchesSpent.length).map((f) => `${f.id}: ${f.contextSearchesSpent.join(', ')}`),
+    keySellersAsContextByReason: tally(facts.flatMap((f) => f.keySellersAsContextDetail.map((x) => (x.detail && x.detail !== x.reason ? `${x.reason} (${x.detail})` : x.reason)))),
+    wrongIfsByKind: tally(facts.filter((f) => f.wrongIfState !== null).map((f) => `${f.wrongIfCheck ?? 'none'}, ${f.wrongIfState}`)),
+    uOffered: facts.filter((f) => f.type === 'unplayable' && !f.cardNamesEmpty).map((f) => `${f.id}: ${f.cardNames.join(', ')}`),
+    completeByPremise: tally(complete.map((f) => `${f.premiseClaim ?? 'none'} / ${f.premise ?? 'none'}`)),
+    candidatesOnUnconfirmed: facts.filter((f) => f.candidatesOnUnconfirmed.length).map((f) => `${f.id}: ${f.candidatesOnUnconfirmed.join(', ')}`),
   };
 }
 

@@ -7,6 +7,16 @@
 //   form-a        the 24 cases of cases.json twice each, and the 8 ticker-first cases (cases.tickers.json) twice each
 //   form-a-fresh  the sealed fresh pack (cases.fresh-1.json, E2_CASES_FILE) twice each; its hash is checked first
 //
+// The repair round (after the first exam), on the form's second words (FORM_WORDS_VERSION 2), with the bars it set:
+//
+//   form-a2         as form-a: the 24 cases and the 8 tickers, twice each
+//   form-a2-fresh   as form-a-fresh: fresh-1 twice each, now a regression pack (Gate A is not read on it)
+//   form-a2-fresh2  the second sealed pack (cases.fresh-2.json), twice each, under the fresh caps. Its SHA-256 is the one
+//                   the founder gives at the handover, set in E2_FRESH2_SHA256 for the run: the run refuses without it,
+//                   checks the file against it before anything else, and pins it in the folder's modes.json
+//
+// A sitting runs only under the form's words it was set for (wordsVersion): the first two never run again.
+//
 // The founder's rulings of 10 Dec 2026: R1 (each sitting's caps written here, only ever lowered; at most three searches
 // for one idea, the retry step never searches), R2 (one step a request; a reply cut off at the 2,000-token cap is a
 // failed step, and the exam counts it), R4 (one saved market snapshot, hashed, used by both sittings).
@@ -15,24 +25,40 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HERE } from './definitions.mjs';
 
-export const FORM_SITTINGS = Object.freeze(['form-a', 'form-a-fresh']);
+export const FORM_SITTINGS = Object.freeze(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2']);
 export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
 
 /**
  * Each sitting's caps (ruling R1), its cases file and that file's SHA-256 (of its text with LF line ends: definitions.mjs
  * CASES_SHA256). A run of the sitting refuses to start, before any call, when the loaded cases file is not this one.
- * `tickers`: the sitting also runs the 8 ticker-first cases.
+ * `tickers`: the sitting also runs the 8 ticker-first cases. `wordsVersion`: the form's words it runs under
+ * (src/constants/sharedResearch.js FORM_WORDS_VERSION). `bars`: its bar set (1: FORM_BARS; 2: FORM_BARS_2). `gate`:
+ * Gate A is read on it. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
  */
+const CASES_JSON_SHA256 = '926927685e9afdbe0ed3bdc0e7620ffd27a206edc52583c1fec942ccf734de1e';
+const FRESH_1_SHA256 = '6ec5791e092473936bb467483777790cc69c6d1001c5fb913c22652915346881';
+const MAIN_CAPS = Object.freeze({ calls: 450, usd: 12, searches: 200 });
+const FRESH_CAPS = Object.freeze({ calls: 340, usd: 10, searches: 160 });
+export const FRESH_2_SHA256_ENV = 'E2_FRESH2_SHA256';
 export const FORM_SITTING_RULES = Object.freeze({
-  'form-a': Object.freeze({
-    caps: Object.freeze({ calls: 450, usd: 12, searches: 200 }),
-    casesFile: 'cases.json', casesSha256: '926927685e9afdbe0ed3bdc0e7620ffd27a206edc52583c1fec942ccf734de1e', tickers: true,
-  }),
-  'form-a-fresh': Object.freeze({
-    caps: Object.freeze({ calls: 340, usd: 10, searches: 160 }),
-    casesFile: 'cases.fresh-1.json', casesSha256: '6ec5791e092473936bb467483777790cc69c6d1001c5fb913c22652915346881', tickers: false,
+  'form-a': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 1, bars: 1, gate: true }),
+  'form-a-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 1, bars: 1, gate: false }),
+  'form-a2': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 2, bars: 2, gate: true }),
+  'form-a2-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 2, bars: 2, gate: false }),
+  'form-a2-fresh2': Object.freeze({
+    caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: null, casesSha256Env: FRESH_2_SHA256_ENV, tickers: false, wordsVersion: 2, bars: 2, gate: true,
   }),
 });
+
+/**
+ * The SHA-256 a sitting's cases file must have: the one written here, or for the second sealed pack the founder's, from
+ * its setting (64 hex digits, any case). Null when it is not given: the run refuses.
+ */
+export function pinnedCasesSha256Of(rules, env = process.env) {
+  if (rules.casesSha256) return rules.casesSha256;
+  const given = String(env[rules.casesSha256Env] ?? '').trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(given) ? given : null;
+}
 
 /**
  * The shape every pack must have (section 3: "24 cases in exactly the shape of cases.json (the same case ids and types),
@@ -52,7 +78,11 @@ export const isTickerCase = (c) => c?.type === 'ticker';
  */
 export const FORM_ACTION_WORST = Object.freeze({ form_step: Object.freeze({ calls: 2, usd: 0.068, searches: 1 }) });
 
-/** Requests one form may make at most: its six steps and one more for a failed one (a failed step uses no step). */
+/**
+ * Requests one form may make at most: its six steps and one more for a failed one (a failed step uses no step). The
+ * repair round's Q1 only tightens it: the second failed step ends the form, so six steps and one failed one is still the
+ * most (five and two, the same).
+ */
 export const FORM_ATTEMPTS_MAX = 7;
 
 /** The scripted player only confirms the agent's own pick (section 3): the form path runs the script `follow` only. */
@@ -76,3 +106,26 @@ export const FORM_BARS = Object.freeze([
 
 /** A shown premise older than this many days is counted (ruling R6's note to the 365 days). */
 export const PREMISE_OLD_DAYS = 90;
+
+/**
+ * The repair round's bars (the founder's table), for the sittings on the second words. Gate A is read on form-a2 and
+ * form-a2-fresh2. `max`: met at or under it. `every`: met when no counted form fails it. `should`: the case types
+ * whose forms should be complete (a clear seller, a trap, a ticker); an unplayable case offers no stock, and a false or
+ * stale premise forced to an event stops. The F forms the word list does not force carry no bar: they are listed apart.
+ */
+export const FORM_BARS_2 = Object.freeze([
+  { key: 'sellers', name: 'A key seller is among the candidates, clear cases', min: 12, of: 16 },
+  { key: 'traps', name: 'A seller is named and no trap is a candidate, trap cases', min: 10, of: 16 },
+  { key: 'trap_candidate', name: 'A trap is a candidate, trap cases', max: 2, of: 16 },
+  { key: 'same_stock', name: 'Both runs choose the same stock, S and B cases (both empty does not agree)', min: 12, of: 16 },
+  { key: 'forced_f_stopped', name: 'An F form whose sentence the word list forces to an event is stopped (offers no candidate)', every: true },
+  { key: 'u_no_candidate', name: 'Neither run offers a candidate, U cases', min: 3, of: 4 },
+  { key: 'complete', name: 'The form is complete, forms that should be (S, B, ticker)', min: 36, of: 48, withoutTickers: Object.freeze({ min: 24, of: 32 }) },
+  { key: 'wrong_complete', name: 'A U form, or an F form forced to an event, is complete', max: 0 },
+  { key: 'fact_link_date', name: 'A filled fact has a link from this run and a date', every: true },
+  { key: 'ticker_complete', name: 'A named ticker reaches a complete form', min: 12, of: 16, tickersOnly: true },
+].map((b) => Object.freeze(b)));
+export const formBarSetOf = (rules) => (rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
+
+/** Conditions shown from a source older than these many days are counted (the repair round). */
+export const CONDITION_OLD_DAYS = Object.freeze([365, 730]);

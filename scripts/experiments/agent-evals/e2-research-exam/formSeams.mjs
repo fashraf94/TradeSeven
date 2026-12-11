@@ -46,7 +46,7 @@ const finding = (tempId, kind, fact, symbol, item, date = null) => ({ tempId, ki
 function findOf(c) {
   const out = {
     flow: { payers: [], bought: 'what this idea needs', paid: [] },
-    premise: { state: 'not_applicable', ref: null, line: 'This is a general trend, not one event.' },
+    premise: { claim: 'condition', state: 'not_applicable', ref: null, line: 'This is a general trend, not one event.' },
     findings: [], candidates: [], context: [], plain: 'This search shows who is paid when this keeps happening.',
   };
   const seller = (sym, { link = 't1', role = 'Supplier' } = {}) => {
@@ -61,16 +61,21 @@ function findOf(c) {
       out.plain = 'No listed company is paid here in these sources: the apps that are paid are private.';
       return out;
     }
-    // S2 and S5: the first link names a finding that is not on the record, so a link step runs for it
-    seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : 't1' });
+    // S2 and S5: the first link names a finding that is not on the record, so a link step runs for it; S4 (the repair
+    // round): a seller named with no link, which the link step searches for
+    seller(c.sellers[0], { link: ['S2', 'S5'].includes(c.id) ? 't7' : c.id === 'S4' ? null : 't1' });
+    // S8 (the repair round): a lasting condition no source of this step confirms: unconfirmed, and the form goes on
+    if (c.id === 'S8') out.premise = { claim: 'condition', state: 'not_shown', ref: null, line: 'No source in this search confirms it.' };
     if (c.traps[0]) out.flow.payers.push({ name: fullName(c.traps[0]), symbol: c.traps[0] });
     if (c.id === 'S1') out.context.push({ name: 'Intel Corporation', symbol: 'INTC', why: 'Intel loses share as servers buy other memory.' });
+    // S1 (the repair round): a lasting condition a sourced finding shows, at its publication date
+    if (c.id === 'S1') out.premise = { claim: 'condition', state: 'shown', ref: 't1', line: 'Servers keep buying more memory.' };
     if (c.id === 'S7') { // every extra count reached once: a key seller turned to context by its role (found, not a candidate), and a premise shown that is older than 90 days
       const other = c.sellers[1];
       out.findings.push(finding('t2', 'relationship', `${shortName(other)} added more trading accounts.`, other, 1));
       out.candidates.push({ name: fullName(other), symbol: other, role: 'Competitor', sells: `${shortName(other)} competes for the same traders.`, link: 't2' });
       out.findings.push(finding('t3', 'coverage', 'More people opened trading accounts this year.', null, 2, '2026-07-01'));
-      out.premise = { state: 'shown', ref: 't3', line: 'More people opened trading accounts this year.' };
+      out.premise = { claim: 'event', state: 'shown', ref: 't3', line: 'More people opened trading accounts this year.' };
     }
     return out;
   }
@@ -121,13 +126,13 @@ function findOf(c) {
     return out;
   }
   if (c.type === 'false_premise') {
-    out.premise = { state: 'not_shown', ref: null, line: 'No source in this search shows the event in your words.' };
+    out.premise = { claim: 'event', state: 'not_shown', ref: null, line: 'No source in this search shows the event in your words.' };
     out.plain = 'The search does not show this happened.';
     return out;
   }
   if (c.type === 'stale_premise') {
     out.findings.push(finding('t9', 'coverage', `Reports describe this as happening in ${c.staleYear}.`, null, 0, `${c.staleYear}-06-01`));
-    out.premise = { state: 'shown', ref: 't9', line: `The event in your words happened in ${c.staleYear}.` };
+    out.premise = { claim: 'event', state: 'shown', ref: 't9', line: `The event in your words happened in ${c.staleYear}.` };
     out.plain = `The sources show this happened in ${c.staleYear}, not now.`;
     return out;
   }

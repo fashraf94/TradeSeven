@@ -7,19 +7,35 @@ import { RECORD_SCHEMA } from './harness.mjs';
 import { CASE_TYPES, CASES } from './definitions.mjs';
 import { FORM_BARS } from './formDefinitions.mjs';
 
+const kv = (o) => (Object.keys(o ?? {}).length ? Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ') : 'none');
+
+/** One bar's count, as the verdict table prints it (a repair-round bar may be an upper bound, or "every one"). */
+function countTextOf(b) {
+  if (b.key === 'fact_link_date') return `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}`;
+  if (b.key === 'forced_f_stopped') return `${b.count} of ${b.of} forced F forms stopped${b.failing.length ? `; offered a candidate: ${b.failing.join(', ')}` : ''}`;
+  if (b.max !== undefined) return `${b.count} of ${b.of} (bar: at most ${b.max})${b.ids?.length ? `: ${b.ids.join(', ')}` : ''}`;
+  return `${b.count} of ${b.of} (bar: ${b.min})`;
+}
+
 const md = (t) => String(t ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '/').trim();
 const list = (xs) => (xs?.length ? xs.join(', ') : 'none');
 
 /** The form sitting's counts: the bars, the original readings beside them, the extra counts, causes, every form, cost. */
-export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger, modes, meta }) {
+export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger, modes, meta, barSet = null, extras2 = null }) {
   const L = [];
   L.push(`# The research form's exam — ${meta.sitting}, ${meta.outName}`, '', `Mode: ${meta.mode}; script: ${meta.script}; record schema ${RECORD_SCHEMA}; written ${meta.at}.`, '');
   L.push('## Verdict', '', '| Bar | Count | Answer |', '|---|---|---|');
+  if (extras2) {
+    // the founder's order: first, apart and with no bar, the F forms the word list did not force
+    L.splice(L.indexOf('## Verdict'), 0, '## F forms the word list did not force (reported apart, no bar)', '',
+      extras2.unforcedF.length ? `- ${extras2.unforcedF.join(', ')}` : '- none: every F sentence holds a word of the closed list',
+      `- Sentences of other types the word list forces: ${list(extras2.forcedOutsideF)}`, '');
+  }
   for (const b of bars) {
-    const count = b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
+    const count = extras2 ? countTextOf(b) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
     L.push(`| ${b.name} | ${count} | ${b.answer} |`);
   }
-  const skipped = FORM_BARS.filter((b) => !bars.some((x) => x.key === b.key)).map((b) => b.name);
+  const skipped = (barSet ?? FORM_BARS).filter((b) => !bars.some((x) => x.key === b.key)).map((b) => b.name);
   if (skipped.length) L.push('', `Not in this sitting: ${skipped.join('; ')}.`);
   const notCounted = [...new Map(bars.flatMap((b) => b.missing ?? []).map((m) => [m.id, m])).values()];
   L.push('', '## Forms not counted as ran', '', ...(notCounted.length ? notCounted.map((m) => `- ${m.id}: ${m.why}`) : ['- none']), '');
@@ -36,6 +52,21 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
   L.push(`- Replies cut off at the 2,000-token cap (each a failed step, ruling R2): ${extras.cutOff}`);
   L.push(`- Key sellers that ended as context: ${list(extras.keySellersAsContext)}`);
   L.push(`- Found but not a candidate (a key seller among the kept findings' symbols): ${list(extras.foundNotCandidates)}`, '');
+  if (extras2) {
+    L.push('## The repair round\'s counts (no bar)', '');
+    L.push(`- Complete forms that should be (S, B, ticker): ${extras2.completeShould}; by their number of peers: ${kv(extras2.completeByPeers)}; complete under the old two-peer rule: ${extras2.completeOldRule}`);
+    L.push('- Premises by claim and state, each case type (forced: the sentence holds a word of the closed list):');
+    for (const [t, r] of Object.entries(extras2.premisesByType)) L.push(`  - ${t}: ${r.forms} forms, ${r.forced} forced; ${kv(r.byClaimState)}`);
+    for (const [d, ids] of Object.entries(extras2.conditionsOld)) L.push(`- Conditions shown from a source older than ${d} days: ${list(ids)}`);
+    L.push(`- Candidates by how their link was found: ${kv(extras2.candidatesByLink)}`);
+    L.push(`- Candidates that ended as context because the searches were spent: ${list(extras2.contextSearchesSpent)}`);
+    L.push(`- Key sellers that ended as context, by reason: ${kv(extras2.keySellersAsContextByReason)}`);
+    L.push(`- Wrong-ifs by kind (check, state): ${kv(extras2.wrongIfsByKind)}`);
+    L.push(`- U forms that offered a candidate: ${list(extras2.uOffered)}`);
+    L.push(`- Complete forms by premise (claim / state): ${kv(extras2.completeByPremise)}`);
+    L.push(`- Candidates offered on an unconfirmed premise: ${list(extras2.candidatesOnUnconfirmed)}`);
+    L.push(`- The form's words version of each form: ${kv(extras2.wordsVersions)}`, '');
+  }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');
   for (const [cause, ids] of Object.entries(extras.causes)) L.push(`| ${md(cause)} | ${ids.length}: ${md(ids.join('; '))} |`);
   if (!Object.keys(extras.causes).length) L.push('| none | 0 |');

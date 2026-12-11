@@ -39,13 +39,15 @@ import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256 } from './definitions.mjs';
-import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase } from './formDefinitions.mjs';
+import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
 import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256, snapshotCoverOf } from './formSeams.mjs';
 import { closeDayBefore } from './fetchMarketSnapshot.mjs';
 import { etDateOf } from '../../../../api/_utils/sharedResearch/session.js';
-import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf } from './formCounts.mjs';
+import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf, formBars2Of, formExtras2Of } from './formCounts.mjs';
 import { formCountsMarkdown } from './formReport.mjs';
+import { eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
+import { FORM_WORDS_VERSION } from '../../../../src/constants/sharedResearch.js';
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -116,6 +118,16 @@ export async function runExam(deps, opts) {
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const pool = form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
+  // the repair round: before any call, each case's type and whether the closed word list forces its sentence to an
+  // event; an F case not forced, or an S, B or U case forced, is reported (the run goes on: no word is added for it)
+  if (form && formRules.bars === 2) {
+    for (const c of cases.filter((x) => !isTickerCase(x))) {
+      const word = eventWordOf(c.sentence);
+      const isF = c.type === 'false_premise' || c.type === 'stale_premise';
+      const odd = isF ? word === null : word !== null;
+      log(`[e2] premise words: ${c.id} ${c.type} ${word ? `forced (${word})` : 'not forced'}${odd ? (isF ? ' | REPORT: an F case the word list does not force' : ' | REPORT: a case the word list forces that is not F') : ''}`);
+    }
+  }
   // the form's market reads (ruling R4): one saved snapshot, hashed, shared by both form sittings
   const market = form ? formMarketOf({ mode, outRoot, dir, snapshot: opts.marketSnapshot ?? null, todayEt: etDateOf(new Date().toISOString()) }) : null;
 
@@ -130,6 +142,8 @@ export async function runExam(deps, opts) {
       tickerCases: formRules.tickers ? TICKER_CASES.map((c) => c.id) : [],
       researchListCases: formRules.tickers ? TICKER_CASES.filter((c) => c.list === 'research').map((c) => c.id) : [],
       marketSnapshot: { sha256: market.sha256, closeDate: market.snapshot.closeDate, earnings: [market.snapshot.earnings.from, market.snapshot.earnings.to], source: market.snapshot.source ?? null },
+      // the repair round's sittings pin the form's words, their bar set and the hash the cases were checked against
+      ...(formRules.bars === 2 ? { wordsVersion: FORM_WORDS_VERSION, bars: formRules.bars, casesSha256Pinned: pinnedCasesSha256Of(formRules) } : {}),
     } : {}),
   };
   const modesFile = path.join(dir, 'modes.json');
@@ -266,11 +280,13 @@ export async function runExam(deps, opts) {
     ? `Flash marked ${marked.agreement.investigations} investigations; Flash and ChatGPT gave the same yes or no in ${marked.agreement.agreed} of ${marked.agreement.of} answers (all four alike in ${marked.agreement.whole} of ${marked.agreement.investigations}). Flash's mark wins.`
     : null;
   if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
-  const bars = form ? formBarsOf(facts, { tickers: formRules.tickers }) : null;
+  const bars2 = form && formRules.bars === 2;
+  const bars = form ? (bars2 ? formBars2Of : formBarsOf)(facts, { tickers: formRules.tickers }) : null;
   const extras = form ? formExtrasOf(facts) : null;
-  if (form) writeFileSync(path.join(dir, 'bars.json'), json({ bars, extras }));
+  const extras2 = bars2 ? formExtras2Of(facts) : null;
+  if (form) writeFileSync(path.join(dir, 'bars.json'), json(bars2 ? { bars, extras, extras2 } : { bars, extras }));
   const md = form
-    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting } })
+    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting }, barSet: formBarSetOf(formRules), extras2 })
     : countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
   writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
   if (agreementLine) log(`[e2] ${agreementLine}`);
@@ -293,28 +309,34 @@ export async function runExam(deps, opts) {
   writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(caseRecords, { skip })));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
-  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, ...(form ? { bars, extras, market: modes.marketSnapshot } : {}) };
+  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, ...(form ? { bars, extras, ...(extras2 ? { extras2 } : {}), market: modes.marketSnapshot } : {}) };
 }
 
 /**
  * A form sitting's own checks, before anything is written or sent (beta task 1.2): the form's switch is on in this
  * process (form.run.mjs; e2.eval.mjs runs the flags as committed, where it is off), the script is the one the form path
- * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash.
+ * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash. The
+ * repair round: a sitting runs only on the form's words it was set for (the first two never again), and the second
+ * sealed pack's hash is the founder's, given at the run (formDefinitions.mjs FRESH_2_SHA256_ENV): without it, nothing.
  */
-export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, casesRawSha256 = casesSha256, cases = CASES }) {
+export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, casesRawSha256 = casesSha256, cases = CASES, env = process.env, wordsVersion = FORM_WORDS_VERSION }) {
   if (!rules) throw new Error(`e2: ${sitting} is not a form sitting`);
+  if ((rules.wordsVersion ?? 1) !== wordsVersion) throw new Error(`e2: the sitting ${sitting} ran on the form's words version ${rules.wordsVersion ?? 1}; this code is version ${wordsVersion}, so it never runs again; nothing sent`);
+  const pinned = pinnedCasesSha256Of(rules, env);
+  if (!pinned) throw new Error(`e2: the sitting ${sitting} needs the founder's SHA-256 of ${rules.casesFile} in ${rules.casesSha256Env} (64 hex digits); nothing sent`);
+  // the cases first: the file and its hash before anything else (the repair round's handover)
+  // the pinned hash may be of the text with LF line ends or of the raw bytes (a pack that arrives with CRLF): either
+  // matches, never neither (review C7)
+  if (casesFile !== rules.casesFile || (casesSha256 !== pinned && casesRawSha256 !== pinned)) {
+    throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${pinned}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
+  }
+  if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
+    throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply; nothing sent`);
+  }
   if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the form sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
   if (script !== FORM_SCRIPT) throw new Error(`e2: the form path runs the script ${FORM_SCRIPT} (the player confirms the agent's own pick), not ${script}; nothing sent`);
   for (const k of ['calls', 'usd', 'searches']) {
     if (!(caps?.[k] <= rules.caps[k])) throw new Error(`e2: the caps of ${sitting} may only be lowered (${k} ${caps?.[k]} over ${rules.caps[k]}); nothing sent`);
-  }
-  // the pinned hash may be of the text with LF line ends or of the raw bytes (a pack that arrives with CRLF): either
-  // matches, never neither (review C7)
-  if (casesFile !== rules.casesFile || (casesSha256 !== rules.casesSha256 && casesRawSha256 !== rules.casesSha256)) {
-    throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${rules.casesSha256}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
-  }
-  if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
-    throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply; nothing sent`);
   }
 }
 
