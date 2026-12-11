@@ -214,8 +214,15 @@ are not counts.
 | unsupported | 0 → 2 | 0 → 0 | 0 |
 | the player named it | 0 → 0 | 0 → 0 | 1 (BKNG on B3-r2) |
 
-The forms are listed in each sitting's `counts.md`. A key seller dropped as off the list (section 5.1) is not in this
-table: it never reached the candidate list with its symbol.
+The forms are listed in each sitting's `counts.md`.
+
+A key seller whose symbol was dropped (section 5.1) is stored under its name with no symbol. This table matches by
+symbol, so it does not see that seller. One such seller is in the table anyway: BKNG on B3-r2.
+- Its paid entry, "Booking.com (Booking Holdings)", lost the symbol, so BKNG was not on the paid list by symbol.
+- A candidate entry that kept the symbol then went to context by the rule for a company the player named and the paid
+  list does not hold (`form.js:693`).
+
+VERIFIED (the record)
 
 **Found but not a candidate** (a key seller among the kept findings' symbols):
 - form-a2: 4 forms (S2-r2, S7 ×2, S8-r1), against 10 in form-a;
@@ -341,6 +348,13 @@ VERIFIED (read at `52a31a06`, and the probe below)
 | form-a2-fresh | 173 | 15 |
 | form-a2-fresh2 | 170 | 31 |
 
+**How the counts were found.**
+- The probe re-ran `companyOf` on each saved reply, with the game list and no names map.
+- The sitting passed the session's own list and names, so each of the 81 drops was then checked against the stored form
+  after its step. All 81 are stored under the model's name with no symbol.
+
+VERIFIED (`probe-symbol-drop.mjs`, `probe-symbol-drop-keys.mjs`, `probe-symbol-drop-verify.mjs`, scratchpad)
+
 **S and B forms where a key seller's symbol was dropped:**
 - **form-a2-fresh2:** 12 forms.
   - In 8 the seller was not a candidate: B1-r2 (GOOGL), B3-r2 (BKNG), B8 ×2 (AMZN, MSFT, GOOGL), S3 ×2 (WM) and S4 ×2
@@ -362,11 +376,18 @@ VERIFIED (read at `52a31a06`, and the probe below)
 - The repair round did not touch either. It was there in the first sitting too.
 
 **A proposed fix, not made.** The product code stays as it sat.
-- Before `companyOf` drops a symbol, it would also try the name without its bracketed words, and the bracketed words
-  alone. The symbol is kept when either one is that company by the same test.
-- This is a rule about how a name is written, not about any case's answer.
-- It would keep "WM (Waste Management)", "Alphabet (owner of Waymo)" and "Pratt & Whitney (RTX)". It would still drop
-  "Waymo (owned by Alphabet)".
+- Before `companyOf` drops a symbol, it would try the name with its bracketed words removed, by the same test. The
+  symbol is kept when that name is the company.
+- This is never looser than the test itself: it passes only a name that would have passed had the model written it
+  without the note. It is a rule about how a name is written, not about any case's answer.
+- **What it keeps:** 60 of the 81 drops, among them "WM (Waste Management)", "Alphabet (owner of Waymo)", "Amazon
+  (Amazon Web Services)" and "Booking.com (Booking Holdings)".
+- **What it still drops:** "Pratt & Whitney (RTX)", "Waymo (owned by Alphabet)", "Amazon Web Services (Amazon)",
+  "Taco Bell (owned by Yum! Brands)" and "Microsoft Azure (Microsoft)".
+- **Why not also the bracketed words alone.** That would keep 69 of the 81. But it would also keep `{ name: "Meta
+  Materials (META)", symbol: "META" }` as META, because a bare symbol passes the test. Refusing exactly that name is
+  what `isSameCompany` is for: its own comment names "Meta Materials" as not Meta Platforms. The narrower fix refuses
+  it. VERIFIED (probe)
 - It needs its rows and planted bugs, and a sitting to measure it. This is question Q-A.
 
 ### 5.2 A U form can complete on the company the player's sentence says is losing
@@ -526,8 +547,10 @@ built"):
 - **Sections 5.1 and 5.2's searches** were written after the data. They explain, and count nothing toward a bar.
 
 **Still open (for the founder):**
-- **Q-A.** Should the form keep a symbol whose name carries words in brackets (section 5.1)? It needs rows and a sitting
-  to measure.
+- **Q-A.** Should the form keep a symbol whose name carries words in brackets (section 5.1)?
+  - The proposal tries the name outside the brackets only. It keeps 60 of 81 drops and refuses "Meta Materials (META)".
+  - Trying the bracketed words too would keep 69, and would let that name through.
+  - Either one needs rows and a sitting to measure.
 - **Q-B.** How should the form treat a paid company the player's sentence says is losing (section 5.2)? I propose no
   words.
 - **Q-C.** Send B5-r1 again, on the same code? This can settle form-a2-fresh2's same-stock bar, but not Gate A.
