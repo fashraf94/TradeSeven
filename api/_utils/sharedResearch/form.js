@@ -723,6 +723,15 @@ function passOneOf(kind, output, x) {
   const losing = context.filter((p) => p.reason === 'loses');
   const proposals = kind === 'find' ? (output.candidates ?? []) : form.pending.map((p) => ({ ...p, fromPending: true }));
   const links = kind === 'link' ? (output.links ?? []) : [];
+  // one company proposed twice with two marks (review R6-2): every mark this step gave it is read, and any mark that is not
+  // gains decides, whatever the order: the link entries naming it on the link step (the proposal's own mark when the link
+  // answer left it out), the find answer's proposals of it on the find step. Read with companyOf, so no note is written twice
+  const sameAs = (raw, c) => { const d = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : companyOf(raw, { universe, names }); return Boolean(d.name) && sameCompany(d, c); };
+  const markOf = (c, raw) => {
+    const entries = kind === 'link' ? links.filter((l) => sameAs(l, c)) : proposals.filter((p) => sameAs(p, c));
+    const marks = (entries.length ? entries : [raw]).map(ifRightOf);
+    return marks.every((m) => m === 'gains') ? 'gains' : marks.find((m) => m !== 'gains');
+  };
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
@@ -731,7 +740,7 @@ function passOneOf(kind, output, x) {
     const sellsRaw = clean(linkRaw?.sells) || clean(raw.sells);
     // gains or loses (B): the link entry's mark on the link step, else the proposal's (a pending candidate keeps the
     // find step's mark; one the link answer left out goes on to its link check, as before)
-    const mark = ifRightOf(kind === 'link' && linkRaw ? linkRaw : raw);
+    const mark = markOf(c, raw);
     const by = { role, findingId: null, ifRight: mark };
     if (blocks) { addContext(c, 'premise', by); continue; }
     // only a company that gains if the idea is right is a candidate (the second repair round, B): one marked as losing, or
@@ -759,8 +768,12 @@ function passOneOf(kind, output, x) {
     // a candidate whose link holds keeps its place when its line is removed whole: its line becomes the link finding's
     // own fact, under the same role, when that fact passes the line checks itself (the second repair round, D). A
     // relationship finding's fact is stored after its own role ("Other · …"): the line is the fact without it, so the
-    // candidate's role is the only one. With no link, or no line written at all, nothing changes
-    const replaced = !sells && Boolean(sellsRaw) && link.ok ? keptLinesOf(splitRole(link.finding.fact).rest, { partnerName, scan, held: [link.finding], max: FIELD_TEXT_MAX }).text : null;
+    // candidate's role is the only one. The fact is the line whole or not at all: it is checked at its own length (a
+    // finding may be longer than a line), and a fact with any sentence removed is not used (review R6-3). With no link, or
+    // no line written at all, nothing changes
+    const factLine = !sells && Boolean(sellsRaw) && link.ok ? clean(splitRole(link.finding.fact).rest) : '';
+    const factKept = factLine ? keptLinesOf(factLine, { partnerName, scan, held: [link.finding], max: factLine.length }) : null;
+    const replaced = factKept && factKept.removed.length === 0 ? factKept.text : null;
     if (replaced) {
       sells = replaced;
       notes.push({ code: 'sells_replaced', field: 'candidates', reason: `${labelOf(c)}: its line on what it sells did not pass its checks, so its line is its link's own fact.` });

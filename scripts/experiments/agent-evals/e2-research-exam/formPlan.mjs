@@ -10,8 +10,9 @@ import { FORM_STEP_MAX, FORM_SEARCHES_MAX } from '../../../../src/constants/shar
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /**
- * A sitting's worst case. Searches: at most three for one form, a failed step's search counted (the form keeps it), so
- * the search cap holds by arithmetic. Calls and dollars: every request the driver may make (six steps and one failed),
+ * A sitting's worst case. Searches: at most three for one form, a failed step's search counted (the form keeps it): the
+ * sum below leaves out a form sent again after a search timed out, so past the room it leaves (8 searches in form-a3,
+ * 16 in a fresh pack) the ledger holds the search cap too, as it holds the others (review R6-H5). Calls and dollars: every request the driver may make (six steps and one failed),
  * each at its reservation (two attempts; the dollars of one answered attempt at the prompt's ceiling and the full
  * 2,000-token answer) — the ledger refuses a send past a cap, so a sitting stops at its cap, never over it. A form sent
  * again once after a search timed out (the second repair round) draws on the same caps: the ledger refuses it too.

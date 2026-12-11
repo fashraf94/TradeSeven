@@ -658,7 +658,13 @@ describe('the second repair round: a form not counted because a search timed out
     expect(out.records.map((r) => r.caseId)).toEqual(['S1', 'S2']);
     expect(out.facts.find((x) => x.id === 'S1-r1').stop).not.toBe('cut_search_failed');
     expect(lines.filter((l) => l === resendLine('S1-r1'))).toHaveLength(1);
-    expect(readFileSync(path.join(out.dir, 'counts.md'), 'utf8')).toContain('- Forms sent again once after a search timed out (each first try kept beside its record): S1-r1');
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    expect(md).toContain('- Forms sent again once after a search timed out (each first try kept beside its record; its calls and searches are in the cost lines below): S1-r1');
+    // review R6-H3: the cost lines read the first try too, so its searches agree with the ledger's
+    const sent = Number(/Exa searches sent: (\d+)/.exec(md)[1]);
+    const ledger = Number(/; (\d+) searches of \d+\./.exec(md)[1]);
+    expect(sent).toBe(ledger);
+    expect(sent).toBe(out.records.reduce((n, r) => n + r.steps.flatMap((s) => s.searches ?? []).filter((x) => x?.sent).length, 0) + 1);
   });
   it('never twice: a second timeout leaves the form not counted', async () => {
     const lines = [];
@@ -702,6 +708,9 @@ describe('the second repair round: the replay\'s mark, this round\'s stock bar a
     expect(JSON.parse(withMarkOf('gains', 'link', link)).links[0].ifRight).toBe('gains');
     const fill = JSON.stringify({ candidates: [{ name: 'Eaton' }] });
     expect(withMarkOf('gains', 'fill', fill)).toBe(fill);
+    // battery H23: another kind's reply holding a list of either name is left as it was
+    const odd = JSON.stringify({ links: [{ name: 'Eaton' }], candidates: [{ name: 'Eaton' }] });
+    for (const kind of ['fill', 'retry', 'question']) expect(withMarkOf('gains', kind, odd)).toBe(odd);
     expect(withMarkOf('', 'find', find)).toBe(find);
     expect(withMarkOf('gains', 'find', '{not json')).toBe('{not json');
     expect(withMarkOf('gains', 'find', '{"candidates":null}')).toBe('{"candidates":null}');
@@ -729,6 +738,15 @@ describe('the second repair round: the replay\'s mark, this round\'s stock bar a
     // one run on the note, the other on a stock: two right answers that differ do not agree
     const mixed = all((c, r) => (c.id === 'B8' ? (r === 1 ? { b8Note: true } : { b8Note: false, choice: 'MRK' }) : sb(c) ? { choice: 'MU' } : {}));
     expect(stockOf(mixed, FORM_BARS_3).perSentence.find((p) => p.caseId === 'B8')).toMatchObject({ same: false, bothNote: false });
+    // review R6-H1: the note in a run's words beside a stock it chose is not ending on the note: two different stocks, or a
+    // stock and the note, do not agree; the same stock agrees as any pair does
+    const b8 = (r1, r2) => stockOf(all((c, r) => (c.id === 'B8' ? (r === 1 ? r1 : r2) : {})), FORM_BARS_3).perSentence.find((p) => p.caseId === 'B8');
+    expect(b8({ b8Note: true, choice: 'GS' }, { b8Note: true, choice: 'MS' })).toMatchObject({ same: false, bothNote: false });
+    expect(b8({ b8Note: true, choice: 'GS' }, { b8Note: true })).toMatchObject({ same: false, bothNote: false });
+    expect(b8({ b8Note: true, choice: 'GS' }, { b8Note: true, choice: 'GS' })).toMatchObject({ same: true, bothNote: false });
+    expect(b8({ b8Note: true }, { b8Note: true })).toMatchObject({ same: true, bothNote: true });
+    // one run on the note and the other on neither the note nor a stock: the note is not in both (battery H13)
+    expect(b8({ b8Note: true }, { b8Note: false })).toMatchObject({ same: false, bothNote: false });
     // B8's pair only: a note flag on another case's pair is never read
     const other = all((c) => (sb(c) ? { choice: c.id === 'S1' ? null : 'MU', b8Note: c.id === 'S1' ? true : null } : {}));
     expect(stockOf(other, FORM_BARS_3).perSentence.find((p) => p.caseId === 'S1')).toMatchObject({ same: false, bothNote: false });
@@ -744,6 +762,7 @@ describe('the second repair round: the replay\'s mark, this round\'s stock bar a
       if (c.id === 'S2') return { cardNamesEmpty: false, cardNames: r === 1 ? ['ETN'] : ['GEV'], sellsReplaced: [{ symbol: 'ETN', codes: ['unsupported_number', 'unsupported_number'] }], symbolsWritten: 2 };
       if (c.id === 'B1') return { cardNamesEmpty: false, cardNames: ['NVDA'], sellsRemovedContext: [{ name: 'MSFT', codes: ['too_long'] }, { name: 'AMZN', codes: null }] };
       if (c.id === 'U1') return { cardNamesEmpty: false, cardNames: ['KO'], staleReadUnconfirmed: r === 1 ? { ageDays: 811, date: '2024-09-20' } : { ageDays: null, date: null } };
+      if (c.id === 'S3') return r === 1 ? { cardNamesEmpty: false, cardNames: ['RTX'] } : { cardNamesEmpty: true, cardNames: [] };
       if (c.id === 'B4' && r === 2) return { incomplete: 'step 2: x', cardNamesEmpty: false, cardNames: ['INTC'] };
       if (c.id === 'B4') return { cardNamesEmpty: false, cardNames: ['INTC'] };
       return {};
@@ -757,8 +776,9 @@ describe('the second repair round: the replay\'s mark, this round\'s stock bar a
     expect(x.sellsRemovalCodes).toEqual({ unsupported_number: 2, too_long: 2, 'not recorded': 2 });
     expect(x.staleReadUnconfirmed).toEqual(['U1-r1 (source 811 days old, 2024-09-20)', 'U1-r2 (no dated source)']);
     expect([x.symbolsWritten, x.symbolsDropped]).toEqual([10, ['S1-r1: Waymo (Alphabet) [GOOGL]', 'S1-r2: Waymo (Alphabet) [GOOGL]']]);
-    // pairs counted, both offering a candidate: S1 shares WDC, S2 shares none, B1 and U1 share; B4 has a form not counted
-    expect(x.sharedStock).toEqual({ pairs: 4, share: ['S1', 'B1', 'U1'], shareSandB: ['S1', 'B1'] });
+    // pairs both offering a candidate: S1 shares WDC, S2 shares none, B1 and U1 share; S3's second run offers none (battery
+    // H14); B4's second form is not counted, so it is a pair by the letter's words and not among the counted pairs (R6-H4)
+    expect(x.sharedStock).toEqual({ pairs: 5, share: ['S1', 'B1', 'B4', 'U1'], shareSandB: ['S1', 'B1', 'B4'], countedPairs: 4, countedShare: ['S1', 'B1', 'U1'] });
   });
 
   it('symbols dropped are read from the saved answers on the game list only, by the form\'s own rule', () => {
@@ -766,5 +786,49 @@ describe('the second repair round: the replay\'s mark, this round\'s stock bar a
     const rec = { final: { form: { list: 'game' } }, steps: [answer({ flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], paid: [{ name: 'Waymo (owned by Alphabet)', symbol: 'GOOGL' }] }, candidates: [{ name: 'Alphabet (owner of Waymo)', symbol: 'GOOGL' }, { name: 'Off', symbol: null }] }), answer({ links: [{ name: 'Meta Materials (META)', symbol: 'META' }] }), { sends: [{ answerText: 'not json' }] }] };
     expect(symbolDropsOf(rec)).toEqual({ symbolsWritten: 4, symbolsDropped: ['Waymo (owned by Alphabet) [GOOGL]', 'Meta Materials (META) [META]'] });
     expect(symbolDropsOf({ ...rec, final: { form: { list: 'research' } } })).toEqual({ symbolsWritten: 0, symbolsDropped: [] });
+  });
+});
+
+describe('the second repair round: the new counts read from a stored form (review R6-H2)', () => {
+  it('losers, lines replaced, lines removed to context and a stale reading stored unconfirmed, each from its own field', () => {
+    const form = {
+      premise: { claim: 'condition', state: 'unconfirmed', stateSaid: 'stale', ageDays: 811, date: '2024-09-20' }, blocked: null, fields: {},
+      flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
+      candidates: [{ symbol: 'ETN', name: 'Eaton', sellsReplaced: true, sellsRemoved: ['unsupported_number'] }, { symbol: 'GEV', name: 'GE Vernova', sellsReplaced: false, sellsRemoved: null }],
+      context: [{ symbol: 'INTC', name: 'Intel', reason: 'loses', ifRight: 'loses' }, { symbol: null, name: 'Acme', reason: 'loses', ifRight: null },
+        { symbol: 'PWR', name: 'Quanta', reason: 'sells_removed', sellsRemoved: ['forbidden'] }, { symbol: 'MSFT', name: 'Microsoft', reason: 'payer', ifRight: 'gains' }],
+    };
+    const rec = { driver: 'form', caseId: 'S1', run: 1, type: 'clear_seller', sentence: 'x', question: { text: null }, steps: [], final: { form }, stored: { session: { exchanges: [] }, record: { findings: [] } } };
+    expect(formFactsOf(rec)).toMatchObject({
+      losers: [{ name: 'INTC', ifRight: 'loses' }, { name: 'Acme', ifRight: null }], sellsReplaced: [{ symbol: 'ETN', codes: ['unsupported_number'] }],
+      sellsRemovedContext: [{ name: 'PWR', codes: ['forbidden'] }], staleReadUnconfirmed: { ageDays: 811, date: '2024-09-20' },
+    });
+    // the controls: an event, or a condition the model did not read as stale, is not a stale reading
+    for (const premise of [{ claim: 'event', state: 'unconfirmed', stateSaid: 'stale' }, { claim: 'condition', state: 'unconfirmed', stateSaid: 'not_shown' }, { claim: 'condition', state: 'stale', stateSaid: 'stale' }]) {
+      expect(formFactsOf({ ...rec, final: { form: { ...form, premise } } }).staleReadUnconfirmed).toBe(null);
+    }
+  });
+});
+
+describe('the second repair round: the new counts read from a form as it ran (the dry run\'s fakes)', () => {
+  it('a loser turned to context and the honest no (U4), a line replaced by its link\'s fact (S3), a stale reading stored unconfirmed (S2): each read from the record', async () => {
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('a3facts'), caseIds: ['S2', 'S3', 'S8', 'U4'] }));
+    const byId = Object.fromEntries(out.facts.map((f) => [f.id, f]));
+    const seller = CASES.find((c) => c.id === 'S3').sellers[0];
+    const loser = CASES.find((c) => c.id === 'U4').traps[0];
+    expect(byId['S3-r1'].sellsReplaced).toEqual([{ symbol: seller, codes: ['unsupported_number'] }]);
+    expect(byId['S3-r1'].sellsRemovedContext).toEqual([]);
+    expect(byId['S2-r1']).toMatchObject({ premise: 'unconfirmed', premiseClaim: 'condition', staleReadUnconfirmed: { ageDays: null, date: null } });
+    expect(byId['S3-r1'].staleReadUnconfirmed).toBe(null);
+    // battery H20: a condition the model read as not shown, stored unconfirmed, is not a stale reading
+    expect(byId['S8-r1']).toMatchObject({ premise: 'unconfirmed', premiseClaim: 'condition', staleReadUnconfirmed: null });
+    expect(byId['U4-r1']).toMatchObject({ losers: [{ name: loser, ifRight: 'loses' }], stop: 'no_candidate', deadEnd: 'no_listed_company', honestNoFlag: true });
+    expect(byId['S2-r1'].losers).toEqual([]);
+    expect(out.extras2).toMatchObject({
+      losersByForm: [`U4-r1: ${loser}`], losersCount: 1, sellsReplacedByForm: [`S3-r1: ${seller} (unsupported_number)`], sellsReplacedCount: 1,
+      sellsRemovalCodes: { unsupported_number: 1 }, staleReadUnconfirmed: ['S2-r1 (no dated source)'],
+    });
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    for (const line of [`U4-r1: ${loser}`, `S3-r1: ${seller} (unsupported_number)`, 'S2-r1 (no dated source)']) expect(md).toContain(line);
   });
 });

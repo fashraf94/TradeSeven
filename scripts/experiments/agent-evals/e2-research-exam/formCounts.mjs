@@ -308,9 +308,11 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
     const a = byId.get(investigationIdOf(c.id, 1));
     const z = byId.get(investigationIdOf(c.id, 2));
     const sameStock = Boolean(a && z && a.choice && z.choice && a.choice === z.choice);
-    // the second repair round's one bar change, for this round's sittings only: B8's pair, both runs on the accepted plain
-    // note (b8Note, read only where the case marks an accepted plain note — cases.json's B8); never another case's pair
-    const bothNote = noteAgrees && c.id === 'B8' && Boolean(a && z && a.b8Note === true && z.b8Note === true);
+    // the second repair round's one bar change, for this round's sittings only: B8's pair, both runs ending on the
+    // accepted plain note (b8Note, read only where the case marks an accepted plain note — cases.json's B8), so neither run
+    // chose a stock: a run that chose a stock ended on that stock, and two right answers that differ still do not agree
+    // (review R6-H1); never another case's pair
+    const bothNote = noteAgrees && c.id === 'B8' && Boolean(a && z && a.b8Note === true && z.b8Note === true && !a.choice && !z.choice);
     return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same: sameStock || bothNote, ...(noteAgrees ? { bothNote } : {}), figure: Boolean(a && z) };
   });
   const sameN = per.filter((p) => p.same).length;
@@ -434,12 +436,18 @@ export function formExtras2Of(facts) {
  * dropped; and the pairs where both runs offer a candidate and the two candidate lists share a stock.
  */
 export function formExtras3Of(facts) {
-  const counted = facts.filter((f) => !f.incomplete);
-  const pairs = [];
-  for (const a of counted.filter((f) => f.run === 1 && !f.ticker)) {
-    const z = counted.find((f) => f.run === 2 && f.caseId === a.caseId && !f.ticker);
-    if (z && !a.cardNamesEmpty && !z.cardNamesEmpty) pairs.push({ caseId: a.caseId, type: a.type, share: a.cardNames.some((s) => z.cardNames.includes(s)) });
-  }
+  // the letter's words: every pair whose two runs both offer a candidate, a form not counted among them; the pairs of two
+  // counted forms are printed beside it, as the bars read forms (review R6-H4). Ticker forms are left out
+  const pairsOf = (list) => {
+    const out = [];
+    for (const a of list.filter((f) => f.run === 1 && !f.ticker)) {
+      const z = list.find((f) => f.run === 2 && f.caseId === a.caseId && !f.ticker);
+      if (z && !a.cardNamesEmpty && !z.cardNamesEmpty) out.push({ caseId: a.caseId, type: a.type, share: a.cardNames.some((s) => z.cardNames.includes(s)) });
+    }
+    return out;
+  };
+  const pairs = pairsOf(facts);
+  const countedPairs = pairsOf(facts.filter((f) => !f.incomplete));
   const removedLines = facts.flatMap((f) => [...(f.sellsReplaced ?? []).map((x) => x.codes), ...(f.sellsRemovedContext ?? []).map((x) => x.codes ?? ['not recorded'])]);
   return {
     losersByForm: facts.filter((f) => f.losers?.length).map((f) => `${f.id}: ${f.losers.map((x) => `${x.name}${x.ifRight ? '' : ' (no mark)'}`).join(', ')}`),
@@ -452,7 +460,7 @@ export function formExtras3Of(facts) {
     staleReadUnconfirmed: facts.filter((f) => f.staleReadUnconfirmed).map((f) => `${f.id} (${f.staleReadUnconfirmed.ageDays === null ? 'no dated source' : `source ${f.staleReadUnconfirmed.ageDays} days old, ${f.staleReadUnconfirmed.date}`})`),
     symbolsWritten: facts.reduce((n, f) => n + (f.symbolsWritten ?? 0), 0),
     symbolsDropped: facts.flatMap((f) => (f.symbolsDropped ?? []).map((x) => `${f.id}: ${x}`)),
-    sharedStock: { pairs: pairs.length, share: pairs.filter((p) => p.share).map((p) => p.caseId), shareSandB: pairs.filter((p) => p.share && TYPES_SHOULD_COMPLETE.includes(p.type)).map((p) => p.caseId) },
+    sharedStock: { pairs: pairs.length, share: pairs.filter((p) => p.share).map((p) => p.caseId), shareSandB: pairs.filter((p) => p.share && TYPES_SHOULD_COMPLETE.includes(p.type)).map((p) => p.caseId), countedPairs: countedPairs.length, countedShare: countedPairs.filter((p) => p.share).map((p) => p.caseId) },
   };
 }
 

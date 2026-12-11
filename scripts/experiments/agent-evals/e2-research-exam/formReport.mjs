@@ -78,8 +78,8 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     L.push(`- Sells lines removed whole: ${extras2.sellsRemovedLines} (replaced ${extras2.sellsReplacedCount}, to context ${extras2.sellsRemovedToContext}); their reason codes, each counted once a line: ${kv(extras2.sellsRemovalCodes)}`);
     L.push(`- Conditions the model read as stale that code stored as unconfirmed, with the source's age: ${list(extras2.staleReadUnconfirmed)}`);
     L.push(`- Symbols dropped (game-list forms; flow, candidates and links of every reply): ${extras2.symbolsDropped.length} of ${extras2.symbolsWritten} written with a symbol${extras2.symbolsDropped.length ? `: ${extras2.symbolsDropped.join('; ')}` : ''}`);
-    L.push(`- Pairs where both runs offer a candidate and the two candidate lists share a stock: ${extras2.sharedStock.share.length} of ${extras2.sharedStock.pairs} (${list(extras2.sharedStock.share)}); S and B among them: ${list(extras2.sharedStock.shareSandB)}`);
-    L.push(`- Forms sent again once after a search timed out (each first try kept beside its record): ${list(meta.resent)}`, '');
+    L.push(`- Pairs where both runs offer a candidate and the two candidate lists share a stock (ticker forms left out): ${extras2.sharedStock.share.length} of ${extras2.sharedStock.pairs} (${list(extras2.sharedStock.share)}); S and B among them: ${list(extras2.sharedStock.shareSandB)}; of pairs with both runs counted, as the bars read forms: ${extras2.sharedStock.countedShare.length} of ${extras2.sharedStock.countedPairs}`);
+    L.push(`- Forms sent again once after a search timed out (each first try kept beside its record; its calls and searches are in the cost lines below): ${list(meta.resent)}`, '');
   }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');
   for (const [cause, ids] of Object.entries(extras.causes)) L.push(`| ${md(cause)} | ${ids.length}: ${md(ids.join('; '))} |`);

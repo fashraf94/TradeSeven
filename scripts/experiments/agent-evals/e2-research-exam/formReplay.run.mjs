@@ -11,8 +11,9 @@
 //   (a sitting of the form's first words never runs again: its saved replies are replayed under the repair round's
 //   sitting on the same cases, form-a2 for form-a and form-a2-fresh for form-a-fresh)
 //   [E2_REPLAY_READING=as-saved|event|condition]   (the claim given to every find reply; as-saved changes nothing)
-//   [E2_REPLAY_IFRIGHT=gains]   (the second repair round: a saved reply carries no `ifRight`, so for the replay only each
-//   find candidate and link entry with none is read as gains; the product reads a missing mark as not gaining)
+//   [E2_REPLAY_IFRIGHT=gains|as-saved]   (the second repair round: a saved reply carries no `ifRight`, so for the replay
+//   only each find candidate and link entry with none is read as gains, the default; as-saved leaves them unmarked, which
+//   the product reads as not gaining — review R6-H5)
 //   (the second repair round's sittings: form-a2's replies under form-a3, form-a2-fresh's under the replay-only
 //   form-a3-fresh, form-a2-fresh2's under form-a3-fresh2)
 //   node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run --config <this folder>/vitest.replay.config.mjs
@@ -51,7 +52,7 @@ const { formKindOfSchema, withMarkOf } = await import('./formSeams.mjs');
 const env = process.env;
 const ID_RX = /f_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const READINGS = ['as-saved', 'event', 'condition'];
-const IF_RIGHT_READINGS = ['', 'gains'];
+const IF_RIGHT_READINGS = ['gains', 'as-saved'];
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const firstIds = (s) => [...new Set(String(s).match(ID_RX) ?? [])];
 
@@ -68,8 +69,9 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   const from = env.E2_REPLAY_FROM;
   const outRoot = env.E2_REPLAY_OUT_ROOT;
   const reading = env.E2_REPLAY_READING || 'as-saved';
-  const ifRight = env.E2_REPLAY_IFRIGHT ?? '';
-  if (!IF_RIGHT_READINGS.includes(ifRight)) throw new Error('replay: E2_REPLAY_IFRIGHT must be gains, or unset');
+  const ifRightReading = env.E2_REPLAY_IFRIGHT || 'gains';
+  if (!IF_RIGHT_READINGS.includes(ifRightReading)) throw new Error('replay: E2_REPLAY_IFRIGHT must be gains (the default) or as-saved');
+  const ifRight = ifRightReading === 'gains' ? 'gains' : '';
   if (!from || !outRoot || !env.E2_REPLAY_SNAPSHOT || !env.E2_SITTING || !env.E2_OUT) throw new Error('replay: set E2_REPLAY_FROM, E2_REPLAY_OUT_ROOT, E2_REPLAY_SNAPSHOT, E2_SITTING and E2_OUT');
   if (!READINGS.includes(reading)) throw new Error(`replay: E2_REPLAY_READING must be one of ${READINGS.join(', ')}`);
   const snapshot = JSON.parse(readFileSync(env.E2_REPLAY_SNAPSHOT, 'utf8'));

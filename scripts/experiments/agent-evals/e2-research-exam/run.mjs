@@ -290,7 +290,11 @@ export async function runExam(deps, opts) {
   const marked = existsSync(marksFile) ? withFounderMarks(chatgpt, JSON.parse(readFileSync(marksFile, 'utf8')).answers, JSON.parse(readFileSync(keyFile, 'utf8')).key) : null;
   const blind = marked ? marked.blind : chatgpt;
   const readings = (form ? formReadingsOf : readingsOf)(facts, { blind, dropped, script, bothEmpty, blindRuns });
-  const cost = costOf(records);
+  // the cost lines read every form sent, so each first try kept beside a form sent again is in them too, as in the ledger
+  // (review R6-H3); the counts read only the records
+  const firstTries = readdirSync(path.join(dir, 'records')).filter((f) => /^[A-Z]\d-r[12]\.first-try\.json$/.test(f)).sort()
+    .map((f) => JSON.parse(readFileSync(path.join(dir, 'records', f), 'utf8')));
+  const cost = costOf([...records, ...firstTries]);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
   writeFileSync(path.join(dir, 'readings.json'), json(readings));
   const agreementLine = marked
