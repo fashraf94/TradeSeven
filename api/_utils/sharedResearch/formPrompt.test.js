@@ -13,8 +13,11 @@ import { PROMPT_CONTRIBUTING_MODULES, FORBIDDEN_SIGNALS } from '../__fixtures__/
 import {
   FORM_PRICE_MOVE_PERCENTS, RELATIONSHIP_ROLES, FORM_STEP_FINDINGS_MAX, FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_STEP_OUTPUT_TOKENS,
 } from '../../../src/constants/sharedResearch.js';
-import { buildFormSystemPrompt, renderFormUser, formFocusOf, FORM_HONESTY_LINES, nameWithSymbol } from './formPrompt.js';
-import { FORM_SCHEMAS, FORM_STEP_KINDS, SEARCHING_KINDS, FORM_FINDING_KINDS } from './formSchema.js';
+import {
+  buildFormSystemPrompt, renderFormUser, formFocusOf, FORM_HONESTY_LINES, nameWithSymbol, WRONG_IF_EVIDENCE_FIRST, WRONG_IF_PRICE_AT_RETRY,
+} from './formPrompt.js';
+import { FORM_SCHEMAS, FORM_STEP_KINDS, SEARCHING_KINDS, FORM_FINDING_KINDS, PREMISE_STATES, FORM_PREMISE_STATES } from './formSchema.js';
+import { FORM_PREMISE_CLAIMS } from '../../../src/constants/sharedResearch.js';
 import { openingFormOf } from './form.js';
 
 const KINDS = ['find', 'link', 'fill', 'retry'];
@@ -100,7 +103,7 @@ describe('the answers asked for (formSchema.js)', () => {
     expect(FORM_STEP_KINDS).toEqual(KINDS);
     const sizes = Object.fromEntries(KINDS.map((k) => [k, sizeOf(FORM_SCHEMAS[k])]));
     expect(sizes).toEqual({
-      find: { objects: 8, arrays: 5, unions: 9 },
+      find: { objects: 8, arrays: 5, unions: 10 },
       link: { objects: 3, arrays: 2, unions: 5 },
       fill: { objects: 4, arrays: 3, unions: 13 },
       retry: { objects: 3, arrays: 2, unions: 9 },
@@ -140,6 +143,36 @@ describe('the answers asked for (formSchema.js)', () => {
     const chars = FORM_STEP_FINDINGS_MAX * (FORM_FINDING_FACT_CHARS + 160) + 3 * 420 + FORM_MODEL_CONTEXT_MAX * 260 + 600 + 300 + 300;
     expect(Math.ceil(chars / 3.5)).toBeLessThan(FORM_STEP_OUTPUT_TOKENS);
     expect(Math.ceil((10 * (400 + 160) + 3 * 420 + FORM_MODEL_CONTEXT_MAX * 260 + 1200) / 3.5)).toBeGreaterThan(FORM_STEP_OUTPUT_TOKENS);
+  });
+  it('the repair round: the find answer\'s premise gives its claim (event or condition); a candidate\'s link may be null, a link step\'s may not', () => {
+    const premise = FORM_SCHEMAS.find.properties.premise;
+    expect(premise.required).toEqual(['claim', 'state', 'ref', 'line']);
+    expect(premise.properties.claim.enum).toEqual([...FORM_PREMISE_CLAIMS]);
+    expect(premise.properties.state.enum).toEqual([...PREMISE_STATES]); // the model never writes unconfirmed: code sets it
+    expect(FORM_PREMISE_STATES).toEqual([...PREMISE_STATES, 'unconfirmed']);
+    const link = FORM_SCHEMAS.find.properties.candidates.items.properties.link;
+    expect(link.anyOf.map((t) => t.type)).toEqual(['string', 'null']);
+    expect(FORM_SCHEMAS.find.properties.candidates.items.required).toContain('link');
+    expect(FORM_SCHEMAS.link.properties.links.items.properties.link.type).toBe('string');
+  });
+  it('the repair round: the find step asks for the claim, the condition\'s own stale rule and the sellers no item named yet', () => {
+    const find = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
+    expect(find).toContain('premise: first its claim. event: the sentence tells of one thing that happened at a point in time');
+    expect(find).toContain('an old source alone never makes a condition stale');
+    expect(find).toContain('When an event is not shown, or either is stale, offer no candidates.');
+    expect(find).toContain('give such a candidate link null, and the next step searches for each missing link');
+    expect(find).toContain('When paid holds companies on the list, take the candidates from those first.');
+  });
+  it('the repair round: the fill asks first for a wrong-if from the idea\'s own evidence; the retry asks for the price kind; the question\'s numbers', () => {
+    const fill = buildFormSystemPrompt({ kind: 'fill', universe: gameUniverse });
+    const retry = buildFormSystemPrompt({ kind: 'retry', universe: gameUniverse });
+    expect(fill).toContain(WRONG_IF_EVIDENCE_FIRST);
+    expect(fill).not.toContain(WRONG_IF_PRICE_AT_RETRY);
+    expect(retry).toContain(WRONG_IF_PRICE_AT_RETRY);
+    expect(retry).not.toContain(WRONG_IF_EVIDENCE_FIRST);
+    for (const t of [fill, retry]) expect(t).toContain('A number in it comes from the player\'s words or from a sourced finding about the chosen stock on the record.');
+    // the retry still asks every part the fill asks, in the fill's own words but for the wrong-if's last sentence
+    expect(retry.split('\n').filter((l) => l.startsWith('- ')).length).toBe(fill.split('\n').filter((l) => l.startsWith('- ')).length);
   });
   it('the lists the schemas offer are the settings\' own', () => {
     expect(FORM_SCHEMAS.fill.properties.wrongIf.anyOf[0].properties.percent.anyOf[0].enum).toEqual([...FORM_PRICE_MOVE_PERCENTS]);

@@ -37,13 +37,20 @@ const GAME_LIST_LINE = Object.keys(GAME_COMPANY_NAMES).filter((s) => gameUnivers
 const partnerOf = (name) => (typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : 'the research partner');
 const percents = FORM_PRICE_MOVE_PERCENTS.join(', ');
 
+/** The wrong-if's part of the fill (and of the retry, which asks the fill's own parts). */
+const WRONG_IF_LINE = `- wrongIf: one concrete condition that would prove the idea wrong, written to follow "It's wrong if". check is price (a move from the latest close: direction falls or rises, percent one of ${percents}; never a dollar level), date (a day after today, YYYY-MM-DD), figure (a number a cited finding reports, as it writes it) or news (a judgment from reading). refs: the findings it rests on.`;
+/** The fill asks first for a wrong-if tied to the idea's own evidence (section 9 of the build prompt). */
+export const WRONG_IF_EVIDENCE_FIRST = 'First choose a condition tied to the idea\'s own evidence: a figure or a date a kept finding states (check figure or date). Use check price only when no kept finding holds such a figure or date.';
+/** The retry, when the wrong-if is still open, asks for the price kind. */
+export const WRONG_IF_PRICE_AT_RETRY = 'When wrongIf is among the open parts, write it with check price.';
+
 const KIND_LINES = Object.freeze({
   find: [
     "This step finds who gets paid if the player's idea is right. Work in this order:",
     "1. flow: before any candidate, write the money flow in the player's sentence. payers: every company the sentence shows spending or buying, and the listed members of any group it names (for example the big banks). One hop only: a company that is paid in this flow is never a payer, even though it buys from others. bought: what they buy. paid: who is paid for it.",
-    "2. premise: when the sentence states a specific event or figure (a deal, an announcement, a number), say whether a source in this step or on the record shows it: shown; not_shown; or stale when the only source is old. Cite that finding in ref. A general observation with no specific event is not_applicable. When it is not shown or is stale, offer no candidates.",
+    "2. premise: first its claim. event: the sentence tells of one thing that happened at a point in time (a deal, an announcement, a filing, a resignation, one day's move). condition: it tells of something ongoing or repeated (a trend, a shortage, spending that continues, deals signed over time). Then say whether a source in this step or on the record shows it: shown; not_shown; or stale. Cite that finding in ref. An event is stale when the only source is old. A condition is stale only when a source shows it has ended or reversed: an old source alone never makes a condition stale. A general observation with no specific event or figure is not_applicable. When an event is not shown, or either is stale, offer no candidates.",
     `3. findings: at most ${FORM_STEP_FINDINGS_MAX}, each one fact a search item states in at most ${FORM_FINDING_FACT_CHARS} characters, citing its item number. A fact no item states is not written.`,
-    '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying.',
+    '4. candidates: at most 3 companies that get paid (sellers), each on the list, with role Product owner or Supplier, a sells line (what it sells into the idea and who pays for it) and one link: a finding about that one company, from this step or on the record. When paid holds companies on the list, take the candidates from those first. Name the listed sellers of what is being bought even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company that pays is never a candidate. A company the player names is a candidate only when it is paid and not paying.',
     `5. context: the other companies named or found (a buyer, a partner, a competitor, a company off the list), at most ${FORM_MODEL_CONTEXT_MAX}, each with one line on why.`,
     '6. plain: one or two plain sentences on what the search shows. When no company on the list is paid, say so plainly.',
   ],
@@ -53,9 +60,9 @@ const KIND_LINES = Object.freeze({
   ],
   fill: [
     'This step fills the research form for the chosen stock. Fill only the parts still open (listed below):',
-    `- question: the player's observation as one testable question, one sentence ending with a question mark, 20 to ${INVESTIGATION_QUESTION_MAX} characters.`,
+    `- question: the player's observation as one testable question, one sentence ending with a question mark, 20 to ${INVESTIGATION_QUESTION_MAX} characters. A number in it comes from the player's words or from a sourced finding about the chosen stock on the record.`,
     '- fact: the tempId or id of one finding about the chosen stock that a search item states, from a dated source.',
-    `- wrongIf: one concrete condition that would prove the idea wrong, written to follow "It's wrong if". check is price (a move from the latest close: direction falls or rises, percent one of ${percents}; never a dollar level), date (a day after today, YYYY-MM-DD), figure (a number a cited finding reports, as it writes it) or news (a judgment from reading). refs: the findings it rests on.`,
+    `${WRONG_IF_LINE} ${WRONG_IF_EVIDENCE_FIRST}`,
     '- peers: two or three stocks on the list, each a supplier, customer or competitor of the chosen stock, with one sentence on how it moves the chosen stock and ref: the finding that shows its link.',
     '- whatToCheck: what to look at on the next check day, one sentence. The server sets the day.',
     '- plain: one or two plain sentences on what this step found.',
@@ -64,8 +71,11 @@ const KIND_LINES = Object.freeze({
     'No search ran this step: cite only findings already on the record, by their id, and write no new finding.',
   ],
 });
-/** The retry asks the fill's own parts (it is the fill without a search). */
-const RETRY_LINES = Object.freeze([...KIND_LINES.retry, ...KIND_LINES.fill.slice(1)]);
+/** The retry asks the fill's own parts (it is the fill without a search), its wrong-if as a price check when still open. */
+const RETRY_LINES = Object.freeze([
+  ...KIND_LINES.retry,
+  ...KIND_LINES.fill.slice(1).map((l) => (l.startsWith('- wrongIf:') ? `${WRONG_IF_LINE} ${WRONG_IF_PRICE_AT_RETRY}` : l)),
+]);
 
 /** The system prompt for one form step. */
 export function buildFormSystemPrompt({ kind, partnerName = null, universe = gameUniverse } = {}) {

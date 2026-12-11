@@ -6,8 +6,9 @@
 // unions. formSchema.test.js pins each schema's size under those numbers. Limits live in the descriptions; the form's
 // checks (form.js) enforce them.
 //
-//   find   pass 1, step one: the money flow, the premise, up to three candidates (each with what it sells and one
-//          link), the names kept as context, and the plain line
+//   find   pass 1, step one: the money flow, the premise (its claim, an event or a condition, and its state), up to
+//          three candidates (each with what it sells and one link, or no link yet: the link step searches for it), the
+//          names kept as context, and the plain line
 //   link   pass 1, step two (only when a candidate's link is not yet supported): one link per such candidate
 //   fill   pass 2: the five fields' parts the model writes (the question, the fact's finding, the wrong-if, the peers
 //          and what to check); never a date for the check
@@ -15,12 +16,17 @@
 
 import {
   RELATIONSHIP_ROLES, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS, FORM_PEER_RELATIONS, FORM_STEP_FINDINGS_MAX,
-  FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX,
+  FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_PREMISE_CLAIMS,
 } from '../../../src/constants/sharedResearch.js';
 
 /** The finding kinds a form step may write: the step's own, less `inference` (a form field rests on a source). */
 export const FORM_FINDING_KINDS = Object.freeze(['coverage', 'release', 'earnings_fact', 'product', 'relationship']);
 export const PREMISE_STATES = Object.freeze(['shown', 'not_shown', 'stale', 'not_applicable']);
+/**
+ * The states a stored premise may hold: the model's four, and `unconfirmed`, which code alone sets (a condition no
+ * dated source of this session shows: it stands as the player's own observation and does not stop the form).
+ */
+export const FORM_PREMISE_STATES = Object.freeze([...PREMISE_STATES, 'unconfirmed']);
 
 const str = (description) => ({ type: 'string', description });
 const nullable = (t) => ({ anyOf: [t, { type: 'null' }] });
@@ -47,6 +53,7 @@ export const FORM_FIND_SCHEMA = Object.freeze(obj({
     paid: arr(NAMED, 'Who is paid for it: the companies that sell it.'),
   }),
   premise: obj({
+    claim: { type: 'string', enum: [...FORM_PREMISE_CLAIMS] },
     state: { type: 'string', enum: [...PREMISE_STATES] },
     ref: nullable(str('The finding (tempId or id) that shows the event or figure, or shows it is old; else null.')),
     line: str('One sentence on whether a source shows the event or figure in the player\'s sentence.'),
@@ -57,7 +64,7 @@ export const FORM_FIND_SCHEMA = Object.freeze(obj({
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
     sells: str('What it sells into the idea and who pays for it, one sentence, at most 200 characters.'),
-    link: str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link.'),
+    link: nullable(str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link; null when no item names it yet (the next step searches for it).')),
   }), 'At most 3 companies that get paid if the idea is right.'),
   context: arr(obj({
     name: str('The company, in words.'),

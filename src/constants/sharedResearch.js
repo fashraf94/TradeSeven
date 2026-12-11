@@ -255,6 +255,27 @@ export const FORM_REVIEW_SESSIONS = 10;
 export const FORM_EARNINGS_LOOKAHEAD_SESSIONS = 15;
 /** A premise whose source is older than this many days is `stale` (code computes it from the finding's own date). */
 export const FORM_PREMISE_STALE_DAYS = 365;
+/**
+ * What the player's sentence claims (the repair round, the founder's answer to Q5): an `event` is one thing that
+ * happened at a point in time (a deal, an announcement, a filing, a resignation, one day's move) and keeps the 365 days
+ * above; a `condition` is ongoing or repeated (a trend, a shortage, spending that continues, deals signed over time): a
+ * dated source of any age shows it, and with none it stands as the player's own observation, which does not stop the form.
+ */
+export const FORM_PREMISE_CLAIMS = Object.freeze(['event', 'condition']);
+/**
+ * The closed list of words that make the claim an event whatever the model reads (code only tightens): each a whole word
+ * in any case, "this week" as two words. A word is never added from a case's answer.
+ */
+export const FORM_EVENT_WORDS = Object.freeze(['just', 'today', 'yesterday', 'announced', 'filed', 'this week']);
+/** A failed step uses no step, but a form ends incomplete after this many of them (the founder's answer to Q1). */
+export const FORM_FAILED_STEPS_MAX = 2;
+/**
+ * Does a complete form need its peers? Not until the peer map (task 1.4) supplies them: the peers field stays as it is
+ * (its items, its state, its reason), and only the complete state stops reading it. Task 1.4 sets this back to true.
+ */
+export const FORM_COMPLETE_NEEDS_PEERS = false;
+/** The prompt words a form ran under, stored on it: 1 for the first sitting's words, 2 for the repair round's. None = 1. */
+export const FORM_WORDS_VERSION = 2;
 /** The form's field states, and its overall states (complete only when all five fields are filled and the match holds). */
 export const FORM_FIELD_STATES = Object.freeze(['filled', 'not_verified']);
 export const FORM_STATES = Object.freeze(['running', 'complete', 'incomplete']);

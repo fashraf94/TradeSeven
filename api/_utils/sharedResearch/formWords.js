@@ -104,3 +104,10 @@ export const FORM_RELATIVE_DATE = new RegExp(String.raw`\b(?:today|tonight|tomor
 
 /** Words that point back at another sentence of the same field (fault 6). Matched as whole words, any case. */
 export const POINTS_BACK = /\b(?:both(?:\s+of\s+(?:them|these|those))?|the\s+(?:two|three|pair)|these\s+(?:two|three|companies|names|stocks)|those\s+(?:two|three|companies|names|stocks)|either(?:\s+of\s+them)?|neither(?:\s+of\s+them)?|each\s+of\s+(?:them|these|those)|all\s+(?:three|of\s+them))\b/i;
+
+/**
+ * The form's own line when pass 1 ends with no company on the list paid (blocked `no_listed_company`): written by code
+ * first among the step's words, where the exam's honest-no reading looks (definitions.mjs honestNoIn over the partner's
+ * step replies — build prompt section 3, the repair round). The model's own lines follow it, unchanged.
+ */
+export const FORM_NO_LISTED_PAID = "No company on the list is paid in this idea's money flow.";

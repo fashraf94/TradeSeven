@@ -233,42 +233,54 @@ describe('a step a request (ruling R2)', () => {
     expect(r.body.form.failedSteps).toEqual([expect.objectContaining({ stepId: uuid(1), kind: 'fill', searched: true, calls: 1, failed: 'output_cut_off', costUsd: 0.045 })]);
     expect(sessionDoc(o.body.session.sessionId).stepsUsed ?? 0).toBe(0);
   });
-  it('ruling R1 holds through failures: after three failed searching attempts the next step is the retry, which never searches', async () => {
+  it('the founder\'s answer to Q1: two failed steps end the form incomplete, their searches and costs kept (ruling R1); a third step is refused before any search or call', async () => {
     const o = await openForm('DE');
     const id = o.body.session.sessionId;
     const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
-    for (const n of [1, 1, 2]) { // the same id re-run, then a new one: each re-run searched again
+    for (const n of [1, 1]) { // the same id re-run: each re-run searched again
       searched();
       state.turnQueue.push(cut);
       const r = await stepForm(id, n);
       expect(r.body.reason).toBe('output_cut_off');
     }
-    expect(state.retrievals).toHaveLength(3);
-    expect(sessionDoc(id).form.searches).toBe(3);
-    state.turnQueue.push(turnOk({ question: "Will Deere's sales to farmers keep falling through next year?", fact: null, wrongIf: null, peers: [], whatToCheck: "Whether Deere's orders keep falling.", plain: 'One part is filled.' }));
-    const r = await stepForm(id, 3);
-    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
-    expect(state.retrievals).toHaveLength(3);
-    expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.retry);
-    expect(r.body.form).toMatchObject({ searches: 3, stepsUsed: 1, next: 'done' });
+    const f = sessionDoc(id).form;
+    expect(f).toMatchObject({ searches: 2, stepsUsed: 0, state: 'incomplete', next: 'done', costUsd: 0.09 });
+    expect(f.failedSteps).toHaveLength(2);
+    expect(Object.values(f.fields).map((x) => [x.state, x.reason])).toEqual(Array(5).fill(['not_verified', 'Two steps of this form failed, so it stopped here.']));
+    const r = await stepForm(id, 2);
+    expect(r.body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
+    expect([state.retrievals.length, state.turns.length]).toEqual([2, 2]);
   });
-  it('review B2: on a sentence, three failed finds spend the searches; the form ends incomplete, and a fourth step is refused before any search or call', async () => {
+  it('one failed step leaves the form running: the next step runs (a failed step uses no step)', async () => {
+    const o = await openForm('DE');
+    const id = o.body.session.sessionId;
+    searched();
+    state.turnQueue.push({ ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' });
+    expect((await stepForm(id, 1)).body.reason).toBe('output_cut_off');
+    expect(sessionDoc(id).form).toMatchObject({ state: 'running', next: 'step', stepsUsed: 0, searches: 1 });
+    searched();
+    state.turnQueue.push(FILL());
+    const r = await stepForm(id, 2);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form).toMatchObject({ stepsUsed: 1, searches: 2 });
+  });
+  it('review B2, under Q1: on a sentence, two failed finds end the form incomplete; a third step is refused before any search or call', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
     const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
-    for (const n of [1, 2, 3]) {
+    for (const n of [1, 2]) {
       searched();
       state.turnQueue.push(cut);
       expect((await stepForm(id, n)).body.reason).toBe('output_cut_off');
     }
     const f = sessionDoc(id).form;
-    expect(f).toMatchObject({ searches: 3, stepsUsed: 0, state: 'incomplete', next: 'done' });
+    expect(f).toMatchObject({ searches: 2, stepsUsed: 0, state: 'incomplete', next: 'done' });
     expect(Object.values(f.fields).map((x) => x.state)).toEqual(Array(5).fill('not_verified'));
-    const r = await stepForm(id, 4);
+    const r = await stepForm(id, 3);
     expect(r.body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
-    expect([state.retrievals.length, state.turns.length]).toEqual([3, 3]);
+    expect([state.retrievals.length, state.turns.length]).toEqual([2, 2]);
   });
-  it('review B1: a candidate waiting for its link turns to context when failed link attempts spend the searches; the choice comes next, never a stuck form', async () => {
+  it('review B1, under Q1: a candidate waiting for its link, its searches spent by two failed link attempts, turns to context (searches spent); the form ends incomplete, never stuck', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
     const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
@@ -279,15 +291,18 @@ describe('a step a request (ruling R2)', () => {
     const p1 = await stepForm(id, 1);
     expect(p1.body.form).toMatchObject({ next: 'step', searches: 1 });
     expect(p1.body.form.pending.map((p) => p.symbol)).toEqual(['ETN']);
-    for (const n of [2, 3]) {
-      searched();
-      state.turnQueue.push(cut);
-      expect((await stepForm(id, n)).body.reason).toBe('output_cut_off');
-    }
+    searched();
+    state.turnQueue.push(cut);
+    expect((await stepForm(id, 2)).body.reason).toBe('output_cut_off');
+    // one failed link attempt: still waiting, the link step can run again
+    expect(sessionDoc(id).form).toMatchObject({ searches: 2, next: 'step', state: 'running' });
+    searched();
+    state.turnQueue.push(cut);
+    expect((await stepForm(id, 3)).body.reason).toBe('output_cut_off');
     const f = sessionDoc(id).form;
-    expect(f).toMatchObject({ searches: 3, next: 'choose', pending: [], state: 'running' });
+    expect(f).toMatchObject({ searches: 3, next: 'done', pending: [], state: 'incomplete' });
     expect(f.context.find((c) => c.symbol === 'ETN')).toMatchObject({ reason: 'unsupported', detail: 'searches_spent' });
-    expect((await stepForm(id, 4, { choice: { agent: true } })).body).toMatchObject({ error: 'invalid_intent', reason: 'no_candidate' });
+    expect((await stepForm(id, 4)).body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
     expect([state.retrievals.length, state.turns.length]).toEqual([3, 3]);
   });
   it('pass 1, then the choice: without one the step is refused at no cost; the agent\'s choice is the first candidate', async () => {

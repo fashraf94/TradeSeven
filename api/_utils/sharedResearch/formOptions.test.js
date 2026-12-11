@@ -192,3 +192,18 @@ describe('POINTS_BACK (fault 6)', () => {
     expect(POINTS_BACK.test(s)).toBe(false);
   });
 });
+
+describe('proposedQuestionOf: the form\'s numbers from sourced findings (the repair round), off by default', () => {
+  const observation = 'Farmers are buying fewer tractors.';
+  const question = 'Will Deere keep selling less after sales fell 11 percent?';
+  it('with no form, or a form that names no findings, a number the player did not write fails, exactly as before', () => {
+    expect(proposedQuestionOf({ question }, { observation })).toEqual({ ok: false, rule: 'unsupported_number' });
+    expect(proposedQuestionOf({ question }, { observation, form: { namesAPrice: FORM_NAMES_A_PRICE } })).toEqual({ ok: false, rule: 'unsupported_number' });
+    expect(proposedQuestionOf({ question }, { observation, form: { namesAPrice: FORM_NAMES_A_PRICE, numbersFrom: [] } })).toEqual({ ok: false, rule: 'unsupported_number' });
+  });
+  it('a number one of the given facts holds passes; one none holds still fails', () => {
+    const form = { namesAPrice: FORM_NAMES_A_PRICE, numbersFrom: ['Deere reported fiscal fourth-quarter sales down 11 percent.'] };
+    expect(proposedQuestionOf({ question }, { observation, form })).toEqual({ ok: true, text: question });
+    expect(proposedQuestionOf({ question: 'Will Deere keep selling less after sales fell 12 percent?' }, { observation, form })).toEqual({ ok: false, rule: 'unsupported_number' });
+  });
+});

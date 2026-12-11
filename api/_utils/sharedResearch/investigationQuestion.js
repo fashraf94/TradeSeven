@@ -51,8 +51,10 @@ const ASKED_ADVICE = /\bshould\s+(?:I|we|you|investors|players?)\s+(?:buy|sell|s
  * price check with the form's narrower one (a price target or a forecast level for the stock — fault 3: "share price"
  * and the player's own "$10 billion" are no target); `scanUniverse` is the stray-ticker scan's universe (the form reads
  * the same word list the checker uses, small thing 1); and the sentence count and the forbidden check read whole
- * removal units (fault 4: never a split after "U.S."). With no `form` every rule reads exactly as before.
- * @param {{ observation: string, universe?: object, partnerName?: string|null, form?: { namesAPrice: { test(text: string): boolean }, scanUniverse?: object }|null }} p
+ * removal units (fault 4: never a split after "U.S."). The repair round adds `numbersFrom`: the facts of the verified,
+ * sourced findings about the chosen stock, whose numbers the question may hold beside the player's own. With no `form`
+ * every rule reads exactly as before.
+ * @param {{ observation: string, universe?: object, partnerName?: string|null, form?: { namesAPrice: { test(text: string): boolean }, scanUniverse?: object, numbersFrom?: string[] }|null }} p
  * @returns {{ ok: true, text: string } | { ok: false, rule: string }}
  */
 export function proposedQuestionOf(output, { observation, universe = gameUniverse, partnerName = null, form = null } = {}) {
@@ -67,7 +69,7 @@ export function proposedQuestionOf(output, { observation, universe = gameUnivers
   if (builderWordingOf(text, partnerName)) return { ok: false, rule: 'builder_wording' };
   if (priceCheck.test(text)) return { ok: false, rule: 'names_a_price' };
   if (strayTickersOf(text, form?.scanUniverse ?? universe).length > 0) return { ok: false, rule: 'stray_ticker' };
-  const theirs = new Set(numberTokensOf(observation));
+  const theirs = new Set([observation, ...(form?.numbersFrom ?? [])].flatMap((t) => numberTokensOf(t)));
   if (numberTokensOf(text).some((n) => !theirs.has(n))) return { ok: false, rule: 'unsupported_number' };
   if ([observation, ...sentences(clean(observation))].some((s) => wordsOf(s) === wordsOf(text))) return { ok: false, rule: 'player_words' };
   return { ok: true, text };
