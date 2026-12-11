@@ -17,6 +17,7 @@ import { TICKER_CASES, FORM_BARS, FORM_BARS_2, PREMISE_OLD_DAYS, CONDITION_OLD_D
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { sameCompany, eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
+import { namesCompany } from '../../../../api/_utils/sharedResearch/companies.js';
 
 const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x.length > 0))];
 const inter = (a, b) => a.filter((x) => b.includes(x));
@@ -152,6 +153,7 @@ export function formFactsOf(rec) {
     premiseClaimSaid: form?.premise?.claimSaid ?? null,
     premiseLastConfirmed: form?.premise?.lastConfirmed ?? null,
     candidateLinks: candidates.map((x) => ({ symbol: x.symbol, how: linkHowOf(x) })),
+    looseLinkReads: looseLinkReadsOf(rec, form),
     contextSearchesSpent: context.filter((x) => x.detail === 'searches_spent').map((x) => x.symbol ?? x.name),
     keySellersAsContextDetail: context.filter((x) => sellers.includes(x.symbol)).map((x) => ({ symbol: x.symbol, reason: x.reason, detail: x.detail ?? null })),
     wrongIfCheck: form?.fields?.wrongIf?.check ?? null, wrongIfState: form?.fields?.wrongIf?.state ?? null,
@@ -317,6 +319,33 @@ const tally = (xs) => xs.reduce((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
 const typeLabelOf = (f) => (f.ticker ? 'Ticker' : CASE_TYPES[f.type] ?? f.type);
 
 /**
+ * The founder's ruling 3 after the STOP keeps the strict test for "names several companies" (form.js linkOf). Printed with
+ * no bar: each supported candidate whose link the loose test (companies.js namesCompany, the first build's) would have
+ * read as naming another known name — the reading the ruling declined: a link finding with no symbol (one with a symbol
+ * passes on its symbol alone), and a known name with no symbol (one with a symbol reads the strict test either way) —
+ * with the names it matched. The known names are the form's as it ended (payers, paid, candidates, context, pending),
+ * read from the record; the form is never asked again.
+ */
+export function looseLinkReadsOf(rec, form = rec?.final?.form ?? null) {
+  const findingById = new Map((rec?.stored?.record?.findings ?? []).map((f) => [f.findingId, f]));
+  const known = [...(form?.flow?.payers ?? []), ...(form?.flow?.paid ?? []), ...(form?.candidates ?? []), ...(form?.context ?? []), ...(form?.pending ?? [])]
+    .filter((k) => k && (k.name || k.symbol));
+  const out = [];
+  for (const x of form?.candidates ?? []) {
+    const link = findingById.get(x.linkFindingId);
+    const fact = link?.fact;
+    if (typeof fact !== 'string' || link.symbol) continue;
+    const matched = [];
+    for (const k of known) {
+      if (k.symbol || sameCompany(k, x) || matched.some((m) => sameCompany(m, k))) continue;
+      if (namesCompany(fact, { symbol: null, name: k.name ?? '' })) matched.push(k);
+    }
+    if (matched.length) out.push({ symbol: x.symbol, names: matched.map((k) => k.name) });
+  }
+  return out;
+}
+
+/**
  * The repair round's counts, printed beside its bars with no bar of their own (the founder's list). Every form of the
  * sitting is read; `should` (the complete bar's forms) where the count is about forms that should be complete.
  */
@@ -354,6 +383,8 @@ export function formExtras2Of(facts) {
     // not_shown and stops the form (for a condition no other path stores not_shown: form.js premiseOf), by case type
     conditionsStoppedNoDatedSource: facts.filter((f) => f.premiseClaim === 'condition' && f.premise === 'not_shown')
       .reduce((m, f) => ({ ...m, [typeLabelOf(f)]: [...(m[typeLabelOf(f)] ?? []), f.id] }), {}),
+    // the founder's ruling 3 after the STOP: links the loose test would have refused, by form, with the names matched
+    linksLooseWouldRefuse: facts.flatMap((f) => (f.looseLinkReads ?? []).map((x) => `${f.id}: ${x.symbol} (${x.names.join('; ')})`)),
   };
 }
 

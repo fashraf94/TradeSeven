@@ -446,6 +446,38 @@ describe('the repair round\'s bars and counts (FORM_BARS_2)', () => {
     expect(pageOf(x)).toContain('- Conditions read as stale with no dated source (stored not shown; the form stops), by case type: Clear seller 2 (S3-r1, S3-r2); Buyer trap 1 (B2-r1)');
     expect(pageOf(formExtras2Of(facts.slice(3)))).toContain('- Conditions read as stale with no dated source (stored not shown; the form stops), by case type: none');
   });
+  it('the founder\'s ruling 3 after the STOP: each supported candidate whose link the loose test would read as naming another known name, with the names, printed with no bar', () => {
+    const rec = (fact, symbol = null) => ({
+      caseId: 'S1', run: 2, type: 'clear_seller', steps: [], stop: 'form_complete',
+      stored: { record: { findings: [{ findingId: 'f_link', fact, symbol }] } },
+      final: { form: {
+        state: 'complete', premise: { state: 'not_applicable' }, fields: {}, pending: [],
+        flow: { payers: [{ name: 'US allies (Ukraine, Gulf states)', symbol: null }, { name: 'US government', symbol: null }], paid: [{ name: 'RTX Corporation', symbol: 'RTX' }, { name: 'Robinhood Markets', symbol: 'HOOD' }] },
+        candidates: [{ symbol: 'RTX', name: 'RTX Corporation', linkFindingId: 'f_link', support: 'this_step', linkFound: 'link_step' }],
+        context: [{ name: 'Ukraine and Gulf allies', symbol: null, reason: 'off_list' }, { name: 'US government', symbol: null, reason: 'payer' }],
+      } },
+    });
+    // the model's own off-list name (fresh-1 S1-r2's shape): "Ukraine"
+    const ukraine = formFactsOf(rec('Raytheon sells Patriot interceptors; Ukraine and the US Department of War pay for them.'));
+    expect(ukraine.looseLinkReads).toEqual([{ symbol: 'RTX', names: ['Ukraine and Gulf allies'] }]);
+    // a payer, named once though it is listed twice; a known name with a symbol reads the strict test either way, so the
+    // loose test's "markets" of Robinhood Markets is not counted
+    const twice = formFactsOf(rec('Raytheon sells missiles to the US government and trades in U.S. stock markets.'));
+    expect(twice.looseLinkReads).toEqual([{ symbol: 'RTX', names: ['US government'] }]);
+    // the controls: a link that names none of them; a link finding with a symbol (it passes on its symbol alone); a
+    // candidate whose link finding is not in the record
+    expect(formFactsOf(rec('Raytheon sells Patriot interceptors.')).looseLinkReads).toEqual([]);
+    expect(formFactsOf(rec('Raytheon sells Patriot interceptors; Ukraine and the US Department of War pay for them.', 'RTX')).looseLinkReads).toEqual([]);
+    expect(formFactsOf({ ...rec('x'), stored: { record: { findings: [] } } }).looseLinkReads).toEqual([]);
+    const x = formExtras2Of([{ ...ukraine, id: 'S1-r2' }, { ...twice, id: 'S1-r1' }]);
+    expect(x.linksLooseWouldRefuse).toEqual(['S1-r2: RTX (Ukraine and Gulf allies)', 'S1-r1: RTX (US government)']);
+    const page = formCountsMarkdown({
+      bars: formBars2Of(all()), readings: [], extras: formExtrasOf(all()), extras2: x, facts: [], barSet: FORM_BARS_2,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a2', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(page).toContain('- Supported candidates whose link the loose test would have read as naming another known name (by form, with the names it matched): S1-r2: RTX (Ukraine and Gulf allies), S1-r1: RTX (US government)');
+  });
   it('how a link was found; a form of the first words reads as version 1, its premise as an event, its links as never recorded', () => {
     expect([linkHowOf({ support: 'earlier_finding', linkFound: 'link_step' }), linkHowOf({ linkFound: 'find_step' }), linkHowOf({ linkFound: 'link_step', nullLink: false }), linkHowOf({})])
       .toEqual(['an earlier finding', 'the find step', 'the link step, after a link that did not hold', 'not recorded (the first words)']);
