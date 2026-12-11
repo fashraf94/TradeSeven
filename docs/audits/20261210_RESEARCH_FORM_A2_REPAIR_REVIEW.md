@@ -79,12 +79,12 @@ Each ran against the form's ten test files, the exam's included, and the tree wa
 
 ## Checks on the final code (d2158613)
 
-- **vite build, 756c688c against 5fb262f7, in one WSL worktree (Node 20):**
+- **vite build, 756c688c against 5fb262f7 and again against 75b73317 (the review's last code and this record), each pair in one WSL worktree (Node 20):**
   - Both builds have the same 129 file names, and every file but the source maps is byte-identical, the CSS included.
   - One map differs, `assets/sharedResearch-*.js.map`. Its sources and mappings are equal, and only the text of `src/constants/sharedResearch.js` changed (the new frozen constants, which no app code reads).
-  - The review's commit after it touches no file the app imports.
+  - Both pairs give the same result. Tailwind does not read `docs/` (`src/index.css`: `@source not "../docs"`), so this record's later edits cannot change the build.
 
-  VERIFIED (`wsl-build2.sh`, `wsl-mapcheck.sh`).
+  VERIFIED (`wsl-build2.sh`, `wsl-mapcheck.sh`, in the scratchpad).
 - **The switch stays off.** The round changes `form.js`, `formPrompt.js`, `formSchema.js` and `formWords.js`, which only the form reads with its switch on, plus two shared files:
   - `investigationQuestion.js:72` reads `form?.numbersFrom ?? []`. With no form it is the same set as before, `numberTokensOf(observation)`. `formOptions.test.js` pins it off by default. VERIFIED
   - `src/constants/sharedResearch.js:258–278` adds frozen constants only (the build above). VERIFIED
