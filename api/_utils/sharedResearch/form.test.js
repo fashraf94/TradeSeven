@@ -1788,6 +1788,26 @@ describe('the second repair round, D: a linked candidate whose sells line is rem
     expect(contextOf(r3.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
   });
 
+  it('review R6-3: the fact is the line only when the candidate\'s own finding holds it whole: never cut there', () => {
+    // six sentences, 486 characters: stored whole as a finding ("Other · " + 486 = 494 of 500)
+    const whole = ['Texas', 'Ohio', 'Iowa', 'Oregon', 'Nevada', 'Georgia and North Carolina too'].map((p) => `Eaton supplies switchgear and transformers to data center builders in ${p}.`).join(' ');
+    expect(whole.length).toBe(486);
+    const long = { ...eatonLink, fact: whole };
+    const run = (role) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [long], candidates: [{ ...eaton, role, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(`Other · ${whole}`.length).toBeLessThanOrEqual(500);
+    // as a Supplier: "Supplier · " + the fact fits in 500, so the fact is the line and its finding holds it whole
+    const supplier = run('Supplier');
+    expect(`Supplier · ${whole}`.length).toBeLessThanOrEqual(500);
+    expect(supplier.form.candidates[0]).toMatchObject({ sells: whole, sellsReplaced: true });
+    expect(supplier.findings.map((f) => f.fact)).toContain(`Supplier · ${whole}`);
+    // as a Product owner: "Product owner · " + the fact passes 500, so its finding could not hold it whole: context
+    expect(`Product owner · ${whole}`.length).toBeGreaterThan(500);
+    const owner = run('Product owner');
+    expect(owner.form.candidates).toEqual([]);
+    expect(contextOf(owner.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+    expect(owner.findings.every((f) => !f.fact.startsWith('Product owner · '))).toBe(true);
+  });
+
   it('battery D05: a link that does not hold never gives the line: context, never waiting for a link with its fact as the line', () => {
     const other = { ...eatonLink, symbol: 'MSFT', company: 'Microsoft', fact: 'Microsoft buys switchgear for its data centers.' };
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [other], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));

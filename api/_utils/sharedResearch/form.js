@@ -773,7 +773,10 @@ function passOneOf(kind, output, x) {
     // no line written at all, nothing changes
     const factLine = !sells && Boolean(sellsRaw) && link.ok ? clean(splitRole(link.finding.fact).rest) : '';
     const factKept = factLine ? keptLinesOf(factLine, { partnerName, scan, held: [link.finding], max: factLine.length }) : null;
-    const replaced = factKept && factKept.removed.length === 0 ? factKept.text : null;
+    // and the candidate's own relationship finding must hold it whole: "{Role} · {line}", the name first when the line does
+    // not name it, within a finding's length (relationshipFindingOf), so the stored finding is never cut (review R6-3)
+    const holdsWhole = (line) => `${role}${ROLE_SEPARATOR}${namesCompany(line, { symbol: c.symbol, name: c.name }) ? '' : `${c.name}: `}${line}`.length <= FINDING_FACT_MAX_LEN;
+    const replaced = factKept && factKept.removed.length === 0 && holdsWhole(factKept.text) ? factKept.text : null;
     if (replaced) {
       sells = replaced;
       notes.push({ code: 'sells_replaced', field: 'candidates', reason: `${labelOf(c)}: its line on what it sells did not pass its checks, so its line is its link's own fact.` });
