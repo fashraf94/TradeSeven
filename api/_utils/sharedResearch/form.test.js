@@ -623,7 +623,8 @@ describe('steps and searches (rule 8, ruling R1)', () => {
     const ended = failed(failed(waiting, 'link'), 'link');
     expect(ended).toMatchObject({ state: 'incomplete', next: 'done', pending: [] });
     expect(ended.context.map((c) => [c.symbol, c.reason, c.detail, c.why])).toEqual([['ETN', 'unsupported', 'steps_failed', 'Its link could not be looked for: the form stopped after its steps failed.']]);
-    // a form already done is never changed by a failure
+    // a form already done keeps its state (failedOutOf reads running forms only; the route refuses any step on a done
+    // form, form_done, so no failure reaches one there)
     const done = { ...de, state: 'complete', next: 'done', failedSteps: [{}] };
     expect(failed(done, 'fill').state).toBe('complete');
   });
@@ -1326,11 +1327,32 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
     expect(ev.form.premise).toMatchObject({ claim: 'event', state: 'stale', date: '2026-11-12', ageDays: 28, reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
     expect(ev.form.candidates).toEqual([]);
     const cond = run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, recent, { n: 10, date: '2026-11-12T00:00:00.000Z' });
-    expect(cond.form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read it as not current. Its source is dated 2026-11-12.' });
+    // the founder's words for either claim (Q6 gives no other)
+    expect(cond.form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
     expect(cond.form.candidates).toEqual([]);
     expect(contextOf(cond.form, 'ETN').reason).toBe('premise');
     // an old source alone never makes a condition stale (only the model's reading does)
     expect(run(OBS_TREND, { claim: 'condition', state: 'shown', ref: 'F' }, old()).form.premise.state).toBe('shown');
+    // a condition the model reads as stale, its source old: the partner's reading and the source's date, never the
+    // event's year rule (that rule is the event's alone)
+    expect(run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, old()).form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read the event as not current. Its source is dated 2024-09-20.' });
+  });
+
+  it('review R5-1: the stale reason names the source\'s own publication date, never the date the model gave its finding', () => {
+    // the item is published 2026-11-12; the model dates its finding 2026-03-01 (the event's age reads the older date)
+    const told = earlier(10, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal.', date: '2026-03-01T00:00:00.000Z' });
+    const r = run(OBS_EVENT, { claim: 'event', state: 'stale', ref: 'F' }, told, { n: 10, date: '2026-11-12T00:00:00.000Z' });
+    expect(r.form.premise).toMatchObject({ state: 'stale', date: '2026-03-01', reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
+  });
+
+  it('a condition is shown only by the model\'s "shown" and a finding from a search in this session: its own date never stands in', () => {
+    const WHY = 'No source in this session confirms it, so it stands as your own observation.';
+    // the model read it as not shown, though it cites a dated sourced finding: code never loosens that reading
+    expect(run(OBS_TREND, { claim: 'condition', state: 'not_shown', ref: 'F' }, old()).form.premise).toMatchObject({ state: 'unconfirmed', reason: WHY });
+    // a verified, dated finding whose source this session never searched (item 99 was; item 8 was not)
+    expect(run(OBS_TREND, { claim: 'condition', state: 'shown', ref: 'F' }, old(), { n: 99 }).form.premise).toMatchObject({ state: 'unconfirmed', reason: WHY });
+    // the control: the same finding, searched in this session, shows it
+    expect(run(OBS_TREND, { claim: 'condition', state: 'shown', ref: 'F' }, old()).form.premise).toMatchObject({ state: 'shown', lastConfirmed: '2024-09-20' });
   });
 
   it('not applicable stays not applicable for either claim, and stops nothing', () => {
@@ -1407,10 +1429,38 @@ describe('the repair round: the fields (peers, the question\'s numbers)', () => 
     expect(runFill(deereForm(), fillOut({ findings: [deereFact, catNumber, etnFinding], question: q2 })).form.fields.question)
       .toMatchObject({ state: 'not_verified', reason: 'The question held a number that is not in your words or in a sourced finding about the chosen stock.' });
   });
+
+  it('review R5: a question\'s number never comes from an unsourced finding about the chosen stock, nor from the form\'s own line on what it sells', () => {
+    const q = 'Will Deere sell 7 percent fewer tractors next year?';
+    const WHY = 'The question held a number that is not in your words or in a sourced finding about the chosen stock.';
+    // an inference about Deere holds the number: no source
+    const guess = inferenceFinding('Deere may sell 7 percent fewer tractors next year.');
+    expect(runFill(deereForm(), fillOut({ question: q }), { recordFindings: [guess] }).form.fields.question).toMatchObject({ state: 'not_verified', reason: WHY });
+    // the form's own relationship line for the chosen stock holds it (its link no longer on the record): code's line, not a source's fact
+    const own = earlier(7, { kind: 'relationship', symbol: 'DE', fact: 'Product owner · Deere sells 7 percent fewer tractors to dealers.' });
+    const withOwn = { ...deereForm(), candidates: [{ symbol: 'DE', name: 'Deere', role: 'Product owner', sells: 'x', findingId: own.findingId }] };
+    expect(runFill(withOwn, fillOut({ question: q }), { recordFindings: [own], prior: [7] }).form.fields.question).toMatchObject({ state: 'not_verified', reason: WHY });
+    // the control: the same finding, when it is not the form's own line, is a sourced finding about Deere
+    expect(runFill(deereForm(), fillOut({ question: q }), { recordFindings: [own], prior: [7] }).form.fields.question).toMatchObject({ state: 'filled', text: q });
+  });
+});
+
+describe('the repair round: a link reads the strict name test (Q4)', () => {
+  it('a paid name with no symbol, which the loose test read in the link, no longer makes it "names several companies"', () => {
+    const OBS_S = 'Data center builders keep buying more switchgear.';
+    const link = { tempId: 't1', kind: 'coverage', fact: 'Eaton supplies switchgear to data center builders, as Siemens does.', symbol: null, company: null, item: 1, date: null };
+    const flow = { payers: [], bought: 'switchgear', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'Switchgear makers (Siemens, ABB)', symbol: null }] };
+    const r = checkFormTurn('find', findOut({ flow, findings: [link], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS_S), observation: OBS_S, items: [item(1)] }));
+    expect([r.form.candidates.map((c) => c.symbol), r.form.pending]).toEqual([['ETN'], []]);
+  });
 });
 
 describe('the repair round: the ticker-first read (Q3) and the words version', () => {
-  it('a leading word several listed names begin, and the plural "stocks", are ideas; one company\'s own name still reads as its stock', () => {
+  it('a leading word that only begins a company\'s name and that another listed name also holds ("Air": Delta Air Lines too), and the plural "stocks", are ideas; one company\'s own name, an everyday name, or a run no other name holds still reads as its stock', () => {
+    // an everyday name that is neither the whole name nor a run only one listed name holds
+    for (const [t, s] of [['Goldman', 'GS'], ['JPMorgan', 'JPM'], ['Micron', 'MU'], ['Palantir', 'PLTR']]) {
+      expect(readFormInput(t, { universe }), t).toEqual({ read: 'ticker', symbol: s });
+    }
     for (const t of ['Bank', 'United', 'Air', 'Texas', 'Bank stocks', 'AI stocks', 'NVDA stocks', 'Bank of']) {
       expect(readFormInput(t, { universe }).read, t).toBe('sentence');
       expect(readFormInput(t, { universe: RESEARCH_SESSION_UNIVERSE }).read, `${t} (research)`).toBe('sentence');

@@ -145,9 +145,9 @@ const PLURAL_STOCKS = /^stocks$/i;
 /**
  * Is the name the player typed one company, as the ticker-first read takes it (the founder's answer to Q3)? Its whole
  * listed name ("Deere", "Home Depot"), a listed everyday name ("Uber"), or a run of its name's words that no other listed
- * name holds, on the game list or in the directory ("Chipotle"). A word that begins several listed names is not one
- * company: "Bank" begins Bank of America's name and other banks' in the directory, "United" United Parcel Service's and
- * United Airlines'.
+ * name holds, on the game list or in the directory ("Chipotle"). A word that only begins a company's name and that
+ * another listed name also holds, anywhere in it, is not one company: "Bank" (Bank of America, and other banks in the
+ * directory), "United" (United Parcel Service, United Airlines), "Air" (Air Products; Delta Air Lines holds it too).
  */
 function oneCompanyNamed(said, symbol) {
   const key = lookupKeyOf(said);
@@ -599,8 +599,9 @@ function premiseOf(raw, { resolveRef, urls, todayEt, observation = '' }) {
   const ageDays = daysBetween(date, todayEt);
   if (claim === 'event' && ageDays > FORM_PREMISE_STALE_DAYS) return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `The only source that shows it is from ${date}, more than a year old.` });
   // code only tightens the partner's reading: a premise it read as stale stays stale, whatever the dates say (Q6: the
-  // reason says what happened — the partner's reading — and the source's own date, never "more than a year old")
-  if (said === 'stale') return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `Your partner read ${claim === 'event' ? 'the event' : 'it'} as not current. Its source is dated ${date}.` });
+  // founder's words, for either claim — the partner's reading and the source's own publication date, never "more than a
+  // year old" and never the model's date for its finding: review R5-1)
+  if (said === 'stale') return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `Your partner read the event as not current. Its source is dated ${published}.` });
   return as({ state: 'shown', findingId: f.findingId, date, ageDays, reason: null });
 }
 

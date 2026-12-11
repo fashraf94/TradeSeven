@@ -246,14 +246,15 @@ function settleOf({ count, nc, min = null, max = null }) {
 /**
  * The repair round's bars (the founder's table) from the facts of every form of a sitting, read as formBarsOf reads
  * its own: a form not counted as ran counts as no and is listed, and leaves a bar "not settled" when it could change it.
+ * `cases`: the sitting's loaded pack (a row may hand in another, to plant an F sentence the word list does not force).
  */
-export function formBars2Of(facts, { tickers = true } = {}) {
+export function formBars2Of(facts, { tickers = true, cases: pack = CASES } = {}) {
   const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
   const allById = new Map(facts.map((f) => [f.id, f]));
   const idsOf = (cases) => cases.flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r)));
   const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
   const bar = (key) => FORM_BARS_2.find((b) => b.key === key);
-  const ofType = (...types) => CASES.filter((c) => types.includes(c.type));
+  const ofType = (...types) => pack.filter((c) => types.includes(c.type));
   const out = [];
 
   const s = idsOf(ofType('clear_seller'));
@@ -276,7 +277,7 @@ export function formBars2Of(facts, { tickers = true } = {}) {
   out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
 
   // the F forms the word list forces to an event (read from each case's sentence): every one stops
-  const forcedF = CASES.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) !== null);
+  const forcedF = pack.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) !== null);
   const f = idsOf(forcedF);
   const fFail = f.filter((id) => byId.has(id) && !byId.get(id).cardNamesEmpty);
   const fNc = notCounted(f);

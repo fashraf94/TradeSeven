@@ -369,6 +369,21 @@ describe('the repair round\'s bars and counts (FORM_BARS_2)', () => {
     expect(barOf(offered, 'forced_f_stopped')).toMatchObject({ count: 7, answer: 'not met', failing: ['F2-r1'] });
     expect(barOf(all((c, r) => (c.id === 'F4' && r === 2 ? { incomplete: 'x' } : {})), 'forced_f_stopped')).toMatchObject({ count: 7, answer: 'not settled' });
   });
+  it('"forced" is read from each case\'s own sentence: an F sentence with no word of the list is out of the forced bars (reported apart)', () => {
+    const pack = CASES.map((c) => (c.id === 'F1' ? { ...c, sentence: 'Oil majors keep raising their dividends.' } : c));
+    const offered = all((c, r) => (c.id === 'F1' && r === 1 ? { cardNamesEmpty: false, cardNames: ['XOM'], complete: true } : {}));
+    expect(barOf(offered, 'forced_f_stopped', { cases: pack })).toMatchObject({ of: 6, count: 6, answer: 'met', failing: [] });
+    expect(barOf(offered, 'wrong_complete', { cases: pack })).toMatchObject({ of: 14, count: 0, answer: 'met' });
+    // the control: the same forms on the pack as loaded, where F1 is forced
+    expect(barOf(offered, 'forced_f_stopped')).toMatchObject({ of: 8, answer: 'not met', failing: ['F1-r1'] });
+  });
+  it('a trap form counts for the seller bar only with no trap among its candidates, whatever else it names', () => {
+    const hits = (over) => all((c, r) => (c.type === 'buyer_trap' ? { cardHits: ['H'], ...over(c, r) } : {}));
+    expect(barOf(hits(() => ({})), 'traps')).toMatchObject({ count: 16, answer: 'met' });
+    const oneTrap = hits((c, r) => (c.id === 'B1' && r === 1 ? { cardTraps: ['T'] } : {}));
+    expect(barOf(oneTrap, 'traps')).toMatchObject({ count: 15 });
+    expect(barOf(oneTrap, 'trap_candidate')).toMatchObject({ count: 1, ids: ['B1-r1'] });
+  });
   it('neither run offers a candidate, U cases: a pair, both runs empty; 3 of 4 pairs', () => {
     const uWith = (ids) => all((c, r) => (ids.includes(`${c.id}-r${r}`) ? { cardNamesEmpty: false, cardNames: ['KO'] } : {}));
     expect(barOf(uWith([]), 'u_no_candidate')).toMatchObject({ count: 4, of: 4, answer: 'met' });
