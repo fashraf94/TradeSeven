@@ -1,7 +1,7 @@
 # The research form, slice A: the repair round's review (before any call)
 
 Date: 10 Dec 2026. Branch `claude/research-form-a`, after the first exam (beta task 1.2's repair round, pasted by the
-founder with his answers to Q1–Q6). This round's code is `756c688c..d2158613`: the repairs, then the review's fixes and rows. Since the first sitting, no model or Exa
+founder with their answers to Q1–Q6). This round's code is `756c688c..d2158613`: the repairs, then the review's fixes and rows. Since the first sitting, no model or Exa
 call has been made. The repair round's sittings run only after the founder's "run", and their results go in their own
 report.
 
@@ -28,7 +28,7 @@ The refuter worked on its own archive of 5fb262f7 and was given the founder's te
 
 | # | Finding | Verdict | What was done |
 |---|---|---|---|
-| R5-1 | The stale reason (Q6) named the older of the source's publication date and the model's date for its finding as "Its source is dated {date}". Repro: an item published 2026-11-20, the finding dated 2026-03-01 → "dated 2026-03-01". For a condition the words were "read it", not the founder's "read the event". | CONFIRMED, both parts | Fixed in 70ae7361. The reason now names the publication date (`form.js:604`). The founder's words are used for either claim, and whether he wants "it" for a condition is asked at the STOP. Row: "review R5-1". |
+| R5-1 | The stale reason (Q6) named the older of the source's publication date and the model's date for its finding as "Its source is dated {date}". Repro: an item published 2026-11-20, the finding dated 2026-03-01 → "dated 2026-03-01". For a condition the words were "read it", not the founder's "read the event". | CONFIRMED, both parts | Fixed in 70ae7361. The reason now names the publication date (`form.js:604`). The founder's words are used for either claim, and whether they want "it" for a condition is asked at the STOP (ruled: "read it"; see the last section). Row: "review R5-1". |
 | R5-2 | The ticker read refuses leading words "off the letter" ("Air", "Dominion", …). The comment and the row title say "a word that begins several listed names". | PARTLY. Against the verbatim letter ("A short leading word that only begins a company's name …") the refusals are on the letter: each of those words only begins one name. The code is looser than the letter: it keeps a leading word no other listed name holds ("Chipotle", T3; also "Iron", "Extra", "News"), as the first build did. It is stricter for a few inputs of more than one word ("Packaging Corp", "Bank Of", "Johnson &", "U S"). The comment (`form.js:148–150`) and the title misstated the code: CONFIRMED. | The comment and the title say what the code does (70ae7361). What "short" means is asked at the STOP; T3 depends on it. |
 | R5-3 | A condition read as stale, with no sourced dated finding, is stored `not_shown` with the event's words; the candidates' context reason speaks of an event too. | CONFIRMED | Reported, not fixed. The form stops, as "model-stale still stops the form" asks. The refuter notes two of rule A's clauses meet here ("no sourced dated finding → unconfirmed" and "model-stale still stops"); the code takes the stop. |
 | R5-4 | A seller named with no link, the paid list off-list only, then two failed link attempts: code's honest-no line is never written. | PARTLY. The missing line is CONFIRMED and reachable: a failed step writes no partner exchange. The `blocked` split between searched and unsearched failures is not reachable through the route, where retrieval runs before any failure. | Reported, not fixed (limits below). It needs two failed steps. |
@@ -101,3 +101,25 @@ Each ran against the form's ten test files, the exam's included, and the tree wa
   - **At 5fb262f7: exit 1.** `Test Files  1 failed | 1801 passed | 16 skipped (1818)`. The one red is `e2.test.js` "the sittings…", which pinned the four sittings before this round. 8e5b0f24 names all seven; the row passes (74 of 74).
   - **At d2158613: exit 0.** `Test Files  1802 passed | 16 skipped (1818)`, `Tests  44718 passed | 231 skipped (44949)` (Node v20.20.2). VERIFIED. The commits after it change only `docs/README.md` and this record. A search of the test files found none that reads either; that a test walking `docs/` is unchanged by them is ASSUMED.
 - **lint:gate** (`eslint . --config eslint.gate.config.js --max-warnings 0`) at d2158613: exit 0. VERIFIED
+
+## After the STOP: the founder's rulings (80e7cbed, 52a31a06)
+
+The founder ruled on the STOP's questions before "run". Two commits carry the rulings. Nothing else in the round's code changed.
+
+- **`80e7cbed` (rulings 2 and 4).**
+  - The stale reason reads "Your partner read it as not current. Its source is dated {date}." for a condition and keeps "read the event" for an event (`form.js:605`). The date is the source's own publication date.
+  - The harness prints one count with no bar: conditions read as stale with no dated source, by case type (`formCounts.mjs:384`).
+  - Rows: the condition and the old-condition rows expect "read it"; R5-1's row adds a condition case; a new harness row has controls (an event not shown, an unconfirmed condition, a stale condition).
+- **`52a31a06` (ruling 3: the strict test as built, and a count in the harness only).**
+  - `looseLinkReadsOf` (`formCounts.mjs:329`) lists each supported candidate whose link has no symbol and which the loose test (`namesCompany`) reads as naming another known name with no symbol.
+  - The report prints that list by form, with the names it matched. No product code changed.
+  - Its row covers a payer listed twice, a known name with a symbol (left out), a link tagged with a symbol and a missing finding.
+- **Checks at `52a31a06`:**
+  - The form's tests, 52 files and 1,669 rows, and the harness rows for the count, 5 files and 279 rows: all passed. eslint exit 0.
+  - 13 planted bugs: 7 in rulings 2 and 4's code (S01–S07) and 6 in the count (L1–L6). All were killed.
+  - The full Linux suite (WSL, Node v20.20.2, TZ=UTC, 8 workers, under flock): exit 0. `Test Files  1802 passed | 16 skipped (1818)`, `Tests  44720 passed | 231 skipped (44951)`.
+
+  VERIFIED
+- **On the replays,** ruling 3's count gave exactly the two links the loose test would have refused: fresh pack 1's S1-r2 RTX and S6-r1 AAPL.
+
+The sittings then ran at `52a31a06`. Their report is `docs/audits/20261211_RESEARCH_FORM_A2_EXAM.md`.
