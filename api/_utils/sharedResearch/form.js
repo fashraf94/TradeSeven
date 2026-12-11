@@ -599,9 +599,10 @@ function premiseOf(raw, { resolveRef, urls, todayEt, observation = '' }) {
   const ageDays = daysBetween(date, todayEt);
   if (claim === 'event' && ageDays > FORM_PREMISE_STALE_DAYS) return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `The only source that shows it is from ${date}, more than a year old.` });
   // code only tightens the partner's reading: a premise it read as stale stays stale, whatever the dates say (Q6: the
-  // founder's words, for either claim — the partner's reading and the source's own publication date, never "more than a
-  // year old" and never the model's date for its finding: review R5-1)
-  if (said === 'stale') return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `Your partner read the event as not current. Its source is dated ${published}.` });
+  // founder's words — "the event" for an event, "it" for a condition (the founder's ruling after the STOP) — the partner's reading
+  // and the source's own publication date, never "more than a year old" and never the model's date for its finding:
+  // review R5-1)
+  if (said === 'stale') return as({ state: 'stale', findingId: f.findingId, date, ageDays, reason: `Your partner read ${claim === 'event' ? 'the event' : 'it'} as not current. Its source is dated ${published}.` });
   return as({ state: 'shown', findingId: f.findingId, date, ageDays, reason: null });
 }
 

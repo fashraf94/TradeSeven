@@ -426,6 +426,26 @@ describe('the repair round\'s bars and counts (FORM_BARS_2)', () => {
     expect(x.premisesByType['Clear seller']).toEqual({ forms: 4, forced: 0, byClaimState: { 'condition / not_applicable': 1, 'condition / shown': 2, 'condition / unconfirmed': 1 } });
     expect(x.premisesByType['False premise']).toEqual({ forms: 2, forced: 1, byClaimState: { 'event / stale': 1, 'condition / shown': 1 } });
   });
+  it('the founder\'s count after the STOP: conditions read as stale with no dated source (stored not shown), by case type, printed with no bar', () => {
+    const facts = [
+      fact('S3-r1', { premise: 'not_shown', premiseClaim: 'condition' }),
+      fact('S3-r2', { premise: 'not_shown', premiseClaim: 'condition' }),
+      fact('B2-r1', { premise: 'not_shown', premiseClaim: 'condition' }),
+      // the controls: an event not shown, a condition unconfirmed, a condition stale on a dated source
+      fact('F1-r1', { premise: 'not_shown', premiseClaim: 'event' }),
+      fact('S4-r1', { premise: 'unconfirmed', premiseClaim: 'condition' }),
+      fact('B2-r2', { premise: 'stale', premiseClaim: 'condition' }),
+    ];
+    const x = formExtras2Of(facts);
+    expect(x.conditionsStoppedNoDatedSource).toEqual({ 'Clear seller': ['S3-r1', 'S3-r2'], 'Buyer trap': ['B2-r1'] });
+    const pageOf = (extras2) => formCountsMarkdown({
+      bars: formBars2Of(all()), readings: [], extras: formExtrasOf(all()), extras2, facts: [], barSet: FORM_BARS_2,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a2', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(pageOf(x)).toContain('- Conditions read as stale with no dated source (stored not shown; the form stops), by case type: Clear seller 2 (S3-r1, S3-r2); Buyer trap 1 (B2-r1)');
+    expect(pageOf(formExtras2Of(facts.slice(3)))).toContain('- Conditions read as stale with no dated source (stored not shown; the form stops), by case type: none');
+  });
   it('how a link was found; a form of the first words reads as version 1, its premise as an event, its links as never recorded', () => {
     expect([linkHowOf({ support: 'earlier_finding', linkFound: 'link_step' }), linkHowOf({ linkFound: 'find_step' }), linkHowOf({ linkFound: 'link_step', nullLink: false }), linkHowOf({})])
       .toEqual(['an earlier finding', 'the find step', 'the link step, after a link that did not hold', 'not recorded (the first words)']);

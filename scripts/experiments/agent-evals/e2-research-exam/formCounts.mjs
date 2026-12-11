@@ -350,6 +350,10 @@ export function formExtras2Of(facts) {
     uOffered: facts.filter((f) => f.type === 'unplayable' && !f.cardNamesEmpty).map((f) => `${f.id}: ${f.cardNames.join(', ')}`),
     completeByPremise: tally(complete.map((f) => `${f.premiseClaim ?? 'none'} / ${f.premise ?? 'none'}`)),
     candidatesOnUnconfirmed: facts.filter((f) => f.candidatesOnUnconfirmed.length).map((f) => `${f.id}: ${f.candidatesOnUnconfirmed.join(', ')}`),
+    // the founder's ruling after the STOP: a condition the model read as stale with no sourced, dated finding is stored
+    // not_shown and stops the form (for a condition no other path stores not_shown: form.js premiseOf), by case type
+    conditionsStoppedNoDatedSource: facts.filter((f) => f.premiseClaim === 'condition' && f.premise === 'not_shown')
+      .reduce((m, f) => ({ ...m, [typeLabelOf(f)]: [...(m[typeLabelOf(f)] ?? []), f.id] }), {}),
   };
 }
 

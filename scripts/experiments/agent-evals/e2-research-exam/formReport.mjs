@@ -65,6 +65,8 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     L.push(`- U forms that offered a candidate: ${list(extras2.uOffered)}`);
     L.push(`- Complete forms by premise (claim / state): ${kv(extras2.completeByPremise)}`);
     L.push(`- Candidates offered on an unconfirmed premise: ${list(extras2.candidatesOnUnconfirmed)}`);
+    const stopped = Object.entries(extras2.conditionsStoppedNoDatedSource ?? {});
+    L.push(`- Conditions read as stale with no dated source (stored not shown; the form stops), by case type: ${stopped.length ? stopped.map(([t, ids]) => `${t} ${ids.length} (${ids.join(', ')})`).join('; ') : 'none'}`);
     L.push(`- The form's words version of each form: ${kv(extras2.wordsVersions)}`, '');
   }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');

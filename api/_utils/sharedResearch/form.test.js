@@ -1327,15 +1327,15 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
     expect(ev.form.premise).toMatchObject({ claim: 'event', state: 'stale', date: '2026-11-12', ageDays: 28, reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
     expect(ev.form.candidates).toEqual([]);
     const cond = run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, recent, { n: 10, date: '2026-11-12T00:00:00.000Z' });
-    // the founder's words for either claim (Q6 gives no other)
-    expect(cond.form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
+    // the founder's words: "the event" for an event, "it" for a condition (the founder's ruling after the STOP)
+    expect(cond.form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read it as not current. Its source is dated 2026-11-12.' });
     expect(cond.form.candidates).toEqual([]);
     expect(contextOf(cond.form, 'ETN').reason).toBe('premise');
     // an old source alone never makes a condition stale (only the model's reading does)
     expect(run(OBS_TREND, { claim: 'condition', state: 'shown', ref: 'F' }, old()).form.premise.state).toBe('shown');
     // a condition the model reads as stale, its source old: the partner's reading and the source's date, never the
     // event's year rule (that rule is the event's alone)
-    expect(run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, old()).form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read the event as not current. Its source is dated 2024-09-20.' });
+    expect(run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, old()).form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read it as not current. Its source is dated 2024-09-20.' });
   });
 
   it('review R5-1: the stale reason names the source\'s own publication date, never the date the model gave its finding', () => {
@@ -1343,6 +1343,9 @@ describe('the repair round: the premise\'s claim (Q5) and the stale reason (Q6)'
     const told = earlier(10, { kind: 'release', symbol: 'MSFT', fact: 'Microsoft signed a nuclear power deal.', date: '2026-03-01T00:00:00.000Z' });
     const r = run(OBS_EVENT, { claim: 'event', state: 'stale', ref: 'F' }, told, { n: 10, date: '2026-11-12T00:00:00.000Z' });
     expect(r.form.premise).toMatchObject({ state: 'stale', date: '2026-03-01', reason: 'Your partner read the event as not current. Its source is dated 2026-11-12.' });
+    // a condition: "it", and the same source date
+    const c = run(OBS_TREND, { claim: 'condition', state: 'stale', ref: 'F' }, told, { n: 10, date: '2026-11-12T00:00:00.000Z' });
+    expect(c.form.premise).toMatchObject({ claim: 'condition', state: 'stale', reason: 'Your partner read it as not current. Its source is dated 2026-11-12.' });
   });
 
   it('a condition is shown only by the model\'s "shown" and a finding from a search in this session: its own date never stands in', () => {
