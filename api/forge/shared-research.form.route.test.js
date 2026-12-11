@@ -349,6 +349,35 @@ describe('a step a request (ruling R2)', () => {
   });
 });
 
+describe('the second repair round at the route (review R6-3)', () => {
+  it('a sells line removed whole, its link a fact longer than a line: the fact is the line, the form goes on, and the stored finding holds it whole', async () => {
+    const o = await openForm('Data centers are running short of power.');
+    const id = o.body.session.sessionId;
+    searched();
+    const fact = 'Eaton supplies switchgear, transformers and power distribution gear to the builders of large data centers across the United States, Europe and Asia, and it ships that gear to them on long supply contracts that its biggest buyers sign and renew with it each year.';
+    expect(fact.length).toBeGreaterThan(250);
+    state.turnQueue.push(turnOk({
+      flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'power gear for data centers', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
+      premise: { state: 'not_applicable', ref: null, line: 'This is a general trend.' },
+      findings: [{ tempId: 't1', kind: 'relationship', fact, symbol: 'ETN', company: 'Eaton', item: 1, date: null }],
+      candidates: [{ name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear, 47 percent of what data center builders buy.', ifRight: 'gains', link: 't1' }],
+      context: [],
+      plain: 'Eaton is paid for the power gear.',
+    }));
+    const p1 = await stepForm(id, 1);
+    expect(p1.statusCode, JSON.stringify(p1.body)).toBe(200);
+    expect(p1.body.next).toBe('choose');
+    // the line is the link finding's own stored fact without its role (the server may have named the company first),
+    // whole; the candidate's finding holds it whole after the candidate's role
+    const facts = (env.doc(`researchWork/sr_${id}`)?.findings ?? []).map((f) => f.fact);
+    const link = facts.find((f) => f.startsWith('Other · ') && f.includes(fact));
+    expect(link).toBeTruthy();
+    const line = link.slice('Other · '.length);
+    expect(p1.body.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: line, sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    expect(facts).toContain(`Supplier · ${line}`);
+  });
+});
+
 describe('a form session stays apart (ruling R3)', () => {
   it('the ledger step and the builder step refuse it; GET reads its form', async () => {
     const o = await openForm('DE');

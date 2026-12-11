@@ -725,8 +725,11 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     const sells = 'Eaton sells switchgear to Microsoft, paid for out of the $80 billion budget.';
     const r = checkFormTurn('find', findOut({ flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells }] }),
       ctxOf({ form: sentenceForm(obs), observation: obs, items: [item(1)] }));
-    expect(r.form.candidates).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed' });
+    // the line is removed whole; its link holds, so the candidate keeps its place on its link's own fact (the second
+    // repair round, D) — the number still never stands, from the player's words or anywhere
+    expect(r.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+    expect(r.form.candidates[0]).toMatchObject({ sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    expect(contextOf(r.form, 'ETN')).toBeUndefined();
     expect(r.findings.some((f) => f.fact.includes('$80 billion'))).toBe(false);
     // a supported candidate, chosen; a fill citing its relationship finding as the fact is refused with the reason
     const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }),
@@ -757,11 +760,17 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     expect(long.length).toBeGreaterThan(200);
     expect(keptLinesOf(`${long} It pays for itself.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'It pays for itself.', removed: ['too_long'] });
     expect(keptLinesOf(`${long} Both of them sell gear. Power demand is rising.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'Power demand is rising.', removed: ['too_long', 'points_back'] });
-    // a sells line that is all too long: the candidate goes to context with a reason that says its line did not pass
+    // a sells line that is all too long, its link holding: the candidate keeps its place on its link's own fact (the
+    // second repair round, D); the removal is still said, and stored with its reason code
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: long }] }),
       ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', why: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.' });
-    expect(r.notes.map((n) => n.code)).toContain('sentence_removed:too_long');
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['too_long'] });
+    expect(r.notes.map((n) => n.code)).toEqual(expect.arrayContaining(['sentence_removed:too_long', 'sells_replaced']));
+    // with no link that holds, as before: context, with a reason that says its line did not pass, and its reason code
+    const unlinked = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [], candidates: [{ ...eaton, sells: long, link: null }] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(contextOf(unlinked.form, 'ETN')).toMatchObject({ reason: 'sells_removed', why: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.', sellsRemoved: ['too_long'] });
+    expect(unlinked.form.candidates).toEqual([]);
   });
 
   it('A12: a source with no publication date never shows the premise, whatever date the model gave its finding', () => {
@@ -1730,34 +1739,90 @@ describe('the second repair round, C: when a condition may be stopped as stale',
   });
 });
 
-describe('the second repair round, D left out (its size passed the letter\'s "a few lines"): a sells line removed whole is as before', () => {
+describe('the second repair round, D: a linked candidate whose sells line is removed', () => {
   const NUM = 'Eaton sells switchgear, 47 percent of what data center builders buy.';
 
-  it('a linked candidate whose sells line is removed goes to context, its link holding: the link\'s fact is never its line', () => {
-    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
-    expect(r.form.candidates).toEqual([]);
-    expect(r.form.pending).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', why: 'Its line on what it sells into the idea did not pass its checks, so it is not a candidate.', ifRight: 'gains' });
-    expect(contextOf(r.form, 'ETN')).not.toHaveProperty('sellsRemoved');
-    expect(r.notes.map((n) => n.code)).toContain('sentence_removed:unsupported_number');
-    expect(r.notes.map((n) => n.code)).not.toContain('sells_replaced');
-    // the link's own finding is kept as a finding; no candidate's finding is written from it
-    expect(r.findings.map((f) => f.fact)).toEqual([`Other · ${eatonLink.fact}`]);
-    // the control: a line that passes is kept as written, with no field D would have stored
-    const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
-    expect(ok.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eaton.sells, ifRight: 'gains' });
-    expect(ok.form.candidates[0]).not.toHaveProperty('sellsReplaced');
-    expect(ok.form.candidates[0]).not.toHaveProperty('sellsRemoved');
+  it('an earlier relationship finding as the link: the line is its fact without its own role, and the candidate\'s finding carries one role', () => {
+    const prior = earlier(14, { kind: 'relationship', symbol: 'ETN', fact: 'Other · Eaton supplies switchgear to data center builders.' });
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, candidates: [{ ...eaton, sells: NUM, link: prior.findingId }] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [prior], prior: [14], items: [item(1)] }));
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', role: 'Supplier', sells: 'Eaton supplies switchgear to data center builders.', sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    const rel = r.findings.find((f) => f.findingId === r.form.candidates[0].findingId);
+    expect(rel.fact).toBe('Supplier · Eaton supplies switchgear to data center builders.');
+    expect(r.notes.filter((n) => n.code === 'sells_replaced').map((n) => n.reason)).toEqual(['Eaton Corporation PLC (ETN): its line on what it sells did not pass its checks, so its line is its link\'s own fact.']);
   });
 
-  it('on the link step too: the link entry\'s line removed, its link holding, the candidate goes to context', () => {
+  it('a line that passes is kept as written, never replaced; no line written at all is as before', () => {
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.form.candidates[0]).toMatchObject({ sells: eaton.sells, sellsReplaced: false, sellsRemoved: null });
+    const none = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: '' }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(none.form.candidates).toEqual([]);
+    expect(contextOf(none.form, 'ETN')).toMatchObject({ reason: 'no_sells_line', sellsRemoved: null });
+  });
+
+  it('a link whose own fact does not pass the line checks either: context, its line\'s reason codes stored', () => {
+    // the finding checks keep this fact, so the link holds; the line checks refuse its confidence word (review R6-3: the
+    // first form of this row used a fact the finding checks drop, so its link never held)
+    const advice = { ...eatonLink, fact: 'Eaton supplies switchgear to data center builders, and its sales will surely double next year.' };
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [advice], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.findings.map((f) => f.fact)).toEqual([`Other · ${advice.fact}`]);
+    expect(r.form.candidates).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+  });
+
+  it('review R6-3: a link\'s fact longer than a line may be is the line, whole; one with a sentence the checks remove is not used', () => {
+    const long = { ...eatonLink, fact: `Eaton supplies switchgear, transformers and power distribution gear to the builders of large data centers across the United States, Europe and Asia, and ${'it ships them on long contracts with its biggest buyers'}.` };
+    expect(long.fact.length).toBeGreaterThan(200); // a line is at most 200 characters (FIELD_TEXT_MAX)
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [long], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: long.fact, sellsReplaced: true, sellsRemoved: ['unsupported_number'] });
+    // two sentences, the line's length passed only by both together: both are the line, never the first alone
+    const two = { ...eatonLink, fact: 'Eaton supplies switchgear and transformers to the builders of large data centers across the United States and Europe. Its biggest buyers sign long contracts for that gear with it each year, and renew them often.' };
+    expect(two.fact.length).toBeGreaterThan(200);
+    const r2 = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [two], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r2.form.candidates[0]).toMatchObject({ sells: two.fact, sellsReplaced: true });
+    // a fact with one sentence the line checks remove: never cut to the sentences left, so context
+    const part = { ...eatonLink, fact: 'Eaton supplies switchgear to data center builders. Its sales will surely double next year.' };
+    const r3 = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [part], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r3.findings.map((f) => f.fact)).toEqual([`Other · ${part.fact}`]);
+    expect(r3.form.candidates).toEqual([]);
+    expect(contextOf(r3.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+  });
+
+  it('review R6-3: the fact is the line only when the candidate\'s own finding holds it whole: never cut there', () => {
+    // six sentences, 486 characters: stored whole as a finding ("Other · " + 486 = 494 of 500)
+    const whole = ['Texas', 'Ohio', 'Iowa', 'Oregon', 'Nevada', 'Georgia and North Carolina too'].map((p) => `Eaton supplies switchgear and transformers to data center builders in ${p}.`).join(' ');
+    expect(whole.length).toBe(486);
+    const long = { ...eatonLink, fact: whole };
+    const run = (role) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [long], candidates: [{ ...eaton, role, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(`Other · ${whole}`.length).toBeLessThanOrEqual(500);
+    // as a Supplier: "Supplier · " + the fact fits in 500, so the fact is the line and its finding holds it whole
+    const supplier = run('Supplier');
+    expect(`Supplier · ${whole}`.length).toBeLessThanOrEqual(500);
+    expect(supplier.form.candidates[0]).toMatchObject({ sells: whole, sellsReplaced: true });
+    expect(supplier.findings.map((f) => f.fact)).toContain(`Supplier · ${whole}`);
+    // as a Product owner: "Product owner · " + the fact passes 500, so its finding could not hold it whole: context
+    expect(`Product owner · ${whole}`.length).toBeGreaterThan(500);
+    const owner = run('Product owner');
+    expect(owner.form.candidates).toEqual([]);
+    expect(contextOf(owner.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+    expect(owner.findings.every((f) => !f.fact.startsWith('Product owner · '))).toBe(true);
+  });
+
+  it('battery D05: a link that does not hold never gives the line: context, never waiting for a link with its fact as the line', () => {
+    const other = { ...eatonLink, symbol: 'MSFT', company: 'Microsoft', fact: 'Microsoft buys switchgear for its data centers.' };
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [other], candidates: [{ ...eaton, sells: NUM }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(r.form.candidates).toEqual([]);
+    expect(r.form.pending).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'sells_removed', sellsRemoved: ['unsupported_number'] });
+    // the control: the line as written passes, so it waits for its link
+    const ok = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [other], candidates: [eaton] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
+    expect(ok.form.pending.map((p) => [p.symbol, p.reason])).toEqual([['ETN', 'link_other_company']]);
+  });
+
+  it('on the link step too: the link entry\'s line removed, its link holds, the line is the link\'s fact', () => {
     const first = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, candidates: [{ ...eaton, link: 't9' }] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
     const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
     const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: NUM, ifRight: 'gains', link: 't1' }], plain: 'Eaton supplies the gear.' }, ctxOf({ form: after, observation: OBS, items: [item(1)] }));
-    expect(linked.form.candidates).toEqual([]);
-    expect(contextOf(linked.form, 'ETN')).toMatchObject({ reason: 'sells_removed' });
-    // the control: the link entry's line as written passes, so the candidate stands on the link step
-    const ok = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'gains', link: 't1' }], plain: 'Eaton supplies the gear.' }, ctxOf({ form: after, observation: OBS, items: [item(1)] }));
-    expect(ok.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eaton.sells, linkFound: 'link_step' });
+    expect(linked.form.candidates[0]).toMatchObject({ symbol: 'ETN', sells: eatonLink.fact, sellsReplaced: true, sellsRemoved: ['unsupported_number'], linkFound: 'link_step' });
   });
 });
