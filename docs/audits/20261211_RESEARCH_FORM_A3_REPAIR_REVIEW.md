@@ -2,15 +2,16 @@
 
 Date: 11 Dec 2026. Branch `claude/research-form-a`, after the repair round's exam
 (`docs/audits/20261211_RESEARCH_FORM_A2_EXAM.md`). The founder pasted the second repair round (beta task 1.2, Gate A),
-with their answers to Q-A, Q-B and Q-C. This round's code is `7edf1ddc..8a997fc0`:
+with their answers to Q-A, Q-B and Q-C. This round's code is `7edf1ddc..3dd58b73`:
 - `ec0f5369`: the repairs A to E;
-- `8a997fc0`: the review's fixes and rows.
+- `8a997fc0`: the review's fixes and rows;
+- `3dd58b73`: one more guard for R6-3, found at the check before the STOP.
 
 No model or Exa call has been made since the last sitting. The round's three sittings run only after the founder's
 "run", and their results go in their own report.
 
-BUILD_RULES §2 applies: the branch is past 10 files and 1,500 lines. This round alone changes 19 files, +1,014 / −148.
-Each claim carries a file:line at 8a997fc0 and a mark:
+BUILD_RULES §2 applies: the branch is past 10 files and 1,500 lines. This round alone changes 19 files of code and tests, +1,066 / −148.
+Each claim carries a file:line at 3dd58b73 and a mark:
 - VERIFIED: a row, a probe or a command shown here checked it;
 - ASSUMED: it was read and not run.
 
@@ -21,9 +22,10 @@ Each claim carries a file:line at 8a997fc0 and a mark:
 - **A refuter for each lens,** each on its own fresh archive tree of ec0f5369, with the letter verbatim, told to break every finding with a repro. Their verdicts are below.
 - **A planted-bug battery** on its own archive tree:
   - a first pass of 63 bugs at ec0f5369, with one row added;
-  - a final pass of 74 at the review's code.
-- **The vite build** of the last pushed head (`7edf1ddc`) and of 8a997fc0, in one WSL worktree.
-- **The replay** of the 160 saved forms of the last three sittings, on the review's code.
+  - a final pass of 74 at the review's code;
+  - one more bug for the last guard, at 3dd58b73.
+- **The vite build** of the last pushed head (`7edf1ddc`) against 8a997fc0, and of 8a997fc0 against 3dd58b73, in one WSL worktree.
+- **The replay** of the 160 saved forms of the last three sittings, on the review's code and on 3dd58b73, and each option of the STOP's choices, each in its own archive tree.
 - **The full Linux suite** (WSL, Node 20, TZ=UTC, 8 workers, under flock) and **lint:gate**.
 
 Every reviewer and refuter worked read-only on git and on the session's worktree. Their repro files are under
@@ -35,7 +37,7 @@ Every reviewer and refuter worked read-only on git and on the session's worktree
 |---|---|---|---|
 | R6-1 | C. The prompt still ends "When an event is not shown, or either is stale, offer no candidates" (`formPrompt.js:58`). A model that reads a condition as stale on an old source, and withholds its candidates, leaves a form that code stores `unconfirmed` and that goes on with none. Every new C row feeds candidates beside `stale`. | PARTLY. Under the new premise line ("a condition is stale only when a source from the last year shows it has ended or reversed"), the old line is coherent. A condition really staled by a recent source is stopped by code too. The withheld case ends as the old stop did, so it is no worse than before C. The two saved condition-read-stale replies on old sources (form-a2 S7-r1, 2019-11-11; S7-r2, 2020-08-13) carried candidates anyway (HOOD, SCHW; HOOD, SCHW, COIN), so the rows' shape is the shape the model produced. | Not changed. Changing the prompt line is the founder's choice, asked at the STOP; the line stands if nobody answers. |
 | R6-2 | B. One company proposed twice in one answer, with two marks, was read by order. "loses" then "gains" made it a candidate and also a context entry marked loses. "gains" then "loses" lost the mark. Role Other then "loses", with only that company paid, gave the honest no on one path and not the other. | CONFIRMED. Low reach: 0 of 1,035 saved pass-1 answers (286 live) name one company twice, keyed as the code keys it. The guard behind it predates this round. | Fixed in 8a997fc0. Every mark the step gave the company is read, and any mark that is not gains decides, whatever the order: the link entries naming it on the link step, the find answer's proposals of it on the find step (`form.js:730`). Row "review R6-2", with a control: two proposals both marked gains are one candidate. |
-| R6-3 | D. The link's fact used as the line was cut to a line's 200 characters (`FIELD_TEXT_MAX`). (a) A one-sentence fact of 204 characters sent the candidate to context, against "Keep the candidate." (b) A two-sentence fact of 225 characters became its first sentence only, while the note said "its line is its link's own fact". | CONFIRMED (a) and (b), reachable. A form step stores facts of up to 500 characters (`FINDING_FACT_MAX_LEN`); 250 lives only in the prompt and the schema's description. Live replies hold 112 of 1,290 pass-1 facts over 200 characters, and the longest is 277. The 6 D-class link facts of the saved sittings are 133–180 characters, so neither case fired on them. | Fixed in 8a997fc0. The fact is the line whole: it is checked by the line checks at its own length, and it is used only when every sentence passes (`form.js:774–776`). Row "review R6-3". The older row "a link whose own fact does not pass the line checks either" used a fact the finding checks drop ("… you should buy it."), so its link never held and the row passed for the wrong reason; it now uses a fact the finding checks keep and the line checks refuse. |
+| R6-3 | D. The link's fact used as the line was cut to a line's 200 characters (`FIELD_TEXT_MAX`). (a) A one-sentence fact of 204 characters sent the candidate to context, against "Keep the candidate." (b) A two-sentence fact of 225 characters became its first sentence only, while the note said "its line is its link's own fact". | CONFIRMED (a) and (b), reachable. A form step stores facts of up to 500 characters (`FINDING_FACT_MAX_LEN`); 250 lives only in the prompt and the schema's description. Live replies hold 112 of 1,290 pass-1 facts over 200 characters, and the longest is 277. The 6 D-class link facts of the saved sittings are 133–180 characters, so neither case fired on them. | Fixed in 8a997fc0. The fact is the line whole: it is checked by the line checks at its own length, and it is used only when every sentence passes (`form.js:774–779`). Row "review R6-3". The older row "a link whose own fact does not pass the line checks either" used a fact the finding checks drop ("… you should buy it."), so its link never held and the row passed for the wrong reason; it now uses a fact the finding checks keep and the line checks refuse. A second part was found at the check before the STOP. A fact used whole can be longer than a line, and the candidate's own relationship finding ("{Role} · {line}", the name first when the line does not name it) is cut to 500 characters with no note (`form.js:655`). Fixed in 3dd58b73: the fact is the line only when that finding holds it whole (`form.js:778–779`); otherwise the candidate goes to context, as before. Rows: the form's "review R6-3: the fact is the line only when the candidate's own finding holds it whole" (a 486-character fact: as a Supplier, whole; as a Product owner, context) and the route's (a fact over 250 characters replaces a removed line, the form goes on, and both stored findings hold it whole). No saved fact reaches it: the replay at 3dd58b73 is the same as at 8a997fc0. |
 | R6-4 | B. `listedPaidOf` (`form.js:580`) compares the company code resolved. A losing "Tesla Energy" written with TSLA loses its symbol to the name test, so paid Tesla still counts as listed: no honest no. | PARTLY. It reproduces, but it needs the model to break repair A's new name rule. "Tesla" and "Tesla (Energy)" both give the honest no. No candidate or link entry in any live reply loses its symbol at ec0f5369. | Not changed; a limit, below. |
 | R6-5 | D's "under the same role": the code takes the candidate's role. An earlier record finding "Customer · …" used as the link becomes "Supplier · …". | REFUTED as a defect. After "Keep the candidate", the phrase reads as the candidate's role. The link's own role cannot be meant: every relationship finding a form step writes is stored as "Other · …". A Customer-role link supporting a Supplier candidate predates D. | Not changed. |
 | R6-6 | A repairs only `companyOf`'s callers. A finding whose company is "WM (Waste Management)" still loses its symbol in the step validator's own check. | CONFIRMED, a nit outside A's words. The letter scopes A to `companyOf`; the candidate WM still stands. | Not changed; a limit, below. |
@@ -77,9 +79,10 @@ restored and checked byte for byte. The bugs cover:
   - H21 is equivalent.
 
   After the shared-stock change, H13, H14, H16 and H31 ran again on the final files: all four were killed.
+- **The last guard, at 3dd58b73 (1 bug):** D12, the guard removed. Killed by the new form row.
 
-**73 of 74 killed. H21 is equivalent.** It reads the lines replaced from a candidate's `sellsRemoved` instead of its
-`sellsReplaced`. Code writes a candidate's `sellsRemoved` only when it replaced the line (`form.js:783`). When it did,
+**74 of 75 killed. H21 is equivalent.** It reads the lines replaced from a candidate's `sellsRemoved` instead of its
+`sellsReplaced`. Code writes a candidate's `sellsRemoved` only when it replaced the line (`form.js:786`). When it did,
 that value is the removal's list, an array, which reads as true even when empty. So the two readings agree on every form
 code writes; the saved replays reached the case 6 times. VERIFIED (`mut-r6-results.json`, `mut-r6-survivors.json`,
 `mut-r6-final.json`, `mut-r6-final2.json` in `scratchpad/r6`).
@@ -92,21 +95,23 @@ code writes; the saved replays reached the case 6 times. VERIFIED (`mut-r6-resul
 - **A condition read as stale that cites an undated source** gets the no-source reason. (R6-7.)
 - **The shared-stock count** prints both readings; the letter's (every pair) is the headline. (R6-H4.)
 
-## Checks on the final code (8a997fc0)
+## Checks on the final code (3dd58b73)
 
-- **vite build, 7edf1ddc against 8a997fc0, in one WSL worktree (Node v20.20.2):**
-  - both builds have the same 129 file names;
-  - every file but the source maps is byte-identical, the CSS included;
-  - one map differs, `assets/sharedResearch-*.js.map`. Its sources and mappings are equal, and only the text of `src/constants/sharedResearch.js` changed (`FORM_WORDS_VERSION = 3`, line 282, which no app code reads).
+- **vite build, in one WSL worktree (Node v20.20.2):**
+  - **7edf1ddc against 8a997fc0:**
+    - both builds have the same 129 file names;
+    - every file but the source maps is byte-identical, the CSS included;
+    - one map differs, `assets/sharedResearch-*.js.map`. Its sources and mappings are equal, and only the text of `src/constants/sharedResearch.js` changed (`FORM_WORDS_VERSION = 3`, line 282, which no app code reads).
+  - **8a997fc0 against 3dd58b73:** the same 129 names, and every file byte-identical, the maps included.
 
   VERIFIED (`wsl-build2.sh`, `r6/wsl-mapcheck-r6.sh`).
-- **The switch stays off.** The round changes `form.js`, `formPrompt.js` and `formSchema.js`, which only the form reads with its switch on, plus `src/constants/sharedResearch.js`. The build above shows that file changes no shipped code. VERIFIED
-- **The form's tests, the route's and the exam's** (7 files, 366 rows): all pass. eslint and the gate config on the changed files: exit 0. VERIFIED
-- **The full suite on Linux** at 8a997fc0: exit 0. `Test Files  1802 passed | 16 skipped (1818)`, `Tests  44763 passed | 231 skipped (44994)` (Node v20.20.2). VERIFIED
-- **lint:gate** at 8a997fc0 (WSL): exit 0. VERIFIED
-- **The replay and the dry runs** on 8a997fc0: in the next section. VERIFIED
+- **The switch stays off.** The round changes `form.js`, `formPrompt.js` and `formSchema.js`, which only the form reads with its switch on, plus `src/constants/sharedResearch.js`. The builds above show that file changes no shipped code. VERIFIED
+- **The form's tests, the route's and the exam's** (7 files, 368 rows) at 3dd58b73: all pass. eslint and the gate config on the changed files: exit 0. VERIFIED
+- **The full suite on Linux** at 3dd58b73: exit 0. `Test Files  1802 passed | 16 skipped (1818)`, `Tests  44765 passed | 231 skipped (44996)` (Node v20.20.2), two rows more than at 8a997fc0. VERIFIED
+- **lint:gate** at 3dd58b73 (WSL): exit 0. VERIFIED
+- **The replay and the dry runs** on 3dd58b73: in the next section. VERIFIED
 
-## The STOP: the replay, the dry runs and the choices (8a997fc0, no call made)
+## The STOP: the replay, the dry runs and the choices (3dd58b73, no call made)
 
 ### What the replay shows
 
@@ -114,6 +119,7 @@ The 160 saved forms of the last three sittings were replayed through the new cod
 - Each saved reply is read again by the new rules, and each saved search plays back its saved results.
 - A saved reply carries no `ifRight`, so for the replay only a missing mark reads as gains. **Repair B is not tested by the replay.**
 - When the new code makes a search the saved run never made, or a different one, the replay cannot go on: that form stops there as `cut_search_failed`. So the replay's counts understate the new code.
+- The replay at 3dd58b73 is the same as at 8a997fc0, form for form. So is the first draft's (ec0f5369), apart from the shared-stock line (choice 9).
 
 | Saved sitting, replayed as | First step unchanged | Forms not replayed to their end |
 |---|---|---|
@@ -137,11 +143,14 @@ The bars, as information, not a gate (saved → replay):
 | Ticker (12 of 16) | 14 → 14 of 16, met | — | — |
 
 In plain words:
-- **Most of the moved forms are repair A keeping a symbol.** A name the model wrote with a note in brackets now keeps its symbol: "Google (Alphabet)" as GOOGL; also CVS, RTX, F, AAPL, LYV, YUM, DIS, CMCSA, SPGI, BKNG, WM, PM, MS, META, and AMZN, MSFT and GOOGL in pack 2's B8.
+- **Most of the moved forms are repair A keeping a symbol.** A name the model wrote with a note in brackets, such as "Google (Alphabet)", now keeps its symbol.
 - **Repair C let form-a2's S7 go on.** Its two stale readings cite sources from 2019-11-11 (2,587 days old) and 2020-08-13 (2,311 days old), which are now stored unconfirmed.
 - **Repair D kept six candidates.**
-- **Every candidate that A, C or D added is a key seller of its case, and none is a trap:** S2 NVO, S3 RTX, S7 HOOD; pack 1's S1 RTX and S5 DLTR; pack 2's B1 GOOGL, B3 BKNG, B8 AMZN/MSFT/GOOGL, S3 WM, S4 GOOGL and S6 AFRM.
-- **The lower bar counts come from forms that stop early.** A key seller or a complete form lost in the table above is a form the replay cannot take to its end, because the new code makes a search the saved run never made.
+- **Every candidate the replay added is a key seller of its case, and none is a trap:**
+  - form-a3: S2-r2 NVO, S7 HOOD ×2, S8-r1 GEV;
+  - pack 1: S1 RTX ×2, S5 DLTR ×2, S7-r2 NFLX;
+  - pack 2: B3-r2 BKNG, B8-r1 AMZN, S3-r2 WM, S4-r1 GOOGL, S6-r2 AFRM.
+- **Two key sellers were lost**, each on a form the replay could not take to its end: form-a3's S3-r2 GE and pack 2's B1-r2 META. That is where the lower bar counts come from: the new code makes a search the saved run never made.
 - **The U, F and wrong-complete rows are as they were saved:** pack 1's U1-r1 offers TSLA, and pack 2's U2 offers ADBE twice. B can only be seen in the new sittings.
 - **The new counts** (no bar):
   - **Losers:** 0, because B is not tested.
@@ -172,32 +181,50 @@ In the three sittings, 7 sells lines were removed whole:
 | pack 1 S7-r2 NFLX | too_long (215 characters) | Netflix is a media company offering streaming entertainment subscriptions … |
 | pack 2 S6-r2 AFRM | forbidden ("Buy now, pay later" read as advice) | Federal Reserve estimates of 2025 total credit issuance shares: … Affirm 26% … |
 
-Each option, leaving one class out, was replayed on the 160 forms:
+Each option was replayed on the 160 forms at 3dd58b73, each in its own archive tree:
 - **Leave out unsupported_number:** NVO and DLTR ×2 go to context. No bar moves.
 - **Leave out too_long:** GEV and NFLX go to context. Pack 1's key-seller count falls from 14 to 13.
 - **Leave out forbidden:** AFRM goes to context, and pack 2's S6-r2 ends as it was saved (`no_candidate`).
+- **Leave D out** (`const replaced = null`): all six go to context, as last round. Pack 1's key-seller count falls from 14 to 13. No other bar moves.
 
-No class shows the fallback wrong. Two of the removals were themselves false: a drug's name read as a number, and a product's name read as advice. One replaced line, NVO's, reads as a rival overtaking the company rather than what it sells. That comes from the link's own fact, not from the removal class, so leaving a class out would not change it. **All classes are kept.** D took about a dozen lines.
+What this shows:
+- **No class shows the fallback wrong.**
+- **Two of the removals were themselves false:** a drug's name read as a number, and a product's name read as advice.
+- **One replaced line, NVO's, reads as a rival overtaking the company** rather than what it sells. That comes from the link's own fact, not from the removal class, so leaving a class out would not change it.
+- **All classes are kept.**
+
+**D's size.** Comments aside, D adds 11 lines to `form.js` and changes 4:
+- 3 new lines and 1 changed line keep the removal's reason codes;
+- 6 make the replacement and its note;
+- 2 check the fact: it must pass the line checks itself, and the candidate's finding must hold it whole;
+- the other 3 changed lines store the codes and the mark of replacement.
+
+The letter's own words for D need the codes, the replacement and the stored fields. The two checks only ever keep a fact out, never put one in.
 
 ### The dry runs against the caps (fake model and fake search, no network)
 
 | Sitting | Model calls | Dollars (fake prices) | Searches |
 |---|---|---|---|
-| form-a3 | 112 of 450 | $1.94 of $12 | 104 of 200 |
-| form-a3-fresh2 | 92 of 340 | $1.56 of $10 | 84 of 160 |
+| form-a3 | 112 of 450 | $1.87 of $12 | 104 of 200 |
+| form-a3-fresh2 | 92 of 340 | $1.54 of $10 | 84 of 160 |
 
+- **Calls, searches and bars are the same as at 8a997fc0.**
+- **The fake dollars move by cents between two runs of the same code.** Each fake answer's size is a hash of its request, which holds the run's own ids. Two runs of form-a3-fresh2 at 3dd58b73 gave $1.5445 and $1.5529.
 - **Worst case by arithmetic** (`formPlan.mjs`):
   - form-a3: 192 searches fit under 200;
   - each fresh pack: 144 fit under 160;
   - calls (896 and 672) and dollars do not fit by arithmetic, so the ledger refuses any send past a cap, as in every sitting so far.
 - **A form sent again after a timeout** draws on the same caps, and the ledger holds them.
-- **Last round's real spend** was $3.92, $2.97 and $3.11. The new code's extra link searches put this round at about $11–12.
+- **Cost, on last round's basis.** The dollar caps count model calls only.
+  - Last round spent $10.01 on model calls ($3.92, $2.97, $3.11) and $2.31 on Exa, $12.32 in all.
+  - This round's dry runs make as many calls and searches as last round's did (112 and 104; 92 and 84).
+  - So expect about the same, about $10 in model calls and about $2.3 in Exa. That is the letter's "about $12", and a little more where repair A keeps a symbol that then needs its link search.
 
 ### The choices, with the option that stands if nobody answers
 
 1. **B: where the loses check sits.**
    - Built: right after the premise check, before every other reason. A paid name marked loses therefore never counts as a listed company paid, whatever role it was given.
-   - Other option: after the role and off-list checks (the first draft). A loser given a role that is not a seller's would then escape the honest no.
+   - Other option: after the role and off-list checks (an earlier draft, never committed). A loser given a role that is not a seller's would then escape the honest no.
    - Not testable on the replay, which has no marks.
    - **Stands: as built.**
 2. **B: the link step.**
@@ -206,7 +233,8 @@ No class shows the fallback wrong. Two of the removals were themselves false: a 
    - **Stands: as built.**
 3. **B: one company proposed twice with two marks** (review R6-2).
    - Built: any mark that is not gains decides.
-   - On the saved replies, 0 of 1,035 pass-1 answers name a company twice.
+   - Other option: each entry read on its own, in order (the first draft, ec0f5369). Review R6-2 says what that did.
+   - Replayed: the same 160 results. No saved reply carries a mark, and 0 of 1,035 pass-1 answers name a company twice.
    - **Stands: as built.**
 4. **C: the prompt line "When an event is not shown, or either is stale, offer no candidates"** (review R6-1).
    - Built: the line is kept. Under the new premise line, a condition is stale only on a source from the last year, and code then stops the form too.
@@ -215,25 +243,33 @@ No class shows the fallback wrong. Two of the removals were themselves false: a 
      - both condition-read-stale replies on old sources (form-a2 S7 ×2) offered candidates anyway;
      - the one on a recent source (pack 2 F2-r2, 2026-10-21) withheld, and code stopped it as stale.
    - **Stands: the line as it is.**
-5. **D: which removal classes take the fallback.**
-   - The options, replayed above.
+5. **D itself: keep it, or leave it out** (the letter: "If D needs more than a few lines, leave it out and say so").
+   - Built: kept. It is 11 new lines and 4 changed, counted above.
+   - Other option: leave it out. Replayed: six candidates go to context, all key sellers, and pack 1's key-seller count falls from 14 to 13.
+   - Whether 11 lines is "a few" is the founder's to say.
+   - **Stands: kept.**
+6. **D: which removal classes take the fallback.**
+   - Each option replayed above.
    - **Stands: all classes.**
-6. **D: the fact as the line** (review R6-3).
-   - Built: the fact whole, at its own length, or not at all.
-   - Other option: cut it to a line's 200 characters (the first draft), which drops a candidate whose fact is longer and keeps only part of a fact of two sentences.
-   - No saved replaced fact is over 180 characters, so the replay does not change.
+7. **D: the fact as the line** (review R6-3).
+   - Built: the fact whole, at its own length, or not at all. Since 3dd58b73, it is used only when the candidate's own finding holds it whole; otherwise the candidate goes to context, as before.
+   - Other option: cut it to a line's 200 characters (the first draft, ec0f5369). That drops a candidate whose fact is longer, and keeps only part of a fact of two sentences.
+   - Replayed: the same 160 results under ec0f5369, 8a997fc0 and 3dd58b73. No saved replaced fact is over 180 characters.
    - **Stands: as built.**
-7. **The B8 rule** (review R6-H1).
+8. **The B8 rule** (review R6-H1).
    - Built: a B8 pair agrees on the plain note only when both runs end on it with no stock chosen.
-   - Other option: the parenthesis alone ("`b8Note` true in both"). Two runs that chose different stocks with the note in their words would then agree.
-   - No saved B8 run has had the note.
+   - Other option: the parenthesis alone ("`b8Note` true in both", the first draft). Two runs that chose different stocks with the note in their words would then agree.
+   - Replayed: the same 160 results under both. No saved B8 run has had the note.
    - **Stands: as built.**
-8. **The shared-stock count** (review R6-H4).
+9. **The shared-stock count** (review R6-H4).
    - Built: every pair, by the letter's words, with the pairs of two counted forms printed beside it.
-   - **Stands: both printed.**
+   - Other option: the counted pairs only (the first draft).
+   - Replayed: every pair gives 11 of 11, 11 of 11 and 13 of 13. The counted pairs give 10 of 10 in each.
+   - **Stands: both printed, every pair first.**
 
 ### What the code contradicts, or the letter does not settle
 
 - **The B8 rule can fire only on cases.json's B8.** Fresh packs carry no accepted plain note: pack 2 has none, and pack 3 cannot be known until it is opened. That fits the letter's "on one old case (B8)", but it means the change can matter only in form-a3.
 - **The replay cannot show the resend.** B5-r1's saved search timed out, and its playback returns the saved empty result instead of a timeout. So the replay diverges at its fill step and is not sent again. In the new sittings, a timeout sends a form again once. Per Q-C, B5-r1 was not sent again.
 - **Repair A's limit.** A unit written first, with its parent in brackets, still drops its symbol, because the bracketed words alone are never tried. The new name rule asks the model to write the listed parent's own name.
+- **D's size against "a few lines".** Choice 5 above.
