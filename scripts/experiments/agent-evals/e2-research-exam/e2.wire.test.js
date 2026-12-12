@@ -23,6 +23,8 @@ vi.mock('@vercel/functions', async () => (await import('./mocks.mjs')).vercelFun
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => (await import('./mocks.mjs')).anthropicSdk(await importOriginal()));
 vi.mock('../../../../api/helpers/exaClient.js', async (importOriginal) => (await import('./mocks.mjs')).exaClient(await importOriginal()));
 vi.mock('../../../../api/_utils/sharedResearch/thesisSchema.js', async (importOriginal) => (await import('./mocks.mjs')).thesisSchema(await importOriginal()));
+// the flags as committed, with the wider list's switch held at 'founder' (mocks.mjs heldFlags: the founder's ruling 3)
+vi.mock('../../../../src/config/sharedResearchFlags.js', async (importOriginal) => (await import('./mocks.mjs')).heldFlags(await importOriginal()));
 
 const { default: handler } = await import('../../../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../../../api/_utils/sharedResearch/gate.js');

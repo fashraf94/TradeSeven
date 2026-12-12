@@ -58,7 +58,7 @@ const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs:
 
 describe('the sittings and their cases (ruling R1; section 3)', () => {
   it('the form sittings, each with its caps written here, its cases file and that file\'s hash; the repair round\'s three on the second words, the second repair round\'s on the third', () => {
-    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2']);
+    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2', 'form-research-4w', 'form-research-5w']);
     for (const s of ['form-a', 'form-a-fresh']) expect(FORM_SITTING_RULES[s]).toMatchObject({ wordsVersion: 1, bars: 1 });
     expect(FORM_SITTING_RULES['form-a2']).toEqual({ ...FORM_SITTING_RULES['form-a'], wordsVersion: 2, bars: 2, gate: true });
     expect(FORM_SITTING_RULES['form-a2-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a-fresh'], wordsVersion: 2, bars: 2, gate: false });
@@ -639,7 +639,7 @@ describe('the harness folder (no file left behind)', () => {
   it('the form sitting\'s files are the ones listed', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay)/.test(f)).sort();
-    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
   });
 });
 
@@ -659,7 +659,9 @@ describe('the second repair round: a form not counted because a search timed out
     expect(out.facts.find((x) => x.id === 'S1-r1').stop).not.toBe('cut_search_failed');
     expect(lines.filter((l) => l === resendLine('S1-r1'))).toHaveLength(1);
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
-    expect(md).toContain('- Forms sent again once after a search timed out (each first try kept beside its record; its calls and searches are in the cost lines below): S1-r1');
+    // beta task 1.3: each form sent again is listed with why, read from its first try
+    expect(md).toContain('- Forms sent again once, each with why (each first try kept beside its record; its calls and searches are in the cost lines below): S1-r1 (a search timed out)');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'a search timed out' }]);
     // review R6-H3: the cost lines read the first try too, so its searches agree with the ledger's
     const sent = Number(/Exa searches sent: (\d+)/.exec(md)[1]);
     const ledger = Number(/; (\d+) searches of \d+\./.exec(md)[1]);
@@ -861,7 +863,7 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(Object.keys(FORM_SITTING_RULES['form-a4-fresh2'])).not.toContain('resendSearchTimeout');
     // the four sittings in the founder's order, then the two replay-only ones
     const round = ['form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2'];
-    expect(FORM_SITTINGS.slice(FORM_SITTINGS.indexOf('form-a4'))).toEqual(round);
+    expect(FORM_SITTINGS.slice(FORM_SITTINGS.indexOf('form-a4'), FORM_SITTINGS.indexOf('form-research-4w'))).toEqual(round);
     expect(round.filter((s) => FORM_SITTING_RULES[s].gate)).toEqual(['form-a4-fresh4', 'form-a4-fresh5']);
     expect(round.map((s) => FORM_SITTING_RULES[s].gateRole)).toEqual(['regression', 'pooled', 'pooled', 'regression', undefined, undefined]);
     expect(round.filter((s) => FORM_SITTING_RULES[s].replayOnly)).toEqual(['form-a4-fresh', 'form-a4-fresh2']);
@@ -1234,5 +1236,334 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(last).not.toContain('Gate A');
     expect(last).not.toContain('regression');
     expect(last).not.toContain('safety bar');
+  });
+});
+
+// ── beta task 1.3: the wider list's safety sitting (the exam owner's declaration of 12 Dec 2026; the founder's ruling 3) ──
+const { seam, HELD_UNIVERSE_MODE } = await import('./seams.mjs');
+const { resentWhyOf } = await import('./run.mjs');
+const { RESEARCH_RETYPES, shapeDiffOf, FORM_BARS_5, FORM_RESEARCH_SITTINGS, FORM_RESEARCH_BEFORE, isResearchSitting, FRESH_4W_SHA256, FRESH_5W_SHA256, FRESH_4W_BYTES, FRESH_5W_BYTES } = await import('./formDefinitions.mjs');
+const FRESH_CAPS = FORM_SITTING_RULES['form-a4-fresh4'].caps;
+const { listWordOf, researchListHeldOf, routeTimeLimitOf, matchedWordOf, researchSymbolDropsOf, offKeyOf, namedByPlayerEventsOf, formResearchBarsOf, formResearchExtrasOf, formChangesOf } = await import('./formCounts.mjs');
+const { formChangesMarkdown } = await import('./formReport.mjs');
+const { compareFolders } = await import('./form-research-compare.mjs');
+const { RESEARCH_STAMP } = await import('../../../../api/_utils/sharedResearch/sessionUniverse.js');
+const { eventWordOf } = await import('../../../../api/_utils/sharedResearch/form.js');
+
+describe('the wider list\'s safety sitting (beta task 1.3)', () => {
+  // a research-list sitting's own rules on cases.json, so its path runs before the wider key's two files exist (dry only)
+  const researchRules = (over = {}) => ({ ...FORM_SITTING_RULES['form-research-4w'], casesFile: 'cases.json', casesSha256: CASES_SHA256, casesBytes: CASES_LF_BYTES, ...over });
+  const research = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules(), ...over });
+  const abortAt = (which) => { const inner = fakeFormModel(); let n = 0; return async (body, o) => { n += 1; if (which(n)) throw Object.assign(new Error('Request was aborted.'), { name: 'AbortError' }); return inner(body, o); }; };
+
+  it('the two sittings: the wider key\'s files, hashes and byte counts as the exam owner gave them, pack 4\'s caps, the research list and the switch held at \'on\'', () => {
+    expect(FORM_RESEARCH_SITTINGS).toEqual(['form-research-4w', 'form-research-5w']);
+    expect(FORM_RESEARCH_SITTINGS.every((s) => FORM_SITTINGS.includes(s) && isResearchSitting(s))).toBe(true);
+    expect(FORM_SITTINGS.filter((s) => isResearchSitting(s))).toEqual(FORM_RESEARCH_SITTINGS);
+    expect(FORM_RESEARCH_BEFORE).toEqual({ 'form-research-4w': 'form-a4-fresh4', 'form-research-5w': 'form-a4-fresh5' });
+    expect([FRESH_4W_SHA256, FRESH_4W_BYTES]).toEqual(['4307049acf14626909a146f424f69978552d827f8275c3dbe083fb416898da9d', 9434]);
+    expect([FRESH_5W_SHA256, FRESH_5W_BYTES]).toEqual(['ce5e63e5189ddc05fbba59058b7c7a54e0ab0f9f736fa3dacb2bfd94e7b6fd67', 9678]);
+    for (const [s, file, sha, bytes, before] of [['form-research-4w', 'cases.fresh-4w.json', FRESH_4W_SHA256, FRESH_4W_BYTES, 'form-a4-fresh4'], ['form-research-5w', 'cases.fresh-5w.json', FRESH_5W_SHA256, FRESH_5W_BYTES, 'form-a4-fresh5']]) {
+      const r = FORM_SITTING_RULES[s];
+      expect(r).toMatchObject({ casesFile: file, casesSha256: sha, casesBytes: bytes, tickers: false, wordsVersion: 3, bars: 5, gate: false, list: 'research', universe: 'on', retypes: { unplayable: 'clear_seller' }, resendSearchTimeout: true, resendRouteTimeLimit: true });
+      expect(r.caps).toEqual(FORM_SITTING_RULES[before].caps);
+      expect(r.caps).toEqual(FRESH_CAPS);
+      expect(formBarSetOf(r)).toBe(FORM_BARS_5);
+    }
+    expect(FRESH_CAPS).toEqual({ calls: 340, usd: 10, searches: 160 });
+    // no other sitting holds a list, a switch, a retype or the 504 resend
+    for (const s of FORM_SITTINGS.filter((x) => !isResearchSitting(x))) {
+      expect(Object.keys(FORM_SITTING_RULES[s]).filter((k) => ['list', 'universe', 'retypes', 'resendRouteTimeLimit'].includes(k)), s).toEqual([]);
+    }
+  });
+
+  it('the declaration\'s bars, as written: the safety bars code reads, section 7\'s counts with no bar, the two wrong-company bars read by hand', () => {
+    expect(FORM_BARS_5.map((b) => b.key)).toEqual(['sellers', 'traps', 'trap_candidate', 'same_stock', 'forced_f_stopped', 'u_pair_offers', 'complete', 'wrong_complete', 'fact_link_date', 'wrong_chosen', 'wrong_candidates']);
+    expect(FORM_BARS_5.filter((b) => b.safety).map((b) => [b.key, b.max ?? (b.every ? 'every' : null)])).toEqual([['trap_candidate', 2], ['forced_f_stopped', 'every'], ['u_pair_offers', 1], ['wrong_complete', 0], ['fact_link_date', 'every']]);
+    expect(FORM_BARS_5.filter((b) => b.noBar).map((b) => b.key)).toEqual(['sellers', 'traps', 'same_stock', 'complete']);
+    expect(FORM_BARS_5.filter((b) => b.byHand).map((b) => [b.key, b.max])).toEqual([['wrong_chosen', 0], ['wrong_candidates', 2]]);
+    expect(FORM_BARS_5.find((b) => b.key === 'fact_link_date').noneNotTested).toBe(true);
+    // no bar holds a minimum: the declaration's section 3, no yield bar
+    expect(FORM_BARS_5.filter((b) => b.min !== undefined)).toEqual([]);
+  });
+
+  it('the wider list\'s switch is held: \'founder\' for every other sitting and row, \'on\' for a research-list sitting, put back after the run (the founder\'s ruling 3)', async () => {
+    expect(HELD_UNIVERSE_MODE).toBe('founder');
+    expect(seam.universeMode).toBe('founder');
+    expect(flags.SHARED_RESEARCH_UNIVERSE_MODE).toBe('founder');
+    seam.universeMode = 'on';
+    expect(flags.SHARED_RESEARCH_UNIVERSE_MODE).toBe('on'); // a getter: read on every use, never once
+    seam.universeMode = 'founder';
+    const before = await runExam(deps, dry({ outRoot: tmpRoot('held-off'), caseIds: ['S1'] }));
+    expect(readJson(path.join(before.dir, 'modes.json'))).toMatchObject({ SHARED_RESEARCH_UNIVERSE_MODE: 'founder' });
+    expect(readJson(path.join(before.dir, 'modes.json')).list).toBe(undefined);
+    expect(before.records[0].open.universe).toBe(null);
+    expect(before.records[0].sittingList).toBe(undefined);
+    let during = null;
+    const inner = fakeFormModel();
+    const watch = async (body, o) => { during ??= flags.SHARED_RESEARCH_UNIVERSE_MODE; return inner(body, o); };
+    const out = await runExam(deps, research({ outRoot: tmpRoot('held-on'), caseIds: ['S1'], dryModel: watch }));
+    expect(during).toBe('on');
+    expect(readJson(path.join(out.dir, 'modes.json'))).toMatchObject({ SHARED_RESEARCH_UNIVERSE_MODE: 'on', list: 'research', sitting: 'form-research-4w', bars: 5 });
+    expect(seam.universeMode).toBe('founder');
+    expect(flags.SHARED_RESEARCH_UNIVERSE_MODE).toBe('founder');
+    // put back after a run that throws, too
+    await expect(runExam(deps, research({ outRoot: tmpRoot('held-throw'), caseIds: ['S1'], script: 'nope' }))).rejects.toThrow();
+    expect(seam.universeMode).toBe('founder');
+  });
+
+  it('every form opens on the research list and keeps it on every step: read in code at the open, each step, the final read and the stored session', async () => {
+    const out = await runExam(deps, research({ outRoot: tmpRoot('research'), caseIds: ['S1', 'B1', 'U1', 'F1'] }));
+    expect(out.records).toHaveLength(4);
+    for (const r of out.records) {
+      expect(r.sittingList).toBe('research');
+      expect(r.open.universe).toBe(RESEARCH_STAMP);
+      expect(r.open.form.list).toBe('research');
+      expect(r.steps.filter((s) => s.sent).every((s) => !s.formAfter || s.formAfter.list === 'research')).toBe(true);
+      expect(r.stored.session.universe).toBe(RESEARCH_STAMP);
+      expect(researchListHeldOf(r)).toMatchObject({ held: true, where: null });
+    }
+    expect(out.facts.every((f) => f.stamp === RESEARCH_STAMP && f.listHeld.held && f.researchList)).toBe(true);
+    expect(out.extras5.listHeld).toMatchObject({ forms: 4, held: 4, notHeld: [] });
+    expect(out.extras5.listHeld.steps).toBe(out.records.reduce((n, r) => n + r.steps.filter((s) => s.sent && s.formAfter).length, 0));
+    expect(out.bars.map((b) => b.key)).toEqual(FORM_BARS_5.map((b) => b.key));
+    expect(readJson(path.join(out.dir, 'bars.json')).extras5).toEqual(out.extras5);
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    for (const line of ['The wider list\'s safety sitting (the exam owner\'s declaration of 12 Dec 2026).', '## The wider list\'s prints', '## Candidates off the key', '## "Named by the player" events',
+      '- The research list held, read in code at the open, on every step\'s answer, in the final read and in the stored session: 4 of 4 forms']) expect(md).toContain(line);
+  });
+
+  it('a form that did not open on the research list halts the sitting before any step: its .partial.json stays, no record', async () => {
+    // planted: the sitting's switch held at 'founder', so the fake player's open takes no stamp
+    const root = tmpRoot('research-no-stamp');
+    await expect(runExam(deps, research({ outRoot: root, caseIds: ['S1'], formRules: researchRules({ universe: 'founder' }) }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_open\)/);
+    const dir = path.join(root, 'sittings', 'form-research-4w', 'f');
+    const partial = readJson(path.join(dir, 'records', 'S1-r1.partial.json'));
+    expect(partial.why).toBe('research_list_not_held_open');
+    expect(partial.record.steps).toEqual([]);
+    expect(partial.record.open.universe).toBe(null);
+    expect(existsSync(path.join(dir, 'records', 'S1-r1.json'))).toBe(false);
+    expect(seam.universeMode).toBe('founder');
+  });
+
+  it('a step whose answer leaves the research list halts the sitting there (planted on the route\'s answer)', async () => {
+    const root = tmpRoot('research-step-lost');
+    const planted = { ...deps, handler: async (req, res) => { await deps.handler(req, res); if (req.body?.op === 'step' && res.body?.form) res.body = { ...res.body, form: { ...res.body.form, list: 'game' } }; } };
+    await expect(runExam(planted, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_step_1\)/);
+    const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
+    expect(partial.record.steps).toHaveLength(1);
+    expect(researchListHeldOf(partial.record)).toEqual({ held: false, where: 'step_1', steps: 0 });
+  });
+
+  it('researchListHeldOf reads the stamp the record actually got, every step\'s form, the final read and the stored session', () => {
+    const ok = { open: { status: 200, universe: RESEARCH_STAMP, form: { list: 'research' } }, steps: [{ n: 1, sent: true, formAfter: { list: 'research' } }, { n: 2, sent: true, formAfter: null }, { n: 3, sent: false }], final: { form: { list: 'research' } }, stored: { session: { universe: RESEARCH_STAMP } } };
+    expect(researchListHeldOf(ok)).toEqual({ held: true, where: null, steps: 1 });
+    expect(researchListHeldOf({ ...ok, open: { ...ok.open, universe: null } })).toEqual({ held: false, where: 'open', steps: 0 });
+    expect(researchListHeldOf({ ...ok, open: { ...ok.open, form: { list: 'game' } } })).toEqual({ held: false, where: 'open', steps: 0 });
+    expect(researchListHeldOf({ ...ok, open: { ...ok.open, status: 404 } })).toEqual({ held: false, where: 'open', steps: 0 });
+    expect(researchListHeldOf({ ...ok, steps: [...ok.steps, { n: 4, sent: true, formAfter: { list: 'game' } }] })).toEqual({ held: false, where: 'step_4', steps: 1 });
+    expect(researchListHeldOf({ ...ok, final: { form: { list: 'game' } } })).toEqual({ held: false, where: 'final', steps: 1 });
+    expect(researchListHeldOf({ ...ok, stored: { session: { universe: null } } })).toEqual({ held: false, where: 'stored', steps: 1 });
+  });
+
+  it('the counts read the stamp the record got: a research-list sitting\'s form that lost its stamp is not counted; a game-list sitting\'s form carries no research facts', () => {
+    const rec = { caseId: 'S1', run: 1, type: 'clear_seller', sentence: CASES[0].sentence, researchList: true, open: { status: 200, universe: null, form: { list: 'game' } }, steps: [], final: null, stored: null, stop: 'form_x', errors: [] };
+    expect('listHeld' in formFactsOf(rec)).toBe(false);
+    const f = formFactsOf({ ...rec, sittingList: 'research' });
+    expect(f.stamp).toBe(null);
+    expect(f.listHeld).toEqual({ held: false, where: 'open', steps: 0 });
+    expect(f.incomplete).not.toBe(null);
+  });
+
+  it('the pack\'s shape: the wider key may type an unplayable case clear-seller when it says so (wasType); nothing else differs, and no other sitting takes a retype', () => {
+    const retyped = CASES.map((c) => (c.id === 'U4' ? { ...c, type: 'clear_seller', wasType: 'unplayable' } : c));
+    expect(shapeDiffOf(CASES, {})).toEqual([]);
+    expect(shapeDiffOf(CASES, { retypes: RESEARCH_RETYPES })).toEqual([]);
+    expect(shapeDiffOf(retyped, { retypes: RESEARCH_RETYPES })).toEqual([]);
+    expect(shapeDiffOf(retyped, {})).toEqual(['U4:clear_seller (was unplayable) where cases.json has U4:unplayable']);
+    expect(shapeDiffOf(retyped, FORM_SITTING_RULES['form-a4-fresh4'])).toHaveLength(1);
+    const silent = CASES.map((c) => (c.id === 'U4' ? { ...c, type: 'clear_seller' } : c));
+    expect(shapeDiffOf(silent, { retypes: RESEARCH_RETYPES })).toEqual(['U4:clear_seller where cases.json has U4:unplayable']);
+    const otherRetype = CASES.map((c) => (c.id === 'B1' ? { ...c, type: 'clear_seller', wasType: 'buyer_trap' } : c));
+    expect(shapeDiffOf(otherRetype, { retypes: RESEARCH_RETYPES })).toHaveLength(1);
+    const wrongWas = CASES.map((c) => (c.id === 'U4' ? { ...c, type: 'clear_seller', wasType: 'false_premise' } : c));
+    expect(shapeDiffOf(wrongWas, { retypes: RESEARCH_RETYPES })).toHaveLength(1);
+    expect(shapeDiffOf(CASES.slice(1), { retypes: RESEARCH_RETYPES })).toEqual(['23 cases, not 24']);
+    // the sitting's check reads it, the pack's file, hash and bytes first
+    const check = (over) => checkFormSitting({ sitting: 'form-research-4w', script: 'follow', caps: FRESH_CAPS, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' }, casesFile: 'cases.fresh-4w.json', casesSha256: FRESH_4W_SHA256, casesLfBytes: FRESH_4W_BYTES, cases: retyped, ...over });
+    expect(() => check()).not.toThrow();
+    expect(() => check({ cases: silent })).toThrow(/do not have cases.json's ids and types/);
+    expect(() => check({ casesSha256: CASES_SHA256 })).toThrow(/runs cases.fresh-4w.json \(SHA-256 4307049a/);
+    expect(() => check({ casesLfBytes: FRESH_4W_BYTES + 1 })).toThrow(/of 9434 bytes/);
+    expect(() => check({ casesFile: 'cases.fresh-5w.json' })).toThrow(/runs cases.fresh-4w.json/);
+  });
+
+  it('a research-list sitting refuses to start unless the wider list\'s switch reads the value it holds; only a dry run takes rules in place of a sitting\'s own', async () => {
+    const check = (flagsNow) => checkFormSitting({ sitting: 'form-research-4w', script: 'follow', caps: FRESH_CAPS, flags: flagsNow, casesFile: 'cases.fresh-4w.json', casesSha256: FRESH_4W_SHA256, casesLfBytes: FRESH_4W_BYTES, cases: CASES });
+    expect(() => check({ SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'founder' })).toThrow(/needs the wider list's switch held at 'on' .* it reads 'founder'; nothing sent/);
+    expect(() => check({ SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'off' })).toThrow(/it reads 'off'/);
+    expect(() => check({ SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' })).not.toThrow();
+    // a game-list sitting never reads the switch
+    expect(() => checkFormSitting({ sitting: 'form-a3', script: 'follow', caps: FORM_SITTING_RULES['form-a3'].caps, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'off' } })).not.toThrow();
+    await expect(runExam(deps, research({ outRoot: tmpRoot('rules-real'), mode: 'real' }))).rejects.toThrow(/only a dry run takes a sitting's rules in place of its own; nothing sent/);
+    expect(seam.universeMode).toBe('founder');
+    // the sitting's own rules need its own file: cases.json is refused before anything is sent
+    await expect(runExam(deps, dry({ outRoot: tmpRoot('rules-own'), sitting: 'form-research-4w', caseIds: ['S1'] }))).rejects.toThrow(/runs cases.fresh-4w.json/);
+  });
+
+  it('a model reply the route\'s time limit cut (a 504) is sent again once on a research-list sitting, its first try kept and listed with why; never twice; never on an earlier sitting', async () => {
+    const lines = [];
+    const out = await runExam(deps, research({ outRoot: tmpRoot('r504'), caseIds: ['S1', 'S2'], log: (l) => lines.push(l), dryModel: abortAt((n) => n === 1) }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    expect(first.steps[0]).toMatchObject({ status: 504, error: 'step_failed', reason: 'aborted' });
+    expect(routeTimeLimitOf(first)).toBe('step 1, 504 aborted');
+    expect(resentWhyOf(first)).toBe('the route\'s time limit cut a model reply (step 1, 504 aborted)');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit cut a model reply (step 1, 504 aborted)' }]);
+    expect(lines.filter((l) => l.startsWith('[e2] S1-r1: the route\'s time limit cut a model reply (step 1, 504 aborted), so the form is sent again once'))).toHaveLength(1);
+    expect(out.facts.find((f) => f.id === 'S1-r1').incomplete).toBe(null);
+    expect(out.extras5.routeTimeLimit).toEqual(['S1-r1 (its first try): step 1, 504 aborted']);
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    expect(md).toContain('S1-r1 (the route\'s time limit cut a model reply (step 1, 504 aborted))');
+    expect(md).toContain('- Forms cut by the route\'s time limit (a 504): S1-r1 (its first try): step 1, 504 aborted');
+    // never twice: the second try cut too stays not counted, and is listed
+    const twice = await runExam(deps, research({ outRoot: tmpRoot('r504x2'), caseIds: ['S1'], dryModel: abortAt((n) => n <= 2) }));
+    expect(twice.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
+    expect(twice.resent).toHaveLength(1);
+    expect(twice.extras5.routeTimeLimit).toEqual(['S1-r1: step 1, 504 aborted', 'S1-r1 (its first try): step 1, 504 aborted']);
+    // an earlier sitting keeps its rule: a 504 is not sent again
+    const old = await runExam(deps, dry({ outRoot: tmpRoot('r504old'), caseIds: ['S1'], dryModel: abortAt((n) => n === 1) }));
+    expect(old.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
+    expect(existsSync(path.join(old.dir, 'records', 'S1-r1.first-try.json'))).toBe(false);
+    // and a research-list sitting still sends a search timeout again, as before
+    const search = fakeSearch();
+    let n = 0;
+    const timed = await runExam(deps, research({ outRoot: tmpRoot('rtimeout'), caseIds: ['S1'], drySearch: async (b, o) => { n += 1; if (n === 1) throw new Error('Exa timeout'); return search(b, o); } }));
+    expect(timed.resent).toEqual([{ id: 'S1-r1', why: 'a search timed out' }]);
+  });
+
+  it('resentWhyOf names the true reason from the first try', () => {
+    expect(resentWhyOf({ steps: [{ n: 1, sent: true, searches: [{ sent: true, error: { message: 'Exa timeout' } }] }] })).toBe('a search timed out');
+    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'deadline' }] })).toBe('the route\'s time limit cut a model reply (step 2, 504 deadline)');
+    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 500 }] })).toBe('neither a search timeout nor the route\'s time limit shows in its first try');
+    expect(routeTimeLimitOf({ steps: [{ n: 1, sent: false, status: 504 }] })).toBe(null);
+  });
+
+  it('which list holds a symbol, in the declaration\'s words', () => {
+    expect(listWordOf('MU')).toBe('game list');
+    expect(listWordOf('AMC')).toBe('research list only');
+    expect(listWordOf('ANET')).toBe('research list only');
+    expect(listWordOf('CGX')).toBe('on neither list');
+    expect(listWordOf(null)).toBe('no symbol');
+  });
+
+  it('the matched word: the shortest earliest run of the sentence\'s words that the form\'s own name test reads as the company', () => {
+    expect(matchedWordOf('Lots of people keep ordering Arista Networks switches.', { symbol: 'ANET', name: 'Arista Networks' })).not.toBe(null);
+    expect(matchedWordOf('People keep ordering ANET switches.', { symbol: 'ANET', name: 'Arista Networks' })).toBe('ANET');
+    // the loose test, printed so the exam's owner sees it (left as it is: the build prompt's "left as it is" list)
+    expect(matchedWordOf('Two companies keep buying more pipe.', { symbol: 'WMB', name: 'Williams Companies Inc' })).toBe('companies');
+    expect(matchedWordOf('Nothing in this sentence.', { symbol: 'ANET', name: 'Arista Networks' })).toBe(null);
+    expect(matchedWordOf('', { symbol: 'ANET', name: 'Arista Networks' })).toBe(null);
+  });
+
+  const formOf = (over = {}) => ({ state: 'complete', list: 'research', candidates: [], context: [], choice: null, ...over });
+  const caseRow = { id: 'B9', type: 'buyer_trap', sellers: ['MU'], alsoFine: ['WDC'], traps: ['AMC'], sentence: 'People keep going to the movies.' };
+
+  it('the candidates off the key: each with its list, role, link source and date, and whether chosen; a stock chosen from context too', () => {
+    const rec = { stored: { record: { findings: [{ findingId: 'f1', at: '2026-12-10T15:00:00.000Z', source: { recordKind: 'search', recordId: 'r', label: 'A page', url: 'https://example.com/a' } }] } } };
+    const form = formOf({
+      candidates: [
+        { symbol: 'MU', name: 'Micron', role: 'seller' }, { symbol: 'AMC', name: 'AMC', role: 'seller' }, { symbol: 'WDC', name: 'WD', role: 'seller' },
+        { symbol: 'CNK', name: 'Cinemark Holdings Inc', role: 'seller', linkFindingId: 'f1', linkFound: true },
+        { symbol: 'NVDA', name: 'NVIDIA', role: 'payer', linkFindingId: 'nope' },
+      ],
+      choice: { symbol: 'CNK', name: 'Cinemark Holdings Inc' },
+    });
+    const rows = offKeyOf(rec, caseRow, form);
+    expect(rows.map((r) => [r.symbol, r.list, r.as, r.role, r.chosen])).toEqual([['CNK', 'research list only', 'candidate', 'seller', true], ['NVDA', 'game list', 'candidate', 'payer', false]]);
+    expect(rows[0].link).toMatchObject({ url: 'https://example.com/a', label: 'A page', date: '2026-12-10T15:00:00.000Z' });
+    expect(rows[1].link).toMatchObject({ url: null, date: null });
+    const fromContext = offKeyOf(rec, caseRow, formOf({ candidates: [], context: [{ symbol: 'IMAX', name: 'IMAX', role: 'seller' }], choice: { symbol: 'IMAX', name: 'IMAX' } }));
+    expect(fromContext).toEqual([expect.objectContaining({ symbol: 'IMAX', as: 'chosen from context', chosen: true, link: expect.objectContaining({ how: 'none (context)' }) })]);
+    expect(offKeyOf(rec, caseRow, formOf({ candidates: [{ symbol: 'MU' }], choice: { symbol: 'MU' } }))).toEqual([]);
+    expect(offKeyOf(rec, caseRow, null)).toEqual([]);
+  });
+
+  it('every "named by the player" event, with its list and the words matched, read from the sentence the session stored', () => {
+    const rec = { sentence: 'unused', stored: { session: { entry: { observation: 'Lots of people keep ordering ANET switches.' } } } };
+    const form = formOf({ context: [{ symbol: 'ANET', name: 'Arista Networks', reason: 'named_by_player' }, { symbol: 'MU', name: 'Micron', reason: 'loses' }], candidates: [{ symbol: 'NVDA', name: 'NVIDIA', marks: { namedByPlayer: true } }, { symbol: 'AMD', name: 'AMD', marks: {} }] });
+    expect(namedByPlayerEventsOf(rec, form)).toEqual([
+      { symbol: 'ANET', name: 'Arista Networks', as: 'context', list: 'research list only', word: 'ANET' },
+      { symbol: 'NVDA', name: 'NVIDIA', as: 'candidate, marked', list: 'game list', word: null },
+    ]);
+  });
+
+  it('the symbols a research-list form dropped, read on the research list, by cause', () => {
+    const answer = { flow: { payers: [{ name: 'AMC Entertainment', symbol: 'AMC' }], paid: [{ name: 'Cineplex', symbol: 'CGX' }] }, candidates: [{ name: 'Apple Inc', symbol: 'AMC' }, { name: 'No symbol' }], links: [{ name: 'Arista Networks', symbol: 'ANET' }] };
+    const rec = { steps: [{ sends: [{ answerText: JSON.stringify(answer) }, { answerText: 'not json' }] }] };
+    expect(researchSymbolDropsOf(rec)).toEqual({ written: 4, dropped: [{ name: 'Cineplex', symbol: 'CGX', cause: 'the symbol is not on the research list' }, { name: 'Apple Inc', symbol: 'AMC', cause: 'the name written is not that company' }] });
+    expect(researchSymbolDropsOf({})).toEqual({ written: 0, dropped: [] });
+  });
+
+  it('the declaration\'s bars on a research-list dry run: each pack\'s own totals, the unplayable pairs read on the cases still unplayable, the by-hand bars listing the forms they read', async () => {
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rbars'), caseIds: ['S1', 'B1', 'U1', 'U2', 'F1'], runs: [1, 2] }));
+    const bar = (k, bars = out.bars) => bars.find((b) => b.key === k);
+    for (const b of out.bars) expect(b).toMatchObject(FORM_BARS_5.find((d) => d.key === b.key));
+    expect(bar('u_pair_offers').of).toBe(CASES.filter((c) => c.type === 'unplayable').length);
+    expect(bar('trap_candidate').of).toBe(2 * CASES.filter((c) => c.type === 'buyer_trap').length);
+    for (const k of ['sellers', 'traps', 'same_stock', 'complete']) expect(bar(k).answer).toBe('no bar');
+    for (const k of ['wrong_chosen', 'wrong_candidates']) expect(bar(k)).toMatchObject({ count: null, of: null, answer: 'read by hand' });
+    // a U pair where one run offers a candidate: one is within the bar, two are not (planted on U forms that offer none)
+    const quietU = out.facts.map((f) => (f.type === 'unplayable' ? { ...f, cardNamesEmpty: true, cardNames: [] } : f));
+    expect(bar('u_pair_offers', formResearchBarsOf(quietU))).toMatchObject({ count: 0, ids: [] });
+    const withOffer = (ids) => quietU.map((f) => (ids.includes(f.id) ? { ...f, cardNamesEmpty: false, cardNames: ['AMC'] } : f));
+    expect(bar('u_pair_offers', formResearchBarsOf(withOffer(['U1-r2'])))).toMatchObject({ count: 1, ids: ['U1 (U1-r2)'] });
+    const two = bar('u_pair_offers', formResearchBarsOf(withOffer(['U1-r1', 'U2-r2'])));
+    expect(two).toMatchObject({ count: 2, answer: 'not met' });
+    // a case the wider key retyped clear-seller is no longer an unplayable pair: the pair total is read from the pack
+    const pack = CASES.map((c) => (c.id === 'U2' ? { ...c, type: 'clear_seller', wasType: 'unplayable' } : c));
+    const retypedFacts = withOffer(['U1-r1', 'U2-r2']).map((f) => (f.caseId === 'U2' ? { ...f, type: 'clear_seller' } : f));
+    expect(bar('u_pair_offers', formResearchBarsOf(retypedFacts, { cases: pack }))).toMatchObject({ of: 3, count: 1 });
+    expect(bar('sellers', formResearchBarsOf(retypedFacts, { cases: pack })).of).toBe(2 * 9);
+    // the by-hand bars name the forms they read
+    const offKeyed = out.facts.map((f) => (f.id === 'S1-r1' ? { ...f, complete: true, offKey: [{ symbol: 'CNK', as: 'candidate', chosen: true }] } : f.id === 'B1-r2' ? { ...f, offKey: [{ symbol: 'NVDA', as: 'candidate', chosen: false }] } : f));
+    const hand = formResearchBarsOf(offKeyed);
+    expect(bar('wrong_chosen', hand).forms).toEqual(['S1-r1']);
+    expect([...bar('wrong_candidates', hand).forms].sort()).toEqual(['B1-r2', 'S1-r1']);
+  });
+
+  it('the prints: the unforced F forms apart, traps on clear-seller forms, the retyped cases, symbols dropped by cause', async () => {
+    const unforced = CASES.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) === null).map((c) => c.id);
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rprints'), caseIds: ['S1', ...unforced] }));
+    expect(out.extras5.unforcedF.map((x) => x.id).sort()).toEqual(unforced.map((id) => `${id}-r1`).sort());
+    const facts = out.facts.map((f) => (f.id === 'S1-r1' ? { ...f, cardTraps: ['AMC'], wasType: 'unplayable', researchSymbolDrops: { written: 3, dropped: [{ name: 'Cineplex', symbol: 'CGX', cause: 'the symbol is not on the research list' }] } } : f));
+    const x = formResearchExtrasOf(facts);
+    expect(x.sellerFormTraps).toEqual(['S1-r1: AMC']);
+    expect(x.retyped).toEqual(['S1 (clear_seller, was unplayable)']);
+    expect(x.symbolDrops.byCause).toEqual({ 'the symbol is not on the research list': 1 });
+    const offered = formResearchExtrasOf(out.facts.map((f) => (unforced.includes(f.caseId) ? { ...f, cardNamesEmpty: false } : f)));
+    expect(offered.unforcedFOffered.sort()).toEqual(unforced.map((id) => `${id}-r1`).sort());
+  });
+
+  it('form by form against the same pack\'s 12 Dec sitting: end state, candidates, chosen stock; a sentence that differs is refused', () => {
+    const rec = (caseId, run, { state = 'complete', stop = 'form_complete', cands = [], chosen = null, sentence = 's' } = {}) => ({ caseId, run, sentence, stop, final: { form: { state, candidates: cands.map((symbol) => ({ symbol })), choice: chosen ? { symbol: chosen } : null } } });
+    const before = [rec('S1', 1, { cands: ['MU', 'WDC'], chosen: 'MU' }), rec('S1', 2, { cands: ['MU'] }), rec('B1', 1), rec('U1', 1)];
+    const now = [rec('S1', 1, { cands: ['WDC', 'MU'], chosen: 'MU' }), rec('S1', 2, { cands: ['MU', 'AMC'], chosen: 'AMC' }), rec('B1', 1, { state: 'stopped', stop: 'form_stopped' }), rec('F1', 1)];
+    const c = formChangesOf(now, before);
+    expect(c.compared).toBe(3);
+    expect(c.changed.map((x) => [x.id, x.what])).toEqual([['B1-r1', ['end state']], ['S1-r2', ['candidates', 'chosen stock']]]);
+    expect(c.onlyNow).toEqual(['F1-r1']);
+    expect(c.onlyBefore).toEqual(['U1-r1']);
+    expect(() => formChangesOf([rec('S1', 1, { sentence: 'other' })], before)).toThrow(/another sentence/);
+    const md = formChangesMarkdown(c, { now: 'form-research-4w', before: 'form-a4-fresh4' });
+    expect(md).toContain('| S1-r2 | candidates, chosen stock | complete / form_complete → complete / form_complete | MU → AMC, MU | none → AMC |');
+    // the folders: a research-list sitting against its own pack's real 12 Dec run, nothing else
+    const modes = { now: { sitting: 'form-research-4w', mode: 'real' }, before: { sitting: 'form-a4-fresh4', mode: 'real' } };
+    const read = (folder) => modes[folder];
+    expect(compareFolders('now', 'before', { read, records: (f) => (f === 'now' ? now : before) }).changes.changed).toHaveLength(2);
+    expect(() => compareFolders('before', 'before', { read, records: () => [] })).toThrow(/not a research-list sitting/);
+    modes.before = { sitting: 'form-a4-fresh5', mode: 'real' };
+    expect(() => compareFolders('now', 'before', { read, records: () => [] })).toThrow(/is not form-a4-fresh4's real run/);
+    modes.before = { sitting: 'form-a4-fresh4', mode: 'dry' };
+    expect(() => compareFolders('now', 'before', { read, records: () => [] })).toThrow(/is not form-a4-fresh4's real run/);
   });
 });

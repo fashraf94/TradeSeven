@@ -5,7 +5,11 @@
 //
 //   1. `form` op `open` with the case's words (a sentence, or a ticker-first case). A research-list ticker case opens
 //      with the research stamp: the founder-list setting the stamp reads (playerList.js) names the exam's player around
-//      the open only, and the record says so.
+//      the open only, and the record says so. A research-list sitting (beta task 1.3, `list: 'research'`) opens every
+//      case on the research list: the wider list's switch is held at 'on' for it (mocks.mjs heldFlags), so the route's
+//      own researchListFor stamps the open, as production will at 'on'. A form of it that did not get the stamp stops
+//      before any step (nothing is spent), and one whose step answers off the research list stops there: the run halts
+//      on either (run.mjs).
 //   2. `form` op `step`, one step a request (ruling R2), until the form is done. When the form asks for the choice the
 //      scripted player confirms the agent's own pick (`choice: { agent: true }`): it never picks a context name. A form
 //      that offers no candidate stops there (`no_candidate`): there is nothing for the agent to choose.
@@ -19,6 +23,7 @@ import { seam, resetRecording } from './seams.mjs';
 import { PLAYER_UID } from './definitions.mjs';
 import { FORM_ACTION_WORST, FORM_ATTEMPTS_MAX } from './formDefinitions.mjs';
 import { PRACTICE_FIELD_FOUNDER_ENV } from '../../../../api/_utils/practiceField/playerList.js';
+import { RESEARCH_STAMP } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 
 export const FORM_DRIVER = 'form';
 
@@ -41,9 +46,10 @@ const kindOf = (form, failed) => (failed ? form?.failedSteps?.at(-1)?.kind : for
 /**
  * One form. `deps`: as harness.mjs runInvestigation's (handler, resetUidRateLimits, readInvestigation, makeDb, mintId,
  * canAct). `caseRow`: a case of cases.json (or the fresh pack) or a ticker case (`list: 'research'` opens on the research
- * list). Returns the record and, apart, every request body sent.
+ * list). `list`: the sitting's list (beta task 1.3: 'research' for a research-list sitting, every case on it). Returns
+ * the record and, apart, every request body sent.
  */
-export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null }) {
+export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null, list = null }) {
   const { handler, resetUidRateLimits, readInvestigation, makeDb, mintId, canAct } = deps;
   const uid = deps.uid ?? PLAYER_UID;
   const db = makeDb();
@@ -53,17 +59,22 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
   const post = async (body) => { resetUidRateLimits(); const r = resOf(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
   const get = async (query) => { resetUidRateLimits(); const r = resOf(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
   const t0 = Date.now();
-  const researchList = caseRow.list === 'research';
+  // the list this form is meant to run on: a research-list ticker case, or any case of a research-list sitting. The
+  // counts read the stamp the record actually got (formCounts.mjs), never this
+  const researchSitting = list === 'research';
+  const researchList = caseRow.list === 'research' || researchSitting;
   const rec = {
     schema: RECORD_SCHEMA, driver: FORM_DRIVER, caseId: caseRow.id, type: caseRow.type, run, mode, runMode, sentence: caseRow.sentence, player: uid,
-    researchList, startedAt: new Date(t0).toISOString(), finishedAt: null, open: null,
+    researchList, ...(researchSitting ? { sittingList: list } : {}), startedAt: new Date(t0).toISOString(), finishedAt: null, open: null,
     question: { sent: false, notSent: 'form_path', text: null }, steps: [], taps: [], final: null, stored: null, stop: null, errors: [],
   };
 
   // 1. the open: a ticker or a sentence (no model call, no search)
   let mark = markOf();
   const open = () => post({ action: 'form', op: 'open', requestId: mintId(), text: caseRow.sentence });
-  const opened = researchList ? await withFounderList(uid, open) : await open();
+  // a research-list ticker case on a game-list sitting takes the stamp through the founder list; a research-list sitting
+  // needs no founder list (its held switch stamps every open)
+  const opened = caseRow.list === 'research' && !researchSitting ? await withFounderList(uid, open) : await open();
   const ob = opened.body ?? {};
   rec.open = {
     status: opened.statusCode, error: ob.error ?? null, reason: ob.reason ?? null, sessionId: ob.session?.sessionId ?? null, shape: ob.session?.shape ?? null,
@@ -75,6 +86,11 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
   }
   const sessionId = ob.session.sessionId;
   let form = ob.form;
+  // beta task 1.3: a form of a research-list sitting that did not open on the research list stops here, before any step
+  if (researchSitting && (rec.open.universe !== RESEARCH_STAMP || form?.list !== 'research')) {
+    rec.stop = 'research_list_not_held_open';
+    return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
+  }
 
   // 2. one step a request until the form is done
   for (let k = 1; k <= FORM_ATTEMPTS_MAX; k += 1) {
@@ -107,6 +123,8 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
     rec.requests = [...(rec.requests ?? []), ...got.sends.map((x) => ({ action: 'form_step', stepN: k, kind, ...x }))];
     rec.searchRequests = [...(rec.searchRequests ?? []), ...got.searches.map((x) => ({ stepN: k, ...x }))];
     if (b.form) form = b.form;
+    // beta task 1.3: the research list holds at every step of a research-list sitting's form, or the form stops here
+    if (researchSitting && b.form && b.form.list !== 'research') { rec.stop = `research_list_not_held_step_${k}`; break; }
     if (r.statusCode !== 200 && !failed) { rec.stop = `step_refused_${b.error ?? r.statusCode}${b.reason ? `_${b.reason}` : ''}`; break; }
     const cut = cutOf(got);
     if (cut) { rec.stop = cut; break; }

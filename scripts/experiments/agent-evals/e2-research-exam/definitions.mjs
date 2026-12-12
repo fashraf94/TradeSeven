@@ -75,7 +75,9 @@ export const ACTION_WORST = Object.freeze({
 export const RUNS = Object.freeze([1, 2]);
 export const STEPS_MAX = 3;
 /**
- * The fake player: allowlisted for Work an Idea through the gate's mock, NOT the founder (so the session takes no stamp of the founder's research list),
+ * The fake player: allowlisted for Work an Idea through the gate's mock, NOT the founder (so, with the wider list's switch
+ * held at 'founder' as every sitting before beta task 1.3 ran, its sessions take no research stamp; a research-list
+ * sitting holds the switch at 'on', and every session it opens takes the stamp: mocks.mjs heldFlags),
  * one agent of its own (the route needs one to attribute an investigation). The agent's fields are the builder route
  * test's AGENT (api/forge/shared-research.builder.route.test.js), with this player as owner.
  */
