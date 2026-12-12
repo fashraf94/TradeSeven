@@ -5,7 +5,7 @@
 // peer off the session's list returned apart, with the reason; a quote that is not exact_quote_verified never shown; no
 // company twice. And who reads the map: only the form's route, inside its form action, after the model's turn.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
@@ -132,28 +132,54 @@ describe('no company twice', () => {
 // ── who reads the map ───────────────────────────────────────────────────────
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SKIP = new Set(['node_modules', '.git', 'dist', 'coverage', 'output', '.claude', '.vercel']);
-function sourceFiles(dir, out = []) {
-  for (const name of readdirSync(dir)) {
-    if (SKIP.has(name)) continue;
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) sourceFiles(full, out);
-    else if (/\.(?:js|jsx|mjs|cjs|ts|tsx)$/.test(name)) out.push(full);
+const SKIP = new Set(['node_modules', 'dist', 'coverage', 'output', 'build']);
+const CODE_FILE = /\.(?:js|jsx|mjs|cjs|ts|tsx)$/;
+function walk(rel, out) {
+  for (const ent of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+    if (ent.name.startsWith('.') || SKIP.has(ent.name)) continue;
+    const child = rel ? `${rel}/${ent.name}` : ent.name;
+    if (ent.isDirectory()) walk(child, out);
+    else if (CODE_FILE.test(ent.name)) out.push(child);
   }
   return out;
 }
-const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/');
-const isTest = (f) => /\.test\.(?:js|jsx|mjs)$|\.jsdom\.test\.jsx?$/.test(f);
-const importersOf = (target) => ['api', 'src', 'scripts'].flatMap((d) => sourceFiles(path.join(ROOT, d)))
-  .filter((f) => new RegExp(`from\\s+['"][^'"]*/${target.replace('.', '\\.')}['"]|import\\(\\s*['"][^'"]*/${target.replace('.', '\\.')}['"]`).test(readFileSync(f, 'utf8')))
-  .map(rel).sort();
+const isTest = (f) => /\.test\.(?:js|jsx|mjs|cjs|ts|tsx)$/.test(f);
+/** A module specifier naming the reader, or the record: any import, re-export, dynamic import or require, any case, with or without its extension. */
+const SPECIFIER = String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"][^'"]*`;
+const NAMES_READER = new RegExp(`${SPECIFIER}/peermap(?:\\.m?js)?['"]`, 'i');
+const NAMES_RECORD = new RegExp(`${SPECIFIER}/peermapdata(?:\\.m?js)?['"]`, 'i');
+const importersIn = (files, names) => files.filter((f) => names.test(f.text)).map((f) => f.path).sort();
+
+describe('who reads the map: the scanner catches every way of importing it (planted)', () => {
+  it.each([
+    ['an import of the reader', "import { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';", NAMES_READER],
+    ['a dynamic import with no extension', "const m = await import('./peerMap');", NAMES_READER],
+    ['a re-export', "export { peerMapPeersOf } from './peerMap.js';", NAMES_READER],
+    ['a case variant', "import x from '../PeerMap.js';", NAMES_READER],
+    ['a require', "const m = require('./sharedResearch/peerMap');", NAMES_READER],
+    ['an import of the record', "import { PEER_MAP_LINKS } from './peerMapData.js';", NAMES_RECORD],
+    ['a side-effect import of the record', "import '../sharedResearch/peerMapData';", NAMES_RECORD],
+  ])('%s', (_, text, names) => {
+    expect(importersIn([{ path: 'api/x.js', text }], names)).toEqual(['api/x.js']);
+  });
+  it('a comment that names the reader is not an import of it', () => {
+    expect(importersIn([{ path: 'api/x.js', text: '// peerMap.js peerMapPeersOf answers it' }], NAMES_READER)).toEqual([]);
+  });
+});
 
 describe('who reads the map: only the form\'s route, in its form action, after the model\'s turn (rules 1 and 4)', () => {
-  it('peerMapData.js is imported by the reader, its build and their tests only', () => {
-    expect(importersOf('peerMapData.js').filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js']);
+  const paths = walk('', []);
+  // read once at collection time, outside any row's timeout (some 4,400 files)
+  const files = paths.map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') })).filter((f) => /peermap/i.test(f.text));
+  it('scans every code file in the repo', () => {
+    expect(paths.length).toBeGreaterThan(4000);
+    for (const p of ['api/forge/shared-research.js', 'src/App.jsx', 'scripts/peer-map/build-peer-map.mjs', 'vite.config.js']) expect(paths).toContain(p);
+  });
+  it('peerMapData.js is imported by the reader alone (and tests)', () => {
+    expect(importersIn(files, NAMES_RECORD).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js']);
   });
   it('peerMap.js is imported by the route alone (and tests); never by the prompts, the form\'s rules or anything in src/', () => {
-    expect(importersOf('peerMap.js').filter((f) => !isTest(f))).toEqual(['api/forge/shared-research.js']);
+    expect(importersIn(files, NAMES_READER).filter((f) => !isTest(f))).toEqual(['api/forge/shared-research.js']);
   });
   it('in the route, its one call is inside the form action, after the model\'s turn, with the session\'s universe', () => {
     const src = readFileSync(path.join(ROOT, 'api/forge/shared-research.js'), 'utf8');
