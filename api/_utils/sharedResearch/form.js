@@ -751,27 +751,14 @@ function passOneOf(kind, output, x) {
     return c.name && ifRightOf(l) !== 'gains' ? [c] : [];
   })];
   const besidePaid = (k) => inList(flow.paid, k) && !inList(flow.payers, k) && !markedLosing.some((l) => sameCompany(l, k));
-  // F only ever adds (review D1): a company whose link only F let stand on the find step never joins the names a later
-  // link is tested against. Before F that company waited outside them (this step's pending), so every other company is
-  // tested exactly as before (which names a link is tested against still follows the order the answer places them, as
+  // F only ever adds (review D1): a company placed as a candidate on the find step because F let its link stand never
+  // joins the names a later link is tested against. Before F that company waited outside them (this step's pending), so
+  // every other company is tested exactly as before. One that F supported and that then went to context for another
+  // reason (its sells line) is known, as it was before F (review, lens 4) (which names a link is tested against still follows the order the answer places them, as
   // before this round). On the link step every waiting company is known from the start (x.pendingNames), so nothing
   // changes there
   const widened = [];
   const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
-  // and later: "no step has marked it as losing" (the letter's F1; review S3). On the link step, a candidate the find step
-  // supported beside a company this step marks as losing loses that support, and goes to context as a link that names
-  // several companies. That is harsher than the same mark on the find step, where the refused link would wait for the link
-  // step's search: the link step is the last search, so nothing is left to look for it. Its beside companies are paid
-  // companies of the flow (each passed besidePaid), so they are read back from flow.paid exactly. Only F's support is
-  // taken back: a candidate whose link named no other company is never touched. The relationship finding the find step
-  // wrote for it stays on the record, as every earlier step's finding does
-  if (kind === 'link') {
-    const besideLosing = (p) => (flow.paid ?? []).some((k) => (p.linkAlsoNames ?? []).includes(k.symbol ?? k.name) && markedLosing.some((l) => sameCompany(l, k)));
-    for (const p of candidates.filter(besideLosing)) {
-      candidates = candidates.filter((q) => q !== p);
-      addContext(p, 'link_names_many', { role: p.role, findingId: p.linkFindingId ?? null, ifRight: p.ifRight, detail: 'link_names_many' });
-    }
-  }
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
@@ -798,7 +785,6 @@ function passOneOf(kind, output, x) {
     // link step's search, as any unsupported link does; nothing else loosens
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid });
-    if (kind === 'find' && link.ok && link.alsoNames.length) widened.push(c);
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
@@ -839,6 +825,7 @@ function passOneOf(kind, output, x) {
     const rel = relationshipOf(candidate, link.finding, x);
     written.push(rel);
     const playerCompanies = known().filter((k) => !sameCompany(k, c) && namedByPlayer(k));
+    if (kind === 'find' && link.alsoNames.length) widened.push(c);
     candidates.push({
       ...candidate, findingId: rel.findingId, linkFindingId: link.finding.findingId,
       support: x.builtIds.has(link.finding.findingId) ? 'this_step' : 'earlier_finding',
@@ -956,8 +943,8 @@ function passTwoOf(kind, output, x) {
     else if (!f.source.url) reason = 'The fact has no link.';
     else if (!date) reason = 'The fact has no publication date.';
     else if (!about(f)) reason = `The fact is not about ${labelOf(choice)}.`;
-    // the fact from the link shows a relationship finding's fact without its role, as the record's projection does
-    // (companies.js; review D6)
+    // the fact from the link shows a relationship finding's fact without its role, as companiesOf shows a relationship
+    // (companies.js; review D6); a fact cited directly is stored as it is
     fields.fact = reason
       ? { ...fields.fact, state: 'not_verified', reason }
       : { ...fields.fact, state: 'filled', text: viaLink && f.kind === 'relationship' ? splitRole(f.fact).rest : f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null, ...(viaLink ? { fromLink: viaLink, citedFindingId: cited.findingId } : {}) };

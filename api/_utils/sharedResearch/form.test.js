@@ -1949,30 +1949,41 @@ describe('the third repair round, F: a link that names several companies', () =>
     expect(run('gains').form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
   });
 
-  it('review S3: a name a later step marks as losing takes back the support F gave beside it ("no step has marked it as losing")', () => {
+  it('review D1 (lens 4): a company F supported that goes to context for its sells line is known, as before F, and refuses a later link', () => {
+    // GE Vernova is outside the flow; its link names paid Eaton, so F lets it stand, but it wrote no sells line, so it goes
+    // to context. Quanta's link names GE Vernova: a known name outside the flow, refused as before F (Quanta waits)
+    const gevLink = earlier(12, { fact: 'GE Vernova and Eaton sell power gear to data center builders.' });
+    const pwrLink = earlier(13, { fact: 'Quanta Services and GE Vernova build power lines for data centers.' });
+    const flow = { payers: [], bought: 'x', paid: [sellers[0], sellers[2]] };
+    const run = (gevRef, extra = []) => checkFormTurn('find', findOut({ flow, candidates: [proposalOf(sellers[1], gevRef, { sells: '' }), proposalOf(sellers[2], pwrLink.findingId)] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [gevLink, pwrLink, ...extra], prior: [12, 13, ...extra.map((_, i) => 14 + i)], items: [item(1)] }));
+    const r = run(gevLink.findingId);
+    expect(r.form.candidates).toEqual([]);
+    expect(contextOf(r.form, 'GEV')).toMatchObject({ reason: 'no_sells_line' });
+    expect(pendingOf(r)).toEqual([['PWR', 'link_names_many']]);
+    // the control: the same with GE Vernova's own link (F does nothing): the same end
+    const own = earlier(14, { fact: 'GE Vernova sells turbines to data center builders.' });
+    const c = run(own.findingId, [own]);
+    expect(contextOf(c.form, 'GEV')).toMatchObject({ reason: 'no_sells_line' });
+    expect(pendingOf(c)).toEqual([['PWR', 'link_names_many']]);
+  });
+
+  it('a later step\'s losing mark does not take back the support F gave on the find step (the letter\'s "no step", read up to the test: reported at the STOP)', () => {
     const many = earlier(7, { fact: ALL });
     // the find step: Eaton and GE Vernova stand on the finding that names all three; Quanta, named with no link, waits
     const first = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [...sellers.slice(0, 2).map((p) => proposalOf(p, many.findingId)), proposalOf(sellers[2], null)] }), many);
     expect(first.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
     expect(pendingOf(first)).toEqual([['PWR', 'link_missing']]);
     const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
-    const linkStep = (entries) => checkFormTurn('link', { findings: [], links: entries, plain: 'x' }, ctxOf({ form: after, observation: OBS, recordFindings: [many], prior: [7], items: [item(1)] }));
-    const pwr = (ifRight) => ({ name: 'Quanta Services', symbol: 'PWR', sells: 'Quanta Services sells power gear to data center builders.', ifRight, link: many.findingId });
-    // the link step marks Quanta as losing: both lose the support F gave them beside it
-    const loses = linkStep([pwr('loses')]);
-    expect(loses.form.candidates).toEqual([]);
-    expect(contextOf(loses.form, 'PWR')).toMatchObject({ reason: 'loses' });
-    for (const s of ['ETN', 'GEV']) expect(contextOf(loses.form, s)).toMatchObject({ reason: 'link_names_many', role: 'Supplier', findingId: many.findingId, ifRight: 'gains' });
-    // the control: Quanta gains on the link step, so all three stand, each beside the other two
-    const gains = linkStep([pwr('gains')]);
-    expect(gains.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']], ['PWR', ['ETN', 'GEV']]]);
-    // and a candidate whose link named no other company is never touched by a losing mark on the link step
-    const own = earlier(8, { fact: 'Eaton sells power gear to data centers.' });
-    const solo = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [proposalOf(sellers[0], own.findingId), proposalOf(sellers[2], null)] }),
-      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [own, many], prior: [8, 7], items: [item(1)] }));
-    const soloAfter = settleFormStep(solo.form, { todayEt: TODAY, step: step(), findingsById: byId(solo.findings), nowIso: NOW });
-    const soloLink = checkFormTurn('link', { findings: [], links: [pwr('loses')], plain: 'x' }, ctxOf({ form: soloAfter, observation: OBS, recordFindings: [own, many], prior: [8, 7], items: [item(1)] }));
-    expect(soloLink.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+    const pwr = { name: 'Quanta Services', symbol: 'PWR', sells: 'Quanta Services sells power gear to data center builders.', ifRight: 'loses', link: many.findingId };
+    const linked = checkFormTurn('link', { findings: [], links: [pwr], plain: 'x' }, ctxOf({ form: after, observation: OBS, recordFindings: [many], prior: [7], items: [item(1)] }));
+    // the link step marks Quanta as losing: Quanta goes to context, and the two candidates keep their place
+    expect(contextOf(linked.form, 'PWR')).toMatchObject({ reason: 'loses' });
+    expect(linked.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
+    // the control: the same mark on the find step refuses both links (they wait for the link step)
+    const atFind = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [...sellers.slice(0, 2).map((p) => proposalOf(p, many.findingId)), proposalOf(sellers[2], null, { ifRight: 'loses' })] }), many);
+    expect(atFind.form.candidates).toEqual([]);
+    expect(pendingOf(atFind)).toEqual([['ETN', 'link_names_many'], ['GEV', 'link_names_many']]);
   });
 
   it('a known name outside the flow refuses the link, as before; the same name paid in the flow does not', () => {
