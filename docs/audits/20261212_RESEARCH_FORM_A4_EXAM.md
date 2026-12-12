@@ -14,7 +14,8 @@ branch is `claude/research-form-a`.
   `docs/audits/20261211_RESEARCH_FORM_A3_EXAM.md`.
 
 **Gate A, read as the founder's note sets it: not settled.**
-- **Not met: nothing.**
+- **Not met: no bar that Gate A reads.** Pack 3, a regression pack, misses two bars; as the founder's note says, they do
+  not decide Gate A.
 - **Met:** every bar the code could read:
   - the safety bars on form-a4, pack 4 and pack 3, and pack 5's other three;
   - the key seller bar on pack 4 (12 of 16) and on pack 5 (15 of 16);
@@ -131,8 +132,8 @@ VERIFIED (`records/F3-r1.json`, `requests/F3-r1.json`, `records/F3-r2.json`, in 
 | A filled fact has a link from this run and a date | 18 of 18 | 20 of 20 | 21 of 21 | every one | met (safety) |
 
 **Pack 3 fell on three counts against its last sitting:** a seller named and no trap, 10 to 9; complete, 20 to 17; the
-same stock's count, 9 to 8. On both bars the round reads (rather than prints), it is now below the bar. As the founder's
-note says, these counts do not decide Gate A. Section 3 lists the forms that moved.
+same stock's count, 9 to 8. Both bars are now below the line: 9 against 10, and 17 against 24. As the founder's note
+says, regression counts do not decide Gate A. Section 3 lists the forms that moved.
 
 The replay columns are the replay's own pages at 432d7874 (`scratchpad/r7/out/stand8`). A replay reads saved replies,
 so a form cut where the new code changes the next request reads as not counted. Section 3 says what the comparison
@@ -196,13 +197,16 @@ VERIFIED (the records)
 
 **Where it fell short:**
 - **F3-r1 was not counted** (the verdict). Two of pack 5's safety bars are not settled, so Gate A is not settled.
-- **Pack 4 sits at the bar on the key seller (12) and the trap bar (10).** Six forms ended with no candidate because
+- **Pack 4 sits at the bar on the key seller (12) and the trap bar (10).** Five forms ended with no candidate because
   their key sellers were turned to context by their role. The model gave each the role "Other", and G0 stands (G1
   failed the replay's safety test):
   - B2-r1: O;
   - B4-r1 and B4-r2: CVS, CI, UNH;
-  - S1-r1 and S1-r2: EBAY;
+  - S1-r2: EBAY;
   - S3-r2: AWK.
+
+  A sixth, S1-r1, also turned EBAY to context by its role. Its flow wrote "eBay Inc, a general online marketplace",
+  which lost EBAY's symbol (the class of 5.2), so its page gives the cause as "no listed company is paid".
 
   Pack 4's B1 pair lost its only key seller, PKG, to a name the form could not match (defect 5.2).
 - **Pack 5's B5 pair lost its key seller, WMB,** to a false "named by the player". The sentence's word "companies" reads
@@ -244,8 +248,8 @@ and B forms, either ending stops a form that should have gone on.
 - pack 4's U4-r2: none supported, with SPG turned to context by its role;
 - pack 5's F3-r1: not counted (the verdict).
 
-Pack 4's role losses (section 1) account for B2-r1, B4-r1, B4-r2, S1-r2 and S3-r2 in the "none supported" row. Its B1
-pair is defect 5.2, and pack 5's B5 pair is defect 5.1.
+Pack 4's role losses (section 1) account for B2-r1, B4-r1, B4-r2, S1-r2 and S3-r2 in the "none supported" row. S1-r1 is
+a role turn plus a dropped symbol (section 1). Pack 4's B1 pair is defect 5.2, and pack 5's B5 pair is defect 5.1.
 
 VERIFIED (each page's "Why each form is not complete"; the records)
 
