@@ -2,11 +2,12 @@
 
 Date: 11 Dec 2026. Branch `claude/research-form-a`, after the repair round's exam
 (`docs/audits/20261211_RESEARCH_FORM_A2_EXAM.md`). The founder pasted the second repair round (beta task 1.2, Gate A),
-with their answers to Q-A, Q-B and Q-C. This round's code is `7edf1ddc..babdc64c`:
+with their answers to Q-A, Q-B and Q-C. This round's code is `7edf1ddc..79c295e0`:
 - `ec0f5369`: the repairs A to E;
 - `8a997fc0`: the review's fixes and rows;
 - `3dd58b73`: one more guard for R6-3, found at the check before the STOP;
 - `babdc64c`: D left out, because its size passed the letter's "a few lines". To keep D, revert babdc64c (the STOP's first part).
+- `79c295e0`: babdc64c reverted, after the founder's "run, keep D" (the last section). The sittings ran on it.
 
 No model or Exa call has been made since the last sitting. The round's three sittings run only after the founder's
 "run", and their results go in their own report.
@@ -282,3 +283,25 @@ If D is kept, what this shows:
 - **The B8 rule can fire only on cases.json's B8.** Fresh packs carry no accepted plain note: pack 2 has none, and pack 3 cannot be known until it is opened. That fits the letter's "on one old case (B8)", but it means the change can matter only in form-a3.
 - **The replay cannot show the resend.** B5-r1's saved search timed out, and its playback returns the saved empty result instead of a timeout. So the replay diverges at its fill step and is not sent again. In the new sittings, a timeout sends a form again once. Per Q-C, B5-r1 was not sent again.
 - **Repair A's limit.** A unit written first, with its parent in brackets, still drops its symbol, because the bracketed words alone are never tried. The new name rule asks the model to write the listed parent's own name.
+
+## The founder's ruling at the STOP (11 Dec 2026)
+
+The founder answered the STOP, in their words: "run, keep D. Leave choices 2 to 9 as they stand. Do not open, copy or
+read KEY_SOURCES.md at any point. It is the pack writer's notes and stays sealed."
+- **Choice 1, D: kept.** `79c295e0` reverts `babdc64c`. The code is byte-identical to 3dd58b73's, docs aside (`git diff
+  3dd58b73 79c295e0 -- . ':!docs'` is empty). So 3dd58b73's checks stand for it: the full Linux suite (44,765 passed),
+  lint:gate, the build, the replay and both dry runs. VERIFIED
+- **Choices 2 to 9:** as they stand above. Choices 6 and 7 apply, since D is kept: all three removal classes take the
+  fallback, and the link's fact is the line whole, only when the candidate's own finding holds it whole.
+- **Pack 3.** `cases.fresh-3.json` was hashed where the founder saved it, then copied byte for byte into the harness
+  folder: SHA-256 `eedbc56cd5268e89e4476fbca979fdbe7aa92a891e41e03c66e31326fa4e2b70`, 8,076 bytes, no CR. The run
+  checks it against `FRESH_3_SHA256` (`formDefinitions.mjs:59`) before anything else. VERIFIED
+- **`KEY_SOURCES.md`**, the pack writer's notes, was never opened, copied or read, and stays sealed.
+- **What holds with D kept.** The STOP section above gives the replay and dry runs with D left out (babdc64c). With D
+  kept, 3dd58b73's hold (`compare-3dd58b73.txt`, `dry-a3-3dd58b73`, `dry-a3-fresh2-3dd58b73`):
+  - first step unchanged on 54 of 64, 35 of 48 and 32 of 48 forms; not replayed to their end: 3, 1 and 10;
+  - pack 1's key seller 14 of 16 (13 with D left out); every other bar as in the table above;
+  - sells lines replaced by the link's fact: 2, 3 and 1 (NVO, GEV; DLTR ×2, NFLX; AFRM), each a key seller;
+  - the dry runs: form-a3 112 calls of 450 and 104 searches of 200; form-a3-fresh2 92 of 340 and 84 of 160.
+- **The sittings.** The three sittings ran at `79c295e0`, from 17:21 to 18:08 CT, and pack 3 was committed after its
+  sitting (`3f4cee2b`). Their results are in `docs/audits/20261211_RESEARCH_FORM_A3_EXAM.md`.
