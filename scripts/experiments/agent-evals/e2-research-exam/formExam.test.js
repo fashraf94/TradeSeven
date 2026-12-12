@@ -1570,3 +1570,52 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     expect(() => compareFolders('now', 'before', { read, records: () => [] })).toThrow(/is not form-a4-fresh4's real run/);
   });
 });
+
+describe('the wider list\'s safety sitting: the guards a planted bug found no row for (beta task 1.3)', () => {
+  const researchRules = (over = {}) => ({ ...FORM_SITTING_RULES['form-research-4w'], casesFile: 'cases.json', casesSha256: CASES_SHA256, casesBytes: CASES_LF_BYTES, ...over });
+  const research = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules(), ...over });
+
+  it('the run checks the research list again after the form: a final read off the list halts the sitting there (planted on the read\'s answer)', async () => {
+    const root = tmpRoot('research-final-lost');
+    const planted = { ...deps, handler: async (req, res) => { await deps.handler(req, res); if (req.method === 'GET' && res.body?.form) res.body = { ...res.body, form: { ...res.body.form, list: 'game' } }; } };
+    await expect(runExam(planted, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_final\)/);
+    const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
+    expect(partial.record.stop).toMatch(/^form_/); // the harness itself saw every step on the list
+    expect(researchListHeldOf(partial.record)).toMatchObject({ held: false, where: 'final' });
+  });
+
+  it('and a stored session without the research stamp halts it too (planted on the stored read)', async () => {
+    const root = tmpRoot('research-stored-lost');
+    const planted = { ...deps, readInvestigation: async (...a) => { const s = await deps.readInvestigation(...a); return s?.session ? { ...s, session: { ...s.session, universe: null } } : s; } };
+    await expect(runExam(planted, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_stored\)/);
+  });
+
+  it('the off-list count reads the stamp the record got, never the case row: a research ticker case that lost its stamp counts its stock off the list', async () => {
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('stamp-offlist'), caseIds: ['T6'] }));
+    const [rec] = out.records;
+    expect([rec.researchList, rec.open.universe]).toEqual([true, RESEARCH_STAMP]);
+    expect(formFactsOf(rec).offList).toEqual([]);
+    expect(formFactsOf({ ...rec, open: { ...rec.open, universe: null } }).offList).toEqual(['UBER']);
+  });
+
+  it('the founder\'s ruling 5: a research-list form\'s symbol drops print "not read", named, never a silent 0', async () => {
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('not-read'), caseIds: ['S1', 'T6'] }));
+    expect(out.extras2.symbolsNotRead).toEqual(['T6-r1']);
+    expect(formExtras3Of(out.facts.filter((f) => f.id === 'S1-r1')).symbolsNotRead).toEqual([]);
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    expect(md).toContain('; research-list forms, not read (their names resolve on another list): T6-r1');
+  });
+
+  it('the founder\'s ruling 5: a research-only company prints with its name in the form\'s lines, as a game company does; a symbol on neither list prints bare', () => {
+    const lines = formLinesOf({
+      flow: { payers: [{ symbol: 'ANET', name: 'x' }], bought: 'switches', paid: [{ symbol: 'MU', name: 'y' }] },
+      candidates: [{ symbol: 'AMC', name: 'z', role: 'seller' }, { symbol: 'CGX', name: 'Cineplex', role: 'seller' }],
+      choice: { symbol: 'AMC', by: 'agent' }, context: [], fields: {},
+    }).join('\n');
+    expect(lines).toContain('Who pays: ANET (Arista Networks)');
+    expect(lines).toMatch(/who is paid: MU \(Micron/);
+    expect(lines).toContain('AMC (AMC Entertainment Holdings Inc), seller');
+    expect(lines).toContain('CGX, seller');
+    expect(lines).toContain('The stock chosen: AMC (AMC Entertainment Holdings Inc), by the partner');
+  });
+});
