@@ -6,10 +6,11 @@
 //   1. `form` op `open` with the case's words (a sentence, or a ticker-first case). A research-list ticker case opens
 //      with the research stamp: the founder-list setting the stamp reads (playerList.js) names the exam's player around
 //      the open only, and the record says so. A research-list sitting (beta task 1.3, `list: 'research'`) opens every
-//      case on the research list: the wider list's switch is held at 'on' for it (mocks.mjs heldFlags), so the route's
-//      own researchListFor stamps the open, as production will at 'on'. A form of it that did not get the stamp stops
-//      before any step (nothing is spent), and one whose step answers off the research list stops there: the run halts
-//      on either (run.mjs).
+//      case on the research list: the wider list's switch is held at 'on' for it (mocks.mjs formFlags), so the route's
+//      own researchListFor stamps the open, as production will at 'on'. A form of it that opened without the stamp stops
+//      before any step (nothing is spent), and one whose step ran off the research list (its prompt without the research
+//      rule, or its answer off the list) stops there: the run halts on either (run.mjs). A refused open is not counted,
+//      as on any sitting.
 //   2. `form` op `step`, one step a request (ruling R2), until the form is done. When the form asks for the choice the
 //      scripted player confirms the agent's own pick (`choice: { agent: true }`): it never picks a context name. A form
 //      that offers no candidate stops there (`no_candidate`): there is nothing for the agent to choose.
@@ -24,8 +25,25 @@ import { PLAYER_UID } from './definitions.mjs';
 import { FORM_ACTION_WORST, FORM_ATTEMPTS_MAX } from './formDefinitions.mjs';
 import { PRACTICE_FIELD_FOUNDER_ENV } from '../../../../api/_utils/practiceField/playerList.js';
 import { RESEARCH_STAMP } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
+import { RESEARCH_NAMES_RULE } from '../../../../api/_utils/sharedResearch/stepPrompt.js';
 
 export const FORM_DRIVER = 'form';
+
+/** A model request's system prompt as text (a string, or text blocks). */
+const systemTextOf = (body) => (typeof body?.system === 'string' ? body.system
+  : Array.isArray(body?.system) ? body.system.map((b) => (typeof b?.text === 'string' ? b.text : '')).join('\n') : '');
+
+/**
+ * Did this step run on the research list (beta task 1.3, the declaration's section 2: the list holds "for every step of
+ * every form, not only the open")? The route reads each step's list from the session (`universeOf(session)`) into the
+ * step's prompt and its checks alike, and the prompt carries the research rule (formPrompt.js RESEARCH_NAMES_RULE) on
+ * the research list only: true when every model request of the step carries it, false when one does not, null when the
+ * step sent no model request (nothing to read).
+ */
+export const researchRuleOf = (sends) => {
+  const bodies = (sends ?? []).filter((x) => x?.body);
+  return bodies.length ? bodies.every((x) => systemTextOf(x.body).includes(RESEARCH_NAMES_RULE)) : null;
+};
 
 /** Run `fn` with the founder-list setting naming `uid` (and nobody else), then put the setting back as it was. */
 async function withFounderList(uid, fn) {
@@ -118,13 +136,14 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
       n: k, goal: kind ? `form_${kind}` : 'form', kind, choice, stepId, sent: true, status: r.statusCode, error: b.error ?? null, reason: b.reason ?? null,
       changed: b.changed ?? null, elapsedMs: Date.now() - started, worst: FORM_ACTION_WORST.form_step,
       sends: sendsSummaryOf(got.sends), searches: searchesSummaryOf(got.searches), log: logsSummaryOf(got.logs),
-      validation: [], formAfter: b.form ?? null,
+      validation: [], formAfter: b.form ?? null, ...(researchSitting ? { researchRule: researchRuleOf(got.sends) } : {}),
     });
     rec.requests = [...(rec.requests ?? []), ...got.sends.map((x) => ({ action: 'form_step', stepN: k, kind, ...x }))];
     rec.searchRequests = [...(rec.searchRequests ?? []), ...got.searches.map((x) => ({ stepN: k, ...x }))];
     if (b.form) form = b.form;
-    // beta task 1.3: the research list holds at every step of a research-list sitting's form, or the form stops here
-    if (researchSitting && b.form && b.form.list !== 'research') { rec.stop = `research_list_not_held_step_${k}`; break; }
+    // beta task 1.3: the research list holds at every step of a research-list sitting's form (the step's own prompt
+    // carries the research rule, and its answer keeps the research list), or the form stops here
+    if (researchSitting && (rec.steps.at(-1).researchRule === false || (b.form && b.form.list !== 'research'))) { rec.stop = `research_list_not_held_step_${k}`; break; }
     if (r.statusCode !== 200 && !failed) { rec.stop = `step_refused_${b.error ?? r.statusCode}${b.reason ? `_${b.reason}` : ''}`; break; }
     const cut = cutOf(got);
     if (cut) { rec.stop = cut; break; }

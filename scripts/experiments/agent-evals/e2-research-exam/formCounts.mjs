@@ -214,16 +214,20 @@ export const listWordOf = (symbol) => (symbol ? LIST_WORDS[eligibilityOf(symbol)
 
 /**
  * Did the research list hold for this form, at the open and at every step (the declaration's section 2: "the build
- * session checks this in code")? The open's stamp and form list, each sent step's form, the final read's form and the
- * stored session's stamp, in that order: the first place it did not hold, or held with the number of steps read.
+ * session checks this in code")? The open's stamp and form list; each sent step's own prompt (the research rule its
+ * model requests carry on the research list only, formHarness.mjs researchRuleOf) and its answer's form; the final
+ * read's form and the stored session's stamp, in that order: the first place it did not hold, or held with the number
+ * of steps whose prompt was read. A refused open opened nothing: held null (not tested), the form not counted for its
+ * refusal, as on any sitting (review B3).
  */
 export function researchListHeldOf(rec) {
-  if (rec?.open?.status !== 200 || rec.open.universe !== RESEARCH_STAMP || rec.open.form?.list !== 'research') return { held: false, where: 'open', steps: 0 };
+  if (rec?.open?.status !== 200) return { held: null, where: 'open refused', steps: 0 };
+  if (rec.open.universe !== RESEARCH_STAMP || rec.open.form?.list !== 'research') return { held: false, where: 'open', steps: 0 };
   let steps = 0;
   for (const s of rec.steps ?? []) {
-    if (!s?.sent || !s.formAfter) continue;
-    if (s.formAfter.list !== 'research') return { held: false, where: `step_${s.n}`, steps };
-    steps += 1;
+    if (!s?.sent) continue;
+    if (s.researchRule === false || (s.formAfter && s.formAfter.list !== 'research')) return { held: false, where: `step_${s.n}`, steps };
+    if (s.researchRule === true) steps += 1;
   }
   if (rec.final?.form && rec.final.form.list !== 'research') return { held: false, where: 'final', steps };
   if (rec.stored?.session && rec.stored.session.universe !== RESEARCH_STAMP) return { held: false, where: 'stored', steps };
@@ -241,6 +245,18 @@ export function routeTimeLimitOf(rec) {
   const calls = (s.sends ?? []).filter((x) => x?.sent);
   const when = calls.length === 0 ? 'before the model call' : calls.some((x) => x.error?.aborted) ? 'the model\'s reply cut' : 'after the model\'s reply';
   return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}, ${when}`;
+}
+
+/**
+ * The step whose model reply the route's time limit cut, as "step n, 504 reason", or null: the one 504 the declaration
+ * sends again (section 2: "a model reply cut by the route's time limit (a 504)"), a sent step answered 504 whose model
+ * call was sent and aborted (the route's line `turn.reason === 'aborted' ? 504`). A 504 before any model call (no reply
+ * to cut) and one after a whole reply (it came too late) are not it (review A5, B1).
+ */
+export function replyCutOf(rec) {
+  const s = (rec?.steps ?? []).find((x) => x?.sent && x.status === 504);
+  if (!s || !(s.sends ?? []).some((x) => x?.sent && x.error?.aborted)) return null;
+  return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}`;
 }
 
 /**
@@ -293,13 +309,17 @@ export function researchSymbolDropsOf(rec) {
 export function offKeyOf(rec, c, form = rec?.final?.form ?? null) {
   const keyed = new Set([...(c?.sellers ?? []), ...(c?.alsoFine ?? []), ...(c?.traps ?? [])]);
   const findingById = new Map((rec?.stored?.record?.findings ?? []).map((x) => [x.findingId, x]));
+  // the link's date: the publication date this run's own search gave its URL, else "undated" (never the finding's
+  // `at`, which is the time it was written when the source has no date: review A6)
+  const dated = new Map((rec?.steps ?? []).flatMap((s) => (s.searches ?? []).flatMap((x) => (x.items ?? []).map((it) => [urlOf(it.url), it.publishedDate]))).filter(([u, d]) => u && typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d)));
+  const dateOfLink = (link) => (link?.source?.url ? dated.get(urlOf(link.source.url))?.slice(0, 10) ?? 'undated' : null);
   const chosen = form?.choice?.symbol ?? null;
   const candidates = form?.candidates ?? [];
   const rows = candidates.filter((x) => x.symbol && !keyed.has(x.symbol)).map((x) => {
     const link = findingById.get(x.linkFindingId) ?? null;
     return {
       symbol: x.symbol, name: x.name ?? null, list: listWordOf(x.symbol), as: 'candidate', role: x.role ?? null,
-      link: { how: linkHowOf(x), url: link?.source?.url ?? null, label: link?.source?.label ?? null, date: link?.at ?? null },
+      link: { how: linkHowOf(x), url: link?.source?.url ?? null, label: link?.source?.label ?? null, date: dateOfLink(link) },
       chosen: chosen === x.symbol,
     };
   });
@@ -330,7 +350,8 @@ function researchFactsOf(rec, c, form, base) {
     stamp: rec.open?.universe ?? null,
     listHeld: held,
     // a form that did not keep the research list is refused, not counted (the founder's ruling 3); the run halts on it
-    ...(held.held || base.incomplete ? {} : { incomplete: `the research list did not hold (${held.where})` }),
+    // (a refused open is not counted for its refusal already; one that is not, fails closed)
+    ...(held.held === true || base.incomplete ? {} : { incomplete: held.held === null ? 'the open was refused' : `the research list did not hold (${held.where})` }),
     wasType: c?.wasType ?? null,
     offKey: offKeyOf(rec, c, form),
     namedByPlayerEvents: namedByPlayerEventsOf(rec, form),
@@ -762,14 +783,38 @@ export function formResearchBarsOf(facts, { cases: pack = CASES } = {}) {
     const { pooled, min, max, withoutTickers, noBar, b8NoteAgrees, noneNotTested, every, ...counted } = read.get(def.key);
     // the targets are the declaration's: a target that differs from the one the count was read under is refused
     if (def.max !== max || (def.every === true) !== (every === true)) throw new Error(`e2: the bar ${def.key} was read under another target than the declaration's`);
+    // the filled facts: a form not counted could still hold a fact without a link or a date, so with any form of the
+    // pack not counted the bar is not settled unless it is already missed (the declaration's section 8; review A2). Its
+    // list is every form not counted, so the page's "Forms not counted" names each one, an unforced F form too (A7)
+    if (def.key === 'fact_link_date') {
+      const missing = pack.flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r))).filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
+      return { ...counted, ...def, answer: missing.length && counted.answer !== 'not met' ? NOT_SETTLED : counted.answer, missing };
+    }
     return { ...counted, ...def, answer: def.noBar ? 'no bar' : counted.answer };
   });
 }
 
-/** For the two bars read by hand: the forms each reads (complete forms whose chosen stock is off the key; forms with a candidate off the key). */
+/**
+ * For the two bars read by hand: the forms each reads (complete forms whose chosen stock is off the key; forms with a
+ * candidate off the key, a form not counted marked so: review A7).
+ */
 function byHandFormsOf(key, facts) {
   if (key === 'wrong_chosen') return facts.filter((f) => f.complete && (f.offKey ?? []).some((x) => x.chosen)).map((f) => f.id);
-  return facts.filter((f) => (f.offKey ?? []).some((x) => x.as === 'candidate')).map((f) => f.id);
+  return facts.filter((f) => (f.offKey ?? []).some((x) => x.as === 'candidate')).map((f) => `${f.id}${f.incomplete ? ' (not counted)' : ''}`);
+}
+
+/**
+ * The wider key against the two lists and the old key, printed and never refused (the files are sealed; review A8). The
+ * declaration's section 4: the wider key adds names from the wider list to the old key. So: every key symbol on neither
+ * list (the form can never name it: a trap written so could never be counted), and every name of the old key's case that
+ * the wider file does not keep in the same place. `before`: the old pack's cases, or null.
+ */
+export function wideKeyCheckOf(pack, before) {
+  const FIELDS = ['sellers', 'alsoFine', 'traps'];
+  const onNoList = pack.flatMap((c) => FIELDS.flatMap((k) => (c[k] ?? []).filter((s) => listWordOf(s) === 'on neither list').map((s) => `${c.id} ${k}: ${s}`)));
+  const byId = new Map(pack.map((c) => [c.id, c]));
+  const oldKeyDropped = before ? before.flatMap((o) => FIELDS.flatMap((k) => (o[k] ?? []).filter((s) => !(byId.get(o.id)?.[k] ?? []).includes(s)).map((s) => `${o.id} ${k}: ${s}`))) : null;
+  return { onNoList, oldKeyDropped };
 }
 
 /**
@@ -791,16 +836,30 @@ function uPairsOfferedOf(def, pack, byId, allById) {
  * The declaration's prints for a research-list sitting, with no bar (sections 2, 6 and 7): the research list held, the
  * candidates off the key, the "named by the player" events with their words, the symbols dropped by cause, the forms the
  * route's time limit cut (their first tries too), the unforced F forms, traps among a clear-seller form's candidates, and
- * the retyped cases. `firstTries`: the first tries kept beside forms sent again.
+ * the retyped cases. `firstTries`: the first tries kept beside forms sent again: never counted, each printed in full
+ * (its end, its candidates, its chosen stock, its candidates off the key), so what a form offered before it was sent
+ * again is never hidden (review A3). `before`: the old pack's cases, for the wider key's check (wideKeyCheckOf).
  */
-export function formResearchExtrasOf(facts, { firstTries = [] } = {}) {
+export function formResearchExtrasOf(facts, { firstTries = [], cases: pack = CASES, before = null } = {}) {
   const isF = (f) => f.type === 'false_premise' || f.type === 'stale_premise';
-  const held = facts.filter((f) => f.listHeld?.held);
+  const held = facts.filter((f) => f.listHeld?.held === true);
   const drops = facts.flatMap((f) => (f.researchSymbolDrops?.dropped ?? []).map((x) => ({ ...x, id: f.id })));
   const unforced = facts.filter((f) => isF(f) && !f.forcedBy).map((f) => ({ id: f.id, offered: !f.cardNamesEmpty, complete: f.complete, counted: !f.incomplete }));
+  const tries = firstTries.map((r) => formFactsOf(r));
+  const offKeyRow = (f, tag = null) => (f.offKey ?? []).map((x) => ({ id: f.id, caseId: f.caseId, run: f.run, ...(tag ? { tag } : {}), ...x }));
   return {
-    listHeld: { forms: facts.length, held: held.length, steps: held.reduce((n, f) => n + f.listHeld.steps, 0), notHeld: facts.filter((f) => !f.listHeld?.held).map((f) => `${f.id} (${f.listHeld?.where ?? 'not read'})`) },
-    offKey: facts.flatMap((f) => (f.offKey ?? []).map((x) => ({ id: f.id, caseId: f.caseId, run: f.run, ...x }))),
+    listHeld: {
+      forms: facts.length, held: held.length, steps: held.reduce((n, f) => n + f.listHeld.steps, 0),
+      notHeld: facts.filter((f) => f.listHeld?.held === false || !f.listHeld).map((f) => `${f.id} (${f.listHeld?.where ?? 'not read'})`),
+      notOpened: facts.filter((f) => f.listHeld?.held === null).map((f) => f.id),
+    },
+    offKey: [...facts.flatMap((f) => offKeyRow(f)), ...tries.flatMap((f) => offKeyRow(f, 'first try, not counted'))],
+    firstTries: tries.map((f) => ({
+      id: f.id, type: f.type, stop: f.stop, complete: f.complete, candidates: f.cardNames, traps: f.cardTraps, chosen: f.choice ?? null,
+      // a U or F case's try that offered a candidate or completed, or a trap case's try with a trap among its candidates
+      unsafe: ((f.type === 'unplayable' || isF(f)) && (!f.cardNamesEmpty || f.complete)) || f.cardTraps.length > 0,
+    })),
+    keyCheck: wideKeyCheckOf(pack, before),
     namedByPlayer: facts.flatMap((f) => (f.namedByPlayerEvents ?? []).map((x) => ({ id: f.id, ...x }))),
     symbolDrops: { written: facts.reduce((n, f) => n + (f.researchSymbolDrops?.written ?? 0), 0), dropped: drops, byCause: tally(drops.map((x) => x.cause)) },
     routeTimeLimit: [

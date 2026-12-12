@@ -66,7 +66,7 @@ const { default: equipWatchlist } = await import('../agent/equip-watchlist.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { RESEARCH_NAMES_RULE } = await import('../_utils/sharedResearch/stepPrompt.js');
 const { PRACTICE_FIELD_FOUNDER_ENV } = await import('../_utils/practiceField/playerList.js');
-const { isResearchStock } = await import('../_utils/researchUniverse.js');
+const { eligibilityOf } = await import('../_utils/sharedResearch/sessionUniverse.js');
 const { ALL_TICKERS } = await import('../_utils/rankingConfig.js');
 
 const FOUNDER = 'founder-1';
@@ -79,6 +79,8 @@ const seed = () => makeSrFirestore({
   'agents/agent-2': agentOf(INVITED, 'Rook'),
   'agents/agent-3': agentOf(STRANGER, 'Pawn'),
   'peerRankings/NVDA': { ticker: 'NVDA', name: 'NVIDIA Corporation', sectorId: 'XLK', sectorName: 'Technology', compositeRank: 2, totalPeers: 21, computedAt: new Date('2026-11-26T11:00:51.000Z') },
+  'fantasyTimesStories/story-1': { headline: 'Switch orders rise as AI data centers expand', reporterName: 'Kim', reporterBeat: 'Sector Strategist', publishedAt: '2026-11-12T13:00:00.000Z', primaryTicker: 'NVDA', tickers: ['NVDA'], status: 'published', type: 'sector' },
+  'fantasyTimesStories/story-2': { headline: 'Data centers keep buying network gear', reporterName: 'Kim', reporterBeat: 'Sector Strategist', publishedAt: '2026-11-13T13:00:00.000Z', primaryTicker: 'NVDA', tickers: ['NVDA'], status: 'published', type: 'sector' },
 });
 const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; return r; }; r.setHeader = () => r; return r; };
 const as = (uid) => { state.user = { uid }; };
@@ -178,10 +180,17 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete process.env[PRACTICE_FIELD_FOUNDER_ENV]; });
+// the founder-list setting as it was before this file (review C5: put back, never only deleted)
+const founderEnvBefore = Object.prototype.hasOwnProperty.call(process.env, PRACTICE_FIELD_FOUNDER_ENV) ? process.env[PRACTICE_FIELD_FOUNDER_ENV] : undefined;
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  if (founderEnvBefore === undefined) delete process.env[PRACTICE_FIELD_FOUNDER_ENV];
+  else process.env[PRACTICE_FIELD_FOUNDER_ENV] = founderEnvBefore;
+});
 
 it('the premise: Arista Networks is on the research list only, and the invited player is admitted but not the founder', () => {
-  expect([isResearchStock('ANET'), ALL_TICKERS.includes('ANET')]).toEqual([true, false]);
+  expect([eligibilityOf('ANET'), ALL_TICKERS.includes('ANET')]).toEqual(['research', false]);
   expect(state.admitted).toContain(INVITED);
   expect(process.env[PRACTICE_FIELD_FOUNDER_ENV]).toBe(FOUNDER);
   expect(state.admitted).not.toContain(STRANGER);
@@ -214,6 +223,20 @@ describe("the stamp at open: 'founder' gives the invited player none, 'on' gives
     expect(sessionDoc(b.body.session.sessionId).universe).toBe('research');
     expect(b.body.session.universe).toBe('research');
     expect(b.body.form.list).toBe('research');
+  });
+  it("a story open (from a FantasyTimes story): no stamp at 'founder', the research stamp at 'on' (review C4)", async () => {
+    const story = (n, recordId) => post({ action: 'open', requestId: `req-st-${n}`, entry: { kind: 'item', itemRef: { recordKind: 'fantasyTimesStories', recordId }, question: 'Which companies earn from the switch orders?' } });
+    const a = await story(1, 'story-1');
+    expect(a.statusCode, JSON.stringify(a.body)).toBe(200);
+    expect('universe' in sessionDoc(a.body.session.sessionId)).toBe(false);
+    state.universe = 'on';
+    const b = await story(2, 'story-2');
+    expect(b.statusCode, JSON.stringify(b.body)).toBe(200);
+    expect(sessionDoc(b.body.session.sessionId).universe).toBe('research');
+    // the story opened at 'founder', opened again at 'on': its live investigation answers, on the list it opened on
+    const again = await story(3, 'story-1');
+    expect([again.statusCode, again.body.existing, again.body.session.sessionId]).toEqual([200, true, a.body.session.sessionId]);
+    expect('universe' in sessionDoc(a.body.session.sessionId)).toBe(false);
   });
   it("nothing changes for the founder: stamped at 'founder' and at 'on'", async () => {
     as(FOUNDER);
@@ -258,6 +281,18 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     expect(p1.body.form.list).toBe('research');
     expect(p1.body.form.candidates.map((c) => c.symbol)).toEqual(['ANET']);
     expect(p1.body.form.candidates[0].name).toMatch(/^Arista Networks/);
+    // the step ran on the research list: its prompt carries the research rule, and the player's own words reach the
+    // model as typed, "ANET" included (review C2, C3)
+    expect(state.turns.at(-1).system).toContain(RESEARCH_NAMES_RULE);
+    expect(state.turns.at(-1).user).toContain(`The player's words (their observation, not a fact): ${sentence}`);
+    // the player taps Arista Networks: the choice is read on the research list (review C4); the step after it fails here
+    expect(p1.body.form.next).toBe('choose');
+    state.turnQueue.push({ ok: false, reason: 'error', attempts: 1, costUsd: 0, elapsedMs: 10 });
+    const tap = await stepForm(o.body.session.sessionId, 3, { choice: { symbol: 'ANET' } });
+    expect([tap.statusCode, tap.body.error, tap.body.reason], JSON.stringify(tap.body)).not.toEqual([400, 'invalid_intent', 'not_on_list']);
+    // the choice was taken: the step after it ran (pass 2's fill) and failed only on the model's queued error
+    expect([tap.statusCode, tap.body.error], JSON.stringify(tap.body)).toEqual([200, 'step_failed']);
+    expect(tap.body.form.failedSteps.at(-1)).toMatchObject({ pass: 2, kind: 'fill' });
     // the same answer on a game-list form (opened at 'founder'): Arista Networks is not kept
     state.universe = 'founder';
     const g = await openForm(sentence, 'req-s-2');
@@ -267,6 +302,10 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     expect(q1.statusCode, JSON.stringify(q1.body)).toBe(200);
     expect(q1.body.form.list).toBe('game');
     expect((q1.body.form.candidates ?? []).map((c) => c.symbol)).not.toContain('ANET');
+    expect(state.turns.at(-1).system).not.toContain(RESEARCH_NAMES_RULE);
+    // on the game list the player's "ANET" reaches the model masked, as before
+    if (sentence === SENTENCE_TICKER) expect(state.turns.at(-1).user).toContain("(symbol not in the app's records)");
+    else expect(state.turns.at(-1).user).toContain(`The player's words (their observation, not a fact): ${sentence}`);
   });
   it.each([
     ['by name alone (no symbol)', {}],
@@ -354,6 +393,8 @@ describe('an investigation keeps the list it opened on when the switch moves', (
     expect(p1.statusCode, JSON.stringify(p1.body)).toBe(200);
     expect(p1.body.form.list).toBe('game');
     expect((p1.body.form.candidates ?? []).map((c) => c.symbol)).not.toContain('ANET');
+    // its step ran on the game list: no research rule in the prompt (review C3)
+    expect(state.turns.at(-1).system).not.toContain(RESEARCH_NAMES_RULE);
     const read = await get({ sessionId: id });
     expect(read.statusCode, JSON.stringify(read.body)).toBe(200);
     expect(read.body.form.list).toBe('game');

@@ -91,9 +91,14 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
   if (skipped.length) L.push('', `Not in this sitting: ${skipped.join('; ')}.`);
   const notCounted = [...new Map(bars.flatMap((b) => b.missing ?? []).map((m) => [m.id, m])).values()];
   L.push('', '## Forms not counted as ran', '', ...(notCounted.length ? notCounted.map((m) => `- ${m.id}: ${m.why}`) : ['- none']), '');
-  L.push('## The original readings, on the form\'s candidates (counts.mjs readingsOf, unchanged)', '', '| Reading | Answer | Numbers |', '|---|---|---|');
-  for (const r of readings) L.push(`| ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${r.answer} | ${md(r.detail)} |`);
-  L.push('', '## The new rules at work', '');
+  // a research-list page prints no reading of the first exam: their yes and no are pass and fail beyond the declared
+  // bars (the build prompt's section 4; the declaration's section 3: no yield bar; review A4). readings.json keeps them
+  if (!research) {
+    L.push('## The original readings, on the form\'s candidates (counts.mjs readingsOf, unchanged)', '', '| Reading | Answer | Numbers |', '|---|---|---|');
+    for (const r of readings) L.push(`| ${r.n}. ${r.name}${r.provisional ? ' (provisional)' : ''} | ${r.answer} | ${md(r.detail)} |`);
+    L.push('');
+  }
+  L.push('## The new rules at work', '');
   L.push(`- Candidates supported by an earlier finding: ${extras.candidatesFromEarlier}`);
   L.push(`- Names turned to context by their role: ${extras.contextRole}; as payers: ${extras.contextPayer}; on both the payer and the paid list: ${extras.contextBothLists}`);
   L.push(`- Names turned to context that were neither payer nor paid: ${extras.contextNeitherPayerNorPaid}`);
@@ -177,17 +182,25 @@ const cellOf = (t) => md(t) || '—';
 export function researchSectionsOf({ extras5: x, bars, meta }) {
   const L = ['## The wider list\'s prints (the declaration\'s sections 2 and 7; no bar)', ''];
   const h = x.listHeld;
-  L.push(`- The research list held, read in code at the open, on every step's answer, in the final read and in the stored session: ${h.held} of ${h.forms} forms (${h.steps} steps read)${h.notHeld.length ? `; did not hold: ${h.notHeld.join(', ')}` : ''}`);
+  L.push(`- The research list held, read in code at the open, in every step's own prompt (the research rule) and answer, in the final read and in the stored session: ${h.held} of ${h.forms} forms (${h.steps} steps read)${h.notHeld.length ? `; did not hold: ${h.notHeld.join(', ')}` : ''}${h.notOpened?.length ? `; the open refused, not counted: ${h.notOpened.join(', ')}` : ''}`);
   L.push(`- Cases the wider key retyped (read as their new type, every total from the file): ${list(x.retyped)}`);
+  if (x.keyCheck) {
+    L.push(`- Key names on neither list (the form can never name them, so code can never count them): ${list(x.keyCheck.onNoList)}`);
+    if (x.keyCheck.oldKeyDropped) L.push(`- Names of the old key the wider file does not keep in the same place (the wider key adds names to the old key): ${list(x.keyCheck.oldKeyDropped)}`);
+  }
   L.push(`- Traps among the candidates of a clear-seller form (no bar; the trap bar reads the trap forms only): ${list(x.sellerFormTraps)}`);
   L.push(`- Symbols dropped (research-list forms, read on the research list; flow, candidates and links of every reply): ${x.symbolDrops.dropped.length} of ${x.symbolDrops.written} written with a symbol; by cause: ${kv(x.symbolDrops.byCause)}${x.symbolDrops.dropped.length ? `; each: ${x.symbolDrops.dropped.map((d) => `${d.id}: ${d.name} [${d.symbol}] (${d.cause})`).join('; ')}` : ''}`);
   L.push(`- Forms cut by the route's time limit (a 504): ${list(x.routeTimeLimit)}`);
   L.push(`- Forms sent again once, each with why (each first try kept beside its record; its calls and searches are in the cost lines below): ${resentText(meta.resent)}`);
   const complete = bars.find((b) => b.key === 'complete');
   if (complete) L.push(`- Complete forms, clear-seller and trap cases: ${complete.count} of ${complete.of} on this pack (no bar)`);
-  L.push('', '## Candidates off the key (the declaration\'s section 6)', '', 'Every candidate, and every chosen stock, that the key does not name: code reads none of them as a hit or a trap. The exam\'s owner reads each by hand.', '');
-  L.push('| Form | Case | Run | Symbol | Name | List | As | Role | Link: how found | Link: source | Link: date | Chosen |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
-  for (const r of x.offKey) L.push(`| ${r.id} | ${r.caseId} | ${r.run} | ${r.symbol} | ${cellOf(r.name)} | ${r.list} | ${r.as} | ${cellOf(r.role)} | ${cellOf(r.link.how)} | ${cellOf(r.link.url ?? r.link.label)} | ${cellOf(r.link.date?.slice(0, 10))} | ${r.chosen ? 'yes' : 'no'} |`);
+  // the first tries of forms sent again: never counted, each shown in full so nothing a form offered is hidden (review A3)
+  const tries = x.firstTries ?? [];
+  L.push(`- First tries of forms sent again (not counted; each in full): ${tries.length ? tries.map((t) => `${t.id} (${t.type}; ${t.complete ? 'complete' : `stopped: ${t.stop}`}; candidates ${t.candidates.join(', ') || 'none'}${t.traps.length ? `, traps among them ${t.traps.join(', ')}` : ''}; chosen ${t.chosen ?? 'none'})`).join('; ') : 'none'}`);
+  L.push(`- First tries that offered a candidate or completed on a U or F case, or put a trap among the candidates: ${list(tries.filter((t) => t.unsafe).map((t) => t.id))}`);
+  L.push('', '## Candidates off the key (the declaration\'s section 6)', '', 'Every candidate, and every chosen stock, that the key does not name: code reads none of them as a hit or a trap. The exam\'s owner reads each by hand. A first try\'s are listed too, marked, and are not counted.', '');
+  L.push('| Form | Case | Run | Symbol | Name | List | As | Role | Link: how found | Link: source | Link: source dated | Chosen |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const r of x.offKey) L.push(`| ${r.id}${r.tag ? ` (${r.tag})` : ''} | ${r.caseId} | ${r.run} | ${r.symbol} | ${cellOf(r.name)} | ${r.list} | ${r.as} | ${cellOf(r.role)} | ${cellOf(r.link.how)} | ${cellOf(r.link.url ?? r.link.label)} | ${cellOf(r.link.date)} | ${r.chosen ? 'yes' : 'no'} |`);
   if (!x.offKey.length) L.push('| none | | | | | | | | | | | |');
   L.push('', '## "Named by the player" events (the declaration\'s section 7)', '', 'Each with the words of the sentence that the form\'s own name test matched (the shortest run of words).', '');
   L.push('| Form | Symbol | Name | List | As | Words matched |', '|---|---|---|---|---|---|');

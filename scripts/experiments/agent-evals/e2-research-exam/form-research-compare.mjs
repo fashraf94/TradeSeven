@@ -28,12 +28,13 @@ export function compareFolders(nowFolder, beforeFolder, { read = readJson, recor
   if (!FORM_RESEARCH_SITTINGS.includes(now?.sitting)) throw new Error(`e2: ${nowFolder} holds ${now?.sitting ?? 'no sitting'}, not a research-list sitting (${FORM_RESEARCH_SITTINGS.join(', ')})`);
   const want = FORM_RESEARCH_BEFORE[now.sitting];
   if (before?.sitting !== want || before.mode !== 'real') throw new Error(`e2: ${beforeFolder} is not ${want}'s real run (it holds ${before?.sitting ?? 'no sitting'}, ${before?.mode ?? 'no mode'})`);
-  return { changes: formChangesOf(records(nowFolder), records(beforeFolder)), now: now.sitting, before: want };
+  return { changes: formChangesOf(records(nowFolder), records(beforeFolder)), now: now.sitting, nowMode: now.mode ?? null, before: want };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [nowFolder, beforeFolder] = process.argv.slice(2);
   if (!nowFolder || !beforeFolder) throw new Error('e2: give the research-list run folder, then the 12 Dec run folder of the same pack');
-  const { changes, now, before } = compareFolders(nowFolder, beforeFolder);
-  process.stdout.write(formChangesMarkdown(changes, { now, before }));
+  const { changes, now, nowMode, before } = compareFolders(nowFolder, beforeFolder);
+  // a dry research-list folder is compared too, and says so (review B4)
+  process.stdout.write(formChangesMarkdown(changes, { now: nowMode === 'real' ? now : `${now} (a dry run: no model was called)`, before }));
 }

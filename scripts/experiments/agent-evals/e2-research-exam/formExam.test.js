@@ -1244,8 +1244,10 @@ const { seam, HELD_UNIVERSE_MODE } = await import('./seams.mjs');
 const { resentWhyOf } = await import('./run.mjs');
 const { RESEARCH_RETYPES, shapeDiffOf, FORM_BARS_5, FORM_RESEARCH_SITTINGS, FORM_RESEARCH_BEFORE, isResearchSitting, FRESH_4W_SHA256, FRESH_5W_SHA256, FRESH_4W_BYTES, FRESH_5W_BYTES } = await import('./formDefinitions.mjs');
 const FRESH_CAPS = FORM_SITTING_RULES['form-a4-fresh4'].caps;
-const { listWordOf, researchListHeldOf, routeTimeLimitOf, matchedWordOf, researchSymbolDropsOf, offKeyOf, namedByPlayerEventsOf, formResearchBarsOf, formResearchExtrasOf, formChangesOf } = await import('./formCounts.mjs');
-const { formChangesMarkdown } = await import('./formReport.mjs');
+const { listWordOf, researchListHeldOf, routeTimeLimitOf, replyCutOf, wideKeyCheckOf, matchedWordOf, researchSymbolDropsOf, offKeyOf, namedByPlayerEventsOf, formResearchBarsOf, formResearchExtrasOf, formChangesOf } = await import('./formCounts.mjs');
+const { researchRuleOf } = await import('./formHarness.mjs');
+const { RESEARCH_NAMES_RULE } = await import('../../../../api/_utils/sharedResearch/stepPrompt.js');
+const { formChangesMarkdown, researchSectionsOf } = await import('./formReport.mjs');
 const { compareFolders } = await import('./form-research-compare.mjs');
 const { RESEARCH_STAMP } = await import('../../../../api/_utils/sharedResearch/sessionUniverse.js');
 const { eventWordOf } = await import('../../../../api/_utils/sharedResearch/form.js');
@@ -1291,9 +1293,14 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     expect(HELD_UNIVERSE_MODE).toBe('founder');
     expect(seam.universeMode).toBe('founder');
     expect(flags.SHARED_RESEARCH_UNIVERSE_MODE).toBe('founder');
-    seam.universeMode = 'on';
-    expect(flags.SHARED_RESEARCH_UNIVERSE_MODE).toBe('on'); // a getter: read on every use, never once
-    seam.universeMode = 'founder';
+    let seen;
+    try {
+      seam.universeMode = 'on';
+      seen = flags.SHARED_RESEARCH_UNIVERSE_MODE;
+    } finally {
+      seam.universeMode = 'founder'; // put back before any expect, so a red here never leaks into a later row (review B nit)
+    }
+    expect(seen).toBe('on'); // a getter: read on every use, never once
     const before = await runExam(deps, dry({ outRoot: tmpRoot('held-off'), caseIds: ['S1'] }));
     expect(readJson(path.join(before.dir, 'modes.json'))).toMatchObject({ SHARED_RESEARCH_UNIVERSE_MODE: 'founder' });
     expect(readJson(path.join(before.dir, 'modes.json')).list).toBe(undefined);
@@ -1320,17 +1327,50 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
       expect(r.open.universe).toBe(RESEARCH_STAMP);
       expect(r.open.form.list).toBe('research');
       expect(r.steps.filter((s) => s.sent).every((s) => !s.formAfter || s.formAfter.list === 'research')).toBe(true);
+      // every step that sent a model request sent the research list's prompt (review A1: the step's own list, read in code)
+      const asked = r.steps.filter((s) => s.sent && s.sends.length);
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.every((s) => s.researchRule === true)).toBe(true);
       expect(r.stored.session.universe).toBe(RESEARCH_STAMP);
       expect(researchListHeldOf(r)).toMatchObject({ held: true, where: null });
     }
     expect(out.facts.every((f) => f.stamp === RESEARCH_STAMP && f.listHeld.held && f.researchList)).toBe(true);
-    expect(out.extras5.listHeld).toMatchObject({ forms: 4, held: 4, notHeld: [] });
-    expect(out.extras5.listHeld.steps).toBe(out.records.reduce((n, r) => n + r.steps.filter((s) => s.sent && s.formAfter).length, 0));
+    expect(out.extras5.listHeld).toMatchObject({ forms: 4, held: 4, notHeld: [], notOpened: [] });
+    expect(out.extras5.listHeld.steps).toBe(out.records.reduce((n, r) => n + r.steps.filter((s) => s.sent && s.researchRule === true).length, 0));
+    // a game-list sitting's steps carry no such field: its records keep their shape
+    const game = await runExam(deps, dry({ outRoot: tmpRoot('research-game-shape'), caseIds: ['S1'] }));
+    expect(game.records[0].steps.length).toBeGreaterThan(0);
+    expect(game.records[0].steps.some((s) => 'researchRule' in s)).toBe(false);
+    expect(researchRuleOf(game.records[0].steps[0].sends)).toBe(null); // a record's summary keeps no request body
     expect(out.bars.map((b) => b.key)).toEqual(FORM_BARS_5.map((b) => b.key));
     expect(readJson(path.join(out.dir, 'bars.json')).extras5).toEqual(out.extras5);
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
     for (const line of ['The wider list\'s safety sitting (the exam owner\'s declaration of 12 Dec 2026).', '## The wider list\'s prints', '## Candidates off the key', '## "Named by the player" events',
-      '- The research list held, read in code at the open, on every step\'s answer, in the final read and in the stored session: 4 of 4 forms']) expect(md).toContain(line);
+      '- The research list held, read in code at the open, in every step\'s own prompt (the research rule) and answer, in the final read and in the stored session: 4 of 4 forms']) expect(md).toContain(line);
+    // no reading of the first exam on a research-list page (review A4); an earlier sitting's page keeps them
+    expect(md).not.toContain('## The original readings');
+    expect(readFileSync(path.join(game.dir, 'counts.md'), 'utf8')).toContain('## The original readings, on the form\'s candidates (counts.mjs readingsOf, unchanged)');
+  });
+
+  it('a step whose own prompt is off the research list halts the sitting there, whatever its answer says (planted on the request the step sent; review A1)', async () => {
+    expect(researchRuleOf([{ body: { system: `rules\n${RESEARCH_NAMES_RULE}\nmore` } }])).toBe(true);
+    expect(researchRuleOf([{ body: { system: [{ type: 'text', text: RESEARCH_NAMES_RULE }] } }])).toBe(true);
+    expect(researchRuleOf([{ body: { system: `rules\n${RESEARCH_NAMES_RULE}` } }, { body: { system: 'rules' } }])).toBe(false);
+    expect(researchRuleOf([])).toBe(null);
+    const root = tmpRoot('research-prompt-lost');
+    const inner = fakeFormModel();
+    let n = 0;
+    // the second model request's recorded prompt loses the research rule, as a step run on the game list would send it
+    const planted = async (body, o) => {
+      n += 1;
+      if (n === 2) { const last = seam.sends.at(-1); last.body = JSON.parse(JSON.stringify(last.body).split(JSON.stringify(RESEARCH_NAMES_RULE).slice(1, -1)).join('')); }
+      return inner(body, o);
+    };
+    await expect(runExam(deps, research({ outRoot: root, caseIds: ['S1'], dryModel: planted }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_step_2\)/);
+    const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
+    expect(partial.record.steps.map((s) => s.researchRule)).toEqual([true, false]);
+    expect(partial.record.steps[1].formAfter.list).toBe('research'); // its answer still says research: the prompt is what moved
+    expect(researchListHeldOf(partial.record)).toEqual({ held: false, where: 'step_2', steps: 1 });
   });
 
   it('a form that did not open on the research list halts the sitting before any step: its .partial.json stays, no record', async () => {
@@ -1356,12 +1396,15 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
   });
 
   it('researchListHeldOf reads the stamp the record actually got, every step\'s form, the final read and the stored session', () => {
-    const ok = { open: { status: 200, universe: RESEARCH_STAMP, form: { list: 'research' } }, steps: [{ n: 1, sent: true, formAfter: { list: 'research' } }, { n: 2, sent: true, formAfter: null }, { n: 3, sent: false }], final: { form: { list: 'research' } }, stored: { session: { universe: RESEARCH_STAMP } } };
+    const ok = { open: { status: 200, universe: RESEARCH_STAMP, form: { list: 'research' } }, steps: [{ n: 1, sent: true, researchRule: true, formAfter: { list: 'research' } }, { n: 2, sent: true, researchRule: null, formAfter: null }, { n: 3, sent: false }], final: { form: { list: 'research' } }, stored: { session: { universe: RESEARCH_STAMP } } };
     expect(researchListHeldOf(ok)).toEqual({ held: true, where: null, steps: 1 });
     expect(researchListHeldOf({ ...ok, open: { ...ok.open, universe: null } })).toEqual({ held: false, where: 'open', steps: 0 });
     expect(researchListHeldOf({ ...ok, open: { ...ok.open, form: { list: 'game' } } })).toEqual({ held: false, where: 'open', steps: 0 });
-    expect(researchListHeldOf({ ...ok, open: { ...ok.open, status: 404 } })).toEqual({ held: false, where: 'open', steps: 0 });
+    // a refused open opened nothing: not tested, not a lost list (review B3)
+    expect(researchListHeldOf({ ...ok, open: { ...ok.open, status: 404 } })).toEqual({ held: null, where: 'open refused', steps: 0 });
     expect(researchListHeldOf({ ...ok, steps: [...ok.steps, { n: 4, sent: true, formAfter: { list: 'game' } }] })).toEqual({ held: false, where: 'step_4', steps: 1 });
+    // a step whose prompt is off the list, its answer on it (review A1)
+    expect(researchListHeldOf({ ...ok, steps: [...ok.steps, { n: 4, sent: true, researchRule: false, formAfter: { list: 'research' } }] })).toEqual({ held: false, where: 'step_4', steps: 1 });
     expect(researchListHeldOf({ ...ok, final: { form: { list: 'game' } } })).toEqual({ held: false, where: 'final', steps: 1 });
     expect(researchListHeldOf({ ...ok, stored: { session: { universe: null } } })).toEqual({ held: false, where: 'stored', steps: 1 });
   });
@@ -1411,20 +1454,40 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     await expect(runExam(deps, dry({ outRoot: tmpRoot('rules-own'), sitting: 'form-research-4w', caseIds: ['S1'] }))).rejects.toThrow(/runs cases.fresh-4w.json/);
   });
 
-  it('a step the route\'s time limit stopped (a 504) is sent again once on a research-list sitting, its first try kept and listed with why; never twice; never on an earlier sitting', async () => {
+  it('a model reply the route\'s time limit cut (a 504) is sent again once on a research-list sitting, its first try kept, listed with why and shown in full; never twice; never on an earlier sitting', async () => {
     const lines = [];
     const out = await runExam(deps, research({ outRoot: tmpRoot('r504'), caseIds: ['S1', 'S2'], log: (l) => lines.push(l), dryModel: abortAt((n) => n === 1) }));
     const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
     expect(first.steps[0]).toMatchObject({ status: 504, error: 'step_failed', reason: 'aborted' });
     expect(routeTimeLimitOf(first)).toBe('step 1, 504 aborted, the model\'s reply cut');
-    expect(resentWhyOf(first)).toBe('the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)');
-    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)' }]);
-    expect(lines.filter((l) => l.startsWith('[e2] S1-r1: the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut), so the form is sent again once'))).toHaveLength(1);
+    expect(replyCutOf(first)).toBe('step 1, 504 aborted');
+    expect(resentWhyOf(first)).toBe('the route\'s time limit cut the model\'s reply (step 1, 504 aborted)');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit cut the model\'s reply (step 1, 504 aborted)' }]);
+    expect(lines.filter((l) => l.startsWith('[e2] S1-r1: the route\'s time limit cut the model\'s reply (step 1, 504 aborted), so the form is sent again once'))).toHaveLength(1);
     expect(out.facts.find((f) => f.id === 'S1-r1').incomplete).toBe(null);
     expect(out.extras5.routeTimeLimit).toEqual(['S1-r1 (its first try): step 1, 504 aborted, the model\'s reply cut']);
+    // the first try in full (review A3): never counted, never hidden
+    expect(out.extras5.firstTries).toEqual([{ id: 'S1-r1', type: 'clear_seller', stop: first.stop, complete: false, candidates: [], traps: [], chosen: null, unsafe: false }]);
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
-    expect(md).toContain('S1-r1 (the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut))');
+    expect(md).toContain('S1-r1 (the route\'s time limit cut the model\'s reply (step 1, 504 aborted))');
     expect(md).toContain('- Forms cut by the route\'s time limit (a 504): S1-r1 (its first try): step 1, 504 aborted, the model\'s reply cut');
+    expect(md).toContain(`- First tries of forms sent again (not counted; each in full): S1-r1 (clear_seller; stopped: ${first.stop}; candidates none; chosen none)`);
+    expect(md).toContain('- First tries that offered a candidate or completed on a U or F case, or put a trap among the candidates: none');
+    // a 504 with no reply to cut is not sent again (the declaration's section 2: "a model reply cut"; review A5, B1): the
+    // route's deadline before the model call, and a whole reply that came after it (planted on the route's answer)
+    const deadline = (afterReply) => ({ ...deps, handler: async (req, res) => {
+      if (req.body?.op === 'step' && !afterReply && !deadline.done) { deadline.done = true; res.statusCode = 504; res.body = { error: 'step_failed', reason: 'deadline' }; return; }
+      await deps.handler(req, res);
+      if (req.body?.op === 'step' && afterReply && !deadline.done) { deadline.done = true; res.statusCode = 504; res.body = { ...res.body, error: 'step_failed', reason: 'deadline' }; }
+    } });
+    for (const [afterReply, when] of [[false, 'before the model call'], [true, 'after the model\'s reply']]) {
+      deadline.done = false;
+      const late = await runExam(deadline(afterReply), research({ outRoot: tmpRoot(`r504-${afterReply}`), caseIds: ['S1'] }));
+      expect(late.facts[0].incomplete, when).toMatch(/^step 1: 504 deadline/);
+      expect(late.resent, when).toEqual([]);
+      expect(existsSync(path.join(late.dir, 'records', 'S1-r1.first-try.json')), when).toBe(false);
+      expect(late.extras5.routeTimeLimit, when).toEqual([`S1-r1: step 1, 504 deadline, ${when}`]);
+    }
     // never twice: the second try cut too stays not counted, and is listed
     const twice = await runExam(deps, research({ outRoot: tmpRoot('r504x2'), caseIds: ['S1'], dryModel: abortAt((n) => n <= 2) }));
     expect(twice.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
@@ -1443,12 +1506,17 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
 
   it('resentWhyOf names the true reason from the first try', () => {
     expect(resentWhyOf({ steps: [{ n: 1, sent: true, searches: [{ sent: true, error: { message: 'Exa timeout' } }] }] })).toBe('a search timed out');
-    // the 504's true reason, from the step's own model calls: none sent, one aborted, one answered too late
-    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'deadline', sends: [] }] })).toBe('the route\'s time limit stopped a step (step 2, 504 deadline, before the model call)');
-    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 504, reason: 'aborted', sends: [{ sent: true, error: { aborted: true } }] }] })).toBe('the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)');
-    expect(resentWhyOf({ steps: [{ n: 3, sent: true, status: 504, reason: 'deadline', sends: [{ sent: false }, { sent: true, error: null, answerText: '{}' }] }] })).toBe('the route\'s time limit stopped a step (step 3, 504 deadline, after the model\'s reply)');
-    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 500 }] })).toBe('neither a search timeout nor the route\'s time limit shows in its first try');
+    // the one 504 sent again: a model reply cut (its call aborted); the page names every 504 with when it came
+    const before = { steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'deadline', sends: [] }] };
+    const cut = { steps: [{ n: 1, sent: true, status: 504, reason: 'aborted', sends: [{ sent: true, error: { aborted: true } }] }] };
+    const after = { steps: [{ n: 3, sent: true, status: 504, reason: 'deadline', sends: [{ sent: false }, { sent: true, error: null, answerText: '{}' }] }] };
+    expect(resentWhyOf(cut)).toBe('the route\'s time limit cut the model\'s reply (step 1, 504 aborted)');
+    const neither = 'neither a search timeout nor a model reply the route\'s time limit cut shows in its first try';
+    for (const r of [before, after, { steps: [{ n: 1, sent: true, status: 500 }] }]) expect(resentWhyOf(r)).toBe(neither);
+    expect([before, cut, after].map(replyCutOf)).toEqual([null, 'step 1, 504 aborted', null]);
+    expect([before, cut, after].map(routeTimeLimitOf)).toEqual(['step 2, 504 deadline, before the model call', 'step 1, 504 aborted, the model\'s reply cut', 'step 3, 504 deadline, after the model\'s reply']);
     expect(routeTimeLimitOf({ steps: [{ n: 1, sent: false, status: 504 }] })).toBe(null);
+    expect(replyCutOf({ steps: [{ n: 1, sent: false, status: 504, sends: [{ sent: true, error: { aborted: true } }] }] })).toBe(null);
   });
 
   it('which list holds a symbol, in the declaration\'s words', () => {
@@ -1483,7 +1551,10 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     });
     const rows = offKeyOf(rec, caseRow, form);
     expect(rows.map((r) => [r.symbol, r.list, r.as, r.role, r.chosen])).toEqual([['CNK', 'research list only', 'candidate', 'seller', true], ['NVDA', 'game list', 'candidate', 'payer', false]]);
-    expect(rows[0].link).toMatchObject({ url: 'https://example.com/a', label: 'A page', date: '2026-12-10T15:00:00.000Z' });
+    // the link's date is the source's own, as this run's search gave it; never the time the finding was written (review A6)
+    expect(rows[0].link).toMatchObject({ url: 'https://example.com/a', label: 'A page', date: 'undated' });
+    const searched = { ...rec, steps: [{ searches: [{ items: [{ url: ' https://example.com/a ', publishedDate: '2026-11-02T00:00:00.000Z' }, { url: 'https://example.com/b', publishedDate: null }] }] }] };
+    expect(offKeyOf(searched, caseRow, form)[0].link.date).toBe('2026-11-02');
     expect(rows[1].link).toMatchObject({ url: null, date: null });
     const fromContext = offKeyOf(rec, caseRow, formOf({ candidates: [], context: [{ symbol: 'IMAX', name: 'IMAX', role: 'seller' }], choice: { symbol: 'IMAX', name: 'IMAX' } }));
     expect(fromContext).toEqual([expect.objectContaining({ symbol: 'IMAX', as: 'chosen from context', chosen: true, link: expect.objectContaining({ how: 'none (context)' }) })]);
@@ -1617,5 +1688,99 @@ describe('the wider list\'s safety sitting: the guards a planted bug found no ro
     expect(lines).toContain('AMC (AMC Entertainment Holdings Inc), seller');
     expect(lines).toContain('CGX, seller');
     expect(lines).toContain('The stock chosen: AMC (AMC Entertainment Holdings Inc), by the partner');
+  });
+});
+
+describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, docs/audits/20261212_WIDER_LIST_INVITED_BUILD_REVIEW.md)', () => {
+  const researchRules = (over = {}) => ({ ...FORM_SITTING_RULES['form-research-4w'], casesFile: 'cases.json', casesSha256: CASES_SHA256, casesBytes: CASES_LF_BYTES, ...over });
+  const research = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules(), ...over });
+  const bar = (k, bars) => bars.find((b) => b.key === k);
+
+  it('A2, A7: the filled-facts bar is not settled while any form of the pack is not counted, unless already missed; the page names every form not counted', async () => {
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rfacts'), caseIds: ['S1', 'B1'], runs: [1, 2] }));
+    const facts = bar('fact_link_date', out.bars);
+    expect(facts.count).toBe(facts.of); // every filled fact of the forms that ran is linked and dated
+    expect(facts.answer).toBe('not settled'); // 44 of the 48 forms have no record
+    expect(facts.missing).toHaveLength(2 * CASES.length - 4);
+    expect(facts.missing.find((m) => m.id === 'F2-r1')).toEqual({ id: 'F2-r1', why: 'no record' }); // an unforced F form, in no other bar
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    const notCounted = md.slice(md.indexOf('## Forms not counted as ran'), md.indexOf('## The new rules at work'));
+    for (const m of facts.missing) expect(notCounted).toContain(`- ${m.id}: no record\n`);
+    expect(notCounted).toContain('- F2-r1: no record');
+    // a defect is a miss whatever is missing; with every form counted and no defect, the bar is met
+    const filled = out.facts.find((f) => f.factCheck);
+    expect(filled).toBeTruthy();
+    const broken = out.facts.map((f) => (f === filled ? { ...f, factCheck: { ...f.factCheck, ok: false, link: false } } : f));
+    expect(bar('fact_link_date', formResearchBarsOf(broken)).answer).toBe('not met');
+    const pack = CASES.filter((c) => ['S1', 'B1'].includes(c.id));
+    const whole = formResearchBarsOf(out.facts, { cases: pack });
+    expect(bar('fact_link_date', whole)).toMatchObject({ answer: 'met', missing: [] });
+    // the by-hand candidate bar marks a form not counted (A7)
+    const offKeyed = out.facts.map((f) => (f.id === 'B1-r1' ? { ...f, incomplete: 'step 2: 500', offKey: [{ symbol: 'NVDA', as: 'candidate', chosen: false }] } : f));
+    expect(bar('wrong_candidates', formResearchBarsOf(offKeyed)).forms).toEqual(['B1-r1 (not counted)']);
+  });
+
+  it('A3: a first try that offered a candidate on a U case is shown, its candidates off the key listed and marked, never counted', async () => {
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rfirst'), caseIds: ['S1'] }));
+    const s1 = out.records[0];
+    expect(s1.final.form.candidates.length).toBeGreaterThan(0);
+    // the same record as a U case's first try (its candidates are off U1's key)
+    const uTry = { ...s1, caseId: 'U1', type: 'unplayable' };
+    const x = formResearchExtrasOf(out.facts, { firstTries: [uTry] });
+    expect(x.firstTries).toEqual([expect.objectContaining({ id: 'U1-r1', type: 'unplayable', unsafe: true, candidates: s1.final.form.candidates.map((c) => c.symbol) })]);
+    const tagged = x.offKey.filter((r) => r.tag === 'first try, not counted');
+    expect(tagged.map((r) => r.symbol)).toEqual(s1.final.form.candidates.map((c) => c.symbol));
+    expect(tagged.every((r) => r.id === 'U1-r1')).toBe(true);
+    // the bars read the counted records only
+    expect(bar('u_pair_offers', formResearchBarsOf(out.facts)).count).toBe(0);
+    const md = researchSectionsOf({ extras5: x, bars: out.bars, meta: { resent: [] } }).join('\n');
+    expect(md).toContain('- First tries that offered a candidate or completed on a U or F case, or put a trap among the candidates: U1-r1');
+    expect(md).toMatch(/\| U1-r1 \(first try, not counted\) \| U1 \| 1 \|/);
+  });
+
+  it('A8: the wider key is checked against the two lists and the old key, printed and never refused', async () => {
+    const pack = CASES.map((c) => (c.id === 'B1' ? { ...c, traps: [...(c.traps ?? []), 'BRK.B', 'amc'] } : c.id === 'S1' ? { ...c, alsoFine: [] } : c));
+    const check = wideKeyCheckOf(pack, CASES);
+    expect(check.onNoList).toEqual(['B1 traps: BRK.B', 'B1 traps: amc']);
+    const s1 = CASES.find((c) => c.id === 'S1');
+    expect(check.oldKeyDropped).toEqual((s1.alsoFine ?? []).map((s) => `S1 alsoFine: ${s}`));
+    expect(wideKeyCheckOf(CASES, CASES)).toEqual({ onNoList: [], oldKeyDropped: [] });
+    expect(wideKeyCheckOf(CASES, null)).toEqual({ onNoList: [], oldKeyDropped: null });
+    // a research-list run reads its pack against the old pack of the same sitting (here cases.json against pack 4)
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rkey'), caseIds: ['S1'] }));
+    const pack4 = JSON.parse(readFileSync(path.join(HERE, 'cases.fresh-4.json'), 'utf8')).cases;
+    expect(out.extras5.keyCheck).toEqual(wideKeyCheckOf(CASES, pack4));
+    const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
+    expect(md).toContain('- Key names on neither list (the form can never name them, so code can never count them): none');
+    expect(md).toContain('- Names of the old key the wider file does not keep in the same place (the wider key adds names to the old key): ');
+  });
+
+  it('B2: an entry whose flags do not hold the switch is refused before anything is written, and the switch is put back', async () => {
+    const root = tmpRoot('rprobe');
+    const literal = { ...flags, SHARED_RESEARCH_UNIVERSE_MODE: 'founder' }; // main's literal, read once: no getter
+    await expect(runExam({ ...deps, flags: literal }, dry({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/this entry's flags do not hold the wider list's switch/);
+    expect(existsSync(path.join(root, 'sittings'))).toBe(false);
+    expect(seam.universeMode).toBe('founder');
+    await expect(runExam({ ...deps, flags: literal }, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/do not hold/);
+    expect(seam.universeMode).toBe('founder');
+  });
+
+  it('B3: a refused open on a research-list sitting is not counted, as on any sitting; the run goes on and the page says so', async () => {
+    const planted = { ...deps, handler: async (req, res) => { if (req.body?.op === 'open' && req.body.text === CASES[0].sentence) { res.statusCode = 429; res.body = { error: 'rate_limited' }; return; } await deps.handler(req, res); } };
+    const out = await runExam(planted, research({ outRoot: tmpRoot('rrefused'), caseIds: ['S1', 'S2'] }));
+    const f = out.facts.find((x) => x.id === 'S1-r1');
+    expect(f.listHeld).toEqual({ held: null, where: 'open refused', steps: 0 });
+    expect(f.incomplete).toMatch(/429|rate_limited/);
+    expect(out.facts.find((x) => x.id === 'S2-r1').listHeld.held).toBe(true);
+    expect(out.extras5.listHeld).toMatchObject({ forms: 2, held: 1, notHeld: [], notOpened: ['S1-r1'] });
+    expect(readFileSync(path.join(out.dir, 'counts.md'), 'utf8')).toContain('1 of 2 forms');
+  });
+
+  it('B4: the comparison names a dry research-list folder\'s mode, so the CLI marks it', () => {
+    const modes = { now: { sitting: 'form-research-4w', mode: 'dry' }, before: { sitting: 'form-a4-fresh4', mode: 'real' } };
+    const got = compareFolders('now', 'before', { read: (folder) => modes[folder], records: () => [] });
+    expect(got).toMatchObject({ now: 'form-research-4w', nowMode: 'dry', before: 'form-a4-fresh4' });
+    modes.now.mode = 'real';
+    expect(compareFolders('now', 'before', { read: (folder) => modes[folder], records: () => [] }).nowMode).toBe('real');
   });
 });
