@@ -24,6 +24,7 @@
 import { SHARED_RESEARCH_MODE, SHARED_RESEARCH_MODES } from '../../../src/config/sharedResearchFlags.js';
 import { SHARED_RESEARCH_BUILDER_MODE } from '../../../src/config/sharedResearchFlags.js';
 import { SHARED_RESEARCH_QUESTIONS_MODE } from '../../../src/config/sharedResearchFlags.js';
+import { SHARED_RESEARCH_FORM_MODE, SHARED_RESEARCH_FORM_MODES } from '../../../src/config/sharedResearchFlags.js';
 import { isCockpitOwnerAllowlisted } from '../callRecords/mode.js';
 import { hypothesisRecordsOnFor } from '../hypothesisRecords/gate.js';
 import { applySecurityMiddleware } from '../security.js';
@@ -100,6 +101,30 @@ export function sharedResearchQuestionsMode() {
     return SHARED_RESEARCH_QUESTIONS_MODE === 'on' ? 'on' : OFF;
   } catch {
     return OFF;
+  }
+}
+
+/**
+ * The research form's switch as the server reads it NOW (beta task 1.2): 'allowlist' only when the literal is a walked
+ * state other than 'off', else 'off' — an unknown value, a missing export or a read that throws included. Read once per
+ * request by the route, never at module scope. Never throws.
+ */
+export function sharedResearchFormMode() {
+  try {
+    const mode = SHARED_RESEARCH_FORM_MODE;
+    return Array.isArray(SHARED_RESEARCH_FORM_MODES) && SHARED_RESEARCH_FORM_MODES.includes(mode) ? mode : OFF;
+  } catch {
+    return OFF;
+  }
+}
+
+/** May this caller run the research form NOW? The switch at 'allowlist' AND the cockpit's server-side allowlist. Never throws. */
+export function sharedResearchFormOnFor(uid) {
+  try {
+    if (typeof uid !== 'string' || uid.length === 0) return false;
+    return sharedResearchFormMode() === 'allowlist' && isCockpitOwnerAllowlisted(uid) === true;
+  } catch {
+    return false;
   }
 }
 

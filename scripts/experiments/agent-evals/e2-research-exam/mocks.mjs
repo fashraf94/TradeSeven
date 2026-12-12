@@ -38,6 +38,18 @@ export function anthropicSdk(real) {
   return { ...real, default: Seamed, Anthropic: Seamed };
 }
 
+/**
+ * The research form's sittings only (beta task 1.2): the flags as committed, with the form's switch on for the exam's
+ * process (SHARED_RESEARCH_FORM_MODE ships 'off'; the route's form action is dark otherwise). Pinned in modes.json.
+ */
+export const formFlags = (real) => ({ ...real, SHARED_RESEARCH_FORM_MODE: 'allowlist' });
+
+/** formMarket.js, its two reads answered from the sitting's market snapshot (seam.market); never the network. */
+export const formMarket = () => ({
+  readLastClose: async (args) => (seam.market ? seam.market.readLastClose(args) : { ok: false, reason: 'no_snapshot' }),
+  readEarningsDates: async (args) => (seam.market ? seam.market.readEarningsDates(args) : { ok: false, reason: 'no_snapshot' }),
+});
+
 /** exaClient.js, its `queryExa` routed through the seam. */
 export const exaClient = (real) => ({ ...real, queryExa: (body, opts) => searchThroughSeam(body, opts, real.queryExa) });
 

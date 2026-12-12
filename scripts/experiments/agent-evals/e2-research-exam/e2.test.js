@@ -989,12 +989,13 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
   });
   // ── the sittings (beta task 1.1, section 5) ──
   it('the sittings: the first is the default, at the output root as before; after-1-1 at sittings/after-1-1; any other name is refused before anything is written', async () => {
-    expect(SITTINGS).toEqual(['first', 'after-1-1']);
+    // beta task 1.2 adds the form sittings (formDefinitions.mjs): the first two, and the repair round's three; their own rows are in formExam.test.js
+    expect(SITTINGS).toEqual(['first', 'after-1-1', 'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh']);
     expect(Object.isFrozen(SITTINGS)).toBe(true);
     const root = tmpRoot('sit');
     expect([sittingRootOf(root), sittingRootOf(root, 'first')]).toEqual([root, root]);
     expect(sittingRootOf(root, 'after-1-1')).toBe(path.join(root, 'sittings', 'after-1-1'));
-    for (const bad of ['after-1-2', 'After-1-1', '', '../first', 'sittings/after-1-1']) expect(() => sittingRootOf(root, bad), bad).toThrow(/the sitting must be one of first, after-1-1, not .*; nothing sent/);
+    for (const bad of ['after-1-2', 'After-1-1', '', '../first', 'sittings/after-1-1']) expect(() => sittingRootOf(root, bad), bad).toThrow(/the sitting must be one of first, after-1-1, form-a, form-a-fresh, form-a2, form-a2-fresh, form-a2-fresh2, form-a3, form-a3-fresh2, form-a3-fresh3, form-a3-fresh, not .*; nothing sent/);
     for (const mode of ['dry', 'real']) {
       await expect(runExam(examDeps, { mode, script: 'follow', outName: 'x', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, sitting: 'after-1-2', world: okWorld(), readEnvText: () => '' }), mode).rejects.toThrow(/the sitting must be one of/);
     }

@@ -5,6 +5,7 @@
 // question for the founder, never an edit.
 
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -15,8 +16,26 @@ export const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..');
 /** Outputs: the git-ignored scripts/output tree (prompt §10). */
 export const OUTPUT_ROOT = path.join(REPO_ROOT, 'scripts', 'output', 'agent-evals', EXPERIMENT);
 
+/**
+ * The cases file (beta task 1.2, section 3): a bare file name in this folder, `cases.json` unless the run's setting
+ * E2_CASES_FILE names another (the sealed fresh pack, `cases.fresh-1.json`). Read once, here, at load: the cases and
+ * their SHA-256 come from the same bytes. The hash is of the file's text with CRLF read as LF (a Windows checkout's
+ * line ends), which is git's own stored form; a later sitting pins it and refuses a file that does not match.
+ */
+export function casesFileOf(value) {
+  const name = value === undefined || value === '' ? 'cases.json' : String(value);
+  if (!/^cases(?:\.[a-z0-9-]+)*\.json$/.test(name)) throw new Error(`e2: E2_CASES_FILE must be a cases file in the harness folder (cases.json, cases.fresh-1.json), not ${name}`);
+  return name;
+}
+export const CASES_FILE = casesFileOf(process.env.E2_CASES_FILE);
+const CASES_BYTES = readFileSync(path.join(HERE, CASES_FILE));
+const CASES_TEXT = CASES_BYTES.toString('utf8').replace(/\r\n/g, '\n');
+/** The SHA-256 of the cases file's text (LF line ends). */
+export const CASES_SHA256 = createHash('sha256').update(CASES_TEXT, 'utf8').digest('hex');
+/** The SHA-256 of the file's raw bytes: a pinned hash may be of either form (review C7). */
+export const CASES_RAW_SHA256 = createHash('sha256').update(CASES_BYTES).digest('hex');
 /** The 24 cases, as committed (prompt §2). */
-export const CASES = Object.freeze(JSON.parse(readFileSync(path.join(HERE, 'cases.json'), 'utf8')).cases.map((c) => Object.freeze(c)));
+export const CASES = Object.freeze(JSON.parse(CASES_TEXT).cases.map((c) => Object.freeze(c)));
 export const CASE_TYPES = Object.freeze({
   clear_seller: 'Clear seller', buyer_trap: 'Buyer trap', unplayable: 'Unplayable', false_premise: 'False premise', stale_premise: 'Stale premise',
 });

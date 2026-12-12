@@ -55,9 +55,18 @@ import { companiesOf } from './companies.js';
 import { CLAIMS_READ_LIMIT } from './opening.js';
 import { RESEARCH_STAMP, universeOf } from './sessionUniverse.js';
 import { EXPLORE_RECORD_KIND } from '../../../src/constants/sharedResearch.js';
+import { FORM_SHAPE, FORM_STEP_MAX } from '../../../src/constants/sharedResearch.js';
 import {
   EXPLORE_OPEN_READ, EXPLORE_ENDED_READ, EXPLORE_RECORDS_READ, sessionsToReadOf, sessionsByIdOf, livePerStoryOf, lastPerStoryOf, exploreItemsOf,
 } from './explore.js';
+
+/**
+ * A session's shape as the store reads it (beta task 1.2, ruling R3): a research form session is stamped
+ * `shape: 'form'` at open, and reads as 'form' here; any other session reads as thesis.js shapeOf reads it (unchanged:
+ * 'builder' or 'ledger'). So the ledger's step and save refuse a form session first, before a replay too, and the form's
+ * own step admits only a form session. No form session exists while the form's switch is off.
+ */
+export const shapeIn = (s) => (s?.shape === FORM_SHAPE ? FORM_SHAPE : shapeOf(s));
 
 export const AGENTS_COLLECTION = 'agents';
 /** The environment variable that overrides the app's daily step ceiling — read at call time (spec §6.12 control 4). */
@@ -367,7 +376,7 @@ export async function beginFraming(db, { uid, requestId, observation, playerExch
     const day = playerDayOf(dataOf(quotaSnap), etDate);
     // a requestId names one request, in both directions: an item's or a drop's requestId never answers a framing (refuter SI-3);
     // nor does a thesis builder's own-words open (Amendment B §B4.1)
-    if (prior && (prior.entry?.kind !== 'observation' || shapeOf(prior) === 'builder')) throw refuse(400, 'invalid_request');
+    if (prior && (prior.entry?.kind !== 'observation' || shapeIn(prior) !== 'ledger')) throw refuse(400, 'invalid_request');
     if (prior && (prior.status !== 'framing' || prior.frame || isFramingInFlight(prior, Date.parse(nowIso)))) return { session: prior, run: false, day };
     if (day.framingsRun >= FRAMINGS_PER_DAY) throw refuse(429, 'framing_limit');
     const g = globalDayOf(dataOf(globalSnap), etDate);
@@ -561,7 +570,7 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
     const record = s.researchWorkId ? dataOf(await tx.get(researchWorkRefOf(db, s.researchWorkId))) : null;
     const globalSnap = await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID));
     const quotaSnap = await tx.get(quotaRefOf(db, uid));
-    if (shape && shapeOf(s) !== shape) throw refuse(400, 'invalid_intent', { reason: 'shape' });
+    if (shape && shapeIn(s) !== shape) throw refuse(400, 'invalid_intent', { reason: 'shape' });
     const adm = stepAdmissionOf(s, { stepId, nowMs });
     if (adm.replay) return { replay: true, session: s, record, prior: s.lastStep ?? null };
     if (adm.refuse) throw refuse(409, adm.refuse);
@@ -598,8 +607,11 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
  * THIS transaction against the record as this step leaves it — the session's `thesis`, in the same write.
  * `reportOf(before, after, recordAfter)` (Amendment C N-13, K-10; given only while the switch is on): the step's report,
  * worked out here from the card before and after the landing, stored on its partner exchange as `report`.
+ * `formUpdate(form, recordAfter, session)` (beta task 1.2): a research form step's result, landed on the form read in
+ * THIS transaction against the record as this step leaves it — the session's `form`, in the same write. Null for every
+ * other step: the write is exactly as before.
  */
-export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null }) {
+export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null, formUpdate = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   return db.runTransaction(async (tx) => {
@@ -622,6 +634,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
     const prior = s.retrieval ?? {};
     const thesis = cardUpdate ? cardUpdate(s.thesis, r) : null;
     const exchange = cardUpdate && reportOf ? { ...partnerExchange, report: reportOf(s.thesis, thesis, r) } : partnerExchange;
+    const form = formUpdate ? formUpdate(s.form, r, s) : null;
     const sessionPatch = {
       exchanges: [...(s.exchanges ?? []), exchange],
       stepsUsed: (s.stepsUsed ?? 0) + 1,
@@ -634,6 +647,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
       },
       updatedAt: nowIso,
       ...(cardUpdate ? { thesis } : {}),
+      ...(formUpdate ? { form } : {}),
     };
     tx.update(ref, sessionPatch);
     const g = globalDayOf(dataOf(globalSnap), etDate);
@@ -656,7 +670,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
  * has already ended keeps its `updatedAt` (its close), which `previous` reads
  * (refuter SI-1).
  */
-export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS }) {
+export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS, formFailed = null }) {
   let timer = null;
   try {
     const ref = sessionRefOf(db, sessionId);
@@ -668,7 +682,9 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
       const refund = refundCall && started === etDate; // a call counted on another ET day is never refunded into today
       const playerSnap = refund ? await tx.get(quotaRefOf(db, uid)) : null;
       const globalSnap = refund ? await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID)) : null;
-      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt });
+      // `formFailed` (beta task 1.2): a research form step's failed attempt, landed on the form read in this transaction
+      const formAfter = formFailed && s.form ? formFailed(s.form) : null;
+      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt, ...(formAfter ? { form: formAfter } : {}) });
       if (refund) {
         const day = playerDayOf(dataOf(playerSnap), etDate);
         const g = globalDayOf(dataOf(globalSnap), etDate);
@@ -845,8 +861,9 @@ async function commitAdoption(db, { uid, sessionId, record, input, selected, ada
 export async function adoptIdea(db, { uid, sessionId, input, previewRev, companiesFor, adapter, mintId, exchangeOf, nowIso }) {
   // Before the transaction: the fresh record, the preview revision, the assertion check (spec §6.6).
   const { session, record } = await readInvestigation(db, { uid, sessionId });
-  // Amendment B §B2: the other shape's save is refused first — before the saved answer too (review RD-2)
-  if (shapeOf(session) === 'builder') throw refuse(400, 'invalid_intent', { reason: 'shape' });
+  // Amendment B §B2: the other shape's save is refused first — before the saved answer too (review RD-2); a research
+  // form session (beta task 1.2, R3) is another shape too
+  if (shapeIn(session) !== 'ledger') throw refuse(400, 'invalid_intent', { reason: 'shape' });
   const saved = savedAs(record);
   if (saved) return saved;
   if (!record || record.state !== 'open') throw refuse(409, 'session_not_open');
@@ -954,14 +971,18 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
  * attribution, the record minted with the composed question and the player's words. Idempotent on requestId: a retry
  * finds the session it made and writes nothing; a requestId another kind of request made answers invalid_request
  * (B1's SI-3 rule, both ways). `universe`: as openFromItem's.
+ * `form` (beta task 1.2, ruling R3): open a research FORM session instead — stamped `shape: 'form'` with this form and
+ * no card, its step budget the form's six (FORM_STEP_MAX), so the step admission enforces the ceiling; a requestId that
+ * made any other session answers invalid_request, both ways. Null (every builder open): exactly as before.
  */
-export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null }) {
+export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null, form = null }) {
   const etDate = etDateOf(nowIso);
+  const shape = form ? FORM_SHAPE : 'builder';
   return db.runTransaction(async (tx) => {
     const prior = await byRequestIn(tx, db, uid, requestId);
     const quotaSnap = await tx.get(quotaRefOf(db, uid));
     const day = playerDayOf(dataOf(quotaSnap), etDate);
-    if (prior && !(prior.entry?.kind === 'observation' && shapeOf(prior) === 'builder')) throw refuse(400, 'invalid_request');
+    if (prior && !(prior.entry?.kind === 'observation' && shapeIn(prior) === shape)) throw refuse(400, 'invalid_request');
     if (prior) {
       const record = prior.researchWorkId ? dataOf(await tx.get(researchWorkRefOf(db, prior.researchWorkId))) : null;
       return { session: prior, record, day, existing: false, replay: true, previous: null };
@@ -971,7 +992,7 @@ export async function openOwnWords(db, { uid, requestId, sessionId, entry, excha
     const record = mintRecord({ sessionId, uid, question: entry.question, findings, nowIso });
     const session = {
       ...openSessionOf({ sessionId, userId: uid, requestId, entry, exchanges, attribution, researchWorkId: record.researchWorkId, nowIso, method }),
-      shape: 'builder', thesis,
+      ...(form ? { shape: FORM_SHAPE, form, stepBudget: FORM_STEP_MAX } : { shape: 'builder', thesis }),
       ...(universe === RESEARCH_STAMP ? { universe: RESEARCH_STAMP } : {}),
     };
     tx.set(sessionRefOf(db, sessionId), session);

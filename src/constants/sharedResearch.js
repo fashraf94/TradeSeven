@@ -202,3 +202,85 @@ export const STEP_LANDED = Object.freeze([
 export const INVESTIGATION_QUESTION_MAX = 140;
 /** Who wrote the investigation's question (N-11): the partner's one proposal, or the player's edit. */
 export const INVESTIGATION_QUESTION_BY = Object.freeze(['partner_proposed', 'player_wrote']);
+
+// ── the research form, slice A (beta task 1.2) ─────────────────────────────────────────────────────────────────────
+//
+// Every setting the form's server path reads, in one place (prompt §2.1: "the two interval settings read from one
+// place"). Code computes every date and count from these; the model never writes a date.
+
+/** The stored form's schema id (prompt §2.3). */
+export const FORM_SCHEMA_ID = 'research-form/v1';
+/** The session shape a form session is stamped with at open (ruling R3). The stamp never changes. */
+export const FORM_SHAPE = 'form';
+/** A form step's intent, on its running step and its exchange (the builder's is BUILD_INTENT). */
+export const FORM_INTENT = 'form';
+/** At most six steps for one idea (prompt §1 rule 8): a form session's step budget. */
+export const FORM_STEP_MAX = 6;
+/** Pass 1 uses at most two of them: find the sellers, then confirm a link (rule 8). */
+export const FORM_PASS1_STEPS_MAX = 2;
+/** At most three searches for one idea; the retry step never searches (ruling R1). */
+export const FORM_SEARCHES_MAX = 3;
+/** A form step's model answer is capped at this many output tokens (ruling R2); a reply cut off at it fails its step. */
+export const FORM_STEP_OUTPUT_TOKENS = 2000;
+/**
+ * What a form step asks for, sized to fit that cap: at most this many new findings a step, each at most this many
+ * characters, and at most this many context names from the model. At 10 findings of 400 characters a find answer could
+ * reach about 2,100 tokens; at these it stays near 1,300 (beta task 1.2, the run stop's note).
+ */
+export const FORM_STEP_FINDINGS_MAX = 6;
+export const FORM_FINDING_FACT_CHARS = 250;
+export const FORM_MODEL_CONTEXT_MAX = 5;
+/** Pass 1 offers at most this many candidates (prompt §2.1). */
+export const FORM_CANDIDATES_MAX = 3;
+/** Only these roles can be a candidate (prompt §2.1); every other role is stored as context, with its reason. */
+export const FORM_CANDIDATE_ROLES = Object.freeze(['Product owner', 'Supplier']);
+/** Peers: two or three stocks on the session's list (prompt §2.1). */
+export const FORM_PEERS_MIN = 2;
+export const FORM_PEERS_MAX = 3;
+export const FORM_PEER_RELATIONS = Object.freeze(['supplier', 'customer', 'competitor']);
+/** How a wrong-if is checked (prompt §2.1). */
+export const FORM_WRONG_IF_CHECKS = Object.freeze(['price', 'date', 'figure', 'news']);
+/**
+ * A `price` wrong-if is a move from the close on the form's date, by one of these percents (ruling R6: a short list
+ * kept in code, never a free number; code stores the close, its date and the level). A PLACEHOLDER until Astra's
+ * numbers.
+ */
+export const FORM_PRICE_MOVE_PERCENTS = Object.freeze([10, 15, 20, 25]);
+export const FORM_PRICE_DIRECTIONS = Object.freeze(['falls', 'rises']);
+/** The first check comes within this many market sessions (the founder's ruling of 9 Dec). */
+export const FORM_FIRST_CHECK_SESSIONS = 5;
+/** The regular review interval for an idea that is only followed. Stored on the form; nothing is scheduled with it. */
+export const FORM_REVIEW_SESSIONS = 10;
+/** Earnings dates of the stock and its peers within this many sessions are stored on the form, for the later monitor. */
+export const FORM_EARNINGS_LOOKAHEAD_SESSIONS = 15;
+/** A premise whose source is older than this many days is `stale` (code computes it from the finding's own date). */
+export const FORM_PREMISE_STALE_DAYS = 365;
+/**
+ * What the player's sentence claims (the repair round, the founder's answer to Q5): an `event` is one thing that
+ * happened at a point in time (a deal, an announcement, a filing, a resignation, one day's move) and keeps the 365 days
+ * above; a `condition` is ongoing or repeated (a trend, a shortage, spending that continues, deals signed over time): a
+ * dated source of any age shows it, and with none it stands as the player's own observation, which does not stop the form.
+ */
+export const FORM_PREMISE_CLAIMS = Object.freeze(['event', 'condition']);
+/**
+ * The closed list of words that make the claim an event whatever the model reads (code only tightens): each a whole word
+ * in any case, "this week" as two words. A word is never added from a case's answer.
+ */
+export const FORM_EVENT_WORDS = Object.freeze(['just', 'today', 'yesterday', 'announced', 'filed', 'this week']);
+/** A failed step uses no step, but a form ends incomplete after this many of them (the founder's answer to Q1). */
+export const FORM_FAILED_STEPS_MAX = 2;
+/**
+ * Does a complete form need its peers? Not until the peer map (task 1.4) supplies them: the peers field stays as it is
+ * (its items, its state, its reason), and only the complete state stops reading it. Task 1.4 sets this back to true.
+ */
+export const FORM_COMPLETE_NEEDS_PEERS = false;
+/**
+ * The prompt words a form ran under, stored on it: 1 for the first sitting's words, 2 for the repair round's, 3 for the
+ * second repair round's (a candidate marks whether it gains, a name's unit is written as its listed parent, a condition
+ * is stale only on a source from the last year). None = 1.
+ */
+export const FORM_WORDS_VERSION = 3;
+/** The form's field states, and its overall states (complete only when all five fields are filled and the match holds). */
+export const FORM_FIELD_STATES = Object.freeze(['filled', 'not_verified']);
+export const FORM_STATES = Object.freeze(['running', 'complete', 'incomplete']);
+export const FORM_FIELDS = Object.freeze(['question', 'fact', 'wrongIf', 'peers', 'nextCheck']);
