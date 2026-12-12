@@ -504,4 +504,11 @@ are as they were.
   VERIFIED (the review record)
 - **The frozen tree.** `sit.sh`'s guards passed before each of the four sittings: head `8131968c`; only the two packs
   untracked; both packs matching their pins. VERIFIED
-- **After the sittings**, with both packs tracked and this report added: the full Linux suite and lint:gate, below.
+- **At `764f9dee`** (the code, both packs and this report; the commit after it adds only these results):
+  - **The full Linux suite** (WSL, Node v20.20.2, TZ=UTC, 8 workers, under flock): exit 0. The counts are 432d7874's,
+    so the two newly tracked packs changed no row.
+    - `Test Files  1802 passed | 16 skipped (1818)`
+    - `Tests  44809 passed | 231 skipped (45040)`
+  - **lint:gate** (WSL): exit 0.
+
+  VERIFIED (`wsl-suite.sh`, `r6/wsl-lint.sh`, in the scratchpad)
