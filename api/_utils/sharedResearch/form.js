@@ -760,9 +760,11 @@ function passOneOf(kind, output, x) {
   const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
   // and later: "no step has marked it as losing" (the letter's F1; review S3). On the link step, a candidate the find step
   // supported beside a company this step marks as losing loses that support, and goes to context as a link that names
-  // several companies, as the same mark on the find step would have sent it. Its beside companies are paid companies of
-  // the flow (each passed besidePaid), so they are read back from flow.paid exactly. Only F's support is taken back: a
-  // candidate whose link named no other company is never touched
+  // several companies. That is harsher than the same mark on the find step, where the refused link would wait for the link
+  // step's search: the link step is the last search, so nothing is left to look for it. Its beside companies are paid
+  // companies of the flow (each passed besidePaid), so they are read back from flow.paid exactly. Only F's support is
+  // taken back: a candidate whose link named no other company is never touched. The relationship finding the find step
+  // wrote for it stays on the record, as every earlier step's finding does
   if (kind === 'link') {
     const besideLosing = (p) => (flow.paid ?? []).some((k) => (p.linkAlsoNames ?? []).includes(k.symbol ?? k.name) && markedLosing.some((l) => sameCompany(l, k)));
     for (const p of candidates.filter(besideLosing)) {
