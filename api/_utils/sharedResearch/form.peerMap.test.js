@@ -2,15 +2,17 @@
 //
 // The peer map, first version (beta task 1.4) — ON THE FORM (build prompt §3.3, §3.4): once the form is final, the map's
 // peers first, then the agent's sourced peers, no company twice, at most FORM_PEERS_MAX; a map peer stored with
-// from 'map', its link id and its evidence, the agent's marked from this session's research; a peer the list or the cap
-// leaves out recorded in `dropped` with the reason; the form says which peers the map confirmed and which this
-// session's research confirmed; FORM_COMPLETE_NEEDS_PEERS stays false. And the next check date: the map's peers count,
+// from 'map', its link id and its evidence, the agent's marked from this session's research; a company both sourced kept
+// once, as the map's, with the agent's finding beside it; a peer the list or the cap leaves out recorded in `dropped` with
+// the reason; the form says which peers the map confirmed and which this session's research confirmed (both, for one
+// both sourced; a link due for re-check says so); FORM_COMPLETE_NEEDS_PEERS stays false. And the next check date: the map's peers count,
 // before it is set — and a peer of the agent's the cap now leaves out no longer does, so the date can move later too.
 
 import { describe, it, expect } from 'vitest';
 import { settleFormStep, peersWithMapOf, openingFormOf, displayNameOf, labelOf } from './form.js';
 import { peerMapPeersOf, OFF_LIST_REASON } from './peerMap.js';
 import { gameUniverse } from './companies.js';
+import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { FORM_PEERS_MAX, FORM_COMPLETE_NEEDS_PEERS } from '../../../src/constants/sharedResearch.js';
 
 const TODAY = '2026-12-11'; // a Friday: the fifth session after it is Friday 18 Dec
@@ -52,7 +54,7 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     expect(field.items).toEqual([
       {
         symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', link: msft.link, quote: msft.quote,
-        url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: false,
+        url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: false, research: null,
       },
       { ...agentPeer('ETN', 'supplier', 2), from: 'research' },
       { ...agentPeer('CAT', 'competitor', 3), from: 'research' },
@@ -60,17 +62,33 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     expect(field).toMatchObject({ state: 'filled', reason: null, dropped: [] });
     expect(field.confirmed).toBe(`The peer map confirmed ${labelOf(msft)}. This session's research confirmed ${labelOf(agentPeer('ETN'))} and ${labelOf(agentPeer('CAT'))}.`);
   });
-  it('the cap: an agent\'s third peer is left out by the map\'s, recorded in dropped with everything it had and the reason', () => {
+  it('the cap: an agent\'s third peer is left out by the map\'s, recorded in dropped as the agent\'s are (name, symbol, reason), from the research, with its finding', () => {
     const field = peersWithMapOf(fieldOf([agentPeer('ETN', 'supplier', 2), agentPeer('CAT', 'competitor', 3), agentPeer('DE', 'customer', 4)]), mapOf('CEG'), choiceOf('CEG'));
     expect(field.items.map((p) => [p.symbol, p.from])).toEqual([['MSFT', 'map'], ['ETN', 'research'], ['CAT', 'research']]);
     expect(field.items).toHaveLength(FORM_PEERS_MAX);
-    expect(field.dropped).toEqual([{ ...agentPeer('DE', 'customer', 4), from: 'research', reason: 'Only three peers are kept.' }]);
+    expect(field.dropped).toEqual([{ name: displayNameOf('DE'), symbol: 'DE', reason: 'Only three peers are kept.', from: 'research', findingId: 'f-4' }]);
   });
-  it('no company twice: an agent\'s peer the map holds is kept once, as the map\'s, and the agent\'s entry is recorded in dropped', () => {
+  it('no company twice: a company the map and the agent both sourced is one item, the map\'s, with the agent\'s own peer beside it; the line names both sources; nothing dropped', () => {
     const field = peersWithMapOf(fieldOf([agentPeer('MSFT', 'competitor', 2), agentPeer('ETN', 'supplier', 3)]), mapOf('CEG'), choiceOf('CEG'));
-    expect(field.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['MSFT', 'customer', 'map'], ['ETN', 'supplier', 'research']]);
-    expect(field.dropped).toEqual([{ ...agentPeer('MSFT', 'competitor', 2), from: 'research', reason: 'The peer map already holds it.' }]);
-    expect(field.confirmed).toBe(`The peer map confirmed ${labelOf(agentPeer('MSFT'))}. This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
+    expect(field.items.map((p) => [p.symbol, p.relation, p.from, p.research])).toEqual([['MSFT', 'customer', 'map', { relation: 'competitor', why: agentPeer('MSFT').why, findingId: 'f-2' }], ['ETN', 'supplier', 'research', undefined]]);
+    expect(field.dropped).toEqual([]);
+    expect(field.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(agentPeer('MSFT'))}. This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
+    expect(field).toMatchObject({ state: 'filled', reason: null });
+  });
+  it('both of Walmart\'s map peers sourced by the agent too (the research list): both kept once, both sources named, filled', () => {
+    const field = peersWithMapOf(fieldOf([agentPeer('GIS', 'supplier', 2), agentPeer('MKC', 'supplier', 3)]), mapOf('WMT', RESEARCH_SESSION_UNIVERSE), choiceOf('WMT'));
+    expect(field.items.map((p) => [p.symbol, p.from, p.research])).toEqual([['GIS', 'map', { relation: 'supplier', why: agentPeer('GIS').why, findingId: 'f-2' }], ['MKC', 'map', { relation: 'supplier', why: agentPeer('MKC').why, findingId: 'f-3' }]]);
+    expect(field.dropped).toEqual([]);
+    expect(field.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(agentPeer('GIS'))} and ${labelOf(agentPeer('MKC'))}.`);
+    expect(field).toMatchObject({ state: 'filled', reason: null });
+  });
+  it('a map peer whose link is past its date: kept, and the line says its link is due for re-check', () => {
+    const due = peerMapPeersOf('CEG', { universe: gameUniverse, todayEt: '2027-01-09' });
+    const field = peersWithMapOf(fieldOf([agentPeer('ETN', 'supplier', 2)]), due, choiceOf('CEG'));
+    expect(field.items.map((p) => [p.symbol, p.dueForRecheck])).toEqual([['MSFT', true], ['ETN', undefined]]);
+    expect(field.confirmed).toBe(`The peer map confirmed ${labelOf(due.peers[0])} (its link is due for re-check). This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
+    const both = peersWithMapOf(fieldOf([agentPeer('MSFT', 'customer', 2)]), due, choiceOf('CEG'));
+    expect(both.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(due.peers[0])} (its link is due for re-check).`);
   });
   it('a map peer off the session\'s list is recorded in dropped, from the map, with its link id and the reason', () => {
     const map = mapOf('WMT');
@@ -88,10 +106,10 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
       ['ETN', 'research', 'Only three peers are kept.', null],
     ]);
   });
-  it('the agent\'s earlier dropped entries stay, first', () => {
+  it('the agent\'s earlier dropped entries stay, first, each now marked from the research', () => {
     const earlier = { name: 'Acme', symbol: null, reason: 'It is not on this session\'s stock list.' };
     const field = peersWithMapOf(fieldOf([agentPeer('ETN', 'supplier', 2)], { dropped: [earlier] }), mapOf('WMT'), choiceOf('WMT'));
-    expect(field.dropped[0]).toBe(earlier);
+    expect(field.dropped[0]).toEqual({ ...earlier, from: 'research' });
     expect(field.dropped.map((d) => d.symbol)).toEqual([null, 'MKC']);
   });
 });

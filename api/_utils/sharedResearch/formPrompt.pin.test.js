@@ -56,10 +56,10 @@ const reopened = (symbol, universe) => {
 /** Every message the four steps send, by name: the fixture, the user message and the search words. */
 function messages() {
   const out = {};
-  const add = (name, { kind, form, universe, pending = [], stepsLeft = 4, retrieval = 'items' }) => {
+  const add = (name, { kind, form, universe, pending = [], stepsLeft = 4, retrieval = 'items', items: given, findings = FINDINGS, questionTooLong = false }) => {
     const open = kind === 'fill' || kind === 'retry' ? openFieldsOf(form) : [];
-    const items = kind === 'retry' ? [] : ITEMS;
-    out[`${name}:user`] = renderFormUser({ kind, observation: OBS, form, findings: FINDINGS, items, retrieval, universe, stepsLeft, open, pending });
+    const items = given ?? (kind === 'retry' ? [] : ITEMS);
+    out[`${name}:user`] = renderFormUser({ kind, observation: OBS, form, findings, items, retrieval, universe, stepsLeft, open, pending, questionTooLong });
     out[`${name}:focus`] = formFocusOf({ kind, observation: OBS, form, pending, open });
   };
   add('find/game', { kind: 'find', form: sentence(gameUniverse), universe: gameUniverse, stepsLeft: 5 });
@@ -69,10 +69,18 @@ function messages() {
   add('retry/game/CEG-reopened', { kind: 'retry', form: reopened('CEG', gameUniverse), universe: gameUniverse, stepsLeft: 0 });
   add('fill/research/GLW', { kind: 'fill', form: ticker('GLW', RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE });
   add('retry/research/GLW-reopened', { kind: 'retry', form: reopened('GLW', RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: 0 });
+  // added in review (C-3), their pins taken the same way on main @ 4e40d93b: the lines a step shows when its search
+  // failed, ran not, or found nothing; the shorter-question line; find and link on the research list
+  add('fill/game/CEG-search-failed', { kind: 'fill', form: ticker('CEG', gameUniverse), universe: gameUniverse, retrieval: 'failed', items: [] });
+  add('fill/game/CEG-no-search', { kind: 'fill', form: ticker('CEG', gameUniverse), universe: gameUniverse, retrieval: 'none', items: [] });
+  add('fill/game/CEG-no-items', { kind: 'fill', form: ticker('CEG', gameUniverse), universe: gameUniverse, items: [], findings: [] });
+  add('fill/game/CEG-question-too-long', { kind: 'fill', form: reopened('CEG', gameUniverse), universe: gameUniverse, stepsLeft: 3, questionTooLong: true });
+  add('find/research', { kind: 'find', form: sentence(RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: 5 });
+  add('link/research', { kind: 'link', form: linking(RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, pending: linking(RESEARCH_SESSION_UNIVERSE).pending });
   return out;
 }
 
-/** The SHA-256 of every pinned text, taken on main @ 4e40d93b before any change of this build. */
+/** The SHA-256 of every pinned text, taken on main @ 4e40d93b (before any change of this build, and the review's additions on a git archive of it). */
 const PINS = {
   'system:find/game/no-partner': 'df1c950c7e6876e3b77100b352e79bb67e42d845fc454ae5144d7cac4540b26c',
   'system:find/game/Atlas': '74b6517c5aeb00f4eb80a8961b18f28aa6f3478226c956e7ec5802ed88e4e83a',
@@ -108,6 +116,19 @@ const PINS = {
   'fill/research/GLW:focus': '0204f78c0d61e6fdc36d125b9ad4edfc964e180267a62ad9752e81d2691e9bf5',
   'retry/research/GLW-reopened:user': 'a92ddb49c3300b52994ec542bd9cf40a3f73c91304d42821f377f011226e0992',
   'retry/research/GLW-reopened:focus': '046e648e2bd99dd36dcec047189fc23b8509655848fd7794d7a5b9d4025a84f5',
+  // added in review (C-3), computed on a git archive of main @ 4e40d93b with this file copied in, never on this branch
+  'fill/game/CEG-search-failed:user': '725c06bd55801536728944b0421cbd26a40777fbf7f7e0ca3aa0571e26519a0b',
+  'fill/game/CEG-search-failed:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
+  'fill/game/CEG-no-search:user': 'fc0d00c753750043ba8d0ca0e66fa67cd3342346861f081297519e3cb5294d84',
+  'fill/game/CEG-no-search:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
+  'fill/game/CEG-no-items:user': 'a6ea46c3e8d7636200a44a71e247b4e8912297d2641ff0208306ce5134f80403',
+  'fill/game/CEG-no-items:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
+  'fill/game/CEG-question-too-long:user': 'a7cff8838d61d94412a0c9e7438d88a862b0256cd774f4eae87659f0ed00a058',
+  'fill/game/CEG-question-too-long:focus': '3431b0764b631c941275a49edc4d825a99ff8d573f2568e38025e708e5450d56',
+  'find/research:user': 'da6b1e674fa533acca12a009499c71cb6e4c392f89904f89aa325401f6f52e2d',
+  'find/research:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
+  'link/research:user': '3026975020cf533ac6f1424c33534000fa442d090a4be8fba4433adcc5420dff',
+  'link/research:focus': '10b9a015325a4080383ff56553278973fa1095f9d10aadf2fcbff335fefa532f',
 };
 
 function computed() {

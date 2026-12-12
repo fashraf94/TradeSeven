@@ -33,7 +33,11 @@
 // ruling of 12 Dec 2026, decision 1 — an operator, which the file does not show as a buyer.
 //
 // A LINK THAT IS NOT A PAIR is kept, with `why`: one_end (no listed company at one end: an ORG: id or none), id_not_ticker
-// (a listed end whose id is not its bare ticker), same_company, other_not_named (no verified passage names the other).
+// (a listed end whose id is not its bare ticker), same_company, named_unverified (the other company is named only in a
+// passage whose quote is not verified: that passage is never stored), other_not_named (no passage names the other).
+// A one-ended link whose other end is a listed company (its id its bare ticker) keeps the passage that names it too
+// (`named`), by the same test, and still makes no pair; one whose other end is an ORG: id keeps none, because no helper
+// of the form's names a company off every list; one with no other company has none to name.
 //
 // Names come only through the form's helpers (displayNameOf, namesStockOf); this file imports no list of its own.
 
@@ -41,7 +45,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { displayNameOf, namesStockOf } from '../../api/_utils/sharedResearch/form.js';
+import { displayNameOf, isCalendarDay, namesStockOf } from '../../api/_utils/sharedResearch/form.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -64,7 +68,10 @@ export const FORMER_NAMES = Object.freeze({
 });
 /**
  * The two roles of a link, as `role>other_role` → [the other company's relation when the link's company is chosen, the
- * link's company's relation when the other is chosen]. No other pair of roles decides a relation (decision 1).
+ * link's company's relation when the other is chosen]. supplier>buyer is the pair the file's two-ended rows use (Phase
+ * 0's table, ruled 12 Dec 2026); buyer>supplier is the same link written from its other end; competitor>competitor gives
+ * each the form's third relation (no row of rev 1.1 has it). No other pair of roles decides a relation: two suppliers,
+ * a context partner, and an operator (decision 1).
  */
 export const RELATION_BY_ROLES = Object.freeze({
   'supplier>buyer': Object.freeze(['customer', 'supplier']),
@@ -72,8 +79,6 @@ export const RELATION_BY_ROLES = Object.freeze({
   'competitor>competitor': Object.freeze(['competitor', 'competitor']),
 });
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 /** Every invisible format character (Unicode Cf) removed; nothing else changed. */
 export const strippedOf = (s) => (typeof s === 'string' ? s.replace(/\p{Cf}/gu, '') : null);
 const textOf = (v) => (typeof v === 'string' ? strippedOf(v) : null);
@@ -90,9 +95,12 @@ function passagesOf(row) {
   return out.filter((p) => p.text);
 }
 
-/** The first counting passage that names `symbol`, by its listed name and then a former one; or null. */
-function namingPassageOf(row, symbol) {
-  const counting = passagesOf(row).filter((p) => p.quoteStatus === VERIFIED);
+/**
+ * The first counting passage that names `symbol`, by its listed name and then a former one; or null. `counts`: which
+ * passages count (only verified ones, unless the caller asks whether an unverified one names it, to mark the link).
+ */
+function namingPassageOf(row, symbol, counts = (p) => p.quoteStatus === VERIFIED) {
+  const counting = passagesOf(row).filter(counts);
   for (const name of [displayNameOf(symbol), ...(FORMER_NAMES[symbol] ?? [])]) {
     const p = counting.find((x) => namesStockOf(x.text, { symbol, name }));
     if (p) return { passage: p.passage, quote: p.text, url: p.url, publishedDate: p.publishedDate, quoteStatus: p.quoteStatus, namedAs: name === displayNameOf(symbol) ? null : name };
@@ -119,13 +127,14 @@ function linkOf(row) {
     link: textOf(row.link),
     expiresOn: isCalendarDay(row.expires_on) ? row.expires_on : null,
   };
-  const noPair = (why) => ({ ...base, twoEnded: Boolean(ticker && otherTicker), pair: false, why, named: null, whenChosen: null, relationWhy: null });
-  if (!ticker || !otherTicker) return noPair('one_end');
+  const noPair = (why, named = null) => ({ ...base, twoEnded: Boolean(ticker && otherTicker), pair: false, why, named, whenChosen: null, relationWhy: null });
+  // one listed end: the other company's passage is still kept when the other end is a listed company
+  if (!ticker || !otherTicker) return noPair('one_end', otherTicker && other.id === otherTicker ? namingPassageOf(row, otherTicker) : null);
   // the file's id rule: a listed company's id is its bare ticker
   if (company.id !== ticker || other.id !== otherTicker) return noPair('id_not_ticker');
   if (ticker === otherTicker) return noPair('same_company');
   const named = namingPassageOf(row, otherTicker);
-  if (!named) return noPair('other_not_named');
+  if (!named) return noPair(namingPassageOf(row, otherTicker, () => true) ? 'named_unverified' : 'other_not_named');
   const decided = RELATION_BY_ROLES[`${role}>${otherRole}`] ?? null;
   return {
     ...base,

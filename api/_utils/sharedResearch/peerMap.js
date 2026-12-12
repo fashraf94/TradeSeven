@@ -10,10 +10,10 @@
 //     A quote is shown only when its quote_status is exact_quote_verified; a link whose stored quote is not is never
 //     returned (the build stores no other, so this holds against a record edited by hand).
 //   - A link past its expires_on (today, US Eastern, after that day) is returned and marked `dueForRecheck`; never
-//     hidden. A link with no valid expires_on is marked too.
+//     hidden. A link with no valid expires_on is marked too. peerMapLinksDueOf lists every link due today, of any kind.
 //   - A peer off the session's list is returned apart, with the reason.
 //   - No company twice: when two links give one peer, the one whose quote is its own source_passage is kept, then the
-//     later public date, then the earlier in the file. Peers come in the file's order.
+//     later public date, then the earlier in the file. Peers come in the order each first appears in the file.
 //
 // Company names and symbols go through the form's helpers (form.js companyOf, displayNameOf) on the session's list.
 // Nothing here calls a model, reads a store or the network, or reads a clock: the caller hands in `todayEt`. The model
@@ -21,14 +21,13 @@
 // (form.js peersWithMapOf).
 
 import { FORM_PEER_RELATIONS } from '../../../src/constants/sharedResearch.js';
-import { companyOf, displayNameOf } from './form.js';
+import { companyOf, displayNameOf, isCalendarDay, PEER_OFF_LIST } from './form.js';
 import { PEER_MAP_LINKS } from './peerMapData.js';
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const VERIFIED = 'exact_quote_verified';
 const SOURCE_PASSAGE = 'source_passage';
-/** The reason a map peer off the session's list is returned apart (the form's own words for a company off the list). */
-export const OFF_LIST_REASON = 'It is not on this session\'s stock list.';
+/** The reason a map peer off the session's list is returned apart: the form's own words for a company off the list. */
+export const OFF_LIST_REASON = PEER_OFF_LIST;
 
 /** Is link `a` the better evidence for one peer than link `b`? Its own source_passage first, then the later date. */
 function better(a, b) {
@@ -37,18 +36,24 @@ function better(a, b) {
   return String(a.named.publishedDate ?? '') > String(b.named.publishedDate ?? '');
 }
 
+/** Is the link due for re-check on `todayEt` (US Eastern)? Past its expires_on, or with no valid one. */
+const dueOn = (link, todayEt) => !isCalendarDay(link?.expiresOn) || todayEt > link.expiresOn;
+
 /**
- * The peers of `symbol` on the session's list, today.
- * @param {string} symbol  the chosen stock
- * @param {{ universe: object, todayEt: string, names?: object, links?: object[] }} p  `universe`: the session's list
- *   (required: a silent default would read the wrong list); `todayEt`: today, US Eastern (YYYY-MM-DD); `names`: the
- *   session's names, as the form reads them; `links`: the record (peerMapData.js unless a test hands in its own)
- * @returns {{ peers: object[], offList: object[] }}  each { symbol, name, relation, linkId, link, quote, url,
- *   publishedDate, passage, namedAs, expiresOn, dueForRecheck }; an off-list one also { reason }
+ * Every link of the record due for re-check today: past its expires_on (today, US Eastern, after that day), or with no
+ * valid one; every kind of link, a pair or not, in the file's order. The record carries only the date: the mark needs
+ * today, which the build never reads, so it is made here, by the same rule as a peer's `dueForRecheck`.
+ * @param {string} todayEt  today, US Eastern (YYYY-MM-DD)
+ * @param {{ links?: object[] }} [p]  `links`: the record (peerMapData.js unless a test hands in its own)
+ * @returns {object[]}  the links themselves
  */
-export function peerMapPeersOf(symbol, { universe, todayEt, names = {}, links = PEER_MAP_LINKS } = {}) {
-  if (!universe || typeof universe !== 'object') throw new TypeError('peerMapPeersOf needs the session\'s universe');
-  if (typeof todayEt !== 'string' || !ISO_DAY.test(todayEt)) throw new TypeError('peerMapPeersOf needs today (US Eastern) as YYYY-MM-DD');
+export function peerMapLinksDueOf(todayEt, { links = PEER_MAP_LINKS } = {}) {
+  if (!isCalendarDay(todayEt)) throw new TypeError('peerMapLinksDueOf needs today (US Eastern) as YYYY-MM-DD');
+  return links.filter((l) => dueOn(l, todayEt));
+}
+
+/** Each peer of `symbol` with the one link that gives it, in the order each peer first appears in the file. */
+function linksByPeerOf(symbol, links) {
   const chosen = typeof symbol === 'string' ? symbol : '';
   const byPeer = new Map();
   for (const link of chosen ? links : []) {
@@ -60,9 +65,36 @@ export function peerMapPeersOf(symbol, { universe, todayEt, names = {}, links = 
     const held = byPeer.get(peer);
     if (!held || better(link, held.link)) byPeer.set(peer, { link, relation });
   }
+  return byPeer;
+}
+
+/**
+ * The symbols of `symbol`'s map peers, on any list: the ones the caller reads the session's names for, so a map peer
+ * shows the same name as everything else on the form (rule 7). Nothing else: no evidence, no list, no date.
+ * @param {string} symbol  the chosen stock
+ * @param {{ links?: object[] }} [p]  `links`: the record (peerMapData.js unless a test hands in its own)
+ * @returns {string[]}
+ */
+export function peerMapSymbolsOf(symbol, { links = PEER_MAP_LINKS } = {}) {
+  return [...linksByPeerOf(symbol, links).keys()];
+}
+
+/**
+ * The peers of `symbol` on the session's list, today.
+ * @param {string} symbol  the chosen stock
+ * @param {{ universe: object, todayEt: string, names?: object, links?: object[] }} p  `universe`: the session's list
+ *   (required: a silent default would read the wrong list); `todayEt`: today, US Eastern (YYYY-MM-DD); `names`: the
+ *   session's names, as the form reads them (read for peerMapSymbolsOf's symbols too); `links`: the record
+ *   (peerMapData.js unless a test hands in its own)
+ * @returns {{ peers: object[], offList: object[] }}  each { symbol, name, relation, linkId, link, quote, url,
+ *   publishedDate, passage, namedAs, expiresOn, dueForRecheck }; an off-list one also { reason }
+ */
+export function peerMapPeersOf(symbol, { universe, todayEt, names = {}, links = PEER_MAP_LINKS } = {}) {
+  if (!universe || typeof universe !== 'object') throw new TypeError('peerMapPeersOf needs the session\'s universe');
+  if (!isCalendarDay(todayEt)) throw new TypeError('peerMapPeersOf needs today (US Eastern) as YYYY-MM-DD');
   const peers = [];
   const offList = [];
-  for (const [peer, { link, relation }] of byPeer) {
+  for (const [peer, { link, relation }] of linksByPeerOf(symbol, links)) {
     const c = companyOf({ symbol: peer }, { universe, names });
     const entry = {
       symbol: peer,
@@ -76,7 +108,7 @@ export function peerMapPeersOf(symbol, { universe, todayEt, names = {}, links = 
       passage: link.named.passage,
       namedAs: link.named.namedAs ?? null,
       expiresOn: link.expiresOn ?? null,
-      dueForRecheck: !(typeof link.expiresOn === 'string' && ISO_DAY.test(link.expiresOn)) || todayEt > link.expiresOn,
+      dueForRecheck: dueOn(link, todayEt),
     };
     if (c.symbol === peer) peers.push(entry);
     else offList.push({ ...entry, reason: OFF_LIST_REASON });

@@ -62,7 +62,8 @@ export function formLinesOf(form) {
   field('Question', f.question, f.question?.text);
   field('Fact', f.fact, `${f.fact?.text ?? ''}${f.fact?.publishedDate ? ` (source dated ${dateOf(f.fact.publishedDate)})` : ''}`);
   field('Wrong if', f.wrongIf, f.wrongIf?.text);
-  field('Peers', f.peers, (f.peers?.items ?? []).map((p) => `${nm(p)}: ${md(p.why)}`).join('; '));
+  // a peer map peer (beta task 1.4) has no line of the model's: the reader sees the map's own link sentence
+  field('Peers', f.peers, (f.peers?.items ?? []).map((p) => `${nm(p)}: ${p.from === 'map' ? `from the peer map: ${md(p.link)}` : md(p.why)}`).join('; '));
   field('What to check next', f.nextCheck, `${f.nextCheck?.what ?? ''}${f.nextCheck?.date ? ` (on ${f.nextCheck.date})` : ''}`);
   return out;
 }

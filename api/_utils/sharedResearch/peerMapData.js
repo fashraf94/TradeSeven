@@ -778,7 +778,14 @@ export const PEER_MAP_LINKS = deepFrozen([
     "twoEnded": false,
     "pair": false,
     "why": "one_end",
-    "named": null,
+    "named": {
+      "passage": "source_passage",
+      "quote": "For the years ended December 31, 2024, 2023 and 2022, our largest customer, Walmart Inc. and its affiliates, accounted for approximately 23.9%, 22.4%, and 21.1%, respectively, of our consolidated net sales from continuing operations.",
+      "url": "https://www.sec.gov/Archives/edgar/data/1320695/000132069525000007/ths-20241231.htm",
+      "publishedDate": "2025-02-14",
+      "quoteStatus": "exact_quote_verified",
+      "namedAs": null
+    },
     "whenChosen": null,
     "relationWhy": null
   },

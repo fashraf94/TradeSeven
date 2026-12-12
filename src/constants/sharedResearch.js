@@ -270,9 +270,9 @@ export const FORM_EVENT_WORDS = Object.freeze(['just', 'today', 'yesterday', 'an
 /** A failed step uses no step, but a form ends incomplete after this many of them (the founder's answer to Q1). */
 export const FORM_FAILED_STEPS_MAX = 2;
 /**
- * Does a complete form need its peers? Not yet: the peers field stays as it is (its items, its state, its reason), and
- * only the complete state stops reading it. The peer map's first version (task 1.4) adds the map's peers to a final form
- * and keeps this false, as its build prompt says; turning it on is a later ruling.
+ * Does a complete form need its peers? Not yet: the complete state does not read the peers field, which keeps its own
+ * items, state and reason. The peer map's first version (task 1.4) joins the map's peers to a final form (which can
+ * change those three) and keeps this false, as its build prompt says; turning it on is a later ruling.
  */
 export const FORM_COMPLETE_NEEDS_PEERS = false;
 /**

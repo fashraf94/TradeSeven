@@ -2,19 +2,21 @@
 //
 // The peer map, first version (beta task 1.4) — AT THE ROUTE, on the atomic in-memory Firestore double with the model,
 // the search and the market reads as seams (no network, no model call), as the form's own route test runs:
-//   - the switch off: nothing reads the map (rule 4);
+//   - the switch off: nothing reads the map (rule 4), and neither does the builder's path with it on or off;
 //   - on: the map is read once per pass-2 step, after the model's turn, with the session's list and today; the last
 //     step's earnings read names the map's peers; the final form holds them first, with their evidence;
 //   - the model never sees the map (rule 1): a step after one whose form was not final sends the model the same system
 //     prompt, user message and search as when the map holds nothing for the stock;
-//   - a form that stops after two failed steps gets no map peers.
+//   - a form that stops after two failed steps gets no map peers;
+//   - a map peer's name is the session's stored name, as every other company on the form (rule 7);
+//   - a reader that throws leaves the step and the form as they would be with no map.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
   form: 'allowlist', allowlisted: true, db: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-  mapReads: [], mapEmpty: false,
+  mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -61,16 +63,23 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => state.closeAnswer ?? { ok: true, close: 400, date: '2026-12-09' },
   readEarningsDates: async (args) => { state.earnings.push(args); return state.earningsAnswer ?? { ok: true, dates: {} }; },
 }));
-// the reader, watched: every call is counted with the number of model turns before it; `mapEmpty` makes it hold nothing
+// the reader, watched: every call of every function it exports is counted (`mapCalls`) with the number of model turns
+// before it, and peerMapPeersOf's with its arguments (`mapReads`); `mapEmpty` makes it hold nothing; `mapThrow` names a
+// function that throws
 vi.mock('../_utils/sharedResearch/peerMap.js', async (importOriginal) => {
   const real = await importOriginal();
-  return {
-    ...real,
-    peerMapPeersOf: (...args) => {
-      state.mapReads.push({ args, turnsBefore: state.turns.length });
-      return state.mapEmpty ? { peers: [], offList: [] } : real.peerMapPeersOf(...args);
-    },
-  };
+  const watched = {};
+  for (const [k, v] of Object.entries(real)) {
+    watched[k] = typeof v !== 'function' ? v : (...args) => {
+      state.mapCalls.push({ fn: k, turnsBefore: state.turns.length });
+      if (k === 'peerMapPeersOf') state.mapReads.push({ args, turnsBefore: state.turns.length });
+      if (state.mapThrow === k) throw new Error('test: the peer map cannot be read');
+      if (state.mapEmpty && k === 'peerMapPeersOf') return { peers: [], offList: [] };
+      if (state.mapEmpty && k === 'peerMapSymbolsOf') return [];
+      return v(...args);
+    };
+  }
+  return watched;
 });
 
 const { default: handler } = await import('./shared-research.js');
@@ -117,7 +126,7 @@ beforeEach(() => {
   env = makeSrFirestore({ 'agents/agent-1': AGENT });
   Object.assign(state, {
     form: 'allowlist', allowlisted: true, db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-    mapReads: [], mapEmpty: false,
+    mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null,
   });
 });
 
@@ -135,6 +144,26 @@ describe('the switch off: nothing reads the map (rule 4)', () => {
     expect(read.statusCode).not.toBe(200);
     expect(state.turns).toEqual([]);
     expect(state.mapReads).toEqual([]);
+    expect(state.mapCalls).toEqual([]);
+  });
+});
+
+describe('the builder\'s path never reads the map, with the form\'s switch on or off (rule 4)', () => {
+  it.each([['on', 'allowlist'], ['off', 'off']])('the form switch %s: a builder session opens, takes a step to the model and reads back, and nothing of the map is called', async (_, form) => {
+    state.form = form;
+    const o = await post({ action: 'open', requestId: 'req-b1', entry: { kind: 'observation', observation: 'Data centers are running short of power.' } });
+    expect(o.statusCode, JSON.stringify(o.body)).toBe(200);
+    const id = o.body.session.sessionId;
+    searched();
+    state.turnQueue.push(turnOk({}));
+    const step = await post({ action: 'step', sessionId: id, stepId: uuid(1), intent: 'build', goal: 'map_segments' });
+    expect(step.statusCode).not.toBe(500);
+    // the builder's step reached the model: the path ran
+    expect(state.turns).toHaveLength(1);
+    const read = await get({ sessionId: id });
+    expect(read.statusCode).toBe(200);
+    expect(read.body.form).toBeUndefined();
+    expect(state.mapCalls).toEqual([]);
   });
 });
 
@@ -148,6 +177,7 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
     expect(state.mapReads).toHaveLength(1);
+    expect(state.mapCalls.map((c) => [c.fn, c.turnsBefore])).toEqual([['peerMapSymbolsOf', 1], ['peerMapPeersOf', 1]]);
     const [{ args: [symbol, opts], turnsBefore }] = state.mapReads;
     expect([symbol, opts.universe, opts.todayEt, turnsBefore]).toEqual(['CEG', gameUniverse, todayEt, 1]);
     // the last step's earnings read names the map's peer, in the same one read
@@ -158,7 +188,7 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     expect(peers.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['MSFT', 'customer', 'map'], ['ETN', 'supplier', 'research'], ['GEV', 'supplier', 'research']]);
     expect(peers.items[0]).toEqual({
       symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', link: msft.link, quote: msft.quote,
-      url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: todayEt > '2027-01-08',
+      url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: todayEt > '2027-01-08', research: null,
     });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corporation \(MSFT\)\. This session's research confirmed .*\(ETN\) and .*\(GEV\)\.$/);
     expect(r.body.form).toMatchObject({ state: 'complete', next: 'done' });
@@ -202,7 +232,7 @@ describe('the model never sees the map (rule 1)', () => {
   /** Two steps of a Constellation Energy form whose first step leaves it open; the model's inputs on each step. */
   async function twoSteps({ peers, closeAnswer = null }) {
     env = makeSrFirestore({ 'agents/agent-1': AGENT });
-    Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], mapReads: [], closeAnswer });
+    Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], mapReads: [], mapCalls: [], closeAnswer });
     const o = await openForm('CEG');
     searched();
     state.turnQueue.push(CEG_FILL({ peers }));
@@ -260,5 +290,44 @@ describe('a form that stops after two failed steps gets no map peers', () => {
     expect(form.fields.peers.items).toEqual([]);
     expect(form.fields.peers.confirmed).toBeUndefined();
     expect(state.mapReads).toEqual([]);
+  });
+});
+
+describe('a map peer\'s name is the session\'s own (rule 7)', () => {
+  it('Microsoft\'s stored name, read with the step\'s names though the agent never wrote Microsoft: one name for it on the form', async () => {
+    env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/MSFT': { name: 'Microsoft Corp' } });
+    state.db = env.db;
+    const o = await openForm('CEG');
+    searched();
+    state.turnQueue.push(CEG_FILL());
+    const r = await stepForm(o.body.session.sessionId, 1);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.turns[0].user).not.toMatch(/Microsoft/);
+    expect(state.mapReads[0].args[1].names).toMatchObject({ MSFT: 'Microsoft Corp' });
+    const peers = r.body.form.fields.peers;
+    expect(peers.items[0]).toMatchObject({ symbol: 'MSFT', name: 'Microsoft Corp', from: 'map' });
+    expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corp \(MSFT\)\. /);
+  });
+});
+
+describe('a reader that throws leaves the step and the form as they would be with no map', () => {
+  it.each([['peerMapSymbolsOf'], ['peerMapPeersOf']])('%s throws: the step succeeds, nothing is joined, nothing is marked, and the throw is logged', async (fn) => {
+    state.mapThrow = fn;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const o = await openForm('CEG');
+      searched();
+      state.turnQueue.push(CEG_FILL());
+      const r = await stepForm(o.body.session.sessionId, 1);
+      expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.form).toMatchObject({ state: 'complete', next: 'done', failedSteps: [] });
+      const peers = r.body.form.fields.peers;
+      expect(peers.items.map((p) => [p.symbol, p.from])).toEqual([['ETN', undefined], ['GEV', undefined]]);
+      expect(peers.confirmed).toBeUndefined();
+      expect(state.earnings[0].symbols).toEqual(['CEG', 'ETN', 'GEV']);
+      expect(logged.mock.calls.some((c) => String(c[0]).includes('the peer map read threw'))).toBe(true);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

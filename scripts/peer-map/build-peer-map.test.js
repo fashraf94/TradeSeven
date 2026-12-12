@@ -82,8 +82,27 @@ describe('all 39 links, kept and marked', () => {
       const row = rowById(src, l.linkId);
       expect(l.company).toEqual({ id: row.company_id, ticker: row.ticker });
       expect(l.other).toEqual(row.other_company_id || row.other_company_ticker ? { id: row.other_company_id || null, ticker: row.other_company_ticker || null } : null);
-      expect(l).toMatchObject({ pair: false, named: null, whenChosen: null, role: row.role ?? null, otherRole: row.other_role ?? null, linkType: row.link_type, expiresOn: row.expires_on });
+      expect(l).toMatchObject({ pair: false, whenChosen: null, role: row.role ?? null, otherRole: row.other_role ?? null, linkType: row.link_type, expiresOn: row.expires_on });
     }
+  });
+  it('a one-ended link keeps the passage that names its other end when that end is a listed company; an ORG: other end or none keeps none', () => {
+    const named = PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && x.named);
+    expect(named.map((l) => [l.linkId, l.other.ticker, l.named.passage, l.named.publishedDate, l.named.quoteStatus])).toEqual([
+      ['retail/ORG:TREEHOUSE/retail-ths-wmt', 'WMT', 'source_passage', '2025-02-14', VERIFIED],
+    ]);
+    expect(named[0].named.quote).toMatch(/our largest customer, Walmart Inc\. and its affiliates/);
+    const orgOther = PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && x.other && !x.other.ticker);
+    expect(orgOther.map((l) => [l.other.id, l.named])).toEqual([['ORG:COOLIT', null], ['ORG:US-SIGNAL', null], ['ORG:AEP-OHIO', null], ['ORG:TREEHOUSE', null]]);
+    expect(PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && !x.other).every((l) => l.named === null)).toBe(true);
+    // the reader still never returns it: it is not a pair
+    expect(PEER_MAP_LINKS.filter((x) => x.named && !x.pair)).toHaveLength(1);
+  });
+  it('a one-ended link whose listed other end no verified passage names keeps none', () => {
+    const src = source();
+    const row = rowById(src, 'retail/ORG:TREEHOUSE/retail-ths-wmt');
+    row.source_passage = 'Our largest customer accounted for about 24% of net sales.';
+    for (const e of row.evidence ?? []) e.passage = row.source_passage;
+    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'one_end', named: null });
   });
   it('the record is frozen', () => {
     expect(Object.isFrozen(PEER_MAP_LINKS)).toBe(true);
@@ -138,7 +157,7 @@ describe('the nine links with a listed company at both ends (decisions 1 and 2 o
     // the former name is tried only for its own company: on another ticker the same words name nothing
     expect(namesStockOf(quote, { symbol: 'KR', name: displayNameOf('KR') })).toBe(false);
   });
-  it('the roles decide a relation only for supplier and buyer, and two competitors (decision 1: an operator is not a buyer)', () => {
+  it('the roles decide a relation only for supplier and buyer (either way round) and for two competitors; an operator is not a buyer (decision 1)', () => {
     expect(Object.keys(RELATION_BY_ROLES)).toEqual(['supplier>buyer', 'buyer>supplier', 'competitor>competitor']);
     const src = source();
     const row = rowById(src, 'networking/AVGO/tomahawk-6-meta-icecube-design');
@@ -166,7 +185,8 @@ describe('reading the file strictly and forgivingly (rule 6)', () => {
     expect(one.named.passage).toBe(row.evidence.find((e) => e.quote_status === VERIFIED && /Microsoft/.test(e.passage)).passage_id);
     expect(one.named.quoteStatus).toBe(VERIFIED);
     for (const e of row.evidence) e.quote_status = 'paraphrase';
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null });
+    // named, but only in quotes that are not verified: no pair, nothing stored, and the mark says which
+    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
   });
   it('supporting_claims are never read, even when only they name the other company', () => {
     const src = source();
@@ -197,10 +217,11 @@ describe('reading the file strictly and forgivingly (rule 6)', () => {
     twice.connections[5].link_id = twice.connections[4].link_id;
     expect(() => peerMapOf(twice)).toThrow(`two connections share the link_id ${twice.connections[4].link_id}`);
   });
-  it('a link with no valid expires_on is kept, with none', () => {
+  it.each([['2027-02-30'], ['2027-13-01'], ['2027-02-32'], ['2027-00-10'], ['next spring'], [20270108], [null]])('a link whose expires_on is %j is kept, with none: never a reason to refuse the file', (bad) => {
     const src = source();
-    rowById(src, 'retail/GIS/retail-gis-wmt').expires_on = '2027-02-30';
+    rowById(src, 'retail/GIS/retail-gis-wmt').expires_on = bad;
     expect(linkById(peerMapOf(src).links, 'retail/GIS/retail-gis-wmt')).toMatchObject({ pair: true, expiresOn: null });
+    expect(peerMapOf(src).links).toHaveLength(39);
   });
   it('a listed end whose id is not its bare ticker makes no pair', () => {
     const src = source();

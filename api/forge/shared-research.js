@@ -81,7 +81,7 @@ import {
 import { buildFormSystemPrompt, renderFormUser, formFocusOf } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
 import { readEarningsDates, readLastClose } from '../_utils/sharedResearch/formMarket.js';
-import { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';
+import { peerMapPeersOf, peerMapSymbolsOf } from '../_utils/sharedResearch/peerMap.js';
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
@@ -1212,18 +1212,34 @@ async function stepForm(body, res, { db, uid }) {
   if (!turn.ok) return failed(turn.reason === 'aborted' ? 504 : 200, turn.reason, { turn, retrievalTally });
   if (Date.now() - t0 > DEADLINE_MS) return failed(504, 'deadline', { turn, retrievalTally });
 
+  // the peer map (beta task 1.4): read by code after the model's turn, on a pass-2 step, for the chosen stock on the
+  // session's list today; it widens the last step's earnings read and joins the peers once the form is final — the
+  // model never sees it. Its peers' names are read with the step's own, so a company has one name on the form (rule 7).
+  // A map that cannot be read leaves the form as it would be with no map: never the model's fault.
+  let readsMap = form.pass === 2 && Boolean(form.choice);
+  let mapSymbols = [];
+  try {
+    mapSymbols = readsMap ? peerMapSymbolsOf(form.choice.symbol) : [];
+  } catch (err) {
+    console.error('[shared-research] the peer map read threw:', err?.message || err);
+    readsMap = false;
+  }
+
   // The form's checks: one bad sentence or one bad finding never fails the step (rule 7).
-  const names = await namesFor(db, formSymbolsOf(turn.output, form, { universe }), session);
+  const formSymbols = formSymbolsOf(turn.output, form, { universe });
+  const names = await namesFor(db, [...formSymbols, ...mapSymbols.filter((s) => !formSymbols.includes(s))], session);
   const persistIso = new Date().toISOString();
   const todayEt = etDateOf(persistIso);
   const partnerExchangeId = randomUUID();
-  let checked;
   let mapPeers = null;
   try {
-    // the peer map (beta task 1.4): read by code after the model's turn, on a pass-2 step, for the chosen stock on the
-    // session's list today; it widens the last step's earnings read and joins the peers once the form is final — the
-    // model never sees it
-    mapPeers = form.pass === 2 && form.choice ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names }) : null;
+    mapPeers = readsMap ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names }) : null;
+  } catch (err) {
+    console.error('[shared-research] the peer map read threw:', err?.message || err);
+    mapPeers = null;
+  }
+  let checked;
+  try {
     checked = checkFormTurn(kind, turn.output, {
       form, session, record, items: fit.items, readAt: r && !r.error ? r.readAt : null, partnerExchangeId, nowIso: persistIso, todayEt,
       mintFindingId: newFindingId, universe, names, partnerName, observation, mapPeers,
