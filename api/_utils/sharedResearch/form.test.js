@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildFinding, FINDING_ID_PREFIX } from '../researchRecords/model.js';
-import { gameUniverse } from './companies.js';
+import { gameUniverse, namesCompany } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE, lookupGameName } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { RESEARCH_DIRECTORY } from '../researchDirectory.js';
@@ -2051,6 +2051,61 @@ describe('the third repair round, F: a link that names several companies', () =>
       const r = run(OBS_MSFT, [prop(MSFT, 'Product owner', own.findingId)], own, [ETN, MSFT], 8);
       expect(r.form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['MSFT', true]]);
       expect(r.form.candidates[0]).not.toHaveProperty('linkAlsoNames');
+    });
+
+    it('on the link step too: a waiting company the player named, and a waiting seller beside it, are tested as before F (review R8, P2)', () => {
+      const many = buys();
+      // the find step names them with no link, so each waits; the link step's entries then cite the one fact
+      const linkStep = (obs, waiting, links) => {
+        const first = run(obs, waiting.map((p) => prop(p, p === MSFT ? 'Product owner' : 'Supplier', null)), many);
+        expect(pendingOf(first)).toEqual(waiting.map((p) => [p.symbol, 'link_missing']));
+        const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+        return checkFormTurn('link', { findings: [], links: links.map((p) => ({ name: p.name, symbol: p.symbol, sells: `${p.name} sells or runs data center gear.`, ifRight: 'gains', link: many.findingId })), plain: 'x' },
+          ctxOf({ form: after, observation: obs, recordFindings: [many], prior: [7], items: [item(1)] }));
+      };
+      // both wait, the link entries in either order: neither is supported (the find step's refusal, on the link step)
+      for (const links of [[MSFT, ETN], [ETN, MSFT]]) {
+        const r = linkStep(OBS_MSFT, [MSFT, ETN], links);
+        expect(r.form.candidates).toEqual([]);
+        for (const s of ['MSFT', 'ETN']) expect(contextOf(r.form, s)).toMatchObject({ reason: 'link_names_many' });
+        // the control: a sentence that names neither, so F's support stands
+        expect(linkStep(OBS, [MSFT, ETN], links).form.candidates.map((c) => [c.symbol, c.linkAlsoNames]).sort()).toEqual([['ETN', ['MSFT']], ['MSFT', ['ETN']]]);
+      }
+      // the seller waits alone, the company the player named paid beside it and not proposed: refused, as before F
+      expect(contextOf(linkStep(OBS_MSFT, [ETN], [ETN]).form, 'ETN')).toMatchObject({ reason: 'link_names_many' });
+      expect(linkStep(OBS, [ETN], [ETN]).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['MSFT']]]);
+      // the company the player named waits alone, its paid seller beside it: refused, as before F
+      expect(contextOf(linkStep(OBS_MSFT, [MSFT], [MSFT]).form, 'MSFT')).toMatchObject({ reason: 'link_names_many' });
+      expect(linkStep(OBS, [MSFT], [MSFT]).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['MSFT', ['ETN']]]);
+    });
+
+    it('a company the player named by a listed everyday name ("Google", "Facebook") is named by the player for F too (review R8, P1)', () => {
+      for (const [said, buyer, fact] of [
+        ['Google is spending billions on new data centers.', { name: 'Alphabet', symbol: 'GOOGL' }, 'Google buys switchgear from Eaton for its data centers.'],
+        ['Facebook is spending billions on new data centers.', { name: 'Meta Platforms', symbol: 'META' }, 'Facebook buys switchgear from Eaton for its data centers.'],
+      ]) {
+        const many = earlier(7, { fact });
+        const paid = [ETN, buyer];
+        const b = prop(buyer, 'Product owner', many.findingId);
+        const etn = prop(ETN, 'Supplier', many.findingId);
+        // the sentence names the buyer only by its everyday name: namesCompany reads no such name, the strict name test does
+        expect([namesCompany(said, buyer), namesStockOf(said, buyer)], said).toEqual([false, true]);
+        for (const candidates of [[b, etn], [etn, b]]) {
+          const r = run(said, candidates, many, paid);
+          expect(r.form.candidates, said).toEqual([]);
+          expect(pendingOf(r), said).toEqual(candidates.map((p) => [p.symbol, 'link_names_many']));
+          // the control: a sentence that names neither, so F's support stands
+          expect(run(OBS, candidates, many, paid).form.candidates.map((c) => [c.symbol, c.linkAlsoNames]), said).toEqual(candidates.map((p) => [p.symbol, [p.symbol === 'ETN' ? buyer.symbol : 'ETN']]));
+        }
+        // the seller alone, the buyer paid beside it and not proposed
+        expect(pendingOf(run(said, [etn], many, paid)), said).toEqual([['ETN', 'link_names_many']]);
+        // on the link step: the buyer waits, then its link entry cites the fact
+        const first = run(said, [prop(buyer, 'Product owner', null)], many, paid);
+        const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+        const linked = checkFormTurn('link', { findings: [], links: [{ name: buyer.name, symbol: buyer.symbol, sells: `${buyer.name} sells or runs data center gear.`, ifRight: 'gains', link: many.findingId }], plain: 'x' },
+          ctxOf({ form: after, observation: said, recordFindings: [many], prior: [7], items: [item(1)] }));
+        expect(contextOf(linked.form, buyer.symbol), said).toMatchObject({ reason: 'link_names_many' });
+      }
     });
   });
 });

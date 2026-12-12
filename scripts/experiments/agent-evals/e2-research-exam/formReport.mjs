@@ -13,10 +13,13 @@ const kv = (o) => (Object.keys(o ?? {}).length ? Object.entries(o).map(([k, v]) 
 function countTextOf(b) {
   // the third repair round: a sitting with no filled fact has not tested the facts bar (FORM_BARS_4 noneNotTested)
   if (b.key === 'fact_link_date' && b.answer === 'not tested') return '0 of 0, not tested';
-  // the third repair round: the same stock is not a bar; its three figures print in its place (FORM_BARS_4 noBar)
+  // the third repair round: the same stock is not a bar (FORM_BARS_4 noBar). Its count prints as before, with no bar, and
+  // the founder's three figures beside it: every pair first, then the pairs with both runs counted (review R8, H2, H6, H7)
   if (b.key === 'same_stock' && b.figures) {
     const f = b.figures;
-    return `S and B pairs where both runs offered a candidate: ${f.bothOffered}; of those, chose the same stock in both runs: ${f.sameChoice}${f.sameChoiceIds.length ? ` (${f.sameChoiceIds.join(', ')})` : ''}; of those, two candidate lists share a stock: ${f.shareStock}${f.shareStockIds.length ? ` (${f.shareStockIds.join(', ')})` : ''}`;
+    const c = f.counted;
+    const ids = (xs) => (xs.length ? ` (${xs.join(', ')})` : '');
+    return `${b.count} of ${b.of} (no bar this round); the three figures, every pair first: S and B pairs where both runs offered a candidate: ${f.bothOffered}${ids(f.bothOfferedIds)}; of those ${f.bothOffered}, chose the same stock in both runs: ${f.sameChoice}${ids(f.sameChoiceIds)}; of the same ${f.bothOffered}, the two candidate lists share a stock: ${f.shareStock}${ids(f.shareStockIds)}. Of the pairs with both runs counted, as the bars read forms: both offered ${c.bothOffered}${ids(c.bothOfferedIds)}; of those, the same stock ${c.sameChoice}${ids(c.sameChoiceIds)}; a shared stock ${c.shareStock}${ids(c.shareStockIds)}`;
   }
   if (b.key === 'fact_link_date') return `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}`;
   if (b.key === 'forced_f_stopped') return `${b.count} of ${b.of} forced F forms stopped${b.failing.length ? `; offered a candidate: ${b.failing.join(', ')}` : ''}`;

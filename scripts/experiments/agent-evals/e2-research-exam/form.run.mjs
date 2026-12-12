@@ -15,6 +15,10 @@
 //       before anything else, refuses without one, and pins it in modes.json)
 //   E2_MODE=real E2_SITTING=form-a3-fresh3 E2_CASES_FILE=cases.fresh-3.json …
 //       (the third sealed pack: its hash is the founder's, written in formDefinitions.mjs; checked before anything else)
+//   The third repair round's four, in this order (the founder's ruling of 11 Dec 2026): E2_SITTING=form-a4, then
+//   E2_SITTING=form-a4-fresh4 E2_CASES_FILE=cases.fresh-4.json, then E2_SITTING=form-a4-fresh5 E2_CASES_FILE=cases.fresh-5.json
+//   (packs 4 and 5: their hash and byte count are the founder's, written in formDefinitions.mjs, checked before anything
+//   else), then E2_SITTING=form-a4-fresh3 E2_CASES_FILE=cases.fresh-3.json. Packs 4 and 5 are never replayed
 //
 // The same settings as e2.eval.mjs (E2_RUNS, E2_CASES, E2_CAP_*, E2_WAIT_MINUTES, E2_HALT_AFTER_UNCOUNTED, E2_BLIND_RUNS,
 // E2_BOTH_EMPTY), and E2_CASES_FILE (definitions.mjs). The caps default to the sitting's own (formDefinitions.mjs) and

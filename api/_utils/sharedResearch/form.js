@@ -753,10 +753,13 @@ function passOneOf(kind, output, x) {
   const besidePaid = (k) => inList(flow.paid, k) && !inList(flow.payers, k) && !markedLosing.some((l) => sameCompany(l, k));
   // F only ever adds (review D1): a company placed as a candidate on the find step because F let its link stand never
   // joins the names a later link is tested against. Before F that company waited outside them (this step's pending), so
-  // every other company is tested exactly as before. One that F supported and that then went to context for another
-  // reason (its sells line) is known, as it was before F (review, lens 4) (which names a link is tested against still follows the order the answer places them, as
-  // before this round). On the link step every waiting company is known from the start (x.pendingNames), so nothing
-  // changes there
+  // every other company is tested exactly as before. One that F supported and that then went to context with no sells
+  // line is known, as it was before F (review, lens 4). One whose sells line F's link removed is known too, where before
+  // F it waited: its line held a number that another verified finding or the player's words hold but its link's fact does
+  // not, and that fact could not stand in its place; F can then refuse a later link (review R8, P3: put to the founder;
+  // it fires in none of the 320 saved forms). Which names a link is tested against still follows the order the answer
+  // places them, as before this round. On the link step every waiting company is known from the start (x.pendingNames),
+  // so nothing changes there
   const widened = [];
   const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
   for (const raw of proposals) {
@@ -786,8 +789,13 @@ function passOneOf(kind, output, x) {
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
     // F gives no support on a fact that names a company the player named, as the candidate or beside it (F1r, the
     // founder's answer to S1 at the third repair round's STOP): such a link is tested as it was before F, so a buyer the
-    // player named never stands beside its seller, nor its seller beside it
-    const besideF = player ? () => false : (k) => besidePaid(k) && !namedByPlayer(k);
+    // player named never stands beside its seller, nor its seller beside it. F reads the player's sentence as it reads
+    // the fact's other names: namesCompany, or the strict name test with its listed everyday names ("Google" for
+    // Alphabet — review R8, P1). Only F reads it so: the named_by_player rule and the marks keep namesCompany, as before.
+    // Not read, as nowhere in the form: a two-letter symbol in a sentence ("GE"), a name in lower case ("google"), and a
+    // company the player named that no list of this step holds (review R8, P4) — each put to the founder
+    const byPlayerF = (k) => namedByPlayer(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name });
+    const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)

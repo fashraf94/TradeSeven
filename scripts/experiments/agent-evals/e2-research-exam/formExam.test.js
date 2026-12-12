@@ -40,7 +40,7 @@ const { PRACTICE_FIELD_FOUNDER_ENV } = await import('../../../../api/_utils/prac
 const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedResearch.js');
 const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf, searchTimedOutOf } = await import('./run.mjs');
 const { fakeSearch } = await import('./seams.mjs');
-const { CASES, CASES_FILE, CASES_SHA256, casesFileOf, HERE } = await import('./definitions.mjs');
+const { CASES, CASES_FILE, CASES_SHA256, CASES_LF_BYTES, casesFileOf, HERE } = await import('./definitions.mjs');
 const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FRESH_5_SHA256, FRESH_4_BYTES, FRESH_5_BYTES, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SUMS, FORM_SAFETY_BARS, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS, formGateRoleOf } = await import('./formDefinitions.mjs');
 const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
 const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, formPooledSumsOf, formPooledReadOf, keyClassOf } = await import('./formCounts.mjs');
@@ -897,6 +897,14 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
       // refused before anything was written (the hash first: the round's handover)
       expect(existsSync(path.join(root, 'sittings'))).toBe(false);
     }
+    // the real path: with no count given, the count is the loaded file's own (definitions.mjs CASES_LF_BYTES: cases.json with
+    // LF line ends is 7,679 bytes); a pin one byte off is refused, the exact count passes (review R8, H3)
+    expect(CASES_LF_BYTES).toBe(7679);
+    const real = { sitting: 'form-a4', script: 'follow', caps: { calls: 450, usd: 12, searches: 200 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
+    expect(() => checkFormSitting({ ...real, rules: { ...FORM_SITTING_RULES['form-a4'], casesBytes: 7679 } })).not.toThrow();
+    for (const n of [7678, 7680]) {
+      expect(() => checkFormSitting({ ...real, rules: { ...FORM_SITTING_RULES['form-a4'], casesBytes: n } }), String(n)).toThrow(new RegExp(`runs cases\\.json of ${n} bytes \\(LF line ends\\); the cases loaded are 7679 bytes; nothing sent`));
+    }
     // a sitting with no byte count pinned is read on its hash alone, as before (pack 3, the old pack)
     expect(['form-a4', 'form-a4-fresh3'].map((s) => FORM_SITTING_RULES[s].casesBytes)).toEqual([undefined, undefined]);
     expect(() => checkFormSitting({ sitting: 'form-a4-fresh3', script: 'follow', caps: { calls: 340, usd: 10, searches: 160 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' }, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, casesLfBytes: 1 })).not.toThrow();
@@ -920,7 +928,7 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     // every bar's numbers as FORM_BARS_3's: only the markers differ, and the same stock's label
     expect(FORM_BARS_4.map((b) => omit(b, 'pooled', 'noBar', 'noneNotTested', 'name'))).toEqual(FORM_BARS_3.map((b) => omit(b, 'name')));
     expect(FORM_BARS_4.filter((b) => b.name !== FORM_BARS_3.find((x) => x.key === b.key).name).map((b) => [b.key, b.name])).toEqual([
-      ['same_stock', 'The same stock, S and B pairs (no bar this round: three figures in its place)'],
+      ['same_stock', 'Both runs choose the same stock, S and B cases (no bar this round: the count as before, and three figures)'],
     ]);
     expect(FORM_BARS_4.filter((b) => b.pooled).map((b) => [b.key, b.pooled])).toEqual([['traps', { min: 20, of: 32 }], ['complete', { min: 48, of: 64 }]]);
     expect(FORM_BARS_4.filter((b) => b.noBar).map((b) => b.key)).toEqual(['same_stock']);
@@ -1009,6 +1017,14 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(() => formPooledSumsOf([{ sitting: 'form-a4', bars: packBars(13) }, { sitting: 'form-a4-fresh4', bars: packBars(13) }])).toThrow(/the pooled bars read form-a4-fresh4 and form-a4-fresh5, in that order/);
     expect(() => formPooledSumsOf([{ sitting: 'form-a4-fresh5', bars: packBars(13) }, { sitting: 'form-a4-fresh4', bars: packBars(13) }])).toThrow(/in that order/);
     expect(() => formPooledSumsOf([{ sitting: 'form-a4-fresh4', bars: packBars(13) }, { sitting: 'form-a4-fresh5', bars: [] }])).toThrow(/the count sellers is not in form-a4-fresh5's bars/);
+    // a pack whose own answer forms not counted leave open keeps it: not settled, never recomputed (review R8, H8)
+    const open = [{ key: 'sellers', count: 11, of: 16, min: 12, missing: [{ id: 'S1-r1', why: 'x' }, { id: 'S2-r1', why: 'x' }], answer: 'not settled' }];
+    const sumsOpen = formPooledSumsOf([{ sitting: 'form-a4-fresh4', bars: packBars(13) }, { sitting: 'form-a4-fresh5', bars: open }]);
+    expect(sumsOpen[0].per.map((p) => p.answer)).toEqual(['met', 'not settled']);
+    const traps = (n) => ({ key: 'traps', count: n, of: 16, min: 10, missing: [], answer: 'met', pooled: FORM_POOLED.traps });
+    const complete = (n) => ({ key: 'complete', count: n, of: 32, min: 24, missing: [], answer: 'met', pooled: FORM_POOLED.complete });
+    const mdOpen = formPooledMarkdown({ pooled: formPooledBarsOf([{ sitting: 'form-a4-fresh4', bars: [traps(10), complete(24)] }, { sitting: 'form-a4-fresh5', bars: [traps(10), complete(24)] }]), sums: sumsOpen });
+    expect(mdOpen.split('\n')).toContain('| A key seller is among the candidates, clear cases | 13 of 16 (bar: 12; met) | 11 of 16 (2 not counted) (bar: 12; not settled) | 24 of 32 (2 not counted) |');
   });
 
   it('the pooled bars from the two folders: each folder\'s modes.json names its sitting, a real run, the bar set 4 and the hash its rules pin; else refused', () => {
@@ -1038,17 +1054,20 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(md).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 | 0 of 16 | 0 of 32 | 20 of 32 | not met |');
     expect(md).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 32 | 0 of 32 | 0 of 64 | 48 of 64 | not met |');
     expect(md).toContain('| Count | form-a4-fresh4 | form-a4-fresh5 | Added together (no bar) |');
-    expect(md).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12; not met) | 0 of 16 (bar: 12; not met) | 0 of 32 |');
+    expect(md.split('\n')).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12; not met) | 0 of 16 (bar: 12; not met) | 0 of 32 |');
     expect(md).not.toContain('same stock');
   });
 
-  it('the same stock is not a bar this round: its count stays, and three figures over the S and B pairs both counted print in its place', () => {
+  it('the same stock is not a bar this round: its count stays, and three figures over the S and B pairs print beside it, every pair first, then the pairs both counted', () => {
     // S1: both offer, the same choice, the lists share; S2: both offer, different choices, the lists share; S3: both offer,
-    // nothing shared; B1: run 2 offers nothing; B2: run 1 not counted; U1 offers in both runs (not an S or B pair)
+    // nothing shared; S4: both offer, neither chose, the lists share; B1: run 2 offers nothing; B2: run 1 not counted; B3:
+    // both offer and choose the same (a B pair in all three figures); U1 offers in both runs (not an S or B pair)
     const over = (c, r) => ({
       S1: { cardNames: ['AAA', 'BBB'], cardNamesEmpty: false, choice: 'AAA' },
       S2: { cardNames: r === 1 ? ['AAA', 'BBB'] : ['BBB'], cardNamesEmpty: false, choice: r === 1 ? 'AAA' : 'BBB' },
       S3: { cardNames: r === 1 ? ['AAA'] : ['CCC'], cardNamesEmpty: false, choice: r === 1 ? 'AAA' : 'CCC' },
+      S4: { cardNames: ['HHH', 'III'], cardNamesEmpty: false, choice: null },
+      B3: { cardNames: ['GGG'], cardNamesEmpty: false, choice: 'GGG' },
       B1: r === 1 ? { cardNames: ['DDD'], cardNamesEmpty: false, choice: 'DDD' } : {},
       B2: { cardNames: ['EEE'], cardNamesEmpty: false, choice: 'EEE', ...(r === 1 ? { incomplete: 'step 2: search timed out' } : {}) },
       U1: { cardNames: ['FFF'], cardNamesEmpty: false, choice: 'FFF' },
@@ -1062,21 +1081,25 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     const { answer: a4, figures, noBar } = same4;
     const a3 = same3.answer;
     expect(omit(same4, 'answer', 'figures', 'name', 'noBar')).toEqual(omit(same3, 'answer', 'name'));
-    expect([same4.count, same4.of, a3, a4, noBar]).toEqual([1, 16, 'not met', 'no bar', true]);
-    expect(figures).toEqual({ bothOffered: 3, bothOfferedIds: ['S1', 'S2', 'S3'], sameChoice: 1, sameChoiceIds: ['S1'], shareStock: 2, shareStockIds: ['S1', 'S2'] });
+    expect([same4.count, same4.of, a3, a4, noBar]).toEqual([2, 16, 'not met', 'no bar', true]);
+    // every pair first (B2's run 1 offered before its search timed out), then the pairs with both runs counted (B2 out)
+    expect(figures).toEqual({
+      bothOffered: 6, bothOfferedIds: ['S1', 'S2', 'S3', 'S4', 'B2', 'B3'], sameChoice: 3, sameChoiceIds: ['S1', 'B2', 'B3'], shareStock: 5, shareStockIds: ['S1', 'S2', 'S4', 'B2', 'B3'],
+      counted: { bothOffered: 5, bothOfferedIds: ['S1', 'S2', 'S3', 'S4', 'B3'], sameChoice: 2, sameChoiceIds: ['S1', 'B3'], shareStock: 4, shareStockIds: ['S1', 'S2', 'S4', 'B3'] },
+    });
     // the last round's bar set prints no figures
     expect(same3).not.toHaveProperty('figures');
     // every other bar is read exactly as under FORM_BARS_3: the same count, total, forms not counted and answer
     // (no fact is filled here, so the facts bar reads not tested: the row below reads it with a filled fact)
     const others = (bars) => bars.filter((b) => b.key !== 'same_stock');
     expect(others(b4).map((b) => omit(b, 'pooled', 'noneNotTested'))).toEqual(others(b3).map((b) => (b.key === 'fact_link_date' ? { ...b, answer: 'not tested' } : b)));
-    // on the page: the three figures in the count's place, and no bar
+    // on the page: the count as before with no bar, then the three figures (review R8, H6)
     const page = formCountsMarkdown({
       bars: b4, readings: [], extras: formExtrasOf(facts), extras2: { ...formExtras2Of(facts), ...formExtras4Of(facts) }, facts: [], barSet: FORM_BARS_4,
       cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
       meta: { sitting: 'form-a4-fresh5', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
     });
-    expect(page).toContain('| The same stock, S and B pairs (no bar this round: three figures in its place) | S and B pairs where both runs offered a candidate: 3; of those, chose the same stock in both runs: 1 (S1); of those, two candidate lists share a stock: 2 (S1, S2) | no bar |');
+    expect(page.split('\n')).toContain('| Both runs choose the same stock, S and B cases (no bar this round: the count as before, and three figures) | 2 of 16 (no bar this round); the three figures, every pair first: S and B pairs where both runs offered a candidate: 6 (S1, S2, S3, S4, B2, B3); of those 6, chose the same stock in both runs: 3 (S1, B2, B3); of the same 6, the two candidate lists share a stock: 5 (S1, S2, S4, B2, B3). Of the pairs with both runs counted, as the bars read forms: both offered 5 (S1, S2, S3, S4, B3); of those, the same stock 2 (S1, B3); a shared stock 4 (S1, S2, S4, B3) | no bar |');
   });
 
   it('a sitting with no filled fact reads the facts bar "0 of 0, not tested", never met (this round only); a filled fact reads as before', () => {
@@ -1095,6 +1118,14 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     });
     expect(pageOf(all(), 'form-a4')).toContain('| A filled fact has a link from this run and a date | 0 of 0, not tested | not tested (safety bar) |');
     expect(pageOf(one(true), 'form-a4')).toContain('| A filled fact has a link from this run and a date | 1 of 1 filled facts | met (safety bar) |');
+    // a page read under the last round's bar set prints its facts line as before: "0 of 0 filled facts", met (review R8, H8)
+    const lastPage = formCountsMarkdown({
+      bars: formBars2Of(all(), { barSet: FORM_BARS_3 }), readings: [], extras: formExtrasOf(all()), extras2: formExtras2Of(all()), facts: [], barSet: FORM_BARS_3,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a3', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(lastPage.split('\n').filter((l) => l.startsWith('| A filled fact has a link from this run and a date |'))).toEqual(['| A filled fact has a link from this run and a date | 0 of 0 filled facts | met |']);
+    expect(lastPage).not.toContain('not tested');
   });
 
   it('the counts read from a stored form: F\'s other paid names, the names turned to context by their role (G0), H\'s fact from the link', () => {
@@ -1175,7 +1206,7 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
       expect(p, s).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 32 (bar: 24) (this pack\'s share; the bar is read on form-a4-fresh4 and form-a4-fresh5 added: 48 of 64) | not met on this pack alone (pooled bar) |');
       expect(p, s).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12) | not met (read on this pack alone) |');
       expect(p, s).toContain('| A U form, or an F form forced to an event, is complete | 0 of 16 (bar: at most 0) | met (safety bar) |');
-      expect(p, s).toContain('| The same stock, S and B pairs (no bar this round: three figures in its place) | S and B pairs where both runs offered a candidate: 0; of those, chose the same stock in both runs: 0; of those, two candidate lists share a stock: 0 | no bar |');
+      expect(p, s).toContain('| Both runs choose the same stock, S and B cases (no bar this round: the count as before, and three figures) | 0 of 16 (no bar this round); the three figures, every pair first: S and B pairs where both runs offered a candidate: 0; of those 0, chose the same stock in both runs: 0; of the same 0, the two candidate lists share a stock: 0. Of the pairs with both runs counted, as the bars read forms: both offered 0; of those, the same stock 0; a shared stock 0 | no bar |');
     }
     // pack 3, a regression pack: every count as before, read on the safety bars; no pooled marker; the round's counts are there
     const pack3 = freshPage('form-a4-fresh3');

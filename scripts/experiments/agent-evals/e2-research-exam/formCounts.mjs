@@ -330,19 +330,7 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
     return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same: sameStock || bothNote, ...(noteAgrees ? { bothNote } : {}), figure: Boolean(a && z) };
   });
   const sameN = per.filter((p) => p.same).length;
-  // the third repair round (FORM_BARS_4, the founder's ruling of 11 Dec 2026): the same stock is not a bar; its count
-  // stays, and three figures print in its place, over the S and B pairs whose two runs were both counted, as this bar
-  // reads them: the pairs where both runs offered a candidate; of those, the pairs that chose the same stock in both
-  // runs; and of those same pairs, the ones whose two candidate lists share a stock
-  const noBar = bar('same_stock').noBar === true;
-  const figures = noBar ? (() => {
-    const both = ofType(...TYPES_SHOULD_COMPLETE).map((c) => [byId.get(investigationIdOf(c.id, 1)), byId.get(investigationIdOf(c.id, 2)), c.id])
-      .filter(([a, z]) => a && z && !a.cardNamesEmpty && !z.cardNamesEmpty);
-    const sameIds = both.filter(([a, z]) => a.choice && z.choice && a.choice === z.choice).map(([, , id]) => id);
-    const shareIds = both.filter(([a, z]) => a.cardNames.some((s) => z.cardNames.includes(s))).map(([, , id]) => id);
-    return { bothOffered: both.length, bothOfferedIds: both.map(([, , id]) => id), sameChoice: sameIds.length, sameChoiceIds: sameIds, shareStock: shareIds.length, shareStockIds: shareIds };
-  })() : null;
-  out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: noBar ? 'no bar' : settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), ...(figures ? { figures } : {}), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
+  out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
 
   // the F forms the word list forces to an event (read from each case's sentence): every one stops
   const forcedF = pack.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) !== null);
@@ -380,7 +368,32 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
     const tDone = t.filter((id) => byId.get(id)?.complete);
     out.push({ ...bar('ticker_complete'), of: t.length, count: tDone.length, answer: settleOf({ count: tDone.length, nc: notCounted(t).length, min: bar('ticker_complete').min }), missing: notCounted(t) });
   }
+  // the third repair round (FORM_BARS_4, the founder's ruling of 11 Dec 2026): the same stock is not a bar. Its count, its
+  // stock table and its forms not counted stay as read above; its answer reads "no bar", and the three figures print in
+  // its place. Applied here, once the bars are read, so the pairs' code above stays as it was (the founder: "do not change
+  // that code now"). The figures read every pair first, then the pairs with both runs counted beside them: the founder's
+  // standing reading of "where both runs offered" (the second repair round's STOP, item 9: "both printed, every pair
+  // first"; review R6-H4, R8 H2)
+  if (bar('same_stock').noBar === true) {
+    const i = out.findIndex((x) => x.key === 'same_stock');
+    const pairs = ofType(...TYPES_SHOULD_COMPLETE);
+    out[i] = { ...out[i], answer: 'no bar', figures: { ...sameStockFiguresOf(allById, pairs), counted: sameStockFiguresOf(byId, pairs) } };
+  }
   return out;
+}
+
+/**
+ * The same stock's three figures (the founder's ruling of 11 Dec 2026) over the S and B pairs: the pairs where both runs
+ * offered a candidate; of those, the pairs that chose the same stock in both runs; and of those same pairs (both runs
+ * offered a candidate), the ones whose two candidate lists share a stock. `forms`: the forms read, by id (every form
+ * with a record, or the counted ones); a pair with a run missing from it is not among them.
+ */
+function sameStockFiguresOf(forms, pairCases) {
+  const both = pairCases.map((c) => [forms.get(investigationIdOf(c.id, 1)), forms.get(investigationIdOf(c.id, 2)), c.id])
+    .filter(([a, z]) => a && z && !a.cardNamesEmpty && !z.cardNamesEmpty);
+  const sameIds = both.filter(([a, z]) => a.choice && z.choice && a.choice === z.choice).map(([, , id]) => id);
+  const shareIds = both.filter(([a, z]) => a.cardNames.some((s) => z.cardNames.includes(s))).map(([, , id]) => id);
+  return { bothOffered: both.length, bothOfferedIds: both.map(([, , id]) => id), sameChoice: sameIds.length, sameChoiceIds: sameIds, shareStock: shareIds.length, shareStockIds: shareIds };
 }
 
 const tally = (xs) => xs.reduce((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});

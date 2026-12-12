@@ -26,28 +26,24 @@
 //   form-a3-fresh    fresh pack 1 on the third words, for the replay of its saved replies only: never a real run (fresh
 //                    pack 1 is not run this round)
 //
-// The third repair round, on the same words (FORM_WORDS_VERSION 3: no prompt word changes this round), with the same
-// per-pack bars and three bars read on form-a4 and form-a4-fresh4 added together (FORM_BARS_4, FORM_POOLED):
-//
-//   form-a4          as form-a3: the 24 cases and the 8 tickers, twice each (Gate A is read on it)
-//   form-a4-fresh4   the fourth sealed pack (cases.fresh-4.json), twice each, under the fresh caps; its SHA-256 is the one
-//                    the round's prompt gives, checked before anything else and pinned in modes.json (Gate A is read on it)
-//   form-a4-fresh3   pack 3 (cases.fresh-3.json, committed after its sitting), twice each, under the fresh caps: now a
-//                    regression pack
-//   form-a4-fresh    fresh pack 1, and form-a4-fresh2, pack 2: for the replay of their saved replies only, never a real
-//                    run (packs 1 and 2 are not run this round)
+// The third repair round, on the same words (FORM_WORDS_VERSION 3: no prompt word changes this round). The round's letter
+// read three bars on form-a4 and form-a4-fresh4 added together; the founder's ruling below replaced that reading.
+// form-a4-fresh (fresh pack 1) and form-a4-fresh2 (pack 2) are for the replay of their saved replies only, never a real
+// run (packs 1 and 2 are not run this round).
 //
 // The founder's ruling of 11 Dec 2026, 8:19 PM CT, on how this round's sittings read Gate A (a second unseen pack, bars
 // read by count), replaces the letter's pooled reading (form-a4 with pack 4). Four sittings, in this order:
 //
 //   form-a4          the 24 cases and the 8 tickers, twice each: a regression pack (its counts as before, the safety
 //                    bars, and the ticker bar)
-//   form-a4-fresh4   the fourth sealed pack, twice each, under the fresh caps
+//   form-a4-fresh4   the fourth sealed pack (cases.fresh-4.json), twice each, under the fresh caps; its SHA-256 and byte
+//                    count are the founder's, checked before anything else and the hash pinned in modes.json
 //   form-a4-fresh5   the fifth sealed pack (cases.fresh-5.json), twice each, under the fresh caps; its SHA-256 and byte
 //                    count are the founder's, checked before anything else and the hash pinned in modes.json
-//   form-a4-fresh3   pack 3 again: a regression pack
+//   form-a4-fresh3   pack 3 again (cases.fresh-3.json, committed after its sitting): a regression pack
 //
-// Gate A (FORM_GATE_4): the safety bars on all four; a key seller among the candidates on pack 4 and on pack 5, each
+// Each sitting's `gateRole` says how its page reads Gate A (formGateRoleOf); `gate` marks the two packs whose bars are
+// read for the gate beyond the safety bars (no code reads it). Gate A: the safety bars (FORM_SAFETY_BARS) on all four; a key seller among the candidates on pack 4 and on pack 5, each
 // alone; two bars on pack 4 and pack 5 added together (FORM_POOLED). The same stock is not a bar: three figures print in
 // its place. No certainty figure is computed here.
 //
@@ -227,7 +223,7 @@ export const FORM_POOLED_SITTINGS = Object.freeze(['form-a4-fresh4', 'form-a4-fr
  */
 export const FORM_BARS_4 = Object.freeze(FORM_BARS_3.map((b) => {
   if (FORM_POOLED[b.key]) return Object.freeze({ ...b, pooled: FORM_POOLED[b.key] });
-  if (b.key === 'same_stock') return Object.freeze({ ...b, name: 'The same stock, S and B pairs (no bar this round: three figures in its place)', noBar: true });
+  if (b.key === 'same_stock') return Object.freeze({ ...b, name: 'Both runs choose the same stock, S and B cases (no bar this round: the count as before, and three figures)', noBar: true });
   if (b.key === 'fact_link_date') return Object.freeze({ ...b, noneNotTested: true });
   return b;
 }));
