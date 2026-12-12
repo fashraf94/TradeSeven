@@ -13,7 +13,7 @@
 
 import { factsOf, keptFindingsOf, readingsOf, investigationIdOf, caseById, NOT_SETTLED } from './counts.mjs';
 import { CASES, CASE_TYPES } from './definitions.mjs';
-import { TICKER_CASES, FORM_BARS, FORM_BARS_2, FORM_BARS_4, FORM_POOLED, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
+import { TICKER_CASES, FORM_BARS, FORM_BARS_2, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SITTINGS, FORM_SITTING_RULES, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { sameCompany, eventWordOf, companyOf } from '../../../../api/_utils/sharedResearch/form.js';
@@ -473,14 +473,18 @@ export function formExtras4Of(facts) {
  * The third repair round's pooled bars (formDefinitions.mjs FORM_POOLED): each pack's own reading of the bar, from its
  * own bars (formBars2Of with FORM_BARS_4), added together — never the two packs' facts joined, as both packs use the same
  * case ids, and the same-stock pairs would cross packs. A form a pack did not count stays not counted in the sum, and
- * leaves the pooled bar "not settled" where it could change it. `packs`: [{ sitting, bars }], in FORM_POOLED_SITTINGS
- * order. The pooled number of forms must be the bar's own (80, 32, 32), or the reading refuses.
+ * leaves the pooled bar "not settled" where it could change it. `packs`: [{ sitting, bars }], exactly the sittings of
+ * FORM_POOLED_SITTINGS in that order, each bar carrying its pooled marker (bars read under FORM_BARS_4); the pooled number
+ * of forms must be the bar's own (80, 32, 32). Anything else is refused, never read (review: pack 3 has pack 4's totals).
  */
-export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BARS_4 } = {}) {
+export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BARS_4, sittings = FORM_POOLED_SITTINGS } = {}) {
+  const named = (packs ?? []).map((p) => p.sitting);
+  if (named.join(',') !== sittings.join(',')) throw new Error(`e2: the pooled bars read ${sittings.join(' and ')}, in that order, not ${named.join(', ') || 'nothing'}`);
   return Object.entries(pooled).map(([key, p]) => {
     const per = packs.map(({ sitting, bars }) => {
       const b = (bars ?? []).find((x) => x.key === key);
       if (!b) throw new Error(`e2: the pooled bar ${key} is not in ${sitting}'s bars`);
+      if (JSON.stringify(b.pooled ?? null) !== JSON.stringify(p)) throw new Error(`e2: ${sitting}'s bar ${key} was not read under the pooled bar set (FORM_BARS_4)`);
       return { sitting, count: b.count, of: b.of, notCounted: (b.missing ?? []).length, answer: b.answer };
     });
     const count = per.reduce((n, x) => n + x.count, 0);
@@ -489,6 +493,28 @@ export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BA
     if (of !== p.of) throw new Error(`e2: the pooled bar ${key} reads ${of} forms, not ${p.of}`);
     return { key, name: barSet.find((b) => b.key === key)?.name ?? key, min: p.min, of, count, notCounted: nc, answer: settleOf({ count, nc, min: p.min }), per };
   });
+}
+
+/**
+ * The pooled bars from the two sittings' own folders, after the sittings ran (the third repair round's gate): each
+ * folder's modes.json must name its sitting (FORM_POOLED_SITTINGS, in that order), the mode asked for (`real` for the
+ * gate), the bar set 4, and the cases hash its rules pin; then its bars.json is read and the packs are added
+ * (formPooledBarsOf). `readJson(folder, file)` reads one file; a missing or wrong folder is refused, never read.
+ */
+export function formPooledReadOf(folders, { readJson, mode = 'real', rules = FORM_SITTING_RULES, sittings = FORM_POOLED_SITTINGS } = {}) {
+  if (!Array.isArray(folders) || folders.length !== sittings.length) throw new Error(`e2: the pooled bars read ${sittings.length} folders: ${sittings.join(' and ')}`);
+  const packs = folders.map((folder, i) => {
+    const want = sittings[i];
+    const modes = readJson(folder, 'modes.json');
+    const why = modes?.sitting !== want ? `it holds the sitting ${modes?.sitting ?? 'none'}`
+      : modes.mode !== mode ? `it is a ${modes.mode} run, not ${mode}`
+        : modes.bars !== 4 ? `its bar set is ${modes.bars ?? 'none'}, not 4`
+          : modes.casesSha256Pinned !== rules[want]?.casesSha256 ? `its cases were checked against ${modes.casesSha256Pinned ?? 'no hash'}, not ${rules[want]?.casesSha256}`
+            : null;
+    if (why) throw new Error(`e2: the folder ${folder} is not ${want}'s ${mode} run: ${why}`);
+    return { sitting: want, bars: readJson(folder, 'bars.json')?.bars };
+  });
+  return formPooledBarsOf(packs, { sittings });
 }
 
 /**

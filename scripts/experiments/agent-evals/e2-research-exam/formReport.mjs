@@ -5,7 +5,7 @@
 
 import { RECORD_SCHEMA } from './harness.mjs';
 import { CASE_TYPES, CASES } from './definitions.mjs';
-import { FORM_BARS } from './formDefinitions.mjs';
+import { FORM_BARS, FORM_POOLED_SITTINGS } from './formDefinitions.mjs';
 
 const kv = (o) => (Object.keys(o ?? {}).length ? Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ') : 'none');
 
@@ -20,6 +20,18 @@ function countTextOf(b) {
 const md = (t) => String(t ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '/').trim();
 const list = (xs) => (xs?.length ? xs.join(', ') : 'none');
 
+/**
+ * The third repair round's pooled bars as markdown (formCounts.mjs formPooledReadOf's reading): each pack's own figure
+ * beside the pooled one, as the round's letter asks.
+ */
+export function formPooledMarkdown(pooled) {
+  const [a, b] = pooled[0].per.map((x) => x.sitting);
+  const L = ['## The pooled bars (form-a4 and form-a4-fresh4 added together)', '', `| Bar | ${a} | ${b} | Added together | Bar | Answer |`, '|---|---|---|---|---|---|'];
+  const cell = (x) => `${x.count} of ${x.of}${x.notCounted ? ` (${x.notCounted} not counted)` : ''}`;
+  for (const p of pooled) L.push(`| ${p.name} | ${cell(p.per[0])} | ${cell(p.per[1])} | ${cell(p)} | ${p.min} of ${p.of} | ${p.answer} |`);
+  return `${L.join('\n')}\n`;
+}
+
 /** The form sitting's counts: the bars, the original readings beside them, the extra counts, causes, every form, cost. */
 export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger, modes, meta, barSet = null, extras2 = null }) {
   const L = [];
@@ -33,8 +45,10 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
   }
   for (const b of bars) {
     const count = extras2 ? countTextOf(b) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
-    // the third repair round: a pooled bar's pack count is information; the gate reads the two packs added (FORM_POOLED)
-    L.push(`| ${b.name} | ${count}${b.pooled ? ` (this pack's share; the bar is read on form-a4 and form-a4-fresh4 added: ${b.pooled.min} of ${b.pooled.of})` : ''} | ${b.pooled ? `${b.answer} on this pack alone (pooled bar)` : b.answer} |`);
+    // the third repair round: on the two pooled sittings' pages, a pooled bar's pack count is information; the gate reads
+    // the two packs added (FORM_POOLED). Pack 3, a regression pack, reads its bars as before (review: not in the pooling)
+    const pooled = b.pooled && FORM_POOLED_SITTINGS.includes(meta.sitting) ? b.pooled : null;
+    L.push(`| ${b.name} | ${count}${pooled ? ` (this pack's share; the bar is read on form-a4 and form-a4-fresh4 added: ${pooled.min} of ${pooled.of})` : ''} | ${pooled ? `${b.answer} on this pack alone (pooled bar)` : b.answer} |`);
   }
   const skipped = (barSet ?? FORM_BARS).filter((b) => !bars.some((x) => x.key === b.key)).map((b) => b.name);
   if (skipped.length) L.push('', `Not in this sitting: ${skipped.join('; ')}.`);
@@ -87,7 +101,7 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     const byKey = (x) => `key seller ${x['key seller']}, also fine ${x['also fine']}, other ${x.other}${x.traps.length ? ` (traps among the other: ${x.traps.join(', ')})` : ''}`;
     L.push('## The third repair round\'s counts (no bar)', '');
     L.push(`- F: candidates whose link was supported by a finding that names another paid company, by form: ${list(extras2.fLinkedByForm)}`);
-    L.push(`- F: those candidates, by the key: ${byKey(extras2.fAddedByKey)}`);
+    L.push(`- F: those candidates, by the key (an upper bound on what F added: a later link step might have supported some of them without F; the replay of saved forms reads the difference): ${byKey(extras2.fAddedByKey)}`);
     L.push('- G: G0 stands (G1 failed the replay\'s safety test), so no candidate is kept by its role from the flow');
     L.push(`- G: names still turned to context by their role, with the role: ${list(extras2.roleContextByForm)}`);
     L.push(`- H: facts taken from the link finding, by form and case (own_line: the form's own line was cited; undated: a source with no publication date was cited): ${list(extras2.hFactByForm)}; by case: ${kv(extras2.hFactByCase)}`);

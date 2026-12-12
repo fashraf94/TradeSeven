@@ -742,7 +742,9 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
     const rel = ok.findings.find((f) => f.findingId === ok.form.candidates[0].findingId);
     const fill = checkFormTurn('fill', { findings: [], fact: rel.findingId, plain: 'x' }, ctxOf({ form: chosen, observation: OBS, recordFindings: ok.findings, prior: [1], items: [] }));
     const linkFinding = ok.findings.find((f) => f.findingId === ok.form.candidates[0].linkFindingId);
-    expect(fill.form.fields.fact).toMatchObject({ state: 'filled', findingId: linkFinding.findingId, text: linkFinding.fact, fromLink: 'own_line', citedFindingId: rel.findingId });
+    // the fact shows the link finding's fact without its role, as the record's projection does (review D6)
+    expect(linkFinding.fact).toBe(`Other · ${eatonLink.fact}`);
+    expect(fill.form.fields.fact).toMatchObject({ state: 'filled', findingId: linkFinding.findingId, text: eatonLink.fact, fromLink: 'own_line', citedFindingId: rel.findingId });
     expect(fill.form.fields.fact.findingId).not.toBe(rel.findingId);
     expect(fill.form.fields.fact.text).not.toBe(rel.fact);
   });
@@ -1897,6 +1899,56 @@ describe('the third repair round, F: a link that names several companies', () =>
     expect(linked2.form.candidates.map((c) => [c.symbol, c.linkFound, c.linkAlsoNames])).toEqual([['ETN', 'link_step', ['GEV', 'PWR']], ['GEV', 'link_step', ['ETN', 'PWR']]]);
   });
 
+  it('review D1: F only adds, whatever the order of the answer: a company F let stand never refuses one tested after it', () => {
+    // GE Vernova is not in the flow; Eaton is paid. One finding names both. GE Vernova's link stands by F (its beside
+    // name is paid and gains). Eaton's link names GE Vernova, which before F waited outside the known names on this step,
+    // so Eaton is tested as before and stands alone: in both orders, both are candidates
+    const pair = earlier(10, { fact: 'Eaton and GE Vernova sell power gear to data center builders.' });
+    const flow = { payers: [], bought: 'x', paid: [sellers[0]] };
+    const etn = proposalOf(sellers[0], pair.findingId);
+    const gev = proposalOf(sellers[1], pair.findingId);
+    const run = (candidates) => checkFormTurn('find', findOut({ flow, candidates }), ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [pair], prior: [10], items: [item(1)] }));
+    const orders = [[gev, etn], [etn, gev]].map((cs) => run(cs).form);
+    for (const form of orders) {
+      expect(form.candidates.map((c) => c.symbol).sort()).toEqual(['ETN', 'GEV']);
+      expect(form.candidates.find((c) => c.symbol === 'GEV').linkAlsoNames).toEqual(['ETN']);
+      expect(form.candidates.find((c) => c.symbol === 'ETN')).not.toHaveProperty('linkAlsoNames');
+      expect(form.pending).toEqual([]);
+    }
+    // the control: a candidate placed before Eaton with a link of its own (F does nothing for it) still refuses Eaton's
+    // link when Eaton's fact names it and it is outside the flow, as before F
+    const gevOwn = earlier(11, { fact: 'GE Vernova sells turbines to data center builders.' });
+    const ctl = checkFormTurn('find', findOut({ flow, candidates: [proposalOf(sellers[1], gevOwn.findingId), etn] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [pair, gevOwn], prior: [10, 11], items: [item(1)] }));
+    expect(ctl.form.candidates.map((c) => c.symbol)).toEqual(['GEV']);
+    expect(pendingOf(ctl)).toEqual([['ETN', 'link_names_many']]);
+  });
+
+  it('a paid name this step proposes with no mark refuses the link, as a loser does (B: no mark is not gains)', () => {
+    const many = earlier(7, { fact: ALL });
+    const two = sellers.slice(0, 2).map((p) => proposalOf(p, many.findingId));
+    const r = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [...two, proposalOf(sellers[2], many.findingId, { ifRight: null })] }), many);
+    expect(r.form.candidates).toEqual([]);
+    expect(pendingOf(r)).toEqual([['ETN', 'link_names_many'], ['GEV', 'link_names_many']]);
+    // the control: the same name marked gains stands beside them
+    const g = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [...two, proposalOf(sellers[2], many.findingId)] }), many);
+    expect(g.form.candidates.map((c) => c.symbol)).toEqual(['ETN', 'GEV', 'PWR']);
+  });
+
+  it('review D3: a link entry marking a paid name as losing refuses the link, even when that name is not waiting', () => {
+    const many = earlier(7, { fact: ALL });
+    const first = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: sellers.slice(0, 2).map((p) => proposalOf(p, null)) }), many);
+    const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+    const links = sellers.slice(0, 2).map((p) => ({ name: p.name, symbol: p.symbol, sells: `${p.name} sells power gear to data center builders.`, ifRight: 'gains', link: many.findingId }));
+    const run = (ifRight) => checkFormTurn('link', { findings: [], links: [...links, { name: 'Quanta Services', symbol: 'PWR', sells: 'Quanta builds power lines.', ifRight, link: many.findingId }], plain: 'x' },
+      ctxOf({ form: after, observation: OBS, recordFindings: [many], prior: [7], items: [item(1)] }));
+    const loses = run('loses');
+    expect(loses.form.candidates).toEqual([]);
+    for (const s of ['ETN', 'GEV']) expect(contextOf(loses.form, s)).toMatchObject({ reason: 'link_names_many' });
+    // the control: the same entry marked gains leaves both links standing
+    expect(run('gains').form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
+  });
+
   it('a known name outside the flow refuses the link, as before; the same name paid in the flow does not', () => {
     const both = earlier(9, { fact: 'Eaton and Intel sell gear to data center builders.' });
     const run = (flow, context) => {
@@ -1953,11 +2005,11 @@ describe('the third repair round, H: the one dated fact', () => {
   const gev = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells turbines that data center builders pay for.', ifRight: 'gains', link: 't2' };
   const OWN_LINE = 'The fact it cited was the form\'s own line, so the fact is the source that confirmed the company.';
   /** Two candidates (ETN, GEV), the agent's choice ETN. `linkDate`: the publication date of ETN's link's item. */
-  function chosenForm({ linkDate = '2026-12-01T00:00:00.000Z' } = {}) {
+  function chosenForm({ linkDate = '2026-12-01T00:00:00.000Z', gevDate } = {}) {
     const find = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }] }, findings: [eatonLink, gevLink], candidates: [eaton, gev] }),
-      ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1, { date: linkDate }), item(2)] }));
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1, { date: linkDate }), gevDate === undefined ? item(2) : item(2, { date: gevDate })] }));
     const settled = settleFormStep(find.form, { todayEt: TODAY, step: step(), findingsById: byId(find.findings), nowIso: NOW });
-    return { find, form: chooseIn(settled, { agent: true }, { universe, names }).form, prior: [[1, linkDate], 2] };
+    return { find, form: chooseIn(settled, { agent: true }, { universe, names }).form, prior: [[1, linkDate], gevDate === undefined ? 2 : [2, gevDate]] };
   }
   const own = (find, symbol) => find.form.candidates.find((c) => c.symbol === symbol);
   const fill = ({ find, form, prior }, fact, { findings = [], items = [] } = {}) => checkFormTurn('fill', { findings, fact, plain: 'x' }, ctxOf({ form, observation: OBS, recordFindings: find.findings, prior, items }));
@@ -1966,8 +2018,14 @@ describe('the third repair round, H: the one dated fact', () => {
     const c = chosenForm();
     const r = fill(c, own(c.find, 'ETN').findingId);
     expect(r.form.fields.fact).toMatchObject({
-      state: 'filled', findingId: own(c.find, 'ETN').linkFindingId, text: c.find.findings.find((f) => f.findingId === own(c.find, 'ETN').linkFindingId).fact, url: url(1), publishedDate: '2026-12-01', fromLink: 'own_line', citedFindingId: own(c.find, 'ETN').findingId,
+      state: 'filled', findingId: own(c.find, 'ETN').linkFindingId, text: eatonLink.fact, url: url(1), publishedDate: '2026-12-01', fromLink: 'own_line', citedFindingId: own(c.find, 'ETN').findingId,
     });
+    // review D6: the stored link finding keeps its role; the fact shows it without. The control: the same finding cited
+    // directly (no fallback) is the fact as it is stored, as before
+    const linkFinding = c.find.findings.find((f) => f.findingId === own(c.find, 'ETN').linkFindingId);
+    expect(linkFinding.fact).toBe(`Other · ${eatonLink.fact}`);
+    expect(fill(c, linkFinding.findingId).form.fields.fact).toMatchObject({ state: 'filled', text: linkFinding.fact, findingId: linkFinding.findingId });
+    expect(fill(c, linkFinding.findingId).form.fields.fact).not.toHaveProperty('fromLink');
     expect(r.notes.filter((n) => n.code.startsWith('fact_from_link')).map((n) => [n.code, n.field, n.reason])).toEqual([['fact_from_link:own_line', 'fact', OWN_LINE]]);
   });
 
@@ -1977,6 +2035,12 @@ describe('the third repair round, H: the one dated fact', () => {
     expect(r.form.fields.fact).toMatchObject({ state: 'not_verified', reason: "The fact it cited is the form's own line on what the company sells, not a source's fact." });
     expect(r.form.fields.fact).not.toHaveProperty('fromLink');
     expect(r.notes.some((n) => n.code.startsWith('fact_from_link'))).toBe(false);
+    // and when the other candidate's link has no date, so its own line has none either: still refused as the form's own
+    // line, never read as an undated source (review: the undated case reads only a finding that is no candidate's line)
+    const undated = chosenForm({ gevDate: null });
+    const r2 = fill(undated, own(undated.find, 'GEV').findingId);
+    expect(r2.form.fields.fact).toMatchObject({ state: 'not_verified', reason: "The fact it cited is the form's own line on what the company sells, not a source's fact." });
+    expect(r2.form.fields.fact).not.toHaveProperty('fromLink');
   });
 
   it('a link finding with no date is refused with the date\'s reason: no second fallback (the letter\'s control)', () => {

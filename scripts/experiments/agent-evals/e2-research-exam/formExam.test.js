@@ -43,8 +43,8 @@ const { fakeSearch } = await import('./seams.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, casesFileOf, HERE } = await import('./definitions.mjs');
 const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS } = await import('./formDefinitions.mjs');
 const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, keyClassOf } = await import('./formCounts.mjs');
-const { formCountsMarkdown } = await import('./formReport.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, formPooledReadOf, keyClassOf } = await import('./formCounts.mjs');
+const { formCountsMarkdown, formPooledMarkdown } = await import('./formReport.mjs');
 const { FORM_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { formPlanOf } = await import('./formPlan.mjs');
 const { investigationText, blindPacketOf, formLinesOf } = await import('./report.mjs');
@@ -639,7 +639,7 @@ describe('the harness folder (no file left behind)', () => {
   it('the form sitting\'s files are the ones listed', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay)/.test(f)).sort();
-    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
   });
 });
 
@@ -872,7 +872,10 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: 'c'.repeat(64), script: 'letter', flags: {} })).toThrow(/runs cases\.fresh-4\.json \(SHA-256 c089b334/);
     expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256 })).not.toThrow();
     expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, cases: CASES.slice(1) })).toThrow(/do not have cases\.json's ids and types/);
-    await expect(runExam(deps, dry({ sitting: 'form-a4-fresh4', outRoot: tmpRoot('f4') }))).rejects.toThrow(/runs cases\.fresh-4\.json/);
+    const f4root = tmpRoot('f4');
+    await expect(runExam(deps, dry({ sitting: 'form-a4-fresh4', outRoot: f4root }))).rejects.toThrow(/runs cases\.fresh-4\.json/);
+    // refused before anything was written (the hash first: the round's handover)
+    expect(existsSync(path.join(f4root, 'sittings'))).toBe(false);
   });
 
   it('the second repair round\'s sittings ran on these words and never run real again; a dry run of them still runs', async () => {
@@ -902,7 +905,8 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
 
   it('the pooled reading adds each pack\'s own counts: met at the line, not met under it, not settled while an uncounted form could change it', () => {
     const packBars = (traps, same, complete, of, missing = []) => [
-      { key: 'traps', count: traps, of: 16, missing }, { key: 'same_stock', count: same, of: 16, missing: [] }, { key: 'complete', count: complete, of, missing },
+      { key: 'traps', count: traps, of: 16, missing, pooled: FORM_POOLED.traps }, { key: 'same_stock', count: same, of: 16, missing: [], pooled: FORM_POOLED.same_stock },
+      { key: 'complete', count: complete, of, missing, pooled: FORM_POOLED.complete },
     ];
     const read = (a, b) => formPooledBarsOf([{ sitting: 'form-a4', bars: a }, { sitting: 'form-a4-fresh4', bars: b }]);
     expect(read(packBars(10, 12, 36, 48), packBars(10, 12, 24, 32)).map((x) => [x.key, x.count, x.of, x.answer])).toEqual([
@@ -917,9 +921,46 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(nc[0].per).toEqual([
       { sitting: 'form-a4', count: 10, of: 16, notCounted: 0, answer: undefined }, { sitting: 'form-a4-fresh4', count: 9, of: 16, notCounted: 1, answer: undefined },
     ]);
-    // the wrong number of forms is refused: a pack without the tickers in the main pack's place
+    // a form not counted in each pack: both are added (review H3)
+    const both = read(packBars(10, 12, 36, 48, [{ id: 'B1-r1', why: 'x' }]), packBars(10, 12, 24, 32, [{ id: 'B2-r1', why: 'x' }, { id: 'B3-r1', why: 'x' }]));
+    expect(both.map((x) => [x.key, x.notCounted])).toEqual([['traps', 3], ['same_stock', 0], ['complete', 3]]);
+    expect(both[0].per.map((x) => x.notCounted)).toEqual([1, 2]);
+    // the wrong number of forms is refused on each bar (review H5): a pack without the tickers in the main pack's place
     expect(() => read(packBars(10, 12, 24, 32), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete reads 64 forms, not 80/);
+    const short = (key) => packBars(10, 12, 36, 48).map((b) => (b.key === key ? { ...b, of: 15 } : b));
+    expect(() => read(short('traps'), packBars(10, 12, 24, 32))).toThrow(/the pooled bar traps reads 31 forms, not 32/);
+    expect(() => read(short('same_stock'), packBars(10, 12, 24, 32))).toThrow(/the pooled bar same_stock reads 31 forms, not 32/);
     expect(() => read(packBars(10, 12, 36, 48).slice(0, 2), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete is not in form-a4's bars/);
+    // only form-a4 and pack 4, in that order, read under the pooled bar set (review: pack 3 has pack 4's totals)
+    const pooledOf = (sittings) => formPooledBarsOf(sittings.map((sitting, i) => ({ sitting, bars: i === 0 ? packBars(10, 12, 36, 48) : packBars(10, 12, 24, 32) })));
+    expect(() => pooledOf(['form-a4', 'form-a4-fresh3'])).toThrow(/the pooled bars read form-a4 and form-a4-fresh4, in that order, not form-a4, form-a4-fresh3/);
+    expect(() => pooledOf(['form-a4-fresh4', 'form-a4'])).toThrow(/in that order/);
+    expect(() => pooledOf(['form-a4'])).toThrow(/in that order/);
+    const unmarked = packBars(10, 12, 24, 32).map(({ pooled, ...b }) => b);
+    expect(() => formPooledBarsOf([{ sitting: 'form-a4', bars: packBars(10, 12, 36, 48) }, { sitting: 'form-a4-fresh4', bars: unmarked }])).toThrow(/form-a4-fresh4's bar traps was not read under the pooled bar set/);
+  });
+
+  it('the pooled bars from the two folders: each folder\'s modes.json names its sitting, a real run, the bar set 4 and the hash its rules pin; else refused', () => {
+    const barsA = formBars2Of(all(), { barSet: FORM_BARS_4 });
+    const barsB = formBars2Of(all(() => ({}), { tickers: false }), { tickers: false, barSet: FORM_BARS_4 });
+    const modesOf = (sitting, over = {}) => ({ sitting, mode: 'real', bars: 4, casesSha256Pinned: FORM_SITTING_RULES[sitting].casesSha256, ...over });
+    const disk = (a = {}, b = {}) => ({ A: { 'modes.json': modesOf('form-a4', a), 'bars.json': { bars: barsA } }, B: { 'modes.json': modesOf('form-a4-fresh4', b), 'bars.json': { bars: barsB } } });
+    const readOf = (d) => (folder, file) => d[folder][file];
+    const ok = formPooledReadOf(['A', 'B'], { readJson: readOf(disk()) });
+    expect(ok.map((x) => [x.key, x.count, x.of])).toEqual([['traps', 0, 32], ['same_stock', 0, 32], ['complete', 0, 80]]);
+    expect(ok[0].per.map((x) => x.sitting)).toEqual(['form-a4', 'form-a4-fresh4']);
+    // the folders the wrong way round, a dry run, the last round's bar set, another pack's hash: each refused
+    expect(() => formPooledReadOf(['B', 'A'], { readJson: readOf(disk()) })).toThrow(/the folder B is not form-a4's real run: it holds the sitting form-a4-fresh4/);
+    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({ mode: 'dry' })) })).toThrow(/it is a dry run, not real/);
+    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({}, { bars: 3 })) })).toThrow(/its bar set is 3, not 4/);
+    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({}, { casesSha256Pinned: FRESH_3_SHA256 })) })).toThrow(/its cases were checked against eedbc56c/);
+    expect(() => formPooledReadOf(['A'], { readJson: readOf(disk()) })).toThrow(/the pooled bars read 2 folders/);
+    // a dry run reads only when asked for (the harness's own check)
+    expect(formPooledReadOf(['A', 'B'], { readJson: readOf(disk({ mode: 'dry' }, { mode: 'dry' })), mode: 'dry' })).toHaveLength(3);
+    // and as markdown: each pack's figure beside the pooled one
+    const md = formPooledMarkdown(ok);
+    expect(md).toContain('| Bar | form-a4 | form-a4-fresh4 | Added together | Bar | Answer |');
+    expect(md).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 48 | 0 of 32 | 0 of 80 | 60 of 80 | not met |');
   });
 
   it('the pooled same-stock reading is each pack\'s pairs, never the two packs\' facts joined (both use the same case ids)', () => {
@@ -987,12 +1028,21 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     });
     const page = pageOf(FORM_BARS_4);
     expect(page).toContain('## The third repair round\'s counts (no bar)');
-    expect(page).toContain('- F: those candidates, by the key: key seller 1, also fine 1, other 2 (traps among the other: S1-r2: EEE)');
+    expect(page).toContain('- F: those candidates, by the key (an upper bound on what F added: a later link step might have supported some of them without F; the replay of saved forms reads the difference): key seller 1, also fine 1, other 2 (traps among the other: S1-r2: EEE)');
     expect(page).toContain('- G: G0 stands (G1 failed the replay\'s safety test), so no candidate is kept by its role from the flow');
     expect(page).toContain('- G: names still turned to context by their role, with the role: S1-r1: INTC (Customer)');
     expect(page).toContain('- H: complete forms that rest on such a fact: 1 of 2');
     expect(page).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) (this pack\'s share; the bar is read on form-a4 and form-a4-fresh4 added: 20 of 32) | not met on this pack alone (pooled bar) |');
     expect(page).toContain('| A trap is a candidate, trap cases | 0 of 16 (bar: at most 2) | met |');
+    // pack 3, a regression pack, reads its bars as before: no pooled marker on its page; the round's counts are there
+    const pack3 = formCountsMarkdown({
+      bars: formBars2Of(all(), { barSet: FORM_BARS_4 }), readings: [], extras: formExtrasOf(all()), extras2: x, facts: [], barSet: FORM_BARS_4,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a4-fresh3', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(pack3).not.toContain('pooled');
+    expect(pack3).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) | not met |');
+    expect(pack3).toContain('## The third repair round\'s counts (no bar)');
     const last = pageOf(FORM_BARS_3);
     expect(last).not.toContain('third repair round');
     expect(last).not.toContain('pooled');

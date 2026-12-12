@@ -739,13 +739,25 @@ function passOneOf(kind, output, x) {
     return marks.every((m) => m === 'gains') ? 'gains' : marks.find((m) => m !== 'gains');
   };
   // the third repair round (F): a company beside a candidate in its link's fact leaves the link standing when it is paid in
-  // this idea, not a payer (so never on both lists), and marked as losing by no step: an earlier step's losers, and every
-  // name this step marks, read before any proposal is placed, so the order of the answer never decides it
+  // this idea, not a payer (so never on both lists), and marked as losing by no step: an earlier step's losers, every
+  // name this step proposes with a mark that is not gains, and on the link step every link entry so marked, even one for
+  // a name that is not waiting (review D3). All are read before any proposal is placed, so the order of the answer never
+  // decides which names are marked
   const markedLosing = [...losing, ...proposals.flatMap((raw) => {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : companyOf(raw, { universe, names });
     return c.name && markOf(c, raw) !== 'gains' ? [c] : [];
+  }), ...links.flatMap((l) => {
+    const c = companyOf(l, { universe, names });
+    return c.name && ifRightOf(l) !== 'gains' ? [c] : [];
   })];
   const besidePaid = (k) => inList(flow.paid, k) && !inList(flow.payers, k) && !markedLosing.some((l) => sameCompany(l, k));
+  // F only ever adds (review D1): a company whose link only F let stand on the find step never joins the names a later
+  // link is tested against. Before F that company waited outside them (this step's pending), so every other company is
+  // tested exactly as before (which names a link is tested against still follows the order the answer places them, as
+  // before this round). On the link step every waiting company is known from the start (x.pendingNames), so nothing
+  // changes there
+  const widened = [];
+  const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
@@ -771,7 +783,8 @@ function passOneOf(kind, output, x) {
     // a candidate the find step named with no link (the repair round: a seller no search item named yet) waits for the
     // link step's search, as any unsupported link does; nothing else loosens
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
-    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known(), besidePaid });
+    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid });
+    if (kind === 'find' && link.ok && link.alsoNames.length) widened.push(c);
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
@@ -929,9 +942,11 @@ function passTwoOf(kind, output, x) {
     else if (!f.source.url) reason = 'The fact has no link.';
     else if (!date) reason = 'The fact has no publication date.';
     else if (!about(f)) reason = `The fact is not about ${labelOf(choice)}.`;
+    // the fact from the link shows a relationship finding's fact without its role, as the record's projection does
+    // (companies.js; review D6)
     fields.fact = reason
       ? { ...fields.fact, state: 'not_verified', reason }
-      : { ...fields.fact, state: 'filled', text: f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null, ...(viaLink ? { fromLink: viaLink, citedFindingId: cited.findingId } : {}) };
+      : { ...fields.fact, state: 'filled', text: viaLink && f.kind === 'relationship' ? splitRole(f.fact).rest : f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null, ...(viaLink ? { fromLink: viaLink, citedFindingId: cited.findingId } : {}) };
     if (!reason && viaLink) notes.push({ code: `fact_from_link:${viaLink}`, field: 'fact', reason: FACT_FROM_LINK[viaLink] });
   }
 
