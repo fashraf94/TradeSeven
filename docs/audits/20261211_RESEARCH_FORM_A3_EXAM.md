@@ -446,7 +446,7 @@ VERIFIED (the record)
 - One form cannot show whether D makes it more likely. Of the six replaced lines, five forms completed.
 
 **A possible rule, not made:** a fact cited from a replaced line could read as the link finding it was copied from.
-That needs rows and a sitting. This is question Q-D.
+That needs rows and a sitting. This is question Q-D, which the founder ruled after the push: keep as built.
 
 ### 5.2 Notes, not defects
 
@@ -584,13 +584,14 @@ form = {
 - **The explanations in sections 2, 3 and 5** were read from the records after the data. They count nothing toward a
   bar.
 
-**Still open (for the founder):**
+**Ruled after the push:**
 - **Q-D. A fact cited from a replaced line (section 5.1).**
-  - The options:
+  - The options were:
     - as built, the guard refuses it as the form's own line;
     - or it could read as the link finding the line was copied from.
-  - Either needs rows. The second needs a sitting to measure.
-  - **Stands if nobody answers: as built.**
+  - **The founder's ruling, in their words: "Keep as built".** No code changed.
+
+**Still open:** none.
 
 ## 10. The blind read (pending)
 
