@@ -11,7 +11,8 @@ third repair round; pasting it was their yes to F, G and H and to Q-D. This roun
 - `172d53c1`: the take-back removed (lens 4 found it let the form's own line become the fact), and D1's widened list follows the candidates placed (lens 4).
 
 The sittings run on 172d53c1, or, if the founder takes F1r (the STOP's question 1), on the commit that adds it, once the
-whole check is run again on that commit and before pack 4 is handed over.
+whole check is run again on that commit and before pack 4 is handed over. (The founder took F1r and ruled how Gate A is
+read over four sittings; that pass, its review and its STOP are in `docs/audits/20261212_RESEARCH_FORM_A4_F1R_GATE_A_REVIEW.md`.)
 
 No model or Exa call has been made this round. The round's sittings run only after the founder's "run", once pack 4
 is handed over, and their results go in their own report.
