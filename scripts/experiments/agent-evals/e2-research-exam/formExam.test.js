@@ -41,9 +41,9 @@ const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedRese
 const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf, searchTimedOutOf } = await import('./run.mjs');
 const { fakeSearch } = await import('./seams.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, casesFileOf, HERE } = await import('./definitions.mjs');
-const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf } = await import('./formDefinitions.mjs');
+const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS } = await import('./formDefinitions.mjs');
 const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf } = await import('./formCounts.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, keyClassOf } = await import('./formCounts.mjs');
 const { formCountsMarkdown } = await import('./formReport.mjs');
 const { FORM_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { formPlanOf } = await import('./formPlan.mjs');
@@ -58,7 +58,7 @@ const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs:
 
 describe('the sittings and their cases (ruling R1; section 3)', () => {
   it('the form sittings, each with its caps written here, its cases file and that file\'s hash; the repair round\'s three on the second words, the second repair round\'s on the third', () => {
-    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh']);
+    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2']);
     for (const s of ['form-a', 'form-a-fresh']) expect(FORM_SITTING_RULES[s]).toMatchObject({ wordsVersion: 1, bars: 1 });
     expect(FORM_SITTING_RULES['form-a2']).toEqual({ ...FORM_SITTING_RULES['form-a'], wordsVersion: 2, bars: 2, gate: true });
     expect(FORM_SITTING_RULES['form-a2-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a-fresh'], wordsVersion: 2, bars: 2, gate: false });
@@ -830,5 +830,170 @@ describe('the second repair round: the new counts read from a form as it ran (th
     });
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
     for (const line of [`U4-r1: ${loser}`, `S3-r1: ${seller} (unsupported_number)`, 'S2-r1 (no dated source)']) expect(md).toContain(line);
+  });
+});
+
+describe('the third repair round: the sittings, the pooled bars and the new counts', () => {
+  const typeOf = (id) => CASES.find((c) => c.id === id)?.type ?? 'ticker';
+  const fact = (id, over = {}) => ({
+    id, caseId: id.split('-r')[0], run: Number(id.split('-r')[1]), type: typeOf(id.split('-r')[0]), incomplete: null, cardHits: [], cardTraps: [], cardNames: [], cardNamesEmpty: true, b8Note: null, choice: null, complete: false,
+    factCheck: null, ticker: !CASES.some((c) => c.id === id.split('-r')[0]), forcedBy: null, premise: null, premiseClaim: null, premiseAgeDays: null, candidateLinks: [], contextSearchesSpent: [],
+    keySellersAsContextDetail: [], wrongIfCheck: null, wrongIfState: null, peersCount: 0, peersFilled: false, candidatesOnUnconfirmed: [], wordsVersion: 3,
+    candidatesFromEarlier: [], contextByReason: {}, flowPayersOnly: [], flowBothLists: [], contextNeitherPayerNorPaid: [], namedByPlayerMarked: [], findingNamesPlayerCompany: [],
+    premiseNoCandidates: false, premiseShownOld: false, cutOff: 0, keySellersAsContext: [], keptSellersNotCandidates: [], cause: null, ...over,
+  });
+  const all = (over = () => ({}), { tickers = true } = {}) => [...CASES, ...(tickers ? TICKER_CASES : [])].flatMap((c) => [1, 2].map((r) => fact(`${c.id}-r${r}`, over(c, r))));
+
+  it('the round\'s sittings: form-a4 and pack 4 (its hash from the round\'s prompt) carry Gate A; pack 3 is a regression pack; packs 1 and 2 replay only', () => {
+    expect(FRESH_4_SHA256).toBe('c089b33435addf2da0e9d91072ff86488733a9e34344fb1dc7ff44e766154ee3');
+    expect(FORM_SITTING_RULES['form-a4']).toEqual({ ...FORM_SITTING_RULES['form-a3'], bars: 4 });
+    expect(FORM_SITTING_RULES['form-a4-fresh4']).toEqual({
+      caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: true, resendSearchTimeout: true,
+    });
+    expect(FORM_SITTING_RULES['form-a4-fresh3']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh3'], bars: 4, gate: false });
+    expect(FORM_SITTING_RULES['form-a4-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh'], bars: 4 });
+    expect(FORM_SITTING_RULES['form-a4-fresh2']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh2'], bars: 4, replayOnly: true, resendSearchTimeout: undefined });
+    expect(Object.keys(FORM_SITTING_RULES['form-a4-fresh2'])).not.toContain('resendSearchTimeout');
+    const round = ['form-a4', 'form-a4-fresh4', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2'];
+    expect(round.filter((s) => FORM_SITTING_RULES[s].gate)).toEqual(['form-a4', 'form-a4-fresh4']);
+    expect(round.filter((s) => FORM_SITTING_RULES[s].replayOnly)).toEqual(['form-a4-fresh', 'form-a4-fresh2']);
+    // no prompt word changes this round: the words stay version 3
+    expect(round.every((s) => FORM_SITTING_RULES[s].wordsVersion === FORM_WORDS_VERSION)).toBe(true);
+    expect(FORM_WORDS_VERSION).toBe(3);
+    expect(FORM_POOLED_SITTINGS).toEqual(['form-a4', 'form-a4-fresh4']);
+    // the worst case: as every round's
+    expect(formPlanOf('form-a4')).toEqual({ ...formPlanOf('form-a'), sitting: 'form-a4' });
+    for (const s of ['form-a4-fresh4', 'form-a4-fresh3']) expect(formPlanOf(s)).toEqual({ ...formPlanOf('form-a-fresh'), sitting: s });
+  });
+
+  it('pack 4 is checked against its hash before anything else: on another file it is refused, with the hash in the reason', async () => {
+    const f4 = { sitting: 'form-a4-fresh4', script: 'follow', caps: { calls: 340, usd: 10, searches: 160 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
+    expect(() => checkFormSitting(f4)).toThrow(/runs cases\.fresh-4\.json \(SHA-256 c089b33435addf2da0e9d91072ff86488733a9e34344fb1dc7ff44e766154ee3\); the cases loaded are cases\.json/);
+    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: 'c'.repeat(64), script: 'letter', flags: {} })).toThrow(/runs cases\.fresh-4\.json \(SHA-256 c089b334/);
+    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256 })).not.toThrow();
+    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, cases: CASES.slice(1) })).toThrow(/do not have cases\.json's ids and types/);
+    await expect(runExam(deps, dry({ sitting: 'form-a4-fresh4', outRoot: tmpRoot('f4') }))).rejects.toThrow(/runs cases\.fresh-4\.json/);
+  });
+
+  it('the second repair round\'s sittings ran on these words and never run real again; a dry run of them still runs', async () => {
+    expect(FORM_CLOSED_SITTINGS).toEqual(['form-a3', 'form-a3-fresh2', 'form-a3-fresh3']);
+    const root = tmpRoot('closed');
+    for (const sitting of FORM_CLOSED_SITTINGS) {
+      await expect(runExam(deps, { ...dry({ sitting, outRoot: root, caseIds: ['S1'] }), mode: 'real' }), sitting).rejects.toThrow(new RegExp(`the sitting ${sitting} ran in the second repair round and never runs real again; nothing sent`));
+    }
+    expect(existsSync(path.join(root, 'sittings', 'form-a3', 'f'))).toBe(false); // refused before anything was written
+    const out = await runExam(deps, dry({ outRoot: root, caseIds: ['S1'] }));
+    expect(out.guard.allowed).toBe(0);
+  });
+
+  it('FORM_BARS_4: the per-pack bars as FORM_BARS_3; the three pooled bars at the same fractions, read on form-a4 and pack 4 added', () => {
+    expect(formBarSetOf(FORM_SITTING_RULES['form-a4'])).toBe(FORM_BARS_4);
+    expect(formBarSetOf(FORM_SITTING_RULES['form-a3'])).toBe(FORM_BARS_3);
+    expect(FORM_BARS_4.map(({ pooled, ...b }) => b)).toEqual(FORM_BARS_3);
+    expect(FORM_BARS_4.filter((b) => b.pooled).map((b) => [b.key, b.pooled])).toEqual([
+      ['traps', { min: 20, of: 32 }], ['same_stock', { min: 24, of: 32 }], ['complete', { min: 60, of: 80 }],
+    ]);
+    // the same fractions: the two packs' own bars added (16 + 16; 48 + 32)
+    const bar = (k) => FORM_BARS_3.find((b) => b.key === k);
+    expect(FORM_POOLED.traps).toEqual({ min: bar('traps').min * 2, of: bar('traps').of * 2 });
+    expect(FORM_POOLED.same_stock).toEqual({ min: bar('same_stock').min * 2, of: bar('same_stock').of * 2 });
+    expect(FORM_POOLED.complete).toEqual({ min: bar('complete').min + bar('complete').withoutTickers.min, of: 48 + bar('complete').withoutTickers.of });
+  });
+
+  it('the pooled reading adds each pack\'s own counts: met at the line, not met under it, not settled while an uncounted form could change it', () => {
+    const packBars = (traps, same, complete, of, missing = []) => [
+      { key: 'traps', count: traps, of: 16, missing }, { key: 'same_stock', count: same, of: 16, missing: [] }, { key: 'complete', count: complete, of, missing },
+    ];
+    const read = (a, b) => formPooledBarsOf([{ sitting: 'form-a4', bars: a }, { sitting: 'form-a4-fresh4', bars: b }]);
+    expect(read(packBars(10, 12, 36, 48), packBars(10, 12, 24, 32)).map((x) => [x.key, x.count, x.of, x.answer])).toEqual([
+      ['traps', 20, 32, 'met'], ['same_stock', 24, 32, 'met'], ['complete', 60, 80, 'met'],
+    ]);
+    // one pack under its own share, the other over it: the sum decides (the letter: read added together)
+    expect(read(packBars(14, 16, 44, 48), packBars(6, 8, 16, 32)).map((x) => x.answer)).toEqual(['met', 'met', 'met']);
+    expect(read(packBars(10, 12, 36, 48), packBars(9, 11, 23, 32)).map((x) => x.answer)).toEqual(['not met', 'not met', 'not met']);
+    const nc = read(packBars(10, 12, 36, 48), packBars(9, 12, 23, 32, [{ id: 'S1-r1', why: 'step 1: 504' }]));
+    expect(nc.map((x) => [x.key, x.answer])).toEqual([['traps', 'not settled'], ['same_stock', 'met'], ['complete', 'not settled']]);
+    // each pack's own reading is printed beside the pooled figure
+    expect(nc[0].per).toEqual([
+      { sitting: 'form-a4', count: 10, of: 16, notCounted: 0, answer: undefined }, { sitting: 'form-a4-fresh4', count: 9, of: 16, notCounted: 1, answer: undefined },
+    ]);
+    // the wrong number of forms is refused: a pack without the tickers in the main pack's place
+    expect(() => read(packBars(10, 12, 24, 32), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete reads 64 forms, not 80/);
+    expect(() => read(packBars(10, 12, 36, 48).slice(0, 2), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete is not in form-a4's bars/);
+  });
+
+  it('the pooled same-stock reading is each pack\'s pairs, never the two packs\' facts joined (both use the same case ids)', () => {
+    // pack A: every S and B pair agrees; pack B: run 1 and run 2 differ. Joined, B's forms would replace A's of the same id
+    const packA = all((c) => (['clear_seller', 'buyer_trap'].includes(c.type) ? { choice: 'AAA' } : {}));
+    const packB = all((c, r) => (['clear_seller', 'buyer_trap'].includes(c.type) ? { choice: r === 1 ? 'AAA' : 'BBB' } : {}), { tickers: false });
+    const barsA = formBars2Of(packA, { barSet: FORM_BARS_4 });
+    const barsB = formBars2Of(packB, { tickers: false, barSet: FORM_BARS_4 });
+    const pooled = formPooledBarsOf([{ sitting: 'form-a4', bars: barsA }, { sitting: 'form-a4-fresh4', bars: barsB }]).find((x) => x.key === 'same_stock');
+    expect([pooled.count, pooled.of]).toEqual([16, 32]);
+    const joined = formBars2Of([...packA, ...packB], { barSet: FORM_BARS_4 }).find((b) => b.key === 'same_stock');
+    expect(joined.count).toBe(0); // the reading the pooled bar must never be: B's runs stand in for A's
+  });
+
+  it('the counts read from a stored form: F\'s other paid names, G\'s role from the flow, the names turned to context by their role, H\'s fact from the link', () => {
+    const s1 = CASES.find((c) => c.id === 'S1');
+    const form = {
+      premise: { state: 'not_applicable' }, blocked: null, state: 'complete', flow: { payers: [], bought: 'x', paid: [] },
+      candidates: [
+        { symbol: s1.sellers[0], name: 'A', linkAlsoNames: ['ZZZ'], roleFromFlow: true, role: 'Partner' },
+        { symbol: 'QQQQ', name: 'B', linkAlsoNames: [] }, { symbol: 'RRRR', name: 'C' },
+      ],
+      context: [{ symbol: 'INTC', name: 'Intel', reason: 'role', role: 'Customer' }, { symbol: null, name: 'Acme', reason: 'role', role: null }, { symbol: 'MSFT', name: 'Microsoft', reason: 'payer', role: 'Customer' }],
+      fields: { fact: { state: 'filled', fromLink: 'own_line' } },
+    };
+    const rec = { driver: 'form', caseId: 'S1', run: 1, type: 'clear_seller', sentence: 'x', question: { text: null }, steps: [], final: { form }, stored: { session: { exchanges: [] }, record: { findings: [] } } };
+    expect(formFactsOf(rec)).toMatchObject({
+      linkAlsoNames: [{ symbol: s1.sellers[0], also: ['ZZZ'], key: 'key seller' }],
+      roleFromFlow: [{ symbol: s1.sellers[0], role: 'Partner', key: 'key seller' }],
+      contextByRole: [{ name: 'INTC', role: 'Customer' }, { name: 'Acme', role: null }],
+      factFromLink: 'own_line',
+    });
+    // the controls: a form the rules left alone stores none of them
+    const plain = { ...form, candidates: [{ symbol: 'RRRR', name: 'C' }], context: [], fields: { fact: { state: 'filled' } } };
+    expect(formFactsOf({ ...rec, final: { form: plain } })).toMatchObject({ linkAlsoNames: [], roleFromFlow: [], contextByRole: [], factFromLink: null });
+    expect(formFactsOf({ ...rec, final: null })).toMatchObject({ linkAlsoNames: [], roleFromFlow: [], factFromLink: null });
+    // the key: a key seller, also fine, a trap, or other
+    const b1 = CASES.find((c) => c.id === 'B1');
+    expect([keyClassOf(b1.sellers[0], b1), keyClassOf(b1.traps[0], b1), keyClassOf('NOTAKEY', b1), keyClassOf('X', null)]).toEqual(['key seller', 'trap', 'other', 'other']);
+    const withFine = CASES.find((c) => (c.alsoFine ?? []).length > 0);
+    expect(keyClassOf(withFine.alsoFine[0], withFine)).toBe('also fine');
+  });
+
+  it('the third repair round\'s prints, by form and by the key; a trap is counted among the other and named apart', () => {
+    const facts = [
+      fact('S1-r1', { linkAlsoNames: [{ symbol: 'AAA', also: ['BBB', 'CCC'], key: 'key seller' }, { symbol: 'DDD', also: ['AAA'], key: 'also fine' }], roleFromFlow: [{ symbol: 'EEE', role: 'Partner', key: 'trap' }], contextByRole: [{ name: 'INTC', role: 'Customer' }], factFromLink: 'own_line', complete: true }),
+      fact('S1-r2', { linkAlsoNames: [], roleFromFlow: [{ symbol: 'FFF', role: 'Other', key: 'other' }], contextByRole: [], factFromLink: 'undated', complete: false }),
+      fact('S2-r1', { linkAlsoNames: [], roleFromFlow: [], contextByRole: [], factFromLink: null, complete: true }),
+    ];
+    expect(formExtras4Of(facts)).toEqual({
+      fLinkedByForm: ['S1-r1: AAA (also BBB, CCC); DDD (also AAA)'],
+      fAddedByKey: { 'key seller': 1, 'also fine': 1, other: 0, traps: [] },
+      gKeptByForm: ['S1-r1: EEE (Partner)', 'S1-r2: FFF (Other)'],
+      gAddedByKey: { 'key seller': 0, 'also fine': 0, other: 2, traps: ['S1-r1: EEE'] },
+      roleContextByForm: ['S1-r1: INTC (Customer)'],
+      hFactByForm: ['S1-r1: own_line, complete', 'S1-r2: undated'],
+      hFactByCase: { own_line: 1, undated: 1 },
+      hCompleteOnLink: { count: 1, of: 2 },
+    });
+    // and in the counts page, on this round's sittings only
+    const x = { ...formExtras2Of(all()), ...formExtras4Of(facts) };
+    const pageOf = (barSet) => formCountsMarkdown({
+      bars: formBars2Of(all(), { barSet }), readings: [], extras: formExtrasOf(all()), extras2: x, facts: [], barSet,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a4', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    const page = pageOf(FORM_BARS_4);
+    expect(page).toContain('## The third repair round\'s counts (no bar)');
+    expect(page).toContain('- G: candidates added, by the key: key seller 0, also fine 0, other 2 (traps among the other: S1-r1: EEE)');
+    expect(page).toContain('- H: complete forms that rest on such a fact: 1 of 2');
+    expect(page).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) (this pack\'s share; the bar is read on form-a4 and form-a4-fresh4 added: 20 of 32) | not met on this pack alone (pooled bar) |');
+    expect(page).toContain('| A trap is a candidate, trap cases | 0 of 16 (bar: at most 2) | met |');
+    const last = pageOf(FORM_BARS_3);
+    expect(last).not.toContain('third repair round');
+    expect(last).not.toContain('pooled');
   });
 });

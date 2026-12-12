@@ -33,7 +33,8 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
   }
   for (const b of bars) {
     const count = extras2 ? countTextOf(b) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
-    L.push(`| ${b.name} | ${count} | ${b.answer} |`);
+    // the third repair round: a pooled bar's pack count is information; the gate reads the two packs added (FORM_POOLED)
+    L.push(`| ${b.name} | ${count}${b.pooled ? ` (this pack's share; the bar is read on form-a4 and form-a4-fresh4 added: ${b.pooled.min} of ${b.pooled.of})` : ''} | ${b.pooled ? `${b.answer} on this pack alone (pooled bar)` : b.answer} |`);
   }
   const skipped = (barSet ?? FORM_BARS).filter((b) => !bars.some((x) => x.key === b.key)).map((b) => b.name);
   if (skipped.length) L.push('', `Not in this sitting: ${skipped.join('; ')}.`);
@@ -80,6 +81,18 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     L.push(`- Symbols dropped (game-list forms; flow, candidates and links of every reply): ${extras2.symbolsDropped.length} of ${extras2.symbolsWritten} written with a symbol${extras2.symbolsDropped.length ? `: ${extras2.symbolsDropped.join('; ')}` : ''}`);
     L.push(`- Pairs where both runs offer a candidate and the two candidate lists share a stock (ticker forms left out): ${extras2.sharedStock.share.length} of ${extras2.sharedStock.pairs} (${list(extras2.sharedStock.share)}); S and B among them: ${list(extras2.sharedStock.shareSandB)}; of pairs with both runs counted, as the bars read forms: ${extras2.sharedStock.countedShare.length} of ${extras2.sharedStock.countedPairs}`);
     L.push(`- Forms sent again once after a search timed out (each first try kept beside its record; its calls and searches are in the cost lines below): ${list(meta.resent)}`, '');
+  }
+  // the third repair round's prints: its own sittings only (FORM_BARS_4), so an earlier sitting's counts read as written
+  if (extras2 && (barSet ?? []).some((b) => b.pooled)) {
+    const byKey = (x) => `key seller ${x['key seller']}, also fine ${x['also fine']}, other ${x.other}${x.traps.length ? ` (traps among the other: ${x.traps.join(', ')})` : ''}`;
+    L.push('## The third repair round\'s counts (no bar)', '');
+    L.push(`- F: candidates whose link was supported by a finding that names another paid company, by form: ${list(extras2.fLinkedByForm)}`);
+    L.push(`- F: candidates added, by the key: ${byKey(extras2.fAddedByKey)}`);
+    L.push(`- G: candidates kept by the flow under a loose role, by form: ${list(extras2.gKeptByForm)}`);
+    L.push(`- G: candidates added, by the key: ${byKey(extras2.gAddedByKey)}`);
+    L.push(`- G: names still turned to context by their role, with the role: ${list(extras2.roleContextByForm)}`);
+    L.push(`- H: facts taken from the link finding, by form and case (own_line: the form's own line was cited; undated: a source with no publication date was cited): ${list(extras2.hFactByForm)}; by case: ${kv(extras2.hFactByCase)}`);
+    L.push(`- H: complete forms that rest on such a fact: ${extras2.hCompleteOnLink.count} of ${extras2.hCompleteOnLink.of}`, '');
   }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');
   for (const [cause, ids] of Object.entries(extras.causes)) L.push(`| ${md(cause)} | ${ids.length}: ${md(ids.join('; '))} |`);

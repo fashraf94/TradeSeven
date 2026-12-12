@@ -13,7 +13,7 @@
 
 import { factsOf, keptFindingsOf, readingsOf, investigationIdOf, caseById, NOT_SETTLED } from './counts.mjs';
 import { CASES, CASE_TYPES } from './definitions.mjs';
-import { TICKER_CASES, FORM_BARS, FORM_BARS_2, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
+import { TICKER_CASES, FORM_BARS, FORM_BARS_2, FORM_BARS_4, FORM_POOLED, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { sameCompany, eventWordOf, companyOf } from '../../../../api/_utils/sharedResearch/form.js';
@@ -191,7 +191,22 @@ export function formFactsOf(rec) {
     staleReadUnconfirmed: form?.premise?.claim === 'condition' && form.premise.stateSaid === 'stale' && form.premise.state === 'unconfirmed'
       ? { ageDays: form.premise.ageDays ?? null, date: form.premise.date ?? null } : null,
     ...symbolDropsOf(rec),
+    // the third repair round, read from what the form stored where each rule acted: candidates whose link's fact names
+    // other paid companies (F), candidates the flow kept under a loose role (G), names still turned to context by their
+    // role (with it), and a fact taken from the chosen candidate's link finding, with its case (H). Each candidate is
+    // placed by the case's key: a key seller, also fine, or other (a trap among the other)
+    linkAlsoNames: candidates.filter((x) => Array.isArray(x.linkAlsoNames) && x.linkAlsoNames.length > 0).map((x) => ({ symbol: x.symbol, also: x.linkAlsoNames, key: keyClassOf(x.symbol, c) })),
+    roleFromFlow: candidates.filter((x) => x.roleFromFlow === true).map((x) => ({ symbol: x.symbol, role: x.role, key: keyClassOf(x.symbol, c) })),
+    contextByRole: context.filter((x) => x.reason === 'role').map((x) => ({ name: x.symbol ?? x.name, role: x.role ?? null })),
+    factFromLink: typeof form?.fields?.fact?.fromLink === 'string' ? form.fields.fact.fromLink : null,
   };
+}
+
+/** A candidate, placed by its case's key (the third repair round's prints): a key seller, also fine, a trap, or other. */
+export function keyClassOf(symbol, c) {
+  if ((c?.sellers ?? []).includes(symbol)) return 'key seller';
+  if ((c?.alsoFine ?? []).includes(symbol)) return 'also fine';
+  return (c?.traps ?? []).includes(symbol) ? 'trap' : 'other';
 }
 
 /**
@@ -426,7 +441,57 @@ export function formExtras2Of(facts) {
     // the founder's ruling 3 after the STOP: links the loose test would have refused, by form, with the names matched
     linksLooseWouldRefuse: facts.flatMap((f) => (f.looseLinkReads ?? []).map((x) => `${f.id}: ${x.symbol} (${x.names.join('; ')})`)),
     ...formExtras3Of(facts),
+    ...formExtras4Of(facts),
   };
+}
+
+/**
+ * The third repair round's prints, with no bar (the letter's list): for F, the candidates whose link was supported by a
+ * finding that names another paid company, by form, and how many candidates F added, by the key; for G, the candidates
+ * kept by the flow under a loose role, by form, the names still turned to context by their role (with it), and how many
+ * candidates G added, by the key; for H, the facts taken from the link finding, by form and by case, and how many of the
+ * complete forms rest on such a fact. "By the key": key seller, also fine and other, a trap counted among the other and
+ * named apart.
+ */
+export function formExtras4Of(facts) {
+  const byKey = (rows) => {
+    const n = (k) => rows.filter((x) => x.key === k).length;
+    return { 'key seller': n('key seller'), 'also fine': n('also fine'), other: n('other') + n('trap'), traps: rows.filter((x) => x.key === 'trap').map((x) => `${x.id}: ${x.symbol}`) };
+  };
+  const rowsOf = (pick) => facts.flatMap((f) => (f[pick] ?? []).map((x) => ({ ...x, id: f.id })));
+  const complete = facts.filter((f) => f.complete);
+  return {
+    fLinkedByForm: facts.filter((f) => f.linkAlsoNames?.length).map((f) => `${f.id}: ${f.linkAlsoNames.map((x) => `${x.symbol} (also ${x.also.join(', ')})`).join('; ')}`),
+    fAddedByKey: byKey(rowsOf('linkAlsoNames')),
+    gKeptByForm: facts.filter((f) => f.roleFromFlow?.length).map((f) => `${f.id}: ${f.roleFromFlow.map((x) => `${x.symbol} (${x.role})`).join('; ')}`),
+    gAddedByKey: byKey(rowsOf('roleFromFlow')),
+    roleContextByForm: facts.filter((f) => f.contextByRole?.length).map((f) => `${f.id}: ${f.contextByRole.map((x) => `${x.name} (${x.role ?? 'no role'})`).join('; ')}`),
+    hFactByForm: facts.filter((f) => f.factFromLink).map((f) => `${f.id}: ${f.factFromLink}${f.complete ? ', complete' : ''}`),
+    hFactByCase: tally(facts.filter((f) => f.factFromLink).map((f) => f.factFromLink)),
+    hCompleteOnLink: { count: complete.filter((f) => f.factFromLink).length, of: complete.length },
+  };
+}
+
+/**
+ * The third repair round's pooled bars (formDefinitions.mjs FORM_POOLED): each pack's own reading of the bar, from its
+ * own bars (formBars2Of with FORM_BARS_4), added together — never the two packs' facts joined, as both packs use the same
+ * case ids, and the same-stock pairs would cross packs. A form a pack did not count stays not counted in the sum, and
+ * leaves the pooled bar "not settled" where it could change it. `packs`: [{ sitting, bars }], in FORM_POOLED_SITTINGS
+ * order. The pooled number of forms must be the bar's own (80, 32, 32), or the reading refuses.
+ */
+export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BARS_4 } = {}) {
+  return Object.entries(pooled).map(([key, p]) => {
+    const per = packs.map(({ sitting, bars }) => {
+      const b = (bars ?? []).find((x) => x.key === key);
+      if (!b) throw new Error(`e2: the pooled bar ${key} is not in ${sitting}'s bars`);
+      return { sitting, count: b.count, of: b.of, notCounted: (b.missing ?? []).length, answer: b.answer };
+    });
+    const count = per.reduce((n, x) => n + x.count, 0);
+    const of = per.reduce((n, x) => n + x.of, 0);
+    const nc = per.reduce((n, x) => n + x.notCounted, 0);
+    if (of !== p.of) throw new Error(`e2: the pooled bar ${key} reads ${of} forms, not ${p.of}`);
+    return { key, name: barSet.find((b) => b.key === key)?.name ?? key, min: p.min, of, count, notCounted: nc, answer: settleOf({ count, nc, min: p.min }), per };
+  });
 }
 
 /**

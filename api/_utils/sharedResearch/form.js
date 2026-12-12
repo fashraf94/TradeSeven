@@ -529,22 +529,34 @@ export function namesStockOf(text, { symbol, name }) {
 /**
  * Does the finding `ref` names support `company`'s link (prompt §2.1)? From this step's search, or a finding already on
  * the record named by its id — current, verified, from a search in this session, and about this one company: the same
- * resolved symbol, or (with no symbol) its name in the text and no other company of the form named there.
+ * resolved symbol, or (with no symbol) its name in the text and no other company of the form named there, unless that
+ * company stands beside it on the paid side of the idea (`besidePaid`, the third repair round, F).
+ * @returns {{ ok: true, finding: object, alsoNames: string[] } | { ok: false, reason: string, finding?: object }}
+ *   alsoNames: the other known companies its fact names (by symbol, else name), each beside it on the paid side
  */
-function linkOf(ref, company, { resolveRef, urls, known }) {
+function linkOf(ref, company, { resolveRef, urls, known, besidePaid }) {
   const f = resolveRef(ref);
   if (!f) return { ok: false, reason: 'link_not_found' };
   if (f.status !== 'verified' || f.kind === 'inference' || f.source?.recordKind !== 'retrieval') return { ok: false, reason: 'link_not_verified', finding: f };
   if (!urls.has(f.source.url)) return { ok: false, reason: 'link_not_from_search', finding: f };
-  if (f.symbol) return f.symbol === company.symbol ? { ok: true, finding: f } : { ok: false, reason: 'link_other_company', finding: f };
+  if (f.symbol) return f.symbol === company.symbol ? { ok: true, finding: f, alsoNames: [] } : { ok: false, reason: 'link_other_company', finding: f };
   // the strict name test (namesStockOf), for the company and for the "names several companies" test: the founder's
   // answer to Q4 (the repair round; before it, namesCompany read here — review R3-7)
   if (!namesStockOf(f.fact, { symbol: company.symbol, name: company.name })) return { ok: false, reason: 'link_other_company', finding: f };
   const others = known.filter((k) => !sameCompany(k, company) && namesStockOf(f.fact, { symbol: k.symbol, name: k.name }));
-  return others.length > 0 ? { ok: false, reason: 'link_names_many', finding: f } : { ok: true, finding: f };
+  // the third repair round (F): a fact that names other known companies still supports the link when every one of them is
+  // on the paid side of this idea and gains (besidePaid); any other name beside it refuses the link, as before
+  if (others.some((k) => !besidePaid(k))) return { ok: false, reason: 'link_names_many', finding: f };
+  return { ok: true, finding: f, alsoNames: [...new Set(others.map((k) => k.symbol ?? k.name))] };
 }
 
 // ── pass 1 ──────────────────────────────────────────────────────────────────
+
+/**
+ * The loose roles a company the flow shows paid may carry and still be a candidate (the third repair round, G). Customer
+ * and Competitor never are: such a name goes to context, as does any role on a name the flow does not show paid.
+ */
+const FLOW_KEPT_ROLES = Object.freeze(['Partner', 'Other']);
 
 const CONTEXT_REASONS = Object.freeze({
   payer: 'It pays in this idea, so it is context, not a candidate.',
@@ -732,6 +744,14 @@ function passOneOf(kind, output, x) {
     const marks = (entries.length ? entries : [raw]).map(ifRightOf);
     return marks.every((m) => m === 'gains') ? 'gains' : marks.find((m) => m !== 'gains');
   };
+  // the third repair round (F): a company beside a candidate in its link's fact leaves the link standing when it is paid in
+  // this idea, not a payer (so never on both lists), and marked as losing by no step: an earlier step's losers, and every
+  // name this step marks, read before any proposal is placed, so the order of the answer never decides it
+  const markedLosing = [...losing, ...proposals.flatMap((raw) => {
+    const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : companyOf(raw, { universe, names });
+    return c.name && markOf(c, raw) !== 'gains' ? [c] : [];
+  })];
+  const besidePaid = (k) => inList(flow.paid, k) && !inList(flow.payers, k) && !markedLosing.some((l) => sameCompany(l, k));
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
@@ -751,13 +771,17 @@ function passOneOf(kind, output, x) {
     if (inList(flow.payers, c)) { addContext(c, 'payer', by); continue; }
     const player = namedByPlayer(c);
     if (player && !inList(flow.paid, c)) { addContext(c, 'named_by_player', by); continue; }
-    if (!FORM_CANDIDATE_ROLES.includes(role)) { addContext(c, 'role', by); continue; }
+    // the third repair round (G): a company the flow shows paid and not paying, marked gains (above), to which the model
+    // gave the loose role Partner or Other, is a candidate under its own role, and goes on to every check below; the form
+    // stores that its role was read from the flow. The model's own role is read, never one code put in its place
+    const roleFromFlow = !FORM_CANDIDATE_ROLES.includes(role) && FLOW_KEPT_ROLES.includes(raw.role) && inList(flow.paid, c) && !inList(flow.payers, c);
+    if (!FORM_CANDIDATE_ROLES.includes(role) && !roleFromFlow) { addContext(c, 'role', by); continue; }
     if (!c.symbol) { addContext(c, 'off_list', by); continue; }
     if (candidates.length + pending.length >= FORM_CANDIDATES_MAX) { addContext(c, 'over_limit', by); continue; }
     // a candidate the find step named with no link (the repair round: a seller no search item named yet) waits for the
     // link step's search, as any unsupported link does; nothing else loosens
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
-    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known() });
+    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: known(), besidePaid });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
@@ -783,7 +807,12 @@ function passOneOf(kind, output, x) {
     }
     // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10)
     if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null, sellsRemoved }); continue; }
-    const candidate = { symbol: c.symbol, name: c.name, role, sells, ifRight: mark, sellsReplaced: Boolean(replaced), sellsRemoved: replaced ? sellsRemoved : null };
+    // stored only where the rule acted, so a form the third repair round leaves alone stays as it was: the role read from
+    // the flow (G), and the other paid companies its link's fact names (F)
+    const candidate = {
+      symbol: c.symbol, name: c.name, role, sells, ifRight: mark, sellsReplaced: Boolean(replaced), sellsRemoved: replaced ? sellsRemoved : null,
+      ...(roleFromFlow ? { roleFromFlow: true } : {}), ...(link.ok && link.alsoNames.length ? { linkAlsoNames: link.alsoNames } : {}),
+    };
     if (!link.ok) {
       // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
       if (kind === 'find') { pending.push({ ...candidate, reason: link.reason, nullLink }); continue; }
@@ -848,6 +877,15 @@ const QUESTION_REASONS = Object.freeze({
   player_words: 'The question repeated your own words.',
 });
 
+/**
+ * The note a fact taken from the chosen candidate's link finding carries (the third repair round, H): the letter's own
+ * words for a citation of the form's own line; for a citation with no publication date, the same sentence in its case.
+ */
+const FACT_FROM_LINK = Object.freeze({
+  own_line: 'The fact it cited was the form\'s own line, so the fact is the source that confirmed the company.',
+  undated: 'The fact it cited had no publication date, so the fact is the source that confirmed the company.',
+});
+
 /** One pass-2 step's fields. A filled field stays; an open one takes this step's answer when it passes. */
 function passTwoOf(kind, output, x) {
   const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
@@ -882,7 +920,17 @@ function passTwoOf(kind, output, x) {
 
   // one dated fact about the chosen stock, from a search in this run
   if (fields.fact.state !== 'filled' && output.fact != null) {
-    const f = resolveRef(output.fact);
+    const cited = resolveRef(output.fact);
+    // the chosen stock's candidate, when the choice is one of the form's candidates (a ticker-first form has none)
+    const chosen = form.candidates.find((c) => c.symbol === choice.symbol) ?? null;
+    // the third repair round (H): a citation of the chosen candidate's own line (`own_line`), or of a sourced finding with a
+    // link and no publication date (`undated`, read exactly where the date check below would refuse it), reads as that
+    // candidate's link finding: the source that confirmed the company. That finding then passes every check below, with
+    // no exception and no second fallback. A citation of another candidate's own line is refused, as before
+    const viaLink = !cited || !chosen?.linkFindingId ? null
+      : cited.findingId === chosen.findingId ? 'own_line'
+        : !ownLinkLines.has(cited.findingId) && isSearchFinding(cited, urls) && cited.source.url && !publishedDayOf(cited, urls) ? 'undated' : null;
+    const f = viaLink ? resolveRef(chosen.linkFindingId) : cited;
     const date = f ? publishedDayOf(f, urls) : null;
     let reason = null;
     if (!f) reason = 'The fact it cited is not a finding on the record.';
@@ -893,7 +941,8 @@ function passTwoOf(kind, output, x) {
     else if (!about(f)) reason = `The fact is not about ${labelOf(choice)}.`;
     fields.fact = reason
       ? { ...fields.fact, state: 'not_verified', reason }
-      : { ...fields.fact, state: 'filled', text: f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null };
+      : { ...fields.fact, state: 'filled', text: f.fact, findingId: f.findingId, url: f.source.url, publishedDate: date, reason: null, ...(viaLink ? { fromLink: viaLink, citedFindingId: cited.findingId } : {}) };
+    if (!reason && viaLink) notes.push({ code: `fact_from_link:${viaLink}`, field: 'fact', reason: FACT_FROM_LINK[viaLink] });
   }
 
   // the wrong-if: one condition, how it is checked, and the number or date itself (rulings R6)
@@ -1050,8 +1099,9 @@ export function checkFormTurn(kind, output, ctx) {
 
 /**
  * The match check (prompt §2.3): the chosen symbol, the company the fact's finding names, and — when the agent chose —
- * that company's role as a seller (its relationship finding on the record says Product owner or Supplier). The
- * player's pick and a ticker-first input check the first two.
+ * that company's role as a seller (its relationship finding on the record says Product owner or Supplier, or — the third
+ * repair round, G — the loose role pass 1 kept it under because the flow shows it paid). The player's pick and a
+ * ticker-first input check the first two.
  */
 export function matchOf(form, findingsById) {
   const choice = form.choice;
@@ -1065,7 +1115,10 @@ export function matchOf(form, findingsById) {
   const candidate = form.candidates.find((c) => c.symbol === choice.symbol);
   const rel = candidate ? findingsById.get(candidate.findingId) : null;
   const role = rel && rel.kind === 'relationship' && rel.status === 'verified' && rel.symbol === choice.symbol ? splitRole(rel.fact).role : null;
-  if (!FORM_CANDIDATE_ROLES.includes(role)) return { ...no('choice', `${labelOf(choice)} is not a seller in this idea on the record.`), findingCompany: named, sellerRole: role };
+  // the third repair round (G): a candidate pass 1 kept by the flow under a loose role is accepted on that mark, its
+  // relationship finding holding the same role the form stored
+  const fromFlow = candidate?.roleFromFlow === true && FLOW_KEPT_ROLES.includes(role) && role === candidate.role;
+  if (!FORM_CANDIDATE_ROLES.includes(role) && !fromFlow) return { ...no('choice', `${labelOf(choice)} is not a seller in this idea on the record.`), findingCompany: named, sellerRole: role };
   return { ok: true, symbol: choice.symbol, findingCompany: named, sellerRole: role, failedField: null, reason: null };
 }
 

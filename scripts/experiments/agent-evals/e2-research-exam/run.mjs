@@ -39,7 +39,7 @@ import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256 } from './definitions.mjs';
-import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf } from './formDefinitions.mjs';
+import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
 import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256, snapshotCoverOf } from './formSeams.mjs';
 import { closeDayBefore } from './fetchMarketSnapshot.mjs';
@@ -112,6 +112,8 @@ export async function runExam(deps, opts) {
   const { sitting = FIRST_SITTING } = opts;
   const root = sittingRootOf(outRoot, sitting);
   if (form && mode === 'real' && formRules.replayOnly) throw new Error(`e2: the sitting ${sitting} replays saved replies only and never runs real; nothing sent`);
+  // the third repair round runs on the same words as the second's sittings: those ran, and never run real again
+  if (form && mode === 'real' && FORM_CLOSED_SITTINGS.includes(sitting)) throw new Error(`e2: the sitting ${sitting} ran in the second repair round and never runs real again; nothing sent`);
   if (form) checkFormSitting({ sitting, script, caps, flags, casesRawSha256: CASES_RAW_SHA256 });
   else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
