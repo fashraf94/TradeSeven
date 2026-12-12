@@ -279,10 +279,10 @@ async function runExamHeld(deps, opts) {
           // the second repair round: a form not counted because a search timed out is sent again once, on the same code,
           // its first try kept beside it; never twice, and never past the caps. Beta task 1.3 (the declaration's section
           // 2): a research-list sitting also sends again, under the same rule, a form not counted because the route's time
-          // limit cut a model reply (a 504)
+          // limit stopped a step (a 504: before the model call, cutting its reply, or after it)
           const resendWhy = !form || !f.incomplete || existsSync(firstTryFile(id)) || ledger.room(FORM_ACTION_WORST.form_step) ? null
             : formRules.resendSearchTimeout && f.stop === 'cut_search_failed' && searchTimedOutOf(record) ? 'a search timed out'
-              : formRules.resendRouteTimeLimit && routeTimeLimitOf(record) && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut a model reply (${routeTimeLimitOf(record)})` : null;
+              : formRules.resendRouteTimeLimit && routeTimeLimitOf(record) && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit stopped a step (${routeTimeLimitOf(record)})` : null;
           if (resendWhy) {
             renameSync(recordFile(id), firstTryFile(id));
             renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
@@ -480,13 +480,13 @@ export function searchTimedOutOf(record) {
 
 /**
  * Why a form was sent again, read from its first try (beta task 1.3: each listed under its true reason): a search that
- * timed out, or the route's time limit cutting a model reply (a 504, the declaration's section 2). A first try that shows
+ * timed out, or the route's time limit stopping a step (a 504, the declaration's section 2; routeTimeLimitOf says when). A first try that shows
  * neither says so.
  */
 export function resentWhyOf(firstTry) {
   if (searchTimedOutOf(firstTry)) return 'a search timed out';
   const cut = routeTimeLimitOf(firstTry);
-  return cut ? `the route's time limit cut a model reply (${cut})` : 'neither a search timeout nor the route\'s time limit shows in its first try';
+  return cut ? `the route's time limit stopped a step (${cut})` : 'neither a search timeout nor the route\'s time limit shows in its first try';
 }
 
 /** Why an investigation's record must not be kept as done: the run halted, or the window or the bench's save cut it. */

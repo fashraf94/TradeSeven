@@ -91,8 +91,8 @@ export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
  * Beta task 1.3: `list: 'research'` opens every form on the research list and refuses one that did not get the stamp,
  * or did not keep it at every step; `universe` is the value the exam holds the wider list's switch at while the sitting
  * runs (unset: 'founder', seams.mjs HELD_UNIVERSE_MODE); `retypes`: a case the wider key retyped, by its old type
- * (`wasType`) and its new one; `resendRouteTimeLimit`: a form not counted because the route's time limit cut a model
- * reply (a 504) is sent again once, on the same code, under the same never-twice rule as a search that timed out (the
+ * (`wasType`) and its new one; `resendRouteTimeLimit`: a form not counted because the route's time limit stopped a
+ * step (a 504) is sent again once, on the same code, under the same never-twice rule as a search that timed out (the
  * declaration's section 2).
  */
 const CASES_JSON_SHA256 = '926927685e9afdbe0ed3bdc0e7620ffd27a206edc52583c1fec942ccf734de1e';

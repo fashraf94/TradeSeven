@@ -1411,25 +1411,25 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     await expect(runExam(deps, dry({ outRoot: tmpRoot('rules-own'), sitting: 'form-research-4w', caseIds: ['S1'] }))).rejects.toThrow(/runs cases.fresh-4w.json/);
   });
 
-  it('a model reply the route\'s time limit cut (a 504) is sent again once on a research-list sitting, its first try kept and listed with why; never twice; never on an earlier sitting', async () => {
+  it('a step the route\'s time limit stopped (a 504) is sent again once on a research-list sitting, its first try kept and listed with why; never twice; never on an earlier sitting', async () => {
     const lines = [];
     const out = await runExam(deps, research({ outRoot: tmpRoot('r504'), caseIds: ['S1', 'S2'], log: (l) => lines.push(l), dryModel: abortAt((n) => n === 1) }));
     const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
     expect(first.steps[0]).toMatchObject({ status: 504, error: 'step_failed', reason: 'aborted' });
-    expect(routeTimeLimitOf(first)).toBe('step 1, 504 aborted');
-    expect(resentWhyOf(first)).toBe('the route\'s time limit cut a model reply (step 1, 504 aborted)');
-    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit cut a model reply (step 1, 504 aborted)' }]);
-    expect(lines.filter((l) => l.startsWith('[e2] S1-r1: the route\'s time limit cut a model reply (step 1, 504 aborted), so the form is sent again once'))).toHaveLength(1);
+    expect(routeTimeLimitOf(first)).toBe('step 1, 504 aborted, the model\'s reply cut');
+    expect(resentWhyOf(first)).toBe('the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)' }]);
+    expect(lines.filter((l) => l.startsWith('[e2] S1-r1: the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut), so the form is sent again once'))).toHaveLength(1);
     expect(out.facts.find((f) => f.id === 'S1-r1').incomplete).toBe(null);
-    expect(out.extras5.routeTimeLimit).toEqual(['S1-r1 (its first try): step 1, 504 aborted']);
+    expect(out.extras5.routeTimeLimit).toEqual(['S1-r1 (its first try): step 1, 504 aborted, the model\'s reply cut']);
     const md = readFileSync(path.join(out.dir, 'counts.md'), 'utf8');
-    expect(md).toContain('S1-r1 (the route\'s time limit cut a model reply (step 1, 504 aborted))');
-    expect(md).toContain('- Forms cut by the route\'s time limit (a 504): S1-r1 (its first try): step 1, 504 aborted');
+    expect(md).toContain('S1-r1 (the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut))');
+    expect(md).toContain('- Forms cut by the route\'s time limit (a 504): S1-r1 (its first try): step 1, 504 aborted, the model\'s reply cut');
     // never twice: the second try cut too stays not counted, and is listed
     const twice = await runExam(deps, research({ outRoot: tmpRoot('r504x2'), caseIds: ['S1'], dryModel: abortAt((n) => n <= 2) }));
     expect(twice.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
     expect(twice.resent).toHaveLength(1);
-    expect(twice.extras5.routeTimeLimit).toEqual(['S1-r1: step 1, 504 aborted', 'S1-r1 (its first try): step 1, 504 aborted']);
+    expect(twice.extras5.routeTimeLimit).toEqual(['S1-r1: step 1, 504 aborted, the model\'s reply cut', 'S1-r1 (its first try): step 1, 504 aborted, the model\'s reply cut']);
     // an earlier sitting keeps its rule: a 504 is not sent again
     const old = await runExam(deps, dry({ outRoot: tmpRoot('r504old'), caseIds: ['S1'], dryModel: abortAt((n) => n === 1) }));
     expect(old.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
@@ -1443,7 +1443,10 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
 
   it('resentWhyOf names the true reason from the first try', () => {
     expect(resentWhyOf({ steps: [{ n: 1, sent: true, searches: [{ sent: true, error: { message: 'Exa timeout' } }] }] })).toBe('a search timed out');
-    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'deadline' }] })).toBe('the route\'s time limit cut a model reply (step 2, 504 deadline)');
+    // the 504's true reason, from the step's own model calls: none sent, one aborted, one answered too late
+    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'deadline', sends: [] }] })).toBe('the route\'s time limit stopped a step (step 2, 504 deadline, before the model call)');
+    expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 504, reason: 'aborted', sends: [{ sent: true, error: { aborted: true } }] }] })).toBe('the route\'s time limit stopped a step (step 1, 504 aborted, the model\'s reply cut)');
+    expect(resentWhyOf({ steps: [{ n: 3, sent: true, status: 504, reason: 'deadline', sends: [{ sent: false }, { sent: true, error: null, answerText: '{}' }] }] })).toBe('the route\'s time limit stopped a step (step 3, 504 deadline, after the model\'s reply)');
     expect(resentWhyOf({ steps: [{ n: 1, sent: true, status: 500 }] })).toBe('neither a search timeout nor the route\'s time limit shows in its first try');
     expect(routeTimeLimitOf({ steps: [{ n: 1, sent: false, status: 504 }] })).toBe(null);
   });

@@ -230,10 +230,17 @@ export function researchListHeldOf(rec) {
   return { held: true, where: null, steps };
 }
 
-/** The first sent step the route's time limit cut (a 504), as "step n, 504 reason", or null (the declaration's section 2). */
+/**
+ * The first sent step the route's time limit stopped (a 504), or null (the declaration's section 2): "step n, 504
+ * reason", then when it stopped, read from the step's own model calls: before the model call (the route's deadline came
+ * first, no call sent), the model's reply cut (the call aborted), or after the model's reply (it answered too late).
+ */
 export function routeTimeLimitOf(rec) {
   const s = (rec?.steps ?? []).find((x) => x?.sent && x.status === 504);
-  return s ? `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}` : null;
+  if (!s) return null;
+  const calls = (s.sends ?? []).filter((x) => x?.sent);
+  const when = calls.length === 0 ? 'before the model call' : calls.some((x) => x.error?.aborted) ? 'the model\'s reply cut' : 'after the model\'s reply';
+  return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}, ${when}`;
 }
 
 /**

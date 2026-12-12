@@ -161,6 +161,7 @@ const FIND = () => turnOk({
   plain: 'Arista Networks is paid for the switches.',
 });
 const SENTENCE = 'AI data centers keep ordering more network switches from Arista Networks.';
+const SENTENCE_TICKER = 'AI data centers keep ordering more ANET switches.';
 const openForm = async (text, requestId) => post({ action: 'form', op: 'open', requestId, text });
 const stepForm = async (sessionId, n, extra = {}) => post({ action: 'form', op: 'step', sessionId, stepId: uuid(n), ...extra });
 
@@ -243,9 +244,12 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     expect(n.body.form.input).toEqual({ text: 'Arista Networks', read: 'sentence', symbol: null });
     expect(n.body.form.list).toBe('game');
   });
-  it('the form, inside a sentence: the model names Arista Networks (ANET) as paid, and the form keeps it as a candidate; on the game list it does not', async () => {
+  it.each([
+    ['"Arista Networks"', SENTENCE],
+    ['"ANET"', SENTENCE_TICKER],
+  ])('the form, %s inside a sentence: the model names Arista Networks (ANET) as paid, and the form keeps it as a candidate; on the game list it does not', async (_t, sentence) => {
     state.universe = 'on';
-    const o = await openForm(SENTENCE, 'req-s-1');
+    const o = await openForm(sentence, 'req-s-1');
     expect(o.body.form.input.read).toBe('sentence');
     searched();
     state.turnQueue.push(FIND());
@@ -256,7 +260,7 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     expect(p1.body.form.candidates[0].name).toMatch(/^Arista Networks/);
     // the same answer on a game-list form (opened at 'founder'): Arista Networks is not kept
     state.universe = 'founder';
-    const g = await openForm(SENTENCE, 'req-s-2');
+    const g = await openForm(sentence, 'req-s-2');
     searched();
     state.turnQueue.push(FIND());
     const q1 = await stepForm(g.body.session.sessionId, 2);
