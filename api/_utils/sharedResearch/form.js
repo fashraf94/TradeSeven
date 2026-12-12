@@ -758,6 +758,18 @@ function passOneOf(kind, output, x) {
   // changes there
   const widened = [];
   const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
+  // and later: "no step has marked it as losing" (the letter's F1; review S3). On the link step, a candidate the find step
+  // supported beside a company this step marks as losing loses that support, and goes to context as a link that names
+  // several companies, as the same mark on the find step would have sent it. Its beside companies are paid companies of
+  // the flow (each passed besidePaid), so they are read back from flow.paid exactly. Only F's support is taken back: a
+  // candidate whose link named no other company is never touched
+  if (kind === 'link') {
+    const besideLosing = (p) => (flow.paid ?? []).some((k) => (p.linkAlsoNames ?? []).includes(k.symbol ?? k.name) && markedLosing.some((l) => sameCompany(l, k)));
+    for (const p of candidates.filter(besideLosing)) {
+      candidates = candidates.filter((q) => q !== p);
+      addContext(p, 'link_names_many', { role: p.role, findingId: p.linkFindingId ?? null, ifRight: p.ifRight, detail: 'link_names_many' });
+    }
+  }
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;

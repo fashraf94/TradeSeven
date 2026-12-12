@@ -1949,6 +1949,32 @@ describe('the third repair round, F: a link that names several companies', () =>
     expect(run('gains').form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
   });
 
+  it('review S3: a name a later step marks as losing takes back the support F gave beside it ("no step has marked it as losing")', () => {
+    const many = earlier(7, { fact: ALL });
+    // the find step: Eaton and GE Vernova stand on the finding that names all three; Quanta, named with no link, waits
+    const first = runFind(findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [...sellers.slice(0, 2).map((p) => proposalOf(p, many.findingId)), proposalOf(sellers[2], null)] }), many);
+    expect(first.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']]]);
+    expect(pendingOf(first)).toEqual([['PWR', 'link_missing']]);
+    const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
+    const linkStep = (entries) => checkFormTurn('link', { findings: [], links: entries, plain: 'x' }, ctxOf({ form: after, observation: OBS, recordFindings: [many], prior: [7], items: [item(1)] }));
+    const pwr = (ifRight) => ({ name: 'Quanta Services', symbol: 'PWR', sells: 'Quanta Services sells power gear to data center builders.', ifRight, link: many.findingId });
+    // the link step marks Quanta as losing: both lose the support F gave them beside it
+    const loses = linkStep([pwr('loses')]);
+    expect(loses.form.candidates).toEqual([]);
+    expect(contextOf(loses.form, 'PWR')).toMatchObject({ reason: 'loses' });
+    for (const s of ['ETN', 'GEV']) expect(contextOf(loses.form, s)).toMatchObject({ reason: 'link_names_many', role: 'Supplier', findingId: many.findingId, ifRight: 'gains' });
+    // the control: Quanta gains on the link step, so all three stand, each beside the other two
+    const gains = linkStep([pwr('gains')]);
+    expect(gains.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV', 'PWR']], ['GEV', ['ETN', 'PWR']], ['PWR', ['ETN', 'GEV']]]);
+    // and a candidate whose link named no other company is never touched by a losing mark on the link step
+    const own = earlier(8, { fact: 'Eaton sells power gear to data centers.' });
+    const solo = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: sellers }, candidates: [proposalOf(sellers[0], own.findingId), proposalOf(sellers[2], null)] }),
+      ctxOf({ form: sentenceForm(OBS), observation: OBS, recordFindings: [own, many], prior: [8, 7], items: [item(1)] }));
+    const soloAfter = settleFormStep(solo.form, { todayEt: TODAY, step: step(), findingsById: byId(solo.findings), nowIso: NOW });
+    const soloLink = checkFormTurn('link', { findings: [], links: [pwr('loses')], plain: 'x' }, ctxOf({ form: soloAfter, observation: OBS, recordFindings: [own, many], prior: [8, 7], items: [item(1)] }));
+    expect(soloLink.form.candidates.map((c) => c.symbol)).toEqual(['ETN']);
+  });
+
   it('a known name outside the flow refuses the link, as before; the same name paid in the flow does not', () => {
     const both = earlier(9, { fact: 'Eaton and Intel sell gear to data center builders.' });
     const run = (flow, context) => {
