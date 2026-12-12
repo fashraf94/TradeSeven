@@ -21,3 +21,7 @@ src/components/IdeaPage/__fixtures__/ideaView.*.json text eol=lf
 # Explore publish step: the test PDFs are built byte by byte (their cross-reference table holds byte offsets), so
 # they are never converted on checkout.
 api/_utils/explore/__fixtures__/docs/*.pdf binary
+# The peer map (beta task 1.4): its source, pinned by SHA-256 in scripts/peer-map/build-peer-map.mjs, and the module the
+# script writes, compared byte for byte by its --check — LF on every platform.
+scripts/peer-map/*.json text eol=lf
+api/_utils/sharedResearch/peerMapData.js text eol=lf
