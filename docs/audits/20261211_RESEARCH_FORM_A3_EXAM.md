@@ -651,3 +651,11 @@ No packet has been sent.
     equivalent.
 
   VERIFIED (the review record)
+- **At `eaa2ed30`** (the code, the pack and this report; the commit after it adds only these results):
+  - **The full Linux suite** (WSL, Node v20.20.2, TZ=UTC, 8 workers, under flock): exit 0. The counts are 3dd58b73's,
+    so the newly tracked pack changed no row.
+    - `Test Files  1802 passed | 16 skipped (1818)`
+    - `Tests  44765 passed | 231 skipped (44996)`
+  - **lint:gate** (WSL): exit 0.
+
+  VERIFIED (`wsl-suite.sh`, `r6/wsl-lint.sh`, in the scratchpad)
