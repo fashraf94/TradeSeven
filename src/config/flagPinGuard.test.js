@@ -433,6 +433,14 @@ const DARK_BY_DESIGN = {
   // 'on' after B7b and the phone walk, moving the pin row in
   // sharedResearchFlags.test.js in the same commit (BUILD_RULES §2). Rollback: back
   // to 'off' with its pin row.
+  // SHARED_RESEARCH_FORM_MODE intentionally ABSENT, and it must stay absent: the
+  // research form's switch (beta task 1.2, slice A) is a STRING ('off' | 'allowlist')
+  // in the same module, src/config/sharedResearchFlags.js, so buildFlagMap never
+  // sees it. Off, the form action answers as an unknown action and nothing else
+  // changes. Runway: 'off' with slice A (the server and its exam, dark) and slice B
+  // (the screen, dark); then the founder's own one-line PR to 'allowlist', moving
+  // the pin row in sharedResearchFlags.test.js in the same commit (BUILD_RULES §2).
+  // Rollback: back to 'off' with its pin row.
   // EXPLORE_MODE intentionally ABSENT, and it must stay absent: Explore, the
   // front page of Search (spec docs/specs/
   // 20261121_EXPLORE_BUILD_1_SPEC_V1_1.md §6), is a STRING TRI-STATE

@@ -296,6 +296,14 @@ export const FORBIDDEN_PATTERNS = Object.freeze({
   price_forecast: /\b(?:shares?|stock|price)\b[^.!?]{0,40}\b(?:could|will|may|might|should|to)\s+(?:climb|rise|fall|drop|reach|hit|trade|head|go)\w*\s+(?:to|toward|towards|above|below|past|near)\s+\$\s?\d/i,
   buy_sell_advice: /\b(?:you|we|I|investors|players?)\s+should\s+(?:buy|sell|short|add|trim|own)\b|\b(?:buy|sell|short)\s+(?:now|the\s+(?:stock|shares|dip))\b|\b(?:good\s+)?time\s+to\s+(?:buy|sell)\b|\bstrong\s+(?:buy|sell)\b|\bis\s+an?\s+(?:strong\s+)?(?:buy|sell)\b/i,
 });
+/**
+ * Beta task 1.2, fault 5: a company's own plan is not the agent's promise. `will_do` counts "it" as the agent; on the
+ * form path a sentence that REPORTS a plan ("Meta says it will buy 2,600 megawatts", "according to the filing, it will
+ * buy…") lets "it will …" stand — only when no one of us is in the sentence (SUBJECTS.us: the agent, the partner and its
+ * name, I, we): "We said it will buy" still fails, and so do "I will buy" and a bare "It will buy more shares".
+ */
+const REPORTING = /\b(?:says?|said|saying|plans?|planned|planning|announce[sd]?|announcing|expects?|expected|told|tells|according\s+to|aims?|aimed|intends?|intended|reports?|reported|states|stated|disclosed|guided|pledged|committed)\b/i;
+const isReportedPlan = (s, subj) => REPORTING.test(s) && !SUBJECTS.us.test(subj);
 /** An imperative "Buy ETN …" / "Sell Eaton …" at a sentence's start (case-sensitive: "Sell-side" and "Short interest" are not advice). */
 const IMPERATIVE = /^\s*(?:Buy|Sell|buy|sell)\s+(?:shares\b|the\s+stock\b|[A-Z][\w.&-]*)/;
 export const sentencesOf = (text) => String(text ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -322,14 +330,20 @@ export function removalUnitsOf(text) {
  * The forbidden pattern names a text breaks (each sentence on its own, after
  * Unicode normalization), learning claims included.
  * @param {string} text
- * @param {{ partnerName?: string|null }} [opts]  the partner's own name counts as a subject
+ * @param {{ partnerName?: string|null, reportedPlans?: boolean, units?: boolean }} [opts]  the partner's own name counts as
+ *   a subject. Beta task 1.2, the form path only (both off by default, so every other caller reads as before):
+ *   `reportedPlans` lets a reported plan stand ("Meta says it will buy…", fault 5: isReportedPlan below); `units` also
+ *   reads each removal unit whole (removalUnitsOf: never a piece split after "U.S." or "Bros.", fault 4) — beside the
+ *   sentences, never instead of them, so a whole unit can only add a hit ("Our U.S. coverage keeps getting better.").
  */
-export function forbiddenIn(text, { partnerName = null } = {}) {
+export function forbiddenIn(text, { partnerName = null, reportedPlans = false, units = false } = {}) {
   const hits = new Set();
-  for (const s of sentencesOf(normalizeText(text))) {
+  const t = normalizeText(text);
+  const pieces = units ? [...new Set([...sentencesOf(t), ...removalUnitsOf(t)])] : sentencesOf(t);
+  for (const s of pieces) {
     for (const [name, re] of Object.entries(FORBIDDEN_PATTERNS)) if (re.test(s)) hits.add(name);
     const subj = withPartnerToken(straightApostrophes(s), partnerName); // the subject checks read this form
-    if (SUBJECTS.willDo.test(subj)) hits.add('will_do');
+    if (SUBJECTS.willDo.test(subj) && !(reportedPlans && isReportedPlan(s, subj))) hits.add('will_do');
     if (SUBJECTS.considered.test(subj) || SUBJECTS.consideredByUs.test(subj)) hits.add('considered');
     if (IMPERATIVE.test(s)) hits.add('buy_sell_advice');
     if ((LEARNING_STRONG.test(s) && SUBJECTS.us.test(subj)) || (LEARNING_SOFT.test(s) && SUBJECTS.agent.test(subj))) hits.add('learning_claim');
@@ -384,7 +398,7 @@ function withoutDates(text, keep = () => true) {
 /** The numbers a finding's fact states — never a date's parts, in its dates or in its text (review B2; refuter SH-8). */
 export const heldNumbersOf = (f) => (f ? numberTokensOf(withoutDates(f.fact)) : []);
 
-const isUndated = (f) => typeof f?.source?.label === 'string' && f.source.label.endsWith(LABELS.undated);
+export const isUndated = (f) => typeof f?.source?.label === 'string' && f.source.label.endsWith(LABELS.undated);
 /**
  * The dates held findings carry: their `at` — unless it is only the day an
  * undated item was read (refuter SH-7: the read day is no fact date) — their
@@ -610,10 +624,13 @@ const fail = (rule, detail = null) => ({ ok: false, rule, detail });
  * @param {object} [ctx.universe]
  * @param {object} [ctx.method]     the turn's effective method (KB-1): the next action cites its sourceRef, and a
  *                                   `kb` method runs the three method checks; the baseline when omitted
+ * @param {{ reportedPlans?: boolean, units?: boolean }|null} [ctx.forbiddenOptions]  beta task 1.2, the form path only:
+ *                                   forbiddenIn's options for every text this turn's checks read; null (every other
+ *                                   caller) reads as before
  * @returns {{ ok: true, findings: object[], summary: object|null, lines: object, reply: string, notes: string[] } | { ok: false, rule: string, detail: any }}
  */
 export function validateStepTurn(output, ctx) {
-  const { record, items = [], readAt = null, partnerExchangeId, nowIso, mintFindingId, universe = gameUniverse, names = {}, partnerName = null, method = null } = ctx;
+  const { record, items = [], readAt = null, partnerExchangeId, nowIso, mintFindingId, universe = gameUniverse, names = {}, partnerName = null, method = null, forbiddenOptions = null } = ctx;
   const notes = [];
   if (!output || typeof output !== 'object') return fail('unparseable');
   const rawFindings = Array.isArray(output.findings) ? output.findings : [];
@@ -633,7 +650,8 @@ export function validateStepTurn(output, ctx) {
 
   // Every text the model wrote: no forbidden pattern (rule 7) — that alone fails the step.
   const forbiddenFail = (text, where) => {
-    const f = forbiddenIn(text, { partnerName });
+    // beta task 1.2: the form path reads reported plans and whole units (forbiddenIn's options); null for every other caller
+    const f = forbiddenIn(text, forbiddenOptions ? { partnerName, reportedPlans: forbiddenOptions.reportedPlans === true, units: forbiddenOptions.units === true } : { partnerName });
     return f.length ? fail('forbidden', `${where}:${f[0]}`) : null;
   };
   /**

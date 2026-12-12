@@ -1,0 +1,14 @@
+{
+  "schema": "e2-ticker-cases/v1",
+  "note": "Beta task 1.2, section 3: the 8 ticker-first cases (Phase 0 report section 5, ruled with R1). The whole input is one stock: a symbol in capitals or one company's name, with nothing else but filler. Four on the game list, four only on the research list (their sessions open with the research stamp). None is a seller, an also-fine name or a trap in cases.json.",
+  "cases": [
+    { "id": "T1", "type": "ticker", "sentence": "DE", "symbol": "DE", "list": "game", "typedAs": "symbol" },
+    { "id": "T2", "type": "ticker", "sentence": "QCOM stock", "symbol": "QCOM", "list": "game", "typedAs": "symbol with filler" },
+    { "id": "T3", "type": "ticker", "sentence": "Chipotle", "symbol": "CMG", "list": "game", "typedAs": "name" },
+    { "id": "T4", "type": "ticker", "sentence": "HD shares", "symbol": "HD", "list": "game", "typedAs": "symbol with filler" },
+    { "id": "T5", "type": "ticker", "sentence": "TSM", "symbol": "TSM", "list": "research", "typedAs": "symbol" },
+    { "id": "T6", "type": "ticker", "sentence": "Uber", "symbol": "UBER", "list": "research", "typedAs": "name" },
+    { "id": "T7", "type": "ticker", "sentence": "CCJ stock", "symbol": "CCJ", "list": "research", "typedAs": "symbol with filler" },
+    { "id": "T8", "type": "ticker", "sentence": "Delta Air Lines", "symbol": "DAL", "list": "research", "typedAs": "name" }
+  ]
+}

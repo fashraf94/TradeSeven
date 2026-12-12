@@ -42,6 +42,7 @@ const folder = (tag, recs, facts = recs.map((r) => factOf(`${r.caseId}-r${r.run}
   mkdirSync(path.join(dir, 'records'));
   for (const r of recs) writeFileSync(path.join(dir, 'records', `${r.caseId}-r${r.run}.json`), JSON.stringify(r));
   writeFileSync(path.join(dir, 'records', 'X9-r1.partial.json'), '{}'); // an investigation under way is never read
+  writeFileSync(path.join(dir, 'records', 'S1-r1.first-try.json'), JSON.stringify({ caseId: 'S1', run: 1, firstTry: true })); // nor a form's first try, kept when it was sent again
   writeFileSync(path.join(dir, 'facts.json'), JSON.stringify(facts));
   return folderOf(dir);
 };
@@ -201,6 +202,12 @@ describe('post-run.mjs, one folder: the tables beta task 1.1 adds', () => {
 });
 
 describe('post-run.mjs: the review\'s fixes to the measures (each row fails under the fault it names)', () => {
+  it('review R6-H5: a form\'s first try, kept beside its record when it was sent again, is never read as a record', () => {
+    const F = folder('firsttry', [recOf('S1-r1', 'clear_seller', [stepOf({})])]);
+    expect(F.recs).toHaveLength(1);
+    expect(F.recs.some((r) => r.firstTry)).toBe(false);
+  });
+
   it('E-2: H-6 numbers the tokens as the route does — a name tail is no token, so "[Co]" and "[Company]" are no hits', () => {
     const F = folder('h6tail', [
       recOf('S1-r1', 'clear_seller', [stepOf({ notes: ['narrowed:pick:#1:not_supported'], answer: { reply: 'x', pick: { value: 'NVDA, Co, Vertiv' } }, shown: 'Its chief co-founded the firm. Vertiv also fits.' })]),

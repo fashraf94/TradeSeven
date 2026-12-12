@@ -27,6 +27,12 @@
 // SHARED_RESEARCH_UNIVERSE_MODE(S), contains "RESEARCH_UNIVERSE": it is set aside before the scan, so a file that names
 // only the switch (the flag module, its pin, the flag guard's note, a route test's mock) passes, and any other mention in
 // the same file still fails (a planted row proves it).
+//
+// The research form (beta task 1.2, slice A) adds EXACTLY these three: the form's rules
+// (sharedResearch/form.js: researchNameOf, so a ticker-shaped word that is a research company is read as one),
+// reached only by the research route's form action behind SHARED_RESEARCH_FORM_MODE; the form's test (the directory's
+// names); and the exam's one read-only market snapshot (scripts/experiments/.../fetchMarketSnapshot.mjs: the
+// directory's symbols, so research stocks have a close and an earnings date).
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -64,6 +70,10 @@ const ALLOWED = new Set([
   'api/forge/shared-research.research.route.test.js',
   'api/agent/equip-watchlist.js',
   'api/agent/equip-watchlist.researchOnly.test.js',
+  // The research form (slice A): the form's rules, its test, and the exam's market snapshot.
+  'api/_utils/sharedResearch/form.js',
+  'api/_utils/sharedResearch/form.test.js',
+  'scripts/experiments/agent-evals/e2-research-exam/fetchMarketSnapshot.mjs',
 ]);
 
 /** Build 3b: the switch's own name, set aside before the scan (see the header). */

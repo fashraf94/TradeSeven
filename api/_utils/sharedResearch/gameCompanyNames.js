@@ -1,7 +1,12 @@
 // api/_utils/sharedResearch/gameCompanyNames.js
 //
-// Research universe Build 3b (lens 2 of the review, finding L2-1): THE 228 GAME COMPANIES' NAMES, AS DATA, for three uses
-// only. The second (beta task 1.1, fix A2 rule (a), ruling Q-3): the step and builder validators excuse a ticker-shaped
+// Research universe Build 3b (lens 2 of the review, finding L2-1): THE 228 GAME COMPANIES' NAMES, AS DATA, for four uses
+// only. The fourth (beta task 1.2, the research form, fault 1 — names beside symbols), on the form path only: the form's
+// prompt shows each game symbol with its name here, and a company the form's answer names in words is looked up on the
+// game list through these names (sessionUniverse.js lookupGameName: the one game company whose whole name, leading words
+// or everyday name it is, when no other listed name holds it anywhere; never a guess), and the form's strict name test
+// reads which runs of a name's words one company alone holds (sessionUniverse.js soleRunsOf). That lookup is the only place
+// a name here gives a symbol. The second (beta task 1.1, fix A2 rule (a), ruling Q-3): the step and builder validators excuse a ticker-shaped
 // word of one of these names ("KLA" of "KLA Corporation") in their stray-ticker scan (stepSchema.js excusingUniverseOf);
 // that rule reads no symbol from a name. The third (beta task 1.1, change 1): when a names pick is refused, the builder
 // removes each reply sentence that mentions the refused company, by its name here too (thesisSchema.js
@@ -10,7 +15,7 @@
 // a GAME company's name, or its leading words, so that "Vertex" (Vertex Pharmaceuticals, VRTX) is never read as
 // Vertex Inc (VERX): such a name is ambiguous, and an ambiguous name resolves to no company (never a guess). (The
 // directory's own names do the same among research companies: "Prudential" is Prudential plc's whole name and
-// Prudential Financial's first word.) Nothing here ever gives a symbol by itself.
+// Prudential Financial's first word.) Outside the fourth use's lookup, nothing here ever gives a symbol by itself.
 //
 // Source: the EODHD screener names of Build 1's saved fetch (2026-11-26T21:29:31.241Z; the same fetch the research
 // directory was generated from), 227 of the 228; FMC, below the screener's floor that day, is written by hand as

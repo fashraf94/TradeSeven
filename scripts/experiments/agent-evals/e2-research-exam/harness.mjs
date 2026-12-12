@@ -21,7 +21,7 @@ import { ACTION_WORST, PLAYER_UID, STEPS_MAX } from './definitions.mjs';
 
 export const RECORD_SCHEMA = 'e2-investigation/v1';
 
-const resOf = () => {
+export const resOf = () => {
   const r = { statusCode: null, body: null, headers: {} };
   r.status = (c) => { r.statusCode = c; return r; };
   r.json = (b) => { r.body = b; return r; };
@@ -30,8 +30,8 @@ const resOf = () => {
 };
 
 /** What the seams recorded since `mark` (sends, searches, shadow records, validations). */
-const markOf = () => ({ sends: seam.sends.length, searches: seam.searches.length, logs: seam.logs.length, validations: seam.validations.length });
-const since = (mark) => ({
+export const markOf = () => ({ sends: seam.sends.length, searches: seam.searches.length, logs: seam.logs.length, validations: seam.validations.length });
+export const since = (mark) => ({
   sends: seam.sends.slice(mark.sends),
   searches: seam.searches.slice(mark.searches),
   logs: seam.logs.slice(mark.logs),
@@ -39,16 +39,16 @@ const since = (mark) => ({
 });
 
 /** The request bodies of a slice, by SHA-256 (the bodies themselves are kept apart: requestsOf). */
-const sendsSummaryOf = (sends) => sends.map((s) => ({
+export const sendsSummaryOf = (sends) => sends.map((s) => ({
   n: s.n, model: s.model, bodySha256: s.bodySha256, sent: s.sent, notSent: s.notSent ?? null,
   stopReason: s.response?.stopReason ?? null, usage: s.response?.usage ?? null, costUsd: s.response?.costUsd ?? null, chargedUsd: s.response?.chargedUsd ?? s.error?.chargedUsd ?? null,
   answerText: s.response?.text ?? null, error: s.error ?? null,
 }));
-const searchesSummaryOf = (searches) => searches.map((s) => ({
+export const searchesSummaryOf = (searches) => searches.map((s) => ({
   n: s.n, query: s.query, bodySha256: s.bodySha256, sent: s.sent, notSent: s.notSent ?? null, costDollars: s.costDollars ?? null,
   items: (s.results ?? []).map((r) => ({ title: r.title, url: r.url, publishedDate: r.publishedDate })), error: s.error ?? null,
 }));
-const logsSummaryOf = (logs) => logs.map((l) => ({
+export const logsSummaryOf = (logs) => logs.map((l) => ({
   intent: l.intent ?? null, goal: l.goal ?? null, part: l.part ?? null, schema: l.schema ?? null, model: l.model ?? null, attempts: l.attempts ?? null,
   usage: l.usage ?? null, costUsd: l.costUsd ?? null, elapsedMs: l.elapsedMs ?? null, retrieval: l.retrieval ?? null, outcome: l.outcome ?? null,
   failureReason: l.failureReason ?? null, validationNotes: l.validationNotes ?? [], methodId: l.methodId ?? null, methodVersion: l.methodVersion ?? null,
@@ -182,7 +182,7 @@ export function cutOf(got) {
 }
 
 /** 4. the read the client makes, and the store as it stands; then the record and its request bodies, apart. */
-async function finish(rec, t0, ctx = null) {
+export async function finish(rec, t0, ctx = null) {
   if (ctx) {
     try {
       const g = await ctx.get({ sessionId: ctx.sessionId });

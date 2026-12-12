@@ -5,8 +5,10 @@
 // company, mapped to exactly one symbol on the research list (the 228 or the directory). Whole companies only: no
 // products, no brands a company sells under, no divisions. At most 40 entries, each with a one-line reason.
 //
-// Used on RESEARCH sessions only in this build (sessionUniverse.js): isSameCompany accepts a listed everyday name for
-// its symbol, and the name lookup reads it. A game-list session behaves exactly as before.
+// Used on RESEARCH sessions (sessionUniverse.js): isSameCompany accepts a listed everyday name for its symbol, and the
+// name lookup reads it. The research form (beta task 1.2, behind its own switch) reads it on either list: its game-list
+// name lookup (sessionUniverse.js lookupGameName) and its name test (form.js namesStockOf). With the form off, a
+// game-list session behaves exactly as before.
 //
 // DATA ONLY: no import, no code. everydayNames.test.js pins the rules: at most 40; each name maps to one symbol on the
 // research list; no name is another listed company's own name (its core name as the lookup reads it) or another

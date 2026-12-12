@@ -70,6 +70,17 @@ import {
   openOwnWords, applyCard, adoptThesis,
 } from '../_utils/sharedResearch/store.js';
 import { beginQuestionProposal, recordQuestion } from '../_utils/sharedResearch/store.js';
+// beta task 1.2, the research form (slice A): dark behind SHARED_RESEARCH_FORM_MODE
+import { FORM_SCHEMA_ID, FORM_SHAPE, FORM_INTENT, FORM_STEP_MAX, FORM_STEP_OUTPUT_TOKENS } from '../../src/constants/sharedResearch.js';
+import { sharedResearchFormOnFor } from '../_utils/sharedResearch/gate.js';
+import { shapeIn } from '../_utils/sharedResearch/store.js';
+import { etDateOf } from '../_utils/sharedResearch/session.js';
+import {
+  readFormInput, openingFormOf, chooseIn, formStepKindOf, openFieldsOf, checkFormTurn, settleFormStep, withNotes, failedFormStep, formSymbolsOf, formFindingIdsOf,
+} from '../_utils/sharedResearch/form.js';
+import { buildFormSystemPrompt, renderFormUser, formFocusOf } from '../_utils/sharedResearch/formPrompt.js';
+import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
+import { readEarningsDates, readLastClose } from '../_utils/sharedResearch/formMarket.js';
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
@@ -238,6 +249,12 @@ async function handleGet(req, res, { db, uid, frame = false }) {
   const { session, record } = await readInvestigation(db, { uid, sessionId });
   const lines = latestLinesOf(session);
   const companies = await companiesFor(db, record, session);
+  // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
+  if (shapeIn(session) === FORM_SHAPE) {
+    return res.status(200).json({
+      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies, form: session.form ?? null, next: session.form?.next ?? null, quota: quotaViewOf(day),
+    });
+  }
   if (shapeOf(session) === 'builder') {
     // Amendment B §B4.4: the card and its choices; no adoptPreview — the card is the preview.
     return res.status(200).json({
@@ -1020,6 +1037,232 @@ async function handleQuestion(body, res, { db, uid, frame = false }) {
   return answerWith(stored, begun.day, captureLog(record('completion', null)));
 }
 
+// ── the research form (beta task 1.2, slice A): dark behind SHARED_RESEARCH_FORM_MODE ──
+//
+// One action, `form`, admitted only while the switch reads 'allowlist' and the player is on the allowlist (gate.js
+// sharedResearchFormOnFor); with it off the action answers exactly as an unknown action does. `op: 'open'` opens a form
+// session from the player's sentence or ticker; `op: 'step'` runs the form's next step — ONE model call and at most one
+// search per request (ruling R2), inside the step's own limits; a retried request with the same stepId finds its step
+// (beginStep's replay). The form's rules are form.js; this is only the request around them.
+
+/** How long a market read (the last close, the earnings dates) may take, never past the step's deadline. */
+export const FORM_MARKET_MS = 2_500;
+const FORM_EARNINGS_WINDOW_DAYS = 31;
+
+/** The EODHD key and a fetch bounded by FORM_MARKET_MS and by the step's own deadline (from the request's start `t0`). */
+function formMarketOf(t0) {
+  const apiKey = typeof process !== 'undefined' ? process.env?.EODHD_API_KEY : undefined;
+  return {
+    apiKey,
+    fetchImpl: (url, opts) => globalThis.fetch(url, { ...opts, signal: AbortSignal.timeout(Math.max(1, Math.min(FORM_MARKET_MS, DEADLINE_MS - 1_000 - (Date.now() - t0)))) }),
+  };
+}
+const dayAfter = (day, n) => new Date(Date.parse(`${day}T12:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** A form session's answer: the session, the record, its companies and the form so far, with what comes next. */
+async function formAnswer(res, db, { session, record, day, replay = false, status = 200, extra = {} }, pending = null, settleBy = null) {
+  let companies;
+  try {
+    companies = await companiesFor(db, record, session);
+  } catch (err) {
+    await settle(pending, settleBy); // the call's record is never left unsettled, as on the ledger step (review C4)
+    throw err;
+  }
+  return answer(res, status, {
+    ...extra,
+    session: sessionViewOf(session),
+    record: projectionOf(record, { lines: latestLinesOf(session), nowIso: new Date().toISOString() }),
+    companies,
+    form: session.form ?? null,
+    next: session.form?.next ?? null,
+    quota: quotaViewOf(day),
+    ...(replay ? { replay: true } : {}),
+  }, pending, settleBy);
+}
+
+async function handleForm(body, res, ctx) {
+  if (body.op === 'open') return openForm(body, res, ctx);
+  if (body.op === 'step') return stepForm(body, res, ctx);
+  throw refuse(400, 'invalid_request');
+}
+
+/** Open: the player's words read as a ticker or a sentence (a ticker off the session's list stops here, at no cost). */
+async function openForm(body, res, { db, uid }) {
+  const nowIso = new Date().toISOString();
+  const text = cleanPlayerText(body.text, OBSERVATION_MAX);
+  if (!text) throw refuse(400, 'invalid_observation');
+  if (!isValidForgeId(body.requestId)) throw refuse(400, 'invalid_request');
+  const stamp = universeStampFor(uid);
+  const universe = universeOf({ universe: stamp });
+  const input = readFormInput(text, { universe });
+  if (input.read === 'off_list') throw refuse(400, 'invalid_request', { reason: 'not_on_list', word: input.word });
+  const playerExchange = exchangeOf({ who: 'player', kind: 'observation', text, at: nowIso });
+  const selected = selectMethod({ entryKind: 'observation', uid, nowIso });
+  const findings = built(openingFindingsOf({
+    entryKind: 'observation', playerExchange, frame: null, names: [], stored: {}, nowIso, sourceRef: selected.method.sourceRef, universe,
+  }).filter((f) => f.kind !== 'next_action'), nowIso);
+  const names = await namesFor(db, input.symbol ? [input.symbol] : [], { universe: stamp });
+  const opened = await openOwnWords(db, {
+    uid, requestId: body.requestId, sessionId: randomUUID(),
+    entry: { kind: 'observation', itemRef: null, question: normalizeQuestion(builderQuestionOf(text)), direction: null, observation: text, topic: null, names: [] },
+    exchanges: [playerExchange], findings, nowIso, method: selected.stamp, thesis: null, universe: stamp,
+    form: openingFormOf({ text, input, universe, names, nowIso }),
+  });
+  return formAnswer(res, db, { session: opened.session, record: opened.record, day: opened.day, replay: opened.replay === true });
+}
+
+/** The form a step runs on: the stored one, with the choice applied when pass 1 waits for it. Refused, before any call is counted, when no step can run. */
+function formForStep(session, choice) {
+  let form = session?.form;
+  if (!form || form.schema !== FORM_SCHEMA_ID) throw refuse(400, 'invalid_intent', { reason: 'shape' });
+  if (form.next === 'choose') {
+    if (!choice) throw refuse(400, 'invalid_intent', { reason: 'choice_needed' });
+    const chosen = chooseIn(form, choice, { universe: universeOf(session) });
+    if (!chosen.ok) throw refuse(400, 'invalid_intent', { reason: chosen.reason });
+    form = chosen.form;
+  } else if (choice) {
+    throw refuse(400, 'invalid_intent', { reason: 'no_choice_now' });
+  }
+  if (formStepKindOf(form) === null) throw refuse(400, 'invalid_intent', { reason: 'form_done' });
+  return form;
+}
+
+async function stepForm(body, res, { db, uid }) {
+  const t0 = Date.now();
+  const settleBy = t0 + SETTLE_DEADLINE_MS;
+  const { sessionId, stepId } = body;
+  if (!isHostId(sessionId) || !isUuid(stepId)) throw refuse(400, 'invalid_request');
+  const choice = body.choice ?? null;
+  if (choice !== null && !(isPlainObject(choice) && (choice.agent === true || typeof choice.symbol === 'string'))) throw refuse(400, 'invalid_request');
+  const nowIso = new Date(t0).toISOString();
+  let form = null;
+  const begun = await beginStep(db, {
+    uid, sessionId, stepId, intent: FORM_INTENT, nowIso, nowMs: t0, shape: FORM_SHAPE,
+    admit: (s) => { form = formForStep(s, choice); },
+  });
+  const day = await readQuota(db, { uid, nowIso });
+  if (begun.replay) return formAnswer(res, db, { session: begun.session, record: begun.record, day, replay: true });
+  const { session, record } = begun;
+  const universe = universeOf(session);
+  const kind = formStepKindOf(form);
+  const observation = session.entry?.observation ?? form.input.text;
+  // a failed attempt's search and cost stay on the form (ruling R1: a re-run never gets a free search)
+  const formFailedOf = (reason, turn, retrievalTally, atIso) => (f) => failedFormStep(f, {
+    step: {
+      stepId, pass: form.pass, kind, searched: (retrievalTally?.calls ?? 0) > 0, calls: turn ? (turn.attempts ?? 1) : 0, failed: reason,
+      costUsd: Math.round(((turn?.costUsd ?? 0) + (retrievalTally?.costDollars ?? 0)) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: atIso,
+    },
+    nowIso: atIso,
+  });
+  const failed = async (status, reason, { turn = null, retrievalTally = null, refundCall = false } = {}) => {
+    const atIso = new Date().toISOString();
+    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall, formFailed: formFailedOf(reason, turn, retrievalTally, atIso) });
+    if (turn) {
+      await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
+    }
+    const pending = turn || retrievalTally?.calls ? captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn, retrieval: retrievalTally, outcome: 'failure', failureReason: reason })) : null;
+    const after = await readInvestigation(db, { uid, sessionId }).catch(() => ({ session, record }));
+    return formAnswer(res, db, { session: after.session, record: after.record, day, status, extra: { error: 'step_failed', reason } }, pending, settleBy);
+  };
+
+  // One search at most, none for the retry (ruling R1: at most three for one idea).
+  const open = openFieldsOf(form);
+  const focus = kind === 'retry' ? null : formFocusOf({ kind, observation, form, pending: form.pending, open });
+  const symbols = form.choice ? [form.choice.symbol] : [];
+  const r = kind === 'retry' ? null : await retrieve({ question: record.question, focus, symbols });
+  const query = r ? queryOf({ question: record.question, focus, symbols }) : null;
+  const retrievalTally = { calls: r ? 1 : 0, costDollars: r && !r.error ? (r.costDollars ?? 0) : 0, elapsedMs: r?.elapsedMs ?? 0 };
+  const readMs = r && !r.error ? Date.parse(r.readAt) : NaN;
+  const items = r && !r.error ? r.items.map((it) => (it.publishedDate && Date.parse(it.publishedDate) > readMs ? { ...it, publishedDate: null } : it)) : [];
+  const retrievalState = !r ? 'none' : r.error ? 'failed' : 'items';
+
+  // The prompt, sized before any call.
+  const agentSnap = session.attribution?.agentId ? await db.collection(AGENTS_COLLECTION).doc(session.attribution.agentId).get() : null;
+  const partnerName = partnerNameOf(agentSnap?.exists ? agentSnap.data() : null);
+  const system = buildFormSystemPrompt({ kind, partnerName, universe });
+  const stepsLeft = Math.max(0, FORM_STEP_MAX - form.stepsUsed - 1);
+  const fit = fitPrompt({
+    system, findings: currentFindingsOf(record), items, protectedIds: new Set(formFindingIdsOf(form)),
+    render: (parts) => renderFormUser({
+      kind, observation, form, findings: parts.findings, items: parts.items, retrieval: retrievalState, universe, stepsLeft, open,
+      pending: form.pending, questionTooLong: form.fields.question.tooLong === true,
+    }),
+  });
+  if (!fit.ok) {
+    const atIso = new Date().toISOString();
+    await failStep(db, { uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: atIso, refundCall: true, formFailed: formFailedOf('prompt_too_large', null, retrievalTally, atIso) });
+    if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
+    throw refuse(400, 'prompt_too_large');
+  }
+
+  // One model turn, its answer capped (ruling R2: a reply cut off at the cap fails its step).
+  const budgetMs = Math.min(r ? MODEL_AFTER_RETRIEVAL_MS : MODEL_MS, DEADLINE_MS - (Date.now() - t0));
+  if (budgetMs <= 0) return failed(504, 'deadline', { retrievalTally, refundCall: true });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), budgetMs);
+  let turn;
+  try {
+    turn = await runTurn({
+      kind: 'step', system, user: fit.user, schema: FORM_SCHEMAS[kind], signal: controller.signal, deadlineAt: Date.now() + budgetMs, maxOutputTokens: FORM_STEP_OUTPUT_TOKENS,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!turn.ok) return failed(turn.reason === 'aborted' ? 504 : 200, turn.reason, { turn, retrievalTally });
+  if (Date.now() - t0 > DEADLINE_MS) return failed(504, 'deadline', { turn, retrievalTally });
+
+  // The form's checks: one bad sentence or one bad finding never fails the step (rule 7).
+  const names = await namesFor(db, formSymbolsOf(turn.output, form, { universe }), session);
+  const persistIso = new Date().toISOString();
+  const todayEt = etDateOf(persistIso);
+  const partnerExchangeId = randomUUID();
+  let checked;
+  try {
+    checked = checkFormTurn(kind, turn.output, {
+      form, session, record, items: fit.items, readAt: r && !r.error ? r.readAt : null, partnerExchangeId, nowIso: persistIso, todayEt,
+      mintFindingId: newFindingId, universe, names, partnerName, observation,
+    });
+  } catch (err) {
+    console.error('[shared-research] form validation threw:', err?.message || err);
+    return failed(200, 'invalid_unparseable', { turn, retrievalTally });
+  }
+  if (!checked.ok) return failed(200, `invalid_${checked.rule}`, { turn, retrievalTally });
+
+  // The market reads code needs (never the model's): the last close for a price wrong-if, the earnings dates on the last step.
+  const market = formMarketOf(t0);
+  const [close, earnings] = await Promise.all([
+    checked.needs.close ? readLastClose({ symbol: checked.needs.close, onOrBefore: todayEt, ...market }) : null,
+    checked.needs.earnings ? readEarningsDates({ symbols: checked.needs.earnings, from: todayEt, to: dayAfter(todayEt, FORM_EARNINGS_WINDOW_DAYS), ...market }) : null,
+  ]);
+  const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
+  const step = {
+    stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,
+    costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
+  };
+  const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso }), checked.notes);
+  const partnerExchange = exchangeOf({
+    who: 'partner', kind: 'step', text: checked.text, at: persistIso, stepId, intent: FORM_INTENT,
+    findingIds: checked.findings.map((f) => f.findingId),
+    retrieval: r && !r.error ? retainedRetrievalOf({ readAt: r.readAt, items: fit.items, findings: checked.findings }) : null,
+  }, { mintId: () => partnerExchangeId });
+
+  let saved;
+  try {
+    saved = await recordStep(db, {
+      uid, sessionId, stepId, findings: checked.findings, summary: null, expectedRev: (record.summaryRevisions ?? []).length,
+      turn: { elapsedMs: turn.elapsedMs, usage: turn.usage }, partnerExchange, retrieval: retrievalTally, query, nowIso: persistIso,
+      formUpdate: () => nextForm,
+    });
+  } catch (err) {
+    const code = err?.code ?? 'persist_failed';
+    const cancellation = code === 'summary_conflict' || err?.extra?.cancellation === true;
+    if (cancellation || err?.researchRecord) return failed(409, code, { turn, retrievalTally });
+    return failed(500, 'persist_failed', { turn, retrievalTally });
+  }
+  const pending = captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn, retrieval: retrievalTally, outcome: 'completion', notes: checked.notes.map((n) => n.code) }));
+  return formAnswer(res, db, { session: saved.session, record: saved.record, day, extra: { changed: { findings: checked.findings.length } } }, pending, settleBy);
+}
+
 // ── the handler ───────────────────────────────────────────────────────────────
 
 const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard, question: handleQuestion };
@@ -1033,7 +1276,9 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') return await handleGet(req, res, ctx);
     const body = isPlainObject(req.body) ? req.body : {};
-    const run = Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
+    // beta task 1.2: the research form's action exists only while its switch admits this player; otherwise it is refused
+    // exactly as an unknown action is (the switch off: every answer as before)
+    const run = body.action === 'form' ? (sharedResearchFormOnFor(ctx.uid) ? handleForm : null) : Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
     if (!run) throw refuse(400, 'invalid_request');
     return await run(body, res, ctx);
   } catch (err) {

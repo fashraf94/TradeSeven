@@ -48,7 +48,8 @@ const shownOf = (r, s) => (r.stored?.session?.exchanges ?? []).filter((x) => x.w
 
 /** One run folder's files, read: its records (in report order), facts and directory. */
 export function folderOf(dir) {
-  const recs = readdirSync(path.join(dir, 'records')).filter((f) => f.endsWith('.json') && !f.includes('partial'))
+  // a form's first try, kept beside it when it was sent again, is never a record (review R6-H5)
+  const recs = readdirSync(path.join(dir, 'records')).filter((f) => f.endsWith('.json') && !f.includes('partial') && !f.includes('first-try'))
     .map((f) => JSON.parse(readFileSync(path.join(dir, 'records', f), 'utf8')));
   recs.sort((a, b) => rank(a).localeCompare(rank(b)));
   const facts = JSON.parse(readFileSync(path.join(dir, 'facts.json'), 'utf8'));

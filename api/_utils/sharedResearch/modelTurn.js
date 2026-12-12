@@ -78,15 +78,17 @@ const isTransport = (err) => !Number.isInteger(err?.status) || err.status === 52
  * @param {number} [p.deadlineAt]   epoch ms the turn must finish by (a retry needs RETRY_MIN_REMAINING_MS of it)
  * @param {Function} [p.create]     test seam: (body, opts) => response
  * @param {() => number} [p.now]
+ * @param {number|null} [p.maxOutputTokens]  a lower output cap for this call (a form step, ruling R2); null: the kind's own
  * @returns {Promise<{ ok: boolean, output?: object, usage: {input:number,output:number}|null, model: string, attempts: number, elapsedMs: number, costUsd: number|null, stopReason: string|null, reason?: string, category?: string|null }>}
  */
-export async function runTurn({ kind, system, user, schema, signal, deadlineAt = null, create = null, now = Date.now }) {
+export async function runTurn({ kind, system, user, schema, signal, deadlineAt = null, create = null, now = Date.now, maxOutputTokens = null }) {
   const model = MODELS[kind];
   if (!model) throw new Error(`sharedResearch: no model for turn kind ${kind}`);
   const send = create || ((body, opts) => anthropic().messages.create(body, opts));
   const body = {
     model,
-    max_tokens: MAX_OUTPUT_TOKENS[kind],
+    // beta task 1.2 (ruling R2): a form step asks for a lower cap; any other call keeps its kind's own
+    max_tokens: Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : MAX_OUTPUT_TOKENS[kind],
     thinking: { ...THINKING[kind] },
     output_config: { effort: EFFORT, format: { type: 'json_schema', schema } },
     system,
