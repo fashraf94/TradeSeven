@@ -91,7 +91,7 @@ function percentsIn(text) {
   return out;
 }
 /** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */
-export const isCalendarDay =(d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
+export const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 const daysBetween = (fromDay, toDay) => Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / DAY_MS);
 const FORBIDDEN_OPTIONS = Object.freeze({ reportedPlans: true, units: true });
 const NOTES_MAX = 80;
@@ -1141,10 +1141,16 @@ const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(
 
 /**
  * The form's own line on where its peers came from: the map, this session's research, both, or neither. A map peer
- * whose link is past its expires_on says so.
+ * whose link is past its expires_on says so; a peer both found, with another relation each, says which.
  */
 function peersConfirmedOf(items) {
-  const label = (p) => `${labelOf(p)}${p.dueForRecheck ? ' (its link is due for re-check)' : ''}`;
+  const label = (p) => {
+    const notes = [
+      ...(p.dueForRecheck ? ['its link is due for re-check'] : []),
+      ...(p.research && p.research.relation !== p.relation ? [`the map has it as a ${p.relation}, this session's research as a ${p.research.relation}`] : []),
+    ];
+    return `${labelOf(p)}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+  };
   const both = items.filter((p) => p.from === 'map' && p.research).map(label);
   const map = items.filter((p) => p.from === 'map' && !p.research).map(label);
   const research = items.filter((p) => p.from === 'research').map(labelOf);

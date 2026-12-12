@@ -6,7 +6,8 @@
 //   - on: the map is read once per pass-2 step, after the model's turn, with the session's list and today; the last
 //     step's earnings read names the map's peers; the final form holds them first, with their evidence;
 //   - the model never sees the map (rule 1): a step after one whose form was not final sends the model the same system
-//     prompt, user message and search as when the map holds nothing for the stock;
+//     prompt, user message and search as when the map holds nothing for the stock, a stored name the map's peer alone
+//     would bring into the step's checks included; a pass-1 step never reads it;
 //   - a form that stops after two failed steps gets no map peers;
 //   - a map peer's name is the session's stored name, as every other company on the form (rule 7);
 //   - a reader that throws leaves the step and the form as they would be with no map.
@@ -16,7 +17,7 @@ import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFiresto
 
 const state = vi.hoisted(() => ({
   form: 'allowlist', allowlisted: true, db: null, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-  mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null,
+  mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null, universe: 'off', mapAnswer: null,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -26,7 +27,7 @@ vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_QUESTIONS_MODES: Object.freeze(['off', 'on']),
   SHARED_RESEARCH_QUESTIONS_MODE: 'on',
   SHARED_RESEARCH_UNIVERSE_MODES: Object.freeze(['off', 'founder', 'on']),
-  SHARED_RESEARCH_UNIVERSE_MODE: 'off',
+  get SHARED_RESEARCH_UNIVERSE_MODE() { return state.universe; },
   SHARED_RESEARCH_FORM_MODES: Object.freeze(['off', 'allowlist']),
   get SHARED_RESEARCH_FORM_MODE() { return state.form; },
 }));
@@ -65,7 +66,7 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
 }));
 // the reader, watched: every call of every function it exports is counted (`mapCalls`) with the number of model turns
 // before it, and peerMapPeersOf's with its arguments (`mapReads`); `mapEmpty` makes it hold nothing; `mapThrow` names a
-// function that throws
+// function that throws; `mapAnswer` is peerMapPeersOf's answer
 vi.mock('../_utils/sharedResearch/peerMap.js', async (importOriginal) => {
   const real = await importOriginal();
   const watched = {};
@@ -76,6 +77,7 @@ vi.mock('../_utils/sharedResearch/peerMap.js', async (importOriginal) => {
       if (state.mapThrow === k) throw new Error('test: the peer map cannot be read');
       if (state.mapEmpty && k === 'peerMapPeersOf') return { peers: [], offList: [] };
       if (state.mapEmpty && k === 'peerMapSymbolsOf') return [];
+      if (state.mapAnswer && k === 'peerMapPeersOf') return state.mapAnswer;
       return v(...args);
     };
   }
@@ -126,7 +128,7 @@ beforeEach(() => {
   env = makeSrFirestore({ 'agents/agent-1': AGENT });
   Object.assign(state, {
     form: 'allowlist', allowlisted: true, db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-    mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null,
+    mapReads: [], mapCalls: [], mapEmpty: false, mapThrow: null, universe: 'off', mapAnswer: null,
   });
 });
 
@@ -192,6 +194,7 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corporation \(MSFT\)\. This session's research confirmed .*\(ETN\) and .*\(GEV\)\.$/);
     expect(r.body.form).toMatchObject({ state: 'complete', next: 'done' });
+    expect(r.body.form.list).toBe('game');
     // Microsoft reports within five sessions: the check is its report day
     expect(r.body.form.fields.nextCheck).toMatchObject({ rule: 'earnings', earningsSymbol: 'MSFT', date: sessionAfter(todayEt, 2) });
     // the stored form is the answered one
@@ -226,18 +229,64 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
       confirmed: 'This session\'s research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN).',
     });
   });
+  it('a map peer off the session\'s list (Corning, as for Meta on the game list): recorded in dropped, never in the earnings read', async () => {
+    const todayEt = etDateOf(new Date().toISOString());
+    const glw = realPeersOf('META', { universe: gameUniverse, todayEt }).offList;
+    expect(glw.map((p) => p.symbol)).toEqual(['GLW']);
+    state.mapAnswer = { peers: realPeersOf('CEG', { universe: gameUniverse, todayEt }).peers, offList: glw };
+    const o = await openForm('CEG');
+    searched();
+    state.turnQueue.push(CEG_FILL());
+    const r = await stepForm(o.body.session.sessionId, 1);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.earnings[0].symbols).toEqual(['CEG', 'ETN', 'GEV', 'MSFT']);
+    expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', linkId: glw[0].linkId }]);
+  });
+  it('a research-list session: the map is read with the session\'s own list, not the game\'s', async () => {
+    state.universe = 'on';
+    const o = await openForm('TSM');
+    expect(o.body.form).toMatchObject({ list: 'research', pass: 2 });
+    searched();
+    state.turnQueue.push(turnOk({}));
+    await stepForm(o.body.session.sessionId, 1);
+    expect(state.mapReads.map((m) => [m.args[0], m.args[1].universe.research, m.args[1].universe === gameUniverse])).toEqual([['TSM', true, false]]);
+  });
 });
+
+describe('a pass-1 step never reads the map', () => {
+  it('a sentence opens at pass 1, with no stock chosen: its first step reaches the model, and nothing of the map is called or logged', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const o = await openForm('Data centers are running short of power.');
+      expect(o.body.form).toMatchObject({ pass: 1, choice: null });
+      searched();
+      state.turnQueue.push(turnOk({}));
+      await stepForm(o.body.session.sessionId, 1);
+      expect(state.turns).toHaveLength(1);
+      expect(state.mapCalls).toEqual([]);
+      expect(logged.mock.calls.filter((c) => String(c[0]).includes('peer map'))).toEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+/** A fill whose extra finding names Microsoft only as "Microsoft Azure": its symbol stands only where a stored name for Microsoft matches those words. */
+const MSFT_AS_AZURE = () => {
+  const t = CEG_FILL({ peers: 1 });
+  return { ...t, output: { ...t.output, findings: [...t.output.findings, { tempId: 't4', kind: 'relationship', fact: 'Microsoft Azure signed a 20-year power deal with Constellation Energy.', symbol: 'MSFT', company: 'Microsoft Azure', item: 2, date: null }] } };
+};
 
 describe('the model never sees the map (rule 1)', () => {
   /** Two steps of a Constellation Energy form whose first step leaves it open; the model's inputs on each step. */
-  async function twoSteps({ peers, closeAnswer = null }) {
-    env = makeSrFirestore({ 'agents/agent-1': AGENT });
+  async function twoSteps({ peers, closeAnswer = null, seed = {}, first = null }) {
+    env = makeSrFirestore({ 'agents/agent-1': AGENT, ...seed });
     Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], mapReads: [], mapCalls: [], closeAnswer });
     const o = await openForm('CEG');
     searched();
-    state.turnQueue.push(CEG_FILL({ peers }));
-    const first = await stepForm(o.body.session.sessionId, 1);
-    expect(first.statusCode, JSON.stringify(first.body)).toBe(200);
+    state.turnQueue.push(first ?? CEG_FILL({ peers }));
+    const firstStep = await stepForm(o.body.session.sessionId, 1);
+    expect(firstStep.statusCode, JSON.stringify(firstStep.body)).toBe(200);
     // the second step fills what is left: two peers, and the close is read
     state.closeAnswer = null;
     searched();
@@ -251,13 +300,16 @@ describe('the model never sees the map (rule 1)', () => {
       return ids.get(id);
     });
     return {
-      first: first.body.form, second: second.body.form,
+      first: firstStep.body.form, second: second.body.form,
       inputs: state.turns.map((t) => numbered(JSON.stringify({ system: t.system, user: t.user, schema: t.schema }))), searches: state.retrievals.map((x) => numbered(JSON.stringify(x))),
     };
   }
   it.each([
     ['the peers left open by the fill', { peers: 1 }],
     ['a form the price-close rule reopened', { peers: 2, closeAnswer: { ok: false, reason: 'no_bar' } }],
+    // the session's stored name for Microsoft differs from the list's, and the first step's finding names it only in
+    // those words: the map's peer alone must not bring that name into the step's checks
+    ['a stored name for the map\'s peer that the agent wrote but did not resolve', { peers: 1, seed: { 'peerRankings/MSFT': { name: 'Microsoft Azure Corporation' } }, first: MSFT_AS_AZURE() }],
   ])('%s: the next step sends the model the same words as when the map holds nothing, and the form between steps holds no map peer', async (_, setup) => {
     state.mapEmpty = false;
     const withMap = await twoSteps(setup);

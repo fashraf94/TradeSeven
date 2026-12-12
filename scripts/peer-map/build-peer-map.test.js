@@ -188,6 +188,20 @@ describe('reading the file strictly and forgivingly (rule 6)', () => {
     // named, but only in quotes that are not verified: no pair, nothing stored, and the mark says which
     expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
   });
+  it('the former name is Walmart\'s alone: a row whose passages name only "Wal-Mart Stores, Inc." does not name Microsoft', () => {
+    const src = source();
+    const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
+    row.source_passage = 'Wal-Mart Stores, Inc. signed a power agreement with Constellation.';
+    for (const e of row.evidence) e.passage = row.source_passage;
+    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null });
+  });
+  it('a row whose two ends are one company makes no pair, though its passage names it', () => {
+    const src = source();
+    const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
+    Object.assign(row, { other_company_ticker: 'CEG', other_company_id: 'CEG' });
+    expect(row.source_passage).toMatch(/Constellation/);
+    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ twoEnded: true, pair: false, why: 'same_company', named: null, whenChosen: null });
+  });
   it('supporting_claims are never read, even when only they name the other company', () => {
     const src = source();
     const row = rowById(src, 'retail/GIS/retail-gis-wmt');

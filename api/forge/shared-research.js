@@ -1214,7 +1214,9 @@ async function stepForm(body, res, { db, uid }) {
 
   // the peer map (beta task 1.4): read by code after the model's turn, on a pass-2 step, for the chosen stock on the
   // session's list today; it widens the last step's earnings read and joins the peers once the form is final — the
-  // model never sees it. Its peers' names are read with the step's own, so a company has one name on the form (rule 7).
+  // model never sees it. Its peers' names are read in the step's one names read, so a company has one name on the form
+  // (rule 7); the step's checks are handed only the names of the step's own companies, exactly as with no map, so a
+  // name read for a map peer alone never reaches a check, a stored line or the next step's prompt (rule 1).
   // A map that cannot be read leaves the form as it would be with no map: never the model's fault.
   let readsMap = form.pass === 2 && Boolean(form.choice);
   let mapSymbols = [];
@@ -1227,13 +1229,14 @@ async function stepForm(body, res, { db, uid }) {
 
   // The form's checks: one bad sentence or one bad finding never fails the step (rule 7).
   const formSymbols = formSymbolsOf(turn.output, form, { universe });
-  const names = await namesFor(db, [...formSymbols, ...mapSymbols.filter((s) => !formSymbols.includes(s))], session);
+  const namesRead = await namesFor(db, [...formSymbols, ...mapSymbols.filter((s) => !formSymbols.includes(s))], session);
+  const names = Object.fromEntries(formSymbols.filter((s) => Object.hasOwn(namesRead, s)).map((s) => [s, namesRead[s]]));
   const persistIso = new Date().toISOString();
   const todayEt = etDateOf(persistIso);
   const partnerExchangeId = randomUUID();
   let mapPeers = null;
   try {
-    mapPeers = readsMap ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names }) : null;
+    mapPeers = readsMap ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names: namesRead }) : null;
   } catch (err) {
     console.error('[shared-research] the peer map read threw:', err?.message || err);
     mapPeers = null;

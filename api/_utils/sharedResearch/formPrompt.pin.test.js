@@ -116,7 +116,9 @@ const PINS = {
   'fill/research/GLW:focus': '0204f78c0d61e6fdc36d125b9ad4edfc964e180267a62ad9752e81d2691e9bf5',
   'retry/research/GLW-reopened:user': 'a92ddb49c3300b52994ec542bd9cf40a3f73c91304d42821f377f011226e0992',
   'retry/research/GLW-reopened:focus': '046e648e2bd99dd36dcec047189fc23b8509655848fd7794d7a5b9d4025a84f5',
-  // added in review (C-3), computed on a git archive of main @ 4e40d93b with this file copied in, never on this branch
+  // added in review (C-3), computed on a git archive of main @ 4e40d93b with this file copied in, never on this branch.
+  // Eight of these twelve are the same words as a pin above (the focus does not read the search; find and link do not
+  // read the list): each still pins its own inputs, so words that came to differ on that path would turn it red.
   'fill/game/CEG-search-failed:user': '725c06bd55801536728944b0421cbd26a40777fbf7f7e0ca3aa0571e26519a0b',
   'fill/game/CEG-search-failed:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
   'fill/game/CEG-no-search:user': 'fc0d00c753750043ba8d0ca0e66fa67cd3342346861f081297519e3cb5294d84',

@@ -68,12 +68,15 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     expect(field.items).toHaveLength(FORM_PEERS_MAX);
     expect(field.dropped).toEqual([{ name: displayNameOf('DE'), symbol: 'DE', reason: 'Only three peers are kept.', from: 'research', findingId: 'f-4' }]);
   });
-  it('no company twice: a company the map and the agent both sourced is one item, the map\'s, with the agent\'s own peer beside it; the line names both sources; nothing dropped', () => {
+  it('no company twice: a company the map and the agent both sourced is one item, the map\'s, with the agent\'s own peer beside it; the line names both sources, and the relation each gives when they differ; nothing dropped', () => {
     const field = peersWithMapOf(fieldOf([agentPeer('MSFT', 'competitor', 2), agentPeer('ETN', 'supplier', 3)]), mapOf('CEG'), choiceOf('CEG'));
     expect(field.items.map((p) => [p.symbol, p.relation, p.from, p.research])).toEqual([['MSFT', 'customer', 'map', { relation: 'competitor', why: agentPeer('MSFT').why, findingId: 'f-2' }], ['ETN', 'supplier', 'research', undefined]]);
     expect(field.dropped).toEqual([]);
-    expect(field.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(agentPeer('MSFT'))}. This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
+    expect(field.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(agentPeer('MSFT'))} (the map has it as a customer, this session's research as a competitor). This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
     expect(field).toMatchObject({ state: 'filled', reason: null });
+    // the same relation from both: no note
+    const same = peersWithMapOf(fieldOf([agentPeer('MSFT', 'customer', 2)]), mapOf('CEG'), choiceOf('CEG'));
+    expect(same.confirmed).toBe(`The peer map and this session's research confirmed ${labelOf(agentPeer('MSFT'))}.`);
   });
   it('both of Walmart\'s map peers sourced by the agent too (the research list): both kept once, both sources named, filled', () => {
     const field = peersWithMapOf(fieldOf([agentPeer('GIS', 'supplier', 2), agentPeer('MKC', 'supplier', 3)]), mapOf('WMT', RESEARCH_SESSION_UNIVERSE), choiceOf('WMT'));

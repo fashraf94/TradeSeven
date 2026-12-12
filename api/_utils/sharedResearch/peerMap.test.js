@@ -182,12 +182,12 @@ describe('the map peers\' symbols, for the caller\'s name read', () => {
 // ── who reads the map ───────────────────────────────────────────────────────
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-/** Folders at the repo's root that hold no source; below the root only node_modules is left out. */
+/** Folders at the repo's root that hold no source, and its dot folders; below the root only node_modules is left out. */
 const SKIP_AT_ROOT = new Set(['node_modules', 'dist', 'coverage', 'output', 'build']);
 const CODE_FILE = /\.(?:js|jsx|mjs|cjs|ts|tsx)$/;
 function walk(rel, out, root = ROOT) {
   for (const ent of readdirSync(path.join(root, rel), { withFileTypes: true })) {
-    if (ent.name.startsWith('.') || ent.name === 'node_modules' || (!rel && SKIP_AT_ROOT.has(ent.name))) continue;
+    if (ent.name === 'node_modules' || (!rel && (ent.name.startsWith('.') || SKIP_AT_ROOT.has(ent.name)))) continue;
     const child = rel ? `${rel}/${ent.name}` : ent.name;
     if (ent.isDirectory()) walk(child, out, root);
     else if (CODE_FILE.test(ent.name)) out.push(child);
@@ -227,14 +227,14 @@ describe('who reads the map: the scanner catches every way of importing it (plan
   it('a file that reads the connections file from disk is caught by name', () => {
     expect(importersIn([{ path: 'api/x.js', text: "readFileSync('scripts/peer-map/connections_rev1.2_JAN05_2027.json')" }], NAMES_SOURCE_FILE)).toEqual(['api/x.js']);
   });
-  it('the walk leaves out only the root\'s build folders and node_modules: a folder named build, output, dist or coverage below the root is read (a planted tree)', () => {
+  it('the walk leaves out only the root\'s build and dot folders and node_modules: a folder named build, output, dist or coverage, or a dot folder, below the root is read (a planted tree)', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'peermap-walk-'));
     try {
-      for (const f of ['dist/a.js', 'build/b.js', 'node_modules/x/c.js', '.git/d.js', 'api/_utils/build/e.js', 'api/output/f.js', 'src/dist/g.jsx', 'src/coverage/h.ts', 'api/node_modules/i.js', 'api/j.json']) {
+      for (const f of ['dist/a.js', 'build/b.js', 'node_modules/x/c.js', '.git/d.js', 'api/_utils/build/e.js', 'api/output/f.js', 'src/dist/g.jsx', 'src/coverage/h.ts', 'api/node_modules/i.js', 'api/j.json', 'api/.x/k.js']) {
         mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
         writeFileSync(path.join(root, f), 'export {};');
       }
-      expect(walk('', [], root).sort()).toEqual(['api/_utils/build/e.js', 'api/output/f.js', 'src/coverage/h.ts', 'src/dist/g.jsx']);
+      expect(walk('', [], root).sort()).toEqual(['api/.x/k.js', 'api/_utils/build/e.js', 'api/output/f.js', 'src/coverage/h.ts', 'src/dist/g.jsx']);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -251,7 +251,7 @@ describe('who reads the map: only the form\'s route, in its form action, after t
   it('scans every code file in the repo, in folders of any name below the root', () => {
     expect(paths.length).toBeGreaterThan(4000);
     for (const p of ['api/forge/shared-research.js', 'src/App.jsx', 'scripts/peer-map/build-peer-map.mjs', 'vite.config.js']) expect(paths).toContain(p);
-    expect(paths.some((p) => p.includes('node_modules/') || p.startsWith('.') || p.includes('/.'))).toBe(false);
+    expect(paths.some((p) => p.includes('node_modules/') || p.startsWith('.'))).toBe(false);
   });
   it('peerMapData.js, the connections file and the build script are imported by the reader alone (and tests)', () => {
     expect(importersIn(files, NAMES_RECORD).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js']);

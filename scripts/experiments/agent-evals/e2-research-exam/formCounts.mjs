@@ -24,14 +24,18 @@ const inter = (a, b) => a.filter((x) => b.includes(x));
 const ON_GAME_LIST = new Set(ALL_TICKERS);
 export const tickerCaseById = (id) => TICKER_CASES.find((c) => c.id === id) ?? null;
 
-/** The form's own text, as a reader sees it (for the stale-year scan): premise, context lines, the five fields. */
+/**
+ * The form's own text, as a reader sees it (for the stale-year scan): premise, context lines, the five fields. A peer the
+ * peer map added (beta task 1.4) has no line of the model's, but one this session's research found too keeps the
+ * model's own line beside it (`research.why`), read here as every other.
+ */
 export function formTextsOf(form) {
   if (!form) return [];
   const f = form.fields ?? {};
   return [
     form.premise?.line, form.premise?.reason, form.flow?.bought, ...(form.candidates ?? []).map((c) => c.sells),
     ...(form.context ?? []).flatMap((c) => [c.why, c.line]), f.question?.text, f.fact?.text, f.wrongIf?.text,
-    ...(f.peers?.items ?? []).map((p) => p.why), f.nextCheck?.what,
+    ...(f.peers?.items ?? []).flatMap((p) => [p.why, p.research?.why]), f.nextCheck?.what,
   ].filter((t) => typeof t === 'string' && t.length > 0);
 }
 
