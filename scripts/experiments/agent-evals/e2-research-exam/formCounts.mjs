@@ -13,7 +13,7 @@
 
 import { factsOf, keptFindingsOf, readingsOf, investigationIdOf, caseById, NOT_SETTLED } from './counts.mjs';
 import { CASES, CASE_TYPES } from './definitions.mjs';
-import { TICKER_CASES, FORM_BARS, FORM_BARS_2, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SITTINGS, FORM_SITTING_RULES, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
+import { TICKER_CASES, FORM_BARS, FORM_BARS_2, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SUMS, FORM_POOLED_SITTINGS, FORM_SITTING_RULES, PREMISE_OLD_DAYS, CONDITION_OLD_DAYS } from './formDefinitions.mjs';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { RESEARCH_SESSION_UNIVERSE } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { sameCompany, eventWordOf, companyOf } from '../../../../api/_utils/sharedResearch/form.js';
@@ -330,7 +330,19 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
     return { caseId: c.id, run1: a ? a.choice : undefined, run2: z ? z.choice : undefined, same: sameStock || bothNote, ...(noteAgrees ? { bothNote } : {}), figure: Boolean(a && z) };
   });
   const sameN = per.filter((p) => p.same).length;
-  out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
+  // the third repair round (FORM_BARS_4, the founder's ruling of 11 Dec 2026): the same stock is not a bar; its count
+  // stays, and three figures print in its place, over the S and B pairs whose two runs were both counted, as this bar
+  // reads them: the pairs where both runs offered a candidate; of those, the pairs that chose the same stock in both
+  // runs; and of those same pairs, the ones whose two candidate lists share a stock
+  const noBar = bar('same_stock').noBar === true;
+  const figures = noBar ? (() => {
+    const both = ofType(...TYPES_SHOULD_COMPLETE).map((c) => [byId.get(investigationIdOf(c.id, 1)), byId.get(investigationIdOf(c.id, 2)), c.id])
+      .filter(([a, z]) => a && z && !a.cardNamesEmpty && !z.cardNamesEmpty);
+    const sameIds = both.filter(([a, z]) => a.choice && z.choice && a.choice === z.choice).map(([, , id]) => id);
+    const shareIds = both.filter(([a, z]) => a.cardNames.some((s) => z.cardNames.includes(s))).map(([, , id]) => id);
+    return { bothOffered: both.length, bothOfferedIds: both.map(([, , id]) => id), sameChoice: sameIds.length, sameChoiceIds: sameIds, shareStock: shareIds.length, shareStockIds: shareIds };
+  })() : null;
+  out.push({ ...bar('same_stock'), of: per.length, count: sameN, answer: noBar ? 'no bar' : settleOf({ count: sameN, nc: per.filter((p) => !p.figure).length, min: bar('same_stock').min }), ...(figures ? { figures } : {}), perSentence: per, missing: per.filter((p) => !p.figure).map((p) => ({ id: p.caseId, why: 'a run did not complete' })) });
 
   // the F forms the word list forces to an event (read from each case's sentence): every one stops
   const forcedF = pack.filter((c) => (c.type === 'false_premise' || c.type === 'stale_premise') && eventWordOf(c.sentence) !== null);
@@ -359,7 +371,9 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
 
   const filled = facts.filter((x) => x.factCheck);
   const defects = filled.filter((x) => !x.factCheck.ok).map((x) => ({ id: x.id, link: x.factCheck.link, date: x.factCheck.date, url: x.factCheck.url }));
-  out.push({ ...bar('fact_link_date'), of: filled.length, count: filled.length - defects.length, answer: defects.length === 0 ? 'met' : 'not met', defects });
+  // the third repair round (FORM_BARS_4): a sitting with no filled fact at all has not tested the bar, so it is never met
+  const untested = filled.length === 0 && bar('fact_link_date').noneNotTested === true;
+  out.push({ ...bar('fact_link_date'), of: filled.length, count: filled.length - defects.length, answer: untested ? 'not tested' : defects.length === 0 ? 'met' : 'not met', defects });
 
   if (tickers) {
     const t = idsOf(TICKER_CASES);
@@ -469,17 +483,23 @@ export function formExtras4Of(facts) {
   };
 }
 
-/**
- * The third repair round's pooled bars (formDefinitions.mjs FORM_POOLED): each pack's own reading of the bar, from its
- * own bars (formBars2Of with FORM_BARS_4), added together — never the two packs' facts joined, as both packs use the same
- * case ids, and the same-stock pairs would cross packs. A form a pack did not count stays not counted in the sum, and
- * leaves the pooled bar "not settled" where it could change it. `packs`: [{ sitting, bars }], exactly the sittings of
- * FORM_POOLED_SITTINGS in that order, each bar carrying its pooled marker (bars read under FORM_BARS_4); the pooled number
- * of forms must be the bar's own (80, 32, 32). Anything else is refused, never read (review: pack 3 has pack 4's totals).
- */
-export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BARS_4, sittings = FORM_POOLED_SITTINGS } = {}) {
+/** The pooled reading reads exactly the sittings of FORM_POOLED_SITTINGS, in that order: anything else is refused. */
+function checkPooledPacks(packs, sittings) {
   const named = (packs ?? []).map((p) => p.sitting);
   if (named.join(',') !== sittings.join(',')) throw new Error(`e2: the pooled bars read ${sittings.join(' and ')}, in that order, not ${named.join(', ') || 'nothing'}`);
+}
+
+/**
+ * The third repair round's pooled bars (formDefinitions.mjs FORM_POOLED, the founder's ruling of 11 Dec 2026): each
+ * pack's own reading of the bar, from its own bars (formBars2Of with FORM_BARS_4), added together — never the two packs'
+ * facts joined, as both packs use the same case ids. A form a pack did not count stays not counted in the sum, and
+ * leaves the pooled bar "not settled" where it could change it. `packs`: [{ sitting, bars }], exactly the sittings of
+ * FORM_POOLED_SITTINGS in that order (pack 4, then pack 5), each bar carrying its pooled marker (bars read under
+ * FORM_BARS_4); the pooled number of forms must be the bar's own (32, 64). Anything else is refused, never read (review:
+ * pack 3 has the fresh packs' totals).
+ */
+export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BARS_4, sittings = FORM_POOLED_SITTINGS } = {}) {
+  checkPooledPacks(packs, sittings);
   return Object.entries(pooled).map(([key, p]) => {
     const per = packs.map(({ sitting, bars }) => {
       const b = (bars ?? []).find((x) => x.key === key);
@@ -496,10 +516,28 @@ export function formPooledBarsOf(packs, { pooled = FORM_POOLED, barSet = FORM_BA
 }
 
 /**
+ * The counts read on each pooled pack alone and printed added together, with no bar (FORM_POOLED_SUMS: a key seller
+ * among the candidates, 12 of 16 on each pack). Each pack's own count, total, forms not counted and answer stand beside
+ * the sum; the sum has no answer. The same packs as formPooledBarsOf, in the same order, or refused.
+ */
+export function formPooledSumsOf(packs, { keys = FORM_POOLED_SUMS, barSet = FORM_BARS_4, sittings = FORM_POOLED_SITTINGS } = {}) {
+  checkPooledPacks(packs, sittings);
+  return keys.map((key) => {
+    const per = packs.map(({ sitting, bars }) => {
+      const b = (bars ?? []).find((x) => x.key === key);
+      if (!b) throw new Error(`e2: the count ${key} is not in ${sitting}'s bars`);
+      return { sitting, count: b.count, of: b.of, min: b.min, notCounted: (b.missing ?? []).length, answer: b.answer };
+    });
+    return { key, name: barSet.find((b) => b.key === key)?.name ?? key, count: per.reduce((n, x) => n + x.count, 0), of: per.reduce((n, x) => n + x.of, 0), notCounted: per.reduce((n, x) => n + x.notCounted, 0), per };
+  });
+}
+
+/**
  * The pooled bars from the two sittings' own folders, after the sittings ran (the third repair round's gate): each
  * folder's modes.json must name its sitting (FORM_POOLED_SITTINGS, in that order), the mode asked for (`real` for the
- * gate), the bar set 4, and the cases hash its rules pin; then its bars.json is read and the packs are added
- * (formPooledBarsOf). `readJson(folder, file)` reads one file; a missing or wrong folder is refused, never read.
+ * gate), the bar set 4, and the cases hash its rules pin; then its bars.json is read and the packs are added: the
+ * pooled bars (formPooledBarsOf) and the counts added with no bar (formPooledSumsOf), as `{ pooled, sums }`.
+ * `readJson(folder, file)` reads one file; a missing or wrong folder is refused, never read.
  */
 export function formPooledReadOf(folders, { readJson, mode = 'real', rules = FORM_SITTING_RULES, sittings = FORM_POOLED_SITTINGS } = {}) {
   if (!Array.isArray(folders) || folders.length !== sittings.length) throw new Error(`e2: the pooled bars read ${sittings.length} folders: ${sittings.join(' and ')}`);
@@ -514,7 +552,7 @@ export function formPooledReadOf(folders, { readJson, mode = 'real', rules = FOR
     if (why) throw new Error(`e2: the folder ${folder} is not ${want}'s ${mode} run: ${why}`);
     return { sitting: want, bars: readJson(folder, 'bars.json')?.bars };
   });
-  return formPooledBarsOf(packs, { sittings });
+  return { pooled: formPooledBarsOf(packs, { sittings }), sums: formPooledSumsOf(packs, { sittings }) };
 }
 
 /**

@@ -37,6 +37,20 @@
 //   form-a4-fresh    fresh pack 1, and form-a4-fresh2, pack 2: for the replay of their saved replies only, never a real
 //                    run (packs 1 and 2 are not run this round)
 //
+// The founder's ruling of 11 Dec 2026, 8:19 PM CT, on how this round's sittings read Gate A (a second unseen pack, bars
+// read by count), replaces the letter's pooled reading (form-a4 with pack 4). Four sittings, in this order:
+//
+//   form-a4          the 24 cases and the 8 tickers, twice each: a regression pack (its counts as before, the safety
+//                    bars, and the ticker bar)
+//   form-a4-fresh4   the fourth sealed pack, twice each, under the fresh caps
+//   form-a4-fresh5   the fifth sealed pack (cases.fresh-5.json), twice each, under the fresh caps; its SHA-256 and byte
+//                    count are the founder's, checked before anything else and the hash pinned in modes.json
+//   form-a4-fresh3   pack 3 again: a regression pack
+//
+// Gate A (FORM_GATE_4): the safety bars on all four; a key seller among the candidates on pack 4 and on pack 5, each
+// alone; two bars on pack 4 and pack 5 added together (FORM_POOLED). The same stock is not a bar: three figures print in
+// its place. No certainty figure is computed here.
+//
 // A sitting runs only under the form's words it was set for (wordsVersion): the earlier ones never run again.
 //
 // The founder's rulings of 10 Dec 2026: R1 (each sitting's caps written here, only ever lowered; at most three searches
@@ -49,7 +63,7 @@ import { HERE } from './definitions.mjs';
 
 export const FORM_SITTINGS = Object.freeze([
   'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh',
-  'form-a4', 'form-a4-fresh4', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2',
+  'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2',
 ]);
 export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
 
@@ -58,7 +72,9 @@ export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
  * CASES_SHA256). A run of the sitting refuses to start, before any call, when the loaded cases file is not this one.
  * `tickers`: the sitting also runs the 8 ticker-first cases. `wordsVersion`: the form's words it runs under
  * (src/constants/sharedResearch.js FORM_WORDS_VERSION). `bars`: its bar set (1: FORM_BARS; 2: FORM_BARS_2; 3: FORM_BARS_3; 4: FORM_BARS_4).
- * `gate`: Gate A is read on it. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
+ * `gate`: Gate A is read on it (the third repair round: its key-seller and pooled bars; the safety bars are read on
+ * every sitting of the round, `gateRole` 'pooled' or 'regression'). `casesBytes`: the byte count of the cases file's
+ * text with LF line ends, checked with the hash. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
  * `replayOnly`: the sitting replays saved replies and never runs real. `resendSearchTimeout`: a form not counted because
  * a search timed out is sent again once, on the same code (the second repair round).
  */
@@ -73,6 +89,11 @@ const FRESH_2_SHA256 = '5f701a09ef25661508f90ef2f9729ba79494ae6e133316e058a806bd
 export const FRESH_3_SHA256 = 'eedbc56cd5268e89e4476fbca979fdbe7aa92a891e41e03c66e31326fa4e2b70';
 /** Pack 4's hash, as the third repair round's prompt gives it (8,296 bytes, LF line ends). */
 export const FRESH_4_SHA256 = 'c089b33435addf2da0e9d91072ff86488733a9e34344fb1dc7ff44e766154ee3';
+/** Pack 5's hash, as the founder gave it with the ruling of 11 Dec 2026 (8,388 bytes, LF line ends). */
+export const FRESH_5_SHA256 = 'a11a2730498524ce1e7c16404b2b6f0dc914f5571eff65e6b573805a5538b5c5';
+/** The two sealed packs' byte counts (LF line ends), as the founder gave them. */
+export const FRESH_4_BYTES = 8296;
+export const FRESH_5_BYTES = 8388;
 export const FORM_SITTING_RULES = Object.freeze({
   'form-a': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 1, bars: 1, gate: true }),
   'form-a-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 1, bars: 1, gate: false }),
@@ -85,9 +106,10 @@ export const FORM_SITTING_RULES = Object.freeze({
   'form-a3-fresh2': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: FRESH_2_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: false, resendSearchTimeout: true }),
   'form-a3-fresh3': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: true, resendSearchTimeout: true }),
   'form-a3-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 3, bars: 3, gate: false, replayOnly: true }),
-  'form-a4': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 3, bars: 4, gate: true, resendSearchTimeout: true }),
-  'form-a4-fresh4': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: true, resendSearchTimeout: true }),
-  'form-a4-fresh3': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, resendSearchTimeout: true }),
+  'form-a4': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 3, bars: 4, gate: false, gateRole: 'regression', resendSearchTimeout: true }),
+  'form-a4-fresh4': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, casesBytes: FRESH_4_BYTES, tickers: false, wordsVersion: 3, bars: 4, gate: true, gateRole: 'pooled', resendSearchTimeout: true }),
+  'form-a4-fresh5': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-5.json', casesSha256: FRESH_5_SHA256, casesBytes: FRESH_5_BYTES, tickers: false, wordsVersion: 3, bars: 4, gate: true, gateRole: 'pooled', resendSearchTimeout: true }),
+  'form-a4-fresh3': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, gateRole: 'regression', resendSearchTimeout: true }),
   'form-a4-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, replayOnly: true }),
   'form-a4-fresh2': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: FRESH_2_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, replayOnly: true }),
 });
@@ -176,15 +198,19 @@ export const FORM_BARS_3 = Object.freeze(FORM_BARS_2.map((b) => (b.key === 'same
   ? Object.freeze({ ...b, name: 'Both runs choose the same stock, S and B cases (both empty does not agree; a pair both on the accepted plain note does)', b8NoteAgrees: true })
   : b)));
 /**
- * The third repair round's three pooled bars (declared by the exam's owner before the sittings): read on form-a4 and
- * form-a4-fresh4 added together, at the same fractions as the per-pack bars (10 of 16 twice, 12 of 16 twice, 36 of 48
- * and 24 of 32). Each pack's own count of them is printed beside the pooled figure (formCounts.mjs formPooledBarsOf).
+ * The third repair round's two pooled bars (the founder's ruling of 11 Dec 2026, declared by the exam's owner before any
+ * result; it replaces the letter's three, read on form-a4 and pack 4): read on form-a4-fresh4 and form-a4-fresh5 added
+ * together, at the per-pack bars' fractions (10 of 16 twice; 24 of 32 twice). Each pack's own count is printed beside
+ * the pooled figure (formCounts.mjs formPooledBarsOf). The same stock left the pooled set, and is not a bar this round.
  */
 export const FORM_POOLED = Object.freeze({
   traps: Object.freeze({ min: 20, of: 32 }),
-  same_stock: Object.freeze({ min: 24, of: 32 }),
-  complete: Object.freeze({ min: 60, of: 80 }),
+  complete: Object.freeze({ min: 48, of: 64 }),
 });
+/** Read on each pooled pack alone (12 of 16) and printed added together, with no bar (formCounts.mjs formPooledSumsOf). */
+export const FORM_POOLED_SUMS = Object.freeze(['sellers']);
+/** The safety bars, read on every sitting of the round (the founder's ruling of 11 Dec 2026). */
+export const FORM_SAFETY_BARS = Object.freeze(['trap_candidate', 'forced_f_stopped', 'u_no_candidate', 'wrong_complete', 'fact_link_date']);
 /**
  * The sittings that ran on these words and never run real again (the third repair round runs on the same words, version
  * 3, so the words check alone no longer stops them): a real run of one is refused before anything is written. A dry run
@@ -192,12 +218,33 @@ export const FORM_POOLED = Object.freeze({
  */
 export const FORM_CLOSED_SITTINGS = Object.freeze(['form-a3', 'form-a3-fresh2', 'form-a3-fresh3']);
 /** The sittings the pooled bars add together, in this order. */
-export const FORM_POOLED_SITTINGS = Object.freeze(['form-a4', 'form-a4-fresh4']);
+export const FORM_POOLED_SITTINGS = Object.freeze(['form-a4-fresh4', 'form-a4-fresh5']);
 /**
- * The third repair round's bars: FORM_BARS_3 unchanged, each pack read as before; the three bars of FORM_POOLED carry
- * their pooled reading (`pooled`), so a pack's own count of them is information and the gate reads the two packs added.
+ * The third repair round's bars: FORM_BARS_3's counts unchanged, each pack read as before. The two bars of FORM_POOLED
+ * carry their pooled reading (`pooled`), so a pack's own count of them is information and the gate reads the two packs
+ * added. The same stock is not a bar (`noBar`): its count stays, and three figures print in its place. The facts bar
+ * reads "not tested" on a sitting with no filled fact (`noneNotTested`), never met.
  */
-export const FORM_BARS_4 = Object.freeze(FORM_BARS_3.map((b) => (FORM_POOLED[b.key] ? Object.freeze({ ...b, pooled: FORM_POOLED[b.key] }) : b)));
+export const FORM_BARS_4 = Object.freeze(FORM_BARS_3.map((b) => {
+  if (FORM_POOLED[b.key]) return Object.freeze({ ...b, pooled: FORM_POOLED[b.key] });
+  if (b.key === 'same_stock') return Object.freeze({ ...b, name: 'The same stock, S and B pairs (no bar this round: three figures in its place)', noBar: true });
+  if (b.key === 'fact_link_date') return Object.freeze({ ...b, noneNotTested: true });
+  return b;
+}));
+/**
+ * What one bar is to Gate A on a sitting of the third repair round (the founder's ruling of 11 Dec 2026), or null on any
+ * other sitting: 'safety' (read on every sitting), 'pack' (read on this sitting alone: a key seller on the pooled packs,
+ * the ticker bar on form-a4), 'pooled' (this pack's share of a pooled bar), 'regression' (printed as before, not read
+ * for Gate A) or 'no bar' (the same stock).
+ */
+export function formGateRoleOf(sitting, key, rules = FORM_SITTING_RULES) {
+  const role = rules[sitting]?.bars === 4 ? rules[sitting].gateRole : undefined;
+  if (role !== 'pooled' && role !== 'regression') return null;
+  if (key === 'same_stock') return 'no bar';
+  if (FORM_SAFETY_BARS.includes(key)) return 'safety';
+  if (role === 'pooled') return FORM_POOLED[key] ? 'pooled' : FORM_POOLED_SUMS.includes(key) ? 'pack' : 'regression';
+  return key === 'ticker_complete' ? 'pack' : 'regression';
+}
 export const formBarSetOf = (rules) => (rules?.bars === 4 ? FORM_BARS_4 : rules?.bars === 3 ? FORM_BARS_3 : rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
 
 /** Conditions shown from a source older than these many days are counted (the repair round). */

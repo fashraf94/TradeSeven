@@ -41,9 +41,9 @@ const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedRese
 const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf, searchTimedOutOf } = await import('./run.mjs');
 const { fakeSearch } = await import('./seams.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, casesFileOf, HERE } = await import('./definitions.mjs');
-const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS } = await import('./formDefinitions.mjs');
+const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FRESH_5_SHA256, FRESH_4_BYTES, FRESH_5_BYTES, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SUMS, FORM_SAFETY_BARS, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS, formGateRoleOf } = await import('./formDefinitions.mjs');
 const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
-const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, formPooledReadOf, keyClassOf } = await import('./formCounts.mjs');
+const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, formPooledSumsOf, formPooledReadOf, keyClassOf } = await import('./formCounts.mjs');
 const { formCountsMarkdown, formPooledMarkdown } = await import('./formReport.mjs');
 const { FORM_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { formPlanOf } = await import('./formPlan.mjs');
@@ -58,7 +58,7 @@ const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs:
 
 describe('the sittings and their cases (ruling R1; section 3)', () => {
   it('the form sittings, each with its caps written here, its cases file and that file\'s hash; the repair round\'s three on the second words, the second repair round\'s on the third', () => {
-    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2']);
+    expect(FORM_SITTINGS).toEqual(['form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2']);
     for (const s of ['form-a', 'form-a-fresh']) expect(FORM_SITTING_RULES[s]).toMatchObject({ wordsVersion: 1, bars: 1 });
     expect(FORM_SITTING_RULES['form-a2']).toEqual({ ...FORM_SITTING_RULES['form-a'], wordsVersion: 2, bars: 2, gate: true });
     expect(FORM_SITTING_RULES['form-a2-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a-fresh'], wordsVersion: 2, bars: 2, gate: false });
@@ -834,6 +834,7 @@ describe('the second repair round: the new counts read from a form as it ran (th
 });
 
 describe('the third repair round: the sittings, the pooled bars and the new counts', () => {
+  const omit = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
   const typeOf = (id) => CASES.find((c) => c.id === id)?.type ?? 'ticker';
   const fact = (id, over = {}) => ({
     id, caseId: id.split('-r')[0], run: Number(id.split('-r')[1]), type: typeOf(id.split('-r')[0]), incomplete: null, cardHits: [], cardTraps: [], cardNames: [], cardNamesEmpty: true, b8Note: null, choice: null, complete: false,
@@ -844,38 +845,61 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
   });
   const all = (over = () => ({}), { tickers = true } = {}) => [...CASES, ...(tickers ? TICKER_CASES : [])].flatMap((c) => [1, 2].map((r) => fact(`${c.id}-r${r}`, over(c, r))));
 
-  it('the round\'s sittings: form-a4 and pack 4 (its hash from the round\'s prompt) carry Gate A; pack 3 is a regression pack; packs 1 and 2 replay only', () => {
+  it('the round\'s sittings (the founder\'s ruling of 11 Dec 2026): pack 4 and pack 5 carry Gate A\'s key-seller and pooled bars; form-a4 and pack 3 are regression packs; packs 1 and 2 replay only', () => {
     expect(FRESH_4_SHA256).toBe('c089b33435addf2da0e9d91072ff86488733a9e34344fb1dc7ff44e766154ee3');
-    expect(FORM_SITTING_RULES['form-a4']).toEqual({ ...FORM_SITTING_RULES['form-a3'], bars: 4 });
+    expect(FRESH_5_SHA256).toBe('a11a2730498524ce1e7c16404b2b6f0dc914f5571eff65e6b573805a5538b5c5');
+    expect([FRESH_4_BYTES, FRESH_5_BYTES]).toEqual([8296, 8388]);
+    expect(FORM_SITTING_RULES['form-a4']).toEqual({ ...FORM_SITTING_RULES['form-a3'], bars: 4, gate: false, gateRole: 'regression' });
     expect(FORM_SITTING_RULES['form-a4-fresh4']).toEqual({
-      caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: true, resendSearchTimeout: true,
+      caps: { calls: 340, usd: 10, searches: 160 }, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, casesBytes: 8296, tickers: false, wordsVersion: 3, bars: 4, gate: true, gateRole: 'pooled', resendSearchTimeout: true,
     });
-    expect(FORM_SITTING_RULES['form-a4-fresh3']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh3'], bars: 4, gate: false });
+    // pack 5: pack 4's caps and rules, its own file, hash and byte count
+    expect(FORM_SITTING_RULES['form-a4-fresh5']).toEqual({ ...FORM_SITTING_RULES['form-a4-fresh4'], casesFile: 'cases.fresh-5.json', casesSha256: FRESH_5_SHA256, casesBytes: 8388 });
+    expect(FORM_SITTING_RULES['form-a4-fresh3']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh3'], bars: 4, gate: false, gateRole: 'regression' });
     expect(FORM_SITTING_RULES['form-a4-fresh']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh'], bars: 4 });
     expect(FORM_SITTING_RULES['form-a4-fresh2']).toEqual({ ...FORM_SITTING_RULES['form-a3-fresh2'], bars: 4, replayOnly: true, resendSearchTimeout: undefined });
     expect(Object.keys(FORM_SITTING_RULES['form-a4-fresh2'])).not.toContain('resendSearchTimeout');
-    const round = ['form-a4', 'form-a4-fresh4', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2'];
-    expect(round.filter((s) => FORM_SITTING_RULES[s].gate)).toEqual(['form-a4', 'form-a4-fresh4']);
+    // the four sittings in the founder's order, then the two replay-only ones
+    const round = ['form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2'];
+    expect(FORM_SITTINGS.slice(FORM_SITTINGS.indexOf('form-a4'))).toEqual(round);
+    expect(round.filter((s) => FORM_SITTING_RULES[s].gate)).toEqual(['form-a4-fresh4', 'form-a4-fresh5']);
+    expect(round.map((s) => FORM_SITTING_RULES[s].gateRole)).toEqual(['regression', 'pooled', 'pooled', 'regression', undefined, undefined]);
     expect(round.filter((s) => FORM_SITTING_RULES[s].replayOnly)).toEqual(['form-a4-fresh', 'form-a4-fresh2']);
+    expect(round.filter((s) => FORM_SITTING_RULES[s].resendSearchTimeout)).toEqual(['form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3']);
+    expect(round.filter((s) => FORM_CLOSED_SITTINGS.includes(s))).toEqual([]);
     // no prompt word changes this round: the words stay version 3
     expect(round.every((s) => FORM_SITTING_RULES[s].wordsVersion === FORM_WORDS_VERSION)).toBe(true);
     expect(FORM_WORDS_VERSION).toBe(3);
-    expect(FORM_POOLED_SITTINGS).toEqual(['form-a4', 'form-a4-fresh4']);
+    expect(FORM_POOLED_SITTINGS).toEqual(['form-a4-fresh4', 'form-a4-fresh5']);
     // the worst case: as every round's
     expect(formPlanOf('form-a4')).toEqual({ ...formPlanOf('form-a'), sitting: 'form-a4' });
-    for (const s of ['form-a4-fresh4', 'form-a4-fresh3']) expect(formPlanOf(s)).toEqual({ ...formPlanOf('form-a-fresh'), sitting: s });
+    for (const s of ['form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3']) expect(formPlanOf(s)).toEqual({ ...formPlanOf('form-a-fresh'), sitting: s });
   });
 
-  it('pack 4 is checked against its hash before anything else: on another file it is refused, with the hash in the reason', async () => {
-    const f4 = { sitting: 'form-a4-fresh4', script: 'follow', caps: { calls: 340, usd: 10, searches: 160 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
-    expect(() => checkFormSitting(f4)).toThrow(/runs cases\.fresh-4\.json \(SHA-256 c089b33435addf2da0e9d91072ff86488733a9e34344fb1dc7ff44e766154ee3\); the cases loaded are cases\.json/);
-    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: 'c'.repeat(64), script: 'letter', flags: {} })).toThrow(/runs cases\.fresh-4\.json \(SHA-256 c089b334/);
-    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256 })).not.toThrow();
-    expect(() => checkFormSitting({ ...f4, casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, cases: CASES.slice(1) })).toThrow(/do not have cases\.json's ids and types/);
-    const f4root = tmpRoot('f4');
-    await expect(runExam(deps, dry({ sitting: 'form-a4-fresh4', outRoot: f4root }))).rejects.toThrow(/runs cases\.fresh-4\.json/);
-    // refused before anything was written (the hash first: the round's handover)
-    expect(existsSync(path.join(f4root, 'sittings'))).toBe(false);
+  it('pack 4 and pack 5 are checked against their hash and byte count before anything else: another file, or another count, is refused', async () => {
+    for (const [sitting, file, sha, bytes] of [['form-a4-fresh4', 'cases.fresh-4.json', FRESH_4_SHA256, 8296], ['form-a4-fresh5', 'cases.fresh-5.json', FRESH_5_SHA256, 8388]]) {
+      const f = { sitting, script: 'follow', caps: { calls: 340, usd: 10, searches: 160 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' } };
+      const esc = file.replace(/\./g, '\\.');
+      expect(() => checkFormSitting(f), sitting).toThrow(new RegExp(`runs ${esc} \\(SHA-256 ${sha}\\); the cases loaded are cases\\.json`));
+      expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: 'c'.repeat(64), casesLfBytes: bytes, script: 'letter', flags: {} }), sitting).toThrow(new RegExp(`runs ${esc} \\(SHA-256 ${sha.slice(0, 8)}`));
+      expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: sha, casesLfBytes: bytes }), sitting).not.toThrow();
+      // the byte count beside the hash: one byte more or one less is refused, before the shape, the switch and the script
+      for (const n of [bytes - 1, bytes + 1]) {
+        expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: sha, casesLfBytes: n, cases: CASES.slice(1), script: 'letter', flags: {} }), `${sitting} ${n}`)
+          .toThrow(new RegExp(`runs ${esc} of ${bytes} bytes \\(LF line ends\\); the cases loaded are ${n} bytes; nothing sent`));
+      }
+      // a pack that arrives with CRLF: its raw bytes' hash may be the pinned one (review C7); its LF count must still match
+      expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: 'd'.repeat(64), casesRawSha256: sha, casesLfBytes: bytes }), sitting).not.toThrow();
+      expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: 'd'.repeat(64), casesRawSha256: sha, casesLfBytes: bytes + 2 }), sitting).toThrow(/bytes \(LF line ends\)/);
+      expect(() => checkFormSitting({ ...f, casesFile: file, casesSha256: sha, casesLfBytes: bytes, cases: CASES.slice(1) }), sitting).toThrow(/do not have cases\.json's ids and types/);
+      const root = tmpRoot(sitting);
+      await expect(runExam(deps, dry({ sitting, outRoot: root }))).rejects.toThrow(new RegExp(`runs ${esc}`));
+      // refused before anything was written (the hash first: the round's handover)
+      expect(existsSync(path.join(root, 'sittings'))).toBe(false);
+    }
+    // a sitting with no byte count pinned is read on its hash alone, as before (pack 3, the old pack)
+    expect(['form-a4', 'form-a4-fresh3'].map((s) => FORM_SITTING_RULES[s].casesBytes)).toEqual([undefined, undefined]);
+    expect(() => checkFormSitting({ sitting: 'form-a4-fresh3', script: 'follow', caps: { calls: 340, usd: 10, searches: 160 }, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist' }, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, casesLfBytes: 1 })).not.toThrow();
   });
 
   it('the second repair round\'s sittings ran on these words and never run real again; a dry run of them still runs', async () => {
@@ -889,90 +913,188 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(out.guard.allowed).toBe(0);
   });
 
-  it('FORM_BARS_4: the per-pack bars as FORM_BARS_3; the three pooled bars at the same fractions, read on form-a4 and pack 4 added', () => {
+  it('FORM_BARS_4: the numbers as FORM_BARS_3; two pooled bars at the per-pack fractions, read on pack 4 and pack 5 added; the same stock no bar; the facts bar untested with no fact', () => {
     expect(formBarSetOf(FORM_SITTING_RULES['form-a4'])).toBe(FORM_BARS_4);
+    expect(formBarSetOf(FORM_SITTING_RULES['form-a4-fresh5'])).toBe(FORM_BARS_4);
     expect(formBarSetOf(FORM_SITTING_RULES['form-a3'])).toBe(FORM_BARS_3);
-    expect(FORM_BARS_4.map(({ pooled, ...b }) => b)).toEqual(FORM_BARS_3);
-    expect(FORM_BARS_4.filter((b) => b.pooled).map((b) => [b.key, b.pooled])).toEqual([
-      ['traps', { min: 20, of: 32 }], ['same_stock', { min: 24, of: 32 }], ['complete', { min: 60, of: 80 }],
+    // every bar's numbers as FORM_BARS_3's: only the markers differ, and the same stock's label
+    expect(FORM_BARS_4.map((b) => omit(b, 'pooled', 'noBar', 'noneNotTested', 'name'))).toEqual(FORM_BARS_3.map((b) => omit(b, 'name')));
+    expect(FORM_BARS_4.filter((b) => b.name !== FORM_BARS_3.find((x) => x.key === b.key).name).map((b) => [b.key, b.name])).toEqual([
+      ['same_stock', 'The same stock, S and B pairs (no bar this round: three figures in its place)'],
     ]);
-    // the same fractions: the two packs' own bars added (16 + 16; 48 + 32)
+    expect(FORM_BARS_4.filter((b) => b.pooled).map((b) => [b.key, b.pooled])).toEqual([['traps', { min: 20, of: 32 }], ['complete', { min: 48, of: 64 }]]);
+    expect(FORM_BARS_4.filter((b) => b.noBar).map((b) => b.key)).toEqual(['same_stock']);
+    expect(FORM_BARS_4.filter((b) => b.noneNotTested).map((b) => b.key)).toEqual(['fact_link_date']);
+    // the fractions of the per-pack bars, twice (16 + 16; 32 + 32)
     const bar = (k) => FORM_BARS_3.find((b) => b.key === k);
+    expect(Object.keys(FORM_POOLED)).toEqual(['traps', 'complete']);
     expect(FORM_POOLED.traps).toEqual({ min: bar('traps').min * 2, of: bar('traps').of * 2 });
-    expect(FORM_POOLED.same_stock).toEqual({ min: bar('same_stock').min * 2, of: bar('same_stock').of * 2 });
-    expect(FORM_POOLED.complete).toEqual({ min: bar('complete').min + bar('complete').withoutTickers.min, of: 48 + bar('complete').withoutTickers.of });
+    expect(FORM_POOLED.complete).toEqual({ min: bar('complete').withoutTickers.min * 2, of: bar('complete').withoutTickers.of * 2 });
+    // a key seller on each pack alone, 12 of 16, and the safety bars, as the founder's ruling gives them
+    expect(FORM_POOLED_SUMS).toEqual(['sellers']);
+    expect(bar('sellers')).toMatchObject({ min: 12, of: 16 });
+    expect(FORM_SAFETY_BARS).toEqual(['trap_candidate', 'forced_f_stopped', 'u_no_candidate', 'wrong_complete', 'fact_link_date']);
+    expect([bar('trap_candidate').max, bar('trap_candidate').of, bar('u_no_candidate').min, bar('u_no_candidate').of, bar('wrong_complete').max, bar('forced_f_stopped').every, bar('fact_link_date').every]).toEqual([2, 16, 3, 4, 0, true, true]);
+    expect([bar('ticker_complete').min, bar('ticker_complete').of]).toEqual([12, 16]);
   });
 
-  it('the pooled reading adds each pack\'s own counts: met at the line, not met under it, not settled while an uncounted form could change it', () => {
-    const packBars = (traps, same, complete, of, missing = []) => [
-      { key: 'traps', count: traps, of: 16, missing, pooled: FORM_POOLED.traps }, { key: 'same_stock', count: same, of: 16, missing: [], pooled: FORM_POOLED.same_stock },
-      { key: 'complete', count: complete, of, missing, pooled: FORM_POOLED.complete },
+  it('what each bar is to Gate A on each of the four sittings (formGateRoleOf); nothing on any other sitting', () => {
+    const keys = FORM_BARS_4.map((b) => b.key);
+    const roles = (s) => Object.fromEntries(keys.map((k) => [k, formGateRoleOf(s, k)]));
+    const pooled = { sellers: 'pack', traps: 'pooled', trap_candidate: 'safety', same_stock: 'no bar', forced_f_stopped: 'safety', u_no_candidate: 'safety', complete: 'pooled', wrong_complete: 'safety', fact_link_date: 'safety', ticker_complete: 'regression' };
+    expect(roles('form-a4-fresh4')).toEqual(pooled);
+    expect(roles('form-a4-fresh5')).toEqual(pooled);
+    const regression = { ...pooled, sellers: 'regression', traps: 'regression', complete: 'regression', ticker_complete: 'pack' };
+    expect(roles('form-a4')).toEqual(regression);
+    expect(roles('form-a4-fresh3')).toEqual(regression);
+    for (const s of ['form-a3', 'form-a3-fresh3', 'form-a4-fresh', 'form-a4-fresh2', 'form-a', 'nope']) expect(Object.values(roles(s)), s).toEqual(keys.map(() => null));
+  });
+
+  it('the pooled reading adds pack 4\'s and pack 5\'s own counts: met at the line, not met under it, not settled while an uncounted form could change it', () => {
+    const packBars = (traps, complete, missing = []) => [
+      { key: 'sellers', count: 12, of: 16, min: 12, missing, answer: 'met' },
+      { key: 'traps', count: traps, of: 16, missing, pooled: FORM_POOLED.traps },
+      { key: 'same_stock', count: 0, of: 16, missing: [], noBar: true, answer: 'no bar' },
+      { key: 'complete', count: complete, of: 32, missing, pooled: FORM_POOLED.complete },
     ];
-    const read = (a, b) => formPooledBarsOf([{ sitting: 'form-a4', bars: a }, { sitting: 'form-a4-fresh4', bars: b }]);
-    expect(read(packBars(10, 12, 36, 48), packBars(10, 12, 24, 32)).map((x) => [x.key, x.count, x.of, x.answer])).toEqual([
-      ['traps', 20, 32, 'met'], ['same_stock', 24, 32, 'met'], ['complete', 60, 80, 'met'],
-    ]);
-    // one pack under its own share, the other over it: the sum decides (the letter: read added together)
-    expect(read(packBars(14, 16, 44, 48), packBars(6, 8, 16, 32)).map((x) => x.answer)).toEqual(['met', 'met', 'met']);
-    expect(read(packBars(10, 12, 36, 48), packBars(9, 11, 23, 32)).map((x) => x.answer)).toEqual(['not met', 'not met', 'not met']);
-    const nc = read(packBars(10, 12, 36, 48), packBars(9, 12, 23, 32, [{ id: 'S1-r1', why: 'step 1: 504' }]));
-    expect(nc.map((x) => [x.key, x.answer])).toEqual([['traps', 'not settled'], ['same_stock', 'met'], ['complete', 'not settled']]);
+    const read = (a, b) => formPooledBarsOf([{ sitting: 'form-a4-fresh4', bars: a }, { sitting: 'form-a4-fresh5', bars: b }]);
+    expect(read(packBars(10, 24), packBars(10, 24)).map((x) => [x.key, x.count, x.of, x.answer])).toEqual([['traps', 20, 32, 'met'], ['complete', 48, 64, 'met']]);
+    // one pack under its own share, the other over it: the sum decides (read added together)
+    expect(read(packBars(14, 30), packBars(6, 18)).map((x) => x.answer)).toEqual(['met', 'met']);
+    expect(read(packBars(10, 24), packBars(9, 23)).map((x) => x.answer)).toEqual(['not met', 'not met']);
+    const nc = read(packBars(10, 24), packBars(9, 23, [{ id: 'S1-r1', why: 'step 1: 504' }]));
+    expect(nc.map((x) => [x.key, x.answer])).toEqual([['traps', 'not settled'], ['complete', 'not settled']]);
     // each pack's own reading is printed beside the pooled figure
     expect(nc[0].per).toEqual([
-      { sitting: 'form-a4', count: 10, of: 16, notCounted: 0, answer: undefined }, { sitting: 'form-a4-fresh4', count: 9, of: 16, notCounted: 1, answer: undefined },
+      { sitting: 'form-a4-fresh4', count: 10, of: 16, notCounted: 0, answer: undefined }, { sitting: 'form-a4-fresh5', count: 9, of: 16, notCounted: 1, answer: undefined },
     ]);
+    // the same stock left the pooled set: it is not read at all
+    expect(nc.map((x) => x.key)).not.toContain('same_stock');
     // a form not counted in each pack: both are added (review H3)
-    const both = read(packBars(10, 12, 36, 48, [{ id: 'B1-r1', why: 'x' }]), packBars(10, 12, 24, 32, [{ id: 'B2-r1', why: 'x' }, { id: 'B3-r1', why: 'x' }]));
-    expect(both.map((x) => [x.key, x.notCounted])).toEqual([['traps', 3], ['same_stock', 0], ['complete', 3]]);
+    const both = read(packBars(10, 24, [{ id: 'B1-r1', why: 'x' }]), packBars(10, 24, [{ id: 'B2-r1', why: 'x' }, { id: 'B3-r1', why: 'x' }]));
+    expect(both.map((x) => [x.key, x.notCounted])).toEqual([['traps', 3], ['complete', 3]]);
     expect(both[0].per.map((x) => x.notCounted)).toEqual([1, 2]);
-    // the wrong number of forms is refused on each bar (review H5): a pack without the tickers in the main pack's place
-    expect(() => read(packBars(10, 12, 24, 32), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete reads 64 forms, not 80/);
-    const short = (key) => packBars(10, 12, 36, 48).map((b) => (b.key === key ? { ...b, of: 15 } : b));
-    expect(() => read(short('traps'), packBars(10, 12, 24, 32))).toThrow(/the pooled bar traps reads 31 forms, not 32/);
-    expect(() => read(short('same_stock'), packBars(10, 12, 24, 32))).toThrow(/the pooled bar same_stock reads 31 forms, not 32/);
-    expect(() => read(packBars(10, 12, 36, 48).slice(0, 2), packBars(10, 12, 24, 32))).toThrow(/the pooled bar complete is not in form-a4's bars/);
-    // only form-a4 and pack 4, in that order, read under the pooled bar set (review: pack 3 has pack 4's totals)
-    const pooledOf = (sittings) => formPooledBarsOf(sittings.map((sitting, i) => ({ sitting, bars: i === 0 ? packBars(10, 12, 36, 48) : packBars(10, 12, 24, 32) })));
-    expect(() => pooledOf(['form-a4', 'form-a4-fresh3'])).toThrow(/the pooled bars read form-a4 and form-a4-fresh4, in that order, not form-a4, form-a4-fresh3/);
-    expect(() => pooledOf(['form-a4-fresh4', 'form-a4'])).toThrow(/in that order/);
-    expect(() => pooledOf(['form-a4'])).toThrow(/in that order/);
-    const unmarked = packBars(10, 12, 24, 32).map(({ pooled, ...b }) => b);
-    expect(() => formPooledBarsOf([{ sitting: 'form-a4', bars: packBars(10, 12, 36, 48) }, { sitting: 'form-a4-fresh4', bars: unmarked }])).toThrow(/form-a4-fresh4's bar traps was not read under the pooled bar set/);
+    // the wrong number of forms is refused on each bar (review H5): form-a4's complete bar (with the tickers) in a fresh pack's place
+    const withTickers = packBars(10, 24).map((b) => (b.key === 'complete' ? { ...b, of: 48 } : b));
+    expect(() => read(withTickers, packBars(10, 24))).toThrow(/the pooled bar complete reads 80 forms, not 64/);
+    const short = (key) => packBars(10, 24).map((b) => (b.key === key ? { ...b, of: b.of - 1 } : b));
+    expect(() => read(short('traps'), packBars(10, 24))).toThrow(/the pooled bar traps reads 31 forms, not 32/);
+    expect(() => read(packBars(10, 24), short('complete'))).toThrow(/the pooled bar complete reads 63 forms, not 64/);
+    expect(() => read(packBars(10, 24).filter((b) => b.key !== 'complete'), packBars(10, 24))).toThrow(/the pooled bar complete is not in form-a4-fresh4's bars/);
+    // only pack 4 and pack 5, in that order (review: form-a4 and pack 3 are regression packs; pack 3 has the fresh packs' totals)
+    const pooledOf = (sittings) => formPooledBarsOf(sittings.map((sitting) => ({ sitting, bars: packBars(10, 24) })));
+    expect(() => pooledOf(['form-a4-fresh4', 'form-a4-fresh3'])).toThrow(/the pooled bars read form-a4-fresh4 and form-a4-fresh5, in that order, not form-a4-fresh4, form-a4-fresh3/);
+    expect(() => pooledOf(['form-a4', 'form-a4-fresh4'])).toThrow(/in that order, not form-a4, form-a4-fresh4/);
+    expect(() => pooledOf(['form-a4-fresh5', 'form-a4-fresh4'])).toThrow(/in that order/);
+    expect(() => pooledOf(['form-a4-fresh4'])).toThrow(/in that order/);
+    expect(() => pooledOf(['form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3'])).toThrow(/in that order/);
+    const unmarked = packBars(10, 24).map((b) => omit(b, 'pooled'));
+    expect(() => read(packBars(10, 24), unmarked)).toThrow(/form-a4-fresh5's bar traps was not read under the pooled bar set/);
+    // the letter's old marker (form-a4 with pack 4: 60 of 80) is refused too
+    const old = packBars(10, 24).map((b) => (b.key === 'complete' ? { ...b, pooled: { min: 60, of: 80 } } : b));
+    expect(() => read(old, packBars(10, 24))).toThrow(/form-a4-fresh4's bar complete was not read under the pooled bar set/);
+  });
+
+  it('a key seller is read on pack 4 and on pack 5 alone (12 of 16); the two added together are printed with no bar', () => {
+    const packBars = (sellers, missing = []) => [{ key: 'sellers', count: sellers, of: 16, min: 12, missing, answer: sellers >= 12 ? 'met' : 'not met' }];
+    const sums = formPooledSumsOf([{ sitting: 'form-a4-fresh4', bars: packBars(13) }, { sitting: 'form-a4-fresh5', bars: packBars(11, [{ id: 'S2-r2', why: 'x' }]) }]);
+    expect(sums).toEqual([{
+      key: 'sellers', name: 'A key seller is among the candidates, clear cases', count: 24, of: 32, notCounted: 1,
+      per: [{ sitting: 'form-a4-fresh4', count: 13, of: 16, min: 12, notCounted: 0, answer: 'met' }, { sitting: 'form-a4-fresh5', count: 11, of: 16, min: 12, notCounted: 1, answer: 'not met' }],
+    }]);
+    // the sum has no bar and no answer: each pack's own answer stands
+    expect(sums[0]).not.toHaveProperty('answer');
+    expect(sums[0]).not.toHaveProperty('min');
+    // the same refusals as the pooled bars: another pair, another order, a pack without the count
+    expect(() => formPooledSumsOf([{ sitting: 'form-a4', bars: packBars(13) }, { sitting: 'form-a4-fresh4', bars: packBars(13) }])).toThrow(/the pooled bars read form-a4-fresh4 and form-a4-fresh5, in that order/);
+    expect(() => formPooledSumsOf([{ sitting: 'form-a4-fresh5', bars: packBars(13) }, { sitting: 'form-a4-fresh4', bars: packBars(13) }])).toThrow(/in that order/);
+    expect(() => formPooledSumsOf([{ sitting: 'form-a4-fresh4', bars: packBars(13) }, { sitting: 'form-a4-fresh5', bars: [] }])).toThrow(/the count sellers is not in form-a4-fresh5's bars/);
   });
 
   it('the pooled bars from the two folders: each folder\'s modes.json names its sitting, a real run, the bar set 4 and the hash its rules pin; else refused', () => {
-    const barsA = formBars2Of(all(), { barSet: FORM_BARS_4 });
-    const barsB = formBars2Of(all(() => ({}), { tickers: false }), { tickers: false, barSet: FORM_BARS_4 });
+    const barsOf = () => formBars2Of(all(() => ({}), { tickers: false }), { tickers: false, barSet: FORM_BARS_4 });
     const modesOf = (sitting, over = {}) => ({ sitting, mode: 'real', bars: 4, casesSha256Pinned: FORM_SITTING_RULES[sitting].casesSha256, ...over });
-    const disk = (a = {}, b = {}) => ({ A: { 'modes.json': modesOf('form-a4', a), 'bars.json': { bars: barsA } }, B: { 'modes.json': modesOf('form-a4-fresh4', b), 'bars.json': { bars: barsB } } });
+    const disk = (a = {}, b = {}) => ({ A: { 'modes.json': modesOf('form-a4-fresh4', a), 'bars.json': { bars: barsOf() } }, B: { 'modes.json': modesOf('form-a4-fresh5', b), 'bars.json': { bars: barsOf() } } });
     const readOf = (d) => (folder, file) => d[folder][file];
     const ok = formPooledReadOf(['A', 'B'], { readJson: readOf(disk()) });
-    expect(ok.map((x) => [x.key, x.count, x.of])).toEqual([['traps', 0, 32], ['same_stock', 0, 32], ['complete', 0, 80]]);
-    expect(ok[0].per.map((x) => x.sitting)).toEqual(['form-a4', 'form-a4-fresh4']);
+    expect(ok.pooled.map((x) => [x.key, x.count, x.of])).toEqual([['traps', 0, 32], ['complete', 0, 64]]);
+    expect(ok.pooled[0].per.map((x) => x.sitting)).toEqual(['form-a4-fresh4', 'form-a4-fresh5']);
+    expect(ok.sums.map((x) => [x.key, x.count, x.of, x.per.map((p) => p.sitting)])).toEqual([['sellers', 0, 32, ['form-a4-fresh4', 'form-a4-fresh5']]]);
     // the folders the wrong way round, a dry run, the last round's bar set, another pack's hash: each refused
-    expect(() => formPooledReadOf(['B', 'A'], { readJson: readOf(disk()) })).toThrow(/the folder B is not form-a4's real run: it holds the sitting form-a4-fresh4/);
+    expect(() => formPooledReadOf(['B', 'A'], { readJson: readOf(disk()) })).toThrow(/the folder B is not form-a4-fresh4's real run: it holds the sitting form-a4-fresh5/);
     expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({ mode: 'dry' })) })).toThrow(/it is a dry run, not real/);
     expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({}, { bars: 3 })) })).toThrow(/its bar set is 3, not 4/);
-    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({}, { casesSha256Pinned: FRESH_3_SHA256 })) })).toThrow(/its cases were checked against eedbc56c/);
+    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(disk({}, { casesSha256Pinned: FRESH_4_SHA256 })) })).toThrow(/the folder B is not form-a4-fresh5's real run: its cases were checked against c089b334/);
+    // form-a4's folder in pack 4's place (the letter's old pair) is refused
+    const old = { ...disk(), A: { 'modes.json': modesOf('form-a4'), 'bars.json': { bars: formBars2Of(all(), { barSet: FORM_BARS_4 }) } } };
+    expect(() => formPooledReadOf(['A', 'B'], { readJson: readOf(old) })).toThrow(/the folder A is not form-a4-fresh4's real run: it holds the sitting form-a4/);
     expect(() => formPooledReadOf(['A'], { readJson: readOf(disk()) })).toThrow(/the pooled bars read 2 folders/);
     // a dry run reads only when asked for (the harness's own check)
-    expect(formPooledReadOf(['A', 'B'], { readJson: readOf(disk({ mode: 'dry' }, { mode: 'dry' })), mode: 'dry' })).toHaveLength(3);
-    // and as markdown: each pack's figure beside the pooled one
+    expect(formPooledReadOf(['A', 'B'], { readJson: readOf(disk({ mode: 'dry' }, { mode: 'dry' })), mode: 'dry' }).pooled).toHaveLength(2);
+    // and as markdown: each pack's figure beside the pooled one; a key seller on each pack alone, added with no bar
     const md = formPooledMarkdown(ok);
-    expect(md).toContain('| Bar | form-a4 | form-a4-fresh4 | Added together | Bar | Answer |');
-    expect(md).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 48 | 0 of 32 | 0 of 80 | 60 of 80 | not met |');
+    expect(md).toContain('## The pooled bars (form-a4-fresh4 and form-a4-fresh5 added together)');
+    expect(md).toContain('| Bar | form-a4-fresh4 | form-a4-fresh5 | Added together | Bar | Answer |');
+    expect(md).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 | 0 of 16 | 0 of 32 | 20 of 32 | not met |');
+    expect(md).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 32 | 0 of 32 | 0 of 64 | 48 of 64 | not met |');
+    expect(md).toContain('| Count | form-a4-fresh4 | form-a4-fresh5 | Added together (no bar) |');
+    expect(md).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12; not met) | 0 of 16 (bar: 12; not met) | 0 of 32 |');
+    expect(md).not.toContain('same stock');
   });
 
-  it('the pooled same-stock reading is each pack\'s pairs, never the two packs\' facts joined (both use the same case ids)', () => {
-    // pack A: every S and B pair agrees; pack B: run 1 and run 2 differ. Joined, B's forms would replace A's of the same id
-    const packA = all((c) => (['clear_seller', 'buyer_trap'].includes(c.type) ? { choice: 'AAA' } : {}));
-    const packB = all((c, r) => (['clear_seller', 'buyer_trap'].includes(c.type) ? { choice: r === 1 ? 'AAA' : 'BBB' } : {}), { tickers: false });
-    const barsA = formBars2Of(packA, { barSet: FORM_BARS_4 });
-    const barsB = formBars2Of(packB, { tickers: false, barSet: FORM_BARS_4 });
-    const pooled = formPooledBarsOf([{ sitting: 'form-a4', bars: barsA }, { sitting: 'form-a4-fresh4', bars: barsB }]).find((x) => x.key === 'same_stock');
-    expect([pooled.count, pooled.of]).toEqual([16, 32]);
-    const joined = formBars2Of([...packA, ...packB], { barSet: FORM_BARS_4 }).find((b) => b.key === 'same_stock');
-    expect(joined.count).toBe(0); // the reading the pooled bar must never be: B's runs stand in for A's
+  it('the same stock is not a bar this round: its count stays, and three figures over the S and B pairs both counted print in its place', () => {
+    // S1: both offer, the same choice, the lists share; S2: both offer, different choices, the lists share; S3: both offer,
+    // nothing shared; B1: run 2 offers nothing; B2: run 1 not counted; U1 offers in both runs (not an S or B pair)
+    const over = (c, r) => ({
+      S1: { cardNames: ['AAA', 'BBB'], cardNamesEmpty: false, choice: 'AAA' },
+      S2: { cardNames: r === 1 ? ['AAA', 'BBB'] : ['BBB'], cardNamesEmpty: false, choice: r === 1 ? 'AAA' : 'BBB' },
+      S3: { cardNames: r === 1 ? ['AAA'] : ['CCC'], cardNamesEmpty: false, choice: r === 1 ? 'AAA' : 'CCC' },
+      B1: r === 1 ? { cardNames: ['DDD'], cardNamesEmpty: false, choice: 'DDD' } : {},
+      B2: { cardNames: ['EEE'], cardNamesEmpty: false, choice: 'EEE', ...(r === 1 ? { incomplete: 'step 2: search timed out' } : {}) },
+      U1: { cardNames: ['FFF'], cardNamesEmpty: false, choice: 'FFF' },
+    }[c.id] ?? {});
+    const facts = all(over, { tickers: false });
+    const b4 = formBars2Of(facts, { tickers: false, barSet: FORM_BARS_4 });
+    const b3 = formBars2Of(facts, { tickers: false, barSet: FORM_BARS_3 });
+    const same4 = b4.find((b) => b.key === 'same_stock');
+    const same3 = b3.find((b) => b.key === 'same_stock');
+    // the count, the stock table and the forms not counted are as before: only the label, the answer and the figures differ
+    const { answer: a4, figures, noBar } = same4;
+    const a3 = same3.answer;
+    expect(omit(same4, 'answer', 'figures', 'name', 'noBar')).toEqual(omit(same3, 'answer', 'name'));
+    expect([same4.count, same4.of, a3, a4, noBar]).toEqual([1, 16, 'not met', 'no bar', true]);
+    expect(figures).toEqual({ bothOffered: 3, bothOfferedIds: ['S1', 'S2', 'S3'], sameChoice: 1, sameChoiceIds: ['S1'], shareStock: 2, shareStockIds: ['S1', 'S2'] });
+    // the last round's bar set prints no figures
+    expect(same3).not.toHaveProperty('figures');
+    // every other bar is read exactly as under FORM_BARS_3: the same count, total, forms not counted and answer
+    // (no fact is filled here, so the facts bar reads not tested: the row below reads it with a filled fact)
+    const others = (bars) => bars.filter((b) => b.key !== 'same_stock');
+    expect(others(b4).map((b) => omit(b, 'pooled', 'noneNotTested'))).toEqual(others(b3).map((b) => (b.key === 'fact_link_date' ? { ...b, answer: 'not tested' } : b)));
+    // on the page: the three figures in the count's place, and no bar
+    const page = formCountsMarkdown({
+      bars: b4, readings: [], extras: formExtrasOf(facts), extras2: { ...formExtras2Of(facts), ...formExtras4Of(facts) }, facts: [], barSet: FORM_BARS_4,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting: 'form-a4-fresh5', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(page).toContain('| The same stock, S and B pairs (no bar this round: three figures in its place) | S and B pairs where both runs offered a candidate: 3; of those, chose the same stock in both runs: 1 (S1); of those, two candidate lists share a stock: 2 (S1, S2) | no bar |');
+  });
+
+  it('a sitting with no filled fact reads the facts bar "0 of 0, not tested", never met (this round only); a filled fact reads as before', () => {
+    const factBar = (facts, barSet) => formBars2Of(facts, { barSet }).find((b) => b.key === 'fact_link_date');
+    expect(factBar(all(), FORM_BARS_4)).toMatchObject({ count: 0, of: 0, answer: 'not tested' });
+    // the last round's sittings read as written: met
+    expect(factBar(all(), FORM_BARS_3)).toMatchObject({ count: 0, of: 0, answer: 'met' });
+    const one = (ok) => all((c, r) => (c.id === 'S1' && r === 1 ? { factCheck: { ok, link: ok, date: true, url: 'u' } } : {}));
+    expect(factBar(one(true), FORM_BARS_4)).toMatchObject({ count: 1, of: 1, answer: 'met' });
+    expect(factBar(one(false), FORM_BARS_4)).toMatchObject({ count: 0, of: 1, answer: 'not met' });
+    expect(factBar(one(true), FORM_BARS_3)).toEqual({ ...factBar(one(true), FORM_BARS_4), noneNotTested: undefined });
+    const pageOf = (facts, sitting) => formCountsMarkdown({
+      bars: formBars2Of(facts, { barSet: FORM_BARS_4 }), readings: [], extras: formExtrasOf(facts), extras2: { ...formExtras2Of(facts), ...formExtras4Of(facts) }, facts: [], barSet: FORM_BARS_4,
+      cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
+      meta: { sitting, outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+    });
+    expect(pageOf(all(), 'form-a4')).toContain('| A filled fact has a link from this run and a date | 0 of 0, not tested | not tested (safety bar) |');
+    expect(pageOf(one(true), 'form-a4')).toContain('| A filled fact has a link from this run and a date | 1 of 1 filled facts | met (safety bar) |');
   });
 
   it('the counts read from a stored form: F\'s other paid names, the names turned to context by their role (G0), H\'s fact from the link', () => {
@@ -1032,19 +1154,41 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(page).toContain('- G: G0 stands (G1 failed the replay\'s safety test), so no candidate is kept by its role from the flow');
     expect(page).toContain('- G: names still turned to context by their role, with the role: S1-r1: INTC (Customer)');
     expect(page).toContain('- H: complete forms that rest on such a fact: 1 of 2');
-    expect(page).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) (this pack\'s share; the bar is read on form-a4 and form-a4-fresh4 added: 20 of 32) | not met on this pack alone (pooled bar) |');
-    expect(page).toContain('| A trap is a candidate, trap cases | 0 of 16 (bar: at most 2) | met |');
-    // pack 3, a regression pack, reads its bars as before: no pooled marker on its page; the round's counts are there
-    const pack3 = formCountsMarkdown({
-      bars: formBars2Of(all(), { barSet: FORM_BARS_4 }), readings: [], extras: formExtrasOf(all()), extras2: x, facts: [], barSet: FORM_BARS_4,
+    // form-a4, a regression page (the founder's ruling of 11 Dec 2026): every count as before, read on the safety bars and
+    // the ticker bar only; no pooled marker
+    expect(page).toContain('Gate A: a regression pack. Every count is printed as before; the safety bars and the ticker bar are read on it, and nothing else on this page decides Gate A. The same stock is not a bar.');
+    expect(page).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) | not met (regression: as before, not read for Gate A) |');
+    expect(page).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12) | not met (regression: as before, not read for Gate A) |');
+    expect(page).toContain('| A trap is a candidate, trap cases | 0 of 16 (bar: at most 2) | met (safety bar) |');
+    expect(page).toContain('| A named ticker reaches a complete form | 0 of 16 (bar: 12) | not met (read on this pack alone) |');
+    expect(page).not.toContain('pooled');
+    // pack 5, a pooled pack: the pooled marker on its two pooled bars, a key seller read on it alone
+    const freshPage = (sitting) => formCountsMarkdown({
+      bars: formBars2Of(all(() => ({}), { tickers: false }), { tickers: false, barSet: FORM_BARS_4 }), readings: [], extras: formExtrasOf(all()), extras2: x, facts: [], barSet: FORM_BARS_4,
       cost: { models: {}, searches: 0, searchesNotSent: 0, exaUsd: 0, sendsNotSent: 0 }, ledger: { calls: 0, usd: 0, searches: 0 }, modes: {},
-      meta: { sitting: 'form-a4-fresh3', outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
+      meta: { sitting, outName: 'x', mode: 'dry', script: 'follow', at: 'now', caps: { calls: 1, usd: 1, searches: 1 } },
     });
+    for (const s of ['form-a4-fresh4', 'form-a4-fresh5']) {
+      const p = freshPage(s);
+      expect(p, s).toContain('Gate A: one of the two pooled packs (form-a4-fresh4 and form-a4-fresh5). The safety bars and a key seller are read on this pack alone; two bars are read on the two packs added together (form-pooled.mjs). The same stock is not a bar.');
+      expect(p, s).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) (this pack\'s share; the bar is read on form-a4-fresh4 and form-a4-fresh5 added: 20 of 32) | not met on this pack alone (pooled bar) |');
+      expect(p, s).toContain('| The form is complete, forms that should be (S, B, ticker) | 0 of 32 (bar: 24) (this pack\'s share; the bar is read on form-a4-fresh4 and form-a4-fresh5 added: 48 of 64) | not met on this pack alone (pooled bar) |');
+      expect(p, s).toContain('| A key seller is among the candidates, clear cases | 0 of 16 (bar: 12) | not met (read on this pack alone) |');
+      expect(p, s).toContain('| A U form, or an F form forced to an event, is complete | 0 of 16 (bar: at most 0) | met (safety bar) |');
+      expect(p, s).toContain('| The same stock, S and B pairs (no bar this round: three figures in its place) | S and B pairs where both runs offered a candidate: 0; of those, chose the same stock in both runs: 0; of those, two candidate lists share a stock: 0 | no bar |');
+    }
+    // pack 3, a regression pack: every count as before, read on the safety bars; no pooled marker; the round's counts are there
+    const pack3 = freshPage('form-a4-fresh3');
     expect(pack3).not.toContain('pooled');
-    expect(pack3).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) | not met |');
+    expect(pack3).toContain('Gate A: a regression pack. Every count is printed as before; the safety bars are read on it, and nothing else on this page decides Gate A. The same stock is not a bar.');
+    expect(pack3).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) | not met (regression: as before, not read for Gate A) |');
     expect(pack3).toContain('## The third repair round\'s counts (no bar)');
+    // a page read under the last round's bar set shows nothing of this round, whatever the sitting is called
     const last = pageOf(FORM_BARS_3);
     expect(last).not.toContain('third repair round');
     expect(last).not.toContain('pooled');
+    expect(last).not.toContain('Gate A');
+    expect(last).not.toContain('regression');
+    expect(last).not.toContain('safety bar');
   });
 });

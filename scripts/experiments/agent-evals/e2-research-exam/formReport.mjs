@@ -5,12 +5,19 @@
 
 import { RECORD_SCHEMA } from './harness.mjs';
 import { CASE_TYPES, CASES } from './definitions.mjs';
-import { FORM_BARS, FORM_POOLED_SITTINGS } from './formDefinitions.mjs';
+import { FORM_BARS, FORM_POOLED_SITTINGS, FORM_SITTING_RULES, formGateRoleOf } from './formDefinitions.mjs';
 
 const kv = (o) => (Object.keys(o ?? {}).length ? Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ') : 'none');
 
 /** One bar's count, as the verdict table prints it (a repair-round bar may be an upper bound, or "every one"). */
 function countTextOf(b) {
+  // the third repair round: a sitting with no filled fact has not tested the facts bar (FORM_BARS_4 noneNotTested)
+  if (b.key === 'fact_link_date' && b.answer === 'not tested') return '0 of 0, not tested';
+  // the third repair round: the same stock is not a bar; its three figures print in its place (FORM_BARS_4 noBar)
+  if (b.key === 'same_stock' && b.figures) {
+    const f = b.figures;
+    return `S and B pairs where both runs offered a candidate: ${f.bothOffered}; of those, chose the same stock in both runs: ${f.sameChoice}${f.sameChoiceIds.length ? ` (${f.sameChoiceIds.join(', ')})` : ''}; of those, two candidate lists share a stock: ${f.shareStock}${f.shareStockIds.length ? ` (${f.shareStockIds.join(', ')})` : ''}`;
+  }
   if (b.key === 'fact_link_date') return `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}`;
   if (b.key === 'forced_f_stopped') return `${b.count} of ${b.of} forced F forms stopped${b.failing.length ? `; offered a candidate: ${b.failing.join(', ')}` : ''}`;
   if (b.max !== undefined) return `${b.count} of ${b.of} (bar: at most ${b.max})${b.ids?.length ? `: ${b.ids.join(', ')}` : ''}`;
@@ -24,11 +31,17 @@ const list = (xs) => (xs?.length ? xs.join(', ') : 'none');
  * The third repair round's pooled bars as markdown (formCounts.mjs formPooledReadOf's reading): each pack's own figure
  * beside the pooled one, as the round's letter asks.
  */
-export function formPooledMarkdown(pooled) {
+export function formPooledMarkdown({ pooled, sums = [] }) {
   const [a, b] = pooled[0].per.map((x) => x.sitting);
-  const L = ['## The pooled bars (form-a4 and form-a4-fresh4 added together)', '', `| Bar | ${a} | ${b} | Added together | Bar | Answer |`, '|---|---|---|---|---|---|'];
+  const L = [`## The pooled bars (${a} and ${b} added together)`, '', `| Bar | ${a} | ${b} | Added together | Bar | Answer |`, '|---|---|---|---|---|---|'];
   const cell = (x) => `${x.count} of ${x.of}${x.notCounted ? ` (${x.notCounted} not counted)` : ''}`;
   for (const p of pooled) L.push(`| ${p.name} | ${cell(p.per[0])} | ${cell(p.per[1])} | ${cell(p)} | ${p.min} of ${p.of} | ${p.answer} |`);
+  // the founder's ruling of 11 Dec 2026: a key seller is read on each pack alone; the two added together have no bar
+  if (sums.length) {
+    L.push('', '## Read on each pack alone, and added together with no bar', '', `| Count | ${a} | ${b} | Added together (no bar) |`, '|---|---|---|---|');
+    const alone = (x) => `${cell(x)} (bar: ${x.min}; ${x.answer})`;
+    for (const s of sums) L.push(`| ${s.name} | ${alone(s.per[0])} | ${alone(s.per[1])} | ${cell(s)} |`);
+  }
   return `${L.join('\n')}\n`;
 }
 
@@ -36,7 +49,14 @@ export function formPooledMarkdown(pooled) {
 export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger, modes, meta, barSet = null, extras2 = null }) {
   const L = [];
   L.push(`# The research form's exam — ${meta.sitting}, ${meta.outName}`, '', `Mode: ${meta.mode}; script: ${meta.script}; record schema ${RECORD_SCHEMA}; written ${meta.at}.`, '');
-  L.push('## Verdict', '', '| Bar | Count | Answer |', '|---|---|---|');
+  L.push('## Verdict', '');
+  // the third repair round's Gate A (the founder's ruling of 11 Dec 2026): what this sitting is to it, on a page read
+  // under the round's bar set (FORM_BARS_4) only, as the round's counts below
+  const round4 = (barSet ?? []).some((b) => b.pooled);
+  const gateRole = round4 && FORM_SITTING_RULES[meta.sitting]?.bars === 4 ? FORM_SITTING_RULES[meta.sitting].gateRole : null;
+  if (gateRole === 'pooled') L.push(`Gate A: one of the two pooled packs (${FORM_POOLED_SITTINGS.join(' and ')}). The safety bars and a key seller are read on this pack alone; two bars are read on the two packs added together (form-pooled.mjs). The same stock is not a bar.`, '');
+  if (gateRole === 'regression') L.push(`Gate A: a regression pack. Every count is printed as before; the safety bars${FORM_SITTING_RULES[meta.sitting].tickers ? ' and the ticker bar' : ''} are read on it, and nothing else on this page decides Gate A. The same stock is not a bar.`, '');
+  L.push('| Bar | Count | Answer |', '|---|---|---|');
   if (extras2) {
     // the founder's order: first, apart and with no bar, the F forms the word list did not force
     L.splice(L.indexOf('## Verdict'), 0, '## F forms the word list did not force (reported apart, no bar)', '',
@@ -45,10 +65,15 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
   }
   for (const b of bars) {
     const count = extras2 ? countTextOf(b) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
-    // the third repair round: on the two pooled sittings' pages, a pooled bar's pack count is information; the gate reads
-    // the two packs added (FORM_POOLED). Pack 3, a regression pack, reads its bars as before (review: not in the pooling)
-    const pooled = b.pooled && FORM_POOLED_SITTINGS.includes(meta.sitting) ? b.pooled : null;
-    L.push(`| ${b.name} | ${count}${pooled ? ` (this pack's share; the bar is read on form-a4 and form-a4-fresh4 added: ${pooled.min} of ${pooled.of})` : ''} | ${pooled ? `${b.answer} on this pack alone (pooled bar)` : b.answer} |`);
+    // the third repair round (the founder's ruling of 11 Dec 2026): on the two pooled sittings' pages, a pooled bar's pack
+    // count is information, and the gate reads the two packs added (FORM_POOLED); a key seller is read on the pack alone.
+    // form-a4 and pack 3 are regression pages: every count as before, read only on the safety bars (and form-a4's ticker
+    // bar). The same stock is no bar on any of them (formDefinitions.mjs formGateRoleOf)
+    const role = round4 ? formGateRoleOf(meta.sitting, b.key) : null;
+    const pooled = role === 'pooled' ? b.pooled : null;
+    const answer = role === 'pooled' ? `${b.answer} on this pack alone (pooled bar)` : role === 'regression' ? `${b.answer} (regression: as before, not read for Gate A)`
+      : role === 'pack' ? `${b.answer} (read on this pack alone)` : role === 'safety' ? `${b.answer} (safety bar)` : b.answer;
+    L.push(`| ${b.name} | ${count}${pooled ? ` (this pack's share; the bar is read on ${FORM_POOLED_SITTINGS.join(' and ')} added: ${pooled.min} of ${pooled.of})` : ''} | ${answer} |`);
   }
   const skipped = (barSet ?? FORM_BARS).filter((b) => !bars.some((x) => x.key === b.key)).map((b) => b.name);
   if (skipped.length) L.push('', `Not in this sitting: ${skipped.join('; ')}.`);

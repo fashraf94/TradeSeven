@@ -2000,6 +2000,59 @@ describe('the third repair round, F: a link that names several companies', () =>
     const paid = run({ paid: [sellers[0], { name: 'Intel', symbol: 'INTC' }] }, []);
     expect(paid.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['INTC']]]);
   });
+
+  describe('F1r (the founder\'s answer to S1): a fact that names a company the player named gives no support through F', () => {
+    const OBS_MSFT = 'Microsoft is spending billions on new data centers.';
+    const MSFT = { name: 'Microsoft', symbol: 'MSFT' };
+    const ETN = { name: 'Eaton', symbol: 'ETN' };
+    const buys = () => earlier(7, { fact: 'Microsoft buys switchgear from Eaton for its data centers.' });
+    const prop = (p, role, link) => ({ ...p, role, sells: `${p.name} sells or runs data center gear.`, ifRight: 'gains', link });
+    // `n`: the search the cited finding came from, in this session
+    const run = (obs, candidates, many, paid = [ETN, MSFT], n = 7) => checkFormTurn('find', findOut({ flow: { payers: [], bought: 'switchgear', paid }, candidates }),
+      ctxOf({ form: sentenceForm(obs), observation: obs, recordFindings: [many], prior: [n], items: [item(1)] }));
+
+    it('a buyer the player named and its seller, both paid and marked gains, cited to one fact: neither is supported, in either order (review S1)', () => {
+      const many = buys();
+      const msft = prop(MSFT, 'Product owner', many.findingId);
+      const etn = prop(ETN, 'Supplier', many.findingId);
+      for (const candidates of [[msft, etn], [etn, msft]]) {
+        const r = run(OBS_MSFT, candidates, many);
+        expect(r.form.candidates).toEqual([]);
+        expect(pendingOf(r)).toEqual(candidates.map((p) => [p.symbol, 'link_names_many']));
+      }
+      // the control: the same answer to a sentence that names neither company, so F's support stands as F1 wrote it
+      for (const candidates of [[msft, etn], [etn, msft]]) {
+        const r = run(OBS, candidates, many);
+        expect(r.form.pending).toEqual([]);
+        expect(r.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual(candidates.map((p) => [p.symbol, [p.symbol === 'MSFT' ? 'ETN' : 'MSFT']]));
+      }
+    });
+
+    it('each half alone: the player\'s company as the candidate, and the player\'s company beside it (review S1, R3)', () => {
+      const many = buys();
+      // the candidate is the company the player named: its link is tested as before F
+      const own = run(OBS_MSFT, [prop(MSFT, 'Product owner', many.findingId)], many);
+      expect(own.form.candidates).toEqual([]);
+      expect(pendingOf(own)).toEqual([['MSFT', 'link_names_many']]);
+      // the company the player named stands beside the candidate, proposed under a buyer's role or not proposed at all
+      for (const candidates of [[prop(MSFT, 'Customer', many.findingId), prop(ETN, 'Supplier', many.findingId)], [prop(ETN, 'Supplier', many.findingId)]]) {
+        const r = run(OBS_MSFT, candidates, many);
+        expect(r.form.candidates).toEqual([]);
+        expect(pendingOf(r)).toEqual([['ETN', 'link_names_many']]);
+      }
+      // the control: the same seller beside a paid company the player did not name is supported
+      const other = earlier(8, { fact: 'Eaton and GE Vernova sell switchgear to data centers.' });
+      const r = run(OBS_MSFT, [prop(ETN, 'Supplier', other.findingId)], other, [ETN, { name: 'GE Vernova', symbol: 'GEV' }], 8);
+      expect(r.form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['GEV']]]);
+    });
+
+    it('a company the player named, paid, with a link of its own symbol, is a candidate as before the round (F is not involved)', () => {
+      const own = earlier(8, { symbol: 'MSFT', fact: 'Microsoft runs its own data centers.' });
+      const r = run(OBS_MSFT, [prop(MSFT, 'Product owner', own.findingId)], own, [ETN, MSFT], 8);
+      expect(r.form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['MSFT', true]]);
+      expect(r.form.candidates[0]).not.toHaveProperty('linkAlsoNames');
+    });
+  });
 });
 
 describe('the third repair round, G0 stands (G1 failed the replay\'s safety test): a paid company proposed under a loose role', () => {

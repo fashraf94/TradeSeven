@@ -38,7 +38,7 @@ import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, be
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
-import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256 } from './definitions.mjs';
+import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256, CASES_LF_BYTES } from './definitions.mjs';
 import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
 import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256, snapshotCoverOf } from './formSeams.mjs';
@@ -343,8 +343,10 @@ export async function runExam(deps, opts) {
  * runs, the caps are the sitting's or lower (ruling R1), and the cases loaded are the sitting's file with its hash. The
  * repair round: a sitting runs only on the form's words it was set for (the first two never again), and the second
  * sealed pack's hash is the founder's, given at the run (formDefinitions.mjs FRESH_2_SHA256_ENV): without it, nothing.
+ * The third repair round: a sealed pack whose byte count is pinned (`casesBytes`, of its text with LF line ends) is
+ * refused when the count differs, with the hash, before anything is written or sent.
  */
-export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, casesRawSha256 = casesSha256, cases = CASES, env = process.env, wordsVersion = FORM_WORDS_VERSION }) {
+export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SITTING_RULES[sitting], casesFile = CASES_FILE, casesSha256 = CASES_SHA256, casesRawSha256 = casesSha256, casesLfBytes = CASES_LF_BYTES, cases = CASES, env = process.env, wordsVersion = FORM_WORDS_VERSION }) {
   if (!rules) throw new Error(`e2: ${sitting} is not a form sitting`);
   if ((rules.wordsVersion ?? 1) !== wordsVersion) throw new Error(`e2: the sitting ${sitting} ran on the form's words version ${rules.wordsVersion ?? 1}; this code is version ${wordsVersion}, so it never runs again; nothing sent`);
   const pinned = pinnedCasesSha256Of(rules, env);
@@ -354,6 +356,9 @@ export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SI
   // matches, never neither (review C7)
   if (casesFile !== rules.casesFile || (casesSha256 !== pinned && casesRawSha256 !== pinned)) {
     throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} (SHA-256 ${pinned}); the cases loaded are ${casesFile} (${casesSha256}); nothing sent`);
+  }
+  if (rules.casesBytes !== undefined && casesLfBytes !== rules.casesBytes) {
+    throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} of ${rules.casesBytes} bytes (LF line ends); the cases loaded are ${casesLfBytes} bytes; nothing sent`);
   }
   if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
     throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply; nothing sent`);

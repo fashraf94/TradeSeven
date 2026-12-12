@@ -784,7 +784,11 @@ function passOneOf(kind, output, x) {
     // a candidate the find step named with no link (the repair round: a seller no search item named yet) waits for the
     // link step's search, as any unsupported link does; nothing else loosens
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
-    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid });
+    // F gives no support on a fact that names a company the player named, as the candidate or beside it (F1r, the
+    // founder's answer to S1 at the third repair round's STOP): such a link is tested as it was before F, so a buyer the
+    // player named never stands beside its seller, nor its seller beside it
+    const besideF = player ? () => false : (k) => besidePaid(k) && !namedByPlayer(k);
+    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
