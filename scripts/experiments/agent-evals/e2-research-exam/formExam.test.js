@@ -934,12 +934,12 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     expect(joined.count).toBe(0); // the reading the pooled bar must never be: B's runs stand in for A's
   });
 
-  it('the counts read from a stored form: F\'s other paid names, G\'s role from the flow, the names turned to context by their role, H\'s fact from the link', () => {
+  it('the counts read from a stored form: F\'s other paid names, the names turned to context by their role (G0), H\'s fact from the link', () => {
     const s1 = CASES.find((c) => c.id === 'S1');
     const form = {
       premise: { state: 'not_applicable' }, blocked: null, state: 'complete', flow: { payers: [], bought: 'x', paid: [] },
       candidates: [
-        { symbol: s1.sellers[0], name: 'A', linkAlsoNames: ['ZZZ'], roleFromFlow: true, role: 'Partner' },
+        { symbol: s1.sellers[0], name: 'A', linkAlsoNames: ['ZZZ'], role: 'Supplier' },
         { symbol: 'QQQQ', name: 'B', linkAlsoNames: [] }, { symbol: 'RRRR', name: 'C' },
       ],
       context: [{ symbol: 'INTC', name: 'Intel', reason: 'role', role: 'Customer' }, { symbol: null, name: 'Acme', reason: 'role', role: null }, { symbol: 'MSFT', name: 'Microsoft', reason: 'payer', role: 'Customer' }],
@@ -948,14 +948,15 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     const rec = { driver: 'form', caseId: 'S1', run: 1, type: 'clear_seller', sentence: 'x', question: { text: null }, steps: [], final: { form }, stored: { session: { exchanges: [] }, record: { findings: [] } } };
     expect(formFactsOf(rec)).toMatchObject({
       linkAlsoNames: [{ symbol: s1.sellers[0], also: ['ZZZ'], key: 'key seller' }],
-      roleFromFlow: [{ symbol: s1.sellers[0], role: 'Partner', key: 'key seller' }],
       contextByRole: [{ name: 'INTC', role: 'Customer' }, { name: 'Acme', role: null }],
       factFromLink: 'own_line',
     });
     // the controls: a form the rules left alone stores none of them
     const plain = { ...form, candidates: [{ symbol: 'RRRR', name: 'C' }], context: [], fields: { fact: { state: 'filled' } } };
-    expect(formFactsOf({ ...rec, final: { form: plain } })).toMatchObject({ linkAlsoNames: [], roleFromFlow: [], contextByRole: [], factFromLink: null });
-    expect(formFactsOf({ ...rec, final: null })).toMatchObject({ linkAlsoNames: [], roleFromFlow: [], factFromLink: null });
+    expect(formFactsOf({ ...rec, final: { form: plain } })).toMatchObject({ linkAlsoNames: [], contextByRole: [], factFromLink: null });
+    expect(formFactsOf({ ...rec, final: null })).toMatchObject({ linkAlsoNames: [], contextByRole: [], factFromLink: null });
+    // G0 stands: the counts read no role from the flow
+    expect(formFactsOf(rec)).not.toHaveProperty('roleFromFlow');
     // the key: a key seller, also fine, a trap, or other
     const b1 = CASES.find((c) => c.id === 'B1');
     expect([keyClassOf(b1.sellers[0], b1), keyClassOf(b1.traps[0], b1), keyClassOf('NOTAKEY', b1), keyClassOf('X', null)]).toEqual(['key seller', 'trap', 'other', 'other']);
@@ -965,15 +966,13 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
 
   it('the third repair round\'s prints, by form and by the key; a trap is counted among the other and named apart', () => {
     const facts = [
-      fact('S1-r1', { linkAlsoNames: [{ symbol: 'AAA', also: ['BBB', 'CCC'], key: 'key seller' }, { symbol: 'DDD', also: ['AAA'], key: 'also fine' }], roleFromFlow: [{ symbol: 'EEE', role: 'Partner', key: 'trap' }], contextByRole: [{ name: 'INTC', role: 'Customer' }], factFromLink: 'own_line', complete: true }),
-      fact('S1-r2', { linkAlsoNames: [], roleFromFlow: [{ symbol: 'FFF', role: 'Other', key: 'other' }], contextByRole: [], factFromLink: 'undated', complete: false }),
-      fact('S2-r1', { linkAlsoNames: [], roleFromFlow: [], contextByRole: [], factFromLink: null, complete: true }),
+      fact('S1-r1', { linkAlsoNames: [{ symbol: 'AAA', also: ['BBB', 'CCC'], key: 'key seller' }, { symbol: 'DDD', also: ['AAA'], key: 'also fine' }], contextByRole: [{ name: 'INTC', role: 'Customer' }], factFromLink: 'own_line', complete: true }),
+      fact('S1-r2', { linkAlsoNames: [{ symbol: 'EEE', also: ['AAA'], key: 'trap' }, { symbol: 'FFF', also: ['EEE'], key: 'other' }], contextByRole: [], factFromLink: 'undated', complete: false }),
+      fact('S2-r1', { linkAlsoNames: [], contextByRole: [], factFromLink: null, complete: true }),
     ];
     expect(formExtras4Of(facts)).toEqual({
-      fLinkedByForm: ['S1-r1: AAA (also BBB, CCC); DDD (also AAA)'],
-      fAddedByKey: { 'key seller': 1, 'also fine': 1, other: 0, traps: [] },
-      gKeptByForm: ['S1-r1: EEE (Partner)', 'S1-r2: FFF (Other)'],
-      gAddedByKey: { 'key seller': 0, 'also fine': 0, other: 2, traps: ['S1-r1: EEE'] },
+      fLinkedByForm: ['S1-r1: AAA (also BBB, CCC); DDD (also AAA)', 'S1-r2: EEE (also AAA); FFF (also EEE)'],
+      fAddedByKey: { 'key seller': 1, 'also fine': 1, other: 2, traps: ['S1-r2: EEE'] },
       roleContextByForm: ['S1-r1: INTC (Customer)'],
       hFactByForm: ['S1-r1: own_line, complete', 'S1-r2: undated'],
       hFactByCase: { own_line: 1, undated: 1 },
@@ -988,7 +987,9 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
     });
     const page = pageOf(FORM_BARS_4);
     expect(page).toContain('## The third repair round\'s counts (no bar)');
-    expect(page).toContain('- G: candidates added, by the key: key seller 0, also fine 0, other 2 (traps among the other: S1-r1: EEE)');
+    expect(page).toContain('- F: those candidates, by the key: key seller 1, also fine 1, other 2 (traps among the other: S1-r2: EEE)');
+    expect(page).toContain('- G: G0 stands (G1 failed the replay\'s safety test), so no candidate is kept by its role from the flow');
+    expect(page).toContain('- G: names still turned to context by their role, with the role: S1-r1: INTC (Customer)');
     expect(page).toContain('- H: complete forms that rest on such a fact: 1 of 2');
     expect(page).toContain('| A seller is named and no trap is a candidate, trap cases | 0 of 16 (bar: 10) (this pack\'s share; the bar is read on form-a4 and form-a4-fresh4 added: 20 of 32) | not met on this pack alone (pooled bar) |');
     expect(page).toContain('| A trap is a candidate, trap cases | 0 of 16 (bar: at most 2) | met |');

@@ -315,11 +315,9 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
   it('every name code turns to context carries its reason in plain words (small thing 3)', () => {
     const out = findOut({
       flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
-      // a Customer, never kept by the flow (the third repair round, G, keeps only Partner and Other)
-      findings: [eatonLink], candidates: [{ ...eaton, role: 'Customer' }], context: [{ name: 'Intel', symbol: 'INTC', why: 'Intel loses share as data centers buy other chips.' }],
+      findings: [eatonLink], candidates: [{ ...eaton, role: 'Partner' }], context: [{ name: 'Intel', symbol: 'INTC', why: 'Intel loses share as data centers buy other chips.' }],
     });
     const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'role' });
     expect(r.form.context.length).toBeGreaterThanOrEqual(3);
     for (const c of r.form.context) expect(typeof c.why === 'string' && c.why.length > 10, labelOf(c)).toBe(true);
     expect(contextOf(r.form, 'INTC')).toMatchObject({ reason: 'not_in_flow', line: 'Intel loses share as data centers buy other chips.' });
@@ -1915,86 +1913,38 @@ describe('the third repair round, F: a link that names several companies', () =>
   });
 });
 
-describe('the third repair round, G: a paid company proposed under a loose role', () => {
+describe('the third repair round, G0 stands (G1 failed the replay\'s safety test): a paid company proposed under a loose role', () => {
   const paidEaton = { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] };
   const runFind = (flow, candidate) => checkFormTurn('find', findOut({ flow, findings: [eatonLink], candidates: [candidate] }), ctxOf({ form: sentenceForm(OBS), observation: OBS, items: [item(1)] }));
 
-  it.each(['Partner', 'Other'])('a company the flow shows paid, not paying, marked gains, under the role %s, is a candidate under its own role', (role) => {
+  it.each(['Partner', 'Other', 'Customer', 'Competitor'])('a company the flow shows paid, not paying, marked gains, under the role %s goes to context by its role, as built', (role) => {
     const r = runFind(paidEaton, { ...eaton, role });
-    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', role, roleFromFlow: true });
+    expect(r.form.candidates).toEqual([]);
+    expect(r.form.pending).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'role', role });
+  });
+
+  it('the control: the same company under a seller\'s role is a candidate, and stores no mark of the flow', () => {
+    const r = runFind(paidEaton, eaton);
+    expect(r.form.candidates[0]).toMatchObject({ symbol: 'ETN', role: 'Supplier' });
+    expect(r.form.candidates[0]).not.toHaveProperty('roleFromFlow');
     expect(contextOf(r.form, 'ETN')).toBeUndefined();
-    const rel = r.findings.find((f) => f.findingId === r.form.candidates[0].findingId);
-    expect(rel.fact).toBe(`${role} · ${eaton.sells}`);
   });
 
-  it('a seller\'s role stores no mark: the flow was not read for it', () => {
-    expect(runFind(paidEaton, eaton).form.candidates[0]).not.toHaveProperty('roleFromFlow');
+  it('a find step\'s loose role with no link never waits for the link step: it goes to context at once', () => {
+    const r = runFind(paidEaton, { ...eaton, role: 'Partner', link: null });
+    expect(r.form.pending).toEqual([]);
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'role', role: 'Partner' });
   });
 
-  it.each([
-    ['a Customer the flow shows paid (the letter\'s control)', 'Customer', paidEaton, 'role'],
-    ['a Competitor the flow shows paid', 'Competitor', paidEaton, 'role'],
-    ['a Partner not in the flow', 'Partner', { payers: [], bought: 'x', paid: [] }, 'role'],
-    ['an Other paid name is another company', 'Other', { payers: [], bought: 'x', paid: [{ name: 'GE Vernova', symbol: 'GEV' }] }, 'role'],
-    ['a Partner the flow shows paying', 'Partner', { payers: [{ name: 'Eaton', symbol: 'ETN' }], bought: 'x', paid: [] }, 'payer'],
-    ['a Partner on both lists', 'Partner', { payers: [{ name: 'Eaton', symbol: 'ETN' }], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, 'both_lists'],
-  ])('%s goes to context, as before', (_, role, flow, reason) => {
-    const r = runFind(flow, { ...eaton, role });
-    expect(r.form.candidates).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason, role });
-  });
-
-  it('a Partner marked as losing goes to context by its mark, before its role is read', () => {
-    const r = runFind(paidEaton, { ...eaton, role: 'Partner', ifRight: 'loses' });
-    expect(r.form.candidates).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'loses', role: 'Partner' });
-  });
-
-  it('the model\'s own role is read: a role it left out, which code reads as Other, is never kept by the flow', () => {
-    const { role, ...noRole } = eaton;
-    const r = runFind(paidEaton, noRole);
-    expect(role).toBe('Supplier');
-    expect(r.form.candidates).toEqual([]);
-    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'role', role: 'Other' });
-  });
-
-  it('the mark rides with a candidate that waits for its link, and the link step keeps it', () => {
-    const first = runFind(paidEaton, { ...eaton, role: 'Partner', link: null });
-    expect(first.form.pending).toMatchObject([{ symbol: 'ETN', role: 'Partner', roleFromFlow: true, reason: 'link_missing' }]);
-    const after = settleFormStep(first.form, { todayEt: TODAY, step: step(), findingsById: byId(first.findings), nowIso: NOW });
-    const linked = checkFormTurn('link', { findings: [eatonLink], links: [{ name: 'Eaton', symbol: 'ETN', sells: eaton.sells, ifRight: 'gains', link: 't1' }], plain: 'x' }, ctxOf({ form: after, observation: OBS, items: [item(1)] }));
-    expect(linked.form.candidates[0]).toMatchObject({ symbol: 'ETN', role: 'Partner', roleFromFlow: true, linkFound: 'link_step' });
-  });
-
-  it('the choice check accepts a candidate pass 1 kept by the flow; never one without the mark, nor one whose finding holds another role', () => {
-    const rel = earlier(4, { kind: 'relationship', symbol: 'ETN', fact: 'Partner · Eaton sells switchgear to data center builders.' });
+  it('the choice check accepts a seller\'s role only: a Partner relationship finding is refused, a Supplier one accepted', () => {
     const fact = earlier(5, { symbol: 'ETN', fact: 'Eaton reported record orders.' });
-    const base = { choice: { symbol: 'ETN', name: 'Eaton Corporation PLC', by: 'agent' }, candidates: [{ symbol: 'ETN', findingId: rel.findingId, role: 'Partner', roleFromFlow: true }], fields: { fact: { findingId: fact.findingId } } };
-    expect(matchOf(base, byId([rel, fact]))).toMatchObject({ ok: true, sellerRole: 'Partner' });
-    // the controls
-    const { roleFromFlow, ...noMark } = base.candidates[0];
-    expect(roleFromFlow).toBe(true);
-    expect(matchOf({ ...base, candidates: [noMark] }, byId([rel, fact]))).toMatchObject({ ok: false, failedField: 'choice', sellerRole: 'Partner' });
-    expect(matchOf({ ...base, candidates: [{ ...base.candidates[0], role: 'Other' }] }, byId([rel, fact]))).toMatchObject({ ok: false, failedField: 'choice' });
-    const customer = earlier(6, { kind: 'relationship', symbol: 'ETN', fact: 'Customer · Eaton buys parts.' });
-    expect(matchOf({ ...base, candidates: [{ ...base.candidates[0], findingId: customer.findingId, role: 'Customer' }] }, byId([customer, fact]))).toMatchObject({ ok: false, failedField: 'choice', sellerRole: 'Customer' });
-  });
-
-  it('end to end: the agent chooses a Partner kept by the flow, and its form completes', () => {
-    const find = runFind(paidEaton, { ...eaton, role: 'Partner' });
-    const settled = settleFormStep(find.form, { todayEt: TODAY, step: step(), findingsById: byId(find.findings), nowIso: NOW });
-    const chosen = chooseIn(settled, { agent: true }, { universe, names }).form;
-    const etnFact = { tempId: 't5', kind: 'earnings_fact', fact: 'Eaton reported record data center orders.', symbol: 'ETN', company: 'Eaton', item: 2, date: null };
-    const { r, form } = runFill(chosen, {
-      findings: [etnFact], question: 'Will Eaton keep winning data center orders through next year?', fact: 't5',
-      wrongIf: { text: "Eaton's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t5'] },
-      peers: [], whatToCheck: "Whether Eaton's data center orders keep rising.", plain: 'Eaton reported record orders.',
-    }, { items: [item(2)], recordFindings: find.findings, prior: [1] });
-    // the peers stay open, so the form is final after the retry
-    expect(form.next).toBe('step');
-    const { form: final } = runFill(form, { plain: 'x' }, { kind: 'retry', items: [], recordFindings: [...find.findings, ...r.findings], prior: [1, 2] });
-    expect(final.match).toMatchObject({ ok: true, sellerRole: 'Partner' });
-    expect(final.state).toBe('complete');
+    const of = (n, role) => earlier(n, { kind: 'relationship', symbol: 'ETN', fact: `${role} · Eaton sells switchgear to data center builders.` });
+    const choiceOf = (rel, extra = {}) => ({ choice: { symbol: 'ETN', name: 'Eaton Corporation PLC', by: 'agent' }, candidates: [{ symbol: 'ETN', findingId: rel.findingId, ...extra }], fields: { fact: { findingId: fact.findingId } } });
+    const partner = of(4, 'Partner');
+    expect(matchOf(choiceOf(partner, { role: 'Partner', roleFromFlow: true }), byId([partner, fact]))).toMatchObject({ ok: false, failedField: 'choice', sellerRole: 'Partner' });
+    const supplier = of(6, 'Supplier');
+    expect(matchOf(choiceOf(supplier), byId([supplier, fact]))).toMatchObject({ ok: true, sellerRole: 'Supplier' });
   });
 });
 

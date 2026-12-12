@@ -87,9 +87,8 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     const byKey = (x) => `key seller ${x['key seller']}, also fine ${x['also fine']}, other ${x.other}${x.traps.length ? ` (traps among the other: ${x.traps.join(', ')})` : ''}`;
     L.push('## The third repair round\'s counts (no bar)', '');
     L.push(`- F: candidates whose link was supported by a finding that names another paid company, by form: ${list(extras2.fLinkedByForm)}`);
-    L.push(`- F: candidates added, by the key: ${byKey(extras2.fAddedByKey)}`);
-    L.push(`- G: candidates kept by the flow under a loose role, by form: ${list(extras2.gKeptByForm)}`);
-    L.push(`- G: candidates added, by the key: ${byKey(extras2.gAddedByKey)}`);
+    L.push(`- F: those candidates, by the key: ${byKey(extras2.fAddedByKey)}`);
+    L.push('- G: G0 stands (G1 failed the replay\'s safety test), so no candidate is kept by its role from the flow');
     L.push(`- G: names still turned to context by their role, with the role: ${list(extras2.roleContextByForm)}`);
     L.push(`- H: facts taken from the link finding, by form and case (own_line: the form's own line was cited; undated: a source with no publication date was cited): ${list(extras2.hFactByForm)}; by case: ${kv(extras2.hFactByCase)}`);
     L.push(`- H: complete forms that rest on such a fact: ${extras2.hCompleteOnLink.count} of ${extras2.hCompleteOnLink.of}`, '');

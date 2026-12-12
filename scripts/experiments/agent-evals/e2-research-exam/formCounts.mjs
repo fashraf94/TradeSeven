@@ -192,11 +192,10 @@ export function formFactsOf(rec) {
       ? { ageDays: form.premise.ageDays ?? null, date: form.premise.date ?? null } : null,
     ...symbolDropsOf(rec),
     // the third repair round, read from what the form stored where each rule acted: candidates whose link's fact names
-    // other paid companies (F), candidates the flow kept under a loose role (G), names still turned to context by their
-    // role (with it), and a fact taken from the chosen candidate's link finding, with its case (H). Each candidate is
-    // placed by the case's key: a key seller, also fine, or other (a trap among the other)
+    // other paid companies (F), and a fact taken from the chosen candidate's link finding, with its case (H); and the names
+    // turned to context by their role, with it (G0 stands: G1 failed the replay's safety test). Each candidate is placed
+    // by the case's key: a key seller, also fine, or other (a trap among the other)
     linkAlsoNames: candidates.filter((x) => Array.isArray(x.linkAlsoNames) && x.linkAlsoNames.length > 0).map((x) => ({ symbol: x.symbol, also: x.linkAlsoNames, key: keyClassOf(x.symbol, c) })),
-    roleFromFlow: candidates.filter((x) => x.roleFromFlow === true).map((x) => ({ symbol: x.symbol, role: x.role, key: keyClassOf(x.symbol, c) })),
     contextByRole: context.filter((x) => x.reason === 'role').map((x) => ({ name: x.symbol ?? x.name, role: x.role ?? null })),
     factFromLink: typeof form?.fields?.fact?.fromLink === 'string' ? form.fields.fact.fromLink : null,
   };
@@ -447,11 +446,11 @@ export function formExtras2Of(facts) {
 
 /**
  * The third repair round's prints, with no bar (the letter's list): for F, the candidates whose link was supported by a
- * finding that names another paid company, by form, and how many candidates F added, by the key; for G, the candidates
- * kept by the flow under a loose role, by form, the names still turned to context by their role (with it), and how many
- * candidates G added, by the key; for H, the facts taken from the link finding, by form and by case, and how many of the
- * complete forms rest on such a fact. "By the key": key seller, also fine and other, a trap counted among the other and
- * named apart.
+ * finding that names another paid company, by form, and those candidates by the key; for G (G0 stands, so no candidate
+ * is kept by its role from the flow), the names still turned to context by their role, with it; for H, the facts taken
+ * from the link finding, by form and by case, and how many of the complete forms rest on such a fact. "By the key": key
+ * seller, also fine and other, a trap counted among the other and named apart. How many candidates each rule added is
+ * a difference between two runs of the same replies, so the replay reports it, not one sitting's counts.
  */
 export function formExtras4Of(facts) {
   const byKey = (rows) => {
@@ -463,8 +462,6 @@ export function formExtras4Of(facts) {
   return {
     fLinkedByForm: facts.filter((f) => f.linkAlsoNames?.length).map((f) => `${f.id}: ${f.linkAlsoNames.map((x) => `${x.symbol} (also ${x.also.join(', ')})`).join('; ')}`),
     fAddedByKey: byKey(rowsOf('linkAlsoNames')),
-    gKeptByForm: facts.filter((f) => f.roleFromFlow?.length).map((f) => `${f.id}: ${f.roleFromFlow.map((x) => `${x.symbol} (${x.role})`).join('; ')}`),
-    gAddedByKey: byKey(rowsOf('roleFromFlow')),
     roleContextByForm: facts.filter((f) => f.contextByRole?.length).map((f) => `${f.id}: ${f.contextByRole.map((x) => `${x.name} (${x.role ?? 'no role'})`).join('; ')}`),
     hFactByForm: facts.filter((f) => f.factFromLink).map((f) => `${f.id}: ${f.factFromLink}${f.complete ? ', complete' : ''}`),
     hFactByCase: tally(facts.filter((f) => f.factFromLink).map((f) => f.factFromLink)),

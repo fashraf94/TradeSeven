@@ -552,12 +552,6 @@ function linkOf(ref, company, { resolveRef, urls, known, besidePaid }) {
 
 // ── pass 1 ──────────────────────────────────────────────────────────────────
 
-/**
- * The loose roles a company the flow shows paid may carry and still be a candidate (the third repair round, G). Customer
- * and Competitor never are: such a name goes to context, as does any role on a name the flow does not show paid.
- */
-const FLOW_KEPT_ROLES = Object.freeze(['Partner', 'Other']);
-
 const CONTEXT_REASONS = Object.freeze({
   payer: 'It pays in this idea, so it is context, not a candidate.',
   both_lists: 'It is both a payer and paid in this idea, so it is kept as context.',
@@ -771,11 +765,7 @@ function passOneOf(kind, output, x) {
     if (inList(flow.payers, c)) { addContext(c, 'payer', by); continue; }
     const player = namedByPlayer(c);
     if (player && !inList(flow.paid, c)) { addContext(c, 'named_by_player', by); continue; }
-    // the third repair round (G): a company the flow shows paid and not paying, marked gains (above), to which the model
-    // gave the loose role Partner or Other, is a candidate under its own role, and goes on to every check below; the form
-    // stores that its role was read from the flow. The model's own role is read, never one code put in its place
-    const roleFromFlow = !FORM_CANDIDATE_ROLES.includes(role) && FLOW_KEPT_ROLES.includes(raw.role) && inList(flow.paid, c) && !inList(flow.payers, c);
-    if (!FORM_CANDIDATE_ROLES.includes(role) && !roleFromFlow) { addContext(c, 'role', by); continue; }
+    if (!FORM_CANDIDATE_ROLES.includes(role)) { addContext(c, 'role', by); continue; }
     if (!c.symbol) { addContext(c, 'off_list', by); continue; }
     if (candidates.length + pending.length >= FORM_CANDIDATES_MAX) { addContext(c, 'over_limit', by); continue; }
     // a candidate the find step named with no link (the repair round: a seller no search item named yet) waits for the
@@ -807,11 +797,11 @@ function passOneOf(kind, output, x) {
     }
     // a line it wrote that did not pass says so (its notes say why); only a missing line is "no sells line" (review A10)
     if (!sells) { addContext(c, sellsRaw ? 'sells_removed' : 'no_sells_line', { ...by, findingId: link.finding?.findingId ?? null, sellsRemoved }); continue; }
-    // stored only where the rule acted, so a form the third repair round leaves alone stays as it was: the role read from
-    // the flow (G), and the other paid companies its link's fact names (F)
+    // stored only where the rule acted, so a form the third repair round leaves alone stays as it was: the other paid
+    // companies its link's fact names (F)
     const candidate = {
       symbol: c.symbol, name: c.name, role, sells, ifRight: mark, sellsReplaced: Boolean(replaced), sellsRemoved: replaced ? sellsRemoved : null,
-      ...(roleFromFlow ? { roleFromFlow: true } : {}), ...(link.ok && link.alsoNames.length ? { linkAlsoNames: link.alsoNames } : {}),
+      ...(link.ok && link.alsoNames.length ? { linkAlsoNames: link.alsoNames } : {}),
     };
     if (!link.ok) {
       // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
@@ -1099,9 +1089,8 @@ export function checkFormTurn(kind, output, ctx) {
 
 /**
  * The match check (prompt §2.3): the chosen symbol, the company the fact's finding names, and — when the agent chose —
- * that company's role as a seller (its relationship finding on the record says Product owner or Supplier, or — the third
- * repair round, G — the loose role pass 1 kept it under because the flow shows it paid). The player's pick and a
- * ticker-first input check the first two.
+ * that company's role as a seller (its relationship finding on the record says Product owner or Supplier). The
+ * player's pick and a ticker-first input check the first two.
  */
 export function matchOf(form, findingsById) {
   const choice = form.choice;
@@ -1115,10 +1104,7 @@ export function matchOf(form, findingsById) {
   const candidate = form.candidates.find((c) => c.symbol === choice.symbol);
   const rel = candidate ? findingsById.get(candidate.findingId) : null;
   const role = rel && rel.kind === 'relationship' && rel.status === 'verified' && rel.symbol === choice.symbol ? splitRole(rel.fact).role : null;
-  // the third repair round (G): a candidate pass 1 kept by the flow under a loose role is accepted on that mark, its
-  // relationship finding holding the same role the form stored
-  const fromFlow = candidate?.roleFromFlow === true && FLOW_KEPT_ROLES.includes(role) && role === candidate.role;
-  if (!FORM_CANDIDATE_ROLES.includes(role) && !fromFlow) return { ...no('choice', `${labelOf(choice)} is not a seller in this idea on the record.`), findingCompany: named, sellerRole: role };
+  if (!FORM_CANDIDATE_ROLES.includes(role)) return { ...no('choice', `${labelOf(choice)} is not a seller in this idea on the record.`), findingCompany: named, sellerRole: role };
   return { ok: true, symbol: choice.symbol, findingCompany: named, sellerRole: role, failedField: null, reason: null };
 }
 
