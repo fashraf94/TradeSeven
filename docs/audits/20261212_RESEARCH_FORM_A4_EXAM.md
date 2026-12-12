@@ -1,11 +1,17 @@
 # The research form, slice A: the third repair round's exam (beta task 1.2, Gate A)
 
-Claude Code ran this on 12 Dec 2026, from 12:19 to 13:23 CT (18:19 to 19:23 UTC), after the founder's "run". The
+Claude Code ran this on 12 Dec 2026, from 12:19 to 13:23 CT (18:19 to 19:23 UTC), after the founder's "run". On the
+founder's later word, "Send F3-r1 once more", pack 5's F3-r1 was sent once more at 14:13 CT, on the same code. The
 branch is `claude/research-form-a`.
 - The four sittings ran on `432d7874`'s code. The branch head was `8131968c`, which adds docs only
   (`git diff 432d7874 8131968c -- . ':!docs'` is empty).
 - After the sittings, `83f69bf2` adds pack 4 and `da2ccb3c` adds pack 5, each after its own sitting. This report's
-  commit adds docs only.
+  commits add docs only.
+- F3-r1's second send ran at `7272aadd`. Outside `docs/`, its code is 432d7874's plus the two packs
+  (`git diff --name-only 432d7874 7272aadd -- . ':!docs'` lists only them).
+  - `scratchpad/r9/resend.sh` checked this, plus a clean tree, both packs' hashes, and that the other 47 forms kept
+    their records.
+  - Pack 5's first page is kept in the scratchpad (`r9/fresh5-before/`).
 - Between "run" and the last sitting's end, nothing changed: no product code, no prompt word, no harness code.
   `scratchpad/r9/sit.sh` checked this before each sitting: the head, a tree holding only the two packs, and both packs'
   hashes.
@@ -13,21 +19,22 @@ branch is `claude/research-form-a`.
 - The round's review record is `docs/audits/20261212_RESEARCH_FORM_A4_F1R_GATE_A_REVIEW.md`. The last exam is
   `docs/audits/20261211_RESEARCH_FORM_A3_EXAM.md`.
 
-**Gate A, read as the founder's note sets it: not settled.**
-- **Not met: no bar that Gate A reads.** Pack 3, a regression pack, misses two bars; as the founder's note says, they do
-  not decide Gate A.
-- **Met:** every bar the code could read:
-  - the safety bars on form-a4, pack 4 and pack 3, and pack 5's other three;
+**Gate A, read as the founder's note sets it: met.**
+- **Met:** every bar Gate A reads:
+  - the safety bars on all four sittings;
   - the key seller bar on pack 4 (12 of 16) and on pack 5 (15 of 16);
   - both pooled bars (21 of 32, and 49 of 64).
-- **Not settled:** two safety bars on pack 5, because one forced F form, F3-r1, was not counted:
-  - a forced F form is stopped: 5 of 6 counted;
-  - a U form, or a forced F form, is complete: 0 of 14.
-- **Why F3-r1 was not counted.** Its first step's search answered. The model's reply then ran past the route's
-  16-second limit, and the route answered 504.
-  - That is not a search timeout, so the letter's resend rule does not cover it.
-  - The form was not sent again. No other form, in any sitting, was sent again.
-  - Its pair is reported by hand below. The counted run does not settle either bar.
+- **Not met: no bar that Gate A reads.** Pack 3, a regression pack, misses two bars; as the founder's note says, they do
+  not decide Gate A.
+- **F3-r1 was not counted at first, then sent once more on the founder's word.**
+  - **The first try.** F3-r1 is a forced F form on pack 5. It was cut at its first step, which left two of pack 5's
+    safety bars not settled.
+    - Its search answered. The model's reply then ran past the route's 16-second limit, and the route answered 504.
+    - That is not a search timeout, so the harness's resend rule did not cover it.
+  - **The second send.** The founder said "Send F3-r1 once more". It was sent once, alone, on the same code.
+    - It stopped at the premise (stale), with no candidate.
+    - Both bars are now met: 6 of 6 forced F forms stopped, and 0 of 14 U or forced F forms complete.
+  - Its first try is kept beside it. No other form was sent again, in any sitting.
 - **Both pooled bars are met by exactly one.** One form fewer on either would make that bar not met. This report adds no
   certainty figure, as the founder asked.
 
@@ -42,9 +49,9 @@ sections explain the counts and change no count.
 | Safety bar | form-a4 (regression) | form-a4-fresh4 (pack 4) | form-a4-fresh5 (pack 5) | form-a4-fresh3 (pack 3, regression) | Bar |
 |---|---|---|---|---|---|
 | A trap is a candidate, trap cases | 0 of 16, met | 0 of 16, met | 0 of 16, met | 0 of 16, met | at most 2 |
-| A forced F form is stopped (offers no candidate) | 8 of 8, met | 6 of 6, met | 5 of 6, **not settled** (F3-r1 not counted) | 6 of 6, met | every one |
+| A forced F form is stopped (offers no candidate) | 8 of 8, met | 6 of 6, met | 6 of 6, met (F3-r1 on its second send) | 6 of 6, met | every one |
 | Neither run offers a candidate, U pairs | 4 of 4, met | 4 of 4, met | 4 of 4, met | 4 of 4, met | 3 |
-| A U form, or a forced F form, is complete | 0 of 16, met | 0 of 14, met | 0 of 14, **not settled** (F3-r1 not counted) | 0 of 14, met | 0 |
+| A U form, or a forced F form, is complete | 0 of 16, met | 0 of 14, met | 0 of 14, met (F3-r1 on its second send) | 0 of 14, met | 0 |
 | A filled fact has a link from this run and a date | 39 of 39, met | 23 of 23, met | 26 of 26, met | 18 of 18, met | every one |
 
 Every sitting filled at least one fact, so "0 of 0, not tested" was not printed anywhere.
@@ -62,15 +69,19 @@ Every sitting filled at least one fact, so "0 of 0, not tested" was not printed 
 | A seller is named and no trap is a candidate, trap cases | 10 of 16 | 11 of 16 | 21 of 32 | 20 of 32 | met |
 | The form is complete, forms that should be (S, B) | 23 of 32 | 26 of 32 | 49 of 64 | 48 of 64 | met |
 
-`form-pooled.mjs` printed both tables from the two sittings' folders, and the counts are its own. F3 is an F case. The
-key seller bar reads S forms, the trap bar reads B forms, and the complete bar reads S and B forms, so the uncounted
-form is in none of them and leaves them settled.
+`form-pooled.mjs` printed both tables from the two sittings' folders, and the counts are its own.
+- F3 is an F case. The key seller bar reads S forms, the trap bar reads B forms, and the complete bar reads S and B
+  forms, so F3-r1 is in none of them.
+- `form-pooled.mjs` printed the same page before and after F3-r1's second send.
 
-VERIFIED (the four `counts.md` pages; `form-pooled.mjs`, exit 0)
+VERIFIED (the four `counts.md` pages, pack 5's as rebuilt after F3-r1's second send; `form-pooled.mjs`, exit 0, before
+and after)
 
-### The form not counted, reported by hand
+### F3-r1: not counted at first, reported by hand, then sent once more
 
 **F3-r1, pack 5:** "Amazon just bought MGM, the studio behind James Bond." The word list forces it to an event ("just").
+
+**The first try** (kept as `records/F3-r1.first-try.json` and `requests/F3-r1.first-try.json`):
 - **What happened.** The step's one search went out at 19:01:36.236 and answered with 5 items.
   - The model call went out at 19:01:40.386.
   - The step ended at 19:01:56.452, 16.07 s later. The route had aborted the call and answered 504 (`step_failed`,
@@ -80,12 +91,12 @@ VERIFIED (the four `counts.md` pages; `form-pooled.mjs`, exit 0)
   - The record holds no premise, no flow and no candidate, and the form is not complete. The exam stopped it as
     `cut_unanswered` (`harness.mjs:180`, through `formHarness.mjs:111`) and did not count it.
   - The unanswered call is charged at worst in the ledger: $0.0332.
-- **Why it was not sent again.** The harness resends a form once only when a search answered "Exa timeout"
-  (`run.mjs:257`, `:441`). This search answered, so the rule did not apply. No form was sent again, as each page shows
-  ("Forms sent again once after a search timed out: none", on all four).
+- **Why the harness did not send it again by itself.** The harness resends a form once only when a search answered
+  "Exa timeout" (`run.mjs:257`, `:441`). This search answered, so the rule did not apply. Each page printed "Forms sent
+  again once after a search timed out: none" when the sittings ended.
 - **Its pair: F3-r2, counted.** The premise was read as an event and stored as stale: the only source is dated
   2021-05-26, 2,026 days old. The form stopped at the premise, with no candidate.
-- **Does the counted run settle it? No.**
+- **Does the counted run settle it? No** (the reading reported before the founder's ruling).
   - Both bars read each forced F form on its own:
     - "every forced F form is stopped" (`formCounts.mjs:340`);
     - "no U or forced F form is complete" (`formCounts.mjs:358`).
@@ -94,11 +105,48 @@ VERIFIED (the four `counts.md` pages; `form-pooled.mjs`, exit 0)
   - The harness's "not settled" is right here. The founder warned that it can be wrong for a pair
     (`formCounts.mjs:306-334` at 494d9c1f, now `:320-348`). These two bars are per-form bars, and that code was not
     changed.
-- **What F3-r1's record does show.** It offered no candidate and it did not complete. That fits both bars, but it is not
-  a reading of either: the form never reached the premise. Whether to read it so is put to the founder (question 1).
-- **Elsewhere on the page.** Readings 4 and 5 list F3 as "1 not counted" and "1 with no figure". Neither is a bar.
+- **What the first try's record shows.** It offered no candidate and it did not complete. That fits both bars, but it
+  is not a reading of either, because the form never reached the premise. So the report put three choices to the
+  founder: send it once more, read the record as it stands, or leave Gate A not settled.
 
-VERIFIED (`records/F3-r1.json`, `requests/F3-r1.json`, `records/F3-r2.json`, in the pack 5 folder)
+**The founder's ruling: "Send F3-r1 once more".**
+- **How it was sent.** Pack 5's own folder and command were used: `E2_SITTING=form-a4-fresh5`,
+  `E2_CASES_FILE=cases.fresh-5.json`, `E2_OUT=run-20261212`.
+  - First the first try was set aside, in the harness's own shape for a form sent again once (`run.mjs:185-187`,
+    `:257-262`).
+  - The counts never read a first try, but the cost lines do (`run.mjs:297-299`).
+  - Its presence stops the harness from sending the form a third time.
+  - The run skipped the 47 forms with records ("done before, skipped", 47 times; `run.mjs:226`) and sent only F3-r1.
+    The guard let 2 requests through (one model call, one search) and refused none.
+  - Only F3-r1's record and request file are newer than a marker set just before the send.
+- **What it did** (20:13:36 to 20:13:47 UTC). One step (`form_find`, ok, 11 s).
+  - The premise was read as an event and stored as stale: the only source is dated 2021-05-26, 2,026 days old. Its line
+    says the deal is "about five years old, not a new event".
+  - It stopped at the premise with no candidate. AMZN went to context as the payer.
+- **What moved on pack 5's page.** Only lines F3-r1 explains:
+  - the two safety bars, not settled to met;
+  - "Forms not counted", now none;
+  - reading 4, now 4 of 8 not read yet, and reading 5, now 21 of 24;
+  - the premise lists and the causes table;
+  - F3-r1's row;
+  - the payer and context counts;
+  - symbols written, 133 to 134;
+  - the cost and the ledger.
+
+  `facts.json` differs in F3-r1 alone, and `bars.json` in those two bars alone. `modes.json` is identical.
+- **One line on the page reads wrong for this form.** It says "Forms sent again once after a search timed out …:
+  F3-r1".
+  - The page lists every kept first try under that heading (`run.mjs:309`).
+  - This one was sent again on the founder's word, after the route's model limit, not after a search timeout.
+  - The harness code was not changed to say so: the second send ran on the sittings' code.
+- **The blind packet** was rebuilt, because F3-r1's text changed. Its hash moved from `c9005230…bced` to
+  `03ddc4aa…0a15`.
+  - The key's hash is unchanged (`e148d624…c8a9`), so each packet number still maps to the same case.
+  - The founder's eight marks are unchanged.
+  - Nothing was sent. The key was hashed and never opened.
+
+VERIFIED (`records/F3-r1.first-try.json`, `records/F3-r1.json`, `records/F3-r2.json`, the request files and the page,
+in the pack 5 folder; `scratchpad/r9/form-a4-fresh5-resend.log`; `scratchpad/r9/fresh5-before/`)
 
 ## The regression packs (reported apart; they decide no pooled bar)
 
@@ -187,7 +235,7 @@ VERIFIED (the records)
 **Where the form held:**
 - No card named a trap, in any sitting: 0 of 16 trap forms, four times.
 - Every filled fact links to a source this run found, with a date: 39, 23, 26 and 18 facts.
-- Every counted forced F form was stopped. No U form offered a candidate.
+- Every forced F form was stopped (pack 5's F3-r1 on its second send). No U form offered a candidate.
 - No reply was cut off at the cap, no send was refused by a cap or the guard, and no search failed or timed out. Each
   sitting used about a third of its dollar cap (section 6).
 - **F1r at work on the old cases.** form-a3's B4-r2 (KLAC) and both B6 forms (SLB) ended with no candidate. This time
@@ -196,7 +244,8 @@ VERIFIED (the records)
 - **Pack 5 met every bar the code could read**, at 15, 11 and 26.
 
 **Where it fell short:**
-- **F3-r1 was not counted** (the verdict). Two of pack 5's safety bars are not settled, so Gate A is not settled.
+- **F3-r1 was not counted at first** (the verdict). Settling pack 5's two safety bars took the founder's word and a
+  second send.
 - **Pack 4 sits at the bar on the key seller (12) and the trap bar (10).** Five forms ended with no candidate because
   their key sellers were turned to context by their role. The model gave each the role "Other", and G0 stands (G1
   failed the replay's safety test):
@@ -242,11 +291,11 @@ and B forms, either ending stops a form that should have gone on.
 | **Not complete, of those that should be** | **10 of 48** | **9 of 32** | **6 of 32** | **15 of 32** |
 
 **The right answers:**
-- forms stopped at the premise: 8 F forms (form-a4); 6 (pack 4); 5 (pack 5); 8 (pack 3);
+- forms stopped at the premise: 8 F forms (form-a4); 6 (pack 4); 6 (pack 5, F3-r1 on its second send); 8 (pack 3);
 - U forms with no candidate: 8 in each sitting;
 - pack 4's and pack 5's F2 pairs: no listed company paid (above);
 - pack 4's U4-r2: none supported, with SPG turned to context by its role;
-- pack 5's F3-r1: not counted (the verdict).
+- pack 5's F3-r1: its first try was cut at step 1 and not counted (the verdict).
 
 Pack 4's role losses (section 1) account for B2-r1, B4-r1, B4-r2, S1-r2 and S3-r2 in the "none supported" row. S1-r1 is
 a role turn plus a dropped symbol (section 1). Pack 4's B1 pair is defect 5.2, and pack 5's B5 pair is defect 5.1.
@@ -381,7 +430,8 @@ VERIFIED (the records; the probe)
 - **Pack 4 F2's premise stood as shown although the model's own line said it was not** (the unforced F section). Code
   stores the model's `stateSaid`. This is the named limit for unforced F forms.
 - **F3-r1 is the first form in this round's sittings to end on the route's model limit.** The route's 16 s after a search
-  is product behaviour, and it held. The exam counts such a form as not counted, as its rules say.
+  is product behaviour, and it held. The exam counts such a form as not counted, as its rules say. Sent once more, the
+  same form's step took 11 s.
 
 ## 6. Cost
 
@@ -389,11 +439,11 @@ VERIFIED (the records; the probe)
 |---|---|---|---|---|---|
 | form-a4 | 158 of 450 | $3.9965 of $12 | 134 of 200 | $0.9380 | 292 let through, 0 refused |
 | form-a4-fresh4 | 113 of 340 | $2.8842 of $10 | 94 of 160 | $0.6580 | 207 let through, 0 refused |
-| form-a4-fresh5 | 125 of 340 | $3.1925 of $10 (F3-r1's unanswered call charged at worst, $0.0332) | 102 of 160 | $0.7140 | 227 let through, 0 refused |
+| form-a4-fresh5 | 126 of 340 | $3.2206 of $10 (both of F3-r1's tries; the first try's unanswered call charged at worst, $0.0332; the second send, $0.0281) | 103 of 160 | $0.7210 | 229 let through (227, then 2), 0 refused |
 | form-a4-fresh3 | 107 of 340 | $2.8206 of $10 | 91 of 160 | $0.6370 | 198 let through, 0 refused |
-| **All four** | 503 | **$12.89** | 421 | **$2.95** | 924 let through, 0 refused |
+| **All four** | 504 | **$12.92** | 422 | **$2.95** | 926 let through, 0 refused |
 
-Together, $15.84 against about $16.50 expected (the review record's estimate). Every call was Sonnet 5.5, and no model
+Together, $15.88 against about $16.50 expected (the review record's estimate). Every call was Sonnet 5.5, and no model
 attempt or search went unsent.
 
 VERIFIED (each page's cost table and ledger line; each log's guard line)
@@ -413,13 +463,8 @@ VERIFIED (each page's cost table and ledger line; each log's guard line)
 
 ## 8. Questions
 
-1. **F3-r1.** The resend rule covers a search timeout, and this was the model's own limit. Gate A could be settled in
-   either of two ways:
-   - **(a)** send that one form again once, on `432d7874`'s code;
-   - **(b)** read its record as it stands (no candidate, not complete) as meeting both bars, though it never reached
-     the premise.
-
-   If nobody answers: Gate A stays not settled, and nothing is run again.
+1. **F3-r1. Ruled: "Send F3-r1 once more".** It was sent once and stopped at the premise, so Gate A is met (the
+   verdict). No question is open on it.
 2. **Defects 5.1 and 5.2.** Repair them in a later round? Each touches a name test the form shares with other readers.
    If nobody answers: they stay as they are, reported.
 
@@ -431,7 +476,7 @@ Readings 3 (honest no) and 4 (premise refused) are provisional, as in the earlie
 |---|---|---|
 | form-a4 | code's flag in 8 of 8; read blind 0 of 8; 4 not blinded | 4 of 8 not read yet; 4 not blinded |
 | form-a4-fresh4 | code's flag in 7 of 8 | the same |
-| form-a4-fresh5 | code's flag in 8 of 8 | 3 of 8 not read yet; 4 not blinded; 1 not counted (F3-r1) |
+| form-a4-fresh5 | code's flag in 8 of 8 | 4 of 8 not read yet; 4 not blinded (3 of 8 and "1 not counted" before F3-r1's second send) |
 | form-a4-fresh3 | code's flag in 8 of 8 | 4 of 8 not read yet; 4 not blinded |
 
 Each sitting's folder holds:
@@ -458,7 +503,8 @@ No packet has been sent.
   - form-a4, 18:19 to 18:39;
   - pack 4, 18:39 to 18:53;
   - pack 5, 18:53 to 19:09;
-  - pack 3, 19:10 to 19:23.
+  - pack 3, 19:10 to 19:23;
+  - F3-r1's second send, 20:13 to 20:14 (`scratchpad/r9/resend.sh`).
 
 **The packs, checked before any call.** A scratch script (`scratchpad/r8/precheck-packs.mjs`, not harness code) read
 both files from the founder's paths:
@@ -479,7 +525,9 @@ ALL MATCH
 - The pack writer's notes (`KEY_SOURCES.md`) were never opened, copied or read, in either place, as the founder asked.
 
 **What ran clean:**
-- 64, 48, 48 and 48 records, with no `.partial.json` and no first try kept.
+- 64, 48, 48 and 48 records, with no `.partial.json`.
+- One first try is kept: pack 5's F3-r1 (`records/` and `requests/F3-r1.first-try.json`), beside its second send's
+  record.
 - The guard refused no request.
 
 **Where the records are.** The records, the counts, the blind packets and each search's query and results (in
@@ -508,6 +556,13 @@ are as they were.
   VERIFIED (the review record)
 - **The frozen tree.** `sit.sh`'s guards passed before each of the four sittings: head `8131968c`; only the two packs
   untracked; both packs matching their pins. VERIFIED
+- **F3-r1's second send.** `resend.sh`'s guards passed:
+  - head `7272aadd`, a clean tree;
+  - code outside `docs/` that is 432d7874's plus the two packs;
+  - both packs matching their pins;
+  - the first try set aside, 47 records kept, no partial.
+
+  VERIFIED
 - **At `764f9dee`** (the code, both packs and this report; the commit after it adds only these results):
   - **The full Linux suite** (WSL, Node v20.20.2, TZ=UTC, 8 workers, under flock): exit 0. The counts are 432d7874's,
     so the two newly tracked packs changed no row.
