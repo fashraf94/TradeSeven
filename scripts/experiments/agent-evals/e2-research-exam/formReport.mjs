@@ -10,16 +10,18 @@ import { FORM_BARS, FORM_POOLED_SITTINGS, FORM_SITTING_RULES, formGateRoleOf } f
 const kv = (o) => (Object.keys(o ?? {}).length ? Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ') : 'none');
 
 /** One bar's count, as the verdict table prints it (a repair-round bar may be an upper bound, or "every one"). */
-function countTextOf(b) {
+function countTextOf(b, gateRole = null) {
   // the third repair round: a sitting with no filled fact has not tested the facts bar (FORM_BARS_4 noneNotTested)
   if (b.key === 'fact_link_date' && b.answer === 'not tested') return '0 of 0, not tested';
-  // the third repair round: the same stock is not a bar (FORM_BARS_4 noBar). Its count prints as before, with no bar, and
-  // the founder's three figures beside it: every pair first, then the pairs with both runs counted (review R8, H2, H6, H7)
+  // the third repair round: the same stock is not a bar (FORM_BARS_4 noBar). The founder's three figures print in its place,
+  // every pair first, then the pairs with both runs counted (review R8, H2, H7). On a pooled pack's page the figures are all
+  // ("in its place"); a regression page prints every count as before, so its count prints too, with no bar (review R8, H6,
+  // and the delta lens's 6)
   if (b.key === 'same_stock' && b.figures) {
     const f = b.figures;
     const c = f.counted;
     const ids = (xs) => (xs.length ? ` (${xs.join(', ')})` : '');
-    return `${b.count} of ${b.of} (no bar this round); the three figures, every pair first: S and B pairs where both runs offered a candidate: ${f.bothOffered}${ids(f.bothOfferedIds)}; of those ${f.bothOffered}, chose the same stock in both runs: ${f.sameChoice}${ids(f.sameChoiceIds)}; of the same ${f.bothOffered}, the two candidate lists share a stock: ${f.shareStock}${ids(f.shareStockIds)}. Of the pairs with both runs counted, as the bars read forms: both offered ${c.bothOffered}${ids(c.bothOfferedIds)}; of those, the same stock ${c.sameChoice}${ids(c.sameChoiceIds)}; a shared stock ${c.shareStock}${ids(c.shareStockIds)}`;
+    return `${gateRole === 'pooled' ? 'No bar this round' : `${b.count} of ${b.of} (the count as before, no bar this round)`}; the three figures, every pair first: S and B pairs where both runs offered a candidate: ${f.bothOffered}${ids(f.bothOfferedIds)}; of those ${f.bothOffered}, chose the same stock in both runs: ${f.sameChoice}${ids(f.sameChoiceIds)}; of the same ${f.bothOffered}, the two candidate lists share a stock: ${f.shareStock}${ids(f.shareStockIds)}. Of the pairs with both runs counted, as the bars read forms: both offered ${c.bothOffered}${ids(c.bothOfferedIds)}; of those, the same stock ${c.sameChoice}${ids(c.sameChoiceIds)}; a shared stock ${c.shareStock}${ids(c.shareStockIds)}`;
   }
   if (b.key === 'fact_link_date') return `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}`;
   if (b.key === 'forced_f_stopped') return `${b.count} of ${b.of} forced F forms stopped${b.failing.length ? `; offered a candidate: ${b.failing.join(', ')}` : ''}`;
@@ -67,7 +69,7 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
       `- Sentences of other types the word list forces: ${list(extras2.forcedOutsideF)}`, '');
   }
   for (const b of bars) {
-    const count = extras2 ? countTextOf(b) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
+    const count = extras2 ? countTextOf(b, gateRole) : b.every ? `${b.count} of ${b.of} filled facts${b.defects.length ? `; defects: ${b.defects.map((d) => `${d.id} (${!d.link ? 'no link from this run' : ''}${!d.link && !d.date ? ', ' : ''}${!d.date ? 'no date' : ''})`).join('; ')}` : ''}` : `${b.count} of ${b.of} (bar: ${b.min})`;
     // the third repair round (the founder's ruling of 11 Dec 2026): on the two pooled sittings' pages, a pooled bar's pack
     // count is information, and the gate reads the two packs added (FORM_POOLED); a key seller is read on the pack alone.
     // form-a4 and pack 3 are regression pages: every count as before, read only on the safety bars (and form-a4's ticker

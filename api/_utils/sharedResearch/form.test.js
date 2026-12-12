@@ -2105,7 +2105,55 @@ describe('the third repair round, F: a link that names several companies', () =>
         const linked = checkFormTurn('link', { findings: [], links: [{ name: buyer.name, symbol: buyer.symbol, sells: `${buyer.name} sells or runs data center gear.`, ifRight: 'gains', link: many.findingId }], plain: 'x' },
           ctxOf({ form: after, observation: said, recordFindings: [many], prior: [7], items: [item(1)] }));
         expect(contextOf(linked.form, buyer.symbol), said).toMatchObject({ reason: 'link_names_many' });
+        // on the link step, the seller waits alone, the buyer paid beside it and not proposed: refused, as before F; with a
+        // sentence that names neither, F's support stands (the delta lens's 2)
+        const sellerLinked = (obs) => {
+          const s1 = run(obs, [prop(ETN, 'Supplier', null)], many, paid);
+          const s2 = settleFormStep(s1.form, { todayEt: TODAY, step: step(), findingsById: byId(s1.findings), nowIso: NOW });
+          return checkFormTurn('link', { findings: [], links: [{ name: 'Eaton', symbol: 'ETN', sells: 'Eaton sells or runs data center gear.', ifRight: 'gains', link: many.findingId }], plain: 'x' },
+            ctxOf({ form: s2, observation: obs, recordFindings: [many], prior: [7], items: [item(1)] }));
+        };
+        const refused = sellerLinked(said);
+        expect(refused.form.candidates, said).toEqual([]);
+        expect(contextOf(refused.form, 'ETN'), said).toMatchObject({ reason: 'link_names_many' });
+        expect(sellerLinked(OBS).form.candidates.map((c) => [c.symbol, c.linkAlsoNames]), said).toEqual([['ETN', [buyer.symbol]]]);
       }
+    });
+
+    it('a company the player named in lower case ("microsoft") is named by the player for F: the sentence is read by both name tests (the delta lens\'s 1)', () => {
+      const said = 'microsoft is spending billions on new data centers.';
+      // namesCompany reads the lower-case name; the strict name test does not
+      expect([namesCompany(said, MSFT), namesStockOf(said, MSFT)]).toEqual([true, false]);
+      const many = buys();
+      const msft = prop(MSFT, 'Product owner', many.findingId);
+      const etn = prop(ETN, 'Supplier', many.findingId);
+      for (const candidates of [[msft, etn], [etn, msft]]) {
+        const r = run(said, candidates, many);
+        expect(r.form.candidates).toEqual([]);
+        expect(pendingOf(r)).toEqual(candidates.map((p) => [p.symbol, 'link_names_many']));
+      }
+      // each half alone
+      expect(pendingOf(run(said, [msft], many))).toEqual([['MSFT', 'link_names_many']]);
+      expect(pendingOf(run(said, [etn], many))).toEqual([['ETN', 'link_names_many']]);
+      // the control: a sentence that names neither, so F's support stands
+      expect(run(OBS, [etn], many).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['MSFT']]]);
+    });
+
+    it('only F reads an everyday name in the sentence: the named_by_player rule and the marks still read namesCompany alone, as before the round (the delta lens\'s 3)', () => {
+      const GOOGL = { name: 'Alphabet', symbol: 'GOOGL' };
+      const own = earlier(8, { symbol: 'GOOGL', fact: 'Alphabet runs its own data centers.' });
+      const cand = prop(GOOGL, 'Product owner', own.findingId);
+      // "Google" (an everyday name): not named for the rule or the marks. Paid: a candidate, not marked; not paid: a
+      // candidate still, not turned to context as named by the player
+      const google = 'Google is spending billions on new data centers.';
+      expect(run(google, [cand], own, [ETN, GOOGL], 8).form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['GOOGL', false]]);
+      const notPaid = run(google, [cand], own, [ETN], 8);
+      expect(notPaid.form.candidates.map((c) => c.symbol)).toEqual(['GOOGL']);
+      expect(contextOf(notPaid.form, 'GOOGL')).toBeUndefined();
+      // the control: "Alphabet" (its name) is named for both: paid, marked; not paid, context as named by the player
+      const alphabet = 'Alphabet is spending billions on new data centers.';
+      expect(run(alphabet, [cand], own, [ETN, GOOGL], 8).form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['GOOGL', true]]);
+      expect(contextOf(run(alphabet, [cand], own, [ETN], 8).form, 'GOOGL')).toMatchObject({ reason: 'named_by_player' });
     });
   });
 });

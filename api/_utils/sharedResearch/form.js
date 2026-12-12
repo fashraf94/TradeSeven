@@ -789,11 +789,13 @@ function passOneOf(kind, output, x) {
     const nullLink = raw.fromPending ? raw.nullLink === true : !clean(linkRaw?.link);
     // F gives no support on a fact that names a company the player named, as the candidate or beside it (F1r, the
     // founder's answer to S1 at the third repair round's STOP): such a link is tested as it was before F, so a buyer the
-    // player named never stands beside its seller, nor its seller beside it. F reads the player's sentence as it reads
-    // the fact's other names: namesCompany, or the strict name test with its listed everyday names ("Google" for
-    // Alphabet — review R8, P1). Only F reads it so: the named_by_player rule and the marks keep namesCompany, as before.
-    // Not read, as nowhere in the form: a two-letter symbol in a sentence ("GE"), a name in lower case ("google"), and a
-    // company the player named that no list of this step holds (review R8, P4) — each put to the founder
+    // player named never stands beside its seller, nor its seller beside it. F reads the player's sentence by both name
+    // tests: namesCompany (which reads a plain name in lower case too, "microsoft"), or the strict name test, which reads
+    // the listed everyday names ("Google" for Alphabet — review R8, P1) and a short name the list holds whole ("BP"). The
+    // fact's other names are read by the strict test alone (linkOf). Only F reads the sentence so: the named_by_player
+    // rule and the marks keep namesCompany, as before. Not read, as nowhere in the form: a two-letter symbol that is no
+    // listed name ("GE"), an everyday name or a symbol in lower case ("google", "msft"), and a company the player named
+    // that no list of this step holds (review R8, P4) — each put to the founder
     const byPlayerF = (k) => namedByPlayer(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name });
     const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });

@@ -370,7 +370,7 @@ export function formBars2Of(facts, { tickers = true, cases: pack = CASES, barSet
   }
   // the third repair round (FORM_BARS_4, the founder's ruling of 11 Dec 2026): the same stock is not a bar. Its count, its
   // stock table and its forms not counted stay as read above; its answer reads "no bar", and the three figures print in
-  // its place. Applied here, once the bars are read, so the pairs' code above stays as it was (the founder: "do not change
+  // its place (formReport.mjs prints the count beside them on a regression page only). Applied here, once the bars are read, so the pairs' code above stays as it was (the founder: "do not change
   // that code now"). The figures read every pair first, then the pairs with both runs counted beside them: the founder's
   // standing reading of "where both runs offered" (the second repair round's STOP, item 9: "both printed, every pair
   // first"; review R6-H4, R8 H2)

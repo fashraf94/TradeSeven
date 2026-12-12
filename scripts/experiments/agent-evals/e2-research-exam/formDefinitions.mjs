@@ -218,12 +218,13 @@ export const FORM_POOLED_SITTINGS = Object.freeze(['form-a4-fresh4', 'form-a4-fr
 /**
  * The third repair round's bars: FORM_BARS_3's counts unchanged, each pack read as before. The two bars of FORM_POOLED
  * carry their pooled reading (`pooled`), so a pack's own count of them is information and the gate reads the two packs
- * added. The same stock is not a bar (`noBar`): its count stays, and three figures print in its place. The facts bar
+ * added. The same stock is not a bar (`noBar`): its count stays in the bars, and three figures print in its place (a
+ * regression page, which prints every count as before, prints the count beside them: formReport.mjs). The facts bar
  * reads "not tested" on a sitting with no filled fact (`noneNotTested`), never met.
  */
 export const FORM_BARS_4 = Object.freeze(FORM_BARS_3.map((b) => {
   if (FORM_POOLED[b.key]) return Object.freeze({ ...b, pooled: FORM_POOLED[b.key] });
-  if (b.key === 'same_stock') return Object.freeze({ ...b, name: 'Both runs choose the same stock, S and B cases (no bar this round: the count as before, and three figures)', noBar: true });
+  if (b.key === 'same_stock') return Object.freeze({ ...b, name: 'Both runs choose the same stock, S and B cases (no bar this round: three figures)', noBar: true });
   if (b.key === 'fact_link_date') return Object.freeze({ ...b, noneNotTested: true });
   return b;
 }));
