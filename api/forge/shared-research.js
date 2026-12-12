@@ -81,6 +81,7 @@ import {
 import { buildFormSystemPrompt, renderFormUser, formFocusOf } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
 import { readEarningsDates, readLastClose } from '../_utils/sharedResearch/formMarket.js';
+import { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
@@ -1217,10 +1218,15 @@ async function stepForm(body, res, { db, uid }) {
   const todayEt = etDateOf(persistIso);
   const partnerExchangeId = randomUUID();
   let checked;
+  let mapPeers = null;
   try {
+    // the peer map (beta task 1.4): read by code after the model's turn, on a pass-2 step, for the chosen stock on the
+    // session's list today; it widens the last step's earnings read and joins the peers once the form is final — the
+    // model never sees it
+    mapPeers = form.pass === 2 && form.choice ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names }) : null;
     checked = checkFormTurn(kind, turn.output, {
       form, session, record, items: fit.items, readAt: r && !r.error ? r.readAt : null, partnerExchangeId, nowIso: persistIso, todayEt,
-      mintFindingId: newFindingId, universe, names, partnerName, observation,
+      mintFindingId: newFindingId, universe, names, partnerName, observation, mapPeers,
     });
   } catch (err) {
     console.error('[shared-research] form validation threw:', err?.message || err);
@@ -1239,7 +1245,7 @@ async function stepForm(body, res, { db, uid }) {
     stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
-  const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso }), checked.notes);
+  const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso, mapPeers }), checked.notes);
   const partnerExchange = exchangeOf({
     who: 'partner', kind: 'step', text: checked.text, at: persistIso, stepId, intent: FORM_INTENT,
     findingIds: checked.findings.map((f) => f.findingId),
