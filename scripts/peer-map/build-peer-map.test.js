@@ -1,11 +1,21 @@
 // scripts/peer-map/build-peer-map.test.js
 //
-// The peer map, first version (beta task 1.4) — THE RECORD AND ITS BUILD (build prompt §3.1, §3.4): the build is repeatable
-// and pinned by hash; all 39 links are kept and marked; the nine links with a listed company at both ends give the
-// accepted pairs and relations (the founder's rulings of 12 Dec 2026: an operator row makes no peer; the former name
-// "Wal-Mart Stores, Inc." in the build script only); a passage that does not name the other company makes no pair; a
-// passage that is not exact_quote_verified is never stored, and supporting_claims are never read; unknown fields are
-// ignored; invisible format characters are stripped and nothing else changes.
+// The peer map — THE RECORD AND ITS BUILD.
+//
+// Beta task 1.4 (build prompt §3.1, §3.4), for the connections file: the build is repeatable and pinned by hash; all 39
+// links are kept and marked; the nine links with a listed company at both ends give the accepted pairs and relations (the
+// founder's rulings of 12 Dec 2026: an operator row makes no peer; the former name "Wal-Mart Stores, Inc." in the build
+// script only); a passage that does not name the other company makes no pair; a passage that is not exact_quote_verified
+// is never stored, and supporting_claims are never read; unknown fields are ignored; invisible format characters are
+// stripped and nothing else changes.
+//
+// Beta task 1.7 (build prompt §3.1, §3.4), for the Knowledge Base's customer links and the approved alias file: every
+// file pinned by its own hash, each refused alone; the two sources in one record, in the build's order, each link marked
+// with its source, a link id shared by two sources refused; all 38 rows kept and marked; each of the 14 pair rows gives
+// the accepted pair, relations and sentence (the founder's answers of 13 Dec 2026: 5a the words, 5b the listed names in
+// the record, 5c "named in the filing as" on all four alias rows); a quote not `exact` never stored, and the first file's
+// word never accepted for this one's; an alias row named only through its approved alias (rule 7); a channel row a peer
+// from the seller's side only, either sign; the unnamed and government rows make no peer; unknown fields ignored.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -13,17 +23,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
-  SOURCE_FILE, SOURCE_SHA256, MODULE_FILE, USAGE, VERIFIED, FORMER_NAMES, RELATION_BY_ROLES, peerMapOf, renderPeerMapModule, buildPeerMapModule,
-  strippedOf, main,
+  SOURCES, ALIASES, MODULE_FILE, USAGE, VERIFIED, EXACT, FORMER_NAMES, RELATION_BY_ROLES, CHANNEL_KINDS, CHANNEL_FLAG, connectionsMapOf, marketLinksMapOf,
+  aliasesOf, peerMapOf, renderPeerMapModule, buildPeerMapModule, readSources, strippedOf, main,
 } from './build-peer-map.mjs';
 import { PEER_MAP_META, PEER_MAP_LINKS } from '../../api/_utils/sharedResearch/peerMapData.js';
 import { displayNameOf, namesStockOf } from '../../api/_utils/sharedResearch/form.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SOURCE_BYTES = readFileSync(path.join(REPO, SOURCE_FILE));
-const source = () => JSON.parse(SOURCE_BYTES.toString('utf8'));
+const [CONN, KB] = SOURCES;
+const bytesOf = (file) => readFileSync(path.join(REPO, file));
+const source = () => JSON.parse(bytesOf(CONN.file).toString('utf8'));
+const kbSource = () => JSON.parse(bytesOf(KB.file).toString('utf8'));
+const APPROVED = aliasesOf(bytesOf(ALIASES.file).toString('utf8'));
+const kbMapOf = (src, aliases = APPROVED) => marketLinksMapOf(src, { id: KB.id, aliases });
 const linkById = (links, id) => links.find((l) => l.linkId === id);
 const rowById = (src, id) => src.connections.find((r) => r.link_id === id);
+const kbRow = (src, id) => src.rows.find((r) => r.link_id === id);
+const CONN_LINKS = PEER_MAP_LINKS.filter((l) => l.source === CONN.id);
+const KB_LINKS = PEER_MAP_LINKS.filter((l) => l.source === KB.id);
 const ZWSP = String.fromCodePoint(0x200b);
 const NBSP = String.fromCodePoint(0xa0);
 const silentIo = (over = {}) => {
@@ -31,25 +48,39 @@ const silentIo = (over = {}) => {
   return { log, io: { read: (f) => readFileSync(f), write: () => { throw new Error('test: nothing may be written'); }, log: (l) => log.push(l), error: (l) => log.push(`E:${l}`), ...over } };
 };
 
-describe('the build: repeatable, pinned by hash', () => {
-  it('the committed source is the founder\'s file, byte for byte', () => {
-    expect(createHash('sha256').update(SOURCE_BYTES).digest('hex')).toBe(SOURCE_SHA256);
-    expect(SOURCE_BYTES.length).toBe(164646);
-    expect(PEER_MAP_META.sourceSha256).toBe(SOURCE_SHA256);
+describe('the build: repeatable, every file pinned by its own hash', () => {
+  it.each([
+    [CONN.file, CONN.sha256, 164646],
+    [KB.file, KB.sha256, 56526],
+    [ALIASES.file, ALIASES.sha256, 222],
+  ])('%s is the founder\'s file, byte for byte', (file, sha, size) => {
+    const bytes = bytesOf(file);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha);
+    expect(bytes.length).toBe(size);
+  });
+  it('the pins are the founder\'s: the connections file of 12 Dec, the customer links and the aliases of 13 Dec; the record names each', () => {
+    expect(SOURCES.map((s) => [s.id, s.file, s.sha256, s.reader])).toEqual([
+      ['connections', 'scripts/peer-map/connections_rev1.1_DEC10_2026.json', '67dbca5b8ea6f97c364fac062e7e747f4322be60d02b2edbb9aafd509967b98f', 'connections'],
+      ['kb-major-customers', 'scripts/peer-map/major_customers_25_audited_rev1.1.json', 'd06ce0e2ae3c1b90eef6efdf7b0e0fa3a1dfc2a8e46b4065c0e722f0baaea689', 'fantasytrades.market-links/0.1'],
+    ]);
+    expect(ALIASES).toEqual({ file: 'scripts/peer-map/aliases_approved_2026-12-12.csv', sha256: '6ec5afb13a38acc1f5f3b64e0def98e327dc53a813fae543ef13fda67b4ed4dc' });
+    expect(PEER_MAP_META.sources.map((s) => [s.id, s.file, s.sha256, s.reader, s.quoteWord])).toEqual(SOURCES.map((s, i) => [s.id, s.file, s.sha256, s.reader, ['exact_quote_verified', 'exact'][i]]));
+    expect(PEER_MAP_META.aliases).toEqual({ ...ALIASES, approved: 5 });
   });
   it('two builds are the same bytes, and the committed module is what the script writes (--check)', () => {
     const a = buildPeerMapModule();
     expect(buildPeerMapModule()).toBe(a);
-    expect(Buffer.from(a, 'utf8').equals(readFileSync(path.join(REPO, MODULE_FILE)))).toBe(true);
+    expect(Buffer.from(a, 'utf8').equals(bytesOf(MODULE_FILE))).toBe(true);
     const { io, log } = silentIo();
     expect(main(['--check'], io)).toBe(0);
     expect(log).toEqual([`${MODULE_FILE} matches.`]);
   });
-  it('a source with another hash is refused: exit 1, nothing written, the hash named', () => {
-    const { io, log } = silentIo({ read: (f) => (f.endsWith('.json') ? Buffer.concat([SOURCE_BYTES, Buffer.from(' ')]) : readFileSync(f)) });
+  it.each([[CONN.file, CONN.sha256], [KB.file, KB.sha256], [ALIASES.file, ALIASES.sha256]])('%s alone with another hash: refused, exit 1, nothing written, that file and its pin named', (file, sha) => {
+    const { io, log } = silentIo({ read: (f) => (path.resolve(f) === path.resolve(path.join(REPO, file)) ? Buffer.concat([readFileSync(f), Buffer.from(' ')]) : readFileSync(f)) });
     expect(main(['--write'], io)).toBe(1);
     expect(main(['--check'], io)).toBe(1);
-    expect(log.every((l) => l.startsWith('E:peer map:') && l.includes(`not the pinned ${SOURCE_SHA256}`))).toBe(true);
+    expect(log).toHaveLength(2);
+    expect(log.every((l) => l.startsWith(`E:peer map: ${file} has SHA-256 `) && l.endsWith(`not the pinned ${sha}`))).toBe(true);
   });
   it('a module that differs by one byte fails --check', () => {
     const { io, log } = silentIo({ read: (f) => (f.endsWith('peerMapData.js') ? Buffer.concat([readFileSync(f), Buffer.from('\n')]) : readFileSync(f)) });
@@ -61,24 +92,60 @@ describe('the build: repeatable, pinned by hash', () => {
     expect(main(argv, io)).toBe(2);
     expect(log).toEqual([`E:${USAGE}`]);
   });
-  it('the module carries the file\'s own dates, never the day it was built', () => {
-    expect(PEER_MAP_META).toMatchObject({ sourceFile: SOURCE_FILE, revision: '1.1', revisedOn: '2026-12-10', asOf: '2026-11-20' });
+  it('the module carries each file\'s own dates, never the day it was built', () => {
+    expect(PEER_MAP_META.sources[0]).toMatchObject({ revision: '1.1', revisedOn: '2026-12-10', asOf: '2026-11-20' });
+    expect(PEER_MAP_META.sources[1]).toMatchObject({ schema: 'fantasytrades.market-links/0.1', revision: '1.1', asOf: '2026-12-11', gateVersion: 'kb-gate/5 (2026-12-12)' });
     expect(readFileSync(path.join(REPO, MODULE_FILE), 'utf8')).not.toMatch(/Generated:|20\d\d-\d\d-\d\dT/);
+  });
+  it('the record\'s counts: 77 links, 21 pairs, 17 with a relation, 11 from each side', () => {
+    expect(PEER_MAP_META.counts).toEqual({ links: 77, twoEnded: 23, pairRows: 23, pairs: 21, pairsWithRelation: 17, pairsWithRelationEachSide: 11 });
+    expect(PEER_MAP_META.sources.map((s) => s.counts)).toEqual([
+      { links: 39, twoEnded: 9, pairRows: 9, pairs: 8, pairsWithRelation: 4, pairsWithRelationEachSide: 4 },
+      { links: 38, twoEnded: 14, pairRows: 14, pairs: 14, pairsWithRelation: 14, pairsWithRelationEachSide: 8 },
+    ]);
   });
 });
 
-describe('all 39 links, kept and marked', () => {
+describe('two sources in one record', () => {
+  it('every link of every source, in the build\'s order (the connections file first) and each file\'s own order, each marked with its source', () => {
+    expect(PEER_MAP_LINKS.map((l) => l.linkId)).toEqual([...source().connections.map((r) => r.link_id), ...kbSource().rows.map((r) => r.link_id)]);
+    expect(PEER_MAP_LINKS.map((l) => l.source)).toEqual([...Array(39).fill('connections'), ...Array(38).fill('kb-major-customers')]);
+  });
+  it('a link id two sources share is refused, naming both: a newer file kept beside the one it replaces stops the build', () => {
+    const { sources, aliases } = readSources();
+    const twice = [...sources, { ...sources[1], id: 'kb-major-customers-again' }];
+    expect(() => peerMapOf(twice, { aliases })).toThrow(`peer map: kb-major-customers and kb-major-customers-again share the link_id ${kbSource().rows[0].link_id}`);
+    const kb = { ...sources[1], json: { ...sources[1].json, rows: [{ ...sources[1].json.rows[0], link_id: source().connections[0].link_id }] } };
+    expect(() => peerMapOf([sources[0], kb], { aliases })).toThrow(`peer map: connections and kb-major-customers share the link_id ${source().connections[0].link_id}`);
+  });
+  it('a source of no known kind is refused', () => {
+    const { sources, aliases } = readSources();
+    expect(() => peerMapOf([{ ...sources[0], reader: 'toString' }], { aliases })).toThrow('peer map: connections is of no known kind (toString)');
+    expect(() => peerMapOf([{ ...sources[1], reader: 'fantasytrades.market-links/0.2' }], { aliases })).toThrow('is of no known kind');
+  });
+  it('another file of a kind already read is one more line in the list: its links join the record, marked with its own id', () => {
+    const { sources, aliases } = readSources();
+    const json = { ...sources[1].json, rows: sources[1].json.rows.map((r) => ({ ...r, link_id: `${r.link_id}#b` })) };
+    const map = peerMapOf([...sources, { ...sources[1], id: 'kb-batch-b', json }], { aliases });
+    expect(map.links).toHaveLength(77 + 38);
+    expect(map.links.slice(77).every((l) => l.source === 'kb-batch-b')).toBe(true);
+    expect(map.meta.sources.map((s) => s.id)).toEqual(['connections', 'kb-major-customers', 'kb-batch-b']);
+  });
+});
+
+// ── the connections file (task 1.4) ─────────────────────────────────────────
+
+describe('all 39 links of the connections file, kept and marked', () => {
   it('every link of the file, in its order, each marked', () => {
     const src = source();
-    expect(PEER_MAP_LINKS.map((l) => l.linkId)).toEqual(src.connections.map((r) => r.link_id));
-    expect(PEER_MAP_META.counts).toEqual({ links: 39, twoEnded: 9, pairRows: 9, pairs: 8, pairsWithRelation: 4 });
+    expect(CONN_LINKS.map((l) => l.linkId)).toEqual(src.connections.map((r) => r.link_id));
     const why = {};
-    for (const l of PEER_MAP_LINKS) why[l.why ?? 'pair'] = (why[l.why ?? 'pair'] ?? 0) + 1;
+    for (const l of CONN_LINKS) why[l.why ?? 'pair'] = (why[l.why ?? 'pair'] ?? 0) + 1;
     expect(why).toEqual({ one_end: 30, pair: 9 });
   });
   it('a link with an ORG: end or none keeps both ends as the file gives them, and makes no pair', () => {
     const src = source();
-    for (const l of PEER_MAP_LINKS.filter((x) => x.why === 'one_end')) {
+    for (const l of CONN_LINKS.filter((x) => x.why === 'one_end')) {
       const row = rowById(src, l.linkId);
       expect(l.company).toEqual({ id: row.company_id, ticker: row.ticker });
       expect(l.other).toEqual(row.other_company_id || row.other_company_ticker ? { id: row.other_company_id || null, ticker: row.other_company_ticker || null } : null);
@@ -86,28 +153,30 @@ describe('all 39 links, kept and marked', () => {
     }
   });
   it('a one-ended link keeps the passage that names its other end when that end is a listed company; an ORG: other end or none keeps none', () => {
-    const named = PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && x.named);
+    const named = CONN_LINKS.filter((x) => x.why === 'one_end' && x.named);
     expect(named.map((l) => [l.linkId, l.other.ticker, l.named.passage, l.named.publishedDate, l.named.quoteStatus])).toEqual([
       ['retail/ORG:TREEHOUSE/retail-ths-wmt', 'WMT', 'source_passage', '2025-02-14', VERIFIED],
     ]);
     expect(named[0].named.quote).toMatch(/our largest customer, Walmart Inc\. and its affiliates/);
-    const orgOther = PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && x.other && !x.other.ticker);
+    const orgOther = CONN_LINKS.filter((x) => x.why === 'one_end' && x.other && !x.other.ticker);
     expect(orgOther.map((l) => [l.other.id, l.named])).toEqual([['ORG:COOLIT', null], ['ORG:US-SIGNAL', null], ['ORG:AEP-OHIO', null], ['ORG:TREEHOUSE', null]]);
-    expect(PEER_MAP_LINKS.filter((x) => x.why === 'one_end' && !x.other).every((l) => l.named === null)).toBe(true);
+    expect(CONN_LINKS.filter((x) => x.why === 'one_end' && !x.other).every((l) => l.named === null)).toBe(true);
     // the reader still never returns it: it is not a pair
-    expect(PEER_MAP_LINKS.filter((x) => x.named && !x.pair)).toHaveLength(1);
+    expect(CONN_LINKS.filter((x) => x.named && !x.pair)).toHaveLength(1);
   });
   it('a one-ended link whose listed other end no verified passage names keeps none', () => {
     const src = source();
     const row = rowById(src, 'retail/ORG:TREEHOUSE/retail-ths-wmt');
     row.source_passage = 'Our largest customer accounted for about 24% of net sales.';
     for (const e of row.evidence ?? []) e.passage = row.source_passage;
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'one_end', named: null });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'one_end', named: null });
   });
   it('the record is frozen', () => {
     expect(Object.isFrozen(PEER_MAP_LINKS)).toBe(true);
     expect(Object.isFrozen(PEER_MAP_LINKS[0].company)).toBe(true);
     expect(Object.isFrozen(PEER_MAP_META.counts)).toBe(true);
+    expect(Object.isFrozen(PEER_MAP_META.sources[1])).toBe(true);
+    expect(Object.isFrozen(KB_LINKS[0].skepticFlags)).toBe(true);
   });
 });
 
@@ -125,12 +194,12 @@ describe('the nine links with a listed company at both ends (decisions 1 and 2 o
     ['retail/MKC/retail-mkc-wmt', 'MKC', 'WMT', 'supplier>buyer', 'major_customer', 'source_passage', '2026-01-22', 'Wal-Mart Stores, Inc.', { MKC: 'customer', WMT: 'supplier' }],
   ];
   it('exactly these nine', () => {
-    expect(PEER_MAP_LINKS.filter((l) => l.twoEnded).map((l) => l.linkId)).toEqual(NINE.map((n) => n[0]));
+    expect(CONN_LINKS.filter((l) => l.twoEnded).map((l) => l.linkId)).toEqual(NINE.map((n) => n[0]));
   });
   it.each(NINE)('%s', (id, company, other, roles, linkType, passage, date, namedAs, whenChosen) => {
     const l = linkById(PEER_MAP_LINKS, id);
     const row = rowById(source(), id);
-    expect(l).toMatchObject({ company: { id: company, ticker: company }, other: { id: other, ticker: other }, linkType, pair: true, why: null, whenChosen });
+    expect(l).toMatchObject({ source: 'connections', company: { id: company, ticker: company }, other: { id: other, ticker: other }, linkType, pair: true, why: null, whenChosen });
     expect(`${l.role}>${l.otherRole}`).toBe(roles);
     expect(l.link).toBe(strippedOf(row.link));
     expect(l.expiresOn).toBe(row.expires_on);
@@ -162,45 +231,52 @@ describe('the nine links with a listed company at both ends (decisions 1 and 2 o
     const src = source();
     const row = rowById(src, 'networking/AVGO/tomahawk-6-meta-icecube-design');
     row.other_role = 'buyer';
-    expect(linkById(peerMapOf(src).links, row.link_id).whenChosen).toEqual({ AVGO: 'customer', META: 'supplier' });
+    expect(linkById(connectionsMapOf(src).links, row.link_id).whenChosen).toEqual({ AVGO: 'customer', META: 'supplier' });
     row.role = 'competitor';
     row.other_role = 'competitor';
-    expect(linkById(peerMapOf(src).links, row.link_id).whenChosen).toEqual({ AVGO: 'competitor', META: 'competitor' });
+    expect(linkById(connectionsMapOf(src).links, row.link_id).whenChosen).toEqual({ AVGO: 'competitor', META: 'competitor' });
   });
 });
 
-describe('reading the file strictly and forgivingly (rule 6)', () => {
+describe('reading the connections file strictly and forgivingly (rule 6)', () => {
   it('a row whose passages do not name the other company makes no pair', () => {
     const src = source();
     const row = rowById(src, 'retail/GIS/retail-gis-wmt');
     row.source_passage = 'Our largest customer accounted for about 21% of consolidated net sales.';
     for (const e of row.evidence) e.passage = 'Our largest customer accounted for about 21% of consolidated net sales.';
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null, whenChosen: null });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null, whenChosen: null });
   });
   it('a passage that is not exact_quote_verified is never stored: the next verified one is, or none', () => {
     const src = source();
     const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
     row.quote_status = 'exact_quote_as_labeled_in_edition';
-    const one = linkById(peerMapOf(src).links, row.link_id);
+    const one = linkById(connectionsMapOf(src).links, row.link_id);
     expect(one.named.passage).toBe(row.evidence.find((e) => e.quote_status === VERIFIED && /Microsoft/.test(e.passage)).passage_id);
     expect(one.named.quoteStatus).toBe(VERIFIED);
     for (const e of row.evidence) e.quote_status = 'paraphrase';
     // named, but only in quotes that are not verified: no pair, nothing stored, and the mark says which
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
+  });
+  it('the customer-link file\'s word is never this file\'s: a passage marked `exact` does not count here', () => {
+    const src = source();
+    const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
+    row.quote_status = EXACT;
+    for (const e of row.evidence) e.quote_status = EXACT;
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
   });
   it('the former name is Walmart\'s alone: a row whose passages name only "Wal-Mart Stores, Inc." does not name Microsoft', () => {
     const src = source();
     const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
     row.source_passage = 'Wal-Mart Stores, Inc. signed a power agreement with Constellation.';
     for (const e of row.evidence) e.passage = row.source_passage;
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null });
   });
   it('a row whose two ends are one company makes no pair, though its passage names it', () => {
     const src = source();
     const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
     Object.assign(row, { other_company_ticker: 'CEG', other_company_id: 'CEG' });
     expect(row.source_passage).toMatch(/Constellation/);
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ twoEnded: true, pair: false, why: 'same_company', named: null, whenChosen: null });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ twoEnded: true, pair: false, why: 'same_company', named: null, whenChosen: null });
   });
   it('supporting_claims are never read, even when only they name the other company', () => {
     const src = source();
@@ -209,38 +285,37 @@ describe('reading the file strictly and forgivingly (rule 6)', () => {
     row.source_passage = 'Our largest customer accounted for 21% of consolidated net sales.';
     for (const e of row.evidence) e.passage = row.source_passage;
     row.supporting_claims = [{ claim_id: 'x', sources: [{ passage_id: 'p', source_url: 'https://example.com', source_public_date: '2026-01-01', quote_status: VERIFIED, passage: naming }] }];
-    expect(linkById(peerMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named' });
+    expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named' });
   });
   it('unknown fields, at the top, on a link and on a passage, are ignored: the same map', () => {
-    const plain = peerMapOf(source());
+    const plain = connectionsMapOf(source());
     const src = source();
     src.new_top_field = { anything: [1, 2] };
     for (const row of src.connections) {
       row.new_link_field = 'ignored';
       for (const e of row.evidence ?? []) e.new_passage_field = 42;
     }
-    expect(peerMapOf(src)).toEqual(plain);
-    expect(renderPeerMapModule(peerMapOf(src))).toBe(renderPeerMapModule(plain));
+    expect(connectionsMapOf(src)).toEqual(plain);
   });
   it('a broken structure is refused: no list of connections, a link with no id, two links with one id', () => {
-    expect(() => peerMapOf({})).toThrow('no list of connections');
+    expect(() => connectionsMapOf({})).toThrow('no list of connections');
     const noId = source();
     delete noId.connections[3].link_id;
-    expect(() => peerMapOf(noId)).toThrow('connection 3 has no link_id');
+    expect(() => connectionsMapOf(noId)).toThrow('connection 3 has no link_id');
     const twice = source();
     twice.connections[5].link_id = twice.connections[4].link_id;
-    expect(() => peerMapOf(twice)).toThrow(`two connections share the link_id ${twice.connections[4].link_id}`);
+    expect(() => connectionsMapOf(twice)).toThrow(`two connections share the link_id ${twice.connections[4].link_id}`);
   });
   it.each([['2027-02-30'], ['2027-13-01'], ['2027-02-32'], ['2027-00-10'], ['next spring'], [20270108], [null]])('a link whose expires_on is %j is kept, with none: never a reason to refuse the file', (bad) => {
     const src = source();
     rowById(src, 'retail/GIS/retail-gis-wmt').expires_on = bad;
-    expect(linkById(peerMapOf(src).links, 'retail/GIS/retail-gis-wmt')).toMatchObject({ pair: true, expiresOn: null });
-    expect(peerMapOf(src).links).toHaveLength(39);
+    expect(linkById(connectionsMapOf(src).links, 'retail/GIS/retail-gis-wmt')).toMatchObject({ pair: true, expiresOn: null });
+    expect(connectionsMapOf(src).links).toHaveLength(39);
   });
   it('a listed end whose id is not its bare ticker makes no pair', () => {
     const src = source();
     rowById(src, 'retail/GIS/retail-gis-wmt').other_company_id = 'ORG:walmart';
-    expect(linkById(peerMapOf(src).links, 'retail/GIS/retail-gis-wmt')).toMatchObject({ pair: false, why: 'id_not_ticker' });
+    expect(linkById(connectionsMapOf(src).links, 'retail/GIS/retail-gis-wmt')).toMatchObject({ pair: false, why: 'id_not_ticker' });
   });
 });
 
@@ -260,7 +335,7 @@ describe('invisible format characters: stripped, nothing else changed', () => {
     row.source_passage = row.source_passage.split('Walmart').join(`Wal${ZWSP}mart`);
     for (const e of row.evidence) e.passage = row.source_passage;
     expect(namesStockOf(row.source_passage, { symbol: 'WMT', name: displayNameOf('WMT') })).toBe(false);
-    const l = linkById(peerMapOf(src).links, row.link_id);
+    const l = linkById(connectionsMapOf(src).links, row.link_id);
     expect(l.pair).toBe(true);
     expect(l.named.quote).not.toContain(ZWSP);
   });
@@ -270,5 +345,281 @@ describe('invisible format characters: stripped, nothing else changed', () => {
     expect(ceg.named.quote).toBe(row.source_passage);
     expect(ceg.named.quote.includes(NBSP)).toBe(true);
     expect(strippedOf(`a${NBSP}b\n${ZWSP}c’d`)).toBe(`a${NBSP}b\nc’d`);
+  });
+  it('a customer link\'s passage is stripped the same way, and its alias is matched on the stripped text', () => {
+    const src = kbSource();
+    const row = kbRow(src, 'VRTX/major_customer/accredo-health-group-inc/FY2025');
+    row.source_passage = row.source_passage.replace('Accredo', `Acc${ZWSP}redo`);
+    const l = linkById(kbMapOf(src).links, row.link_id);
+    expect(l).toMatchObject({ pair: true, why: null });
+    expect(l.named.quote).toBe(strippedOf(row.source_passage));
+    expect(l.quote.quote).not.toContain(ZWSP);
+  });
+});
+
+// ── the Knowledge Base's customer links (task 1.7) ──────────────────────────
+
+const VRTX_CI = 'VRTX/major_customer/accredo-health-group-inc/FY2025';
+const TTWO_GOOGL = 'TTWO/major_customer/google/FY2026';
+const CCI_VZ = 'CCI/major_customer/verizon-wireless/FY2025';
+const GIS_WMT_KB = 'GIS/major_customer/walmart/FY2026';
+
+/**
+ * The 14 pair rows as the founder accepted them on 13 Dec 2026: [link id, seller, customer, whenChosen, namedAs, the
+ * sentence (5a's words, with the listed names: 5b), the public date].
+ */
+const FOURTEEN = [
+  ['QCOM/major_customer/apple/FY2026', 'QCOM', 'AAPL', { QCOM: 'customer', AAPL: 'supplier' }, null, 'Qualcomm Incorporated got 10% or more of its total revenue from Apple Inc. in fiscal year 2026.', '2026-11-04'],
+  ['CRWV/major_customer/microsoft/FY2025', 'CRWV', 'MSFT', { CRWV: 'customer', MSFT: 'supplier' }, null, 'CoreWeave, Inc. Class A Common Stock got about 67% of its total revenue from Microsoft Corporation in 2025.', '2026-03-02'],
+  ['TTWO/major_customer/apple/FY2026', 'TTWO', 'AAPL', { TTWO: 'customer', AAPL: null }, null, 'Take-Two Interactive Software Inc got more than 10% of its total revenue from Apple Inc. in fiscal year 2026.', '2026-05-22'],
+  ['TTWO/major_customer/sony/FY2026', 'TTWO', 'SONY', { TTWO: 'customer', SONY: null }, null, 'Take-Two Interactive Software Inc got more than 10% of its total revenue from Sony Group Corp in fiscal year 2026.', '2026-05-22'],
+  [TTWO_GOOGL, 'TTWO', 'GOOGL', { TTWO: 'customer', GOOGL: null }, 'Google', 'Take-Two Interactive Software Inc got more than 10% of its total revenue from Alphabet Inc Class A (named in the filing as Google) in fiscal year 2026.', '2026-05-22'],
+  ['TTWO/major_customer/microsoft/FY2026', 'TTWO', 'MSFT', { TTWO: 'customer', MSFT: null }, null, 'Take-Two Interactive Software Inc got more than 10% of its total revenue from Microsoft Corporation in fiscal year 2026.', '2026-05-22'],
+  ['VRTX/major_customer/mckesson-corporation/FY2025', 'VRTX', 'MCK', { VRTX: 'customer', MCK: null }, null, 'Vertex Pharmaceuticals Inc got 22% of its product revenue from McKesson Corporation in 2025.', '2026-02-13'],
+  [VRTX_CI, 'VRTX', 'CI', { VRTX: 'customer', CI: null }, 'Accredo Health Group, Inc.', 'Vertex Pharmaceuticals Inc got 12% of its product revenue from The Cigna Group (named in the filing as Accredo Health Group, Inc.) in 2025.', '2026-02-13'],
+  [GIS_WMT_KB, 'GIS', 'WMT', { GIS: 'customer', WMT: 'supplier' }, null, 'General Mills Inc got 22% of its total revenue from Walmart Inc. in fiscal 2026.', '2026-07-01'],
+  ['PG/major_customer/walmart-inc/FY2026', 'PG', 'WMT', { PG: 'customer', WMT: 'supplier' }, null, 'Procter & Gamble Company got about 16% of its total revenue from Walmart Inc. in fiscal year 2026.', '2026-08-04'],
+  ['UPS/major_customer/amazon-com-inc/FY2025', 'UPS', 'AMZN', { UPS: 'customer', AMZN: 'supplier' }, null, 'United Parcel Service Inc got about 10.6% of its total revenue from Amazon.com Inc in 2025.', '2026-02-17'],
+  ['CCI/major_customer/t-mobile/FY2025', 'CCI', 'TMUS', { CCI: 'customer', TMUS: 'supplier' }, 'T-Mobile', 'Crown Castle got 40% of its total revenue from T-Mobile US Inc (named in the filing as T-Mobile) in 2025.', '2026-02-23'],
+  ['CCI/major_customer/at-t/FY2025', 'CCI', 'T', { CCI: 'customer', T: 'supplier' }, null, 'Crown Castle got 27% of its total revenue from AT&T Inc. in 2025.', '2026-02-23'],
+  [CCI_VZ, 'CCI', 'VZ', { CCI: 'customer', VZ: 'supplier' }, 'Verizon Wireless', 'Crown Castle got 22% of its total revenue from Verizon Communications Inc (named in the filing as Verizon Wireless) in 2025.', '2026-02-23'],
+];
+
+describe('all 38 rows of the customer-links file, kept and marked', () => {
+  it('every row, in the file\'s order, each marked: 14 pairs, 16 with no listed customer, 8 that disclose no major customer', () => {
+    expect(KB_LINKS.map((l) => l.linkId)).toEqual(kbSource().rows.map((r) => r.link_id));
+    const why = {};
+    for (const l of KB_LINKS) why[l.why ?? 'pair'] = (why[l.why ?? 'pair'] ?? 0) + 1;
+    expect(why).toEqual({ pair: 14, one_end: 16, not_major_customer: 8 });
+  });
+  it('each row keeps both companies as the file names them, payee and payer, its kind, flags, figure, ticker basis, part_of and expiry', () => {
+    const src = kbSource();
+    for (const l of KB_LINKS) {
+      const row = kbRow(src, l.linkId);
+      expect(l).toMatchObject({
+        company: { ticker: row.ticker, name: row.company_name },
+        other: { ticker: row.other_company_ticker ?? null, name: row.other_company },
+        payee: row.payee, payer: row.payer, linkType: row.link_type, customerNamed: row.customer_named, customerKind: row.customer_kind,
+        skepticFlags: row.skeptic_flags, tickerBasis: row.ticker_basis ?? null, partOf: row.part_of ?? null, expiresOn: row.expires_on,
+      });
+      expect(l.figure).toEqual(row.figure ? { value: row.figure.value, unit: row.figure.unit, qualifier: row.figure.qualifier, base: row.figure.base, period: row.figure.period, asWritten: row.figure.as_written } : null);
+    }
+  });
+  it('part_of is kept where a row has it: the Department of War row points to Lockheed\'s U.S. Government row', () => {
+    expect(KB_LINKS.filter((l) => l.partOf).map((l) => [l.linkId, l.partOf])).toEqual([['LMT/major_customer/department-of-war/FY2025', 'LMT/major_customer/the-u-s-government/FY2025']]);
+  });
+  it('a row\'s passage is kept only when its quote_status is exact: 34 kept; the four marked no_clause_found keep none', () => {
+    const src = kbSource();
+    expect(KB_LINKS.filter((l) => l.quote).length).toBe(34);
+    expect(KB_LINKS.filter((l) => !l.quote).map((l) => [l.linkId, kbRow(src, l.linkId).quote_status])).toEqual([
+      ['AAPL/no_major_customer_disclosed/none/FY2026', 'no_clause_found'], ['CAT/no_major_customer_disclosed/none/FY2026', 'no_clause_found'],
+      ['CEG/no_major_customer_disclosed/none/FY2026', 'no_clause_found'], ['TSLA/no_major_customer_disclosed/none/FY2026', 'no_clause_found'],
+    ]);
+    for (const l of KB_LINKS.filter((x) => x.quote)) {
+      const row = kbRow(src, l.linkId);
+      expect(l.quote).toEqual({ passage: 'source_passage', quote: strippedOf(row.source_passage), url: row.source_url, publishedDate: row.first_public_date, quoteStatus: 'exact' });
+    }
+  });
+  it('the unnamed customers, the governments, a private company and an alias to no listed company make no peer', () => {
+    const noCustomer = KB_LINKS.filter((l) => l.why === 'one_end');
+    expect(noCustomer.map((l) => l.other.name)).toEqual([
+      'one direct customer', 'another direct customer', 'Samsung', 'four customers', 'four customers', 'four customers', 'four customers', 'Customer A', 'Customer B', 'Customer C',
+      'one semiconductor solutions customer', 'McLane Company, Inc.', 'the U.S. Government', 'Department of War', 'the U.S. government', 'one client',
+    ]);
+    for (const l of noCustomer) expect(l).toMatchObject({ pair: false, twoEnded: false, named: null, whenChosen: null, link: null, other: { ticker: null } });
+    expect(KB_LINKS.filter((l) => l.why === 'not_major_customer').every((l) => l.linkType === 'no_major_customer_disclosed' && !l.pair && l.whenChosen === null)).toBe(true);
+  });
+});
+
+describe('the 14 pair rows: the accepted pair, relations and sentence', () => {
+  it('exactly these fourteen', () => {
+    expect(KB_LINKS.filter((l) => l.pair).map((l) => l.linkId)).toEqual(FOURTEEN.map((f) => f[0]));
+  });
+  it.each(FOURTEEN)('%s', (id, seller, customer, whenChosen, namedAs, sentence, date) => {
+    const l = linkById(PEER_MAP_LINKS, id);
+    const row = kbRow(kbSource(), id);
+    expect(l).toMatchObject({ source: 'kb-major-customers', company: { ticker: seller }, other: { ticker: customer }, payee: seller, payer: customer, twoEnded: true, pair: true, why: null, whenChosen });
+    expect(l.link).toBe(sentence);
+    expect(l.named).toEqual({ passage: 'source_passage', quote: strippedOf(row.source_passage), url: row.source_url, publishedDate: date, quoteStatus: 'exact', namedAs });
+    expect(l.relationWhy === null).toBe(Object.values(whenChosen).every((r) => r !== null));
+  });
+  it('the sentence is the seller\'s: never "of" the customer, never "its revenue", a floor never an exact figure', () => {
+    for (const [id, , , , , sentence] of FOURTEEN) {
+      expect(sentence).toMatch(/ of its (total|product) revenue from /);
+      expect(sentence).not.toMatch(/\d% of (?!its )/);
+      const { qualifier, base } = linkById(PEER_MAP_LINKS, id).figure;
+      if (qualifier === 'at_least') expect(sentence).toMatch(/ \d+% or more of /);
+      if (qualifier === 'more_than') expect(sentence).toMatch(/ more than \d+% of /);
+      if (base === 'product_revenue') expect(sentence).toContain(' of its product revenue ');
+    }
+    expect(FOURTEEN.filter((f) => /or more|more than/.test(f[5]))).toHaveLength(5);
+    expect(FOURTEEN.filter((f) => f[0].startsWith('VRTX/')).every((f) => f[5].includes('of its product revenue'))).toBe(true);
+  });
+  it('the 13 strict rows and the alias rows: only Vertex to Cigna fails the strict test, so it rests on its approved alias alone', () => {
+    for (const [id, , customer, , namedAs] of FOURTEEN) {
+      const strict = namesStockOf(linkById(PEER_MAP_LINKS, id).named.quote, { symbol: customer, name: displayNameOf(customer) });
+      expect([id, strict]).toEqual([id, id !== VRTX_CI]);
+      expect(Boolean(namedAs)).toBe(/^alias: /.test(kbRow(kbSource(), id).ticker_basis));
+    }
+  });
+});
+
+describe('seller\'s side only: a channel the seller sells through, either sign', () => {
+  const sideOf = (src, id) => linkById(kbMapOf(src).links, id);
+  it('Take-Two\'s four (platform and the flag) and Vertex\'s two (the flag only) give a peer from the seller\'s side alone', () => {
+    expect(KB_LINKS.filter((l) => l.pair && l.sellerSideOnly).map((l) => [l.company.ticker, l.other.ticker, l.customerKind, l.skepticFlags.includes(CHANNEL_FLAG)])).toEqual([
+      ['TTWO', 'AAPL', 'platform', true], ['TTWO', 'SONY', 'platform', true], ['TTWO', 'GOOGL', 'platform', true], ['TTWO', 'MSFT', 'platform', true],
+      ['VRTX', 'MCK', 'not_stated', true], ['VRTX', 'CI', 'not_stated', true],
+    ]);
+    expect(CHANNEL_KINDS).toEqual(['platform', 'distributor']);
+  });
+  it('each sign alone is enough: the flag without the kind; the kind without the flag; distributor as platform', () => {
+    const src = kbSource();
+    const ttwo = kbRow(src, 'TTWO/major_customer/apple/FY2026');
+    ttwo.skeptic_flags = [];
+    expect(sideOf(src, ttwo.link_id).whenChosen).toEqual({ TTWO: 'customer', AAPL: null });
+    ttwo.customer_kind = 'direct';
+    expect(sideOf(src, ttwo.link_id).whenChosen).toEqual({ TTWO: 'customer', AAPL: 'supplier' });
+    const pg = kbRow(src, 'PG/major_customer/walmart-inc/FY2026');
+    pg.customer_kind = 'distributor';
+    expect(sideOf(src, pg.link_id)).toMatchObject({ sellerSideOnly: true, whenChosen: { PG: 'customer', WMT: null } });
+    const vrtx = kbRow(src, 'VRTX/major_customer/mckesson-corporation/FY2025');
+    vrtx.skeptic_flags = ['receivables_confusion'];
+    expect(sideOf(src, vrtx.link_id)).toMatchObject({ sellerSideOnly: false, whenChosen: { VRTX: 'customer', MCK: 'supplier' }, relationWhy: null });
+  });
+});
+
+describe('an alias names a customer only through the approved file (rule 7)', () => {
+  const without = (alias) => APPROVED.filter((a) => a.alias !== alias);
+  it('the approved file: five aliases, the quoted one with its comma whole', () => {
+    expect(APPROVED).toEqual([
+      { alias: 'Samsung', mapsTo: 'ORG:Samsung' }, { alias: 'Google', mapsTo: 'GOOGL' }, { alias: 'Accredo Health Group, Inc.', mapsTo: 'CI' },
+      { alias: 'T-Mobile', mapsTo: 'TMUS' }, { alias: 'Verizon Wireless', mapsTo: 'VZ' },
+    ]);
+  });
+  it.each([['Google', TTWO_GOOGL], ['Accredo Health Group, Inc.', VRTX_CI], ['T-Mobile', 'CCI/major_customer/t-mobile/FY2025'], ['Verizon Wireless', CCI_VZ]])('%s left out of the file: its row makes no pair, even where the strict test passes', (alias, id) => {
+    const l = linkById(kbMapOf(kbSource(), without(alias)).links, id);
+    expect(l).toMatchObject({ pair: false, why: 'alias_not_approved', named: null, whenChosen: null, link: null });
+  });
+  it('Google is named by the strict test too, and still needs its alias: the alias row never falls back to the strict test', () => {
+    const quote = linkById(PEER_MAP_LINKS, TTWO_GOOGL).named.quote;
+    expect(namesStockOf(quote, { symbol: 'GOOGL', name: displayNameOf('GOOGL') })).toBe(true);
+    expect(linkById(kbMapOf(kbSource(), without('Google')).links, TTWO_GOOGL).pair).toBe(false);
+  });
+  it('an alias approved for another company makes no pair', () => {
+    const elsewhere = APPROVED.map((a) => (a.alias === 'Verizon Wireless' ? { ...a, mapsTo: 'T' } : a));
+    expect(linkById(kbMapOf(kbSource(), elsewhere).links, CCI_VZ)).toMatchObject({ pair: false, why: 'alias_not_approved' });
+  });
+  it('the exact alias, never one like it: another case, or a part of it, makes no pair', () => {
+    const lower = APPROVED.map((a) => (a.alias === 'Accredo Health Group, Inc.' ? { ...a, alias: 'accredo health group, inc.' } : a));
+    expect(linkById(kbMapOf(kbSource(), lower).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_approved' });
+    const src = kbSource();
+    kbRow(src, VRTX_CI).ticker_basis = 'alias: Accredo';
+    expect(linkById(kbMapOf(src, [...APPROVED, { alias: 'Accredo', mapsTo: 'CI' }]).links, VRTX_CI)).toMatchObject({ pair: true, named: { namedAs: 'Accredo' } });
+    expect(linkById(kbMapOf(src).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_approved' });
+  });
+  it('an approved alias not written in the passage makes no pair; its exact characters must be there', () => {
+    const src = kbSource();
+    const row = kbRow(src, VRTX_CI);
+    row.source_passage = row.source_passage.replace('Accredo Health Group, Inc.', 'Accredo Health Group Inc.');
+    expect(linkById(kbMapOf(src).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_in_passage', named: null });
+  });
+  it('a row that does not say it is named through an alias is named by the strict test alone, never through the file', () => {
+    const src = kbSource();
+    const row = kbRow(src, VRTX_CI);
+    row.ticker_basis = 'name_match';
+    expect(linkById(kbMapOf(src).links, VRTX_CI)).toMatchObject({ pair: false, why: 'other_not_named' });
+    const qcom = kbRow(src, 'QCOM/major_customer/apple/FY2026');
+    qcom.source_passage = 'Our largest customer accounted for 10% or more of revenues.';
+    expect(linkById(kbMapOf(src, [...APPROVED, { alias: 'largest customer', mapsTo: 'AAPL' }]).links, qcom.link_id)).toMatchObject({ pair: false, why: 'other_not_named' });
+  });
+  it('the connections file\'s former name is its own: a customer row naming only "Wal-Mart Stores, Inc." does not name Walmart', () => {
+    const src = kbSource();
+    const row = kbRow(src, GIS_WMT_KB);
+    row.source_passage = 'Wal-Mart Stores, Inc. accounted for 22% of net sales.';
+    expect(linkById(kbMapOf(src).links, GIS_WMT_KB)).toMatchObject({ pair: false, why: 'other_not_named' });
+  });
+});
+
+describe('reading the customer-links file strictly and forgivingly (rule 6)', () => {
+  it.each([['exact_ws'], ['exact_quote_verified'], ['no_clause_found'], ['Exact'], [null]])('a pair row whose quote_status is %j makes no pair and keeps no passage', (status) => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').quote_status = status;
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'quote_not_exact', quote: null, named: null, link: null });
+  });
+  it('a row whose payee and payer do not say the row\'s company sold to the other makes no pair', () => {
+    const src = kbSource();
+    Object.assign(kbRow(src, 'PG/major_customer/walmart-inc/FY2026'), { payee: 'WMT', payer: 'PG' });
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'not_seller_and_customer' });
+  });
+  it('an ORG: id where a ticker would be is not a listed company; one company at both ends is no pair; another link type is no pair', () => {
+    const src = kbSource();
+    Object.assign(kbRow(src, 'QCOM/major_customer/samsung/FY2026'), { other_company_ticker: 'ORG:Samsung', payer: 'ORG:Samsung' });
+    expect(linkById(kbMapOf(src).links, 'QCOM/major_customer/samsung/FY2026')).toMatchObject({ pair: false, why: 'one_end', other: { ticker: 'ORG:Samsung' } });
+    Object.assign(kbRow(src, 'UPS/major_customer/amazon-com-inc/FY2025'), { other_company_ticker: 'UPS', payer: 'UPS' });
+    expect(linkById(kbMapOf(src).links, 'UPS/major_customer/amazon-com-inc/FY2025')).toMatchObject({ pair: false, why: 'same_company' });
+    kbRow(src, 'CCI/major_customer/at-t/FY2025').link_type = 'supplier';
+    expect(linkById(kbMapOf(src).links, 'CCI/major_customer/at-t/FY2025')).toMatchObject({ pair: false, why: 'not_major_customer' });
+  });
+  it('unknown fields, at the top, on a row and in its figure, are ignored: the same map', () => {
+    const plain = kbMapOf(kbSource());
+    const src = kbSource();
+    src.new_top_field = { anything: [1, 2] };
+    for (const row of src.rows) {
+      row.new_row_field = 'ignored';
+      if (row.figure) row.figure.new_figure_field = 42;
+    }
+    expect(kbMapOf(src)).toEqual(plain);
+    const { sources, aliases } = readSources();
+    const withExtra = sources.map((s, i) => (i === 1 ? { ...s, json: src } : s));
+    expect(renderPeerMapModule(peerMapOf(withExtra, { aliases }))).toBe(buildPeerMapModule());
+  });
+  it('a broken structure is refused: no list of rows, a row with no id, two rows with one id, another schema', () => {
+    expect(() => kbMapOf({ schema: 'fantasytrades.market-links/0.1' })).toThrow('peer map: kb-major-customers has no list of rows');
+    const noId = kbSource();
+    delete noId.rows[2].link_id;
+    expect(() => kbMapOf(noId)).toThrow('kb-major-customers row 2 has no link_id');
+    const twice = kbSource();
+    twice.rows[5].link_id = twice.rows[4].link_id;
+    expect(() => kbMapOf(twice)).toThrow(`two kb-major-customers rows share the link_id ${twice.rows[4].link_id}`);
+    for (const schema of ['fantasytrades.market-links/0.2', undefined]) {
+      const other = kbSource();
+      other.schema = schema;
+      expect(() => kbMapOf(other)).toThrow('not fantasytrades.market-links/0.1');
+    }
+  });
+  it.each([['2027-02-30'], ['soon'], [null]])('a row whose expires_on is %j is kept, with none', (bad) => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').expires_on = bad;
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: true, expiresOn: null });
+  });
+  it('a figure field of the wrong type is kept as none, and the sentence then prints no number', () => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').figure.value = '16';
+    const l = linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026');
+    expect(l.figure.value).toBe(null);
+    expect(l.link).toBe('Procter & Gamble Company named Walmart Inc. as a major customer in fiscal year 2026.');
+  });
+});
+
+describe('the approved alias file, read strictly', () => {
+  it('columns by their header; another column is ignored; CRLF reads as LF', () => {
+    expect(aliasesOf('note,alias,maps_to\r\nx,"Big, Co",BIG\r\n')).toEqual([{ alias: 'Big, Co', mapsTo: 'BIG' }]);
+    expect(aliasesOf('alias,maps_to\n"He said ""hi""",HI\n')).toEqual([{ alias: 'He said "hi"', mapsTo: 'HI' }]);
+    expect(aliasesOf('alias,maps_to\nA,AA\nA,AA\n')).toEqual([{ alias: 'A', mapsTo: 'AA' }]);
+  });
+  it.each([
+    ['no alias column', 'name,maps_to\nA,AA\n', 'no alias and maps_to columns'],
+    ['an empty file', '', 'no alias and maps_to columns'],
+    ['a row with too few fields', 'alias,maps_to\nA\n', 'row 1 has 1 fields, not 2'],
+    ['a row with too many fields', 'alias,maps_to\nA,AA,x\n', 'row 1 has 3 fields, not 2'],
+    ['a quoted field never closed', 'alias,maps_to\n"A,AA\n', 'never closed'],
+    ['a quote mark inside a field', 'alias,maps_to\nA"b,AA\n', 'quote mark inside a field'],
+    ['text after a quoted field', 'alias,maps_to\n"A"b,AA\n', 'text after a quoted field'],
+    ['an empty alias', 'alias,maps_to\n,AA\n', 'empty alias or target'],
+    ['an empty target', 'alias,maps_to\nA, \n', 'empty alias or target'],
+    ['one alias for two companies', 'alias,maps_to\nA,AA\nA,BB\n', 'approves "A" for both AA and BB'],
+  ])('refused: %s', (_, text, message) => {
+    expect(() => aliasesOf(text)).toThrow(message);
   });
 });
