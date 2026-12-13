@@ -443,24 +443,30 @@ describe('the 14 pair rows: the accepted pair, relations and sentence', () => {
     expect(l.named).toEqual({ passage: 'source_passage', quote: strippedOf(row.source_passage), url: row.source_url, publishedDate: date, quoteStatus: 'exact', namedAs });
     expect(l.relationWhy === null).toBe(Object.values(whenChosen).every((r) => r !== null));
   });
-  it('the sentence is the seller\'s: never "of" the customer, never "its revenue", a floor never an exact figure', () => {
-    for (const [id, , , , , sentence] of FOURTEEN) {
-      expect(sentence).toMatch(/ of its (total|product) revenue from /);
-      expect(sentence).not.toMatch(/\d% of (?!its )/);
-      const { qualifier, base } = linkById(PEER_MAP_LINKS, id).figure;
-      if (qualifier === 'at_least') expect(sentence).toMatch(/ \d+% or more of /);
-      if (qualifier === 'more_than') expect(sentence).toMatch(/ more than \d+% of /);
-      if (base === 'product_revenue') expect(sentence).toContain(' of its product revenue ');
+  it('the sentence is the seller\'s: never "of" the customer, never "its revenue", a floor never an exact figure (read from the built record, review KE-7)', () => {
+    const built = FOURTEEN.map(([id]) => linkById(PEER_MAP_LINKS, id));
+    for (const l of built) {
+      expect(l.link).toMatch(/ of its (total|product) revenue from /);
+      expect(l.link).not.toMatch(/\d% of (?!its )/);
+      expect(l.link.startsWith(displayNameOf(l.company.ticker))).toBe(true);
+      const { qualifier, base } = l.figure;
+      if (qualifier === 'at_least') expect(l.link).toMatch(/ \d+% or more of /);
+      if (qualifier === 'more_than') expect(l.link).toMatch(/ more than \d+% of /);
+      if (qualifier === 'exact' || qualifier === 'approximately') expect(l.link).not.toMatch(/or more|more than/);
+      if (base === 'product_revenue') expect(l.link).toContain(' of its product revenue ');
     }
-    expect(FOURTEEN.filter((f) => /or more|more than/.test(f[5]))).toHaveLength(5);
-    expect(FOURTEEN.filter((f) => f[0].startsWith('VRTX/')).every((f) => f[5].includes('of its product revenue'))).toBe(true);
+    expect(built.filter((l) => /or more|more than/.test(l.link))).toHaveLength(5);
+    expect(built.filter((l) => l.linkId.startsWith('VRTX/')).every((l) => l.link.includes('of its product revenue'))).toBe(true);
   });
-  it('the 13 strict rows and the alias rows: only Vertex to Cigna fails the strict test, so it rests on its approved alias alone', () => {
-    for (const [id, , customer, , namedAs] of FOURTEEN) {
-      const strict = namesStockOf(linkById(PEER_MAP_LINKS, id).named.quote, { symbol: customer, name: displayNameOf(customer) });
+  it('the 13 strict rows and the alias rows: only Vertex to Cigna fails the strict test, so it rests on its approved alias alone (the built namedAs, review KE-8)', () => {
+    for (const [id, , customer] of FOURTEEN) {
+      const { named } = linkById(PEER_MAP_LINKS, id);
+      const strict = namesStockOf(named.quote, { symbol: customer, name: displayNameOf(customer) });
       expect([id, strict]).toEqual([id, id !== VRTX_CI]);
-      expect(Boolean(namedAs)).toBe(/^alias: /.test(kbRow(kbSource(), id).ticker_basis));
+      expect([id, Boolean(named.namedAs)]).toEqual([id, /^alias: /.test(kbRow(kbSource(), id).ticker_basis)]);
     }
+    // Vertex to Cigna: without its alias the build makes no pair of it
+    expect(linkById(kbMapOf(kbSource(), APPROVED.filter((a) => a.mapsTo !== 'CI')).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_approved' });
   });
 });
 
@@ -524,6 +530,15 @@ describe('an alias names a customer only through the approved file (rule 7)', ()
     row.source_passage = row.source_passage.replace('Accredo Health Group, Inc.', 'Accredo Health Group Inc.');
     expect(linkById(kbMapOf(src).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_in_passage', named: null });
   });
+  it('the alias in another case in the passage is not its exact characters: no pair (review KE-2)', () => {
+    for (const written of ['accredo health group, inc.', 'ACCREDO HEALTH GROUP, INC.']) {
+      const src = kbSource();
+      const row = kbRow(src, VRTX_CI);
+      row.source_passage = row.source_passage.replace('Accredo Health Group, Inc.', written);
+      expect(row.source_passage).toContain(written);
+      expect(linkById(kbMapOf(src).links, VRTX_CI)).toMatchObject({ pair: false, why: 'alias_not_in_passage', named: null });
+    }
+  });
   it('a row that does not say it is named through an alias is named by the strict test alone, never through the file', () => {
     const src = kbSource();
     const row = kbRow(src, VRTX_CI);
@@ -551,6 +566,19 @@ describe('reading the customer-links file strictly and forgivingly (rule 6)', ()
     const src = kbSource();
     Object.assign(kbRow(src, 'PG/major_customer/walmart-inc/FY2026'), { payee: 'WMT', payer: 'PG' });
     expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'not_seller_and_customer' });
+  });
+  it.each([
+    ['the payee right, the payer another company', { payee: 'PG', payer: 'KR' }],
+    ['the payer right, the payee another company', { payee: 'KR', payer: 'WMT' }],
+  ])('each half alone: %s makes no pair (review KE-3)', (_, roles) => {
+    const src = kbSource();
+    Object.assign(kbRow(src, 'PG/major_customer/walmart-inc/FY2026'), roles);
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'not_seller_and_customer' });
+  });
+  it('an org: id in lower case is not a listed company either (review KE-12)', () => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').other_company_ticker = 'org:Walmart';
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'one_end' });
   });
   it('an ORG: id where a ticker would be is not a listed company; one company at both ends is no pair; another link type is no pair', () => {
     const src = kbSource();

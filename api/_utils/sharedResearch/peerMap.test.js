@@ -188,15 +188,29 @@ describe('General Mills and Walmart, in both files: the hand-checked link shown,
 });
 
 describe('the customer links: the relation from each side, the seller\'s side only for a channel', () => {
-  const PAIRS = PEER_MAP_LINKS.filter((l) => l.source === 'kb-major-customers' && l.pair);
-  it.each(PAIRS.map((l) => [l.linkId, l]))('%s: the seller shows the customer; the customer shows the seller only when the row is not a channel', (id, l) => {
+  // the fourteen pairs and the six channels, written out, never read from the record: a link that stops being a pair
+  // fails its row instead of losing it, and a channel the record stops marking fails too (task 1.7 review, KE-10)
+  const CHANNELS = [
+    'TTWO/major_customer/apple/FY2026', 'TTWO/major_customer/sony/FY2026', 'TTWO/major_customer/google/FY2026', 'TTWO/major_customer/microsoft/FY2026',
+    'VRTX/major_customer/mckesson-corporation/FY2025', 'VRTX/major_customer/accredo-health-group-inc/FY2025',
+  ];
+  const PAIR_IDS = [
+    'QCOM/major_customer/apple/FY2026', 'CRWV/major_customer/microsoft/FY2025', ...CHANNELS, 'GIS/major_customer/walmart/FY2026', 'PG/major_customer/walmart-inc/FY2026',
+    'UPS/major_customer/amazon-com-inc/FY2025', 'CCI/major_customer/t-mobile/FY2025', 'CCI/major_customer/at-t/FY2025', 'CCI/major_customer/verizon-wireless/FY2025',
+  ];
+  it.each(PAIR_IDS.map((id) => [id]))('%s: the seller shows the customer; the customer shows the seller only when the row is not a channel', (id) => {
+    const l = link(id);
+    expect(l).toMatchObject({ source: 'kb-major-customers', pair: true });
     const seller = l.company.ticker;
     const customer = l.other.ticker;
     const fromSeller = research(seller);
     expect([...fromSeller.peers, ...fromSeller.offList].filter((p) => p.symbol === customer).map((p) => [p.relation, p.linkId === id || p.otherLinkIds.includes(id)])).toEqual([['customer', true]]);
     const fromCustomer = research(customer);
     const shown = [...fromCustomer.peers, ...fromCustomer.offList].filter((p) => p.symbol === seller);
-    expect(shown.map((p) => p.relation)).toEqual(l.sellerSideOnly ? [] : ['supplier']);
+    expect(shown.map((p) => p.relation)).toEqual(CHANNELS.includes(id) ? [] : ['supplier']);
+  });
+  it('the list written out is the record\'s, every pair of the customer-links file', () => {
+    expect(PEER_MAP_LINKS.filter((l) => l.source === 'kb-major-customers' && l.pair).map((l) => l.linkId).sort()).toEqual([...PAIR_IDS].sort());
   });
   it('Take-Two on the game list: Apple, Google and Microsoft; Sony returned apart, off the list; on the research list all four', () => {
     expect(game('TTWO').peers.map((p) => [p.symbol, p.relation])).toEqual([['AAPL', 'customer'], ['GOOGL', 'customer'], ['MSFT', 'customer']]);

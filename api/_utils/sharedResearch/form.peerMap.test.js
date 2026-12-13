@@ -108,11 +108,12 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
   });
   it('more map peers than the cap: those it leaves out recorded in dropped, from the map, with their link ids; with an agent\'s own peer, the map keeps two places', () => {
     const base = mapOf('CEG').peers[0];
-    const map = { peers: ['MSFT', 'GOOGL', 'AMZN', 'ORCL'].map((symbol, i) => ({ ...base, symbol, name: displayNameOf(symbol), linkId: `link-${i}`, otherLinkIds: i === 1 ? ['link-1b'] : [] })), offList: [] };
+    // a kept peer and a dropped one each carry a second link id (review KE-1)
+    const map = { peers: ['MSFT', 'GOOGL', 'AMZN', 'ORCL'].map((symbol, i) => ({ ...base, symbol, name: displayNameOf(symbol), linkId: `link-${i}`, otherLinkIds: i === 1 ? ['link-1b'] : i === 3 ? ['link-3b'] : [] })), offList: [] };
     // the four tie on every key but the symbol: A to Z
     const alone = peersWithMapOf(fieldOf([]), map, choiceOf('CEG'));
     expect(alone.items.map((p) => p.symbol)).toEqual(['AMZN', 'GOOGL', 'MSFT']);
-    expect(alone.dropped.map((d) => [d.symbol, d.from, d.reason, d.linkId, d.otherLinkIds])).toEqual([['ORCL', 'map', 'Only three peers are kept.', 'link-3', []]]);
+    expect(alone.dropped.map((d) => [d.symbol, d.from, d.reason, d.linkId, d.otherLinkIds])).toEqual([['ORCL', 'map', 'Only three peers are kept.', 'link-3', ['link-3b']]]);
     const field = peersWithMapOf(fieldOf([agentPeer('ETN', 'supplier', 2)]), map, choiceOf('CEG'));
     expect(field.items.map((p) => [p.symbol, p.from])).toEqual([['AMZN', 'map'], ['GOOGL', 'map'], ['ETN', 'research']]);
     expect(field.items[1].otherLinkIds).toEqual(['link-1b']);
@@ -170,6 +171,18 @@ describe('the cap (the founder\'s ruling R2 of 13 Dec 2026): one, two and three 
     // the record's order does not matter: reversed, the same
     const reversed = peersWithMapOf(fieldOf([]), { ...map, peers: [...map.peers].reverse() }, choiceOf('TTWO'));
     expect(reversed.items.map((p) => p.symbol)).toEqual(['AAPL', 'GOOGL', 'MSFT']);
+  });
+  it('General Mills capped out of Walmart\'s research-list form keeps both its link ids in dropped (review KE-1; the founder\'s answer 8a)', () => {
+    const field = peersWithMapOf(fieldOf([agentPeer('MKC', 'supplier', 2), agentPeer('PG', 'supplier', 3), agentPeer('KR', 'competitor', 4)]), mapOf('WMT', RESEARCH_SESSION_UNIVERSE), choiceOf('WMT'));
+    expect(field.items.map((p) => [p.symbol, p.from])).toEqual([['PG', 'map'], ['MKC', 'map'], ['KR', 'research']]);
+    const gis = field.dropped.filter((d) => d.symbol === 'GIS');
+    expect(gis.map((d) => [d.from, d.reason, d.linkId, d.otherLinkIds])).toEqual([['map', 'Only three peers are kept.', mapOf('WMT', RESEARCH_SESSION_UNIVERSE).peers.find((p) => p.symbol === 'GIS').linkId, ['GIS/major_customer/walmart/FY2026']]]);
+  });
+  it('a kept customer link named through an alias keeps its namedAs on the form (review KE-5)', () => {
+    const ttwo = peersWithMapOf(fieldOf([]), mapOf('TTWO'), choiceOf('TTWO'));
+    expect(ttwo.items.map((p) => [p.symbol, p.namedAs])).toEqual([['AAPL', null], ['GOOGL', 'Google'], ['MSFT', null]]);
+    const cci = peersWithMapOf(fieldOf([]), mapOf('CCI'), choiceOf('CCI'));
+    expect(cci.items.find((p) => p.symbol === 'VZ')).toMatchObject({ namedAs: 'Verizon Wireless' });
   });
   it('a dropped map peer names its source (review KB-8): a customer link\'s says kb-major-customers, a connection\'s says connections', () => {
     const ttwo = peersWithMapOf(fieldOf([]), mapOf('TTWO', RESEARCH_SESSION_UNIVERSE), choiceOf('TTWO'));

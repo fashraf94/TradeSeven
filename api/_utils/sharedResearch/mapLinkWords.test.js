@@ -44,7 +44,12 @@ describe('the sentence, every case of the approved words', () => {
     ['a value written as text', fig({ value: '22' }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
     ['a value of 0', fig({ value: 0 }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
     ['a value over 100', fig({ value: 140 }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
+    // NaN, which no comparison refuses: only the finite test does (review KE-6); infinity is refused by the upper bound too
+    ['a value that is not a number', fig({ value: Number.NaN }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
     ['a value that is not finite', fig({ value: Number.POSITIVE_INFINITY }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
+    // the build keeps any finite number, so this is the only guard against "got -5% of" (review KE-4)
+    ['a negative value', fig({ value: -3 }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
+    ['a negative floor', fig({ value: -3, qualifier: 'at_least' }), 'Seller Inc named Customer Corp as a major customer in 2025.'],
   ])('anything the map does not know prints no number: %s', (_, figure, words) => {
     expect(customerSentenceOf({ figure }, NAMES)).toBe(words);
     expect(customerSentenceOf({ figure }, NAMES)).not.toMatch(/\d+%/);
@@ -116,11 +121,13 @@ describe('what a figure is: the sentence and the form\'s cap read the same answe
   ])('%j → %j', (figure, kind) => {
     expect(shareKindOf(figure)).toBe(kind);
   });
-  it('a number in the sentence exactly when the figure is a share or a floor', () => {
-    const figures = [fig(), fig({ qualifier: 'at_least' }), fig({ base: 'x' }), fig({ unit: 'x' }), fig({ value: -3 }), fig({ qualifier: 'about' }), null];
-    for (const figure of figures) {
-      expect(/\d+%/.test(customerSentenceOf({ figure }, NAMES))).toBe(shareKindOf(figure) !== null);
-    }
+  // each answer written out, never read back from shareKindOf, so the row can fail when both are wrong alike (review KE-9)
+  it.each([
+    [fig(), true], [fig({ qualifier: 'at_least' }), true], [fig({ base: 'x' }), false], [fig({ unit: 'x' }), false],
+    [fig({ value: -3 }), false], [fig({ qualifier: 'about' }), false], [fig({ value: Number.NaN }), false], [null, false],
+  ])('a number in the sentence exactly when the figure is a share or a floor: %j → %s', (figure, number) => {
+    expect(/\d+%/.test(customerSentenceOf({ figure }, NAMES))).toBe(number);
+    expect(shareKindOf(figure) !== null).toBe(number);
   });
 });
 
