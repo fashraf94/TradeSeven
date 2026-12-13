@@ -34,10 +34,10 @@ carries a mark:
 | Build | Done: the record, the reader, the merge on the final form, the route's wiring, the tests. |
 | Rules 1, 3, 4, 5 | All four hold. VERIFIED. **Rule 1:** the model never sees the map. Differential route rows compare the model's inputs with the map full and empty; one of them seeds a stored name, which is the one channel the review found. **Rule 3:** every prompt line is byte for byte main's (49 SHA-256 pins, every one computed on an archive of main). **Rule 4:** with the switch off, nothing reads the map. Route rows watch every reader function, and an import census backs them. **Rule 5:** no model call or search in any test. |
 | Review | 4 lenses, 2 refuters and a fix-round lens. Rated important: A-1 (a bad date refused the whole file), B2-1 (a company both sources found was credited to one), C-1 (a guard gap on the builder's path), D-1 (links with no quote; the refuter found one real case) and F-1 (a map peer's stored name could reach the next prompt). All five are fixed, as are B2-4 and C-3. The rest were nits, readings for the founder, or left as they are with a reason. VERIFIED |
-| Planted bugs | Run 2, on the final code `f6ce0ce2`: 92 of 93 caught. The 1 left, C02, cannot be caught by any row: it removes a census pattern that a second census row repeats (below). Run 1, on `cf0dcfd3`: 76 of 83 caught; each bug it missed now has a row or is replaced (below). VERIFIED |
+| Planted bugs | Run 2, on the final code `f6ce0ce2`: 92 of 93 caught. The 1 left, C02, cannot be caught by any row: it removes a census pattern that a second census row repeats (below). Run 1, on `cf0dcfd3`: 76 of 83 caught; each bug it missed now has a row, is replaced, or is shown equivalent (C02) (below). VERIFIED |
 | vite build | Main `4e40d93b` and the final code `f6ce0ce2`, each built from an LF `git archive` in trees of the same name and depth: all 66 files outside the source maps are byte for byte the same. Control: one Tailwind token planted in `api/_utils/sharedResearch/peerMap.js` changes the CSS file. VERIFIED |
 | lint:gate | `npm run lint:gate` (eslint, gate config, no warnings allowed) exits 0 on `f6ce0ce2`. VERIFIED |
-| Full suite | Exit 0 on `f6ce0ce2`. `Test Files  1810 passed | 16 skipped (1826)`; tests 45,032 passed, 231 skipped, 0 failed. Run in WSL: Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under `flock /tmp/pd-suite.lock`, in a private worktree of the shared clone. VERIFIED |
+| Full suite | Exit 0 on `f6ce0ce2`. The `Test Files` line: 1,810 passed, 16 skipped (1,826). Tests: 45,032 passed, 231 skipped, 0 failed. Run in WSL: Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under `flock /tmp/pd-suite.lock`, in a private worktree of the shared clone. VERIFIED |
 | Record | 39 links kept. 9 have a listed company at both ends; 8 are pairs (9 rows); 4 pairs give a relation. VERIFIED |
 | Measurement | 10 complete forms chose a stock in a pair. 4 of them (CEG: twice on B2, twice on S4) gain Microsoft as a customer. Complete forms with 2 or more peers: 35 before, 36 after. No next check date moves. VERIFIED |
 
@@ -226,10 +226,14 @@ Run 1 (83 bugs, `cf0dcfd3`): 76 caught, 6 not caught, 1 crashed. Each one, and w
 - **T12** crashed: it planted the import in `vite.config.js`, which vitest itself loads. Moved to
   `src/constants/sharedResearch.js`; caught in run 2.
 - **C02** (the `connections_rev` pattern removed from the record census): equivalent. The source-file census row
-  flags any mention of the connections file in any file but the build script and the module it writes, so it catches
-  every case C02 lets through. The one exception is that module importing a copy of the file from outside
-  `scripts/peer-map/`, and that module is rewritten and compared byte for byte by `--check`. Not caught in run 2
-  either, as expected.
+  flags any mention of the connections file in any non-test file except the two allowed to name it: the build script
+  and the module it writes. So it catches every case C02 lets through but one: either of those two importing the
+  file by a path without `peer-map/` in it.
+  - For the build script that changes nothing: it is the file's one allowed reader either way.
+  - The module is generated, and `--check` compares it byte for byte with what the script writes, so a hand-added
+    import fails that check.
+
+  Not caught in run 2 either, as expected.
 
 Run 2 (93 bugs, `f6ce0ce2`): 92 caught, 1 not caught (C02, above), 0 crashed. This run held run 1's bugs with
 stale text re-cut (T03, F15, C03, X01, T12), T06 replaced, and the N group.
