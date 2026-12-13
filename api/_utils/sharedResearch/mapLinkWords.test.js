@@ -133,10 +133,12 @@ describe('what a figure is: the sentence and the form\'s cap read the same answe
     expect(shareKindOf(figure)).toBe(kind);
   });
   // each answer written out, never read back from shareKindOf, so the row can fail when both are wrong alike (review KE-9)
+  // each case named in words: %j would print NaN as null (review RE-2)
   it.each([
-    [fig(), true], [fig({ qualifier: 'at_least' }), true], [fig({ base: 'x' }), false], [fig({ unit: 'x' }), false],
-    [fig({ value: -3 }), false], [fig({ qualifier: 'about' }), false], [fig({ value: Number.NaN }), false], [null, false],
-  ])('a number in the sentence exactly when the figure is a share or a floor: %j → %s', (figure, number) => {
+    ['an exact share', fig(), true], ['a floor', fig({ qualifier: 'at_least' }), true], ['another base', fig({ base: 'x' }), false],
+    ['another unit', fig({ unit: 'x' }), false], ['a negative value', fig({ value: -3 }), false], ['another qualifier', fig({ qualifier: 'about' }), false],
+    ['a value that is not a number (NaN)', fig({ value: Number.NaN }), false], ['no figure', null, false],
+  ])('a number in the sentence exactly when the figure is a share or a floor: %s → %s', (_name, figure, number) => {
     expect(/\d+%/.test(customerSentenceOf({ figure }, NAMES))).toBe(number);
     expect(shareKindOf(figure) !== null).toBe(number);
   });

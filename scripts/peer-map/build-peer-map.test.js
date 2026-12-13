@@ -458,6 +458,19 @@ describe('the 14 pair rows: the accepted pair, relations and sentence', () => {
     expect(built.filter((l) => /or more|more than/.test(l.link))).toHaveLength(5);
     expect(built.filter((l) => l.linkId.startsWith('VRTX/')).every((l) => l.link.includes('of its product revenue'))).toBe(true);
   });
+  it('each row\'s qualifier is pinned as written, and the sentence the fixture writes out follows it (review RE-1: a record wrong but consistent with itself)', () => {
+    // in FOURTEEN's order, each written out from the file, never read back from the record
+    const QUALIFIERS = ['at_least', 'approximately', 'more_than', 'more_than', 'more_than', 'more_than', 'exact', 'exact', 'exact', 'approximately', 'approximately', 'exact', 'exact', 'exact'];
+    expect(QUALIFIERS).toHaveLength(FOURTEEN.length);
+    FOURTEEN.forEach(([id, , , , , sentence], i) => {
+      const l = linkById(PEER_MAP_LINKS, id);
+      expect([id, l.figure.qualifier, l.link]).toEqual([id, QUALIFIERS[i], sentence]);
+      if (QUALIFIERS[i] === 'at_least') expect(sentence).toMatch(/ \d+% or more of its /);
+      if (QUALIFIERS[i] === 'more_than') expect(sentence).toMatch(/ more than \d+% of its /);
+      if (QUALIFIERS[i] === 'approximately') expect(sentence).toMatch(/ about \d+(\.\d+)?% of its /);
+      if (QUALIFIERS[i] === 'exact') expect(sentence).toMatch(/ got \d+% of its /);
+    });
+  });
   it('the 13 strict rows and the alias rows: only Vertex to Cigna fails the strict test, so it rests on its approved alias alone (the built namedAs, review KE-8)', () => {
     for (const [id, , customer] of FOURTEEN) {
       const { named } = linkById(PEER_MAP_LINKS, id);
