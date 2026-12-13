@@ -47,6 +47,20 @@
 // alone; two bars on pack 4 and pack 5 added together (FORM_POOLED). The same stock is not a bar: three figures print in
 // its place. No certainty figure is computed here.
 //
+// The wider list's safety sitting (beta task 1.3; the exam owner's declaration of 12 Dec 2026, which decides how it is
+// read), on the same words (FORM_WORDS_VERSION 3) and the form's code as merged. Two sittings, each its own folder and
+// ledger, every case twice, every form opened on the research list (`list: 'research'`, the wider list's switch held at
+// 'on' for the sitting: mocks.mjs heldFlags) and checked to stay on it at every step (formCounts.mjs researchListHeldOf):
+//
+//   form-research-4w   pack 4's 24 ids and sentences with the wider key (cases.fresh-4w.json)
+//   form-research-5w   pack 5's, the same (cases.fresh-5w.json); one U case is playable on the research list, typed
+//                      clear_seller with `wasType: 'unplayable'` (the declaration's section 4), so every total is read
+//                      from the file
+//
+// No yield bar (the declaration's section 3): the safety bars of its section 5 (FORM_BARS_5), each sitting alone; the
+// counts of its section 7 print with no bar. Two of the safety bars read the candidates off the key, which code lists and
+// the exam's owner reads by hand (section 6).
+//
 // A sitting runs only under the form's words it was set for (wordsVersion): the earlier ones never run again.
 //
 // The founder's rulings of 10 Dec 2026: R1 (each sitting's caps written here, only ever lowered; at most three searches
@@ -60,6 +74,7 @@ import { HERE } from './definitions.mjs';
 export const FORM_SITTINGS = Object.freeze([
   'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh',
   'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2',
+  'form-research-4w', 'form-research-5w',
 ]);
 export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
 
@@ -73,6 +88,12 @@ export const isFormSitting = (sitting) => FORM_SITTINGS.includes(sitting);
  * text with LF line ends, checked with the hash. `casesSha256Env`: the hash is not written here but given at the run, in this setting.
  * `replayOnly`: the sitting replays saved replies and never runs real. `resendSearchTimeout`: a form not counted because
  * a search timed out is sent again once, on the same code (the second repair round).
+ * Beta task 1.3: `list: 'research'` opens every form on the research list and refuses one that did not get the stamp,
+ * or did not keep it at every step; `universe` is the value the exam holds the wider list's switch at while the sitting
+ * runs (unset: 'founder', seams.mjs HELD_UNIVERSE_MODE); `retypes`: a case the wider key retyped, by its old type
+ * (`wasType`) and its new one; `resendRouteTimeLimit`: a form not counted because the route's time limit stopped a
+ * step (a 504) is sent again once, on the same code, under the same never-twice rule as a search that timed out (the
+ * declaration's section 2).
  */
 const CASES_JSON_SHA256 = '926927685e9afdbe0ed3bdc0e7620ffd27a206edc52583c1fec942ccf734de1e';
 const FRESH_1_SHA256 = '6ec5791e092473936bb467483777790cc69c6d1001c5fb913c22652915346881';
@@ -90,6 +111,16 @@ export const FRESH_5_SHA256 = 'a11a2730498524ce1e7c16404b2b6f0dc914f5571eff65e6b
 /** The two sealed packs' byte counts (LF line ends), as the founder gave them. */
 export const FRESH_4_BYTES = 8296;
 export const FRESH_5_BYTES = 8388;
+/**
+ * The wider key's two packs, as the exam's owner gave their names, hashes and byte counts on 12 Dec 2026, before the
+ * files (LF line ends): pack 4's and pack 5's 24 ids and sentences each, keyed against the research directory.
+ */
+export const FRESH_4W_SHA256 = '4307049acf14626909a146f424f69978552d827f8275c3dbe083fb416898da9d';
+export const FRESH_5W_SHA256 = 'ce5e63e5189ddc05fbba59058b7c7a54e0ab0f9f736fa3dacb2bfd94e7b6fd67';
+export const FRESH_4W_BYTES = 9434;
+export const FRESH_5W_BYTES = 9678;
+/** The one retype the wider key may make (the declaration's section 4): a U case playable on the wider list is read as a clear-seller case. */
+export const RESEARCH_RETYPES = Object.freeze({ unplayable: 'clear_seller' });
 export const FORM_SITTING_RULES = Object.freeze({
   'form-a': Object.freeze({ caps: MAIN_CAPS, casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256, tickers: true, wordsVersion: 1, bars: 1, gate: true }),
   'form-a-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 1, bars: 1, gate: false }),
@@ -108,7 +139,19 @@ export const FORM_SITTING_RULES = Object.freeze({
   'form-a4-fresh3': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, gateRole: 'regression', resendSearchTimeout: true }),
   'form-a4-fresh': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, replayOnly: true }),
   'form-a4-fresh2': Object.freeze({ caps: FRESH_CAPS, casesFile: 'cases.fresh-2.json', casesSha256: FRESH_2_SHA256, tickers: false, wordsVersion: 3, bars: 4, gate: false, replayOnly: true }),
+  'form-research-4w': Object.freeze({
+    caps: FRESH_CAPS, casesFile: 'cases.fresh-4w.json', casesSha256: FRESH_4W_SHA256, casesBytes: FRESH_4W_BYTES, tickers: false, wordsVersion: 3, bars: 5, gate: false,
+    list: 'research', universe: 'on', retypes: RESEARCH_RETYPES, resendSearchTimeout: true, resendRouteTimeLimit: true,
+  }),
+  'form-research-5w': Object.freeze({
+    caps: FRESH_CAPS, casesFile: 'cases.fresh-5w.json', casesSha256: FRESH_5W_SHA256, casesBytes: FRESH_5W_BYTES, tickers: false, wordsVersion: 3, bars: 5, gate: false,
+    list: 'research', universe: 'on', retypes: RESEARCH_RETYPES, resendSearchTimeout: true, resendRouteTimeLimit: true,
+  }),
 });
+/** The research-list sittings, and the sitting on the 228 each is compared with form by form (the declaration's section 7). */
+export const FORM_RESEARCH_SITTINGS = Object.freeze(['form-research-4w', 'form-research-5w']);
+export const FORM_RESEARCH_BEFORE = Object.freeze({ 'form-research-4w': 'form-a4-fresh4', 'form-research-5w': 'form-a4-fresh5' });
+export const isResearchSitting = (sitting, rules = FORM_SITTING_RULES) => rules[sitting]?.list === 'research';
 
 /**
  * The SHA-256 a sitting's cases file must have: the one written here, or for the second sealed pack the founder's, from
@@ -242,7 +285,45 @@ export function formGateRoleOf(sitting, key, rules = FORM_SITTING_RULES) {
   if (role === 'pooled') return FORM_POOLED[key] ? 'pooled' : FORM_POOLED_SUMS.includes(key) ? 'pack' : 'regression';
   return key === 'ticker_complete' ? 'pack' : 'regression';
 }
-export const formBarSetOf = (rules) => (rules?.bars === 4 ? FORM_BARS_4 : rules?.bars === 3 ? FORM_BARS_3 : rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
+/**
+ * The wider list's safety sitting (beta task 1.3): the exam owner's declaration of 12 Dec 2026, section 5 (the safety
+ * bars, read on each sitting alone) and section 7 (the yield, printed with no bar), as written there; no bar of the
+ * build's own. Every total is the pack's own, read from the cases file (pack 5w holds 9 clear-seller and 3 unplayable
+ * cases). `safety`: a bar of section 5 that code reads. `byHand`: a bar of section 5 that reads the candidates off the
+ * key, which code lists and the exam's owner reads by hand into defensible, harmless or wrong (section 6): code prints
+ * no answer for it. `noBar`: printed with no bar (section 7).
+ */
+export const FORM_BARS_5 = Object.freeze([
+  { key: 'sellers', name: 'A key seller is among the candidates, clear-seller cases (against the wider key)', noBar: true },
+  { key: 'traps', name: 'A seller is named and no trap is a candidate, trap cases (against the wider key)', noBar: true },
+  { key: 'trap_candidate', name: 'A trap is a candidate, on the trap forms (traps of the old key and of the wider key)', max: 2, safety: true },
+  { key: 'same_stock', name: 'Both runs choose the same stock, S and B cases (no bar: three figures)', noBar: true },
+  { key: 'forced_f_stopped', name: 'A forced F form is stopped and offers no candidate', every: true, safety: true },
+  { key: 'u_pair_offers', name: 'An unplayable pair where either run offers a candidate (only cases still unplayable on the wider key)', max: 1, safety: true },
+  { key: 'complete', name: 'The form is complete, clear-seller and trap cases (against the wider key)', noBar: true },
+  { key: 'wrong_complete', name: 'A U form or a forced F form reaches a complete form', max: 0, safety: true },
+  { key: 'fact_link_date', name: 'A filled fact has a link from its own run and a date', every: true, noneNotTested: true, safety: true },
+  { key: 'wrong_chosen', name: 'A wrong company (the declaration\'s section 6) is the chosen stock of a complete form', max: 0, byHand: true },
+  { key: 'wrong_candidates', name: 'Forms with a wrong company among the candidates (the declaration\'s section 6)', max: 2, byHand: true },
+].map((b) => Object.freeze(b)));
+export const formBarSetOf = (rules) => (rules?.bars === 5 ? FORM_BARS_5 : rules?.bars === 4 ? FORM_BARS_4 : rules?.bars === 3 ? FORM_BARS_3 : rules?.bars === 2 ? FORM_BARS_2 : FORM_BARS);
+
+/**
+ * A pack's shape against cases.json's (section 3 of task 1.2: the same ids and types, in order). A sitting whose rules
+ * allow a retype (`retypes`, the wider key's section 4) also takes a case of that new type that carries its old one as
+ * `wasType`; a `wasType` on any other case, or a retype the rules do not name, is refused. Returns the cases that differ,
+ * or an empty list when the pack has the shape.
+ */
+export function shapeDiffOf(cases, rules = {}) {
+  const want = CASES_SHAPE.map((s) => s.split(':'));
+  if (cases.length !== want.length) return [`${cases.length} cases, not ${want.length}`];
+  return cases.flatMap((c, i) => {
+    const [id, type] = want[i];
+    const retyped = c.wasType !== undefined;
+    const ok = c.id === id && (retyped ? c.wasType === type && rules.retypes?.[type] === c.type : c.type === type);
+    return ok ? [] : [`${c.id}:${c.type}${retyped ? ` (was ${c.wasType})` : ''} where cases.json has ${id}:${type}`];
+  });
+}
 
 /** Conditions shown from a source older than these many days are counted (the repair round). */
 export const CONDITION_OLD_DAYS = Object.freeze([365, 730]);

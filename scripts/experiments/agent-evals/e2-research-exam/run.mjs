@@ -32,20 +32,21 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlink
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, HALT_AFTER_UNCOUNTED, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID, uncountedForTheApi } from './definitions.mjs';
-import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST } from './seams.mjs';
+import { ACTION_WORST, AGENT_DOC, AGENT_ID, BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CAPS, CASES, EXPERIMENT, HALT_AFTER_UNCOUNTED, HERE, OUTPUT_ROOT, SCRIPT_MODES, PLAYER_UID, uncountedForTheApi } from './definitions.mjs';
+import { seam, makeLedger, installFetchGuard, fakeModel, fakeSearch, resetHalt, MODEL_HOST, SEARCH_HOST, HELD_UNIVERSE_MODE } from './seams.mjs';
 import { windowAt, investigationWindow, otherLocks, outputParents, benchLock, benchDirOf, takeOwnLock, envFileOf, prepareRealEnv } from './runtime.mjs';
 import { runInvestigation } from './harness.mjs';
 import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256, CASES_LF_BYTES } from './definitions.mjs';
-import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, CASES_SHAPE, shapeOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS } from './formDefinitions.mjs';
+import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, shapeDiffOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS, FORM_RESEARCH_BEFORE } from './formDefinitions.mjs';
 import { runFormInvestigation } from './formHarness.mjs';
 import { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, snapshotSha256, snapshotCoverOf } from './formSeams.mjs';
 import { closeDayBefore } from './fetchMarketSnapshot.mjs';
 import { etDateOf } from '../../../../api/_utils/sharedResearch/session.js';
-import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf, formBars2Of, formExtras2Of } from './formCounts.mjs';
+import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf, formBars2Of, formExtras2Of, formResearchBarsOf, formResearchExtrasOf, researchListHeldOf, replyCutOf } from './formCounts.mjs';
 import { formCountsMarkdown } from './formReport.mjs';
+import { universeModeNow } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
 import { FORM_WORDS_VERSION } from '../../../../src/constants/sharedResearch.js';
 
@@ -85,13 +86,35 @@ export function planOf(nCases = CASES.length, runs = 2) {
  * { mode: 'dry'|'real', script: 'letter'|'follow', outName, runs: [1,2], caseIds?: string[], caps?, waitMinutes?, log?,
  *   sitting?: one of SITTINGS (default the first) }.
  * The exam's own test rows also pass: `outRoot` (a temporary folder), `dryModel` / `drySearch` (dry only), `readEnvText`
- * and `world` ({ locksOf, windowOf, sendWindowOf, benchOf, sleep }) in place of the machine's.
+ * and `world` ({ locksOf, windowOf, sendWindowOf, benchOf, sleep }) in place of the machine's; and `formRules` (dry
+ * only: a form sitting's rules in place of its own, so a row can run a research-list sitting's path on a pack in the
+ * folder before the wider key's files exist; a real run refuses it).
  */
 export async function runExam(deps, opts) {
+  // the wider list's switch as the exam holds it (beta task 1.3, the founder's ruling 3): the sitting's own value (a
+  // research-list sitting's 'on'), else 'founder', set before anything reads a flag or writes modes.json, and put back
+  // when the run ends however it ends, so no later run or test row reads it (mocks.mjs heldFlags and formFlags)
+  if (opts?.formRules && opts.mode !== 'dry') throw new Error('e2: only a dry run takes a sitting\'s rules in place of its own; nothing sent');
+  const rules = isFormSitting(opts?.sitting) ? opts?.formRules ?? FORM_SITTING_RULES[opts.sitting] : null;
+  try {
+    // every entry holds the switch (review B2): the flags it hands in, and the route's own read of the switch, follow
+    // the exam's held value, never main's literal (holdsSwitchOf)
+    const holds = holdsSwitchOf(deps?.flags);
+    seam.universeMode = rules?.universe ?? HELD_UNIVERSE_MODE;
+    if (!holds) throw new Error('e2: this entry\'s flags do not hold the wider list\'s switch (mocks.mjs heldFlags or formFlags, vi.mock of sharedResearchFlags.js), or the route\'s own read does not follow it; nothing sent');
+    return await runExamHeld(deps, opts);
+  } finally {
+    seam.universeMode = HELD_UNIVERSE_MODE;
+  }
+}
+
+async function runExamHeld(deps, opts) {
   const { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags } = deps;
   // a form sitting (beta task 1.2) has its own caps, cases, driver and counts; the first two run exactly as before
   const form = isFormSitting(opts.sitting);
-  const formRules = form ? FORM_SITTING_RULES[opts.sitting] : null;
+  const formRules = form ? opts.formRules ?? FORM_SITTING_RULES[opts.sitting] : null;
+  // beta task 1.3: every form of a research-list sitting opens on the research list and must keep it at every step
+  const researchSitting = form && formRules.list === 'research';
   const { mode, script, outName, runs = [1, 2], caseIds = null, caps = form ? formRules.caps : CAPS, waitMinutes = 150, log = console.log, idOf = randomUUID } = opts;
   const { readEnvText = () => readFileSync(envFileOf(), 'utf8'), outRoot = OUTPUT_ROOT } = opts;
   // the founder's two cheap rulings, as settings (each pinned in the folder's modes.json): which runs the blind packet
@@ -114,7 +137,7 @@ export async function runExam(deps, opts) {
   if (form && mode === 'real' && formRules.replayOnly) throw new Error(`e2: the sitting ${sitting} replays saved replies only and never runs real; nothing sent`);
   // the third repair round runs on the same words as the second's sittings: those ran, and never run real again
   if (form && mode === 'real' && FORM_CLOSED_SITTINGS.includes(sitting)) throw new Error(`e2: the sitting ${sitting} ran in the second repair round and never runs real again; nothing sent`);
-  if (form) checkFormSitting({ sitting, script, caps, flags, casesRawSha256: CASES_RAW_SHA256 });
+  if (form) checkFormSitting({ sitting, script, caps, flags, rules: formRules, casesRawSha256: CASES_RAW_SHA256 });
   else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
   const dir = path.join(root, outName);
@@ -147,6 +170,8 @@ export async function runExam(deps, opts) {
       marketSnapshot: { sha256: market.sha256, closeDate: market.snapshot.closeDate, earnings: [market.snapshot.earnings.from, market.snapshot.earnings.to], source: market.snapshot.source ?? null },
       // the repair round's sittings pin the form's words, their bar set and the hash the cases were checked against
       ...(formRules.bars >= 2 ? { wordsVersion: FORM_WORDS_VERSION, bars: formRules.bars, casesSha256Pinned: pinnedCasesSha256Of(formRules) } : {}),
+      // beta task 1.3: a research-list sitting names its list (every case opens on it); the held switch is above
+      ...(researchSitting ? { list: formRules.list } : {}),
     } : {}),
   };
   const modesFile = path.join(dir, 'modes.json');
@@ -241,8 +266,12 @@ export async function runExam(deps, opts) {
           writeFileSync(partialFile(id), json({ id, startedAt }));
           const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
             handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
-          }, { caseRow: c, run, mode: script, runMode: mode });
-          const haltedWhy = haltOf(record);
+          }, { caseRow: c, run, mode: script, runMode: mode, ...(researchSitting ? { list: formRules.list } : {}) });
+          // beta task 1.3: a form of a research-list sitting that did not open on the research list, or did not keep it at
+          // every step, means the sitting is not on the list it is read against: the run halts there (its .partial.json
+          // stays, no record), and the founder decides. A refused open opened nothing: not counted, as on any sitting
+          const lost = researchSitting ? researchListHeldOf(record) : null;
+          const haltedWhy = haltOf(record) ?? (lost?.held === false ? `research_list_not_held_${lost.where}` : null);
           if (haltedWhy) {
             writeFileSync(partialFile(id), json({ id, startedAt, haltedAt: new Date().toISOString(), why: haltedWhy, record, requests }));
             throw new Error(`e2: halted during ${id} (${haltedWhy}); its .partial.json stays, no record written, nothing more sent — the founder decides`);
@@ -253,12 +282,19 @@ export async function runExam(deps, opts) {
           f = form ? formFactsOf(record) : factsOf(record);
           log(`[e2] ${id}: names [${f.cardNames.join(', ')}] kept [${f.keptSymbols.join(', ')}] steps ${f.stepGoals.join(' > ') || 'none'} (${f.stepOutcomes.join(', ')}) stop ${f.stop}${f.incomplete ? ` | NOT COUNTED: ${f.incomplete}` : ''} | ledger ${ledger.state.calls} calls $${ledger.state.usd.toFixed(3)} ${ledger.state.searches} searches`);
           // the second repair round: a form not counted because a search timed out is sent again once, on the same code,
-          // its first try kept beside it; never twice, and never past the caps
-          if (form && formRules.resendSearchTimeout && f.incomplete && f.stop === 'cut_search_failed' && searchTimedOutOf(record) && !existsSync(firstTryFile(id))
-            && !ledger.room(FORM_ACTION_WORST.form_step)) {
+          // its first try kept beside it; never twice, and never past the caps. Beta task 1.3 (the declaration's section
+          // 2: "a model reply cut by the route's time limit (a 504)"): a research-list sitting also sends again, under the
+          // same rule, a form not counted for a 504 when a step's model reply was cut (its call aborted), at any step
+          // (the refuter's NEW-1). A 504 before any model call, or after a whole reply, is not sent again by itself
+          // (review A5, B1): the page lists it as cut
+          const cutStep = form && formRules?.resendRouteTimeLimit ? replyCutOf(record) : null;
+          const resendWhy = !form || !f.incomplete || existsSync(firstTryFile(id)) || ledger.room(FORM_ACTION_WORST.form_step) ? null
+            : formRules.resendSearchTimeout && f.stop === 'cut_search_failed' && searchTimedOutOf(record) ? 'a search timed out'
+              : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})` : null;
+          if (resendWhy) {
             renameSync(recordFile(id), firstTryFile(id));
             renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
-            log(`[e2] ${id}: a search timed out, so the form is sent again once (its first try kept as records/${id}.first-try.json)`);
+            log(`[e2] ${id}: ${resendWhy}, so the form is sent again once (its first try kept as records/${id}.first-try.json)`);
             continue;
           }
           break;
@@ -304,14 +340,18 @@ export async function runExam(deps, opts) {
     : null;
   if (marked) writeFileSync(path.join(dir, 'founder-agreement.json'), json(marked.agreement));
   const bars2 = form && formRules.bars >= 2;
-  const bars = form ? (bars2 ? formBars2Of : formBarsOf)(facts, { tickers: formRules.tickers, barSet: formBarSetOf(formRules) }) : null;
-  // the forms sent again once after a search timed out (their first tries, kept beside their records)
-  const resent = readdirSync(path.join(dir, 'records')).filter((x) => /^[A-Z]\d-r[12]\.first-try\.json$/.test(x)).map((x) => x.replace('.first-try.json', '')).sort();
+  // beta task 1.3: a research-list sitting reads the declaration's bars (FORM_BARS_5) on its own pack's totals
+  const bars = !form ? null : formRules.bars === 5 ? formResearchBarsOf(facts) : (bars2 ? formBars2Of : formBarsOf)(facts, { tickers: formRules.tickers, barSet: formBarSetOf(formRules) });
+  // the forms sent again once (their first tries, kept beside their records), each with why, read from its first try
+  const resent = firstTries.map((r) => ({ id: investigationIdOf(r.caseId, r.run), why: resentWhyOf(r) })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const extras = form ? formExtrasOf(facts) : null;
   const extras2 = bars2 ? formExtras2Of(facts) : null;
-  if (form) writeFileSync(path.join(dir, 'bars.json'), json(bars2 ? { bars, extras, extras2 } : { bars, extras }));
+  // the wider key is checked against the old key of the same pack (formCounts.mjs wideKeyCheckOf; printed, never refused)
+  const beforeCases = form && formRules.bars === 5 && FORM_RESEARCH_BEFORE[sitting] ? JSON.parse(readFileSync(path.join(HERE, FORM_SITTING_RULES[FORM_RESEARCH_BEFORE[sitting]].casesFile), 'utf8')).cases : null;
+  const extras5 = form && formRules.bars === 5 ? formResearchExtrasOf(facts, { firstTries, before: beforeCases }) : null;
+  if (form) writeFileSync(path.join(dir, 'bars.json'), json(bars2 ? { bars, extras, extras2, ...(extras5 ? { extras5 } : {}) } : { bars, extras }));
   const md = form
-    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting, resent }, barSet: formBarSetOf(formRules), extras2 })
+    ? formCountsMarkdown({ bars, readings, extras, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps, sitting, resent }, barSet: formBarSetOf(formRules), extras2, extras5 })
     : countsMarkdown({ readings, facts, cost, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), caps } });
   writeFileSync(path.join(dir, 'counts.md'), agreementLine ? `${md}\n\n## Flash's marks\n\n${agreementLine}\n` : md);
   if (agreementLine) log(`[e2] ${agreementLine}`);
@@ -334,7 +374,7 @@ export async function runExam(deps, opts) {
   writeFileSync(path.join(dir, 'quoted.json'), json(quotedOf(caseRecords, { skip })));
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
-  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, ...(form ? { bars, extras, ...(extras2 ? { extras2 } : {}), market: modes.marketSnapshot } : {}) };
+  return { dir, sitting, ledgerFile, records, facts, readings, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, ...(form ? { bars, extras, ...(extras2 ? { extras2 } : {}), ...(extras5 ? { extras5 } : {}), market: modes.marketSnapshot, resent } : {}) };
 }
 
 /**
@@ -360,10 +400,16 @@ export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SI
   if (rules.casesBytes !== undefined && casesLfBytes !== rules.casesBytes) {
     throw new Error(`e2: the sitting ${sitting} runs ${rules.casesFile} of ${rules.casesBytes} bytes (LF line ends); the cases loaded are ${casesLfBytes} bytes; nothing sent`);
   }
-  if (shapeOf(cases).join(',') !== CASES_SHAPE.join(',')) {
-    throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply; nothing sent`);
+  const shape = shapeDiffOf(cases, rules);
+  if (shape.length) {
+    throw new Error(`e2: the cases of ${casesFile} do not have cases.json's ids and types (section 3), so the bars would not apply (${shape.join('; ')}); nothing sent`);
   }
   if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the form sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
+  // beta task 1.3: a research-list sitting reads the wider list's switch at the value it holds, through the exam's flags
+  // mock (an entry whose flags are main's own reads the literal there instead)
+  if (rules.list === 'research' && flags?.SHARED_RESEARCH_UNIVERSE_MODE !== rules.universe) {
+    throw new Error(`e2: the research-list sitting ${sitting} needs the wider list's switch held at '${rules.universe}' in the exam's process (mocks.mjs formFlags); it reads '${flags?.SHARED_RESEARCH_UNIVERSE_MODE}'; nothing sent`);
+  }
   if (script !== FORM_SCRIPT) throw new Error(`e2: the form path runs the script ${FORM_SCRIPT} (the player confirms the agent's own pick), not ${script}; nothing sent`);
   for (const k of ['calls', 'usd', 'searches']) {
     if (!(caps?.[k] <= rules.caps[k])) throw new Error(`e2: the caps of ${sitting} may only be lowered (${k} ${caps?.[k]} over ${rules.caps[k]}); nothing sent`);
@@ -442,11 +488,35 @@ export function searchTimedOutOf(record) {
   return (record?.steps ?? []).some((s) => (s.searches ?? []).some((x) => x?.sent && x.error && String(x.error?.message ?? x.error) === 'Exa timeout'));
 }
 
+/**
+ * Whether an entry holds the wider list's switch (review B2): the flags it hands in read a value no sitting holds when
+ * the exam's seam is set to it, and the route's own read (sessionUniverse.js universeModeNow) follows the seam to 'off'
+ * and to 'on' (the refuter's NEW-2: an entry that hands in the exam's flags but leaves the route on main's literal).
+ * `routeModeNow` is for the row only. The seam is left at the last value tried: the caller sets it after.
+ */
+export function holdsSwitchOf(flags, routeModeNow = universeModeNow) {
+  seam.universeMode = 'held-by-the-exam';
+  const handed = flags?.SHARED_RESEARCH_UNIVERSE_MODE === 'held-by-the-exam';
+  const route = ['off', 'on'].map((v) => { seam.universeMode = v; return routeModeNow() === v; }).every(Boolean);
+  return handed && route;
+}
+
+/**
+ * Why a form was sent again, read from its first try (beta task 1.3: each listed under its true reason): a search that
+ * timed out, or a model reply the route's time limit cut (a 504, the declaration's section 2; formCounts.mjs
+ * replyCutOf). A first try that shows neither says so.
+ */
+export function resentWhyOf(firstTry) {
+  if (searchTimedOutOf(firstTry)) return 'a search timed out';
+  const cut = replyCutOf(firstTry);
+  return cut ? `the route's time limit cut the model's reply (${cut})` : 'neither a search timeout nor a model reply the route\'s time limit cut shows in its first try';
+}
+
 /** Why an investigation's record must not be kept as done: the run halted, or the window or the bench's save cut it. */
 export function haltOf(record) {
   if (seam.halt) return `halted_${seam.halt}`;
   const stop = String(record?.stop ?? '');
-  return /^(halted_|not_sent_(window|bench|halted)$)/.test(stop) ? stop : null;
+  return /^(halted_|not_sent_(window|bench|halted)$|research_list_not_held_)/.test(stop) ? stop : null;
 }
 
 /**

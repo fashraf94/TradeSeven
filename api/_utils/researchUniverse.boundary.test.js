@@ -33,6 +33,10 @@
 // reached only by the research route's form action behind SHARED_RESEARCH_FORM_MODE; the form's test (the directory's
 // names); and the exam's one read-only market snapshot (scripts/experiments/.../fetchMarketSnapshot.mjs: the
 // directory's symbols, so research stocks have a close and an earnings date).
+//
+// Beta task 1.3 (the wider stock list for invited players; the founder's ruling 5) adds EXACTLY this one: the exam's
+// report (scripts/experiments/.../report.mjs: researchNameOf, so a research company on a form's lines prints with its
+// name, as a game company does). A read-only script of the exam; no route, job or screen imports it.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -74,6 +78,8 @@ const ALLOWED = new Set([
   'api/_utils/sharedResearch/form.js',
   'api/_utils/sharedResearch/form.test.js',
   'scripts/experiments/agent-evals/e2-research-exam/fetchMarketSnapshot.mjs',
+  // Beta task 1.3: the exam's report names a research company on a form's lines (the founder's ruling 5).
+  'scripts/experiments/agent-evals/e2-research-exam/report.mjs',
 ]);
 
 /** Build 3b: the switch's own name, set aside before the scan (see the header). */

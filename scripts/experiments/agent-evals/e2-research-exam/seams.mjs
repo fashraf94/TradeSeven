@@ -60,7 +60,16 @@ export const seam = {
    * saved market snapshot (formSeams.mjs marketOfSnapshot). Unset, the form's mock answers that nothing was read.
    */
   market: null,
+  /**
+   * The wider list's switch as the exam holds it (beta task 1.3, the founder's ruling 3): SHARED_RESEARCH_UNIVERSE_MODE,
+   * read through the exam's flags mock (mocks.mjs heldFlags) in place of the literal on main. 'founder' is the state every
+   * sitting before task 1.3 ran under, and every test row reads it unless the row sets another; a research-list sitting
+   * (formDefinitions.mjs `universe: 'on'`) holds 'on' while it runs (run.mjs runExam sets it, then puts 'founder' back).
+   */
+  universeMode: 'founder',
 };
+/** The value the exam holds the wider list's switch at, unless a sitting holds another (seam.universeMode). */
+export const HELD_UNIVERSE_MODE = 'founder';
 
 /** Clear what one investigation records (the ledger, the transports and the halt stay). */
 export function resetRecording() {
