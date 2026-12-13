@@ -18,8 +18,9 @@
 // screen that drops one bad finding instead of failing the step (rule 7); forbiddenIn, strayTickersOf, strayNumberOf
 // and removalUnitsOf read every line the model writes that the player will read, one whole unit at a time (faults 4 to
 // 6); the question goes through investigationQuestion.js proposedQuestionOf with the form's narrow price check (ruling
-// R5). A peer map peer's link sentence and quote are the connections file's own words, shown as the file has them (task
-// 1.4: no model writes a word of them), so these checks do not read them.
+// R5). A peer map peer's quote is its file's own words, shown as the file has them, and its link sentence is either the
+// connections file's own (task 1.4) or one code writes for a customer link (task 1.7, mapLinkWords.js): no model writes
+// a word of either, so these checks do not read them.
 //
 // Nothing here calls a model, reads a store or the network, or reads a clock: the route hands in `nowIso` and `todayEt`.
 
@@ -1061,7 +1062,8 @@ function passTwoOf(kind, output, x) {
  *                        chosen stock, beta task 1.4) only widens the last step's earnings read; nothing here shows it
  *                        to the model
  * @returns {{ ok: true, findings: object[], form: object, text: string, notes: object[], needs: { close: string|null,
- *   earnings: string[]|null } } | { ok: false, rule: string }}
+ *   earnings: string[]|null, earningsFromMap: string[]|null } } | { ok: false, rule: string }}  `earningsFromMap`: the
+ *   symbols at the end of `earnings` that only the map adds; the route reads them apart (earningsWithMapOf)
  */
 export function checkFormTurn(kind, output, ctx) {
   const { form, session, record, items = [], universe = gameUniverse, names = {}, partnerName = null, observation = '' } = ctx;
@@ -1121,6 +1123,7 @@ export function checkFormTurn(kind, output, ctx) {
     needs: {
       close: r.needsClose ?? null,
       earnings: final && next.choice ? earningsSymbolsOf(next, ctx.mapPeers) : null,
+      earningsFromMap: final && next.choice ? earningsSymbolsOf(next, ctx.mapPeers).slice(earningsSymbolsOf(next, null).length) : null,
     },
   };
 }
@@ -1135,6 +1138,20 @@ function earningsSymbolsOf(form, mapPeers) {
   const out = [form.choice.symbol, ...form.fields.peers.items.map((p) => p.symbol)];
   for (const p of mapPeers?.peers ?? []) if (!out.includes(p.symbol)) out.push(p.symbol);
   return out;
+}
+
+/**
+ * The last step's earnings dates when the map adds symbols (task 1.7 review, KB-3): the route reads the step's own
+ * symbols in the request it makes with no map, and the map's symbols in a second request, so a read that fails because
+ * of a map symbol can never take a date away. `own`: the first read's answer; `fromMap`: the second's (null when the map
+ * adds none); `mapSymbols`: the symbols the second read asked for. With no map, or when either read fails, the answer is
+ * the first read's, exactly as with no map; else the first read's dates with the map symbols' own dates beside them.
+ */
+export function earningsWithMapOf(own, fromMap, mapSymbols = []) {
+  if (!fromMap || !own?.ok || !fromMap.ok) return own;
+  const dates = { ...own.dates };
+  for (const s of mapSymbols) if (!Object.hasOwn(dates, s) && Object.hasOwn(fromMap.dates ?? {}, s)) dates[s] = fromMap.dates[s];
+  return { ...own, dates };
 }
 
 // ── the peer map's peers (beta tasks 1.4 and 1.7) ──────────────────────────
@@ -1211,7 +1228,7 @@ export function peersWithMapOf(field, mapPeers, choice) {
   const agentFound = new Set(field.items.map((p) => p.symbol));
   const mapGives = new Set(ordered.map((p) => p.symbol));
   const mapRoom = field.items.some((p) => !mapGives.has(p.symbol)) ? FORM_PEERS_MAX - 1 : FORM_PEERS_MAX;
-  const fromMapOf = (p, reason) => ({ name: p.name, symbol: p.symbol, reason, from: 'map', linkId: p.linkId, otherLinkIds: p.otherLinkIds ?? [] });
+  const fromMapOf = (p, reason) => ({ name: p.name, symbol: p.symbol, reason, from: 'map', source: p.source ?? null, linkId: p.linkId, otherLinkIds: p.otherLinkIds ?? [] });
   const keep = (p, room) => {
     if (items.length >= room) { dropped.push(fromMapOf(p, PEERS_CAPPED)); return; }
     items.push({

@@ -69,6 +69,35 @@ describe('the sentence, every case of the approved words', () => {
   });
 });
 
+describe('the number as printed and the period as written (task 1.7 review, KA-4)', () => {
+  it.each([
+    [0.1 + 0.2, 'Seller Inc got 0.3% of its total revenue from Customer Corp in 2025.'],
+    [27.0000000001, 'Seller Inc got 27% of its total revenue from Customer Corp in 2025.'],
+    [33.333, 'Seller Inc got 33.33% of its total revenue from Customer Corp in 2025.'],
+    [0.005, 'Seller Inc got 0.01% of its total revenue from Customer Corp in 2025.'],
+    [100, 'Seller Inc got 100% of its total revenue from Customer Corp in 2025.'],
+  ])('%s prints with at most two decimals', (value, sentence) => {
+    expect(customerSentenceOf({ figure: fig({ value }) }, NAMES)).toBe(sentence);
+    expect(shareKindOf(fig({ value }))).toBe('share');
+  });
+  it.each([[1e-7], [0.004], [100.004]])('%s prints as no percentage above 0 and at most 100: no number at all, and the cap reads it the same', (value) => {
+    expect(customerSentenceOf({ figure: fig({ value }) }, NAMES)).toBe('Seller Inc named Customer Corp as a major customer in 2025.');
+    expect(shareKindOf(fig({ value }))).toBe(null);
+  });
+  it.each([
+    ['fiscal 2025.', ' in fiscal 2025'],
+    ['FY2025. ', ' in FY2025'],
+    ['  2025  ', ' in 2025'],
+    ['2025...', ' in 2025'],
+    ['...', ''],
+    [' ', ''],
+    ['', ''],
+  ])('the period %j: no full stop of its own, no spaces around it', (period, words) => {
+    expect(customerSentenceOf({ figure: fig({ period }) }, NAMES)).toBe(`Seller Inc got 22% of its total revenue from Customer Corp${words}.`);
+    expect(customerSentenceOf({ figure: fig({ period, value: 0 }) }, NAMES)).toBe(`Seller Inc named Customer Corp as a major customer${words}.`);
+  });
+});
+
 describe('what a figure is: the sentence and the form\'s cap read the same answer', () => {
   it.each([
     [fig(), 'share'],

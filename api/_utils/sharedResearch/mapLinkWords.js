@@ -30,16 +30,18 @@ export const CODE_SENTENCE_KINDS = Object.freeze([MARKET_LINKS]);
 
 /** A figure's base, in the sentence's words: always the seller's own revenue ("its"), never "its revenue" alone. */
 const BASE_WORDS = Object.freeze({ total_revenue: 'its total revenue', product_revenue: 'its product revenue' });
-/** A stated share, by its qualifier. */
+/** A stated share, by its qualifier (the number as printed: printedOf). */
 const STATED = Object.freeze({ exact: (v) => `${v}%`, approximately: (v) => `about ${v}%` });
 /** A floor, by its qualifier: never an exact figure (rule 3). */
 const FLOORS = Object.freeze({ at_least: (v) => `${v}% or more`, more_than: (v) => `more than ${v}%` });
+/** A percentage as the sentence prints it: at most two decimals, no trailing zeros (10.6, 22, never 0.30000000000000004). */
+const printedOf = (v) => Number(v.toFixed(2));
 const own = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
 
 /**
  * What a link's figure is: 'share' (a stated share: exact or approximately), 'floor' (at_least or more_than), or null —
  * no figure, or one the map does not know how to print: another unit or base, another qualifier, or a value that is not
- * a percentage above 0 and at most 100.
+ * a percentage above 0 and at most 100 (above 0 as printed, to two decimals).
  * @param {{ value?: number, unit?: string, qualifier?: string, base?: string } | null} figure
  * @returns {'share' | 'floor' | null}
  */
@@ -47,7 +49,7 @@ export function shareKindOf(figure) {
   if (!figure || typeof figure !== 'object') return null;
   if (figure.unit !== 'percent_of_revenue' || !own(BASE_WORDS, figure.base)) return null;
   const v = figure.value;
-  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > 100) return null;
+  if (typeof v !== 'number' || !Number.isFinite(v) || printedOf(v) <= 0 || v > 100) return null;
   if (own(STATED, figure.qualifier)) return 'share';
   if (own(FLOORS, figure.qualifier)) return 'floor';
   return null;
@@ -59,16 +61,18 @@ export function shareKindOf(figure) {
  *   "{seller} named {customer} as a major customer in {period}."   (no number: anything shareKindOf does not know)
  * The share: "22%" (exact), "about 16%" (approximately), "10% or more" (at_least), "more than 10%" (more_than); a
  * product-revenue base says "its product revenue". A customer the filing names by an approved alias reads
- * "{customer} (named in the filing as {alias})". The period is the figure's own, as written; with none, no " in ...".
+ * "{customer} (named in the filing as {alias})". The period is the figure's own, as written, with no full stop of its own at
+ * the end; with none, no " in ...". The number has at most two decimals.
  * @param {{ figure?: object | null, namedAs?: string | null }} link
  * @param {{ seller: string, customer: string }} names  the names to show (the caller's: listed, or the form's)
  * @returns {string}
  */
 export function customerSentenceOf({ figure = null, namedAs = null } = {}, { seller, customer }) {
   const who = typeof namedAs === 'string' && namedAs ? `${customer} (named in the filing as ${namedAs})` : customer;
-  const period = typeof figure?.period === 'string' && figure.period.trim() ? ` in ${figure.period.trim()}` : '';
+  const written = typeof figure?.period === 'string' ? figure.period.trim().replace(/\.+$/, '').trim() : '';
+  const period = written ? ` in ${written}` : '';
   const kind = shareKindOf(figure);
   if (!kind) return `${seller} named ${who} as a major customer${period}.`;
-  const share = (kind === 'share' ? STATED : FLOORS)[figure.qualifier](figure.value);
+  const share = (kind === 'share' ? STATED : FLOORS)[figure.qualifier](printedOf(figure.value));
   return `${seller} got ${share} of ${BASE_WORDS[figure.base]} from ${who}${period}.`;
 }

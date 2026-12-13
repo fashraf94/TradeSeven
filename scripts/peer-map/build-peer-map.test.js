@@ -623,3 +623,117 @@ describe('the approved alias file, read strictly', () => {
     expect(() => aliasesOf(text)).toThrow(message);
   });
 });
+
+// ── the review's edge cases (task 1.7 review: KA-1, KA-2, KA-3, KA-6, KB-5) ─────────────────────────────────────────
+
+describe('an alias row, however its basis is written (review KA-1)', () => {
+  const noGoogle = APPROVED.filter((a) => a.alias !== 'Google');
+  it.each([['Alias: Google'], ['alias:Google'], ['ALIAS :  Google'], [`${ZWSP}alias: Google${ZWSP}`], ['  alias: Google  ']])('%j is the alias Google: approved, a pair named through it; left out of the file, no pair', (basis) => {
+    const src = kbSource();
+    kbRow(src, TTWO_GOOGL).ticker_basis = basis;
+    expect(linkById(kbMapOf(src).links, TTWO_GOOGL)).toMatchObject({ pair: true, named: { namedAs: 'Google' } });
+    expect(linkById(kbMapOf(src, noGoogle).links, TTWO_GOOGL)).toMatchObject({ pair: false, why: 'alias_not_approved', named: null });
+  });
+  it.each([['alias Google'], ['name_match; alias: Google'], ['via alias'], ['Alias'], ['aliased: Google'], ['alias:']])('%j mentions an alias but names none: alias_not_approved, never the strict test (which Google passes)', (basis) => {
+    const src = kbSource();
+    kbRow(src, TTWO_GOOGL).ticker_basis = basis;
+    expect(linkById(kbMapOf(src).links, TTWO_GOOGL)).toMatchObject({ pair: false, why: 'alias_not_approved', named: null, link: null });
+  });
+  it('the control: a basis with no alias in it is read by the strict test, which Google passes', () => {
+    const src = kbSource();
+    kbRow(src, TTWO_GOOGL).ticker_basis = 'name_match';
+    expect(linkById(kbMapOf(src).links, TTWO_GOOGL)).toMatchObject({ pair: true, named: { namedAs: null } });
+  });
+});
+
+describe('a channel sign, however it is written (review KA-2)', () => {
+  const PG = 'PG/major_customer/walmart-inc/FY2026';
+  const pgWith = (field, value) => {
+    const src = kbSource();
+    if (value === undefined) delete kbRow(src, PG)[field];
+    else kbRow(src, PG)[field] = value;
+    return linkById(kbMapOf(src).links, PG);
+  };
+  it.each([
+    ['customer_kind', 'Platform'], ['customer_kind', ' distributor '], ['customer_kind', `platform${ZWSP}`],
+    ['skeptic_flags', ['Distributor_Not_End_Customer']], ['skeptic_flags', [' distributor_not_end_customer ']], ['skeptic_flags', [`${ZWSP}distributor_not_end_customer`]],
+  ])('%s %j: a channel, so a peer from the seller\'s side only', (field, value) => {
+    expect(pgWith(field, value)).toMatchObject({ sellerSideOnly: true, whenChosen: { PG: 'customer', WMT: null }, relationWhy: 'It names a channel the seller sells through, not an end buyer, so it makes a peer from the seller\'s side only.' });
+  });
+  it.each([['distributor_not_end_customer'], [{ distributor_not_end_customer: true }], [7], [true]])('skeptic flags %j are not a list and cannot be read: a peer from the seller\'s side only, and its reason says why', (flags) => {
+    expect(pgWith('skeptic_flags', flags)).toMatchObject({ sellerSideOnly: true, skepticFlags: [], whenChosen: { PG: 'customer', WMT: null }, relationWhy: 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.' });
+  });
+  it.each([[null], [undefined], [[]], [['receivables_confusion', 7, null]]])('skeptic flags %j hold no channel sign: the relation both ways (the control)', (flags) => {
+    expect(pgWith('skeptic_flags', flags)).toMatchObject({ sellerSideOnly: false, whenChosen: { PG: 'customer', WMT: 'supplier' }, relationWhy: null });
+  });
+});
+
+describe('the alias file\'s edges (review KA-3)', () => {
+  const ONE = [{ alias: 'Google', mapsTo: 'GOOGL' }];
+  it.each([
+    ['a byte-order mark', '\uFEFFalias,maps_to\nGoogle,GOOGL\n'],
+    ['the header in another case', 'Alias,MAPS_TO\nGoogle,GOOGL\n'],
+    ['spaces around each field', ' alias , maps_to \n Google , GOOGL \n'],
+    ['blank lines and a record of blank fields', 'alias,maps_to\n\nGoogle,GOOGL\n,\n\n'],
+    ['an invisible character in a field', `alias,maps_to\n"Google${ZWSP}",GOOGL\n`],
+  ])('%s: not part of the file\'s words', (_, text) => {
+    expect(aliasesOf(text)).toEqual(ONE);
+  });
+  it('a record whose alias is blank but another field is not is still refused', () => {
+    expect(() => aliasesOf('alias,maps_to,note\n ,GOOGL,x\n')).toThrow('empty alias or target');
+  });
+});
+
+describe('ids and the quote word, read strictly (review KA-6)', () => {
+  it('a link_id with spaces around it is refused; two that differ only in case are one id, refused', () => {
+    const padded = kbSource();
+    padded.rows[3].link_id = ` ${padded.rows[3].link_id}`;
+    expect(() => kbMapOf(padded)).toThrow('kb-major-customers row 3 has spaces around its link_id');
+    const cased = kbSource();
+    cased.rows[5].link_id = cased.rows[4].link_id.toUpperCase();
+    expect(() => kbMapOf(cased)).toThrow(`two kb-major-customers rows share the link_id ${cased.rows[5].link_id}`);
+    const conn = source();
+    conn.connections[2].link_id = `${conn.connections[2].link_id} `;
+    expect(() => connectionsMapOf(conn)).toThrow('connection 2 has spaces around its link_id');
+  });
+  it('across the two files, an id that differs only in case is refused', () => {
+    const { sources, aliases } = readSources();
+    const kb = { ...sources[1], json: { ...sources[1].json, rows: [{ ...sources[1].json.rows[0], link_id: source().connections[0].link_id.toUpperCase() }] } };
+    expect(() => peerMapOf([sources[0], kb], { aliases })).toThrow('peer map: connections and kb-major-customers share the link_id');
+  });
+  it.each([[' exact'], ['exact '], ['Exact'], ['EXACT'], ['exact_quote_verified']])('quote_status %j is not the file\'s word: no passage kept, no pair', (status) => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').quote_status = status;
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: false, why: 'quote_not_exact', quote: null, named: null, link: null });
+  });
+  it('an invisible character in the word is stripped, as everywhere in the file: the passage is kept', () => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').quote_status = `exact${ZWSP}`;
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: true, quote: { quoteStatus: 'exact' } });
+  });
+});
+
+describe('a date is kept only when it is a calendar day (review KB-5)', () => {
+  it.each([['2026-02-30'], ['soon'], ['2026-8-4'], [20260804], [null], ['2026-08-04T00:00:00Z']])('a customer link\'s first_public_date %j is kept as none; the row is still a pair', (bad) => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').first_public_date = bad;
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: true, quote: { publishedDate: null }, named: { publishedDate: null } });
+  });
+  it('a connections passage\'s date the same, on the source passage and on an evidence passage', () => {
+    const src = source();
+    for (const row of src.connections) {
+      row.first_public_date = 'soon';
+      for (const e of Array.isArray(row.evidence) ? row.evidence : []) e.source_public_date = '2026-13-01';
+    }
+    const named = connectionsMapOf(src).links.filter((l) => l.pair).map((l) => l.named);
+    // pairs named by the source passage and pairs named by an evidence passage, every date none
+    expect(named.some((n) => n.passage === 'source_passage')).toBe(true);
+    expect(named.some((n) => n.passage !== 'source_passage')).toBe(true);
+    expect(named.map((n) => n.publishedDate).every((d) => d === null)).toBe(true);
+    // the control: as the file has them, every pair's date is a day
+    expect(CONN_LINKS.filter((l) => l.pair).every((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.named.publishedDate))).toBe(true);
+  });
+  it('the control: a calendar day is kept as written', () => {
+    expect(linkById(kbMapOf(kbSource()).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ quote: { publishedDate: '2026-08-04' } });
+  });
+});

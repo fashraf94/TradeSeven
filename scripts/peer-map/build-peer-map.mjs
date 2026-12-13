@@ -27,8 +27,9 @@
 //     QUOTE_WORDS: `exact_quote_verified` in the connections file, `exact` in a market-links file). The word is stored as
 //     the file has it; one file's word is never accepted for the other's.
 //   - A field this script does not know is ignored, never a reason to refuse the file. A file whose structure is broken
-//     (no list of links, a link with no id, two links with one id, a market-links file whose `schema` is not its kind) is
-//     refused: nothing could be kept and marked.
+//     (no list of links, a link with no id or one with spaces around it, two links with one id, compared without case,
+//     a market-links file whose `schema` is not its kind) is refused: nothing could be kept and marked.
+//   - A date is kept only when it is a calendar day (form.js isCalendarDay); any other is null, so it never orders a peer.
 //   - Invisible format characters (Unicode Cf: U+200B and the like) are stripped from every text kept, before the name
 //     test and before display. Nothing else changes: U+00A0, line breaks and quote marks stay as the file has them.
 //
@@ -48,8 +49,11 @@
 //   2. a listed company at both ends: a ticker, never an ORG: id (else one_end: an unnamed customer, a government, a
 //      company on no list);
 //   3. two companies (else same_company), the seller the payee and the customer the payer (else not_seller_and_customer);
-//   4. `quote_status` exact, with a passage (else quote_not_exact; the passage is then never stored);
-//   5. a passage that names the customer. A row whose `ticker_basis` is `alias: <name>` names it only through that alias
+//   4. `quote_status` exact, exactly (spaces around it are not the file's word), with a passage (else quote_not_exact;
+//      the passage is then never stored);
+//   5. a passage that names the customer. A row whose `ticker_basis` is `alias: <name>` (read after invisible characters
+//      are stripped, without case; any basis that mentions an alias is an alias row, and one that does not parse is
+//      alias_not_approved, never the strict test) names it only through that alias
 //      (rule 7, the founder's answer 5c): the exact alias is in the approved alias file, maps to the row's
 //      `other_company_ticker`, and its exact characters are in the passage once invisible characters are stripped (else
 //      alias_not_approved or alias_not_in_passage); the link records it as `namedAs`, and the peer shows its listed name.
@@ -57,8 +61,9 @@
 //      connections file's former names are its own: an alias comes only from the approved file.
 // The relation: from the seller's side the customer is a `customer`; from the customer's side the seller is a
 // `supplier` — except when the row names a channel the seller sells through, not an end buyer (`customer_kind` platform
-// or distributor, or the skeptic flag distributor_not_end_customer, either sign): then a peer from the seller's side only
-// (`sellerSideOnly`). Every row keeps its figure, customer_kind, skeptic flags, ticker_basis, part_of, expires_on and, when
+// or distributor, or the skeptic flag distributor_not_end_customer, either sign, each read without case once invisible
+// characters are stripped; skeptic flags that are not a list cannot be read, so the row counts as a channel): then a peer
+// from the seller's side only (`sellerSideOnly`). Every row keeps its figure, customer_kind, skeptic flags, ticker_basis, part_of, expires_on and, when
 // its quote_status is exact, its passage (`quote`); a pair also keeps its naming passage (`named`) and its sentence
 // (`link`), written by mapLinkWords.js customerSentenceOf with the listed names.
 //
@@ -117,23 +122,32 @@ export const MAJOR_CUSTOMER = 'major_customer';
 export const CHANNEL_KINDS = Object.freeze(['platform', 'distributor']);
 /** The skeptic flag that says the same (either sign makes the row a peer from the seller's side only). */
 export const CHANNEL_FLAG = 'distributor_not_end_customer';
-/** The words a market-links row's ticker_basis starts with when its customer is named through an alias. */
-export const ALIAS_BASIS = 'alias:';
+/** Any ticker_basis that mentions an alias is an alias row (read without case, invisible characters stripped), so a
+ * basis written another way fails closed: it never falls back to the strict name test. */
+export const ALIAS_ROW = /alias/i;
+/** An alias row's alias: the text after a leading "alias:", however spaced or cased; one that does not parse names none. */
+export const ALIAS_OF = /^alias\s*:(.*)$/is;
 
 /** Every invisible format character (Unicode Cf) removed; nothing else changed. */
 export const strippedOf = (s) => (typeof s === 'string' ? s.replace(/\p{Cf}/gu, '') : null);
 const textOf = (v) => (typeof v === 'string' ? strippedOf(v) : null);
 const idOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+/** A code word: invisible characters stripped, spaces trimmed; null when empty. */
+const wordOf = (v) => idOf(textOf(v));
+/** The same code word, without case. */
+const isWord = (v, word) => typeof v === 'string' && v.toLowerCase() === word;
+/** A date, kept only when it is a calendar day. */
+const dayOf = (v) => (isCalendarDay(v) ? v : null);
 const shaOf = (text) => createHash('sha256').update(text).digest('hex');
 
 // ── the connections file (task 1.4) ─────────────────────────────────────────
 
 /** A link's passages in the order they are tried: source_passage, then the evidence passages in file order. */
 function passagesOf(row) {
-  const out = [{ passage: SOURCE_PASSAGE, text: textOf(row.source_passage), url: idOf(row.source_url), publishedDate: idOf(row.first_public_date), quoteStatus: idOf(row.quote_status) }];
+  const out = [{ passage: SOURCE_PASSAGE, text: textOf(row.source_passage), url: idOf(row.source_url), publishedDate: dayOf(row.first_public_date), quoteStatus: idOf(row.quote_status) }];
   for (const e of Array.isArray(row.evidence) ? row.evidence : []) {
     if (!e || typeof e !== 'object') continue;
-    out.push({ passage: idOf(e.passage_id), text: textOf(e.passage), url: idOf(e.source_url), publishedDate: idOf(e.source_public_date), quoteStatus: idOf(e.quote_status) });
+    out.push({ passage: idOf(e.passage_id), text: textOf(e.passage), url: idOf(e.source_url), publishedDate: dayOf(e.source_public_date), quoteStatus: idOf(e.quote_status) });
   }
   return out.filter((p) => p.text);
 }
@@ -196,8 +210,9 @@ function rowsOf(list, what) {
   const seen = new Set();
   return list.map((row, i) => {
     if (!row || typeof row !== 'object' || typeof row.link_id !== 'string' || !row.link_id.trim()) throw new Error(`peer map: ${what} ${i} has no link_id`);
-    if (seen.has(row.link_id)) throw new Error(`peer map: two ${what}s share the link_id ${row.link_id}`);
-    seen.add(row.link_id);
+    if (row.link_id !== row.link_id.trim()) throw new Error(`peer map: ${what} ${i} has spaces around its link_id ${JSON.stringify(row.link_id)}`);
+    if (seen.has(row.link_id.toLowerCase())) throw new Error(`peer map: two ${what}s share the link_id ${row.link_id}`);
+    seen.add(row.link_id.toLowerCase());
     return row;
   });
 }
@@ -238,8 +253,8 @@ function figureOf(f) {
  * in the passage; { why } when it is not; undefined when the row is not an alias row.
  */
 function aliasNamingOf(basis, customer, text, aliases) {
-  if (!basis || !basis.startsWith(ALIAS_BASIS)) return undefined;
-  const alias = basis.slice(ALIAS_BASIS.length).trim();
+  if (!basis || !ALIAS_ROW.test(basis)) return undefined;
+  const alias = ALIAS_OF.exec(basis)?.[1].trim() ?? '';
   const approved = alias ? aliases.find((a) => a.alias === alias) : null;
   if (!approved || approved.mapsTo !== customer) return { why: 'alias_not_approved' };
   if (!text.includes(alias)) return { why: 'alias_not_in_passage' };
@@ -252,14 +267,16 @@ function marketLinkOf(row, source, aliases) {
   const customer = listedOf(row.other_company_ticker);
   const otherTicker = idOf(row.other_company_ticker);
   const otherName = textOf(row.other_company);
-  const customerKind = idOf(row.customer_kind);
-  const skepticFlags = Array.isArray(row.skeptic_flags) ? row.skeptic_flags.filter((s) => typeof s === 'string').map(strippedOf) : [];
+  const customerKind = wordOf(row.customer_kind);
+  // skeptic flags that are there but not a list cannot be read: the row counts as a channel (fails closed)
+  const flagsRead = row.skeptic_flags === undefined || row.skeptic_flags === null || Array.isArray(row.skeptic_flags);
+  const skepticFlags = Array.isArray(row.skeptic_flags) ? row.skeptic_flags.map(wordOf).filter(Boolean) : [];
   const figure = figureOf(row.figure);
-  const tickerBasis = idOf(row.ticker_basis);
-  const quoteStatus = idOf(row.quote_status);
+  const tickerBasis = wordOf(row.ticker_basis);
+  const quoteStatus = textOf(row.quote_status);
   const text = textOf(row.source_passage);
-  const quote = quoteStatus === EXACT && text ? { passage: SOURCE_PASSAGE, quote: text, url: idOf(row.source_url), publishedDate: idOf(row.first_public_date), quoteStatus } : null;
-  const sellerSideOnly = CHANNEL_KINDS.includes(customerKind) || skepticFlags.includes(CHANNEL_FLAG);
+  const quote = quoteStatus === EXACT && text ? { passage: SOURCE_PASSAGE, quote: text, url: idOf(row.source_url), publishedDate: dayOf(row.first_public_date), quoteStatus } : null;
+  const sellerSideOnly = !flagsRead || CHANNEL_KINDS.some((k) => isWord(customerKind, k)) || skepticFlags.some((f) => isWord(f, CHANNEL_FLAG));
   const base = {
     linkId: row.link_id,
     source,
@@ -296,7 +313,8 @@ function marketLinkOf(row, source, aliases) {
     why: null,
     named: { ...quote, namedAs },
     whenChosen: { [seller]: 'customer', [customer]: sellerSideOnly ? null : 'supplier' },
-    relationWhy: sellerSideOnly ? 'It names a channel the seller sells through, not an end buyer, so it makes a peer from the seller\'s side only.' : null,
+    relationWhy: !sellerSideOnly ? null : flagsRead ? 'It names a channel the seller sells through, not an end buyer, so it makes a peer from the seller\'s side only.'
+      : 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.',
   };
 }
 
@@ -348,19 +366,25 @@ function csvRecordsOf(text) {
 
 /**
  * The approved aliases, from the alias file's text: [{ alias, mapsTo }], in the file's order. Columns are read by their
- * header (`alias`, `maps_to`; any other column is ignored). Refused when broken: no such header, a row with another
- * number of fields, an empty alias or target, or one alias approved for two targets.
+ * header (`alias`, `maps_to`, without case; any other column is ignored). Each field is read with invisible characters
+ * (a byte-order mark among them) stripped and spaces around it trimmed; a record of blank fields is skipped. Refused when
+ * broken: no such header, a row with another number of fields, an empty alias or target, or one alias approved for two
+ * targets.
  */
 export function aliasesOf(text) {
-  const [header, ...rows] = csvRecordsOf(String(text ?? ''));
-  const at = (name) => (header ?? []).indexOf(name);
+  // a byte-order mark and invisible characters are not part of any field; spaces around a field are not either, and a
+  // record of blank fields is skipped like an empty line
+  const cell = (s) => strippedOf(s).trim();
+  const [header, ...rows] = csvRecordsOf(String(text ?? '')).map((r) => r.map(cell)).filter((r) => r.some(Boolean));
+  const names = (header ?? []).map((h) => h.toLowerCase());
+  const at = (name) => names.indexOf(name);
   if (at('alias') < 0 || at('maps_to') < 0) throw new Error(`peer map: ${ALIASES.file} has no alias and maps_to columns`);
   const out = [];
   rows.forEach((r, i) => {
     if (r.length !== header.length) throw new Error(`peer map: ${ALIASES.file} row ${i + 1} has ${r.length} fields, not ${header.length}`);
     const alias = r[at('alias')];
-    const mapsTo = r[at('maps_to')].trim();
-    if (!alias.trim() || !mapsTo) throw new Error(`peer map: ${ALIASES.file} row ${i + 1} has an empty alias or target`);
+    const mapsTo = r[at('maps_to')];
+    if (!alias || !mapsTo) throw new Error(`peer map: ${ALIASES.file} row ${i + 1} has an empty alias or target`);
     const held = out.find((a) => a.alias === alias);
     if (held && held.mapsTo !== mapsTo) throw new Error(`peer map: ${ALIASES.file} approves "${alias}" for both ${held.mapsTo} and ${mapsTo}`);
     if (!held) out.push({ alias, mapsTo });
@@ -407,8 +431,8 @@ export function peerMapOf(sources, { aliases = [] } = {}) {
     if (!read) throw new Error(`peer map: ${s.id} is of no known kind (${s.reader})`);
     const part = read(s.json, { id: s.id, aliases });
     for (const l of part.links) {
-      if (owner.has(l.linkId)) throw new Error(`peer map: ${owner.get(l.linkId)} and ${s.id} share the link_id ${l.linkId}`);
-      owner.set(l.linkId, s.id);
+      if (owner.has(l.linkId.toLowerCase())) throw new Error(`peer map: ${owner.get(l.linkId.toLowerCase())} and ${s.id} share the link_id ${l.linkId}`);
+      owner.set(l.linkId.toLowerCase(), s.id);
     }
     return { s, part };
   });

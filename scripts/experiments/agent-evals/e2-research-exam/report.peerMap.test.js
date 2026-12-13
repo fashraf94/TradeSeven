@@ -53,6 +53,12 @@ describe('a customer link\'s sentence, written by code (beta task 1.7)', () => {
   it('the report reads it as the map\'s sentence', () => {
     expect(peersLine(formWith([KB]))).toBe(`- Peers: WMT (Walmart Inc.): from the peer map: ${KB.link}`);
   });
+  it('a map peer is labelled with the name its sentence uses, the form\'s, never the directory\'s (review KB-7)', () => {
+    const stored = { ...KB, name: 'Walmart (as the store names it)', link: 'Procter & Gamble Company got about 16% of its total revenue from Walmart (as the store names it) in fiscal year 2026.' };
+    expect(peersLine(formWith([stored]))).toBe(`- Peers: WMT (Walmart (as the store names it)): from the peer map: ${stored.link}`);
+    // a research peer keeps the directory's label, as before
+    expect(peersLine(formWith([{ ...RESEARCH, name: 'Eaton (as the store names it)' }]))).toBe('- Peers: ETN (Eaton Corporation PLC): Eaton sells the switchgear.');
+  });
   it('the stale-year scan never reads it, though it names a year; it reads every line of the model\'s beside it', () => {
     expect(/\b2026\b/.test(KB.link)).toBe(true);
     expect(formTextsOf(formWith([KB]))).toEqual([]);

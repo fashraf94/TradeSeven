@@ -63,7 +63,7 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
 });
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => state.closeAnswer ?? { ok: true, close: 400, date: '2026-12-09' },
-  readEarningsDates: async (args) => { state.earnings.push(args); return state.earningsAnswer ?? { ok: true, dates: {} }; },
+  readEarningsDates: async (args) => { state.earnings.push(args); return (typeof state.earningsAnswer === 'function' ? state.earningsAnswer(args) : state.earningsAnswer) ?? { ok: true, dates: {} }; },
 }));
 // the reader, watched: every call of every function it exports is counted (`mapCalls`) with the number of model turns
 // before it, and peerMapPeersOf's with its arguments (`mapReads`); `mapEmpty` makes it hold nothing; `mapThrow` names a
@@ -125,6 +125,24 @@ const CEG_FILL = ({ peers = 2 } = {}) => turnOk({
   plain: 'Constellation Energy reported higher earnings.',
 });
 
+/** A United Parcel Service fill: the map gives Amazon as its customer (a customer link, task 1.7). */
+const UPS_FILL = ({ peers = 2 } = {}) => turnOk({
+  findings: [
+    { tempId: 't1', kind: 'earnings_fact', fact: 'United Parcel Service reported third-quarter revenue down 4 percent.', symbol: 'UPS', company: 'United Parcel Service', item: 1, date: null },
+    { tempId: 't2', kind: 'coverage', fact: 'FedEx delivers parcels in competition with United Parcel Service.', symbol: 'FDX', company: 'FedEx', item: 2, date: null },
+    { tempId: 't3', kind: 'relationship', fact: 'Boeing supplies cargo aircraft to United Parcel Service.', symbol: 'BA', company: 'Boeing', item: 3, date: null },
+  ],
+  question: "Will United Parcel Service's revenue keep falling next year?",
+  fact: 't1',
+  wrongIf: { text: "United Parcel Service's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
+  peers: [
+    { name: 'FedEx', symbol: 'FDX', relation: 'competitor', why: 'FedEx competes with United Parcel Service for parcel customers.', ref: 't2' },
+    { name: 'Boeing', symbol: 'BA', relation: 'supplier', why: 'Boeing supplies the cargo aircraft United Parcel Service flies.', ref: 't3' },
+  ].slice(0, peers),
+  whatToCheck: "Whether United Parcel Service's revenue keeps falling.",
+  plain: 'United Parcel Service reported lower revenue.',
+});
+
 beforeEach(() => {
   env = makeSrFirestore({ 'agents/agent-1': AGENT });
   Object.assign(state, {
@@ -183,9 +201,10 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     expect(state.mapCalls.map((c) => [c.fn, c.turnsBefore])).toEqual([['peerMapSymbolsOf', 1], ['peerMapPeersOf', 1]]);
     const [{ args: [symbol, opts], turnsBefore }] = state.mapReads;
     expect([symbol, opts.universe, opts.todayEt, turnsBefore]).toEqual(['CEG', gameUniverse, todayEt, 1]);
-    // the last step's earnings read names the map's peer, in the same one read
-    expect(state.earnings).toHaveLength(1);
-    expect(state.earnings[0].symbols).toEqual(['CEG', 'ETN', 'GEV', 'MSFT']);
+    // the last step's earnings reads: the step's own symbols, the read it makes with no map, then the map's peer in a read
+    // of its own (task 1.7 review, KB-3), so a read that fails for a map symbol never takes a date away
+    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
+    expect(state.earnings[1]).toMatchObject({ from: state.earnings[0].from, to: state.earnings[0].to });
     const peers = r.body.form.fields.peers;
     const [msft] = realPeersOf('CEG', { universe: gameUniverse, todayEt }).peers;
     expect(peers.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['MSFT', 'customer', 'map'], ['ETN', 'supplier', 'research'], ['GEV', 'supplier', 'research']]);
@@ -241,8 +260,8 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     state.turnQueue.push(CEG_FILL());
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
-    expect(state.earnings[0].symbols).toEqual(['CEG', 'ETN', 'GEV', 'MSFT']);
-    expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', linkId: glw[0].linkId, otherLinkIds: [] }]);
+    expect(state.earnings.map((e) => e.symbols)).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
+    expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', source: 'connections', linkId: glw[0].linkId, otherLinkIds: [] }]);
   });
   it('a research-list session: the map is read with the session\'s own list, not the game\'s', async () => {
     state.universe = 'on';
@@ -278,21 +297,26 @@ const MSFT_AS_AZURE = () => {
   const t = CEG_FILL({ peers: 1 });
   return { ...t, output: { ...t.output, findings: [...t.output.findings, { tempId: 't4', kind: 'relationship', fact: 'Microsoft Azure signed a 20-year power deal with Constellation Energy.', symbol: 'MSFT', company: 'Microsoft Azure', item: 2, date: null }] } };
 };
+/** The same for a customer link (task 1.7 review, KC-5): a finding names Amazon only as "Amazon Web Services". */
+const AMZN_AS_AWS = () => {
+  const t = UPS_FILL({ peers: 1 });
+  return { ...t, output: { ...t.output, findings: [...t.output.findings, { tempId: 't4', kind: 'relationship', fact: 'Amazon Web Services ships its servers with United Parcel Service.', symbol: 'AMZN', company: 'Amazon Web Services', item: 2, date: null }] } };
+};
 
 describe('the model never sees the map (rule 1)', () => {
-  /** Two steps of a Constellation Energy form whose first step leaves it open; the model's inputs on each step. */
-  async function twoSteps({ peers, closeAnswer = null, seed = {}, first = null }) {
+  /** Two steps of a form (Constellation Energy's unless said) whose first step leaves it open; the model's inputs on each step. */
+  async function twoSteps({ peers, closeAnswer = null, seed = {}, first = null, symbol = 'CEG', fill = CEG_FILL }) {
     env = makeSrFirestore({ 'agents/agent-1': AGENT, ...seed });
     Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], mapReads: [], mapCalls: [], closeAnswer });
-    const o = await openForm('CEG');
+    const o = await openForm(symbol);
     searched();
-    state.turnQueue.push(first ?? CEG_FILL({ peers }));
+    state.turnQueue.push(first ?? fill({ peers }));
     const firstStep = await stepForm(o.body.session.sessionId, 1);
     expect(firstStep.statusCode, JSON.stringify(firstStep.body)).toBe(200);
     // the second step fills what is left: two peers, and the close is read
     state.closeAnswer = null;
     searched();
-    state.turnQueue.push(CEG_FILL({ peers: 2 }));
+    state.turnQueue.push(fill({ peers: 2 }));
     const second = await stepForm(o.body.session.sessionId, 2);
     expect(second.statusCode, JSON.stringify(second.body)).toBe(200);
     // the ids the store mints differ run to run: each is numbered in order of first appearance before comparing
@@ -312,7 +336,10 @@ describe('the model never sees the map (rule 1)', () => {
     // the session's stored name for Microsoft differs from the list's, and the first step's finding names it only in
     // those words: the map's peer alone must not bring that name into the step's checks
     ['a stored name for the map\'s peer that the agent wrote but did not resolve', { peers: 1, seed: { 'peerRankings/MSFT': { name: 'Microsoft Azure Corporation' } }, first: MSFT_AS_AZURE() }],
+    // the same for a customer link (task 1.7): Amazon as United Parcel Service's customer, its stored name the agent's words
+    ['a customer link\'s peer, its stored name the words the agent wrote', { peers: 1, symbol: 'UPS', fill: UPS_FILL, mapPeer: 'AMZN', seed: { 'peerRankings/AMZN': { name: 'Amazon Web Services Inc' } }, first: AMZN_AS_AWS() }],
   ])('%s: the next step sends the model the same words as when the map holds nothing, and the form between steps holds no map peer', async (_, setup) => {
+    const peer = setup.mapPeer ?? 'MSFT';
     state.mapEmpty = false;
     const withMap = await twoSteps(setup);
     state.mapEmpty = true;
@@ -323,11 +350,11 @@ describe('the model never sees the map (rule 1)', () => {
     expect(withMap.first.next).toBe('step');
     const numberedPeers = (f) => JSON.stringify(f.fields.peers).replace(/f_[0-9a-f-]{36}/g, 'f_#');
     expect(numberedPeers(withMap.first)).toBe(numberedPeers(without.first));
-    expect(withMap.first.fields.peers.items.some((p) => p.from === 'map' || p.symbol === 'MSFT')).toBe(false);
+    expect(withMap.first.fields.peers.items.some((p) => p.from === 'map' || p.symbol === peer)).toBe(false);
     // once final, the map's peer is there
     expect(withMap.second.next).toBe('done');
-    expect(withMap.second.fields.peers.items[0]).toMatchObject({ symbol: 'MSFT', from: 'map' });
-    expect(without.second.fields.peers.items.some((p) => p.symbol === 'MSFT')).toBe(false);
+    expect(withMap.second.fields.peers.items[0]).toMatchObject({ symbol: peer, from: 'map' });
+    expect(without.second.fields.peers.items.some((p) => p.symbol === peer)).toBe(false);
   });
 });
 
@@ -362,39 +389,68 @@ describe('a map peer\'s name is the session\'s own (rule 7)', () => {
     expect(peers.items[0]).toMatchObject({ symbol: 'MSFT', name: 'Microsoft Corp', from: 'map' });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corp \(MSFT\)\. /);
   });
-  it('a customer link (beta task 1.7): its sentence names both companies as the form does — Amazon by its stored name, UPS as the form\'s choice', async () => {
+  it('a customer link (beta task 1.7): its sentence names both companies as the form does — Amazon by its stored name, UPS as the form\'s choice, even when the store renames UPS after the choice (review KB-1)', async () => {
     env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/AMZN': { name: 'Amazon.com, Inc. (stored)' } });
     state.db = env.db;
     const o = await openForm('UPS');
+    const chosenName = o.body.form.choice.name;
+    // the store names United Parcel Service otherwise by the time of the last step: the form still shows its choice's name
+    await env.db.collection('peerRankings').doc('UPS').set({ name: 'UPS, as the store renamed it' });
     searched();
-    state.turnQueue.push(turnOk({
-      findings: [
-        { tempId: 't1', kind: 'earnings_fact', fact: 'United Parcel Service reported third-quarter revenue down 4 percent.', symbol: 'UPS', company: 'United Parcel Service', item: 1, date: null },
-        { tempId: 't2', kind: 'coverage', fact: 'FedEx delivers parcels in competition with United Parcel Service.', symbol: 'FDX', company: 'FedEx', item: 2, date: null },
-        { tempId: 't3', kind: 'relationship', fact: 'Boeing supplies cargo aircraft to United Parcel Service.', symbol: 'BA', company: 'Boeing', item: 3, date: null },
-      ],
-      question: "Will United Parcel Service's revenue keep falling next year?",
-      fact: 't1',
-      wrongIf: { text: "United Parcel Service's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
-      peers: [
-        { name: 'FedEx', symbol: 'FDX', relation: 'competitor', why: 'FedEx competes with United Parcel Service for parcel customers.', ref: 't2' },
-        { name: 'Boeing', symbol: 'BA', relation: 'supplier', why: 'Boeing supplies the cargo aircraft United Parcel Service flies.', ref: 't3' },
-      ],
-      whatToCheck: "Whether United Parcel Service's revenue keeps falling.",
-      plain: 'United Parcel Service reported lower revenue.',
-    }));
+    state.turnQueue.push(UPS_FILL());
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
-    expect(state.mapReads[0].args[1].names).toMatchObject({ AMZN: 'Amazon.com, Inc. (stored)' });
+    expect(r.body.form.choice.name).toBe(chosenName);
+    expect(chosenName).not.toBe('UPS, as the store renamed it');
+    expect(state.mapReads[0].args[1].names).toMatchObject({ AMZN: 'Amazon.com, Inc. (stored)', UPS: chosenName });
     const peers = r.body.form.fields.peers;
     expect(r.body.form.next).toBe('done');
     expect(peers.items.map((p) => [p.symbol, p.from, p.relation])).toEqual([['AMZN', 'map', 'customer'], ['FDX', 'research', 'competitor'], ['BA', 'research', 'supplier']]);
     const [amzn] = peers.items;
     expect(amzn).toMatchObject({ name: 'Amazon.com, Inc. (stored)', source: 'kb-major-customers', linkId: 'UPS/major_customer/amazon-com-inc/FY2025', namedAs: null });
-    expect(amzn.link).toBe(`${r.body.form.choice.name} got about 10.6% of its total revenue from Amazon.com, Inc. (stored) in 2025.`);
+    expect(amzn.link).toBe(`${chosenName} got about 10.6% of its total revenue from Amazon.com, Inc. (stored) in 2025.`);
+    expect(amzn.link).not.toMatch(/renamed/);
     expect(amzn.figure).toMatchObject({ value: 10.6, qualifier: 'approximately', base: 'total_revenue' });
-    // the model never saw it
-    expect(state.turns[0].user).not.toMatch(/Amazon/);
+  });
+});
+
+describe('the map\'s symbols are read apart from the step\'s own (task 1.7 review, KB-3)', () => {
+  /** One Constellation Energy form to its last step; its next check and the earnings reads made. */
+  async function lastStep({ mapEmpty, earningsAnswer }) {
+    env = makeSrFirestore({ 'agents/agent-1': AGENT });
+    Object.assign(state, { db: env.db, turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], earnings: [], mapReads: [], mapCalls: [], mapEmpty, earningsAnswer });
+    const o = await openForm('CEG');
+    searched();
+    state.turnQueue.push(CEG_FILL());
+    const r = await stepForm(o.body.session.sessionId, 1);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form.next).toBe('done');
+    return { nextCheck: r.body.form.fields.nextCheck, reads: state.earnings.map((e) => e.symbols) };
+  }
+  it('a read that fails only when a map symbol is in it never takes the agent\'s date away: the next check is the one with no map', async () => {
+    const todayEt = etDateOf(new Date().toISOString());
+    // the market refuses any request naming Microsoft, the map's peer; Eaton, the agent's, reports within five sessions
+    const earningsAnswer = (args) => (args.symbols.includes('MSFT') ? { ok: false, reason: 'http_500' } : { ok: true, dates: { ETN: [sessionAfter(todayEt, 2)] } });
+    const withMap = await lastStep({ mapEmpty: false, earningsAnswer });
+    const without = await lastStep({ mapEmpty: true, earningsAnswer });
+    expect(withMap.reads).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
+    expect(without.reads).toEqual([['CEG', 'ETN', 'GEV']]);
+    expect(without.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 2), rule: 'earnings', earningsSymbol: 'ETN' });
+    expect(withMap.nextCheck).toEqual(without.nextCheck);
+  });
+  it('the map\'s read succeeds: its peer\'s date counts, the earlier one', async () => {
+    const todayEt = etDateOf(new Date().toISOString());
+    const earningsAnswer = (args) => ({ ok: true, dates: Object.fromEntries([['ETN', [sessionAfter(todayEt, 3)]], ['MSFT', [sessionAfter(todayEt, 1)]]].filter(([s]) => args.symbols.includes(s))) });
+    const withMap = await lastStep({ mapEmpty: false, earningsAnswer });
+    const without = await lastStep({ mapEmpty: true, earningsAnswer });
+    expect(without.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 3), earningsSymbol: 'ETN' });
+    expect(withMap.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 1), earningsSymbol: 'MSFT' });
+  });
+  it('the step\'s own read fails: the next check is as with no map, whatever the map\'s read says', async () => {
+    const earningsAnswer = (args) => (args.symbols.includes('CEG') ? { ok: false, reason: 'timeout' } : { ok: true, dates: { MSFT: ['2026-12-15'] } });
+    const withMap = await lastStep({ mapEmpty: false, earningsAnswer });
+    const without = await lastStep({ mapEmpty: true, earningsAnswer });
+    expect(withMap.nextCheck).toEqual(without.nextCheck);
   });
 });
 

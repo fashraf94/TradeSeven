@@ -67,7 +67,9 @@ export function formLinesOf(form) {
   field('Wrong if', f.wrongIf, f.wrongIf?.text);
   // a peer map peer (beta task 1.4) has no line of the model's: the reader sees the map's own link sentence, and the
   // model's own line when this session's research found it too
-  field('Peers', f.peers, (f.peers?.items ?? []).map((p) => `${nm(p)}: ${p.from === 'map' ? `from the peer map: ${md(p.link)}${p.research ? ` Also from this session's research: ${md(p.research.why)}` : ''}` : md(p.why)}`).join('; '));
+  // a map peer is labelled by the name its sentence uses, the one on the form (task 1.7 review, KB-7)
+  const mapLabel = (p) => (p.symbol && p.name ? `${p.symbol} (${md(p.name)})` : nm(p));
+  field('Peers', f.peers, (f.peers?.items ?? []).map((p) => `${p.from === 'map' ? mapLabel(p) : nm(p)}: ${p.from === 'map' ? `from the peer map: ${md(p.link)}${p.research ? ` Also from this session's research: ${md(p.research.why)}` : ''}` : md(p.why)}`).join('; '));
   field('What to check next', f.nextCheck, `${f.nextCheck?.what ?? ''}${f.nextCheck?.date ? ` (on ${f.nextCheck.date})` : ''}`);
   return out;
 }

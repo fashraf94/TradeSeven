@@ -77,6 +77,7 @@ import { shapeIn } from '../_utils/sharedResearch/store.js';
 import { etDateOf } from '../_utils/sharedResearch/session.js';
 import {
   readFormInput, openingFormOf, chooseIn, formStepKindOf, openFieldsOf, checkFormTurn, settleFormStep, withNotes, failedFormStep, formSymbolsOf, formFindingIdsOf,
+  earningsWithMapOf,
 } from '../_utils/sharedResearch/form.js';
 import { buildFormSystemPrompt, renderFormUser, formFocusOf } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
@@ -1236,7 +1237,11 @@ async function stepForm(body, res, { db, uid }) {
   const partnerExchangeId = randomUUID();
   let mapPeers = null;
   try {
-    mapPeers = readsMap ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names: namesRead }) : null;
+    // a customer link's sentence names the chosen stock as the form shows it (form.choice.name), and each peer by the name
+    // it shows under (task 1.7, the founder's answer 5b; review KB-1)
+    mapPeers = readsMap
+      ? peerMapPeersOf(form.choice.symbol, { universe, todayEt, names: form.choice.name ? { ...namesRead, [form.choice.symbol]: form.choice.name } : namesRead })
+      : null;
   } catch (err) {
     console.error('[shared-research] the peer map read threw:', err?.message || err);
     mapPeers = null;
@@ -1254,11 +1259,18 @@ async function stepForm(body, res, { db, uid }) {
   if (!checked.ok) return failed(200, `invalid_${checked.rule}`, { turn, retrievalTally });
 
   // The market reads code needs (never the model's): the last close for a price wrong-if, the earnings dates on the last step.
+  // The map's symbols are read apart from the step's own (task 1.7 review, KB-3): the step's own read is the one it makes
+  // with no map, so a read that fails because of a map symbol can never move the next check later.
   const market = formMarketOf(t0);
-  const [close, earnings] = await Promise.all([
+  const fromMap = checked.needs.earningsFromMap ?? [];
+  const ownEarnings = checked.needs.earnings ? checked.needs.earnings.filter((s) => !fromMap.includes(s)) : null;
+  const earningsWindow = { from: todayEt, to: dayAfter(todayEt, FORM_EARNINGS_WINDOW_DAYS), ...market };
+  const [close, earningsOwn, earningsMap] = await Promise.all([
     checked.needs.close ? readLastClose({ symbol: checked.needs.close, onOrBefore: todayEt, ...market }) : null,
-    checked.needs.earnings ? readEarningsDates({ symbols: checked.needs.earnings, from: todayEt, to: dayAfter(todayEt, FORM_EARNINGS_WINDOW_DAYS), ...market }) : null,
+    ownEarnings ? readEarningsDates({ symbols: ownEarnings, ...earningsWindow }) : null,
+    ownEarnings && fromMap.length ? readEarningsDates({ symbols: fromMap, ...earningsWindow }) : null,
   ]);
+  const earnings = earningsWithMapOf(earningsOwn, earningsMap, fromMap);
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
   const step = {
     stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,

@@ -13,7 +13,7 @@
 // founder's ruling of 12 Dec 2026); with no map the date is exactly as before.
 
 import { describe, it, expect } from 'vitest';
-import { settleFormStep, peersWithMapOf, nextCheckSymbolsOf, openingFormOf, displayNameOf, labelOf } from './form.js';
+import { settleFormStep, peersWithMapOf, nextCheckSymbolsOf, openingFormOf, displayNameOf, labelOf, earningsWithMapOf } from './form.js';
 import { nextCheckOf } from './formSchedule.js';
 import { peerMapPeersOf, OFF_LIST_REASON } from './peerMap.js';
 import { gameUniverse } from './companies.js';
@@ -104,7 +104,7 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     const map = mapOf('WMT');
     const field = peersWithMapOf(fieldOf([]), map, choiceOf('WMT'));
     expect(field.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['PG', 'supplier', 'map'], ['GIS', 'supplier', 'map']]);
-    expect(field.dropped).toEqual([{ name: displayNameOf('MKC'), symbol: 'MKC', reason: OFF_LIST_REASON, from: 'map', linkId: 'retail/MKC/retail-mkc-wmt', otherLinkIds: [] }]);
+    expect(field.dropped).toEqual([{ name: displayNameOf('MKC'), symbol: 'MKC', reason: OFF_LIST_REASON, from: 'map', source: 'connections', linkId: 'retail/MKC/retail-mkc-wmt', otherLinkIds: [] }]);
   });
   it('more map peers than the cap: those it leaves out recorded in dropped, from the map, with their link ids; with an agent\'s own peer, the map keeps two places', () => {
     const base = mapOf('CEG').peers[0];
@@ -171,6 +171,12 @@ describe('the cap (the founder\'s ruling R2 of 13 Dec 2026): one, two and three 
     const reversed = peersWithMapOf(fieldOf([]), { ...map, peers: [...map.peers].reverse() }, choiceOf('TTWO'));
     expect(reversed.items.map((p) => p.symbol)).toEqual(['AAPL', 'GOOGL', 'MSFT']);
   });
+  it('a dropped map peer names its source (review KB-8): a customer link\'s says kb-major-customers, a connection\'s says connections', () => {
+    const ttwo = peersWithMapOf(fieldOf([]), mapOf('TTWO', RESEARCH_SESSION_UNIVERSE), choiceOf('TTWO'));
+    expect(ttwo.dropped.map((d) => [d.symbol, d.source])).toEqual([['SONY', 'kb-major-customers']]);
+    const wmt = peersWithMapOf(fieldOf([]), mapOf('WMT'), choiceOf('WMT'));
+    expect(wmt.dropped.map((d) => [d.symbol, d.source])).toEqual([['MKC', 'connections']]);
+  });
   it('the order: a stated share, larger first; then floors, not ordered by their number; then no figure; then the later date', () => {
     const base = mapOf('CEG').peers[0];
     const peer = (symbol, figure, publishedDate = '2026-01-01') => ({ ...base, symbol, name: displayNameOf(symbol), linkId: `l-${symbol}`, figure, publishedDate });
@@ -217,6 +223,29 @@ describe('the cap (the founder\'s ruling R2 of 13 Dec 2026): one, two and three 
   });
 });
 
+
+describe('earningsWithMapOf: the map\'s read beside the step\'s own (task 1.7 review, KB-3)', () => {
+  const own = { ok: true, dates: { CEG: ['2027-02-20'], ETN: [] } };
+  it('the map\'s symbols\' dates are added beside the step\'s own, never over them, and only the map\'s symbols', () => {
+    const fromMap = { ok: true, dates: { MSFT: ['2027-01-28'], ETN: ['2026-12-20'], NVDA: ['2026-12-18'] } };
+    expect(earningsWithMapOf(own, fromMap, ['MSFT', 'ETN'])).toEqual({ ok: true, dates: { CEG: ['2027-02-20'], ETN: [], MSFT: ['2027-01-28'] } });
+    // the step's answer is left as it was
+    expect(own).toEqual({ ok: true, dates: { CEG: ['2027-02-20'], ETN: [] } });
+  });
+  it.each([
+    ['no map read', null],
+    ['a map read that failed', { ok: false, reason: 'http_500' }],
+  ])('%s: the step\'s own answer, the very object', (_, fromMap) => {
+    expect(earningsWithMapOf(own, fromMap, ['MSFT'])).toBe(own);
+  });
+  it.each([[null], [{ ok: false, reason: 'timeout' }]])('the step\'s own read %j: that answer, whatever the map\'s says', (failed) => {
+    expect(earningsWithMapOf(failed, { ok: true, dates: { MSFT: ['2027-01-28'] } }, ['MSFT'])).toBe(failed);
+  });
+  it('a map symbol the map\'s read has no date for adds nothing; a map answer with no dates adds nothing', () => {
+    expect(earningsWithMapOf(own, { ok: true, dates: {} }, ['MSFT'])).toEqual(own);
+    expect(earningsWithMapOf(own, { ok: true }, ['MSFT'])).toEqual(own);
+  });
+});
 
 describe('the field\'s state', () => {
   it('no map peer kept: the state and reason stay as the agent\'s work left them; the agent\'s peers are marked, and the line says so', () => {

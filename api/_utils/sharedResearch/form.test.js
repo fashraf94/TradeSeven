@@ -423,6 +423,31 @@ function runFill(form, out, { kind = 'fill', close = { ok: true, close: 400, dat
   return { r, form: settled };
 }
 
+describe('pass 2: the last step\'s earnings symbols, the map\'s apart (beta task 1.7 review, KB-3)', () => {
+  const mapPeers = { peers: [{ symbol: 'CAT' }, { symbol: 'MSFT' }, { symbol: 'AAPL' }], offList: [] };
+  const turn = (over, extra = {}) => {
+    const form = deereForm();
+    return checkFormTurn('fill', fillOut(over), { ...ctxOf({ form, observation: form.input.text, items: fillItems }), ...extra });
+  };
+  it('a final step: the read made with no map comes first, then the symbols only the map adds, in the map\'s order', () => {
+    const withMap = turn({}, { mapPeers });
+    const without = turn({});
+    expect(withMap.form.next).toBe('done');
+    expect(without.needs).toMatchObject({ earnings: ['DE', 'CAT', 'ETN'], earningsFromMap: [] });
+    // Caterpillar, which the agent found too, is read with the agent's symbols, never twice
+    expect(withMap.needs).toMatchObject({ earnings: ['DE', 'CAT', 'ETN', 'MSFT', 'AAPL'], earningsFromMap: ['MSFT', 'AAPL'] });
+    expect(withMap.needs.earnings).toEqual([...without.needs.earnings, ...withMap.needs.earningsFromMap]);
+  });
+  it('a map whose every peer the agent found adds no symbol of its own', () => {
+    expect(turn({}, { mapPeers: { peers: [{ symbol: 'ETN' }, { symbol: 'CAT' }], offList: [] } }).needs).toMatchObject({ earnings: ['DE', 'CAT', 'ETN'], earningsFromMap: [] });
+  });
+  it('a step that leaves the form open reads no earnings: neither list', () => {
+    const r = turn({ peers: fillOut().peers.slice(0, 1) }, { mapPeers });
+    expect(r.form.next).toBe('step');
+    expect(r.needs).toMatchObject({ earnings: null, earningsFromMap: null });
+  });
+});
+
 describe('pass 2: the five fields (prompt §2.1, §2.3)', () => {
   it('a complete form: every field filled, the match holds, the next check date set by code', () => {
     const { form } = runFill(deereForm(), fillOut());
