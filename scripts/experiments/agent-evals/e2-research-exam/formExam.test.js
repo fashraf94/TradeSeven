@@ -1369,6 +1369,7 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     await expect(runExam(deps, research({ outRoot: root, caseIds: ['S1'], dryModel: planted }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_step_2\)/);
     const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
     expect(partial.record.steps.map((s) => s.researchRule)).toEqual([true, false]);
+    expect(partial.record.stop).toBe('research_list_not_held_step_2'); // the harness stopped the form at that step itself
     expect(partial.record.steps[1].formAfter.list).toBe('research'); // its answer still says research: the prompt is what moved
     expect(researchListHeldOf(partial.record)).toEqual({ held: false, where: 'step_2', steps: 1 });
   });
@@ -1409,13 +1410,19 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     expect(researchListHeldOf({ ...ok, stored: { session: { universe: null } } })).toEqual({ held: false, where: 'stored', steps: 1 });
   });
 
-  it('the counts read the stamp the record got: a research-list sitting\'s form that lost its stamp is not counted; a game-list sitting\'s form carries no research facts', () => {
+  it('the counts read the stamp the record got: a research-list sitting\'s form that lost its stamp is not counted; a game-list sitting\'s form carries no research facts', async () => {
     const rec = { caseId: 'S1', run: 1, type: 'clear_seller', sentence: CASES[0].sentence, researchList: true, open: { status: 200, universe: null, form: { list: 'game' } }, steps: [], final: null, stored: null, stop: 'form_x', errors: [] };
     expect('listHeld' in formFactsOf(rec)).toBe(false);
     const f = formFactsOf({ ...rec, sittingList: 'research' });
     expect(f.stamp).toBe(null);
     expect(f.listHeld).toEqual({ held: false, where: 'open', steps: 0 });
     expect(f.incomplete).not.toBe(null);
+    // a form complete in every other way that lost the list is not counted for that alone (planted on its stored session)
+    const out = await runExam(deps, research({ outRoot: tmpRoot('rlost-stored'), caseIds: ['S1'] }));
+    const done = out.records[0];
+    expect([formFactsOf(done).complete, formFactsOf(done).incomplete ?? null]).toEqual([true, null]);
+    const lost = formFactsOf({ ...done, stored: { ...done.stored, session: { ...done.stored.session, universe: null } } });
+    expect(lost.incomplete).toBe('the research list did not hold (stored)');
   });
 
   it('the pack\'s shape: the wider key may type an unplayable case clear-seller when it says so (wasType); nothing else differs, and no other sitting takes a retype', () => {
