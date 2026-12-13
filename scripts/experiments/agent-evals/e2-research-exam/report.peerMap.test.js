@@ -42,3 +42,21 @@ describe('the stale-year scan reads every line of the model\'s on the peers', ()
     expect(formTextsOf(formWith([RESEARCH]))).toEqual(['Eaton sells the switchgear.']);
   });
 });
+
+describe('a customer link\'s sentence, written by code (beta task 1.7)', () => {
+  const KB = {
+    symbol: 'WMT', name: 'Walmart Inc.', relation: 'supplier', from: 'map', source: 'kb-major-customers', linkId: 'PG/major_customer/walmart-inc/FY2026', otherLinkIds: [],
+    link: 'Procter & Gamble Company got about 16% of its total revenue from Walmart Inc. in fiscal year 2026.',
+    figure: { value: 16, unit: 'percent_of_revenue', qualifier: 'approximately', base: 'total_revenue', period: 'fiscal year 2026', asWritten: '16%' },
+    quote: 'q', url: 'https://www.sec.gov/example', publishedDate: '2026-08-04', research: null,
+  };
+  it('the report reads it as the map\'s sentence', () => {
+    expect(peersLine(formWith([KB]))).toBe(`- Peers: WMT (Walmart Inc.): from the peer map: ${KB.link}`);
+  });
+  it('the stale-year scan never reads it, though it names a year; it reads every line of the model\'s beside it', () => {
+    expect(/\b2026\b/.test(KB.link)).toBe(true);
+    expect(formTextsOf(formWith([KB]))).toEqual([]);
+    const both = { ...KB, research: { relation: 'supplier', why: 'Walmart sold more of its goods in 2024.', findingId: 'f-4' } };
+    expect(formTextsOf(formWith([both, { ...RESEARCH, from: 'research' }]))).toEqual(['Walmart sold more of its goods in 2024.', 'Eaton sells the switchgear.']);
+  });
+});

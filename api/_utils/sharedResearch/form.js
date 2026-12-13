@@ -45,6 +45,7 @@ import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_CONFIDENCE_ASKED
 import { BUILDER_FORECAST } from './thesisWords.js';
 import { FORM_FINDING_KINDS, PREMISE_STATES, FORM_IF_RIGHT } from './formSchema.js';
 import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
+import { shareKindOf } from './mapLinkWords.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -1136,7 +1137,7 @@ function earningsSymbolsOf(form, mapPeers) {
   return out;
 }
 
-// ── the peer map's peers (beta task 1.4) ────────────────────────────────────
+// ── the peer map's peers (beta tasks 1.4 and 1.7) ──────────────────────────
 
 const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
@@ -1163,31 +1164,65 @@ function peersConfirmedOf(items) {
 }
 
 /**
- * The peers field once the form is final, with the peer map's peers joined to the agent's (beta task 1.4): the map's
- * first, then the agent's sourced peers, no company twice, at most FORM_PEERS_MAX. `mapPeers`: peerMap.js
- * peerMapPeersOf's answer for the chosen stock on the session's list, today. A map peer is stored with its own evidence
- * (from 'map', its link id, the link sentence, the exact quote, its source, its date, and whether it is due for a
- * re-check); the agent's are marked from this session's research. A company both sourced is one item: the map's, with
- * the agent's own peer beside it as `research` ({ relation, why, findingId }), and `confirmed` names both sources. Never silent: a map peer the
- * list or the cap leaves out, and an agent's peer the cap now leaves out, go to `dropped` with the reason, each marked
- * with where it came from (the agent's earlier ones too). `confirmed` says which peers the map confirmed and which this
- * session's research confirmed. With no map peer kept, the field's state and reason stay as the agent's work left them;
- * with one, it is filled at FORM_PEERS_MIN peers.
+ * The order of the map's peers under the cap (beta task 1.7, the founder's ruling R2 of 13 Dec 2026): a stated share,
+ * larger first; then floors ("10% or more", "more than 10%": a floor is not a share, so floors are not ordered by their
+ * number); then links with no figure, or one the map cannot print (mapLinkWords.js shareKindOf, the same answer the
+ * sentence prints by); then the later public date; last, the peer's symbol, A to Z — never the record's order, so a newer
+ * file swapped in does not reshuffle peers.
+ */
+function mapOrderOf(a, b) {
+  const rank = (p) => { const k = shareKindOf(p.figure); return k === 'share' ? 0 : k === 'floor' ? 1 : 2; };
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  if (rank(a) === 0 && a.figure.value !== b.figure.value) return b.figure.value - a.figure.value;
+  const da = String(a.publishedDate ?? '');
+  const db = String(b.publishedDate ?? '');
+  if (da !== db) return da > db ? -1 : 1;
+  return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0;
+}
+
+/**
+ * The peers field once the form is final, with the peer map's peers joined to the agent's: no company twice, at most
+ * FORM_PEERS_MAX. `mapPeers`: peerMap.js peerMapPeersOf's answer for the chosen stock on the session's list, today. The
+ * cap (beta task 1.7, the founder's ruling R2 of 13 Dec 2026):
+ *   1. a company both the map and the agent found goes first, as one peer credited to both: the map's item, with the
+ *      agent's own peer beside it as `research` ({ relation, why, findingId });
+ *   2. the map's other peers then fill places, in mapOrderOf's order, until the form holds two when the agent has a peer
+ *      the map does not give (one place stays for it), or three otherwise — a company both found takes one of them;
+ *   3. the agent's own peers come next, until the form holds three.
+ * A map peer is stored with its own evidence (from 'map', its source, its link id and the ids of the other links that
+ * give it, the link sentence, its figure, the exact quote, its source address, its date, and whether it is due for a
+ * re-check); the agent's are marked from this session's research. Never silent: a map peer the list or the cap leaves
+ * out, and an agent's peer the cap now leaves out, go to `dropped` with the reason, each marked with where it came from
+ * (the agent's earlier ones too). `confirmed` says which peers the map confirmed and which this session's research
+ * confirmed. With no map peer kept, the field's state and reason stay as the agent's work left them; with one, it is
+ * filled at FORM_PEERS_MIN peers. The next check still counts every agent peer the cap leaves out (nextCheckSymbolsOf).
  */
 export function peersWithMapOf(field, mapPeers, choice) {
   const items = [];
   const dropped = field.dropped.map((d) => (d.from ? d : { ...d, from: 'research' }));
-  const has = (symbol) => symbol === choice?.symbol || items.some((p) => p.symbol === symbol);
+  const seen = new Set([choice?.symbol]);
+  const ordered = [];
   for (const p of mapPeers?.peers ?? []) {
-    if (has(p.symbol)) continue;
-    const evidence = {
-      symbol: p.symbol, name: p.name, relation: p.relation, from: 'map', linkId: p.linkId, link: p.link, quote: p.quote, url: p.url,
-      publishedDate: p.publishedDate, namedAs: p.namedAs ?? null, expiresOn: p.expiresOn, dueForRecheck: p.dueForRecheck, research: null,
-    };
-    if (items.length >= FORM_PEERS_MAX) { dropped.push({ name: p.name, symbol: p.symbol, reason: PEERS_CAPPED, from: 'map', linkId: p.linkId }); continue; }
-    items.push(evidence);
+    if (seen.has(p.symbol)) continue;
+    seen.add(p.symbol);
+    ordered.push(p);
   }
-  for (const p of mapPeers?.offList ?? []) dropped.push({ name: p.name, symbol: p.symbol, reason: p.reason ?? PEER_OFF_LIST, from: 'map', linkId: p.linkId });
+  ordered.sort(mapOrderOf);
+  const agentFound = new Set(field.items.map((p) => p.symbol));
+  const mapGives = new Set(ordered.map((p) => p.symbol));
+  const mapRoom = field.items.some((p) => !mapGives.has(p.symbol)) ? FORM_PEERS_MAX - 1 : FORM_PEERS_MAX;
+  const fromMapOf = (p, reason) => ({ name: p.name, symbol: p.symbol, reason, from: 'map', linkId: p.linkId, otherLinkIds: p.otherLinkIds ?? [] });
+  const keep = (p, room) => {
+    if (items.length >= room) { dropped.push(fromMapOf(p, PEERS_CAPPED)); return; }
+    items.push({
+      symbol: p.symbol, name: p.name, relation: p.relation, from: 'map', source: p.source ?? null, linkId: p.linkId, otherLinkIds: p.otherLinkIds ?? [],
+      link: p.link, figure: p.figure ?? null, quote: p.quote, url: p.url, publishedDate: p.publishedDate, namedAs: p.namedAs ?? null, expiresOn: p.expiresOn,
+      dueForRecheck: p.dueForRecheck, research: null,
+    });
+  };
+  for (const p of ordered) if (agentFound.has(p.symbol)) keep(p, FORM_PEERS_MAX);
+  for (const p of ordered) if (!agentFound.has(p.symbol)) keep(p, mapRoom);
+  for (const p of mapPeers?.offList ?? []) dropped.push(fromMapOf(p, p.reason ?? PEER_OFF_LIST));
   const fromMap = items.length;
   for (const p of field.items) {
     const held = items.find((q) => q.symbol === p.symbol);

@@ -9,7 +9,8 @@
 //     prompt, user message and search as when the map holds nothing for the stock, a stored name the map's peer alone
 //     would bring into the step's checks included; a pass-1 step never reads it;
 //   - a form that stops after two failed steps gets no map peers;
-//   - a map peer's name is the session's stored name, as every other company on the form (rule 7);
+//   - a map peer's name is the session's stored name, as every other company on the form (rule 7); a customer link's
+//     sentence (beta task 1.7) names both companies by the names the form shows them under;
 //   - a reader that throws leaves the step and the form as they would be with no map.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -189,8 +190,9 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     const [msft] = realPeersOf('CEG', { universe: gameUniverse, todayEt }).peers;
     expect(peers.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['MSFT', 'customer', 'map'], ['ETN', 'supplier', 'research'], ['GEV', 'supplier', 'research']]);
     expect(peers.items[0]).toEqual({
-      symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', link: msft.link, quote: msft.quote,
-      url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: todayEt > '2027-01-08', research: null,
+      symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', source: 'connections', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', otherLinkIds: [],
+      link: msft.link, figure: null, quote: msft.quote, url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: todayEt > '2027-01-08',
+      research: null,
     });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corporation \(MSFT\)\. This session's research confirmed .*\(ETN\) and .*\(GEV\)\.$/);
     expect(r.body.form).toMatchObject({ state: 'complete', next: 'done' });
@@ -240,7 +242,7 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     const r = await stepForm(o.body.session.sessionId, 1);
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
     expect(state.earnings[0].symbols).toEqual(['CEG', 'ETN', 'GEV', 'MSFT']);
-    expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', linkId: glw[0].linkId }]);
+    expect(r.body.form.fields.peers.dropped).toEqual([{ name: glw[0].name, symbol: 'GLW', reason: glw[0].reason, from: 'map', linkId: glw[0].linkId, otherLinkIds: [] }]);
   });
   it('a research-list session: the map is read with the session\'s own list, not the game\'s', async () => {
     state.universe = 'on';
@@ -359,6 +361,40 @@ describe('a map peer\'s name is the session\'s own (rule 7)', () => {
     const peers = r.body.form.fields.peers;
     expect(peers.items[0]).toMatchObject({ symbol: 'MSFT', name: 'Microsoft Corp', from: 'map' });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corp \(MSFT\)\. /);
+  });
+  it('a customer link (beta task 1.7): its sentence names both companies as the form does — Amazon by its stored name, UPS as the form\'s choice', async () => {
+    env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/AMZN': { name: 'Amazon.com, Inc. (stored)' } });
+    state.db = env.db;
+    const o = await openForm('UPS');
+    searched();
+    state.turnQueue.push(turnOk({
+      findings: [
+        { tempId: 't1', kind: 'earnings_fact', fact: 'United Parcel Service reported third-quarter revenue down 4 percent.', symbol: 'UPS', company: 'United Parcel Service', item: 1, date: null },
+        { tempId: 't2', kind: 'coverage', fact: 'FedEx delivers parcels in competition with United Parcel Service.', symbol: 'FDX', company: 'FedEx', item: 2, date: null },
+        { tempId: 't3', kind: 'relationship', fact: 'Boeing supplies cargo aircraft to United Parcel Service.', symbol: 'BA', company: 'Boeing', item: 3, date: null },
+      ],
+      question: "Will United Parcel Service's revenue keep falling next year?",
+      fact: 't1',
+      wrongIf: { text: "United Parcel Service's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
+      peers: [
+        { name: 'FedEx', symbol: 'FDX', relation: 'competitor', why: 'FedEx competes with United Parcel Service for parcel customers.', ref: 't2' },
+        { name: 'Boeing', symbol: 'BA', relation: 'supplier', why: 'Boeing supplies the cargo aircraft United Parcel Service flies.', ref: 't3' },
+      ],
+      whatToCheck: "Whether United Parcel Service's revenue keeps falling.",
+      plain: 'United Parcel Service reported lower revenue.',
+    }));
+    const r = await stepForm(o.body.session.sessionId, 1);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(state.mapReads[0].args[1].names).toMatchObject({ AMZN: 'Amazon.com, Inc. (stored)' });
+    const peers = r.body.form.fields.peers;
+    expect(r.body.form.next).toBe('done');
+    expect(peers.items.map((p) => [p.symbol, p.from, p.relation])).toEqual([['AMZN', 'map', 'customer'], ['FDX', 'research', 'competitor'], ['BA', 'research', 'supplier']]);
+    const [amzn] = peers.items;
+    expect(amzn).toMatchObject({ name: 'Amazon.com, Inc. (stored)', source: 'kb-major-customers', linkId: 'UPS/major_customer/amazon-com-inc/FY2025', namedAs: null });
+    expect(amzn.link).toBe(`${r.body.form.choice.name} got about 10.6% of its total revenue from Amazon.com, Inc. (stored) in 2025.`);
+    expect(amzn.figure).toMatchObject({ value: 10.6, qualifier: 'approximately', base: 'total_revenue' });
+    // the model never saw it
+    expect(state.turns[0].user).not.toMatch(/Amazon/);
   });
 });
 
