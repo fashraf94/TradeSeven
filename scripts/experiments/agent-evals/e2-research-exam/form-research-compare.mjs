@@ -31,10 +31,13 @@ export function compareFolders(nowFolder, beforeFolder, { read = readJson, recor
   return { changes: formChangesOf(records(nowFolder), records(beforeFolder)), now: now.sitting, nowMode: now.mode ?? null, before: want };
 }
 
+/** The page's title words: a dry research-list folder says so (review B4). */
+export const compareTitleOf = ({ now, nowMode, before }) => ({ now: nowMode === 'real' ? now : `${now} (a dry run: no model was called)`, before });
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [nowFolder, beforeFolder] = process.argv.slice(2);
   if (!nowFolder || !beforeFolder) throw new Error('e2: give the research-list run folder, then the 12 Dec run folder of the same pack');
-  const { changes, now, nowMode, before } = compareFolders(nowFolder, beforeFolder);
+  const got = compareFolders(nowFolder, beforeFolder);
   // a dry research-list folder is compared too, and says so (review B4)
-  process.stdout.write(formChangesMarkdown(changes, { now: nowMode === 'real' ? now : `${now} (a dry run: no model was called)`, before }));
+  process.stdout.write(formChangesMarkdown(got.changes, compareTitleOf(got)));
 }

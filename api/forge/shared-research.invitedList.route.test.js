@@ -380,6 +380,7 @@ describe('an investigation keeps the list it opened on when the switch moves', (
     expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
     expect('universe' in r.body.session).toBe(false);
     expect('universe' in sessionDoc(id)).toBe(false);
+    expect('storedRows' in r.body).toBe(false); // a research session's step answer alone carries its stored rows
     expect(r.body.companies.supported).toEqual([]);
     expect(r.body.companies.leads).toEqual([expect.objectContaining({ name: 'Arista Networks', symbol: null })]);
   });

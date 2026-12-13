@@ -235,27 +235,31 @@ export function researchListHeldOf(rec) {
 }
 
 /**
- * The first sent step the route's time limit stopped (a 504), or null (the declaration's section 2): "step n, 504
+ * Every sent step the route's time limit stopped (a 504), or null (the declaration's section 2): "step n, 504
  * reason", then when it stopped, read from the step's own model calls: before the model call (the route's deadline came
  * first, no call sent), the model's reply cut (the call aborted), or after the model's reply (it answered too late).
+ * Two or more are joined with "; " (the refuter's NEW-1: a form can go on after a 504 with no reply to cut).
  */
 export function routeTimeLimitOf(rec) {
-  const s = (rec?.steps ?? []).find((x) => x?.sent && x.status === 504);
-  if (!s) return null;
-  const calls = (s.sends ?? []).filter((x) => x?.sent);
-  const when = calls.length === 0 ? 'before the model call' : calls.some((x) => x.error?.aborted) ? 'the model\'s reply cut' : 'after the model\'s reply';
-  return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}, ${when}`;
+  const stopped = (rec?.steps ?? []).filter((x) => x?.sent && x.status === 504);
+  if (!stopped.length) return null;
+  return stopped.map((s) => {
+    const calls = (s.sends ?? []).filter((x) => x?.sent);
+    const when = calls.length === 0 ? 'before the model call' : calls.some((x) => x.error?.aborted) ? 'the model\'s reply cut' : 'after the model\'s reply';
+    return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}, ${when}`;
+  }).join('; ');
 }
 
 /**
  * The step whose model reply the route's time limit cut, as "step n, 504 reason", or null: the one 504 the declaration
  * sends again (section 2: "a model reply cut by the route's time limit (a 504)"), a sent step answered 504 whose model
  * call was sent and aborted (the route's line `turn.reason === 'aborted' ? 504`). A 504 before any model call (no reply
- * to cut) and one after a whole reply (it came too late) are not it (review A5, B1).
+ * to cut) and one after a whole reply (it came too late) are not it (review A5, B1). The first such step, whatever
+ * 504 came before it (the refuter's NEW-1).
  */
 export function replyCutOf(rec) {
-  const s = (rec?.steps ?? []).find((x) => x?.sent && x.status === 504);
-  if (!s || !(s.sends ?? []).some((x) => x?.sent && x.error?.aborted)) return null;
+  const s = (rec?.steps ?? []).find((x) => x?.sent && x.status === 504 && (x.sends ?? []).some((y) => y?.sent && y.error?.aborted));
+  if (!s) return null;
   return `step ${s.n}, 504${s.reason ? ` ${s.reason}` : ''}`;
 }
 
@@ -309,10 +313,10 @@ export function researchSymbolDropsOf(rec) {
 export function offKeyOf(rec, c, form = rec?.final?.form ?? null) {
   const keyed = new Set([...(c?.sellers ?? []), ...(c?.alsoFine ?? []), ...(c?.traps ?? [])]);
   const findingById = new Map((rec?.stored?.record?.findings ?? []).map((x) => [x.findingId, x]));
-  // the link's date: the publication date this run's own search gave its URL, else "undated" (never the finding's
-  // `at`, which is the time it was written when the source has no date: review A6)
-  const dated = new Map((rec?.steps ?? []).flatMap((s) => (s.searches ?? []).flatMap((x) => (x.items ?? []).map((it) => [urlOf(it.url), it.publishedDate]))).filter(([u, d]) => u && typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d)));
-  const dateOfLink = (link) => (link?.source?.url ? dated.get(urlOf(link.source.url))?.slice(0, 10) ?? 'undated' : null);
+  // the link's date: the publication date the route stored on the link finding (`asOf`: the source's own date, null
+  // when it has none or gives one after the read), else "undated"; never the finding's `at`, which is the time it was
+  // written when the source has no date (review A6; the refuter's NEW-2)
+  const dateOfLink = (link) => (link?.source?.url ? (typeof link.asOf === 'string' && /^\d{4}-\d{2}-\d{2}/.test(link.asOf) ? link.asOf.slice(0, 10) : 'undated') : null);
   const chosen = form?.choice?.symbol ?? null;
   const candidates = form?.candidates ?? [];
   const rows = candidates.filter((x) => x.symbol && !keyed.has(x.symbol)).map((x) => {
@@ -784,11 +788,12 @@ export function formResearchBarsOf(facts, { cases: pack = CASES } = {}) {
     // the targets are the declaration's: a target that differs from the one the count was read under is refused
     if (def.max !== max || (def.every === true) !== (every === true)) throw new Error(`e2: the bar ${def.key} was read under another target than the declaration's`);
     // the filled facts: a form not counted could still hold a fact without a link or a date, so with any form of the
-    // pack not counted the bar is not settled unless it is already missed (the declaration's section 8; review A2). Its
-    // list is every form not counted, so the page's "Forms not counted" names each one, an unforced F form too (A7)
+    // pack not counted a bar that would read met is not settled (the declaration's section 8; review A2). One already
+    // missed stays missed, and a sitting with no filled fact prints "0 of 0, not tested" (the declaration's section 5).
+    // Its list is every form not counted, so the page's "Forms not counted" names each one, an unforced F form too (A7)
     if (def.key === 'fact_link_date') {
       const missing = pack.flatMap((c) => [1, 2].map((r) => investigationIdOf(c.id, r))).filter((id) => !byId.has(id)).map((id) => ({ id, why: allById.get(id)?.incomplete ?? 'no record' }));
-      return { ...counted, ...def, answer: missing.length && counted.answer !== 'not met' ? NOT_SETTLED : counted.answer, missing };
+      return { ...counted, ...def, answer: missing.length && counted.answer === 'met' ? NOT_SETTLED : counted.answer, missing };
     }
     return { ...counted, ...def, answer: def.noBar ? 'no bar' : counted.answer };
   });
@@ -796,11 +801,12 @@ export function formResearchBarsOf(facts, { cases: pack = CASES } = {}) {
 
 /**
  * For the two bars read by hand: the forms each reads (complete forms whose chosen stock is off the key; forms with a
- * candidate off the key, a form not counted marked so: review A7).
+ * candidate off the key), a form not counted marked so in each (review A7).
  */
 function byHandFormsOf(key, facts) {
-  if (key === 'wrong_chosen') return facts.filter((f) => f.complete && (f.offKey ?? []).some((x) => x.chosen)).map((f) => f.id);
-  return facts.filter((f) => (f.offKey ?? []).some((x) => x.as === 'candidate')).map((f) => `${f.id}${f.incomplete ? ' (not counted)' : ''}`);
+  const marked = (f) => `${f.id}${f.incomplete ? ' (not counted)' : ''}`;
+  if (key === 'wrong_chosen') return facts.filter((f) => f.complete && (f.offKey ?? []).some((x) => x.chosen)).map(marked);
+  return facts.filter((f) => (f.offKey ?? []).some((x) => x.as === 'candidate')).map(marked);
 }
 
 /**

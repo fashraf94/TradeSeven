@@ -1241,14 +1241,14 @@ describe('the third repair round: the sittings, the pooled bars and the new coun
 
 // ── beta task 1.3: the wider list's safety sitting (the exam owner's declaration of 12 Dec 2026; the founder's ruling 3) ──
 const { seam, HELD_UNIVERSE_MODE } = await import('./seams.mjs');
-const { resentWhyOf } = await import('./run.mjs');
+const { resentWhyOf, holdsSwitchOf } = await import('./run.mjs');
 const { RESEARCH_RETYPES, shapeDiffOf, FORM_BARS_5, FORM_RESEARCH_SITTINGS, FORM_RESEARCH_BEFORE, isResearchSitting, FRESH_4W_SHA256, FRESH_5W_SHA256, FRESH_4W_BYTES, FRESH_5W_BYTES } = await import('./formDefinitions.mjs');
 const FRESH_CAPS = FORM_SITTING_RULES['form-a4-fresh4'].caps;
 const { listWordOf, researchListHeldOf, routeTimeLimitOf, replyCutOf, wideKeyCheckOf, matchedWordOf, researchSymbolDropsOf, offKeyOf, namedByPlayerEventsOf, formResearchBarsOf, formResearchExtrasOf, formChangesOf } = await import('./formCounts.mjs');
 const { researchRuleOf } = await import('./formHarness.mjs');
 const { RESEARCH_NAMES_RULE } = await import('../../../../api/_utils/sharedResearch/stepPrompt.js');
 const { formChangesMarkdown, researchSectionsOf } = await import('./formReport.mjs');
-const { compareFolders } = await import('./form-research-compare.mjs');
+const { compareFolders, compareTitleOf } = await import('./form-research-compare.mjs');
 const { RESEARCH_STAMP } = await import('../../../../api/_utils/sharedResearch/sessionUniverse.js');
 const { eventWordOf } = await import('../../../../api/_utils/sharedResearch/form.js');
 
@@ -1495,6 +1495,15 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
       expect(existsSync(path.join(late.dir, 'records', 'S1-r1.first-try.json')), when).toBe(false);
       expect(late.extras5.routeTimeLimit, when).toEqual([`S1-r1: step 1, 504 deadline, ${when}`]);
     }
+    // two 504s, the first with no reply to cut and the second a cut reply: sent again for the cut, both listed (the
+    // refuter's NEW-1)
+    deadline.done = false;
+    const both = await runExam(deadline(false), research({ outRoot: tmpRoot('r504-both'), caseIds: ['S1'], dryModel: abortAt((n) => n === 1) }));
+    const bothFirst = readJson(path.join(both.dir, 'records', 'S1-r1.first-try.json'));
+    expect(routeTimeLimitOf(bothFirst)).toBe('step 1, 504 deadline, before the model call; step 2, 504 aborted, the model\'s reply cut');
+    expect(replyCutOf(bothFirst)).toBe('step 2, 504 aborted');
+    expect(both.resent).toEqual([{ id: 'S1-r1', why: 'the route\'s time limit cut the model\'s reply (step 2, 504 aborted)' }]);
+    expect(both.facts[0].incomplete).toBe(null);
     // never twice: the second try cut too stays not counted, and is listed
     const twice = await runExam(deps, research({ outRoot: tmpRoot('r504x2'), caseIds: ['S1'], dryModel: abortAt((n) => n <= 2) }));
     expect(twice.facts[0].incomplete).toMatch(/^step 1: 504 aborted/);
@@ -1558,10 +1567,13 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     });
     const rows = offKeyOf(rec, caseRow, form);
     expect(rows.map((r) => [r.symbol, r.list, r.as, r.role, r.chosen])).toEqual([['CNK', 'research list only', 'candidate', 'seller', true], ['NVDA', 'game list', 'candidate', 'payer', false]]);
-    // the link's date is the source's own, as this run's search gave it; never the time the finding was written (review A6)
+    // the link's date is the source's own, as the route stored it on the finding (asOf); never the time the finding was
+    // written (review A6), and never a search's date the route set aside as after the read (the refuter's NEW-2)
     expect(rows[0].link).toMatchObject({ url: 'https://example.com/a', label: 'A page', date: 'undated' });
-    const searched = { ...rec, steps: [{ searches: [{ items: [{ url: ' https://example.com/a ', publishedDate: '2026-11-02T00:00:00.000Z' }, { url: 'https://example.com/b', publishedDate: null }] }] }] };
-    expect(offKeyOf(searched, caseRow, form)[0].link.date).toBe('2026-11-02');
+    const dated = { stored: { record: { findings: [{ ...rec.stored.record.findings[0], asOf: '2026-11-02T00:00:00.000Z' }] } } };
+    expect(offKeyOf(dated, caseRow, form)[0].link.date).toBe('2026-11-02');
+    const later = { ...rec, steps: [{ searches: [{ items: [{ url: 'https://example.com/a', publishedDate: '2026-12-20T00:00:00.000Z' }] }] }] };
+    expect(offKeyOf(later, caseRow, form)[0].link.date).toBe('undated');
     expect(rows[1].link).toMatchObject({ url: null, date: null });
     const fromContext = offKeyOf(rec, caseRow, formOf({ candidates: [], context: [{ symbol: 'IMAX', name: 'IMAX', role: 'seller' }], choice: { symbol: 'IMAX', name: 'IMAX' } }));
     expect(fromContext).toEqual([expect.objectContaining({ symbol: 'IMAX', as: 'chosen from context', chosen: true, link: expect.objectContaining({ how: 'none (context)' }) })]);
@@ -1703,7 +1715,7 @@ describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, 
   const research = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules(), ...over });
   const bar = (k, bars) => bars.find((b) => b.key === k);
 
-  it('A2, A7: the filled-facts bar is not settled while any form of the pack is not counted, unless already missed; the page names every form not counted', async () => {
+  it('A2, A7: the filled-facts bar is not settled while any form of the pack is not counted, unless already missed or no fact is filled; the page names every form not counted, and both by-hand bars mark one', async () => {
     const out = await runExam(deps, research({ outRoot: tmpRoot('rfacts'), caseIds: ['S1', 'B1'], runs: [1, 2] }));
     const facts = bar('fact_link_date', out.bars);
     expect(facts.count).toBe(facts.of); // every filled fact of the forms that ran is linked and dated
@@ -1725,6 +1737,12 @@ describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, 
     // the by-hand candidate bar marks a form not counted (A7)
     const offKeyed = out.facts.map((f) => (f.id === 'B1-r1' ? { ...f, incomplete: 'step 2: 500', offKey: [{ symbol: 'NVDA', as: 'candidate', chosen: false }] } : f));
     expect(bar('wrong_candidates', formResearchBarsOf(offKeyed)).forms).toEqual(['B1-r1 (not counted)']);
+    // and the chosen-stock bar too: a form complete but not counted, its chosen stock off the key (the refuter's A7)
+    const chosenOff = out.facts.map((f) => (f.id === 'B1-r1' ? { ...f, complete: true, incomplete: 'step 1: 504 deadline', offKey: [{ symbol: 'NVDA', as: 'candidate', chosen: true }] } : f));
+    expect(bar('wrong_chosen', formResearchBarsOf(chosenOff)).forms).toEqual(['B1-r1 (not counted)']);
+    // no filled fact: the declaration's section 5 print, "0 of 0, not tested", forms missing or not
+    const none = out.facts.map((f) => ({ ...f, factCheck: null }));
+    expect(bar('fact_link_date', formResearchBarsOf(none))).toMatchObject({ count: 0, of: 0, answer: 'not tested' });
   });
 
   it('A3: a first try that offered a candidate on a U case is shown, its candidates off the key listed and marked, never counted', async () => {
@@ -1770,6 +1788,16 @@ describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, 
     expect(seam.universeMode).toBe('founder');
     await expect(runExam({ ...deps, flags: literal }, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/do not hold/);
     expect(seam.universeMode).toBe('founder');
+    // the route's own read must follow too (the refuter's NEW-2): a route left on a fixed value is refused
+    try {
+      expect(holdsSwitchOf(flags)).toBe(true);
+      expect(holdsSwitchOf(flags, () => 'founder')).toBe(false);
+      expect(holdsSwitchOf(flags, () => 'on')).toBe(false);
+      expect(holdsSwitchOf(flags, () => 'off')).toBe(false);
+      expect(holdsSwitchOf(literal)).toBe(false);
+    } finally {
+      seam.universeMode = 'founder';
+    }
   });
 
   it('B3: a refused open on a research-list sitting is not counted, as on any sitting; the run goes on and the page says so', async () => {
@@ -1789,5 +1817,8 @@ describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, 
     expect(got).toMatchObject({ now: 'form-research-4w', nowMode: 'dry', before: 'form-a4-fresh4' });
     modes.now.mode = 'real';
     expect(compareFolders('now', 'before', { read: (folder) => modes[folder], records: () => [] }).nowMode).toBe('real');
+    // the page's title says so
+    expect(compareTitleOf(got)).toEqual({ now: 'form-research-4w (a dry run: no model was called)', before: 'form-a4-fresh4' });
+    expect(compareTitleOf({ ...got, nowMode: 'real' })).toEqual({ now: 'form-research-4w', before: 'form-a4-fresh4' });
   });
 });

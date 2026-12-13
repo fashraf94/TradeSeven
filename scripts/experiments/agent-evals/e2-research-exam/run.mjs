@@ -46,6 +46,7 @@ import { closeDayBefore } from './fetchMarketSnapshot.mjs';
 import { etDateOf } from '../../../../api/_utils/sharedResearch/session.js';
 import { formFactsOf, formBarsOf, formExtrasOf, formReadingsOf, formBars2Of, formExtras2Of, formResearchBarsOf, formResearchExtrasOf, researchListHeldOf, replyCutOf } from './formCounts.mjs';
 import { formCountsMarkdown } from './formReport.mjs';
+import { universeModeNow } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { eventWordOf } from '../../../../api/_utils/sharedResearch/form.js';
 import { FORM_WORDS_VERSION } from '../../../../src/constants/sharedResearch.js';
 
@@ -96,12 +97,11 @@ export async function runExam(deps, opts) {
   if (opts?.formRules && opts.mode !== 'dry') throw new Error('e2: only a dry run takes a sitting\'s rules in place of its own; nothing sent');
   const rules = isFormSitting(opts?.sitting) ? opts?.formRules ?? FORM_SITTING_RULES[opts.sitting] : null;
   try {
-    // every entry holds the switch (review B2): the flags it hands in read the exam's held value, never main's literal.
-    // A value no sitting holds is set and read back first; an entry without the exam's flags mock reads the literal
-    seam.universeMode = 'held-by-the-exam';
-    const holds = deps?.flags?.SHARED_RESEARCH_UNIVERSE_MODE === 'held-by-the-exam';
+    // every entry holds the switch (review B2): the flags it hands in, and the route's own read of the switch, follow
+    // the exam's held value, never main's literal (holdsSwitchOf)
+    const holds = holdsSwitchOf(deps?.flags);
     seam.universeMode = rules?.universe ?? HELD_UNIVERSE_MODE;
-    if (!holds) throw new Error('e2: this entry\'s flags do not hold the wider list\'s switch (mocks.mjs heldFlags or formFlags, vi.mock of sharedResearchFlags.js); nothing sent');
+    if (!holds) throw new Error('e2: this entry\'s flags do not hold the wider list\'s switch (mocks.mjs heldFlags or formFlags, vi.mock of sharedResearchFlags.js), or the route\'s own read does not follow it; nothing sent');
     return await runExamHeld(deps, opts);
   } finally {
     seam.universeMode = HELD_UNIVERSE_MODE;
@@ -284,12 +284,13 @@ async function runExamHeld(deps, opts) {
           // the second repair round: a form not counted because a search timed out is sent again once, on the same code,
           // its first try kept beside it; never twice, and never past the caps. Beta task 1.3 (the declaration's section
           // 2: "a model reply cut by the route's time limit (a 504)"): a research-list sitting also sends again, under the
-          // same rule, a form not counted because that step's model reply was cut (its call aborted). A 504 before any
-          // model call, or after a whole reply, is not sent again (review A5, B1): the page lists it as cut
+          // same rule, a form not counted for a 504 when a step's model reply was cut (its call aborted), at any step
+          // (the refuter's NEW-1). A 504 before any model call, or after a whole reply, is not sent again by itself
+          // (review A5, B1): the page lists it as cut
           const cutStep = form && formRules?.resendRouteTimeLimit ? replyCutOf(record) : null;
           const resendWhy = !form || !f.incomplete || existsSync(firstTryFile(id)) || ledger.room(FORM_ACTION_WORST.form_step) ? null
             : formRules.resendSearchTimeout && f.stop === 'cut_search_failed' && searchTimedOutOf(record) ? 'a search timed out'
-              : cutStep && f.incomplete.startsWith(`${cutStep.split(',')[0]}: 504`) ? `the route's time limit cut the model's reply (${cutStep})` : null;
+              : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})` : null;
           if (resendWhy) {
             renameSync(recordFile(id), firstTryFile(id));
             renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
@@ -485,6 +486,19 @@ export async function preflight({ id, dir, waitMinutes, log, world }) {
  */
 export function searchTimedOutOf(record) {
   return (record?.steps ?? []).some((s) => (s.searches ?? []).some((x) => x?.sent && x.error && String(x.error?.message ?? x.error) === 'Exa timeout'));
+}
+
+/**
+ * Whether an entry holds the wider list's switch (review B2): the flags it hands in read a value no sitting holds when
+ * the exam's seam is set to it, and the route's own read (sessionUniverse.js universeModeNow) follows the seam to 'off'
+ * and to 'on' (the refuter's NEW-2: an entry that hands in the exam's flags but leaves the route on main's literal).
+ * `routeModeNow` is for the row only. The seam is left at the last value tried: the caller sets it after.
+ */
+export function holdsSwitchOf(flags, routeModeNow = universeModeNow) {
+  seam.universeMode = 'held-by-the-exam';
+  const handed = flags?.SHARED_RESEARCH_UNIVERSE_MODE === 'held-by-the-exam';
+  const route = ['off', 'on'].map((v) => { seam.universeMode = v; return routeModeNow() === v; }).every(Boolean);
+  return handed && route;
 }
 
 /**
