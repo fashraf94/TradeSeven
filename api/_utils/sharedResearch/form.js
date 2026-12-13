@@ -11,11 +11,15 @@
 //   pass 2 (the form)     steps `fill` while a search is still allowed and a step is held back; then `retry` (no search)
 //                         for the fields still open; then the form is final: every field `filled` or `not_verified`
 //                         with its reason in plain words, the match check, the state
+//   the peer map          (beta task 1.4) once the form is final, code joins the chosen stock's map peers to the agent's
+//                         (peersWithMapOf); the agent never sees them: no model step runs after that point
 //
 // The step's own checks are called, never copied: validateStepTurn (stepSchema.js) builds this step's findings, after a
 // screen that drops one bad finding instead of failing the step (rule 7); forbiddenIn, strayTickersOf, strayNumberOf
-// and removalUnitsOf read every line the player will read, one whole unit at a time (faults 4 to 6); the question goes
-// through investigationQuestion.js proposedQuestionOf with the form's narrow price check (ruling R5).
+// and removalUnitsOf read every line the model writes that the player will read, one whole unit at a time (faults 4 to
+// 6); the question goes through investigationQuestion.js proposedQuestionOf with the form's narrow price check (ruling
+// R5). A peer map peer's link sentence and quote are the connections file's own words, shown as the file has them (task
+// 1.4: no model writes a word of them), so these checks do not read them.
 //
 // Nothing here calls a model, reads a store or the network, or reads a clock: the route hands in `nowIso` and `todayEt`.
 
@@ -87,7 +91,7 @@ function percentsIn(text) {
   return out;
 }
 /** A YYYY-MM-DD day that is on the calendar ("2027-02-30" is not: Date.parse would roll it on to March 2). */
-const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
+export const isCalendarDay = (d) => typeof d === 'string' && ISO_DAY.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 const daysBetween = (fromDay, toDay) => Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / DAY_MS);
 const FORBIDDEN_OPTIONS = Object.freeze({ reportedPlans: true, units: true });
 const NOTES_MAX = 80;
@@ -207,6 +211,9 @@ export function readFormInput(text, { universe = gameUniverse } = {}) {
 
 const NOT_YET = 'Not filled yet.';
 const CLOSE_UNREAD = 'The latest close could not be read, so the price level could not be set.';
+/** A peer past the cap, and a peer off the session's list: the agent's and the peer map's alike. */
+const PEERS_CAPPED = 'Only three peers are kept.';
+export const PEER_OFF_LIST = 'It is not on this session\'s stock list.';
 const openField = (extra = {}) => ({ state: 'not_verified', reason: NOT_YET, ...extra });
 const emptyFields = () => ({
   question: openField({ text: null, findingIds: [], askedShorter: false }),
@@ -1015,8 +1022,8 @@ function passTwoOf(kind, output, x) {
         if (why) notes.push(nameRemovedNoteOf(why, 'peers'));
         dropped.push({ name: why ? null : name, symbol: c.symbol, reason });
       };
-      if (items.length >= FORM_PEERS_MAX) { drop('Only three peers are kept.'); continue; }
-      if (!c.symbol) { drop('It is not on this session\'s stock list.'); continue; }
+      if (items.length >= FORM_PEERS_MAX) { drop(PEERS_CAPPED); continue; }
+      if (!c.symbol) { drop(PEER_OFF_LIST); continue; }
       if (c.symbol === choice.symbol) { drop('It is the chosen stock itself.'); continue; }
       if (items.some((p) => p.symbol === c.symbol)) continue;
       if (!FORM_PEER_RELATIONS.includes(raw.relation)) { drop('It has no relation (supplier, customer or competitor).'); continue; }
@@ -1049,7 +1056,9 @@ function passTwoOf(kind, output, x) {
  * Check one form step's model answer and build the form it leaves (before the market reads and the final checks:
  * settleFormStep). `kind`: the step's kind (formStepKindOf). Never fails for one bad sentence or one bad finding.
  * @param {object} ctx  { form, session, record, items, readAt, partnerExchangeId, nowIso, todayEt, mintFindingId,
- *                        universe, names, partnerName, observation }
+ *                        universe, names, partnerName, observation, mapPeers } — `mapPeers` (the peer map's answer for the
+ *                        chosen stock, beta task 1.4) only widens the last step's earnings read; nothing here shows it
+ *                        to the model
  * @returns {{ ok: true, findings: object[], form: object, text: string, notes: object[], needs: { close: string|null,
  *   earnings: string[]|null } } | { ok: false, rule: string }}
  */
@@ -1110,9 +1119,86 @@ export function checkFormTurn(kind, output, ctx) {
     notes,
     needs: {
       close: r.needsClose ?? null,
-      earnings: final && next.choice ? [next.choice.symbol, ...next.fields.peers.items.map((p) => p.symbol)] : null,
+      earnings: final && next.choice ? earningsSymbolsOf(next, ctx.mapPeers) : null,
     },
   };
+}
+
+/**
+ * The last step's earnings read: the chosen stock and the agent's peers, then the peer map's peers on the session's list
+ * (beta task 1.4), so their dates come back in the same read (formMarket.js: one request for every symbol). The date
+ * uses the peers the merge keeps and every agent peer its cap leaves out (nextCheckSymbolsOf): a date read for a map
+ * peer the cap leaves out is never used.
+ */
+function earningsSymbolsOf(form, mapPeers) {
+  const out = [form.choice.symbol, ...form.fields.peers.items.map((p) => p.symbol)];
+  for (const p of mapPeers?.peers ?? []) if (!out.includes(p.symbol)) out.push(p.symbol);
+  return out;
+}
+
+// ── the peer map's peers (beta task 1.4) ────────────────────────────────────
+
+const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/**
+ * The form's own line on where its peers came from: the map, this session's research, both, or neither. A map peer
+ * whose link is past its expires_on says so; a peer both found, with another relation each, says which.
+ */
+function peersConfirmedOf(items) {
+  const label = (p) => {
+    const notes = [
+      ...(p.dueForRecheck ? ['its link is due for re-check'] : []),
+      ...(p.research && p.research.relation !== p.relation ? [`the map has it as a ${p.relation}, this session's research as a ${p.research.relation}`] : []),
+    ];
+    return `${labelOf(p)}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+  };
+  const both = items.filter((p) => p.from === 'map' && p.research).map(label);
+  const map = items.filter((p) => p.from === 'map' && !p.research).map(label);
+  const research = items.filter((p) => p.from === 'research').map(labelOf);
+  const lines = [];
+  if (both.length) lines.push(`The peer map and this session's research confirmed ${andList(both)}.`);
+  if (map.length) lines.push(`The peer map confirmed ${andList(map)}.`);
+  if (research.length) lines.push(`This session's research confirmed ${andList(research)}.`);
+  return lines.join(' ') || 'No peer was confirmed.';
+}
+
+/**
+ * The peers field once the form is final, with the peer map's peers joined to the agent's (beta task 1.4): the map's
+ * first, then the agent's sourced peers, no company twice, at most FORM_PEERS_MAX. `mapPeers`: peerMap.js
+ * peerMapPeersOf's answer for the chosen stock on the session's list, today. A map peer is stored with its own evidence
+ * (from 'map', its link id, the link sentence, the exact quote, its source, its date, and whether it is due for a
+ * re-check); the agent's are marked from this session's research. A company both sourced is one item: the map's, with
+ * the agent's own peer beside it as `research` ({ relation, why, findingId }), and `confirmed` names both sources. Never silent: a map peer the
+ * list or the cap leaves out, and an agent's peer the cap now leaves out, go to `dropped` with the reason, each marked
+ * with where it came from (the agent's earlier ones too). `confirmed` says which peers the map confirmed and which this
+ * session's research confirmed. With no map peer kept, the field's state and reason stay as the agent's work left them;
+ * with one, it is filled at FORM_PEERS_MIN peers.
+ */
+export function peersWithMapOf(field, mapPeers, choice) {
+  const items = [];
+  const dropped = field.dropped.map((d) => (d.from ? d : { ...d, from: 'research' }));
+  const has = (symbol) => symbol === choice?.symbol || items.some((p) => p.symbol === symbol);
+  for (const p of mapPeers?.peers ?? []) {
+    if (has(p.symbol)) continue;
+    const evidence = {
+      symbol: p.symbol, name: p.name, relation: p.relation, from: 'map', linkId: p.linkId, link: p.link, quote: p.quote, url: p.url,
+      publishedDate: p.publishedDate, namedAs: p.namedAs ?? null, expiresOn: p.expiresOn, dueForRecheck: p.dueForRecheck, research: null,
+    };
+    if (items.length >= FORM_PEERS_MAX) { dropped.push({ name: p.name, symbol: p.symbol, reason: PEERS_CAPPED, from: 'map', linkId: p.linkId }); continue; }
+    items.push(evidence);
+  }
+  for (const p of mapPeers?.offList ?? []) dropped.push({ name: p.name, symbol: p.symbol, reason: p.reason ?? PEER_OFF_LIST, from: 'map', linkId: p.linkId });
+  const fromMap = items.length;
+  for (const p of field.items) {
+    const held = items.find((q) => q.symbol === p.symbol);
+    if (held) { if (held.from === 'map') held.research = { relation: p.relation, why: p.why, findingId: p.findingId }; continue; }
+    if (items.length >= FORM_PEERS_MAX) { dropped.push({ name: p.name, symbol: p.symbol, reason: PEERS_CAPPED, from: 'research', findingId: p.findingId }); continue; }
+    items.push({ ...p, from: 'research' });
+  }
+  const filled = items.length >= FORM_PEERS_MIN;
+  const state = fromMap === 0 ? { state: field.state, reason: field.reason }
+    : { state: filled ? 'filled' : 'not_verified', reason: filled ? null : `Fewer than ${FORM_PEERS_MIN} peers have a source: the peer map or a sourced finding.` };
+  return { ...field, items, dropped, ...state, confirmed: peersConfirmedOf(items) };
 }
 
 // ── the step's end: market reads applied, and on the last step the final checks ──
@@ -1141,11 +1227,26 @@ export function matchOf(form, findingsById) {
 /**
  * The step's end. `close`: readLastClose's answer for a price wrong-if (or null); `earnings`: readEarningsDates's answer
  * (or null when this is not the last step); `step`: the step's entry (stepId, pass, kind, searched, costUsd, elapsedMs,
- * at). On the last step: the next check date by code, every open field `not_verified` with its reason, the match check
- * and the state (`complete` only when the fields it needs are filled — all but the peers, FORM_COMPLETE_NEEDS_PEERS — and
- * the match holds).
+ * at). On the last step: the peer map's peers joined to the agent's (`mapPeers`: peerMap.js peerMapPeersOf's answer for
+ * the chosen stock, which the route hands in; left out, the peers stay as the agent's work left them), the next check
+ * date by code, every open field `not_verified` with its reason, the match check and the state (`complete` only when the
+ * fields it needs are filled — all but the peers, FORM_COMPLETE_NEEDS_PEERS — and the match holds).
  */
-export function settleFormStep(form, { close = null, earnings = null, todayEt, step, findingsById, nowIso }) {
+/**
+ * The next check's symbols (beta task 1.4; the founder's ruling: a map peer can only move the next check earlier): the
+ * chosen stock, the peers the form keeps, then every agent peer that was on the peers field before the map's merge and
+ * that the cap left out — its earnings date still counts. Never an agent peer the model step's own cap dropped earlier:
+ * it never counted. With no map nothing is appended, so the symbols, and the date, are exactly as before.
+ * @param {{ symbol: string }} choice
+ * @param {{ items: { symbol: string }[] }} peers  the peers field as the form keeps it (after the merge)
+ * @param {{ symbol: string }[]} [agentPeers]  the field's items before the merge
+ */
+export function nextCheckSymbolsOf(choice, peers, agentPeers = []) {
+  const kept = [choice.symbol, ...peers.items.map((p) => p.symbol)];
+  return [...kept, ...agentPeers.map((p) => p.symbol).filter((s) => !kept.includes(s))];
+}
+
+export function settleFormStep(form, { close = null, earnings = null, todayEt, step, findingsById, nowIso, mapPeers = null }) {
   let f = { ...form, fields: { ...form.fields } };
   const w = f.fields.wrongIf;
   let notFinalYet = false;
@@ -1169,10 +1270,15 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
   };
   if (notFinalYet) f = { ...f, next: 'step' };
   if (f.next !== 'done') return f;
+  // the peer map (beta task 1.4): the chosen stock's map peers join the agent's here and only here, once the form is
+  // final — no model step runs after this point, so the agent never sees them; before the date, so their earnings count.
+  // The agent's peers before the merge still count for the date, kept or capped out: the map only moves it earlier.
+  const agentPeers = f.fields.peers.items;
+  if (mapPeers && f.choice) f.fields.peers = peersWithMapOf(f.fields.peers, mapPeers, f.choice);
   // the last step: the next check date by code
   const nc = f.fields.nextCheck;
   if (nc.what) {
-    const set = nextCheckOf({ todayEt, symbols: [f.choice.symbol, ...f.fields.peers.items.map((p) => p.symbol)], earnings });
+    const set = nextCheckOf({ todayEt, symbols: nextCheckSymbolsOf(f.choice, f.fields.peers, agentPeers), earnings });
     f.fields.nextCheck = set.date
       ? { ...nc, ...set, state: 'filled', reason: null }
       : { ...nc, ...set, state: 'not_verified', reason: set.reason };
@@ -1190,8 +1296,9 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
   // a mismatch leaves the form incomplete: the fact it rests on is not verified, with the reason (an earlier reason stays)
   const match = matchOf(f, findingsById);
   if (!match.ok && f.fields.fact.state === 'filled') f.fields.fact = { ...f.fields.fact, state: 'not_verified', reason: match.reason };
-  // complete: every field it needs filled and the match holding. The peers are not needed until the peer map supplies
-  // them (FORM_COMPLETE_NEEDS_PEERS); their field stays as it is, filled or not verified with its reason
+  // complete: every field it needs filled and the match holding. The peers are not needed (FORM_COMPLETE_NEEDS_PEERS is
+  // false; the peer map's first version keeps it so): their field stays as the agent's work and the map left it, filled
+  // or not verified with its reason
   const allFilled = FORM_FIELDS.filter((k) => FORM_COMPLETE_NEEDS_PEERS || k !== 'peers').every((k) => f.fields[k].state === 'filled');
   return { ...f, match, state: allFilled && match.ok ? 'complete' : 'incomplete' };
 }
