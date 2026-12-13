@@ -24,4 +24,6 @@ api/_utils/explore/__fixtures__/docs/*.pdf binary
 # The peer map (beta task 1.4): its source, pinned by SHA-256 in scripts/peer-map/build-peer-map.mjs, and the module the
 # script writes, compared byte for byte by its --check — LF on every platform.
 scripts/peer-map/*.json text eol=lf
+# Task 1.7: the approved alias file, pinned by SHA-256 the same way.
+scripts/peer-map/*.csv text eol=lf
 api/_utils/sharedResearch/peerMapData.js text eol=lf
