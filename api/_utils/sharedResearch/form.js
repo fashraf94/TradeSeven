@@ -1231,6 +1231,20 @@ export function matchOf(form, findingsById) {
  * date by code, every open field `not_verified` with its reason, the match check and the state (`complete` only when the
  * fields it needs are filled — all but the peers, FORM_COMPLETE_NEEDS_PEERS — and the match holds).
  */
+/**
+ * The next check's symbols (beta task 1.4; the founder's ruling: a map peer can only move the next check earlier): the
+ * chosen stock, the peers the form keeps, then every agent peer that was on the peers field before the map's merge and
+ * that the cap left out — its earnings date still counts. Never an agent peer the model step's own cap dropped earlier:
+ * it never counted. With no map nothing is appended, so the symbols, and the date, are exactly as before.
+ * @param {{ symbol: string }} choice
+ * @param {{ items: { symbol: string }[] }} peers  the peers field as the form keeps it (after the merge)
+ * @param {{ symbol: string }[]} [agentPeers]  the field's items before the merge
+ */
+export function nextCheckSymbolsOf(choice, peers, agentPeers = []) {
+  const kept = [choice.symbol, ...peers.items.map((p) => p.symbol)];
+  return [...kept, ...agentPeers.map((p) => p.symbol).filter((s) => !kept.includes(s))];
+}
+
 export function settleFormStep(form, { close = null, earnings = null, todayEt, step, findingsById, nowIso, mapPeers = null }) {
   let f = { ...form, fields: { ...form.fields } };
   const w = f.fields.wrongIf;
@@ -1256,12 +1270,14 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
   if (notFinalYet) f = { ...f, next: 'step' };
   if (f.next !== 'done') return f;
   // the peer map (beta task 1.4): the chosen stock's map peers join the agent's here and only here, once the form is
-  // final — no model step runs after this point, so the agent never sees them; before the date, so their earnings count
+  // final — no model step runs after this point, so the agent never sees them; before the date, so their earnings count.
+  // The agent's peers before the merge still count for the date, kept or capped out: the map only moves it earlier.
+  const agentPeers = f.fields.peers.items;
   if (mapPeers && f.choice) f.fields.peers = peersWithMapOf(f.fields.peers, mapPeers, f.choice);
   // the last step: the next check date by code
   const nc = f.fields.nextCheck;
   if (nc.what) {
-    const set = nextCheckOf({ todayEt, symbols: [f.choice.symbol, ...f.fields.peers.items.map((p) => p.symbol)], earnings });
+    const set = nextCheckOf({ todayEt, symbols: nextCheckSymbolsOf(f.choice, f.fields.peers, agentPeers), earnings });
     f.fields.nextCheck = set.date
       ? { ...nc, ...set, state: 'filled', reason: null }
       : { ...nc, ...set, state: 'not_verified', reason: set.reason };

@@ -6,10 +6,12 @@
 // once, as the map's, with the agent's finding beside it; a peer the list or the cap leaves out recorded in `dropped` with
 // the reason; the form says which peers the map confirmed and which this session's research confirmed (both, for one
 // both sourced; a link due for re-check says so); FORM_COMPLETE_NEEDS_PEERS stays false. And the next check date: the map's peers count,
-// before it is set — and a peer of the agent's the cap now leaves out no longer does, so the date can move later too.
+// before it is set, and every peer of the agent's on the field before the merge still counts, kept or left out by the
+// cap — so the map can only move the date earlier (the founder's ruling); with no map the date is exactly as before.
 
 import { describe, it, expect } from 'vitest';
-import { settleFormStep, peersWithMapOf, openingFormOf, displayNameOf, labelOf } from './form.js';
+import { settleFormStep, peersWithMapOf, nextCheckSymbolsOf, openingFormOf, displayNameOf, labelOf } from './form.js';
+import { nextCheckOf } from './formSchedule.js';
 import { peerMapPeersOf, OFF_LIST_REASON } from './peerMap.js';
 import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
@@ -139,6 +141,11 @@ describe('the field\'s state', () => {
   });
 });
 
+/** Three agent peers: with the map's Microsoft first, the cap leaves out the third (Deere). */
+const THREE = [agentPeer('ETN', 'supplier', 2), agentPeer('CAT', 'competitor', 3), agentPeer('DE', 'customer', 4)];
+/** Earnings dates that could set the next check: none, the map peer's, a kept peer's, the capped peer's, the chosen stock's, and mixes. */
+const DATE_CASES = [{}, { MSFT: ['2026-12-16'] }, { ETN: ['2026-12-15'] }, { DE: ['2026-12-15'] }, { DE: ['2026-12-15'], MSFT: ['2026-12-16'] }, { DE: ['2026-12-17'], MSFT: ['2026-12-16'] }, { CEG: ['2026-12-17'], DE: ['2026-12-14'] }];
+
 describe('settleFormStep: the merge on the last step only, before the next check date', () => {
   it('the map peer\'s earnings date counts: the check moves earlier, to Microsoft\'s report', () => {
     const earnings = { ok: true, dates: { MSFT: ['2026-12-16'] } };
@@ -147,13 +154,62 @@ describe('settleFormStep: the merge on the last step only, before the next check
     const withMap = settle(finalForm('CEG', [agentPeer('ETN', 'supplier', 2)]), { earnings, mapPeers: mapOf('CEG') });
     expect(withMap.fields.nextCheck).toMatchObject({ date: '2026-12-16', rule: 'earnings', earningsSymbol: 'MSFT', earningsWithin15: [{ symbol: 'MSFT', date: '2026-12-16' }] });
   });
-  it('an agent\'s peer the cap now leaves out no longer counts: the check can move later', () => {
-    const earnings = { ok: true, dates: { DE: ['2026-12-15'] } };
-    const three = [agentPeer('ETN', 'supplier', 2), agentPeer('CAT', 'competitor', 3), agentPeer('DE', 'customer', 4)];
-    expect(settle(finalForm('CEG', three), { earnings }).fields.nextCheck).toMatchObject({ date: '2026-12-15', rule: 'earnings', earningsSymbol: 'DE' });
-    const withMap = settle(finalForm('CEG', three), { earnings, mapPeers: mapOf('CEG') });
-    expect(withMap.fields.nextCheck).toMatchObject({ date: '2026-12-18', rule: 'first_check', earningsWithin15: [] });
-    expect(withMap.fields.peers.dropped.map((d) => d.symbol)).toEqual(['DE']);
+  it('never later than without the map: whichever company reports first, and however many peers the agent had, the date with the map is the same or earlier', () => {
+    let compared = 0;
+    let earlier = 0;
+    for (const earnings of [...DATE_CASES.map((dates) => ({ ok: true, dates })), { ok: false, reason: 'unreachable' }]) {
+      for (const items of [THREE, THREE.slice(0, 2), THREE.slice(0, 1), []]) {
+        const without = settle(finalForm('CEG', items), { earnings }).fields.nextCheck.date;
+        const withMap = settle(finalForm('CEG', items), { earnings, mapPeers: mapOf('CEG') }).fields.nextCheck.date;
+        expect(withMap <= without, JSON.stringify({ earnings, items: items.map((p) => p.symbol), without, withMap })).toBe(true);
+        compared += 1;
+        if (withMap < without) earlier += 1;
+      }
+    }
+    // the sweep reaches both outcomes: the same date, and an earlier one (Microsoft's report)
+    expect(compared).toBe(32);
+    expect(earlier).toBeGreaterThan(0);
+  });
+  it('an agent\'s peer the cap leaves out still counts: its report sets the date, and the form names it, in dropped', () => {
+    const earnings = { ok: true, dates: { DE: ['2026-12-15'], MSFT: ['2026-12-16'] } };
+    expect(settle(finalForm('CEG', THREE), { earnings }).fields.nextCheck).toMatchObject({ date: '2026-12-15', rule: 'earnings', earningsSymbol: 'DE' });
+    const withMap = settle(finalForm('CEG', THREE), { earnings, mapPeers: mapOf('CEG') });
+    expect(withMap.fields.peers.items.map((p) => p.symbol)).toEqual(['MSFT', 'ETN', 'CAT']);
+    expect(withMap.fields.nextCheck).toMatchObject({
+      date: '2026-12-15', rule: 'earnings', earningsSymbol: 'DE', earningsWithin15: [{ symbol: 'DE', date: '2026-12-15' }, { symbol: 'MSFT', date: '2026-12-16' }],
+    });
+    // the company that sets the date is on the form with its name: the cap left it out, so it is in dropped
+    expect(withMap.fields.peers.dropped).toEqual([{ name: displayNameOf('DE'), symbol: 'DE', reason: 'Only three peers are kept.', from: 'research', findingId: 'f-4' }]);
+    // every company the next check names is one the form names: the chosen stock, a peer kept, or a peer left out
+    const named = new Map([[withMap.choice.symbol, withMap.choice.name], ...[...withMap.fields.peers.items, ...withMap.fields.peers.dropped].map((p) => [p.symbol, p.name])]);
+    for (const s of [withMap.fields.nextCheck.earningsSymbol, ...withMap.fields.nextCheck.earningsWithin15.map((e) => e.symbol)]) {
+      expect(typeof named.get(s) === 'string' && named.get(s) !== s, s).toBe(true);
+    }
+    expect(named.get('DE')).toBe(displayNameOf('DE'));
+  });
+  it('an agent\'s peer the model step\'s own cap dropped earlier never counts, with the map or without it', () => {
+    const items = [agentPeer('ETN', 'supplier', 2), agentPeer('CAT', 'competitor', 3), agentPeer('GEV', 'supplier', 4)];
+    const peers = fieldOf(items, { dropped: [{ name: displayNameOf('DE'), symbol: 'DE', reason: 'Only three peers are kept.' }] });
+    const earnings = { ok: true, dates: { DE: ['2026-12-14'] } };
+    for (const mapPeers of [undefined, mapOf('CEG')]) {
+      expect(settle(finalForm('CEG', items, { peers }), { earnings, mapPeers }).fields.nextCheck).toMatchObject({ date: '2026-12-18', rule: 'first_check', earningsWithin15: [] });
+    }
+    // the map's cap leaves out GEV, which was on the field: it still counts
+    const gev = settle(finalForm('CEG', items, { peers }), { earnings: { ok: true, dates: { GEV: ['2026-12-14'] } }, mapPeers: mapOf('CEG') });
+    expect(gev.fields.nextCheck).toMatchObject({ date: '2026-12-14', earningsSymbol: 'GEV' });
+    expect(gev.fields.peers.dropped.map((d) => d.symbol)).toEqual(['DE', 'GEV']);
+  });
+  it('with no map the next check is exactly as before: the chosen stock and the agent\'s peers, nothing appended', () => {
+    expect(nextCheckSymbolsOf(choiceOf('CEG'), fieldOf(THREE), THREE)).toEqual(['CEG', 'ETN', 'CAT', 'DE']);
+    expect(nextCheckSymbolsOf(choiceOf('CEG'), fieldOf(THREE))).toEqual(['CEG', 'ETN', 'CAT', 'DE']);
+    for (const dates of DATE_CASES) {
+      for (const items of [THREE, THREE.slice(0, 1), []]) {
+        const earnings = { ok: true, dates };
+        const before = nextCheckOf({ todayEt: TODAY, symbols: ['CEG', ...items.map((p) => p.symbol)], earnings });
+        const nc = settle(finalForm('CEG', items), { earnings }).fields.nextCheck;
+        expect(nc).toEqual({ ...finalForm('CEG', items).fields.nextCheck, ...before, state: 'filled', reason: null });
+      }
+    }
   });
   it('without the map\'s answer the form is exactly as before (every caller but the route: nothing marked, nothing added)', () => {
     const items = [agentPeer('ETN', 'supplier', 2), agentPeer('CAT', 'competitor', 3)];
