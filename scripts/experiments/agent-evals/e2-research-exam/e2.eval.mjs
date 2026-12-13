@@ -17,7 +17,8 @@
 // `after-1-1` writes its own folders and its own real ledger under sittings/after-1-1/, with the same caps.
 //
 // The module mocks (mocks.mjs): the store, auth, the gate and the shadow log, as the route tests mock them; and the
-// pass-through seams for the model SDK, the Exa client and the step validator. The flags are not mocked.
+// pass-through seams for the model SDK, the Exa client and the step validator. The flags are main's, with one held by the
+// exam: the wider list's switch, at 'founder' (mocks.mjs heldFlags; the founder's ruling 3 of task 1.3).
 
 import { it, expect, vi } from 'vitest';
 
@@ -31,6 +32,8 @@ vi.mock('@vercel/functions', async () => (await import('./mocks.mjs')).vercelFun
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => (await import('./mocks.mjs')).anthropicSdk(await importOriginal()));
 vi.mock('../../../../api/helpers/exaClient.js', async (importOriginal) => (await import('./mocks.mjs')).exaClient(await importOriginal()));
 vi.mock('../../../../api/_utils/sharedResearch/thesisSchema.js', async (importOriginal) => (await import('./mocks.mjs')).thesisSchema(await importOriginal()));
+// the flags as committed, with the wider list's switch held at 'founder' (mocks.mjs heldFlags: the founder's ruling 3)
+vi.mock('../../../../src/config/sharedResearchFlags.js', async (importOriginal) => (await import('./mocks.mjs')).heldFlags(await importOriginal()));
 
 const { default: handler } = await import('../../../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../../../api/_utils/sharedResearch/gate.js');

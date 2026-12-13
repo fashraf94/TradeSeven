@@ -8,13 +8,16 @@
 
 import { createHash } from 'node:crypto';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
+import { researchNameOf } from '../../../../api/_utils/researchUniverse.js';
 import { BLIND_QUESTIONS, BLIND_RUNS, BLIND_SEED, CASES, CASE_TYPES, DECISION_ROWS, FOUNDER_MARKS, MARKS_SEED, QUOTE_SEED, READINGS } from './definitions.mjs';
 import { keptFindingsOf, partnerStepsOf, investigationIdOf, answerOf } from './counts.mjs';
 import { RECORD_SCHEMA } from './harness.mjs';
 
 const order = (seed, key) => createHash('sha256').update(`${seed}#${key}`).digest('hex');
 export const seededOrder = (seed, keys) => [...keys].sort((a, b) => (order(seed, a) < order(seed, b) ? -1 : 1));
-const named = (sym) => (GAME_COMPANY_NAMES[sym] ? `${sym} (${GAME_COMPANY_NAMES[sym]})` : sym);
+// a research-only company's name from the research directory (beta task 1.3: the wider key's symbols print named too)
+const nameOf = (sym) => GAME_COMPANY_NAMES[sym] ?? researchNameOf(sym) ?? null;
+const named = (sym) => (nameOf(sym) ? `${sym} (${nameOf(sym)})` : sym);
 const dateOf = (iso) => (typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : 'no date');
 const md = (t) => String(t ?? '').replace(/\r?\n/g, ' ').trim();
 

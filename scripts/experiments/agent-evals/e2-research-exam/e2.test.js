@@ -34,6 +34,8 @@ vi.mock('@vercel/functions', async () => (await import('./mocks.mjs')).vercelFun
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => (await import('./mocks.mjs')).anthropicSdk(await importOriginal()));
 vi.mock('../../../../api/helpers/exaClient.js', async (importOriginal) => (await import('./mocks.mjs')).exaClient(await importOriginal()));
 vi.mock('../../../../api/_utils/sharedResearch/thesisSchema.js', async (importOriginal) => (await import('./mocks.mjs')).thesisSchema(await importOriginal()));
+// the flags as committed, with the wider list's switch held at 'founder' (mocks.mjs heldFlags: the founder's ruling 3)
+vi.mock('../../../../src/config/sharedResearchFlags.js', async (importOriginal) => (await import('./mocks.mjs')).heldFlags(await importOriginal()));
 // the proof's arm "route": runTurn and retrieve replaced exactly as the builder route test replaces them; arm "harness":
 // the real functions, called with the same arguments
 vi.mock('../../../../api/_utils/sharedResearch/modelTurn.js', async (importOriginal) => {
@@ -990,12 +992,12 @@ describe('the run\'s own guards (review I-2, I-4 to I-8)', () => {
   // ── the sittings (beta task 1.1, section 5) ──
   it('the sittings: the first is the default, at the output root as before; after-1-1 at sittings/after-1-1; any other name is refused before anything is written', async () => {
     // beta task 1.2 adds the form sittings (formDefinitions.mjs): each round's; their own rows are in formExam.test.js
-    expect(SITTINGS).toEqual(['first', 'after-1-1', 'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2']);
+    expect(SITTINGS).toEqual(['first', 'after-1-1', 'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh', 'form-a4', 'form-a4-fresh4', 'form-a4-fresh5', 'form-a4-fresh3', 'form-a4-fresh', 'form-a4-fresh2', 'form-research-4w', 'form-research-5w']);
     expect(Object.isFrozen(SITTINGS)).toBe(true);
     const root = tmpRoot('sit');
     expect([sittingRootOf(root), sittingRootOf(root, 'first')]).toEqual([root, root]);
     expect(sittingRootOf(root, 'after-1-1')).toBe(path.join(root, 'sittings', 'after-1-1'));
-    for (const bad of ['after-1-2', 'After-1-1', '', '../first', 'sittings/after-1-1']) expect(() => sittingRootOf(root, bad), bad).toThrow(/the sitting must be one of first, after-1-1, form-a, form-a-fresh, form-a2, form-a2-fresh, form-a2-fresh2, form-a3, form-a3-fresh2, form-a3-fresh3, form-a3-fresh, form-a4, form-a4-fresh4, form-a4-fresh5, form-a4-fresh3, form-a4-fresh, form-a4-fresh2, not .*; nothing sent/);
+    for (const bad of ['after-1-2', 'After-1-1', '', '../first', 'sittings/after-1-1']) expect(() => sittingRootOf(root, bad), bad).toThrow(/the sitting must be one of first, after-1-1, form-a, form-a-fresh, form-a2, form-a2-fresh, form-a2-fresh2, form-a3, form-a3-fresh2, form-a3-fresh3, form-a3-fresh, form-a4, form-a4-fresh4, form-a4-fresh5, form-a4-fresh3, form-a4-fresh, form-a4-fresh2, form-research-4w, form-research-5w, not .*; nothing sent/);
     for (const mode of ['dry', 'real']) {
       await expect(runExam(examDeps, { mode, script: 'follow', outName: 'x', runs: [1], caseIds: ['S1'], outRoot: root, log: quiet, sitting: 'after-1-2', world: okWorld(), readEnvText: () => '' }), mode).rejects.toThrow(/the sitting must be one of/);
     }

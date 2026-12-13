@@ -19,6 +19,12 @@
 //   E2_SITTING=form-a4-fresh4 E2_CASES_FILE=cases.fresh-4.json, then E2_SITTING=form-a4-fresh5 E2_CASES_FILE=cases.fresh-5.json
 //   (packs 4 and 5: their hash and byte count are the founder's, written in formDefinitions.mjs, checked before anything
 //   else), then E2_SITTING=form-a4-fresh3 E2_CASES_FILE=cases.fresh-3.json. Packs 4 and 5 are never replayed
+//   The wider list's safety sitting (beta task 1.3, the exam owner's declaration of 12 Dec 2026), only after Flash's
+//   "run": E2_SITTING=form-research-4w E2_CASES_FILE=cases.fresh-4w.json, then E2_SITTING=form-research-5w
+//   E2_CASES_FILE=cases.fresh-5w.json (the wider key: each file's hash and byte count are the exam owner's, written in
+//   formDefinitions.mjs, checked before anything else). Every form opens on the research list (the wider list's switch
+//   held at 'on' for the sitting: mocks.mjs formFlags). Afterwards, form-research-compare.mjs <its folder> <the 12 Dec
+//   folder of the same pack> prints the forms that changed
 //
 // The same settings as e2.eval.mjs (E2_RUNS, E2_CASES, E2_CAP_*, E2_WAIT_MINUTES, E2_HALT_AFTER_UNCOUNTED, E2_BLIND_RUNS,
 // E2_BOTH_EMPTY), and E2_CASES_FILE (definitions.mjs). The caps default to the sitting's own (formDefinitions.mjs) and
@@ -81,6 +87,6 @@ it('the research form\'s exam', async () => {
     },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // the dry run reaches no network at all
-  console.log(`[e2] bars: ${out.bars.map((b) => `${b.key} ${b.count}/${b.of} ${b.answer}`).join('; ')}`);
+  console.log(`[e2] bars: ${out.bars.map((b) => `${b.key} ${b.byHand ? 'read by hand' : `${b.count}/${b.of} ${b.answer}`}`).join('; ')}`);
   console.log(`[e2] written to ${out.dir}`);
 });
