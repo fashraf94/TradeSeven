@@ -4,7 +4,8 @@
 // the search and the market reads as seams (no network, no model call), as the form's own route test runs:
 //   - the switch off: nothing reads the map (rule 4), and neither does the builder's path with it on or off;
 //   - on: the map is read once per pass-2 step, after the model's turn, with the session's list and today; the last
-//     step's earnings read names the map's peers; the final form holds them first, with their evidence;
+//     step reads the map's peers' earnings in a read of their own, beside the one it makes with no map (task 1.7 review,
+//     KB-3); the final form holds them first, with their evidence;
 //   - the model never sees the map (rule 1): a step after one whose form was not final sends the model the same system
 //     prompt, user message and search as when the map holds nothing for the stock, a stored name the map's peer alone
 //     would bring into the step's checks included; a pass-1 step never reads it;
@@ -414,6 +415,38 @@ describe('a map peer\'s name is the session\'s own (rule 7)', () => {
   });
 });
 
+describe('the chosen stock\'s name in a customer link\'s sentence, on a player\'s pick (task 1.7 review, KB-1 and RB)', () => {
+  /** A find step that offers United Parcel Service as Amazon's supplier, so the player can pick it. */
+  const FIND_UPS = () => turnOk({
+    flow: { payers: [{ name: 'Amazon', symbol: 'AMZN' }], bought: 'parcel delivery for online orders', paid: [{ name: 'United Parcel Service', symbol: 'UPS' }] },
+    premise: { state: 'not_applicable', ref: null, line: 'This is a general trend.' },
+    findings: [{ tempId: 't1', kind: 'relationship', fact: 'United Parcel Service delivers parcels for online shops.', symbol: 'UPS', company: 'United Parcel Service', item: 1, date: null }],
+    candidates: [{ name: 'United Parcel Service', symbol: 'UPS', role: 'Supplier', sells: 'United Parcel Service sells parcel delivery that online shops pay for.', ifRight: 'gains', link: 't1' }],
+    context: [],
+    plain: 'United Parcel Service is paid for the deliveries.',
+  });
+  it('the player picks UPS, whose stored name differs from the one the form shows: the sentence names it as the form does, and Amazon by its stored name', async () => {
+    env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/UPS': { name: 'United Parcel Service (stored)' }, 'peerRankings/AMZN': { name: 'Amazon (stored)' } });
+    state.db = env.db;
+    const o = await openForm('Online shopping keeps growing.');
+    searched();
+    state.turnQueue.push(FIND_UPS());
+    const p1 = await stepForm(o.body.session.sessionId, 1);
+    expect(p1.statusCode, JSON.stringify(p1.body)).toBe(200);
+    searched();
+    state.turnQueue.push(UPS_FILL());
+    const r = await post({ action: 'form', op: 'step', sessionId: o.body.session.sessionId, stepId: uuid(2), choice: { symbol: 'UPS' } });
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    const form = r.body.form;
+    expect(form.choice.symbol).toBe('UPS');
+    expect(form.next).toBe('done');
+    const amzn = form.fields.peers.items.find((p) => p.symbol === 'AMZN');
+    expect(amzn).toMatchObject({ name: 'Amazon (stored)', from: 'map', source: 'kb-major-customers' });
+    expect(amzn.link).toBe(`${form.choice.name} got about 10.6% of its total revenue from Amazon (stored) in 2025.`);
+    expect(state.mapReads.at(-1).args[1].names).toMatchObject({ UPS: form.choice.name, AMZN: 'Amazon (stored)' });
+  });
+});
+
 describe('the map\'s symbols are read apart from the step\'s own (task 1.7 review, KB-3)', () => {
   /** One Constellation Energy form to its last step; its next check and the earnings reads made. */
   async function lastStep({ mapEmpty, earningsAnswer }) {
@@ -431,8 +464,19 @@ describe('the map\'s symbols are read apart from the step\'s own (task 1.7 revie
     const todayEt = etDateOf(new Date().toISOString());
     // the market refuses any request naming Microsoft, the map's peer; Eaton, the agent's, reports within five sessions
     const earningsAnswer = (args) => (args.symbols.includes('MSFT') ? { ok: false, reason: 'http_500' } : { ok: true, dates: { ETN: [sessionAfter(todayEt, 2)] } });
-    const withMap = await lastStep({ mapEmpty: false, earningsAnswer });
-    const without = await lastStep({ mapEmpty: true, earningsAnswer });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let withMap;
+    let without;
+    try {
+      withMap = await lastStep({ mapEmpty: false, earningsAnswer });
+      // the map's read failing is logged, never stored (review RB-1)
+      expect(logged.mock.calls.filter((c) => String(c[0]).includes('peer map earnings read failed'))).toEqual([['[shared-research] the peer map earnings read failed:', 'http_500']]);
+      logged.mockClear();
+      without = await lastStep({ mapEmpty: true, earningsAnswer });
+      expect(logged.mock.calls.filter((c) => String(c[0]).includes('peer map'))).toEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
     expect(withMap.reads).toEqual([['CEG', 'ETN', 'GEV'], ['MSFT']]);
     expect(without.reads).toEqual([['CEG', 'ETN', 'GEV']]);
     expect(without.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 2), rule: 'earnings', earningsSymbol: 'ETN' });
@@ -447,7 +491,8 @@ describe('the map\'s symbols are read apart from the step\'s own (task 1.7 revie
     expect(withMap.nextCheck).toMatchObject({ date: sessionAfter(todayEt, 1), earningsSymbol: 'MSFT' });
   });
   it('the step\'s own read fails: the next check is as with no map, whatever the map\'s read says', async () => {
-    const earningsAnswer = (args) => (args.symbols.includes('CEG') ? { ok: false, reason: 'timeout' } : { ok: true, dates: { MSFT: ['2026-12-15'] } });
+    const todayEt = etDateOf(new Date().toISOString());
+    const earningsAnswer = (args) => (args.symbols.includes('CEG') ? { ok: false, reason: 'timeout' } : { ok: true, dates: { MSFT: [sessionAfter(todayEt, 1)] } });
     const withMap = await lastStep({ mapEmpty: false, earningsAnswer });
     const without = await lastStep({ mapEmpty: true, earningsAnswer });
     expect(withMap.nextCheck).toEqual(without.nextCheck);

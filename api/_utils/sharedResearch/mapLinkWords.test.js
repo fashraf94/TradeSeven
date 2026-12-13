@@ -74,26 +74,37 @@ describe('the sentence, every case of the approved words', () => {
   });
 });
 
-describe('the number as printed and the period as written (task 1.7 review, KA-4)', () => {
+describe('the number as written and the period as written (task 1.7 review, KA-4 and RA-1)', () => {
   it.each([
-    [0.1 + 0.2, 'Seller Inc got 0.3% of its total revenue from Customer Corp in 2025.'],
-    [27.0000000001, 'Seller Inc got 27% of its total revenue from Customer Corp in 2025.'],
-    [33.333, 'Seller Inc got 33.33% of its total revenue from Customer Corp in 2025.'],
-    [0.005, 'Seller Inc got 0.01% of its total revenue from Customer Corp in 2025.'],
-    [100, 'Seller Inc got 100% of its total revenue from Customer Corp in 2025.'],
-  ])('%s prints with at most two decimals', (value, sentence) => {
-    expect(customerSentenceOf({ figure: fig({ value }) }, NAMES)).toBe(sentence);
-    expect(shareKindOf(fig({ value }))).toBe('share');
+    [10.6, 'exact', 'Seller Inc got 10.6% of its total revenue from Customer Corp in 2025.'],
+    [33.33, 'exact', 'Seller Inc got 33.33% of its total revenue from Customer Corp in 2025.'],
+    [0.01, 'exact', 'Seller Inc got 0.01% of its total revenue from Customer Corp in 2025.'],
+    [100, 'exact', 'Seller Inc got 100% of its total revenue from Customer Corp in 2025.'],
+    [99.99, 'more_than', 'Seller Inc got more than 99.99% of its total revenue from Customer Corp in 2025.'],
+    [9.99, 'at_least', 'Seller Inc got 9.99% or more of its total revenue from Customer Corp in 2025.'],
+  ])('%s (%s), written with at most two decimals, prints as written', (value, qualifier, sentence) => {
+    expect(customerSentenceOf({ figure: fig({ value, qualifier }) }, NAMES)).toBe(sentence);
+    expect(shareKindOf(fig({ value, qualifier }))).not.toBe(null);
   });
-  it.each([[1e-7], [0.004], [100.004]])('%s prints as no percentage above 0 and at most 100: no number at all, and the cap reads it the same', (value) => {
-    expect(customerSentenceOf({ figure: fig({ value }) }, NAMES)).toBe('Seller Inc named Customer Corp as a major customer in 2025.');
-    expect(shareKindOf(fig({ value }))).toBe(null);
+  it.each([
+    // more than two decimals: never rounded, so never 0.30000000000000004% and never a floor that reads higher (RA-1)
+    [0.1 + 0.2, 'exact'], [27.0000000001, 'exact'], [33.333, 'exact'], [0.005, 'exact'], [1e-7, 'exact'], [99.996, 'exact'],
+    [9.996, 'more_than'], [99.999, 'more_than'], [9.996, 'at_least'],
+    // a floor at 100 or above cannot be
+    [100, 'more_than'], [100, 'at_least'],
+    // above 100
+    [100.004, 'exact'], [101, 'approximately'],
+  ])('%s (%s) cannot be printed as written: no number at all, and the cap reads it the same', (value, qualifier) => {
+    expect(customerSentenceOf({ figure: fig({ value, qualifier }) }, NAMES)).toBe('Seller Inc named Customer Corp as a major customer in 2025.');
+    expect(shareKindOf(fig({ value, qualifier }))).toBe(null);
   });
   it.each([
     ['fiscal 2025.', ' in fiscal 2025'],
     ['FY2025. ', ' in FY2025'],
     ['  2025  ', ' in 2025'],
     ['2025...', ' in 2025'],
+    ['2025. .', ' in 2025'],
+    ['Jan. 2026', ' in Jan. 2026'],
     ['...', ''],
     [' ', ''],
     ['', ''],

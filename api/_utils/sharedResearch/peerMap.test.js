@@ -344,21 +344,34 @@ const isTest = (f) => /\.test\.(?:[cm]?[jt]sx?)$/.test(f);
 /** A module specifier: any import, re-export, dynamic import or require, in any quote mark. */
 const SPECIFIER = String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"\x60][^'"\x60]*`;
 const END = String.raw`['"\x60]`;
-/** A query after a module's name (a bundler's ?raw, ?url and the like). */
-const QUERY = String.raw`(?:\?[^'"\x60]*)?`;
+/** A query or a fragment after a module's name (a bundler's ?raw, ?url and the like; Node loads `./x.mjs#y` too). */
+const QUERY = String.raw`(?:[?#][^'"\x60]*)?`;
 /** The reader, any case, with or without its extension or a query. */
 const NAMES_READER = new RegExp(`${SPECIFIER}/peermap(?:\\.m?js)?${QUERY}${END}`, 'i');
 /** The file names of every file the build reads, as an alternation: taken from its own list, so a file swapped in under
  * another name is guarded with no edit here (task 1.7 review, KC-3). */
 const pinnedNamesOf = (files) => files.map((f) => path.posix.basename(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
 const PINNED = pinnedNamesOf([...SOURCES.map((s) => s.file), ALIASES.file]);
-/** The record: the generated module, a file it is built from (either source, the alias file, by the families' names and by
- * the names the build pins), the build script, or anything in the build's folder. */
-const NAMES_RECORD = new RegExp(`${SPECIFIER}(?:/peermapdata(?:\\.m?js)?|/build-peer-map(?:\\.m?js)?|connections_rev[^'"\\x60]*\\.json|major_customers[^'"\\x60]*\\.json|aliases_approved[^'"\\x60]*\\.csv|${PINNED}|peer-map/[^'"\\x60]*)${QUERY}${END}`, 'i');
-/** A file that names the record or a file it is built from at all, imported or read from disk. */
-const NAMES_SOURCE_FILE = new RegExp(`peermapdata|connections_rev[\\w.-]*\\.json|major_customers[\\w.-]*\\.json|aliases_approved[\\w.-]*\\.csv|${PINNED}`, 'i');
-/** Every file that could name the map is kept for the checks below; the rest are read and set aside. */
-const MIGHT_NAME_THE_MAP = new RegExp(`peermap|peer-map|connections_rev|major_customers|aliases_approved|${PINNED}`, 'i');
+/**
+ * The three patterns that hold the source files' names, built from one list of pinned names, so a row can build them
+ * from another list and see that the names it pins are what each pattern catches (task 1.7 review, KE2-1):
+ *   record      the record: the generated module, a file it is built from (either source, the alias file, by the
+ *               families' names and by the pinned names), the build script, or anything in the build's folder;
+ *   sourceFile  a file that names a file the record is built from at all (either source, the alias file), imported or
+ *               read from disk;
+ *   might       every file that could name the map, kept for the checks below; the rest are read and set aside.
+ */
+function namesOf(pinned) {
+  return {
+    record: new RegExp(`${SPECIFIER}(?:/peermapdata(?:\\.m?js)?|/build-peer-map(?:\\.m?js)?|connections_rev[^'"\\x60]*\\.json|major_customers[^'"\\x60]*\\.json|aliases_approved[^'"\\x60]*\\.csv|${pinned}|peer-map/[^'"\\x60]*)${QUERY}${END}`, 'i'),
+    sourceFile: new RegExp(`connections_rev[\\w.-]*\\.json|major_customers[\\w.-]*\\.json|aliases_approved[\\w.-]*\\.csv|${pinned}`, 'i'),
+    might: new RegExp(`peermap|peer-map|connections_rev|major_customers|aliases_approved|${pinned}`, 'i'),
+  };
+}
+const { record: NAMES_RECORD, sourceFile: NAMES_SOURCE_FILE, might: MIGHT_NAME_THE_MAP } = namesOf(PINNED);
+/** A file that names the record itself at all, imported or read from disk (task 1.7 review KC-2, kept apart from the
+ * source files' row so that the reader, which imports the record, may still never name a source file: RC-1). */
+const NAMES_RECORD_FILE = /peermapdata/i;
 const importersIn = (files, names) => files.filter((f) => names.test(f.text)).map((f) => f.path).sort();
 
 describe('who reads the map: the scanner catches every way of importing it (planted)', () => {
@@ -386,11 +399,28 @@ describe('who reads the map: the scanner catches every way of importing it (plan
     ["readFileSync('scripts/peer-map/connections_rev1.2_JAN05_2027.json')"],
     ["readFileSync(path.join(dir, 'major_customers_203_audited_rev1.0.json'))"],
     ["fs.readFile('aliases_approved_2027-01-05.csv')"],
-    ["readFileSync(new URL('./_utils/sharedResearch/peerMapData.js', import.meta.url), 'utf8')"],
     [`readFileSync('${path.posix.basename(SOURCES[1].file)}')`],
   ])('a file that reads a source from disk is caught by name: %s', (text) => {
     expect(importersIn([{ path: 'api/x.js', text }], NAMES_SOURCE_FILE)).toEqual(['api/x.js']);
     expect(MIGHT_NAME_THE_MAP.test(text)).toBe(true);
+  });
+  it.each([
+    ["readFileSync(new URL('./_utils/sharedResearch/peerMapData.js', import.meta.url), 'utf8')"],
+    ["const text = await fs.readFile(path.join(dir, 'PeerMapData.js'), 'utf8');"],
+  ])('a file that reads the record from disk is caught by name: %s', (text) => {
+    expect(importersIn([{ path: 'api/x.js', text }], NAMES_RECORD_FILE)).toEqual(['api/x.js']);
+    expect(MIGHT_NAME_THE_MAP.test(text)).toBe(true);
+  });
+  it('the record\'s name is not a source file\'s: the reader, which names the record, is still held to the source files\' row', () => {
+    expect(NAMES_SOURCE_FILE.test("import { PEER_MAP_LINKS } from './peerMapData.js';")).toBe(false);
+    expect(NAMES_SOURCE_FILE.test("import rows from '../../scripts/peer-map/major_customers_25_audited_rev1.1.json' with { type: 'json' };")).toBe(true);
+  });
+  it.each([
+    ['the build script with a fragment', "import { readSources } from './build-peer-map.mjs#again';", NAMES_RECORD],
+    ['the record with a fragment', "import { PEER_MAP_LINKS } from './peerMapData.js#x';", NAMES_RECORD],
+    ['the reader with a fragment', "import { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js#x';", NAMES_READER],
+  ])('a module name with a fragment after it is still the module (Node loads it): %s', (_, text, names) => {
+    expect(importersIn([{ path: 'api/x.js', text }], names)).toEqual(['api/x.js']);
   });
   it('the walk leaves out only the root\'s build and dot folders and node_modules: a folder named build, output, dist or coverage, or a dot folder, below the root is read (a planted tree)', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'peermap-walk-'));
@@ -404,13 +434,29 @@ describe('who reads the map: the scanner catches every way of importing it (plan
       rmSync(root, { recursive: true, force: true });
     }
   });
-  it('a file swapped in under a name of another family is guarded by the name the build pins (the pattern is built from its list)', () => {
-    const swapped = new RegExp(pinnedNamesOf(['scripts/peer-map/market_links_203_rev1.0.json', 'scripts/peer-map/approved_names_2027.csv']), 'i');
-    expect(swapped.test("readFileSync('data/kb/market_links_203_rev1.0.json')")).toBe(true);
-    expect(swapped.test("import names from '../approved_names_2027.csv?raw';")).toBe(true);
-    expect(swapped.test("readFileSync('market_links_203_rev1x0.json')")).toBe(false);
-    for (const s of SOURCES) expect(NAMES_SOURCE_FILE.test(path.posix.basename(s.file))).toBe(true);
-    expect(NAMES_SOURCE_FILE.test(path.posix.basename(ALIASES.file))).toBe(true);
+  it('a file swapped in under a name of another family is guarded by the name the build pins, in all three patterns (review KE2-1)', () => {
+    const files = ['scripts/peer-map/market_links_203_rev1.0.json', 'scripts/peer-map/approved_names_2027.csv'];
+    const swapped = namesOf(pinnedNamesOf(files));
+    const unpinned = namesOf(pinnedNamesOf(['scripts/peer-map/never_a_file.json']));
+    const imports = ["import rows from '../data/kb/market_links_203_rev1.0.json' with { type: 'json' };", "import names from '../approved_names_2027.csv?raw';"];
+    const reads = ["readFileSync('data/kb/market_links_203_rev1.0.json')", "fs.readFile(path.join(dir, 'approved_names_2027.csv'))"];
+    for (const text of imports) {
+      expect([text, swapped.record.test(text), swapped.might.test(text)]).toEqual([text, true, true]);
+      // the control: the same patterns without the swapped names catch neither, so the pinned names are what catch them
+      expect([text, unpinned.record.test(text), unpinned.might.test(text)]).toEqual([text, false, false]);
+    }
+    for (const text of reads) {
+      expect([text, swapped.sourceFile.test(text), swapped.might.test(text)]).toEqual([text, true, true]);
+      expect([text, unpinned.sourceFile.test(text), unpinned.might.test(text)]).toEqual([text, false, false]);
+    }
+    expect(swapped.sourceFile.test("readFileSync('market_links_203_rev1x0.json')")).toBe(false);
+  });
+  it('the pinned names are exactly the build\'s files, each whole, and the census\'s patterns are built from them', () => {
+    const names = [...SOURCES.map((s) => s.file), ALIASES.file].map((f) => path.posix.basename(f));
+    expect(PINNED.split('|')).toHaveLength(names.length);
+    for (const n of names) expect([n, new RegExp(`^(?:${PINNED})$`).test(n)]).toEqual([n, true]);
+    const built = namesOf(PINNED);
+    expect([NAMES_RECORD.source, NAMES_SOURCE_FILE.source, MIGHT_NAME_THE_MAP.source]).toEqual([built.record.source, built.sourceFile.source, built.might.source]);
   });
   it('the walk reads every kind of script file, .mts and .cts too', () => {
     for (const f of ['a.js', 'a.jsx', 'a.mjs', 'a.cjs', 'a.ts', 'a.tsx', 'a.mts', 'a.cts']) expect(CODE_FILE.test(f)).toBe(true);
@@ -433,8 +479,11 @@ describe('who reads the map: only the form\'s route, in its form action, after t
   it('peerMapData.js, the files it is built from and the build script are imported by the reader alone (and tests)', () => {
     expect(importersIn(files, NAMES_RECORD).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js']);
   });
-  it('the record and the files it is built from are named only by the reader, the build script and the module it writes (and tests)', () => {
-    expect(importersIn(files, NAMES_SOURCE_FILE).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js', 'api/_utils/sharedResearch/peerMapData.js', 'scripts/peer-map/build-peer-map.mjs']);
+  it('the files the record is built from are named only by the build script and the module it writes (and tests)', () => {
+    expect(importersIn(files, NAMES_SOURCE_FILE).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMapData.js', 'scripts/peer-map/build-peer-map.mjs']);
+  });
+  it('the record itself is named only by the reader, the build script and the module it writes (and tests): imported or read from disk', () => {
+    expect(importersIn(files, NAMES_RECORD_FILE).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js', 'api/_utils/sharedResearch/peerMapData.js', 'scripts/peer-map/build-peer-map.mjs']);
   });
   it('peerMap.js is imported by the route alone (and tests); never by the prompts, the form\'s rules or anything in src/', () => {
     expect(importersIn(files, NAMES_READER).filter((f) => !isTest(f))).toEqual(['api/forge/shared-research.js']);

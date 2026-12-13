@@ -16,7 +16,8 @@
 // TWO KINDS OF SOURCE (SOURCES[].reader), each read by its own reader, in the list's order (the record keeps that order,
 // which the reader's evidence choice reads: on a full tie the earlier source's link is shown — the founder's ruling (a)
 // of 13 Dec 2026, the hand-checked file's link for General Mills and Walmart):
-//   - `connections` — the hand-checked connections file (task 1.4), read as task 1.4 built it (connectionsMapOf below).
+//   - `connections` — the hand-checked connections file (task 1.4), read as task 1.4 built it, with the id and date rules
+//     of HOW A FILE IS READ below, which task 1.7 added for both kinds (connectionsMapOf below).
 //   - `fantasytrades.market-links/0.1` — the Knowledge Base's audited customer links (task 1.7, marketLinksMapOf below).
 // A newer file of either kind goes in by committing it beside this script, changing its SOURCES line (file and hash) and
 // running --write; another file of a kind already read, by adding one line. Two sources that share a link_id are refused:
@@ -27,13 +28,14 @@
 //     QUOTE_WORDS: `exact_quote_verified` in the connections file, `exact` in a market-links file). The word is stored as
 //     the file has it; one file's word is never accepted for the other's.
 //   - A field this script does not know is ignored, never a reason to refuse the file. A file whose structure is broken
-//     (no list of links, a link with no id or one with spaces around it, two links with one id, compared without case,
-//     a market-links file whose `schema` is not its kind) is refused: nothing could be kept and marked.
+//     (no list of links, a link with no id, one with spaces or an invisible character in it, two links with one id,
+//     compared without case, a market-links file whose `schema` is not its kind) is refused: nothing could be kept and
+//     marked.
 //   - A date is kept only when it is a calendar day (form.js isCalendarDay); any other is null, so it never orders a peer.
 //   - Invisible format characters (Unicode Cf: U+200B and the like) are stripped from every text kept, before the name
 //     test and before display. Nothing else changes: U+00A0, line breaks and quote marks stay as the file has them.
 //
-// THE CONNECTIONS FILE (task 1.4, unchanged). A pair: both ends are listed companies (bare tickers: the file's id rule),
+// THE CONNECTIONS FILE (task 1.4; the id and date rules above apply to it too). A pair: both ends are listed companies (bare tickers: the file's id rule),
 // and a counting passage names the OTHER company by the form's own strict name test (form.js namesStockOf, with
 // displayNameOf's name for it): source_passage first, then the evidence passages in file order, never supporting_claims.
 // The founder's ruling of 12 Dec 2026 (decision 2): when the listed name fails, the same test is tried with a name the
@@ -62,8 +64,9 @@
 // The relation: from the seller's side the customer is a `customer`; from the customer's side the seller is a
 // `supplier` — except when the row names a channel the seller sells through, not an end buyer (`customer_kind` platform
 // or distributor, or the skeptic flag distributor_not_end_customer, either sign, each read without case once invisible
-// characters are stripped; skeptic flags that are not a list cannot be read, so the row counts as a channel): then a peer
-// from the seller's side only (`sellerSideOnly`). Every row keeps its figure, customer_kind, skeptic flags, ticker_basis, part_of, expires_on and, when
+// characters are stripped; a customer_kind that is not text, or skeptic flags that are not a list of text, cannot be
+// read, so the row counts as a channel): then a peer from the seller's side only (`sellerSideOnly`). A ticker_basis that
+// is not text is alias_not_approved. Every row keeps its figure, customer_kind, skeptic flags, ticker_basis, part_of, expires_on and, when
 // its quote_status is exact, its passage (`quote`); a pair also keeps its naming passage (`named`) and its sentence
 // (`link`), written by mapLinkWords.js customerSentenceOf with the listed names.
 //
@@ -136,8 +139,11 @@ const idOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const wordOf = (v) => idOf(textOf(v));
 /** The same code word, without case. */
 const isWord = (v, word) => typeof v === 'string' && v.toLowerCase() === word;
-/** A date, kept only when it is a calendar day. */
-const dayOf = (v) => (isCalendarDay(v) ? v : null);
+/** A date, kept only when it is a calendar day once spaces around it are trimmed (review RB-3). */
+const dayOf = (v) => {
+  const d = wordOf(v);
+  return isCalendarDay(d) ? d : null;
+};
 const shaOf = (text) => createHash('sha256').update(text).digest('hex');
 
 // ── the connections file (task 1.4) ─────────────────────────────────────────
@@ -211,6 +217,8 @@ function rowsOf(list, what) {
   return list.map((row, i) => {
     if (!row || typeof row !== 'object' || typeof row.link_id !== 'string' || !row.link_id.trim()) throw new Error(`peer map: ${what} ${i} has no link_id`);
     if (row.link_id !== row.link_id.trim()) throw new Error(`peer map: ${what} ${i} has spaces around its link_id ${JSON.stringify(row.link_id)}`);
+    // an invisible character would make two ids that read the same differ (task 1.7 review RA, KA-6)
+    if (strippedOf(row.link_id) !== row.link_id) throw new Error(`peer map: ${what} ${i} has an invisible character in its link_id ${JSON.stringify(row.link_id)}`);
     if (seen.has(row.link_id.toLowerCase())) throw new Error(`peer map: two ${what}s share the link_id ${row.link_id}`);
     seen.add(row.link_id.toLowerCase());
     return row;
@@ -229,9 +237,9 @@ export function connectionsMapOf(source, { id = 'connections' } = {}) {
 
 // ── a market-links file (task 1.7) ──────────────────────────────────────────
 
-/** A listed company: a ticker, never an ORG: id. */
+/** A listed company: a ticker (invisible characters stripped), never an ORG: id. */
 const listedOf = (v) => {
-  const t = idOf(v);
+  const t = wordOf(v);
   return t && !/^ORG:/i.test(t) ? t : null;
 };
 
@@ -265,25 +273,30 @@ function aliasNamingOf(basis, customer, text, aliases) {
 function marketLinkOf(row, source, aliases) {
   const seller = listedOf(row.ticker);
   const customer = listedOf(row.other_company_ticker);
-  const otherTicker = idOf(row.other_company_ticker);
+  const otherTicker = wordOf(row.other_company_ticker);
   const otherName = textOf(row.other_company);
+  const absent = (v) => v === undefined || v === null;
+  // a channel sign that is there but cannot be read (a customer_kind that is not text; skeptic flags that are not a list
+  // of text) counts as a channel: the row fails closed, to the seller's side only (task 1.7 review, KA-2 and RA)
+  const kindRead = absent(row.customer_kind) || typeof row.customer_kind === 'string';
+  const flagsRead = absent(row.skeptic_flags) || (Array.isArray(row.skeptic_flags) && row.skeptic_flags.every((f) => typeof f === 'string'));
   const customerKind = wordOf(row.customer_kind);
-  // skeptic flags that are there but not a list cannot be read: the row counts as a channel (fails closed)
-  const flagsRead = row.skeptic_flags === undefined || row.skeptic_flags === null || Array.isArray(row.skeptic_flags);
   const skepticFlags = Array.isArray(row.skeptic_flags) ? row.skeptic_flags.map(wordOf).filter(Boolean) : [];
   const figure = figureOf(row.figure);
+  // a ticker_basis that is there but is not text may name an alias that cannot be read: it fails closed, never the strict test
+  const basisRead = absent(row.ticker_basis) || typeof row.ticker_basis === 'string';
   const tickerBasis = wordOf(row.ticker_basis);
   const quoteStatus = textOf(row.quote_status);
   const text = textOf(row.source_passage);
   const quote = quoteStatus === EXACT && text ? { passage: SOURCE_PASSAGE, quote: text, url: idOf(row.source_url), publishedDate: dayOf(row.first_public_date), quoteStatus } : null;
-  const sellerSideOnly = !flagsRead || CHANNEL_KINDS.some((k) => isWord(customerKind, k)) || skepticFlags.some((f) => isWord(f, CHANNEL_FLAG));
+  const sellerSideOnly = !kindRead || !flagsRead || CHANNEL_KINDS.some((k) => isWord(customerKind, k)) || skepticFlags.some((f) => isWord(f, CHANNEL_FLAG));
   const base = {
     linkId: row.link_id,
     source,
-    company: { ticker: idOf(row.ticker), name: textOf(row.company_name) },
+    company: { ticker: wordOf(row.ticker), name: textOf(row.company_name) },
     other: otherTicker || otherName ? { ticker: otherTicker, name: otherName } : null,
-    payee: idOf(row.payee),
-    payer: idOf(row.payer),
+    payee: wordOf(row.payee),
+    payer: wordOf(row.payer),
     linkType: idOf(row.link_type),
     customerNamed: typeof row.customer_named === 'boolean' ? row.customer_named : null,
     customerKind,
@@ -301,7 +314,7 @@ function marketLinkOf(row, source, aliases) {
   if (seller === customer) return noPair('same_company');
   if (base.payee !== seller || base.payer !== customer) return noPair('not_seller_and_customer');
   if (!quote) return noPair('quote_not_exact');
-  const viaAlias = aliasNamingOf(tickerBasis, customer, text, aliases);
+  const viaAlias = basisRead ? aliasNamingOf(tickerBasis, customer, text, aliases) : { why: 'alias_not_approved' };
   if (viaAlias?.why) return noPair(viaAlias.why);
   if (!viaAlias && !namesStockOf(text, { symbol: customer, name: displayNameOf(customer) })) return noPair('other_not_named');
   const namedAs = viaAlias ? viaAlias.namedAs : null;
@@ -313,8 +326,10 @@ function marketLinkOf(row, source, aliases) {
     why: null,
     named: { ...quote, namedAs },
     whenChosen: { [seller]: 'customer', [customer]: sellerSideOnly ? null : 'supplier' },
-    relationWhy: !sellerSideOnly ? null : flagsRead ? 'It names a channel the seller sells through, not an end buyer, so it makes a peer from the seller\'s side only.'
-      : 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.',
+    relationWhy: !sellerSideOnly ? null
+      : !flagsRead ? 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.'
+        : !kindRead ? 'Its customer kind cannot be read, so it makes a peer from the seller\'s side only.'
+          : 'It names a channel the seller sells through, not an end buyer, so it makes a peer from the seller\'s side only.',
   };
 }
 
@@ -375,7 +390,7 @@ export function aliasesOf(text) {
   // a byte-order mark and invisible characters are not part of any field; spaces around a field are not either, and a
   // record of blank fields is skipped like an empty line
   const cell = (s) => strippedOf(s).trim();
-  const [header, ...rows] = csvRecordsOf(String(text ?? '')).map((r) => r.map(cell)).filter((r) => r.some(Boolean));
+  const [header, ...rows] = csvRecordsOf(strippedOf(String(text ?? ''))).map((r) => r.map(cell)).filter((r) => r.some(Boolean));
   const names = (header ?? []).map((h) => h.toLowerCase());
   const at = (name) => names.indexOf(name);
   if (at('alias') < 0 || at('maps_to') < 0) throw new Error(`peer map: ${ALIASES.file} has no alias and maps_to columns`);

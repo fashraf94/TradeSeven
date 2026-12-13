@@ -1129,10 +1129,11 @@ export function checkFormTurn(kind, output, ctx) {
 }
 
 /**
- * The last step's earnings read: the chosen stock and the agent's peers, then the peer map's peers on the session's list
- * (beta task 1.4), so their dates come back in the same read (formMarket.js: one request for every symbol). The date
- * uses the peers the merge keeps and every agent peer its cap leaves out (nextCheckSymbolsOf): a date read for a map
- * peer the cap leaves out is never used.
+ * The last step's earnings symbols: the chosen stock and the agent's peers, then the peer map's peers on the session's
+ * list (beta task 1.4). The route reads the first part as the read it makes with no map, and the map's part in a second
+ * read of its own (task 1.7 review, KB-3: needs.earningsFromMap, earningsWithMapOf). The date uses the peers the merge
+ * keeps and every agent peer its cap leaves out (nextCheckSymbolsOf): a date read for a map peer the cap leaves out is
+ * never used.
  */
 function earningsSymbolsOf(form, mapPeers) {
   const out = [form.choice.symbol, ...form.fields.peers.items.map((p) => p.symbol)];

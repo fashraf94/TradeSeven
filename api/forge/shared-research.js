@@ -1271,6 +1271,8 @@ async function stepForm(body, res, { db, uid }) {
     ownEarnings && fromMap.length ? readEarningsDates({ symbols: fromMap, ...earningsWindow }) : null,
   ]);
   const earnings = earningsWithMapOf(earningsOwn, earningsMap, fromMap);
+  // the map's read failing leaves the date as with no map; it is logged, never stored (review RB-1)
+  if (earningsMap && !earningsMap.ok) console.error('[shared-research] the peer map earnings read failed:', earningsMap.reason ?? 'unknown');
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
   const step = {
     stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,

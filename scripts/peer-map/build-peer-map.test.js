@@ -667,6 +667,11 @@ describe('an alias row, however its basis is written (review KA-1)', () => {
     kbRow(src, TTWO_GOOGL).ticker_basis = basis;
     expect(linkById(kbMapOf(src).links, TTWO_GOOGL)).toMatchObject({ pair: false, why: 'alias_not_approved', named: null, link: null });
   });
+  it.each([[['alias: Google']], [{ alias: 'Google' }], [7], [true]])('a ticker_basis %j that is not text may name an alias it cannot read: alias_not_approved, never the strict test (review RA, KA-1)', (basis) => {
+    const src = kbSource();
+    kbRow(src, TTWO_GOOGL).ticker_basis = basis;
+    expect(linkById(kbMapOf(src).links, TTWO_GOOGL)).toMatchObject({ pair: false, why: 'alias_not_approved', named: null, link: null });
+  });
   it('the control: a basis with no alias in it is read by the strict test, which Google passes', () => {
     const src = kbSource();
     kbRow(src, TTWO_GOOGL).ticker_basis = 'name_match';
@@ -691,7 +696,16 @@ describe('a channel sign, however it is written (review KA-2)', () => {
   it.each([['distributor_not_end_customer'], [{ distributor_not_end_customer: true }], [7], [true]])('skeptic flags %j are not a list and cannot be read: a peer from the seller\'s side only, and its reason says why', (flags) => {
     expect(pgWith('skeptic_flags', flags)).toMatchObject({ sellerSideOnly: true, skepticFlags: [], whenChosen: { PG: 'customer', WMT: null }, relationWhy: 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.' });
   });
-  it.each([[null], [undefined], [[]], [['receivables_confusion', 7, null]]])('skeptic flags %j hold no channel sign: the relation both ways (the control)', (flags) => {
+  it.each([[[['distributor_not_end_customer']]], [[{ flag: 'distributor_not_end_customer' }]], [['receivables_confusion', 7]], [['receivables_confusion', null]]])('skeptic flags %j hold an entry that is not text and cannot be read: a peer from the seller\'s side only (review RA, KA-2)', (flags) => {
+    expect(pgWith('skeptic_flags', flags)).toMatchObject({ sellerSideOnly: true, whenChosen: { PG: 'customer', WMT: null }, relationWhy: 'Its skeptic flags cannot be read, so it makes a peer from the seller\'s side only.' });
+  });
+  it.each([[['platform']], [{ kind: 'platform' }], [7], [true]])('a customer_kind %j that is not text cannot be read: a peer from the seller\'s side only, and its reason says why (review RA, KA-2)', (kind) => {
+    expect(pgWith('customer_kind', kind)).toMatchObject({ sellerSideOnly: true, customerKind: null, whenChosen: { PG: 'customer', WMT: null }, relationWhy: 'Its customer kind cannot be read, so it makes a peer from the seller\'s side only.' });
+  });
+  it.each([[null], [undefined]])('a customer_kind %j is no channel sign (the control)', (kind) => {
+    expect(pgWith('customer_kind', kind)).toMatchObject({ sellerSideOnly: false, whenChosen: { PG: 'customer', WMT: 'supplier' }, relationWhy: null });
+  });
+  it.each([[null], [undefined], [[]], [['receivables_confusion']]])('skeptic flags %j hold no channel sign: the relation both ways (the control)', (flags) => {
     expect(pgWith('skeptic_flags', flags)).toMatchObject({ sellerSideOnly: false, whenChosen: { PG: 'customer', WMT: 'supplier' }, relationWhy: null });
   });
 });
@@ -699,6 +713,7 @@ describe('a channel sign, however it is written (review KA-2)', () => {
 describe('the alias file\'s edges (review KA-3)', () => {
   const ONE = [{ alias: 'Google', mapsTo: 'GOOGL' }];
   it.each([
+    // String.prototype.trim removes U+FEFF too, so this case fails only if both the strip and the trim go (review KE2)
     ['a byte-order mark', '\uFEFFalias,maps_to\nGoogle,GOOGL\n'],
     ['the header in another case', 'Alias,MAPS_TO\nGoogle,GOOGL\n'],
     ['spaces around each field', ' alias , maps_to \n Google , GOOGL \n'],
@@ -706,6 +721,10 @@ describe('the alias file\'s edges (review KA-3)', () => {
     ['an invisible character in a field', `alias,maps_to\n"Google${ZWSP}",GOOGL\n`],
   ])('%s: not part of the file\'s words', (_, text) => {
     expect(aliasesOf(text)).toEqual(ONE);
+  });
+  it('a byte-order mark or an invisible character just before a quoted field is not part of the file either (review RA, KA-3)', () => {
+    expect(aliasesOf('\uFEFF"alias","maps_to"\n"Google",GOOGL\n')).toEqual(ONE);
+    expect(aliasesOf(`alias,maps_to\n${ZWSP}"Google",GOOGL\n`)).toEqual(ONE);
   });
   it('a record whose alias is blank but another field is not is still refused', () => {
     expect(() => aliasesOf('alias,maps_to,note\n ,GOOGL,x\n')).toThrow('empty alias or target');
@@ -723,6 +742,28 @@ describe('ids and the quote word, read strictly (review KA-6)', () => {
     const conn = source();
     conn.connections[2].link_id = `${conn.connections[2].link_id} `;
     expect(() => connectionsMapOf(conn)).toThrow('connection 2 has spaces around its link_id');
+  });
+  it('a link_id with an invisible character in it is refused, so two ids that read the same can never both be kept (review RA, KA-6)', () => {
+    const end = kbSource();
+    end.rows[5].link_id = `${end.rows[4].link_id}${ZWSP}`;
+    expect(() => kbMapOf(end)).toThrow(`kb-major-customers row 5 has an invisible character in its link_id`);
+    const inside = kbSource();
+    inside.rows[2].link_id = inside.rows[2].link_id.replace('/', `/${ZWSP}`);
+    expect(() => kbMapOf(inside)).toThrow('kb-major-customers row 2 has an invisible character in its link_id');
+    const conn = source();
+    conn.connections[1].link_id = `${conn.connections[1].link_id}${ZWSP}`;
+    expect(() => connectionsMapOf(conn)).toThrow('connection 1 has an invisible character in its link_id');
+    // a newer copy kept beside rev 1.1 with every id marked by an invisible character stops the build too
+    const { sources, aliases } = readSources();
+    const copy = { ...sources[1], id: 'kb-major-customers-again', json: { ...sources[1].json, rows: sources[1].json.rows.map((r) => ({ ...r, link_id: `${r.link_id}${ZWSP}` })) } };
+    expect(() => peerMapOf([...sources, copy], { aliases })).toThrow('has an invisible character in its link_id');
+  });
+  it('a ticker, a payee or a payer with an invisible character in it is read without it: the pair, its sentence and its sides as the file means them (review RA, KA-7)', () => {
+    const src = kbSource();
+    Object.assign(kbRow(src, CCI_VZ), { ticker: `CCI${ZWSP}`, payee: `CCI${ZWSP}`, other_company_ticker: `VZ${ZWSP}`, payer: `${ZWSP}VZ` });
+    const l = linkById(kbMapOf(src).links, CCI_VZ);
+    expect(l).toMatchObject({ pair: true, company: { ticker: 'CCI' }, other: { ticker: 'VZ' }, payee: 'CCI', payer: 'VZ', whenChosen: { CCI: 'customer', VZ: 'supplier' } });
+    expect(l.link).toBe(linkById(PEER_MAP_LINKS, CCI_VZ).link);
   });
   it('across the two files, an id that differs only in case is refused', () => {
     const { sources, aliases } = readSources();
@@ -760,6 +801,17 @@ describe('a date is kept only when it is a calendar day (review KB-5)', () => {
     expect(named.map((n) => n.publishedDate).every((d) => d === null)).toBe(true);
     // the control: as the file has them, every pair's date is a day
     expect(CONN_LINKS.filter((l) => l.pair).every((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.named.publishedDate))).toBe(true);
+  });
+  it('a calendar day with spaces around it is kept, trimmed, in both files (review RB-3)', () => {
+    const src = kbSource();
+    kbRow(src, 'PG/major_customer/walmart-inc/FY2026').first_public_date = ' 2026-08-04 ';
+    expect(linkById(kbMapOf(src).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ pair: true, quote: { publishedDate: '2026-08-04' } });
+    const conn = source();
+    const id = CONN_LINKS.find((l) => l.pair && l.named.passage === 'source_passage').linkId;
+    const row = conn.connections.find((r) => r.link_id === id);
+    const day = row.first_public_date;
+    row.first_public_date = `  ${day}\t`;
+    expect(linkById(connectionsMapOf(conn).links, id).named.publishedDate).toBe(day);
   });
   it('the control: a calendar day is kept as written', () => {
     expect(linkById(kbMapOf(kbSource()).links, 'PG/major_customer/walmart-inc/FY2026')).toMatchObject({ quote: { publishedDate: '2026-08-04' } });
