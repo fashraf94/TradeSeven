@@ -1,9 +1,11 @@
 # The peer map, first version (beta task 1.4): the build's review
 
 Date: 12 Dec 2026 (US Central). Branch `claude/peer-map-v0`, cut from `main` @ `4e40d93b` (#1177 merged; main has not
-moved since). Two founder messages bind it:
+moved since). Three founder messages bind it:
 - the build prompt of 12 Dec 2026, "Build prompt: the peer map, first version (beta task 1.4)";
-- the reply to its Phase 0 STOP, "Go, defaults".
+- the reply to its Phase 0 STOP, "Go, defaults";
+- the message after the review, the same evening: one fix before merge, and a ruling on the four readings (the
+  section after the batteries).
 
 The defaults that reply accepted:
 - the operator rows make no peer;
@@ -18,7 +20,13 @@ The commits:
   a cold cache);
 - `cf0dcfd3`: the review's fixes;
 - `f6ce0ce2`: the fix-round lens's fixes, and rows for what the first planted-bug battery left alive;
-- this record.
+- this record (`a8b665f9`, `58492753`).
+
+After the founder read the review:
+- `9e67311a`: a map peer can only move the next check earlier;
+- `154e9507`: a row for a map peer the form leaves out;
+- `d6ab929f`: the earnings list's comment;
+- this record's section on them.
 
 No model call and no search was made, in any test, review or measurement (rule 5).
 
@@ -34,12 +42,13 @@ carries a mark:
 | Build | Done: the record, the reader, the merge on the final form, the route's wiring, the tests. |
 | Rules 1, 3, 4, 5 | All four hold. VERIFIED. **Rule 1:** the model never sees the map. Differential route rows compare the model's inputs with the map full and empty; one of them seeds a stored name, which is the one channel the review found. **Rule 3:** every prompt line is byte for byte main's (49 SHA-256 pins, every one computed on an archive of main). **Rule 4:** with the switch off, nothing reads the map. Route rows watch every reader function, and an import census backs them. **Rule 5:** no model call or search in any test. |
 | Review | 4 lenses, 2 refuters and a fix-round lens. Rated important: A-1 (a bad date refused the whole file), B2-1 (a company both sources found was credited to one), C-1 (a guard gap on the builder's path), D-1 (links with no quote; the refuter found one real case) and F-1 (a map peer's stored name could reach the next prompt). All five are fixed, as are B2-4 and C-3. The rest were nits, readings for the founder, or left as they are with a reason. VERIFIED |
-| Planted bugs | Run 2, on the final code `f6ce0ce2`: 92 of 93 caught. The 1 left, C02, cannot be caught by any row: it removes a census pattern that a second census row repeats (below). Run 1, on `cf0dcfd3`: 76 of 83 caught; each bug it missed now has a row, is replaced, or is shown equivalent (C02) (below). VERIFIED |
-| vite build | Main `4e40d93b` and the final code `f6ce0ce2`, each built from an LF `git archive` in trees of the same name and depth: all 66 files outside the source maps are byte for byte the same. Control: one Tailwind token planted in `api/_utils/sharedResearch/peerMap.js` changes the CSS file. VERIFIED |
-| lint:gate | `npm run lint:gate` (eslint, gate config, no warnings allowed) exits 0 on `f6ce0ce2`. VERIFIED |
-| Full suite | Exit 0 on `f6ce0ce2`. The `Test Files` line: 1,810 passed, 16 skipped (1,826). Tests: 45,032 passed, 231 skipped, 0 failed. Run in WSL: Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under `flock /tmp/pd-suite.lock`, in a private worktree of the shared clone. VERIFIED |
+| After the review | The founder asked for one fix: a map peer can only move the next check earlier, as approved at Phase 0 (G-1). Done: every agent peer on the peers field before the merge now counts for the date, even one the cap leaves out. One row rewritten and four added; 5 of 5 planted bugs caught. The four readings are ruled: all stand as built. VERIFIED |
+| Planted bugs | Run 2, on `f6ce0ce2`: 92 of 93 caught. The 1 left, C02, cannot be caught by any row: it removes a census pattern that a second census row repeats (below). Run 1, on `cf0dcfd3`: 76 of 83 caught; each bug it missed now has a row, is replaced, or is shown equivalent (C02) (below). Run 3, for the founder's fix: 5 of 5 caught (below). VERIFIED |
+| vite build | Main `4e40d93b` and the final code `f6ce0ce2`, each built from an LF `git archive` in trees of the same name and depth: all 66 files outside the source maps are byte for byte the same. Control: one Tailwind token planted in `api/_utils/sharedResearch/peerMap.js` changes the CSS file. The final code after the founder's fix, `d6ab929f`, builds to the same 66 files, byte for byte. VERIFIED |
+| lint:gate | `npm run lint:gate` (eslint, gate config, no warnings allowed) exits 0 on `f6ce0ce2`, and on `d6ab929f`. VERIFIED |
+| Full suite | Exit 0 on `d6ab929f`, the final code after the founder's fix. The `Test Files` line: 1,810 passed, 16 skipped (1,826). Tests: 45,036 passed, 231 skipped, 0 failed. Run in WSL: Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under `flock /tmp/pd-suite.lock`, in a private worktree of the shared clone. Before the fix, on `f6ce0ce2`: exit 0, 1,810 files passed, 16 skipped (1,826). VERIFIED |
 | Record | 39 links kept. 9 have a listed company at both ends; 8 are pairs (9 rows); 4 pairs give a relation. VERIFIED |
-| Measurement | 10 complete forms chose a stock in a pair. 4 of them (CEG: twice on B2, twice on S4) gain Microsoft as a customer. Complete forms with 2 or more peers: 35 before, 36 after. No next check date moves. VERIFIED |
+| Measurement | 10 complete forms chose a stock in a pair. 4 of them (CEG: twice on B2, twice on S4) gain Microsoft as a customer. Complete forms with 2 or more peers: 35 before, 36 after. No next check date moves. On the final code: the same rows; the fix's new path is reached by none of these forms (below). VERIFIED |
 
 ## How it was reviewed
 
@@ -96,13 +105,14 @@ row shown to fail without it). In brackets: the battery bug that removes the fix
 | F-4 | nit | (fix-round lens) | The census skipped dot folders at every depth. | Dot folders are skipped at the root only. There are none below the root today, so this costs nothing (N05). |
 | F-5 | nit | (fix-round lens) | Some new pins repeat an earlier pin's text. | The pin file says so; C-3 above gives the count (8 of 12, more than the lens counted). |
 | F-6 | nit | (fix-round lens) | The exam's stale-year scan and its report did not read the model's own line on a map peer that the research found too. | Both read it now; the map's sentence is still not scanned (N06, N07, N08). |
+| G-1 | important (against the Phase 0 ruling) | (the founder, after the review) | A map peer could move the next check later. The merge ran before the date, and the date read only the merged peers, so an agent peer the cap left out lost its earnings date. The review had found it and left it as it was, with a row pinning it. | Fixed after the review: the date reads the chosen stock, the peers kept, and every agent peer on the field before the merge (NC1 to NC5). See the section after the batteries. |
 
 ## What changed since the Phase 0 report
 
-- **The date can move later, not only earlier.** Phase 0 said a map peer could only move the next check earlier. But
-  map peers go first under the cap of three, so an agent's third peer can be left out; if that peer had the earliest
-  earnings date, the check moves later. A row pins it. In the saved forms no CEG form had three agent peers, so it
-  never happened there. VERIFIED
+- **The date could move later, not only earlier, until the founder's fix.** Phase 0 said a map peer could only move
+  the next check earlier. As first built, map peers went first under the cap of three, so an agent's third peer could
+  be left out, and its earnings date no longer counted. The founder asked for the fix after the review (G-1); it is in
+  the section after the batteries. VERIFIED
 - **The merge function lives in form.js** (`peersWithMapOf`), called from `settleFormStep` as ruled. Phase 0's file
   list put it in the reader. form.js may not import the map (the census checks this), so the route hands the reader's
   answer in. VERIFIED
@@ -151,24 +161,27 @@ use, and the line for a company both sources found, which no saved form has. VER
 | Links that expire before 16 Jan 2027 | 20, all on 8 Jan 2027. They include 7 of the 9 pair rows: all but GIS→WMT (1 Aug 2027) and MKC→WMT (22 Feb 2027) | VERIFIED |
 | Links with no expiry | 0 | VERIFIED |
 
-## For the founder: four readings, each with what stands until ruled
+## For the founder: four readings, ruled: all stand as built
+
+The founder's message after the review, 12 Dec 2026: "The four readings at the end of your review all stand as
+built." What each reading below says stands is therefore the rule.
 
 1. **The competitor pair** (`competitor>competitor`). Rev 1.1 has no row with it. The prompt names the form's three
-   relations; Phase 0's table ruled only the supplier and buyer pair. What stands: two companies the file calls
-   competitors become competitor peers of each other. If that is not wanted, the change is one line of the build
+   relations; Phase 0's table ruled only the supplier and buyer pair. What stands (ruled, as built): two companies the
+   file calls competitors become competitor peers of each other. If that is not wanted, the change is one line of the build
    script plus one row.
 2. **The four links whose other end is a private company**: Ecolab to CoolIT, Vertiv to US Signal, AEP to AEP Ohio,
    and Investindustrial to Treehouse. The repo has no name helper for a company that is on no list, so the build
-   cannot check that a passage names it. What stands: they store no naming passage. Either way they make no peer,
+   cannot check that a passage names it. What stands (ruled, as built): they store no naming passage. Either way they make no peer,
    since a private company cannot be one.
-3. **Rows past their date.** Section 3.1 asks that rows past their date be marked. What stands: the mark is made when
+3. **Rows past their date.** Section 3.1 asks that rows past their date be marked. What stands (ruled, as built): the mark is made when
    read, by one rule. The record stores each row's date, and the reader marks a peer's link `dueForRecheck` against
    today. Since the review, `peerMapLinksDueOf(today)` also lists every link due, of any kind. The record itself carries
    no mark: it would then depend on the day it was built, and `--check` would fail the next day.
 4. **What a link without a pair stores.** Section 3.1 says each link keeps "the quote that names the other company with
    its source address and public date". 29 of the 39 links store no quote, address or date. For the 25 with no other
    company, that is the letter: there is nothing to name. The 4 `ORG:` links are question 2. The row's own
-   `source_url` and `first_public_date` are not kept on their own. What stands: a link keeps an address and a date only
+   `source_url` and `first_public_date` are not kept on their own. What stands (ruled, as built): a link keeps an address and a date only
    with a quote that names the other company. Later tasks that need a one-ended row's own source would read the
    connections file.
 
@@ -182,7 +195,6 @@ use, and the line for a company both sources found, which no saved form has. VER
   final step alone would need the route to know beforehand which step is final, which it does not.
 - **A stored form's `dueForRecheck` is a snapshot** of the day the form became final: a form read a month later still
   says what was true that day. The reader's mark on a link is always today's.
-- **The cap can move the date later** (above).
 - **F-2** (above).
 - **The measurement script stays outside the repo**, in the session's scratchpad. It reads saved exam forms that are not
   in the repo, and section 4 asks only for its results.
@@ -238,9 +250,76 @@ Run 1 (83 bugs, `cf0dcfd3`): 76 caught, 6 not caught, 1 crashed. Each one, and w
 Run 2 (93 bugs, `f6ce0ce2`): 92 caught, 1 not caught (C02, above), 0 crashed. This run held run 1's bugs with
 stale text re-cut (T03, F15, C03, X01, T12), T06 replaced, and the N group.
 
+## After the founder's review: the next check never moves later
+
+The founder's message after the review (12 Dec 2026) asked for one fix before merge, with no model call and no prompt
+word change. Its fix, in its words:
+
+> Fix: nextCheckOf's symbols are the chosen stock, the merged peers, and every agent peer that was in the peers field
+> before the merge. Not the agent peers the model step's own cap dropped earlier: they never counted, and the date with
+> no map must stay byte for byte what it is today.
+
+The same message ruled the four readings (above), and said the branch waits for task 1.3's wider-list sitting: it is
+not merged before then.
+
+What was done (`9e67311a`):
+- `nextCheckSymbolsOf` in form.js gives the date's symbols: the chosen stock, the peers the form keeps, then every
+  agent peer on the field before the merge that the cap left out. `settleFormStep` keeps the field's items from before
+  the merge and calls it.
+- An agent peer the model step's own cap dropped is in `dropped` before the merge, not in the items, so it never counts.
+- With no map the merge does not run, so the agent's peers are the peers kept and nothing is appended: the symbols, and
+  the date, are today's.
+- A map peer the form leaves out never counts. One off the list is not even read; one the cap leaves out is read and
+  not used.
+- A peer the cap leaves out is in `dropped` with its name. When its report sets the date, the form names the company.
+  The next check stores symbols, as before.
+
+Rows, in `form.peerMap.test.js`:
+- the row that pinned "the check can move later" now pins "never later than without the map". It covers 32 cases: 7
+  sets of earnings dates and a failed read, each with 3, 2, 1 or no agent peers. The sweep reaches both the same date
+  and an earlier one;
+- the capped-out peer sets the date. Deere is left out when Microsoft joins, and it reports first, so the date is
+  Deere's. Deere is in `dropped` with its name, and every company the next check names is one the form names;
+- the model step's own earlier drop never counts, with the map or without it, while an agent peer that the cap leaves
+  out after the merge does;
+- a map peer the form leaves out never counts: Corning, off Meta's game list;
+- with no map, the next check equals `nextCheckOf` of the chosen stock and the agent's peers, field for field.
+
+The first four fail on `58492753` and pass on `9e67311a`. The fifth passes on both: it is there for NC5, below.
+VERIFIED
+
+Run 3 of the planted bugs, on an LF archive of `9e67311a` with the fifth row copied in: 4 test files, 256 rows, 0
+failed before any bug.
+- **NC1**, the old behaviour (the agent's peers from before the merge not passed): caught.
+- **NC2**, the agent's peers read after the merge: caught.
+- **NC3**, the model step's earlier drops counted too: caught.
+- **NC4**, every agent peer appended, kept ones twice: caught.
+- **NC5**, the map's own left-out peers counted too: the first four rows did not catch it. The fifth row (`154e9507`)
+  was added for it, and it is caught.
+
+5 of 5 caught. VERIFIED
+
+The measurement on the final code gave the same rows as before (SHA-256 `dd8c537c…`): 0 next check dates move, and the
+control matches on 111 of 111. That is expected, and it is not evidence for the fix. The script counts the forms
+whose date symbols include an agent peer the cap left out: there are none. The four CEG forms had 2, 1, 2 and 2 agent
+peers, so Microsoft never pushed one out. The evidence for the fix is the rows and the planted bugs above. VERIFIED
+
 ## Checks run
 
-All on the final code `f6ce0ce2` unless said otherwise. Times are US Central, 12 Dec 2026.
+After the founder's fix, on `d6ab929f`, the final code. Times are US Central, 12 Dec 2026.
+
+- **Main**: `origin/main` re-fetched at about 7:15 PM was still `4e40d93b`, so there was nothing to merge. VERIFIED
+- **Targeted tests on Windows**, the same four folders as below: 75 files, 2,354 rows, all passed. VERIFIED
+- **`npm run lint:gate`**: exit 0. VERIFIED
+- **vite build** from LF archives of `d6ab929f` and of the commit that adds this section: each one's 66 files outside
+  the source maps are byte for byte those of the last build before the fix, which matched main's. VERIFIED
+- **The full suite**: run once, 7:17 to 7:24 PM (421 s), in WSL Ubuntu: Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under
+  `flock /tmp/pd-suite.lock`, in a fresh private worktree of `~/pd-ci` whose installed lockfile matches main's
+  (`6d012970…`). Exit 0; `Test Files  1810 passed | 16 skipped (1826)`;
+  `Tests  45036 passed | 231 skipped (45267)`; 0 failed. That is 4 tests more than before the fix: the four added
+  rows. VERIFIED
+
+Before the fix, all on `f6ce0ce2` unless said otherwise:
 
 - **Main**: `origin/main` re-fetched at about 6:10 PM was still `4e40d93b`, the branch's base, so there was nothing to
   merge. VERIFIED
