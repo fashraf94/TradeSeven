@@ -99,14 +99,16 @@ export const SHARED_RESEARCH_UNIVERSE_MODES = Object.freeze(['off', 'founder', '
  * NOTHING A BATTLE AGENT TRADES changes at any value: a research company is never ranked, never eligible, and a saved
  * idea holding one is refused by the equip route (research_only_list, RU-18).
  *
- * RUNWAY: 'off' shipped with Build 3b (PR B, dark). 'founder' is LIVE as of this PR (PR C, its own one-line founder PR
- * after B): only the founder list opens on the research list (RU-22). 'on' is another, after the founder's own use.
- * Never a build PR.
+ * RUNWAY: 'off' shipped with Build 3b (PR B, dark). 'founder' went live in PR C (its own one-line founder PR after B):
+ * only the founder list opened on the research list (RU-22). 'on' is LIVE as of this PR (beta task 1.3, its own
+ * one-line founder PR): every admitted player's new investigations open on the research list. Never a build PR.
+ * Before SHARED_RESEARCH_MODE moves to 'on', this switch is looked at again, because from then "every investigation"
+ * means every player.
  * ROLLBACK: move the literal back one step with its pin: new investigations open on the game list; open research
  * investigations keep their stamp.
  */
 // Pinned by: sharedResearchFlags.test.js (the pin and this value move together — BUILD_RULES §2).
-export const SHARED_RESEARCH_UNIVERSE_MODE = 'founder';
+export const SHARED_RESEARCH_UNIVERSE_MODE = 'on';
 
 /** The walked states of SHARED_RESEARCH_QUESTIONS_MODE. */
 export const SHARED_RESEARCH_QUESTIONS_MODES = Object.freeze(['off', 'on']);
