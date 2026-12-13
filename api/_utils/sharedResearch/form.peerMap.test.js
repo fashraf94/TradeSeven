@@ -199,6 +199,16 @@ describe('settleFormStep: the merge on the last step only, before the next check
     expect(gev.fields.nextCheck).toMatchObject({ date: '2026-12-14', earningsSymbol: 'GEV' });
     expect(gev.fields.peers.dropped.map((d) => d.symbol)).toEqual(['DE', 'GEV']);
   });
+  it('a map peer the form leaves out never counts: Corning, off the game list, does not move Meta\'s check', () => {
+    const items = [agentPeer('GOOGL', 'competitor', 2), agentPeer('SNAP', 'competitor', 3)];
+    const map = mapOf('META');
+    expect(map.peers).toEqual([]);
+    expect(map.offList.map((p) => p.symbol)).toEqual(['GLW']);
+    const earnings = { ok: true, dates: { GLW: ['2026-12-14'] } };
+    const r = settle(finalForm('META', items), { earnings, mapPeers: map });
+    expect(r.fields.peers.dropped.map((d) => [d.symbol, d.from])).toEqual([['GLW', 'map']]);
+    expect(r.fields.nextCheck).toMatchObject({ date: '2026-12-18', rule: 'first_check', earningsWithin15: [] });
+  });
   it('with no map the next check is exactly as before: the chosen stock and the agent\'s peers, nothing appended', () => {
     expect(nextCheckSymbolsOf(choiceOf('CEG'), fieldOf(THREE), THREE)).toEqual(['CEG', 'ETN', 'CAT', 'DE']);
     expect(nextCheckSymbolsOf(choiceOf('CEG'), fieldOf(THREE))).toEqual(['CEG', 'ETN', 'CAT', 'DE']);
