@@ -111,3 +111,31 @@ export const POINTS_BACK = /\b(?:both(?:\s+of\s+(?:them|these|those))?|the\s+(?:
  * step replies — build prompt section 3, the repair round). The model's own lines follow it, unchanged.
  */
 export const FORM_NO_LISTED_PAID = "No company on the list is paid in this idea's money flow.";
+
+// ── beta task 1.5: the fixed lines of a typed direction, and a figure with a unit ────────────────────────────────────
+
+/**
+ * A direction's honest end (the plan's ruling on Q-B): pass 1 after an area step ends with no candidate and no company on
+ * the list found selling into the area (blocked `no_listed_company`, as an idea's). Written by code first among the
+ * step's words, with the area step's words version (FORM_AREA_WORDS_VERSION). FORM_NO_LISTED_PAID does not change.
+ * Placeholder words: the founder reads them at the second STOP.
+ */
+export const FORM_NO_AREA_SELLER = 'No company on the list was found selling into this area.';
+
+/**
+ * The fixed line a `none` form shows, by its kind (build prompt section 3.4; the plan's ruling on Q-H): the only words
+ * the player reads. The model's own line is stored and never shown, so text that tries to steer the agent cannot put
+ * words on the screen. No line names a stock. Placeholder words, from the build prompt: the writer gives the final ones.
+ */
+export const FORM_NONE_LINES = Object.freeze({
+  market_view: 'That is a view on the whole market. Name an area or a company and I can look for who gets paid.',
+  too_loose: 'That is too wide for me to search honestly. Name an area, a product or a company.',
+  not_research: 'I can research an idea, an area or a stock. Tell me what you want to look at.',
+});
+
+/**
+ * A figure with a currency or a size in the player's words (build prompt section 3.2: "$10 billion"): a currency sign
+ * before an amount, with its size when it has one ("$10", "$10 billion"), or an amount followed by a currency or a size word ("500 dollars", "10 billion",
+ * "3bn"). The amount is AMOUNT, the dollar level's own pattern above; a percent is read by form.js percentsIn.
+ */
+export const FORM_FIGURE_WITH_UNIT = new RegExp(String.raw`(?:[$\u20ac\u00a3\u00a5]\s?${AMOUNT}(?:\s*(?:billion|million|trillion|thousand|bn|mn)\b)?|\b${AMOUNT}\s*(?:dollars?|euros?|pounds?|yen|billion|million|trillion|thousand|bn|mn)\b)`, 'i');

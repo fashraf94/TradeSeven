@@ -657,6 +657,50 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
 }
 
 /**
+ * Beta task 1.5: persist a research form's READ step — a sentence form's first request, before pass 1 (one model call,
+ * no search). One transaction: fresh reads, the owner, the session and record open, the step still ours and running;
+ * the read's model turn folded into the record's telemetry, as any call's (a completion, or a failure when the read
+ * failed; none when no call was made); the form's route landed on the form read here (`formUpdate`); `lastStep`
+ * completed, so a retry of this step id answers the stored form. The read is no step of the form's (the plan's ruling
+ * on Q3): `session.stepsUsed`, the app's step count and the retrieval tally are not touched, and recordStep does not
+ * change. `partnerExchange`: a `none` form's fixed line, its one exchange; every other route writes none.
+ * `refundCall`: no model call was made, so the call beginStep counted is given back on the player's day and the app's,
+ * as failStep's refund (only calls made count).
+ */
+export async function recordRead(db, { uid, sessionId, stepId, turn = null, partnerExchange = null, refundCall = false, nowIso, formUpdate }) {
+  const ref = sessionRefOf(db, sessionId);
+  const etDate = etDateOf(nowIso);
+  return db.runTransaction(async (tx) => {
+    const s = dataOf(await tx.get(ref));
+    if (!isOwnedSession(s, uid)) throw refuse(404, 'session_not_found');
+    const recordRef = researchWorkRefOf(db, s.researchWorkId);
+    const stored = dataOf(await tx.get(recordRef));
+    const started = typeof s.lastStep?.startedAt === 'string' ? etDateOf(s.lastStep.startedAt) : null;
+    const refund = refundCall && started === etDate; // a call counted on another ET day is never refunded into today
+    const playerSnap = refund ? await tx.get(quotaRefOf(db, uid)) : null;
+    const globalSnap = refund ? await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID)) : null;
+    if (s.status !== 'open' || !isOwnedRecord(stored, uid) || stored.state !== 'open') throw refuse(409, 'session_not_open', { cancellation: true });
+    if (s.lastStep?.stepId !== stepId || s.lastStep?.status !== 'running') throw refuse(409, 'step_in_flight', { cancellation: true });
+    const recordPatch = turn ? turnPatch(stored, { kind: turn.ok ? 'completion' : 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }) : null;
+    if (recordPatch) tx.update(recordRef, recordPatch);
+    const sessionPatch = {
+      form: formUpdate(s.form, stored, s),
+      lastStep: { ...s.lastStep, status: 'completed', endedAt: nowIso, error: null, query: null, summaryWithheld: false },
+      updatedAt: nowIso,
+      ...(partnerExchange ? { exchanges: [...(s.exchanges ?? []), partnerExchange] } : {}),
+    };
+    tx.update(ref, sessionPatch);
+    if (refund) {
+      const day = playerDayOf(dataOf(playerSnap), etDate);
+      const g = globalDayOf(dataOf(globalSnap), etDate);
+      if (day.stepCalls > 0) tx.set(quotaRefOf(db, uid), { ...day, stepCalls: day.stepCalls - 1, updatedAt: nowIso });
+      if (g.stepCalls > 0) tx.set(quotaRefOf(db, GLOBAL_QUOTA_ID), { ...g, stepCalls: g.stepCalls - 1, updatedAt: nowIso });
+    }
+    return { session: { ...s, ...sessionPatch }, record: recordPatch ? { ...stored, ...recordPatch } : stored };
+  });
+}
+
+/**
  * A step that ends before persistence: `lastStep: failed` on the host, nothing
  * appended (spec §6.3). Awaited but BOUNDED (review C3: it runs at the tail of a
  * 30 s function): one attempt, at most TURN_OUTCOME_DEADLINE_MS — past it the

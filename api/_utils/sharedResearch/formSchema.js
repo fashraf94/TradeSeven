@@ -14,10 +14,13 @@
 //   fill   pass 2: the five fields' parts the model writes (the question, the fact's finding, the wrong-if, the peers
 //          and what to check); never a date for the check
 //   retry  pass 2's held-back step: the fill without new findings (no search runs)
+//
+// Beta task 1.5 adds two, kept outside FORM_SCHEMAS (below): `read`, a sentence form's first request (no search), and
+// `area`, a direction's first step in place of find.
 
 import {
   RELATIONSHIP_ROLES, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS, FORM_PEER_RELATIONS, FORM_STEP_FINDINGS_MAX,
-  FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_PREMISE_CLAIMS,
+  FORM_FINDING_FACT_CHARS, FORM_MODEL_CONTEXT_MAX, FORM_PREMISE_CLAIMS, FORM_ROUTES, FORM_NONE_KINDS, FORM_AREA_WORDS_MAX,
 } from '../../../src/constants/sharedResearch.js';
 
 /** The finding kinds a form step may write: the step's own, less `inference` (a form field rests on a source). */
@@ -130,3 +133,47 @@ export const FORM_SCHEMAS = Object.freeze({ find: FORM_FIND_SCHEMA, link: FORM_L
 export const FORM_STEP_KINDS = Object.freeze(Object.keys(FORM_SCHEMAS));
 /** The kinds that run a search (the retry never searches — ruling R1). */
 export const SEARCHING_KINDS = Object.freeze(['find', 'link', 'fill']);
+
+// ── beta task 1.5: the read step and the area step ──────────────────────────────────────────────────────────────────
+// Kept outside FORM_SCHEMAS, so FORM_STEP_KINDS and SEARCHING_KINDS (pinned in formPrompt.test.js) stay as they are.
+
+/**
+ * The read step (no search): which of four kinds the player's sentence is, the area of a direction, the company of a
+ * one_company reading, the kind of a none reading, and one plain line, which is stored and never shown.
+ */
+export const FORM_READ_SCHEMA = Object.freeze(obj({
+  reading: { type: 'string', enum: [...FORM_ROUTES] },
+  area: nullable(str(`direction only: the area or theme to look in, in a few plain words, at most ${FORM_AREA_WORDS_MAX} characters; otherwise null.`)),
+  company: nullable(obj({
+    name: str('The company, in words.'),
+    symbol: nullable(str('Its symbol when the player wrote it; otherwise null.')),
+  })),
+  noneKind: nullable({ type: 'string', enum: [...FORM_NONE_KINDS] }),
+  plain: str('One plain sentence on how you read the player\'s words.'),
+}));
+
+const AREA_IF_RIGHT = { type: 'string', enum: [...FORM_IF_RIGHT], description: 'gains: growth in this area brings this company more sales. loses: it is losing customers, share or sales in this area.' };
+
+/**
+ * A direction's first step, in place of find: no flow and no premise. The sellers it found (by name, a symbol only from
+ * the list), up to three candidates, the names kept as context, and the plain line. Code reads the sellers as the paid
+ * side only for a context name's reason and for the honest end (the plan's ruling on Q-C).
+ */
+export const FORM_AREA_SCHEMA = Object.freeze(obj({
+  findings: FINDINGS,
+  sellers: arr(NAMED, 'Every company the search shows selling into this area: by name, with its symbol only from the list.'),
+  candidates: arr(obj({
+    name: str('The company, in words.'),
+    symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+    role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
+    sells: str('What it sells into this area and who buys it, one sentence, at most 200 characters.'),
+    ifRight: AREA_IF_RIGHT,
+    link: nullable(str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link; null when no item names it yet (the next step searches for it).')),
+  }), 'At most 3 companies on the list that sell into this area: each one gains as the area grows.'),
+  context: arr(obj({
+    name: str('The company, in words.'),
+    symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
+    why: str('One line: why it is context, not a candidate, at most 200 characters.'),
+  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (buyers, partners, competitors, companies off the list).`),
+  plain: str('One or two plain sentences on what this search shows. If no company on the list sells into this area, say so plainly.'),
+}));

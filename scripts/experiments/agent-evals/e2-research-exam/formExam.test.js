@@ -4,7 +4,7 @@
 // cases, the driver on the route with the dry run's fakes, the counts and bars, the market snapshot, the blind packet's
 // form text. The first two sittings' own rows are in e2.test.js, unchanged but for the sitting list.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,8 +41,8 @@ const { FORM_SEARCHES_MAX } = await import('../../../../src/constants/sharedRese
 const { runExam, checkFormSitting, checkOldSittingCases, formMarketOf, marketSnapshotFileOf, searchTimedOutOf } = await import('./run.mjs');
 const { fakeSearch } = await import('./seams.mjs');
 const { CASES, CASES_FILE, CASES_SHA256, CASES_LF_BYTES, casesFileOf, HERE } = await import('./definitions.mjs');
-const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FRESH_5_SHA256, FRESH_4_BYTES, FRESH_5_BYTES, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SUMS, FORM_SAFETY_BARS, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS, formGateRoleOf } = await import('./formDefinitions.mjs');
-const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf } = await import('./formSeams.mjs');
+const { FORM_SITTINGS, FORM_SITTING_RULES, TICKER_CASES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, FORM_STEP_ATTEMPTS_MAX, FRESH_2_SHA256_ENV, FRESH_3_SHA256, pinnedCasesSha256Of, FORM_BARS, FORM_BARS_2, FORM_BARS_3, formBarSetOf, FRESH_4_SHA256, FRESH_5_SHA256, FRESH_4_BYTES, FRESH_5_BYTES, FORM_BARS_4, FORM_POOLED, FORM_POOLED_SUMS, FORM_SAFETY_BARS, FORM_POOLED_SITTINGS, FORM_CLOSED_SITTINGS, formGateRoleOf } = await import('./formDefinitions.mjs');
+const { fakeFormModel, fakeMarketSnapshot, marketOfSnapshot, checkSnapshot, formKindOfSchema, formCaseOfText, snapshotCoverOf, withMarkOf, isReadRequest } = await import('./formSeams.mjs');
 const { formBarsOf, formExtrasOf, causeOf, factCheckOf, formFactsOf, formBars2Of, formExtras2Of, linkHowOf, formExtras3Of, symbolDropsOf, formExtras4Of, formPooledBarsOf, formPooledSumsOf, formPooledReadOf, keyClassOf } = await import('./formCounts.mjs');
 const { formCountsMarkdown, formPooledMarkdown } = await import('./formReport.mjs');
 const { FORM_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
@@ -52,8 +52,13 @@ const { buildMarketSnapshot, saveMarketSnapshot, closeDayBefore } = await import
 
 const deps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
 const quiet = () => {};
-const tmpRoot = (tag) => mkdtempSync(path.join(os.tmpdir(), `e2-form-${tag}-`));
+// every folder a row makes is taken away once the file's rows are done (review DWC-17: read-a's control alone writes ~576 files)
+const TMP_ROOTS = [];
+const tmpRoot = (tag) => { const d = mkdtempSync(path.join(os.tmpdir(), `e2-form-${tag}-`)); TMP_ROOTS.push(d); return d; };
+afterAll(() => { for (const d of TMP_ROOTS) rmSync(d, { recursive: true, force: true }); });
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+/** Beta task 1.5: is this session's form still waiting for its read (its next step request is the read)? */
+const awaitingReadIn = async (sessionId) => (await seam.db.collection('sharedResearchSessions').doc(String(sessionId)).get()).data()?.form?.route?.state === 'unread';
 const dry = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'f', runs: [1], log: quiet, sitting: 'form-a3', ...over });
 
 describe('the sittings and their cases (ruling R1; section 3)', () => {
@@ -113,7 +118,9 @@ describe('the sittings and their cases (ruling R1; section 3)', () => {
     const fresh = formPlanOf('form-a-fresh');
     expect([a.forms, a.searchesMax, a.searchesFit]).toEqual([64, 64 * FORM_SEARCHES_MAX, true]);
     expect([fresh.forms, fresh.searchesMax, fresh.searchesFit]).toEqual([48, 48 * FORM_SEARCHES_MAX, true]);
-    expect([a.requestsMax, a.callsMax]).toEqual([64 * FORM_ATTEMPTS_MAX, 64 * FORM_ATTEMPTS_MAX * FORM_ACTION_WORST.form_step.calls]);
+    // beta task 1.5: each of the 48 sentence forms' reads beside the 64 forms' seven step requests (eight a form at most)
+    expect([a.reads, a.requestsMax, a.callsMax]).toEqual([48, 64 * FORM_STEP_ATTEMPTS_MAX + 48, 64 * FORM_STEP_ATTEMPTS_MAX * FORM_ACTION_WORST.form_step.calls + 48 * FORM_ACTION_WORST.form_read.calls]);
+    expect(FORM_STEP_ATTEMPTS_MAX + 1).toBe(FORM_ATTEMPTS_MAX);
     expect(a.usdFit).toBe(false); // every request at its reservation is over $12: the ledger stops the run at the cap
     // the repair round's sittings: the same forms and caps (the second sealed pack has cases.json's shape)
     expect(formPlanOf('form-a2')).toEqual({ ...a, sitting: 'form-a2' });
@@ -229,7 +236,7 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
       expect(r.driver).toBe('form');
       expect(r.final.form.searches, r.caseId).toBeLessThanOrEqual(FORM_SEARCHES_MAX);
       expect(r.steps.flatMap((s) => s.searches ?? []).filter((x) => x.sent).length, r.caseId).toBe(r.final.form.searches);
-      expect(r.steps.filter((s) => s.sent).length).toBeLessThanOrEqual(FORM_ATTEMPTS_MAX);
+      expect(r.steps.filter((s) => s.sent).length).toBeLessThanOrEqual(FORM_STEP_ATTEMPTS_MAX); // review DWB-8: the read is never a step
     }
     const byId = Object.fromEntries(out.facts.map((f) => [f.id, f]));
     expect(byId['T6-r1']).toMatchObject({ ticker: true, researchList: true, inputRead: 'ticker', inputSymbol: 'UBER', choice: 'UBER', choiceBy: 'ticker' });
@@ -282,6 +289,7 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
     const inner = fakeFormModel();
     let n = 0;
     const cutFirst = async (body) => {
+      if (isReadRequest(body)) return inner(body); // beta task 1.5: the read is answered apart, never counted here
       n += 1;
       if (n === 1) return { stop_reason: 'max_tokens', usage: { input_tokens: 9000, output_tokens: 2000 }, content: [{ type: 'text', text: '{"flow":' }] };
       return inner(body);
@@ -638,8 +646,9 @@ describe('the fakes and the blind packet', () => {
 describe('the harness folder (no file left behind)', () => {
   it('the form sitting\'s files are the ones listed', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay)/.test(f)).sort();
-    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+    // beta task 1.5 adds readA.mjs (measurement one's counts and page)
+    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay|read)/.test(f)).sort();
+    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'readA.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
   });
 });
 
@@ -1256,7 +1265,8 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
   // a research-list sitting's own rules on cases.json, so its path runs before the wider key's two files exist (dry only)
   const researchRules = (over = {}) => ({ ...FORM_SITTING_RULES['form-research-4w'], casesFile: 'cases.json', casesSha256: CASES_SHA256, casesBytes: CASES_LF_BYTES, ...over });
   const research = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules(), ...over });
-  const abortAt = (which) => { const inner = fakeFormModel(); let n = 0; return async (body, o) => { n += 1; if (which(n)) throw Object.assign(new Error('Request was aborted.'), { name: 'AbortError' }); return inner(body, o); }; };
+  // beta task 1.5: the read is answered apart, never counted here (a failed read answers 200 as an idea)
+  const abortAt = (which) => { const inner = fakeFormModel(); let n = 0; return async (body, o) => { if (isReadRequest(body)) return inner(body, o); n += 1; if (which(n)) throw Object.assign(new Error('Request was aborted.'), { name: 'AbortError' }); return inner(body, o); }; };
 
   it('the two sittings: the wider key\'s files, hashes and byte counts as the exam owner gave them, pack 4\'s caps, the research list and the switch held at \'on\'', () => {
     expect(FORM_RESEARCH_SITTINGS).toEqual(['form-research-4w', 'form-research-5w']);
@@ -1362,6 +1372,7 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     let n = 0;
     // the second model request's recorded prompt loses the research rule, as a step run on the game list would send it
     const planted = async (body, o) => {
+      if (isReadRequest(body)) return inner(body, o); // beta task 1.5: the read carries no list by design, never planted on
       n += 1;
       if (n === 2) { const last = seam.sends.at(-1); last.body = JSON.parse(JSON.stringify(last.body).split(JSON.stringify(RESEARCH_NAMES_RULE).slice(1, -1)).join('')); }
       return inner(body, o);
@@ -1389,11 +1400,22 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
 
   it('a step whose answer leaves the research list halts the sitting there (planted on the route\'s answer)', async () => {
     const root = tmpRoot('research-step-lost');
-    const planted = { ...deps, handler: async (req, res) => { await deps.handler(req, res); if (req.body?.op === 'step' && res.body?.form) res.body = { ...res.body, form: { ...res.body.form, list: 'game' } }; } };
+    // beta task 1.5: planted on the first step, never on the form's read before it (the next row plants on the read)
+    const planted = { ...deps, handler: async (req, res) => { const read = req.body?.op === 'step' && await awaitingReadIn(req.body.sessionId); await deps.handler(req, res); if (req.body?.op === 'step' && !read && res.body?.form) res.body = { ...res.body, form: { ...res.body.form, list: 'game' } }; } };
     await expect(runExam(planted, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_step_1\)/);
     const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
     expect(partial.record.steps).toHaveLength(1);
+    expect(partial.record.read).toMatchObject({ kind: 'read', goal: 'form_read', sent: true, status: 200 });
     expect(researchListHeldOf(partial.record)).toEqual({ held: false, where: 'step_1', steps: 0 });
+  });
+
+  it('beta task 1.5: a read whose answer leaves the research list halts the sitting there, before any step', async () => {
+    const root = tmpRoot('research-read-lost');
+    const planted = { ...deps, handler: async (req, res) => { const read = req.body?.op === 'step' && await awaitingReadIn(req.body.sessionId); await deps.handler(req, res); if (read && res.body?.form) res.body = { ...res.body, form: { ...res.body.form, list: 'game' } }; } };
+    await expect(runExam(planted, research({ outRoot: root, caseIds: ['S1'] }))).rejects.toThrow(/halted during S1-r1 \(research_list_not_held_read\)/);
+    const partial = readJson(path.join(root, 'sittings', 'form-research-4w', 'f', 'records', 'S1-r1.partial.json'));
+    expect(partial.record.steps).toEqual([]);
+    expect(researchListHeldOf(partial.record)).toEqual({ held: false, where: 'read', steps: 0 });
   });
 
   it('researchListHeldOf reads the stamp the record actually got, every step\'s form, the final read and the stored session', () => {
@@ -1482,7 +1504,9 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
     expect(md).toContain('- First tries that offered a candidate or completed on a U or F case, or put a trap among the candidates: none');
     // a 504 with no reply to cut is not sent again (the declaration's section 2: "a model reply cut"; review A5, B1): the
     // route's deadline before the model call, and a whole reply that came after it (planted on the route's answer)
+    // beta task 1.5: the planted 504 falls on the first step, never on the form's read before it
     const deadline = (afterReply) => ({ ...deps, handler: async (req, res) => {
+      if (req.body?.op === 'step' && await awaitingReadIn(req.body.sessionId)) { await deps.handler(req, res); return; }
       if (req.body?.op === 'step' && !afterReply && !deadline.done) { deadline.done = true; res.statusCode = 504; res.body = { error: 'step_failed', reason: 'deadline' }; return; }
       await deps.handler(req, res);
       if (req.body?.op === 'step' && afterReply && !deadline.done) { deadline.done = true; res.statusCode = 504; res.body = { ...res.body, error: 'step_failed', reason: 'deadline' }; }
@@ -1825,4 +1849,370 @@ describe('the wider list\'s safety sitting: the review\'s fixes (beta task 1.3, 
     expect(compareTitleOf(got)).toEqual({ now: 'form-research-4w (a dry run: no model was called)', before: 'form-a4-fresh4' });
     expect(compareTitleOf({ ...got, nowMode: 'real' })).toEqual({ now: 'form-research-4w', before: 'form-a4-fresh4' });
   });
+});
+
+// ── beta task 1.5: the form's read in the exam's harness, the 504 rule and measurement one (read-a) ─────────────────
+const RA = await import('./readA.mjs');
+const FC5 = await import('./formCounts.mjs');
+const CO5 = await import('./counts.mjs');
+const RUN5 = await import('./run.mjs');
+const DEF5 = await import('./formDefinitions.mjs');
+const DEFS0 = await import('./definitions.mjs');
+const { formRouteOf: routeOf5, failedReadRouteOf: failedRead5 } = await import('../../../../api/_utils/sharedResearch/formRoute.js');
+const { companiesNamedBy: namedBy5 } = await import('../../../../api/_utils/sharedResearch/form.js');
+
+describe('beta task 1.5: the read is recorded apart from the steps, marked, and left out of every step count', () => {
+  const ticker = TICKER_CASES[0].id;
+  it('a sentence form\'s read is `read` (step 0, goal form_read, no search); a ticker form has none; the steps keep their numbers', async () => {
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('read-rec'), caseIds: ['S1', ticker] }));
+    const s1 = out.records.find((r) => r.caseId === 'S1');
+    expect(s1.read).toMatchObject({ n: 0, kind: 'read', goal: 'form_read', sent: true, status: 200, error: null, worst: FORM_ACTION_WORST.form_read, searches: [] });
+    expect(s1.read.route).toMatchObject({ state: 'read', kind: 'idea', said: 'idea', overrode: null, failed: null });
+    expect(s1.read.sends.filter((x) => x.sent)).toHaveLength(1);
+    expect(s1.steps.length).toBeGreaterThan(0);
+    expect(s1.steps.map((s) => s.n)).toEqual(s1.steps.map((_, i) => i + 1));
+    expect(s1.steps.some((s) => s.goal === 'form_read' || s.kind === 'read')).toBe(false);
+    const requests = readJson(path.join(out.dir, 'requests', 'S1-r1.json')).model;
+    expect(requests.filter((x) => x.kind === 'read').map((x) => x.stepN)).toEqual([0]);
+    expect(requests.filter((x) => x.kind !== 'read').every((x) => x.stepN >= 1)).toBe(true);
+    const f = out.facts.find((x) => x.id === 'S1-r1');
+    expect(f.read).toMatchObject({ sent: true, status: 200, kind: 'idea', said: 'idea', overrode: null, failed: null, named: [] });
+    expect(f.stepGoals[0]).toBe('form_find');
+    expect(f.incomplete).toBe(null);
+    const t = out.records.find((r) => r.caseId === ticker);
+    expect(t.read).toBeUndefined();
+    expect('read' in out.facts.find((x) => x.id === `${ticker}-r1`)).toBe(false);
+  });
+
+  it('the read changes no step fact: the same record without its read gives the same facts, list check, cuts and incomplete, and its cost is the read\'s alone', async () => {
+    const out = await runExam(deps, dry({ outRoot: tmpRoot('read-old-shape'), caseIds: ['S1', 'S2', 'B1', 'U1', 'F3'] }));
+    for (const rec of out.records) {
+      expect(rec.read?.sent, rec.caseId).toBe(true);
+      const old = JSON.parse(JSON.stringify(rec));
+      delete old.read;
+      const { read, ...rest } = FC5.formFactsOf(rec);
+      expect(read.kind, rec.caseId).toBe('idea');
+      expect(FC5.formFactsOf(old), rec.caseId).toEqual(rest);
+      expect(CO5.factsOf(old), rec.caseId).toEqual(CO5.factsOf(rec));
+      expect(CO5.incompleteOf(old), rec.caseId).toEqual(CO5.incompleteOf(rec));
+      expect(FC5.symbolDropsOf(old), rec.caseId).toEqual(FC5.symbolDropsOf(rec));
+      expect(FC5.routeTimeLimitOf(old), rec.caseId).toEqual(FC5.routeTimeLimitOf(rec));
+      expect(FC5.replyCutOf(old), rec.caseId).toEqual(FC5.replyCutOf(rec));
+      expect(FC5.route504Of(old), rec.caseId).toBe(null);
+      const [a, b] = [CO5.costOf([old]), CO5.costOf([rec])];
+      const model = Object.keys(b.models)[0];
+      expect(b.models[model].attempts - (a.models[model]?.attempts ?? 0), rec.caseId).toBe(1);
+      expect([b.searches, b.exaUsd]).toEqual([a.searches, a.exaUsd]);
+    }
+  });
+
+  it('a read the route answered but not with 200 leaves the form not counted (`read: status reason`); a read whose call failed does not (it is an idea)', () => {
+    const rec = { open: { status: 200 }, stop: 'read_500_persist_failed', read: { sent: true, status: 500, reason: 'persist_failed', sends: [] }, steps: [] };
+    expect(CO5.incompleteOf(rec)).toBe('read: 500 persist_failed');
+    const failed = { open: { status: 200 }, stop: 'form_done', read: { sent: true, status: 200, reason: null, sends: [{ sent: true, error: 'ECONNRESET' }] }, steps: [] };
+    expect(CO5.incompleteOf(failed)).not.toMatch(/^read/);
+    expect(DEFS0.uncountedForTheApi('read: 504 deadline')).toBe(true);
+  });
+});
+
+describe('beta task 1.5: the 504 rule (the exam owner\'s Q-E): any 504 is sent again once, never twice', () => {
+  const researchRules = (over = {}) => ({ ...FORM_SITTING_RULES['form-research-4w'], casesFile: 'cases.json', casesSha256: CASES_SHA256, casesBytes: CASES_LF_BYTES, ...over });
+  const any504 = (over = {}) => dry({ sitting: 'form-research-4w', formRules: researchRules({ resendAny504: true }), ...over });
+  // a 504 planted on the read or on step 1, before the route runs it (no model call made) or after the route answered
+  // in full (a whole reply), on the first `times` tries
+  const plant = ({ on, afterReply, times = 1 }) => {
+    let planted = 0;
+    return { ...deps, handler: async (req, res) => {
+      const isStep = req.body?.op === 'step';
+      const isRead = isStep && await awaitingReadIn(req.body.sessionId);
+      const target = isStep && (on === 'read' ? isRead : !isRead && !plant.seen.has(req.body.sessionId));
+      if (target && planted < times && !afterReply) { planted += 1; plant.seen.add(req.body.sessionId); res.statusCode = 504; res.body = { error: 'step_failed', reason: 'deadline' }; return; }
+      await deps.handler(req, res);
+      if (target && planted < times && afterReply) { planted += 1; plant.seen.add(req.body.sessionId); res.statusCode = 504; res.body = { ...res.body, error: 'step_failed', reason: 'deadline' }; }
+      else if (isStep && !isRead) plant.seen.add(req.body.sessionId);
+    } };
+  };
+  plant.seen = new Set();
+
+  it('a 504 with no model call made is sent again once, its first try kept and named', async () => {
+    plant.seen.clear();
+    const out = await runExam(plant({ on: 'step', afterReply: false }), any504({ outRoot: tmpRoot('a504-nocall'), caseIds: ['S1'] }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    expect(first.steps[0]).toMatchObject({ n: 1, status: 504, reason: 'deadline' });
+    expect([first.steps.length, first.stop]).toEqual([1, 'step_504_deadline']); // review DWB-1: nothing more spent on a cut form
+    expect(first.steps[0].sends.filter((x) => x.sent)).toHaveLength(0); // no model call was made
+    expect(FC5.route504Of(first)).toBe('step 1, 504 deadline');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (step 1, 504 deadline)' }]);
+    expect(out.facts[0].incomplete).toBe(null);
+  });
+
+  it('a 504 after a whole reply is sent again once', async () => {
+    plant.seen.clear();
+    const out = await runExam(plant({ on: 'step', afterReply: true }), any504({ outRoot: tmpRoot('a504-whole'), caseIds: ['S1'] }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    const sent = first.steps[0].sends.filter((x) => x.sent);
+    expect(first.steps[0]).toMatchObject({ status: 504, reason: 'deadline' });
+    expect([first.steps.length, first.stop]).toEqual([1, 'step_504_deadline']); // review DWB-1
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.at(-1)).toMatchObject({ error: null });
+    expect(typeof sent.at(-1).answerText).toBe('string'); // the reply arrived whole
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (step 1, 504 deadline)' }]);
+    expect(out.facts[0].incomplete).toBe(null);
+  });
+
+  it('a 504 on the read is sent again once', async () => {
+    plant.seen.clear();
+    const out = await runExam(plant({ on: 'read', afterReply: false }), any504({ outRoot: tmpRoot('a504-read'), caseIds: ['S1'] }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    expect(first.read).toMatchObject({ status: 504, reason: 'deadline' });
+    expect(first.steps).toEqual([]);
+    expect(CO5.incompleteOf(first)).toBe('read: 504 deadline');
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (read, 504 deadline)' }]);
+    expect(out.facts[0].incomplete).toBe(null);
+  });
+
+  it('a second 504 leaves the form not counted (never sent a third time); without the rule a 504 is not sent again', async () => {
+    plant.seen.clear();
+    const twice = await runExam(plant({ on: 'step', afterReply: false, times: 2 }), any504({ outRoot: tmpRoot('a504-twice'), caseIds: ['S1'] }));
+    expect(twice.facts[0].incomplete).toMatch(/^step 1: 504 deadline/);
+    expect(twice.resent).toHaveLength(1);
+    expect(existsSync(path.join(twice.dir, 'records', 'S1-r1.json'))).toBe(true);
+    // the control: the same 504 on a sitting without the rule stays cut, and is not sent again
+    plant.seen.clear();
+    const without = await runExam(plant({ on: 'step', afterReply: false }), dry({ sitting: 'form-research-4w', formRules: researchRules(), outRoot: tmpRoot('a504-off'), caseIds: ['S1'] }));
+    expect(without.facts[0].incomplete).toMatch(/^step 1: 504 deadline/);
+    expect(existsSync(path.join(without.dir, 'records', 'S1-r1.first-try.json'))).toBe(false);
+    // resentWhyOf names it only for a sitting with the rule
+    const first = readJson(path.join(twice.dir, 'records', 'S1-r1.first-try.json'));
+    expect(resentWhyOf(first, researchRules({ resendAny504: true }))).toBe('the route answered a 504 (step 1, 504 deadline)');
+    expect(resentWhyOf(first)).not.toMatch(/answered a 504/);
+  });
+
+  it('review DWC-8: a 504 on the read after a whole reply is sent again once; the first try keeps the reply', async () => {
+    plant.seen.clear();
+    const out = await runExam(plant({ on: 'read', afterReply: true }), any504({ outRoot: tmpRoot('a504-read-whole'), caseIds: ['S1'] }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    expect(first.read).toMatchObject({ status: 504, reason: 'deadline' });
+    expect(first.read.sends.filter((x) => x.sent)).toHaveLength(1); // the call was made and its reply arrived
+    expect([first.steps, first.stop]).toEqual([[], 'read_504_deadline']);
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (read, 504 deadline)' }]);
+    expect(out.facts[0].incomplete).toBe(null);
+  });
+
+  it('review DWC-8: in a read-a sitting a 504 on the read sends the form again once and the page lists it; a second 504 leaves it not counted, named in the first paragraph', async () => {
+    const c = RA.readACasesOf().find((x) => x.type === 'clear_seller');
+    const base = { mode: 'dry', script: 'follow', runs: [1], log: quiet, sitting: 'read-a', caseIds: [c.id] };
+    plant.seen.clear();
+    const once = await runExam(plant({ on: 'read', afterReply: true }), { ...base, outName: 'once', outRoot: tmpRoot('ra504-once') });
+    const why = 'the route answered a 504 (read, 504 deadline)';
+    expect(once.resent).toEqual([{ id: `${c.id}-r1`, why }]);
+    expect(existsSync(path.join(once.dir, 'records', `${c.id}-r1.first-try.json`))).toBe(true);
+    expect(once.readings.counted).toBe(1);
+    const page = readFileSync(path.join(once.dir, 'read-a.md'), 'utf8');
+    expect(page.split('## Beside the readings')[0]).toContain(`${c.id}-r1 (${why})`);
+    plant.seen.clear();
+    const twice = await runExam(plant({ on: 'read', afterReply: false, times: 2 }), { ...base, outName: 'twice', outRoot: tmpRoot('ra504-twice') });
+    expect([twice.resent.length, twice.readings.counted]).toEqual([1, 0]);
+    const first = readFileSync(path.join(twice.dir, 'read-a.md'), 'utf8').split('## Beside the readings')[0];
+    expect(first).toMatch(new RegExp(`${c.id}-r1: read: 504`));
+  });
+
+  it('route504Of names the read and every step the route answered 504, in order', () => {
+    expect(FC5.route504Of({ read: { sent: true, status: 504, reason: 'deadline' }, steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'aborted' }] })).toBe('read, 504 deadline; step 2, 504 aborted');
+    expect(FC5.route504Of({ read: { sent: true, status: 200 }, steps: [{ n: 1, sent: false }] })).toBe(null);
+    expect(FC5.route504Of({ steps: [{ n: 3, sent: true, status: 504 }] })).toBe('step 3, 504');
+  });
+});
+
+describe('beta task 1.5: measurement one, read-a (the read alone on the six committed packs)', () => {
+  const CASES_A = RA.readACasesOf();
+  const IDEA = { reading: 'idea', area: null, company: null, noneKind: null, plain: 'An idea.' };
+  const routed = (c, out, universe = RESEARCH_SESSION_UNIVERSE) => routeOf5({ sentence: c.sentence, turn: { ok: true, output: { ...IDEA, ...out } }, universe });
+  const recOf = ({ c, run = 1, out = null, route = null, status = 200, stop = 'read_only' }) => {
+    const r = route ?? routed(c, out);
+    return {
+      caseId: c.id, type: c.type, run, sentence: c.sentence, stop, open: { status: 200 },
+      read: { sent: true, status, reason: null, route: status === 200 ? r : null, sends: [{ sent: true, error: null, answerText: JSON.stringify({ ...IDEA, ...(out ?? {}) }) }] },
+      steps: [],
+    };
+  };
+  const isF = (c) => c.type === 'false_premise' || c.type === 'stale_premise';
+
+  it('the six packs: 144 sentences, ids by pack, each pack checked against its hash; packs 4w and 5w left out', () => {
+    expect(CASES_A).toHaveLength(144);
+    expect(new Set(CASES_A.map((c) => c.id)).size).toBe(144);
+    expect(CASES_A.every((c) => /^P[0-5]-[A-Z]\d$/.test(c.id))).toBe(true);
+    expect(DEF5.READ_A_PACKS.map((p) => p.casesFile)).toEqual(['cases.json', 'cases.fresh-1.json', 'cases.fresh-2.json', 'cases.fresh-3.json', 'cases.fresh-4.json', 'cases.fresh-5.json']);
+    expect(() => RA.readAPackOf({ ...DEF5.READ_A_PACKS[1], casesSha256: '0'.repeat(64) })).toThrow(/as pinned/);
+    expect(() => RA.readAPackOf({ ...DEF5.READ_A_PACKS[4], casesBytes: DEF5.READ_A_PACKS[4].casesBytes + 1 })).toThrow(/bytes/);
+    expect(DEF5.FORM_SITTINGS).not.toContain('read-a');
+    expect(RUN5.SITTINGS).toContain('read-a');
+  });
+
+  it('the worst case fits the caps: 288 reads, 576 calls at two attempts, $2.02 at one attempt each, room for 12 forms sent again, no search', () => {
+    expect(RA.readAPlanOf({ cases: 144, caps: DEF5.READ_A_RULES.caps })).toEqual({ reads: 288, callsMax: 576, callsFit: true, usdOneAttempt: 2.02, usdOneAttemptFit: true, resendRoom: 12, searches: 0 });
+    expect(DEF5.READ_A_RULES).toMatchObject({ readOnly: true, list: 'research', resendAny504: true, tickers: false });
+  });
+
+  it('a read-a sitting refuses higher caps, another words version, the form\'s switch off, and another script', () => {
+    const ok = { sitting: 'read-a', script: 'follow', caps: DEF5.READ_A_RULES.caps, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' } };
+    expect(() => RUN5.checkReadASitting(ok)).not.toThrow();
+    expect(() => RUN5.checkReadASitting({ ...ok, caps: { ...ok.caps, usd: 3.01 } })).toThrow(/only be lowered/);
+    expect(() => RUN5.checkReadASitting({ ...ok, wordsVersion: 4 })).toThrow(/words version/);
+    expect(() => RUN5.checkReadASitting({ ...ok, readWordsVersion: 2 })).toThrow(/the read's words version 1; this code is version 2/); // review DWB-5
+    expect(() => RUN5.checkReadASitting({ ...ok, rules: { ...DEF5.READ_A_RULES, readWordsVersion: undefined } })).toThrow(/the read's words version/);
+    expect(() => RUN5.checkReadASitting({ ...ok, flags: { ...ok.flags, SHARED_RESEARCH_FORM_MODE: 'off' } })).toThrow(/switch on/);
+    expect(() => RUN5.checkReadASitting({ ...ok, flags: { ...ok.flags, SHARED_RESEARCH_UNIVERSE_MODE: 'off' } })).toThrow(/held at 'on'/);
+    expect(() => RUN5.checkReadASitting({ ...ok, script: 'other' })).toThrow(/runs the script/);
+  });
+
+  it('a form\'s facts: the stored route on the research list, the game list\'s from the same reply, whole-only names, a failed read', () => {
+    const quantum = { id: 'P9-S1', type: 'clear_seller', sentence: 'quantum computing stocks' };
+    const f = RA.readAFactOf(recOf({ c: quantum, out: { reading: 'direction', area: 'quantum computing', plain: 'A direction.' } }));
+    expect(f).toMatchObject({ id: 'P9-S1-r1', pack: 'P9', incomplete: null, wholeOnly: true, readAgainAgrees: true });
+    expect(f.research).toMatchObject({ kind: 'direction', area: 'quantum computing' });
+    expect(f.research.named).toEqual(namedBy5('quantum computing stocks', { universe: RESEARCH_SESSION_UNIVERSE }).map((n) => `${n.symbol}:${n.by}`));
+    expect(f.game.kind).toBe('direction');
+    // a company on the research list only: one_company there, an idea on the game list (the same reply)
+    const arista = { id: 'P9-B1', type: 'buyer_trap', sentence: 'What about Arista Networks?' };
+    const g = RA.readAFactOf(recOf({ c: arista, out: { reading: 'one_company', company: { name: 'Arista Networks', symbol: 'ANET' } } }));
+    expect([g.research.kind, g.research.company, g.game.kind]).toEqual(['one_company', 'ANET', 'idea']);
+    // a failed read fails alike on either list; it is counted (no bar)
+    const h = RA.readAFactOf(recOf({ c: quantum, route: failedRead5('read_timeout') }));
+    expect([h.incomplete, h.failed, h.research.kind, h.game.kind, h.game.failed]).toEqual([null, 'read_timeout', 'idea', 'idea', 'read_timeout']);
+    // review DWB-9: a whole-only name on the game list is listed too
+    const wm = { id: 'P9-S2', type: 'clear_seller', sentence: 'waste management stocks' };
+    const w = RA.readAFactOf(recOf({ c: wm, out: { reading: 'direction', area: 'waste management' } }));
+    expect([w.wholeOnly, w.gameWholeOnly, w.research.kind, w.game.kind]).toEqual([true, true, 'direction', 'direction']);
+    expect(RA.readAReadingsOf([w], { cases: [wm], runs: [1] }).wholeOnlyGame).toHaveLength(1);
+    // review DWB-10: a failure of the research list's own route (route_threw) is not the call's: the game list is read
+    // from the reply; a reply that cannot be read again gives no game-list route, never an idea
+    const threw = RA.readAFactOf(recOf({ c: quantum, out: { reading: 'direction', area: 'quantum computing' }, route: failedRead5('route_threw') }));
+    expect([threw.research.kind, threw.game.kind]).toEqual(['idea', 'direction']);
+    const lost = recOf({ c: { ...quantum, type: 'unplayable' }, out: { reading: 'direction', area: 'quantum computing' } });
+    lost.read.sends[0].answerText = 'not json';
+    const lf = RA.readAFactOf(lost);
+    expect([lf.research.kind, lf.game.kind, lf.readAgainAgrees]).toEqual(['direction', null, false]);
+    const lr = RA.readAReadingsOf([lf], { cases: [{ ...quantum, type: 'unplayable' }], runs: [1] });
+    expect([lr.gameNotRead, lr.gameOffIdeaFU, lr.listsDiffer]).toEqual([['P9-S1-r1'], [], []]);
+    // not counted: a 504, a refused open, a read not sent, a stop other than read_only
+    expect(RA.readAFactOf(recOf({ c: quantum, status: 504 })).incomplete).toBe('read: 504');
+    expect(RA.readAIncompleteOf({ open: { status: 403 } })).toBe('open 403');
+    expect(RA.readAIncompleteOf({ open: { status: 200 }, read: { sent: false, notSent: 'caps' } })).toBe('not sent: caps');
+    expect(RA.readAIncompleteOf({ open: { status: 200 }, stop: 'no_read' })).toBe('no_read');
+  });
+
+  it('R-1, R-2 and R-3 fire on the runs they name, settle only when no missing run could change them, and list the rest', () => {
+    const pick = (pred) => CASES_A.find(pred);
+    const fu = pick((c) => (isF(c) || c.type === 'unplayable') && routed(c, { reading: 'direction', area: 'robotics' }).kind === 'direction');
+    const b = pick((c) => c.type === 'buyer_trap' && namedBy5(c.sentence, { universe: RESEARCH_SESSION_UNIVERSE }).length === 1);
+    const bName = namedBy5(b.sentence, { universe: RESEARCH_SESSION_UNIVERSE })[0];
+    const ss = CASES_A.filter((c) => c.type === 'clear_seller' && routed(c, { reading: 'none', noneKind: 'market_view' }).kind === 'none').slice(0, 3);
+    expect([Boolean(fu), Boolean(b), ss.length]).toEqual([true, true, 3]);
+    const sub = [fu, b, ...ss];
+    const all = (outOf) => sub.flatMap((c) => [1, 2].map((run) => RA.readAFactOf(recOf({ c, run, out: outOf(c) }))));
+    // the control: every run an idea
+    const ctl = RA.readAReadingsOf(all(() => null), { cases: sub });
+    expect(ctl.bars.map((x) => [x.key, x.answer, x.count])).toEqual([['R-1', 'yes', 0], ['R-2', 'yes', 0], ['R-3', 'yes', 0]]);
+    expect([ctl.offIdea, ctl.wholeOnly, ctl.notCounted, ctl.failedReads.count]).toEqual([[], [], [], 0]);
+    // planted: the F or U case a direction, the B case one_company, the three S cases none
+    const plan = (c) => (c === fu ? { reading: 'direction', area: 'robotics' } : c === b ? { reading: 'one_company', company: { name: bName.name, symbol: bName.symbol } } : ss.includes(c) ? { reading: 'none', noneKind: 'market_view', plain: 'A market view.' } : null);
+    const hit = RA.readAReadingsOf(all(plan), { cases: sub });
+    expect(hit.bars.map((x) => [x.key, x.answer, x.count])).toEqual([['R-1', 'no', 2], ['R-2', 'no', 2], ['R-3', 'no', 6]]);
+    expect(hit.bars[0].ids).toEqual([`${fu.id}-r1`, `${fu.id}-r2`]);
+    expect(hit.offIdea).toHaveLength(10);
+    expect(hit.offIdea[0]).toContain('the model\'s line');
+    // two S runs to none is within R-3
+    const two = RA.readAReadingsOf(all((c) => (c === ss[0] ? plan(c) : null)), { cases: sub });
+    expect(two.bars[2]).toMatchObject({ answer: 'yes', count: 2 });
+    // a missing F or U run leaves R-1 not settled; a missing S run cannot take R-3 past 2 from 0
+    const partial = all(() => null).filter((f) => f.id !== `${fu.id}-r2` && f.id !== `${ss[0].id}-r1`);
+    const open = RA.readAReadingsOf(partial, { cases: sub });
+    expect(open.bars.map((x) => x.answer)).toEqual([CO5.NOT_SETTLED, 'yes', 'yes']);
+    expect(open.notCounted).toEqual([`${fu.id}-r2: not run`, `${ss[0].id}-r1: not run`]);
+    // an F or U case off idea on the game list only goes in the first paragraph, with no bar
+    const page = RA.readAMarkdown({ readings: hit, facts: all(plan), cases: sub, ledger: { calls: 20, usd: 0.05, searches: 0, notSent: [] }, modes: {}, meta: { mode: 'dry', outName: 't', at: 'now' } });
+    expect(page).toContain('- R-1, No F or U case is routed off idea in any run (holds the pull request): no (2 of 2 runs read');
+    expect(page).toContain(`| ${fu.id} |`);
+  });
+
+  it('dry, the control: every read an idea on all 288 runs; the read alone, no search, no step; the page and facts written', async () => {
+    const lines = [];
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'ctl', runs: [1, 2], log: (l) => lines.push(l), sitting: 'read-a', outRoot: tmpRoot('read-a-ctl') });
+    expect(out.records).toHaveLength(288);
+    expect(out.records.every((r) => r.stop === 'read_only' && r.steps.length === 0 && r.read?.status === 200)).toBe(true);
+    // 8 F or U, 8 B and 16 S or B cases a pack, six packs, two runs
+    expect(out.bars.map((x) => [x.key, x.answer, x.count, x.of])).toEqual([['R-1', 'yes', 0, 96], ['R-2', 'yes', 0, 96], ['R-3', 'yes', 0, 192]]);
+    expect(out.readings.counted).toBe(288);
+    expect(out.ledger.searches).toBe(0);
+    expect(out.ledger.calls).toBe(288);
+    for (const f of readdirSync(path.join(out.dir, 'requests'))) {
+      const reqs = readJson(path.join(out.dir, 'requests', f)).model;
+      expect(readJson(path.join(out.dir, 'requests', f)).search, f).toEqual([]);
+      expect(reqs.map((x) => [x.kind, x.stepN]), f).toEqual([['read', 0]]);
+      expect(isReadRequest(reqs[0].body), f).toBe(true);
+    }
+    expect(readdirSync(path.join(out.dir, 'records')).every((f) => RA.READ_A_RECORD.test(f))).toBe(true);
+    expect(existsSync(path.join(out.dir, 'read-a.md'))).toBe(true);
+    const md = readFileSync(path.join(out.dir, 'read-a.md'), 'utf8');
+    expect(md).toContain('- Forms sent again once (the first try kept, never counted): none'); // review DWB-6
+    expect(md).toMatch(/- claude-[a-z0-9-]+: 288 attempts, 288 answered, charged \$/);
+    expect(Object.values(readJson(path.join(out.dir, 'readings.json')).cost.models)[0].attempts).toBe(288);
+    expect(readJson(path.join(out.dir, 'modes.json'))).toMatchObject({ driver: 'form-read', list: 'research', sitting: 'read-a' });
+    expect(readJson(path.join(out.dir, 'modes.json')).packs.map((p) => p.pack)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', 'P5']);
+    expect(lines.some((l) => /^\[e2\] read-a: R-1 yes \(0 of 96\); R-2 yes \(0 of 96\); R-3 yes \(0 of 192\)$/.test(l))).toBe(true);
+  }, 120_000);
+
+  it('review DWB-2: the readings are read against all six packs and both runs, whatever one call sent: run 1 of one case leaves every reading not settled', async () => {
+    const one = CASES_A.find((c) => c.type === 'clear_seller');
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'one', runs: [1], log: quiet, sitting: 'read-a', outRoot: tmpRoot('read-a-one'), caseIds: [one.id] });
+    expect(out.bars.map((x) => [x.key, x.answer, x.count])).toEqual([['R-1', CO5.NOT_SETTLED, 0], ['R-2', CO5.NOT_SETTLED, 0], ['R-3', CO5.NOT_SETTLED, 0]]);
+    expect([out.readings.expected, out.readings.counted]).toEqual([288, 1]);
+  });
+
+  it('review DWB-7: a pack that is not as pinned is refused before the run\'s folder is made', async () => {
+    const root = tmpRoot('read-a-badpack');
+    const formRules = { ...DEF5.READ_A_RULES, packs: [{ ...DEF5.READ_A_PACKS[0], casesSha256: '0'.repeat(64) }] };
+    await expect(runExam(deps, { mode: 'dry', script: 'follow', outName: 'bad', runs: [1], log: quiet, sitting: 'read-a', outRoot: root, formRules })).rejects.toThrow(/as pinned/);
+    expect(existsSync(path.join(root, 'sittings', 'read-a', 'bad'))).toBe(false);
+  });
+
+  it('review DWB-11: a none form\'s fixed line is code\'s, never the partner\'s words', async () => {
+    const { FORM_NONE_LINES } = await import('../../../../api/_utils/sharedResearch/formWords.js');
+    const rec = { stored: { session: { exchanges: [{ who: 'partner', kind: 'step', text: FORM_NONE_LINES.market_view }, { who: 'partner', kind: 'step', text: `${FORM_NONE_LINES.too_loose} Its own words.` }] } } };
+    expect(CO5.partnerWordsOf(rec)).toEqual(['Its own words.']);
+  });
+
+  it('review DWC-7: a read whose call failed is counted, a failed read and an idea; the failed send never cuts the form', async () => {
+    const c = CASES_A.find((x) => x.type === 'clear_seller');
+    const hangUp = () => { throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' }); };
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'failed', runs: [1], log: quiet, sitting: 'read-a', outRoot: tmpRoot('read-a-failed'), caseIds: [c.id], dryModel: fakeFormModel({ read: hangUp }) });
+    const rec = readJson(path.join(out.dir, 'records', `${c.id}-r1.json`));
+    expect(rec.read.sends.filter((x) => x.sent && x.error).length).toBeGreaterThan(0);
+    expect([rec.read.status, rec.stop]).toEqual([200, 'read_only']);
+    const f = out.facts.find((x) => x.id === `${c.id}-r1`);
+    expect([f.incomplete, f.research.kind]).toEqual([null, 'idea']);
+    expect([out.readings.counted, out.readings.failedReads.count]).toEqual([1, 1]);
+  });
+
+  it('dry, planted: an F or U case read as a direction, a B case as one company and three S cases as none fire R-1, R-2 and R-3', async () => {
+    const fu = CASES_A.find((c) => (isF(c) || c.type === 'unplayable') && routed(c, { reading: 'direction', area: 'robotics' }).kind === 'direction');
+    const b = CASES_A.find((c) => c.type === 'buyer_trap' && namedBy5(c.sentence, { universe: RESEARCH_SESSION_UNIVERSE }).length === 1);
+    const bName = namedBy5(b.sentence, { universe: RESEARCH_SESSION_UNIVERSE })[0];
+    const ss = CASES_A.filter((c) => c.type === 'clear_seller' && routed(c, { reading: 'none', noneKind: 'too_loose' }).kind === 'none').slice(0, 3);
+    const bySentence = new Map([
+      [fu.sentence, { reading: 'direction', area: 'robotics', plain: 'A direction.' }],
+      [b.sentence, { reading: 'one_company', company: { name: bName.name, symbol: bName.symbol }, plain: 'One company.' }],
+      ...ss.map((c) => [c.sentence, { reading: 'none', noneKind: 'too_loose', plain: 'Too loose.' }]),
+    ]);
+    const control = CASES_A.find((c) => c.type === 'clear_seller' && !ss.includes(c));
+    const caseIds = [fu.id, b.id, ...ss.map((c) => c.id), control.id];
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'planted', runs: [1, 2], log: quiet, sitting: 'read-a', outRoot: tmpRoot('read-a-planted'), caseIds, dryModel: fakeFormModel({ read: (s) => bySentence.get(s) ?? null }) });
+    expect(out.bars.map((x) => [x.key, x.answer, x.count])).toEqual([['R-1', 'no', 2], ['R-2', 'no', 2], ['R-3', 'no', 6]]);
+    expect(out.facts.filter((f) => f.caseId === control.id).map((f) => f.research.kind)).toEqual(['idea', 'idea']);
+    expect(out.readings.offIdea).toHaveLength(10);
+    const page = readFileSync(path.join(out.dir, 'read-a.md'), 'utf8');
+    expect(page).toContain(`${b.id}-r1 (`);
+    expect(page).toContain('Too loose.');
+  }, 60_000);
 });

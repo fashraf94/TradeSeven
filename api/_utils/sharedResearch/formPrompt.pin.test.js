@@ -8,6 +8,11 @@
 // research list, one of them a form the price-close rule reopened. FORM_WORDS_VERSION stays 3.
 //
 // A pin that fails means a prompt's words changed: that is a new words version and a ruling, never a re-pin here.
+//
+// Beta task 1.5 (a typed direction as a way in) extends this file, as its addendum asks (one pin file, all 49 rows
+// unchanged): the forms the new read step leaves behind — routed to idea, after a failed read, and one company read from
+// a sentence — each send main's words, so their rows hold main's own pins above, copied, never computed on the branch.
+// The new prompts (the read, the area step) are pinned apart, as THIS BRANCH'S OWN BASELINE, not main's.
 
 import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
@@ -15,8 +20,11 @@ import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { buildFormSystemPrompt, renderFormUser, formFocusOf } from './formPrompt.js';
 import { FORM_SCHEMAS } from './formSchema.js';
-import { openingFormOf, openFieldsOf } from './form.js';
-import { FORM_WORDS_VERSION } from '../../../src/constants/sharedResearch.js';
+import { openingFormOf, openFieldsOf, awaitingReadOf, formReadOf } from './form.js';
+import { FORM_WORDS_VERSION, FORM_STEP_MAX } from '../../../src/constants/sharedResearch.js';
+import { formRouteOf } from './formRoute.js';
+import { FORM_READ_SCHEMA, FORM_AREA_SCHEMA } from './formSchema.js';
+import { buildFormReadSystemPrompt, renderFormReadUser } from './formPrompt.js';
 
 const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const NOW = '2026-12-12T15:00:00.000Z';
@@ -53,6 +61,17 @@ const reopened = (symbol, universe) => {
   };
 };
 
+/**
+ * Beta task 1.5: a sentence form as the route opens it, then read (formRouteOf on a fixed answer, formReadOf), with the
+ * read's own accounting on its route block. `turn` null: no call was made.
+ */
+const afterRead = (text, turn, universe) => formReadOf(awaitingReadOf(openingFormOf({ text, input: { read: 'sentence', symbol: null }, universe, nowIso: NOW })), {
+  ...formRouteOf({ sentence: text, turn, universe }), stepId: 'read-1', calls: turn ? 1 : 0, costUsd: turn ? 0.002 : 0, elapsedMs: 700, at: NOW,
+}, { nowIso: NOW });
+const readAnswer = (reading, extra = {}) => ({ ok: true, output: { reading, area: null, company: null, noneKind: null, plain: 'How I read it.', ...extra } });
+/** The steps left the route computes for a form (shared-research.js stepForm). */
+const stepsLeftOf = (form) => Math.max(0, FORM_STEP_MAX - form.stepsUsed - 1);
+
 /** Every message the four steps send, by name: the fixture, the user message and the search words. */
 function messages() {
   const out = {};
@@ -77,6 +96,31 @@ function messages() {
   add('fill/game/CEG-question-too-long', { kind: 'fill', form: reopened('CEG', gameUniverse), universe: gameUniverse, stepsLeft: 3, questionTooLong: true });
   add('find/research', { kind: 'find', form: sentence(RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: 5 });
   add('link/research', { kind: 'link', form: linking(RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, pending: linking(RESEARCH_SESSION_UNIVERSE).pending });
+  // beta task 1.5: the forms the read step leaves behind, their steps left as the route computes them; each must send
+  // main's words (their pins below are main's, copied)
+  add('find/game/after-read-idea', { kind: 'find', form: afterRead(OBS, readAnswer('idea'), gameUniverse), universe: gameUniverse, stepsLeft: stepsLeftOf(afterRead(OBS, readAnswer('idea'), gameUniverse)) });
+  add('find/research/after-read-idea', { kind: 'find', form: afterRead(OBS, readAnswer('idea'), RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: stepsLeftOf(afterRead(OBS, readAnswer('idea'), RESEARCH_SESSION_UNIVERSE)) });
+  add('find/game/after-read-failed', { kind: 'find', form: afterRead(OBS, { ok: false, reason: 'aborted' }, gameUniverse), universe: gameUniverse, stepsLeft: stepsLeftOf(afterRead(OBS, { ok: false, reason: 'aborted' }, gameUniverse)) });
+  add('find/research/after-read-no-call', { kind: 'find', form: afterRead(OBS, null, RESEARCH_SESSION_UNIVERSE), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: stepsLeftOf(afterRead(OBS, null, RESEARCH_SESSION_UNIVERSE)) });
+  const linkingRead = { ...linking(gameUniverse), route: afterRead(OBS, readAnswer('idea'), gameUniverse).route };
+  add('link/game/after-read-idea', { kind: 'link', form: linkingRead, universe: gameUniverse, pending: linkingRead.pending });
+  // one company read from a sentence sends the fill a ticker's form sends (the steps left as main's fixture has them)
+  const ceg = 'Constellation Energy';
+  add('fill/game/CEG-after-read-one-company', { kind: 'fill', form: afterRead(`What about ${ceg}?`, readAnswer('one_company', { company: { name: ceg, symbol: 'CEG' } }), gameUniverse), universe: gameUniverse });
+  return out;
+}
+
+/** Beta task 1.5: the new prompts' words — the read and the area step — THIS BRANCH'S OWN BASELINE, not main's. */
+function newPrompts() {
+  const out = { 'system:read': buildFormReadSystemPrompt(), 'read:user': renderFormReadUser({ observation: OBS }) };
+  for (const [list, universe] of [['game', gameUniverse], ['research', RESEARCH_SESSION_UNIVERSE]]) {
+    for (const partnerName of [null, 'Atlas']) out[`system:area/${list}/${partnerName ?? 'no-partner'}`] = buildFormSystemPrompt({ kind: 'area', partnerName, universe });
+    const form = afterRead('I like AI stocks. How can we play them?', readAnswer('direction', { area: 'AI chips and servers' }), universe);
+    out[`area/${list}:user`] = renderFormUser({ kind: 'area', observation: form.input.text, form, findings: FINDINGS, items: ITEMS, universe, stepsLeft: stepsLeftOf(form) });
+    out[`area/${list}:focus`] = formFocusOf({ kind: 'area', observation: form.input.text, form });
+  }
+  out['schema:read'] = JSON.stringify(FORM_READ_SCHEMA);
+  out['schema:area'] = JSON.stringify(FORM_AREA_SCHEMA);
   return out;
 }
 
@@ -131,6 +175,36 @@ const PINS = {
   'find/research:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
   'link/research:user': '3026975020cf533ac6f1424c33534000fa442d090a4be8fba4433adcc5420dff',
   'link/research:focus': '10b9a015325a4080383ff56553278973fa1095f9d10aadf2fcbff335fefa532f',
+  // beta task 1.5: the forms the read step leaves behind send main's words — each row holds main's own pin above, copied
+  'find/game/after-read-idea:user': 'da6b1e674fa533acca12a009499c71cb6e4c392f89904f89aa325401f6f52e2d',
+  'find/game/after-read-idea:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
+  'find/research/after-read-idea:user': 'da6b1e674fa533acca12a009499c71cb6e4c392f89904f89aa325401f6f52e2d',
+  'find/research/after-read-idea:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
+  'find/game/after-read-failed:user': 'da6b1e674fa533acca12a009499c71cb6e4c392f89904f89aa325401f6f52e2d',
+  'find/game/after-read-failed:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
+  'find/research/after-read-no-call:user': 'da6b1e674fa533acca12a009499c71cb6e4c392f89904f89aa325401f6f52e2d',
+  'find/research/after-read-no-call:focus': '11dbfb9f75e53cc7723847cdc05a1d6b4949c3c773a0d9d23052d01e654c724d',
+  'link/game/after-read-idea:user': '3026975020cf533ac6f1424c33534000fa442d090a4be8fba4433adcc5420dff',
+  'link/game/after-read-idea:focus': '10b9a015325a4080383ff56553278973fa1095f9d10aadf2fcbff335fefa532f',
+  'fill/game/CEG-after-read-one-company:user': '85c508120671107ff51fc13a236ec85e710ebc5978e31b26557876eda6186ee8',
+  'fill/game/CEG-after-read-one-company:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
+};
+
+/** Beta task 1.5: the new prompts' SHA-256, taken on this branch (claude/direction-way-in) — its own baseline, not main's. */
+const NEW_PINS = {
+  'system:read': '7fc3f8a2a14cfb78963a665d6fa512739fca4f7d0f6b2685d616d24e185d761f',
+  'read:user': '769db23b8b89bd5be96d5ea536347bf2bb1e44d309409f9a29f06e8cc3c45bfa',
+  'system:area/game/no-partner': '33c5da67d652b507037f16ff7a09724e7cd18a476bbd62f5bd01059ec7bc920f',
+  'system:area/game/Atlas': '45bdb1e812d0f09e09f8a3d3ca7437806e0f84e4deb37e7238c77e1bbab5c32d',
+  'system:area/research/no-partner': '460c6b621098123e8bceb649d737ec7ca44dca8bec0d0feb7fccfa882f73b29a',
+  'system:area/research/Atlas': '9b7a17f9d4760eb50f576b7288c6ec96bd670c7df512e8c5b33d29c012a44971',
+  // the area's message and search words read no list, so the two lists send the same words
+  'area/game:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
+  'area/game:focus': '88cf90678fab79b799d05226e514750173ae03e6b1877a59e3237e528b81e5e4',
+  'area/research:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
+  'area/research:focus': '88cf90678fab79b799d05226e514750173ae03e6b1877a59e3237e528b81e5e4',
+  'schema:read': '0a8faaa7bd22ba1ae540a7f0d6a82fbe03ae58fe72f16f111cac70e09b098b07',
+  'schema:area': '70a4da7a28431ce8e19e374c4a7330e63d6be680e7176f1007f6266cfa3c4bc7',
 };
 
 function computed() {
@@ -165,5 +239,25 @@ describe('rule 3: the form\'s prompt words stay as they were on main', () => {
   });
   it('FORM_WORDS_VERSION stays 3', () => {
     expect(FORM_WORDS_VERSION).toBe(3);
+  });
+  it('beta task 1.5: the after-read rows copy main\'s pins; a form after its read leaves the route the steps left main\'s form leaves', () => {
+    const copies = {
+      'find/game/after-read-idea': 'find/game', 'find/research/after-read-idea': 'find/research', 'find/game/after-read-failed': 'find/game',
+      'find/research/after-read-no-call': 'find/research', 'link/game/after-read-idea': 'link/game', 'fill/game/CEG-after-read-one-company': 'fill/game/CEG',
+    };
+    for (const [row, of] of Object.entries(copies)) for (const part of ['user', 'focus']) expect(PINS[`${row}:${part}`], row).toBe(PINS[`${of}:${part}`]);
+    expect(stepsLeftOf(afterRead(OBS, readAnswer('idea'), gameUniverse))).toBe(stepsLeftOf(sentence(gameUniverse)));
+    expect(stepsLeftOf(afterRead(OBS, readAnswer('one_company', { company: { name: 'Constellation Energy', symbol: 'CEG' } }), gameUniverse))).toBe(stepsLeftOf(ticker('CEG', gameUniverse)));
+  });
+});
+
+describe('beta task 1.5: the new prompts\' words (this branch\'s own baseline)', () => {
+  const now = Object.fromEntries(Object.entries(newPrompts()).map(([k, v]) => [k, sha(v)]));
+  if (process.env.PRINT_FORM_PROMPT_PINS === '1') console.log(JSON.stringify(now, null, 2));
+  it('every new text is pinned', () => {
+    expect(Object.keys(now).sort()).toEqual(Object.keys(NEW_PINS).sort());
+  });
+  it.each(Object.keys(NEW_PINS))('%s', (name) => {
+    expect(now[name]).toBe(NEW_PINS[name]);
   });
 });

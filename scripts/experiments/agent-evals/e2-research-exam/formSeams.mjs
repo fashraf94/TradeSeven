@@ -9,6 +9,9 @@
 //                     premise, a question too long and its retry; and (the second repair round) a candidate marked as
 //                     losing whose form ends on the honest no (U4), a condition read as stale with no source (S2), and a
 //                     sells line removed whole and replaced by its link's fact (S3).
+//                     Beta task 1.5: a sentence form's read is answered apart, before the count of calls moves (an idea,
+//                     unless a row's `read` says otherwise), so every outcome above falls where it fell before the read;
+//                     an area step gets an answer with no seller.
 //   the snapshot      the market reads the form needs (the last close for a price wrong-if, the earnings dates for the
 //                     next check date), saved ONCE before a real sitting and read from the file by both sittings: its
 //                     SHA-256 is pinned in each folder's modes.json. The dry run writes a fake one.
@@ -25,16 +28,27 @@ const hashInt = (text) => createHash('sha256').update(String(text)).digest().rea
 const shortName = (sym) => String(GAME_COMPANY_NAMES[sym] ?? sym).replace(/,?\s+(Inc\.?|Corp\.?|Corporation|Co\.?|plc|PLC|Ltd|Holdings|Company|Group)\b.*$/i, '').trim();
 const fullName = (sym) => GAME_COMPANY_NAMES[sym] ?? sym;
 
-/** The case a form step is about: the case whose words are the player's words line of its user message. */
-export function formCaseOfText(user) {
-  const m = /^The player's words \(their observation, not a fact\): (.*)$/m.exec(String(user ?? ''));
+/**
+ * The case a form step is about: the case whose words are the player's words line of its user message (beta task 1.5:
+ * or of the read's, formPrompt.js renderFormReadUser). `cases`: the cases to look in (read-a's are its six packs').
+ */
+export function formCaseOfText(user, cases = [...CASES, ...TICKER_CASES]) {
+  const text = String(user ?? '');
+  const m = /^The player's words \(their observation, not a fact\): (.*)$/m.exec(text) ?? /^The player's words: (.*)$/m.exec(text);
   if (!m) return null;
-  return [...CASES, ...TICKER_CASES].find((c) => c.sentence === m[1].trim()) ?? null;
+  return cases.find((c) => c.sentence === m[1].trim()) ?? null;
 }
+
+/** Beta task 1.5: is this model request the read (its schema's `reading`: formSchema.js FORM_READ_SCHEMA)? */
+export const isReadRequest = (body) => Boolean(body?.output_config?.format?.schema?.properties?.reading);
+/** The sentence a read was asked about (its one user line), or null. */
+export const readSentenceOf = (body) => /^The player's words: (.*)$/m.exec(String(body?.messages?.[0]?.content ?? ''))?.[1]?.trim() ?? null;
 
 /** The kind of form step a schema asks for. */
 export function formKindOfSchema(schema) {
   const p = schema?.properties ?? {};
+  if (p.reading) return 'read'; // beta task 1.5: the read, and the area step (formSchema.js FORM_READ_SCHEMA, FORM_AREA_SCHEMA)
+  if (p.sellers) return 'area';
   if (p.flow) return 'find';
   if (p.links) return 'link';
   if (p.wrongIf) return p.findings ? 'fill' : 'retry';
@@ -214,10 +228,24 @@ function fillOf(user, kind, c) {
   };
 }
 
-/** The dry run's model for the form path (deterministic). */
-export function fakeFormModel() {
+/** The read's answer: an idea, unless `read(sentence)` gives another (a row's own readings); its usage, small. */
+const IDEA_READ = Object.freeze({ reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states an idea to test.' });
+function readOf(body, read) {
+  const said = read ? read(readSentenceOf(body)) : null;
+  const output = { ...IDEA_READ, ...(said ?? {}) };
+  return { stop_reason: 'end_turn', usage: { input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4), output_tokens: 40 }, content: [{ type: 'text', text: JSON.stringify(output) }] };
+}
+/** An area step's answer in a dry run: no seller found (the honest end). */
+const AREA_NONE = Object.freeze({ findings: [], sellers: [], candidates: [], context: [], plain: 'This search found no listed company selling into this area.' });
+
+/**
+ * The dry run's model for the form path (deterministic). Beta task 1.5: `read` (optional): the sentence → the read's
+ * answer (merged over an idea), for a row that needs other readings. A read never moves the count of calls.
+ */
+export function fakeFormModel({ read = null } = {}) {
   let n = 0;
   return async (body) => {
+    if (isReadRequest(body)) return readOf(body, read);
     n += 1;
     const schema = body?.output_config?.format?.schema;
     const user = String(body?.messages?.[0]?.content ?? '');
@@ -226,7 +254,7 @@ export function fakeFormModel() {
     if (n % 17 === 5) throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' });
     const usage = { input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4), output_tokens: 300 + (hashInt(`${user}#${n}`) % 900) };
     if (n % 23 === 9) return { stop_reason: 'max_tokens', usage: { ...usage, output_tokens: 2000 }, content: [{ type: 'text', text: '{"findings":' }] };
-    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user, c) : fillOf(user, kind, c);
+    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user, c) : kind === 'area' ? { ...AREA_NONE } : fillOf(user, kind, c);
     if (!output) output = { findings: [], links: [], plain: 'Nothing to add.' };
     if (n % 29 === 11 && typeof output.plain === 'string') output = { ...output, plain: `${output.plain} QZXW rose today.` }; // a stray ticker: that sentence is removed, the step stands
     return { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(output) }] };

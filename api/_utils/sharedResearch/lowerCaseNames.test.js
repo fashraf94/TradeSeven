@@ -53,6 +53,11 @@ for (const s of LIVE) {
       const written = run.join(' ');
       const key = spelledRun(written);
       if (ownWords.some((w) => ` ${key} `.includes(` ${w} `))) continue;
+      // the whole listed name is read in lower case by `whole` as well, so it is never a short run. Until the plan's
+      // ruling on Q1 (beta task 1.5, 14 Dec 2026) its label said so; now a run of the hand list inside it is reported
+      // first ("advanced micro devices" reads `lower case` by "advanced micro"), so the row compares the run with the
+      // listed name, its company-form words left off, as `whole` reads it
+      if (lookupKeyOf(written) === lookupKeyOf(GAME_COMPANY_NAMES[s])) continue;
       const cap = companiesNamedBy(`${written} is up.`).find((x) => x.symbol === s);
       const low = companiesNamedBy(`${written.toLowerCase()} is up.`).find((x) => x.symbol === s);
       if (cap && cap.by !== 'lower case' && (!low || low.by === 'lower case')) RUNS.set(pairOf(key, s), written);

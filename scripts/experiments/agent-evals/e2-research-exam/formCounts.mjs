@@ -205,9 +205,33 @@ export function formFactsOf(rec) {
     linkAlsoNames: candidates.filter((x) => Array.isArray(x.linkAlsoNames) && x.linkAlsoNames.length > 0).map((x) => ({ symbol: x.symbol, also: x.linkAlsoNames, key: keyClassOf(x.symbol, c) })),
     contextByRole: context.filter((x) => x.reason === 'role').map((x) => ({ name: x.symbol ?? x.name, role: x.role ?? null })),
     factFromLink: typeof form?.fields?.fact?.fromLink === 'string' ? form.fields.fact.fromLink : null,
+    // beta task 1.5: a sentence form's read, from the route block it stored (a failed read counted apart, no bar); a
+    // record with no read has no such fact, so every earlier form's facts read exactly as before
+    ...(rec.read ? { read: readFactOf(rec) } : {}),
     // beta task 1.3: a research-list sitting's forms only, so every earlier form's facts read exactly as before
     ...(rec.sittingList === 'research' ? researchFactsOf(rec, c, form, base) : {}),
   };
+}
+
+/** A form's read (beta task 1.5), as its route block stored it: the route code took, what the model said, why code overrode it. */
+export function readFactOf(rec) {
+  const r = rec?.read?.route ?? null;
+  return {
+    sent: rec?.read?.sent === true, status: rec?.read?.status ?? null, kind: r?.kind ?? null, said: r?.said ?? null, overrode: r?.overrode ?? null,
+    failed: r?.failed ?? null, named: (r?.named ?? []).map((n) => `${n.symbol}:${n.by}`), costUsd: r?.costUsd ?? null,
+  };
+}
+
+/**
+ * Beta task 1.5, the 504 rule (the exam owner's Q-E, 13 Dec 2026): every request of the form the route answered 504 —
+ * its read and its steps — whether or not a model call was made and whether or not a reply came after: "read, 504
+ * reason" and "step n, 504 reason", joined with "; ", or null. A sitting with `resendAny504` sends such a form again once.
+ */
+export function route504Of(rec) {
+  const read = rec?.read?.sent && rec.read.status === 504 ? [rec.read] : [];
+  const all = [...read, ...(rec?.steps ?? []).filter((x) => x?.sent && x.status === 504)];
+  if (!all.length) return null;
+  return all.map((s) => `${s === rec.read ? 'read' : `step ${s.n}`}, 504${s.reason ? ` ${s.reason}` : ''}`).join('; ');
 }
 
 // ── the wider list's safety sitting (beta task 1.3; the exam owner's declaration of 12 Dec 2026) ─────────────────────
@@ -227,6 +251,8 @@ export const listWordOf = (symbol) => (symbol ? LIST_WORDS[eligibilityOf(symbol)
 export function researchListHeldOf(rec) {
   if (rec?.open?.status !== 200) return { held: null, where: 'open refused', steps: 0 };
   if (rec.open.universe !== RESEARCH_STAMP || rec.open.form?.list !== 'research') return { held: false, where: 'open', steps: 0 };
+  // beta task 1.5: a form's read keeps the research list in its answer (its prompt carries no list: nothing to read there)
+  if (rec.read?.formAfter && rec.read.formAfter.list !== 'research') return { held: false, where: 'read', steps: 0 };
   let steps = 0;
   for (const s of rec.steps ?? []) {
     if (!s?.sent) continue;

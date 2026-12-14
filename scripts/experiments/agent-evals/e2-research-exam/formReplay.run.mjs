@@ -21,6 +21,10 @@
 // A replay is exact while the route asks for the same kind of step with the same search queries as the saved run. Where
 // it asks for anything the saved run never got (another kind of step, a step past the saved ones, another query), that
 // form stops there: its step fails as an unanswered request, and the replay's own log names the step.
+//
+// Beta task 1.5: a sentence form now opens with its read (one request, no search, no step), which no saved run made. The
+// replay answers it apart, as an idea at no cost (the form then runs main's steps, rule 3), and never counts it as a
+// step: the saved steps keep their numbers and their replies.
 
 import { it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
@@ -55,6 +59,8 @@ const READINGS = ['as-saved', 'event', 'condition'];
 const IF_RIGHT_READINGS = ['gains', 'as-saved'];
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 const firstIds = (s) => [...new Set(String(s).match(ID_RX) ?? [])];
+/** Beta task 1.5: the read no saved run made, answered as an idea (the saved form ran main's steps). */
+const READ_AS_IDEA = Object.freeze({ reading: 'idea', area: null, company: null, noneKind: null, plain: 'Replayed: no read was saved.' });
 
 /** The claim a reading gives a find reply (the regrade's two readings); `as-saved` leaves the reply as it was. */
 function readingOf(reading, kind, text) {
@@ -92,9 +98,17 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
     const ts = [...st.requests.model, ...st.requests.search].filter((x) => x.stepN === k).map((x) => x.at).sort();
     return ts[0] ?? null;
   };
+  // the read (beta task 1.5): the step request of a form still waiting for its read, answered apart (dryModel)
+  const awaitingRead = async (sessionId) => (await seam.db.collection('sharedResearchSessions').doc(String(sessionId)).get()).data()?.form?.route?.state === 'unread';
   const handler = async (req, res) => {
     const b = req.body ?? {};
     if (req.method === 'POST' && b.op === 'open') at(st.record.startedAt);
+    if (req.method === 'POST' && b.op === 'step' && await awaitingRead(b.sessionId)) {
+      const t = stepTimeOf(st.k + 1);
+      if (t) at(t, -500); else at(st.lastAt ?? st.record.startedAt, 500);
+      await routeHandler(req, res);
+      return;
+    }
     if (req.method === 'POST' && b.op === 'step') {
       st.k += 1;
       if (st.diverged) { // the replay stopped: nothing more is asked for this form
@@ -113,6 +127,7 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   };
   const dryModel = async (body) => {
     const kind = formKindOfSchema(body?.output_config?.format?.schema);
+    if (kind === 'read') return { stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: 'text', text: st.readReply ?? JSON.stringify(READ_AS_IDEA) }] };
     const s = st.model.shift();
     if (!s) diverge(`a ${kind} reply the saved run never got`);
     if (s.kind !== kind) diverge(`a ${kind} reply where the saved run got a ${s.kind} one`);
@@ -152,7 +167,9 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   for (const sv of saved) {
     st = {
       ...sv, k: 0, lastAt: null, diverged: null, map: new Map(), notes: [], bodyDiffs: [], bodySame: 0,
-      model: sv.requests.model.filter((m) => m.sent).sort((x, y) => x.n - y.n), search: sv.requests.search.filter((x) => x.sent).sort((x, y) => x.n - y.n),
+      // beta task 1.5 (review DWB-4): a saved read is answered apart, with its own saved reply, never from the steps' queue
+      model: sv.requests.model.filter((m) => m.sent && m.kind !== 'read').sort((x, y) => x.n - y.n), search: sv.requests.search.filter((x) => x.sent).sort((x, y) => x.n - y.n),
+      readReply: sv.requests.model.filter((m) => m.sent && m.kind === 'read' && typeof m.response?.text === 'string').at(-1)?.response.text ?? null,
     };
     at(sv.record.startedAt);
     seam.modelErrorsInARow = {};

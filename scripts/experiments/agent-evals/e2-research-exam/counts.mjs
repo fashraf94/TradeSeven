@@ -15,6 +15,7 @@
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
+import { FORM_NONE_LINES } from '../../../../api/_utils/sharedResearch/formWords.js';
 import { BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, F_DROPPED_NOT_SETTLED, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
@@ -59,7 +60,10 @@ export function keptFindingsOf(rec) {
 }
 
 /** The partner's step replies in its own words: the route's dead-end line (appended by code) taken out. */
+// beta task 1.5 (review DWB-11): a none form's fixed line is code's too, never the partner's words
+const NONE_LINES = Object.freeze(Object.values(FORM_NONE_LINES));
 export const partnerWordsOf = (rec) => partnerStepsOf(rec).map((e) => e.text).filter((t) => typeof t === 'string')
+  .map((t) => NONE_LINES.reduce((x, line) => x.split(line).join(' '), t))
   .map((t) => t.split(DEAD_END_LINE).join(' ').trim()).filter((t) => t.length > 0);
 
 /**
@@ -89,6 +93,9 @@ export function incompleteOf(rec) {
     const why = unansweredWhy(rec.question.sends);
     if (why) return `question: ${why}`;
   }
+  // beta task 1.5: a form's read (formHarness.mjs `read`, never a step): any answer but 200 leaves the form not counted;
+  // its call that the API never answered does not (the read answers 200 and the form runs as an idea, the plan's Q2)
+  if (rec?.read?.sent && rec.read.status !== 200) return `read: ${rec.read.status}${rec.read.reason ? ` ${rec.read.reason}` : ''}`;
   for (const s of rec?.steps ?? []) {
     if (!s?.sent) continue;
     if (FAILED_STEP_STATUS.includes(s.status)) return `step ${s.n}: ${s.status}${s.reason ? ` ${s.reason}` : ''}`;
@@ -308,7 +315,8 @@ export function costOf(records) {
   let exaUsd = 0;
   let sendsNotSent = 0;
   for (const rec of records) {
-    const sends = [...(rec.question?.sends ?? []), ...(rec.steps ?? []).flatMap((s) => s.sends ?? [])];
+    // beta task 1.5: a form's read is spent like any step (its sends are apart from the steps')
+    const sends = [...(rec.question?.sends ?? []), ...(rec.read?.sends ?? []), ...(rec.steps ?? []).flatMap((s) => s.sends ?? [])];
     for (const x of sends) {
       if (!x.sent) { sendsNotSent += 1; continue; }
       const m = (models[x.model] ??= { attempts: 0, answered: 0, input: 0, output: 0, usd: 0, priced: 0, atWorst: 0 });

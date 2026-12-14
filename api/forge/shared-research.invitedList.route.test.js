@@ -87,6 +87,10 @@ const as = (uid) => { state.user = { uid }; };
 const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
 const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
 const turnOk = (output) => ({ ok: true, output, usage: { input: 8000, output: 600 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.022, stopReason: 'end_turn' });
+// beta task 1.5: a sentence form's first request is its read step (its own request, no search). These rows read the
+// sentence as an idea first, so the steps that follow are main's, unchanged; the read's call is counted where a row
+// counts calls
+const READ_IDEA = () => ({ ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states a trend.' }, usage: { input: 300, output: 40 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 400, costUsd: 0.001, stopReason: 'end_turn' });
 const uuid = (n) => `9a8b7c6d-5e4f-4a3b-8c2d-${String(n).padStart(12, '0')}`;
 const opId = (n) => `1b2c3d4e-5f6a-4b7c-8d9e-${String(n).padStart(12, '0')}`;
 let env;
@@ -166,6 +170,13 @@ const SENTENCE = 'AI data centers keep ordering more network switches from Arist
 const SENTENCE_TICKER = 'AI data centers keep ordering more ANET switches.';
 const openForm = async (text, requestId) => post({ action: 'form', op: 'open', requestId, text });
 const stepForm = async (sessionId, n, extra = {}) => post({ action: 'form', op: 'step', sessionId, stepId: uuid(n), ...extra });
+const readAsIdea = async (sessionId, n = 100) => {
+  state.turnQueue.push(READ_IDEA());
+  const r = await post({ action: 'form', op: 'step', sessionId, stepId: uuid(n) });
+  expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.form.route).toMatchObject({ state: 'read', kind: 'idea' });
+  return r;
+};
 
 beforeEach(() => {
   env = seed();
@@ -274,6 +285,8 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     state.universe = 'on';
     const o = await openForm(sentence, 'req-s-1');
     expect(o.body.form.input.read).toBe('sentence');
+    // the read ran on the session's own list: on the research list it names Arista Networks (review DWC-3)
+    expect((await readAsIdea(o.body.session.sessionId)).body.form.route.named.map((n) => n.symbol)).toEqual(['ANET']);
     searched();
     state.turnQueue.push(FIND());
     const p1 = await stepForm(o.body.session.sessionId, 1);
@@ -296,6 +309,7 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     // the same answer on a game-list form (opened at 'founder'): Arista Networks is not kept
     state.universe = 'founder';
     const g = await openForm(sentence, 'req-s-2');
+    expect((await readAsIdea(g.body.session.sessionId, 101)).body.form.route.named).toEqual([]);
     searched();
     state.turnQueue.push(FIND());
     const q1 = await stepForm(g.body.session.sessionId, 2);

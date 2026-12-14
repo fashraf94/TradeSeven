@@ -13,6 +13,11 @@
 //                         with its reason in plain words, the match check, the state
 //   the peer map          (beta task 1.4) once the form is final, code joins the chosen stock's map peers to the agent's
 //                         (peersWithMapOf); the agent never sees them: no model step runs after that point
+//   the read              (beta task 1.5) a sentence form's first request: one call with no search reads the sentence,
+//                         and code decides its route (formRoute.js), only ever tightening. An idea then runs the steps
+//                         above, their words and checks unchanged; a direction runs step `area` in place of `find` (no
+//                         flow, no premise); one company becomes the choice; `none` ends with a fixed line. A form with no
+//                         route block (opened before the read, or a ticker) runs exactly as before
 //
 // The step's own checks are called, never copied: validateStepTurn (stepSchema.js) builds this step's findings, after a
 // screen that drops one bad finding instead of failing the step (rule 7); forbiddenIn, strayTickersOf, strayNumberOf
@@ -29,7 +34,7 @@ import {
   FORM_PEERS_MIN, FORM_PEERS_MAX, FORM_PEER_RELATIONS, FORM_WRONG_IF_CHECKS, FORM_PRICE_MOVE_PERCENTS, FORM_PRICE_DIRECTIONS,
   FORM_PREMISE_STALE_DAYS, FORM_FIELDS, RELATIONSHIP_ROLES, ROLE_SEPARATOR, INVESTIGATION_QUESTION_MAX, FORM_STEP_FINDINGS_MAX,
   FORM_EARNINGS_LOOKAHEAD_SESSIONS, FORM_PREMISE_CLAIMS, FORM_EVENT_WORDS, FORM_FAILED_STEPS_MAX, FORM_COMPLETE_NEEDS_PEERS,
-  FORM_WORDS_VERSION,
+  FORM_WORDS_VERSION, FORM_AREA_WORDS_VERSION,
 } from '../../../src/constants/sharedResearch.js';
 import { FINDING_FACT_MAX_LEN, buildFinding, currentFindingsOf } from '../researchRecords/model.js';
 import {
@@ -46,7 +51,7 @@ import { LOWER_CASE_NAMES } from './lowerCaseNames.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
-import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_CONFIDENCE_ASKED, FORM_RELATIVE_DATE, FORM_NO_LISTED_PAID } from './formWords.js';
+import { FORM_NAMES_A_PRICE, POINTS_BACK, FORM_CONFIDENCE, FORM_CONFIDENCE_ASKED, FORM_RELATIVE_DATE, FORM_NO_LISTED_PAID, FORM_NO_AREA_SELLER } from './formWords.js';
 import { BUILDER_FORECAST } from './thesisWords.js';
 import { FORM_FINDING_KINDS, PREMISE_STATES, FORM_IF_RIGHT } from './formSchema.js';
 import { nextCheckOf, priceLevelOf, sessionAfter } from './formSchedule.js';
@@ -86,9 +91,9 @@ const MULTIPLES = Object.freeze({ doubl: 100, tripl: 200, halv: 50 });
  * The percents a text states, as numbers: in digits ("15%", "15 percent", "15 per cent"), in words ("fifteen percent",
  * "twenty-five per cent"), as a share of the price ("by half", "by more than a fifth", "two-thirds of its value", "cut in
  * half") and as a multiple ("Deere halves"). A price wrong-if's percent is the list's, so no other may stand in its words
- * (reviews R2-5, R4-4).
+ * (reviews R2-5, R4-4). Beta task 1.5 reads it, unchanged, for a figure in the player's sentence (formRoute.js).
  */
-function percentsIn(text) {
+export function percentsIn(text) {
   const s = String(text ?? '');
   const out = [...s.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b|pct\b)/gi)].map((m) => Number(m[1]));
   for (const m of s.matchAll(PERCENT_WORDS)) out.push(NUMBER_WORDS[m[1].toLowerCase()] + (m[2] ? NUMBER_WORDS[m[2].toLowerCase()] : 0));
@@ -311,9 +316,11 @@ export const openFieldsOf = (form) => FORM_FIELDS.filter((k) => (k === 'nextChec
  */
 export function formStepKindOf(form) {
   if (!form || form.state !== 'running' || form.stepsUsed >= FORM_STEP_MAX) return null;
+  // beta task 1.5: a sentence form's read step comes first (its own request); a form with no route block never reads
+  if (form.route?.state === 'unread') return 'read';
   if (form.pass === 1) {
     const pass1 = form.steps.filter((s) => s.pass === 1).length;
-    if (pass1 === 0) return form.searches < FORM_SEARCHES_MAX ? 'find' : null;
+    if (pass1 === 0) return form.searches < FORM_SEARCHES_MAX ? (isDirectionForm(form) ? 'area' : 'find') : null;
     if (form.pending.length > 0 && pass1 < FORM_PASS1_STEPS_MAX && form.searches < FORM_SEARCHES_MAX) return 'link';
     return null;
   }
@@ -340,6 +347,53 @@ export function chooseIn(form, choice, { universe = gameUniverse, names = {} } =
     picked = { symbol, name: displayNameOf(symbol, names), by: 'player', fromContext: form.context.some((c) => c.symbol === symbol) };
   }
   return { ok: true, form: { ...form, choice: picked, pass: 2, next: 'step' } };
+}
+
+// ── beta task 1.5: the read step's route on the stored form ─────────────────────────────────────────────────────────
+
+/** A form whose read routed it as a direction: pass 1's first step is `area`, with no flow and no premise. */
+export const isDirectionForm = (form) => form?.route?.kind === 'direction';
+
+/**
+ * The form a sentence opens with on the route: it waits for its read step (formStepKindOf answers `read`). A ticker form
+ * never reads. openingFormOf itself is unchanged, so every form built without this runs as before.
+ */
+export const awaitingReadOf = (form) => (form?.input?.read === 'sentence' ? { ...form, route: { state: 'unread' } } : form);
+
+/** Every field's reason on a `none` form: nothing was looked for (the plan's ruling on Q-H). */
+export const NOT_RESEARCHED = 'Nothing was researched for these words.';
+
+/**
+ * The form after its read step (formRoute.js decided `route`). The read is no step of the form's: `stepsUsed`, `steps`,
+ * `failedSteps` and `searches` stay as they are (the plan's ruling on Q3), so an idea's form runs find exactly as on main;
+ * the read's cost joins `costUsd` and is also kept on the route (Q-F).
+ *   idea, direction  pass 1 as it stands: find, or the area step;
+ *   one_company      the company is the choice (`by: 'sentence'`) and pass 2 comes next, as a ticker's does;
+ *   none             the form ends: incomplete, done, blocked `not_researchable`, every field not verified (Q-H).
+ */
+export function formReadOf(form, route, { names = {}, nowIso }) {
+  const costUsd = Math.round((form.costUsd + (Number.isFinite(route.costUsd) ? route.costUsd : 0)) * 1e6) / 1e6;
+  const read = { ...form, route, costUsd, updatedAt: nowIso };
+  if (route.kind === 'one_company') {
+    return { ...read, choice: { symbol: route.company.symbol, name: displayNameOf(route.company.symbol, names), by: 'sentence', fromContext: false }, pass: 2, next: 'step' };
+  }
+  if (route.kind === 'none') {
+    const fields = Object.fromEntries(FORM_FIELDS.map((k) => [k, { ...form.fields[k], state: 'not_verified', reason: NOT_RESEARCHED }]));
+    return { ...read, fields, blocked: 'not_researchable', state: 'incomplete', next: 'done' };
+  }
+  // a direction has no money flow and no premise to check (3.3), from its read on, however its area step ends (review
+  // DWA-8); the area step's prompt prints a flow only when it names a company, so it reads as it did
+  if (route.kind === 'direction') return { ...read, flow: { payers: [], bought: '', paid: [] }, premise: { ...AREA_PREMISE } };
+  return read;
+}
+
+/**
+ * The form as an answer or a read-back carries it to the player: the model's own line on the route block is stored and
+ * never sent (the plan's ruling on Q-H; review DWA-2). A form with no route block, or none with a line, is the same object.
+ */
+export function formViewOf(form) {
+  if (!form?.route || !Object.prototype.hasOwnProperty.call(form.route, 'line')) return form;
+  return { ...form, route: Object.fromEntries(Object.entries(form.route).filter(([k]) => k !== 'line')) };
 }
 
 // ── lines the player reads: whole units, checked alone (rule 7, faults 4 to 6) ──
@@ -602,11 +656,15 @@ const withoutFormWordsOf = (text) => String(text ?? '').replace(/\p{L}+/gu, (w) 
  *                 capital, a listed everyday name, or a run of its name no other listed name holds — and still reads it
  *                 with every share-type and company-form word taken out (withoutFormWordsOf);
  *   'everyday'    a listed everyday name in any case ("google");
- *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
- *                 alike ("home depot", "packaging corporation of america");
  *   'lower case'  a word of the hand list (lowerCaseNames.js) in any case: a game company's one-word name, symbol, short
  *                 name (a single word of its name the strict test reads alone) or short run (two or more words of its
- *                 name it reads as a run) that is no ordinary word ("microsoft", "msft", "costco", "united parcel").
+ *                 name it reads as a run) that is no ordinary word ("microsoft", "msft", "costco", "united parcel");
+ *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
+ *                 alike ("home depot", "packaging corporation of america"), where no reading above holds.
+ * The readings are tried in this order and the first that holds is returned, so each company is reported by its
+ * strongest reading: the hand list comes before the whole name (beta task 1.5, the plan's ruling on Q1, 14 Dec 2026), so
+ * typing more of a name never makes it count less ("microsoft corporation" reads `lower case`; "waste management" stays
+ * `whole`). Only the label moves: which companies are named does not.
  * Never a symbol, short name or short run in lower case that the hand list leaves off ("are", "chase", "real estate"), a
  * research-only company's single word in lower case, any other word or run from inside a longer name in lower case
  * ("companies", "stores"), or a share-type or company-form
@@ -618,11 +676,11 @@ function nameReadingOf(text, { symbol, name }) {
   const spelled = spelledOf(text);
   const own = (at, run) => !inAnotherName(spelled, at, run, symbol);
   if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday), { own }))) return 'everyday';
+  if ((LOWER_CASE_WORDS_OF.get(symbol) ?? []).some((word) => holdsRun(spelled, word, { own }))) return 'lower case';
   const alike = formsAlikeOf(spelled);
   const ownAlike = (at, run) => !inAnotherName(alike, at, run, symbol);
   const wholes = [formsAlikeOf(lookupKeyOf(name)), fullNameKeyOf(name)].filter((run) => run.includes(' '));
   if (wholes.some((run) => holdsRun(alike, run, { own: ownAlike }))) return 'whole';
-  if ((LOWER_CASE_WORDS_OF.get(symbol) ?? []).some((word) => holdsRun(spelled, word, { own }))) return 'lower case';
   return null;
 }
 
@@ -696,16 +754,27 @@ const CONTEXT_REASONS = Object.freeze({
   not_proposed: 'It is paid in this idea, but it was not proposed as a candidate.',
   over_limit: 'Only three candidates are kept.',
   loses: 'It does not gain if your idea is right.',
+  // beta task 1.5, the area step: a seller its answer found on the session's list (the plan's ruling on Q-C), and any
+  // other name it kept as context, which its sellers list does not name (words about the answer only: review DWA-3)
+  area_not_proposed: 'It sells into this area, but it was not proposed as a candidate.',
+  area_not_seller: 'It was named here, but not among the sellers found in this area.',
 });
-const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
+/**
+ * Beta task 1.5, the plan's ruling on Q3 (14 Dec): on a direction, a company the player's words name still goes to
+ * context and is not proposed, with words of its own, since a direction has no flow. The reason stays
+ * `named_by_player`; an idea's line for it does not change.
+ */
+export const DIRECTION_NAMED_BY_PLAYER = 'Your words name this company, so it is here for you to pick and was not proposed.';
+const contextWhyOf = (reason, detail, direction = false) => (reason === 'named_by_player' && direction ? DIRECTION_NAMED_BY_PLAYER
+  : reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
 /**
  * One context entry. `ifRight`: the mark the model gave the name when it proposed it as a candidate (gains, loses), null
  * when it gave none or did not propose it; `sellsRemoved`: the reason codes of a sells line removed whole (the second
  * repair round, B and D).
  */
-const contextEntryOf = (c, reason, extra = {}) => ({
+const contextEntryOf = (c, reason, extra = {}, direction = false) => ({
   name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null,
-  why: contextWhyOf(reason, extra.detail), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
+  why: contextWhyOf(reason, extra.detail, direction), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
 });
 /** The mark a proposal carries, or null when it carries none the list holds. */
 const ifRightOf = (x) => (FORM_IF_RIGHT.includes(x?.ifRight) ? x.ifRight : null);
@@ -715,6 +784,15 @@ const ifRightOf = (x) => (FORM_IF_RIGHT.includes(x?.ifRight) ? x.ifRight : null)
  * with the form's honest no.
  */
 const listedPaidOf = (flow, losing) => (flow?.paid ?? []).some((c) => c.symbol && !losing.some((l) => sameCompany(l, c)));
+/**
+ * Beta task 1.5: the paid side a pass-1 form's honest end reads: an idea's flow; a direction's area sellers (the plan's
+ * ruling on Q-C: the sellers list is read as the paid side for a context name's reason and the honest end, nothing else).
+ */
+const paidSideOf = (form, flow, sellers) => (isDirectionForm(form) ? { paid: sellers ?? form.areaSellers ?? [] } : flow);
+/** A direction's premise: there is none to check, so code stores it as not applicable (build prompt section 3.3). */
+const AREA_PREMISE = Object.freeze({
+  claim: null, claimSaid: null, stateSaid: null, forcedBy: null, lastConfirmed: null, state: 'not_applicable', findingId: null, date: null, ageDays: null, reason: null, line: null,
+});
 
 /**
  * The word of the closed list (FORM_EVENT_WORDS) the player's sentence holds — a whole word in any case, "this week" as
@@ -802,11 +880,18 @@ function relationshipOf(candidate, link, { nowIso, mintFindingId }) {
  * paid and not paying; a role that is not a seller's; a company off the list; no sells line; then the link — supported
  * (code writes the relationship), waiting for the link step, or refused with its reason. Every payer and every paid name
  * not kept is context too.
+ *
+ * Beta task 1.5: `area`, a direction's first step, runs as find does, with no flow and no premise (every rule that reads
+ * the flow takes its stricter result: no name is a payer or on both lists, every company the player named is context,
+ * rule F never supports a link) and with every company its answer names known from the start for the link test, as on
+ * the link step. Its sellers list is read as the paid side for a context name's reason and the honest end only.
  */
 function passOneOf(kind, output, x) {
   const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
   const notes = [];
   const written = [];
+  // beta task 1.5: the first pass-1 step is find on an idea, area on a direction; each reads its own answer
+  const first = kind === 'find' || kind === 'area';
   // a name the list does not hold is the model's own words: it passes the honesty rules or is removed, with a note
   const company = (raw) => {
     const c = companyOf(raw, { universe, names });
@@ -835,6 +920,8 @@ function passOneOf(kind, output, x) {
   let premise = form.premise;
   let candidates = [...form.candidates];
   const context = [...form.context];
+  // the plan's ruling on Q3: a direction's context lines take its own words where a reason has them
+  const direction = isDirectionForm(form);
   const placed = () => [...candidates, ...context];
   const addContext = (c, reason, extra = {}) => {
     // a name already placed as context keeps its first reason, and takes the partner's own line when it has none yet
@@ -843,21 +930,27 @@ function passOneOf(kind, output, x) {
     if (placed().some((p) => sameCompany(p, c))) return;
     // never silently dropped (§2.1, review A15): past the cap the name is left out with a note that says so
     if (context.length >= CONTEXT_MAX) {
-      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail)})` });
+      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail, direction)})` });
       return;
     }
-    context.push(contextEntryOf(c, reason, extra));
-    notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
+    context.push(contextEntryOf(c, reason, extra, direction));
+    notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail, direction)}` });
   };
   const known = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed(), ...x.pendingNames].filter((c) => c.name || c.symbol);
 
+  // one company named twice ("Meta", "Facebook") is one entry (review R2-10)
+  const once = (xs) => xs.filter((c, i) => xs.findIndex((d) => sameCompany(c, d)) === i);
+  // beta task 1.5: a direction's sellers, as its area step found them (and as the link step after it reads them)
+  let sellers = isDirectionForm(form) ? (form.areaSellers ?? []) : [];
   if (kind === 'find') {
-    // one company named twice ("Meta", "Facebook") is one entry (review R2-10)
-    const once = (xs) => xs.filter((c, i) => xs.findIndex((d) => sameCompany(c, d)) === i);
     const payers = once((output.flow?.payers ?? []).map(company).filter((c) => c.name));
     const paid = once((output.flow?.paid ?? []).map(company).filter((c) => c.name));
     flow = { payers, bought: lineOf(output.flow?.bought, 'flow', { max: FIELD_TEXT_MAX }) ?? '', paid };
     premise = { ...premiseOf(output.premise, { resolveRef, urls, todayEt, observation }), line: lineOf(output.premise?.line, 'premise') };
+  } else if (kind === 'area') {
+    flow = { payers: [], bought: '', paid: [] };
+    premise = { ...AREA_PREMISE };
+    sellers = once((output.sellers ?? []).map(company).filter((c) => c.name));
   }
   const blocks = premise.state === 'not_shown' || premise.state === 'stale';
   const inList = (list, c) => list.some((p) => sameCompany(p, c));
@@ -866,7 +959,7 @@ function passOneOf(kind, output, x) {
   const pending = [];
   // the candidates marked as not gaining: this step's and the steps' before (B)
   const losing = context.filter((p) => p.reason === 'loses');
-  const proposals = kind === 'find' ? (output.candidates ?? []) : form.pending.map((p) => ({ ...p, fromPending: true }));
+  const proposals = first ? (output.candidates ?? []) : form.pending.map((p) => ({ ...p, fromPending: true }));
   const links = kind === 'link' ? (output.links ?? []) : [];
   // one company proposed twice with two marks (review R6-2): every mark this step gave it is read, and any mark that is not
   // gains decides, whatever the order: the link entries naming it on the link step (the proposal's own mark when the link
@@ -900,7 +993,13 @@ function passOneOf(kind, output, x) {
   // places them, as before this round. On the link step every waiting company is known from the start (x.pendingNames),
   // so nothing changes there
   const widened = [];
-  const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames].filter((c) => c.name || c.symbol);
+  // beta task 1.5 (the plan's ruling on Q4): on a direction every company its area answer names is known from the start
+  // for the link test, as on the link step — its candidates, its context names and its sellers; its link step reads the
+  // sellers too. An idea's form adds none, so its link test is main's
+  const areaKnown = kind === 'area'
+    ? [...proposals, ...(output.context ?? [])].map((raw) => companyOf(raw, { universe, names })).concat(sellers)
+    : sellers;
+  const linkKnown = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed().filter((p) => !widened.some((w) => sameCompany(w, p))), ...x.pendingNames, ...areaKnown].filter((c) => c.name || c.symbol);
   for (const raw of proposals) {
     const c = raw.fromPending ? { name: raw.name, symbol: raw.symbol } : company(raw);
     if (!c.name || inList(candidates, c) || inList(pending, c)) continue;
@@ -938,7 +1037,7 @@ function passOneOf(kind, output, x) {
     // more, never less, while the named_by_player rule reads companiesNamedBy alone
     const byPlayerF = (k) => looselyNamed(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name }) || namedByPlayer(k);
     const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
-    const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
+    const link = first && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
@@ -972,23 +1071,23 @@ function passOneOf(kind, output, x) {
     };
     if (!link.ok) {
       // any unsupported link waits for step two's search aimed at it (a link naming several companies too — review A8)
-      if (kind === 'find') { pending.push({ ...candidate, reason: link.reason, nullLink }); continue; }
+      if (first) { pending.push({ ...candidate, reason: link.reason, nullLink }); continue; }
       addContext(c, link.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { ...by, findingId: link.finding?.findingId ?? null, detail: link.reason });
       continue;
     }
     const rel = relationshipOf(candidate, link.finding, x);
     written.push(rel);
     const playerCompanies = known().filter((k) => !sameCompany(k, c) && looselyNamed(k));
-    if (kind === 'find' && link.alsoNames.length) widened.push(c);
+    if (first && link.alsoNames.length) widened.push(c);
     candidates.push({
       ...candidate, findingId: rel.findingId, linkFindingId: link.finding.findingId,
       support: x.builtIds.has(link.finding.findingId) ? 'this_step' : 'earlier_finding',
-      linkFound: kind === 'find' ? 'find_step' : 'link_step', nullLink,
+      linkFound: kind === 'find' ? 'find_step' : kind === 'area' ? 'area_step' : 'link_step', nullLink,
       marks: { namedByPlayer: looselyNamed(c), findingNamesPlayerCompany: playerCompanies.some((k) => namesCompany(link.finding.fact, { symbol: k.symbol, name: k.name })) },
     });
   }
   // pass 1 ends after this step unless a link step can still run
-  const linkStepLeft = kind === 'find' && pending.length > 0 && form.searches + 1 < FORM_SEARCHES_MAX;
+  const linkStepLeft = first && pending.length > 0 && form.searches + 1 < FORM_SEARCHES_MAX;
   const waiting = linkStepLeft ? pending : [];
   // no link step can run (failed attempts spent the searches): a candidate named with no link was never looked for
   if (!linkStepLeft) for (const p of pending) addContext(p, p.reason === 'link_names_many' ? 'link_names_many' : 'unsupported', { role: p.role, detail: p.nullLink ? 'searches_spent' : p.reason, ifRight: p.ifRight });
@@ -1004,18 +1103,32 @@ function passOneOf(kind, output, x) {
       const reason = blocks ? 'premise' : both(c) ? 'both_lists' : inList(flow.payers, c) ? 'payer' : inList(flow.paid, c) ? 'not_proposed' : !c.symbol ? 'off_list' : 'not_in_flow';
       addContext(c, reason, { line });
     }
+  } else if (kind === 'area') {
+    // a seller on the session's list that was not proposed is context the player may pick (the plan's ruling on Q-C:
+    // only a name companyOf resolves on the list); the model's own context names, with the reason that fits a direction
+    for (const c of sellers) if (c.symbol && !inList(waiting, c)) addContext(c, 'area_not_proposed');
+    for (const raw of output.context ?? []) {
+      const c = company(raw);
+      if (!c.name || inList(waiting, c)) continue;
+      const line = lineOf(raw.why, 'context', { max: FIELD_TEXT_MAX });
+      addContext(c, !c.symbol ? 'off_list' : inList(sellers, c) ? 'area_not_proposed' : 'area_not_seller', { line });
+    }
   }
   candidates = candidates.slice(0, FORM_CANDIDATES_MAX);
   const ended = !linkStepLeft;
-  const listedPaid = listedPaidOf(flow, losing);
+  const listedPaid = listedPaidOf(paidSideOf(form, flow, sellers), losing);
   const blocked = ended && candidates.length === 0 && !listedPaid && !blocks ? 'no_listed_company' : null;
   const plain = lineOf(output.plain, 'plain');
-  const contextLines = kind === 'find' ? context.filter((c) => c.line).map((c) => `${labelOf(c)}: ${c.line}`) : [];
+  const contextLines = first ? context.filter((c) => c.line).map((c) => `${labelOf(c)}: ${c.line}`) : [];
   return {
-    form: { ...form, flow, premise, candidates, pending: waiting, context, blocked, next: ended ? 'choose' : 'step' },
+    form: {
+      ...form, flow, premise, candidates, pending: waiting, context, blocked, next: ended ? 'choose' : 'step',
+      ...(kind === 'area' ? { areaSellers: sellers, areaWordsVersion: FORM_AREA_WORDS_VERSION } : {}),
+    },
     written, notes,
-    // a pass 1 that ends with no company on the list paid says so in code's own words, first (the honest-no reading)
-    words: [blocked ? FORM_NO_LISTED_PAID : null, premise.state !== 'not_applicable' ? premise.line : null, plain, ...contextLines].filter(Boolean),
+    // a pass 1 that ends with no company on the list paid says so in code's own words, first (the honest-no reading); a
+    // direction's in its own words (beta task 1.5, the plan's ruling on Q-B)
+    words: [blocked ? (isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID) : null, premise.state !== 'not_applicable' ? premise.line : null, plain, ...contextLines].filter(Boolean),
   };
 }
 
@@ -1220,6 +1333,7 @@ export function checkFormTurn(kind, output, ctx) {
   // every name the answer gives with no symbol excuses its own capital words (rule (d), as validateStepTurn reads it)
   const unnamed = [
     ...(output.flow?.payers ?? []), ...(output.flow?.paid ?? []), ...(output.candidates ?? []), ...(output.context ?? []), ...(output.links ?? []), ...(output.peers ?? []),
+    ...(output.sellers ?? []),
   ].filter((c) => c && !clean(c.symbol) && clean(c.name)).map((c) => ({ name: clean(c.name), candidate: null }));
   const scan = { universe: excusingUniverseOf(universe, { names: unnamed }) };
   const x = {
@@ -1227,7 +1341,7 @@ export function checkFormTurn(kind, output, ctx) {
     nowIso: ctx.nowIso, mintFindingId: ctx.mintFindingId, builtIds: new Set(built.map((f) => f.findingId)),
     pendingNames: form.pending.map((p) => ({ name: p.name, symbol: p.symbol })),
   };
-  const r = kind === 'find' || kind === 'link' ? passOneOf(kind, output, x) : passTwoOf(kind, output, x);
+  const r = kind === 'find' || kind === 'link' || kind === 'area' ? passOneOf(kind, output, x) : passTwoOf(kind, output, x);
   const notes = [...screened.notes, ...v.notes, ...r.notes];
   // the step's words: the model's own lines, as they passed, after code's own line when pass 1 ends with no company on
   // the list paid (passOneOf); a stand-in line only when none is left — never in their place
@@ -1494,7 +1608,7 @@ export function settleFormStep(form, { close = null, earnings = null, todayEt, s
 export function formSymbolsOf(output, form, { universe = gameUniverse } = {}) {
   const out = new Set();
   const take = (c) => { const s = companyOf(c, { universe }).symbol; if (s) out.add(s); };
-  for (const c of [...(output?.flow?.payers ?? []), ...(output?.flow?.paid ?? []), ...(output?.candidates ?? []), ...(output?.context ?? []), ...(output?.links ?? []), ...(output?.peers ?? [])]) take(c);
+  for (const c of [...(output?.flow?.payers ?? []), ...(output?.flow?.paid ?? []), ...(output?.candidates ?? []), ...(output?.context ?? []), ...(output?.links ?? []), ...(output?.peers ?? []), ...(output?.sellers ?? [])]) take(c);
   for (const f of Array.isArray(output?.findings) ? output.findings : []) take({ name: f?.company, symbol: f?.symbol });
   for (const c of [...(form?.candidates ?? []), ...(form?.pending ?? []), ...(form?.context ?? []), ...(form?.fields?.peers?.items ?? [])]) if (c?.symbol) out.add(c.symbol);
   if (form?.choice?.symbol) out.add(form.choice.symbol);
@@ -1582,7 +1696,7 @@ function searchesSpentOf(form) {
     notes.push({ code: 'context:unsupported', field: 'candidates', reason: `${labelOf(p)}: ${why}` });
   }
   const premiseBlocks = form.premise?.state === 'not_shown' || form.premise?.state === 'stale';
-  const listedPaid = listedPaidOf(form.flow, context.filter((c) => c.reason === 'loses'));
+  const listedPaid = listedPaidOf(paidSideOf(form, form.flow, null), context.filter((c) => c.reason === 'loses'));
   const blocked = form.candidates.length === 0 && !listedPaid && !premiseBlocks ? 'no_listed_company' : form.blocked;
   return withNotes({ ...form, context, pending: [], blocked, next: 'choose' }, notes);
 }

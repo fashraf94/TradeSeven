@@ -99,6 +99,10 @@ const res = () => { const r = { statusCode: null, body: null }; r.status = (c) =
 const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
 const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
 const turnOk = (output) => ({ ok: true, output, usage: { input: 8000, output: 900 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03, stopReason: 'end_turn' });
+// beta task 1.5: a sentence form's first request is its read step (its own request, no search). These rows read the
+// sentence as an idea first, so the steps that follow are main's, unchanged; the read's call is counted where a row
+// counts calls
+const READ_IDEA = () => ({ ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states a trend.' }, usage: { input: 300, output: 40 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 400, costUsd: 0.001, stopReason: 'end_turn' });
 const cutOff = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
 const uuid = (n) => `9a8b7c6d-5e4f-4a3b-8c2d-${String(n).padStart(12, '0')}`;
 const ITEMS = [1, 2, 3].map((index) => ({
@@ -107,6 +111,13 @@ const ITEMS = [1, 2, 3].map((index) => ({
 const searched = () => state.retrievalQueue.push({ items: ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() });
 const openForm = (text, requestId = 'req-1') => post({ action: 'form', op: 'open', requestId, text });
 const stepForm = (sessionId, n) => post({ action: 'form', op: 'step', sessionId, stepId: uuid(n) });
+const readAsIdea = async (sessionId, n = 100) => {
+  state.turnQueue.push(READ_IDEA());
+  const r = await post({ action: 'form', op: 'step', sessionId, stepId: uuid(n) });
+  expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.form.route).toMatchObject({ state: 'read', kind: 'idea' });
+  return r;
+};
 
 /** A Constellation Energy fill: the fact, a price wrong-if, and the agent's peers (`peers`: how many of Eaton and GE Vernova). */
 const CEG_FILL = ({ peers = 2 } = {}) => turnOk({
@@ -281,10 +292,12 @@ describe('a pass-1 step never reads the map', () => {
     try {
       const o = await openForm('Data centers are running short of power.');
       expect(o.body.form).toMatchObject({ pass: 1, choice: null });
+      await readAsIdea(o.body.session.sessionId);
       searched();
       state.turnQueue.push(turnOk({}));
       await stepForm(o.body.session.sessionId, 1);
-      expect(state.turns).toHaveLength(1);
+      expect(state.turns).toHaveLength(2); // the read's call, then the find's
+      expect(state.turns.at(-1).system).toContain('This step finds who gets paid');
       expect(state.mapCalls).toEqual([]);
       expect(logged.mock.calls.filter((c) => String(c[0]).includes('peer map'))).toEqual([]);
     } finally {
@@ -429,6 +442,7 @@ describe('the chosen stock\'s name in a customer link\'s sentence, on a player\'
     env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/UPS': { name: 'United Parcel Service (stored)' }, 'peerRankings/AMZN': { name: 'Amazon (stored)' } });
     state.db = env.db;
     const o = await openForm('Online shopping keeps growing.');
+    await readAsIdea(o.body.session.sessionId);
     searched();
     state.turnQueue.push(FIND_UPS());
     const p1 = await stepForm(o.body.session.sessionId, 1);
