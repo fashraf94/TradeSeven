@@ -11,17 +11,22 @@
 // name that the strict test reads alone with its capital ("Costco" of Costco Wholesale, "Lowe's", "T-Mobile"), each with
 // its symbol. Every word is written as lookupKeyOf spells it, an apostrophe dropped and a hyphen a space ("lowes",
 // "t mobile"), because the sentence is read that way: so "take two" names Take-Two written with a hyphen or without one.
-// LOWER_CASE_LEFT_OFF holds the rest of them, each with why: an ordinary English word, a first name on its own, or a word
-// with another everyday meaning ("booking", "now", "usb", "chase"). In doubt, a word is on the
+// And it holds the short runs (the exam owner's note of Dec 14): a run of two or more words of a listed name that the
+// strict test reads as a run with its capitals ("advanced micro", "philip morris", "united parcel"), read, as a word is,
+// only whole and only where it is not inside another listed company's longer name.
+// LOWER_CASE_LEFT_OFF holds the rest of them, each with why: an ordinary English word, a first name on its own, a word
+// with another everyday meaning ("booking", "now", "usb", "chase"), or for a run, an inner run or an ordinary phrase
+// ("micro devices", "real estate"). In doubt, a word is on the
 // list: reading more names is the safe side for named_by_player, for rule F and for task 1.5's question. A research-only
 // company has no word here (a single word never names one in lower case), and no symbol of one or two letters is here.
 // BRK-B, the one symbol of the 228 written with a mark, is left off; the founder kept it off (Dec 13).
 //
 // The founder approved this list on Dec 13, 2026, at the build's second STOP, with emr and gis moved to the left-off
 // column, and the same day approved the plan owner's short names (54 on the list, 21 more left off, "meta" moved on);
-// no word moves between the two lists without a ruling.
+// on Dec 14 it approved the exam owner's short runs (15 on the list, 28 left off). No word moves between the two lists
+// without a ruling.
 // lowerCaseNames.test.js pins that the two lists together hold exactly every one-word name, every symbol of three or more
-// letters and every short name of the 228 (BRK-B with them), each once, each with its own company.
+// letters, every short name and every short run of the 228 (BRK-B with them), each once, each with its own company.
 //
 // DATA ONLY: no import, no code beyond the two frozen arrays.
 
@@ -78,9 +83,14 @@ export const LOWER_CASE_NAMES = Object.freeze([
   ['quanta', 'PWR'], ['robinhood', 'HOOD'], ['ross', 'ROST'], ['sachs', 'GS'], ['schwab', 'SCHW'], ['sempra', 'SRE'],
   ['simon', 'SPG'], ['t mobile', 'TMUS'], ['take two', 'TTWO'], ['targa', 'TRGP'], ['thermo', 'TMO'], ['tyson', 'TSN'],
   ['valero', 'VLO'], ['vernova', 'GEV'], ['verizon', 'VZ'], ['vulcan', 'VMC'], ['xcel', 'XEL'],
+  // the short runs (15)
+  ['advanced micro', 'AMD'], ['air products', 'APD'], ['american electric', 'AEP'], ['automatic data', 'ADP'],
+  ['digital realty', 'DLR'], ['extra space', 'EXR'], ['illinois tool', 'ITW'], ['international business', 'IBM'],
+  ['international flavors', 'IFF'], ['live nation', 'LYV'], ['martin marietta', 'MLM'], ['palo alto', 'PANW'],
+  ['philip morris', 'PM'], ['rocket lab', 'RKLB'], ['united parcel', 'UPS'],
 ]);
 
-/** [word, symbol, 'name' | 'symbol' | 'name+symbol' | 'short name', why]: the word names its company only as the strict test reads it. */
+/** [word, symbol, 'name' | 'symbol' | 'name+symbol' | 'short name' | 'short run', why]: the word names its company only as the strict test reads it. */
 export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['abt', 'ABT', 'symbol', 'common short writing for "about"'],
   ['amt', 'AMT', 'symbol', 'short for "amount"'],
@@ -156,4 +166,33 @@ export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['well', 'WELL', 'symbol', 'an ordinary English word'],
   ['wells', 'WFC', 'short name', 'an ordinary English word ("oil wells")'],
   ['yum', 'YUM', 'symbol', 'an ordinary English word'],
+  // the short runs left off (28)
+  ['air products and', 'APD', 'short run', 'an inner run or an ordinary phrase'],
+  ['alto networks', 'PANW', 'short run', 'an inner run or an ordinary phrase'],
+  ['american water', 'AWK', 'short run', 'an inner run or an ordinary phrase'],
+  ['apartment communities', 'MAA', 'short run', 'an inner run or an ordinary phrase'],
+  ['business machines', 'IBM', 'short run', 'an inner run or an ordinary phrase'],
+  ['copper & gold', 'FCX', 'short run', 'an inner run or an ordinary phrase'],
+  ['data processing', 'ADP', 'short run', 'an inner run or an ordinary phrase'],
+  ['de nemours', 'DD', 'short run', 'an inner run or an ordinary phrase'],
+  ['estate equities', 'ARE', 'short run', 'an inner run or an ordinary phrase'],
+  ['fisher scientific', 'TMO', 'short run', 'an inner run or an ordinary phrase'],
+  ['flavors & fragrances', 'IFF', 'short run', 'an inner run or an ordinary phrase'],
+  ['interactive software', 'TTWO', 'short run', 'an inner run or an ordinary phrase'],
+  ['lab usa', 'RKLB', 'short run', 'an inner run or an ordinary phrase'],
+  ['marietta materials', 'MLM', 'short run', 'an inner run or an ordinary phrase'],
+  ['mexican grill', 'CMG', 'short run', 'an inner run or an ordinary phrase'],
+  ['micro devices', 'AMD', 'short run', 'an inner run or an ordinary phrase'],
+  ['morris international', 'PM', 'short run', 'an inner run or an ordinary phrase'],
+  ['nation entertainment', 'LYV', 'short run', 'an inner run or an ordinary phrase'],
+  ['parcel service', 'UPS', 'short run', 'an inner run or an ordinary phrase'],
+  ['products and', 'APD', 'short run', 'an inner run or an ordinary phrase'],
+  ['products and chemicals', 'APD', 'short run', 'an inner run or an ordinary phrase'],
+  ['public service', 'PEG', 'short run', 'an inner run or an ordinary phrase'],
+  ['real estate', 'ARE', 'short run', 'an inner run or an ordinary phrase'],
+  ['real estate equities', 'ARE', 'short run', 'an inner run or an ordinary phrase'],
+  ['service enterprise', 'PEG', 'short run', 'an inner run or an ordinary phrase'],
+  ['space storage', 'EXR', 'short run', 'an inner run or an ordinary phrase'],
+  ['tool works', 'ITW', 'short run', 'an inner run or an ordinary phrase'],
+  ['water works', 'AWK', 'short run', 'an inner run or an ordinary phrase'],
 ]);

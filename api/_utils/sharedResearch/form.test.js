@@ -2429,6 +2429,37 @@ describe('beta task 1.6, 3.1: which listed companies the player\'s sentence name
     ['walt', 'DIS'], ['wells', 'WFC'], ['news', 'NWS'],
   ];
   const onBoth = (rows) => rows.flatMap(([w, s]) => both.map(([label, u]) => [w, s, label, u]));
+  // the exam owner's note of Dec 14: a run of two or more words of a game company's name counts in lower case where the
+  // list holds it (15); 28 more are inner runs or ordinary phrases, read only with their capitals; each written as listed
+  const RUNS_ON = [
+    ['Advanced Micro', 'AMD'], ['Philip Morris', 'PM'], ['United Parcel', 'UPS'], ['Rocket Lab', 'RKLB'],
+    ['Air Products', 'APD'], ['Martin Marietta', 'MLM'], ['American Electric', 'AEP'], ['Digital Realty', 'DLR'],
+    ['Live Nation', 'LYV'], ['Illinois Tool', 'ITW'], ['International Flavors', 'IFF'],
+    ['International Business', 'IBM'], ['Palo Alto', 'PANW'], ['Extra Space', 'EXR'], ['Automatic Data', 'ADP'],
+  ];
+  const RUNS_OFF = [
+    ['Micro Devices', 'AMD'], ['Business Machines', 'IBM'], ['Alto Networks', 'PANW'], ['Fisher Scientific', 'TMO'],
+    ['Mexican Grill', 'CMG'], ['Morris International', 'PM'], ['Parcel Service', 'UPS'], ['Data Processing', 'ADP'],
+    ['Tool Works', 'ITW'], ['Lab USA', 'RKLB'], ['Air Products and', 'APD'], ['Products and', 'APD'],
+    ['Products and Chemicals', 'APD'], ['Copper & Gold', 'FCX'], ['De Nemours', 'DD'], ['Marietta Materials', 'MLM'],
+    ['Flavors & Fragrances', 'IFF'], ['Public Service', 'PEG'], ['Service Enterprise', 'PEG'],
+    ['American Water', 'AWK'], ['Water Works', 'AWK'], ['Space Storage', 'EXR'], ['Real Estate', 'ARE'],
+    ['Real Estate Equities', 'ARE'], ['Estate Equities', 'ARE'], ['Apartment Communities', 'MAA'],
+    ['Interactive Software', 'TTWO'], ['Nation Entertainment', 'LYV'],
+  ];
+
+  it.each(onBoth(RUNS_ON))('the short run "%s" in lower case names %s on %s, by the hand list', (w, s, label, u) => {
+    expect(companiesNamedBy(`${w.toLowerCase()} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('lower case');
+    expect(companiesNamedBy(`${w} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('strict');
+  });
+
+  it.each(onBoth(RUNS_OFF))('the run "%s" in lower case names nothing as a run (%s, on %s); with its capitals it names its company', (w, s, label, u) => {
+    const lower = w.toLowerCase();
+    // "air products and" holds "air products", which is on the list: it names Air Products through that run alone
+    expect(named(`${lower} is up.`, u)).toEqual(lower === 'air products and' ? named('air products is up.', u) : []);
+    expect(companiesNamedBy(`${w} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('strict');
+  });
+
 
   it.each(onBoth(SHORT_ON))('the short name "%s" in lower case names %s on %s, by the hand list', (w, s, label, u) => {
     expect(companiesNamedBy(`${w} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('lower case');
@@ -2440,14 +2471,14 @@ describe('beta task 1.6, 3.1: which listed companies the player\'s sentence name
     expect(companiesNamedBy(`${capital} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('strict');
   });
 
-  // "philip morris" is not here: it is not Philip Morris International's whole name, so it reads only with its capitals
-  // (put to the owners at the third STOP, with the other runs of two or more words a name holds)
   it.each(both)('the plan owner\'s note on %s: "costco is packed" reads Costco; a whole name reads in lower case where its single word is left off', (label, u) => {
     expect(SHORT_ON).toHaveLength(55);
     expect(SHORT_OFF).toHaveLength(21);
+    expect(RUNS_ON).toHaveLength(15);
+    expect(RUNS_OFF).toHaveLength(28);
     expect(named('costco is packed', u)).toEqual(['COST']);
     expect(named('Costco is packed', u)).toEqual(['COST']);
-    for (const [phrase, s] of [['home depot', 'HD'], ['duke energy', 'DUK'], ['wells fargo', 'WFC'], ['general mills', 'GIS'], ['philip morris international', 'PM']]) expect(named(`${phrase} is up.`, u), phrase).toContain(s);
+    for (const [phrase, s] of [['home depot', 'HD'], ['duke energy', 'DUK'], ['wells fargo', 'WFC'], ['philip morris', 'PM'], ['general mills', 'GIS'], ['philip morris international', 'PM']]) expect(named(`${phrase} is up.`, u), phrase).toContain(s);
   });
 
   it.each(both)('on %s, "stock", "class", "common" and "corporation" name no company, in either case (the loose test reads "stock" as CoreWeave and GM)', (label, u) => {
