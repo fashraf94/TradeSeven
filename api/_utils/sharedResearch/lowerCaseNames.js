@@ -11,9 +11,10 @@
 // ordinary English word, or a word with another everyday meaning ("booking", "now", "usb"). In doubt, a word is on the
 // list: reading more names is the safe side for named_by_player, for rule F and for task 1.5's question. A research-only
 // company has no word here (a single word never names one in lower case), and no symbol of one or two letters is here.
-// BRK-B, the one symbol of the 228 written with a mark, is left off, put to the founder.
+// BRK-B, the one symbol of the 228 written with a mark, is left off; the founder kept it off (Dec 13).
 //
-// The founder approves this list at the build's second STOP; no word moves between the two lists without a ruling.
+// The founder approved this list on Dec 13, 2026, at the build's second STOP, with emr and gis moved to the left-off
+// column; no word moves between the two lists without a ruling.
 // lowerCaseNames.test.js pins that the two lists together hold exactly every one-word name and every symbol of three or
 // more letters of the 228 (BRK-B with them), each once, each with its own company.
 //
@@ -39,16 +40,16 @@ export const LOWER_CASE_NAMES = Object.freeze([
   ['slb', 'SLB'], ['snowflake', 'SNOW'], ['starbucks', 'SBUX'], ['stryker', 'SYK'], ['sysco', 'SYY'],
   ['tesla', 'TSLA'], ['udr', 'UDR'], ['unitedhealth', 'UNH'], ['ventas', 'VTR'], ['visa', 'V'], ['walmart', 'WMT'],
   ['welltower', 'WELL'], ['weyerhaeuser', 'WY'], ['zscaler', 'ZS'],
-  // the symbols of three or more letters (138)
+  // the symbols of three or more letters (136)
   ['aapl', 'AAPL'], ['abbv', 'ABBV'], ['acn', 'ACN'], ['adbe', 'ADBE'], ['adp', 'ADP'], ['aee', 'AEE'],
   ['aep', 'AEP'], ['afrm', 'AFRM'], ['alb', 'ALB'], ['amat', 'AMAT'], ['amd', 'AMD'], ['amgn', 'AMGN'],
   ['amzn', 'AMZN'], ['apd', 'APD'], ['avgo', 'AVGO'], ['axp', 'AXP'], ['azo', 'AZO'], ['bkng', 'BKNG'],
   ['bkr', 'BKR'], ['bmy', 'BMY'], ['bsx', 'BSX'], ['cag', 'CAG'], ['cci', 'CCI'], ['ceg', 'CEG'], ['chtr', 'CHTR'],
   ['cmcsa', 'CMCSA'], ['cmg', 'CMG'], ['crwd', 'CRWD'], ['crwv', 'CRWV'], ['csco', 'CSCO'], ['ctva', 'CTVA'],
   ['cvs', 'CVS'], ['cvx', 'CVX'], ['dhi', 'DHI'], ['dhr', 'DHR'], ['dkng', 'DKNG'], ['dltr', 'DLTR'], ['dte', 'DTE'],
-  ['duk', 'DUK'], ['dvn', 'DVN'], ['ecl', 'ECL'], ['eix', 'EIX'], ['elv', 'ELV'], ['emr', 'EMR'], ['eog', 'EOG'],
+  ['duk', 'DUK'], ['dvn', 'DVN'], ['ecl', 'ECL'], ['eix', 'EIX'], ['elv', 'ELV'], ['eog', 'EOG'],
   ['eqix', 'EQIX'], ['etn', 'ETN'], ['etr', 'ETR'], ['exc', 'EXC'], ['exr', 'EXR'], ['fcx', 'FCX'], ['fdx', 'FDX'],
-  ['foxa', 'FOXA'], ['gev', 'GEV'], ['gis', 'GIS'], ['gme', 'GME'], ['goog', 'GOOG'], ['googl', 'GOOGL'],
+  ['foxa', 'FOXA'], ['gev', 'GEV'], ['gme', 'GME'], ['goog', 'GOOG'], ['googl', 'GOOGL'],
   ['hal', 'HAL'], ['hsy', 'HSY'], ['ibm', 'IBM'], ['iff', 'IFF'], ['intc', 'INTC'], ['intu', 'INTU'], ['irm', 'IRM'],
   ['isrg', 'ISRG'], ['itw', 'ITW'], ['jnj', 'JNJ'], ['jpm', 'JPM'], ['khc', 'KHC'], ['klac', 'KLAC'], ['kmb', 'KMB'],
   ['kmi', 'KMI'], ['len', 'LEN'], ['lin', 'LIN'], ['lly', 'LLY'], ['lmt', 'LMT'], ['lrcx', 'LRCX'], ['lyv', 'LYV'],
@@ -72,7 +73,7 @@ export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['bac', 'BAC', 'symbol', 'blood alcohol content'],
   ['blk', 'BLK', 'symbol', 'short for "black" or "block"'],
   ['booking', 'BKNG', 'name', 'an ordinary English word ("travelers keep booking")'],
-  ['brk-b', 'BRK-B', 'symbol', 'a symbol with a class mark, not letters alone: read as written in capitals ("BRK-B"); put to the founder'],
+  ['brk-b', 'BRK-B', 'symbol', 'a symbol with a class mark, not letters alone: read as written in capitals ("BRK-B"); the founder kept it off (Dec 13)'],
   ['cat', 'CAT', 'symbol', 'an ordinary English word'],
   ['coin', 'COIN', 'symbol', 'an ordinary English word'],
   ['cop', 'COP', 'symbol', 'an ordinary English word'],
@@ -81,8 +82,10 @@ export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['dis', 'DIS', 'symbol', 'slang ("dis")'],
   ['dlr', 'DLR', 'symbol', 'short for "dollar" or "dealer"'],
   ['dow', 'DOW', 'name+symbol', 'usually the Dow Jones index ("the dow"); the exam owner\'s C11'],
+  ['emr', 'EMR', 'symbol', 'electronic medical records ("hospitals are replacing their emr systems"); the founder\'s answer, Dec 13'],
   ['fang', 'FANG', 'symbol', 'an ordinary English word'],
   ['gild', 'GILD', 'symbol', 'an ordinary English word'],
+  ['gis', 'GIS', 'symbol', 'geographic information systems ("gis mapping software"); the founder\'s answer, Dec 13'],
   ['hon', 'HON', 'symbol', 'short for "honey"'],
   ['hood', 'HOOD', 'symbol', 'an ordinary English word'],
   ['hum', 'HUM', 'symbol', 'an ordinary English word'],

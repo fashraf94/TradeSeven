@@ -2395,6 +2395,17 @@ describe('beta task 1.6, 3.1: which listed companies the player\'s sentence name
     expect(named('AON CME CSX FMC SLB UDR DOW PPL RTX', u).sort()).toEqual(['AON', 'CME', 'CSX', 'DOW', 'FMC', 'PPL', 'RTX', 'SLB', 'UDR']);
   });
 
+  it.each(both)('the founder\'s answers of Dec 13 on %s: emr and gis name no company in lower case, only in capitals; the seven kept names and the seven kept symbols count in lower case; brk-b only in capitals', (label, u) => {
+    expect(named('Hospitals are replacing their emr systems.', u)).toEqual([]);
+    expect(named('Cities keep buying gis mapping software.', u)).toEqual([]);
+    expect(named('emr gis', u)).toEqual([]);
+    expect(named('EMR and GIS', u).sort()).toEqual(['EMR', 'GIS']);
+    expect(named('fox visa apple affirm intel oracle amazon', u).sort()).toEqual(['AAPL', 'AFRM', 'AMZN', 'FOXA', 'INTC', 'ORCL', 'V']);
+    expect(named('iff lmt noc hal len lin vici', u).sort()).toEqual(['HAL', 'IFF', 'LEN', 'LIN', 'LMT', 'NOC', 'VICI']);
+    expect(named('brk-b', u)).toEqual([]);
+    expect(named('BRK-B', u)).toEqual(['BRK-B']);
+  });
+
   it.each(both)('on %s, "stock", "class", "common" and "corporation" name no company, in either case (the loose test reads "stock" as CoreWeave and GM)', (label, u) => {
     expect(namesCompany('The stock rose.', { symbol: 'CRWV', name: displayNameOf('CRWV') })).toBe(true);
     expect(namesCompany('The stock rose.', { symbol: 'GM', name: displayNameOf('GM') })).toBe(true);

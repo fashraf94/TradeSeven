@@ -2,7 +2,8 @@
 //
 // Beta task 1.6, ruling C4 (the exam owner's and the plan's, Dec 13 2026): the hand list's own rules. Together the two
 // lists hold every one-word name and every symbol of three or more letters of the 228, each once, each with its own
-// company; the words the owner left off are off, and the words the owner put on are on (C11).
+// company; the words the owner left off are off, the words the owner put on are on (C11), and the founder's answers
+// of Dec 13 hold (emr and gis off, brk-b off; 226 on the list and 54 left off).
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -67,6 +68,22 @@ describe('the hand list (ruling C4)', () => {
     const off = new Set(LOWER_CASE_LEFT_OFF.map(([w, s]) => pairOf(w, s)));
     for (const s of ['AON', 'CME', 'CSX', 'FMC', 'SLB', 'UDR']) expect(on.has(pairOf(s.toLowerCase(), s)), s).toBe(true);
     for (const s of ['DOW', 'PPL', 'RTX']) expect(off.has(pairOf(s.toLowerCase(), s)), s).toBe(true);
+  });
+
+  it('the founder\'s answers of Dec 13: emr and gis are off, brk-b stays off; fox, visa, apple, affirm, intel, oracle and amazon stay on; iff, lmt, noc, hal, len, lin and vici stay on; 226 on the list and 54 left off', () => {
+    const on = new Set(LOWER_CASE_NAMES.map(([w, s]) => pairOf(w, s)));
+    const off = new Set(LOWER_CASE_LEFT_OFF.map(([w, s]) => pairOf(w, s)));
+    for (const s of ['EMR', 'GIS', 'BRK-B']) {
+      expect(off.has(pairOf(s.toLowerCase(), s)), s).toBe(true);
+      expect(on.has(pairOf(s.toLowerCase(), s)), s).toBe(false);
+    }
+    const why = new Map(LOWER_CASE_LEFT_OFF.map(([w, , , y]) => [w, y]));
+    expect(why.get('emr')).toMatch(/^electronic medical records\b/);
+    expect(why.get('gis')).toMatch(/^geographic information systems\b/);
+    for (const [w, s] of [['fox', 'FOXA'], ['visa', 'V'], ['apple', 'AAPL'], ['affirm', 'AFRM'], ['intel', 'INTC'], ['oracle', 'ORCL'], ['amazon', 'AMZN']]) expect(on.has(pairOf(w, s)), w).toBe(true);
+    for (const s of ['IFF', 'LMT', 'NOC', 'HAL', 'LEN', 'LIN', 'VICI']) expect(on.has(pairOf(s.toLowerCase(), s)), s).toBe(true);
+    expect(LOWER_CASE_NAMES).toHaveLength(226);
+    expect(LOWER_CASE_LEFT_OFF).toHaveLength(54);
   });
 
   it('a symbol that is an ordinary word stays off ("now", "cost", "low", "well", "cat", "are"); one that is no word is on ("msft", "nvda")', () => {
