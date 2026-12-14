@@ -2483,12 +2483,22 @@ describe('beta task 1.6, 3.2: a name the model writes', () => {
     for (const u of [universe, RU]) for (const n of ['Alphabet', 'Alphabet Inc']) expect(sym(n, null, u), n).toBe('GOOGL');
   });
 
-  it('Q4: a long form is its company on both lists, with or without its symbol (PKG, NWS)', () => {
-    for (const u of [universe, RU]) {
-      expect(sym('Packaging Corporation of America', null, u)).toBe('PKG');
-      expect(sym('Packaging Corporation of America', 'PKG', u)).toBe('PKG');
-      expect(sym('News Corporation B', null, u)).toBe('NWS');
-    }
+  it('Q4: a long form is its company on the research list, with or without its symbol (PKG, NWS)', () => {
+    expect(sym('Packaging Corporation of America', null, RU)).toBe('PKG');
+    expect(sym('Packaging Corporation of America', 'PKG', RU)).toBe('PKG');
+    expect(sym('News Corporation B', null, RU)).toBe('NWS');
+    expect(sym('Alphabet Incorporated Class A', null, RU)).toBe('GOOGL');
+  });
+
+  it('Q4 on the game list (C8 holds there under the plan\'s go): company-form words do not read alike, as on main; names written as listed still read', () => {
+    expect(sym('Packaging Corporation of America')).toBe(null);
+    expect(sym('Packaging Corporation of America', 'PKG')).toBe(null);
+    expect(sym('News Corporation B')).toBe(null);
+    expect(sym('Alphabet Incorporated Class A')).toBe(null);
+    // control: the names as the game list writes them, and the whole listed names C3 reads on every list
+    expect(sym('Packaging Corp of America')).toBe('PKG');
+    expect(sym('News Corp B')).toBe('NWS');
+    expect(sym('Alphabet Inc Class A')).toBe('GOOGL');
   });
 
   it('C6: "Exxon Mobil" is XOM on both lists', () => {

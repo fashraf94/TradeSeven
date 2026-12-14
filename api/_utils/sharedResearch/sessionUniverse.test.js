@@ -415,6 +415,20 @@ describe('beta task 1.6, 3.2: a full listed name is its own company, company for
     expect(lookupFullName('Oil-Dri Corp of America', { research: true })).toBe('ODC');
   });
 
+  it('with formsAlike false (the form on a game-list session, C8), a full name counts only with its company-form words as listed', () => {
+    expect(fullNameKeyOf('Packaging Corporation of America', { formsAlike: false })).toBe('packaging corporation of america');
+    expect(lookupFullName('Packaging Corporation of America', { formsAlike: false })).toBe(null);
+    expect(lookupFullName('News Corporation B', { formsAlike: false })).toBe(null);
+    expect(lookupFullName('Alphabet Incorporated Class A', { formsAlike: false })).toBe(null);
+    expect(lookupFullName('Oil-Dri Corp of America', { research: true, formsAlike: false })).toBe(null);
+    // control: written as listed
+    expect(lookupFullName('Packaging Corp of America', { formsAlike: false })).toBe('PKG');
+    expect(lookupFullName('News Corp B', { formsAlike: false })).toBe('NWS');
+    expect(lookupFullName('Alphabet Inc Class A', { formsAlike: false })).toBe('GOOGL');
+    expect(lookupFullName('The Coca-Cola Company', { formsAlike: false })).toBe('KO');
+    expect(lookupFullName('Oil-Dri Corporation of America', { research: true, formsAlike: false })).toBe('ODC');
+  });
+
   it.each(['BATRA', 'BATRK', 'CENTA', 'CIG-C', 'CIGI', 'FHI', 'FWONA', 'FWONK', 'GLIBA', 'KSPI', 'LLYVA', 'LLYVK', 'ODC', 'PAYP', 'PTRN', 'SBCF', 'SCI', 'SENEA', 'SENEB', 'UA', 'UAA', 'UVSP', 'VCEL', 'WSC'])('Q4, the directory: %s written with its company forms the other way is its own company', (symbol) => {
     const other = { corp: 'Corporation', corporation: 'Corp', inc: 'Incorporated', incorporated: 'Inc', co: 'Company', company: 'Co', ltd: 'Limited', limited: 'Ltd' };
     const listed = RESEARCH_DIRECTORY[symbol][0];
@@ -456,6 +470,21 @@ describe('beta task 1.6, ruling C7: one name of several share classes, a name th
   it('the game list: Alphabet gives GOOGL; a research-only group gives none there', () => {
     expect(lookupShareClassName('Alphabet')).toBe('GOOGL');
     expect(lookupShareClassName('McCormick')).toBe(null);
+  });
+
+  it('a name that writes a class gives none, even the ordinary class (that class is a listed name\'s to say)', () => {
+    for (const research of [false, true]) {
+      expect(lookupShareClassName('Alphabet Class C', { research })).toBe(null);
+      expect(lookupShareClassName('Alphabet Inc Class A', { research })).toBe(null);
+    }
+    expect(lookupShareClassName('Brown-Forman Class A', { research: true })).toBe(null);
+    expect(lookupShareClassName('Moog Class B', { research: true })).toBe(null);
+    expect(lookupShareClassName('Brown-Forman Corp Class B', { research: true })).toBe(null);
+    // control: the group's one name, and its company forms
+    expect(lookupShareClassName('Brown-Forman Corp', { research: true })).toBe('BF-B');
+    expect(lookupShareClassName('McCormick & Company', { research: true })).toBe('MKC');
+    // the class as listed still reads, through the full name
+    expect(lookupFullName('Alphabet Inc Class C')).toBe('GOOG');
   });
 
   it.each(['Heico', 'Zillow', 'Liberty Global', 'Liberty Latin America', 'Biglari Holdings', 'U-Haul', 'First Bancorp', 'Blue Owl Capital'])('an uncertain group, or two companies sharing a name, stays refused: %s', (name) => {

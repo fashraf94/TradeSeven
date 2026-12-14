@@ -323,10 +323,12 @@ export const formsAlikeOf = (text) => String(text ?? '').replace(/\p{L}+/gu, (w)
  * A listed name as the full-name lookup compares it (beta task 1.6, 3.2): the WHOLE name, nothing dropped but a leading
  * "the" — no core, no share tail — NFKC, lower case, apostrophes dropped, other punctuation as spaces, each company-form
  * word as its short form. "The Coca-Cola Company" → "coca cola co"; "Packaging Corporation of America" and "Packaging
- * Corp of America" → "packaging corp of america". Empty for no name.
+ * Corp of America" → "packaging corp of america". With `formsAlike: false` the company-form words stay as written
+ * ("packaging corporation of america"). Empty for no name.
  */
-export function fullNameKeyOf(name) {
-  const s = formsAlikeOf(String(name ?? '').normalize('NFKC').toLowerCase().replace(/['\u2018\u2019]/g, ''));
+export function fullNameKeyOf(name, { formsAlike = true } = {}) {
+  const lower = String(name ?? '').normalize('NFKC').toLowerCase().replace(/['\u2018\u2019]/g, '');
+  const s = formsAlike ? formsAlikeOf(lower) : lower;
   return s.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim().replace(/^the\s+/, '');
 }
 
@@ -336,10 +338,12 @@ let FULL = null;
  * is. `classless`: for the game list and for every list, the symbols whose full name another listed company's full
  * name carries on with only a share class ("A", "Class C", "Series A"): "Zillow Group Inc" (ZG) beside "Zillow Group Inc
  * Class C" (Z). Which class such a name means is the share-class table's to say, never the full-name lookup's.
+ * `plain`: each symbol → its listed names' full keys with the company-form words as written.
  */
 function fullNameIndex() {
   if (FULL) return FULL;
   const byKey = new Map();
+  const plain = new Map();
   const rows = [];
   const add = (name, symbol) => {
     const key = fullNameKeyOf(name);
@@ -348,6 +352,9 @@ function fullNameIndex() {
     hits.add(symbol);
     byKey.set(key, hits);
     rows.push({ symbol, key });
+    const own = plain.get(symbol) ?? new Set();
+    own.add(fullNameKeyOf(name, { formsAlike: false }));
+    plain.set(symbol, own);
   };
   for (const [symbol, name] of Object.entries(GAME_COMPANY_NAMES)) add(name, symbol);
   for (const [symbol, [name]] of Object.entries(RESEARCH_DIRECTORY)) add(name, symbol);
@@ -364,7 +371,7 @@ function fullNameIndex() {
       }
     }
   }
-  FULL = { byKey, classless };
+  FULL = { byKey, classless, plain };
   return FULL;
 }
 
@@ -375,17 +382,20 @@ function fullNameIndex() {
  * names count, as the game list's own lookup reads them; on a research session the directory's too. None for: two
  * companies with one full name; a name of one word, too often another listed name's first word ("Vertex" is Vertex
  * Inc's full name and Vertex Pharmaceuticals' first word); a share-class group's shared name written without its class
- * ("Zillow Group Inc": the share-class table's to say). Read by the form only (form.js symbolByModelName), where its
- * other lookups give no company.
+ * ("Zillow Group Inc": the share-class table's to say). With `formsAlike: false`, also none unless the name is written
+ * with its company-form words as listed ("Packaging Corp of America", not "Packaging Corporation of America"): the
+ * form's reading on a game-list session. Read by the form only (form.js symbolByModelName), where its other lookups give
+ * no company.
  */
-export function lookupFullName(name, { research = false } = {}) {
+export function lookupFullName(name, { research = false, formsAlike = true } = {}) {
   const key = fullNameKeyOf(name);
   if (!key.includes(' ')) return null;
-  const { byKey, classless } = fullNameIndex();
+  const { byKey, classless, plain } = fullNameIndex();
   const hits = [...(byKey.get(key) ?? [])].filter((s) => research || Object.hasOwn(GAME_COMPANY_NAMES, s));
   if (hits.length !== 1) return null;
   const [symbol] = hits;
   if (classless[research ? 'all' : 'game'].has(symbol)) return null;
+  if (!formsAlike && !plain.get(symbol)?.has(fullNameKeyOf(name, { formsAlike: false }))) return null;
   const list = research ? researchList : gameUniverse;
   return list.has(symbol) && !list.retired(symbol) ? symbol : null;
 }
@@ -393,11 +403,14 @@ export function lookupFullName(name, { research = false } = {}) {
 /**
  * Beta task 1.6, ruling C7: a name the MODEL wrote with no symbol that is the one name of a company's share classes →
  * the class shareClassNames.js names (the ordinary, most traded share: "McCormick" → MKC), when every company the name
- * could mean is one of that group's classes; else null. A group the table does not hold stays refused. Read by the form
- * only (form.js symbolByModelName), where its other lookups give no company. Never for the player's sentence, which names
- * every class of the group (form.js companiesNamedBy).
+ * could mean is one of that group's classes; else null. A group the table does not hold stays refused. None for a name
+ * that writes a class ("Alphabet Class C", "Brown-Forman Class A"): such a name means that one class, and which symbol
+ * that is, only a listed name says (lookupFullName). Read by the form only (form.js symbolByModelName), where its other
+ * lookups give no company. Never for the player's sentence, which names every class of the group (form.js
+ * companiesNamedBy).
  */
 export function lookupShareClassName(name, { research = false } = {}) {
+  if (/\bclass\s+[a-z]\b/i.test(String(name ?? ''))) return null;
   const key = lookupKeyOf(name);
   const row = key ? SHARE_CLASS_NAMES.find(([k]) => k === key) : undefined;
   if (!row) return null;

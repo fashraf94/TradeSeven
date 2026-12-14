@@ -130,8 +130,9 @@ function symbolByName(name, universe) {
 
 /**
  * A company the MODEL named in words → its symbol (companyOf): symbolByName, then, only where it gives none (beta task
- * 1.6, 3.2), a full listed name is its own company on every list, its company-form words read alike ("Apple Inc.",
- * "Packaging Corporation of America": sessionUniverse.js lookupFullName); then a name that is the one name of a
+ * 1.6, 3.2), a full listed name is its own company on every list ("Apple Inc.", "Alphabet Inc Class A":
+ * sessionUniverse.js lookupFullName), its company-form words read alike on a research session only ("Packaging
+ * Corporation of America", C8 below); then a name that is the one name of a
  * company's share classes gives the ordinary share the table names ("McCormick" → MKC, "Alphabet" → GOOGL:
  * lookupShareClassName, ruling C7). Never the player's typed input (readFormInput keeps symbolByName, ruling C10).
  */
@@ -141,7 +142,11 @@ function symbolByModelName(name, universe) {
   const n = clean(name);
   if (!n) return null;
   const research = universe?.research === true;
-  const wider = lookupFullName(n, { research }) ?? lookupShareClassName(n, { research });
+  // C8, company-form words read alike, ON A RESEARCH SESSION ONLY: on the game list the reading changed a request of a
+  // saved game-list form (form-a4-fresh4 B1-r2, "Packaging Corporation of America" → PKG), so under the plan's go it
+  // holds there. A game-list session reads a full name only as listed. A KNOWN DIFFERENCE BETWEEN THE TWO LISTS, as
+  // with the comma note in companyOf.
+  const wider = lookupFullName(n, { research, formsAlike: research }) ?? lookupShareClassName(n, { research });
   return wider ? resolveSymbol(wider, universe) : null;
 }
 
