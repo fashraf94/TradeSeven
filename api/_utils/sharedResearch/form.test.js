@@ -2406,6 +2406,50 @@ describe('beta task 1.6, 3.1: which listed companies the player\'s sentence name
     expect(named('BRK-B', u)).toEqual(['BRK-B']);
   });
 
+  // the plan owner's note of Dec 13: a game company's short name counts in lower case (the 54, as the owner wrote them, and
+  // o'reilly with the other apostrophe too); 21 more count only with their capital
+  const SHORT_ON = [
+    ['abbott', 'ABT'], ['alexandria', 'ARE'], ['bristol-myers', 'BMY'], ['berkshire', 'BRK-B'], ['hathaway', 'BRK-B'],
+    ['conagra', 'CAG'], ['chipotle', 'CMG'], ['coinbase', 'COIN'], ['costco', 'COST'], ['cisco', 'CSCO'],
+    ['dupont', 'DD'], ['horton', 'DHI'], ['devon', 'DVN'], ['elevance', 'ELV'], ['emerson', 'EMR'], ['ford', 'F'],
+    ['diamondback', 'FANG'], ['freeport-mcmoran', 'FCX'], ['vernova', 'GEV'], ['gilead', 'GILD'], ['sachs', 'GS'],
+    ['robinhood', 'HOOD'], ['kraft', 'KHC'], ['heinz', 'KHC'], ['lockheed', 'LMT'], ['lowe\'s', 'LOW'],
+    ['mid-america', 'MAA'], ['marriott', 'MAR'], ['mondelez', 'MDLZ'], ['meta', 'META'], ['nextera', 'NEE'],
+    ['newmont', 'NEM'], ['goldcorp', 'NEM'], ['northrop', 'NOC'], ['grumman', 'NOC'], ['novo', 'NVO'],
+    ['o\'reilly', 'ORLY'], ['occidental', 'OXY'], ['procter', 'PG'], ['quanta', 'PWR'], ['ross', 'ROST'],
+    ['schwab', 'SCHW'], ['simon', 'SPG'], ['sempra', 'SRE'], ['thermo', 'TMO'], ['t-mobile', 'TMUS'], ['targa', 'TRGP'],
+    ['tyson', 'TSN'], ['take-two', 'TTWO'], ['valero', 'VLO'], ['vulcan', 'VMC'], ['verizon', 'VZ'], ['fargo', 'WFC'],
+    ['xcel', 'XEL'],
+    ["o'reilly".replace("'", String.fromCharCode(0x2019)), 'ORLY'],
+  ];
+  const SHORT_OFF = [
+    ['automatic', 'ADP'], ['baker', 'BKR'], ['bloom', 'BE'], ['charter', 'CHTR'], ['chase', 'JPM'], ['depot', 'HD'],
+    ['duke', 'DUK'], ['exchange', 'ICE'], ['extra', 'EXR'], ['income', 'O'], ['iron', 'IRM'], ['kinder', 'KMI'],
+    ['marathon', 'MPC'], ['mills', 'GIS'], ['mountain', 'IRM'], ['palo', 'PANW'], ['philip', 'PM'], ['tree', 'DLTR'],
+    ['walt', 'DIS'], ['wells', 'WFC'], ['news', 'NWS'],
+  ];
+  const onBoth = (rows) => rows.flatMap(([w, s]) => both.map(([label, u]) => [w, s, label, u]));
+
+  it.each(onBoth(SHORT_ON))('the short name "%s" in lower case names %s on %s, by the hand list', (w, s, label, u) => {
+    expect(companiesNamedBy(`${w} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('lower case');
+  });
+
+  it.each(onBoth(SHORT_OFF))('"%s" names %s on %s only with its capital', (w, s, label, u) => {
+    expect(named(`${w} is up.`, u)).not.toContain(s);
+    const capital = `${w[0].toUpperCase()}${w.slice(1)}`;
+    expect(companiesNamedBy(`${capital} is up.`, { universe: u }).find((x) => x.symbol === s)?.by).toBe('strict');
+  });
+
+  // "philip morris" is not here: it is not Philip Morris International's whole name, so it reads only with its capitals
+  // (put to the owners at the third STOP, with the other runs of two or more words a name holds)
+  it.each(both)('the plan owner\'s note on %s: "costco is packed" reads Costco; a whole name reads in lower case where its single word is left off', (label, u) => {
+    expect(SHORT_ON).toHaveLength(55);
+    expect(SHORT_OFF).toHaveLength(21);
+    expect(named('costco is packed', u)).toEqual(['COST']);
+    expect(named('Costco is packed', u)).toEqual(['COST']);
+    for (const [phrase, s] of [['home depot', 'HD'], ['duke energy', 'DUK'], ['wells fargo', 'WFC'], ['general mills', 'GIS'], ['philip morris international', 'PM']]) expect(named(`${phrase} is up.`, u), phrase).toContain(s);
+  });
+
   it.each(both)('on %s, "stock", "class", "common" and "corporation" name no company, in either case (the loose test reads "stock" as CoreWeave and GM)', (label, u) => {
     expect(namesCompany('The stock rose.', { symbol: 'CRWV', name: displayNameOf('CRWV') })).toBe(true);
     expect(namesCompany('The stock rose.', { symbol: 'GM', name: displayNameOf('GM') })).toBe(true);

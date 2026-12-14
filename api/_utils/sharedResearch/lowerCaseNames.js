@@ -2,21 +2,26 @@
 //
 // Beta task 1.6 (reading company names on the wider list), ruling C4 (the exam owner's and the plan's, Dec 13 2026):
 // THE WORDS THAT NAME A GAME COMPANY IN LOWER CASE, AS DATA. The player's sentence is read by form.js companiesNamedBy:
-// a word here names its company written in any case ("microsoft", "msft"), where it stands alone and not inside another
-// listed name. Every other one-word name or symbol names its company only as the strict name test reads it, written as
-// listed, with its capital (namesStockOf).
+// a word here names its company written in any case ("microsoft", "msft", "costco"), where it stands alone and not
+// inside another listed name. Every other one-word name, symbol or short name names its company only as the strict name
+// test reads it, written as listed, with its capital (namesStockOf).
 //
-// The list holds the game list's one-word names (as lookupKeyOf reads them: "microsoft", "3m", "at&t") and its symbols of
-// three or more letters ("msft"), each with its symbol. LOWER_CASE_LEFT_OFF holds the rest of them, each with why: an
-// ordinary English word, or a word with another everyday meaning ("booking", "now", "usb"). In doubt, a word is on the
+// The list holds the game list's one-word names (as lookupKeyOf reads them: "microsoft", "3m", "at&t"), its symbols of
+// three or more letters ("msft"), and its short names (the plan owner's note of Dec 13): each single word of a listed
+// name that the strict test reads alone with its capital ("Costco" of Costco Wholesale, "Lowe's", "T-Mobile"), each with
+// its symbol. Every word is written as lookupKeyOf spells it, an apostrophe dropped and a hyphen a space ("lowes",
+// "t mobile"), because the sentence is read that way: so "take two" names Take-Two written with a hyphen or without one.
+// LOWER_CASE_LEFT_OFF holds the rest of them, each with why: an ordinary English word, a first name on its own, or a word
+// with another everyday meaning ("booking", "now", "usb", "chase"). In doubt, a word is on the
 // list: reading more names is the safe side for named_by_player, for rule F and for task 1.5's question. A research-only
 // company has no word here (a single word never names one in lower case), and no symbol of one or two letters is here.
 // BRK-B, the one symbol of the 228 written with a mark, is left off; the founder kept it off (Dec 13).
 //
 // The founder approved this list on Dec 13, 2026, at the build's second STOP, with emr and gis moved to the left-off
-// column; no word moves between the two lists without a ruling.
-// lowerCaseNames.test.js pins that the two lists together hold exactly every one-word name and every symbol of three or
-// more letters of the 228 (BRK-B with them), each once, each with its own company.
+// column, and the same day approved the plan owner's short names (54 on the list, 21 more left off, "meta" moved on);
+// no word moves between the two lists without a ruling.
+// lowerCaseNames.test.js pins that the two lists together hold exactly every one-word name, every symbol of three or more
+// letters and every short name of the 228 (BRK-B with them), each once, each with its own company.
 //
 // DATA ONLY: no import, no code beyond the two frozen arrays.
 
@@ -62,27 +67,47 @@ export const LOWER_CASE_NAMES = Object.freeze([
   ['tmo', 'TMO'], ['tmus', 'TMUS'], ['trgp', 'TRGP'], ['tsla', 'TSLA'], ['tsn', 'TSN'], ['ttwo', 'TTWO'],
   ['unh', 'UNH'], ['unp', 'UNP'], ['vici', 'VICI'], ['vlo', 'VLO'], ['vmc', 'VMC'], ['vrtx', 'VRTX'], ['vtr', 'VTR'],
   ['wec', 'WEC'], ['wfc', 'WFC'], ['wmb', 'WMB'], ['wmt', 'WMT'], ['xel', 'XEL'], ['xom', 'XOM'],
+  // the short names (54)
+  ['abbott', 'ABT'], ['alexandria', 'ARE'], ['berkshire', 'BRK-B'], ['bristol myers', 'BMY'], ['chipotle', 'CMG'],
+  ['cisco', 'CSCO'], ['coinbase', 'COIN'], ['conagra', 'CAG'], ['costco', 'COST'], ['devon', 'DVN'],
+  ['diamondback', 'FANG'], ['dupont', 'DD'], ['elevance', 'ELV'], ['emerson', 'EMR'], ['fargo', 'WFC'], ['ford', 'F'],
+  ['freeport mcmoran', 'FCX'], ['gilead', 'GILD'], ['goldcorp', 'NEM'], ['grumman', 'NOC'], ['hathaway', 'BRK-B'],
+  ['heinz', 'KHC'], ['horton', 'DHI'], ['kraft', 'KHC'], ['lockheed', 'LMT'], ['lowes', 'LOW'], ['marriott', 'MAR'],
+  ['meta', 'META'], ['mid america', 'MAA'], ['mondelez', 'MDLZ'], ['newmont', 'NEM'], ['nextera', 'NEE'],
+  ['northrop', 'NOC'], ['novo', 'NVO'], ['occidental', 'OXY'], ['oreilly', 'ORLY'], ['procter', 'PG'],
+  ['quanta', 'PWR'], ['robinhood', 'HOOD'], ['ross', 'ROST'], ['sachs', 'GS'], ['schwab', 'SCHW'], ['sempra', 'SRE'],
+  ['simon', 'SPG'], ['t mobile', 'TMUS'], ['take two', 'TTWO'], ['targa', 'TRGP'], ['thermo', 'TMO'], ['tyson', 'TSN'],
+  ['valero', 'VLO'], ['vernova', 'GEV'], ['verizon', 'VZ'], ['vulcan', 'VMC'], ['xcel', 'XEL'],
 ]);
 
-/** [word, symbol, 'name' | 'symbol' | 'name+symbol', why]: the word names its company only as the strict test reads it. */
+/** [word, symbol, 'name' | 'symbol' | 'name+symbol' | 'short name', why]: the word names its company only as the strict test reads it. */
 export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['abt', 'ABT', 'symbol', 'common short writing for "about"'],
   ['amt', 'AMT', 'symbol', 'short for "amount"'],
   ['are', 'ARE', 'symbol', 'an ordinary English word'],
+  ['automatic', 'ADP', 'short name', 'an ordinary English word ("automatic payments")'],
   ['awk', 'AWK', 'symbol', 'short for "awkward"'],
   ['bac', 'BAC', 'symbol', 'blood alcohol content'],
+  ['baker', 'BKR', 'short name', 'an ordinary English word, and a common surname'],
   ['blk', 'BLK', 'symbol', 'short for "black" or "block"'],
+  ['bloom', 'BE', 'short name', 'an ordinary English word ("an algae bloom")'],
   ['booking', 'BKNG', 'name', 'an ordinary English word ("travelers keep booking")'],
   ['brk-b', 'BRK-B', 'symbol', 'a symbol with a class mark, not letters alone: read as written in capitals ("BRK-B"); the founder kept it off (Dec 13)'],
   ['cat', 'CAT', 'symbol', 'an ordinary English word'],
+  ['charter', 'CHTR', 'short name', 'an ordinary English word ("charter schools", "charter flights")'],
+  ['chase', 'JPM', 'short name', 'an ordinary English word ("don\'t chase it")'],
   ['coin', 'COIN', 'symbol', 'an ordinary English word'],
   ['cop', 'COP', 'symbol', 'an ordinary English word'],
   ['cost', 'COST', 'symbol', 'an ordinary English word'],
   ['crm', 'CRM', 'symbol', 'customer relationship management, a kind of software'],
+  ['depot', 'HD', 'short name', 'an ordinary English word ("a bus depot")'],
   ['dis', 'DIS', 'symbol', 'slang ("dis")'],
   ['dlr', 'DLR', 'symbol', 'short for "dollar" or "dealer"'],
   ['dow', 'DOW', 'name+symbol', 'usually the Dow Jones index ("the dow"); the exam owner\'s C11'],
+  ['duke', 'DUK', 'short name', 'an ordinary English word, and a university'],
   ['emr', 'EMR', 'symbol', 'electronic medical records ("hospitals are replacing their emr systems"); the founder\'s answer, Dec 13'],
+  ['exchange', 'ICE', 'short name', 'an ordinary English word ("the exchange")'],
+  ['extra', 'EXR', 'short name', 'an ordinary English word'],
   ['fang', 'FANG', 'symbol', 'an ordinary English word'],
   ['gild', 'GILD', 'symbol', 'an ordinary English word'],
   ['gis', 'GIS', 'symbol', 'geographic information systems ("gis mapping software"); the founder\'s answer, Dec 13'],
@@ -90,21 +115,29 @@ export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['hood', 'HOOD', 'symbol', 'an ordinary English word'],
   ['hum', 'HUM', 'symbol', 'an ordinary English word'],
   ['ice', 'ICE', 'symbol', 'an ordinary English word'],
+  ['income', 'O', 'short name', 'an ordinary English word'],
+  ['iron', 'IRM', 'short name', 'an ordinary English word'],
+  ['kinder', 'KMI', 'short name', 'an ordinary English word ("kinder")'],
   ['low', 'LOW', 'symbol', 'an ordinary English word'],
   ['mar', 'MAR', 'symbol', 'an ordinary English word (and short for March)'],
+  ['marathon', 'MPC', 'short name', 'an ordinary English word'],
   ['match', 'MTCH', 'name', 'an ordinary English word'],
-  ['meta', 'META', 'symbol', 'an ordinary English word ("meta")'],
+  ['mills', 'GIS', 'short name', 'an ordinary English word ("paper mills")'],
   ['mlm', 'MLM', 'symbol', 'multi-level marketing'],
   ['mmm', 'MMM', 'symbol', 'a sound people write ("mmm")'],
   ['mos', 'MOS', 'symbol', 'short for "months"'],
   ['mosaic', 'MOS', 'name', 'an ordinary English word'],
+  ['mountain', 'IRM', 'short name', 'an ordinary English word'],
   ['nee', 'NEE', 'symbol', 'an English word ("née")'],
+  ['news', 'NWS', 'short name', 'an ordinary English word'],
   ['now', 'NOW', 'symbol', 'an ordinary English word'],
   ['nws', 'NWS', 'symbol', 'the National Weather Service, and short for "no worries"'],
   ['oke', 'OKE', 'symbol', 'common short writing for "okay"'],
   ['oxy', 'OXY', 'symbol', 'slang for a painkiller, and a cleaning brand'],
+  ['palo', 'PANW', 'short name', 'the first word of a place name ("palo alto")'],
   ['peg', 'PEG', 'symbol', 'an ordinary English word'],
   ['pep', 'PEP', 'symbol', 'an ordinary English word'],
+  ['philip', 'PM', 'short name', 'a first name on its own'],
   ['pkg', 'PKG', 'symbol', 'short for "package"'],
   ['ppl', 'PPL', 'name+symbol', 'common short writing for "people"; the exam owner\'s C11'],
   ['progressive', 'PGR', 'name', 'an ordinary English word'],
@@ -115,9 +148,12 @@ export const LOWER_CASE_LEFT_OFF = Object.freeze([
   ['shop', 'SHOP', 'symbol', 'an ordinary English word'],
   ['snow', 'SNOW', 'symbol', 'an ordinary English word'],
   ['southern', 'SO', 'name', 'an ordinary English word ("the southern U.S.")'],
+  ['tree', 'DLTR', 'short name', 'an ordinary English word'],
   ['txn', 'TXN', 'symbol', 'short for "transaction"'],
   ['ups', 'UPS', 'symbol', 'an ordinary English word ("ups and downs")'],
   ['usb', 'USB', 'symbol', 'the computer port'],
+  ['walt', 'DIS', 'short name', 'a first name on its own'],
   ['well', 'WELL', 'symbol', 'an ordinary English word'],
+  ['wells', 'WFC', 'short name', 'an ordinary English word ("oil wells")'],
   ['yum', 'YUM', 'symbol', 'an ordinary English word'],
 ]);

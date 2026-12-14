@@ -604,10 +604,12 @@ const withoutFormWordsOf = (text) => String(text ?? '').replace(/\p{L}+/gu, (w) 
  *   'everyday'    a listed everyday name in any case ("google");
  *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
  *                 alike ("home depot", "packaging corporation of america");
- *   'lower case'  a word of the hand list (lowerCaseNames.js) in any case: a game company's one-word name or symbol that
- *                 is no ordinary word ("microsoft", "msft").
- * Never a symbol in lower case that the hand list leaves off ("are", "now"), a research-only company's single word in lower
- * case, a single word from inside a longer name in lower case ("companies", "stores"), or a share-type or company-form
+ *   'lower case'  a word of the hand list (lowerCaseNames.js) in any case: a game company's one-word name, symbol or short
+ *                 name (a single word of its name the strict test reads alone) that is no ordinary word ("microsoft",
+ *                 "msft", "costco").
+ * Never a symbol or short name in lower case that the hand list leaves off ("are", "now", "chase"), a research-only
+ * company's single word in lower case, any other single word from inside a longer name in lower case ("companies",
+ * "stores"), or a share-type or company-form
  * word as a word of a name ("stock", "common", "class", "corporation"): each run is read whole, and only where it is not
  * inside another listed company's longer name.
  */
