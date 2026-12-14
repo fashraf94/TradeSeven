@@ -656,11 +656,15 @@ const withoutFormWordsOf = (text) => String(text ?? '').replace(/\p{L}+/gu, (w) 
  *                 capital, a listed everyday name, or a run of its name no other listed name holds — and still reads it
  *                 with every share-type and company-form word taken out (withoutFormWordsOf);
  *   'everyday'    a listed everyday name in any case ("google");
- *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
- *                 alike ("home depot", "packaging corporation of america");
  *   'lower case'  a word of the hand list (lowerCaseNames.js) in any case: a game company's one-word name, symbol, short
  *                 name (a single word of its name the strict test reads alone) or short run (two or more words of its
- *                 name it reads as a run) that is no ordinary word ("microsoft", "msft", "costco", "united parcel").
+ *                 name it reads as a run) that is no ordinary word ("microsoft", "msft", "costco", "united parcel");
+ *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
+ *                 alike ("home depot", "packaging corporation of america"), where no reading above holds.
+ * The readings are tried in this order and the first that holds is returned, so each company is reported by its
+ * strongest reading: the hand list comes before the whole name (beta task 1.5, the plan's ruling on Q1, 14 Dec 2026), so
+ * typing more of a name never makes it count less ("microsoft corporation" reads `lower case`; "waste management" stays
+ * `whole`). Only the label moves: which companies are named does not.
  * Never a symbol, short name or short run in lower case that the hand list leaves off ("are", "chase", "real estate"), a
  * research-only company's single word in lower case, any other word or run from inside a longer name in lower case
  * ("companies", "stores"), or a share-type or company-form
@@ -672,11 +676,11 @@ function nameReadingOf(text, { symbol, name }) {
   const spelled = spelledOf(text);
   const own = (at, run) => !inAnotherName(spelled, at, run, symbol);
   if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday), { own }))) return 'everyday';
+  if ((LOWER_CASE_WORDS_OF.get(symbol) ?? []).some((word) => holdsRun(spelled, word, { own }))) return 'lower case';
   const alike = formsAlikeOf(spelled);
   const ownAlike = (at, run) => !inAnotherName(alike, at, run, symbol);
   const wholes = [formsAlikeOf(lookupKeyOf(name)), fullNameKeyOf(name)].filter((run) => run.includes(' '));
   if (wholes.some((run) => holdsRun(alike, run, { own: ownAlike }))) return 'whole';
-  if ((LOWER_CASE_WORDS_OF.get(symbol) ?? []).some((word) => holdsRun(spelled, word, { own }))) return 'lower case';
   return null;
 }
 
@@ -755,15 +759,22 @@ const CONTEXT_REASONS = Object.freeze({
   area_not_proposed: 'It sells into this area, but it was not proposed as a candidate.',
   area_not_seller: 'It was named here, but not among the sellers found in this area.',
 });
-const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
+/**
+ * Beta task 1.5, the plan's ruling on Q3 (14 Dec): on a direction, a company the player's words name still goes to
+ * context and is not proposed, with words of its own, since a direction has no flow. The reason stays
+ * `named_by_player`; an idea's line for it does not change.
+ */
+export const DIRECTION_NAMED_BY_PLAYER = 'Your words name this company, so it is here for you to pick and was not proposed.';
+const contextWhyOf = (reason, detail, direction = false) => (reason === 'named_by_player' && direction ? DIRECTION_NAMED_BY_PLAYER
+  : reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
 /**
  * One context entry. `ifRight`: the mark the model gave the name when it proposed it as a candidate (gains, loses), null
  * when it gave none or did not propose it; `sellsRemoved`: the reason codes of a sells line removed whole (the second
  * repair round, B and D).
  */
-const contextEntryOf = (c, reason, extra = {}) => ({
+const contextEntryOf = (c, reason, extra = {}, direction = false) => ({
   name: c.name, symbol: c.symbol, role: extra.role ?? null, findingId: extra.findingId ?? null, reason, detail: extra.detail ?? null,
-  why: contextWhyOf(reason, extra.detail), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
+  why: contextWhyOf(reason, extra.detail, direction), line: extra.line ?? null, ifRight: extra.ifRight ?? null, sellsRemoved: extra.sellsRemoved ?? null,
 });
 /** The mark a proposal carries, or null when it carries none the list holds. */
 const ifRightOf = (x) => (FORM_IF_RIGHT.includes(x?.ifRight) ? x.ifRight : null);
@@ -909,6 +920,8 @@ function passOneOf(kind, output, x) {
   let premise = form.premise;
   let candidates = [...form.candidates];
   const context = [...form.context];
+  // the plan's ruling on Q3: a direction's context lines take its own words where a reason has them
+  const direction = isDirectionForm(form);
   const placed = () => [...candidates, ...context];
   const addContext = (c, reason, extra = {}) => {
     // a name already placed as context keeps its first reason, and takes the partner's own line when it has none yet
@@ -917,11 +930,11 @@ function passOneOf(kind, output, x) {
     if (placed().some((p) => sameCompany(p, c))) return;
     // never silently dropped (§2.1, review A15): past the cap the name is left out with a note that says so
     if (context.length >= CONTEXT_MAX) {
-      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail)})` });
+      notes.push({ code: 'context:over_cap', field: 'candidates', reason: `${labelOf(c)}: only ${CONTEXT_MAX} names are kept as context, so it was left out (${contextWhyOf(reason, extra.detail, direction)})` });
       return;
     }
-    context.push(contextEntryOf(c, reason, extra));
-    notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail)}` });
+    context.push(contextEntryOf(c, reason, extra, direction));
+    notes.push({ code: `context:${reason}`, field: 'candidates', reason: `${labelOf(c)}: ${contextWhyOf(reason, extra.detail, direction)}` });
   };
   const known = () => [...(flow?.payers ?? []), ...(flow?.paid ?? []), ...placed(), ...x.pendingNames].filter((c) => c.name || c.symbol);
 

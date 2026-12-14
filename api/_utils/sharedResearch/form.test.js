@@ -179,6 +179,15 @@ describe('pass 1: who is paid (prompt §2.1)', () => {
     expect(paid.form.candidates[0].marks.namedByPlayer).toBe(true);
   });
 
+  it('beta task 1.5, the plan\'s ruling on Q3 (14 Dec): an idea keeps the flow\'s line for a company the player named, in its context entry and its note, as on main', () => {
+    const obs = 'Eaton keeps winning data center orders.';
+    const out = findOut({ flow: { payers: [], bought: 'x', paid: [] }, findings: [eatonLink], candidates: [eaton] });
+    const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(obs), observation: obs, items: [item(1)] }));
+    const line = 'You named it, and the flow does not show it being paid (and not paying).';
+    expect(contextOf(r.form, 'ETN')).toMatchObject({ reason: 'named_by_player', why: line });
+    expect(r.notes.filter((n) => n.code === 'context:named_by_player').map((n) => n.reason)).toEqual([expect.stringContaining(line)]);
+  });
+
   it('a candidate whose link also names a company from the player\'s sentence is marked for the exam', () => {
     const obs = 'Microsoft is spending billions on new data centers.';
     const out = findOut({
@@ -2546,6 +2555,15 @@ describe('beta task 1.6, 3.1: which listed companies the player\'s sentence name
     expect(companiesNamedBy('nvda')).toEqual([{ symbol: 'NVDA', name: displayNameOf('NVDA'), by: 'lower case' }]);
     expect(companiesNamedBy('')).toEqual([]);
     expect(companiesNamedBy('   ')).toEqual([]);
+  });
+
+  it.each(both)('beta task 1.5, the plan\'s ruling on Q1 (14 Dec), on %s: the hand list is tried before the whole name, so a whole name that holds one of its words reads `lower case`; a name that holds none stays `whole`; which companies are named does not change', (label, u) => {
+    for (const [said, symbol] of [['microsoft corporation', 'MSFT'], ['advanced micro devices', 'AMD'], ['united parcel service', 'UPS'], ['palo alto networks', 'PANW']]) {
+      expect(companiesNamedBy(said, { universe: u }).map((n) => [n.symbol, n.by]), said).toEqual([[symbol, 'lower case']]);
+    }
+    expect(companiesNamedBy('waste management stocks', { universe: u }).map((n) => [n.symbol, n.by])).toEqual([['WM', 'whole']]);
+    expect(companiesNamedBy('quantum computing stocks', { universe: u }).map((n) => [n.symbol, n.by])).toEqual(u === RU ? [['QUBT', 'whole']] : []);
+    expect(companiesNamedBy('home depot', { universe: u }).map((n) => [n.symbol, n.by])).toEqual([['HD', 'whole']]);
   });
 
   it('a company the session\'s list holds as retired is never named (no company is retired today: a list that retires Microsoft)', () => {

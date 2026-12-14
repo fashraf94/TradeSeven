@@ -9,7 +9,9 @@
 //                    (eventWordOf) or a figure with a unit (percentsIn, FORM_FIGURE_WITH_UNIT)
 //   direction        the model said so, its area words pass the honesty checks and fit FORM_AREA_WORDS_MAX, and
 //                    companiesNamedBy finds no listed company named by strict, everyday or lower case (a company read
-//                    only by `whole`, "waste management stocks", leaves the model's reading standing)
+//                    only by `whole`, "waste management stocks", leaves the model's reading standing); the area words
+//                    bring no figure and no listed company of their own, read the same way, save one the player's
+//                    sentence names only by `whole` (the model repeating the player's phrase: the plan's ruling on Q4)
 //   one_company      the model said so, companiesNamedBy finds exactly one listed company (by any reading, `whole`
 //                    too), and it is the company the model gave
 //   none             the model said so, with one of the three kinds, and no listed company is named by strict, everyday
@@ -109,8 +111,12 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     if (!area) return idea('unrecognised');
     if (area.length > FORM_AREA_WORDS_MAX || wordsFailOf(area)) return idea('area_words');
     // the model's area words bring no figure and no listed company of their own: the player named none by strict,
-    // everyday or lower case, or the sentence would be an idea by now (review DWA-6; a tightening, rule 5)
-    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => NAMES_A_COMPANY.includes(n.by))) return idea('area_words');
+    // everyday or lower case, or the sentence would be an idea by now (review DWA-6; a tightening, rule 5). A company
+    // the area words read by strict, everyday or lower case counts, as in the player's sentence, unless the sentence
+    // already names it only by `whole`: then the model has only repeated the player's phrase ("quantum computing
+    // stocks", area "Quantum Computing"), and the direction stands (the plan's ruling on Q4, 14 Dec)
+    const repeated = (n) => named.some((p) => p.symbol === n.symbol && p.by === 'whole');
+    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => NAMES_A_COMPANY.includes(n.by) && !repeated(n))) return idea('area_words');
     return { ...base, kind: 'direction', overrode: null, area };
   }
   if (!FORM_NONE_KINDS.includes(output.noneKind)) return idea('unrecognised');

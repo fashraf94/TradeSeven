@@ -3,7 +3,9 @@
 // Beta task 1.5 — WHICH ROUTE A SENTENCE TAKES (formRoute.js formRouteOf): code decides, and only ever tightens. Every
 // row runs on both lists (the game's 228 and the research list), as the plan's ruling of 13 Dec asks, with "quantum
 // computing stocks" and "waste management stocks" among them: a company read only by `whole` leaves a direction or a
-// none reading standing, and counts for one_company.
+// none reading standing, and counts for one_company. The plan's rulings of 14 Dec: a whole name that holds a word of the
+// hand list reads `lower case` (Q1), and area words that only repeat a company the sentence names by `whole` leave the
+// direction standing (Q4).
 
 import { describe, it, expect } from 'vitest';
 import { gameUniverse } from './companies.js';
@@ -115,6 +117,34 @@ describe.each(LISTS)('a direction (%s)', (list, universe) => {
       expect(route('I like these stocks.', read('direction', { area }), universe), area).toMatchObject({ kind: 'direction', area });
     }
     expect(route('waste management stocks', read('direction', { area: 'waste management' }), universe)).toMatchObject({ kind: 'direction', area: 'waste management' });
+  });
+  it.each([
+    ['microsoft corporation and cloud stocks', 'MSFT'],
+    ['advanced micro devices and the ai chip space', 'AMD'],
+    ['united parcel service', 'UPS'],
+    ['palo alto networks', 'PANW'],
+  ])('the plan\'s ruling on Q1 (14 Dec): "%s" holds a word of the hand list, so it reads `lower case` and is an idea (typing more of a name never makes it count less)', (sentence, symbol) => {
+    const r = route(sentence, read('direction', { area: 'cloud computing' }), universe);
+    expect(r).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect(r.named).toEqual([{ symbol, name: expect.any(String), by: 'lower case' }]);
+  });
+  it('the plan\'s ruling on Q4 (14 Dec): area words that repeat a company the sentence names only by whole leave the direction standing, in either spelling', () => {
+    for (const area of ['waste management', 'Waste Management']) {
+      const r = route('I like waste management stocks.', read('direction', { area }), universe);
+      expect(r, area).toMatchObject({ kind: 'direction', overrode: null, area });
+      expect(r.named.map((n) => [n.symbol, n.by])).toEqual([['WM', 'whole']]);
+    }
+    for (const area of ['quantum computing', 'Quantum Computing']) {
+      const r = route('I like quantum computing stocks.', read('direction', { area }), universe);
+      expect(r, area).toMatchObject({ kind: 'direction', overrode: null, area });
+      expect(r.named.map((n) => [n.symbol, n.by])).toEqual(list === 'the research list' ? [['QUBT', 'whole']] : []);
+    }
+  });
+  it('the plan\'s ruling on Q4: area words naming a company the sentence does not name are still an idea, beside a whole-only name too', () => {
+    expect(route('I like AI stocks.', read('direction', { area: 'NVIDIA data center GPUs' }), universe)).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'area_words' });
+    // the sentence names Quantum Computing Inc by whole on the research list; Nvidia is the area's own
+    expect(route('I like quantum computing stocks.', read('direction', { area: 'NVIDIA quantum chips' }), universe)).toMatchObject({ kind: 'idea', overrode: 'area_words' });
+    expect(route('I like waste management stocks.', read('direction', { area: 'Waste Management and Nvidia' }), universe)).toMatchObject({ kind: 'idea', overrode: 'area_words' });
   });
   it('a direction with no area, or with area words that break an honesty rule or run long, is an idea', () => {
     expect(route('I like AI stocks.', read('direction', { area: '  ' }), universe)).toMatchObject({ kind: 'idea', overrode: 'unrecognised' });

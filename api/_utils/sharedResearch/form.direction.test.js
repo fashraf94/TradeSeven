@@ -17,7 +17,7 @@ import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import {
   openingFormOf, readFormInput, formStepKindOf, awaitingReadOf, formReadOf, isDirectionForm, checkFormTurn, settleFormStep, failedFormStep, chooseIn,
-  formSymbolsOf, NOT_RESEARCHED, formViewOf,
+  formSymbolsOf, NOT_RESEARCHED, formViewOf, DIRECTION_NAMED_BY_PLAYER,
 } from './form.js';
 import { formRouteOf } from './formRoute.js';
 import { FORM_NO_LISTED_PAID, FORM_NO_AREA_SELLER, FORM_NONE_LINES } from './formWords.js';
@@ -262,6 +262,21 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
       ctxOf({ form: f, observation: obs }));
     expect(r.form.candidates).toEqual([]);
     expect(contextOf(r.form, 'WM')).toMatchObject({ reason: 'named_by_player' });
+  });
+
+  it('the plan\'s ruling on Q3 (14 Dec): that company\'s line is the direction\'s own, in its context entry and its note, never the flow\'s; its reason stays named_by_player', () => {
+    const obs = 'I like waste management stocks.';
+    const f = readAs(obs, read('direction', { area: 'waste management' }));
+    const wm = { tempId: 't1', kind: 'relationship', fact: 'Waste Management collects and landfills trash for cities.', symbol: 'WM', company: 'Waste Management', item: 1, date: null };
+    const r = checkFormTurn('area', areaOut({ findings: [wm], sellers: [{ name: 'Waste Management', symbol: 'WM' }], candidates: [{ name: 'Waste Management', symbol: 'WM', role: 'Product owner', sells: 'Waste Management sells trash collection that cities pay for.', ifRight: 'gains', link: 't1' }] }),
+      ctxOf({ form: f, observation: obs }));
+    expect(DIRECTION_NAMED_BY_PLAYER).toBe('Your words name this company, so it is here for you to pick and was not proposed.');
+    expect(contextOf(r.form, 'WM')).toMatchObject({ reason: 'named_by_player', why: DIRECTION_NAMED_BY_PLAYER });
+    expect(r.notes.filter((n) => n.code === 'context:named_by_player').map((n) => n.reason)).toEqual([expect.stringContaining(DIRECTION_NAMED_BY_PLAYER)]);
+    expect(JSON.stringify([r.form.context, r.notes, formViewOf(r.form)])).not.toContain('the flow does not show');
+    // the player may pick it, as any context name on the list
+    const after = settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW });
+    expect(chooseIn(after, { symbol: 'WM' }, { universe: gameUniverse, names }).form.choice).toMatchObject({ symbol: 'WM', by: 'player', fromContext: true });
   });
 
   it('a seller on the list that was not proposed is context the player may pick, with the area\'s own reason; its pick is the player\'s', () => {
