@@ -173,7 +173,7 @@ export const READ_A_PACKS = Object.freeze([
 ]);
 /** 288 reads at two attempts each is 576 calls; the dollars hold every read at its reservation, and a few sent again. */
 export const READ_A_RULES = Object.freeze({
-  caps: Object.freeze({ calls: 600, usd: 3, searches: 0 }), readOnly: true, packs: READ_A_PACKS, tickers: false, wordsVersion: 3,
+  caps: Object.freeze({ calls: 600, usd: 3, searches: 0 }), readOnly: true, packs: READ_A_PACKS, tickers: false, wordsVersion: 3, readWordsVersion: 1,
   list: 'research', universe: 'on', resendAny504: true,
 });
 export const isReadASitting = (sitting) => sitting === READ_A_SITTING;

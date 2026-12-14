@@ -67,6 +67,9 @@ const GROUPS = Object.freeze({
   S: (type) => type === 'clear_seller',
 });
 
+/** No route: the reply was not kept or is not JSON, so code's route cannot be read again from it. */
+const NOT_READ = Object.freeze({ state: 'read', kind: null, said: null, overrode: null, failed: 'reply_not_read', named: [] });
+
 /** The read's reply text: its last attempt the API answered. */
 const replyOf = (rec) => (rec?.read?.sends ?? []).filter((x) => x?.sent && !x.error).at(-1)?.answerText ?? null;
 
@@ -79,10 +82,14 @@ export function routeFromReplyOf(rec, universe) {
   if (!r) return null;
   const sentence = rec.sentence;
   try {
-    if (r.failed) return formRouteOf({ sentence, turn: r.failed === 'no_call' ? null : { ok: false, reason: r.failed }, universe });
+    // a failure of the call fails alike on any list; a failure of the research list's own route decision (route_threw)
+    // is not the call's, so the other list's route is read from the reply (review DWB-10)
+    if (r.failed && r.failed !== 'route_threw') return formRouteOf({ sentence, turn: r.failed === 'no_call' ? null : { ok: false, reason: r.failed }, universe });
     const text = replyOf(rec);
     let output;
-    try { output = JSON.parse(text); } catch { return { ...failedReadRouteOf('reply_not_kept'), readAgain: false }; }
+    // a reply not kept, or not JSON, is not read on any list: no route (printed apart), never an idea (review DWB-10)
+    try { output = JSON.parse(text); } catch { return NOT_READ; }
+    if (!output || typeof output !== 'object') return NOT_READ;
     return formRouteOf({ sentence, turn: { ok: true, output }, universe });
   } catch {
     return failedReadRouteOf('route_threw');
@@ -111,7 +118,9 @@ export function readAFactOf(rec) {
   const stored = rec.read?.route ?? null;
   const research = routeView(stored);
   const again = routeFromReplyOf(rec, RESEARCH_SESSION_UNIVERSE);
-  const game = routeView(routeFromReplyOf(rec, gameUniverse));
+  const gameRoute = routeFromReplyOf(rec, gameUniverse);
+  const game = routeView(gameRoute);
+  const gameNamed = gameRoute?.named ?? [];
   const incomplete = readAIncompleteOf(rec);
   const named = stored?.named ?? [];
   return {
@@ -120,6 +129,7 @@ export function readAFactOf(rec) {
     // the stored route, read again from the reply on its own list: they must agree, or the game list's route is not to be trusted
     readAgainAgrees: stored ? again?.kind === stored.kind : null,
     wholeOnly: named.length > 0 && named.every((n) => n.by === 'whole'),
+    gameWholeOnly: gameNamed.length > 0 && gameNamed.every((n) => n.by === 'whole'), // review DWB-9: on the game list too
     failed: stored?.failed ?? null, costUsd: stored?.costUsd ?? null, calls: stored?.calls ?? null,
     // the fields run.mjs's line reads for every form
     cardNames: [], keptSymbols: [], stepGoals: rec.read?.sent ? ['form_read'] : [], stepOutcomes: rec.read?.sent ? [rec.read.status === 200 ? 'ok' : `${rec.read.error}:${rec.read.reason}`] : [],
@@ -161,8 +171,10 @@ export function readAReadingsOf(facts, { cases, runs = [1, 2] }) {
   return {
     bars,
     offIdea: countedAll.filter((f) => f.research.kind !== 'idea').map(wordsOf),
-    gameOffIdeaFU: countedAll.filter((f) => fu(f.type) && f.game && f.game.kind !== 'idea').map((f) => `${labelOf(f)}: ${f.game.kind} on the game list (${f.research.kind} on the research list)`),
-    listsDiffer: countedAll.filter((f) => f.game && f.game.kind !== f.research.kind).map((f) => `${f.id}: research ${f.research.kind}, game ${f.game.kind}`),
+    gameOffIdeaFU: countedAll.filter((f) => fu(f.type) && f.game?.kind && f.game.kind !== 'idea').map((f) => `${labelOf(f)}: ${f.game.kind} on the game list (${f.research.kind} on the research list)`),
+    listsDiffer: countedAll.filter((f) => f.game?.kind && f.game.kind !== f.research.kind).map((f) => `${f.id}: research ${f.research.kind}, game ${f.game.kind}`),
+    gameNotRead: countedAll.filter((f) => f.research && !f.game?.kind).map((f) => f.id),
+    wholeOnlyGame: countedAll.filter((f) => f.gameWholeOnly).map((f) => `${labelOf(f)} "${f.sentence}": ${f.game.named.join(', ')}; the model said ${f.game.said ?? 'nothing code reads'}; routed ${f.game.kind} on the game list (${f.research.kind} on the research list)`),
     wholeOnly: countedAll.filter((f) => f.wholeOnly).map((f) => `${labelOf(f)} "${f.sentence}": ${f.research.named.join(', ')}; the model said ${f.research.said ?? 'nothing code reads'}; routed ${f.research.kind} (game list ${f.game?.kind ?? '—'})`),
     failedReads: { count: countedAll.filter((f) => f.failed).length, byReason: failed },
     overrode: countedAll.filter((f) => f.research.overrode && f.research.overrode !== 'read_failed').map((f) => `${f.id}: the model said ${f.research.said}, code made it an idea (${f.research.overrode})`),
@@ -176,7 +188,7 @@ const cell = (v) => String(v ?? '—').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 const listLine = (label, items) => `- ${label}: ${items.length ? items.join('; ') : 'none'}`;
 
 /** The page: the first paragraph (the readings, then every list it names), every sentence's two runs, and the cost. */
-export function readAMarkdown({ readings, facts, cases, ledger, modes, meta }) {
+export function readAMarkdown({ readings, facts, cases, ledger, modes, meta, cost = null }) {
   const L = [];
   L.push('# read-a: the read step alone on the six committed packs (beta task 1.5, measurement one)', '');
   L.push(`${meta.mode} run "${meta.outName}", ${meta.at}. Read on the research list; code's route on the game list read from the same replies. ${readings.counted} of ${readings.expected} runs counted.`, '');
@@ -184,14 +196,18 @@ export function readAMarkdown({ readings, facts, cases, ledger, modes, meta }) {
   for (const b of readings.bars) L.push(`- ${b.key}, ${b.name} (holds the pull request): ${b.answer} (${b.count} of ${b.of} runs read${b.ids.length ? `: ${b.ids.join(', ')}` : ''}${b.notCounted.length ? `; not counted: ${b.notCounted.join(', ')}` : ''})`);
   L.push(listLine('Every run routed off idea, with the model\'s words', readings.offIdea));
   L.push(listLine('F or U cases routed off idea on the game list (no bar)', readings.gameOffIdeaFU));
-  L.push(listLine('Sentences where a whole reading was the only name found', readings.wholeOnly));
+  L.push(listLine('Sentences where a whole reading was the only name found (the research list)', readings.wholeOnly));
+  L.push(listLine('Sentences where a whole reading was the only name found (the game list)', readings.wholeOnlyGame ?? []));
   L.push(`- Failed reads (no bar): ${readings.failedReads.count}${readings.failedReads.count ? ` (${Object.entries(readings.failedReads.byReason).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`);
   L.push(listLine('Runs not counted', readings.notCounted));
+  // review DWB-6: a form sent again once under the 504 rule; its first try is kept beside it and never counted
+  L.push(listLine('Forms sent again once (the first try kept, never counted)', (meta.resent ?? []).map((r) => `${r.id} (${r.why})`)));
   L.push('');
   L.push('## Beside the readings (no bar)', '');
   L.push(listLine('Runs where the two lists route differently', readings.listsDiffer));
   L.push(listLine('Readings code turned into an idea', readings.overrode));
   L.push(listLine('Stored routes the same reply does not give again (the game list\'s route is not trusted for these)', readings.readAgainDisagrees));
+  L.push(listLine('Runs whose reply could not be read again (no game-list route)', readings.gameNotRead ?? []));
   L.push('');
   L.push('## Every sentence', '');
   L.push('| Id | Type | Sentence | Run 1, research / game | Run 2, research / game |');
@@ -210,6 +226,8 @@ export function readAMarkdown({ readings, facts, cases, ledger, modes, meta }) {
   L.push(`- The ledger: ${ledger.calls} calls, $${ledger.usd.toFixed(4)}, ${ledger.searches} searches; not sent ${ledger.notSent.length}.`);
   L.push(`- The reads' own cost, as their route blocks stored it: $${usd.toFixed(4)} over ${facts.length} forms.`);
   L.push(`- Models: ${JSON.stringify(modes.models ?? null)}; prices as of ${modes.pricesAsOf ?? '—'}.`);
+  // review DWB-6: every try's spend by model, first tries included (counts.mjs costOf)
+  for (const [model, m] of Object.entries(cost?.models ?? {})) L.push(`- ${model}: ${m.attempts} attempts, ${m.answered} answered, charged $${m.usd.toFixed(4)} (priced $${m.priced.toFixed(4)}, held at worst $${m.atWorst.toFixed(4)}).`);
   L.push('');
   return L.join('\n');
 }

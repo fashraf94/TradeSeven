@@ -75,7 +75,7 @@ const kindOf = (form, failed) => (failed ? form?.failedSteps?.at(-1)?.kind : for
  * list). `list`: the sitting's list (beta task 1.3: 'research' for a research-list sitting, every case on it). Returns
  * the record and, apart, every request body sent.
  */
-export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null, list = null, readOnly = false }) {
+export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null, list = null, readOnly = false, stopOn504 = false }) {
   const { handler, resetUidRateLimits, readInvestigation, makeDb, mintId, canAct } = deps;
   const uid = deps.uid ?? PLAYER_UID;
   const db = makeDb();
@@ -188,6 +188,9 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
     // carries the research rule, and its answer keeps the research list), or the form stops here
     if (researchSitting && (rec.steps.at(-1).researchRule === false || (b.form && b.form.list !== 'research'))) { rec.stop = `research_list_not_held_step_${k}`; break; }
     if (r.statusCode !== 200 && !failed) { rec.stop = `step_refused_${b.error ?? r.statusCode}${b.reason ? `_${b.reason}` : ''}`; break; }
+    // beta task 1.5, the 504 rule (Q-E): on a sitting that sends a form again on any 504, the form is cut at its first
+    // 504, whether or not a model call was made and whether or not a reply came: nothing more is spent on it (review DWB-1)
+    if (stopOn504 && r.statusCode === 504) { rec.stop = `step_504${b.reason ? `_${b.reason}` : ''}`; break; }
     const cut = cutOf(got);
     if (cut) { rec.stop = cut; break; }
   }

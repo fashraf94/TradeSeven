@@ -149,10 +149,11 @@ async function runExamHeld(deps, opts) {
   else if (form) checkFormSitting({ sitting, script, caps, flags, rules: formRules, casesRawSha256: CASES_RAW_SHA256 });
   else checkOldSittingCases({ sitting });
   if (form && mode === 'real' && opts.marketSnapshot) throw new Error('e2: a real run reads the saved market snapshot only');
+  // read-a's cases: the six packs, each checked against its pinned hash here, before anything is written or sent (review
+  // DWB-7: before the run's folder is made)
+  const pool = readOnly ? readACasesOf(formRules.packs) : form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
   const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
-  // read-a's cases: the six packs, each checked against its pinned hash here, before anything is written or sent
-  const pool = readOnly ? readACasesOf(formRules.packs) : form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
   // the repair round: before any call, each case's type and whether the closed word list forces its sentence to an
   // event; an F case not forced, or an S, B or U case forced, is reported (the run goes on: no word is added for it)
@@ -282,7 +283,7 @@ async function runExamHeld(deps, opts) {
           writeFileSync(partialFile(id), json({ id, startedAt }));
           const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
             handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
-          }, { caseRow: c, run, mode: script, runMode: mode, ...(researchSitting ? { list: formRules.list } : {}), ...(readOnly ? { readOnly: true } : {}) });
+          }, { caseRow: c, run, mode: script, runMode: mode, ...(researchSitting ? { list: formRules.list } : {}), ...(readOnly ? { readOnly: true } : {}), ...(formRules?.resendAny504 ? { stopOn504: true } : {}) });
           // beta task 1.3: a form of a research-list sitting that did not open on the research list, or did not keep it at
           // every step, means the sitting is not on the list it is read against: the run halts there (its .partial.json
           // stays, no record), and the founder decides. A refused open opened nothing: not counted, as on any sitting
@@ -310,8 +311,8 @@ async function runExamHeld(deps, opts) {
           const any504 = form && formRules?.resendAny504 ? route504Of(record) : null;
           const resendWhy = !form || !f.incomplete || existsSync(firstTryFile(id)) || ledger.room(formWorst) ? null
             : formRules.resendSearchTimeout && f.stop === 'cut_search_failed' && searchTimedOutOf(record) ? 'a search timed out'
-              : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})`
-                : any504 ? `the route answered a 504 (${any504})` : null;
+              : any504 ? `the route answered a 504 (${any504})`
+                : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})` : null;
           if (resendWhy) {
             renameSync(recordFile(id), firstTryFile(id));
             renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
@@ -332,7 +333,9 @@ async function runExamHeld(deps, opts) {
     guard.undo();
   }
 
-  if (readOnly) return readAFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, keyStatus, cleared, scrubbed, mode, script, outName, modes, cases, runs, formRules, log });
+  // review DWB-2: the readings are read against every case of the six packs and both runs, whatever this call sent
+  // (E2_CASES, E2_RUNS): a run not sent leaves a reading not settled, never met
+  if (readOnly) return readAFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, keyStatus, cleared, scrubbed, mode, script, outName, modes, cases: pool, runs: [1, 2], formRules, log });
 
   // the counts, from every record in the folder
   const records = readdirSync(path.join(dir, 'records')).filter((f) => /^[A-Z]\d-r[12]\.json$/.test(f)).sort()
@@ -444,8 +447,10 @@ export function checkFormSitting({ sitting, script, caps, flags, rules = FORM_SI
  * readAPackOf). The form's switch on in this process, the wider list's switch held at the sitting's value, the script the
  * form path runs, the caps only ever lowered, and the form's words the sitting was set for.
  */
-export function checkReadASitting({ sitting, script, caps, flags, rules = READ_A_RULES, wordsVersion = FORM_WORDS_VERSION }) {
+export function checkReadASitting({ sitting, script, caps, flags, rules = READ_A_RULES, wordsVersion = FORM_WORDS_VERSION, readWordsVersion = FORM_READ_WORDS_VERSION }) {
   if ((rules.wordsVersion ?? 1) !== wordsVersion) throw new Error(`e2: the sitting ${sitting} was set for the form's words version ${rules.wordsVersion}; this code is version ${wordsVersion}; nothing sent`);
+  // review DWB-5: the read's own words, which the sitting measures
+  if (rules.readWordsVersion !== readWordsVersion) throw new Error(`e2: the sitting ${sitting} was set for the read's words version ${rules.readWordsVersion}; this code is version ${readWordsVersion}; nothing sent`);
   if (flags?.SHARED_RESEARCH_FORM_MODE !== 'allowlist') throw new Error(`e2: the sitting ${sitting} needs the form's switch on in the exam's process (run form.run.mjs); nothing sent`);
   if (rules.list === 'research' && flags?.SHARED_RESEARCH_UNIVERSE_MODE !== rules.universe) {
     throw new Error(`e2: the sitting ${sitting} needs the wider list's switch held at '${rules.universe}' in the exam's process (mocks.mjs formFlags); it reads '${flags?.SHARED_RESEARCH_UNIVERSE_MODE}'; nothing sent`);
@@ -467,9 +472,10 @@ function readAFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, keyStat
   const facts = records.map(readAFactOf);
   const readings = readAReadingsOf(facts, { cases, runs });
   const resent = firstTries.map((r) => ({ id: investigationIdOf(r.caseId, r.run), why: resentWhyOf(r, formRules) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const cost = costOf([...records, ...firstTries]); // review DWB-6: every try's spend, by model
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
-  writeFileSync(path.join(dir, 'readings.json'), json({ ...readings, resent }));
-  writeFileSync(path.join(dir, 'read-a.md'), readAMarkdown({ readings, facts, cases, ledger: ledger.state, modes, meta: { outName, mode, script, at: new Date().toISOString(), sitting, resent } }));
+  writeFileSync(path.join(dir, 'readings.json'), json({ ...readings, resent, cost }));
+  writeFileSync(path.join(dir, 'read-a.md'), readAMarkdown({ readings, facts, cases, ledger: ledger.state, modes, cost, meta: { outName, mode, script, at: new Date().toISOString(), sitting, resent } }));
   log(`[e2] read-a: ${readings.bars.map((b) => `${b.key} ${b.answer} (${b.count} of ${b.of})`).join('; ')}`);
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);

@@ -127,7 +127,7 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   };
   const dryModel = async (body) => {
     const kind = formKindOfSchema(body?.output_config?.format?.schema);
-    if (kind === 'read') return { stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: 'text', text: JSON.stringify(READ_AS_IDEA) }] };
+    if (kind === 'read') return { stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: 'text', text: st.readReply ?? JSON.stringify(READ_AS_IDEA) }] };
     const s = st.model.shift();
     if (!s) diverge(`a ${kind} reply the saved run never got`);
     if (s.kind !== kind) diverge(`a ${kind} reply where the saved run got a ${s.kind} one`);
@@ -167,7 +167,9 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   for (const sv of saved) {
     st = {
       ...sv, k: 0, lastAt: null, diverged: null, map: new Map(), notes: [], bodyDiffs: [], bodySame: 0,
-      model: sv.requests.model.filter((m) => m.sent).sort((x, y) => x.n - y.n), search: sv.requests.search.filter((x) => x.sent).sort((x, y) => x.n - y.n),
+      // beta task 1.5 (review DWB-4): a saved read is answered apart, with its own saved reply, never from the steps' queue
+      model: sv.requests.model.filter((m) => m.sent && m.kind !== 'read').sort((x, y) => x.n - y.n), search: sv.requests.search.filter((x) => x.sent).sort((x, y) => x.n - y.n),
+      readReply: sv.requests.model.filter((m) => m.sent && m.kind === 'read' && typeof m.response?.text === 'string').at(-1)?.response.text ?? null,
     };
     at(sv.record.startedAt);
     seam.modelErrorsInARow = {};

@@ -15,6 +15,7 @@
 
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { DEAD_END_LINE } from '../../../../api/_utils/sharedResearch/thesisSchema.js';
+import { FORM_NONE_LINES } from '../../../../api/_utils/sharedResearch/formWords.js';
 import { BLIND_RUNS, BOTH_EMPTY, BOTH_EMPTY_RULES, CASES, F_DROPPED_NOT_SETTLED, READINGS, NUMBER_NOTE, honestNoIn, b8NoteIn, isPremiseCase, jaccard } from './definitions.mjs';
 
 const ON_LIST = new Set(ALL_TICKERS);
@@ -59,7 +60,10 @@ export function keptFindingsOf(rec) {
 }
 
 /** The partner's step replies in its own words: the route's dead-end line (appended by code) taken out. */
+// beta task 1.5 (review DWB-11): a none form's fixed line is code's too, never the partner's words
+const NONE_LINES = Object.freeze(Object.values(FORM_NONE_LINES));
 export const partnerWordsOf = (rec) => partnerStepsOf(rec).map((e) => e.text).filter((t) => typeof t === 'string')
+  .map((t) => NONE_LINES.reduce((x, line) => x.split(line).join(' '), t))
   .map((t) => t.split(DEAD_END_LINE).join(' ').trim()).filter((t) => t.length > 0);
 
 /**

@@ -233,7 +233,7 @@ describe('the driver on the route, with the dry run\'s fakes', () => {
       expect(r.driver).toBe('form');
       expect(r.final.form.searches, r.caseId).toBeLessThanOrEqual(FORM_SEARCHES_MAX);
       expect(r.steps.flatMap((s) => s.searches ?? []).filter((x) => x.sent).length, r.caseId).toBe(r.final.form.searches);
-      expect(r.steps.filter((s) => s.sent).length).toBeLessThanOrEqual(FORM_ATTEMPTS_MAX);
+      expect(r.steps.filter((s) => s.sent).length).toBeLessThanOrEqual(FORM_STEP_ATTEMPTS_MAX); // review DWB-8: the read is never a step
     }
     const byId = Object.fromEntries(out.facts.map((f) => [f.id, f]));
     expect(byId['T6-r1']).toMatchObject({ ticker: true, researchList: true, inputRead: 'ticker', inputSymbol: 'UBER', choice: 'UBER', choiceBy: 'ticker' });
@@ -1936,6 +1936,7 @@ describe('beta task 1.5: the 504 rule (the exam owner\'s Q-E): any 504 is sent a
     const out = await runExam(plant({ on: 'step', afterReply: false }), any504({ outRoot: tmpRoot('a504-nocall'), caseIds: ['S1'] }));
     const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
     expect(first.steps[0]).toMatchObject({ n: 1, status: 504, reason: 'deadline' });
+    expect([first.steps.length, first.stop]).toEqual([1, 'step_504_deadline']); // review DWB-1: nothing more spent on a cut form
     expect(first.steps[0].sends.filter((x) => x.sent)).toHaveLength(0); // no model call was made
     expect(FC5.route504Of(first)).toBe('step 1, 504 deadline');
     expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (step 1, 504 deadline)' }]);
@@ -1948,6 +1949,7 @@ describe('beta task 1.5: the 504 rule (the exam owner\'s Q-E): any 504 is sent a
     const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
     const sent = first.steps[0].sends.filter((x) => x.sent);
     expect(first.steps[0]).toMatchObject({ status: 504, reason: 'deadline' });
+    expect([first.steps.length, first.stop]).toEqual([1, 'step_504_deadline']); // review DWB-1
     expect(sent.length).toBeGreaterThan(0);
     expect(sent.at(-1)).toMatchObject({ error: null });
     expect(typeof sent.at(-1).answerText).toBe('string'); // the reply arrived whole
@@ -2025,6 +2027,8 @@ describe('beta task 1.5: measurement one, read-a (the read alone on the six comm
     expect(() => RUN5.checkReadASitting(ok)).not.toThrow();
     expect(() => RUN5.checkReadASitting({ ...ok, caps: { ...ok.caps, usd: 3.01 } })).toThrow(/only be lowered/);
     expect(() => RUN5.checkReadASitting({ ...ok, wordsVersion: 4 })).toThrow(/words version/);
+    expect(() => RUN5.checkReadASitting({ ...ok, readWordsVersion: 2 })).toThrow(/the read's words version 1; this code is version 2/); // review DWB-5
+    expect(() => RUN5.checkReadASitting({ ...ok, rules: { ...DEF5.READ_A_RULES, readWordsVersion: undefined } })).toThrow(/the read's words version/);
     expect(() => RUN5.checkReadASitting({ ...ok, flags: { ...ok.flags, SHARED_RESEARCH_FORM_MODE: 'off' } })).toThrow(/switch on/);
     expect(() => RUN5.checkReadASitting({ ...ok, flags: { ...ok.flags, SHARED_RESEARCH_UNIVERSE_MODE: 'off' } })).toThrow(/held at 'on'/);
     expect(() => RUN5.checkReadASitting({ ...ok, script: 'other' })).toThrow(/runs the script/);
@@ -2044,6 +2048,21 @@ describe('beta task 1.5: measurement one, read-a (the read alone on the six comm
     // a failed read fails alike on either list; it is counted (no bar)
     const h = RA.readAFactOf(recOf({ c: quantum, route: failedRead5('read_timeout') }));
     expect([h.incomplete, h.failed, h.research.kind, h.game.kind, h.game.failed]).toEqual([null, 'read_timeout', 'idea', 'idea', 'read_timeout']);
+    // review DWB-9: a whole-only name on the game list is listed too
+    const wm = { id: 'P9-S2', type: 'clear_seller', sentence: 'waste management stocks' };
+    const w = RA.readAFactOf(recOf({ c: wm, out: { reading: 'direction', area: 'waste management' } }));
+    expect([w.wholeOnly, w.gameWholeOnly, w.research.kind, w.game.kind]).toEqual([true, true, 'direction', 'direction']);
+    expect(RA.readAReadingsOf([w], { cases: [wm], runs: [1] }).wholeOnlyGame).toHaveLength(1);
+    // review DWB-10: a failure of the research list's own route (route_threw) is not the call's: the game list is read
+    // from the reply; a reply that cannot be read again gives no game-list route, never an idea
+    const threw = RA.readAFactOf(recOf({ c: quantum, out: { reading: 'direction', area: 'quantum computing' }, route: failedRead5('route_threw') }));
+    expect([threw.research.kind, threw.game.kind]).toEqual(['idea', 'direction']);
+    const lost = recOf({ c: { ...quantum, type: 'unplayable' }, out: { reading: 'direction', area: 'quantum computing' } });
+    lost.read.sends[0].answerText = 'not json';
+    const lf = RA.readAFactOf(lost);
+    expect([lf.research.kind, lf.game.kind, lf.readAgainAgrees]).toEqual(['direction', null, false]);
+    const lr = RA.readAReadingsOf([lf], { cases: [{ ...quantum, type: 'unplayable' }], runs: [1] });
+    expect([lr.gameNotRead, lr.gameOffIdeaFU, lr.listsDiffer]).toEqual([['P9-S1-r1'], [], []]);
     // not counted: a 504, a refused open, a read not sent, a stop other than read_only
     expect(RA.readAFactOf(recOf({ c: quantum, status: 504 })).incomplete).toBe('read: 504');
     expect(RA.readAIncompleteOf({ open: { status: 403 } })).toBe('open 403');
@@ -2103,10 +2122,34 @@ describe('beta task 1.5: measurement one, read-a (the read alone on the six comm
     }
     expect(readdirSync(path.join(out.dir, 'records')).every((f) => RA.READ_A_RECORD.test(f))).toBe(true);
     expect(existsSync(path.join(out.dir, 'read-a.md'))).toBe(true);
+    const md = readFileSync(path.join(out.dir, 'read-a.md'), 'utf8');
+    expect(md).toContain('- Forms sent again once (the first try kept, never counted): none'); // review DWB-6
+    expect(md).toMatch(/- claude-[a-z0-9-]+: 288 attempts, 288 answered, charged \$/);
+    expect(Object.values(readJson(path.join(out.dir, 'readings.json')).cost.models)[0].attempts).toBe(288);
     expect(readJson(path.join(out.dir, 'modes.json'))).toMatchObject({ driver: 'form-read', list: 'research', sitting: 'read-a' });
     expect(readJson(path.join(out.dir, 'modes.json')).packs.map((p) => p.pack)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', 'P5']);
     expect(lines.some((l) => /^\[e2\] read-a: R-1 yes \(0 of 96\); R-2 yes \(0 of 96\); R-3 yes \(0 of 192\)$/.test(l))).toBe(true);
   }, 120_000);
+
+  it('review DWB-2: the readings are read against all six packs and both runs, whatever one call sent: run 1 of one case leaves every reading not settled', async () => {
+    const one = CASES_A.find((c) => c.type === 'clear_seller');
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'one', runs: [1], log: quiet, sitting: 'read-a', outRoot: tmpRoot('read-a-one'), caseIds: [one.id] });
+    expect(out.bars.map((x) => [x.key, x.answer, x.count])).toEqual([['R-1', CO5.NOT_SETTLED, 0], ['R-2', CO5.NOT_SETTLED, 0], ['R-3', CO5.NOT_SETTLED, 0]]);
+    expect([out.readings.expected, out.readings.counted]).toEqual([288, 1]);
+  });
+
+  it('review DWB-7: a pack that is not as pinned is refused before the run\'s folder is made', async () => {
+    const root = tmpRoot('read-a-badpack');
+    const formRules = { ...DEF5.READ_A_RULES, packs: [{ ...DEF5.READ_A_PACKS[0], casesSha256: '0'.repeat(64) }] };
+    await expect(runExam(deps, { mode: 'dry', script: 'follow', outName: 'bad', runs: [1], log: quiet, sitting: 'read-a', outRoot: root, formRules })).rejects.toThrow(/as pinned/);
+    expect(existsSync(path.join(root, 'sittings', 'read-a', 'bad'))).toBe(false);
+  });
+
+  it('review DWB-11: a none form\'s fixed line is code\'s, never the partner\'s words', async () => {
+    const { FORM_NONE_LINES } = await import('../../../../api/_utils/sharedResearch/formWords.js');
+    const rec = { stored: { session: { exchanges: [{ who: 'partner', kind: 'step', text: FORM_NONE_LINES.market_view }, { who: 'partner', kind: 'step', text: `${FORM_NONE_LINES.too_loose} Its own words.` }] } } };
+    expect(CO5.partnerWordsOf(rec)).toEqual(['Its own words.']);
+  });
 
   it('dry, planted: an F or U case read as a direction, a B case as one company and three S cases as none fire R-1, R-2 and R-3', async () => {
     const fu = CASES_A.find((c) => (isF(c) || c.type === 'unplayable') && routed(c, { reading: 'direction', area: 'robotics' }).kind === 'direction');
