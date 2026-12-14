@@ -35,7 +35,7 @@ each was checked for it being absent.
 | What was done | 27 fixed, each with a row. 7 left as questions for Flash (below). 4 left for session 2, the directions sitting (below) |
 | Mutation battery | 36 planted bugs on `1f42fe05`, each alone, the file restored byte for byte after each: 36 of 36 killed, each by the row it names. The tree was clean before and after. VERIFIED |
 | The idea path (rule 3) | Main's own `formPrompt.pin.test.js` (from `01ff9fb1`), run against `1f42fe05`: 49 of 49 pass. VERIFIED |
-| The switch off (rule 4) | Main's versions of the six edited test files, run against `1f42fe05`: 282 of 296 pass. Every row with the switch off passes. The 14 reds are rows that open a sentence form with the form switch on (13), plus the sittings list (DWC-16, a question). VERIFIED |
+| The switch off (rule 4) | Main's versions of the six edited test files, run against `1f42fe05`: 282 of 296 pass. Every row with the switch off passes. The 14 reds are rows that open a sentence form with the form switch on (13), plus the sittings list (DWC-16, a question). Also from `66b21177`: the protected-store scan reads a list that gained two entries, so main's list on this branch fails that scan whichever way the switch is set (the first full suite, below). It is question 5's second item. VERIFIED |
 | `vite build` | Main and `1f42fe05` built in one tree (an LF archive, the sealed folder excluded): 129 files each, and every JS, CSS and HTML file is byte-identical. The one difference is `sharedResearch-Df3B7yTW.js.map`, whose embedded copy of src/constants/sharedResearch.js holds the new constants. The bundle does not use them. VERIFIED |
 | The saved real sitting | form-a4 (64 forms, 12 Dec) replayed on main and on `1f42fe05`, from its saved requests and market snapshot (no key read): the replay lines are identical, and every form shows "differ 0". On `1f42fe05`, 48 sentence forms make one read each (all routed to idea, all answered 200), and the 16 ticker forms make none. VERIFIED |
 | `lint:gate` | passes on `1f42fe05`. VERIFIED |
@@ -106,7 +106,8 @@ each was checked for it being absent.
 3. DWA-5: on a direction, a whole-only name counts as named by the player in the area step, with flow wording.
 4. DWA-6: area words that carry a figure or a listed company make the sentence an idea (a tightening beyond the
    letter). Keep or strike?
-5. DWC-16: the exam's sittings row changed with the switch off (rule 4, literal or dark).
+5. DWC-16: the exam's sittings row changed with the switch off (rule 4, literal or dark). The same goes for the
+   protected-store write list the scan reads (from `66b21177`).
 6. DWB-9: the whole-only list is read on the research list, with the game list's beside it.
 7. DWA-8: a direction stores its empty flow and its "not applicable" premise from its read on.
 
