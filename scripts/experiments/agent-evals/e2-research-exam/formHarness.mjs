@@ -33,6 +33,7 @@ import { PLAYER_UID } from './definitions.mjs';
 import { FORM_ACTION_WORST, FORM_STEP_ATTEMPTS_MAX } from './formDefinitions.mjs';
 import { PRACTICE_FIELD_FOUNDER_ENV } from '../../../../api/_utils/practiceField/playerList.js';
 import { RESEARCH_STAMP } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
+import { SESSIONS_COLLECTION } from '../../../../api/_utils/sharedResearch/session.js';
 import { RESEARCH_NAMES_RULE } from '../../../../api/_utils/sharedResearch/stepPrompt.js';
 
 export const FORM_DRIVER = 'form';
@@ -132,10 +133,12 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
     const r = await post({ action: 'form', op: 'step', sessionId, stepId });
     const got = since(mark);
     const b = r.body ?? {};
+    // the route block as stored: the answer leaves out the model's own line (review DWA-2), which read-a keeps
+    const storedRoute = b.form?.route ? (await db.collection(SESSIONS_COLLECTION).doc(String(sessionId)).get()).data()?.form?.route ?? null : null;
     rec.read = {
       n: 0, kind: 'read', goal: 'form_read', stepId, sent: true, status: r.statusCode, error: b.error ?? null, reason: b.reason ?? null,
       elapsedMs: Date.now() - started, worst: FORM_ACTION_WORST.form_read, sends: sendsSummaryOf(got.sends), searches: searchesSummaryOf(got.searches),
-      log: logsSummaryOf(got.logs), route: b.form?.route ?? null, formAfter: b.form ?? null,
+      log: logsSummaryOf(got.logs), route: storedRoute, formAfter: b.form ?? null,
     };
     rec.requests = [...(rec.requests ?? []), ...got.sends.map((x) => ({ action: 'form_step', stepN: 0, kind: 'read', ...x }))];
     rec.searchRequests = [...(rec.searchRequests ?? []), ...got.searches.map((x) => ({ stepN: 0, ...x }))];

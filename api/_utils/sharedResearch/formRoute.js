@@ -50,6 +50,22 @@ export function failedReadRouteOf(reason) {
 }
 
 /**
+ * The route block when formRouteOf itself threw on a reply (the route answers 200 as an idea): the model's own reading
+ * and the names the sentence holds are kept where they can be read (review DWA-9), so the measurement loses nothing.
+ */
+export function threwRouteOf({ sentence, turn, universe = gameUniverse }) {
+  const route = failedReadRouteOf('route_threw');
+  const said = turn?.ok === true && FORM_ROUTES.includes(turn.output?.reading) ? turn.output.reading : null;
+  let named = [];
+  try {
+    named = companiesNamedBy(String(sentence ?? ''), { universe }).map(({ symbol, name, by }) => ({ symbol, name, by }));
+  } catch {
+    named = []; // the names stay unread: the route is an idea all the same
+  }
+  return { ...route, said, named };
+}
+
+/**
  * The route a sentence takes after its read step.
  * @param {{ sentence: string, turn: { ok: boolean, output?: object, reason?: string }|null, universe?: object }} p
  *   `turn`: the read call's result (modelTurn.js runTurn), null when no call was made; `universe`: the session's list
@@ -92,6 +108,9 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     const area = clean(output.area);
     if (!area) return idea('unrecognised');
     if (area.length > FORM_AREA_WORDS_MAX || wordsFailOf(area)) return idea('area_words');
+    // the model's area words bring no figure and no listed company of their own: the player named none by strict,
+    // everyday or lower case, or the sentence would be an idea by now (review DWA-6; a tightening, rule 5)
+    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => NAMES_A_COMPANY.includes(n.by))) return idea('area_words');
     return { ...base, kind: 'direction', overrode: null, area };
   }
   if (!FORM_NONE_KINDS.includes(output.noneKind)) return idea('unrecognised');

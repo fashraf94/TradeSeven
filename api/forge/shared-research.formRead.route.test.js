@@ -80,6 +80,7 @@ const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: 
 const seed = () => makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
 const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; return r; }; r.setHeader = () => r; return r; };
 const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
+const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
 const turnOk = (output, over = {}) => ({ ok: true, output, usage: { input: 8000, output: 900 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03, stopReason: 'end_turn', ...over });
 const readTurn = (reading, extra = {}) => turnOk({ reading, area: null, company: null, noneKind: null, plain: 'How I read the words.', ...extra }, { usage: { input: 300, output: 40 }, elapsedMs: 400, costUsd: 0.001 });
 const uuid = (n) => `9a8b7c6d-5e4f-4a3b-8c2d-${String(n).padStart(12, '0')}`;
@@ -171,6 +172,45 @@ describe('the read step: its own request, one call, no search (build prompt 3.1;
     expect(after.lastStep).toMatchObject({ stepId: uuid(100), status: 'completed', query: null });
   });
 
+  // review DWC-15: a row for each of the four counters (the go)
+  it.each([
+    ['form.stepsUsed', (s, b) => [s.form.stepsUsed, b.form.stepsUsed]],
+    ['form.steps', (s, b) => [s.form.steps, b.form.steps]],
+    ['form.failedSteps', (s, b) => [s.form.failedSteps, b.form.failedSteps]],
+    ['session.stepsUsed', (s, b) => [s.stepsUsed ?? 0, b.stepsUsed ?? 0]],
+  ])('the counter %s after a read routed to idea is what it is on the unread form', async (_, pick) => {
+    const id = await openSentence(IDEA);
+    const before = sessionDoc(id);
+    state.turnQueue.push(readTurn('idea'));
+    expect((await stepForm(id, 100)).statusCode).toBe(200);
+    const [now, was] = pick(sessionDoc(id), before);
+    expect(sessionDoc(id).form.route.kind).toBe('idea');
+    expect(now).toEqual(was);
+  });
+
+  it('review DWC-6: the read is cut by its own timer at 10 s, not before; the form is an idea and the answer 200', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(new Date('2026-12-14T17:00:00.000Z'));
+    const id = await openSentence(IDEA);
+    let startedAt = null;
+    let abortedAt = null;
+    state.turnQueue.push((args) => new Promise((resolve) => {
+      startedAt = Date.now();
+      args.signal.addEventListener('abort', () => {
+        abortedAt = Date.now();
+        resolve({ ok: false, reason: 'aborted', usage: null, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: abortedAt - startedAt, costUsd: null });
+      });
+    }));
+    const pending = stepForm(id, 100);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect([startedAt === null, abortedAt]).toEqual([false, null]);
+    await vi.advanceTimersByTimeAsync(1);
+    const r = await pending;
+    expect(abortedAt - startedAt).toBe(10_000);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form.route).toMatchObject({ kind: 'idea', overrode: 'read_failed', failed: 'aborted' });
+  });
+
   it('rule 3: the same find answer on a form with no read and on one read as an idea sends the same words, and gives the same form but for the route, its cost and the time', async () => {
     const run = async (withRead) => {
       env = seed();
@@ -253,6 +293,8 @@ describe('a read that fails is an idea (the plan\'s Q2: 200, never 504; it costs
     expect([r.body.form.stepsUsed, r.body.form.steps, r.body.form.failedSteps, r.body.form.searches, r.body.form.costUsd]).toEqual([0, [], [], 0, cost]);
     expect(sessionDoc(id).stepsUsed ?? 0).toBe(0);
     expect(sessionDoc(id).lastStep).toMatchObject({ status: 'completed' });
+    // a call was made: it counts on the player's day and the app's, never refunded (Q-G; review DWC-7)
+    expect([quotaDoc(UID).stepCalls, quotaDoc('_global').stepCalls]).toEqual([1, 1]);
     searched();
     state.turnQueue.push(FIND());
     const next = await stepForm(id, 1);
@@ -285,10 +327,18 @@ describe('a read that fails is an idea (the plan\'s Q2: 200, never 504; it costs
     expect(sessionDoc(id).form.route).toEqual({ state: 'unread' });
     expect(sessionDoc(id).form.failedSteps).toEqual([]);
     expect(sessionDoc(id).lastStep).toMatchObject({ stepId: uuid(100), status: 'failed' });
+    // the call it paid for stays in the form's cost and in the record's telemetry; its counters do not move (review DWA-7)
+    expect(sessionDoc(id).form.costUsd).toBe(0.001);
+    expect([sessionDoc(id).form.stepsUsed, sessionDoc(id).stepsUsed ?? 0, sessionDoc(id).form.steps]).toEqual([0, 0, []]);
+    const telemetry = () => env.doc(`researchWork/${sessionDoc(id).researchWorkId}`).telemetry;
+    expect(telemetry()).toMatchObject({ attempts: 1, failures: 1 });
+    expect(quotaDoc(UID).stepCalls).toBe(1);
     state.turnQueue.push(readTurn('idea'));
     const again = await stepForm(id, 101);
     expect(again.statusCode).toBe(200);
     expect(again.body.form.route).toMatchObject({ state: 'read', kind: 'idea', stepId: uuid(101) });
+    expect(again.body.form.costUsd).toBe(0.002);
+    expect(telemetry()).toMatchObject({ attempts: 2, failures: 1, completions: 1 });
   });
 });
 
@@ -301,8 +351,17 @@ describe('the routes off idea (build prompt 3.3, 3.4)', () => {
     expect(state.retrievals).toEqual([]);
     expect(state.turns).toHaveLength(1);
     expect(r.body.form).toMatchObject({ state: 'incomplete', next: 'done', blocked: 'not_researchable', candidates: [], choice: null, stepsUsed: 0, searches: 0 });
-    expect(r.body.form.route).toMatchObject({ kind: 'none', noneKind: 'not_research', shown: FORM_NONE_LINES.not_research, line: 'Buy NVDA now.' });
+    expect(r.body.form.route).toMatchObject({ kind: 'none', noneKind: 'not_research', shown: FORM_NONE_LINES.not_research });
     const s = sessionDoc(id);
+    // stored, never sent: not in the answer, nor in the GET read-back (review DWA-2)
+    expect(s.form.route.line).toBe('Buy NVDA now.');
+    expect(r.body.form.route).not.toHaveProperty('line');
+    expect(JSON.stringify(r.body)).not.toContain('Buy NVDA');
+    const back = await get({ sessionId: id });
+    expect(back.statusCode).toBe(200);
+    expect(back.body.form.route).toMatchObject({ kind: 'none', shown: FORM_NONE_LINES.not_research });
+    expect(JSON.stringify(back.body)).not.toContain('Buy NVDA');
+    expect(without(back.body.form, ['route'])).toEqual(without(s.form, ['route']));
     const partner = s.exchanges.filter((e) => e.who === 'partner');
     expect(partner).toHaveLength(1);
     expect(partner[0]).toMatchObject({ kind: 'step', text: FORM_NONE_LINES.not_research, intent: 'form', stepId: uuid(100) });
@@ -346,6 +405,34 @@ describe('the routes off idea (build prompt 3.3, 3.4)', () => {
     expect(a.body.form).toMatchObject({ flow: { payers: [], bought: '', paid: [] }, premise: { state: 'not_applicable' }, stepsUsed: 1, next: 'choose' });
     expect(a.body.form.steps.map((s) => s.kind)).toEqual(['area']);
     expect(a.body.form.costUsd).toBe(Math.round((0.001 + 0.03 + 0.005) * 1e6) / 1e6);
+  });
+
+  it.each([
+    ['none', 'What do you think about Deere, or nothing?', { noneKind: 'too_loose', plain: 'Too loose.' }],
+    ['direction', 'I like Deere and farm machines.', { area: 'farm machines' }],
+  ])('review DWC-1: the model\'s %s, overridden to an idea, writes no exchange and runs find next', async (said, sentence, extra) => {
+    const id = await openSentence(sentence);
+    state.turnQueue.push(readTurn(said, extra));
+    const r = await stepForm(id, 100);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.form.route).toMatchObject({ kind: 'idea', said, overrode: 'names_company' });
+    expect(r.body.form).toMatchObject({ state: 'running', next: 'step', stepsUsed: 0 });
+    expect(sessionDoc(id).exchanges.filter((e) => e.who === 'partner')).toEqual([]);
+    searched();
+    state.turnQueue.push(FIND());
+    const f = await stepForm(id, 1);
+    expect(f.statusCode, JSON.stringify(f.body)).toBe(200);
+    expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.find);
+  });
+
+  it.each([
+    ['direction', AREA_WORDS, { area: 'AI chips and servers' }],
+    ['one_company', 'What about Deere?', { company: { name: 'Deere', symbol: 'DE' } }],
+  ])('review DWC-4: a %s read writes no exchange', async (kind, sentence, extra) => {
+    const id = await openSentence(sentence);
+    state.turnQueue.push(readTurn(kind, extra));
+    expect((await stepForm(id, 100)).body.form.route.kind).toBe(kind);
+    expect(sessionDoc(id).exchanges.filter((e) => e.who === 'partner')).toEqual([]);
   });
 
   it('a direction with no listed seller ends in the area\'s own honest line', async () => {

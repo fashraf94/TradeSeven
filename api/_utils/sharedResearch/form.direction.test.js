@@ -17,7 +17,7 @@ import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import {
   openingFormOf, readFormInput, formStepKindOf, awaitingReadOf, formReadOf, isDirectionForm, checkFormTurn, settleFormStep, failedFormStep, chooseIn,
-  formSymbolsOf, NOT_RESEARCHED,
+  formSymbolsOf, NOT_RESEARCHED, formViewOf,
 } from './form.js';
 import { formRouteOf } from './formRoute.js';
 import { FORM_NO_LISTED_PAID, FORM_NO_AREA_SELLER, FORM_NONE_LINES } from './formWords.js';
@@ -65,6 +65,31 @@ const nvdaLink = { tempId: 't1', kind: 'relationship', fact: 'Nvidia sells GPUs 
 const nvda = { name: 'Nvidia', symbol: 'NVDA', role: 'Product owner', sells: 'Nvidia sells GPUs that AI data center builders pay for.', ifRight: 'gains', link: 't1' };
 
 describe('the read on the form: no step of the form\'s', () => {
+  it('review DWA-8: a direction stores its flow as empty and its premise as not_applicable from its read on, so an area step that never lands leaves them so', () => {
+    const f = readAs('I like quantum computing stocks.', read('direction', { area: 'quantum computing' }));
+    expect(f.route.kind).toBe('direction');
+    expect(f.flow).toEqual({ payers: [], bought: '', paid: [] });
+    expect(f.premise).toMatchObject({ state: 'not_applicable', claim: null, findingId: null });
+    // the area step's prompt prints no flow for it, as before
+    expect(renderFormUser({ kind: 'area', observation: 'I like quantum computing stocks.', form: f, universe: gameUniverse })).not.toContain('Money flow so far');
+    const idea = readAs(IDEA_OBS, read('idea'));
+    expect([idea.flow, idea.premise]).toEqual([null, null]);
+  });
+
+  it('review DWA-2: formViewOf leaves out the model\'s own line and nothing else; a form with no route block, or no line, is the same object', () => {
+    const f = readAs('What do you think?', read('none', { noneKind: 'not_research', plain: 'Buy NVDA now.' }));
+    expect(f.route.line).toBe('Buy NVDA now.');
+    const v = formViewOf(f);
+    expect(v.route).not.toHaveProperty('line');
+    expect(without(v, ['route'])).toEqual(without(f, ['route']));
+    expect(without(v.route, [])).toEqual(without(f.route, ['line']));
+    const plain = openingFormOf({ text: IDEA_OBS, input: readFormInput(IDEA_OBS), universe: gameUniverse, names, nowIso: NOW });
+    expect(formViewOf(plain)).toBe(plain);
+    const unread = sentenceOf(IDEA_OBS);
+    expect(formViewOf(unread)).toBe(unread);
+    expect(formViewOf(null)).toBeNull();
+  });
+
   it('a sentence form waits for its read; a ticker form never does; a form with no route block runs as on main', () => {
     const plain = openingFormOf({ text: IDEA_OBS, input: readFormInput(IDEA_OBS), universe: gameUniverse, names, nowIso: NOW });
     expect(plain).not.toHaveProperty('route');
@@ -264,7 +289,8 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
       context: [{ name: 'Broadcom', symbol: 'AVGO', why: 'Broadcom sells custom chips.' }, { name: 'Microsoft', symbol: 'MSFT', why: 'Microsoft buys AI servers.' }, { name: 'Schneider Electric', symbol: null, why: 'A French maker of power gear.' }],
     }));
     expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed' });
-    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: "It was found in this area's search, but not as a seller into it." });
+    // words about the answer only: code never checks a search named it (review DWA-3)
+    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: 'It was named here, but not among the sellers found in this area.' });
     expect(contextOf(r.form, 'Schneider Electric')).toMatchObject({ reason: 'off_list' });
     expect(r.form.context.map((c) => c.reason)).not.toContain('not_in_flow');
   });
@@ -274,6 +300,53 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
     expect(r.form).toMatchObject({ blocked: 'no_listed_company', next: 'choose', candidates: [] });
     expect(r.text).toBe(`${FORM_NO_AREA_SELLER} Only companies off the list sell into this area.`);
     expect(r.text).not.toContain(FORM_NO_LISTED_PAID);
+  });
+
+  it('review DWC-5: a seller is never a link: listed among the sellers with no link, or a link that resolves to nothing, it is no candidate; the link step after a direction refuses a fact naming two sellers', () => {
+    const sellers = [{ name: 'Nvidia', symbol: 'NVDA' }, { name: 'Broadcom', symbol: 'AVGO' }];
+    const none = runArea(areaOut({ sellers, candidates: [{ ...nvda, link: null }] }));
+    expect(none.form.candidates).toEqual([]);
+    expect(none.form.pending.map((p) => [p.symbol, p.reason])).toEqual([['NVDA', 'link_missing']]);
+    const bad = runArea(areaOut({ sellers, candidates: [{ ...nvda, link: 'nope' }] }));
+    expect(bad.form.candidates).toEqual([]);
+    expect([...bad.form.pending, ...bad.form.context].map((p) => p.symbol)).toContain('NVDA');
+    const after = settleFormStep(none.form, { todayEt: TODAY, step: step(), findingsById: byId(none.findings), nowIso: NOW });
+    expect(after.areaSellers.map((s) => s.symbol)).toEqual(['NVDA', 'AVGO']);
+    expect(formStepKindOf(after)).toBe('link');
+    const pair = earlier(7, 'Nvidia and Broadcom sell AI chips to data center builders.');
+    const linked = checkFormTurn('link', { findings: [], links: [{ name: 'Nvidia', symbol: 'NVDA', sells: 'Nvidia sells GPUs to data center builders.', ifRight: 'gains', link: pair.findingId }], plain: 'x' },
+      ctxOf({ form: after, observation: AREA_OBS, recordFindings: [pair], prior: [7] }));
+    expect(linked.form.candidates).toEqual([]);
+    expect(contextOf(linked.form, 'NVDA')).toMatchObject({ reason: 'link_names_many' });
+  });
+
+  it.each([
+    ['a listed seller', [{ name: 'Nvidia', symbol: 'NVDA' }, { name: 'Broadcom', symbol: 'AVGO' }], null],
+    ['no listed seller (the control)', [], 'no_listed_company'],
+  ])('review DWC-11: searches spent on a direction reads its sellers as the paid side: %s', (_, sellers, blocked) => {
+    const failedArea = failedFormStep(direction(), { step: step({ failed: 'output_cut_off' }), nowIso: NOW });
+    expect([failedArea.searches, failedArea.failedSteps.length, failedArea.state]).toEqual([1, 1, 'running']);
+    const area = runArea(areaOut({ sellers, candidates: [{ ...nvda, link: null }] }), { form: failedArea });
+    const settled = settleFormStep(area.form, { todayEt: TODAY, step: step(), findingsById: byId(area.findings), nowIso: NOW });
+    expect([settled.searches, settled.pending.map((p) => p.symbol), formStepKindOf(settled)]).toEqual([2, ['NVDA'], 'link']);
+    const spent = failedFormStep(settled, { step: step({ kind: 'link', failed: 'aborted' }), nowIso: NOW });
+    expect(spent.searches).toBe(3);
+    expect(spent.notes.map((n) => n.code)).toContain('context:unsupported');
+    expect(contextOf(spent, 'NVDA')).toMatchObject({ reason: 'unsupported' });
+    expect(spent.blocked ?? null).toBe(blocked);
+  });
+
+  it('review DWC-1: a reading code overrode runs as the idea code made it, never as the model said', () => {
+    const dir = readAs('I like Nvidia and AI chips.', read('direction', { area: 'AI chips' }));
+    expect(dir.route).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'names_company' });
+    expect([isDirectionForm(dir), formStepKindOf(dir), dir.flow, dir.premise, dir.next]).toEqual([false, 'find', null, null, 'step']);
+    const none = readAs('What do you think, Apple or nothing?', read('none', { noneKind: 'too_loose' }));
+    expect(none.route).toMatchObject({ kind: 'idea', said: 'none', overrode: 'names_company' });
+    expect([none.state, none.next, none.blocked ?? null, formStepKindOf(none)]).toEqual(['running', 'step', null, 'find']);
+    expect(Object.values(none.fields).map((f) => f.reason)).not.toContain(NOT_RESEARCHED);
+    const one = readAs('What about Apple and Microsoft?', read('one_company', { company: { name: 'Apple', symbol: 'AAPL' } }));
+    expect(one.route).toMatchObject({ kind: 'idea', said: 'one_company', overrode: 'company_count' });
+    expect([one.choice, one.pass, formStepKindOf(one)]).toEqual([null, 1, 'find']);
   });
 
   it('rule F never supports a link on area: a fact naming another seller refuses the link (the control: on find, with both paid, it stands)', () => {

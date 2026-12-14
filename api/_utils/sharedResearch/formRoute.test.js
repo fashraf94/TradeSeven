@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
-import { formRouteOf, failedReadRouteOf, figureOf, NAMES_A_COMPANY } from './formRoute.js';
+import { formRouteOf, failedReadRouteOf, threwRouteOf, figureOf, NAMES_A_COMPANY } from './formRoute.js';
 import { FORM_NONE_LINES } from './formWords.js';
 import { FORM_EVENT_WORDS, FORM_ROUTES, FORM_NONE_KINDS, FORM_AREA_WORDS_MAX, FORM_READ_WORDS_VERSION, FORM_ROUTE_OVERRIDES } from '../../../src/constants/sharedResearch.js';
 
@@ -50,6 +50,19 @@ describe.each(LISTS)('always an idea (%s)', (_list, universe) => {
   });
   it('the model\'s idea is an idea, with nothing overridden', () => {
     expect(route('Memory chips are sold out because of AI servers.', read('idea'), universe)).toMatchObject({ kind: 'idea', said: 'idea', overrode: null });
+  });
+  it('review DWC-2: the model\'s idea with an area, a company and a none kind filled in is still an idea, and none of them is kept', () => {
+    const extras = { area: 'AI chips', company: { name: 'Apple', symbol: 'AAPL' }, noneKind: 'too_loose' };
+    for (const s of ['Memory chips are sold out because of AI servers.', 'What about Apple?', 'I like AI chip stocks.']) {
+      expect(route(s, read('idea', extras), universe), s).toMatchObject({ kind: 'idea', said: 'idea', overrode: null, area: null, company: null, noneKind: null, shown: null });
+    }
+  });
+  it('review DWC-10: a figure makes one company an idea too; a none reading naming a company by everyday is an idea', () => {
+    expect(route('What about Apple, up 40%?', read('one_company', { company: { name: 'Apple', symbol: 'AAPL' } }), universe)).toMatchObject({ kind: 'idea', said: 'one_company', overrode: 'figure', figure: '40%' });
+    const everyday = route('something like facebook', read('none', { noneKind: 'too_loose' }), universe);
+    expect(everyday).toMatchObject({ kind: 'idea', overrode: 'names_company' });
+    expect(everyday.named.map((n) => [n.symbol, n.by])).toEqual([['META', 'everyday']]);
+    expect(route('what about facebook?', read('one_company', { company: { name: 'Meta Platforms', symbol: 'META' } }), universe)).toMatchObject({ kind: 'one_company', company: { symbol: 'META' } });
   });
   it.each(FORM_EVENT_WORDS)('an event word ("%s") makes every other reading an idea', (word) => {
     const sentence = `I like AI stocks, ${word} like everyone.`;
@@ -93,6 +106,15 @@ describe.each(LISTS)('a direction (%s)', (list, universe) => {
     const r = route('I like quantum computing stocks.', read('direction', { area: 'quantum computing' }), universe);
     expect(r).toMatchObject({ kind: 'direction', overrode: null, area: 'quantum computing' });
     expect(r.named).toEqual(list === 'the research list' ? [{ symbol: 'QUBT', name: expect.any(String), by: 'whole' }] : []);
+  });
+  it('review DWA-6: area words that bring a figure or a listed company of their own are an idea; an area a company\'s whole name matches stands', () => {
+    for (const area of ['AI chips, a $1 trillion market', 'NVIDIA data center GPUs', 'Nvidia and AMD chips', 'chips growing 40% a year', 'facebook-style social apps']) {
+      expect(route('I like AI stocks.', read('direction', { area }), universe), area).toMatchObject({ kind: 'idea', said: 'direction', overrode: 'area_words' });
+    }
+    for (const area of ['AI chips', 'quantum computing', 'cloud computing', 'electric vehicles', 'data centers', 'GLP-1 drugs']) {
+      expect(route('I like these stocks.', read('direction', { area }), universe), area).toMatchObject({ kind: 'direction', area });
+    }
+    expect(route('waste management stocks', read('direction', { area: 'waste management' }), universe)).toMatchObject({ kind: 'direction', area: 'waste management' });
   });
   it('a direction with no area, or with area words that break an honesty rule or run long, is an idea', () => {
     expect(route('I like AI stocks.', read('direction', { area: '  ' }), universe)).toMatchObject({ kind: 'idea', overrode: 'unrecognised' });
@@ -170,5 +192,12 @@ describe('the stored route block', () => {
   });
   it('a read whose decision could not run is an idea with its reason (failedReadRouteOf)', () => {
     expect(failedReadRouteOf('route_threw')).toMatchObject({ state: 'read', kind: 'idea', said: null, overrode: 'read_failed', failed: 'route_threw', named: [] });
+  });
+  it('review DWA-9: a decision that threw keeps the model\'s reading and every name, and is an idea', () => {
+    const r = threwRouteOf({ sentence: 'I like Nvidia and waste management stocks.', turn: read('direction', { area: 'AI chips' }), universe: gameUniverse });
+    expect(r).toMatchObject({ kind: 'idea', overrode: 'read_failed', failed: 'route_threw', said: 'direction' });
+    expect(r.named.map((n) => [n.symbol, n.by])).toEqual([['NVDA', 'strict'], ['WM', 'whole']]);
+    expect(threwRouteOf({ sentence: 'x', turn: read('sideways'), universe: gameUniverse }).said).toBeNull();
+    expect(threwRouteOf({ sentence: 'x', turn: { ok: false, reason: 'aborted' }, universe: gameUniverse }).said).toBeNull();
   });
 });

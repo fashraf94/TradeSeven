@@ -75,10 +75,10 @@ import { FORM_SCHEMA_ID, FORM_SHAPE, FORM_INTENT, FORM_STEP_MAX, FORM_STEP_OUTPU
 // beta task 1.5, a typed direction as a way in: the read step (its own request) and the area step, on the form's switch
 import { FORM_READ_MODEL_MS, FORM_READ_OUTPUT_TOKENS } from '../../src/constants/sharedResearch.js';
 import { recordRead } from '../_utils/sharedResearch/store.js';
-import { awaitingReadOf, formReadOf } from '../_utils/sharedResearch/form.js';
+import { awaitingReadOf, formReadOf, formViewOf } from '../_utils/sharedResearch/form.js';
 import { buildFormReadSystemPrompt, renderFormReadUser } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_READ_SCHEMA, FORM_AREA_SCHEMA } from '../_utils/sharedResearch/formSchema.js';
-import { formRouteOf, failedReadRouteOf } from '../_utils/sharedResearch/formRoute.js';
+import { formRouteOf, threwRouteOf } from '../_utils/sharedResearch/formRoute.js';
 import { sharedResearchFormOnFor } from '../_utils/sharedResearch/gate.js';
 import { shapeIn } from '../_utils/sharedResearch/store.js';
 import { etDateOf } from '../_utils/sharedResearch/session.js';
@@ -261,7 +261,7 @@ async function handleGet(req, res, { db, uid, frame = false }) {
   // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
   if (shapeIn(session) === FORM_SHAPE) {
     return res.status(200).json({
-      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies, form: session.form ?? null, next: session.form?.next ?? null, quota: quotaViewOf(day),
+      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies, form: formViewOf(session.form ?? null), next: session.form?.next ?? null, quota: quotaViewOf(day),
     });
   }
   if (shapeOf(session) === 'builder') {
@@ -1082,7 +1082,7 @@ async function formAnswer(res, db, { session, record, day, replay = false, statu
     session: sessionViewOf(session),
     record: projectionOf(record, { lines: latestLinesOf(session), nowIso: new Date().toISOString() }),
     companies,
-    form: session.form ?? null,
+    form: formViewOf(session.form ?? null), // beta task 1.5: the model's own line is never sent (review DWA-2)
     next: session.form?.next ?? null,
     quota: quotaViewOf(day),
     ...(replay ? { replay: true } : {}),
@@ -1348,7 +1348,7 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     decided = formRouteOf({ sentence: observation, turn, universe });
   } catch (err) {
     console.error('[shared-research] the form route threw:', err?.message || err);
-    decided = failedReadRouteOf('route_threw');
+    decided = threwRouteOf({ sentence: observation, turn, universe });
   }
   const route = {
     ...decided, stepId, calls: turn?.attempts ?? 0, costUsd: Math.round((turn?.costUsd ?? 0) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
@@ -1379,8 +1379,14 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     const cancellation = code === 'summary_conflict' || err?.extra?.cancellation === true;
     const reason = cancellation || err?.researchRecord ? code : 'persist_failed';
     const atIso = new Date().toISOString();
-    // no form update: a lost read leaves the form waiting for its read, its failed steps untouched
-    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null });
+    // a lost read leaves the form waiting for its read, its counters and failed steps untouched (Q3); a call it paid for
+    // stays in the form's cost (Q-F, as ruling R1 keeps a failed step's) and in the record's telemetry (review DWA-7)
+    const lostCost = Number.isFinite(turn?.costUsd) ? turn.costUsd : 0;
+    const keepCost = lostCost > 0 ? (f) => ({ ...f, costUsd: Math.round((f.costUsd + lostCost) * 1e6) / 1e6 }) : null;
+    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null, formFailed: keepCost });
+    if (turn) {
+      await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
+    }
     const pending = turn ? captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn, outcome: 'failure', failureReason: reason, notes })) : null;
     const after = await readInvestigation(db, { uid, sessionId }).catch(() => ({ session, record }));
     return formAnswer(res, db, { session: after.session, record: after.record, day, status: cancellation || err?.researchRecord ? 409 : 500, extra: { error: 'step_failed', reason } }, pending, settleBy);

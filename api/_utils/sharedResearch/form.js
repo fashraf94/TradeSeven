@@ -381,7 +381,19 @@ export function formReadOf(form, route, { names = {}, nowIso }) {
     const fields = Object.fromEntries(FORM_FIELDS.map((k) => [k, { ...form.fields[k], state: 'not_verified', reason: NOT_RESEARCHED }]));
     return { ...read, fields, blocked: 'not_researchable', state: 'incomplete', next: 'done' };
   }
+  // a direction has no money flow and no premise to check (3.3), from its read on, however its area step ends (review
+  // DWA-8); the area step's prompt prints a flow only when it names a company, so it reads as it did
+  if (route.kind === 'direction') return { ...read, flow: { payers: [], bought: '', paid: [] }, premise: { ...AREA_PREMISE } };
   return read;
+}
+
+/**
+ * The form as an answer or a read-back carries it to the player: the model's own line on the route block is stored and
+ * never sent (the plan's ruling on Q-H; review DWA-2). A form with no route block, or none with a line, is the same object.
+ */
+export function formViewOf(form) {
+  if (!form?.route || !Object.prototype.hasOwnProperty.call(form.route, 'line')) return form;
+  return { ...form, route: Object.fromEntries(Object.entries(form.route).filter(([k]) => k !== 'line')) };
 }
 
 // ── lines the player reads: whole units, checked alone (rule 7, faults 4 to 6) ──
@@ -739,9 +751,9 @@ const CONTEXT_REASONS = Object.freeze({
   over_limit: 'Only three candidates are kept.',
   loses: 'It does not gain if your idea is right.',
   // beta task 1.5, the area step: a seller its answer found on the session's list (the plan's ruling on Q-C), and any
-  // other name it kept as context, which the sellers list does not show selling into the area
+  // other name it kept as context, which its sellers list does not name (words about the answer only: review DWA-3)
   area_not_proposed: 'It sells into this area, but it was not proposed as a candidate.',
-  area_not_seller: 'It was found in this area\'s search, but not as a seller into it.',
+  area_not_seller: 'It was named here, but not among the sellers found in this area.',
 });
 const contextWhyOf = (reason, detail) => (reason === 'unsupported' || reason === 'link_names_many' ? LINK_REASONS[detail] ?? 'Its link is not supported by a sourced fact.' : CONTEXT_REASONS[reason]);
 /**

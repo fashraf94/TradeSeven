@@ -4,7 +4,7 @@
 // cases, the driver on the route with the dry run's fakes, the counts and bars, the market snapshot, the blind packet's
 // form text. The first two sittings' own rows are in e2.test.js, unchanged but for the sitting list.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,7 +52,10 @@ const { buildMarketSnapshot, saveMarketSnapshot, closeDayBefore } = await import
 
 const deps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
 const quiet = () => {};
-const tmpRoot = (tag) => mkdtempSync(path.join(os.tmpdir(), `e2-form-${tag}-`));
+// every folder a row makes is taken away once the file's rows are done (review DWC-17: read-a's control alone writes ~576 files)
+const TMP_ROOTS = [];
+const tmpRoot = (tag) => { const d = mkdtempSync(path.join(os.tmpdir(), `e2-form-${tag}-`)); TMP_ROOTS.push(d); return d; };
+afterAll(() => { for (const d of TMP_ROOTS) rmSync(d, { recursive: true, force: true }); });
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 /** Beta task 1.5: is this session's form still waiting for its read (its next step request is the read)? */
 const awaitingReadIn = async (sessionId) => (await seam.db.collection('sharedResearchSessions').doc(String(sessionId)).get()).data()?.form?.route?.state === 'unread';
@@ -1985,6 +1988,35 @@ describe('beta task 1.5: the 504 rule (the exam owner\'s Q-E): any 504 is sent a
     expect(resentWhyOf(first)).not.toMatch(/answered a 504/);
   });
 
+  it('review DWC-8: a 504 on the read after a whole reply is sent again once; the first try keeps the reply', async () => {
+    plant.seen.clear();
+    const out = await runExam(plant({ on: 'read', afterReply: true }), any504({ outRoot: tmpRoot('a504-read-whole'), caseIds: ['S1'] }));
+    const first = readJson(path.join(out.dir, 'records', 'S1-r1.first-try.json'));
+    expect(first.read).toMatchObject({ status: 504, reason: 'deadline' });
+    expect(first.read.sends.filter((x) => x.sent)).toHaveLength(1); // the call was made and its reply arrived
+    expect([first.steps, first.stop]).toEqual([[], 'read_504_deadline']);
+    expect(out.resent).toEqual([{ id: 'S1-r1', why: 'the route answered a 504 (read, 504 deadline)' }]);
+    expect(out.facts[0].incomplete).toBe(null);
+  });
+
+  it('review DWC-8: in a read-a sitting a 504 on the read sends the form again once and the page lists it; a second 504 leaves it not counted, named in the first paragraph', async () => {
+    const c = RA.readACasesOf().find((x) => x.type === 'clear_seller');
+    const base = { mode: 'dry', script: 'follow', runs: [1], log: quiet, sitting: 'read-a', caseIds: [c.id] };
+    plant.seen.clear();
+    const once = await runExam(plant({ on: 'read', afterReply: true }), { ...base, outName: 'once', outRoot: tmpRoot('ra504-once') });
+    const why = 'the route answered a 504 (read, 504 deadline)';
+    expect(once.resent).toEqual([{ id: `${c.id}-r1`, why }]);
+    expect(existsSync(path.join(once.dir, 'records', `${c.id}-r1.first-try.json`))).toBe(true);
+    expect(once.readings.counted).toBe(1);
+    const page = readFileSync(path.join(once.dir, 'read-a.md'), 'utf8');
+    expect(page.split('## Beside the readings')[0]).toContain(`${c.id}-r1 (${why})`);
+    plant.seen.clear();
+    const twice = await runExam(plant({ on: 'read', afterReply: false, times: 2 }), { ...base, outName: 'twice', outRoot: tmpRoot('ra504-twice') });
+    expect([twice.resent.length, twice.readings.counted]).toEqual([1, 0]);
+    const first = readFileSync(path.join(twice.dir, 'read-a.md'), 'utf8').split('## Beside the readings')[0];
+    expect(first).toMatch(new RegExp(`${c.id}-r1: read: 504`));
+  });
+
   it('route504Of names the read and every step the route answered 504, in order', () => {
     expect(FC5.route504Of({ read: { sent: true, status: 504, reason: 'deadline' }, steps: [{ n: 1, sent: true, status: 200 }, { n: 2, sent: true, status: 504, reason: 'aborted' }] })).toBe('read, 504 deadline; step 2, 504 aborted');
     expect(FC5.route504Of({ read: { sent: true, status: 200 }, steps: [{ n: 1, sent: false }] })).toBe(null);
@@ -2149,6 +2181,18 @@ describe('beta task 1.5: measurement one, read-a (the read alone on the six comm
     const { FORM_NONE_LINES } = await import('../../../../api/_utils/sharedResearch/formWords.js');
     const rec = { stored: { session: { exchanges: [{ who: 'partner', kind: 'step', text: FORM_NONE_LINES.market_view }, { who: 'partner', kind: 'step', text: `${FORM_NONE_LINES.too_loose} Its own words.` }] } } };
     expect(CO5.partnerWordsOf(rec)).toEqual(['Its own words.']);
+  });
+
+  it('review DWC-7: a read whose call failed is counted, a failed read and an idea; the failed send never cuts the form', async () => {
+    const c = CASES_A.find((x) => x.type === 'clear_seller');
+    const hangUp = () => { throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' }); };
+    const out = await runExam(deps, { mode: 'dry', script: 'follow', outName: 'failed', runs: [1], log: quiet, sitting: 'read-a', outRoot: tmpRoot('read-a-failed'), caseIds: [c.id], dryModel: fakeFormModel({ read: hangUp }) });
+    const rec = readJson(path.join(out.dir, 'records', `${c.id}-r1.json`));
+    expect(rec.read.sends.filter((x) => x.sent && x.error).length).toBeGreaterThan(0);
+    expect([rec.read.status, rec.stop]).toEqual([200, 'read_only']);
+    const f = out.facts.find((x) => x.id === `${c.id}-r1`);
+    expect([f.incomplete, f.research.kind]).toEqual([null, 'idea']);
+    expect([out.readings.counted, out.readings.failedReads.count]).toEqual([1, 1]);
   });
 
   it('dry, planted: an F or U case read as a direction, a B case as one company and three S cases as none fire R-1, R-2 and R-3', async () => {

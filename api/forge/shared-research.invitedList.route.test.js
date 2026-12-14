@@ -285,7 +285,8 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     state.universe = 'on';
     const o = await openForm(sentence, 'req-s-1');
     expect(o.body.form.input.read).toBe('sentence');
-    await readAsIdea(o.body.session.sessionId);
+    // the read ran on the session's own list: on the research list it names Arista Networks (review DWC-3)
+    expect((await readAsIdea(o.body.session.sessionId)).body.form.route.named.map((n) => n.symbol)).toEqual(['ANET']);
     searched();
     state.turnQueue.push(FIND());
     const p1 = await stepForm(o.body.session.sessionId, 1);
@@ -308,7 +309,7 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
     // the same answer on a game-list form (opened at 'founder'): Arista Networks is not kept
     state.universe = 'founder';
     const g = await openForm(sentence, 'req-s-2');
-    await readAsIdea(g.body.session.sessionId, 101);
+    expect((await readAsIdea(g.body.session.sessionId, 101)).body.form.route.named).toEqual([]);
     searched();
     state.turnQueue.push(FIND());
     const q1 = await stepForm(g.body.session.sessionId, 2);
