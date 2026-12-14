@@ -77,7 +77,7 @@ Severity is the lens's; the verdict is the refuter's. In brackets: the planted b
 | KA-7 | reading | AGREE | A ticker on neither stock list makes a pair the form cannot show; tickers were not stripped of invisible characters. | Kept in the record, kept off the form (`offList`, `dropped`). Tickers, payee and payer are now stripped like every other text (R3-06 to R3-08). |
 | KA-8 | reading | AGREE once written | The swap is not free of test edits. | The swap steps below list the rows that pin rev 1.1 and must be edited with a new file. |
 | KB-1 | important | CONFIRMED, FIXED | A customer link's sentence named the chosen stock by its stored name, not the name the form shows. | The route hands the reader the chosen stock's name as the form shows it (`form.choice.name`) beside the names it read. Rows for an agent's pick renamed after the choice and for a player's pick (G31, H20, R3-18). |
-| KB-2 | reading | AGREE | Whether the companies both sources found count toward the map's places. | Built: they do. The other reading changes no saved form (below). A question for the founder. |
+| KB-2 | reading | AGREE that it is the founder's | Whether the companies both sources found count toward the map's places. RB: the letter of go.txt item 4 leans toward not counting them. | Built: they do, as under the prompt's R1, which Phase 0 offered R2 as an addition to. The other reading changes no saved form. A question for the founder (below). |
 | KB-3 | important (latent) | CONFIRMED, FIXED | The map's peers were read in the step's own earnings request, so a failure caused by a map symbol could take the agent's own dates away and move the next check later. | The route reads the map's symbols in a second request; `earningsWithMapOf` (`form.js:1151`) adds their dates only when both reads succeed. A route fuzz of 300 cases: 15 later on the old head, 0 on the fixed (G26 to G30). |
 | KB-4 | reading | AGREE (separate task) | GOOG and GOOGL count as two companies. | Left for a separate task. |
 | KB-5 | nit | CONFIRMED, FIXED | A date that was not a calendar day could order a peer. | Kept only when it is a calendar day once trimmed, in both files (G20 to G22, R3-10). |
@@ -339,9 +339,14 @@ A later customer-links file (the 203-company file) goes in with no new code:
 
 ## For the founder: readings, left as built
 
-1. **R2's room (KB-2).** "The map's other peers then take at most two places when the agent has a peer the map does
-   not give, or three otherwise." Built: the companies both found count toward those places. The other reading gives
-   the map up to two places on top of them. On the 166 saved forms the two readings give the same peers.
+1. **R2's room (KB-2).** go.txt item 4: "The map's other peers then take at most two places when the agent has a peer
+   the map does not give, or three otherwise." Built: the companies both found count toward those places, so the
+   form holds at most two map peers in all when the agent has a peer of its own. Why: the prompt's own default (R1,
+   §6) gives the map "at most two of the three places", which counts a company both found, and the Phase 0 report
+   offered R2 as R1 plus the credit to both ("On these forms R2 shows the same companies as R1"). Read alone, the
+   letter of item 4 leans the other way, as refuter RB said: up to two map-only peers on top of those both found. On
+   the 166 saved forms the two readings give the same peers, so the founder can rule either way at no cost to this
+   record.
 2. **The number as written (RA-1).** 5a approved the words "as written". The build now prints the file's own value
    and never rounds; a value with more than two decimals, or a floor at 100 or above, gets the approved no-number
    sentence. All 14 rows print as before.
