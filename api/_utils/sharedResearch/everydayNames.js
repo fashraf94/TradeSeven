@@ -32,6 +32,7 @@ export const EVERYDAY_NAMES = Object.freeze([
   ['Disney', 'DIS', 'The everyday name of The Walt Disney Company.'],
   ['Exxon', 'XOM', 'The everyday short name of Exxon Mobil.'],
   ['ExxonMobil', 'XOM', 'Exxon Mobil written as one word.'],
+  ['Exxon Mobil', 'XOM', 'The company\'s name as people write it, in two words; the list holds it as "ExxonMobil Holdings" (beta task 1.6, C6).'],
   ['Lilly', 'LLY', 'The everyday short name of Eli Lilly.'],
   ['Raytheon', 'RTX', 'RTX Corporation was Raytheon Technologies until 2023.'],
   ['Toyota', 'TM', 'The everyday name of Toyota Motor.'],

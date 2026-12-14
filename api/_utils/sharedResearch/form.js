@@ -38,7 +38,11 @@ import {
 } from './stepSchema.js';
 import { gameUniverse, resolveSymbol, nameAsTickerOf, isSameCompany, namesCompany, coreNameOf, splitRole } from './companies.js';
 import { EVERYDAY_NAMES } from './everydayNames.js';
-import { lookupGameName, lookupKeyOf, lookupName, soleRunsOf, isEverydayNameOf } from './sessionUniverse.js';
+import {
+  lookupGameName, lookupKeyOf, lookupName, soleRunsOf, isEverydayNameOf, lookupFullName, lookupShareClassName, fullNameKeyOf, formsAlikeOf,
+  symbolsHoldingWord,
+} from './sessionUniverse.js';
+import { LOWER_CASE_NAMES } from './lowerCaseNames.js';
 import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
 import { researchNameOf } from '../researchUniverse.js';
 import { proposedQuestionOf } from './investigationQuestion.js';
@@ -113,7 +117,7 @@ export function displayNameOf(symbol, names = {}) {
 /**
  * A company named in words → its symbol on the session's list (fault 1): the game list's names data on a game-list
  * session; on a research session the research lookup first, then the game list's names when no research-only company
- * shares them. Exactly one company, or none.
+ * shares them. Exactly one company, or none. The player's typed input reads this one (readFormInput), as before.
  */
 function symbolByName(name, universe) {
   const n = clean(name);
@@ -124,8 +128,35 @@ function symbolByName(name, universe) {
   return found ? resolveSymbol(found, universe) : null;
 }
 
+/**
+ * A company the MODEL named in words → its symbol (companyOf): symbolByName, then, only where it gives none (beta task
+ * 1.6, 3.2), a full listed name is its own company on every list, its company-form words read alike ("Apple Inc.",
+ * "Packaging Corporation of America": sessionUniverse.js lookupFullName); then a name that is the one name of a
+ * company's share classes gives the ordinary share the table names ("McCormick" → MKC, "Alphabet" → GOOGL:
+ * lookupShareClassName, ruling C7). Never the player's typed input (readFormInput keeps symbolByName, ruling C10).
+ */
+function symbolByModelName(name, universe) {
+  const found = symbolByName(name, universe);
+  if (found) return found;
+  const n = clean(name);
+  if (!n) return null;
+  const research = universe?.research === true;
+  const wider = lookupFullName(n, { research }) ?? lookupShareClassName(n, { research });
+  return wider ? resolveSymbol(wider, universe) : null;
+}
+
 /** A name with its words in brackets removed: "WM (Waste Management)" → "WM". */
 const outsideBracketsOf = (name) => clean(String(name ?? '').replace(/\s*\([^)]*\)\s*/g, ' '));
+/** The words before a name's first comma, when a note follows it and no bracket comes first; else null (beta task 1.6, C2). */
+const commaHeadOf = (name) => {
+  const m = /^([^,()]+),\s*\S/.exec(String(name ?? ''));
+  return m ? clean(m[1]) : null;
+};
+/** Is this text the symbol's whole listed name, as either lookup key reads it ("Match Group" for Match Group Inc)? */
+const isWholeListedNameOf = (text, symbol, names = {}) => {
+  const listed = displayNameOf(symbol, names);
+  return lookupKeyOf(text) !== '' && (lookupKeyOf(text) === lookupKeyOf(listed) || fullNameKeyOf(text) === fullNameKeyOf(listed));
+};
 
 /**
  * A company the model wrote as `{ name, symbol }` → `{ name, symbol }` on the session's list, or with symbol null. A
@@ -136,16 +167,22 @@ const outsideBracketsOf = (name) => clean(String(name ?? '').replace(/\s*\([^)]*
  * brackets removed is tried by the same test — the identity test, then the name lookups — and the symbol stands when
  * that name is the company: a name that would have passed had it been written without its note. Never the bracketed
  * words alone: "Meta Materials (META)" is not Meta Platforms, and stays refused.
+ *
+ * Beta task 1.6 (3.2, ruling C2): ON A RESEARCH SESSION ONLY, a name followed by a note after a comma keeps its symbol
+ * when the words before the first comma are that symbol's whole listed name, its company-form words read alike ("Match
+ * Group, the company behind Tinder" with MTCH). Never a part of the name, never the note. A KNOWN DIFFERENCE BETWEEN THE
+ * TWO LISTS: a game-list session keeps the behaviour Gate A was read on, so there such a name still loses its symbol.
  */
 export function companyOf(raw, { universe = gameUniverse, names = {} } = {}) {
   const name = clean(raw?.name).slice(0, 120);
   let symbol = resolveSymbol(clean(raw?.symbol), universe);
-  const isIt = (n, s) => isSameCompany(n, { symbol: s, name: displayNameOf(s, names) }, universe) || (symbolByName(n, universe) ?? nameAsTickerOf(n, universe)) === s;
+  const isIt = (n, s) => isSameCompany(n, { symbol: s, name: displayNameOf(s, names) }, universe) || (symbolByModelName(n, universe) ?? nameAsTickerOf(n, universe)) === s;
   if (symbol !== null && name && !isSameCompany(name, { symbol, name: displayNameOf(symbol, names) }, universe)) {
     const outside = outsideBracketsOf(name);
-    if (!(outside && outside !== name && isIt(outside, symbol))) symbol = null;
+    const head = universe?.research === true ? commaHeadOf(name) : null;
+    if (!(outside && outside !== name && isIt(outside, symbol)) && !(head && isWholeListedNameOf(head, symbol, names))) symbol = null;
   }
-  if (symbol === null && name) symbol = symbolByName(name, universe) ?? nameAsTickerOf(name, universe);
+  if (symbol === null && name) symbol = symbolByModelName(name, universe) ?? nameAsTickerOf(name, universe);
   return { name: symbol ? displayNameOf(symbol, names) : name, symbol };
 }
 
@@ -535,6 +572,84 @@ export function namesStockOf(text, { symbol, name }) {
   return soleRunsOf(name, symbol).some((run) => (run.includes(' ') || alone(run)) && holdsRun(spelled, run, { capital: capitalOf(name), own }));
 }
 
+// ── beta task 1.6 (3.1): which listed companies the player's sentence names ──────────────────────────────────────────
+
+const LOWER_CASE_WORDS_OF = new Map();
+for (const [word, symbol] of LOWER_CASE_NAMES) LOWER_CASE_WORDS_OF.set(symbol, [...(LOWER_CASE_WORDS_OF.get(symbol) ?? []), word]);
+
+/**
+ * Share-type and company-form words, one by one: the words of the tails companies.js coreNameOf and sessionUniverse.js
+ * lookupKeyOf drop from a name ("Inc", "Corporation", "Holdings", "Class A", "Common Stock", "ADR"), with "companies"
+ * and "series". companiesNamedBy never reads one as a word of a name (the plan's go): the strict name test reads runs
+ * such as "corporation of america" (Oil-Dri) or "inc a" (Under Armour), so its reading counts only where it still holds
+ * with each of these words taken out. Rule F keeps the strict test as it is.
+ */
+const NAME_FORM_WORDS = new Set(['inc', 'incorporated', 'corp', 'corporation', 'co', 'company', 'companies', 'ltd', 'limited', 'plc', 'holding',
+  'holdings', 'group', 'nv', 'sa', 'ag', 'se', 'llc', 'lp', 'class', 'series', 'common', 'ordinary', 'stock', 'stocks', 'share', 'shares', 'adr',
+  'ads', 'depositary', 'receipts', 'unit', 'units']);
+/** A text with each share-type or company-form word as a word no listed name holds, so no run of a name reads across it. */
+const withoutFormWordsOf = (text) => String(text ?? '').replace(/\p{L}+/gu, (w) => (NAME_FORM_WORDS.has(w.toLowerCase()) ? '0x0' : w));
+
+/**
+ * How a text names one listed company, on the reading of rulings C1 and C4 (beta task 1.6, the exam owner's and the
+ * plan's, Dec 13 2026), or null:
+ *   'strict'      the strict name test reads it (namesStockOf): its symbol in capitals, its whole listed name with its
+ *                 capital, a listed everyday name, or a run of its name no other listed name holds — and still reads it
+ *                 with every share-type and company-form word taken out (withoutFormWordsOf);
+ *   'everyday'    a listed everyday name in any case ("google");
+ *   'whole'       its whole listed name of two or more words in any case, on either list, its company-form words read
+ *                 alike ("home depot", "packaging corporation of america");
+ *   'lower case'  a word of the hand list (lowerCaseNames.js) in any case: a game company's one-word name or symbol that
+ *                 is no ordinary word ("microsoft", "msft").
+ * Never a symbol in lower case that the hand list leaves off ("are", "now"), a research-only company's single word in lower
+ * case, a single word from inside a longer name in lower case ("companies", "stores"), or a share-type or company-form
+ * word as a word of a name ("stock", "common", "class", "corporation"): each run is read whole, and only where it is not
+ * inside another listed company's longer name.
+ */
+function nameReadingOf(text, { symbol, name }) {
+  if (namesStockOf(text, { symbol, name }) && namesStockOf(withoutFormWordsOf(text), { symbol, name })) return 'strict';
+  const spelled = spelledOf(text);
+  const own = (at, run) => !inAnotherName(spelled, at, run, symbol);
+  if (EVERYDAY_NAMES.some(([everyday, s]) => s === symbol && holdsRun(spelled, lookupKeyOf(everyday), { own }))) return 'everyday';
+  const alike = formsAlikeOf(spelled);
+  const ownAlike = (at, run) => !inAnotherName(alike, at, run, symbol);
+  const wholes = [formsAlikeOf(lookupKeyOf(name)), fullNameKeyOf(name)].filter((run) => run.includes(' '));
+  if (wholes.some((run) => holdsRun(alike, run, { own: ownAlike }))) return 'whole';
+  if ((LOWER_CASE_WORDS_OF.get(symbol) ?? []).some((word) => holdsRun(spelled, word, { own }))) return 'lower case';
+  return null;
+}
+
+/**
+ * Beta task 1.6, 3.1: WHICH LISTED COMPANIES DOES THE PLAYER'S SENTENCE NAME? Every company on the session's list (the
+ * 228 on a game-list session; the research list on a research session) that the sentence names by nameReadingOf, as
+ * `{ symbol, name, by }`, by symbol; `names` as the form's (displayNameOf). A name several share classes share names every class ("McCormick": MKC and MKC-V;
+ * "Alphabet": GOOG and GOOGL) and is never refused here. The form's named_by_player rule reads this, and rule F reads it
+ * on top of main's two tests (passOneOf); task 1.5 reads it for the player's own names.
+ */
+export function companiesNamedBy(sentence, { universe = gameUniverse, names = {} } = {}) {
+  const text = String(sentence ?? '');
+  if (!text.trim()) return [];
+  // the companies worth reading: every listed company one of whose name's words, or everyday name's words, is a word of
+  // the sentence, and every listed symbol the sentence holds as a word in any case — a superset; each is read below
+  const research = universe?.research === true;
+  const words = new Set(lowerKeepingIndex(spelledOf(text)).split(' ').filter(Boolean));
+  const worth = new Set();
+  for (const word of words) for (const symbol of symbolsHoldingWord(word, { research })) worth.add(symbol);
+  for (const [everyday, symbol] of EVERYDAY_NAMES) if (lookupKeyOf(everyday).split(' ').some((w) => words.has(w))) worth.add(symbol);
+  for (const token of text.split(/[^A-Za-z0-9.-]+/)) {
+    const symbol = resolveSymbol(token.replace(/^[.-]+|[.-]+$/g, ''), universe);
+    if (symbol) worth.add(symbol);
+  }
+  const out = [];
+  for (const symbol of worth) {
+    if (!universe.has(symbol) || (typeof universe.retired === 'function' && universe.retired(symbol))) continue;
+    const name = displayNameOf(symbol, names);
+    const by = nameReadingOf(text, { symbol, name });
+    if (by) out.push({ symbol, name, by });
+  }
+  return out.sort((a, b) => (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
+}
+
 /**
  * Does the finding `ref` names support `company`'s link (prompt §2.1)? From this step's search, or a finding already on
  * the record named by its id — current, verified, from a search in this session, and about this one company: the same
@@ -699,7 +814,15 @@ function passOneOf(kind, output, x) {
     notes.push(...notesOfRemoved(k.removed, field));
     return k.text;
   };
-  const namedByPlayer = (c) => namesCompany(observation, { symbol: c.symbol, name: c.name });
+  // beta task 1.6 (3.1, ruling C1): the named_by_player rule reads the listed companies the player's sentence names
+  // (companiesNamedBy), so an ordinary word no longer names a company ("companies" is not Williams Companies) while a
+  // company the player named still is ("Eaton", "google", "msft"). A company with no symbol is on no list, so it is
+  // never a candidate (off_list): the rule reads it by the loose test, as before. The exam's marks keep the loose test.
+  const looselyNamed = (c) => namesCompany(observation, { symbol: c.symbol, name: c.name });
+  let namedSymbols = null;
+  const namedByPlayer = (c) => (c.symbol
+    ? (namedSymbols ??= new Set(companiesNamedBy(observation, { universe, names }).map((n) => n.symbol))).has(c.symbol)
+    : looselyNamed(c));
 
   let flow = form.flow;
   let premise = form.premise;
@@ -801,11 +924,12 @@ function passOneOf(kind, output, x) {
     // player named never stands beside its seller, nor its seller beside it. F reads the player's sentence by both name
     // tests: namesCompany (which reads a plain name in lower case too, "microsoft"), or the strict name test, which reads
     // the listed everyday names ("Google" for Alphabet — review R8, P1) and a short name the list holds whole ("BP"). The
-    // fact's other names are read by the strict test alone (linkOf). Only F reads the sentence so: the named_by_player
-    // rule and the marks keep namesCompany, as before. Not read, as nowhere in the form: a two-letter symbol that is no
-    // listed name ("GE"), an everyday name or a symbol in lower case ("google", "msft"), and a company the player named
-    // that no list of this step holds (review R8, P4) — each put to the founder
-    const byPlayerF = (k) => namedByPlayer(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name });
+    // fact's other names are read by the strict test alone (linkOf). Not read, as nowhere in the form: a two-letter
+    // symbol that is no listed name ("GE"), and a company the player named that no list of this step holds (review R8,
+    // P4) — each put to the founder. Beta task 1.6 (ruling C1): F reads no fewer names than before — both of those tests
+    // stay — and reads the listed companies the sentence names (companiesNamedBy: "google", "msft") on top, so F reads
+    // more, never less, while the named_by_player rule reads companiesNamedBy alone
+    const byPlayerF = (k) => looselyNamed(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name }) || namedByPlayer(k);
     const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
     const link = kind === 'find' && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
@@ -847,13 +971,13 @@ function passOneOf(kind, output, x) {
     }
     const rel = relationshipOf(candidate, link.finding, x);
     written.push(rel);
-    const playerCompanies = known().filter((k) => !sameCompany(k, c) && namedByPlayer(k));
+    const playerCompanies = known().filter((k) => !sameCompany(k, c) && looselyNamed(k));
     if (kind === 'find' && link.alsoNames.length) widened.push(c);
     candidates.push({
       ...candidate, findingId: rel.findingId, linkFindingId: link.finding.findingId,
       support: x.builtIds.has(link.finding.findingId) ? 'this_step' : 'earlier_finding',
       linkFound: kind === 'find' ? 'find_step' : 'link_step', nullLink,
-      marks: { namedByPlayer: player, findingNamesPlayerCompany: playerCompanies.some((k) => namesCompany(link.finding.fact, { symbol: k.symbol, name: k.name })) },
+      marks: { namedByPlayer: looselyNamed(c), findingNamesPlayerCompany: playerCompanies.some((k) => namesCompany(link.finding.fact, { symbol: k.symbol, name: k.name })) },
     });
   }
   // pass 1 ends after this step unless a link step can still run

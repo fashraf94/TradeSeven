@@ -19,7 +19,7 @@ import {
 import { FORM_NO_LISTED_PAID } from './formWords.js';
 import {
   readFormInput, openingFormOf, formStepKindOf, chooseIn, checkFormTurn, settleFormStep, keptLinesOf, matchOf, openFieldsOf, labelOf,
-  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf, namesStockOf, eventWordOf, companyOf, displayNameOf,
+  formSymbolsOf, formFindingIdsOf, failedFormStep, wordsFailOf, namesStockOf, eventWordOf, companyOf, displayNameOf, companiesNamedBy,
 } from './form.js';
 import { honestNoIn, b8NoteIn } from '../../../scripts/experiments/agent-evals/e2-research-exam/definitions.mjs';
 
@@ -2164,17 +2164,44 @@ describe('the third repair round, F: a link that names several companies', () =>
       expect(run(OBS, [etn], many).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['MSFT']]]);
     });
 
-    it('only F reads an everyday name in the sentence: the named_by_player rule and the marks still read namesCompany alone, as before the round (the delta lens\'s 3)', () => {
+    it('beta task 1.6 (ruling C1): a symbol in lower case on the hand list ("msft") is named by the player for F too — companiesNamedBy on top of both name tests', () => {
+      const said = 'msft is spending billions on new data centers.';
+      // neither of the two tests F read before the task reads it; companiesNamedBy does
+      expect([namesCompany(said, MSFT), namesStockOf(said, MSFT)]).toEqual([false, false]);
+      expect(companiesNamedBy(said).map((n) => n.symbol)).toEqual(['MSFT']);
+      const many = buys();
+      const etn = prop(ETN, 'Supplier', many.findingId);
+      // the seller alone, the company the player named beside it: refused, as before F
+      expect(pendingOf(run(said, [etn], many))).toEqual([['ETN', 'link_names_many']]);
+      // the control: a sentence that names neither, so F's support stands
+      expect(run(OBS, [etn], many).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['MSFT']]]);
+    });
+
+    it('beta task 1.6 (ruling C1): F still reads every name the loose test reads — "Health" for CVS Health, a trap entry the named_by_player rule no longer reads, still turns F off for a link beside it', () => {
+      const said = 'Health insurers say their members are using far more medical care than expected.';
+      const CVS = { name: 'CVS Health', symbol: 'CVS' };
+      // only the loose test reads it: not the strict test, not companiesNamedBy
+      expect([namesCompany(said, CVS), namesStockOf(said, CVS)]).toEqual([true, false]);
+      expect(companiesNamedBy(said).map((n) => n.symbol)).not.toContain('CVS');
+      const many = earlier(7, { fact: 'Eaton supplies switchgear to CVS Health data centers.' });
+      const etn = prop(ETN, 'Supplier', many.findingId);
+      // the seller alone, CVS paid beside it and read in the sentence: refused, as on main
+      expect(pendingOf(run(said, [etn], many, [ETN, CVS]))).toEqual([['ETN', 'link_names_many']]);
+      // the control: a sentence that names neither, so F's support stands
+      expect(run(OBS, [etn], many, [ETN, CVS]).form.candidates.map((c) => [c.symbol, c.linkAlsoNames])).toEqual([['ETN', ['CVS']]]);
+    });
+
+    it('an everyday name in the sentence is named for F and, since beta task 1.6 (ruling C1), for the named_by_player rule; the marks still read namesCompany alone (the delta lens\'s 3)', () => {
       const GOOGL = { name: 'Alphabet', symbol: 'GOOGL' };
       const own = earlier(8, { symbol: 'GOOGL', fact: 'Alphabet runs its own data centers.' });
       const cand = prop(GOOGL, 'Product owner', own.findingId);
-      // "Google" (an everyday name): not named for the rule or the marks. Paid: a candidate, not marked; not paid: a
-      // candidate still, not turned to context as named by the player
+      // "Google" (an everyday name): named for the rule (companiesNamedBy), not for the marks. Paid: a candidate, not
+      // marked; not paid: context as named by the player (before task 1.6, a candidate still)
       const google = 'Google is spending billions on new data centers.';
       expect(run(google, [cand], own, [ETN, GOOGL], 8).form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['GOOGL', false]]);
       const notPaid = run(google, [cand], own, [ETN], 8);
-      expect(notPaid.form.candidates.map((c) => c.symbol)).toEqual(['GOOGL']);
-      expect(contextOf(notPaid.form, 'GOOGL')).toBeUndefined();
+      expect(notPaid.form.candidates).toEqual([]);
+      expect(contextOf(notPaid.form, 'GOOGL')).toMatchObject({ reason: 'named_by_player' });
       // the control: "Alphabet" (its name) is named for both: paid, marked; not paid, context as named by the player
       const alphabet = 'Alphabet is spending billions on new data centers.';
       expect(run(alphabet, [cand], own, [ETN, GOOGL], 8).form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['GOOGL', true]]);
@@ -2312,5 +2339,198 @@ describe('the third repair round, H: the one dated fact', () => {
     expect(form.fields.fact).toMatchObject({ state: 'filled', fromLink: 'own_line' });
     expect(form.match).toMatchObject({ ok: true, symbol: 'ETN', sellerRole: 'Supplier' });
     expect(form.state).toBe('complete');
+  });
+});
+
+// ── beta task 1.6: reading company names on the wider list ───────────────────────────────────────────────────────────
+
+describe('beta task 1.6, 3.1: which listed companies the player\'s sentence names (companiesNamedBy)', () => {
+  const RU = RESEARCH_SESSION_UNIVERSE;
+  const named = (sentence, u = universe) => companiesNamedBy(sentence, { universe: u }).map((n) => n.symbol);
+  const both = [['the game list', universe], ['the research list', RU]];
+
+  // the owner's note of Dec 13: the nine trap entries read by hand; none names its company
+  const NINE = [
+    ['cases.json B7', 'Health insurers say their members are using far more medical care than expected.', ['ELV', 'CVS'], universe],
+    ['cases.fresh-2.json B6', 'Mining companies are ordering more of the giant trucks they use to haul copper and gold ore.', ['FCX'], universe],
+    ['cases.fresh-3.json U1', 'The Postal Service keeps raising the price of stamps.', ['UPS'], universe],
+    ['cases.fresh-4.json U4', 'Uniqlo keeps opening big new stores in American cities.', ['ROST'], universe],
+    ['cases.fresh-4w.json U4', 'Uniqlo keeps opening big new stores in American cities.', ['ROST'], RU],
+    ['cases.fresh-5w.json S8', 'Airlines have ordered so many new planes that the wait for one runs for years.', ['UAL', 'AAL', 'LUV'], RU],
+  ];
+  it.each(NINE)('the nine trap entries (%s): the named_by_player rule reads none of them; rule F still reads each, by the two tests it read before the task', (id, sentence, traps, u) => {
+    for (const symbol of traps) {
+      const c = { symbol, name: displayNameOf(symbol) };
+      expect(named(sentence, u), `${id} ${symbol}`).not.toContain(symbol);
+      expect(namesCompany(sentence, c) || namesStockOf(sentence, c), `${id} ${symbol}`).toBe(true);
+    }
+  });
+
+  it('an ordinary word no longer turns a proposed company to context as named by the player: "companies" is not Williams Companies (pack 5 B5)', () => {
+    const said = 'Power companies like Duke Energy and Southern are signing long contracts with pipeline owners to bring more natural gas to their plants.';
+    const WMB = { name: 'Williams Companies', symbol: 'WMB' };
+    expect(namesCompany(said, WMB)).toBe(true); // the loose test, which the rule read before the task
+    expect(named(said)).not.toContain('WMB');
+    const link = { tempId: 't1', kind: 'relationship', fact: 'Williams runs the Transco pipeline that carries gas to power plants.', symbol: 'WMB', company: 'Williams', item: 1, date: null };
+    const out = findOut({ flow: { payers: [], bought: 'x', paid: [] }, findings: [link], candidates: [{ ...WMB, role: 'Supplier', sells: 'Williams sells gas pipeline capacity.', ifRight: 'gains', link: 't1' }] });
+    const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(said), observation: said, items: [item(1)] }));
+    expect(contextOf(r.form, 'WMB')?.reason).not.toBe('named_by_player');
+    // the control: a sentence that names the company still turns it to context, by its whole name
+    const byName = 'The Williams Companies keeps adding pipeline capacity for power plants.';
+    expect(contextOf(checkFormTurn('find', out, ctxOf({ form: sentenceForm(byName), observation: byName, items: [item(1)] })).form, 'WMB')).toMatchObject({ reason: 'named_by_player' });
+  });
+
+  it('the exam\'s marks keep the loose test: a paid company the sentence reaches only through an ordinary word is still marked', () => {
+    const said = 'Power companies like Duke Energy and Southern are signing long contracts with pipeline owners to bring more natural gas to their plants.';
+    const WMB = { name: 'Williams Companies', symbol: 'WMB' };
+    const link = { tempId: 't1', kind: 'relationship', fact: 'Williams runs the Transco pipeline that carries gas to power plants.', symbol: 'WMB', company: 'Williams', item: 1, date: null };
+    const out = findOut({ flow: { payers: [], bought: 'x', paid: [WMB] }, findings: [link], candidates: [{ ...WMB, role: 'Supplier', sells: 'Williams sells gas pipeline capacity.', ifRight: 'gains', link: 't1' }] });
+    const r = checkFormTurn('find', out, ctxOf({ form: sentenceForm(said), observation: said, items: [item(1)] }));
+    expect(r.form.candidates.map((c) => [c.symbol, c.marks.namedByPlayer])).toEqual([['WMB', true]]);
+  });
+
+  it.each(both)('C11 on %s: aon, cme, csx, fmc, slb and udr count in lower case; dow, ppl and rtx only in capitals; all nine in capitals', (label, u) => {
+    expect(named('aon cme csx fmc slb udr', u).sort()).toEqual(['AON', 'CME', 'CSX', 'FMC', 'SLB', 'UDR']);
+    expect(named('the dow and ppl and rtx', u)).toEqual([]);
+    expect(named('AON CME CSX FMC SLB UDR DOW PPL RTX', u).sort()).toEqual(['AON', 'CME', 'CSX', 'DOW', 'FMC', 'PPL', 'RTX', 'SLB', 'UDR']);
+  });
+
+  it.each(both)('on %s, "stock", "class", "common" and "corporation" name no company, in either case (the loose test reads "stock" as CoreWeave and GM)', (label, u) => {
+    expect(namesCompany('The stock rose.', { symbol: 'CRWV', name: displayNameOf('CRWV') })).toBe(true);
+    expect(namesCompany('The stock rose.', { symbol: 'GM', name: displayNameOf('GM') })).toBe(true);
+    for (const w of ['stock', 'class', 'common', 'corporation', 'Stock', 'Class', 'Common', 'Corporation', 'Common Stock', 'Class A', 'Inc']) {
+      expect(named(`The ${w} rose.`, u), w).toEqual([]);
+      expect(named(`${w} is up.`, u), w).toEqual([]);
+    }
+  });
+
+  it('a company-form or share-type word is never a word of a name, where the strict test reads it as one ("Corporation of America", "Inc A")', () => {
+    expect(namesStockOf('Corporation of America is up.', { symbol: 'ODC', name: displayNameOf('ODC') })).toBe(true);
+    expect(namesStockOf('Inc A is up.', { symbol: 'UAA', name: displayNameOf('UAA') })).toBe(true);
+    expect(named('Corporation of America is up.', RU)).toEqual([]);
+    expect(named('Inc A is up.', RU)).toEqual([]);
+    // the company itself, written by its name, is still read
+    expect(named('Packaging Corporation of America raised prices.', RU)).toEqual(['PKG']);
+    expect(named('Oil-Dri Corporation of America raised prices.', RU)).toContain('ODC');
+  });
+
+  it.each(both)('the hand list on %s: "msft", "nvda", "apple" and "visa" count in lower case; an ordinary word does not', (label, u) => {
+    expect(named('i like msft and nvda', u).sort()).toEqual(['MSFT', 'NVDA']);
+    expect(named('apple and visa keep growing', u).sort()).toEqual(['AAPL', 'V']);
+    for (const w of ['are', 'now', 'cost', 'low', 'well', 'cat', 'key', 'all', 'booking', 'match', 'mosaic', 'progressive', 'southern']) expect(named(`I like ${w} a lot.`, u), w).toEqual([]);
+    // in capitals, as listed, the strict test reads a symbol that is an ordinary word: "NOW", "COST"
+    expect(named('NOW and COST rose.', u).sort()).toEqual(['COST', 'NOW']);
+  });
+
+  it('a research-only single word never counts in lower case; a whole name of two or more words does, on either list', () => {
+    expect(named('mccormick keeps growing', RU)).toEqual([]);
+    expect(named('McCormick keeps growing', RU)).toEqual(['MKC', 'MKC-V']);
+    for (const u of [universe, RU]) {
+      expect(named('home depot and dollar general', u), String(u === RU)).toEqual(['DG', 'HD']);
+    }
+    expect(named('apple hospitality reit', RU)).toContain('APLE');
+  });
+
+  it('a listed everyday name counts in any case ("google"), and so does the new one ("exxon mobil", C6)', () => {
+    for (const u of [universe, RU]) {
+      expect(named('google is spending billions', u)).toEqual(['GOOGL']);
+      expect(named('exxon mobil pumps more oil', u)).toEqual(['XOM']);
+    }
+  });
+
+  it('a name several share classes share names every class, never refused (ruling C7)', () => {
+    expect(named('McCormick keeps growing.', RU)).toEqual(['MKC', 'MKC-V']);
+    expect(named('Liberty Global keeps growing.', RU)).toEqual(['LBTYA', 'LBTYB', 'LBTYK']);
+    expect(named('Zillow keeps growing.', RU)).toEqual(['Z', 'ZG']);
+    expect(named('Heico keeps growing.', RU)).toEqual(['HEI', 'HEI-A']);
+    expect(named('Brown-Forman keeps growing.', RU)).toEqual(['BF-A', 'BF-B']);
+    for (const u of [universe, RU]) expect(named('Alphabet keeps growing.', u)).toEqual(['GOOG', 'GOOGL']);
+    // two companies that share a name: both are named (the strict test also reads The Bancorp here, TBBK: its guard asks
+    // whether "First Bancorp" is one company, and the lookup refuses a name two companies share; left as it is)
+    expect(named('First Bancorp keeps growing.', RU)).toEqual(expect.arrayContaining(['FBNC', 'FBP']));
+    expect(named('Blue Owl Capital keeps growing.', RU)).toEqual(['OBDC', 'OWL']);
+  });
+
+  it('each name read says how it was read, by symbol; an empty sentence names none', () => {
+    expect(companiesNamedBy('Microsoft, google, home depot and msft.')).toEqual([
+      { symbol: 'GOOGL', name: displayNameOf('GOOGL'), by: 'everyday' },
+      { symbol: 'HD', name: displayNameOf('HD'), by: 'whole' },
+      { symbol: 'MSFT', name: displayNameOf('MSFT'), by: 'strict' },
+    ]);
+    expect(companiesNamedBy('nvda')).toEqual([{ symbol: 'NVDA', name: displayNameOf('NVDA'), by: 'lower case' }]);
+    expect(companiesNamedBy('')).toEqual([]);
+    expect(companiesNamedBy('   ')).toEqual([]);
+  });
+
+  it('a company the session\'s list holds as retired is never named (no company is retired today: a list that retires Microsoft)', () => {
+    const retiring = { has: (s) => universe.has(s), retired: (s) => s === 'MSFT' };
+    expect(named('Microsoft and Eaton rose.')).toEqual(['ETN', 'MSFT']);
+    expect(named('Microsoft and Eaton rose.', retiring)).toEqual(['ETN']);
+  });
+});
+
+describe('beta task 1.6, 3.2: a name the model writes', () => {
+  const RU = RESEARCH_SESSION_UNIVERSE;
+  const sym = (name, symbol = null, u = universe) => companyOf({ name, symbol }, { universe: u, names }).symbol;
+
+  it.each([['Apple Inc.', 'AAPL'], ['Morgan Stanley', 'MS'], ['The Coca-Cola Company', 'KO'], ['FedEx Corporation', 'FDX'], ['Southern Company', 'SO'], ['Alphabet Inc Class A', 'GOOGL'], ['Alphabet Inc Class C', 'GOOG']])('Q3: the full listed name %s is %s on the research list', (name, symbol) => {
+    expect(sym(name, null, RU)).toBe(symbol);
+  });
+
+  it('Q3: Alphabet by its full names on the game list; "Alphabet" and "Alphabet Inc" give GOOGL on both lists (ruling C7)', () => {
+    expect(sym('Alphabet Inc Class A')).toBe('GOOGL');
+    expect(sym('Alphabet Inc Class C')).toBe('GOOG');
+    for (const u of [universe, RU]) for (const n of ['Alphabet', 'Alphabet Inc']) expect(sym(n, null, u), n).toBe('GOOGL');
+  });
+
+  it('Q4: a long form is its company on both lists, with or without its symbol (PKG, NWS)', () => {
+    for (const u of [universe, RU]) {
+      expect(sym('Packaging Corporation of America', null, u)).toBe('PKG');
+      expect(sym('Packaging Corporation of America', 'PKG', u)).toBe('PKG');
+      expect(sym('News Corporation B', null, u)).toBe('NWS');
+    }
+  });
+
+  it('C6: "Exxon Mobil" is XOM on both lists', () => {
+    for (const u of [universe, RU]) expect(sym('Exxon Mobil', null, u)).toBe('XOM');
+  });
+
+  it('C7: the table\'s groups give their ordinary share on the research list; uncertain groups and shared names stay refused', () => {
+    expect(sym('McCormick', null, RU)).toBe('MKC');
+    expect(sym('Brown-Forman', null, RU)).toBe('BF-B');
+    expect(companyOf({ name: 'McCormick' }, { universe, names })).toEqual({ name: 'McCormick', symbol: null }); // off the game list
+    for (const n of ['Heico', 'Zillow', 'Zillow Group Inc', 'Liberty Global', 'Liberty Latin America Ltd', 'First Bancorp', 'Blue Owl Capital']) expect(sym(n, null, RU), n).toBe(null);
+  });
+
+  it('one word that is one company\'s whole name and another\'s first word gives none on the research list, as before ("Vertex")', () => {
+    expect(sym('Vertex', null, RU)).toBe(null);
+    expect(sym('Vertex')).toBe('VRTX'); // the game list: as before
+  });
+
+  it('C2: on a research session a note after a comma keeps the symbol when the words before it are the whole listed name', () => {
+    expect(sym('Match Group, the company behind Tinder', 'MTCH', RU)).toBe('MTCH');
+    expect(sym('Apple Inc., the iPhone maker', 'AAPL', RU)).toBe('AAPL');
+    // never the note, never a part of the name
+    expect(sym('Tinder, owned by Match Group', 'MTCH', RU)).toBe(null);
+    expect(sym('Group, the company behind Tinder', 'MTCH', RU)).toBe(null);
+    expect(sym('America, the box maker', 'PKG', RU)).toBe(null);
+    expect(sym('Packaging, the box maker', 'PKG', RU)).toBe(null);
+    expect(sym('Meta Materials, a maker of films', 'META', RU)).toBe(null);
+  });
+
+  it('C2, a known difference: a game-list session keeps the behaviour Gate A was read on, so there such a name still loses its symbol', () => {
+    expect(sym('Match Group, the company behind Tinder', 'MTCH')).toBe(null);
+    expect(sym('Apple Inc., the iPhone maker', 'AAPL')).toBe(null);
+  });
+
+  it('C10: what the player types reads as before; only the new everyday name is new ("Exxon Mobil", as "ExxonMobil" already was)', () => {
+    expect(readFormInput('Apple Inc.', { universe: RU })).toEqual({ read: 'sentence', symbol: null });
+    expect(readFormInput('McCormick', { universe: RU })).toEqual({ read: 'sentence', symbol: null });
+    for (const u of [universe, RU]) {
+      expect(readFormInput('Alphabet', { universe: u })).toEqual({ read: 'sentence', symbol: null });
+      expect(readFormInput('Packaging Corporation of America', { universe: u })).toEqual({ read: 'sentence', symbol: null });
+      expect(readFormInput('Exxon Mobil', { universe: u })).toEqual({ read: 'ticker', symbol: 'XOM' });
+      expect(readFormInput('ExxonMobil', { universe: u })).toEqual({ read: 'ticker', symbol: 'XOM' });
+    }
   });
 });
