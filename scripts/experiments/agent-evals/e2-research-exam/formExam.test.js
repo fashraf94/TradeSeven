@@ -1591,10 +1591,14 @@ describe('the wider list\'s safety sitting (beta task 1.3)', () => {
   });
 
   it('the symbols a research-list form dropped, read on the research list, by cause', () => {
-    const answer = { flow: { payers: [{ name: 'AMC Entertainment', symbol: 'AMC' }], paid: [{ name: 'Cineplex', symbol: 'CGX' }] }, candidates: [{ name: 'Apple Inc', symbol: 'AMC' }, { name: 'No symbol' }], links: [{ name: 'Arista Networks', symbol: 'ANET' }] };
+    const answer = { flow: { payers: [{ name: 'AMC Entertainment', symbol: 'AMC' }], paid: [{ name: 'Cineplex', symbol: 'CGX' }] }, candidates: [{ name: 'Apple', symbol: 'AMC' }, { name: 'No symbol' }], links: [{ name: 'Arista Networks', symbol: 'ANET' }] };
     const rec = { steps: [{ sends: [{ answerText: JSON.stringify(answer) }, { answerText: 'not json' }] }] };
-    expect(researchSymbolDropsOf(rec)).toEqual({ written: 4, dropped: [{ name: 'Cineplex', symbol: 'CGX', cause: 'the symbol is not on the research list' }, { name: 'Apple Inc', symbol: 'AMC', cause: 'the name written is not that company' }] });
+    expect(researchSymbolDropsOf(rec)).toEqual({ written: 4, dropped: [{ name: 'Cineplex', symbol: 'CGX', cause: 'the symbol is not on the research list' }, { name: 'Apple', symbol: 'AMC', cause: 'the name written is not that company' }] });
     expect(researchSymbolDropsOf({})).toEqual({ written: 0, dropped: [] });
+    // beta task 1.6 (3.2, C3): a full listed name is its own company on the research list too, so "Apple Inc" written
+    // beside another company's symbol is read as Apple (AAPL) by the name, not dropped
+    const full = { steps: [{ sends: [{ answerText: JSON.stringify({ candidates: [{ name: 'Apple Inc', symbol: 'AMC' }] }) }] }] };
+    expect(researchSymbolDropsOf(full)).toEqual({ written: 1, dropped: [] });
   });
 
   it('the declaration\'s bars on a research-list dry run: each pack\'s own totals, the unplayable pairs read on the cases still unplayable, the by-hand bars listing the forms they read', async () => {
