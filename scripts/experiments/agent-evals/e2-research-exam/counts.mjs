@@ -89,6 +89,9 @@ export function incompleteOf(rec) {
     const why = unansweredWhy(rec.question.sends);
     if (why) return `question: ${why}`;
   }
+  // beta task 1.5: a form's read (formHarness.mjs `read`, never a step): any answer but 200 leaves the form not counted;
+  // its call that the API never answered does not (the read answers 200 and the form runs as an idea, the plan's Q2)
+  if (rec?.read?.sent && rec.read.status !== 200) return `read: ${rec.read.status}${rec.read.reason ? ` ${rec.read.reason}` : ''}`;
   for (const s of rec?.steps ?? []) {
     if (!s?.sent) continue;
     if (FAILED_STEP_STATUS.includes(s.status)) return `step ${s.n}: ${s.status}${s.reason ? ` ${s.reason}` : ''}`;
@@ -308,7 +311,8 @@ export function costOf(records) {
   let exaUsd = 0;
   let sendsNotSent = 0;
   for (const rec of records) {
-    const sends = [...(rec.question?.sends ?? []), ...(rec.steps ?? []).flatMap((s) => s.sends ?? [])];
+    // beta task 1.5: a form's read is spent like any step (its sends are apart from the steps')
+    const sends = [...(rec.question?.sends ?? []), ...(rec.read?.sends ?? []), ...(rec.steps ?? []).flatMap((s) => s.sends ?? [])];
     for (const x of sends) {
       if (!x.sent) { sendsNotSent += 1; continue; }
       const m = (models[x.model] ??= { attempts: 0, answered: 0, input: 0, output: 0, usd: 0, priced: 0, atWorst: 0 });

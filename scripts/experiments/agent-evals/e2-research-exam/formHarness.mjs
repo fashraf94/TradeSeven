@@ -18,11 +18,19 @@
 //
 // The record has the shape harness.mjs writes (open, question, steps with their sends, searches and shadow records,
 // final, stored, stop), so counts.mjs reads it the same way; `driver: 'form'` marks it.
+//
+// Beta task 1.5: a sentence form's first request is its read (the route's readStep: one model call, no search, no step
+// of the form's). The driver sends it before its loop of steps and records it apart, as `read` (marked `kind: 'read'`,
+// with the route block the read stored), never in `steps`: every count of model steps reads `steps` only, so none of
+// them sees it, and the steps keep their numbers. Its model requests are in the record's requests at `stepN: 0`. A read
+// that answers anything but 200 ends the form there (`read_<status>`). A failed read answers 200 (the form is an idea):
+// its unanswered call never cuts the form, as a step's would. `readOnly` (the read-a sitting): the form stops after its
+// read (`read_only`).
 
 import { finish, cutOf, resOf, markOf, since, sendsSummaryOf, searchesSummaryOf, logsSummaryOf, RECORD_SCHEMA } from './harness.mjs';
 import { seam, resetRecording } from './seams.mjs';
 import { PLAYER_UID } from './definitions.mjs';
-import { FORM_ACTION_WORST, FORM_ATTEMPTS_MAX } from './formDefinitions.mjs';
+import { FORM_ACTION_WORST, FORM_STEP_ATTEMPTS_MAX } from './formDefinitions.mjs';
 import { PRACTICE_FIELD_FOUNDER_ENV } from '../../../../api/_utils/practiceField/playerList.js';
 import { RESEARCH_STAMP } from '../../../../api/_utils/sharedResearch/sessionUniverse.js';
 import { RESEARCH_NAMES_RULE } from '../../../../api/_utils/sharedResearch/stepPrompt.js';
@@ -67,7 +75,7 @@ const kindOf = (form, failed) => (failed ? form?.failedSteps?.at(-1)?.kind : for
  * list). `list`: the sitting's list (beta task 1.3: 'research' for a research-list sitting, every case on it). Returns
  * the record and, apart, every request body sent.
  */
-export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null, list = null }) {
+export async function runFormInvestigation(deps, { caseRow, run, mode, runMode = null, list = null, readOnly = false }) {
   const { handler, resetUidRateLimits, readInvestigation, makeDb, mintId, canAct } = deps;
   const uid = deps.uid ?? PLAYER_UID;
   const db = makeDb();
@@ -110,8 +118,43 @@ export async function runFormInvestigation(deps, { caseRow, run, mode, runMode =
     return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
   }
 
+  // 1b. beta task 1.5: a sentence form's read, before any step (its own request; its call never cuts the form)
+  if (form?.route?.state === 'unread') {
+    const why = canAct('form_read');
+    if (why) {
+      rec.read = { n: 0, kind: 'read', goal: 'form_read', sent: false, notSent: why };
+      rec.stop = `not_sent_${why}`;
+      return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
+    }
+    mark = markOf();
+    const stepId = mintId();
+    const started = Date.now();
+    const r = await post({ action: 'form', op: 'step', sessionId, stepId });
+    const got = since(mark);
+    const b = r.body ?? {};
+    rec.read = {
+      n: 0, kind: 'read', goal: 'form_read', stepId, sent: true, status: r.statusCode, error: b.error ?? null, reason: b.reason ?? null,
+      elapsedMs: Date.now() - started, worst: FORM_ACTION_WORST.form_read, sends: sendsSummaryOf(got.sends), searches: searchesSummaryOf(got.searches),
+      log: logsSummaryOf(got.logs), route: b.form?.route ?? null, formAfter: b.form ?? null,
+    };
+    rec.requests = [...(rec.requests ?? []), ...got.sends.map((x) => ({ action: 'form_step', stepN: 0, kind: 'read', ...x }))];
+    rec.searchRequests = [...(rec.searchRequests ?? []), ...got.searches.map((x) => ({ stepN: 0, ...x }))];
+    if (b.form) form = b.form;
+    if (researchSitting && b.form && b.form.list !== 'research') rec.stop = 'research_list_not_held_read';
+    else if (r.statusCode !== 200) rec.stop = `read_${r.statusCode}${b.reason ? `_${b.reason}` : ''}`;
+    // a halt, or a call the exam held back, cuts the read; its call that failed does not (the form is an idea)
+    else rec.stop = cutOf({ searches: got.searches, sends: got.sends.filter((x) => !(x.sent && x.error)) });
+    if (!rec.stop && readOnly) rec.stop = 'read_only';
+    if (rec.stop) return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
+  }
+  // read-a sends the read alone: a form that opened with no read to send (a ticker-first input) sends nothing more
+  if (readOnly) {
+    rec.stop = 'no_read';
+    return finish(rec, t0, { get, readInvestigation, db, sessionId, uid });
+  }
+
   // 2. one step a request until the form is done
-  for (let k = 1; k <= FORM_ATTEMPTS_MAX; k += 1) {
+  for (let k = 1; k <= FORM_STEP_ATTEMPTS_MAX; k += 1) {
     if (form?.state !== 'running' || form?.next === 'done') { rec.stop = `form_${form?.state ?? 'unread'}`; break; }
     let choice = null;
     if (form.next === 'choose') {

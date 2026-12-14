@@ -154,6 +154,31 @@ export const FORM_RESEARCH_BEFORE = Object.freeze({ 'form-research-4w': 'form-a4
 export const isResearchSitting = (sitting, rules = FORM_SITTING_RULES) => rules[sitting]?.list === 'research';
 
 /**
+ * Beta task 1.5, measurement one (the build prompt's section 4; Phase 0 section 6, agreed): `read-a` sends each saved
+ * sentence's read step alone, twice, and nothing after it. Its own folder and ledger, not a form sitting (no bars, no
+ * market reads, no step): the six committed packs, each checked against the hash already pinned above, 144 sentences,
+ * 288 calls, no search. Packs 4w and 5w are left out (the same 48 sentences as packs 4 and 5, with the wider key). Ids
+ * are prefixed by pack (P0 is cases.json). The research list (the plan's Q-J), the wider list's switch held at 'on';
+ * code's game-list route is read from the same replies at no cost (readA.mjs). `resendAny504`: the 504 rule (the exam
+ * owner's Q-E), as `directions-a` will take it.
+ */
+export const READ_A_SITTING = 'read-a';
+export const READ_A_PACKS = Object.freeze([
+  Object.freeze({ pack: 'P0', casesFile: 'cases.json', casesSha256: CASES_JSON_SHA256 }),
+  Object.freeze({ pack: 'P1', casesFile: 'cases.fresh-1.json', casesSha256: FRESH_1_SHA256 }),
+  Object.freeze({ pack: 'P2', casesFile: 'cases.fresh-2.json', casesSha256: FRESH_2_SHA256 }),
+  Object.freeze({ pack: 'P3', casesFile: 'cases.fresh-3.json', casesSha256: FRESH_3_SHA256 }),
+  Object.freeze({ pack: 'P4', casesFile: 'cases.fresh-4.json', casesSha256: FRESH_4_SHA256, casesBytes: FRESH_4_BYTES }),
+  Object.freeze({ pack: 'P5', casesFile: 'cases.fresh-5.json', casesSha256: FRESH_5_SHA256, casesBytes: FRESH_5_BYTES }),
+]);
+/** 288 reads at two attempts each is 576 calls; the dollars hold every read at its reservation, and a few sent again. */
+export const READ_A_RULES = Object.freeze({
+  caps: Object.freeze({ calls: 600, usd: 3, searches: 0 }), readOnly: true, packs: READ_A_PACKS, tickers: false, wordsVersion: 3,
+  list: 'research', universe: 'on', resendAny504: true,
+});
+export const isReadASitting = (sitting) => sitting === READ_A_SITTING;
+
+/**
  * The SHA-256 a sitting's cases file must have: the one written here, or for the second sealed pack the founder's, from
  * its setting (64 hex digits, any case). Null when it is not given: the run refuses.
  */
@@ -179,14 +204,23 @@ export const isTickerCase = (c) => c?.type === 'ticker';
  * and one search. Dollars: a step's prompt is held under 16,000 estimated tokens (promptBudget.js); 24,000 input tokens
  * and the 2,000-token cap (ruling R2) at Sonnet 5.5's $2 / $10 is $0.068.
  */
-export const FORM_ACTION_WORST = Object.freeze({ form_step: Object.freeze({ calls: 2, usd: 0.068, searches: 1 }) });
+export const FORM_ACTION_WORST = Object.freeze({
+  form_step: Object.freeze({ calls: 2, usd: 0.068, searches: 1 }),
+  // beta task 1.5: a sentence form's read (the route's readStep: one capped call, no search). Two attempts; the dollars of
+  // one answered attempt at a 2,000-token prompt (the read's carries no stock list: far under it) and the full 300-token
+  // answer at Sonnet 5.5's $2 / $10: $0.007
+  form_read: Object.freeze({ calls: 2, usd: 0.007, searches: 0 }),
+});
 
 /**
  * Requests one form may make at most: its six steps and one more for a failed one (a failed step uses no step). The
  * repair round's Q1 only tightens it: the second failed step ends the form, so six steps and one failed one is still the
- * most (five and two, the same).
+ * most (five and two, the same). Beta task 1.5 (Phase 0 section 6, agreed): eight, a sentence form's read before them.
+ * The driver keeps the read out of its loop of steps (formHarness.mjs), so the loop's bound is the steps' seven.
  */
-export const FORM_ATTEMPTS_MAX = 7;
+export const FORM_READ_REQUESTS = 1;
+export const FORM_ATTEMPTS_MAX = 8;
+export const FORM_STEP_ATTEMPTS_MAX = FORM_ATTEMPTS_MAX - FORM_READ_REQUESTS;
 
 /** The scripted player only confirms the agent's own pick (section 3): the form path runs the script `follow` only. */
 export const FORM_SCRIPT = 'follow';

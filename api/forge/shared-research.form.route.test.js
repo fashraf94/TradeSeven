@@ -79,6 +79,10 @@ const res = () => { const r = { statusCode: null, body: null }; r.status = (c) =
 const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
 const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
 const turnOk = (output) => ({ ok: true, output, usage: { input: 8000, output: 900 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03, stopReason: 'end_turn' });
+// beta task 1.5: a sentence form's first request is its read step (its own request, no search). These rows read the
+// sentence as an idea first, so the steps that follow are main's, unchanged; the read's call is counted where a row
+// counts calls
+const READ_IDEA = () => ({ ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states a trend.' }, usage: { input: 300, output: 40 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 400, costUsd: 0.001, stopReason: 'end_turn' });
 const uuid = (n) => `9a8b7c6d-5e4f-4a3b-8c2d-${String(n).padStart(12, '0')}`;
 let env;
 const sessionDoc = (id) => env.doc(`sharedResearchSessions/${id}`);
@@ -114,6 +118,13 @@ const FIND = () => turnOk({
 
 const openForm = async (text, requestId = 'req-form-1') => post({ action: 'form', op: 'open', requestId, text });
 const stepForm = async (sessionId, n, extra = {}) => post({ action: 'form', op: 'step', sessionId, stepId: uuid(n), ...extra });
+const readAsIdea = async (sessionId, n = 100) => {
+  state.turnQueue.push(READ_IDEA());
+  const r = await post({ action: 'form', op: 'step', sessionId, stepId: uuid(n) });
+  expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+  expect(r.body.form.route).toMatchObject({ state: 'read', kind: 'idea' });
+  return r;
+};
 
 beforeEach(() => {
   env = seed();
@@ -267,6 +278,7 @@ describe('a step a request (ruling R2)', () => {
   it('review B2, under Q1: on a sentence, two failed finds end the form incomplete; a third step is refused before any search or call', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
+    await readAsIdea(id);
     const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
     for (const n of [1, 2]) {
       searched();
@@ -278,11 +290,12 @@ describe('a step a request (ruling R2)', () => {
     expect(Object.values(f.fields).map((x) => x.state)).toEqual(Array(5).fill('not_verified'));
     const r = await stepForm(id, 3);
     expect(r.body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
-    expect([state.retrievals.length, state.turns.length]).toEqual([2, 2]);
+    expect([state.retrievals.length, state.turns.length]).toEqual([2, 3]); // the read's call, then the two finds
   });
   it('review B1, under Q1: a candidate waiting for its link, its searches spent by two failed link attempts, turns to context (searches spent); the form ends incomplete, never stuck', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
+    await readAsIdea(id);
     const cut = { ok: false, reason: 'output_cut_off', usage: { input: 8000, output: 2000 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.04, stopReason: 'max_tokens' };
     searched();
     const find = FIND();
@@ -303,11 +316,12 @@ describe('a step a request (ruling R2)', () => {
     expect(f).toMatchObject({ searches: 3, next: 'done', pending: [], state: 'incomplete' });
     expect(f.context.find((c) => c.symbol === 'ETN')).toMatchObject({ reason: 'unsupported', detail: 'searches_spent' });
     expect((await stepForm(id, 4)).body).toMatchObject({ error: 'invalid_intent', reason: 'form_done' });
-    expect([state.retrievals.length, state.turns.length]).toEqual([3, 3]);
+    expect([state.retrievals.length, state.turns.length]).toEqual([3, 4]); // the read's call, then three
   });
   it('pass 1, then the choice: without one the step is refused at no cost; the agent\'s choice is the first candidate', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
+    await readAsIdea(id);
     searched();
     state.turnQueue.push(FIND());
     const p1 = await stepForm(id, 1);
@@ -318,7 +332,7 @@ describe('a step a request (ruling R2)', () => {
     expect(state.retrievals[0].focus).toMatch(/^who gets paid if this is right/);
     const none = await stepForm(id, 2);
     expect(none.body).toMatchObject({ error: 'invalid_intent', reason: 'choice_needed' });
-    expect(state.turns).toHaveLength(1);
+    expect(state.turns).toHaveLength(2); // the read's call and the find's
     searched();
     state.turnQueue.push(FILL());
     const p2 = await stepForm(id, 3, { choice: { agent: true } });
@@ -329,6 +343,7 @@ describe('a step a request (ruling R2)', () => {
   it('the player may pick a context name: recorded as the player\'s', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
+    await readAsIdea(id);
     searched();
     state.turnQueue.push(FIND());
     await stepForm(id, 1);
@@ -353,6 +368,7 @@ describe('the second repair round at the route (review R6-3)', () => {
   it('a sells line removed whole, its link a fact longer than a line: the fact is the line, the form goes on, and the stored finding holds it whole', async () => {
     const o = await openForm('Data centers are running short of power.');
     const id = o.body.session.sessionId;
+    await readAsIdea(id);
     searched();
     const fact = 'Eaton supplies switchgear, transformers and power distribution gear to the builders of large data centers across the United States, Europe and Asia, and it ships that gear to them on long supply contracts that its biggest buyers sign and renew with it each year.';
     expect(fact.length).toBeGreaterThan(250);

@@ -281,6 +281,33 @@ export const FORM_COMPLETE_NEEDS_PEERS = false;
  * is stale only on a source from the last year). None = 1.
  */
 export const FORM_WORDS_VERSION = 3;
+
+// ── beta task 1.5: a typed direction as a way in ───────────────────────────────────────────────────────────────────
+//
+// A sentence form's first request is the read step: one model call with no search reads the sentence, and code decides
+// the route, only ever tightening (in doubt, an idea). An idea's form then runs main's find, link, fill and retry with
+// their words unchanged (FORM_WORDS_VERSION stays 3); the read and the area step carry their own versions.
+
+/** The routes code decides for a sentence after its read step. */
+export const FORM_ROUTES = Object.freeze(['idea', 'direction', 'one_company', 'none']);
+/** The three kinds of a `none` reading, each with its own fixed line (formWords.js FORM_NONE_LINES). */
+export const FORM_NONE_KINDS = Object.freeze(['market_view', 'too_loose', 'not_research']);
+/**
+ * Why code turned the model's reading into an idea: the read failed or its answer was not one code reads; the sentence
+ * holds an event word or a figure with a unit; a direction or none names a listed company; a one_company reading did not
+ * find exactly one listed company, or found another; a direction's area words did not pass the honesty checks.
+ */
+export const FORM_ROUTE_OVERRIDES = Object.freeze([
+  'read_failed', 'unrecognised', 'event_word', 'figure', 'names_company', 'company_count', 'company_mismatch', 'area_words',
+]);
+/** The read step's prompt words, and the area step's: each its own version, apart from FORM_WORDS_VERSION. */
+export const FORM_READ_WORDS_VERSION = 1;
+export const FORM_AREA_WORDS_VERSION = 1;
+/** The read step's own limits (the plan's ruling on Q2): its own request, one call with no search. */
+export const FORM_READ_MODEL_MS = 10_000;
+export const FORM_READ_OUTPUT_TOKENS = 300;
+/** A direction's area, in the model's few plain words: at most this many characters, or the sentence is an idea. */
+export const FORM_AREA_WORDS_MAX = 80;
 /** The form's field states, and its overall states (complete only when all five fields are filled and the match holds). */
 export const FORM_FIELD_STATES = Object.freeze(['filled', 'not_verified']);
 export const FORM_STATES = Object.freeze(['running', 'complete', 'incomplete']);

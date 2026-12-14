@@ -57,7 +57,7 @@ export const CAPS = Object.freeze({ calls: 220, usd: 12, searches: 160 });
  */
 export const HALT_AFTER_UNCOUNTED = 3;
 /** Does an investigation not counted for this reason count toward HALT_AFTER_UNCOUNTED? */
-export const uncountedForTheApi = (why) => /^(question|step \d+): /.test(String(why ?? ''));
+export const uncountedForTheApi = (why) => /^(question|read|step \d+): /.test(String(why ?? '')); // beta task 1.5: a form's read too
 /**
  * What one route action may spend at most, reserved before it is sent (a call past a cap is not sent, prompt §7):
  * a step is one Sonnet turn (one transport retry allowed: two attempts) and one search; the question is one Haiku turn.
