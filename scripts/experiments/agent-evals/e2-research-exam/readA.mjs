@@ -45,13 +45,19 @@ export function readAPackOf({ pack, casesFile, casesSha256, casesBytes }, dir = 
 /** Every pack's cases, in the packs' order. */
 export const readACasesOf = (packs = READ_A_PACKS, dir = HERE) => Object.freeze(packs.flatMap((p) => readAPackOf(p, dir)));
 
-/** The worst case of the sitting against its caps: every read at its reservation (two attempts). */
+/**
+ * The worst case of the sitting against its caps. Calls: every read at two attempts (the route's one transport retry).
+ * Dollars: every read at one attempt's reservation (FORM_ACTION_WORST.form_read, the room the run checks before each
+ * form); a second attempt is held and charged by the ledger at its own estimate of that call (seams.mjs worstUsdOf). The
+ * forms the 504 rule can send again before the calls cap: what the calls left over hold, at two attempts each.
+ */
 export function readAPlanOf({ cases, runs = 2, caps }) {
   const w = FORM_ACTION_WORST.form_read;
   const reads = cases * runs;
   const callsMax = reads * w.calls;
-  const usdMax = Math.round(reads * w.usd * 100) / 100;
-  return { reads, callsMax, callsFit: callsMax <= caps.calls, usdMax, usdFit: usdMax <= caps.usd, searches: 0 };
+  const usdOneAttempt = Math.round(reads * w.usd * 100) / 100;
+  const resendRoom = Math.max(0, Math.floor((caps.calls - callsMax) / w.calls));
+  return { reads, callsMax, callsFit: callsMax <= caps.calls, usdOneAttempt, usdOneAttemptFit: usdOneAttempt <= caps.usd, resendRoom, searches: 0 };
 }
 
 const GROUPS = Object.freeze({

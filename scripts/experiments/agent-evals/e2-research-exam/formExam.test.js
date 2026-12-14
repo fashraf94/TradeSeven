@@ -643,8 +643,9 @@ describe('the fakes and the blind packet', () => {
 describe('the harness folder (no file left behind)', () => {
   it('the form sitting\'s files are the ones listed', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay)/.test(f)).sort();
-    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+    // beta task 1.5 adds readA.mjs (measurement one's counts and page)
+    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay|read)/.test(f)).sort();
+    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'readA.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
   });
 });
 
@@ -2014,8 +2015,8 @@ describe('beta task 1.5: measurement one, read-a (the read alone on the six comm
     expect(RUN5.SITTINGS).toContain('read-a');
   });
 
-  it('the worst case fits the caps: 288 reads, 576 calls, $2.02, no search', () => {
-    expect(RA.readAPlanOf({ cases: 144, caps: DEF5.READ_A_RULES.caps })).toEqual({ reads: 288, callsMax: 576, callsFit: true, usdMax: 2.02, usdFit: true, searches: 0 });
+  it('the worst case fits the caps: 288 reads, 576 calls at two attempts, $2.02 at one attempt each, room for 12 forms sent again, no search', () => {
+    expect(RA.readAPlanOf({ cases: 144, caps: DEF5.READ_A_RULES.caps })).toEqual({ reads: 288, callsMax: 576, callsFit: true, usdOneAttempt: 2.02, usdOneAttemptFit: true, resendRoom: 12, searches: 0 });
     expect(DEF5.READ_A_RULES).toMatchObject({ readOnly: true, list: 'research', resendAny504: true, tickers: false });
   });
 
