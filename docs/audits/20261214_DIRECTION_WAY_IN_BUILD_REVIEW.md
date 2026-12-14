@@ -7,7 +7,9 @@ Date: 14 Dec 2026, US Central. Branch `claude/direction-way-in`, cut from main a
 - `ac51efd8`: lens B's fixes (the exam harness);
 - `1f42fe05`: lens A's and lens C's fixes (the route, the form, and their rows). **The mutation battery, the pin
   proof, the rule 4 proof, the build pair and the replay pair ran on this commit;**
-- the commit that adds this record (no code).
+- `e7701857`: this record (no code);
+- `66b21177`: `recordRead`'s writes added to the protected-store write list, after the full suite found them (below);
+- the commit that adds this section (no code).
 
 No paid model or search call was made. Measurement one (read-a) runs only after Flash's go, and its results go in
 their own report.
@@ -37,6 +39,7 @@ each was checked for it being absent.
 | `vite build` | Main and `1f42fe05` built in one tree (an LF archive, the sealed folder excluded): 129 files each, and every JS, CSS and HTML file is byte-identical. The one difference is `sharedResearch-Df3B7yTW.js.map`, whose embedded copy of src/constants/sharedResearch.js holds the new constants. The bundle does not use them. VERIFIED |
 | The saved real sitting | form-a4 (64 forms, 12 Dec) replayed on main and on `1f42fe05`, from its saved requests and market snapshot (no key read): the replay lines are identical, and every form shows "differ 0". On `1f42fe05`, 48 sentence forms make one read each (all routed to idea, all answered 200), and the 16 ticker forms make none. VERIFIED |
 | `lint:gate` | passes on `1f42fe05`. VERIFIED |
+| Full suite | First run, on `e7701857`: one red, the protected-store write scan (below). Second run, on `66b21177`: exit code 0; 1,816 test files passed and 16 skipped, none failed; 45,931 rows passed and 231 skipped. Both ran in WSL with 8 workers, TZ=UTC and Node 20.20.2, under the suite lock. VERIFIED |
 
 ## How it was reviewed
 
@@ -166,6 +169,27 @@ counts only when a row fails and nothing fails to load. Every kill below came fr
 | M34 | the read's words version not checked | formExam: a read-a sitting refuses |
 | M35 | route_threw replayed as a failed call on the game list | formExam: a form's facts |
 | M36 | the game list's whole-only names not listed | formExam: a form's facts |
+
+## After the review: the full suite and the protected-store write list
+
+The first full suite, on `e7701857` in WSL (8 workers, TZ=UTC, Node 20.20.2), had one red out of 46,162 rows. The
+deny-by-default protected-store write scan (api/_utils/compositionProtectedStores.scan.test.js:73) found
+`recordRead`'s writes as new sites: `store.js::recordRead::update::unresolved` and `::set::unresolved`. The scan
+cannot follow refs taken through the store's helpers inside a transaction, so every other store.js write is listed
+the same way (`recordStep`, `failStep`, `beginStep` …). The targeted runs never loaded the scan file. VERIFIED
+
+`66b21177` lists the two keys at their site counts (two updates, two sets) with a `_notes_direction_way_in` entry.
+The entry says what each write touches: the caller's session, its record, and, on a refund only, the two quota
+documents. No protected store is written. The scan passes 30 of 30. A planted wrong count (set 1) fails it with
+"found 2, pinned 1", and the file was restored byte for byte. The list's header asks for a human review of the writer
+in the same PR: this is on Flash's list at the second STOP. VERIFIED
+
+The note's text sits under `api/`, which Tailwind scans, so `66b21177` was built alone in the same tree path as main.
+Its 129 files are identical to `1f42fe05`'s build, and so differ from main's only in the one map file named above.
+VERIFIED
+
+The second full suite, on `66b21177` with the same settings, ran from 1:48 to 1:54 PM US Central. It exited 0: 1,816
+test files passed and 16 were skipped, none failed; 45,931 of 46,162 rows passed and 231 were skipped. VERIFIED
 
 ## Other checks
 
