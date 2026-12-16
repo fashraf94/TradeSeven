@@ -7,6 +7,8 @@ Heads under review:
 - `42251a35678e51da74a64f5c82dab8a2632b9288` for lens D.
 - Code final at `562376d9c707a8dbdc6aba7a6fba44c0ca323cd3`. This record is the only later change.
 
+Line numbers refer to the final code at `562376d9c`. Later commits change only this record.
+
 This is the BUILD_RULES §2 review. It covers 14 files: 6 production files (5 under `api/research/`, plus `CorrelationLab.jsx`), 7 existing test files and 1 new test file.
 
 ## Verdict
@@ -36,11 +38,11 @@ This is the BUILD_RULES §2 review. It covers 14 files: 6 production files (5 un
 | ID | Lens | Claim, shortened | Refuter | Severity after refuting | Disposition |
 |---|---|---|---|---|---|
 | A-1 | A | An instance whose in-memory copy is older than the stored read keeps answering plain Run with it, and the narrator keeps refusing. The draft text said Run recovers. | CONFIRMED, and stronger: any player's forced refresh leaves other warm instances holding an older copy | should-fix, PR text | PR text rewritten: the small "refresh" link clears it; it lasts at most the read's cache life. Raised to the founder as a possible follow-up. |
-| A-2 | A | The Lab's own symbol handling keeps dots (`CorrelationLab.jsx:1737`, `:1765`; `correlationGroup.js:37`, `:59`) | CONFIRMED, narrowed: no clash on one screen; an 11-entry box is refused by the server too (`correlation.js:284`) | note | Out of task; listed in the PR's visible changes |
+| A-2 | A | The Lab's own symbol handling keeps dots (`CorrelationLab.jsx:1739`, `:1767`; `correlationGroup.js:37`, `:59`) | CONFIRMED, narrowed: no clash on one screen; an 11-entry box is refused by the server too (`correlation.js:284`) | note | Out of task; listed in the PR's visible changes |
 | A-3 | A | After a synthesis rollback with narration left on, stored summaries are still stamped: the button shows and the narrator answers 404 | CONFIRMED | note | PR note. Not reachable today: all Correlation flags are on. |
 | A-4 | A | If the store write commits but its promise rejects, there is no stamp and the in-memory copy is not refreshed, so the next Run on that instance meets A-1 (`correlation.js:699-722`) | CONFIRMED, narrowed: needs a warm forced refresh plus a commit-then-reject | note | Recorded here |
 | B-5 | B | The PR's list of player-visible changes (ruling B) is incomplete | CONFIRMED in part: two listed items (`membershipHash`, the deep dive's `meta.group`) are not on screen | should-fix, PR text | List rewritten around what the player sees |
-| B-6 | B | The custom-ticker error line reads BRK.B while results read BRK-B | REFUTED: the error card renders only when there is no read (`CorrelationLab.jsx:2211`) | note | None |
+| B-6 | B | The custom-ticker error line reads BRK.B while results read BRK-B | REFUTED: the error card renders only when there is no read (`CorrelationLab.jsx:2213`) | note | None |
 | B-7 | B | Dotted scans lose their history once, except when the hyphen spelling was already scanned | CONFIRMED. The same exception holds for the deep-dive and explanation caches. | note | PR text: "at most once", with the exceptions |
 | B-9 | B | No golden covers the whole stored document | REFUTED as a defect: rule 6 names three things and all three are pinned to `main`'s values; the contract hash pins the whole contract | note | None (an optional extra) |
 | C-1 | C | Same as A-1, plus two instances computing the same read at once | CONFIRMED; merged with A-1 | should-fix, PR text | PR text names both causes |
@@ -109,7 +111,7 @@ The rows for TI-1, TI-3, TI-4, TI-6 and TI-7, and the non-string member row, wer
 - `api/research/fetchDriverSeries.js:93-94`: the comment says member rows are keyed by the dotted app form. Its only caller now passes hyphen symbols, so the comment is false. `:87` is dated.
 - `api/_utils/symbolNormalize.js:2`, `:14` say "the app uses dots". This disagreed with the house form before this branch.
 - `api/research/correlationChanges.js:2` (and its test, line 2) and `src/config/featureFlags.js:1089` keep "Since your last scan" in comments. Disclosed in Phase 0.
-- The Lab's own dot handling: `CorrelationLab.jsx:1737`, `:1765`, `:1767`; `correlationGroup.js:37`, `:59`.
+- The Lab's own dot handling: `CorrelationLab.jsx:1739`, `:1767`, `:1769`; `correlationGroup.js:37`, `:59`.
 - The "refresh" link (`CorrelationLab.jsx:2593`) reruns what is in the input boxes, not the read on screen.
 - `api/research/correlation-scan.boundary.test.js:687` clears `failSet` outside a `finally`. Under a shuffled order, later scan rows inherit it. `main`'s file alone fails 17 to 18 rows under some seeds.
 - `vitest.config.js` comment counts: unverified, and not in this diff.
