@@ -19,6 +19,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const net = vi.hoisted(() => ({ calls: [], answer: null }));
+const flags = vi.hoisted(() => ({ narration: true }));
 
 // Firebase config throws at module load without env (the smoke file's idiom);
 // the two source hooks read Firestore — neither is under test here.
@@ -33,10 +34,11 @@ vi.mock('../../utils/fetchWithAuth', () => ({
   },
 }));
 // The rows hold with the narration flag ON (its live value today); pinned here so
-// they keep meaning the same thing if the flag is ever rolled back.
+// they keep meaning the same thing if the flag is ever rolled back. One row turns
+// it OFF (the rollback) through the getter.
 vi.mock('../../config/featureFlags', async (importOriginal) => ({
   ...(await importOriginal()),
-  CORRELATION_NARRATION_ENABLED: true,
+  get CORRELATION_NARRATION_ENABLED() { return flags.narration; },
 }));
 
 import CorrelationLab from './CorrelationLab.jsx';
@@ -104,6 +106,7 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  flags.narration = true;
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();
@@ -212,5 +215,19 @@ describe('CorrelationLab — "Explain this read" binds to the read on screen', (
     await click(EXPLAIN);
     expect(text()).toContain(ERROR_LINE);
     expect(text()).not.toContain(MISMATCH_LINE);
+  });
+
+  it('narration flag OFF (a rollback): no button and no partial-read line, on a full or a partial read', async () => {
+    flags.narration = false;
+    reads.push(reply(200, deepDive({ partial: true, contractHash: 'c'.repeat(40) })));
+    reads.push(reply(200, deepDive({ contractHash: 'c'.repeat(40) })));
+    await mount();
+    await click('Run');
+    expect(text()).toContain('Partial result'); // the partial read really is on screen
+    expect(text()).not.toContain(PARTIAL_LINE);
+    expect(button(EXPLAIN)).toBeNull();
+    await click('Run');
+    expect(text()).toContain('Link — 1-month / 3-month'); // the full read really is on screen
+    expect(button(EXPLAIN)).toBeNull();
   });
 });

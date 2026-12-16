@@ -63,6 +63,8 @@ import {
 import useWatchlistGroup from '../../hooks/useWatchlistGroup';
 import useAgentBookGroup from '../../hooks/useAgentBookGroup';
 import { CORRELATION_EXTENDED_DRIVERS_ENABLED, CORRELATION_NARRATION_ENABLED } from '../../config/featureFlags';
+// BUILD_RULES §10 — the prompt B lines take their colours from the --ft-* tokens.
+import { cssVar } from '../../theme/cssTokens';
 
 // Client-side mirror of the driver registry LABELS only (the api registry is
 // server code — do not import it into the bundle; units/interpretations come
@@ -2269,8 +2271,8 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
               meta.contractHash (a stored full read) and is not partial; a partial read
               shows the approved line instead; a read with neither shows nothing. */}
           {CORRELATION_NARRATION_ENABLED && data.meta?.partial ? (
-            <div style={{ ...card, borderColor: `${GOLD}22` }}>
-              <div style={{ fontSize: 13, color: HOLO_COLORS.textMuted }}>
+            <div style={card}>
+              <div style={{ fontSize: 13, color: cssVar('text-muted') }}>
                 Explanations are for full reads. Run it again when every stock loads.
               </div>
             </div>
@@ -2293,7 +2295,7 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
                 <div style={{ fontSize: 13, color: RED }}>Couldn’t explain this read right now.</div>
               ) : null}
               {narration.status === 'mismatch' ? (
-                <div style={{ fontSize: 13, color: AMBER }}>
+                <div style={{ fontSize: 13, color: cssVar('amber') }}>
                   This read has changed. Run it again, then ask for the explanation.
                 </div>
               ) : null}

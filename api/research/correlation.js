@@ -299,17 +299,17 @@ export default async function handler(req, res) {
   //    normalizeSymbolForEODHD path a group member takes (it IS an equity
   //    ticker). Everything downstream reads `registry` uniformly. ──
   let registry = baseRegistry;
-  let customSymbol = ''; // canonical app-form; '' for registry drivers (cache key)
+  let customSymbol = ''; // canonical form (canonicalSymbol); '' for registry drivers (cache key)
   if (isCustomDriver) {
     customSymbol = canonicalSymbol(customRaw); // the same ONE ticker rule as the group
     if (!SYMBOL_RE.test(customSymbol)) {
       return res.status(400).json({ error: 'invalid_custom_symbol', message: 'Invalid custom ticker symbol format.' });
     }
     // Self-correlation against a group member is degenerate and confusing.
-    // Compare on the EODHD WIRE form — normalizeSymbolForEODHD collapses dots to
-    // hyphens for share classes, so BRK.B vs BRK-B (which fetch the IDENTICAL
-    // series) are caught, not just literal app-form matches. Matching the wire
-    // form is what actually protects against a fabricated corr=1/beta=1 result.
+    // Compare on the EODHD WIRE form (the series actually fetched). canonicalSymbol
+    // has already turned dots into hyphens on both sides, so BRK.B vs BRK-B (which
+    // fetch the IDENTICAL series) match here; comparing the wire form is what
+    // protects against a fabricated corr=1/beta=1 result.
     const customWire = `${normalizeSymbolForEODHD(customSymbol)}.US`;
     if (group.some((g) => `${normalizeSymbolForEODHD(g)}.US` === customWire)) {
       return res.status(400).json({
