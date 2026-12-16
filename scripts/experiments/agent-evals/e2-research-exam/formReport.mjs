@@ -150,6 +150,15 @@ export function formCountsMarkdown({ bars, readings, extras, facts, cost, ledger
     L.push(`- H: facts taken from the link finding, by form and case (own_line: the form's own line was cited; undated: a source with no publication date was cited): ${list(extras2.hFactByForm)}; by case: ${kv(extras2.hFactByCase)}`);
     L.push(`- H: complete forms that rest on such a fact: ${extras2.hCompleteOnLink.count} of ${extras2.hCompleteOnLink.of}`, '');
   }
+  // beta task 1.5, session 2 (review DWB-3): the route each form's read took, when any form was read
+  const routed = facts.filter((f) => f.read);
+  if (routed.length) {
+    const off = routed.filter((f) => f.read.kind !== 'idea');
+    L.push('## The read\'s route (beta task 1.5)', '');
+    L.push(`- Read: ${routed.length} forms; routed idea ${routed.length - off.length}; routed off idea ${off.length}${off.length ? `: ${off.map((f) => `${f.id} ${f.read.kind}${f.read.said && f.read.said !== f.read.kind ? ` (the model said ${f.read.said})` : ''}`).join('; ')}` : ''}`);
+    L.push(`- Code overrode the model's reading: ${list(routed.filter((f) => f.read.overrode).map((f) => `${f.id} (${f.read.overrode})`))}`);
+    L.push(`- Failed reads: ${list(routed.filter((f) => f.read.failed).map((f) => `${f.id} (${f.read.failed})`))}`, '');
+  }
   L.push('## Why each form is not complete', '', '| Cause | Forms |', '|---|---|');
   for (const [cause, ids] of Object.entries(extras.causes)) L.push(`| ${md(cause)} | ${ids.length}: ${md(ids.join('; '))} |`);
   if (!Object.keys(extras.causes).length) L.push('| none | 0 |');

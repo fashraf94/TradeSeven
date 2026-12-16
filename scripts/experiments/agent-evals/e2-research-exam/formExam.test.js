@@ -646,9 +646,10 @@ describe('the fakes and the blind packet', () => {
 describe('the harness folder (no file left behind)', () => {
   it('the form sitting\'s files are the ones listed', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    // beta task 1.5 adds readA.mjs (measurement one's counts and page)
-    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay|read)/.test(f)).sort();
-    expect(files).toEqual(['cases.tickers.json', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'readA.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
+    // beta task 1.5 adds readA.mjs (measurement one's counts and page); its session 2 adds readB.mjs and directionsA.mjs
+    // (the two sittings' counts and pages; their made-up packs are under __fixtures__/, never a sealed pack's name)
+    const files = readdirSync(here).filter((f) => /^(form|fetch|cases\.tickers|vitest\.form|vitest\.replay|read|directions)/.test(f)).sort();
+    expect(files).toEqual(['cases.tickers.json', 'directionsA.mjs', 'directionsExam.test.js', 'fetchMarketSnapshot.mjs', 'form-pooled.mjs', 'form-research-compare.mjs', 'form.run.mjs', 'formCounts.mjs', 'formDefinitions.mjs', 'formExam.test.js', 'formHarness.mjs', 'formPlan.mjs', 'formReplay.run.mjs', 'formReport.mjs', 'formSeams.mjs', 'readA.mjs', 'readB.mjs', 'vitest.form.config.mjs', 'vitest.replay.config.mjs']);
   });
 });
 

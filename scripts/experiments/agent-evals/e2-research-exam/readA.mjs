@@ -15,7 +15,7 @@
 // words, and every sentence where a `whole` reading was the only name found (the plan's ruling of 13 Dec). Failed reads
 // are counted, with no bar. A reading no missing run could change is settled; otherwise it says so (NOT_SETTLED).
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { HERE, CASE_TYPES } from './definitions.mjs';
@@ -33,14 +33,30 @@ export const READ_A_FIRST_TRY = /^P\d-[A-Z]\d-r[12]\.first-try\.json$/;
  * One pack's cases, checked against the hash pinned for it (of its text with LF line ends, or of its raw bytes) and,
  * where one is pinned, its byte count, before anything is written or sent; each id prefixed by the pack ("P0-S1").
  */
-export function readAPackOf({ pack, casesFile, casesSha256, casesBytes }, dir = HERE) {
-  const bytes = readFileSync(path.join(dir, casesFile));
+export function readAPackOf({ pack, casesFile, casesSha256, casesBytes, casesDir }, dir = HERE) {
+  return checkedCasesOf({ casesFile, casesSha256, casesBytes, casesDir }, dir, 'read-a').map((c) => Object.freeze({ ...c, id: `${pack}-${c.id}`, pack, packCaseId: c.id, casesFile }));
+}
+
+/**
+ * A pinned pack's cases as the file holds them, checked first: refused when the file is absent (beta task 1.5, session 2:
+ * a sealed pack arrives at its run stop, never earlier), when its SHA-256 (of its text with LF line ends, or of its raw
+ * bytes) is not the pinned one, or, where one is pinned, when its byte count differs. Nothing is written or sent before.
+ * `casesDir`: a dry run's made-up pack beside the sitting's rules (run.mjs takes such rules dry only). `who`: the
+ * sitting, for the message.
+ */
+export function checkedCasesOf({ casesFile, casesSha256, casesBytes, casesDir }, dir = HERE, who = 'the sitting') {
+  const file = path.join(casesDir ?? dir, casesFile);
+  if (!existsSync(file)) throw new Error(`e2: ${casesFile} is not in the harness folder; it comes from the founder at its run stop; nothing sent`);
+  const bytes = readFileSync(file);
   const text = bytes.toString('utf8').replace(/\r\n/g, '\n');
   const lf = createHash('sha256').update(text, 'utf8').digest('hex');
   const raw = createHash('sha256').update(bytes).digest('hex');
-  if (lf !== casesSha256 && raw !== casesSha256) throw new Error(`e2: read-a reads ${casesFile} as pinned (SHA-256 ${casesSha256}); the file here is ${lf}; nothing sent`);
-  if (casesBytes !== undefined && Buffer.byteLength(text, 'utf8') !== casesBytes) throw new Error(`e2: read-a reads ${casesFile} of ${casesBytes} bytes (LF line ends); the file here is ${Buffer.byteLength(text, 'utf8')}; nothing sent`);
-  return JSON.parse(text).cases.map((c) => Object.freeze({ ...c, id: `${pack}-${c.id}`, pack, packCaseId: c.id, casesFile }));
+  if (lf !== casesSha256 && raw !== casesSha256) throw new Error(`e2: ${who} reads ${casesFile} as pinned (SHA-256 ${casesSha256}); the file here is ${lf}; nothing sent`);
+  if (casesBytes !== undefined && Buffer.byteLength(text, 'utf8') !== casesBytes) throw new Error(`e2: ${who} reads ${casesFile} of ${casesBytes} bytes (LF line ends); the file here is ${Buffer.byteLength(text, 'utf8')}; nothing sent`);
+  let cases;
+  try { cases = JSON.parse(text).cases; } catch { cases = null; }
+  if (!Array.isArray(cases)) throw new Error(`e2: ${casesFile} holds no list of cases; nothing sent`);
+  return cases;
 }
 /** Every pack's cases, in the packs' order. */
 export const readACasesOf = (packs = READ_A_PACKS, dir = HERE) => Object.freeze(packs.flatMap((p) => readAPackOf(p, dir)));
@@ -71,7 +87,7 @@ const GROUPS = Object.freeze({
 const NOT_READ = Object.freeze({ state: 'read', kind: null, said: null, overrode: null, failed: 'reply_not_read', named: [] });
 
 /** The read's reply text: its last attempt the API answered. */
-const replyOf = (rec) => (rec?.read?.sends ?? []).filter((x) => x?.sent && !x.error).at(-1)?.answerText ?? null;
+export const replyOf = (rec) => (rec?.read?.sends ?? []).filter((x) => x?.sent && !x.error).at(-1)?.answerText ?? null;
 
 /**
  * Code's route for the same reply on `universe`, read again at no cost: a read that failed fails alike on any list (the

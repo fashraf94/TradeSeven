@@ -28,6 +28,14 @@
 //   Beta task 1.5, measurement one, only after Flash's "go" at the second STOP: E2_SITTING=read-a (the read step alone,
 //   twice, on the six committed packs; its own folder and ledger; no E2_CASES_FILE: it reads the packs itself, each
 //   checked against its pinned hash). Its page is read-a.md in the run's folder
+//   Beta task 1.5, session 2, each only after Flash's "go" at its run stop: E2_SITTING=read-b (the read step alone, twice,
+//   on the sealed cases.directions-2.json, copied into this folder at the handover; no E2_CASES_FILE), then
+//   E2_SITTING=directions-a E2_CASES_FILE=cases.directions-1.json (eleven directions through the whole form, on its own
+//   market snapshot: E2_SNAPSHOT_SITTING=directions-a node fetchMarketSnapshot.mjs <first day>, after the "go"). Each
+//   checks its pack (present, hash, bytes, shape) before anything else. Pages: read-b.md and directions-a.md; the model's
+//   own lines for the founder's chat report only: for-chat-only.md. A dry run of either on a made-up pack:
+//   E2_MODE=dry E2_SITTING=read-b E2_DRY_PACK=__fixtures__/read-b.made-up.json (or directions-a with
+//   __fixtures__/directions-a.made-up.json); a real run refuses E2_DRY_PACK
 //
 // The same settings as e2.eval.mjs (E2_RUNS, E2_CASES, E2_CAP_*, E2_WAIT_MINUTES, E2_HALT_AFTER_UNCOUNTED, E2_BLIND_RUNS,
 // E2_BOTH_EMPTY), and E2_CASES_FILE (definitions.mjs). The caps default to the sitting's own (formDefinitions.mjs) and
@@ -59,9 +67,12 @@ const flags = await import('../../../../src/config/sharedResearchFlags.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { runExam } = await import('./run.mjs');
 const { HALT_AFTER_UNCOUNTED } = await import('./definitions.mjs');
-const { FORM_SITTING_RULES, isFormSitting, READ_A_RULES, isReadASitting } = await import('./formDefinitions.mjs');
+const { FORM_SITTING_RULES, isFormSitting, READ_ONLY_RULES, isReadOnlySitting, READ_B_SITTING, DIRECTIONS_A_RULES, isDirectionsSitting, PACK_SHAPES } = await import('./formDefinitions.mjs');
 const { formPlanOf } = await import('./formPlan.mjs');
 const { readAPlanOf, readACasesOf } = await import('./readA.mjs');
+const { readBPlanOf } = await import('./readB.mjs');
+const { directionsPlanOf } = await import('./directionsA.mjs');
+const { dryPackRulesOf } = await import('./run.mjs');
 
 const env = process.env;
 const { envNumber: num } = await import('./runtime.mjs');
@@ -70,18 +81,25 @@ it('the research form\'s exam', async () => {
   const mode = env.E2_MODE;
   const sitting = env.E2_SITTING;
   if (mode !== 'dry' && mode !== 'real') throw new Error('E2_MODE must be dry or real');
-  if (!isFormSitting(sitting) && !isReadASitting(sitting)) throw new Error(`E2_SITTING must be a form sitting (${Object.keys(FORM_SITTING_RULES).join(', ')}) or read-a`);
+  if (!isFormSitting(sitting) && !isReadOnlySitting(sitting) && !isDirectionsSitting(sitting)) throw new Error(`E2_SITTING must be a form sitting (${Object.keys(FORM_SITTING_RULES).join(', ')}), read-a, read-b or directions-a`);
   if (mode === 'real' && env.E2_FOUNDER_SAID_RUN !== 'yes') throw new Error('E2: a real run needs the founder\'s "run" (set E2_FOUNDER_SAID_RUN=yes only after it)');
-  const top = (isReadASitting(sitting) ? READ_A_RULES : FORM_SITTING_RULES[sitting]).caps;
+  const top = (isReadOnlySitting(sitting) ? READ_ONLY_RULES[sitting] : isDirectionsSitting(sitting) ? DIRECTIONS_A_RULES : FORM_SITTING_RULES[sitting]).caps;
+  // a made-up pack in place of a sealed one, for a dry run only (run.mjs dryPackRulesOf refuses it for a real run)
+  const formRules = env.E2_DRY_PACK ? dryPackRulesOf(sitting, env.E2_DRY_PACK, mode) : undefined;
+  // the plan reads each sealed pack's shape (its count and types), never the pack itself
+  const shapeCases = (name) => Object.entries(PACK_SHAPES[name].types).map(([id, type]) => ({ id, type }));
+  const plan = sitting === 'read-a' ? readAPlanOf({ cases: readACasesOf().length, caps: top })
+    : sitting === READ_B_SITTING ? readBPlanOf({ cases: shapeCases('read-b').length, caps: top })
+      : isDirectionsSitting(sitting) ? directionsPlanOf({ cases: shapeCases('directions-a'), caps: top }) : formPlanOf(sitting);
   const caps = { calls: num(env.E2_CAP_CALLS, top.calls, 'E2_CAP_CALLS'), usd: num(env.E2_CAP_USD, top.usd, 'E2_CAP_USD'), searches: num(env.E2_CAP_SEARCHES, top.searches, 'E2_CAP_SEARCHES') };
-  console.log('[e2] plan (worst case):', JSON.stringify(isReadASitting(sitting) ? readAPlanOf({ cases: readACasesOf().length, caps: top }) : formPlanOf(sitting)));
+  console.log('[e2] plan (worst case):', JSON.stringify(plan));
   console.log('[e2] caps in force:', JSON.stringify(caps));
   console.log(`[e2] sitting: ${sitting}`);
   const haltAfterUncounted = num(env.E2_HALT_AFTER_UNCOUNTED, HALT_AFTER_UNCOUNTED, 'E2_HALT_AFTER_UNCOUNTED');
   const out = await runExam(
     { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags },
     {
-      mode, script: env.E2_SCRIPT, outName: env.E2_OUT, caps, sitting,
+      mode, script: env.E2_SCRIPT, outName: env.E2_OUT, caps, sitting, ...(formRules ? { formRules } : {}),
       runs: (env.E2_RUNS ?? '1,2').split(',').map(Number),
       caseIds: env.E2_CASES ? env.E2_CASES.split(',') : null,
       waitMinutes: num(env.E2_WAIT_MINUTES, 150, 'E2_WAIT_MINUTES'),

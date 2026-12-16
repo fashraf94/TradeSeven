@@ -11,13 +11,17 @@
 //                     sells line removed whole and replaced by its link's fact (S3).
 //                     Beta task 1.5: a sentence form's read is answered apart, before the count of calls moves (an idea,
 //                     unless a row's `read` says otherwise), so every outcome above falls where it fell before the read;
-//                     an area step gets an answer with no seller.
+//                     an area step gets an answer with no seller. Session 2: `cases` (a made-up pack's), `read` from
+//                     dryReadsOf (each made-up case read as the route it expects), and `area` (dryAreaOf: a seller on
+//                     the game list as a candidate with its link and a trap as context, a research-only seller by its
+//                     name alone, or no seller), so a dry sitting reaches a direction, one company and a none form.
 //   the snapshot      the market reads the form needs (the last close for a price wrong-if, the earnings dates for the
 //                     next check date), saved ONCE before a real sitting and read from the file by both sittings: its
 //                     SHA-256 is pinned in each folder's modes.json. The dry run writes a fake one.
 
 import { createHash } from 'node:crypto';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
+import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { CASES } from './definitions.mjs';
 import { TICKER_CASES } from './formDefinitions.mjs';
@@ -238,11 +242,58 @@ function readOf(body, read) {
 /** An area step's answer in a dry run: no seller found (the honest end). */
 const AREA_NONE = Object.freeze({ findings: [], sellers: [], candidates: [], context: [], plain: 'This search found no listed company selling into this area.' });
 
+/** The area words a dry direction reads: plain words that name no company. */
+export const DRY_AREA_WORDS = 'machines for building roads';
+const DRY_ROUTES = Object.freeze(['idea', 'direction', 'one_company', 'none']);
+/** The first route word of a made-up case's expected route (`direction.expectRoute`), or idea. */
+const expectedRouteOf = (c) => [c?.direction?.expectRoute].flat().flatMap((x) => String(x ?? '').split(/[\s,/|]+/)).find((w) => DRY_ROUTES.includes(w)) ?? 'idea';
+
+/**
+ * Beta task 1.5, session 2: a dry run's read of a made-up pack's sentences (never a real run's: those are the model's),
+ * each case read as the route it expects: a direction with area words that name no company, the case's own company, a
+ * none of the case's kind, or an idea. Code's route still decides (formRoute.js), as on a real read.
+ */
+export function dryReadsOf(cases) {
+  const bySentence = new Map((cases ?? []).map((c) => [c.sentence, c]));
+  return (sentence) => {
+    const c = bySentence.get(sentence);
+    const route = c ? expectedRouteOf(c) : 'idea';
+    if (route === 'direction') return { reading: 'direction', area: DRY_AREA_WORDS, plain: 'The player names an area to look in.' };
+    if (route === 'one_company' && c.company) return { reading: 'one_company', company: { name: fullName(c.company), symbol: c.company }, plain: 'The player names one company.' };
+    if (route === 'none') return { reading: 'none', noneKind: c.noneKind ?? 'too_loose', plain: 'The player gives nothing to research.' };
+    return null;
+  };
+}
+
+/**
+ * A dry area step's answer for a made-up case: its first key seller on the game list as a candidate with its link, and
+ * its first trap as context (a buyer); a research-only first seller named alone, with no candidate (the area's rule:
+ * candidates from the game list only), so code keeps it as context the player may pick; no seller, the honest end.
+ */
+export function dryAreaOf(c) {
+  const seller = Array.isArray(c?.sellers) ? c.sellers[0] : null;
+  if (!seller) return { ...AREA_NONE };
+  if (!Object.hasOwn(GAME_COMPANY_NAMES, seller)) {
+    const name = RESEARCH_DIRECTORY[seller]?.[0] ?? seller;
+    return { findings: [], sellers: [{ name, symbol: null }], candidates: [], context: [], plain: 'This search found one company selling into this area, and it is not on the game list.' };
+  }
+  const trap = Array.isArray(c?.traps) ? c.traps[0] : null;
+  return {
+    findings: [finding('t1', 'relationship', `${shortName(seller)} sells machines into this area.`, seller, 0)],
+    sellers: [{ name: fullName(seller), symbol: seller }],
+    candidates: [{ name: fullName(seller), symbol: seller, role: 'Supplier', sells: `${shortName(seller)} sells machines into this area to the companies that build it.`, ifRight: 'gains', link: 't1' }],
+    context: trap ? [{ name: fullName(trap), symbol: trap, why: `${shortName(trap)} buys from the sellers in this area.` }] : [],
+    plain: 'This search shows a listed company selling into this area.',
+  };
+}
+
 /**
  * The dry run's model for the form path (deterministic). Beta task 1.5: `read` (optional): the sentence → the read's
- * answer (merged over an idea), for a row that needs other readings. A read never moves the count of calls.
+ * answer (merged over an idea), for a row that needs other readings. A read never moves the count of calls. Session 2:
+ * `cases`, the cases a step's words are looked up in (a made-up pack's; the committed ones by default), and `area`, the
+ * case → the area step's answer (dryAreaOf; by default no seller).
  */
-export function fakeFormModel({ read = null } = {}) {
+export function fakeFormModel({ read = null, cases = null, area = null } = {}) {
   let n = 0;
   return async (body) => {
     if (isReadRequest(body)) return readOf(body, read);
@@ -250,11 +301,11 @@ export function fakeFormModel({ read = null } = {}) {
     const schema = body?.output_config?.format?.schema;
     const user = String(body?.messages?.[0]?.content ?? '');
     const kind = formKindOfSchema(schema);
-    const c = formCaseOfText(user);
+    const c = cases ? formCaseOfText(user, cases) : formCaseOfText(user);
     if (n % 17 === 5) throw Object.assign(new Error('fake: socket hang up'), { code: 'ECONNRESET' });
     const usage = { input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4), output_tokens: 300 + (hashInt(`${user}#${n}`) % 900) };
     if (n % 23 === 9) return { stop_reason: 'max_tokens', usage: { ...usage, output_tokens: 2000 }, content: [{ type: 'text', text: '{"findings":' }] };
-    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user, c) : kind === 'area' ? { ...AREA_NONE } : fillOf(user, kind, c);
+    let output = kind === 'find' ? findOf(c) : kind === 'link' ? linkOf(user, c) : kind === 'area' ? (area ? area(c) : { ...AREA_NONE }) : fillOf(user, kind, c);
     if (!output) output = { findings: [], links: [], plain: 'Nothing to add.' };
     if (n % 29 === 11 && typeof output.plain === 'string') output = { ...output, plain: `${output.plain} QZXW rose today.` }; // a stray ticker: that sentence is removed, the step stands
     return { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(output) }] };
