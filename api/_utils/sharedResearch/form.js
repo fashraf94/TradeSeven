@@ -523,7 +523,7 @@ function validatedOf(findings, ctx) {
 // ── what a link, a fact or a peer may rest on ───────────────────────────────
 
 /** The searches this session ran: url → the item's publication date (null when undated). This step's items included. */
-function searchedUrlsOf(session, items) {
+export function searchedUrlsOf(session, items) {
   const urls = new Map();
   const add = (it) => { if (typeof it?.url === 'string' && it.url) urls.set(it.url, typeof it.publishedDate === 'string' && it.publishedDate ? it.publishedDate : (urls.get(it.url) ?? null)); };
   for (const e of Array.isArray(session?.exchanges) ? session.exchanges : []) {
@@ -536,7 +536,7 @@ function searchedUrlsOf(session, items) {
 /** A sourced fact: current, verified, not an inference, its source a search this session ran. */
 const isSearchFinding = (f, urls) => Boolean(f) && f.status === 'verified' && f.kind !== 'inference' && f.source?.recordKind === 'retrieval' && urls.has(f.source.url);
 /** Its publication date (YYYY-MM-DD): the item's own date, else the finding's asOf; null when it has none. */
-const publishedDayOf = (f, urls) => {
+export const publishedDayOf = (f, urls) => {
   const d = urls.get(f?.source?.url) ?? f?.asOf ?? null;
   return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
 };
