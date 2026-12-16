@@ -18,7 +18,7 @@ import { peerMapPeersOf, peerMapSymbolsOf, peerMapLinksDueOf, OFF_LIST_REASON } 
 import { PEER_MAP_LINKS, PEER_MAP_META } from './peerMapData.js';
 import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
-import { companyOf, displayNameOf, PEER_OFF_LIST } from './form.js';
+import { companyOf, displayNameOf, isCalendarDay, PEER_OFF_LIST } from './form.js';
 import { customerSentenceOf } from './mapLinkWords.js';
 import { SOURCES, ALIASES } from '../../../scripts/peer-map/build-peer-map.mjs';
 
@@ -26,6 +26,8 @@ const TODAY = '2026-12-12';
 const game = (symbol, today = TODAY) => peerMapPeersOf(symbol, { universe: gameUniverse, todayEt: today });
 const research = (symbol, today = TODAY) => peerMapPeersOf(symbol, { universe: RESEARCH_SESSION_UNIVERSE, todayEt: today });
 const link = (id) => PEER_MAP_LINKS.find((l) => l.linkId === id);
+/** The calendar day `n` days from `day` (YYYY-MM-DD), counted in UTC so no clock or zone moves it. */
+const dayPlus = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const CEG_MSFT = 'ai-data-center-electricity/CEG/power-crane-ppa';
 const GLW_META = 'networking/GLW/glw-meta-supply-agreement';
 const GIS_WMT = 'retail/GIS/retail-gis-wmt';
@@ -97,11 +99,13 @@ describe('the peers of a stock, on the session\'s list, today', () => {
 
 describe('an expired link: returned and marked, never hidden', () => {
   it('on its expires_on day it is not yet due; the day after, it is due for a re-check and still returned', () => {
-    expect(link(CEG_MSFT).expiresOn).toBe('2027-01-08');
-    expect(game('CEG', '2027-01-07').peers[0].dueForRecheck).toBe(false);
-    expect(game('CEG', '2027-01-08').peers[0].dueForRecheck).toBe(false);
-    expect(game('CEG', '2027-01-09').peers).toEqual([peerOf(CEG_MSFT, 'MSFT', 'customer', { today: '2027-01-09' })]);
-    expect(game('CEG', '2027-01-09').peers[0].dueForRecheck).toBe(true);
+    // the day is the record's, so a newer connections file moves it with no edit here
+    const day = link(CEG_MSFT).expiresOn;
+    expect(isCalendarDay(day)).toBe(true);
+    expect(game('CEG', dayPlus(day, -1)).peers[0].dueForRecheck).toBe(false);
+    expect(game('CEG', day).peers[0].dueForRecheck).toBe(false);
+    expect(game('CEG', dayPlus(day, 1)).peers).toEqual([peerOf(CEG_MSFT, 'MSFT', 'customer', { today: dayPlus(day, 1) })]);
+    expect(game('CEG', dayPlus(day, 1)).peers[0].dueForRecheck).toBe(true);
     expect(game('CEG', '2030-06-01').peers.map((p) => p.symbol)).toEqual(['MSFT']);
   });
   it('an off-list peer is marked the same way', () => {
@@ -274,27 +278,34 @@ describe('the sentence: one function, the names the form shows (the founder\'s a
 
 describe('every link due for re-check today, of any kind (section 3.1: rows past their date are marked)', () => {
   const ids = (todayEt) => peerMapLinksDueOf(todayEt).map((l) => l.linkId);
-  it('on 12 Dec 2026: the six past their date, none of them a pair, all from the connections file', () => {
+  it('on 12 Dec 2026: the two past their date, none of them a pair, all from the connections file', () => {
     const due = peerMapLinksDueOf('2026-12-12');
     expect(due.map((l) => [l.expiresOn, l.pair, l.source])).toEqual(due.map((l) => [l.expiresOn, false, 'connections']));
-    expect(due.map((l) => l.expiresOn).sort()).toEqual(['2026-02-06', '2026-03-14', '2026-03-14', '2026-12-02', '2026-12-11', '2026-12-11']);
+    expect(due.map((l) => l.expiresOn).sort()).toEqual(['2026-03-14', '2026-03-14']);
     expect(ids('2026-12-13')).toEqual(ids('2026-12-12'));
   });
-  it('strictly after the day: on 11 Dec the two links expiring that day are not yet due; on 12 Dec they are', () => {
-    const on11 = ids('2026-12-11');
-    const on12 = ids('2026-12-12');
-    expect(on12.filter((id) => !on11.includes(id)).map((id) => link(id).expiresOn)).toEqual(['2026-12-11', '2026-12-11']);
+  it('strictly after the day: on the day a link expires (Constellation Energy to Microsoft\'s, read from the record) the links expiring that day are not yet due; the day after they are', () => {
+    const day = link(CEG_MSFT).expiresOn;
+    const onDay = ids(day);
+    const after = ids(dayPlus(day, 1));
+    const expiring = PEER_MAP_LINKS.filter((l) => l.expiresOn === day).map((l) => l.linkId);
+    expect(expiring).toContain(CEG_MSFT);
+    expect(after.filter((id) => !onDay.includes(id))).toEqual(expiring);
   });
-  it('on 9 Jan 2027: the six and the twenty that expire on 8 Jan, the nine pairs\' seven among them; the same rule as a peer\'s mark', () => {
+  it('on 9 Jan 2027: the two and the two that expire on 8 Jan, no pair among them; the same rule as a peer\'s mark', () => {
     const due = peerMapLinksDueOf('2027-01-09');
-    expect(due).toHaveLength(26);
-    expect(due.filter((l) => l.expiresOn === '2027-01-08')).toHaveLength(20);
-    expect(due.filter((l) => l.twoEnded)).toHaveLength(7);
-    expect(due.map((l) => l.linkId)).toContain(CEG_MSFT);
-    expect(game('CEG', '2027-01-09').peers[0].dueForRecheck).toBe(true);
-    expect(ids('2027-01-08')).not.toContain(CEG_MSFT);
+    expect(due).toHaveLength(4);
+    expect(due.filter((l) => l.expiresOn === '2027-01-08')).toHaveLength(2);
+    expect(due.filter((l) => l.twoEnded)).toHaveLength(0);
+    expect(due.map((l) => l.linkId)).not.toContain(CEG_MSFT);
+    expect(game('CEG', '2027-01-09').peers[0].dueForRecheck).toBe(false);
+    // the day after the Constellation Energy to Microsoft link's own date (read from the record): listed, and its peer marked
+    const day = link(CEG_MSFT).expiresOn;
+    expect(peerMapLinksDueOf(dayPlus(day, 1)).map((l) => l.linkId)).toContain(CEG_MSFT);
+    expect(game('CEG', dayPlus(day, 1)).peers[0].dueForRecheck).toBe(true);
+    expect(ids(day)).not.toContain(CEG_MSFT);
   });
-  it('expiring before 16 Jan 2027: the same 26, none from the customer-links file, whose first link expires on 18 Jan', () => {
+  it('expiring before 16 Jan 2027: the same four, none from the customer-links file, whose first link expires on 18 Jan', () => {
     expect(ids('2027-01-16')).toEqual(ids('2027-01-09'));
     expect(PEER_MAP_LINKS.filter((l) => l.source === 'kb-major-customers').map((l) => l.expiresOn).sort()[0]).toBe('2027-01-18');
     expect(peerMapLinksDueOf('2027-01-19').filter((l) => l.source === 'kb-major-customers').map((l) => [l.linkId, l.pair])).toEqual([['AVGO/major_customer/one-semiconductor-solutions-cust/FY2025', false]]);
