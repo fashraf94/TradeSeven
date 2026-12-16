@@ -6,7 +6,24 @@
  */
 import { describe, it, expect } from 'vitest';
 import { contractHashOf } from './correlation-narrate.js';
+import * as contractModule from './summaryContract.js';
 import { CLASSES } from './narrationCorpus.js';
+
+// Prompt B — ONE hash: the deep dive stamps meta.contractHash and the narrator
+// checks it, so both must call the SAME function (summaryContract.js owns it;
+// correlation-narrate.js re-exports it for its existing importers).
+describe('contractHashOf — one home', () => {
+  it('the narrator\'s export IS the contract module\'s function (never a copy)', () => {
+    expect(typeof contractModule.contractHashOf).toBe('function');
+    expect(contractHashOf).toBe(contractModule.contractHashOf);
+  });
+
+  it('byte-identical: the move keeps every hash, so every narration cache id stays (pinned from main @ ddd8b01)', () => {
+    expect(contractHashOf(CLASSES.solidStandard())).toBe('82df3bb7ffdb0d7abbcc6e742e415f653204274f');
+    expect(contractHashOf(CLASSES.inFluxMarketProxy())).toBe('e63a80acd68402d33279622d538123139827a8e2');
+    expect(contractHashOf(CLASSES.tnxDriverContext())).toBe('d5b44e5548fe62df6eca49996996057d2ab58f44');
+  });
+});
 
 // Rebuild every object with keys in REVERSE insertion order (arrays untouched) —
 // simulates a store that returns map keys in a different order.

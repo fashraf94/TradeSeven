@@ -212,6 +212,34 @@ describe('buildScanContract — shape + schema', () => {
     expect(c.groupEvidence.breadthStatus).toBe('not_applicable_in_scan');
     expect(c.groupEvidence.cohesion).toMatchObject({ status: 'ok', unit: UNIT.correlation, band: 'moderate' });
   });
+
+  // Prompt B (founder ruling E) — a self row (identity: the driver's proxy IS a
+  // group member) never headlines the scan and is left out of topDrivers FIRST,
+  // then the top ten are taken; each kept row keeps its place in the scan table
+  // as its rank (the table's # and the rank_rose/rank_fell snapshot count the
+  // same way — §9), so ranks may skip.
+  it('self rows are left out of topDrivers; each kept row keeps its table place as its rank', () => {
+    const rows = [
+      scanRow({ driver: 'SPX', corr20: 1, corr60: 1, identity: true }),
+      scanRow({ driver: 'TNX', identity: false }),
+      scanRow({ driver: 'HYG', corr20: 0.3, corr60: 0.28, identity: false }),
+    ];
+    const c = buildScanContract({ ...base, rows });
+    expect(c.topDrivers.map((r) => [r.driverId, r.rank])).toEqual([['TNX', 2], ['HYG', 3]]);
+    const { errors } = validateContract(scanContractSchema[1], c);
+    expect(errors).toEqual([]); // still revision 1: no new field, rank stays an integer
+  });
+
+  it('self rows go first, THEN the top ten: up to ten real drivers remain (table places 2..11 here)', () => {
+    const rows = [
+      scanRow({ driver: 'SPX', corr20: 1, corr60: 1, identity: true }),
+      ...Array.from({ length: 11 }, (_, i) => scanRow({ driver: `D${i}`, identity: false })),
+    ];
+    const c = buildScanContract({ ...base, rows });
+    expect(c.topDrivers).toHaveLength(10);
+    expect(c.topDrivers.some((r) => r.driverId === 'SPX')).toBe(false);
+    expect(c.topDrivers.map((r) => r.rank)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
 });
 
 describe('envelope helper', () => {

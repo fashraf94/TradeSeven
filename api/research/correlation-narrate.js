@@ -5,7 +5,9 @@
  * cached contract and NEVER recomputes; no cached doc ⇒ 409 no_contract.
  *
  * Pipeline: recompute the deep-dive docId (shared helper) → load the cached
- * summaryContract → versioned narration cache (a third doc family in
+ * summaryContract → the read binding (the request's contractHash must equal the
+ * stored contract's, else 409 result_mismatch — prompt B) → versioned narration
+ * cache (a third doc family in
  * `correlationIntelligence`, keyed by the contract hash + every version) with
  * every hit REVALIDATED under the ACTIVE conformance validator before serving →
  * on a miss, build the deterministic plan → the Gemma voice layer renders it →
@@ -30,6 +32,9 @@ import {
   PHRASEBOOK, PHRASEBOOK_VERSION, PROMPT_VERSION, MODEL_VERSION, templateFor,
 } from './narrationPhrasebook.js';
 import { CORRELATION_DRIVERS } from './driverRegistry.js';
+// The ONE contract hash (prompt B): it lives with the contract; re-exported below
+// so this module's existing importers keep working.
+import { contractHashOf } from './summaryContract.js';
 // The deterministic template floor (the "standard summary") — pure, Node-clean.
 import { buildVerdictSentence } from '../../src/components/Research/correlationVerdict.js';
 // api→src flag import (scouting-board / correlation.js precedent). Node-clean;
@@ -61,17 +66,9 @@ export function narrationActive(narrationFlag, labFlag, synthesisFlag) {
   return Boolean(narrationFlag && labFlag && synthesisFlag);
 }
 
-// Recursive key-sorted stringify → a stable contract hash that a Firestore
-// map-key reorder can never change (Rider 3 / §3.4).
-function stableStringify(v) {
-  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
-  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
-  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;
-}
-
-export function contractHashOf(contract) {
-  return createHash('sha1').update(stableStringify(contract)).digest('hex');
-}
+// The contract hash moved, verbatim, to summaryContract.js (prompt B — one home,
+// shared with the deep dive that stamps it); re-exported for existing importers.
+export { contractHashOf };
 
 const VERSION_KEYS = ['planBuilderVersion', 'phrasebookVersion', 'validatorVersion', 'promptVersion', 'modelVersion'];
 export function activeVersions() {
@@ -203,9 +200,19 @@ export default async function handler(req, res) {
     const driverReturnMode = CORRELATION_DRIVERS[doc.payload.meta?.driver ?? body.driver]?.returnMode || 'pct';
     const debug = body.debug === true; // ?narrationDebug=1 dev affordance (endpoint is 404 when dark)
 
+    // ── The read binding (prompt B): explain ONLY the read the player is looking
+    //    at. The request names it by the hash the deep dive served with it
+    //    (meta.contractHash); a missing or different hash means the stored read
+    //    is not the one on screen (a partial refresh, a newer recompute), so
+    //    refuse — BEFORE the narration cache and BEFORE any model call. ──
+    const contractHash = contractHashOf(contract);
+    if (body.contractHash !== contractHash) {
+      return res.status(409).json({ error: 'result_mismatch' });
+    }
+
     // ── Versioned narration cache identity ──
     const versions = activeVersions();
-    const narrationDocId = narrationDocIdOf(contractHashOf(contract), versions);
+    const narrationDocId = narrationDocIdOf(contractHash, versions);
     const narrationCacheKey = `narration:${narrationDocId}`;
 
     // ── Cache lookup — REVALIDATE every hit under the ACTIVE validator ──

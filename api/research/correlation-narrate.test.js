@@ -22,7 +22,7 @@ const { auth, flags, gemma, l1 } = vi.hoisted(() => ({
   auth: { current: { uid: 'u1' } },
   flags: { narration: true, lab: true, synth: true },
   gemma: { current: async () => ({ success: false, error: 'unset' }), calls: 0 },
-  l1: { store: new Map() },
+  l1: { store: new Map(), reads: [] },
 }));
 let firestore = null;
 
@@ -35,7 +35,7 @@ vi.mock('../_utils/authMiddleware.js', () => ({
   },
 }));
 vi.mock('../_utils/serverCache.js', () => ({
-  getFromCache: (k) => l1.store.get(k),
+  getFromCache: (k) => { l1.reads.push(k); return l1.store.get(k); },
   setInCache: (k, v) => l1.store.set(k, v),
 }));
 vi.mock('../_utils/gemmaClient.js', async (importOriginal) => ({
@@ -59,11 +59,13 @@ const REQ = { group: ['XLE', 'CVX', 'XOM'], driver: 'TNX', lookbackDays: 504 };
 const DOC_ID = deepDiveDocId({ group: REQ.group, driverKey: REQ.driver, customSymbol: '', lookbackDays: 504 });
 
 function makeFirestore(seed = new Map()) {
+  const gets = [];
   return {
     _docs: seed,
+    _gets: gets, // every doc id read, in order (prompt B: the binding refuses before the narration cache)
     collection: () => ({
       doc: (id) => ({
-        get: async () => ({ exists: seed.has(id), data: () => seed.get(id) }),
+        get: async () => { gets.push(id); return { exists: seed.has(id), data: () => seed.get(id) }; },
         set: async (v) => { seed.set(id, v); },
       }),
     }),
@@ -72,13 +74,19 @@ function makeFirestore(seed = new Map()) {
 function makePayload(contract) {
   return { meta: { driverLabel: DRIVER_LABEL }, byWindow: { corr20: { value: 0.62 }, corr60: { value: 0.55 } }, summaryContract: contract };
 }
+// Prompt B — the read binding: a request names the read it wants explained by
+// that read's contract hash (meta.contractHash). `call` sends the SEEDED
+// contract's hash unless a row sets contractHash itself (even to undefined).
+let seededHash = null;
 function seed(contract) {
   firestore = makeFirestore(new Map([[DOC_ID, { payload: makePayload(contract), expiresAt: FUTURE }]]));
+  seededHash = contractHashOf(contract);
 }
 function res() {
   return { code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
 }
-const call = (body = REQ, method = 'POST') => { const r = res(); return handler({ method, body }, r).then(() => r); };
+const withHash = (b) => (b && typeof b === 'object' && !('contractHash' in b) ? { ...b, contractHash: seededHash } : b);
+const call = (body = REQ, method = 'POST') => { const r = res(); return handler({ method, body: withHash(body) }, r).then(() => r); };
 
 // A faithful model rendering of a plan (variant[0], no connective).
 function goodContent(contract) {
@@ -94,7 +102,7 @@ beforeEach(() => {
   auth.current = { uid: 'u1' };
   flags.narration = true; flags.lab = true; flags.synth = true;
   gemma.current = async () => ({ success: false, error: 'unset' }); gemma.calls = 0;
-  l1.store.clear();
+  l1.store.clear(); l1.reads.length = 0;
   seed(CLASSES.solidStandard());
 });
 
@@ -166,6 +174,45 @@ describe('narrate — docId resolution', () => {
     gemma.current = ok(goodContent(CLASSES.solidStandard()));
     const r = await call({ group: REQ.group, driver: REQ.driver, docId: '../../etc/passwd' });
     expect(r.code).toBe(200); // ignored the bad id, derived from params, found the doc
+  });
+});
+
+// ── Prompt B — the read binding (explain ONLY the read on screen) ────────────
+describe('narrate — the read binding (contractHash)', () => {
+  const contract = () => CLASSES.solidStandard();
+  const narrationReads = () => [
+    ...l1.reads.filter((k) => k.startsWith('narration:')),
+    ...firestore._gets.filter((id) => id === narrationKeyFor(contract())),
+  ];
+
+  it.each([
+    ['missing', undefined],
+    ['different', 'f'.repeat(40)],
+    ['non-string', 12345],
+  ])('a %s contractHash → 409 result_mismatch, before the narration cache and before the model', async (_label, contractHash) => {
+    gemma.current = ok(goodContent(contract())); // a request that got past the check WOULD call the model
+    const r = await call({ ...REQ, docId: DOC_ID, contractHash });
+    expect(r.code).toBe(409);
+    expect(r.body).toEqual({ error: 'result_mismatch' });
+    expect(gemma.calls).toBe(0);
+    expect(narrationReads()).toEqual([]); // neither the L1 nor the stored narration cache was read
+    expect(firestore._gets).toEqual([DOC_ID]); // only the deep-dive doc, to hash its contract
+  });
+
+  it('the right contractHash serves as today, under the SAME narration cache id (pinned from main @ ddd8b01)', async () => {
+    gemma.current = ok(goodContent(contract()));
+    const r = await call({ ...REQ, docId: DOC_ID, contractHash: contractHashOf(contract()) });
+    expect(r.code).toBe(200);
+    expect(r.body).toMatchObject({ source: 'generated', cached: false });
+    expect(narrationKeyFor(contract())).toBe('2b0e16e58f1e54674a00fcf4a3b3a33d87d3386a');
+    expect(firestore._docs.has('2b0e16e58f1e54674a00fcf4a3b3a33d87d3386a')).toBe(true);
+  });
+
+  it('no stored read still answers 409 no_contract first (the binding never masks it)', async () => {
+    firestore = makeFirestore();
+    const r = await call({ ...REQ, contractHash: undefined });
+    expect(r.code).toBe(409);
+    expect(r.body).toEqual({ error: 'no_contract' });
   });
 });
 
