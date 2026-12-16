@@ -1,0 +1,1641 @@
+{
+  "ids": {
+    "a": "00000000-0000-4000-8000-000000000003",
+    "b": "00000000-0000-4000-8000-000000000010"
+  },
+  "answers": {
+    "plan save, a form with a plan": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan save, a form with no plan": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan save, an id that is no session": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan save, no id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan list": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan read, the player's own": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan read, a stranger's": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan read, missing": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan stop, the right rev": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan stop, a stale rev": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan, a player id in the body": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan, no op": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "plan, an unknown op": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "form open": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "form step": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "an unknown action": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "no action": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "GET the session": {
+      "status": 200,
+      "body": {
+        "session": {
+          "sessionId": "00000000-0000-4000-8000-000000000003",
+          "status": "open",
+          "entry": {
+            "kind": "observation",
+            "itemRef": null,
+            "observation": "DE",
+            "direction": null,
+            "topic": null,
+            "names": []
+          },
+          "frame": null,
+          "lastError": null,
+          "exchanges": [
+            {
+              "who": "player",
+              "kind": "observation",
+              "text": "DE",
+              "at": "2026-12-16T19:00:00.000Z"
+            },
+            {
+              "who": "partner",
+              "kind": "step",
+              "text": "Deere reported lower sales.",
+              "at": "2026-12-16T19:00:00.000Z",
+              "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+              "intent": "form"
+            }
+          ],
+          "stepsUsed": 1,
+          "stepBudget": 6,
+          "lastStep": {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "intent": "form",
+            "status": "completed",
+            "startedAt": "2026-12-16T19:00:00.000Z",
+            "endedAt": "2026-12-16T19:00:00.000Z",
+            "error": null,
+            "query": "Deere & Company latest results, guidance and news: DE — DE",
+            "summaryWithheld": false
+          },
+          "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+          "adoption": null,
+          "createdAt": "2026-12-16T19:00:00.000Z",
+          "updatedAt": "2026-12-16T19:00:00.000Z"
+        },
+        "record": {
+          "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+          "question": "Build a thesis on: DE",
+          "state": "open",
+          "terminalReason": null,
+          "endedAt": null,
+          "createdAt": "2026-12-16T19:00:00.000Z",
+          "lastTurnAt": "2026-12-16T19:00:00.000Z",
+          "summary": null,
+          "answerStale": false,
+          "summaryRevisions": [],
+          "findings": [
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000002",
+              "kind": "observation",
+              "symbol": null,
+              "fact": "DE",
+              "source": {
+                "recordKind": "exchange",
+                "recordId": null,
+                "label": "Your words"
+              },
+              "at": "2026-12-16T19:00:00.000Z",
+              "asOf": null,
+              "status": "unverified",
+              "statusReason": "player_words",
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000005",
+              "kind": "earnings_fact",
+              "symbol": "DE",
+              "fact": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news1.example.com/story-1",
+                "label": "news1.example.com · Story 1",
+                "url": "https://news1.example.com/story-1"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000006",
+              "kind": "coverage",
+              "symbol": null,
+              "fact": "Caterpillar sells tractors and loaders that compete with Deere.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news2.example.com/story-2",
+                "label": "news2.example.com · Story 2",
+                "url": "https://news2.example.com/story-2"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000007",
+              "kind": "relationship",
+              "symbol": null,
+              "fact": "Other · Eaton: Eaton supplies electrical parts to Deere.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news3.example.com/story-3",
+                "label": "news3.example.com · Story 3",
+                "url": "https://news3.example.com/story-3"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            }
+          ],
+          "superseded": [],
+          "lines": {
+            "support": null,
+            "complication": null,
+            "missing": null
+          },
+          "nextAction": null,
+          "age": null
+        },
+        "companies": {
+          "supported": [],
+          "leads": [
+            {
+              "name": "Eaton",
+              "symbol": null,
+              "findingIds": [
+                "f_00000000-0000-4000-8000-000000000007"
+              ],
+              "status": "verified",
+              "statusReason": null,
+              "unresolved": "identity_unresolved"
+            }
+          ]
+        },
+        "form": {
+          "schema": "research-form/v1",
+          "wordsVersion": 3,
+          "input": {
+            "text": "DE",
+            "read": "ticker",
+            "symbol": "DE"
+          },
+          "list": "game",
+          "premise": null,
+          "flow": null,
+          "candidates": [],
+          "pending": [],
+          "context": [],
+          "blocked": null,
+          "choice": {
+            "symbol": "DE",
+            "name": "Deere & Company",
+            "by": "ticker",
+            "fromContext": false
+          },
+          "fields": {
+            "question": {
+              "state": "filled",
+              "reason": null,
+              "text": "Will Deere's sales to farmers keep falling through next year?",
+              "findingIds": [],
+              "askedShorter": false
+            },
+            "fact": {
+              "state": "filled",
+              "reason": null,
+              "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+              "findingId": "f_00000000-0000-4000-8000-000000000005",
+              "url": "https://news1.example.com/story-1",
+              "publishedDate": "2026-12-01"
+            },
+            "wrongIf": {
+              "state": "filled",
+              "reason": null,
+              "text": "Deere's shares fall more than 15% from today's close",
+              "check": "price",
+              "value": {
+                "percent": 15,
+                "direction": "falls",
+                "close": 400,
+                "closeDate": "2026-12-09",
+                "level": 340
+              },
+              "findingIds": [
+                "f_00000000-0000-4000-8000-000000000005"
+              ],
+              "awaitingClose": false
+            },
+            "peers": {
+              "state": "filled",
+              "reason": null,
+              "items": [
+                {
+                  "symbol": "CAT",
+                  "name": "Caterpillar Inc",
+                  "relation": "competitor",
+                  "why": "Caterpillar competes with Deere for machine buyers.",
+                  "findingId": "f_00000000-0000-4000-8000-000000000006",
+                  "from": "research"
+                },
+                {
+                  "symbol": "ETN",
+                  "name": "Eaton Corporation PLC",
+                  "relation": "supplier",
+                  "why": "Eaton supplies parts that go into Deere machines.",
+                  "findingId": "f_00000000-0000-4000-8000-000000000007",
+                  "from": "research"
+                }
+              ],
+              "dropped": [],
+              "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+            },
+            "nextCheck": {
+              "state": "filled",
+              "reason": null,
+              "date": "2026-12-23",
+              "rule": "first_check",
+              "what": "Whether Deere's orders from farmers keep falling.",
+              "firstCheckSessions": 5,
+              "reviewSessions": 10,
+              "earningsWithin15": [],
+              "earningsRead": "ok",
+              "earningsSymbol": null
+            }
+          },
+          "match": {
+            "ok": true,
+            "symbol": "DE",
+            "findingCompany": "DE",
+            "sellerRole": null,
+            "failedField": null,
+            "reason": null
+          },
+          "state": "complete",
+          "pass": 2,
+          "next": "done",
+          "steps": [
+            {
+              "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+              "pass": 2,
+              "kind": "fill",
+              "searched": true,
+              "calls": 1,
+              "costUsd": 0.035,
+              "elapsedMs": 0,
+              "at": "2026-12-16T19:00:00.000Z"
+            }
+          ],
+          "failedSteps": [],
+          "stepsUsed": 1,
+          "searches": 1,
+          "costUsd": 0.035,
+          "notes": [],
+          "createdAt": "2026-12-16T19:00:00.000Z",
+          "updatedAt": "2026-12-16T19:00:00.000Z"
+        },
+        "next": "done",
+        "quota": {
+          "investigationsToday": 2,
+          "perDay": 3,
+          "framingsToday": 0,
+          "framingsPerDay": 10,
+          "stepsToday": 2,
+          "stepsPerDay": 30
+        }
+      }
+    },
+    "GET the open list": {
+      "status": 200,
+      "body": {
+        "open": [
+          {
+            "sessionId": "00000000-0000-4000-8000-000000000003",
+            "question": "Build a thesis on: DE",
+            "state": "open",
+            "lastTurnAt": "2026-12-16T19:00:00.000Z",
+            "findingsCount": 4
+          },
+          {
+            "sessionId": "00000000-0000-4000-8000-000000000010",
+            "question": "Build a thesis on: DE",
+            "state": "open",
+            "lastTurnAt": "2026-12-16T19:00:00.000Z",
+            "findingsCount": 4
+          }
+        ],
+        "quota": {
+          "investigationsToday": 2,
+          "perDay": 3,
+          "framingsToday": 0,
+          "framingsPerDay": 10,
+          "stepsToday": 2,
+          "stepsPerDay": 30
+        }
+      }
+    }
+  },
+  "actionReads": [],
+  "actionWrites": [],
+  "docs": {
+    "agents/agent-1": {
+      "ownerId": "u1",
+      "name": "Atlas",
+      "archetype": "contrarian",
+      "loadouts": {
+        "baggerbomb": {
+          "archetype": "momentum_chaser",
+          "book": null
+        }
+      }
+    },
+    "ideaPlanIndex/u1": {
+      "userId": "u1",
+      "following": [
+        "00000000-0000-4000-8000-000000000003"
+      ],
+      "updatedAt": "2026-12-16T19:00:00.000Z"
+    },
+    "ideaPlans/00000000-0000-4000-8000-000000000003": {
+      "schema": "fantasytrades.plan/1",
+      "planId": "00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "rev": 1,
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "source": {
+        "sessionId": "00000000-0000-4000-8000-000000000003",
+        "researchWorkId": "sr_00000000-0000-4000-8000-000000000003"
+      },
+      "status": "following",
+      "ended": null,
+      "choice": {
+        "symbol": "DE",
+        "name": "Deere & Company",
+        "by": "ticker",
+        "fromContext": false,
+        "option": "follow",
+        "at": "2026-12-16T19:00:00.000Z"
+      },
+      "research": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000005",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000005"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000006",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000007",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-23",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-16T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-16T19:00:00.000Z",
+        "updatedAt": "2026-12-16T19:00:00.000Z"
+      },
+      "known": [
+        {
+          "kind": "fact",
+          "symbol": "DE",
+          "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "from": "form",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000005"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "CAT",
+          "relation": "competitor",
+          "text": "Caterpillar competes with Deere for machine buyers.",
+          "source": {
+            "from": "form",
+            "url": "https://news2.example.com/story-2",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000006"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "ETN",
+          "relation": "supplier",
+          "text": "Eaton supplies parts that go into Deere machines.",
+          "source": {
+            "from": "form",
+            "url": "https://news3.example.com/story-3",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000007"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        }
+      ],
+      "nextCheck": {
+        "date": "2026-12-23",
+        "rule": "first_check",
+        "what": "Whether Deere's orders from farmers keep falling.",
+        "earningsSymbol": null
+      },
+      "health": {
+        "state": "not_checked",
+        "at": null,
+        "reason": null
+      },
+      "story": [
+        {
+          "at": "2026-12-16T19:00:00.000Z",
+          "day": "2026-12-16",
+          "code": "started",
+          "text": "You started following Deere & Company (DE). Its next check is Wednesday, December 23."
+        }
+      ],
+      "wordsVersion": 1,
+      "reviewDate": null,
+      "marketFacts": null,
+      "marketFactsAt": null,
+      "storyType": null,
+      "horizon": null,
+      "marks": null,
+      "setup": null,
+      "sizing": null,
+      "bookIdeaId": null
+    },
+    "ideaPlans/7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918": {
+      "schema": "fantasytrades.plan/1",
+      "planId": "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918",
+      "userId": "u2",
+      "rev": 1,
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "source": {
+        "sessionId": "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918",
+        "researchWorkId": "sr_00000000-0000-4000-8000-000000000003"
+      },
+      "status": "following",
+      "ended": null,
+      "choice": {
+        "symbol": "DE",
+        "name": "Deere & Company",
+        "by": "ticker",
+        "fromContext": false,
+        "option": "follow",
+        "at": "2026-12-16T19:00:00.000Z"
+      },
+      "research": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000005",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000005"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000006",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000007",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-23",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-16T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-16T19:00:00.000Z",
+        "updatedAt": "2026-12-16T19:00:00.000Z"
+      },
+      "known": [
+        {
+          "kind": "fact",
+          "symbol": "DE",
+          "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "from": "form",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000005"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "CAT",
+          "relation": "competitor",
+          "text": "Caterpillar competes with Deere for machine buyers.",
+          "source": {
+            "from": "form",
+            "url": "https://news2.example.com/story-2",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000006"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "ETN",
+          "relation": "supplier",
+          "text": "Eaton supplies parts that go into Deere machines.",
+          "source": {
+            "from": "form",
+            "url": "https://news3.example.com/story-3",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000007"
+          },
+          "addedAt": "2026-12-16T19:00:00.000Z"
+        }
+      ],
+      "nextCheck": {
+        "date": "2026-12-23",
+        "rule": "first_check",
+        "what": "Whether Deere's orders from farmers keep falling.",
+        "earningsSymbol": null
+      },
+      "health": {
+        "state": "not_checked",
+        "at": null,
+        "reason": null
+      },
+      "story": [
+        {
+          "at": "2026-12-16T19:00:00.000Z",
+          "day": "2026-12-16",
+          "code": "started",
+          "text": "You started following Deere & Company (DE). Its next check is Wednesday, December 23."
+        }
+      ],
+      "wordsVersion": 1,
+      "reviewDate": null,
+      "marketFacts": null,
+      "marketFactsAt": null,
+      "storyType": null,
+      "horizon": null,
+      "marks": null,
+      "setup": null,
+      "sizing": null,
+      "bookIdeaId": null
+    },
+    "peerRankings/DE": {
+      "ticker": "DE",
+      "name": "Deere & Company",
+      "sector": "Industrials"
+    },
+    "researchWork/sr_00000000-0000-4000-8000-000000000003": {
+      "schemaVersion": 2,
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "origin": "shared_research",
+      "host": {
+        "collection": "sharedResearchSessions",
+        "id": "00000000-0000-4000-8000-000000000003"
+      },
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "watchlistId": null,
+      "hypothesisVersion": null,
+      "question": "Build a thesis on: DE",
+      "stages": {
+        "universeSize": null,
+        "matchedPreLimit": null,
+        "shortlisted": null,
+        "selectedForInvestigation": null,
+        "investigationsCompleted": null,
+        "eligible": null
+      },
+      "symbols": [],
+      "symbolsTruncated": false,
+      "budget": null,
+      "telemetry": {
+        "attempts": 1,
+        "completions": 1,
+        "failures": 0,
+        "cancellations": 0,
+        "elapsedMs": 900,
+        "firstTurnAt": "2026-12-16T19:00:00.000Z",
+        "lastTurnAt": "2026-12-16T19:00:00.000Z",
+        "tokens": {
+          "input": 8000,
+          "output": 900
+        }
+      },
+      "state": "open",
+      "terminalReason": null,
+      "endedAt": null,
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "symbolKeys": [
+        "DE"
+      ],
+      "findings": [
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000002",
+          "kind": "observation",
+          "symbol": null,
+          "fact": "DE",
+          "source": {
+            "recordKind": "exchange",
+            "recordId": "00000000-0000-4000-8000-000000000001",
+            "label": "Your words"
+          },
+          "at": "2026-12-16T19:00:00.000Z",
+          "asOf": null,
+          "status": "unverified",
+          "statusReason": "player_words",
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000005",
+          "kind": "earnings_fact",
+          "symbol": "DE",
+          "fact": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news1.example.com/story-1",
+            "label": "news1.example.com · Story 1",
+            "url": "https://news1.example.com/story-1"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000006",
+          "kind": "coverage",
+          "symbol": null,
+          "fact": "Caterpillar sells tractors and loaders that compete with Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news2.example.com/story-2",
+            "label": "news2.example.com · Story 2",
+            "url": "https://news2.example.com/story-2"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000007",
+          "kind": "relationship",
+          "symbol": null,
+          "fact": "Other · Eaton: Eaton supplies electrical parts to Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news3.example.com/story-3",
+            "label": "news3.example.com · Story 3",
+            "url": "https://news3.example.com/story-3"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        }
+      ]
+    },
+    "researchWork/sr_00000000-0000-4000-8000-000000000010": {
+      "schemaVersion": 2,
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000010",
+      "userId": "u1",
+      "origin": "shared_research",
+      "host": {
+        "collection": "sharedResearchSessions",
+        "id": "00000000-0000-4000-8000-000000000010"
+      },
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "watchlistId": null,
+      "hypothesisVersion": null,
+      "question": "Build a thesis on: DE",
+      "stages": {
+        "universeSize": null,
+        "matchedPreLimit": null,
+        "shortlisted": null,
+        "selectedForInvestigation": null,
+        "investigationsCompleted": null,
+        "eligible": null
+      },
+      "symbols": [],
+      "symbolsTruncated": false,
+      "budget": null,
+      "telemetry": {
+        "attempts": 1,
+        "completions": 1,
+        "failures": 0,
+        "cancellations": 0,
+        "elapsedMs": 900,
+        "firstTurnAt": "2026-12-16T19:00:00.000Z",
+        "lastTurnAt": "2026-12-16T19:00:00.000Z",
+        "tokens": {
+          "input": 8000,
+          "output": 900
+        }
+      },
+      "state": "open",
+      "terminalReason": null,
+      "endedAt": null,
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "symbolKeys": [
+        "DE"
+      ],
+      "findings": [
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000009",
+          "kind": "observation",
+          "symbol": null,
+          "fact": "DE",
+          "source": {
+            "recordKind": "exchange",
+            "recordId": "00000000-0000-4000-8000-000000000008",
+            "label": "Your words"
+          },
+          "at": "2026-12-16T19:00:00.000Z",
+          "asOf": null,
+          "status": "unverified",
+          "statusReason": "player_words",
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000012",
+          "kind": "earnings_fact",
+          "symbol": "DE",
+          "fact": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news1.example.com/story-1",
+            "label": "news1.example.com · Story 1",
+            "url": "https://news1.example.com/story-1"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000013",
+          "kind": "coverage",
+          "symbol": null,
+          "fact": "Caterpillar sells tractors and loaders that compete with Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news2.example.com/story-2",
+            "label": "news2.example.com · Story 2",
+            "url": "https://news2.example.com/story-2"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000014",
+          "kind": "relationship",
+          "symbol": null,
+          "fact": "Other · Eaton: Eaton supplies electrical parts to Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news3.example.com/story-3",
+            "label": "news3.example.com · Story 3",
+            "url": "https://news3.example.com/story-3"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        }
+      ]
+    },
+    "sharedResearchQuota/_global": {
+      "etDate": "2026-12-16",
+      "steps": 2,
+      "framings": 0,
+      "stepCalls": 2,
+      "updatedAt": "2026-12-16T19:00:00.000Z"
+    },
+    "sharedResearchQuota/u1": {
+      "etDate": "2026-12-16",
+      "investigationsOpened": 2,
+      "framingsRun": 0,
+      "stepCalls": 2,
+      "updatedAt": "2026-12-16T19:00:00.000Z"
+    },
+    "sharedResearchSessions/00000000-0000-4000-8000-000000000003": {
+      "schemaVersion": 1,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "requestId": "req-a",
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "status": "open",
+      "entry": {
+        "kind": "observation",
+        "itemRef": null,
+        "observation": "DE",
+        "direction": null,
+        "topic": null,
+        "names": []
+      },
+      "itemKey": null,
+      "frame": null,
+      "lastError": null,
+      "exchanges": [
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000001",
+          "who": "player",
+          "kind": "observation",
+          "text": "DE",
+          "at": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000004",
+          "who": "partner",
+          "kind": "step",
+          "text": "Deere reported lower sales.",
+          "at": "2026-12-16T19:00:00.000Z",
+          "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+          "intent": "form",
+          "findingIds": [
+            "f_00000000-0000-4000-8000-000000000005",
+            "f_00000000-0000-4000-8000-000000000006",
+            "f_00000000-0000-4000-8000-000000000007"
+          ],
+          "retrieval": {
+            "readAt": "2026-12-16T19:00:00.000Z",
+            "items": [
+              {
+                "index": 1,
+                "url": "https://news1.example.com/story-1",
+                "host": "news1.example.com",
+                "title": "Story 1",
+                "highlights": [
+                  "Highlight 1"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "fee6b3980eb3ef03bb13f48d335d847aacd2591161d7fae1b131660d59e69788",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000005"
+                ]
+              },
+              {
+                "index": 2,
+                "url": "https://news2.example.com/story-2",
+                "host": "news2.example.com",
+                "title": "Story 2",
+                "highlights": [
+                  "Highlight 2"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "89465cd201ab093b13671d944805c79850611f131aab0464cf0cba1e36badc38",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000006"
+                ]
+              },
+              {
+                "index": 3,
+                "url": "https://news3.example.com/story-3",
+                "host": "news3.example.com",
+                "title": "Story 3",
+                "highlights": [
+                  "Highlight 3"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "a52261148fef38fbc6117b83416a494c639504f9fcf31793b0fb48eca7b30034",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000007"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "stepsUsed": 1,
+      "stepBudget": 6,
+      "lastStep": {
+        "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+        "intent": "form",
+        "status": "completed",
+        "startedAt": "2026-12-16T19:00:00.000Z",
+        "endedAt": "2026-12-16T19:00:00.000Z",
+        "error": null,
+        "query": "Deere & Company latest results, guidance and news: DE — DE",
+        "summaryWithheld": false
+      },
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "retrieval": {
+        "calls": 1,
+        "costDollars": 0.005,
+        "elapsedMs": 300
+      },
+      "method": {
+        "id": "baseline",
+        "version": "v0",
+        "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+        "source": "baseline",
+        "consumer": "shared_research.observation",
+        "selectedAt": "2026-12-16T19:00:00.000Z",
+        "fallbackReason": "not_authorized"
+      },
+      "attribution": {
+        "agentId": "agent-1",
+        "archetypeCodeId": "contrarian",
+        "baggerbombArchetypeCodeId": "momentum_chaser",
+        "identityVersion": 2,
+        "at": "2026-12-16T19:00:00.000Z"
+      },
+      "adoption": null,
+      "shape": "form",
+      "form": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000005",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000005"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000006",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000007",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-23",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-16T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-16T19:00:00.000Z",
+        "updatedAt": "2026-12-16T19:00:00.000Z"
+      }
+    },
+    "sharedResearchSessions/00000000-0000-4000-8000-000000000010": {
+      "schemaVersion": 1,
+      "sessionId": "00000000-0000-4000-8000-000000000010",
+      "userId": "u1",
+      "requestId": "req-b",
+      "createdAt": "2026-12-16T19:00:00.000Z",
+      "updatedAt": "2026-12-16T19:00:00.000Z",
+      "status": "open",
+      "entry": {
+        "kind": "observation",
+        "itemRef": null,
+        "observation": "DE",
+        "direction": null,
+        "topic": null,
+        "names": []
+      },
+      "itemKey": null,
+      "frame": null,
+      "lastError": null,
+      "exchanges": [
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000008",
+          "who": "player",
+          "kind": "observation",
+          "text": "DE",
+          "at": "2026-12-16T19:00:00.000Z"
+        },
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000011",
+          "who": "partner",
+          "kind": "step",
+          "text": "Deere reported lower sales.",
+          "at": "2026-12-16T19:00:00.000Z",
+          "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000002",
+          "intent": "form",
+          "findingIds": [
+            "f_00000000-0000-4000-8000-000000000012",
+            "f_00000000-0000-4000-8000-000000000013",
+            "f_00000000-0000-4000-8000-000000000014"
+          ],
+          "retrieval": {
+            "readAt": "2026-12-16T19:00:00.000Z",
+            "items": [
+              {
+                "index": 1,
+                "url": "https://news1.example.com/story-1",
+                "host": "news1.example.com",
+                "title": "Story 1",
+                "highlights": [
+                  "Highlight 1"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "fee6b3980eb3ef03bb13f48d335d847aacd2591161d7fae1b131660d59e69788",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000012"
+                ]
+              },
+              {
+                "index": 2,
+                "url": "https://news2.example.com/story-2",
+                "host": "news2.example.com",
+                "title": "Story 2",
+                "highlights": [
+                  "Highlight 2"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "89465cd201ab093b13671d944805c79850611f131aab0464cf0cba1e36badc38",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000013"
+                ]
+              },
+              {
+                "index": 3,
+                "url": "https://news3.example.com/story-3",
+                "host": "news3.example.com",
+                "title": "Story 3",
+                "highlights": [
+                  "Highlight 3"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "a52261148fef38fbc6117b83416a494c639504f9fcf31793b0fb48eca7b30034",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000014"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "stepsUsed": 1,
+      "stepBudget": 6,
+      "lastStep": {
+        "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000002",
+        "intent": "form",
+        "status": "completed",
+        "startedAt": "2026-12-16T19:00:00.000Z",
+        "endedAt": "2026-12-16T19:00:00.000Z",
+        "error": null,
+        "query": "Deere & Company latest results, guidance and news: DE — DE",
+        "summaryWithheld": false
+      },
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000010",
+      "retrieval": {
+        "calls": 1,
+        "costDollars": 0.005,
+        "elapsedMs": 300
+      },
+      "method": {
+        "id": "baseline",
+        "version": "v0",
+        "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+        "source": "baseline",
+        "consumer": "shared_research.observation",
+        "selectedAt": "2026-12-16T19:00:00.000Z",
+        "fallbackReason": "not_authorized"
+      },
+      "attribution": {
+        "agentId": "agent-1",
+        "archetypeCodeId": "contrarian",
+        "baggerbombArchetypeCodeId": "momentum_chaser",
+        "identityVersion": 2,
+        "at": "2026-12-16T19:00:00.000Z"
+      },
+      "adoption": null,
+      "shape": "form",
+      "form": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000012",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000012"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000013",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000014",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-23",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000002",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-16T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-16T19:00:00.000Z",
+        "updatedAt": "2026-12-16T19:00:00.000Z"
+      }
+    }
+  }
+}
