@@ -3,7 +3,10 @@
 // Shared Research — THE SERVER'S PLAYER-FACING LINES (spec §6.1, §6.12 control 4).
 // Every message the route answers a refusal or a failure with. Guarded like hub
 // copy (copy.guard.test.js: the hub's banned list, plus "Shadow", "confidence"
-// and "%"). The pause line is the spec's own, word for word. PURE DATA.
+// and "%"). The pause line is the spec's own, word for word. PURE DATA, except the plan file's five refusal lines
+// (beta task 2.1), which are read from ideaPlans/model.js PLAN_REFUSAL_LINES so that no line is written twice.
+
+import { PLAN_REFUSAL_LINES } from '../ideaPlans/model.js';
 
 export const SR_SERVER_COPY = Object.freeze({
   disabled: 'Shared Research is not available yet.',
@@ -42,6 +45,8 @@ export const SR_SERVER_COPY = Object.freeze({
   invalid_card: 'That change could not be made to the thesis. Nothing was changed.',
   // the five questions (Amendment C N-11): the player's edit of the investigation's question
   invalid_working_question: 'A question is 1 to 140 characters.',
+  // the plan file (beta task 2.1): plan_no_choice, plan_not_finished, plan_limit, plan_stale, plan_not_found
+  ...PLAN_REFUSAL_LINES,
 });
 
 /** The line for a code; the generic line for one not listed. */
