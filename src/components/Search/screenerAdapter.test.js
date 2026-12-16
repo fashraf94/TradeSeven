@@ -114,9 +114,20 @@ describe('headlineValue', () => {
     expect(rows[0].stock[TYPE_TO_SCORE_KEY[type]]).toBe(12);
     expect(rows[1].stock[TYPE_TO_SCORE_KEY[type]]).toBe(88);
   });
-  it('coerces null / non-numeric to 0', () => {
-    expect(headlineValue(makeResult(), 'technicalScore')).toBe(0);
-    expect(headlineValue({ trend: 'up' }, 'trend')).toBe(0);
+  // This row used to pin the opposite ("coerces null / non-numeric to 0"): a stock with no
+  // value for the ranked field then showed "0" in the screener list, as if it had scored
+  // zero. Nulls sort last in a screen (screenStocks compareValues), so these were the
+  // bottom rows of any screen ranked by a field some stocks lack (momentumScore,
+  // baggerBombFit, arch_scores.*).
+  it('keeps a missing or non-numeric value as null, never a fake 0; a real 0 stays 0', () => {
+    expect(headlineValue(makeResult(), 'technicalScore')).toBeNull();
+    expect(headlineValue(makeResult({ momentumScore: null }), 'momentumScore')).toBeNull();
+    expect(headlineValue(makeResult({ arch_scores: {} }), 'arch_scores.degen')).toBeNull();
+    expect(headlineValue({ atrPercentile: null }, 'atrPercentile')).toBeNull();
+    // A trend reading is a word, not a number (the job's shape: trend = { shortTerm,
+    // intermediate, longTerm }, compute-index-intelligence.js:1071-1075).
+    expect(headlineValue({ trend: { intermediate: 'up' } }, 'trend.intermediate')).toBeNull();
+    expect(headlineValue({ technicalScore: 0 }, 'technicalScore')).toBe(0);
   });
 });
 
@@ -148,6 +159,22 @@ describe('buildRankRows', () => {
     expect(type).toBe('composite');
     expect(maxScore).toBe(70);
     expect(rows[0].stock[TYPE_TO_SCORE_KEY.composite]).toBe(70);
+  });
+
+  it('a missing ranked value stays null on its row (RankRow shows a dash), and maxScore counts only real numbers', () => {
+    const results = [
+      makeResult({ symbol: 'A', momentumScore: 40 }),
+      makeResult({ symbol: 'B', momentumScore: 0 }),
+      makeResult({ symbol: 'C', momentumScore: null }),
+    ];
+    const spec = { rankBy: { field: 'momentumScore', direction: 'desc' }, limit: 10 };
+    const { rows, maxScore } = buildRankRows(results, spec);
+    expect(rows.map((r) => r.stock[TYPE_TO_SCORE_KEY.momentum])).toEqual([40, 0, null]);
+    expect(maxScore).toBe(40);
+    // A set with no real number at all still never divides by zero.
+    const allMissing = buildRankRows([makeResult({ momentumScore: null })], spec);
+    expect(allMissing.rows[0].stock[TYPE_TO_SCORE_KEY.momentum]).toBeNull();
+    expect(allMissing.maxScore).toBe(1);
   });
 
   it('defaults to compositeScore when no rankBy is present, and never divides by zero', () => {
@@ -199,6 +226,28 @@ describe('specToPlainLanguage', () => {
 
   it('returns empty string for a null spec', () => {
     expect(specToPlainLanguage(null)).toBe('');
+  });
+
+  it('names the trend readings and the candle in words, not as raw field names', () => {
+    const SEP = ` ${String.fromCharCode(0xb7)} `; // the line's middle-dot separator
+    const spec = {
+      filters: [
+        { field: 'trend.shortTerm', op: 'eq', value: 'up' },
+        { field: 'trend.intermediate', op: 'neq', value: 'down' },
+        { field: 'trend.longTerm', op: 'in', value: ['up', 'down'] },
+        { field: 'recentAction.lastCandlePattern', op: 'eq', value: 'hammer' },
+      ],
+      rankBy: { field: 'compositeScore', direction: 'desc' },
+      limit: 10,
+    };
+    expect(specToPlainLanguage(spec)).toBe([
+      '20-day trend = up',
+      `50-day trend ${String.fromCharCode(0x2260)} down`, // the "not equal" sign
+      '200-day trend in up, down',
+      'last candle = hammer',
+      'ranked by composite score',
+      'top 10',
+    ].join(SEP));
   });
 });
 

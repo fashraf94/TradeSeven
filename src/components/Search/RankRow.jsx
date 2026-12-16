@@ -29,8 +29,12 @@ const SCORE_KEY_MAP = {
 const RankRow = ({ stock, rank, type, maxScore, onTap }) => {
   const sectorInfo = resolveSectorInfo(stock);
   const scoreKey = SCORE_KEY_MAP[type] || 'compositeScore';
-  const score = stock[scoreKey] || 0;
-  const barWidth = maxScore > 0 ? Math.max(5, (score / maxScore) * 100) : 5;
+  // A missing (or non-numeric) score is not a 0: it shows a dash and the shortest bar.
+  // A real 0 still shows "0".
+  const rawScore = stock[scoreKey];
+  const numericScore = rawScore == null ? NaN : Number(rawScore);
+  const score = Number.isFinite(numericScore) ? numericScore : null;
+  const barWidth = score != null && maxScore > 0 ? Math.max(5, (score / maxScore) * 100) : 5;
   const gradient = GRADIENT_MAP[type] || GRADIENT_MAP.composite;
   const scoreColor = SCORE_COLOR_MAP[type] || '#5eead4';
 
@@ -117,7 +121,7 @@ const RankRow = ({ stock, rank, type, maxScore, onTap }) => {
         color: scoreColor,
         flexShrink: 0,
       }}>
-        {Math.round(score)}
+        {score == null ? '—' : Math.round(score)}
       </span>
     </motion.div>
   );
