@@ -1355,16 +1355,20 @@ describe('summary contract (Change 3) — flag combinations + shape', () => {
 
 // ==================== Prompt B — explain only the read on screen; count each stock once ====================
 describe('prompt B — one ticker rule (BRK.B and BRK-B are one member)', () => {
-  it('["BRK-B", "BRK.B", "AAA"] is two members: Berkshire is fetched once and counted once, under the same id as [" brk.b ", "aaa.us"]', async () => {
+  it('["BRK-B", "BRK.B", "AAA", "BBB"] is three members: Berkshire is fetched once and counted once, under the same id as [" brk.b ", "aaa.us", "bbb"]', async () => {
     const before = fetchCalls.symbols.length;
-    const { req, res } = makeReqRes({ group: ['BRK-B', 'BRK.B', 'AAA'], driver: 'BRENT', lookbackDays: 400, forceRefresh: true });
+    const { req, res } = makeReqRes({ group: ['BRK-B', 'BRK.B', 'AAA', 'BBB'], driver: 'BRENT', lookbackDays: 400, forceRefresh: true });
     await handler(req, res);
     expect(res.statusCode).toBe(200);
-    expect(res.body.meta.group).toEqual(['BRK-B', 'AAA']);
+    expect(res.body.meta.group).toEqual(['BRK-B', 'AAA', 'BBB']);
     expect(res.body.meta.partial).toBe(false);
     const wire = fetchCalls.symbols.slice(before);
-    expect(wire.filter((s) => s === 'BRK-B.US')).toHaveLength(1); // Berkshire's prices enter the member series once
-    expect(res.body.meta.docId).toBe(deriveDeepDiveKey({ group: [' brk.b ', 'aaa.us'], driver: 'BRENT', lookbackDays: 400 }).docId);
+    expect(wire.filter((s) => s === 'BRK-B.US')).toHaveLength(1); // Berkshire's prices are fetched once...
+    // ...and enter the member series once: one contribution entry per member (the >= 3 gate is met).
+    const c = res.body.relationshipQuality.contribution;
+    expect(c.memberSymbols).toEqual(['BRK-B', 'AAA', 'BBB']);
+    expect(c.members).toHaveLength(3);
+    expect(res.body.meta.docId).toBe(deriveDeepDiveKey({ group: [' brk.b ', 'aaa.us', 'bbb'], driver: 'BRENT', lookbackDays: 400 }).docId);
   });
 });
 
