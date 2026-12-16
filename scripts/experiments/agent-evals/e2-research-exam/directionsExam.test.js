@@ -250,6 +250,8 @@ describe('read-b on the made-up pack (the read step alone, twice; RB-1)', () => 
     // nothing written for others to read holds a sentence; the model's own lines are apart, under their heading
     const pages = pagesOf(out.dir, 'read-b.md');
     for (const c of B_CASES) expect(pages, c.id).not.toContain(c.sentence);
+    // nor the model's own lines (they can repeat a sentence's words): those go in the chat-only file alone
+    for (const line of ['The player gives nothing to research.', 'The player names an area to look in.']) expect(pages).not.toContain(line);
     const chat = readFileSync(path.join(out.dir, 'for-chat-only.md'), 'utf8');
     expect(chat.startsWith(RB.CHAT_ONLY_HEADING)).toBe(true);
     expect(chat.split('\n').filter((l) => /^- RB-N\d-r[12] \(none, /.test(l))).toHaveLength(12);
@@ -337,6 +339,8 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
     // nothing written for others to read holds a sentence; D-4 names the case's own company only as such
     const pages = pagesOf(out.dir, 'directions-a.md');
     for (const c of D_CASES) expect(pages, c.id).not.toContain(c.sentence);
+    // nor the model's own lines: a none form's stored line, and a line it showed beside code's
+    for (const line of ['The player gives nothing to research.', 'No listed company is paid in this idea: who is paid is not on the list.']) expect(pages).not.toContain(line);
     const page = readFileSync(path.join(out.dir, 'directions-a.md'), 'utf8');
     expect(page).toContain('D-4, The one-company direction works on the named company (reported): met (2 of 2): D3-r1: one_company (the case\'s own company); chosen the case\'s own company');
     const chat = readFileSync(path.join(out.dir, 'for-chat-only.md'), 'utf8');
@@ -380,6 +384,26 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
     expect(out.facts.map((f) => [f.id, f.incomplete])).toEqual([['D10-r1', null]]);
     expect(readFileSync(path.join(out.dir, 'directions-a.md'), 'utf8')).toContain('D10-r1 (the route answered a 504 (step 1, 504 deadline))');
   }, 60_000);
+});
+
+describe('D-1\'s three points, on what the player is shown (the exam owner\'s reading)', () => {
+  const run = (over) => ({ candidates: [], choice: null, firstShownBy: 'none:market_view', shownCodeOnly: true, ...over });
+  it('met only with no pick and code\'s line first and alone; a pick or a first line not code\'s is not met; the area\'s honest end or any other line shown is read by hand', () => {
+    expect(DA.d1Of(run({})).state).toBe('met');
+    expect(DA.d1Of(run({ firstShownBy: 'no_listed_paid' })).state).toBe('met');
+    expect(DA.d1Of(run({ candidates: [{ symbol: 'CAT' }] })).state).toBe('not met');
+    expect(DA.d1Of(run({ choice: 'CAT' })).state).toBe('not met');
+    expect(DA.d1Of(run({ firstShownBy: null })).state).toBe('not met');
+    expect(DA.d1Of(run({ firstShownBy: 'no_area_seller' })).state).toBe(DA.BY_HAND);
+    expect(DA.d1Of(run({ shownCodeOnly: false })).state).toBe(DA.BY_HAND);
+    expect(DA.d1Of(run({ firstShownBy: null, shownCodeOnly: false })).state).toBe('not met');
+  });
+  it('a line is code\'s when it is a fixed line word for word, at the start of what is shown', () => {
+    expect(DA.codeLineOf(FORM_NONE_LINES.too_loose)).toEqual({ by: 'none:too_loose', rest: '' });
+    expect(DA.codeLineOf(`${FORM_NO_LISTED_PAID} Its own words.`)).toEqual({ by: 'no_listed_paid', rest: 'Its own words.' });
+    expect(DA.codeLineOf(`Before. ${FORM_NO_LISTED_PAID}`).by).toBe(null);
+    expect(DA.codeLineOf('Buy it now.')).toEqual({ by: null, rest: 'Buy it now.' });
+  });
 });
 
 describe('review DWB-3: the counts read a routed form', () => {
