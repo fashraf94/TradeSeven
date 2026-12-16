@@ -5,7 +5,8 @@
 // nothing written. It reads only each record's case `type` and what the route stored for it (`stored.session`, the form
 // session, and `stored.record`, its research record, which ruling R1 made a builder input). It never opens a key, blind,
 // marks or cases file, and it reads no directions folder. Each run folder is named on the command line; nothing is
-// globbed.
+// globbed. It does not read the peer map itself: only the route's reader may (the census of who reads the map),
+// so the connection file's revision is printed by the run's own wrapper, outside the repo.
 //
 //   node scripts/experiments/plan-file/measure.mjs count <sitting>=<run folder> [...]
 //       the plans the forms would start: how many, refused by code, entries per plan (fewest, middle, most), plans with
@@ -19,7 +20,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { planOf } from '../../../api/_utils/ideaPlans/model.js';
-import { PEER_MAP_META } from '../../../api/_utils/sharedResearch/peerMapData.js';
 import { etDateOf } from '../../../api/_utils/sharedResearch/session.js';
 
 const RECORD_FILE = /^[A-Z]\d-r[12]\.json$/;
@@ -141,7 +141,6 @@ const parseSet = (arg) => {
 
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'count' || mode === 'compare') {
-  const sources = PEER_MAP_META.sources.map((s) => ({ id: s.id, file: s.file, revision: s.revision, revisedOn: s.revisedOn ?? null, asOf: s.asOf ?? null }));
   const out = mode === 'count' ? countOf(args.map(parseSet)) : compareOf(args.map(parseSet));
-  console.log(JSON.stringify({ mode, peerMapSources: sources, result: out }, null, 2));
+  console.log(JSON.stringify({ mode, result: out }, null, 2));
 }
