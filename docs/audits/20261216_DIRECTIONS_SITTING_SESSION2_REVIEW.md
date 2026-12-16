@@ -7,7 +7,8 @@ Date: 16 Dec 2026, US Central. Branch `claude/directions-sitting`, cut from main
 - `85db7c35`: the review's fixes, each with a row. **The mutation battery, the build pair, both dry runs and the
   recounts ran on this commit;**
 - `025be1b8`: the B2 row runs one form (a test-only change; the battery below says why);
-- the commit that adds this record (no code).
+- `fc188063`: this record (no code). **The full suite ran on this commit;**
+- the commit that adds the suite's result here (no code).
 
 No paid model or search call was made, and neither sealed pack was opened, looked for or read. read-b runs only after
 Flash's go at run stop 1, and directions-a only after the go at run stop 2.
@@ -38,7 +39,7 @@ from each one.
 | Dry runs | read-b on its made-up pack: 48 reads, 48 calls, no search, RB-1 yes (0 of 16). directions-a on its made-up pack: 22 forms, 53 calls, 29 searches; D-1 read by hand (4 of 6), D-2 met (10 of 12), D-3 met (12 of 12), D-4 met (2 of 2), D-5 met (11 of 11); reached none 4 of 6. VERIFIED |
 | Recounts | Every saved sitting folder (read-a, the 4w and 5w sittings, and 44 form sitting folders) recounted by this branch's harness and by main's: equal, byte for byte, in all 47. VERIFIED |
 | `lint:gate` | passes on `85db7c35`. VERIFIED |
-| Full suite | Run once, on this record's commit (the code of `025be1b8`); its result is added below in the next commit (no code) |
+| Full suite | Run once, on `fc188063` (this record's first commit; the code of `025be1b8`): exit code 0; 1,817 test files passed and 16 skipped, none failed; 45,990 rows passed and 231 skipped. It ran in WSL with 8 workers, TZ=UTC and Node 20.20.2, under the suite lock, 11:36 to 11:43 AM US Central. VERIFIED |
 
 ## How it was reviewed
 
