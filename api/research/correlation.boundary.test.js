@@ -1389,6 +1389,10 @@ describe('prompt B — the read binding (meta.contractHash) and partial summarie
       expect(fullHash).toMatch(/^[0-9a-f]{40}$/);
       expect(fullHash).toBe(contractHashOf(stored.payload.summaryContract));
       expect(fullHash).toBe(contractHashOf(res.body.summaryContract));
+      // The narrator hashes the copy Firestore hands back, not this in-memory object.
+      // The fake store keeps references, so prove the contract is plain JSON: its
+      // JSON round trip (what a store returns) hashes the same.
+      expect(contractHashOf(JSON.parse(JSON.stringify(stored.payload.summaryContract)))).toBe(fullHash);
       expect(stored.payload.meta).not.toHaveProperty('contractHash'); // stamped on the served copy only
       expect(getFromCache(`correlation:${res.body.meta.docId}`).meta).not.toHaveProperty('contractHash'); // L1 holds the payload by reference
     } finally {
