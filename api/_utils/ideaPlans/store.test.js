@@ -251,6 +251,22 @@ describe('save: each refusal, in order, with nothing written', () => {
     expect((await savePlan(db, { uid: UID, sessionId: A, nowIso: T2 })).replay).toBe(false);
     expect(counter(db).following).toEqual([sessionIdOf(51), sessionIdOf(52), sessionIdOf(53), sessionIdOf(54), A]);
   });
+  it('a session that is not a form, whose record is gone: invalid_intent (the shape is read before the record)', async () => {
+    const { [`researchWork/sr_${A}`]: gone, ...noRecord } = formDocs({ sessionId: A, kind: 'ledger' });
+    expect(gone).toBeTruthy();
+    await refused(dbOf(noRecord), { sessionId: A }, { status: 400, code: 'invalid_intent', extra: { reason: 'shape' } });
+  });
+  it('a form session with no research record id: session_not_found, and no researchWork document is read (the real SDK refuses a doc with no id)', async () => {
+    const docs = formDocs({ sessionId: A });
+    const noRecordId = { ...docs[`sharedResearchSessions/${A}`] };
+    delete noRecordId.researchWorkId;
+    const db = dbOf(docs, { [`sharedResearchSessions/${A}`]: noRecordId });
+    const l = logged(db);
+    const before = snapshot(db);
+    expect(await refusalOf(savePlan(l, { uid: UID, sessionId: A, nowIso: T1 }))).toEqual({ status: 404, code: 'session_not_found', extra: {} });
+    expect(l.log.filter(([, path]) => path.startsWith('researchWork/'))).toEqual([]);
+    expect(snapshot(db)).toBe(before);
+  });
 });
 
 describe('stop, read and list', () => {
@@ -345,6 +361,28 @@ describe('stop, read and list', () => {
     expect(planRowOf(p).lastLine).toBeNull();
     expect(planRefOf(makeMandateFakeDb(), A).path).toBe(`ideaPlans/${A}`);
     expect(planIndexRefOf(makeMandateFakeDb(), UID).path).toBe(`ideaPlanIndex/${UID}`);
+  });
+});
+
+describe('a document at a plan\'s id that is the caller\'s but not a plan (another schema, an unknown status) is never answered or changed', () => {
+  const ODD = [['another schema', { schema: 'fantasytrades.plan/0' }], ['an unknown status', { status: 'paused' }]];
+  const oddDb = (patch) => dbOf(formDocs({ sessionId: A }), {
+    [`ideaPlans/${A}`]: { schema: PLAN_SCHEMA_ID, planId: A, userId: UID, status: 'following', rev: 1, createdAt: T1, story: [], choice: { symbol: 'DE', name: 'Deere & Company' }, ...patch },
+  });
+  it.each(ODD)('save over it (%s): session_not_found, nothing written', async (_, patch) => {
+    const db = oddDb(patch);
+    const before = snapshot(db);
+    expect(await refusalOf(savePlan(db, { uid: UID, sessionId: A, nowIso: T2 }))).toEqual({ status: 404, code: 'session_not_found', extra: {} });
+    expect(snapshot(db)).toBe(before);
+  });
+  it.each(ODD)('read it (%s): plan_not_found', async (_, patch) => {
+    expect(await refusalOf(readPlan(oddDb(patch), { uid: UID, planId: A }))).toEqual({ status: 404, code: 'plan_not_found', extra: {} });
+  });
+  it.each(ODD)('stop it (%s): plan_not_found, nothing written', async (_, patch) => {
+    const db = oddDb(patch);
+    const before = snapshot(db);
+    expect(await refusalOf(stopPlan(db, { uid: UID, planId: A, rev: 1, nowIso: T2 }))).toEqual({ status: 404, code: 'plan_not_found', extra: {} });
+    expect(snapshot(db)).toBe(before);
   });
 });
 

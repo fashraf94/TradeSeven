@@ -147,6 +147,19 @@ describe('save, list, read and stop, from a form the route completed', () => {
     expect((await plan('list')).body).toMatchObject({ following: 0, plans: [{ planId: sessionId, status: 'ended' }] });
     expect(env.doc(`ideaPlanIndex/${UID}`).following).toEqual([]);
   });
+  it('the save and the stop are stamped with the time of their own request', async () => {
+    const { sessionId } = await completedForm();
+    try {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-01-05T15:00:00.000Z'));
+      const saved = await plan('save', { sessionId });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect([saved.body.plan.createdAt, saved.body.plan.updatedAt]).toEqual(['2027-01-05T15:00:00.000Z', '2027-01-05T15:00:00.000Z']);
+      vi.setSystemTime(new Date('2027-01-06T15:00:00.000Z'));
+      const stopped = await plan('stop', { planId: sessionId, rev: 1 });
+      expect([stopped.body.plan.updatedAt, stopped.body.plan.ended.at]).toEqual(['2027-01-06T15:00:00.000Z', '2027-01-06T15:00:00.000Z']);
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('the refusals: each with its status and its fixed line (copy.js reads PLAN_REFUSAL_LINES)', () => {
@@ -282,6 +295,23 @@ describe('a malformed request, and a player off the allowlist', () => {
       expect(out, JSON.stringify(body)).toEqual(unknown);
       expect([reads, writes], JSON.stringify(body)).toEqual([[], []]);
     }
+  });
+  it('the switch on: an action that is an inherited name (toString, __proto__, ...) answers as an unknown action, with no read', async () => {
+    const unknown = await post({ action: 'nope' });
+    for (const action of ['toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      const { out, reads, writes } = await touched(() => post({ action, op: 'list' }));
+      expect(out, action).toEqual(unknown);
+      expect([reads, writes], action).toEqual([[], []]);
+    }
+  });
+  it.each([['off'], ['allowlist']])("the switch '%s': a legacy action sent as an array still runs as that action, as on main (Object.hasOwn reads ['close'] as 'close'); the string check is the form actions' alone", async (form) => {
+    state.form = form;
+    const unknown = await post({ action: 'nope' });
+    const named = await post({ action: 'close', sessionId: MISSING, reason: 'concluded' });
+    const wrapped = await post({ action: ['close'], sessionId: MISSING, reason: 'concluded' });
+    expect(named).toEqual({ status: 404, body: { error: 'session_not_found', message: SR_SERVER_COPY.session_not_found } });
+    expect(named).not.toEqual(unknown);
+    expect(wrapped).toEqual(named);
   });
   it.each([['allowlist'], ['off']])("the switch '%s': no GET reads a plan (a GET naming one answers, reads and writes as a bare GET does)", async (form) => {
     const { sessionId } = await completedForm();
