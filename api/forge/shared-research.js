@@ -1442,8 +1442,9 @@ export default async function handler(req, res) {
     if (req.method === 'GET') return await handleGet(req, res, ctx);
     const body = isPlainObject(req.body) ? req.body : {};
     // beta tasks 1.2 and 2.1: the research form's actions (`form`, `plan`) exist only while its switch admits this player;
-    // otherwise each is refused exactly as an unknown action is (the switch off: every answer as before)
-    const run = Object.hasOwn(FORM_ACTIONS, body.action) ? (sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null) : Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
+    // otherwise each is refused exactly as an unknown action is (the switch off: every answer as before). Named by a
+    // string alone, as main's `body.action === 'form'` was (an action sent as an array is no form action).
+    const run = typeof body.action === 'string' && Object.hasOwn(FORM_ACTIONS, body.action) ? (sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null) : Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
     if (!run) throw refuse(400, 'invalid_request');
     return await run(body, res, ctx);
   } catch (err) {

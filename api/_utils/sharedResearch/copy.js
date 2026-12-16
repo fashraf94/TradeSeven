@@ -3,8 +3,11 @@
 // Shared Research — THE SERVER'S PLAYER-FACING LINES (spec §6.1, §6.12 control 4).
 // Every message the route answers a refusal or a failure with. Guarded like hub
 // copy (copy.guard.test.js: the hub's banned list, plus "Shadow", "confidence"
-// and "%"). The pause line is the spec's own, word for word. PURE DATA, except the plan file's five refusal lines
-// (beta task 2.1), which are read from ideaPlans/model.js PLAN_REFUSAL_LINES so that no line is written twice.
+// and "%"). The pause line is the spec's own, word for word. Data only, with one import: the plan file's five refusal
+// lines (beta task 2.1) are read from ideaPlans/model.js PLAN_REFUSAL_LINES, so that no line is written twice. That
+// import brings model.js's own graph with it (form.js and, through it, the server's flag modules); every one of those
+// was already loaded by the shared-research route, this module's one production importer (through gate.js), and none
+// reaches a client bundle.
 
 import { PLAN_REFUSAL_LINES } from '../ideaPlans/model.js';
 

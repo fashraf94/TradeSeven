@@ -210,22 +210,41 @@ describe('save: each refusal, in order, with nothing written', () => {
     expect(counter(db).following).toHaveLength(PLAN_FOLLOW_MAX);
     expectCounterTrue(db);
   });
-  it('the limit is read from the counter: plans of a stranger, and ended plans, take no place', async () => {
+  it('the limit is read from the caller\'s own counter: a stranger\'s plans take no place', async () => {
     const db = dbOf(formDocs({ sessionId: A }), ...[1, 2, 3, 4, 5, 6].map((n) => formDocs({ sessionId: sessionIdOf(70 + n), userId: STRANGER })));
     for (const n of [1, 2, 3, 4, 5]) await savePlan(db, { uid: STRANGER, sessionId: sessionIdOf(70 + n), nowIso: T1 });
     expect((await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 })).replay).toBe(false);
     expect(counter(db, STRANGER).following).toHaveLength(5);
   });
-  it('the choice is read before the limit, and the shape before the choice', async () => {
-    const { db } = await following(PLAN_FOLLOW_MAX, formDocs({ sessionId: A, kind: 'no_choice' }), formDocs({ sessionId: B, kind: 'ledger' }));
+  it('at the limit, the shape, the choice and the finished state are each read before the limit (the GO: shape, choice, finished, limit)', async () => {
+    const C = sessionIdOf(3);
+    const { db } = await following(PLAN_FOLLOW_MAX, formDocs({ sessionId: A, kind: 'no_choice' }), formDocs({ sessionId: B, kind: 'ledger' }), formDocs({ sessionId: C, kind: 'incomplete' }));
     await refused(db, { sessionId: A }, { status: 400, code: 'plan_no_choice', extra: {} });
     await refused(db, { sessionId: B }, { status: 400, code: 'invalid_intent', extra: { reason: 'shape' } });
+    await refused(db, { sessionId: C }, { status: 400, code: 'plan_not_finished', extra: {} });
+  });
+  it('a closed session whose form is complete can still be followed (completed or abandoned: the builder\'s choice)', async () => {
+    for (const [n, status] of [[1, 'completed'], [2, 'abandoned']]) {
+      const db = dbOf(formDocs({ sessionId: sessionIdOf(n), status }));
+      expect((await savePlan(db, { uid: UID, sessionId: sessionIdOf(n), nowIso: T1 })).replay, status).toBe(false);
+    }
   });
   it('an id that is no session id (researchRecords isHostId) is refused before any read', async () => {
     const db = dbOf();
     const l = logged(db);
     for (const sessionId of [undefined, null, '', 7, '../ideaPlans/x', 'a/b', 'x'.repeat(129), { id: A }]) expect(await refusalOf(savePlan(l, { uid: UID, sessionId, nowIso: T1 }))).toEqual({ status: 400, code: 'invalid_request', extra: {} });
     expect(l.log).toEqual([]);
+  });
+  it('a counter that is not the caller\'s, or has no list, fails closed: the save and the stop are server errors and write nothing', async () => {
+    for (const bad of [{ userId: STRANGER, following: [] }, { following: [sessionIdOf(51)] }, { userId: UID, following: 'all' }]) {
+      const db = dbOf(formDocs({ sessionId: A }), formDocs({ sessionId: B }));
+      await savePlan(db, { uid: UID, sessionId: B, nowIso: T1 });
+      await db.doc(`ideaPlanIndex/${UID}`).set(bad);
+      const before = snapshot(db);
+      await expect(savePlan(db, { uid: UID, sessionId: A, nowIso: T2 }), JSON.stringify(bad)).rejects.toThrow('ideaPlanIndex: a counter that is not the caller\'s');
+      await expect(stopPlan(db, { uid: UID, planId: B, rev: 1, nowIso: T2 }), JSON.stringify(bad)).rejects.toThrow('ideaPlanIndex: a counter that is not the caller\'s');
+      expect(snapshot(db)).toBe(before);
+    }
   });
   it('a counter that already holds the id (a plan never written) is not counted twice, and holds it once after', async () => {
     const db = dbOf(formDocs({ sessionId: A }), { [`ideaPlanIndex/${UID}`]: { userId: UID, following: [sessionIdOf(51), sessionIdOf(52), sessionIdOf(53), sessionIdOf(54), A], updatedAt: T1 } });
@@ -306,11 +325,23 @@ describe('stop, read and list', () => {
     await db.doc('ideaPlans/odd-2').set({ schema: PLAN_SCHEMA_ID, planId: 'odd-2', userId: UID, status: 'paused', createdAt: T3 });
     expect(await listPlans(db, { uid: UID })).toEqual(out);
   });
+  it('list: inside a group, newest by when it was followed (createdAt), not by when it ended; equal times by plan id', async () => {
+    const ids = [1, 2, 3].map(sessionIdOf);
+    const db = dbOf(...[...ids].reverse().map((sessionId) => formDocs({ sessionId })));
+    await savePlan(db, { uid: UID, sessionId: ids[0], nowIso: '2026-12-12T15:00:00.000Z' });
+    await savePlan(db, { uid: UID, sessionId: ids[2], nowIso: '2026-12-13T15:00:00.000Z' });
+    await savePlan(db, { uid: UID, sessionId: ids[1], nowIso: '2026-12-13T15:00:00.000Z' });
+    await stopPlan(db, { uid: UID, planId: ids[1], rev: 1, nowIso: '2026-12-14T15:00:00.000Z' });
+    await stopPlan(db, { uid: UID, planId: ids[0], rev: 1, nowIso: '2026-12-15T15:00:00.000Z' });
+    await stopPlan(db, { uid: UID, planId: ids[2], rev: 1, nowIso: '2026-12-14T15:00:00.000Z' });
+    expect((await listPlans(db, { uid: UID })).plans.map((r) => r.planId)).toEqual([ids[1], ids[2], ids[0]]);
+  });
   it('the pure helpers: an owned plan, the counter\'s ids, a row', () => {
     const p = { schema: PLAN_SCHEMA_ID, userId: UID, status: 'following', planId: A, choice: { symbol: 'DE', name: 'Deere & Company' }, story: [] };
     expect([isOwnedPlan(p, UID), isOwnedPlan(p, STRANGER), isOwnedPlan({ ...p, schema: 'x' }, UID), isOwnedPlan({ ...p, status: 'paused' }, UID), isOwnedPlan(null, UID), isOwnedPlan(p, '')]).toEqual([true, false, false, false, false, false]);
     expect(followingOf({ userId: UID, following: [A, A, '', 3, B] }, UID)).toEqual([A, B]);
-    expect([followingOf(null, UID), followingOf({ userId: STRANGER, following: [A] }, UID), followingOf({ userId: UID, following: 'x' }, UID)]).toEqual([[], [], []]);
+    expect([followingOf(null, UID), followingOf(undefined, UID), followingOf({ userId: UID, following: [] }, UID)]).toEqual([[], [], []]);
+    for (const bad of [{ userId: STRANGER, following: [A] }, { following: [A] }, { userId: UID, following: 'x' }, { userId: UID }]) expect(() => followingOf(bad, UID), JSON.stringify(bad)).toThrow('ideaPlanIndex: a counter that is not the caller\'s');
     expect(planRowOf(p).lastLine).toBeNull();
     expect(planRefOf(makeMandateFakeDb(), A).path).toBe(`ideaPlans/${A}`);
     expect(planIndexRefOf(makeMandateFakeDb(), UID).path).toBe(`ideaPlanIndex/${UID}`);
@@ -393,6 +424,28 @@ describe('the races (Phase 0 Q5, Q6), on the barrier between a transaction\'s re
     expect(db._txAttempts() - attempts).toBe(3); // the stop, the save inside its barrier, the stop again
     expect(counter(db).following).toEqual([B]);
     expectCounterTrue(db);
+  });
+  it('only the plan appears under a save (its counter untouched): the save retries and answers that plan', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    const built = planOf({ session: db._get(`sharedResearchSessions/${A}`), record: db._get(`researchWork/sr_${A}`), userId: UID, nowIso: T2 }).plan;
+    db.setBarrier(async () => { await db.doc(`ideaPlans/${A}`).create(built); });
+    expect(await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 })).toEqual({ plan: built, replay: true });
+    expect(counter(db)).toBeUndefined();
+  });
+  it('only the research record changes under a save (it goes): the save retries and is refused, nothing written', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    db.setBarrier(async () => { await db.doc(`researchWork/sr_${A}`).delete(); });
+    expect(await refusalOf(savePlan(db, { uid: UID, sessionId: A, nowIso: T1 }))).toEqual({ status: 404, code: 'session_not_found', extra: {} });
+    expect(plan(db, A)).toBeUndefined();
+    expect(counter(db)).toBeUndefined();
+  });
+  it('only the plan changes under a stop (rev 2, the counter untouched): the stop retries and is plan_stale', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 });
+    db.setBarrier(async () => { await db.doc(`ideaPlans/${A}`).update({ rev: 2 }); });
+    expect((await refusalOf(stopPlan(db, { uid: UID, planId: A, rev: 1, nowIso: T2 }))).code).toBe('plan_stale');
+    expect(plan(db, A)).toMatchObject({ status: 'following', rev: 2 });
+    expect(counter(db).following).toEqual([A]);
   });
   it('a save while the session changes under it: the save retries on the session and builds from the session committed', async () => {
     const db = dbOf(formDocs({ sessionId: A }));

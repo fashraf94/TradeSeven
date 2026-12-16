@@ -142,6 +142,8 @@ describe('save, list, read and stop, from a form the route completed', () => {
     expect(stopped.body.plan).toMatchObject({ status: 'ended', rev: 2 });
     expect(stopped.body.plan.story.at(-1).text).toBe('You stopped following Deere & Company (DE). Its research stays here to read.');
     expect(await plan('stop', { planId: sessionId, rev: 1 })).toEqual({ status: 200, body: { plan: stopped.body.plan, replay: true } });
+    // a stopped plan stays readable (the build prompt), whole
+    expect(await plan('read', { planId: sessionId })).toEqual({ status: 200, body: { plan: stopped.body.plan } });
     expect((await plan('list')).body).toMatchObject({ following: 0, plans: [{ planId: sessionId, status: 'ended' }] });
     expect(env.doc(`ideaPlanIndex/${UID}`).following).toEqual([]);
   });
@@ -215,6 +217,46 @@ describe('rule 6: one player\'s plan', () => {
   });
 });
 
+describe('rule 6, structurally: the route reads no player id from the body, under any name, on any op', () => {
+  const NAMES = (id) => ({ uid: id, userId: id, user: { uid: id }, playerId: id, ownerId: id, owner: id, player: id, ctx: { uid: id }, auth: { uid: id }, token: { uid: id } });
+  it('a stranger naming the owner in every field: read and stop are 404, the list is empty, nothing changes', async () => {
+    const { sessionId } = await completedForm();
+    await plan('save', { sessionId });
+    const before = env.doc(`ideaPlans/${sessionId}`);
+    expect((await plan('read', { planId: sessionId, ...NAMES(UID) }, STRANGER)).status).toBe(404);
+    expect((await plan('stop', { planId: sessionId, rev: 1, ...NAMES(UID) }, STRANGER)).status).toBe(404);
+    expect((await plan('list', NAMES(UID), STRANGER)).body.plans).toEqual([]);
+    expect((await plan('save', { sessionId, ...NAMES(UID) }, STRANGER)).body.error).toBe('session_not_found');
+    expect(env.doc(`ideaPlans/${sessionId}`)).toEqual(before);
+  });
+  it('the owner naming a stranger in every field: the save, the list, the read and the stop are the owner\'s', async () => {
+    const { sessionId } = await completedForm();
+    expect((await plan('save', { sessionId, ...NAMES(STRANGER) })).body.plan.userId).toBe(UID);
+    expect((await plan('list', NAMES(STRANGER))).body.plans.map((r) => r.planId)).toEqual([sessionId]);
+    expect((await plan('read', { planId: sessionId, ...NAMES(STRANGER) })).status).toBe(200);
+    expect((await plan('stop', { planId: sessionId, rev: 1, ...NAMES(STRANGER) })).body.plan.status).toBe('ended');
+    expect(env.doc(`ideaPlanIndex/${STRANGER}`)).toBeUndefined();
+  });
+  it('every key the route reads from a plan request\'s body is one of action, op, sessionId, planId and rev', async () => {
+    const { sessionId } = await completedForm();
+    const ALLOWED = ['action', 'op', 'sessionId', 'planId', 'rev'];
+    for (const extra of [{ op: 'save', sessionId }, { op: 'list' }, { op: 'read', planId: sessionId }, { op: 'stop', planId: sessionId, rev: 1 }, { op: 'stop', planId: sessionId, rev: 1 }, { op: 'nope' }]) {
+      const read = new Set();
+      const body = new Proxy({ action: 'plan', ...extra, ...NAMES(STRANGER) }, {
+        get(t, k, r) { if (typeof k === 'string') read.add(k); return Reflect.get(t, k, r); },
+        has(t, k) { if (typeof k === 'string') read.add(`in:${k}`); return Reflect.has(t, k); },
+        ownKeys(t) { read.add('ownKeys'); return Reflect.ownKeys(t); },
+      });
+      resetUidRateLimits();
+      state.user = { uid: UID };
+      const r = res();
+      await handler({ method: 'POST', headers: {}, query: {}, body }, r);
+      expect(r.statusCode, JSON.stringify(extra)).not.toBe(500);
+      expect([...read].filter((k) => !ALLOWED.includes(k)), JSON.stringify(extra)).toEqual([]);
+    }
+  });
+});
+
 describe('a malformed request, and a player off the allowlist', () => {
   it.each([
     ['no op', {}],
@@ -232,6 +274,27 @@ describe('a malformed request, and a player off the allowlist', () => {
     const { out, reads, writes } = await touched(() => post({ action: 'plan', ...extra }));
     expect(out).toEqual({ status: 400, body: { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request } });
     expect([reads, writes]).toEqual([[], []]);
+  });
+  it('the switch on: an action sent as an array (["plan"], ["form"]) answers as an unknown action, with no read, as main answered ["form"]', async () => {
+    const unknown = await post({ action: 'nope' });
+    for (const body of [{ action: ['plan'], op: 'list' }, { action: ['form'], op: 'open', requestId: 'req-arr', text: 'DE' }, { action: ['plan', 'x'], op: 'list' }]) {
+      const { out, reads, writes } = await touched(() => post(body));
+      expect(out, JSON.stringify(body)).toEqual(unknown);
+      expect([reads, writes], JSON.stringify(body)).toEqual([[], []]);
+    }
+  });
+  it.each([['allowlist'], ['off']])("the switch '%s': no GET reads a plan (a GET naming one answers, reads and writes as a bare GET does)", async (form) => {
+    const { sessionId } = await completedForm();
+    await plan('save', { sessionId });
+    state.form = form;
+    const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return { status: r.statusCode, body: r.body }; };
+    const bare = await touched(() => get({}));
+    expect(bare.out).toEqual({ status: 400, body: { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request } });
+    for (const query of [{ planId: sessionId }, { list: 'plans' }, { plan: sessionId }, { op: 'read', planId: sessionId }]) {
+      const t = await touched(() => get(query));
+      expect([t.out, t.reads, t.writes], JSON.stringify(query)).toEqual([bare.out, bare.reads, []]);
+    }
+    expect(JSON.stringify(await get({ sessionId }))).not.toContain('fantasytrades.plan/1');
   });
   it('the switch on, a player off the allowlist: every op answers as an unknown action, with no read', async () => {
     const { sessionId } = await completedForm();

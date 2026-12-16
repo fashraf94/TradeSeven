@@ -43,9 +43,14 @@ const hasText = (v) => typeof v === 'string' && v.length > 0;
 export const isOwnedPlan = (plan, uid) => plan !== null && typeof plan === 'object' && !Array.isArray(plan)
   && hasText(uid) && plan.userId === uid && plan.schema === PLAN_SCHEMA_ID && PLAN_STATUSES.includes(plan.status);
 
-/** The plan ids the caller's counter holds, each once (a missing counter holds none). */
+/**
+ * The plan ids the caller's counter holds, each once. A missing counter holds none. A counter that exists but is not the
+ * caller's, or has no list, is refused as a server error (it fails closed): read as empty, it would let a sixth plan be
+ * followed, and a stop would wipe the others' ids.
+ */
 export function followingOf(index, uid) {
-  if (!index || index.userId !== uid || !Array.isArray(index.following)) return [];
+  if (index === null || index === undefined) return [];
+  if (index.userId !== uid || !Array.isArray(index.following)) throw new Error('ideaPlanIndex: a counter that is not the caller\'s');
   return [...new Set(index.following.filter(hasText))];
 }
 
