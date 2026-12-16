@@ -439,7 +439,7 @@ export function ScanResults({ scan, isDesktop, onDeepDive, onRefresh }) {
           PER-DRIVER null-sampling rate, so it holds identically at 30 drivers as
           at 25. The 0.20 floor is applied per driver, not family-wide. */}
 
-      {/* V3 Sub-build 2 — "Since your last scan" strip. Absence-tolerant:
+      {/* V3 Sub-build 2 — "Since the last scan of these stocks" strip. Absence-tolerant:
           renders only when the server sent the summary contract behind its flag. */}
       <SinceLastScanStrip
         comparison={scan.summaryContract?.comparison}
@@ -1385,8 +1385,10 @@ export function ReadQualityCard({ evidence }) {
   );
 }
 
-// ── V3 Sub-build 2 — "Since your last scan" strip (Change 2) ─────────────────
+// ── V3 Sub-build 2 — "Since the last scan of these stocks" strip (Change 2) ───
 // Reads the honest comparison + change events off the scan's summary contract.
+// Prompt B: scans are cached by their list of stocks, so the baseline may be
+// another player's scan of the same stocks — never "your" last scan.
 // Names the REAL baseline day (never "prior trading day"); shows the top 5
 // events with "and N more"; renders the pinned empty states. Absence-tolerant.
 function changeEventPhrase(ev, labelOf) {
@@ -1416,15 +1418,15 @@ export function SinceLastScanStrip({ comparison, changes, rows }) {
   let headline;
   let body;
   if (comparison.status === 'no_prior_scan') {
-    headline = 'Since your last scan';
+    headline = 'Since the last scan of these stocks';
     body = 'No prior scan to compare against yet.';
   } else if (comparison.status === 'not_comparable') {
-    headline = 'Since your last scan';
+    headline = 'Since the last scan of these stocks';
     body = 'Baseline not comparable (group or method changed).';
   } else {
     const gap = comparison.gapTradingDays;
     const gapWord = gap == null ? '' : ` — ${gap} trading day${gap === 1 ? '' : 's'} ago`;
-    headline = `Since your last scan (${comparison.baselineObservationDay}${gapWord})`;
+    headline = `Since the last scan of these stocks (${comparison.baselineObservationDay}${gapWord})`;
     const events = Array.isArray(changes?.events) ? changes.events : [];
     if (!events.length) {
       body = `No meaningful changes since ${comparison.baselineObservationDay}.`;
@@ -1969,10 +1971,17 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
   // when the flag is dark, so this is inert in production until the flip).
   const narrationDebug =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('narrationDebug') === '1';
+  //
+  // Prompt B — explain ONLY the read on screen. The request names the read by the
+  // hash the deep dive served with it (meta.contractHash, present only on a stored
+  // full read); the narrator refuses any other (409 result_mismatch). An answer
+  // that lands after a newer run began (single or scan — the shared runSeq) is
+  // dropped: it would describe the old read under the new one.
   const explainRead = () => {
     const data = state.data;
     if (!data || state.kind !== 'single') return;
     const meta = data.meta || {};
+    const seq = runSeq.current;
     setNarration({ status: 'loading', text: null, source: null, debug: null });
     fetchWithAuth('/api/research/correlation-narrate', {
       method: 'POST',
@@ -1982,6 +1991,7 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
         // drift the key. group/driver/lookback stay as a fallback for docs cached
         // before the id was returned (older payloads lack meta.docId).
         ...(meta.docId ? { docId: meta.docId } : {}),
+        contractHash: meta.contractHash,
         group: meta.group,
         driver: meta.driver,
         ...(meta.driver === 'CUSTOM' ? { customSymbol: meta.driverLabel } : {}),
@@ -1989,16 +1999,26 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
         ...(narrationDebug ? { debug: true } : {}),
       }),
     })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`narrate_${r.status}`))))
-      .then((resp) =>
+      .then(async (r) => {
+        if (r.ok) return r.json();
+        // 409 no_contract and 409 result_mismatch share a status: read the body.
+        let detail = null;
+        try { detail = await r.json(); } catch { /* opaque error body */ }
+        throw new Error(detail?.error === 'result_mismatch' ? 'result_mismatch' : `narrate_${r.status}`);
+      })
+      .then((resp) => {
+        if (seq !== runSeq.current) return; // a newer run superseded this read
         setNarration({
           status: 'ready',
           text: resp.narration ?? null,
           source: resp.source ?? null,
           debug: narrationDebug ? { source: resp.source, cached: resp.cached, versions: resp.versions, plan: resp.plan ?? null, fallback: resp.fallback ?? null } : null,
-        })
-      )
-      .catch(() => setNarration({ status: 'error', text: null, source: null, debug: null }));
+        });
+      })
+      .catch((e) => {
+        if (seq !== runSeq.current) return;
+        setNarration({ status: e?.message === 'result_mismatch' ? 'mismatch' : 'error', text: null, source: null, debug: null });
+      });
   };
 
   // V3 Sub-build 3 — the driver-audit dev view (the liquidity gate). Reachable
@@ -2244,8 +2264,18 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
 
           {/* V3 Phase 2 — "Explain this read" narration (flag-gated; absence-tolerant).
               Renders adjacent to the numbers it describes; a template fallback carries
-              a subtle "standard summary" tag (§9 — the label states what you're reading). */}
-          {CORRELATION_NARRATION_ENABLED ? (
+              a subtle "standard summary" tag (§9 — the label states what you're reading).
+              Prompt B (founder rulings C + D): offered only when the read carries
+              meta.contractHash (a stored full read) and is not partial; a partial read
+              shows the approved line instead; a read with neither shows nothing. */}
+          {CORRELATION_NARRATION_ENABLED && data.meta?.partial ? (
+            <div style={{ ...card, borderColor: `${GOLD}22` }}>
+              <div style={{ fontSize: 13, color: HOLO_COLORS.textMuted }}>
+                Explanations are for full reads. Run it again when every stock loads.
+              </div>
+            </div>
+          ) : null}
+          {CORRELATION_NARRATION_ENABLED && !data.meta?.partial && data.meta?.contractHash ? (
             <div style={{ ...card, borderColor: `${GOLD}22` }}>
               {narration.status === 'idle' ? (
                 <button
@@ -2261,6 +2291,11 @@ export default function CorrelationLab({ isDesktop, embedded = false }) {
               ) : null}
               {narration.status === 'error' ? (
                 <div style={{ fontSize: 13, color: RED }}>Couldn’t explain this read right now.</div>
+              ) : null}
+              {narration.status === 'mismatch' ? (
+                <div style={{ fontSize: 13, color: AMBER }}>
+                  This read has changed. Run it again, then ask for the explanation.
+                </div>
               ) : null}
               {narration.status === 'ready' && narration.text ? (
                 <>
