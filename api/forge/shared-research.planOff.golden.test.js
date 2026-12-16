@@ -4,8 +4,10 @@
 // research form's switch off, the `plan` action answers exactly as an unknown action does, and every other answer, read,
 // write and stored document is what it was on main.
 //
-// THE GOLDEN WAS WRITTEN BY THIS FILE AT MAIN'S TIP (c68aae5d, which holds pull requests 1185, 1186 and 1187), before
-// any session 2 code existed:
+// THE GOLDEN IS WRITTEN BY THIS FILE ON MAIN'S CODE: first at c68aae5d (which holds pull requests 1185, 1186 and 1187),
+// before any session 2 code existed; then again, after the build review asked for more (headers, log lines, key order,
+// actions sent as arrays, reads by GET), on an LF archive of main at 4db16cc7 with only this file dropped in. Every entry
+// of the first golden came out byte for byte the same in the second.
 //   GENERATE_PLAN_OFF_GOLDEN=1 npx vitest run api/forge/shared-research.planOff.golden.test.js
 // On main there is no `plan` action, so every `plan` request below answered as an unknown action there.
 //
@@ -13,8 +15,10 @@
 // model and the search as fixed seams), and a plan for the first is put in the store by hand, with its counter and a
 // stranger's plan, as if the switch had been on before. Then the switch is turned off and every request below is sent:
 // the `plan` action's four operations and malformed ones, the form's own action, an unknown action, and the two reads.
-// Compared with the golden, key by key: every answer, every read and write those requests made, and every stored
-// document at the end.
+// Then the reads by GET, the two main already had and three that name a plan. Compared with the golden, key by key and
+// in key order (as JSON text): every answer, the headers each request set, the lines each one logged, every read and
+// write the requests made, and every stored document at the end. A last row, with no golden, sends more requests than
+// the per-player limit allows and finds the `plan` action limited on the same request as an unknown action.
 //
 // The runs that compare:
 //   - the switch 'off';
@@ -81,9 +85,28 @@ const GOLDEN = new URL('./__fixtures__/planOff.main.json', import.meta.url);
 const NOW = '2026-12-16T19:00:00.000Z';
 const UID = 'u1';
 const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
-const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; return r; }; r.setHeader = () => r; return r; };
-const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return { status: r.statusCode, body: r.body }; };
-const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return { status: r.statusCode, body: r.body }; };
+const res = () => {
+  const r = { statusCode: null, body: null, headers: [] };
+  r.status = (c) => { r.statusCode = c; return r; };
+  r.json = (b) => { r.body = b; return r; };
+  r.setHeader = (k, v) => { r.headers.push([k, v]); return r; };
+  return r;
+};
+/** The headers each request set and the lines it logged, by request name (filled by `send`). */
+let seen = { headers: {}, logs: {} };
+const LOG_METHODS = ['log', 'info', 'warn', 'error', 'debug'];
+async function send(name, method, payload, { reset = true } = {}) {
+  if (reset) resetUidRateLimits();
+  const lines = [];
+  const spies = LOG_METHODS.map((m) => vi.spyOn(console, m).mockImplementation((...args) => { lines.push([m, args.map((a) => (a instanceof Error ? a.message : a))]); }));
+  const r = res();
+  try {
+    await handler(method === 'post' ? { method: 'POST', headers: {}, query: {}, body: payload } : { method: 'GET', headers: {}, query: payload, body: undefined }, r);
+  } finally { for (const s of spies) s.mockRestore(); }
+  if (name) { seen.headers[name] = r.headers; seen.logs[name] = lines; }
+  return { status: r.statusCode, body: r.body };
+}
+const post = (body) => send(null, 'post', body);
 const turnOk = (output) => ({ ok: true, output, usage: { input: 8000, output: 900 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03, stopReason: 'end_turn' });
 const ITEMS = [1, 2, 3].map((index) => ({
   index, url: `https://news${index}.example.com/story-${index}`, title: `Story ${index}`, host: `news${index}.example.com`, publishedDate: '2026-12-01T00:00:00.000Z', highlights: [`Highlight ${index}`],
@@ -138,7 +161,26 @@ const REQUESTS = (a, b) => [
   ['form step', 'post', { action: 'form', op: 'step', sessionId: b, stepId: step(9) }],
   ['an unknown action', 'post', { action: 'nope' }],
   ['no action', 'post', {}],
+  ['plan, the action sent as an array', 'post', { action: ['plan'], op: 'list' }],
+  ['form, the action sent as an array', 'post', { action: ['form'], op: 'open', requestId: 'req-off-2', text: 'DE' }],
 ];
+/** The reads by GET after the requests: the two main already had, then three that name a plan. */
+const GETS = (a) => [
+  ['GET the session', { sessionId: a }],
+  ['GET the open list', { list: 'open' }],
+  ['GET a plan by its id', { planId: a }],
+  ['GET a list of plans', { list: 'plans' }],
+  ['GET a stranger\'s plan as a session', { sessionId: STRANGER_PLAN }],
+];
+/** The keys the golden holds; `headers` and `logs` were added by the second golden. */
+const KEYS = ['ids', 'answers', 'headers', 'logs', 'actionReads', 'actionWrites', 'docs'];
+/** Equal to the golden: as values (a readable diff), then as JSON text (key order too). */
+function expectGolden(now, g) {
+  for (const k of KEYS) {
+    expect(now[k], k).toEqual(g[k]);
+    expect(JSON.stringify(now[k]), `${k}, as JSON text`).toBe(JSON.stringify(g[k]));
+  }
+}
 
 /** The setup with the switch on, then every request with the switch as `form` / `allowlisted` say. */
 async function runAll({ form = 'off', allowlisted = true } = {}) {
@@ -155,16 +197,16 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   env.store.set(`ideaPlanIndex/${UID}`, { userId: UID, following: [a], updatedAt: NOW });
   env.store.set(`ideaPlans/${STRANGER_PLAN}`, { ...built.plan, planId: STRANGER_PLAN, userId: 'u2', source: { ...built.plan.source, sessionId: STRANGER_PLAN } });
   Object.assign(state, { form, allowlisted });
+  seen = { headers: {}, logs: {} };
   const reads0 = env.reads.length;
   const writes0 = env.writes.length;
   const answers = {};
-  for (const [name, method, body] of REQUESTS(a, b)) answers[name] = method === 'post' ? await post(body) : await get(body);
+  for (const [name, method, body] of REQUESTS(a, b)) answers[name] = await send(name, method, body);
   const actionReads = env.reads.slice(reads0);
   const actionWrites = env.writes.slice(writes0);
-  answers['GET the session'] = await get({ sessionId: a });
-  answers['GET the open list'] = await get({ list: 'open' });
+  for (const [name, query] of GETS(a)) answers[name] = await send(name, 'get', query);
   const docs = Object.fromEntries([...env.store.keys()].sort().map((k) => [k, env.doc(k)]));
-  return JSON.parse(JSON.stringify({ ids: { a, b }, answers, actionReads, actionWrites, docs }));
+  return JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs }));
 }
 
 /** The same requests on a database that throws when touched (the setup's forms are not needed: no request reaches one). */
@@ -172,8 +214,9 @@ async function runUntouchable() {
   Object.assign(state, { form: 'off', allowlisted: true });
   state.db = new Proxy({}, { get(_, key) { throw new Error(`test: the route touched the database (${String(key)})`); } });
   const answers = {};
-  for (const [name, method, body] of REQUESTS('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000009')) answers[name] = method === 'post' ? await post(body) : await get(body);
-  return JSON.parse(JSON.stringify(answers));
+  seen = { headers: {}, logs: {} };
+  for (const [name, method, body] of REQUESTS('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000009')) answers[name] = await send(name, method, body);
+  return JSON.parse(JSON.stringify({ answers, headers: seen.headers, logs: seen.logs }));
 }
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)); });
@@ -188,25 +231,54 @@ describe('the switch off (rule 4): the plan action answers as an unknown action,
     expect(g.docs[`sharedResearchSessions/${g.ids.b}`].form).toMatchObject({ state: 'complete', next: 'done' });
     const unknown = g.answers['an unknown action'];
     expect(unknown).toEqual({ status: 400, body: { error: 'invalid_request', message: 'That request could not be read. Try again.' } });
-    for (const [name] of REQUESTS(g.ids.a, g.ids.b)) expect(g.answers[name], name).toEqual(unknown);
+    for (const [name] of REQUESTS(g.ids.a, g.ids.b)) {
+      expect(g.answers[name], name).toEqual(unknown);
+      expect(JSON.stringify(g.answers[name]), name).toBe(JSON.stringify(unknown));
+      expect(g.headers[name], name).toEqual(g.headers['an unknown action']);
+      expect(g.logs[name], name).toEqual([]);
+    }
+    expect(g.headers['an unknown action']).toEqual([['Cache-Control', 'no-store']]);
     expect(g.actionReads).toEqual([]);
     expect(g.actionWrites).toEqual([]);
     expect(g.answers['GET the session'].status).toBe(200);
     expect(g.answers['GET the open list'].status).toBe(200);
+    // the reads that name a plan: none is a read of one on main (a plan is read by POST alone, and only with the switch on)
+    for (const [name] of GETS(g.ids.a).slice(2)) expect(JSON.stringify(g.answers[name]), name).not.toContain('fantasytrades.plan/1');
   });
-  it("the switch 'off': equal to the golden, key by key", async () => {
+  it("the switch 'off': equal to the golden, key by key and in key order", async () => {
     const now = await runAll({ form: 'off' });
-    const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
-    for (const k of ['ids', 'answers', 'actionReads', 'actionWrites', 'docs']) expect(now[k], k).toEqual(g[k]);
+    expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
   });
   it("the switch 'allowlist', for a player not on the allowlist: equal to the golden", async () => {
     const now = await runAll({ form: 'allowlist', allowlisted: false });
-    const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
-    for (const k of ['ids', 'answers', 'actionReads', 'actionWrites', 'docs']) expect(now[k], k).toEqual(g[k]);
+    expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
   });
   it('on a database that throws when touched, every plan and form request answers as on the golden: no read was made', async () => {
-    const answers = await runUntouchable();
+    const now = await runUntouchable();
     const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
-    for (const [name] of REQUESTS(g.ids.a, g.ids.b)) expect(answers[name], name).toEqual(g.answers[name]);
+    for (const [name] of REQUESTS(g.ids.a, g.ids.b)) {
+      expect(JSON.stringify(now.answers[name]), name).toBe(JSON.stringify(g.answers[name]));
+      expect(now.headers[name], name).toEqual(g.headers[name]);
+      expect(now.logs[name], name).toEqual(g.logs[name]);
+    }
+  });
+  it.each([
+    ['off', true],
+    ['allowlist', false],
+  ])("the per-player limit (switch '%s', on the allowlist: %s): the plan action is limited on the same request as an unknown action", async (form, allowlisted) => {
+    Object.assign(state, { form, allowlisted });
+    state.db = new Proxy({}, { get(_, key) { throw new Error(`test: the route touched the database (${String(key)})`); } });
+    const { RATE_LIMITS } = await import('../_utils/sharedResearch/gate.js');
+    const run = async (body) => {
+      resetUidRateLimits();
+      const out = [];
+      for (let i = 0; i < RATE_LIMITS.POST.limit + 2; i += 1) out.push(await send(null, 'post', body, { reset: false }));
+      return out;
+    };
+    const unknown = await run({ action: 'nope' });
+    expect(unknown.map((r) => r.status)).toEqual([...Array(RATE_LIMITS.POST.limit).fill(400), 429, 429]);
+    for (const body of [{ action: 'plan', op: 'list' }, { action: 'plan', op: 'save', sessionId: MISSING }, { action: 'form', op: 'open', requestId: 'r', text: 'DE' }]) {
+      expect(JSON.stringify(await run(body)), JSON.stringify(body)).toBe(JSON.stringify(unknown));
+    }
   });
 });

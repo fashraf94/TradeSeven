@@ -123,6 +123,20 @@
         "message": "That request could not be read. Try again."
       }
     },
+    "plan, the action sent as an array": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "form, the action sent as an array": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
     "GET the session": {
       "status": 200,
       "body": {
@@ -437,7 +451,200 @@
           "stepsPerDay": 30
         }
       }
+    },
+    "GET a plan by its id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "GET a list of plans": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "GET a stranger's plan as a session": {
+      "status": 404,
+      "body": {
+        "error": "session_not_found",
+        "message": "That investigation could not be found."
+      }
     }
+  },
+  "headers": {
+    "plan save, a form with a plan": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan save, a form with no plan": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan save, an id that is no session": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan save, no id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan read, the player's own": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan read, a stranger's": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan read, missing": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan stop, the right rev": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan stop, a stale rev": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan, a player id in the body": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan, no op": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan, an unknown op": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "form open": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "form step": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "an unknown action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "no action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "plan, the action sent as an array": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "form, the action sent as an array": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "GET the session": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "GET the open list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "GET a plan by its id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "GET a list of plans": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "GET a stranger's plan as a session": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ]
+  },
+  "logs": {
+    "plan save, a form with a plan": [],
+    "plan save, a form with no plan": [],
+    "plan save, an id that is no session": [],
+    "plan save, no id": [],
+    "plan list": [],
+    "plan read, the player's own": [],
+    "plan read, a stranger's": [],
+    "plan read, missing": [],
+    "plan stop, the right rev": [],
+    "plan stop, a stale rev": [],
+    "plan, a player id in the body": [],
+    "plan, no op": [],
+    "plan, an unknown op": [],
+    "form open": [],
+    "form step": [],
+    "an unknown action": [],
+    "no action": [],
+    "plan, the action sent as an array": [],
+    "form, the action sent as an array": [],
+    "GET the session": [],
+    "GET the open list": [],
+    "GET a plan by its id": [],
+    "GET a list of plans": [],
+    "GET a stranger's plan as a session": []
   },
   "actionReads": [],
   "actionWrites": [],
