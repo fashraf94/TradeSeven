@@ -545,12 +545,14 @@ describe('the review\'s fixes (task 1.5, session 2): what the pages never hold, 
 
   it('review B2: a dry run of either sitting on rules that are not made up (its sealed pack) is refused before its folder is made', async () => {
     const root = tmpRoot('b2');
-    await expect(RUN.runExam(deps, readB({ outRoot: root, formRules: { ...rulesB(), madeUp: undefined } }))).rejects.toThrow(/a dry run of read-b takes a made-up pack \(E2_DRY_PACK\); its sealed pack is read by the real run only; nothing sent/);
-    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: { ...rulesD(), madeUp: undefined } }))).rejects.toThrow(/a dry run of directions-a takes a made-up pack/);
+    // one form each, so that a run the check let through ends at once and the row fails, rather than running a sitting
+    const one = { runs: [1] };
+    await expect(RUN.runExam(deps, readB({ outRoot: root, formRules: { ...rulesB(), madeUp: undefined }, caseIds: ['RB-N1'], ...one }))).rejects.toThrow(/a dry run of read-b takes a made-up pack \(E2_DRY_PACK\); its sealed pack is read by the real run only; nothing sent/);
+    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: { ...rulesD(), madeUp: undefined }, caseIds: ['D6'], ...one }))).rejects.toThrow(/a dry run of directions-a takes a made-up pack/);
     expect(existsSync(path.join(RUN.sittingRootOf(root, 'read-b'), 'rb'))).toBe(false);
     expect(existsSync(path.join(RUN.sittingRootOf(root, 'directions-a'), 'da'))).toBe(false);
     expect([rulesB().madeUp, rulesD().madeUp]).toEqual([true, true]);
-  });
+  }, 60_000);
 
   it('review B4: a sealed pack\'s name is refused as Windows opens it, and a file whose hash is a sealed pack\'s is refused under any name', () => {
     for (const name of ['CASES.DIRECTIONS-1.JSON', 'Cases.Directions-2.json', 'cases.directions-1.json.', 'cases.directions-1.json ', 'cases.directions-2.json::$DATA']) {
