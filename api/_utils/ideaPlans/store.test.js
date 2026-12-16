@@ -124,6 +124,26 @@ describe('save: one transaction, four reads before any write, one create and one
     expect(snapshot(db)).toBe(before);
     expectCounterTrue(db);
   });
+  it('an existing plan is answered first: an ended plan saved again while five others are followed (the limit never reached)', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 });
+    const stopped = (await stopPlan(db, { uid: UID, planId: A, rev: 1, nowIso: T2 })).plan;
+    const ids = Array.from({ length: PLAN_FOLLOW_MAX }, (_, i) => sessionIdOf(60 + i));
+    for (const sessionId of ids) { for (const [p, d] of Object.entries(formDocs({ sessionId }))) await db.doc(p).set(d); }
+    for (const sessionId of ids) await savePlan(db, { uid: UID, sessionId, nowIso: T2 });
+    expect(counter(db).following).toEqual(ids); // five followed, and A (ended) not among them: A is not "one of the others"
+    const before = snapshot(db);
+    expect(await savePlan(db, { uid: UID, sessionId: A, nowIso: T3 })).toEqual({ plan: stopped, replay: true });
+    expect(snapshot(db)).toBe(before);
+  });
+  it('an existing plan is answered first: before the record is looked at (a plan whose research record has since gone)', async () => {
+    const db = dbOf(formDocs({ sessionId: A }));
+    const saved = (await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 })).plan;
+    await db.doc(`researchWork/sr_${A}`).delete();
+    const before = snapshot(db);
+    expect(await savePlan(db, { uid: UID, sessionId: A, nowIso: T2 })).toEqual({ plan: saved, replay: true });
+    expect(snapshot(db)).toBe(before);
+  });
   it('a plan of the same stock from another form is a second plan (ruling R6)', async () => {
     const db = dbOf(formDocs({ sessionId: A }), formDocs({ sessionId: B }));
     await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 });
@@ -145,9 +165,18 @@ describe('save: each refusal, in order, with nothing written', () => {
     expect(missing).toEqual({ status: 404, code: 'session_not_found', extra: {} });
     await refused(db, { sessionId: A }, missing);
   });
+  it('the session\'s owner is its own gate: a stranger\'s session pointing at a record of the caller\'s is session_not_found, not a server error', async () => {
+    const docs = formDocs({ sessionId: A, userId: STRANGER });
+    const record = docs[`researchWork/sr_${A}`];
+    await refused(dbOf({ ...docs, [`researchWork/sr_${A}`]: { ...record, userId: UID } }), { sessionId: A }, { status: 404, code: 'session_not_found', extra: {} });
+  });
   it('a stranger\'s session with a plan of theirs on it: still session_not_found, their plan never answered', async () => {
     const db = dbOf(formDocs({ sessionId: A, userId: STRANGER }));
     await savePlan(db, { uid: STRANGER, sessionId: A, nowIso: T1 });
+    await refused(db, { sessionId: A }, { status: 404, code: 'session_not_found', extra: {} });
+  });
+  it('the caller\'s own session with a stranger\'s plan at its id: session_not_found, the stranger\'s plan never answered', async () => {
+    const db = dbOf(formDocs({ sessionId: A }), { [`ideaPlans/${A}`]: { schema: PLAN_SCHEMA_ID, planId: A, userId: STRANGER, status: 'following', rev: 1 } });
     await refused(db, { sessionId: A }, { status: 404, code: 'session_not_found', extra: {} });
   });
   it('a session whose own id is not the id it is stored at, or has none: session_not_found, never a plan at a second id', async () => {
@@ -272,6 +301,10 @@ describe('stop, read and list', () => {
     });
     expect(out.plans[3].lastLine.text).toBe(plan(db, ids[3]).story.at(-1).text);
     expect(await listPlans(db, { uid: 'u3' })).toEqual({ plans: [], following: 0, max: PLAN_FOLLOW_MAX });
+    // a document under the player's id that is not a plan of this schema, or of a known status, is not listed or counted
+    await db.doc('ideaPlans/odd-1').set({ schema: 'fantasytrades.plan/0', planId: 'odd-1', userId: UID, status: 'following', createdAt: T3 });
+    await db.doc('ideaPlans/odd-2').set({ schema: PLAN_SCHEMA_ID, planId: 'odd-2', userId: UID, status: 'paused', createdAt: T3 });
+    expect(await listPlans(db, { uid: UID })).toEqual(out);
   });
   it('the pure helpers: an owned plan, the counter\'s ids, a row', () => {
     const p = { schema: PLAN_SCHEMA_ID, userId: UID, status: 'following', planId: A, choice: { symbol: 'DE', name: 'Deere & Company' }, story: [] };
@@ -347,6 +380,18 @@ describe('the races (Phase 0 Q5, Q6), on the barrier between a transaction\'s re
     db.setBarrier(async () => { await savePlan(db, { uid: UID, sessionId: A, nowIso: T3 }); }); // a replay: writes nothing
     await stopPlan(db, { uid: UID, planId: B, rev: 1, nowIso: T3 });
     expect(counter(db).following).toEqual([]);
+    expectCounterTrue(db);
+  });
+  it('a save beside a stop: only the counter changes under the stop (the save touches no document the stop read but it), and the stop keeps the new id', async () => {
+    const db = dbOf(formDocs({ sessionId: A }), formDocs({ sessionId: B }));
+    await savePlan(db, { uid: UID, sessionId: A, nowIso: T1 });
+    let inner = null;
+    db.setBarrier(async () => { inner = await savePlan(db, { uid: UID, sessionId: B, nowIso: T2 }); });
+    const attempts = db._txAttempts();
+    const out = await stopPlan(db, { uid: UID, planId: A, rev: 1, nowIso: T2 });
+    expect([inner.replay, out.replay]).toEqual([false, false]);
+    expect(db._txAttempts() - attempts).toBe(3); // the stop, the save inside its barrier, the stop again
+    expect(counter(db).following).toEqual([B]);
     expectCounterTrue(db);
   });
   it('a save while the session changes under it: the save retries on the session and builds from the session committed', async () => {
