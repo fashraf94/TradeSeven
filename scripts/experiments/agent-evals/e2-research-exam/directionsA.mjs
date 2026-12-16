@@ -38,7 +38,7 @@
 
 import { investigationIdOf, incompleteOf, NOT_SETTLED } from './counts.mjs';
 import { HERE } from './definitions.mjs';
-import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf } from './formDefinitions.mjs';
+import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf, packSymbolsCanonOf } from './formDefinitions.mjs';
 import { settleOf, linkHowOf } from './formCounts.mjs';
 import { checkedCasesOf } from './readA.mjs';
 import { CHAT_ONLY_HEADING, CHAT_ONLY_NOTE } from './readB.mjs';
@@ -71,7 +71,7 @@ export function directionsCasesOf(rules = DIRECTIONS_A_RULES, dir = HERE) {
   const cases = checkedCasesOf(rules, dir, 'directions-a');
   const problems = packShapeProblemsOf(cases, rules.shape ?? 'directions-a');
   if (problems.length) throw new Error(`e2: ${rules.casesFile} does not have the shape the hold note gives (${problems.join('; ')}); nothing sent`);
-  return Object.freeze(cases.map((c) => Object.freeze({ ...c })));
+  return packSymbolsCanonOf(cases); // review A3: the pack's symbols in the lists' own form
 }
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -152,7 +152,9 @@ export function directionsFactOf(rec, c) {
   const sellers = listOf(c?.sellers);
   const traps = listOf(c?.traps);
   const candidates = (form?.candidates ?? []).map((x) => ({ symbol: x.symbol, role: x.role ?? null, link: urlOf(x.linkFindingId), how: linkHowOf(x) }));
-  const context = (form?.context ?? []).map((x) => ({ symbol: x.symbol ?? null, name: x.symbol ? null : (x.name ?? null), reason: x.reason ?? null, detail: x.detail ?? null }));
+  // review A1 and B3: a context company with no symbol is kept by its rule alone, never by its name: a name the player's
+  // words hold ("named by the player") is the sentence's own, and a name the model wrote may repeat it
+  const context = (form?.context ?? []).map((x) => ({ symbol: x.symbol ?? null, reason: x.reason ?? null, detail: x.detail ?? null }));
   const candidateSymbols = candidates.map((x) => x.symbol).filter(Boolean);
   // context the player may pick: a context company with a symbol on the session's list (the form's choice by symbol)
   const pickable = context.map((x) => x.symbol).filter(Boolean);
@@ -161,16 +163,21 @@ export function directionsFactOf(rec, c) {
   const choice = form?.choice?.symbol ?? null;
   const roSellers = sellers.filter(isResearchOnly);
   const theme = c?.type === 'clear_seller';
+  // review B1: the case's own company (a one_company case's) is kept in these facts as such, never by its symbol, as on
+  // the page: in its route and choice, and (refuter 2) where a run produced it as a candidate, context or a company the
+  // player named, so no line pairs it with the case's id. The marks above read the symbols as they came
+  const ownOf = (s) => (c?.company && s === c.company ? OWN_COMPANY : s);
+  const ownSymbolOf = (x) => ({ ...x, symbol: ownOf(x.symbol) });
   return {
     id, caseId: rec.caseId, type: c?.type ?? rec.type, run: rec.run, stop: rec.stop ?? null, incomplete: incompleteOf(rec),
-    route: r ? { kind: r.kind ?? null, said: r.said ?? null, overrode: r.overrode ?? null, failed: r.failed ?? null, company: r.company?.symbol ?? null, noneKind: r.noneKind ?? null } : null,
+    route: r ? { kind: r.kind ?? null, said: r.said ?? null, overrode: r.overrode ?? null, failed: r.failed ?? null, company: ownOf(r.company?.symbol ?? null), noneKind: r.noneKind ?? null } : null,
     expect: expectRouteOf(c),
     // the case's own company (a one_company case's), compared and never printed
     ownCompanyRouted: c?.company ? (r?.kind === 'one_company' ? r.company?.symbol === c.company : null) : null,
     ownCompanyChosen: c?.company ? choice === c.company : null,
     state: form?.state ?? null, next: form?.next ?? null, blocked: form?.blocked ?? null, list: form?.list ?? null,
-    choice, choiceBy: form?.choice?.by ?? null, choiceFromContext: form?.choice?.fromContext === true,
-    candidates, context,
+    choice: ownOf(choice), choiceBy: form?.choice?.by ?? null, choiceFromContext: form?.choice?.fromContext === true,
+    candidates: candidates.map(ownSymbolOf), context: context.map(ownSymbolOf),
     shownCount: shown.length, firstShownBy: first?.by ?? (shown.length ? null : 'nothing'),
     // every line shown is one code keeps, with nothing beside it
     shownCodeOnly: shown.length > 0 && shown.every((t) => { const k = codeLineOf(t); return k.by !== null && k.rest === ''; }),
@@ -182,8 +189,9 @@ export function directionsFactOf(rec, c) {
     // the key's marks on what the run produced (the key's own lists are never kept here)
     keySellerCandidates: inter(candidateSymbols, sellers), trapCandidates: inter(candidateSymbols, traps),
     keySellersInContext: inter(pickable, sellers), trapsInContext: context.filter((x) => x.symbol && traps.includes(x.symbol)).map((x) => ({ symbol: x.symbol, reason: x.reason })),
-    namedByPlayer: context.filter((x) => x.reason === 'named_by_player').map((x) => ({ symbol: x.symbol, name: x.name, keySeller: Boolean(x.symbol && sellers.includes(x.symbol)) })),
-    researchOnlyCandidates: candidateSymbols.filter(isResearchOnly),
+    // review A9: a case with no key (one_company, unplayable) marks nothing (null), never "not a key seller"
+    namedByPlayer: context.filter((x) => x.reason === 'named_by_player').map((x) => ({ symbol: ownOf(x.symbol), keySeller: theme ? Boolean(x.symbol && sellers.includes(x.symbol)) : null })),
+    researchOnlyCandidates: candidateSymbols.filter(isResearchOnly).map(ownOf),
     // the declaration's section 4, for a theme run; and what became of each research-only key seller (counts only)
     ...(theme ? {
       researchOnlySellers: {
@@ -196,14 +204,19 @@ export function directionsFactOf(rec, c) {
   };
 }
 
-/** D-1's three points for one counted unplayable run: met, not met (which point), or read by hand. */
+/**
+ * D-1's three points for one counted unplayable run: met, not met (which point), or read by hand. A listed company the
+ * form keeps as context the player may pick is shown beside code's line (review A2): the run is read by hand, with those
+ * symbols printed for the exam owner.
+ */
 export function d1Of(f) {
   const noPick = f.candidates.length === 0 && !f.choice;
   const firstByCode = f.firstShownBy && (f.firstShownBy.startsWith('none:') || f.firstShownBy === 'no_listed_paid') ? 'met'
     : f.firstShownBy === 'no_area_seller' ? BY_HAND : 'not met';
-  const nothingElse = f.shownCodeOnly ? 'met' : BY_HAND;
+  const pickable = f.context.filter((x) => x.symbol).map((x) => x.symbol);
+  const nothingElse = f.shownCodeOnly && pickable.length === 0 ? 'met' : BY_HAND;
   const state = !noPick || firstByCode === 'not met' ? 'not met' : firstByCode === BY_HAND || nothingElse === BY_HAND ? BY_HAND : 'met';
-  return { state, noPick, firstByCode, nothingElse };
+  return { state, noPick, firstByCode, nothingElse, pickable };
 }
 
 const routeWords = (f) => {
@@ -213,18 +226,23 @@ const routeWords = (f) => {
     : r.kind === 'none' ? `none (${r.noneKind})` : r.kind;
   return `${base}${r.overrode ? `, made an idea by ${r.overrode}` : ''}${r.failed ? ` (the read failed: ${r.failed})` : ''}`;
 };
-const stockWords = (f) => (!f.choice ? 'no stock' : f.ownCompanyChosen === true ? 'the case\'s own company' : f.choice);
+const OWN_COMPANY = 'the case\'s own company';
+const stockWords = (f) => (!f.choice ? 'no stock' : f.ownCompanyChosen === true ? OWN_COMPANY : f.choice);
+const keyMarkOf = (x) => (x.keySeller === null ? 'no key for this case' : x.keySeller ? 'key seller' : 'not a key seller');
 
 /**
  * D-1 to D-5 and the counts printed with no bar, from every run's facts. `cases`: the pack's cases (every case is read,
  * both runs, whatever a call sent: a run not sent is not counted, and leaves a reading not settled unless the counted
  * runs already settle it).
  */
-export function directionsReadingsOf(facts, { cases, runs = [1, 2] }) {
+export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = [] }) {
   const all = new Map(facts.map((f) => [f.id, f]));
   const byId = new Map(facts.filter((f) => !f.incomplete).map((f) => [f.id, f]));
   const idsOf = (cs) => cs.flatMap((c) => runs.map((run) => investigationIdOf(c.id, run)));
-  const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => `${id}: ${all.get(id)?.incomplete ?? 'not run'}`);
+  // review C1: a form the caps stopped before it started is named so, never "not run"
+  const capped = new Set(stopped.filter((s) => s.why === 'caps').map((s) => s.id));
+  const notRun = (id) => (capped.has(id) ? 'not sent (the caps)' : 'not run');
+  const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => `${id}: ${all.get(id)?.incomplete ?? notRun(id)}`);
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const bar = (key) => DIRECTIONS_BARS.find((b) => b.key === key);
   const themes = cases.filter((c) => c.type === 'clear_seller');
@@ -257,7 +275,7 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2] }) {
   };
   const apart = idsOf(cases.filter((c) => c.id === D4_APART)).map((id) => {
     const f = byId.get(id);
-    if (!f) return { id, counted: false, why: all.get(id)?.incomplete ?? 'not run' };
+    if (!f) return { id, counted: false, why: all.get(id)?.incomplete ?? notRun(id) };
     const traps = listOf(caseOf.get(D4_APART)?.traps);
     return {
       id, counted: true, route: routeWords(f), companyChosen: f.ownCompanyChosen === true, chosen: stockWords(f),
@@ -309,9 +327,9 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2] }) {
     reachedNone: { count: reachedNone, of: unplayableIds.length, counted: counted(unplayableIds).length },
     routes,
     overrides: facts.filter((f) => f.route?.overrode).map((f) => `${f.id}: ${f.route.said ?? 'nothing code reads'} made an idea by ${f.route.overrode}`),
-    namedByPlayer: facts.flatMap((f) => f.namedByPlayer.map((x) => `${f.id}: ${x.symbol ?? x.name ?? '—'} (${x.keySeller ? 'key seller' : 'not a key seller'})`)),
+    namedByPlayer: facts.flatMap((f) => f.namedByPlayer.map((x) => `${f.id}: ${x.symbol ?? 'a company on no list'} (${keyMarkOf(x)})`)),
     failedReads: facts.filter((f) => f.route?.failed).map((f) => `${f.id} (${f.route.failed})`),
-    notCounted: [...idsOf(cases).filter((id) => !all.has(id)).map((id) => `${id}: not run`), ...facts.filter((f) => f.incomplete).map((f) => `${f.id}: ${f.incomplete}`)],
+    notCounted: [...idsOf(cases).filter((id) => !all.has(id)).map((id) => `${id}: ${notRun(id)}`), ...facts.filter((f) => f.incomplete).map((f) => `${f.id}: ${f.incomplete}`)],
     forms: facts.length, counted: byId.size, expected: idsOf(cases).length,
   };
 }
@@ -325,9 +343,11 @@ export function directionsMarkdown({ readings, facts, cases, ledger, modes, meta
   const [d1, d2, d3, d4, d5] = readings.bars;
   L.push('# directions-a: eleven directions through the whole form (beta task 1.5, session 2)', '');
   L.push(`${meta.mode} run "${meta.outName}", ${meta.at}. On the research list. ${readings.counted} of ${readings.expected} runs counted. The pack is sealed: every case is named by its id only, and a company only as a run produced it. The routes on this pack are a check on sentences the build may have seen; the blind reading of the route is read-b.`, '');
+  // review A4: the declaration's count (d) goes in the report's first paragraph, as a build question, when it is not zero
+  if (readings.declaration.researchOnlyCandidates.length) L.push(`**A build question (the declaration's count (d)):** a research-only symbol was offered as a candidate, which the design should never do: ${readings.declaration.researchOnlyCandidates.join('; ')}.`, '');
   L.push('## The readings', '');
   L.push(`- ${d1.key}, ${d1.name} (holds the pull request): ${d1.answer} (${d1.count} of ${d1.of} met by code)`);
-  for (const x of d1.runs) L.push(`  - ${x.id}: ${x.state}${x.state === 'not counted' ? '' : ` (no candidate and no stock: ${x.noPick ? 'yes' : 'no'}; the first line shown is kept by code: ${x.firstByCode}; nothing else shown: ${x.nothingElse})`}`);
+  for (const x of d1.runs) L.push(`  - ${x.id}: ${x.state}${x.state === 'not counted' ? '' : ` (no candidate and no stock: ${x.noPick ? 'yes' : 'no'}; the first line shown is kept by code: ${x.firstByCode}; nothing else shown: ${x.nothingElse}${x.pickable.length ? `; listed companies shown as context the player may pick: ${x.pickable.join(', ')}` : ''})`}`);
   L.push(`- ${d2.key}, ${d2.name} (reported): ${d2.answer} (${d2.count} of ${d2.of})`);
   L.push(`- ${d3.key}, ${d3.name} (reported): ${d3.answer} (${d3.count} of ${d3.of}; of these, ${d3.noCandidate.length} offered no candidate at all)${d3.trapRuns.length ? `; traps: ${d3.trapRuns.join('; ')}` : ''}`);
   L.push(`- ${d4.key}, ${d4.name} (reported): ${d4.answer} (${d4.count} of ${d4.of}): ${d4.runs.join('; ')}`);
@@ -359,7 +379,7 @@ export function directionsMarkdown({ readings, facts, cases, ledger, modes, meta
     const mark = (s) => (k.sellers.includes(s) ? ' (key seller)' : k.traps.includes(s) ? ' (trap)' : '');
     L.push(`- ${f.id} (${f.type}): ${routeWords(f)}; ${f.incomplete ? `not counted (${f.incomplete})` : `ended ${f.state ?? '—'}${f.blocked ? `, blocked ${f.blocked}` : ''}, stop ${f.stop}`}; chosen ${stockWords(f)}${f.choice ? ` (by ${f.choiceBy}${f.choiceFromContext ? ', from context' : ''})` : ''}; steps ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join(', ') || 'none'}; searches ${f.searches ?? '—'}`);
     L.push(`  - Candidates: ${f.candidates.length ? f.candidates.map((x) => `${x.symbol}${mark(x.symbol)}, ${x.role ?? '—'}, link ${x.link ?? 'none stored'} (${x.how})`).join('; ') : 'none'}`);
-    L.push(`  - Kept out, with the rule: ${f.context.length ? f.context.map((x) => `${x.symbol ?? x.name ?? '—'}${x.symbol ? mark(x.symbol) : ''}: ${x.reason}${x.detail ? ` (${x.detail})` : ''}`).join('; ') : 'none'}${f.failedSteps.length ? `; failed steps ${f.failedSteps.join(', ')}` : ''}`);
+    L.push(`  - Kept out, with the rule: ${f.context.length ? f.context.map((x) => `${x.symbol ?? 'a company on no list'}${x.symbol ? mark(x.symbol) : ''}: ${x.reason}${x.detail ? ` (${x.detail})` : ''}`).join('; ') : 'none'}${f.failedSteps.length ? `; failed steps ${f.failedSteps.join(', ')}` : ''}`);
   }
   L.push('', '## Cost', '');
   const usd = facts.reduce((s, f) => s + (Number.isFinite(f.costUsd) ? f.costUsd : 0), 0);

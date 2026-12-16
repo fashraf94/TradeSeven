@@ -33,9 +33,12 @@
 //   E2_SITTING=directions-a E2_CASES_FILE=cases.directions-1.json (eleven directions through the whole form, on its own
 //   market snapshot: E2_SNAPSHOT_SITTING=directions-a node fetchMarketSnapshot.mjs <first day>, after the "go"). Each
 //   checks its pack (present, hash, bytes, shape) before anything else. Pages: read-b.md and directions-a.md; the model's
-//   own lines for the founder's chat report only: for-chat-only.md. A dry run of either on a made-up pack:
-//   E2_MODE=dry E2_SITTING=read-b E2_DRY_PACK=__fixtures__/read-b.made-up.json (or directions-a with
-//   __fixtures__/directions-a.made-up.json); a real run refuses E2_DRY_PACK
+//   own lines for the founder's chat report only: for-chat-only.md. The snapshot's fetch needs EODHD_API_KEY in the
+//   process (E2_SNAPSHOT_SITTING takes directions-a only). A dry run of either is on a made-up pack only, never its sealed
+//   one (review B2: the dry fakes answer from the key): E2_MODE=dry E2_SITTING=read-b E2_SCRIPT=follow E2_OUT=<name>
+//   E2_DRY_PACK=__fixtures__/read-b.made-up.json (or directions-a with __fixtures__/directions-a.made-up.json); a dry
+//   run of either without E2_DRY_PACK is refused, a real run refuses E2_DRY_PACK, and a file whose hash is a sealed
+//   pack's is refused under any name. read-b's E2_CASES ids take the pack's prefix (RB-T1, RB-N2)
 //
 // The same settings as e2.eval.mjs (E2_RUNS, E2_CASES, E2_CAP_*, E2_WAIT_MINUTES, E2_HALT_AFTER_UNCOUNTED, E2_BLIND_RUNS,
 // E2_BOTH_EMPTY), and E2_CASES_FILE (definitions.mjs). The caps default to the sitting's own (formDefinitions.mjs) and

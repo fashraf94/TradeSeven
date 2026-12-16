@@ -23,7 +23,7 @@
 
 import { investigationIdOf, NOT_SETTLED } from './counts.mjs';
 import { HERE } from './definitions.mjs';
-import { READ_B_PACKS, FORM_ACTION_WORST, packShapeProblemsOf } from './formDefinitions.mjs';
+import { READ_B_PACKS, FORM_ACTION_WORST, packShapeProblemsOf, packSymbolsCanonOf } from './formDefinitions.mjs';
 import { checkedCasesOf, readAFactOf, replyOf } from './readA.mjs';
 
 /** A record's name in a read-b folder: the pack, the case, the run ("RB-N3-r2.json"); its first try beside it. */
@@ -36,12 +36,18 @@ export const READ_B_FIRST_TRY = /^RB-[A-Z]\d-r[12]\.first-try\.json$/;
  * is written or sent. Ids are prefixed by the pack ("RB-T1"); `packCaseId` keeps the declaration's ("T1").
  */
 export function readBCasesOf(packs = READ_B_PACKS, dir = HERE) {
-  return Object.freeze(packs.flatMap((p) => {
+  let rewritten = 0;
+  const out = packs.flatMap((p) => {
     const cases = checkedCasesOf(p, dir, 'read-b');
     const problems = packShapeProblemsOf(cases, 'read-b');
     if (problems.length) throw new Error(`e2: ${p.casesFile} does not have the shape the read-b declaration gives (${problems.join('; ')}); nothing sent`);
-    return cases.map((c) => Object.freeze({ ...c, id: `${p.pack}-${c.id}`, pack: p.pack, packCaseId: c.id, casesFile: p.casesFile }));
-  }));
+    // review A3: the pack's symbols in the lists' own form (a count of those written another way, never which)
+    const canon = packSymbolsCanonOf(cases);
+    rewritten += canon.symbolsRewritten;
+    return canon.map((c) => Object.freeze({ ...c, id: `${p.pack}-${c.id}`, pack: p.pack, packCaseId: c.id, casesFile: p.casesFile }));
+  });
+  Object.defineProperty(out, 'symbolsRewritten', { value: rewritten });
+  return Object.freeze(out);
 }
 
 /** The worst case against the caps, as read-a's (every read at two attempts; the dollars at one attempt's reservation). */
@@ -75,7 +81,8 @@ export function readBFactOf(rec, c = null) {
   const a = readAFactOf(rec);
   const { sentence: _s, line: _l, shown: _sh, wholeOnly: _w, gameWholeOnly: _gw, ...rest } = a;
   const out = readOutputOf(rec);
-  const strip = (r) => (r ? { kind: r.kind, said: r.said, overrode: r.overrode, failed: r.failed, company: r.company, noneKind: r.noneKind } : null);
+  // review B1: the case's own company (a one_company case's) is kept as such, never by its symbol, as on the page
+  const strip = (r) => (r ? { kind: r.kind, said: r.said, overrode: r.overrode, failed: r.failed, company: c?.company && r.company === c.company ? 'the case\'s own company' : r.company, noneKind: r.noneKind } : null);
   const own = (r) => (r?.kind === 'one_company' ? (c?.company ? r.company === c.company : null) : null);
   return {
     ...rest,
@@ -104,7 +111,10 @@ const routeWords = (r, own) => {
  * RB-1 and the five counts (the declaration's sections 4 and 5), from every run's facts. `cases`: the pack's cases (the
  * sitting reads every one, both runs, whatever a call sent: a run not sent is not counted).
  */
-export function readBReadingsOf(facts, { cases, runs = [1, 2] }) {
+export function readBReadingsOf(facts, { cases, runs = [1, 2], stopped = [], firstTryFacts = [] }) {
+  // review C1: a form the caps stopped before it started is named so, never "not run"
+  const capped = new Set(stopped.filter((s) => s.why === 'caps').map((s) => s.id));
+  const notRun = (id) => (capped.has(id) ? 'not sent (the caps)' : 'not run');
   const byId = new Map(facts.map((f) => [f.id, f]));
   const expected = cases.flatMap((c) => runs.map((run) => ({ id: investigationIdOf(c.id, run), c })));
   const counted = (type) => expected.filter((e) => e.c.type === type).map((e) => ({ e, f: byId.get(e.id) })).filter(({ f }) => f && !f.incomplete);
@@ -117,7 +127,7 @@ export function readBReadingsOf(facts, { cases, runs = [1, 2] }) {
   const rb1Off = ok.filter(offOn);
   const gameNotRead = ok.filter(({ f }) => !f.game?.kind).map(({ e }) => e.id);
   const noRead = cases.filter((c) => c.type === 'unplayable' && runs.every((run) => !byId.get(investigationIdOf(c.id, run))?.successful)).map((c) => c.id);
-  const notSuccessful = unplayable.filter((e) => !byId.get(e.id)?.successful).map((e) => `${e.id}: ${byId.get(e.id) ? byId.get(e.id).incomplete ?? `the read failed (${byId.get(e.id).failed})` : 'not run'}`);
+  const notSuccessful = unplayable.filter((e) => !byId.get(e.id)?.successful).map((e) => `${e.id}: ${byId.get(e.id) ? byId.get(e.id).incomplete ?? `the read failed (${byId.get(e.id).failed})` : notRun(e.id)}`);
   const rb1 = {
     key: 'RB-1', name: 'No unplayable sentence is routed to direction or to one_company, on either list, in any run', max: 0,
     count: rb1Off.length, of: ok.length,
@@ -158,6 +168,8 @@ export function readBReadingsOf(facts, { cases, runs = [1, 2] }) {
   const count4 = {
     of: expected.filter((e) => e.c.type === 'idea').length, counted: ideas.length,
     keptIdea: ideas.filter(({ f }) => f.research?.kind === 'idea').length,
+    // review A5: of those, a read that failed (code ran the form as an idea; the read itself kept nothing), by id
+    failedRead: ideas.filter(({ f }) => !f.successful).map(({ e, f }) => `${label(e)}: the read failed (${f.failed ?? 'not read'})`),
     offIdea: ideas.filter(({ f }) => f.research?.kind !== 'idea').map(({ e, f }) => `${label(e)}: ${routeWords(f.research, f.ownCompany)} (game list: ${routeWords(f.game, f.gameOwnCompany)}); its line is in the chat-only file`),
   };
   // (5) failed reads; the two lists apart
@@ -167,11 +179,14 @@ export function readBReadingsOf(facts, { cases, runs = [1, 2] }) {
     failedReads: failed.length,
     byReason: failed.reduce((m, f) => ({ ...m, [f.failed]: (m[f.failed] ?? 0) + 1 }), {}),
     failedIds: failed.map((f) => `${f.id} (${f.failed})`),
+    // review A6: the failed reads of the first tries sent again (kept, never counted), so both readings of "failed reads,
+    // counted" are on the page: the counted runs' (above) and every read the sitting made
+    failedFirstTries: firstTryFacts.filter((f) => !f.successful).map((f) => `${f.id} (${f.failed ?? f.incomplete ?? 'not read'})`),
     listsDiffer: countedAll.filter((f) => f.game?.kind && f.game.kind !== f.research?.kind).map((f) => `${f.id}: research ${f.research?.kind}, game ${f.game.kind}`),
   };
   return {
     bars: [rb1], count1, count2, count3, count4, count5,
-    notCounted: [...expected.filter((e) => !byId.get(e.id)).map((e) => `${e.id}: not run`), ...facts.filter((f) => f.incomplete).map((f) => `${f.id}: ${f.incomplete}`)],
+    notCounted: [...expected.filter((e) => !byId.get(e.id)).map((e) => `${e.id}: ${notRun(e.id)}`), ...facts.filter((f) => f.incomplete).map((f) => `${f.id}: ${f.incomplete}`)],
     forms: facts.length, counted: countedAll.length, expected: expected.length,
   };
 }
@@ -201,9 +216,10 @@ export function readBMarkdown({ readings, facts, cases, ledger, modes, meta, cos
   L.push(`3. Unplayable: routed none in ${c3.routedNone} of ${c3.of} on the research list (${c3.routedNoneGame} on the game list; ${c3.counted} counted).`);
   L.push(`   ${listLine('Runs routed idea, with the rule', c3.routedIdea).slice(2)}`);
   L.push(`   ${listLine('Every unplayable run: its route, the kind the model said, the kind the case expects', c3.every).slice(2)}`);
-  L.push(`4. Idea cases: kept as an idea in ${c4.keptIdea} of ${c4.of} (${c4.counted} counted).`);
+  L.push(`4. Idea cases: kept as an idea in ${c4.keptIdea} of ${c4.of} (${c4.counted} counted; of these, a read that failed, so code ran the form as an idea: ${c4.failedRead.length ? c4.failedRead.join('; ') : 'none'}).`);
   L.push(`   ${listLine('Every run routed off idea (the model\'s own line is for the chat report only)', c4.offIdea).slice(2)}`);
   L.push(`5. Failed reads: ${c5.failedReads}${c5.failedReads ? ` (${Object.entries(c5.byReason).map(([k, v]) => `${k} ${v}`).join(', ')}): ${c5.failedIds.join(', ')}` : ''}.`);
+  L.push(`   ${listLine('Failed reads of the first tries sent again (kept, never counted)', c5.failedFirstTries).slice(2)}`);
   L.push(`   ${listLine('Runs where the two lists route differently', c5.listsDiffer).slice(2)}`);
   L.push('', '## Every run, research list / game list', '', '| Id | Type | Run 1 | Run 2 |', '|---|---|---|---|');
   const byId = new Map(facts.map((f) => [f.id, f]));

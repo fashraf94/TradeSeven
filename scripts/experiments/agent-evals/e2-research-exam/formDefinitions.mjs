@@ -71,6 +71,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HERE } from './definitions.mjs';
 import { FORM_NONE_KINDS } from '../../../../src/constants/sharedResearch.js';
+import { resolveSymbol } from '../../../../api/_utils/sharedResearch/companies.js';
 
 export const FORM_SITTINGS = Object.freeze([
   'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh',
@@ -212,6 +213,9 @@ export const isReadOnlySitting = (sitting) => Object.hasOwn(READ_ONLY_RULES, sit
 export const DIRECTIONS_A_SITTING = 'directions-a';
 export const DIRECTIONS_1_SHA256 = '6359693042a871c7d3b071cfd06f892ca79c0650b9a9d684665978c14fb71fff';
 export const DIRECTIONS_1_BYTES = 4961;
+// review B2 and B4: the two sealed packs' hashes; a made-up pack is never one of them, whatever its name (run.mjs
+// dryPackRulesOf compares the file's LF hash with each)
+export const SEALED_PACKS_SHA256 = Object.freeze([DIRECTIONS_1_SHA256, DIRECTIONS_2_SHA256]);
 export const DIRECTIONS_A_RULES = Object.freeze({
   caps: Object.freeze({ calls: 200, usd: 5, searches: 75 }), casesFile: 'cases.directions-1.json', casesSha256: DIRECTIONS_1_SHA256, casesBytes: DIRECTIONS_1_BYTES,
   tickers: false, wordsVersion: 3, readWordsVersion: 1, areaWordsVersion: 1, list: 'research', universe: 'on', resendAny504: true, marketSnapshot: 'own', shape: 'directions-a',
@@ -250,6 +254,11 @@ export const PACK_SHAPES = Object.freeze({
   }),
 });
 const isList = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
+// review A3: a pack's symbol in the lists' own form, as the form reads a symbol (companies.js resolveSymbol: trimmed, upper
+// case, a dot made a hyphen), or null when it is not symbol-shaped; any symbol counts here (the lists are not asked)
+const ANY_LISTED = Object.freeze({ has: () => true, retired: () => false });
+export const packSymbolOf = (s) => resolveSymbol(s, ANY_LISTED);
+const isSymbolList = (v) => isList(v) && v.every((s) => packSymbolOf(s) !== null);
 
 /**
  * A sealed pack's cases against its shape: the problems, each by id and field only (never a sentence, never a symbol),
@@ -276,15 +285,39 @@ export function packShapeProblemsOf(cases, shapeName) {
     if (typeof c.sentence !== 'string' || !c.sentence.trim()) out.push(`${id}: no sentence`);
     const d = c.direction;
     if (!d || typeof d !== 'object' || !['n', 'kind', 'expectRoute'].every((k) => Object.hasOwn(d, k))) out.push(`${id}: no direction block with n, kind and expectRoute`);
-    if (type === 'one_company' && !(typeof c.company === 'string' && /^[A-Z][A-Z0-9.-]*$/.test(c.company))) out.push(`${id}: no company symbol`);
+    if (type === 'one_company' && packSymbolOf(c.company) === null) out.push(`${id}: no company symbol`);
     if (type === 'unplayable' && !FORM_NONE_KINDS.includes(c.noneKind)) out.push(`${id}: no noneKind of the three at the top level`);
     if (shape.keyed && type === 'clear_seller') {
       if (!isList(c.sellers) || c.sellers.length === 0) out.push(`${id}: no list of key sellers`);
+      else if (!isSymbolList(c.sellers)) out.push(`${id}: sellers holds an entry that is not a symbol`);
       if (!isList(c.traps)) out.push(`${id}: no list of traps`);
+      else if (!isSymbolList(c.traps)) out.push(`${id}: traps holds an entry that is not a symbol`);
       if (c.alsoFine !== undefined && !isList(c.alsoFine)) out.push(`${id}: alsoFine is not a list`);
+      else if (c.alsoFine !== undefined && !isSymbolList(c.alsoFine)) out.push(`${id}: alsoFine holds an entry that is not a symbol`);
     }
   }
   return out;
+}
+
+/**
+ * Review A3: a checked pack's symbols (a one_company case's company; sellers, traps and alsoFine wherever a case holds
+ * them) in the lists' own form, and how many were written another way: a count only, never which. Run after the shape
+ * check, which refuses anything that is not symbol-shaped. The list returned carries the count as `symbolsRewritten`.
+ */
+export function packSymbolsCanonOf(cases) {
+  let rewritten = 0;
+  const canon = (s) => {
+    const t = packSymbolOf(s);
+    if (t !== s) rewritten += 1;
+    return t;
+  };
+  const out = cases.map((c) => Object.freeze({
+    ...c,
+    ...(typeof c.company === 'string' ? { company: canon(c.company) } : {}),
+    ...Object.fromEntries(['sellers', 'traps', 'alsoFine'].filter((k) => Array.isArray(c[k])).map((k) => [k, Object.freeze(c[k].map(canon))])),
+  }));
+  Object.defineProperty(out, 'symbolsRewritten', { value: rewritten });
+  return Object.freeze(out);
 }
 
 /**

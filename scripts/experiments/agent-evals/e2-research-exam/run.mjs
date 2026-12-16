@@ -53,7 +53,7 @@ import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256, CASES_LF_BYTES } from './definitions.mjs';
 import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, shapeDiffOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS, FORM_RESEARCH_BEFORE, READ_A_SITTING, READ_A_RULES } from './formDefinitions.mjs';
-import { READ_B_SITTING, READ_B_RULES, READ_ONLY_RULES, isReadOnlySitting, DIRECTIONS_A_SITTING, DIRECTIONS_A_RULES, isDirectionsSitting, ownSnapshotFileOf, FORM_RECORD, FORM_FIRST_TRY } from './formDefinitions.mjs';
+import { READ_B_SITTING, READ_B_RULES, READ_ONLY_RULES, isReadOnlySitting, DIRECTIONS_A_SITTING, DIRECTIONS_A_RULES, isDirectionsSitting, ownSnapshotFileOf, FORM_RECORD, FORM_FIRST_TRY, SEALED_PACKS_SHA256 } from './formDefinitions.mjs';
 import { readACasesOf, readAFactOf, readAReadingsOf, readAMarkdown, READ_A_RECORD, READ_A_FIRST_TRY } from './readA.mjs';
 import { readBCasesOf, readBFactOf, readBReadingsOf, readBMarkdown, readBChatLinesOf, READ_B_RECORD, READ_B_FIRST_TRY } from './readB.mjs';
 import { directionsCasesOf, directionsFactOf, directionsReadingsOf, directionsMarkdown, directionsChatLinesOf } from './directionsA.mjs';
@@ -170,6 +170,12 @@ async function runExamHeld(deps, opts) {
   // DWB-7: before the run's folder is made); read-b's and directions-a's sealed packs alike (present, hash, bytes, shape)
   const pool = readB ? readBCasesOf(formRules.packs) : readOnly ? readACasesOf(formRules.packs) : directions ? directionsCasesOf(formRules)
     : form && formRules.tickers ? [...CASES, ...TICKER_CASES] : CASES;
+  // review B2: a dry run of read-b or directions-a runs a made-up pack only (form.run.mjs E2_DRY_PACK, dryPackRulesOf).
+  // The dry fakes answer from a case's key (its first seller, its first trap) and its expected route, so on a sealed pack
+  // they would print the key as if a run had produced it: the sealed pack is read by the real run alone
+  if ((readB || directions) && mode === 'dry' && formRules.madeUp !== true) throw new Error(`e2: a dry run of ${sitting} takes a made-up pack (E2_DRY_PACK); its sealed pack is read by the real run only; nothing sent`);
+  // review A3: a pack symbol written another way (lower case, a dot) is read in the lists' form; a count, never which
+  if (pool.symbolsRewritten) log(`[e2] ${pool.symbolsRewritten} of the pack's symbols were written another way and are read in the lists' form (upper case, a dot made a hyphen)`);
   const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
@@ -341,12 +347,16 @@ async function runExamHeld(deps, opts) {
           const any504 = form && formRules?.resendAny504 ? route504Of(record) : null;
           // beta task 1.5, session 2 (the read-b declaration's RB-1): a counted run whose read failed, of a type the sitting
           // names, is sent again once too (its read answered 200, so the form counts; the read proved nothing)
-          const failedRead = readB && formRules?.resendFailedRead?.includes(c.type) && f.successful === false ? `the read failed (${f.failed ?? 'not read'})` : null;
+          // review A11 and C2: whatever the read answered (a failed read on a 200, or an answer that was neither 200 nor 504,
+          // which left the run not counted), the declaration's "an unplayable run whose read failed is sent again once". A
+          // run not counted for anything but its read (its open, a halt) is not the read's, and is not sent again by this
+          const readNotCounted = f.incomplete && /^read: /.test(f.incomplete);
+          const failedRead = readB && formRules?.resendFailedRead?.includes(c.type) && f.successful === false && (!f.incomplete || readNotCounted) ? `the read failed (${f.failed ?? f.incomplete ?? 'not read'})` : null;
           const resendWhy = !form || existsSync(firstTryFile(id)) || ledger.room(formWorst) ? null
             : !f.incomplete ? failedRead
               : formRules.resendSearchTimeout && f.stop === 'cut_search_failed' && searchTimedOutOf(record) ? 'a search timed out'
                 : any504 ? `the route answered a 504 (${any504})`
-                  : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})` : null;
+                  : cutStep && /^step \d+: 504\b/.test(f.incomplete) ? `the route's time limit cut the model's reply (${cutStep})` : failedRead;
           if (resendWhy) {
             renameSync(recordFile(id), firstTryFile(id));
             renameSync(path.join(dir, 'requests', `${id}.json`), firstTryFile(id, 'requests'));
@@ -544,7 +554,7 @@ function readBFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, keyStat
   const firstTries = files.filter((f) => READ_B_FIRST_TRY.test(f)).sort().map(read);
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const facts = records.map((r) => readBFactOf(r, caseOf.get(r.caseId) ?? null));
-  const readings = readBReadingsOf(facts, { cases, runs });
+  const readings = readBReadingsOf(facts, { cases, runs, stopped, firstTryFacts: firstTries.map((r) => readBFactOf(r, caseOf.get(r.caseId) ?? null)) });
   const resent = firstTries.map((r) => ({ id: investigationIdOf(r.caseId, r.run), why: resentWhyOf(r, formRules) })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const cost = costOf([...records, ...firstTries]);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
@@ -570,7 +580,7 @@ function directionsFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, ke
   const firstTries = files.filter((f) => FORM_FIRST_TRY.test(f)).sort().map(read);
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const facts = records.map((r) => directionsFactOf(r, caseOf.get(r.caseId) ?? null));
-  const readings = directionsReadingsOf(facts, { cases, runs });
+  const readings = directionsReadingsOf(facts, { cases, runs, stopped });
   const resent = firstTries.map((r) => ({ id: investigationIdOf(r.caseId, r.run), why: resentWhyOf(r, formRules) })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const cost = costOf([...records, ...firstTries]);
   writeFileSync(path.join(dir, 'facts.json'), json(facts));
@@ -578,6 +588,8 @@ function directionsFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, ke
   writeFileSync(path.join(dir, 'directions-a.md'), directionsMarkdown({ readings, facts, cases, ledger: ledger.state, modes, cost, meta: { outName, mode, script, at: new Date().toISOString(), sitting, resent } }));
   writeFileSync(path.join(dir, 'for-chat-only.md'), directionsChatLinesOf(records, cases));
   log(`[e2] directions-a: ${readings.bars.map((b) => `${b.key} ${b.answer} (${b.count} of ${b.of})`).join('; ')}; reached none ${readings.reachedNone.count} of ${readings.reachedNone.of}`);
+  // review A4: the declaration's count (d), a build question when it is not zero
+  if (readings.declaration.researchOnlyCandidates.length) log(`[e2] A BUILD QUESTION (the declaration's count (d)): a research-only symbol was offered as a candidate: ${readings.declaration.researchOnlyCandidates.join('; ')}`);
   log(`[e2] guard: ${guard.tally.allowed} requests let through, ${guard.tally.refused.length} refused (${[...new Set(guard.tally.refused)].join(', ') || 'none'})`);
   log(`[e2] ledger: ${ledger.state.calls} calls, $${ledger.state.usd.toFixed(4)}, ${ledger.state.searches} searches; not sent ${ledger.state.notSent.length}`);
   return { dir, sitting, ledgerFile, records, facts, readings, bars: readings.bars, cost, ledger: ledger.state, guard: guard.tally, stopped, keyStatus, cleared, scrubbed, resent, market: modes.marketSnapshot };
@@ -588,15 +600,20 @@ function directionsFinish({ dir, sitting, ledgerFile, ledger, guard, stopped, ke
  * packs are __fixtures__/read-b.made-up.json and __fixtures__/directions-a.made-up.json): the sitting's rules with the
  * pack's file, folder, hash and bytes, so the run checks it as it checks the sealed one. Refused for a real run (and
  * runExam refuses rules passed in for one), and refused under a sealed pack's name: a made-up file never sits there.
+ * Review B4: the name is read as Windows opens it (any case; a trailing dot or space and a stream name dropped), and a
+ * file whose LF hash is a sealed pack's (`sealed`) is refused under any name. The rules are marked `madeUp`: runExam
+ * runs a dry read-b or directions-a on such rules only (review B2).
  */
-export function dryPackRulesOf(sitting, file, mode) {
+export function dryPackRulesOf(sitting, file, mode, sealed = SEALED_PACKS_SHA256) {
   if (mode !== 'dry') throw new Error('e2: a made-up pack (E2_DRY_PACK) is for a dry run only; nothing sent');
   const abs = path.resolve(HERE, String(file ?? ''));
-  if (/^cases\.directions-\d+\.json$/.test(path.basename(abs))) throw new Error('e2: a made-up pack never takes a sealed pack\'s name; nothing sent');
+  const opened = path.basename(abs).toLowerCase().replace(/:.*$/, '').replace(/[. ]+$/, '');
+  if (/^cases\.directions-\d+\.json$/.test(opened)) throw new Error('e2: a made-up pack never takes a sealed pack\'s name; nothing sent');
   const text = readFileSync(abs).toString('utf8').replace(/\r\n/g, '\n');
   const pin = { casesFile: path.basename(abs), casesDir: path.dirname(abs), casesSha256: createHash('sha256').update(text, 'utf8').digest('hex'), casesBytes: Buffer.byteLength(text, 'utf8') };
-  if (sitting === READ_B_SITTING) return { ...READ_B_RULES, packs: READ_B_RULES.packs.map((p) => ({ ...p, ...pin })) };
-  if (isDirectionsSitting(sitting)) return { ...DIRECTIONS_A_RULES, ...pin };
+  if (sealed.includes(pin.casesSha256)) throw new Error('e2: that file is a sealed pack (its SHA-256 is a sealed pack\'s), not a made-up one; nothing sent');
+  if (sitting === READ_B_SITTING) return { ...READ_B_RULES, packs: READ_B_RULES.packs.map((p) => ({ ...p, ...pin })), madeUp: true };
+  if (isDirectionsSitting(sitting)) return { ...DIRECTIONS_A_RULES, ...pin, madeUp: true };
   throw new Error(`e2: a made-up pack is for read-b or directions-a, not ${sitting}; nothing sent`);
 }
 
@@ -698,8 +715,11 @@ export function resentWhyOf(firstTry, rules = null) {
   // beta task 1.5: a sitting with the 504 rule names every 504, as the run named it when it sent the form again
   const any504 = rules?.resendAny504 ? route504Of(firstTry) : null;
   if (any504) return `the route answered a 504 (${any504})`;
-  // beta task 1.5, session 2: read-b sends again an unplayable run whose read failed (its read answered 200)
+  // beta task 1.5, session 2: read-b sends again an unplayable run whose read failed: answered 200 with a failed read, or
+  // (review A11 and C2) a read answered neither 200 nor 504 (a 504 is named above), in the words the run logged
   if (rules?.resendFailedRead && firstTry?.read?.route?.failed) return `the read failed (${firstTry.read.route.failed})`;
+  const readNotCounted = rules?.resendFailedRead ? readAFactOf(firstTry).incomplete : null;
+  if (readNotCounted && /^read: /.test(readNotCounted)) return `the read failed (${readNotCounted})`;
   const cut = replyCutOf(firstTry);
   return cut ? `the route's time limit cut the model's reply (${cut})` : 'neither a search timeout nor a model reply the route\'s time limit cut shows in its first try';
 }

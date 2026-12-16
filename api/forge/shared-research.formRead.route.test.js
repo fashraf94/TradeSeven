@@ -84,6 +84,7 @@ const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_u
 const { buildFormReadSystemPrompt, renderFormReadUser } = await import('../_utils/sharedResearch/formPrompt.js');
 const { FORM_NONE_LINES, FORM_NO_AREA_SELLER } = await import('../_utils/sharedResearch/formWords.js');
 const { FORM_READ_OUTPUT_TOKENS, FORM_STEP_OUTPUT_TOKENS } = await import('../../src/constants/sharedResearch.js');
+const { GAME_COMPANY_NAMES } = await import('../_utils/sharedResearch/gameCompanyNames.js');
 
 const UID = 'u1';
 const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
@@ -364,7 +365,8 @@ describe('a read that fails is an idea (the plan\'s Q2: 200, never 504; it costs
       expect(errors.mock.calls.some((c) => String(c[0]).includes('the form read\'s names read failed'))).toBe(true);
       expect(r.body.form.route).toMatchObject({ kind: 'one_company', failed: null, overrode: null });
       expect(r.body.form.choice).toMatchObject({ symbol: 'DE', by: 'sentence', fromContext: false });
-      expect(typeof r.body.form.choice.name === 'string' && r.body.form.choice.name.length > 0).toBe(true);
+      // the list's own name, never the bare symbol (the review's lens D, D4)
+      expect(r.body.form.choice.name).toBe(GAME_COMPANY_NAMES.DE);
       expect(r.body.form).toMatchObject({ pass: 2, next: 'step', stepsUsed: 0 });
       searched();
       state.turnQueue.push(turnOk({ findings: [], question: null, fact: null, wrongIf: null, peers: [], whatToCheck: null, plain: 'Nothing found.' }));

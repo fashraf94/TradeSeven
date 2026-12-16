@@ -48,7 +48,7 @@ const DA = await import('./directionsA.mjs');
 const { fakeFormModel, fakeMarketSnapshot, dryReadsOf, dryAreaOf, isReadRequest } = await import('./formSeams.mjs');
 const { formFactsOf, causeOf, linkHowOf } = await import('./formCounts.mjs');
 const { formCountsMarkdown } = await import('./formReport.mjs');
-const { saveMarketSnapshot } = await import('./fetchMarketSnapshot.mjs');
+const { saveMarketSnapshot, checkSnapshotSitting } = await import('./fetchMarketSnapshot.mjs');
 
 const deps = { handler, resetUidRateLimits, readInvestigation, makeSrFirestore, modelTurn, flags };
 const quiet = () => {};
@@ -233,7 +233,9 @@ describe('read-b on the made-up pack (the read step alone, twice; RB-1)', () => 
     expect(out.records.every((r) => r.stop === 'read_only' && r.steps.length === 0 && r.read?.status === 200)).toBe(true);
     expect([out.ledger.calls, out.ledger.searches]).toEqual([48, 0]);
     expect(out.bars.map((b) => [b.key, b.answer, b.count, b.of])).toEqual([['RB-1', 'yes', 0, 16]]);
+    expect(readdirSync(path.join(out.dir, 'records')).filter((f) => RB.READ_B_RECORD.test(f))).toHaveLength(48);
     expect(readdirSync(path.join(out.dir, 'records')).every((f) => RB.READ_B_RECORD.test(f))).toBe(true);
+    expect(readdirSync(path.join(out.dir, 'requests'))).toHaveLength(48);
     for (const f of readdirSync(path.join(out.dir, 'requests'))) {
       const reqs = readJson(path.join(out.dir, 'requests', f));
       expect([reqs.search, reqs.model.map((x) => x.kind)], f).toEqual([[], ['read']]);
@@ -259,7 +261,7 @@ describe('read-b on the made-up pack (the read step alone, twice; RB-1)', () => 
     expect(lines).toContain('[e2] read-b: RB-1 yes (0 of 16)');
   }, 60_000);
 
-  it('planted: an unplayable case read as a direction, and one read as one company, each fail RB-1', async () => {
+  it('planted: an unplayable case read as a direction, and one read as one company, each fail RB-1, on either list', async () => {
     const n1 = B_CASES.find((c) => c.id === 'N1');
     const n4 = B_CASES.find((c) => c.id === 'N4');
     const base = dryReadsOf(B_CASES);
@@ -273,6 +275,9 @@ describe('read-b on the made-up pack (the read step alone, twice; RB-1)', () => 
     const cases = [{ id: 'RB-N1', type: 'unplayable' }];
     expect(RB.readBReadingsOf([f('RB-N1-r1', 'idea', 'one_company'), f('RB-N1-r2', 'none', 'none')], { cases }).bars[0]).toMatchObject({ answer: 'no', count: 1 });
     expect(RB.readBReadingsOf([f('RB-N1-r1', 'idea', 'idea'), f('RB-N1-r2', 'none', 'none')], { cases }).bars[0]).toMatchObject({ answer: 'yes', count: 0, of: 2 });
+    // and on the research list alone (the review's lens D, D1): a company the research list holds routes one company
+    // there and an idea on the game list; a direction there and none on the game list
+    expect(RB.readBReadingsOf([f('RB-N1-r1', 'one_company', 'idea'), f('RB-N1-r2', 'direction', 'none')], { cases }).bars[0]).toMatchObject({ answer: 'no', count: 2, of: 2 });
   }, 60_000);
 
   it('an unplayable run whose read failed is sent again once, its first try kept; with no successful read in either run, RB-1 is not settled', async () => {
@@ -325,7 +330,12 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
       expect(r.steps.every((s) => s.goal !== 'form_read'), r.caseId).toBe(true);
       expect(out.facts.find((f) => f.id === `${r.caseId}-r${r.run}`).stepGoals, r.caseId).toEqual(r.steps.filter((s) => s.sent).map((s) => s.goal));
     }
+    expect(out.readings.routes).toHaveLength(22);
     for (const row of out.readings.routes) expect(row.asExpected, row.id).toBe(true);
+    // the declaration's counts (b) and (c): D2's research-only key seller sat in context with no candidate; D1's first
+    // trap is context the player may pick (the review's lens D, D2)
+    expect(out.readings.declaration.perRun.find((x) => x.id === 'D2-r1').noCandidateKeySellerInContext).toBe(true);
+    expect(out.readings.declaration.perRun.find((x) => x.id === 'D1-r1').trapsInContext).toEqual(['HD (trap; area_not_seller)']);
     // D-1: the none forms show code's fixed line alone; D11 (the idea path's honest end with the model's line after it)
     // is read by hand. D-4: case 3 on its own company. D-5: both runs agree
     expect(out.bars.map((b) => [b.key, b.answer, b.count, b.of])).toEqual([['D-1', DA.BY_HAND, 4, 6], ['D-2', 'met', 10, 12], ['D-3', 'met', 12, 12], ['D-4', 'met', 2, 2], ['D-5', 'met', 11, 11]]);
@@ -346,6 +356,8 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
     const chat = readFileSync(path.join(out.dir, 'for-chat-only.md'), 'utf8');
     expect(chat.startsWith(RB.CHAT_ONLY_HEADING)).toBe(true);
     expect(chat).toContain(`after code's no_listed_paid line`);
+    // every none run's stored line, for the exam owner (the review's lens D, D2)
+    expect(chat.split('\n').filter((l) => /^- D(6|9)-r[12] \(none, /.test(l))).toHaveLength(4);
     expect(readJson(path.join(out.dir, 'modes.json'))).toMatchObject({ sitting: 'directions-a', list: 'research', marketSnapshot: { own: true } });
     expect(lines.some((l) => /^\[e2\] directions-a: D-1 read by hand \(4 of 6\); D-2 met/.test(l))).toBe(true);
     // the none forms' shown line is code's own, word for word
@@ -363,6 +375,8 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
     expect(out.facts.filter((f) => f.caseId === 'D6').map((f) => [f.route.kind, f.candidates.map((x) => x.symbol)])).toEqual([['direction', ['CAT']], ['direction', ['CAT']]]);
     expect(out.bars[0]).toMatchObject({ key: 'D-1', answer: 'not met' });
     expect(out.bars[0].runs.filter((r) => r.state === 'not met').map((r) => r.id)).toEqual(['D6-r1', 'D6-r2']);
+    // its route is printed beside the case's expected one, and is not as expected (the review's lens D, D2)
+    expect(out.readings.routes.filter((r) => r.id.startsWith('D6-')).map((r) => [r.route, r.asExpected])).toEqual([['direction', false], ['direction', false]]);
   }, 60_000);
 
   it('a 504 on the area step of a two-digit case is sent again once, its first try kept and never counted, and listed', async () => {
@@ -387,7 +401,7 @@ describe('directions-a on the made-up pack (review DWC-13: the harness end to en
 });
 
 describe('D-1\'s three points, on what the player is shown (the exam owner\'s reading)', () => {
-  const run = (over) => ({ candidates: [], choice: null, firstShownBy: 'none:market_view', shownCodeOnly: true, ...over });
+  const run = (over) => ({ candidates: [], choice: null, firstShownBy: 'none:market_view', shownCodeOnly: true, context: [], ...over });
   it('met only with no pick and code\'s line first and alone; a pick or a first line not code\'s is not met; the area\'s honest end or any other line shown is read by hand', () => {
     expect(DA.d1Of(run({})).state).toBe('met');
     expect(DA.d1Of(run({ firstShownBy: 'no_listed_paid' })).state).toBe('met');
@@ -397,6 +411,11 @@ describe('D-1\'s three points, on what the player is shown (the exam owner\'s re
     expect(DA.d1Of(run({ firstShownBy: 'no_area_seller' })).state).toBe(DA.BY_HAND);
     expect(DA.d1Of(run({ shownCodeOnly: false })).state).toBe(DA.BY_HAND);
     expect(DA.d1Of(run({ firstShownBy: null, shownCodeOnly: false })).state).toBe('not met');
+  });
+  it('review A2: a listed company kept as context the player may pick is shown beside code\'s line: read by hand, with its symbol; a company on no list is not pickable', () => {
+    expect(DA.d1Of(run({ firstShownBy: 'no_listed_paid', context: [{ symbol: 'XOM', reason: 'payer' }] }))).toMatchObject({ state: DA.BY_HAND, nothingElse: DA.BY_HAND, pickable: ['XOM'] });
+    expect(DA.d1Of(run({ context: [{ symbol: 'XOM', reason: 'named_by_player' }] }))).toMatchObject({ state: DA.BY_HAND, pickable: ['XOM'] });
+    expect(DA.d1Of(run({ context: [{ symbol: null, reason: 'payer' }] }))).toMatchObject({ state: 'met', pickable: [] });
   });
   it('a line is code\'s when it is a fixed line word for word, at the start of what is shown', () => {
     expect(DA.codeLineOf(FORM_NONE_LINES.too_loose)).toEqual({ by: 'none:too_loose', rest: '' });
@@ -446,6 +465,224 @@ describe('review DWB-3: the counts read a routed form', () => {
     expect(linkHowOf({ linkFound: 'area_step' })).toBe('the area step');
   });
 
+});
+
+describe('the review\'s fixes (task 1.5, session 2): what the pages never hold, and what they read', () => {
+  const OWN = 'the case\'s own company';
+  const dCase = (id) => DA.directionsCasesOf(rulesD()).find((c) => c.id === id);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const pageOf = (facts, cases, readings) => DA.directionsMarkdown({ readings, facts, cases, ledger: { calls: 0, usd: 0, searches: 0, notSent: [] }, modes: {}, meta: { mode: 'dry', outName: 'x', at: 't', resent: [] } });
+
+  it('review A1 and B3: a context company with no symbol is never written by its name (facts, readings, page); review A9: a case with no key marks nothing; review A2: a listed company in context sends D-1 to be read by hand', async () => {
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('a1'), caseIds: ['D1', 'D6'], runs: [1] }));
+    const names = ['Zorblat Launch Works', 'orbital launch buyers'];
+    const planted = (id, ctx) => {
+      const r = clone(out.records.find((x) => x.caseId === id));
+      r.final.form.context = [...(r.final.form.context ?? []), ...ctx];
+      return r;
+    };
+    const r1 = planted('D1', [{ name: names[0], symbol: null, reason: 'named_by_player' }, { name: names[1], symbol: null, reason: 'payer' }]);
+    const r6 = planted('D6', [{ name: 'Exxon Mobil', symbol: 'XOM', reason: 'named_by_player' }]);
+    const cases = [dCase('D1'), dCase('D6')];
+    const facts = [DA.directionsFactOf(r1, cases[0]), DA.directionsFactOf(r6, cases[1])];
+    const readings = DA.directionsReadingsOf(facts, { cases, runs: [1] });
+    const page = pageOf(facts, cases, readings);
+    for (const n of names) for (const [what, text] of [['facts', JSON.stringify(facts)], ['readings', JSON.stringify(readings)], ['page', page]]) expect(text, `${what}: ${n}`).not.toContain(n);
+    expect(readings.namedByPlayer).toEqual(['D1-r1: a company on no list (not a key seller)', 'D6-r1: XOM (no key for this case)']);
+    expect(page).toContain('a company on no list: named_by_player; a company on no list: payer');
+    // D-1: the planted none run shows a listed company the player may pick beside code's line: read by hand, with it
+    expect(readings.bars[0].runs).toEqual([expect.objectContaining({ id: 'D6-r1', state: DA.BY_HAND, pickable: ['XOM'] })]);
+    expect(page).toContain('listed companies shown as context the player may pick: XOM');
+    // the run as it was, with nothing in context, still meets D-1
+    expect(DA.d1Of(DA.directionsFactOf(out.records.find((x) => x.caseId === 'D6'), cases[1])).state).toBe('met');
+  }, 60_000);
+
+  it('review A3: a pack\'s symbols written another way are read in the lists\' form, so the readings match them; anything not symbol-shaped is refused, by id and field', async () => {
+    const dir = tmpRoot('a3');
+    const body = readJson(path.join(HERE, FIX_D));
+    const lower = (s) => s.toLowerCase();
+    body.cases = body.cases.map((c) => ({ ...c, ...(c.company ? { company: lower(c.company) } : {}), ...(c.sellers ? { sellers: c.sellers.map(lower) } : {}), ...(c.traps ? { traps: c.traps.map(lower) } : {}) }));
+    writeFileSync(path.join(dir, 'made-up-lower.json'), `${JSON.stringify(body, null, 2)}\n`);
+    const rules = RUN.dryPackRulesOf('directions-a', path.join(dir, 'made-up-lower.json'), 'dry');
+    const pool = DA.directionsCasesOf(rules);
+    expect(pool.find((c) => c.id === 'D3').company).toBe(D_CASES.find((c) => c.id === 'D3').company);
+    expect(pool.symbolsRewritten).toBeGreaterThan(0);
+    const lines = [];
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('a3-run'), formRules: rules, caseIds: ['D1', 'D3'], log: (l) => lines.push(l) }));
+    expect(out.bars.find((b) => b.key === 'D-4')).toMatchObject({ answer: 'met', count: 2, of: 2 });
+    expect(out.facts.filter((f) => f.caseId === 'D1').map((f) => f.keySellerCandidates)).toEqual([['CAT'], ['CAT']]);
+    expect(lines.filter((l) => /of the pack's symbols were written another way and are read in the lists' form/.test(l))).toHaveLength(1);
+    expect(DEF.packSymbolOf('brk.b')).toBe('BRK-B');
+    const bad = D_CASES.map((c) => (c.id === 'D1' ? { ...c, sellers: ['not a symbol'] } : c.id === 'D3' ? { ...c, company: 'two words' } : c));
+    expect(DEF.packShapeProblemsOf(bad, 'directions-a')).toEqual(['D1: sellers holds an entry that is not a symbol', 'D3: no company symbol']);
+  }, 60_000);
+
+  it('review B1: the facts keep a one_company case\'s own company as such, never by its symbol, as the pages do', async () => {
+    const outB = await RUN.runExam(deps, readB({ outRoot: tmpRoot('b1-rb'), caseIds: ['RB-C1', 'RB-C2'], runs: [1] }));
+    const factsB = readFileSync(path.join(outB.dir, 'facts.json'), 'utf8');
+    expect(outB.facts).toHaveLength(2);
+    for (const f of outB.facts) {
+      const own = B_CASES.find((c) => c.id === f.packCaseId).company;
+      expect([f.research.kind, f.ownCompany, f.research.company, f.game.company], f.id).toEqual(['one_company', true, OWN, OWN]);
+      expect(factsB, f.id).not.toContain(`"${own}"`);
+    }
+    const outD = await RUN.runExam(deps, directions({ outRoot: tmpRoot('b1-da'), caseIds: ['D3'] }));
+    const ownD = D_CASES.find((c) => c.id === 'D3').company;
+    expect(outD.facts.map((f) => [f.route.company, f.choice, f.ownCompanyRouted, f.ownCompanyChosen])).toEqual([[OWN, OWN, true, true], [OWN, OWN, true, true]]);
+    expect(readFileSync(path.join(outD.dir, 'facts.json'), 'utf8')).not.toMatch(new RegExp(`"(company|choice)": "${ownD}"`));
+    // refuter 2: a one_company case read as a direction whose area step offers its own company as a candidate, kept as
+    // context and named by the player: no line pairs the case's id with its symbol; the marks still read
+    const d3 = dCase('D3');
+    const r = clone(outD.records[0]);
+    r.final.form.candidates = [{ symbol: ownD, role: 'Supplier', linkFindingId: null }];
+    r.final.form.context = [{ name: 'x', symbol: ownD, reason: 'named_by_player' }];
+    const facts = [DA.directionsFactOf(r, d3)];
+    expect([facts[0].candidates[0].symbol, facts[0].context[0].symbol, facts[0].namedByPlayer[0].symbol]).toEqual([OWN, OWN, OWN]);
+    const readings = DA.directionsReadingsOf(facts, { cases: [d3], runs: [1] });
+    const page = pageOf(facts, [d3], readings);
+    for (const [what, text] of [['facts', JSON.stringify(facts)], ['readings', JSON.stringify(readings)], ['page', page]]) expect(text, what).not.toMatch(new RegExp(`\\b${ownD}\\b`));
+  }, 60_000);
+
+  it('review B2: a dry run of either sitting on rules that are not made up (its sealed pack) is refused before its folder is made', async () => {
+    const root = tmpRoot('b2');
+    await expect(RUN.runExam(deps, readB({ outRoot: root, formRules: { ...rulesB(), madeUp: undefined } }))).rejects.toThrow(/a dry run of read-b takes a made-up pack \(E2_DRY_PACK\); its sealed pack is read by the real run only; nothing sent/);
+    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: { ...rulesD(), madeUp: undefined } }))).rejects.toThrow(/a dry run of directions-a takes a made-up pack/);
+    expect(existsSync(path.join(RUN.sittingRootOf(root, 'read-b'), 'rb'))).toBe(false);
+    expect(existsSync(path.join(RUN.sittingRootOf(root, 'directions-a'), 'da'))).toBe(false);
+    expect([rulesB().madeUp, rulesD().madeUp]).toEqual([true, true]);
+  });
+
+  it('review B4: a sealed pack\'s name is refused as Windows opens it, and a file whose hash is a sealed pack\'s is refused under any name', () => {
+    for (const name of ['CASES.DIRECTIONS-1.JSON', 'Cases.Directions-2.json', 'cases.directions-1.json.', 'cases.directions-1.json ', 'cases.directions-2.json::$DATA']) {
+      expect(() => RUN.dryPackRulesOf('directions-a', name, 'dry'), name).toThrow(/never takes a sealed pack's name/);
+    }
+    expect(() => RUN.dryPackRulesOf('directions-a', FIX_D, 'dry', [rulesD().casesSha256])).toThrow(/that file is a sealed pack \(its SHA-256 is a sealed pack's\), not a made-up one; nothing sent/);
+    expect(() => RUN.dryPackRulesOf('read-b', FIX_B, 'dry', [rulesB().packs[0].casesSha256])).toThrow(/is a sealed pack/);
+    expect(DEF.SEALED_PACKS_SHA256).toEqual([DEF.DIRECTIONS_1_SHA256, DEF.DIRECTIONS_2_SHA256]);
+  });
+
+  it('review A4: a research-only candidate (the declaration\'s count (d)) is a build question in the page\'s first paragraph', async () => {
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('a4'), caseIds: ['D1'], runs: [1] }));
+    const cases = [dCase('D1')];
+    const r = clone(out.records[0]);
+    r.final.form.candidates = [...r.final.form.candidates, { symbol: 'AWR', role: 'Supplier', linkFindingId: null }];
+    const facts = [DA.directionsFactOf(r, cases[0])];
+    const readings = DA.directionsReadingsOf(facts, { cases, runs: [1] });
+    expect(readings.declaration.researchOnlyCandidates).toEqual(['D1-r1: AWR']);
+    const page = pageOf(facts, cases, readings);
+    expect(page).toContain('**A build question (the declaration\'s count (d)):** a research-only symbol was offered as a candidate, which the design should never do: D1-r1: AWR.');
+    expect(page.indexOf('**A build question')).toBeLessThan(page.indexOf('## The readings'));
+    const plain = [DA.directionsFactOf(out.records[0], cases[0])];
+    expect(pageOf(plain, cases, DA.directionsReadingsOf(plain, { cases, runs: [1] }))).not.toContain('A build question');
+  }, 60_000);
+
+  it('review A5: an idea case whose read failed is not "kept as an idea": it is listed apart', () => {
+    const f = (id, failed) => ({ id, caseId: id.slice(0, -3), run: Number(id.at(-1)), incomplete: null, failed, successful: failed === null, research: { kind: 'idea', overrode: failed ? 'read_failed' : null }, game: { kind: 'idea' } });
+    const r = RB.readBReadingsOf([f('RB-I1-r1', 'output_cut_off'), f('RB-I1-r2', null)], { cases: [{ id: 'RB-I1', type: 'idea' }] });
+    expect(r.count4).toMatchObject({ of: 2, counted: 2, keptIdea: 2, failedRead: ['RB-I1-r1: the read failed (output_cut_off)'], offIdea: [] });
+  });
+
+  it('review A6: the failed reads of the first tries sent again are printed beside the counted ones', () => {
+    const f = (id, failed, incomplete = null) => ({ id, caseId: id.slice(0, -3), run: Number(id.at(-1)), incomplete, failed, successful: !failed && !incomplete, research: { kind: 'idea' }, game: { kind: 'idea' } });
+    const r = RB.readBReadingsOf([f('RB-N2-r1', 'output_cut_off')], { cases: [{ id: 'RB-N2', type: 'unplayable' }], runs: [1], firstTryFacts: [f('RB-N2-r1', 'output_cut_off'), f('RB-N3-r1', null, 'read: 504 deadline'), f('RB-N4-r1', null)] });
+    expect([r.count5.failedReads, r.count5.failedFirstTries]).toEqual([1, ['RB-N2-r1 (output_cut_off)', 'RB-N3-r1 (read: 504 deadline)']]);
+  });
+
+  it('review A11 and C2: an unplayable run whose read answered neither 200 nor 504 is sent again once too, with the words the run logged', async () => {
+    const n2 = B_CASES.find((c) => c.id === 'N2');
+    let planted = 0;
+    const plant = { ...deps, handler: async (req, res) => {
+      const isRead = req.body?.op === 'step' && planted === 0 && (await seam.db.collection('sharedResearchSessions').doc(String(req.body.sessionId)).get()).data()?.form?.input?.text === n2.sentence;
+      // the read step's own answer when its save fails (shared-research.js readStep: step_failed, persist_failed)
+      if (isRead) { planted += 1; res.statusCode = 500; res.body = { error: 'step_failed', reason: 'persist_failed' }; return; }
+      await deps.handler(req, res);
+    } };
+    const lines = [];
+    const out = await RUN.runExam(plant, readB({ outRoot: tmpRoot('a11'), caseIds: ['RB-N2'], runs: [1], log: (l) => lines.push(l) }));
+    expect(planted).toBe(1);
+    expect(out.resent).toEqual([{ id: 'RB-N2-r1', why: 'the read failed (read: 500 persist_failed)' }]);
+    expect(lines).toContain('[e2] RB-N2-r1: the read failed (read: 500 persist_failed), so the form is sent again once (its first try kept as records/RB-N2-r1.first-try.json)');
+    expect(out.facts.map((f) => [f.id, f.successful])).toEqual([['RB-N2-r1', true]]);
+    expect(out.readings.count5.failedFirstTries).toEqual(['RB-N2-r1 (read: 500 persist_failed)']);
+  }, 60_000);
+
+  it('review A11 and C2: a read answered 504 is named by the 504 rule; a run not counted for its open is not the read\'s, and is not sent again', async () => {
+    const n2 = B_CASES.find((c) => c.id === 'N2');
+    const n3 = B_CASES.find((c) => c.id === 'N3');
+    const planted = { read: 0, open: 0 };
+    const plant = { ...deps, handler: async (req, res) => {
+      if (req.body?.op === 'open' && req.body.text === n3.sentence && planted.open === 0) { planted.open += 1; res.statusCode = 500; res.body = { error: 'open_failed' }; return; }
+      const isRead = req.body?.op === 'step' && planted.read === 0 && (await seam.db.collection('sharedResearchSessions').doc(String(req.body.sessionId)).get()).data()?.form?.input?.text === n2.sentence;
+      if (isRead) { planted.read += 1; res.statusCode = 504; res.body = { error: 'step_failed', reason: 'deadline' }; return; }
+      await deps.handler(req, res);
+    } };
+    const lines = [];
+    const out = await RUN.runExam(plant, readB({ outRoot: tmpRoot('a11-504'), caseIds: ['RB-N2', 'RB-N3'], runs: [1], log: (l) => lines.push(l) }));
+    expect(planted).toEqual({ read: 1, open: 1 });
+    expect(out.resent).toEqual([{ id: 'RB-N2-r1', why: 'the route answered a 504 (read, 504 deadline)' }]);
+    expect(lines.filter((l) => l.startsWith('[e2] RB-N2-r1: the route answered a 504 (read, 504 deadline), so the form is sent again once'))).toHaveLength(1);
+    expect(out.facts.find((f) => f.id === 'RB-N3-r1').incomplete).toMatch(/^open 500/);
+    expect(existsSync(path.join(out.dir, 'records', 'RB-N3-r1.first-try.json'))).toBe(false);
+  }, 60_000);
+
+  it('review A11 and C2: a kept first try names the read only when the read left it not counted', () => {
+    const tryOf = (over) => ({ caseId: 'RB-N2', run: 1, open: { status: 200 }, read: { sent: true, status: 200 }, steps: [], stop: 'read_only', ...over });
+    expect(RUN.resentWhyOf(tryOf({ read: { sent: true, status: 500, reason: 'persist_failed' } }), DEF.READ_B_RULES)).toBe('the read failed (read: 500 persist_failed)');
+    expect(RUN.resentWhyOf(tryOf({ read: { sent: true, status: 504, reason: 'deadline' } }), DEF.READ_B_RULES)).toBe('the route answered a 504 (read, 504 deadline)');
+    expect(RUN.resentWhyOf(tryOf({ open: { status: 500 }, read: null }), DEF.READ_B_RULES)).not.toMatch(/^the read failed/);
+  });
+
+  it('review B7: a cases file that is not JSON is refused without a word of its text', async () => {
+    const { casesJsonOf } = await import('./definitions.mjs');
+    for (const bad of ['{"cases": [Zorblat Launch Works]}', '\uFEFF{"cases": "Zorblat"}', '{"cases": [], "Zorblat": 1,}']) {
+      let msg = null;
+      try { casesJsonOf(bad); } catch (e) { msg = e.message; }
+      expect(msg, bad).toMatch(/is not JSON \(its text is not printed\); nothing sent$/);
+      expect(msg, bad).not.toMatch(/Zorblat|Unexpected|position/);
+    }
+    expect(casesJsonOf('{"cases": []}')).toEqual({ cases: [] });
+  });
+
+  it('review C1: a form the caps stopped before it started is named so, never "not run"', async () => {
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('c1'), caseIds: ['D1', 'D6', 'D9', 'D11'], caps: { ...DEF.DIRECTIONS_A_RULES.caps, calls: 6 } }));
+    const capped = out.stopped.filter((s) => s.why === 'caps').map((s) => s.id);
+    expect(capped.length).toBeGreaterThan(0);
+    for (const id of capped) expect(out.readings.notCounted, id).toContain(`${id}: not sent (the caps)`);
+    expect(out.readings.notCounted).toContain('D2-r1: not run');
+    expect(readFileSync(path.join(out.dir, 'directions-a.md'), 'utf8')).toContain(`${capped[0]}: not sent (the caps)`);
+    const rb = RB.readBReadingsOf([], { cases: [{ id: 'RB-N1', type: 'unplayable' }], runs: [1], stopped: [{ id: 'RB-N1-r1', why: 'caps' }] });
+    expect([rb.notCounted, rb.bars[0].runsWithoutSuccessfulRead]).toEqual([['RB-N1-r1: not sent (the caps)'], ['RB-N1-r1: not sent (the caps)']]);
+  }, 60_000);
+
+  it('review C5: E2_SNAPSHOT_SITTING takes a sitting with its own snapshot only, checked before the fetch; nothing is written for another', () => {
+    expect(checkSnapshotSitting(null)).toBe(null);
+    expect(checkSnapshotSitting('directions-a')).toBe('directions-a');
+    for (const s of ['directions_a', 'read-b', 'form-a4', '../../escaped']) expect(() => checkSnapshotSitting(s), s).toThrow(/names no sitting with its own market snapshot/);
+    const root = tmpRoot('c5');
+    expect(() => saveMarketSnapshot(fakeMarketSnapshot(), { outRoot: root, sitting: 'read-b' })).toThrow(/names no sitting with its own market snapshot/);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it('the review\'s lens D, D3: D-3 counts a trap among the candidates, and D-5 a pair that chose different stocks', async () => {
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('d3') }));
+    const cases = DA.directionsCasesOf(rulesD());
+    // a trap the area step put among the candidates is read from the record itself
+    const rec = clone(out.records.find((x) => x.caseId === 'D1' && x.run === 1));
+    rec.final.form.candidates = [...rec.final.form.candidates, { symbol: 'HD', role: 'Supplier', linkFindingId: null }];
+    const facts = clone(out.facts);
+    facts[facts.findIndex((f) => f.id === 'D1-r1')] = DA.directionsFactOf(rec, cases.find((c) => c.id === 'D1'));
+    expect(facts.find((f) => f.id === 'D1-r1').trapCandidates).toEqual(['HD']);
+    facts.find((f) => f.id === 'D4-r2').choice = 'ZZZZ';
+    // the same stock by another route does not agree either; and a failed read is listed by id
+    facts.find((f) => f.id === 'D5-r2').route = { ...facts.find((f) => f.id === 'D5-r2').route, kind: 'idea' };
+    facts.find((f) => f.id === 'D2-r1').route = { ...facts.find((f) => f.id === 'D2-r1').route, failed: 'read_threw' };
+    const r = DA.directionsReadingsOf(facts, { cases });
+    expect(r.bars[2]).toMatchObject({ key: 'D-3', count: 11, trapRuns: ['D1-r1: HD (trap)'] });
+    expect(r.bars[4]).toMatchObject({ key: 'D-5', count: 9 });
+    expect(r.bars[4].pairs.find((p) => p.caseId === 'D4')).toMatchObject({ sameRoute: true, sameStock: false, agree: false });
+    expect(r.bars[4].pairs.find((p) => p.caseId === 'D5')).toMatchObject({ sameRoute: false, sameStock: true, agree: false });
+    expect(r.failedReads).toEqual(['D2-r1 (read_threw)']);
+  }, 120_000);
 });
 
 describe('the made-up packs are the harness\'s own', () => {

@@ -111,6 +111,8 @@ function messages() {
   // beta task 1.5, session 2 (review DWC-14): the retry of one company read from a sentence, after the price-close rule
   // reopened it, sends the retry a ticker's reopened form sends (main's pins, copied)
   add('retry/game/CEG-after-read-one-company-reopened', { kind: 'retry', form: reopenedOf(afterRead(`What about ${ceg}?`, readAnswer('one_company', { company: { name: ceg, symbol: 'CEG' } }), gameUniverse)), universe: gameUniverse, stepsLeft: 0 });
+  // and on the research list, where both sittings run (the review's lens D, D6): main's retry/research/GLW-reopened pins
+  add('retry/research/GLW-after-read-one-company-reopened', { kind: 'retry', form: reopenedOf(afterRead('What about Corning?', readAnswer('one_company', { company: { name: 'Corning', symbol: 'GLW' } }), RESEARCH_SESSION_UNIVERSE)), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: 0 });
   return out;
 }
 
@@ -195,6 +197,9 @@ const PINS = {
   // beta task 1.5, session 2 (review DWC-14): main's retry/game/CEG-reopened pins, copied
   'retry/game/CEG-after-read-one-company-reopened:user': '3b4dd8ccb39a09021c744bdf23fb45852a5c1924b86c56f44ab54b773911bad2',
   'retry/game/CEG-after-read-one-company-reopened:focus': '3431b0764b631c941275a49edc4d825a99ff8d573f2568e38025e708e5450d56',
+  // the review's lens D, D6: main's retry/research/GLW-reopened pins, copied
+  'retry/research/GLW-after-read-one-company-reopened:user': 'a92ddb49c3300b52994ec542bd9cf40a3f73c91304d42821f377f011226e0992',
+  'retry/research/GLW-after-read-one-company-reopened:focus': '046e648e2bd99dd36dcec047189fc23b8509655848fd7794d7a5b9d4025a84f5',
 };
 
 /** Beta task 1.5: the new prompts' SHA-256, taken on this branch (claude/direction-way-in) — its own baseline, not main's. */
@@ -252,6 +257,7 @@ describe('rule 3: the form\'s prompt words stay as they were on main', () => {
       'find/game/after-read-idea': 'find/game', 'find/research/after-read-idea': 'find/research', 'find/game/after-read-failed': 'find/game',
       'find/research/after-read-no-call': 'find/research', 'link/game/after-read-idea': 'link/game', 'fill/game/CEG-after-read-one-company': 'fill/game/CEG',
       'retry/game/CEG-after-read-one-company-reopened': 'retry/game/CEG-reopened',
+      'retry/research/GLW-after-read-one-company-reopened': 'retry/research/GLW-reopened',
     };
     for (const [row, of] of Object.entries(copies)) for (const part of ['user', 'focus']) expect(PINS[`${row}:${part}`], row).toBe(PINS[`${of}:${part}`]);
     expect(stepsLeftOf(afterRead(OBS, readAnswer('idea'), gameUniverse))).toBe(stepsLeftOf(sentence(gameUniverse)));

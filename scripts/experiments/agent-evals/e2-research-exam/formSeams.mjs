@@ -21,7 +21,6 @@
 
 import { createHash } from 'node:crypto';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
-import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js';
 import { ALL_TICKERS } from '../../../../api/_utils/rankingConfig.js';
 import { CASES } from './definitions.mjs';
 import { TICKER_CASES } from './formDefinitions.mjs';
@@ -274,7 +273,9 @@ export function dryAreaOf(c) {
   const seller = Array.isArray(c?.sellers) ? c.sellers[0] : null;
   if (!seller) return { ...AREA_NONE };
   if (!Object.hasOwn(GAME_COMPANY_NAMES, seller)) {
-    const name = RESEARCH_DIRECTORY[seller]?.[0] ?? seller;
+    // named by its symbol, written in capitals: the form reads a ticker-shaped word that is a research company as one
+    // (form.js researchNameOf), so this fake needs no import of the research directory (its boundary census, review B5)
+    const name = seller;
     return { findings: [], sellers: [{ name, symbol: null }], candidates: [], context: [], plain: 'This search found one company selling into this area, and it is not on the game list.' };
   }
   const trap = Array.isArray(c?.traps) ? c.traps[0] : null;
