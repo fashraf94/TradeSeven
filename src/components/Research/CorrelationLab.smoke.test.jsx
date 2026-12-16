@@ -910,7 +910,7 @@ describe('SinceLastScanStrip (Change 2)', () => {
         rows={rows}
       />
     );
-    expect(html).toContain('Since your last scan (2026-07-06 — 3 trading days ago)');
+    expect(html).toContain('Since the last scan of these stocks (2026-07-06 — 3 trading days ago)'); // prompt B: the baseline may be another player's scan of the same stocks
     expect(html).toContain('10Y Yield link strengthened');
   });
 
@@ -924,11 +924,15 @@ describe('SinceLastScanStrip (Change 2)', () => {
   it('not_comparable → the pinned honest copy', () => {
     const html = render(<SinceLastScanStrip comparison={{ status: 'not_comparable' }} changes={{ status: 'not_comparable', events: [] }} rows={rows} />);
     expect(html).toContain('Baseline not comparable');
+    expect(html).toContain('Since the last scan of these stocks');
+    expect(html).not.toMatch(/your last scan/i);
   });
 
   it('no_prior_scan → the pinned honest copy', () => {
     const html = render(<SinceLastScanStrip comparison={{ status: 'no_prior_scan' }} changes={{ status: 'no_prior_scan', events: [] }} rows={rows} />);
     expect(html).toContain('No prior scan to compare against yet');
+    expect(html).toContain('Since the last scan of these stocks');
+    expect(html).not.toMatch(/your last scan/i);
   });
 
   it('"and N more" when events exceed 5', () => {

@@ -1224,3 +1224,37 @@ describe('V3 Sub-build 3 — extended driver tier', () => {
     }
   });
 });
+
+// ============ Prompt B — self rows out of the scan summary; one ticker rule ============
+describe('prompt B — scan summary top drivers and the one ticker rule', () => {
+  it('a scan of ["SPY"]: no self row in topDrivers, each kept row keeps its table place as its rank, still revision 1', async () => {
+    synthFlag.on = true;
+    try {
+      const res = await runScanRequest({ group: ['SPY'], lookbackDays: 400, forceRefresh: true });
+      expect(res.statusCode).toBe(200);
+      const self = res.body.rows.filter((r) => r.identity);
+      expect(self.map((r) => r.driver)).toEqual(['SPX']); // SPX's proxy IS the group's own fund
+      const sc = res.body.summaryContract;
+      expect(sc.topDrivers.some((t) => t.driverId === 'SPX')).toBe(false);
+      // Founder ruling E: self rows leave first, THEN the top ten; a kept row's
+      // rank is its place in the scan table (the table's # and the snapshot rank).
+      const tablePlace = new Map(res.body.rows.map((r, i) => [r.driver, i + 1]));
+      const kept = res.body.rows.filter((r) => !r.identity).slice(0, 10);
+      expect(sc.topDrivers.map((t) => [t.driverId, t.rank])).toEqual(kept.map((r) => [r.driver, tablePlace.get(r.driver)]));
+      expect(sc.topDrivers).toHaveLength(Math.min(10, kept.length));
+      const { errors } = validateContract(scanContractSchema[1], sc);
+      expect(errors).toEqual([]);
+    } finally {
+      synthFlag.on = false;
+    }
+  });
+
+  it('BRK.B and BRK-B are one scan member, fetched once and reported in the hyphen form', async () => {
+    const before = fetchCalls.symbols.length;
+    const res = await runScanRequest({ group: ['AAA', 'brk.b', 'BRK-B'], lookbackDays: 400, forceRefresh: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.meta.group).toEqual(['AAA', 'BRK-B']);
+    expect(res.body.meta.droppedSymbols).toEqual(['BRK-B']); // not on this fixture's wire
+    expect(fetchCalls.symbols.slice(before).filter((s) => s === 'BRK-B.US')).toHaveLength(1);
+  });
+});
