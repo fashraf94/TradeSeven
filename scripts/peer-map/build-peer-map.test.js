@@ -50,7 +50,7 @@ const silentIo = (over = {}) => {
 
 describe('the build: repeatable, every file pinned by its own hash', () => {
   it.each([
-    [CONN.file, CONN.sha256, 164646],
+    [CONN.file, CONN.sha256, 173318],
     [KB.file, KB.sha256, 56526],
     [ALIASES.file, ALIASES.sha256, 222],
   ])('%s is the founder\'s file, byte for byte', (file, sha, size) => {
@@ -58,9 +58,9 @@ describe('the build: repeatable, every file pinned by its own hash', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha);
     expect(bytes.length).toBe(size);
   });
-  it('the pins are the founder\'s: the connections file of 12 Dec, the customer links and the aliases of 13 Dec; the record names each', () => {
+  it('the pins are the founder\'s: the connections file of 14 Dec (revision 1.3), the customer links and the aliases of 13 Dec; the record names each', () => {
     expect(SOURCES.map((s) => [s.id, s.file, s.sha256, s.reader])).toEqual([
-      ['connections', 'scripts/peer-map/connections_rev1.1_DEC10_2026.json', '67dbca5b8ea6f97c364fac062e7e747f4322be60d02b2edbb9aafd509967b98f', 'connections'],
+      ['connections', 'scripts/peer-map/connections_rev1.3_2026-12-14.json', '185687c7807b8e587c47cb6bb9ce111f5f0f231bdd69c64077af50bdf5530e85', 'connections'],
       ['kb-major-customers', 'scripts/peer-map/major_customers_25_audited_rev1.1.json', 'd06ce0e2ae3c1b90eef6efdf7b0e0fa3a1dfc2a8e46b4065c0e722f0baaea689', 'fantasytrades.market-links/0.1'],
     ]);
     expect(ALIASES).toEqual({ file: 'scripts/peer-map/aliases_approved_2026-12-12.csv', sha256: '6ec5afb13a38acc1f5f3b64e0def98e327dc53a813fae543ef13fda67b4ed4dc' });
@@ -93,7 +93,7 @@ describe('the build: repeatable, every file pinned by its own hash', () => {
     expect(log).toEqual([`E:${USAGE}`]);
   });
   it('the module carries each file\'s own dates, never the day it was built', () => {
-    expect(PEER_MAP_META.sources[0]).toMatchObject({ revision: '1.1', revisedOn: '2026-12-10', asOf: '2026-11-20' });
+    expect(PEER_MAP_META.sources[0]).toMatchObject({ revision: '1.3', revisedOn: '2026-12-14', asOf: '2026-11-20' });
     expect(PEER_MAP_META.sources[1]).toMatchObject({ schema: 'fantasytrades.market-links/0.1', revision: '1.1', asOf: '2026-12-11', gateVersion: 'kb-gate/5 (2026-12-12)' });
     expect(readFileSync(path.join(REPO, MODULE_FILE), 'utf8')).not.toMatch(/Generated:|20\d\d-\d\d-\d\dT/);
   });
@@ -246,14 +246,18 @@ describe('reading the connections file strictly and forgivingly (rule 6)', () =>
     for (const e of row.evidence) e.passage = 'Our largest customer accounted for about 21% of consolidated net sales.';
     expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'other_not_named', named: null, whenChosen: null });
   });
-  it('a passage that is not exact_quote_verified is never stored: the next verified one is, or none', () => {
+  // no_exact_quote: the word a row of revision 1.2 briefly carried (the build prompt of 14 Dec 2026, point 4)
+  it.each([
+    ['exact_quote_as_labeled_in_edition', 'paraphrase'],
+    ['no_exact_quote', 'no_exact_quote'],
+  ])('a passage that is not exact_quote_verified is never stored: the next verified one is, or none (source_passage %j, evidence %j)', (sourceWord, evidenceWord) => {
     const src = source();
     const row = rowById(src, 'ai-data-center-electricity/CEG/power-crane-ppa');
-    row.quote_status = 'exact_quote_as_labeled_in_edition';
+    row.quote_status = sourceWord;
     const one = linkById(connectionsMapOf(src).links, row.link_id);
     expect(one.named.passage).toBe(row.evidence.find((e) => e.quote_status === VERIFIED && /Microsoft/.test(e.passage)).passage_id);
     expect(one.named.quoteStatus).toBe(VERIFIED);
-    for (const e of row.evidence) e.quote_status = 'paraphrase';
+    for (const e of row.evidence) e.quote_status = evidenceWord;
     // named, but only in quotes that are not verified: no pair, nothing stored, and the mark says which
     expect(linkById(connectionsMapOf(src).links, row.link_id)).toMatchObject({ pair: false, why: 'named_unverified', named: null });
   });

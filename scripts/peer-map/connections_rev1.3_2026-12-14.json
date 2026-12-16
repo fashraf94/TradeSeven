@@ -10,8 +10,8 @@
     "networking": "collection/public/networking/2026-11-20.json",
     "retail": "retail/public/2026-11-20.json"
   },
-  "revision": "1.1",
-  "revised_on": "2026-12-10",
+  "revision": "1.3",
+  "revised_on": "2026-12-14",
   "connections": [
     {
       "link_id": "AI-INFRA/AMD/amd-dc-revenue-growth-reported",
@@ -250,8 +250,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "Check the current Airedale product catalog before the January 11 pilot."
+      "expires_on": "2027-03-31",
+      "fit_note": "Refreshed 2026-12-14 via Airedale's live CDU catalog (400kW-2MW+ models actively offered): still true. Note: Modine Manufacturing Company renamed itself Modexus Solutions Inc. (still NYSE: MOD) effective Nov 16, 2026, and agreed on Dec 8-9, 2026 to be acquired by Samsung Electronics for ~$14.5B (expected close mid-2027). Expiry set to 2027-03-31 to recheck after Q3 FY27 filing and ahead of the pending Samsung close."
     },
     {
       "link_id": "AI-INFRA/MOD/mod-airedale-future-capacity-agreement",
@@ -331,8 +331,8 @@
       "payee": "MOD",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The quote identifies Modine as the cash recipient and leaves the customer unnamed. Recheck the capacity commitment before the January 11 pilot."
+      "expires_on": "2027-03-31",
+      "fit_note": "The quote identifies Modine as the cash recipient and leaves the customer unnamed. Refreshed 2026-12-14 via the live May 26, 2026 release, Nov 18 Investor Day coverage, and Dec 8-9 Samsung acquisition announcements (company renamed Modexus Solutions Inc., NYSE: MOD, Nov 16, 2026): still true, no cancellation reported; deliveries remain scheduled 2027-2029. Expiry set to 2027-03-31 to recheck after Q3 FY27 10-Q for initial 2027 deliveries or merger updates."
     },
     {
       "link_id": "AI-INFRA/MOD/mod-data-centers-sep26-sales",
@@ -442,7 +442,7 @@
       "first_public_date": "2025-06-03",
       "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-ships-tomahawk-6-worlds-first-1024-tbps-switch",
       "quote_status": "exact_quote_verified",
-      "source_passage": "Broadcom Inc.\u00a0(NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip",
+      "source_passage": "Broadcom Inc. (NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip",
       "evidence": [
         {
           "source_id": "broadcom-ir-2025-06-03-tomahawk-6",
@@ -451,7 +451,7 @@
           "source_public_date": "2025-06-03",
           "locator": "Opening dateline paragraph, first sentence",
           "quote_status": "exact_quote_verified",
-          "passage": "Broadcom Inc.\u00a0(NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip"
+          "passage": "Broadcom Inc. (NASDAQ:AVGO) announced today that it is now shipping the Tomahawk® 6 switch series, delivering the world’s first 102.4 Terabits/sec of switching capacity in a single chip"
         }
       ],
       "supporting_claims": [],
@@ -461,8 +461,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "A launch establishes when shipping began. Check current availability before the January 11 pilot."
+      "expires_on": "2027-06-30",
+      "fit_note": "A launch establishes when shipping began. Refreshed 2026-12-14 via Broadcom's Mar 12, 2026 production-volume release and Q4 FY26 earnings updates (Dec 9-10, 2026): still true, Tomahawk 6 is actively shipping in volume across hyperscale data centers (Tomahawk 7 planned for 2027). Expiry set to 2027-06-30 to recheck mid-2027."
     },
     {
       "link_id": "AI-INFRA/HPE/tomahawk-6-hpe-qfx5250-shipment",
@@ -529,8 +529,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "HPE shipped the switch. The primary quote omits the model and chip supplier. The separate ASIC excerpt names Broadcom. Recheck the hardware before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "HPE shipped the switch. The primary quote omits the model and chip supplier. The separate ASIC excerpt names Broadcom. Refreshed 2026-12-14 via HPE's live QFX5250 product/store page, Q4 FY26 earnings call (Nov 23, 2026), and Dec 2, 2026 AMD Helios release: still true, QFX5250 built on Broadcom Tomahawk 6 remains actively sold and deployed. Expiry set to 2027-04-30 to recheck after HPE's Q1 FY27 results."
     },
     {
       "link_id": "liquid-cooling/AAON/aaon-coil-basx-liquid-q3-25",
@@ -546,13 +546,22 @@
       "other_company_ticker": null,
       "other_company": null,
       "other_role": null,
-      "link": "AAON reported $46.5 million in BASX-branded liquid-cooling product sales.",
+      "link": "AAON reported $165.5 million in BASX-branded liquid-cooling sales within AAON Coil Products in Q3 2026, up 255.6% year over year.",
       "claim_id": "aaon-coil-basx-liquid-q3-25",
-      "first_public_date": "2025-11-06",
-      "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414225000197/aaonq32025pressreleaseexs.htm",
+      "first_public_date": "2026-11-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
       "quote_status": "exact_quote_verified",
-      "source_passage": "The year-over-year increase was fully driven by $46.5 million in BASX-branded liquid cooling product sales",
+      "source_passage": "AAON Coil Products generated net sales of $192.6 million, an increase of 174.2% from the prior-year period. Growth was driven primarily by BASX-branded liquid cooling sales of $165.5 million, up 255.6% during the period.",
       "evidence": [
+        {
+          "source_id": "aaon-q3-26-ex99",
+          "passage_id": "coil-basx-sales",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/824142/000082414226000083/liveaaonpressreleaseexs.htm",
+          "source_public_date": "2026-11-09",
+          "locator": "Exhibit 99.1 (SEC Form 8-K, Nov 9, 2026), Segment Results > AAON Coil Products, first paragraph after segment table.",
+          "quote_status": "exact_quote_verified",
+          "passage": "AAON Coil Products generated net sales of $192.6 million, an increase of 174.2% from the prior-year period. Growth was driven primarily by BASX-branded liquid cooling sales of $165.5 million, up 255.6% during the period."
+        },
         {
           "source_id": "aaon-q3-25-ex99",
           "passage_id": "sales",
@@ -664,14 +673,14 @@
           ]
         }
       ],
-      "unknown": "Gross profit of this product line and CDU-only sales.",
+      "unknown": "Gross profit of this product line, CDU-only sales, and completion of remediation for the Q1/Q2 2026 restatement and material weakness.",
       "next_check": "Check AAON’s Coil Products disclosure for revenue and gross profit on the same branded line.",
       "link_type": "company_fact",
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "8-K",
-      "expires_on": "2026-02-06",
-      "fit_note": "Historical earnings release furnished as an 8-K exhibit. Recheck sales three months after disclosure."
+      "expires_on": "2027-02-09",
+      "fit_note": "Verified 2026-12-14 directly against downloaded SEC Form 8-K Exhibit 99.1 (liveaaonpressreleaseexs.htm, SHA-256 67d2eac4aae3): exact wording matches as written (also confirms consolidated Q3 net sales $707.4M, total BASX-branded sales $397.2M, and Q1/Q2 2026 restatement/material weakness). Expiry set to 2027-02-09 (three months after the Q3 2026 release)."
     },
     {
       "link_id": "liquid-cooling/ECL/ecolab-acquired-coolit",
@@ -827,7 +836,7 @@
       "payer": "none shown",
       "doc_type": "press release",
       "expires_on": "2027-01-08",
-      "fit_note": "Monthly production is a point-in-time figure. Check for a newer production figure before the January 11 pilot."
+      "fit_note": "Monthly production is a point-in-time figure. Check for a newer production figure before the January 11 pilot. Checked 2026-12-14 on coolitsystems.com and Ecolab's Nov 16 and Dec 2, 2026 cooling releases: could not confirm a current monthly cold-plate loop production count post-acquisition (Ecolab reported ~$1.5B Global High-Tech sales and new CHx 3000 CDUs without updating loop unit rates); left original expiry unchanged."
     },
     {
       "link_id": "liquid-cooling/ORG:COOLIT/coolit-15kw-demonstration",
@@ -848,7 +857,7 @@
       "first_public_date": "2026-06-01",
       "source_url": "https://www.coolitsystems.com/resources/news/15kw_press_release/",
       "quote_status": "exact_quote_verified",
-      "source_passage": "The\u00a015kW\u00a0coldplate\u00a0uses\u00a0CoolIT’s\u00a0Split-Flow™ microchannel architecture and was\u00a0validated\u00a0with a standard water-glycol coolant at 1.2 L/min/kW",
+      "source_passage": "The 15kW coldplate uses CoolIT’s Split-Flow™ microchannel architecture and was validated with a standard water-glycol coolant at 1.2 L/min/kW",
       "evidence": [
         {
           "source_id": "coolit-15kw-260601",
@@ -857,7 +866,7 @@
           "source_public_date": "2026-06-01",
           "locator": "Opening and test description identifying the earlier 4 kW design and the coolant conditions.",
           "quote_status": "exact_quote_verified",
-          "passage": "The\u00a015kW\u00a0coldplate\u00a0uses\u00a0CoolIT’s\u00a0Split-Flow™ microchannel architecture and was\u00a0validated\u00a0with a standard water-glycol coolant at 1.2 L/min/kW"
+          "passage": "The 15kW coldplate uses CoolIT’s Split-Flow™ microchannel architecture and was validated with a standard water-glycol coolant at 1.2 L/min/kW"
         },
         {
           "source_id": "coolit-15kw-260601",
@@ -866,7 +875,7 @@
           "source_public_date": "2026-06-01",
           "locator": "Opening and test description identifying the earlier 4 kW design and the coolant conditions.",
           "quote_status": "exact_quote_verified",
-          "passage": "4kW\u00a0coldplate\u00a0design"
+          "passage": "4kW coldplate design"
         }
       ],
       "supporting_claims": [],
@@ -876,8 +885,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "Recheck the demonstrated design and its test conditions before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "Refreshed 2026-12-14 via CoolIT's live June 1, 2026 release and Ecolab/CoolIT releases through Dec 2, 2026: still true as a validated lab demonstration, with no retraction or named commercial operator installation reported yet. Expiry set to 2027-04-30 to recheck for commercial rollout under Ecolab."
     },
     {
       "link_id": "liquid-cooling/VRT/coolphase-300-offer",
@@ -987,8 +996,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "The operator describes a product proposal. The excerpt gives no award, binding terms or purchase. Recheck the installation record before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "The operator describes a product proposal. The excerpt gives no award, binding terms or purchase. Refreshed 2026-12-14 via Vertiv's live July 14, 2026 case study and US Signal news check: still true, article remains live with no newer US Signal site expansion or order disclosed. Expiry set to 2027-04-30 to recheck in Q2 2027."
     },
     {
       "link_id": "liquid-cooling/ORG:US-SIGNAL/coolphase-rear-door-support",
@@ -1044,8 +1053,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "The operator describes exchanger compatibility. Recheck the site configuration before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "The operator describes exchanger compatibility. Refreshed 2026-12-14 via Vertiv's live July 14, 2026 case study and CoolPhase CDU product documentation: still true, rear-door heat exchanger compatibility remains current with no new US Signal site equipment list published. Expiry set to 2027-04-30."
     },
     {
       "link_id": "liquid-cooling/ORG:US-SIGNAL/coolphase-feed-coolchip",
@@ -1125,8 +1134,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "The operator describes a compatible CDU. Recheck its deployment status before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "The operator describes a compatible CDU. Refreshed 2026-12-14 via Vertiv's live July 14, 2026 case study and US Signal news check: still true as stated compatibility, with no confirmed CoolChip commissioning at US Signal disclosed since. Expiry set to 2027-04-30."
     },
     {
       "link_id": "liquid-cooling/MSFT/ms-installs-coldplates",
@@ -1224,8 +1233,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "news article",
-      "expires_on": "2027-01-08",
-      "fit_note": "Microsoft published this feature about a rollout in progress. Recheck the rollout before the January 11 pilot."
+      "expires_on": "2027-06-30",
+      "fit_note": "Microsoft published this feature about a rollout in progress. Refreshed 2026-12-14 via Microsoft's live May 2025 feature and May 29, 2026 Azure Architecture Blog: still true, liquid-cooled cold-plate/HXU architecture remains active in Microsoft AI datacenters with no equipment supplier named. Expiry set to 2027-06-30."
     },
     {
       "link_id": "liquid-cooling/MSFT/ms-microfluidics-lab-comparison",
@@ -1299,8 +1308,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "news article",
-      "expires_on": "2027-01-08",
-      "fit_note": "Microsoft published this lab comparison. Check for changed test or deployment status before the January 11 pilot."
+      "expires_on": "2027-06-30",
+      "fit_note": "Microsoft published this lab comparison. Refreshed 2026-12-14 via Microsoft's live Sept 2025 feature and May 29, 2026 Azure Architecture Blog: still true, chip-level microfluidics remains a lab-stage R&D program and has not displaced production cold plates. Expiry set to 2027-06-30."
     },
     {
       "link_id": "ai-data-center-electricity/AEP/pwr-aep-ohio-tariff",
@@ -1371,8 +1380,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The issuer identifies a parent and its utility unit. Recheck ownership before using the pair in the January 11 pilot."
+      "expires_on": "2027-05-31",
+      "fit_note": "The issuer identifies a parent and its utility unit. Refreshed 2026-12-14 via AEP's Q3 2026 Form 10-Q (filed Oct 28, 2026): still true, Ohio Power Company (AEP Ohio) remains a consolidated operating subsidiary of American Electric Power. Expiry set to 2027-05-31 to recheck after AEP's FY2026 10-K."
     },
     {
       "link_id": "ai-data-center-electricity/ORG:AEP-OHIO/pwr-aep-binding",
@@ -1444,7 +1453,7 @@
       "payer": "none shown",
       "doc_type": "press release",
       "expires_on": "2027-01-08",
-      "fit_note": "The release aggregates binding contracts across unnamed counterparties. Recheck the utility’s contracted capacity before the January 11 pilot."
+      "fit_note": "The release aggregates binding contracts across unnamed counterparties. Recheck the utility’s contracted capacity before the January 11 pilot. Checked 2026-12-14 on aepohio.com and AEP's Oct 28, 2026 Q3 earnings: could not confirm a newer standalone AEP Ohio tariff MW count (parent AEP reported 84 GW of system-wide contracted load including a 10.4 GW Ohio SB Energy deal without updating AEP Ohio's Feb 2026 5,642 MW figure); left original expiry unchanged."
     },
     {
       "link_id": "ai-data-center-electricity/CEG/power-crane-ppa",
@@ -1465,7 +1474,7 @@
       "first_public_date": "2024-09-20",
       "source_url": "https://www.constellationenergy.com/news/2024/Constellation-to-Launch-Crane-Clean-Energy-Center-Restoring-Jobs-and-Carbon-Free-Power-to-The-Grid.html",
       "quote_status": "exact_quote_verified",
-      "source_passage": "(Sept 20, 2024)\u00a0Constellation (Nasdaq: CEG) announced today the signing of a 20-year power purchase agreement with Microsoft",
+      "source_passage": "(Sept 20, 2024) Constellation (Nasdaq: CEG) announced today the signing of a 20-year power purchase agreement with Microsoft",
       "evidence": [
         {
           "source_id": "ceg-crane-ppa",
@@ -1474,7 +1483,7 @@
           "source_public_date": "2024-09-20",
           "locator": "Dated issuer announcement. Opening paragraph and announcement subtitle.",
           "quote_status": "exact_quote_verified",
-          "passage": "(Sept 20, 2024)\u00a0Constellation (Nasdaq: CEG) announced today the signing of a 20-year power purchase agreement with Microsoft"
+          "passage": "(Sept 20, 2024) Constellation (Nasdaq: CEG) announced today the signing of a 20-year power purchase agreement with Microsoft"
         },
         {
           "source_id": "ceg-q326-crane",
@@ -1524,8 +1533,8 @@
       "payee": "CEG",
       "payer": "MSFT",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The release dates the 20-year PPA. The cited Note 3 names Microsoft as purchaser of plant output. Check restart milestones before the January 11 pilot."
+      "expires_on": "2027-03-31",
+      "fit_note": "The release dates the 20-year PPA. The cited Note 3 names Microsoft as purchaser of plant output. Refreshed 2026-12-14 via Constellation's live 2024 announcement, NRC EA/FONSI (91 FR 60988, Sept 25, 2026), and DOE $1B restart loan closing (Nov 2026): still true, restart targeted for 2027 with no commercial delivery yet. Expiry set to 2027-03-31 to recheck after CEG's FY2026 10-K."
     },
     {
       "link_id": "ai-data-center-electricity/CEG/pwr-crane-estimated-mw",
@@ -1611,8 +1620,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The release gives a projected capacity addition. Check the restart estimate before the January 11 pilot."
+      "expires_on": "2027-03-31",
+      "fit_note": "The release gives a projected capacity addition. Refreshed 2026-12-14 via Constellation's live Crane Clean Energy Center project page: still true, page actively projects restoring 835 MW of clean energy with target online date in 2027. Expiry set to 2027-03-31 to match the Crane PPA row after CEG's FY2026 10-K."
     },
     {
       "link_id": "ai-data-center-electricity/ETN/pwr-etn-dc-revenue",
@@ -1869,8 +1878,8 @@
       "payee": "GLW",
       "payer": "META",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The supply quote names both parties and the goods. The binding term and calendar date appear elsewhere in the release. Recheck before the January 11 pilot."
+      "expires_on": "2027-03-31",
+      "fit_note": "The supply quote names both parties and the goods. The binding term and calendar date appear elsewhere in the release. Refreshed 2026-12-14 via Corning's live Jan 27, 2026 release, Q1 2026 8-K, and Q3 2026 results/newsroom through Dec 2, 2026: still true, no cancellation or modification reported ($639M YTD customer deposits across multiyear agreements). Expiry set to 2027-03-31 to recheck after GLW's FY2026 10-K."
     },
     {
       "link_id": "networking/GLW/nvda-glw-optical-partnership",
@@ -1910,8 +1919,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "press release",
-      "expires_on": "2027-01-08",
-      "fit_note": "The announcement assigns the capacity expansion to Corning and identifies no direct payer. Recheck the manufacturing plan before the January 11 pilot."
+      "expires_on": "2027-04-30",
+      "fit_note": "The announcement assigns the capacity expansion to Corning and identifies no direct payer. Refreshed 2026-12-14 via NVIDIA's live May 6, 2026 release and Dec 1, 2026 US Manufacturing press release (reaffirming Corning's three new US plants and 3,000+ jobs): still true, with no direct NVIDIA purchase amount disclosed. Expiry set to 2027-04-30 to recheck after GLW's FY2026 10-K and Q1 2027 plant updates."
     },
     {
       "link_id": "networking/GLW/glw-optical-q3-net-sales",
@@ -2038,13 +2047,22 @@
       "other_company_ticker": null,
       "other_company": null,
       "other_role": null,
-      "link": "Broadcom reported Q3 AI semiconductor revenue of $16.7 billion, up 221% year over year.",
+      "link": "Broadcom reported Q4 FY2026 AI semiconductor revenue of $22.3 billion, up 245% year over year.",
       "claim_id": "avgo-fy26q3-ai-semiconductor-revenue",
-      "first_public_date": "2026-09-02",
-      "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-third-quarter-fiscal-year-2026-financial",
+      "first_public_date": "2026-12-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1730168/000173016826000089/avgo-11012026x8kxex99.htm",
       "quote_status": "exact_quote_verified",
-      "source_passage": "Q3 AI semiconductor revenue of $16.7 billion grew 221% year-over-year",
+      "source_passage": "In Q4, AI semiconductor revenue of $22.3 billion increased 245% year-over-year",
       "evidence": [
+        {
+          "source_id": "avgo-fy26q4-results",
+          "passage_id": "avgo-fy26q4-results-ai-revenue",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1730168/000173016826000089/avgo-11012026x8kxex99.htm",
+          "source_public_date": "2026-12-09",
+          "locator": "Exhibit 99.1 (SEC Form 8-K, Dec 9, 2026), CEO Hock Tan opening quote (paragraph 2).",
+          "quote_status": "exact_quote_verified",
+          "passage": "In Q4, AI semiconductor revenue of $22.3 billion increased 245% year-over-year"
+        },
         {
           "source_id": "avgo-fy26q3-results",
           "passage_id": "avgo-fy26q3-results-ai-revenue",
@@ -2056,14 +2074,14 @@
         }
       ],
       "supporting_claims": [],
-      "unknown": "Networking-only growth, Tomahawk 6 revenue and customer contribution.",
+      "unknown": "Networking-only growth, Tomahawk 6 revenue and customer contribution (FY2026 Form 10-K not yet filed as of 2026-12-14).",
       "next_check": "Check Broadcom’s next earnings release for consistent product-level breakouts.",
       "link_type": "company_fact",
       "payee": "none shown",
       "payer": "none shown",
-      "doc_type": "press release",
-      "expires_on": "2026-12-02",
-      "fit_note": "Recheck AI semiconductor revenue three months after the quarterly release."
+      "doc_type": "8-K",
+      "expires_on": "2027-03-09",
+      "fit_note": "Verified 2026-12-14 directly against downloaded SEC Form 8-K Exhibit 99.1 (avgo-11012026x8kxex99.htm, SHA-256 c06827a215d0): exact wording matches as written (Q4 AI semiconductor revenue $22.3B, +245% YoY; Q1 FY27 guidance $26.0B). Expiry set to 2027-03-09 (three months after the quarterly release)."
     },
     {
       "link_id": "networking/AVGO/tomahawk-6-meta-icecube-design",
@@ -2112,8 +2130,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "“Built on” identifies the Broadcom design variant. The excerpt gives no shipment or paid order. Recheck variant status before the January 11 pilot."
+      "expires_on": "2027-04-15",
+      "fit_note": "“Built on” identifies the Broadcom design variant. The excerpt gives no shipment or paid order. Refreshed 2026-12-14 via Meta Engineering's live Oct 12 and Oct 26, 2026 posts and OCP Spec v1.0.0 (Nov 11, 2026): still true, no superseding revision or shipment/order disclosure found. Expiry set to 2027-04-15 (~4 months) to recheck for Q1 2027 OCP spec updates."
     },
     {
       "link_id": "networking/NVDA/tomahawk-6-meta-icecube-design",
@@ -2196,8 +2214,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "company blog",
-      "expires_on": "2027-01-08",
-      "fit_note": "“Built on” identifies the NVIDIA design variant. The excerpt gives no shipment or paid order. Recheck variant status before the January 11 pilot."
+      "expires_on": "2027-04-15",
+      "fit_note": "“Built on” identifies the NVIDIA design variant. The excerpt gives no shipment or paid order. Refreshed 2026-12-14 via Meta Engineering's live Oct 12 and Oct 26, 2026 OCP posts: still true, no standalone Spectrum-6 OCP spec or live Meta deployment disclosure found since October. Expiry set to 2027-04-15 (~4 months) to recheck for an operator deployment update."
     },
     {
       "link_id": "networking/META/tomahawk-6-meta-icecube-th6c-deployment",
@@ -2220,7 +2238,7 @@
       "first_public_date": "2026-11-11",
       "source_url": "https://www.opencompute.org/wp-content/uploads/2026/11/Meta-IceCube-OCP-Design-Specification-v1.0.0-final.pdf",
       "quote_status": "exact_quote_verified",
-      "source_passage": "The IceCubes are installed in the OCP ORv3-\u200bHPR\u200b\n\u200bracks that are commonly available at Meta.",
+      "source_passage": "The IceCubes are installed in the OCP ORv3-​HPR​\n​racks that are commonly available at Meta.",
       "evidence": [
         {
           "source_id": "meta-2026-11-11-icecube",
@@ -2229,7 +2247,7 @@
           "source_public_date": "2026-11-11",
           "locator": "§2.4 Scale; PDF page 6 (1-based)",
           "quote_status": "exact_quote_verified",
-          "passage": "The IceCubes are installed in the OCP ORv3-\u200bHPR\u200b\n\u200bracks that are commonly available at Meta."
+          "passage": "The IceCubes are installed in the OCP ORv3-​HPR​\n​racks that are commonly available at Meta."
         },
         {
           "source_id": "meta-2026-11-11-icecube",
@@ -2238,7 +2256,7 @@
           "source_public_date": "2026-11-11",
           "locator": "§3.18 External Software/Firmware Support; PDF page 32 (1-based)",
           "quote_status": "exact_quote_verified",
-          "passage": "Meta is running FBOSS SW (open-\u200bsourced) along with FBOSS platform services (also open-\u200b\n\u200bsourced) on IceCube microserver CPU."
+          "passage": "Meta is running FBOSS SW (open-​sourced) along with FBOSS platform services (also open-​\n​sourced) on IceCube microserver CPU."
         },
         {
           "source_id": "meta-2026-11-11-icecube",
@@ -2247,7 +2265,7 @@
           "source_public_date": "2026-11-11",
           "locator": "§3.9 Electrical Requirements; PDF page 14 (1-based)",
           "quote_status": "exact_quote_verified",
-          "passage": "The IceCube is based on the Broadcom Tomahawk6C switch ASIC. The system architecture\u200b\n\u200bdoesn’t limit the switch ASIC to Broadcom TH6C."
+          "passage": "The IceCube is based on the Broadcom Tomahawk6C switch ASIC. The system architecture​\n​doesn’t limit the switch ASIC to Broadcom TH6C."
         },
         {
           "source_id": "meta-2026-11-11-icecube",
@@ -2293,8 +2311,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "technical spec",
-      "expires_on": "2027-01-08",
-      "fit_note": "The primary quote identifies racks and installation. Section 3.9 names Broadcom in the design. The supplier of the installed units is unspecified. Recheck the specification before the January 11 pilot."
+      "expires_on": "2027-04-15",
+      "fit_note": "The primary quote identifies racks and installation. Section 3.9 names Broadcom in the design. The supplier of the installed units is unspecified. Refreshed 2026-12-14 via Open Compute Project archives: v1.0.0 (Nov 11, 2026) remains the latest published IceCube specification with no site-level or volume update. Expiry set to 2027-04-15 (~4 months) to recheck for v1.1 or fleet production details."
     },
     {
       "link_id": "networking/NVDA/nv-spectrum",
@@ -2406,13 +2424,22 @@
       "other_company_ticker": null,
       "other_company": null,
       "other_role": null,
-      "link": "Kroger reported a roughly 50-basis-point gain in Our Brands penetration.",
+      "link": "Kroger reported a 25-basis-point gain in Our Brands dollar penetration in Q3 2026.",
       "claim_id": "retail-kr-penetration",
-      "first_public_date": "2026-09-11",
-      "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+      "first_public_date": "2026-12-03",
+      "source_url": "https://ir.kroger.com/financials/quarterly-results/default.aspx",
       "quote_status": "exact_quote_verified",
-      "source_passage": "Across the portfolio, Our Brands sales grew faster than national brands, and penetration increased approximately 50 basis points.",
+      "source_passage": "Our brands continue to outperform national brands, with dollar penetration increasing 25 basis points.",
       "evidence": [
+        {
+          "source_id": "R-KR-Q326-CALL",
+          "passage_id": "penetration-q326",
+          "source_url": "https://ir.kroger.com/financials/quarterly-results/default.aspx",
+          "source_public_date": "2026-12-03",
+          "locator": "Official Q3 2026 Corrected Transcript PDF (FactSet CallStreet, Dec 3, 2026), PDF p. 4, prepared remarks of CEO Gregory S. Foran.",
+          "quote_status": "exact_quote_verified",
+          "passage": "Our brands continue to outperform national brands, with dollar penetration increasing 25 basis points."
+        },
         {
           "source_id": "R-KR-CALL",
           "passage_id": "penetration",
@@ -2479,8 +2506,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "earnings call",
-      "expires_on": "2026-12-11",
-      "fit_note": "Recheck store-brand penetration three months after the quarterly call."
+      "expires_on": "2027-03-03",
+      "fit_note": "Verified 2026-12-14 directly against Kroger's official Q3 2026 Corrected Transcript PDF from ir.kroger.com (FactSet CallStreet, Dec 3, 2026, p. 4, SHA-256 a89cf2ea4cb5): updated rev 1.2 wording to exact transcript text (lowercase 'brands' and comma after 'national brands'). Expiry set to 2027-03-03 (three months after the quarterly call)."
     },
     {
       "link_id": "retail/KR/retail-kr-private-selection",
@@ -2496,13 +2523,22 @@
       "other_company_ticker": null,
       "other_company": null,
       "other_role": null,
-      "link": "Kroger reported growth in its Private Selection range.",
+      "link": "Kroger reported 17% growth in its Private Selection range in Q3 2026.",
       "claim_id": "retail-kr-private-selection",
-      "first_public_date": "2026-09-11",
-      "source_url": "https://s202.q4cdn.com/463742399/files/content_files/CORRECTED-TRANSCRIPT-The-Kroger-Co-KR-US-Q2-2026-Earnings-Call-11-September-2026-8-00-AM-ET.pdf",
+      "first_public_date": "2026-12-03",
+      "source_url": "https://ir.kroger.com/financials/quarterly-results/default.aspx",
       "quote_status": "exact_quote_verified",
-      "source_passage": "Private Selection sales increased more than 14% during the quarter",
+      "source_passage": "We're seeing particularly strong performance in Private Selection, up 17% and Smart Way, up 20%.",
       "evidence": [
+        {
+          "source_id": "R-KR-Q326-CALL",
+          "passage_id": "private-selection-q326",
+          "source_url": "https://ir.kroger.com/financials/quarterly-results/default.aspx",
+          "source_public_date": "2026-12-03",
+          "locator": "Official Q3 2026 Corrected Transcript PDF (FactSet CallStreet, Dec 3, 2026), PDF p. 4, prepared remarks of CEO Gregory S. Foran.",
+          "quote_status": "exact_quote_verified",
+          "passage": "We're seeing particularly strong performance in Private Selection, up 17% and Smart Way, up 20%."
+        },
         {
           "source_id": "R-KR-CALL",
           "passage_id": "private-selection",
@@ -2520,8 +2556,8 @@
       "payee": "none shown",
       "payer": "none shown",
       "doc_type": "earnings call",
-      "expires_on": "2026-12-11",
-      "fit_note": "Recheck the Private Selection growth figure three months after the quarterly call."
+      "expires_on": "2027-03-03",
+      "fit_note": "Verified 2026-12-14 directly against Kroger's official Q3 2026 Corrected Transcript PDF from ir.kroger.com (FactSet CallStreet, Dec 3, 2026, p. 4, SHA-256 a89cf2ea4cb5): updated rev 1.2 wording to exact transcript text (removed comma after '17%' and added closing period). Expiry set to 2027-03-03 (three months after the quarterly call)."
     },
     {
       "link_id": "retail/ORG:TREEHOUSE/retail-ths-role",
@@ -2587,7 +2623,7 @@
       "payer": "none shown",
       "doc_type": "10-K",
       "expires_on": "2026-03-14",
-      "fit_note": ""
+      "fit_note": "Checked 2026-12-14 on treehousefoods.com/news-and-media/default.aspx: could not confirm a current post-close disclosure because TreeHouse Foods was taken private by Investindustrial on Feb 11, 2026, ceased SEC reporting, and has issued no press releases since closing; left original expiry unchanged."
     },
     {
       "link_id": "retail/ORG:TREEHOUSE/retail-ths-wmt",
@@ -2644,7 +2680,7 @@
       "payer": "WMT",
       "doc_type": "10-K",
       "expires_on": "2026-03-14",
-      "fit_note": ""
+      "fit_note": "Checked 2026-12-14 on treehousefoods.com and SEC filings: could not confirm a current Walmart revenue share because TreeHouse Foods was taken private by Investindustrial on Feb 11, 2026 and ceased SEC reporting, so no FY2025 or 2026 customer-concentration filing exists; left original expiry unchanged."
     },
     {
       "link_id": "retail/ORG:INVESTINDUSTRIAL/retail-ths-take-private",

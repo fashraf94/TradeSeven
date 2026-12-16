@@ -91,6 +91,7 @@ const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { etDateOf } = await import('../_utils/sharedResearch/session.js');
 const { sessionAfter } = await import('../_utils/sharedResearch/formSchedule.js');
 const { peerMapPeersOf: realPeersOf } = await vi.importActual('../_utils/sharedResearch/peerMap.js');
+const { PEER_MAP_LINKS } = await import('../_utils/sharedResearch/peerMapData.js');
 const { gameUniverse } = await import('../_utils/sharedResearch/companies.js');
 
 const AGENT = { ownerId: 'u1', name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
@@ -219,10 +220,12 @@ describe('the switch on: read by code after the model\'s turn, joined once the f
     expect(state.earnings[1]).toMatchObject({ from: state.earnings[0].from, to: state.earnings[0].to });
     const peers = r.body.form.fields.peers;
     const [msft] = realPeersOf('CEG', { universe: gameUniverse, todayEt }).peers;
+    // the link's date is read from the record, so a newer connections file needs no edit here
+    const { expiresOn } = PEER_MAP_LINKS.find((l) => l.linkId === 'ai-data-center-electricity/CEG/power-crane-ppa');
     expect(peers.items.map((p) => [p.symbol, p.relation, p.from])).toEqual([['MSFT', 'customer', 'map'], ['ETN', 'supplier', 'research'], ['GEV', 'supplier', 'research']]);
     expect(peers.items[0]).toEqual({
       symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', source: 'connections', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', otherLinkIds: [],
-      link: msft.link, figure: null, quote: msft.quote, url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: todayEt > '2027-01-08',
+      link: msft.link, figure: null, quote: msft.quote, url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn, dueForRecheck: todayEt > expiresOn,
       research: null,
     });
     expect(peers.confirmed).toMatch(/^The peer map confirmed Microsoft Corporation \(MSFT\)\. This session's research confirmed .*\(ETN\) and .*\(GEV\)\.$/);
