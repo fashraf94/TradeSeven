@@ -230,8 +230,7 @@ export function buildRankRows(results, appliedSpec) {
   const scoreKey = TYPE_TO_SCORE_KEY[type] || 'compositeScore';
 
   const values = list.map((r) => headlineValue(r, field));
-  // Only real numbers set the bar scale; a missing value (null) renders as a dash.
-  const maxScore = Math.max(...values.filter((v) => v != null), 1);
+  const maxScore = Math.max(...values, 1);
 
   const rows = list.map((result, i) => ({
     type,
