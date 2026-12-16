@@ -87,7 +87,7 @@ const REPO = path.resolve(HERE, '..', '..');
  * attachments of 12 and 13 Dec 2026). `reader`: the kind of file, which picks its reader and its quote word.
  */
 export const SOURCES = Object.freeze([
-  Object.freeze({ id: 'connections', file: 'scripts/peer-map/connections_rev1.1_DEC10_2026.json', sha256: '67dbca5b8ea6f97c364fac062e7e747f4322be60d02b2edbb9aafd509967b98f', reader: CONNECTIONS }),
+  Object.freeze({ id: 'connections', file: 'scripts/peer-map/connections_rev1.3_2026-12-14.json', sha256: '185687c7807b8e587c47cb6bb9ce111f5f0f231bdd69c64077af50bdf5530e85', reader: CONNECTIONS }),
   Object.freeze({ id: 'kb-major-customers', file: 'scripts/peer-map/major_customers_25_audited_rev1.1.json', sha256: 'd06ce0e2ae3c1b90eef6efdf7b0e0fa3a1dfc2a8e46b4065c0e722f0baaea689', reader: MARKET_LINKS }),
 ]);
 /** The approved alias file (rule 7: an alias comes only from it), pinned the same way. */
@@ -111,7 +111,7 @@ export const FORMER_NAMES = Object.freeze({
  * The two roles of a connections link, as `role>other_role` → [the other company's relation when the link's company is
  * chosen, the link's company's relation when the other is chosen]. supplier>buyer is the pair the file's two-ended rows
  * use (Phase 0's table, ruled 12 Dec 2026); buyer>supplier is the same link written from its other end;
- * competitor>competitor gives each the form's third relation (no row of rev 1.1 has it). No other pair of roles decides a
+ * competitor>competitor gives each the form's third relation (no row of rev 1.3 has it). No other pair of roles decides a
  * relation: two suppliers, a context partner, and an operator (decision 1).
  */
 export const RELATION_BY_ROLES = Object.freeze({

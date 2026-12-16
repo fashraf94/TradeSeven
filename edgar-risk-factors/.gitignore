@@ -1,0 +1,7 @@
+# Local-only: the virtualenv, the SEC response cache (tens of GB at full scale),
+# and run outputs (per-company diffs, cards, data/spend.json, batch state).
+.venv/
+cache/
+data/
+__pycache__/
+*.pyc
