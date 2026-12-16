@@ -240,6 +240,28 @@ describe('buildScanContract — shape + schema', () => {
     expect(c.topDrivers.some((r) => r.driverId === 'SPX')).toBe(false);
     expect(c.topDrivers.map((r) => r.rank)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
+
+  it('a self row is left out for any driver, not just the S&P 500 (a group holding XLE)', () => {
+    const rows = [
+      scanRow({ driver: 'TNX', identity: false }),
+      scanRow({ driver: 'XLE', corr20: 0.6, corr60: 0.55, identity: true }),
+      scanRow({ driver: 'HYG', corr20: 0.3, corr60: 0.28, identity: false }),
+    ];
+    expect(buildScanContract({ ...base, rows }).topDrivers.map((r) => [r.driverId, r.rank])).toEqual([['TNX', 1], ['HYG', 3]]);
+  });
+
+  it('two self rows (a group holding two driver proxies) are both left out, even one past table place 10', () => {
+    const rows = [
+      scanRow({ driver: 'SPX', corr20: 1, corr60: 1, identity: true }),
+      ...Array.from({ length: 9 }, (_, i) => scanRow({ driver: `D${i}`, identity: false })),
+      scanRow({ driver: 'NDX', identity: true }), // table place 11
+      scanRow({ driver: 'E1', identity: false }),
+      scanRow({ driver: 'E2', identity: false }),
+    ];
+    const c = buildScanContract({ ...base, rows });
+    expect(c.topDrivers.map((r) => r.driverId)).not.toContain('NDX');
+    expect(c.topDrivers.map((r) => r.rank)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
+  });
 });
 
 describe('envelope helper', () => {

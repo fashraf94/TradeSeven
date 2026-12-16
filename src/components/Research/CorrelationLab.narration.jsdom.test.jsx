@@ -150,6 +150,15 @@ describe('CorrelationLab — "Explain this read" binds to the read on screen', (
     expect(text()).toContain(PARTIAL_LINE);
   });
 
+  it('a partial read as the server sends it (no contractHash) shows the approved line and no button', async () => {
+    reads.push(reply(200, deepDive({ partial: true })));
+    await mount();
+    await click('Run');
+    expect(text()).toContain('Partial result'); // the read really is on screen
+    expect(button(EXPLAIN)).toBeNull();
+    expect(text()).toContain(PARTIAL_LINE);
+  });
+
   it('a full read without a contractHash (not stored, or synthesis dark) offers no explanation at all', async () => {
     reads.push(reply(200, deepDive({})));
     await mount();

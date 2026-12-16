@@ -81,6 +81,9 @@ vi.mock('../../src/config/featureFlags.js', async (importOriginal) => ({
   get CORRELATION_RELATIONSHIP_QUALITY_ENABLED() { return rqFlag.on; },
   get CORRELATION_SYNTHESIS_ENABLED() { return synthFlag.on; },
   get CORRELATION_EXTENDED_DRIVERS_ENABLED() { return extFlag.on; },
+  // Prompt B: the end-to-end binding row runs the real narrator; pin narration on
+  // so a narration rollback never reds a row about the read binding.
+  get CORRELATION_NARRATION_ENABLED() { return true; },
 }));
 
 // Partial-mock the contract module so a test can force the doc over the size
@@ -1374,7 +1377,6 @@ describe('prompt B — one ticker rule (BRK.B and BRK-B are one member)', () => 
 
 describe('prompt B — the read binding (meta.contractHash) and partial summaries', () => {
   const FULL = { group: ['AAA', 'BBB', 'DDD'], driver: 'BRENT', lookbackDays: 402 }; // a cache key no other row uses
-  let fullHash = null;
 
   it('a fresh answer that was stored carries meta.contractHash = the hash of the STORED contract; the stored document is unchanged', async () => {
     synthFlag.on = true;
@@ -1385,7 +1387,8 @@ describe('prompt B — the read binding (meta.contractHash) and partial summarie
       expect(res.statusCode).toBe(200);
       expect(store.setCalls.length).toBe(setsBefore + 1);
       const stored = store.setCalls[store.setCalls.length - 1].data;
-      fullHash = res.body.meta.contractHash;
+      expect(res.body.meta).toHaveProperty('contractHash');
+      const fullHash = res.body.meta.contractHash;
       expect(fullHash).toMatch(/^[0-9a-f]{40}$/);
       expect(fullHash).toBe(contractHashOf(stored.payload.summaryContract));
       expect(fullHash).toBe(contractHashOf(res.body.summaryContract));
@@ -1403,11 +1406,15 @@ describe('prompt B — the read binding (meta.contractHash) and partial summarie
   it('the in-memory cache answer carries the same hash', async () => {
     synthFlag.on = true;
     try {
+      // Its own stored read first, so the row passes when run alone.
+      const first = makeReqRes({ ...FULL, forceRefresh: true });
+      await handler(first.req, first.res);
       const { req, res } = makeReqRes({ ...FULL });
       await handler(req, res);
       expect(res.body.meta.cached).toBe(true);
+      expect(res.body.meta).toHaveProperty('contractHash');
       expect(res.body.meta.contractHash).toMatch(/^[0-9a-f]{40}$/);
-      expect(res.body.meta.contractHash).toBe(fullHash);
+      expect(res.body.meta.contractHash).toBe(first.res.body.meta.contractHash);
     } finally {
       synthFlag.on = false;
     }
@@ -1416,6 +1423,9 @@ describe('prompt B — the read binding (meta.contractHash) and partial summarie
   it('the stored-cache answer (an L1 miss) carries the hash of the stored contract', async () => {
     synthFlag.on = true;
     try {
+      // Its own stored read first, so the row passes when run alone.
+      const seedRun = makeReqRes({ ...FULL, forceRefresh: true });
+      await handler(seedRun.req, seedRun.res);
       // A key that was never in L1 (lookback 403), seeded with a Firestore-round-tripped copy of the stored doc.
       const body = { ...FULL, lookbackDays: 403 };
       const { docId } = deriveDeepDiveKey(body);

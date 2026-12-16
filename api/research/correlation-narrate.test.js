@@ -199,6 +199,26 @@ describe('narrate — the read binding (contractHash)', () => {
     expect(firestore._gets).toEqual([DOC_ID]); // only the deep-dive doc, to hash its contract
   });
 
+  it('a contractHash one character off → 409 result_mismatch (the whole hash is compared)', async () => {
+    gemma.current = ok(goodContent(contract()));
+    const right = contractHashOf(contract());
+    const off = right.slice(0, -1) + (right.endsWith('0') ? '1' : '0');
+    const r = await call({ ...REQ, docId: DOC_ID, contractHash: off });
+    expect(r.code).toBe(409);
+    expect(r.body).toEqual({ error: 'result_mismatch' });
+    expect(gemma.calls).toBe(0);
+  });
+
+  it('without a docId (the id is derived from the request) the binding still holds', async () => {
+    gemma.current = ok(goodContent(contract()));
+    const refused = await call({ ...REQ, contractHash: undefined }); // REQ carries no docId
+    expect(refused.code).toBe(409);
+    expect(refused.body).toEqual({ error: 'result_mismatch' });
+    expect(gemma.calls).toBe(0);
+    const served = await call({ ...REQ, contractHash: contractHashOf(contract()) });
+    expect(served.code).toBe(200);
+  });
+
   it('the right contractHash serves as today, under the SAME narration cache id (pinned from main @ ddd8b01)', async () => {
     gemma.current = ok(goodContent(contract()));
     const r = await call({ ...REQ, docId: DOC_ID, contractHash: contractHashOf(contract()) });

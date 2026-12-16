@@ -45,12 +45,17 @@ describe('deriveDeepDiveKey — no defaulting drift', () => {
 //    then dots → hyphens: the house share-class form) ──────────────────────────
 describe('canonicalSymbol — one ticker rule, so a stock is counted once', () => {
   it('trims, upper-cases, strips ONE trailing .US, then turns dots into hyphens (in that order)', () => {
+    expect(typeof canonicalSymbol).toBe('function'); // the one shared rule is exported
     expect(canonicalSymbol(' brk.b ')).toBe('BRK-B');
     expect(canonicalSymbol('BRK-B')).toBe('BRK-B');
     expect(canonicalSymbol('aapl.us')).toBe('AAPL'); // .US stripped BEFORE the hyphen step — never AAPL-US
     expect(canonicalSymbol('BRK.B.US')).toBe('BRK-B');
     expect(canonicalSymbol('bf.b')).toBe('BF-B');
     expect(canonicalSymbol('SPY')).toBe('SPY');
+  });
+
+  it('a member that is not a string is refused as an invalid symbol, not thrown on', () => {
+    expect(deriveDeepDiveKey({ group: [123, 'AAPL'], driver: 'BRENT' })).toEqual({ error: 'invalid_symbol' });
   });
 
   it('BRK-B and BRK.B are ONE member and one cache id, however they are typed', () => {
