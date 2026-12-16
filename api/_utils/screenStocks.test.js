@@ -7,6 +7,7 @@
 // completeness, namespace merge, no-dotted-keys, empty universe, metadata, determinism.
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   screenStocks,
   screenIndustries,
@@ -28,9 +29,19 @@ import {
 } from './screenStocks.js';
 
 // ==================== FIXTURES ====================
-// Five stocks shaped like the persisted entry (compute-index-intelligence.js:944-988 +
-// arch_scores at :1015). Deliberately includes an "unranked" stock (momentumFactors:null,
-// arch_scores:{}) and an all-null stock to exercise the null/missing branches.
+// Five stocks shaped like the persisted rankings entry (the `stockEntry` object at
+// api/cron/compute-index-intelligence.js:1380-1443; baggerBombRank is added afterwards by
+// assignGameModeRanks at :1449). Deliberately includes an "unranked" stock
+// (momentumFactors:null, arch_scores:{}) and an all-null stock to exercise the
+// null/missing branches.
+//
+// `trend` and `recentAction` use the shape the job really writes — objects, not strings:
+//   trend = { shortTerm, intermediate, longTerm }, each 'up' | 'down' | null
+//     (built at compute-index-intelligence.js:1071-1075, carried onto the entry at :1428)
+//   recentAction = { lastCandlePattern }, one of the detectCandlePattern labels or null
+//     (built at :1097-1099, carried at :1434; labels at analyticalPrimitives.js:297-347)
+// Each longTerm reading agrees with the stock's sma200_position sign, as it would in the
+// real doc (both compare the price with the same 200-day average).
 function makeStocks() {
   return [
     {
@@ -39,7 +50,8 @@ function makeStocks() {
       technicalScore: 90, technicalRank: 1, sectorTechnicalRank: 1, sectorTechnicalTotal: 30,
       compositeScore: 92, baggerBombFit: 95, baggerBombRank: 1,
       atrPercentile: 0.88, dailyRange: 5.2, nr7Flag: false, bBandwidthPercentile: 70,
-      momentumScore: 80, momentumRank: 1, sma200_position: 12.5, trend: 'up', recentAction: 'breakout',
+      momentumScore: 80, momentumRank: 1, sma200_position: 12.5,
+      trend: { shortTerm: 'up', intermediate: 'up', longTerm: 'up' }, recentAction: { lastCandlePattern: 'bullish_engulfing' },
       return1W: 4.2, return1M: 12.4, return3M: 25.0, returnYTD: 40.0, return12M: 80.0,
       momentumFactors: {
         residualMomentum: 1.2, intermediateRS: 0.9, acceleration: 0.5, turnoverMom: 0.3,
@@ -54,7 +66,8 @@ function makeStocks() {
       technicalScore: 75, technicalRank: 8, sectorTechnicalRank: 4, sectorTechnicalTotal: 30,
       compositeScore: 78, baggerBombFit: 60, baggerBombRank: 12,
       atrPercentile: 0.45, dailyRange: 2.1, nr7Flag: true, bBandwidthPercentile: 30,
-      momentumScore: 55, momentumRank: 20, sma200_position: 4.0, trend: 'up', recentAction: 'consolidating',
+      momentumScore: 55, momentumRank: 20, sma200_position: 4.0,
+      trend: { shortTerm: 'down', intermediate: 'up', longTerm: 'up' }, recentAction: { lastCandlePattern: 'doji' },
       return1W: 1.1, return1M: 3.2, return3M: 8.0, returnYTD: 15.0, return12M: 30.0,
       momentumFactors: {
         residualMomentum: 0.4, intermediateRS: 0.3, acceleration: 0.1, turnoverMom: 0.2,
@@ -70,7 +83,8 @@ function makeStocks() {
       technicalScore: 40, technicalRank: 40, sectorTechnicalRank: 12, sectorTechnicalTotal: 30,
       compositeScore: 45, baggerBombFit: null, baggerBombRank: undefined,
       atrPercentile: 0.20, dailyRange: 1.0, nr7Flag: false, bBandwidthPercentile: 10,
-      momentumScore: null, momentumRank: null, sma200_position: -3.0, trend: 'down', recentAction: 'breakdown',
+      momentumScore: null, momentumRank: null, sma200_position: -3.0,
+      trend: { shortTerm: 'down', intermediate: 'down', longTerm: 'down' }, recentAction: { lastCandlePattern: 'bearish_engulfing' },
       return1W: -2.5, return1M: -8.0, return3M: 5.0, returnYTD: -3.0, return12M: 10.0,
       momentumFactors: null,
       arch_scores: {},
@@ -82,7 +96,8 @@ function makeStocks() {
       technicalScore: null, technicalRank: null, sectorTechnicalRank: null, sectorTechnicalTotal: null,
       compositeScore: null, baggerBombFit: null,
       atrPercentile: null, dailyRange: null, nr7Flag: false, bBandwidthPercentile: null,
-      momentumScore: null, momentumRank: null, sma200_position: null, trend: null, recentAction: null,
+      momentumScore: null, momentumRank: null, sma200_position: null,
+      trend: { shortTerm: null, intermediate: null, longTerm: null }, recentAction: { lastCandlePattern: null },
       return1W: null, return1M: null, return3M: null, returnYTD: null, return12M: null,
       momentumFactors: null,
       arch_scores: {},
@@ -93,7 +108,8 @@ function makeStocks() {
       technicalScore: 65, technicalRank: 15, sectorTechnicalRank: 3, sectorTechnicalTotal: 22,
       compositeScore: 68, baggerBombFit: 72, baggerBombRank: 6,
       atrPercentile: 0.60, dailyRange: 3.0, nr7Flag: true, bBandwidthPercentile: 50,
-      momentumScore: 62, momentumRank: 9, sma200_position: 8.0, trend: 'up', recentAction: 'pullback',
+      momentumScore: 62, momentumRank: 9, sma200_position: 8.0,
+      trend: { shortTerm: 'up', intermediate: 'down', longTerm: 'up' }, recentAction: { lastCandlePattern: 'hammer' },
       return1W: 0.5, return1M: -1.5, return3M: -10.0, returnYTD: 6.0, return12M: -5.0,
       momentumFactors: {
         residualMomentum: 0.7, intermediateRS: 0.6, acceleration: 0.2, turnoverMom: 0.25,
@@ -135,6 +151,13 @@ describe('allowlist constants', () => {
     expect(Object.isFrozen(SCALAR_FIELDS)).toBe(true);
   });
 
+  it('trend and recentAction are not flat fields — the job writes them as objects', () => {
+    // compute-index-intelligence.js:1071-1075 and :1097-1099. As flat fields, a filter
+    // compared a whole object with a word and matched nothing, unreported.
+    expect(SCALAR_FIELDS.has('trend')).toBe(false);
+    expect(SCALAR_FIELDS.has('recentAction')).toBe(false);
+  });
+
   it('SUPPORTED_OPS + BASELINE_FIELDS + limits', () => {
     expect([...SUPPORTED_OPS]).toEqual(
       expect.arrayContaining(['gt', 'gte', 'lt', 'lte', 'eq', 'neq', 'in', 'between', 'isTrue', 'isFalse']),
@@ -165,6 +188,18 @@ describe('isAllowedField', () => {
     expect(isAllowedField(123)).toBe(false);
     expect(isAllowedField('constructor')).toBe(false); // prototype-pollution guard
     expect(isAllowedField('arch_scores.constructor')).toBe(false);
+  });
+
+  it('addresses the trend readings and the candle as dot-paths; the bare names and unknown readings are refused', () => {
+    expect(isAllowedField('trend.shortTerm')).toBe(true);
+    expect(isAllowedField('trend.intermediate')).toBe(true);
+    expect(isAllowedField('trend.longTerm')).toBe(true);
+    expect(isAllowedField('recentAction.lastCandlePattern')).toBe(true);
+    expect(isAllowedField('trend')).toBe(false);
+    expect(isAllowedField('recentAction')).toBe(false);
+    expect(isAllowedField('trend.weekly')).toBe(false);
+    expect(isAllowedField('recentAction.lastCandle')).toBe(false);
+    expect(isAllowedField('trend.constructor')).toBe(false);
   });
 });
 
@@ -330,13 +365,15 @@ describe('sector canonicalization', () => {
   });
 
   it('tolerance is scoped to sector fields — other string fields stay an exact compare', () => {
+    // This row used `trend` until `trend` became three readings (see "trend and candle
+    // fields" below). `symbol` is a plain string field with no tolerance of its own.
     const u = [
-      { symbol: 'A', sectorName: 'Technology', trend: 'up', compositeScore: 10 },
-      { symbol: 'B', sectorName: 'Technology', trend: 'up', compositeScore: 20 },
+      { symbol: 'NVDA', sectorName: 'Technology', compositeScore: 10 },
+      { symbol: 'AMD', sectorName: 'Technology', compositeScore: 20 },
     ];
-    // 'UP' !== stored 'up' for a non-sector field → no match (proves eq wasn't globally loosened)
-    expect(screenStocks(u, { filters: [{ field: 'trend', op: 'eq', value: 'UP' }] }).matchCount).toBe(0);
-    expect(screenStocks(u, { filters: [{ field: 'trend', op: 'eq', value: 'up' }] }).matchCount).toBe(2);
+    // 'nvda' !== stored 'NVDA' for a non-sector field → no match (proves eq wasn't globally loosened)
+    expect(screenStocks(u, { filters: [{ field: 'symbol', op: 'eq', value: 'nvda' }] }).matchCount).toBe(0);
+    expect(screenStocks(u, { filters: [{ field: 'symbol', op: 'eq', value: 'NVDA' }] }).matchCount).toBe(1);
   });
 });
 
@@ -591,6 +628,242 @@ describe('unsupported op and malformed value rejection', () => {
     const out = screenStocks(makeStocks(), { filters: ['nonsense', null, { op: 'gt', value: 1 }] });
     expect(out.rejectedFilters).toHaveLength(3);
     expect(out.rejectedFilters.every(r => r.reason === 'malformed_predicate')).toBe(true);
+  });
+});
+
+// ==================== 10a. TREND + CANDLE FIELDS (the job's real shape) ====================
+//
+// The rankings job writes `trend` as three readings and `recentAction` as one candle
+// label — objects, not strings:
+//   trend = { shortTerm, intermediate, longTerm }, each 'up' | 'down' | null
+//     (api/cron/compute-index-intelligence.js:1071-1075, carried onto the entry at :1428)
+//   recentAction = { lastCandlePattern }, a detectCandlePattern label or null
+//     (:1097-1099, carried at :1434; labels at api/_utils/analyticalPrimitives.js:297-347)
+// Before this fix the screener treated both as flat strings: "trend eq up" compared an
+// object with 'up', matched nothing, and was never reported; "trend neq down" matched
+// every stock.
+
+const CANDLE_FIELD = 'recentAction.lastCandlePattern';
+const THREE_READINGS = 'Trend has three readings: trend.shortTerm, trend.intermediate, trend.longTerm';
+const ONE_READING = 'Recent action has one reading: recentAction.lastCandlePattern';
+const CANDLE_VALUES = `${CANDLE_FIELD} is one of: bullish_engulfing, bearish_engulfing, hammer, shooting_star, doji`;
+const upOrDown = (field) => `${field} is 'up' or 'down'`;
+const takesEqNeqIn = (field) => `${field} takes eq, neq or in`;
+
+// One stock in the job's shape. [s, i, l] = shortTerm / intermediate / longTerm.
+function jobShaped(symbol, [s, i, l], candle, extra = {}) {
+  return {
+    symbol, sectorName: 'Technology', compositeScore: 50,
+    trend: { shortTerm: s, intermediate: i, longTerm: l },
+    recentAction: { lastCandlePattern: candle },
+    ...extra,
+  };
+}
+
+// A mixed set covering every value the producer writes, nulls included. Composite
+// scores fall in list order, so a composite-ranked result keeps this order.
+function mixedSet() {
+  return [
+    jobShaped('UPUP', ['up', 'up', 'up'], 'bullish_engulfing', { compositeScore: 90 }),
+    jobShaped('MIDUP', ['down', 'up', 'down'], 'hammer', { compositeScore: 80 }),
+    jobShaped('DOWN', ['down', 'down', 'down'], 'bearish_engulfing', { compositeScore: 70 }),
+    jobShaped('MIDDN', ['up', 'down', 'up'], 'doji', { compositeScore: 60 }),
+    jobShaped('THIN', [null, null, null], null, { compositeScore: 50 }), // too little history
+    jobShaped('NOPAT', ['up', 'up', null], null, { compositeScore: 40 }), // no candle pattern today
+    jobShaped('ENRG', ['up', 'up', 'up'], 'shooting_star', { sectorName: 'Energy', compositeScore: 30 }),
+  ];
+}
+
+describe("trend and candle fields — the job's real shape", () => {
+  it('30 stocks with every reading up and a bullish engulfing candle: all three horizons + the candle match all 30', () => {
+    const universe = Array.from({ length: 30 }, (_, k) => jobShaped(
+      `S${String(k).padStart(2, '0')}`, ['up', 'up', 'up'], 'bullish_engulfing', { compositeScore: k },
+    ));
+    const out = screenStocks(universe, {
+      filters: [
+        { field: 'trend.shortTerm', op: 'eq', value: 'up' },
+        { field: 'trend.intermediate', op: 'eq', value: 'up' },
+        { field: 'trend.longTerm', op: 'eq', value: 'up' },
+        { field: CANDLE_FIELD, op: 'eq', value: 'bullish_engulfing' },
+      ],
+      limit: 25,
+    });
+    expect(out.rejectedFilters).toEqual([]);
+    expect(out.appliedSpec.filters).toHaveLength(4);
+    expect(out.matchCount).toBe(30);
+    expect(out.results).toHaveLength(25); // the limit, not the match count
+    // Each result carries the readings in the job's shape: namespace objects, no dotted keys.
+    expect(out.results[0].trend).toEqual({ shortTerm: 'up', intermediate: 'up', longTerm: 'up' });
+    expect(out.results[0].recentAction).toEqual({ lastCandlePattern: 'bullish_engulfing' });
+    expect(Object.keys(out.results[0]).some(k => k.includes('.'))).toBe(false);
+  });
+
+  it('mixed set: trend.intermediate eq up matches only the stocks whose 50-day reading is up', () => {
+    const out = screenStocks(mixedSet(), { filters: [{ field: 'trend.intermediate', op: 'eq', value: 'up' }] });
+    expect(out.rejectedFilters).toEqual([]);
+    expect(out.matchCount).toBe(4);
+    expect(symbolsOf(out)).toEqual(['UPUP', 'MIDUP', 'NOPAT', 'ENRG']);
+    // Only the referenced reading is projected, like arch_scores.<key>.
+    expect(out.results[0].trend).toEqual({ intermediate: 'up' });
+  });
+
+  it('neq does not match everything: trend.intermediate neq down keeps the up readings, and no reading is no match', () => {
+    const out = screenStocks(mixedSet(), { filters: [{ field: 'trend.intermediate', op: 'neq', value: 'down' }] });
+    expect(out.rejectedFilters).toEqual([]);
+    expect(symbolsOf(out)).toEqual(['UPUP', 'MIDUP', 'NOPAT', 'ENRG']); // THIN (null) is out
+  });
+
+  it('each horizon reads its own reading, and the readings AND with other filters', () => {
+    const shortUp = screenStocks(mixedSet(), { filters: [{ field: 'trend.shortTerm', op: 'eq', value: 'up' }] });
+    expect(symbolsOf(shortUp)).toEqual(['UPUP', 'MIDDN', 'NOPAT', 'ENRG']);
+    const longDown = screenStocks(mixedSet(), { filters: [{ field: 'trend.longTerm', op: 'in', value: ['down'] }] });
+    expect(symbolsOf(longDown)).toEqual(['MIDUP', 'DOWN']);
+    const techLongUp = screenStocks(mixedSet(), {
+      filters: [
+        { field: 'sectorName', op: 'eq', value: 'Technology' },
+        { field: 'trend.longTerm', op: 'eq', value: 'up' },
+      ],
+    });
+    expect(techLongUp.rejectedFilters).toEqual([]);
+    expect(symbolsOf(techLongUp)).toEqual(['UPUP', 'MIDDN']);
+  });
+
+  it('candle: eq, in and neq on the label; a stock with no pattern matches no candle filter', () => {
+    const hammer = screenStocks(mixedSet(), { filters: [{ field: CANDLE_FIELD, op: 'eq', value: 'hammer' }] });
+    expect(symbolsOf(hammer)).toEqual(['MIDUP']);
+    const either = screenStocks(mixedSet(), { filters: [{ field: CANDLE_FIELD, op: 'in', value: ['hammer', 'doji'] }] });
+    expect(symbolsOf(either)).toEqual(['MIDUP', 'MIDDN']);
+    const notDoji = screenStocks(mixedSet(), { filters: [{ field: CANDLE_FIELD, op: 'neq', value: 'doji' }] });
+    expect(notDoji.rejectedFilters).toEqual([]);
+    expect(symbolsOf(notDoji)).toEqual(['UPUP', 'MIDUP', 'DOWN', 'ENRG']); // THIN, NOPAT: no pattern
+  });
+
+  it('trims and lower-cases a trend or candle value, and appliedSpec carries the word that was compared', () => {
+    const out = screenStocks(mixedSet(), {
+      filters: [
+        { field: 'trend.intermediate', op: 'eq', value: ' UP ' },
+        { field: CANDLE_FIELD, op: 'in', value: ['Bullish_Engulfing', 'HAMMER '] },
+      ],
+    });
+    expect(out.rejectedFilters).toEqual([]);
+    expect(symbolsOf(out)).toEqual(['UPUP', 'MIDUP']);
+    expect(out.appliedSpec.filters).toEqual([
+      { field: 'trend.intermediate', op: 'eq', value: 'up' },
+      { field: CANDLE_FIELD, op: 'in', value: ['bullish_engulfing', 'hammer'] },
+    ]);
+    const neq = screenStocks(mixedSet(), { filters: [{ field: 'trend.shortTerm', op: 'neq', value: 'Down' }] });
+    expect(neq.appliedSpec.filters).toEqual([{ field: 'trend.shortTerm', op: 'neq', value: 'down' }]);
+    expect(symbolsOf(neq)).toEqual(['UPUP', 'MIDDN', 'NOPAT', 'ENRG']);
+  });
+
+  describe('rejected with a plain reason, and the rest of the screen still runs', () => {
+    // Each bad filter rides beside a good one (Energy), which must still apply.
+    const withEnergy = (bad) => screenStocks(mixedSet(), {
+      filters: [{ field: 'sectorName', op: 'eq', value: 'Energy' }, bad],
+    });
+
+    it.each([
+      ['bare trend', { field: 'trend', op: 'eq', value: 'up' }, 'field_not_allowed', THREE_READINGS],
+      ['bare trend with neq (it matched every stock before)', { field: 'trend', op: 'neq', value: 'down' }, 'field_not_allowed', THREE_READINGS],
+      ['an unknown trend reading', { field: 'trend.weekly', op: 'eq', value: 'up' }, 'field_not_allowed', THREE_READINGS],
+      ['bare recentAction', { field: 'recentAction', op: 'eq', value: 'doji' }, 'field_not_allowed', ONE_READING],
+      ['an unknown recentAction reading', { field: 'recentAction.lastCandle', op: 'eq', value: 'doji' }, 'field_not_allowed', ONE_READING],
+      ['an unknown trend value', { field: 'trend.intermediate', op: 'eq', value: 'sideways' }, 'malformed_value', upOrDown('trend.intermediate')],
+      ['a non-string trend value', { field: 'trend.intermediate', op: 'eq', value: 1 }, 'malformed_value', upOrDown('trend.intermediate')],
+      ['an in list with one bad entry', { field: 'trend.longTerm', op: 'in', value: ['up', 'flat'] }, 'malformed_value', upOrDown('trend.longTerm')],
+      ['an empty trend in list', { field: 'trend.shortTerm', op: 'in', value: [] }, 'malformed_value', upOrDown('trend.shortTerm')],
+      ['an in value that is not a list', { field: 'trend.shortTerm', op: 'in', value: 'up' }, 'malformed_value', upOrDown('trend.shortTerm')],
+      ['an unknown candle label', { field: CANDLE_FIELD, op: 'eq', value: 'morning_star' }, 'malformed_value', CANDLE_VALUES],
+      ['an empty candle in list', { field: CANDLE_FIELD, op: 'in', value: [] }, 'malformed_value', CANDLE_VALUES],
+      ['a number op on a trend reading', { field: 'trend.intermediate', op: 'gt', value: 'up' }, 'unsupported_op', takesEqNeqIn('trend.intermediate')],
+      ['isTrue on a trend reading', { field: 'trend.longTerm', op: 'isTrue' }, 'unsupported_op', takesEqNeqIn('trend.longTerm')],
+      ['between on the candle', { field: CANDLE_FIELD, op: 'between', value: ['doji', 'hammer'] }, 'unsupported_op', takesEqNeqIn(CANDLE_FIELD)],
+    ])('%s', (_title, bad, reason, detail) => {
+      const out = withEnergy(bad);
+      expect(out.rejectedFilters).toEqual([
+        { scope: 'filter', field: bad.field, op: bad.op, value: bad.value ?? null, reason, detail },
+      ]);
+      expect(out.appliedSpec.filters).toEqual([{ field: 'sectorName', op: 'eq', value: 'Energy' }]);
+      expect(symbolsOf(out)).toEqual(['ENRG']);
+    });
+
+    it.each([
+      ['trend.shortTerm', "trend.shortTerm is a word ('up' or 'down'), not a number, so it can't rank stocks"],
+      ['trend.intermediate', "trend.intermediate is a word ('up' or 'down'), not a number, so it can't rank stocks"],
+      ['trend.longTerm', "trend.longTerm is a word ('up' or 'down'), not a number, so it can't rank stocks"],
+      [CANDLE_FIELD, "recentAction.lastCandlePattern is a word (a candle name), not a number, so it can't rank stocks"],
+      ['trend', THREE_READINGS],
+      ['recentAction', ONE_READING],
+    ])('rankBy %s is refused and the screen falls back to composite', (field, detail) => {
+      const out = screenStocks(mixedSet(), {
+        filters: [{ field: 'trend.intermediate', op: 'eq', value: 'up' }],
+        rankBy: { field, direction: 'desc' },
+      });
+      expect(out.rejectedFilters).toEqual([
+        { scope: 'rankBy', field, op: null, value: null, reason: 'invalid_rank_field', detail },
+      ]);
+      expect(out.appliedSpec.rankBy).toEqual({ field: 'compositeScore', direction: 'desc' });
+      expect(out.appliedSpec.rankByFallback).toBe(true);
+      expect(symbolsOf(out)).toEqual(['UPUP', 'MIDUP', 'NOPAT', 'ENRG']); // the filter still ran
+    });
+  });
+
+  it("the screener's trend and candle vocabulary is the producer's (read from the producer's source)", () => {
+    const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const bodyOf = (src, opener) => {
+      const start = src.indexOf(opener);
+      expect(start).toBeGreaterThan(-1);
+      const end = src.slice(start).search(/\n\}\r?\n/);
+      return src.slice(start, start + end);
+    };
+    const job = read('../cron/compute-index-intelligence.js');
+    // The three readings the job builds, and the one candle key.
+    const trendBlock = job.slice(job.indexOf('const trend = {'), job.indexOf('};', job.indexOf('const trend = {')));
+    const keys = [...trendBlock.matchAll(/(\w+): classifyTrend\(/g)].map(m => m[1]);
+    expect(keys).toEqual(['shortTerm', 'intermediate', 'longTerm']);
+    expect(job).toMatch(/const recentAction = \{\s*lastCandlePattern: detectCandlePattern\(/);
+    // ...carried onto the rankings entry under the same names.
+    expect(job).toContain('trend: tech.trend ?? null,');
+    expect(job).toContain('recentAction: tech.recentAction ?? null,');
+    // The words each reading can hold.
+    const classify = bodyOf(read('./technicalCalculations.js'), 'export function classifyTrend');
+    expect(classify).toMatch(/\?\s*'up'\s*:\s*'down'/);
+    const candle = bodyOf(read('./analyticalPrimitives.js'), 'export function detectCandlePattern');
+    const labels = [...candle.matchAll(/return '([a-z_]+)'/g)].map(m => m[1]);
+    expect(labels).toEqual(['bullish_engulfing', 'bearish_engulfing', 'hammer', 'shooting_star', 'doji']);
+
+    // The screener accepts exactly that vocabulary — every reading, every word.
+    for (const key of keys) {
+      for (const word of ['up', 'down']) {
+        const out = screenStocks(mixedSet(), { filters: [{ field: `trend.${key}`, op: 'eq', value: word }] });
+        expect(out.rejectedFilters).toEqual([]);
+      }
+    }
+    for (const label of labels) {
+      const out = screenStocks(mixedSet(), { filters: [{ field: CANDLE_FIELD, op: 'eq', value: label }] });
+      expect(out.rejectedFilters).toEqual([]);
+    }
+  });
+
+  it('scope guard: the new wording and the lower-casing touch only the four word fields', () => {
+    // Other fields keep their generic detail text, byte for byte.
+    const pe = screenStocks(makeStocks(), { filters: [{ field: 'pe_ratio', op: 'gt', value: 15 }] });
+    expect(pe.rejectedFilters[0].detail).toBe("Field 'pe_ratio' is not in the screening allowlist");
+    const bareArch = screenStocks(makeStocks(), { filters: [{ field: 'arch_scores', op: 'gt', value: 1 }] });
+    expect(bareArch.rejectedFilters[0].detail).toBe("Field 'arch_scores' is not in the screening allowlist");
+    const badIn = screenStocks(makeStocks(), { filters: [{ field: 'sectorId', op: 'in', value: 'XLK' }] });
+    expect(badIn.rejectedFilters[0].detail).toBe("Value for op 'in' is malformed");
+    const badOp = screenStocks(makeStocks(), { filters: [{ field: 'compositeScore', op: 'approx', value: 1 }] });
+    expect(badOp.rejectedFilters[0].detail).toBe("Op 'approx' is not supported");
+    const badRank = screenStocks(makeStocks(), { rankBy: { field: 'arch_scores.bogus' } });
+    expect(badRank.rejectedFilters[0].detail).toBe("rankBy.field 'arch_scores.bogus' is not in the screening allowlist");
+    // Other string values reach appliedSpec exactly as sent (sector matching is tolerant,
+    // but it never rewrites the spec), and an empty `in` list elsewhere is unchanged.
+    const sector = screenStocks(makeStocks(), { filters: [{ field: 'sectorName', op: 'eq', value: ' TECHNOLOGY ' }] });
+    expect(sector.appliedSpec.filters).toEqual([{ field: 'sectorName', op: 'eq', value: ' TECHNOLOGY ' }]);
+    const emptyIn = screenStocks(makeStocks(), { filters: [{ field: 'sectorId', op: 'in', value: [] }] });
+    expect(emptyIn.rejectedFilters).toEqual([]);
+    expect(emptyIn.matchCount).toBe(0);
   });
 });
 

@@ -19,6 +19,12 @@
 // unparseable replies, a missing rankings document, the lost-concurrency 409s,
 // the catch-all after the model answered, budget exits, idempotent abandon and
 // save, every create path, and the P1a routes' gate answer.
+// Re-recorded 16 Dec 2026 (screener trend fields): the 10 screener scenarios that call the
+// model moved, because their trace holds the system prompt and two lines of the research
+// prompt changed on purpose (RESEARCH_FIELD_REFERENCE in voiceLayerPrompt.js: the trend
+// readings and the candle field). Captured the same way: P2_GOLDEN_WRITE=1 on an LF
+// `git archive` of 8b02694b, on Linux. The other 29 digests reproduced unchanged and stay
+// as captured from main. With that prompt file put back to main's copy, every row here passed.
 // The real prompt builder (voiceLayerPrompt.js), screener (screenStocks.js)
 // and cohort digest run; only the model's HTTP call is replaced.
 //
@@ -324,12 +330,12 @@ const SCENARIOS = {
 
 // Captured from main (2519d1c8) — see the header. One digest per scenario; every gate-off state must equal it.
 const GOLDEN = {
-  'screener · first turn (new session, screened)': '6b78c83354b5d43afd4f4ed354f3c3356a3558ae68cac602954c80c40518d181',
-  'screener · first turn, the model fails': 'f054fa6eac961749e8e002a4ee2fb9efaf7665c95ac4108fee0d6a61ec31486a',
-  'screener · continuing turn (the session carries a record id)': 'c912fb38191828e040d31275ece2c1e6fa4ecc126711d6983dd9fcbbdd0d9c4e',
-  'screener · continuing turn, the model fails': '2964a688ddaa8148cc5f5770d3d5a61a451f103194c6a2e1da18eb7e25f2fa69',
-  'screener · continuing turn, the model times out': '264a8ac306dd6de1020885e7c4c38a27b184976c3d25e41ad6bdd5971b340aa0',
-  'screener · continuing turn, unparseable reply': '1cc7fcc1c39b62491e9461284bf1b507097d41cafb0f33a3c94d6a983e398735',
+  'screener · first turn (new session, screened)': 'f7c9994530dab2459fa03c0cda6ad3e3ea347ba9fb171daafbc47be638bcf04f',
+  'screener · first turn, the model fails': '6bf8f45fb0b90a65305da518908ddf59326d2ce669fc242b12a1e43bda742e0b',
+  'screener · continuing turn (the session carries a record id)': 'f5422de46942881dcbf7b425f2a9af2586f6673454592a1cbfa7d566d149e255',
+  'screener · continuing turn, the model fails': '4102f5d330d3cc54ab6e33624639b54486337cc940545e6ec13a74f85e2adff1',
+  'screener · continuing turn, the model times out': '88ac5f4cbb190f0223dd599ca271ea5aadb121662108d013977d8074a174c9a4',
+  'screener · continuing turn, unparseable reply': '5ad80349a1fe58e8a8e97354610860a68e91d6459257d1591e899022a1a7c66f',
   'dialogue · first turn (paste)': '14eb529c1788c1ed4c49694e31e38935476a27813552d5bbd7029f4d2a81cfa8',
   'dialogue · continuing turn (the session carries a record id)': 'b0bd4ccbf565e9b7e7cce685d75e913804cbcd58a676fbb87ed5eba602d94ea1',
   'dialogue · continuing turn, the model fails': '0f15010f7069fca07ae23fa71e91a04f81f1b010b79bcc9dc9e65b0c5899f000',
@@ -342,10 +348,10 @@ const GOLDEN = {
   'watchlists · dialogue save (the session carries a record id)': 'e3ebc600bcc9eb173b3813a66cc34611a43eb537d75a85767218993883e6d4c4',
   'watchlists · screener create (the client sends its screener session id)': 'd39443c88f0da30d1be2eddec0aa1428de63f45982e51543fee9f4d65f9cb4ba',
   'watchlists · manual create': 'ad110dc349c86ad90c1d66042ccf4f28259ea97029577bf6c814ae5025b5ea0e',
-  'screener · first turn, a clarifying reply (no screen)': '6c4315ba4c1d972960a888a446894191f9d032b440b0874dbb0c14a785f60f48',
-  'screener · continuing turn, the rankings document is missing (503)': 'dc1dc8baa8a9a67ded95b7e58ca5d885e42a59e9c13831c82ee813c8e83210ac',
-  'screener · continuing turn, a concurrent turn used the budget (409)': '36c3317530fd31036cf7dbdc64c95e5551aa1d3a4101092067f9dd9920b2fa24',
-  'screener · continuing turn, the store fails after the model answered (catch-all)': 'ccb47e072d501b37e21b251875b6ebfeaa7822ef0d684e4b2c7592b03361088a',
+  'screener · first turn, a clarifying reply (no screen)': 'fc0217930b76dce535b50c87eccb37d1813dd9e7a5042ea87c65a1de35655a44',
+  'screener · continuing turn, the rankings document is missing (503)': 'f836a6b108e57bb49fe0f1fc71a6d368aab4bc9651d4a54c84aa3a2c4ad255a4',
+  'screener · continuing turn, a concurrent turn used the budget (409)': '954beb19a0e6522685d9d424f8a03cc338a05d306972fba5e13b5963e6f1797a',
+  'screener · continuing turn, the store fails after the model answered (catch-all)': '7a7665dbab603699957e40b0853305955372156fa3483bc8102092e0cdb47452',
   'screener · the budget is spent (no model call)': '89ae5015791becb63ade716e712f29c1bd24bdb8ba5e1e6b20d9dbf045e06c68',
   'dialogue · first turn (theme)': 'd95f6203fb369ea911397e9b73c54ed1700d2ae66634edd1ba4dfa3f1dee59ba',
   'dialogue · first turn, the model fails': '25a0e84535483db081e8b562563480e96dfd7c672b0dda9fe24ea2cdc42e9fba',
