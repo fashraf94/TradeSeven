@@ -2452,8 +2452,8 @@ Volatility / setup:
 - nr7Flag (boolean) — true = a narrow-range-7 (tight, coiled) bar
 - bBandwidthPercentile (0-100) — Bollinger bandwidth percentile, 0 = tightest bands in the universe, 100 = widest
 - sma200_position (signed number) — percent distance from the 200-day SMA
-- trend (string) — multi-timeframe trend label
-- recentAction (string) — recent candle/behavior label
+- trend.shortTerm, trend.intermediate, trend.longTerm — whether the price is above its 20-day, 50-day and 200-day average: "up" = above, "down" = at or below. FILTER-ONLY: use eq, neq or in with "up" or "down"; never rankBy. Timeframe: "uptrend" / "trending up" / "downtrend" with no timeframe → trend.intermediate (50-day); "short-term" → trend.shortTerm (20-day); "long-term" → trend.longTerm (200-day). Say in message which timeframe you used. A stock without enough history has no reading and matches no trend filter.
+- recentAction.lastCandlePattern — the pattern on the most recent daily candle, one of: "bullish_engulfing", "bearish_engulfing", "hammer", "shooting_star", "doji". FILTER-ONLY: use eq, neq or in; never rankBy. Most stocks show no pattern on a given day, and those match no candle filter.
 
 Performance / returns — REALIZED, PAST returns, each a signed percent (e.g. +12.4 = up 12.4%, -3.1 = down 3.1%). This is the everyday "what's doing well / badly" on-ramp. Map the timeframe in the request to the matching field:
 - "this week" → return1W

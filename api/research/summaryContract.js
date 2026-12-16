@@ -24,6 +24,23 @@
 import { createHash } from 'crypto';
 import { strengthBand } from '../../src/components/Research/correlationVerdict.js';
 
+// ── The contract hash — ONE home (prompt B) ──────────────────────────────────
+// Moved VERBATIM from correlation-narrate.js (which re-exports it), so every hash
+// — and so every narration cache id — is unchanged. The deep dive stamps it on
+// the answers it serves (meta.contractHash) and the narrator checks it before its
+// cache and before the model: "Explain this read" explains only THIS read.
+// Recursive key-sorted stringify → a stable contract hash that a Firestore
+// map-key reorder can never change (Rider 3 / §3.4).
+function stableStringify(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;
+}
+
+export function contractHashOf(contract) {
+  return createHash('sha1').update(stableStringify(contract)).digest('hex');
+}
+
 // ── Version quartet + revision (findings 17–18) ──────────────────────────────
 // contractVersion: breaking changes only (rename/remove/enum/unit/rounding/
 // semantic). schemaRevision: additive optional fields. The three policy versions
@@ -480,7 +497,8 @@ export function scanTopDriverRow(row, rank) {
 }
 
 /**
- * Assemble the kind='scan' contract. topDrivers is the ≤10 rank-ordered rows;
+ * Assemble the kind='scan' contract. topDrivers is the ≤10 rank-ordered rows
+ * (self rows left out — see below);
  * groupEvidence carries the group-level cohesion envelope (breadthStatus is
  * not_applicable_in_scan — broad_based is group-level, computed once, never
  * per row). comparison + changes are passed in (built at cache-write assembly).
@@ -490,7 +508,18 @@ export function buildScanContract(p) {
     generatedAt, dataAsOf, observationTradingDay, lookbackDays, group, groupType,
     driverUniverseHash, rows, cohesion, comparison, changes,
   } = p;
-  const topDrivers = rows.slice(0, 10).map((row, i) => scanTopDriverRow(row, i + 1));
+  // Prompt B (founder ruling E): a self row (identity — the driver's proxy IS one
+  // of the group's own members, e.g. SPX for a group holding SPY) never headlines
+  // the scan (correlation-scan.js), so it is left out here too: FIRST, so up to ten
+  // real drivers remain. Each kept row keeps its place in the scan table as its
+  // rank — the table's # (CorrelationLab.jsx) and the snapshot rank behind
+  // rank_rose / rank_fell (correlationChanges.js) count the same way (§9) — so
+  // ranks may skip. Schema revision 1 is unchanged: rank stays an integer.
+  const topDrivers = rows
+    .map((row, i) => ({ row, rank: i + 1 }))
+    .filter(({ row }) => !row.identity)
+    .slice(0, 10)
+    .map(({ row, rank }) => scanTopDriverRow(row, rank));
   return {
     ...commonBlock({ kind: 'scan', generatedAt, dataAsOf, observationTradingDay, lookbackDays, group, groupType }),
     driverUniverseHash,

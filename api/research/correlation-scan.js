@@ -67,6 +67,8 @@ import {
 import { CORRELATION_DRIVERS } from './driverRegistry.js';
 import { fetchEodCloses } from './fetchDriverSeries.js';
 import { normalizeSymbolForEODHD } from '../_utils/symbolNormalize.js';
+// The Lab's ONE ticker rule (prompt B) — the same call the deep dive makes.
+import { canonicalSymbol } from './correlationCacheKey.js';
 // api→src cross-boundary imports (correlation.js precedent). Node-clean per
 // BUILD_RULES §4 — featureFlags and correlationVerdict carry no browser deps;
 // the unmocked handler import in correlation-scan.boundary.test.js is the
@@ -261,9 +263,9 @@ export default async function handler(req, res) {
   if (!Array.isArray(body.group) || body.group.length < 1 || body.group.length > 10) {
     return res.status(400).json({ error: 'invalid_group', message: 'group must be 1–10 symbols.' });
   }
-  const group = [
-    ...new Set(body.group.map((s) => String(s).trim().toUpperCase().replace(/\.US$/, ''))),
-  ];
+  // The Lab's ONE ticker rule (prompt B): trim, upper-case, one trailing '.US'
+  // stripped, dots → hyphens — so 'BRK.B' and 'BRK-B' are one member here too.
+  const group = [...new Set(body.group.map((s) => canonicalSymbol(s)))];
   if (!group.every((s) => SYMBOL_RE.test(s))) {
     return res.status(400).json({ error: 'invalid_symbol', message: 'Invalid ticker symbol format.' });
   }

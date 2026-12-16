@@ -90,11 +90,13 @@ import {
   buildDeepDiveContract,
   serializedByteSize,
   MAX_CONTRACT_BYTES,
+  contractHashOf,
 } from './summaryContract.js';
 // V3 Phase 2 — the deep-dive cache-key rule (canonicalize + default + hash) and
 // the lookback bounds, in ONE place, so the narrate endpoint derives an identical
 // docId and can't drift (BUILD_RULES §4 — never a second defaulting rule).
-import { deriveDeepDiveKey, LOOKBACK } from './correlationCacheKey.js';
+// Prompt B adds the Lab's ONE ticker rule (canonicalSymbol) from the same module.
+import { deriveDeepDiveKey, LOOKBACK, canonicalSymbol } from './correlationCacheKey.js';
 
 // Up to 11 EODHD fetches in 3 throttled chunks (~600ms of deliberate sleep)
 // plus Firestore round-trips — heavier than scouting-board's read-only 10s.
@@ -108,6 +110,18 @@ const CONDITIONAL_MIN_OBS = 60;
 const VOL_REGIME_WINDOW = 20;
 
 const markCached = (payload) => ({ ...payload, meta: { ...payload.meta, cached: true } });
+
+// Prompt B — the read binding. The hash of the summary contract, stamped on a
+// COPY of each answer as it is served (never written into the payload: the L1
+// cache holds that object by reference, and the stored document stays exactly as
+// it was written). The narrator explains a read only when the request carries the
+// hash of the contract it has STORED, so only answers that are (or were) stored
+// get one — a fresh answer that was not stored carries none (founder ruling D),
+// and the Lab never offers an explanation the narrator could only refuse.
+const withContractHash = (payload) =>
+  payload.summaryContract
+    ? { ...payload, meta: { ...payload.meta, contractHash: contractHashOf(payload.summaryContract) } }
+    : payload;
 
 const latestValue = (series) => (series && series.length ? series[series.length - 1].value : null);
 
@@ -270,13 +284,12 @@ export default async function handler(req, res) {
   if (!Array.isArray(body.group) || body.group.length < 1 || body.group.length > 10) {
     return res.status(400).json({ error: 'invalid_group', message: 'group must be 1–10 symbols.' });
   }
-  // Canonicalize to app-form tickers (uppercase, one trailing '.US' stripped)
-  // BEFORE dedupe/regex/cache-key: 'SPY' and 'SPY.US' must be one member —
-  // otherwise they double-weight the composite and split the cache key. The
-  // fetch helper owns the EODHD wire form (dot→hyphen + '.US').
-  const group = [
-    ...new Set(body.group.map((s) => String(s).trim().toUpperCase().replace(/\.US$/, ''))),
-  ];
+  // Canonicalize with the Lab's ONE ticker rule (canonicalSymbol — trim, upper-
+  // case, one trailing '.US' stripped, dots → hyphens) BEFORE dedupe/regex/cache-
+  // key: 'SPY' and 'SPY.US', and 'BRK.B' and 'BRK-B', must each be one member —
+  // otherwise they double-weight the composite and split the cache key. The fetch
+  // helper adds the EODHD '.US' suffix.
+  const group = [...new Set(body.group.map((s) => canonicalSymbol(s)))];
   if (!group.every((s) => SYMBOL_RE.test(s))) {
     return res.status(400).json({ error: 'invalid_symbol', message: 'Invalid ticker symbol format.' });
   }
@@ -286,17 +299,17 @@ export default async function handler(req, res) {
   //    normalizeSymbolForEODHD path a group member takes (it IS an equity
   //    ticker). Everything downstream reads `registry` uniformly. ──
   let registry = baseRegistry;
-  let customSymbol = ''; // canonical app-form; '' for registry drivers (cache key)
+  let customSymbol = ''; // canonical form (canonicalSymbol); '' for registry drivers (cache key)
   if (isCustomDriver) {
-    customSymbol = customRaw.toUpperCase().replace(/\.US$/, '');
+    customSymbol = canonicalSymbol(customRaw); // the same ONE ticker rule as the group
     if (!SYMBOL_RE.test(customSymbol)) {
       return res.status(400).json({ error: 'invalid_custom_symbol', message: 'Invalid custom ticker symbol format.' });
     }
     // Self-correlation against a group member is degenerate and confusing.
-    // Compare on the EODHD WIRE form — normalizeSymbolForEODHD collapses dots to
-    // hyphens for share classes, so BRK.B vs BRK-B (which fetch the IDENTICAL
-    // series) are caught, not just literal app-form matches. Matching the wire
-    // form is what actually protects against a fabricated corr=1/beta=1 result.
+    // Compare on the EODHD WIRE form (the series actually fetched). canonicalSymbol
+    // has already turned dots into hyphens on both sides, so BRK.B vs BRK-B (which
+    // fetch the IDENTICAL series) match here; comparing the wire form is what
+    // protects against a fabricated corr=1/beta=1 result.
     const customWire = `${normalizeSymbolForEODHD(customSymbol)}.US`;
     if (group.some((g) => `${normalizeSymbolForEODHD(g)}.US` === customWire)) {
       return res.status(400).json({
@@ -343,13 +356,13 @@ export default async function handler(req, res) {
     // ── Cache read: L1 then Firestore (both bypassed by forceRefresh) ──
     if (!forceRefresh) {
       const l1 = getFromCache(cacheKey); // no dataType → static expiry
-      if (l1) return res.status(200).json(markCached(l1));
+      if (l1) return res.status(200).json(withContractHash(markCached(l1)));
       const snap = await db.collection('correlationIntelligence').doc(docId).get();
       if (snap.exists) {
         const doc = snap.data();
         if (doc?.payload && typeof doc.expiresAt === 'number' && Date.now() < doc.expiresAt) {
           setInCache(cacheKey, doc.payload, Math.floor((doc.expiresAt - Date.now()) / 1000));
-          return res.status(200).json(markCached(doc.payload));
+          return res.status(200).json(withContractHash(markCached(doc.payload)));
         }
       }
     }
@@ -653,7 +666,10 @@ export default async function handler(req, res) {
         dataAsOf,
         observationTradingDay: dataAsOf,
         lookbackDays,
-        group,
+        // The stocks that LOADED (prompt B): a partial read's summary must not
+        // list a member it could not fetch. For a full read survivors IS group
+        // (same members, same order), and partial reads are never stored.
+        group: survivors,
         groupType,
         driverId: driverKey,
         driverType: isCustomDriver ? 'custom' : 'registry',
@@ -680,6 +696,7 @@ export default async function handler(req, res) {
     // ── Cache write: NON-PARTIAL ONLY, and never when the SPY reference was
     //    needed-but-unavailable (a transient SPY outage must not bake a degraded
     //    partial into the cache); a cache failure never fails the response ──
+    let stored = false; // prompt B, ruling D: only a stored answer carries meta.contractHash
     if (!partial && !spyReferenceMissing) {
       try {
         const ttlMs = computeCorrelationCacheTtlMs();
@@ -694,6 +711,7 @@ export default async function handler(req, res) {
           console.warn('[correlation] doc over size budget; skipping cache write (response served in full)');
         } else {
           await db.collection('correlationIntelligence').doc(docId).set(doc);
+          stored = true; // the narrator reads this document, so its hash now names a stored read
           setInCache(cacheKey, payload, Math.floor(ttlMs / 1000));
         }
       } catch (cacheErr) {
@@ -701,7 +719,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json(payload);
+    return res.status(200).json(stored ? withContractHash(payload) : payload);
   } catch (err) {
     console.error('[correlation] unexpected error:', err);
     return res.status(500).json({ error: 'internal_error' });
