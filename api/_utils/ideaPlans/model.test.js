@@ -171,6 +171,11 @@ describe('the record, as built', () => {
     expect(plan.story).toEqual([{ at: SAVE, day: '2026-12-16', code: 'started', text: 'You started following Deere & Company (DE). Its next check is Friday, December 18.' }]);
     expect(plan.known).toEqual([{ kind: 'fact', symbol: 'DE', text: 'The company reported higher orders.', source: { from: 'form', url: url(1), publishedDate: '2026-12-01', findingId: fid(1) }, addedAt: SAVE }]);
   });
+  it('a story line\'s day is the US Eastern day of its time: a save at 10:00 PM ET on 16 Dec is dated 16 Dec', () => {
+    const { plan } = build(tickerComplete(), { nowIso: '2026-12-17T03:00:00.000Z' });
+    expect(plan.story[0]).toMatchObject({ at: '2026-12-17T03:00:00.000Z', day: '2026-12-16' });
+    expect(stoppedPlanOf(plan, { nowIso: '2026-12-18T04:30:00.000Z' }).story[1].day).toBe('2026-12-17');
+  });
   it('the nine reserved fields are there, by name, each null (rule 9)', () => {
     const { plan } = build(ideaComplete());
     expect(PLAN_RESERVED_FIELDS).toEqual(['reviewDate', 'marketFacts', 'marketFactsAt', 'storyType', 'horizon', 'marks', 'setup', 'sizing', 'bookIdeaId']);
@@ -221,6 +226,7 @@ describe('the builder is pure', () => {
     const record = recordOf(made.findings);
     expect(() => planOf({ session: { ...session, shape: 'builder' }, record, userId: UID, nowIso: SAVE })).toThrow(TypeError);
     expect(() => planOf({ session, record, userId: 'player-2', nowIso: SAVE })).toThrow(TypeError);
+    expect(() => planOf({ session: sessionOf(made.form, { userId: 'player-2' }), record, userId: UID, nowIso: SAVE })).toThrow('not this player');
     expect(() => planOf({ session, record: recordOf(made.findings, { userId: 'player-2' }), userId: UID, nowIso: SAVE })).toThrow(TypeError);
     expect(() => planOf({ session, record: { ...record, researchWorkId: 'sr_other' }, userId: UID, nowIso: SAVE })).toThrow(TypeError);
     expect(() => planOf({ session, record, userId: UID, nowIso: 'today' })).toThrow(TypeError);
