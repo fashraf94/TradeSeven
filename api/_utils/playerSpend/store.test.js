@@ -15,10 +15,10 @@ import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
 import { makeMandateFakeDb } from '../__testsupport__/mandateFakeFirestore.js';
 import { reservePlayerSpend, settlePlayerSpend, releasePlayerSpend, readPlayerSpendMonth, ledgerRefOf, opRefOf } from './store.js';
 import { planReserve, emptyMonthOf } from './ledger.js';
-import { STALE_AFTER_MS } from './limits.js';
+import { STALE_AFTER_MS, OPEN_MAX } from './limits.js';
 import { incurredChargeNanos } from './money.js';
 import {
-  SET, UID, RUNNING, DEC, DEC_FIRST, NOV_LAST, STEP, at, usd, N, argsOf, setOf, usageOf, priced, ledgerWith, lineLimit, reserveLimit,
+  SET, UID, MODEL, RUNNING, DEC, DEC_FIRST, NOV_LAST, STEP, at, usd, N, argsOf, setOf, usageOf, priced, ledgerWith, lineLimit, reserveLimit,
 } from './__fixtures__/spendFixtures.js';
 
 const SWITCH = 'playerSpendConfig/switch';
@@ -238,6 +238,42 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       expect(env.snapshot()).toBe(before);
       expect(await reserve(env, { nowIso: '2027-01-01T05:00:00.000Z' })).toMatchObject({ ok: true, month: '2027-01' });
       expect(env.get(LEDGER).lastMonth.month).toBe('2026-12');
+    });
+  });
+
+  describe(`the open list: at most ${OPEN_MAX} reservations open, stale ones settled first, never admitted silently`, () => {
+    const oneAttempt = { searches: 0, model: { ...MODEL, attempts: 1 } };
+    const fill = async (env, ageOfFirst) => {
+      for (let i = 0; i < OPEN_MAX; i += 1) {
+        const r = await reserve(env, { ...oneAttempt, opId: `o${i}`, nowIso: at(DEC, i === 0 ? 0 : ageOfFirst + i) });
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      }
+      expect(Object.keys(env.get(LEDGER).open)).toHaveLength(OPEN_MAX);
+    };
+    it('full of reservations that are not stale: the next is refused as open_full, and nothing is written', async () => {
+      const env = envOf();
+      await fill(env, 1000);
+      const before = env.snapshot();
+      expect(await reserve(env, { opId: 'one-more', nowIso: at(DEC, STALE_AFTER_MS - 1) })).toEqual({ ok: false, code: 'open_full' });
+      expect(env.snapshot()).toBe(before);
+      expect(env.get(opPath('one-more'))).toBeUndefined();
+    });
+    it('full, but one is stale: it is settled at its maximum first, then the new one is admitted, in one transaction', async () => {
+      const env = envOf();
+      await fill(env, 1000);
+      const calls = [];
+      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls), env.db, argsOf({ opId: 'one-more', nowIso: at(DEC, STALE_AFTER_MS) })));
+      expect(result).toMatchObject({ ok: true, opId: 'one-more', staleSettled: 1 });
+      expect(calls.filter((c) => c.includes('/ops/o0'))).toEqual([`get ${opPath('o0')}`, `update ${opPath('o0')}`]);
+      expect(readsBeforeWrites(calls)).toBe(true);
+      const swept = env.get(opPath('o0'));
+      expect(swept).toMatchObject({ state: 'settled', closedBy: 'stale_sweep' });
+      expect(swept.chargeUsd).toBe(swept.maxUsd);
+      const open = Object.keys(env.get(LEDGER).open);
+      expect(open).toHaveLength(OPEN_MAX);
+      expect(open).not.toContain('o0');
+      expect(open).toContain('one-more');
+      expect(env.get(opPath('o1')).state).toBe('reserved');
     });
   });
 
