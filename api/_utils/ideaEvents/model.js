@@ -200,7 +200,7 @@ export function runOf({ kind, universe = null, turn = null, retrieval = null, el
 export function removedOf(list) {
   return (Array.isArray(list) ? list : []).map((r) => {
     const base = { kind: hasText(r?.kind) ? r.kind : null, field: hasText(r?.field) ? r.field : null, code: hasText(r?.code) ? r.code : null };
-    if (r?.kind === 'name') return { ...base, name: typeof r.name === 'string' ? r.name : null };
+    if (r?.kind === 'name') return { ...base, name: typeof r.name === 'string' ? r.name : null, symbol: typeof r.symbol === 'string' ? r.symbol : null };
     if (r?.kind === 'finding') return { ...base, url: hasText(r.url) ? r.url : null };
     return { ...base, text: typeof r?.text === 'string' ? r.text : null };
   });

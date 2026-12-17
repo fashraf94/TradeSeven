@@ -109,8 +109,44 @@ describe('checkFormTurn: removedSentences, one entry beside each removal note, i
     const question = r.removedSentences.filter((x) => x.kind === 'question');
     expect(question).toEqual([{ kind: 'question', field: 'question', code: 'length', text: 'Will it fall?' }]);
     expect(r.form.fields.question.reason).not.toBe('The question did not pass its checks.'); // the rule is one QUESTION_REASONS names
-    expect(r.removedSentences.filter((x) => x.kind === 'name')).toEqual([{ kind: 'name', field: 'peers', code: 'forbidden', name: 'Strong buy: Tesla' }]);
+    expect(r.removedSentences.filter((x) => x.kind === 'name')).toEqual([{ kind: 'name', field: 'peers', code: 'forbidden', name: 'Strong buy: Tesla', symbol: null }]);
     expect(asNotes(r.removedSentences)).toEqual(removalNotesOf(r.notes).map(({ code, field }) => ({ code, field })));
+  });
+
+  it('a removed name is carried as the model wrote it, its symbol beside it (ruling Q-D; review EVR-A3)', () => {
+    // the check reads the name cleaned and cut to 120 (companyOf), and drops a symbol that is not the name's; the entry
+    // keeps both as written. The form, its notes and its text are the check's own: the second step below differs only in
+    // what the model wrote past the check's reading, and all of them come out the same
+    const long = `Buy Nvidia now,\n   ${'the best stock of all '.repeat(9)}`;
+    expect(long.length).toBeGreaterThan(120);
+    const step = (payer, peer) => [
+      checkFormTurn('find', findOut({ flow: { payers: [payer], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(), observation: OBS, items: [item(1)] })),
+      checkFormTurn('fill', fillOut({ peers: [...fillOut().peers, peer] }), ctxOf({ form: deereForm(), observation: 'DE', items: [item(1), item(2)] })),
+    ];
+    const written = step({ name: long, symbol: 'NVDA' }, { name: 'Strong buy:   Tesla', symbol: 'TSLA', relation: 'competitor', why: 'x', ref: 't2' });
+    const read = step({ name: long.replace(/\s+/g, ' ').trim().slice(0, 120), symbol: null }, { name: 'Strong buy: Tesla', symbol: null, relation: 'competitor', why: 'x', ref: 't2' });
+    expect(written.map((r) => r.removedSentences.filter((x) => x.kind === 'name'))).toEqual([
+      [{ kind: 'name', field: 'candidates', code: 'forbidden', name: long, symbol: 'NVDA' }],
+      [{ kind: 'name', field: 'peers', code: 'forbidden', name: 'Strong buy:   Tesla', symbol: 'TSLA' }],
+    ]);
+    // each call mints its own finding ids: numbered in the order they first appear, the two compare
+    const idsNumbered = (v) => {
+      const seen = new Map();
+      return JSON.parse(JSON.stringify(v).replace(new RegExp(`${FINDING_ID_PREFIX}[0-9a-f-]{36}`, 'g'), (id) => {
+        if (!seen.has(id)) seen.set(id, `finding-${seen.size + 1}`);
+        return seen.get(id);
+      }));
+    };
+    for (const [i, r] of written.entries()) {
+      expect(r.ok).toBe(true);
+      const { removedSentences: _w, linkChecks: _l, ...rest } = r;
+      const { removedSentences: _rw, linkChecks: _rl, ...asRead } = read[i];
+      expect(idsNumbered(rest)).toEqual(idsNumbered(asRead));
+      expect(asNotes(r.removedSentences)).toEqual(removalNotesOf(r.notes).map(({ code, field }) => ({ code, field })));
+    }
+    // a name or a symbol that is not text is carried as null
+    const [odd] = step({ name: 'Buy Nvidia now', symbol: 7 }, fillOut().peers[0]);
+    expect(odd.removedSentences.filter((x) => x.kind === 'name')).toEqual([{ kind: 'name', field: 'candidates', code: 'forbidden', name: 'Buy Nvidia now', symbol: null }]);
   });
 
   it('a question that is not text (review EVR-A1): the step goes on as on main, its entry has no text', () => {

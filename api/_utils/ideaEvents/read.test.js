@@ -177,9 +177,10 @@ function repoFiles() {
 /**
  * The import graph of `files` ({file, src}): each module's resolved imports, by repo path, and what could not be
  * followed. An import no static reading follows (a computed import(), a module loader) is a problem unless pinned, or in
- * a test module, which is never served (filmRoom/oneDoor.census.test.js reads the same way); an import that names no
- * module reaches nothing, and is a problem only where it names the folder. `planted`: absolute
- * paths a planted row adds, read as modules that exist.
+ * a test module that never names the folder (a test is never served; filmRoom/oneDoor.census.test.js reads tests the
+ * same way). An import that names no module reaches nothing, and is a problem where the import or its file names the
+ * folder. Both keep what the census held before it read every module: a file that names the folder is read as strictly
+ * as ever (review fix keeps old guarantees). `planted`: absolute paths a planted row adds, read as modules that exist.
  */
 function graphOf(files, planted = new Set()) {
   const edges = new Map();
@@ -187,14 +188,14 @@ function graphOf(files, planted = new Set()) {
   for (const { file, src } of files) {
     const where = rel(file);
     const opaque = opaqueImportsOf(src, where);
-    if (opaque.length && !isTestModule(where) && JSON.stringify(OPAQUE_LOADERS[where] ?? null) !== JSON.stringify(opaque)) problems.push(`${where}: loads by a path no static reading follows`);
+    if (opaque.length && !(isTestModule(where) && !NAMES_FOLDER.test(src)) && JSON.stringify(OPAQUE_LOADERS[where] ?? null) !== JSON.stringify(opaque)) problems.push(`${where}: loads by a path no static reading follows`);
     const to = new Set();
     for (const spec of importSpecifiersOf(src, where)) {
       const local = path.resolve(path.dirname(file), spec);
       if (planted.has(local)) { to.add(rel(local)); continue; }
       let target = null;
       try { target = resolveImport(file, spec, REPO); } catch {
-        if (NAMES_FOLDER.test(spec) || NAMES_FOLDER.test(decodedOf(spec))) problems.push(`${where}: ${spec} cannot be followed`);
+        if (NAMES_FOLDER.test(src) || NAMES_FOLDER.test(decodedOf(spec))) problems.push(`${where}: ${spec} cannot be followed`);
         continue;
       }
       if (target) to.add(rel(target));
@@ -281,6 +282,10 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       [at('api', 'forge', 'zz-computed.js'), "const part = 'Events';\nexport const load = () => import(`../_utils/idea${part}/read.js`);\n"],
       // a route that reads the store by its name, without the readers
       [at('api', 'forge', 'zz-store.js'), "export const read = (db) => db.collection('ideaEvents').get();\n"],
+      // a test module that names the folder and loads by a computed path, and a module that names it and imports
+      // something no module answers: each failed before the census read every module, and fails still
+      [at('api', 'forge', 'zz-names.test.js'), "// reads ideaEvents\nconst part = 'read';\nexport const load = () => import(`../_utils/ideaEvents/${part}.js`);\n"],
+      [at('api', 'forge', 'zz-unfollowed.js'), "// beside ideaEvents\nimport x from './zz-no-such-module.js';\nexport default x;\n"],
       // allowed: this folder's own test
       [at('api', '_utils', 'ideaEvents', 'zz-planted.test.js'), "import { readIdeaEvents } from './read.js';\nexport default readIdeaEvents;\n"],
     ];
@@ -292,6 +297,8 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       'api/forge/zz-chain.js reaches the readers',
       'api/forge/zz-computed.js',
       'api/forge/zz-direct.js reaches the readers',
+      'api/forge/zz-names.test.js',
+      'api/forge/zz-unfollowed.js',
       'api/forge/zz-pct.js reaches the readers',
       'api/forge/zz-store.js spells the store\'s name',
       'src/zz/Bridge.jsx (client) reaches api/_utils/ideaEvents/model.js',

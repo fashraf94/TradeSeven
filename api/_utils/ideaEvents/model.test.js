@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   EVENT_SCHEMA_ID, IDEA_EVENTS_COLLECTION, EVENT_KINDS, EVENT_BY, RESERVED_EVENT_BY, STEP_KINDS, PASS_OF_KIND, EVENT_DETAIL_SHAPES,
-  RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, entryOf, summaryWithLabelOf, formEndOf,
+  RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, removedOf, workOf, entryOf, summaryWithLabelOf, formEndOf,
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf, playerViewOf,
 } from './model.js';
 import * as WORDS from './words.js';
@@ -543,6 +543,20 @@ describe('the prompt a call ran on: kind, list, words version, and the system pr
   });
 });
 
+describe('what a step took out and what it did, each by its named fields (internal)', () => {
+  it('a field the form did not write is null, never missing: the store refuses an undefined (section 3.2)', () => {
+    const got = removedOf([{ kind: 'name', field: 'candidates', code: 'forbidden', name: 'Made-up Name' }, { kind: 'finding', field: 'findings', code: 'uncited' }, { kind: 'sentence', field: 'plain', code: 'forbidden' }, null]);
+    expect(got).toEqual([
+      { kind: 'name', field: 'candidates', code: 'forbidden', name: 'Made-up Name', symbol: null },
+      { kind: 'finding', field: 'findings', code: 'uncited', url: null },
+      { kind: 'sentence', field: 'plain', code: 'forbidden', text: null },
+      { kind: null, field: null, code: null, text: null },
+    ]);
+    expect(workOf({ links: [{ symbol: 'ETN', passed: 'yes' }] })).toEqual({ queries: [], links: [{ name: null, symbol: 'ETN', passed: false, code: null, findingId: null, url: null }] });
+    expect(undefinedPathsOf([got, workOf({ links: [{}] }), removedOf(undefined)])).toEqual([]);
+  });
+});
+
 describe('the run tags (internal; rule 10: one name, run)', () => {
   it('a call and a search: model, tokens, cost, attempts, searches, times, method and prompt', () => {
     expect(runOf({ kind: 'link', universe, turn: TURN, retrieval: TALLY, elapsedMs: 9876.5, stepNumber: 2 })).toEqual({
@@ -561,13 +575,13 @@ describe('the run tags (internal; rule 10: one name, run)', () => {
 // ── what a player may read ──────────────────────────────────────────────────
 
 describe('what a player may read: no run tags, no work, no removed text, name or link (ruling Q-B)', () => {
-  const PLANTS = ['REMOVED-SENTINEL-1', 'REMOVED-SENTINEL-2', 'REMOVED-SENTINEL-3', 'REMOVED-SENTINEL-4', 'REMOVED-SENTINEL-5', 'REMOVED-SENTINEL-6', 'model-sentinel-1'];
+  const PLANTS = ['REMOVED-SENTINEL-1', 'REMOVED-SENTINEL-2', 'REMOVED-SENTINEL-3', 'REMOVED-SENTINEL-4', 'REMOVED-SENTINEL-5', 'REMOVED-SENTINEL-6', 'REMOVED-SENTINEL-10', 'model-sentinel-1'];
   const planted = () => {
     const h = ideaHistory();
     const checked = {
       removedSentences: [
         { kind: 'sentence', field: 'plain', code: 'forbidden', text: 'REMOVED-SENTINEL-1 made-up sentence.' },
-        { kind: 'name', field: 'candidates', code: 'forbidden', name: 'REMOVED-SENTINEL-2 Corp' },
+        { kind: 'name', field: 'candidates', code: 'forbidden', name: 'REMOVED-SENTINEL-2 Corp', symbol: 'REMOVED-SENTINEL-10' },
         { kind: 'finding', field: 'findings', code: 'uncited', url: 'https://news.example.com/REMOVED-SENTINEL-3' },
         { kind: 'question', field: 'question', code: 'length', text: 'REMOVED-SENTINEL-4?' },
       ],

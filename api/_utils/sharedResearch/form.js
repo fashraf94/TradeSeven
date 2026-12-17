@@ -463,6 +463,11 @@ const nameRemovedNoteOf = (why, field) => ({ code: `name_removed:${why}`, field,
 const notesOfRemoved = (removed, field) => removed.map((code) => ({ code: `sentence_removed:${code}`, field, reason: REMOVED_REASONS[code] }));
 /** Beta task 2.2 (rulings Q-B, Q-C): keptLinesOf's removed units, one entry per note notesOfRemoved writes, in its order. */
 const removedSentencesOf = (removedText, field) => removedText.map(({ code, text }) => ({ kind: 'sentence', field, code, text }));
+/**
+ * Beta task 2.2 (ruling Q-D, "as written"; review EVR-A3): a removed company name as the model wrote it, its symbol beside
+ * it, each null when it is not text. The check read the name cleaned and cut (companyOf); the entry keeps what was written.
+ */
+const writtenNameOf = (raw) => ({ name: typeof raw?.name === 'string' ? raw.name : null, symbol: typeof raw?.symbol === 'string' ? raw.symbol : null });
 
 // ── this step's findings: screened, then the step's own validator ───────────
 
@@ -917,7 +922,7 @@ function passOneOf(kind, output, x) {
     const why = wordsFailOf(c.name, { partnerName });
     if (!why) return c;
     notes.push(nameRemovedNoteOf(why, 'candidates'));
-    removed.push({ kind: 'name', field: 'candidates', code: why, name: c.name });
+    removed.push({ kind: 'name', field: 'candidates', code: why, ...writtenNameOf(raw) });
     return { name: '', symbol: null };
   };
   const lineOf = (text, field, opts = {}) => {
@@ -1297,7 +1302,7 @@ function passTwoOf(kind, output, x) {
         const why = c.symbol ? null : wordsFailOf(name, { partnerName });
         if (why) {
           notes.push(nameRemovedNoteOf(why, 'peers'));
-          removed.push({ kind: 'name', field: 'peers', code: why, name });
+          removed.push({ kind: 'name', field: 'peers', code: why, ...writtenNameOf(raw) });
         }
         dropped.push({ name: why ? null : name, symbol: c.symbol, reason });
       };
@@ -1345,8 +1350,9 @@ function passTwoOf(kind, output, x) {
  *   Beta task 2.2 (the event record; rulings Q-B, Q-C, Q-D and section 3), both INTERNAL — never stored on the form,
  *   never shown, never a step's words: `removedSentences`, what this step's checks took out, one entry per note that
  *   says so and in the notes' order — a sentence `{ kind: 'sentence', field, code, text }` (keptLinesOf), a company name
- *   `{ kind: 'name', field, code, name }`, a finding screenedFindingsOf dropped `{ kind: 'finding', field: 'findings',
- *   code, url }` (its cited item's link, or null; no text) — and the question a check refused, `{ kind: 'question',
+ *   `{ kind: 'name', field, code, name, symbol }` (both as the model wrote them), a finding screenedFindingsOf dropped
+ *   `{ kind: 'finding', field: 'findings', code, url }` (its cited item's link, or null; no text) — and the question a
+ *   check refused, `{ kind: 'question',
  *   field: 'question', code, text }`, which no note names. A finding validatedOf drops is not in it (the ruling names
  *   screenedFindingsOf). `linkChecks`, each candidate link a pass-1 step tested, in order: `{ name, symbol, passed, code,
  *   findingId, url }` — `passed` is the link check's own answer (linkOf), with LINK_REASONS' key as `code` when it is
