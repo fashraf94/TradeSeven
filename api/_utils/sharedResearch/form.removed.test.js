@@ -82,6 +82,15 @@ describe('checkFormTurn: removedSentences, one entry beside each removal note, i
     expect(sentence).toEqual({ kind: 'sentence', field: 'plain', code: sentence.code, text: 'You should buy Eaton now.' });
   });
 
+  it('a candidate\'s line on what it sells: the sentence its check took out, under candidates', () => {
+    const sells = { ...eaton, sells: 'Eaton sells switchgear that data center builders pay for. You should buy Eaton now.' };
+    const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [sells] }), ctxOf({ form: sentenceForm(), observation: OBS, items: [item(1)] }));
+    expect(r.ok).toBe(true);
+    expect(r.form.candidates.map((c) => c.sells)).toEqual(['Eaton sells switchgear that data center builders pay for.']);
+    expect(r.removedSentences).toEqual([{ kind: 'sentence', field: 'candidates', code: 'forbidden', text: 'You should buy Eaton now.' }]);
+    expect(asNotes(r.removedSentences)).toEqual(removalNotesOf(r.notes).map(({ code, field }) => ({ code, field })));
+  });
+
   it('nothing taken out: an empty list (never a missing one)', () => {
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [eaton] }), ctxOf({ form: sentenceForm(), observation: OBS, items: [item(1)] }));
     expect(r.ok).toBe(true);
