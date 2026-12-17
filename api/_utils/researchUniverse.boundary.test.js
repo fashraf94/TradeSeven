@@ -48,8 +48,10 @@
 // (api/_utils/dailyBars/dailyBarsImportGuard.test.js) fails when any file outside the task imports ANY file of the
 // library, so a reach through the nightly run is caught there, and it pins the list module's importers by name, so a
 // new library file importing it by a bare './list.js' (which names no folder) is caught there too. The run stop 1 probe (scripts/daily-bars-probe.mjs: run
-// by hand, read-only, never scheduled) also reads the list through the module. Session 2 adds the backfill script and
-// its test here, and the count script if it names the list, in their own commit.
+// by hand, read-only, never scheduled) also reads the list through the module. Session 2 adds, in their own commit, the
+// backfill (scripts/daily-bars-backfill.mjs: run by hand once, after the founder's go at run stop 2, into the same
+// store) and the morning count (scripts/daily-bars-count.mjs: run by hand, read-only), each naming the list module;
+// their tests do not.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -143,6 +145,8 @@ const DAILY_LIST_NAMERS = new Set([
   'api/_utils/dailyBars/dailyBarsImportGuard.test.js', // the library's guard pins who imports it
   'scripts/daily-bars-probe.mjs', // run stop 1's probe: hand-run, read-only
   'scripts/daily-bars-probe.test.js',
+  'scripts/daily-bars-backfill.mjs', // session 2's backfill: hand-run once, at run stop 2
+  'scripts/daily-bars-count.mjs', // session 2's morning count: hand-run, read-only
   'api/_utils/researchUniverse.boundary.test.js', // this file
 ]);
 const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !DAILY_LIST_NAMERS.has(f.path)).map((f) => f.path);
