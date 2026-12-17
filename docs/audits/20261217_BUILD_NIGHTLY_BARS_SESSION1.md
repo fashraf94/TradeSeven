@@ -16,9 +16,9 @@
 | CONFIRMED / PARTLY / REFUTED | 17 CONFIRMED, 16 PARTLY, 4 REFUTED (table below). |
 | Fixed | 27, in `6539cd885`. The rest are reported, with the reason, under "Not fixed". |
 | Mutation battery | 140 planted on the fixed code. 112 killed, 24 survived, 4 equivalent. Each survivor got a row and was planted again: every one is now killed, the two race mutants on the emulator. The reviewers found 5 more defects in the fixes; all are fixed. |
-| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | PENDING |
-| Emulator suite (`npm run test:rules`) | PENDING |
-| Lint gate; `vite build` | PENDING |
+| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On `1014684bb`: **exit 0. Test Files 1,836 passed, 16 skipped (1,852). Tests 46,449 passed, 231 skipped (46,680).** 540 s. Every file of the task was collected and passed. |
+| Emulator suite (`npm run test:rules`) | On `1014684bb`: exit 0, 51 files, 937 tests. `dailyBarsStore` 11 of 11; `dailyBarsDenials` 26 of 26. |
+| Lint gate; `vite build` | On `1014684bb`: the lint gate is clean. The build's 65 assets, the CSS included, are byte-identical to main's. |
 
 ## The findings, the refuters' verdicts, and what was done
 
@@ -145,4 +145,16 @@ Two mutation reviewers worked on fresh archives of `6539cd885` (the fixes above)
 
 ## The tail
 
-PENDING
+Every check ran on `1014684bb`, the code as pushed. The only commit after it fills in this report.
+
+- **`origin/main`** was fetched again before the push. It was still `6d0d9822`, so nothing was merged in.
+- **Full suite:** WSL, a private worktree at `1014684bb`. The install matches the lockfile (`6d01297094c2`). Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under the shared suite lock.
+  - Exit 0. Test Files: 1,836 passed, 16 skipped (1,852). Tests: 46,449 passed, 231 skipped (46,680).
+- **Emulator suite:** exit 0, 51 files, 937 tests.
+- **Lint gate:** clean.
+- **`vite build`:** the asset list (hash, size, name) is identical to main's at `6d0d9822`: 65 assets, the one CSS file `index-DXxojBT9.css` included.
+- **The game untouched (§3.5):**
+  - `git diff origin/main...HEAD` over the rankings job, the evidence sweep, `setupEvaluator/`, `setupEvidence/`, the row mapper, the calendar, the lists and the indicator code is empty.
+  - The static import closure of `compute-rankings.js`, `setup-evidence-sweep.js` and `setupEvaluator/` is 33 files, with none unresolved. **None of the 39 files this branch changes is in it.**
+  - The 21 golden and sweep test files ran in WSL on main and on the branch (`6539cd885`): 914 rows, and every one passed on both. The only name that differs between the two runs is one row whose title prints the current time.
+- **The switch off:** the real cron, unmocked, answers `{ skipped: true }`, with spies set before any module of the graph is imported. It takes no Firebase handle, makes no request, never reads the key, and prints nothing.
