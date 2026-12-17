@@ -37,6 +37,15 @@
 // Beta task 1.3 (the wider stock list for invited players; the founder's ruling 5) adds EXACTLY this one: the exam's
 // report (scripts/experiments/.../report.mjs: researchNameOf, so a research company on a form's lines prints with its
 // name, as a game company does). A read-only script of the exam; no route, job or screen imports it.
+//
+// Beta task 5.1 (the nightly prices; the founder's ruling Q-1 of 16 Dec 2026) adds EXACTLY these two: the nightly
+// list module (api/_utils/dailyBars/list.js: the directory's symbols and each stock's sector, through
+// researchSectorOf) and its test. THIS IS THE FIRST SCHEDULED READER OF THE RESEARCH LIST: a nightly job
+// (api/cron/daily-bars.js, dark behind DAILY_BARS_ENABLED) keeps the vendor's daily prices for the list's stocks and,
+// from session 2, their risk facts, and NOTHING ELSE: no rank, no pin, no Wire hash, no screen, no agent. No game job
+// and no agent reads the list through it: the founder's guard row below fails when any file outside the task's files
+// names the list module. Session 2 adds the backfill script and its test here, and the count script if it names the
+// list, in their own commit.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -80,6 +89,9 @@ const ALLOWED = new Set([
   'scripts/experiments/agent-evals/e2-research-exam/fetchMarketSnapshot.mjs',
   // Beta task 1.3: the exam's report names a research company on a form's lines (the founder's ruling 5).
   'scripts/experiments/agent-evals/e2-research-exam/report.mjs',
+  // Beta task 5.1 (ruling Q-1): the nightly prices' list, the first scheduled reader of the research list, and its test.
+  'api/_utils/dailyBars/list.js',
+  'api/_utils/dailyBars/list.test.js',
 ]);
 
 /** Build 3b: the switch's own name, set aside before the scan (see the header). */
@@ -115,6 +127,13 @@ const MEASURES_ALLOWED = new Set([
   'scripts/research-stock.test.js',
   'api/_utils/researchUniverse.boundary.test.js',
 ]);
+
+/** Beta task 5.1 (ruling Q-1): the nightly list module, named only by the task's own files and this file. */
+const DAILY_LIST_NAMES = /dailyBars[\\/]list\b/i;
+const isDailyBarsTaskFile = (p) => p.startsWith('api/_utils/dailyBars/') || /^api\/cron\/daily-bars(?:\.[a-z]+)?\.(?:test\.)?js$/.test(p)
+  || /^scripts\/daily-bars-[a-z-]+\.(?:mjs|test\.js)$/.test(p) || /^test\/rules\/dailyBars[A-Za-z]+\.rules\.mjs$/.test(p)
+  || p === 'api/_utils/researchUniverse.boundary.test.js';
+const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !isDailyBarsTaskFile(f.path)).map((f) => f.path);
 
 function walk(rel, out) {
   for (const ent of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
@@ -225,6 +244,32 @@ describe('nothing outside the two modules and their tests names them', () => {
   });
   it('Build 2: finds no other file naming the per-stock math (the rankings job and the research modules only)', () => {
     expect(offendersIn(scanned, MEASURES_ALLOWED, MEASURES_NAMES)).toEqual([]);
+  });
+  it('Beta task 5.1 (ruling Q-1, the founder\'s row): nothing outside the task\'s files imports the nightly list module', () => {
+    expect(dailyListOffendersIn(scanned)).toEqual([]);
+    expect(scanned.filter((f) => DAILY_LIST_NAMES.test(f.text)).length).toBeGreaterThan(1);
+  });
+});
+
+describe('Beta task 5.1 (ruling Q-1): the nightly list module\'s row catches each way in (planted)', () => {
+  it.each([
+    ['a game job importing it', 'api/cron/compute-rankings.js', "import { LIST_STOCKS } from '../_utils/dailyBars/list.js';"],
+    ['an agent importing it', 'api/agent/zz.js', "const m = await import('../_utils/dailyBars/list.js');"],
+    ['a screen importing it without its extension', 'src/components/zz.jsx', "import { KEPT_SYMBOLS } from '../../api/_utils/dailyBars/list';"],
+    ['a case variant (Windows resolves it)', 'api/zz.js', "import x from './_utils/DailyBars/List.js';"],
+    ['a require', 'api/zz.cjs', "const l = require('./_utils/dailyBars/list');"],
+    ['a script that is not the task\'s', 'scripts/zz-readout.mjs', "import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';"],
+  ])('%s', (_title, p, text) => {
+    expect(dailyListOffendersIn([{ path: p, text }])).toEqual([p]);
+  });
+  it('passes the task\'s own files', () => {
+    const own = ['api/_utils/dailyBars/run.js', 'api/cron/daily-bars.js', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js', 'test/rules/dailyBarsStore.rules.mjs'];
+    expect(dailyListOffendersIn(own.map((p) => ({ path: p, text: "import { LIST_STOCKS } from './dailyBars/list.js';" })))).toEqual([]);
+  });
+  it('the list module and its test are listed by name, and no other file of the task is', () => {
+    expect(ALLOWED.has('api/_utils/dailyBars/list.js')).toBe(true);
+    expect(ALLOWED.has('api/_utils/dailyBars/list.test.js')).toBe(true);
+    expect([...ALLOWED].filter((p) => /dailyBars|daily-bars/i.test(p))).toEqual(['api/_utils/dailyBars/list.js', 'api/_utils/dailyBars/list.test.js']);
   });
 });
 
