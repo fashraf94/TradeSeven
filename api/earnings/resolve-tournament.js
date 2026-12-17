@@ -15,6 +15,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getEarningsResult } from './_helpers/getEarningsResult.js';
 import { safeParseDate, toYYYYMMDD } from '../../src/utils/dateUtils.js';
 import { sanitizeDocumentId } from '../_utils/sanitizeInput.js';
+import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 
 // Structured logging helper with timestamps and consistent prefixes
 const LOG_PREFIX = '[EarningsResolution]';
@@ -171,22 +172,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // Simple auth check for cron security
-  const authHeader = req.headers.authorization;
-  const cronSecret = process.env.CRON_SECRET;
-
-  // If CRON_SECRET is configured, require it (but allow local testing without it)
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    // Also check for Vercel cron header or test mode
-    const isVercelCron = req.headers['x-vercel-cron'] === '1';
-    const isTestMode = req.query.testMode === 'true';
-    if (!isVercelCron && !isTestMode) {
-      logWarn('AUTH', 'Unauthorized resolution attempt');
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    if (isTestMode) {
-      logInfo('AUTH', 'Test mode enabled - auth bypassed');
-    }
+  // Open paid routes fix, row D (17 Dec 2026): the admin secret only, by header or Bearer. The old check
+  // admitted ?testMode=true and the x-vercel-cron header (and ?force=true re-resolves results); no
+  // schedule calls this route.
+  if (!requireAdminSecret(req, res)) {
+    logWarn('AUTH', 'Unauthorized resolution attempt');
+    return;
   }
 
   logInfo('START', '========================================');

@@ -6,6 +6,7 @@
  */
 
 import { applySecurityMiddleware } from '../_utils/security.js';
+import { requireAdminSecret, getAdminSecret } from '../_utils/adminSecretAuth.js';
 
 export default async function handler(req, res) {
   // Security middleware - higher rate limit for cron
@@ -19,17 +20,10 @@ export default async function handler(req, res) {
 
   const { days = 7 } = req.query;
 
-  // Auth check for cron
-  const authHeader = req.headers.authorization;
-  const cronSecret = process.env.CRON_SECRET;
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const isTestMode = req.query.testMode === 'true';
-
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    if (!isVercelCron && !isTestMode) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-  }
+  // Open paid routes fix, row D (17 Dec 2026): the admin secret only, by header or Bearer. The old
+  // check admitted anyone with ?testMode=true or the x-vercel-cron header, and no one at all was
+  // checked when CRON_SECRET was unset. No schedule calls this route.
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     console.log(`[verify-calendar] Starting batch verification for next ${days} days`);
@@ -61,8 +55,10 @@ export default async function handler(req, res) {
 
     for (const symbol of stocksToVerify) {
       try {
+        // verify-stock answers only the admin secret (row B): pass it on.
         const verifyResponse = await fetch(
-          `${getBaseUrl(req)}/api/earnings/verify-stock?symbol=${symbol}&quarters=12`
+          `${getBaseUrl(req)}/api/earnings/verify-stock?symbol=${symbol}&quarters=12`,
+          { headers: { Authorization: `Bearer ${getAdminSecret()}` } }
         );
         const verifyData = await verifyResponse.json();
 
