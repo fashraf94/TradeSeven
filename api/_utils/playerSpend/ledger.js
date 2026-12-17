@@ -7,39 +7,62 @@
 // THE RULES IT HOLDS
 //   - The limit holds at the charge, never at an estimate. A reservation sets aside the MOST its call can cost: every
 //     model attempt at its priced ceilings (spend.js maxCallChargeMicros, rounded UP to the micro-dollar), plus
-//     SEARCH_SET_ASIDE_USD for each search the step may make. A refusal writes nothing.
+//     SEARCH_SET_ASIDE_USD for each search the step may make. A call states its cache use and its server tools, as
+//     spend.js's calls do; what the price table cannot price (a 1-hour cache write, a server tool) is refused as
+//     pricing_unsupported, never reserved too low. A refusal writes nothing.
 //   - A cost we cannot know is charged at its maximum, never at zero: an attempt with unreadable usage, a search that
 //     reports no cost, and a reservation never settled (the player's next reservation settles it once it is
 //     STALE_AFTER_MS old). Room is released only by a recorded real charge, or by a release, which a caller may make
 //     only where no model call and no search was made (it must say so: modelCalls 0 and searches 0).
-//   - A charge above the set-aside is recorded as it is and flagged (CHARGE_ABOVE_RESERVATION), never clamped.
+//   - A charge above the set-aside is recorded as it is and flagged (CHARGE_ABOVE_RESERVATION), never clamped. So is
+//     a settlement that arrives after the sweep charged its reservation in full: what it cost above that maximum is
+//     added to the operation and to its month, flagged, once.
 //   - Money is whole nano-dollars (spend.js's arithmetic, through money.js). A charge is never rounded down. This module
 //     calls no rounding function of its own.
-//   - The limit is the set in force (limits.js PLAYER_SPEND_LIMITS), passed in and defaulting to it: never a figure the
-//     ledger stored. A lowered set applies from the next reservation; a month already above it is refused until the
-//     month rolls over; nothing already settled is rewritten.
+//   - The limit a reservation is held to is the set in force (limits.js PLAYER_SPEND_LIMITS), passed in and defaulting
+//     to it: never a figure the ledger stored. A lowered set applies from the next reservation; a month already above
+//     it is refused until the month rolls over; nothing already settled is rewritten. Each reservation writes the set's
+//     figures onto its month, so the month's own record of a line's limit is the set in force at its last reservation:
+//     a settlement reads that record only to split its charge between the line and the reserve, and never admits.
 //   - Borrowing: a reservation draws on its own line's room first, then on the reserve's, never on another line's. The
-//     month's total is checked on its own. A settlement charges the line's part first, then the reserve's.
+//     month's total is checked on its own. A settlement charges its line first (what the reservation took from the
+//     line, then any room the line has left by then), and the reserve only with the rest: the reserve is not drawn
+//     on while the line still has room.
 //   - The month is the Eastern calendar month. A clock behind the stored month refuses a reservation; a settlement always
 //     settles against its operation's own month (the current one, last month, or, if older, the operation alone).
 //   - Order of a reservation's checks: the master switch, then a replay, then the money. A stopped switch refuses even
 //     the replay of an open reservation, so a stop can never be stepped round by sending the same id again.
 //   - No result carries a dollar figure. Only the reader (monthViewOf) shows money, and it is for us, never a player.
 //
+// FOR THE CALLER (session 2 wires the research form; in session 1 nothing calls this)
+//   - The codes are the ledger's own; the form maps them to what the player is told. paid_calls_stopped: the approved
+//     research_paused line. month_limit: the approved month_limit line. open_full: the existing step_in_flight answer
+//     ("A step is already running for this investigation."), never admitted. The rest (op_id_conflict,
+//     op_already_closed, model_unpriced, pricing_unsupported, clock_behind_spend_month, spend_state_invalid) are
+//     faults on our side, not the player's: the form chooses their line in session 2, with no dollar figure.
+//   - A failed read of the master switch is not an answer: it throws, the caller's transaction fails, and no call is
+//     made. The form chooses what the player sees for it in session 2.
+//   - Usage is { inputTokens, outputTokens, cacheReadTokens?, cacheWriteTokens? }, exactly those keys. Any other shape
+//     (the model adapter's own { input, output }, for one) is unreadable and charged at the attempt's maximum, so the
+//     caller maps it.
+//   - A settlement should arrive within STALE_AFTER_MS of its reservation, or the player's next reservation charges it
+//     in full first (a later settlement then adds only what it cost above that).
+//
 // THE STORE (store.js writes exactly these shapes)
 //   playerSpend/{uid}              { v, uid, current, lastMonth, open, updatedAt }
 //     current / lastMonth          a month: { month, limitSet: { name, version }, limitSetsSeen, limitUsd,
 //                                  reserveLimitUsd, reservedUsd, settledUsd, lines, flags }; reservedUsd is the open
 //                                  reservations' maxima, settledUsd what the settled calls cost
-//     lines.<line>                 { limitUsd, calls, reservedUsd, settledUsd, reservedFromReserveUsd,
-//                                  settledFromReserveUsd }: all of the line's calls, wherever their money came from,
-//                                  and the part of it the reserve carried
+//     lines.<line>                 { limitUsd, reservations, reservedUsd, settledUsd, reservedFromReserveUsd,
+//                                  settledFromReserveUsd }: all of the line's reservations and charges, wherever their
+//                                  money came from, and the part of it the reserve carried
 //     open                         { <opId>: { line, month, maxUsd, fromReserveUsd, reservedAt } }, at most OPEN_MAX
 //   playerSpend/{uid}/ops/{opId}   one reservation, created once: who, what, the most it could cost and how that was
-//                                  split, then how it closed (settled, released, or charged in full when stale)
+//                                  split, then how it closed (settled, released, or charged in full when stale, and
+//                                  then what a late settlement cost above that, if anything)
 
 import {
-  nanosOf, usdOf, incurredChargeNanos, maxCallChargeMicros, spendMonthOf, isInstant, OP_ID,
+  nanosOf, usdOf, incurredChargeNanos, maxCallChargeMicros, spendMonthOf, isInstant, OP_ID, NANOS_PER_MICRO, PRICED_CACHE_TTLS,
 } from './money.js';
 import { priceUsage, MODEL_PRICE_TABLE_VERSION } from '../modelPriceTable.js';
 import {
@@ -56,11 +79,15 @@ export const OP_STATES = Object.freeze(['reserved', 'settled', 'released']);
 export const CLOSED_BY = Object.freeze(['settle', 'release', 'stale_sweep']);
 /** The reasons a reservation is refused (nothing is written for any of them). */
 export const RESERVE_REFUSALS = Object.freeze([
-  'paid_calls_stopped', 'op_id_conflict', 'op_already_closed', 'model_unpriced', 'clock_behind_spend_month',
-  'spend_state_invalid', 'open_full', 'month_limit',
+  'paid_calls_stopped', 'op_id_conflict', 'op_already_closed', 'model_unpriced', 'pricing_unsupported',
+  'clock_behind_spend_month', 'spend_state_invalid', 'open_full', 'month_limit',
 ]);
 
-const NANOS_PER_MICRO = 1000;
+/** The keys a reservation's model states: its ceilings, its attempts, and its cache use and server tools (spend.js's). */
+const MODEL_KEYS = Object.freeze(['id', 'maxInputTokens', 'maxOutputTokens', 'attempts', 'cacheTtl', 'serverTools']);
+const CACHE_TTLS = Object.freeze(['none', '5m', '1h']);
+/** The keys of a usage this ledger can price: any other is a shape it does not know. */
+const USAGE_KEYS = Object.freeze(['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens']);
 const ATTEMPTS_MAX = 3;
 const SEARCHES_MAX = 10;
 const PARTS_MAX = 20;
@@ -108,7 +135,7 @@ export const callLinesOf = (set) => Object.keys(set.lines).filter((line) => line
 // ── a month ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const emptyLineOf = (limitUsd) => ({
-  limitUsd, calls: 0, reservedUsd: 0, settledUsd: 0, reservedFromReserveUsd: 0, settledFromReserveUsd: 0,
+  limitUsd, reservations: 0, reservedUsd: 0, settledUsd: 0, reservedFromReserveUsd: 0, settledFromReserveUsd: 0,
 });
 
 /** An empty month under a limit set. */
@@ -148,7 +175,7 @@ function underSet(rec, set) {
   };
 }
 
-const LINE_AMOUNTS = ['limitUsd', 'reservedUsd', 'settledUsd', 'reservedFromReserveUsd', 'settledFromReserveUsd'];
+const LINE_AMOUNTS = Object.freeze(['limitUsd', 'reservedUsd', 'settledUsd', 'reservedFromReserveUsd', 'settledFromReserveUsd']);
 
 /** What is wrong with a stored month, or null. Every figure must be exact, and the lines must add up to the totals. */
 function monthProblem(rec) {
@@ -163,7 +190,7 @@ function monthProblem(rec) {
   for (const [line, rows] of Object.entries(rec.lines)) {
     if (!NAME.test(line) || line === RESERVE_LINE || !isPlainObject(rows)) return `line ${line}`;
     for (const f of LINE_AMOUNTS) if (!isWholeUsd(rows[f])) return `${line}.${f}`;
-    if (!isCount(rows.calls)) return `${line}.calls`;
+    if (!isCount(rows.reservations)) return `${line}.reservations`;
     if (nanosOf(rows.reservedFromReserveUsd) > nanosOf(rows.reservedUsd)) return `${line}.reservedFromReserveUsd`;
     if (nanosOf(rows.settledFromReserveUsd) > nanosOf(rows.settledUsd)) return `${line}.settledFromReserveUsd`;
     reserved += nanosOf(rows.reservedUsd);
@@ -202,11 +229,14 @@ function stateAt(doc, month, set) {
   return { current: emptyMonthOf(month, set), lastMonth: doc.current, open: { ...doc.open } };
 }
 
+/** What a line's own amount carries this month, in nano-dollars: its reservations and charges, less the reserve's part. */
+const lineOwnUsedOf = (rows) => (nanosOf(rows.reservedUsd) - nanosOf(rows.reservedFromReserveUsd))
+  + (nanosOf(rows.settledUsd) - nanosOf(rows.settledFromReserveUsd));
+
 /** The room left, in nano-dollars: in the month's total, in the line's own amount, and in the reserve. */
 function roomOf(rec, set, line) {
   const rows = rec.lines[line];
-  const lineOwnUsed = (nanosOf(rows.reservedUsd) - nanosOf(rows.reservedFromReserveUsd))
-    + (nanosOf(rows.settledUsd) - nanosOf(rows.settledFromReserveUsd));
+  const lineOwnUsed = lineOwnUsedOf(rows);
   let reserveUsed = 0;
   for (const r of Object.values(rec.lines)) reserveUsed += nanosOf(r.reservedFromReserveUsd) + nanosOf(r.settledFromReserveUsd);
   return {
@@ -227,6 +257,7 @@ function opProblem(op, uid, opId) {
   if (!isWholeUsd(op.maxUsd) || !isWholeUsd(op.fromReserveUsd) || nanosOf(op.fromReserveUsd) > nanosOf(op.maxUsd)) return 'maximum';
   const m = op.model;
   if (!isPlainObject(m) || typeof m.id !== 'string' || !Number.isSafeInteger(m.attempts) || m.attempts < 1 || !isWholeUsd(m.attemptMaxUsd)) return 'model';
+  if (!PRICED_CACHE_TTLS.includes(m.cacheTtl) || !Array.isArray(m.serverTools) || m.serverTools.length !== 0) return 'model';
   const s = op.searches;
   if (!isPlainObject(s) || !isCount(s.count) || !isWholeUsd(s.setAsideUsd)) return 'searches';
   if (m.attempts * nanosOf(m.attemptMaxUsd) + s.count * nanosOf(s.setAsideUsd) !== nanosOf(op.maxUsd)) return 'the parts do not add up to the maximum';
@@ -238,31 +269,41 @@ function opProblem(op, uid, opId) {
 const matchesOpen = (op, e) => isPlainObject(e) && e.line === op.line && e.month === op.month
   && nanosOf(e.maxUsd) === nanosOf(op.maxUsd) && nanosOf(e.fromReserveUsd) === nanosOf(op.fromReserveUsd);
 
-/** The same reservation asked again: same session, line, purpose, model ceilings, attempts and searches. */
+/** The same reservation asked again: same session, line, purpose, model, ceilings, attempts, cache use, server tools and searches. */
 const sameReservation = (op, a) => op.sessionId === a.sessionId && op.line === a.line && op.purpose === a.purpose
   && op.model.id === a.model.id && op.model.maxInputTokens === a.model.maxInputTokens
   && op.model.maxOutputTokens === a.model.maxOutputTokens && op.model.attempts === a.model.attempts
+  && op.model.cacheTtl === a.model.cacheTtl && JSON.stringify(op.model.serverTools) === JSON.stringify(a.model.serverTools)
   && op.searches.count === a.searches;
 
-/** A charge split as a settlement takes it: the line's own part first, the rest from the reserve. */
-function splitOf(op, chargeNanos) {
+/**
+ * A charge split as a settlement takes it: its line first (what the reservation took from the line, then any room the
+ * line has left by then, against the month's own record of the line's limit), and the reserve only with the rest.
+ * `rows` is the line's record in the operation's month, its reservation still in it; null (a month the ledger no
+ * longer holds) leaves no further room.
+ */
+function splitOf(op, chargeNanos, rows) {
   const fromLine = nanosOf(op.maxUsd) - nanosOf(op.fromReserveUsd);
-  const linePart = minNanos(chargeNanos, fromLine);
+  const lineRoom = rows ? maxNanos(0, nanosOf(rows.limitUsd) - lineOwnUsedOf(rows)) : 0;
+  const linePart = minNanos(chargeNanos, fromLine + lineRoom);
   return { linePart, reservePart: chargeNanos - linePart };
 }
 
-/** A month with one operation's reservation turned into its charge, or null if a figure would go below zero. */
+/**
+ * A month with one operation's reservation turned into its charge, with the reserve's part of that charge; null if a
+ * figure would go below zero.
+ */
 function chargedInto(rec, op, chargeNanos, marks) {
   const max = nanosOf(op.maxUsd);
   const fromReserve = nanosOf(op.fromReserveUsd);
-  const { reservePart } = splitOf(op, chargeNanos);
   const rows = rec.lines[op.line];
   if (!rows) return null;
+  const { reservePart } = splitOf(op, chargeNanos, rows);
   const reserved = nanosOf(rows.reservedUsd) - max;
   const reservedFromReserve = nanosOf(rows.reservedFromReserveUsd) - fromReserve;
   const monthReserved = nanosOf(rec.reservedUsd) - max;
   if (reserved < 0 || reservedFromReserve < 0 || monthReserved < 0) return null;
-  return {
+  const charged = {
     ...rec,
     reservedUsd: usdOf(monthReserved),
     settledUsd: usdOf(nanosOf(rec.settledUsd) + chargeNanos),
@@ -282,6 +323,7 @@ function chargedInto(rec, op, chargeNanos, marks) {
       unknownParts: rec.flags.unknownParts + marks.unknownParts,
     },
   };
+  return { rec: charged, reservePart };
 }
 
 /**
@@ -292,20 +334,24 @@ function closedState(state, op, chargeNanos, marks) {
   const open = { ...state.open };
   delete open[op.opId];
   if (op.month === state.current.month) {
-    const current = chargedInto(state.current, op, chargeNanos, marks);
-    return current ? { state: { ...state, current, open }, where: 'current' } : null;
+    const c = chargedInto(state.current, op, chargeNanos, marks);
+    return c ? { state: { ...state, current: c.rec, open }, where: 'current', reservePart: c.reservePart } : null;
   }
   if (state.lastMonth && op.month === state.lastMonth.month) {
-    const lastMonth = chargedInto(state.lastMonth, op, chargeNanos, marks);
-    return lastMonth ? { state: { ...state, lastMonth, open }, where: 'last' } : null;
+    const c = chargedInto(state.lastMonth, op, chargeNanos, marks);
+    return c ? { state: { ...state, lastMonth: c.rec, open }, where: 'last', reservePart: c.reservePart } : null;
   }
-  return { state: { ...state, open }, where: 'retired' };
+  return { state: { ...state, open }, where: 'retired', reservePart: splitOf(op, chargeNanos, null).reservePart };
 }
 
 // ── what a call cost ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Usage the ledger can price: whole token counts, and at least one input token (a call always reads its prompt). */
-const isReadableUsage = (u) => isPlainObject(u) && Number.isSafeInteger(u.inputTokens) && u.inputTokens >= 1
+/**
+ * Usage the ledger can price: exactly USAGE_KEYS (a key it does not know may be a cost it would miss), whole token
+ * counts, and at least one input token (a call always reads its prompt).
+ */
+const isReadableUsage = (u) => isPlainObject(u) && Object.keys(u).every((k) => USAGE_KEYS.includes(k))
+  && Number.isSafeInteger(u.inputTokens) && u.inputTokens >= 1
   && isCount(u.outputTokens) && [u.cacheReadTokens, u.cacheWriteTokens].every((x) => x === undefined || isCount(x));
 
 /** One model attempt's charge: its usage priced by the table, or (unreadable, unpriced) the attempt's maximum. */
@@ -361,9 +407,8 @@ const staleChargeOf = (op) => ({
   above: null,
 });
 
-/** The operation's record once closed. */
-function closedOpPatchOf(op, charge, closedBy, nowIso) {
-  const { reservePart } = splitOf(op, charge.nanos);
+/** The operation's record once closed; `reservePart` is the reserve's part of the charge, as its month took it. */
+function closedOpPatchOf(op, charge, closedBy, nowIso, reservePart) {
   return {
     state: closedBy === 'release' ? 'released' : 'settled',
     closedBy,
@@ -388,7 +433,7 @@ const sameCharge = (op, charge) => nanosOf(op.chargeUsd) === charge.nanos && nan
 // ── the arguments ────────────────────────────────────────────────────────────────────────────────────────────────
 
 function checkedIds(fn, { uid, opId, nowIso }) {
-  if (!isUid(uid)) throw new Error(`${fn}: uid must be the signed-in player's id`);
+  if (!isUid(uid)) throw new Error(`${fn}: uid must be a player's id (1 to 128 characters, no slash); the caller takes it from the signed-in request`);
   if (typeof opId !== 'string' || !OP_ID.test(opId)) throw new Error(`${fn}: opId must be a safe document id`);
   if (!isInstant(nowIso)) throw new Error(`${fn}: nowIso must be an ISO instant with its offset`);
 }
@@ -401,6 +446,10 @@ function checkedReserveArgs(args, set) {
   if (a.sessionId !== null && (typeof a.sessionId !== 'string' || !OP_ID.test(a.sessionId))) throw new Error('reservePlayerSpend: sessionId must be a safe id, or null');
   const m = a.model;
   if (!isPlainObject(m) || typeof m.id !== 'string' || m.id.length === 0) throw new Error('reservePlayerSpend: model.id is required');
+  const unknownKeys = Object.keys(m).filter((k) => !MODEL_KEYS.includes(k));
+  if (unknownKeys.length > 0) throw new Error(`reservePlayerSpend: model states keys this ledger does not know: ${unknownKeys.join(', ')}`);
+  if (!CACHE_TTLS.includes(m.cacheTtl)) throw new Error("reservePlayerSpend: model.cacheTtl must be stated: 'none', '5m' or '1h'");
+  if (!Array.isArray(m.serverTools) || !m.serverTools.every((t) => typeof t === 'string' && t.length > 0)) throw new Error('reservePlayerSpend: model.serverTools must be stated: an array of tool names, [] for none');
   if (![m.maxInputTokens, m.maxOutputTokens].every((t) => Number.isSafeInteger(t) && t >= 1)) throw new Error('reservePlayerSpend: model.maxInputTokens and model.maxOutputTokens must be whole numbers of tokens, at least one');
   if (!Number.isSafeInteger(m.attempts) || m.attempts < 1 || m.attempts > ATTEMPTS_MAX) throw new Error(`reservePlayerSpend: model.attempts must be 1 to ${ATTEMPTS_MAX}`);
   if (!Number.isSafeInteger(a.searches) || a.searches < 0 || a.searches > SEARCHES_MAX) throw new Error(`reservePlayerSpend: searches must be 0 to ${SEARCHES_MAX}`);
@@ -438,7 +487,7 @@ export function staleOpenIdsOf(ledger, nowIso) {
  * Plan a reservation. Pure.
  * @param {{ ledger: object|null, op: object|null, staleOps?: object, switchState: { running: boolean, state: string } }} read
  *   what the transaction read: the ledger, this operation, every stale open operation (by id), the master switch
- * @param {{ uid, opId, line, purpose, sessionId, model: { id, maxInputTokens, maxOutputTokens, attempts }, searches, nowIso }} args
+ * @param {{ uid, opId, line, purpose, sessionId, model: { id, maxInputTokens, maxOutputTokens, attempts, cacheTtl, serverTools }, searches, nowIso }} args
  * @param {object} [set] the limit set (default: the set in force)
  * @returns {{ result: object, ledger: object|null, opDoc: object|null, stalePatches: object }}
  */
@@ -455,6 +504,9 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
   }
   const attemptMicros = maxCallChargeMicros({ modelId: a.model.id, maxInputTokens: a.model.maxInputTokens, maxOutputTokens: a.model.maxOutputTokens });
   if (attemptMicros === null) return refuse('model_unpriced', { modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION });
+  // What the price table cannot price is not reserved, as in spend.js: a 1-hour cache write, a server tool.
+  const unsupported = [...(PRICED_CACHE_TTLS.includes(a.model.cacheTtl) ? [] : ['cache_write_1h']), ...(a.model.serverTools.length > 0 ? ['server_tools'] : [])];
+  if (unsupported.length > 0) return refuse('pricing_unsupported', { unsupported, modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION });
   const attemptNanos = attemptMicros * NANOS_PER_MICRO;
   const setAsideNanos = nanosOf(SEARCH_SET_ASIDE_USD);
   const maxCharge = a.model.attempts * attemptNanos + a.searches * setAsideNanos;
@@ -478,7 +530,7 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
     const closed = closedState(state, stale, charge.nanos, { above: false, stale: true, unknownParts: charge.unknownParts });
     if (!closed) return refuse('spend_state_invalid', { why: `stale ${opId}` });
     state = closed.state;
-    stalePatches[opId] = closedOpPatchOf(stale, charge, 'stale_sweep', a.nowIso);
+    stalePatches[opId] = closedOpPatchOf(stale, charge, 'stale_sweep', a.nowIso, closed.reservePart);
   }
 
   // Still full after the sweep: refused, never admitted.
@@ -498,7 +550,7 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
       ...state.current.lines,
       [a.line]: {
         ...rows,
-        calls: rows.calls + 1,
+        reservations: rows.reservations + 1,
         reservedUsd: usdOf(nanosOf(rows.reservedUsd) + maxCharge),
         reservedFromReserveUsd: usdOf(nanosOf(rows.reservedFromReserveUsd) + fromReserve),
       },
@@ -517,7 +569,7 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
     purpose: a.purpose,
     month,
     limitSet: { name: set.name, version: set.version, totalUsd: set.totalUsd },
-    model: { id: a.model.id, maxInputTokens: a.model.maxInputTokens, maxOutputTokens: a.model.maxOutputTokens, attempts: a.model.attempts, attemptMaxUsd: usdOf(attemptNanos) },
+    model: { id: a.model.id, maxInputTokens: a.model.maxInputTokens, maxOutputTokens: a.model.maxOutputTokens, attempts: a.model.attempts, cacheTtl: a.model.cacheTtl, serverTools: [...a.model.serverTools], attemptMaxUsd: usdOf(attemptNanos) },
     searches: { count: a.searches, setAsideUsd: usdOf(setAsideNanos) },
     priceTableVersion: MODEL_PRICE_TABLE_VERSION,
     maxUsd: usdOf(maxCharge),
@@ -536,12 +588,67 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
     searchesMade: null,
     unknownParts: null,
     chargeAboveReservation: null,
+    lateSettledAt: null,
   };
   return {
     result: { ok: true, idempotentReplay: false, opId: a.opId, month, line: a.line, fromReserve: fromReserve > 0, staleSettled: Object.keys(stalePatches).length },
     ledger: { v: PLAYER_SPEND_VERSION, uid: a.uid, current, lastMonth: state.lastMonth, open, updatedAt: a.nowIso },
     opDoc,
     stalePatches,
+  };
+}
+
+/**
+ * A settlement that arrives after a later reservation's sweep charged its reservation in full. At or below that
+ * maximum it is answered and nothing is written: nothing is charged twice. Above it, the difference is added to the
+ * operation and to its own month (its line first, as far as the line has room, then the reserve) and flagged, once;
+ * the same late settlement again is a replay, a different one a conflict. A release is answered and writes nothing.
+ */
+function planLateExcess(ledger, op, a, closedBy, charge, none) {
+  const answered = { ok: true, idempotentReplay: false, closedEarlier: 'stale_sweep', opId: a.opId, month: op.month };
+  if (typeof op.lateSettledAt === 'string') {
+    const same = closedBy === 'settle' && sameCharge(op, charge);
+    return none(same ? { ...answered, idempotentReplay: true } : { ok: false, code: 'op_id_conflict', opId: a.opId });
+  }
+  const excess = charge.nanos - nanosOf(op.chargeUsd);
+  if (closedBy !== 'settle' || excess <= 0) return none(answered);
+  if (ledger === null || ledger === undefined) return none({ ok: false, code: 'spend_state_invalid', why: 'no ledger', opId: a.opId });
+  const problem = ledgerProblem(ledger, a.uid);
+  if (problem) return none({ ok: false, code: 'spend_state_invalid', why: problem, opId: a.opId });
+  const where = op.month === ledger.current.month ? 'current' : (ledger.lastMonth?.month === op.month ? 'last' : 'retired');
+  const rec = where === 'current' ? ledger.current : (where === 'last' ? ledger.lastMonth : null);
+  const rows = rec ? rec.lines[op.line] : null;
+  if (rec && !rows) return none({ ok: false, code: 'spend_state_invalid', why: 'line', opId: a.opId });
+  const lineRoom = rows ? maxNanos(0, nanosOf(rows.limitUsd) - lineOwnUsedOf(rows)) : 0;
+  const reservePart = excess - minNanos(excess, lineRoom);
+  // The sweep counted every part as charged at its maximum; the settlement now says which were.
+  const unknownNow = rec ? rec.flags.unknownParts - (isCount(op.unknownParts) ? op.unknownParts : 0) + charge.unknownParts : 0;
+  if (unknownNow < 0) return none({ ok: false, code: 'spend_state_invalid', why: 'flags', opId: a.opId });
+  const marked = rec ? {
+    ...rec,
+    settledUsd: usdOf(nanosOf(rec.settledUsd) + excess),
+    lines: {
+      ...rec.lines,
+      [op.line]: { ...rows, settledUsd: usdOf(nanosOf(rows.settledUsd) + excess), settledFromReserveUsd: usdOf(nanosOf(rows.settledFromReserveUsd) + reservePart) },
+    },
+    flags: { ...rec.flags, chargeAboveReservation: rec.flags.chargeAboveReservation + 1, unknownParts: unknownNow },
+  } : null;
+  const months = where === 'current' ? { current: marked } : (where === 'last' ? { lastMonth: marked } : {});
+  return {
+    result: { ...answered, where, flags: [CHARGE_ABOVE_RESERVATION] },
+    ledger: { ...ledger, ...months, updatedAt: a.nowIso },
+    opPatch: {
+      chargeUsd: usdOf(charge.nanos),
+      modelChargeUsd: usdOf(charge.modelNanos),
+      searchChargeUsd: usdOf(charge.searchNanos),
+      chargeFromReserveUsd: usdOf(nanosOf(op.chargeFromReserveUsd) + reservePart),
+      attemptsMade: charge.attemptsMade,
+      searchesMade: charge.searchesMade,
+      unknownParts: charge.unknownParts,
+      chargeAboveReservation: charge.above,
+      lateSettledAt: a.nowIso,
+    },
+    above: charge.above,
   };
 }
 
@@ -552,8 +659,9 @@ function planClose({ ledger, op }, a, closedBy, chargeOf) {
   if (opProblem(op, a.uid, a.opId)) return none({ ok: false, code: 'spend_state_invalid', why: 'op', opId: a.opId });
   const charge = chargeOf(op);
   if (op.state !== 'reserved') {
-    // Charged in full by a later reservation's sweep: the late settlement is answered, and nothing is charged twice.
-    if (op.closedBy === 'stale_sweep') return none({ ok: true, idempotentReplay: false, closedEarlier: 'stale_sweep', opId: a.opId, month: op.month });
+    // Charged in full by a later reservation's sweep: the late settlement is answered, nothing is charged twice, and
+    // only what it cost ABOVE that maximum is recorded, flagged, once.
+    if (op.closedBy === 'stale_sweep') return planLateExcess(ledger, op, a, closedBy, charge, none);
     const same = op.closedBy === closedBy && sameCharge(op, charge);
     return none(same ? { ok: true, idempotentReplay: true, opId: a.opId, month: op.month } : { ok: false, code: 'op_id_conflict', opId: a.opId });
   }
@@ -570,7 +678,7 @@ function planClose({ ledger, op }, a, closedBy, chargeOf) {
       ...(charge.above ? { flags: [CHARGE_ABOVE_RESERVATION] } : {}),
     },
     ledger: { ...ledger, ...closed.state, updatedAt: a.nowIso },
-    opPatch: closedOpPatchOf(op, charge, closedBy, a.nowIso),
+    opPatch: closedOpPatchOf(op, charge, closedBy, a.nowIso, closed.reservePart),
     above: charge.above,
   };
 }
@@ -597,63 +705,86 @@ export function planRelease(read, args) {
 /**
  * One player's month, by line, rebuilt from the month's operations and checked against the ledger's own record of
  * that month when it still holds one (the current month or last month). Pure. For us, never for a player.
- * Refusals are not recorded: a refusal writes nothing (rule 3), so they cannot be counted here.
+ *   reservations     every reservation made in the month; of them settledSteps (settled by their caller),
+ *                    releasedSteps (released: no paid call made), staleAtMaximum (charged in full by a later sweep)
+ *                    and openSteps (still open)
+ *   attemptsMade, searchesMade  the model calls and the searches the settlements reported; a stale reservation's are
+ *                    not known (it is counted in staleAtMaximum, at its maximum)
+ *   forms            the forms (sessions) with a reservation in the month that was not released
+ *   limitUsd         the month's limit as its own record holds it (the set in force at its last reservation);
+ *                    limitUsdInForce the set passed in (default: the set in force), so a set changed since shows
+ *   unusedUsd        that limit less what the month settled and holds reserved, never below zero; overUsd what it
+ *                    went above it (a charge above its set-aside)
+ *   ledgerAgrees     the ledger's record of the month matches its operations: the totals, and by line the reservations,
+ *                    the money reserved and settled, and the reserve's part of each
+ * Refusals are not recorded: a refusal writes nothing (rule 3). store.js logs each one (PLAYER_SPEND_REFUSED), so they
+ * are counted from the logs.
  */
-export function monthViewOf({ uid, month, ledger, ops }) {
+export function monthViewOf({ uid, month, ledger, ops, set = PLAYER_SPEND_LIMITS }) {
   const rec = ledger?.current?.month === month ? ledger.current : (ledger?.lastMonth?.month === month ? ledger.lastMonth : null);
+  const newRow = () => ({
+    reservations: 0, settledSteps: 0, releasedSteps: 0, staleAtMaximum: 0, openSteps: 0, attemptsMade: 0, searchesMade: 0,
+    reserved: 0, settled: 0, reservedFromReserve: 0, settledFromReserve: 0, unknownParts: 0, chargeAboveReservation: 0, forms: new Set(),
+  });
   const lines = {};
-  const newRow = () => ({ calls: 0, attemptsMade: 0, searchesMade: 0, reserved: 0, settled: 0, fromReserve: 0, unknownParts: 0, chargeAboveReservation: 0, staleAtMaximum: 0, forms: new Set() });
   for (const line of Object.keys(rec?.lines ?? {})) lines[line] = newRow();
-  const forms = new Set();
+  const total = newRow();
   const open = [];
-  const total = { calls: 0, attemptsMade: 0, searchesMade: 0, reserved: 0, settled: 0, fromReserve: 0, unknownParts: 0, chargeAboveReservation: 0, staleAtMaximum: 0 };
   let latestSet = null;
   let latestAt = '';
   for (const op of ops) {
     if (!isPlainObject(op) || op.month !== month || op.uid !== uid) continue;
     const row = lines[op.line] ?? (lines[op.line] = newRow());
     const add = (k, v) => { row[k] += v; total[k] += v; };
-    add('calls', 1);
+    add('reservations', 1);
     if (op.state === 'reserved') {
+      add('openSteps', 1);
       add('reserved', nanosOf(op.maxUsd));
-      add('fromReserve', nanosOf(op.fromReserveUsd));
+      add('reservedFromReserve', nanosOf(op.fromReserveUsd));
       open.push({ opId: op.opId, line: op.line, reservedAt: op.reservedAt });
     } else {
+      add(op.state === 'released' ? 'releasedSteps' : (op.closedBy === 'stale_sweep' ? 'staleAtMaximum' : 'settledSteps'), 1);
       add('settled', nanosOf(op.chargeUsd));
-      add('fromReserve', nanosOf(op.chargeFromReserveUsd));
+      add('settledFromReserve', nanosOf(op.chargeFromReserveUsd));
       add('attemptsMade', isCount(op.attemptsMade) ? op.attemptsMade : 0);
       add('searchesMade', isCount(op.searchesMade) ? op.searchesMade : 0);
       add('unknownParts', isCount(op.unknownParts) ? op.unknownParts : 0);
       if (op.chargeAboveReservation) add('chargeAboveReservation', 1);
-      if (op.closedBy === 'stale_sweep') add('staleAtMaximum', 1);
     }
-    if (typeof op.sessionId === 'string') { row.forms.add(op.sessionId); forms.add(op.sessionId); }
+    if (typeof op.sessionId === 'string' && op.state !== 'released') { row.forms.add(op.sessionId); total.forms.add(op.sessionId); }
     if (typeof op.reservedAt === 'string' && op.reservedAt > latestAt) { latestAt = op.reservedAt; latestSet = op.limitSet ?? null; }
   }
-  const usdRow = (r) => ({
-    calls: r.calls, attemptsMade: r.attemptsMade, searchesMade: r.searchesMade,
-    reservedUsd: usdOf(r.reserved), settledUsd: usdOf(r.settled), fromReserveUsd: usdOf(r.fromReserve),
-    unknownParts: r.unknownParts, chargeAboveReservation: r.chargeAboveReservation, staleAtMaximum: r.staleAtMaximum,
+  const viewOf = (r) => ({
+    reservations: r.reservations, settledSteps: r.settledSteps, releasedSteps: r.releasedSteps, staleAtMaximum: r.staleAtMaximum,
+    openSteps: r.openSteps, attemptsMade: r.attemptsMade, searchesMade: r.searchesMade, forms: r.forms.size,
+    reservedUsd: usdOf(r.reserved), settledUsd: usdOf(r.settled), fromReserveUsd: usdOf(r.reservedFromReserve + r.settledFromReserve),
+    unknownParts: r.unknownParts, chargeAboveReservation: r.chargeAboveReservation,
   });
-  const byLine = Object.fromEntries(Object.entries(lines).map(([line, r]) => [line, { ...usdRow(r), forms: r.forms.size, limitUsd: rec?.lines?.[line]?.limitUsd ?? null }]));
-  const limitUsd = rec ? rec.limitUsd : (isWholeUsd(latestSet?.totalUsd) ? latestSet.totalUsd : null);
+  const byLine = Object.fromEntries(Object.entries(lines).map(([line, r]) => [line, { ...viewOf(r), limitUsd: rec?.lines?.[line]?.limitUsd ?? null }]));
+  const lineAgrees = (stored, r) => isPlainObject(stored) && stored.reservations === r.reservations
+    && nanosOf(stored.reservedUsd) === r.reserved && nanosOf(stored.settledUsd) === r.settled
+    && nanosOf(stored.reservedFromReserveUsd) === r.reservedFromReserve && nanosOf(stored.settledFromReserveUsd) === r.settledFromReserve;
   const ledgerAgrees = rec
     ? nanosOf(rec.reservedUsd) === total.reserved && nanosOf(rec.settledUsd) === total.settled
-      && Object.entries(rec.lines).every(([line, r]) => nanosOf(r.reservedUsd) === (lines[line]?.reserved ?? 0) && nanosOf(r.settledUsd) === (lines[line]?.settled ?? 0))
+      && Object.keys(lines).every((line) => lineAgrees(rec.lines[line], lines[line]))
     : null;
+  const limitUsd = rec ? rec.limitUsd : (isWholeUsd(latestSet?.totalUsd) ? latestSet.totalUsd : null);
+  const used = total.settled + total.reserved;
   return {
     uid,
     month,
     limitSet: rec ? rec.limitSet : latestSet,
     limitSetsSeen: rec ? rec.limitSetsSeen : null,
     limitUsd,
+    limitUsdInForce: limitSetProblem(set) ? null : set.totalUsd,
     reserveLimitUsd: rec ? rec.reserveLimitUsd : null,
-    totals: { ...usdRow(total), forms: forms.size },
+    totals: viewOf(total),
     lines: byLine,
     open: open.sort((x, y) => (x.reservedAt < y.reservedAt ? -1 : 1)),
-    unusedUsd: limitUsd === null ? null : usdOf(nanosOf(limitUsd) - total.settled - total.reserved),
+    unusedUsd: limitUsd === null ? null : usdOf(maxNanos(0, nanosOf(limitUsd) - used)),
+    overUsd: limitUsd === null ? null : usdOf(maxNanos(0, used - nanosOf(limitUsd))),
     ledgerAgrees,
     refusals: null,
-    refusalsNote: 'not recorded: a refusal writes nothing (rule 3)',
+    refusalsNote: 'not recorded: a refusal writes nothing (rule 3); each is logged as PLAYER_SPEND_REFUSED',
   };
 }

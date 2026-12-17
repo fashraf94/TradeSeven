@@ -7,8 +7,9 @@
 //   { paidCalls: 'running', ... }        running
 //   { paidCalls: 'stopped', ... }        stopped: the reservation is refused and nothing is written
 //   anything else                        malformed: refused, as stopped (a typo never means running)
-//   a failed read                        the read throws inside the transaction, so the transaction fails and the
-//                                        reservation is refused with nothing written
+//   a failed read                        not an answer: the read throws inside the caller's transaction, so the
+//                                        transaction fails, no reservation is made and nothing is written. It is not
+//                                        the paid_calls_stopped refusal; what the player sees for it is session 2's
 //
 // Its reach in this task: every call that reserves through the player's ledger (store.js reservePlayerSpend). Settling
 // and releasing never read it: what a call already cost is always recorded. Nothing in this module remembers a read.

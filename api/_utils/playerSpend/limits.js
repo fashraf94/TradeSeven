@@ -11,8 +11,8 @@
 // The lines (the mathematics owner's split, accepted by the founder):
 //   research_forms   the research form's paid steps (the only line with callers once session 2 wires the form)
 //   monitoring       stage 3's nightly check, ready but unused
-//   film_room        stage 8's idea review, ready but unused. Not the existing game's Film Room debrief (ruling 4)
-//   archetype        no amount of its own: it draws on the reserve only (ruling 5)
+//   film_room        stage 8's idea review, ready but unused. Not the existing game's Film Room debrief (ruling 3b)
+//   archetype        no amount of its own: it draws on the reserve only (ruling 4)
 //   reserve          no call is made on it. A line whose own room is spent borrows from it, never from another line
 //
 // No test but limits.pin.test.js repeats these figures: every other test derives its amounts from this module.
@@ -38,7 +38,7 @@ export const PLAYER_SPEND_LIMITS = PILOT_LIMITS;
 /** The line no call is made on: the others borrow from it when their own room is spent. */
 export const RESERVE_LINE = 'reserve';
 
-/** What each search a step may make is set aside at, before the step (ruling 6). A search reported above it is flagged. */
+/** What each search a step may make is set aside at, before the step (ruling 5). A search reported above it is flagged. */
 export const SEARCH_SET_ASIDE_USD = 0.012;
 
 /** An open reservation this old is settled at its maximum by the player's next reservation (a settlement that never came). */

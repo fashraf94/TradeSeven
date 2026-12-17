@@ -9,6 +9,9 @@
 // The races run on the second: two reservations at the total, two at the line and the reserve, a double tap, a
 // reservation beside a settlement, a stop between a reservation's reads and its commit, and a settlement that arrives
 // late beside the sweep that charged it in full, in both orders.
+// Every transaction here runs through strict(): the server SDK's rule that no read follows a write, which neither double
+// enforces. So every row also proves store.js reads everything before it writes, and two rows show what a caller that
+// breaks the calling rule gets.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
@@ -50,9 +53,26 @@ const DOUBLES = {
   },
 };
 
-const reserve = (env, over = {}, options) => env.db.runTransaction((tx) => reservePlayerSpend(tx, env.db, argsOf(over), options));
-const settle = (env, opId, { attempts = [usageOf()], searches = [0.005], nowIso = at(DEC, 20_000), uid = UID } = {}) => env.db.runTransaction((tx) => settlePlayerSpend(tx, env.db, { uid, opId, nowIso, attempts, searches }));
-const release = (env, opId, { nowIso = at(DEC, 20_000), uid = UID } = {}) => env.db.runTransaction((tx) => releasePlayerSpend(tx, env.db, { uid, opId, nowIso, modelCalls: 0, searches: 0 }));
+/** The server SDK's rule, which neither double enforces: in one transaction, no read after a write. */
+const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
+function strict(tx) {
+  let wrote = false;
+  return new Proxy(tx, {
+    get(target, key) {
+      const value = target[key];
+      if (typeof value !== 'function') return value;
+      return (...args) => {
+        if (key === 'get' && wrote) throw new Error(READ_AFTER_WRITE);
+        if (['set', 'update', 'create', 'delete'].includes(key)) wrote = true;
+        return value.apply(target, args);
+      };
+    },
+  });
+}
+
+const reserve = (env, over = {}, options) => env.db.runTransaction((tx) => reservePlayerSpend(strict(tx), env.db, argsOf(over), options));
+const settle = (env, opId, { attempts = [usageOf()], searches = [0.005], nowIso = at(DEC, 20_000), uid = UID } = {}) => env.db.runTransaction((tx) => settlePlayerSpend(strict(tx), env.db, { uid, opId, nowIso, attempts, searches }));
+const release = (env, opId, { nowIso = at(DEC, 20_000), uid = UID } = {}) => env.db.runTransaction((tx) => releasePlayerSpend(strict(tx), env.db, { uid, opId, nowIso, modelCalls: 0, searches: 0 }));
 
 /** The caller's transaction, every call it receives written down: `get <path>`, `set <path>`, … */
 function logged(tx, calls, { failGet = null } = {}) {
@@ -82,7 +102,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
     it('a reservation reads the switch, the ledger and the operation, then creates the operation and sets the ledger, as planned', async () => {
       const env = envOf();
       const calls = [];
-      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls), env.db, argsOf()));
+      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls), env.db, argsOf()));
       expect(calls).toEqual([`get ${SWITCH}`, `get ${LEDGER}`, `get ${opPath('op-1')}`, `create ${opPath('op-1')}`, `set ${LEDGER}`]);
       const plan = planReserve({ ledger: null, op: null, staleOps: {}, switchState: RUNNING }, argsOf());
       expect(result).toEqual(plan.result);
@@ -93,7 +113,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       const env = envOf();
       await reserve(env, { opId: 'lost' });
       const calls = [];
-      await env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls), env.db, argsOf({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) })));
+      await env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls), env.db, argsOf({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) })));
       expect(calls).toEqual([`get ${SWITCH}`, `get ${LEDGER}`, `get ${opPath('next')}`, `get ${opPath('lost')}`, `update ${opPath('lost')}`, `create ${opPath('next')}`, `set ${LEDGER}`]);
       expect(env.get(opPath('lost'))).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', chargeUsd: usd(STEP) });
     });
@@ -103,7 +123,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       await reserve(env, { opId: 'b' });
       for (const [fn, opId, extra] of [[settlePlayerSpend, 'a', { attempts: [usageOf()], searches: [0.004] }], [releasePlayerSpend, 'b', { modelCalls: 0, searches: 0 }]]) {
         const calls = [];
-        await env.db.runTransaction((tx) => fn(logged(tx, calls), env.db, { uid: UID, opId, nowIso: at(DEC, 9_000), ...extra }));
+        await env.db.runTransaction((tx) => fn(logged(strict(tx), calls), env.db, { uid: UID, opId, nowIso: at(DEC, 9_000), ...extra }));
         expect(calls).toEqual([`get ${LEDGER}`, `get ${opPath(opId)}`, `update ${opPath(opId)}`, `set ${LEDGER}`]);
         expect(readsBeforeWrites(calls)).toBe(true);
       }
@@ -122,6 +142,30 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
     });
   });
 
+  describe('the calling rule: one ledger call in a transaction, after the caller\'s reads and before its writes', () => {
+    it('a caller that writes before its ledger call fails on the server\'s rule, and nothing is written', async () => {
+      const env = envOf();
+      const before = env.snapshot();
+      await expect(env.db.runTransaction(async (tx) => {
+        const t = strict(tx);
+        t.set(ledgerRefOf(env.db, 'someone-else'), { note: 'the caller wrote first' });
+        return reservePlayerSpend(t, env.db, argsOf());
+      })).rejects.toThrow(READ_AFTER_WRITE);
+      expect(env.snapshot()).toBe(before);
+    });
+    it('two ledger calls in one transaction fail the same way: the second reads after the first wrote', async () => {
+      const env = envOf();
+      await reserve(env, { opId: 'a' });
+      const before = env.snapshot();
+      await expect(env.db.runTransaction(async (tx) => {
+        const t = strict(tx);
+        await reservePlayerSpend(t, env.db, argsOf({ opId: 'b' }));
+        return settlePlayerSpend(t, env.db, { uid: UID, opId: 'a', nowIso: DEC, attempts: [usageOf()], searches: [] });
+      })).rejects.toThrow(READ_AFTER_WRITE);
+      expect(env.snapshot()).toBe(before);
+    });
+  });
+
   describe('every refusal writes nothing', () => {
     const none = async () => {};
     const refusals = {
@@ -132,7 +176,11 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
         (env) => reserve(env, { opId: 'n' }),
       ],
       'a clock behind the month': [none, (env) => reserve(env, { opId: 'n', nowIso: NOV_LAST })],
-      'a model the table does not price': [none, (env) => reserve(env, { opId: 'n', model: { id: 'claude-nobody', maxInputTokens: 10, maxOutputTokens: 10, attempts: 1 } })],
+      'a model the table does not price': [none, (env) => reserve(env, { opId: 'n', model: { ...MODEL, id: 'claude-nobody', maxInputTokens: 10, maxOutputTokens: 10, attempts: 1 } })],
+      'a cache use the table does not price': [none, (env) => reserve(env, { opId: 'n', model: { ...MODEL, cacheTtl: '1h' } })],
+      'the open list full': [async (env) => {
+        for (let i = 0; i < OPEN_MAX; i += 1) await reserve(env, { opId: `o${i}`, searches: 0, model: { ...MODEL, attempts: 1 }, nowIso: at(DEC, i) });
+      }, (env) => reserve(env, { opId: 'n', nowIso: at(DEC, OPEN_MAX) })],
       'another call under a used id': [none, (env) => reserve(env, { opId: 'a', searches: 0 })],
       'a closed reservation asked again': [none, (env) => reserve(env, { opId: 'a', nowIso: DEC_FIRST })],
       'a ledger that is not as written': [async (env) => env.put(LEDGER, { ...env.get(LEDGER), uid: 'u2' }), (env) => reserve(env, { opId: 'n' })],
@@ -146,12 +194,18 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
         await settle(env, 'a', { nowIso: at(DEC_FIRST, 1000) });
         await setup(env);
         const before = env.snapshot();
-        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const logs = [];
+        vi.spyOn(console, 'error').mockImplementation((line) => { logs.push(line); });
+        vi.spyOn(console, 'warn').mockImplementation((line) => { logs.push(line); });
         const result = await run(env);
         expect(result.ok, JSON.stringify(result)).toBe(false);
         expect(env.snapshot()).toBe(before);
         expect(env.get(opPath('n'))).toBeUndefined();
-        spy.mockRestore();
+        // Logged once, with its code (or the state-invalid error), and with no dollar figure.
+        expect(logs, JSON.stringify(logs)).toHaveLength(1);
+        expect(logs[0]).toMatch(result.code === 'spend_state_invalid' ? /^\[PlayerSpend\] PLAYER_SPEND_STATE_INVALID / : new RegExp(`^\\[PlayerSpend\\] PLAYER_SPEND_REFUSED \\w+ ${result.code} ${UID} `));
+        expect(logs[0]).not.toMatch(/\d\.\d|\$|usd/i);
+        vi.restoreAllMocks();
       });
     }
   });
@@ -197,10 +251,19 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
     it('a failed read of the switch fails the reservation, and nothing is written', async () => {
       const env = envOf();
       const calls = [];
-      await expect(env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls, { failGet: SWITCH }), env.db, argsOf()))).rejects.toThrow('UNAVAILABLE');
+      await expect(env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls, { failGet: SWITCH }), env.db, argsOf()))).rejects.toThrow('UNAVAILABLE');
       expect(env.get(LEDGER)).toBeUndefined();
       expect(env.get(opPath('op-1'))).toBeUndefined();
-      expect(calls).toEqual([`get ${SWITCH}`]);
+      // The three first reads go out together; the switch's failure fails them all, and nothing is written.
+      expect(calls).toEqual([`get ${SWITCH}`, `get ${LEDGER}`, `get ${opPath('op-1')}`]);
+    });
+    it('a failed read after good ones fails the same way: no state of the switch is remembered to fall back on', async () => {
+      const env = envOf();
+      expect(await reserve(env, { opId: 'a', searches: 0 })).toMatchObject({ ok: true });
+      const before = env.snapshot();
+      await expect(env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), [], { failGet: SWITCH }), env.db, argsOf({ opId: 'b' })))).rejects.toThrow('UNAVAILABLE');
+      expect(env.snapshot()).toBe(before);
+      expect(env.get(opPath('b'))).toBeUndefined();
     });
   });
 
@@ -210,7 +273,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       await reserve(env, { opId: 'a' });
       const mine = JSON.stringify([env.get(LEDGER), env.get(opPath('a'))]);
       const calls = [];
-      await env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls), env.db, argsOf({ uid: 'u2', opId: 'a' })));
+      await env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls), env.db, argsOf({ uid: 'u2', opId: 'a' })));
       expect(calls.every((c) => !c.includes(`playerSpend/${UID}`))).toBe(true);
       expect(env.get('playerSpend/u2/ops/a')).toMatchObject({ uid: 'u2', state: 'reserved' });
       expect((await settle(env, 'a', { uid: 'u2' })).ok).toBe(true);
@@ -220,7 +283,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
     it('the paths are built from the caller\'s id: a malformed id never reaches a document', async () => {
       const env = envOf();
       const calls = [];
-      const inTx = (fn, args) => env.db.runTransaction((tx) => fn(logged(tx, calls), env.db, args));
+      const inTx = (fn, args) => env.db.runTransaction((tx) => fn(logged(strict(tx), calls), env.db, args));
       for (const uid of ['', 'a/b', '..', '__x__', 'u1/ops/a', undefined, 42]) {
         await expect(inTx(reservePlayerSpend, argsOf({ uid }))).rejects.toThrow(/uid/);
         const closing = { uid, opId: 'a', nowIso: DEC, attempts: [null], searches: [], modelCalls: 0 };
@@ -233,6 +296,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       }
       expect(calls, 'not one read or write was made at a path built from a malformed id').toEqual([]);
       expect(ledgerRefOf(env.db, 'u9').path).toBe('playerSpend/u9');
+      expect(ledgerRefOf(env.db, 'Ab9').path, 'the id exactly as given, its case kept').toBe('playerSpend/Ab9');
       expect(opRefOf(env.db, 'u9', 'x').path).toBe('playerSpend/u9/ops/x');
     });
   });
@@ -269,7 +333,7 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       const env = envOf();
       await fill(env, 1000);
       const calls = [];
-      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(tx, calls), env.db, argsOf({ opId: 'one-more', nowIso: at(DEC, STALE_AFTER_MS) })));
+      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls), env.db, argsOf({ opId: 'one-more', nowIso: at(DEC, STALE_AFTER_MS) })));
       expect(result).toMatchObject({ ok: true, opId: 'one-more', staleSettled: 1 });
       expect(calls.filter((c) => c.includes('/ops/o0'))).toEqual([`get ${opPath('o0')}`, `update ${opPath('o0')}`]);
       expect(readsBeforeWrites(calls)).toBe(true);
@@ -282,6 +346,17 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       expect(open).toContain('one-more');
       expect(env.get(opPath('o1')).state).toBe('reserved');
     });
+    it('two stale at once: both are read, both settled at their maximum, in the one reservation', async () => {
+      const env = envOf();
+      await reserve(env, { opId: 'l1' });
+      await reserve(env, { opId: 'l2', nowIso: at(DEC, 1000) });
+      const calls = [];
+      const result = await env.db.runTransaction((tx) => reservePlayerSpend(logged(strict(tx), calls), env.db, argsOf({ opId: 'n', nowIso: at(DEC, STALE_AFTER_MS + 1000) })));
+      expect(result).toMatchObject({ ok: true, staleSettled: 2 });
+      expect(calls.filter((c) => /\/ops\/l[12]$/.test(c)).sort()).toEqual([`get ${opPath('l1')}`, `get ${opPath('l2')}`, `update ${opPath('l1')}`, `update ${opPath('l2')}`]);
+      for (const id of ['l1', 'l2']) expect(env.get(opPath(id))).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', chargeUsd: usd(STEP) });
+      expect(Object.keys(env.get(LEDGER).open)).toEqual(['n']);
+    });
   });
 
   describe('the reader for us', () => {
@@ -292,10 +367,11 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       await reserve(env, { opId: 'b', sessionId: 's2', nowIso: at(DEC, 1000) });
       await reserve(env, { uid: 'u2', opId: 'z' });
       const view = await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12' });
-      expect(view).toMatchObject({ uid: UID, month: '2026-12', ledgerAgrees: true, refusals: null, limitUsd: SET.totalUsd });
-      expect(view.totals).toMatchObject({ calls: 2, forms: 2, reservedUsd: usd(STEP), settledUsd: usd(priced(usageOf()) + incurredChargeNanos(0.005)) });
+      expect(view).toMatchObject({ uid: UID, month: '2026-12', ledgerAgrees: true, refusals: null, limitUsd: SET.totalUsd, limitUsdInForce: SET.totalUsd });
+      expect(view.totals).toMatchObject({ reservations: 2, settledSteps: 1, openSteps: 1, forms: 2, reservedUsd: usd(STEP), settledUsd: usd(priced(usageOf()) + incurredChargeNanos(0.005)) });
       expect(view.open).toEqual([{ opId: 'b', line: 'research_forms', reservedAt: at(DEC, 1000) }]);
-      expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-11' })).totals.calls).toBe(0);
+      expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-11' })).totals.reservations).toBe(0);
+      expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12', limits: setOf({ totalUsd: usd(STEP) }) })).limitUsdInForce).toBe(usd(STEP));
       await expect(readPlayerSpendMonth(env.db, { uid: UID, month: '2026-13' })).rejects.toThrow(/YYYY-MM/);
     });
   });
@@ -339,9 +415,12 @@ describe('the races, on the barrier between a transaction\'s reads and its commi
     expect((await reserve(env, { opId: 'b' })).ok).toBe(true);
     const view = await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12' });
     expect(view.ledgerAgrees).toBe(true);
-    expect(view.totals).toMatchObject({ calls: 2, reservedUsd: usd(STEP), settledUsd: usd(priced(usageOf()) + incurredChargeNanos(0.005)) });
+    expect(view.totals).toMatchObject({ reservations: 2, reservedUsd: usd(STEP), settledUsd: usd(priced(usageOf()) + incurredChargeNanos(0.005)) });
   });
-  it('a stop written between a reservation\'s reads and its commit: the reservation retries, reads the stop, and writes nothing', async () => {
+  // On this double the reservation retries and reads the stop. On the server, the reservation's read of the switch holds
+  // the stop's write back until the reservation commits, so the stop lands just after it. Either way, no reservation
+  // commits after a stop it did not read.
+  it('a stop written between a reservation\'s reads and its commit: no reservation commits past it (here: it retries, reads the stop, writes nothing)', async () => {
     const env = envOf();
     env.raw.setBarrier(async () => { await env.put(SWITCH, { paidCalls: 'stopped' }); });
     expect(await reserve(env)).toEqual({ ok: false, code: 'paid_calls_stopped', switch: 'stopped' });

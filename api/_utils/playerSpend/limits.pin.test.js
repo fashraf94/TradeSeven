@@ -1,12 +1,14 @@
 // api/_utils/playerSpend/limits.pin.test.js
 //
-// THE ONE PIN of the player's monthly limit (beta task 2.3; the founder's ruling of 17 Dec 2026: "No test outside one
-// pin repeats the figures"). Every figure of the set in force, and the per-call constants beside it, is written here
-// and nowhere else in the tests: every other test derives its amounts from limits.js. A later release that changes the
-// limit changes limits.js and this file, and nothing else in the tests.
+// THE ONE PIN of the player's monthly limit (beta task 2.3; the plan thread's addition 1 of 17 Dec 2026: "No test
+// outside one pin repeats the figures"). Every figure of the set in force, and the per-call constants beside it, is
+// written here and nowhere else in the tests: every other test derives its amounts from limits.js. A later release
+// that changes the limit changes limits.js and this file, and nothing else in the tests.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   PILOT_LIMITS, PLAYER_SPEND_LIMITS, RESERVE_LINE, SEARCH_SET_ASIDE_USD, STALE_AFTER_MS, OPEN_MAX,
 } from './limits.js';
@@ -36,18 +38,29 @@ describe('the pilot\'s set, version 1', () => {
 });
 
 describe('the per-call constants', () => {
-  it('a search is set aside at $0.012 (ruling 6)', () => { expect(SEARCH_SET_ASIDE_USD).toBe(0.012); });
+  it('a search is set aside at $0.012 (ruling 5)', () => { expect(SEARCH_SET_ASIDE_USD).toBe(0.012); });
   it('an open reservation is stale after 10 minutes', () => { expect(STALE_AFTER_MS).toBe(600_000); });
   it('a player holds at most 20 reservations open', () => { expect(OPEN_MAX).toBe(20); });
 });
 
 describe('no other test repeats the figures', () => {
-  it('the other test files of the ledger, its fixtures and its denials test write none of the limit\'s figures', () => {
-    const here = new URL('.', import.meta.url);
-    const files = readdirSync(here).filter((f) => f.endsWith('.test.js') && f !== 'limits.pin.test.js').map((f) => new URL(f, here));
-    files.push(new URL('__fixtures__/spendFixtures.js', here), new URL('../../../test/rules/playerSpendDenials.rules.mjs', import.meta.url));
-    expect(files.length).toBe(6);
-    const FIGURE = /(?<![\d.])(2\.40?|4\.50?|1\.20?|1\.90?|0\.012|10\.00?)(?!\d)|totalUsd: 10\b/;
-    for (const f of files) expect(readFileSync(f, 'utf8'), f.pathname).not.toMatch(FIGURE);
-  });
+  it('no test that names the ledger, nor its fixtures, writes one of the limit\'s figures, in dollars or in nano-dollars', () => {
+    const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+    const HERE = fileURLToPath(new URL('.', import.meta.url));
+    const posix = (p) => p.split(sep).join('/');
+    // Every test under api/ and test/ that names the ledger (found, not listed, so a new one is held too), and every
+    // fixture of the ledger's folder.
+    const tests = ['api', 'test'].flatMap((d) => readdirSync(join(ROOT, d), { recursive: true }).map((f) => join(ROOT, d, String(f))))
+      .filter((f) => !posix(f).includes('/node_modules/') && /\.(test|rules)\.(c|m)?jsx?$/.test(f) && !f.endsWith('limits.pin.test.js'))
+      .filter((f) => readFileSync(f, 'utf8').includes('playerSpend'));
+    const fixtures = readdirSync(join(HERE, '__fixtures__')).map((f) => join(HERE, '__fixtures__', f));
+    const files = [...tests, ...fixtures].map((f) => posix(f.slice(ROOT.length)));
+    expect(files).toEqual(expect.arrayContaining([
+      'api/_utils/playerSpend/ledger.test.js', 'api/_utils/playerSpend/store.test.js', 'api/_utils/playerSpend/switch.test.js',
+      'api/_utils/playerSpend/dark.test.js', 'api/_utils/playerSpend/__fixtures__/spendFixtures.js', 'test/rules/playerSpendDenials.rules.mjs',
+    ]));
+    // The set's figures as dollars ($2.40, 4.5, .012 ...), as the total's key, and as whole nano-dollars.
+    const FIGURE = /(?<![\d.])(2\.40?|4\.50?|1\.20?|1\.90?|0?\.012|10\.00?)(?!\d)|totalUsd: 10\b|(?<![\d_])(2_?400_?000_?000|4_?500_?000_?000|1_?200_?000_?000|1_?900_?000_?000|10_?000_?000_?000|12_?000_?000)(?![\d_])/;
+    for (const f of files) expect(readFileSync(join(ROOT, f), 'utf8'), f).not.toMatch(FIGURE);
+  }, 60_000); // a walk of api/ and test/
 });

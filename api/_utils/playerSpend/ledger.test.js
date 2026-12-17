@@ -4,14 +4,17 @@
 // table; the figures themselves are pinned only in limits.pin.test.js. The plans run here on a small pure world that
 // applies what each plan says to write, as store.js does inside a transaction (store.test.js runs them in Firestore
 // doubles, races included).
-//   - a reservation: the most the call can cost, exactly; no dollar figure in any answer; the switch first, then a
-//     replay, then the money; every refusal writes nothing;
+//   - a reservation: the most the call can cost, exactly; no dollar figure in any answer (every answer in this file is
+//     scanned as the world applies it); the switch first, then a replay, then the money; every refusal writes nothing;
+//     a cache use or a server tool the table cannot price is refused;
 //   - the line, the reserve and the total: line first, then the reserve, never another line; the total on its own;
 //     exactly the limit is allowed;
 //   - a settlement: the difference released exactly, thirteen calls exact, never rounded down, an unknown part charged
-//     at its maximum, a part above its set-aside recorded as it is and flagged;
+//     at its maximum, a part above its set-aside recorded as it is and flagged; its line first, the reserve only with
+//     what the line has no room for by then;
 //   - a release only where no model call and no search was made;
-//   - a settlement that never arrives: charged in full by the next reservation, the late settlement answered;
+//   - a settlement that never arrives: charged in full by the next reservation; a late settlement answered, and what it
+//     cost above that maximum recorded and flagged, once;
 //   - the open list full; the Eastern month and a clock behind it; a lowered limit mid-month; a ledger that fails closed;
 //   - the reader for us.
 
@@ -22,15 +25,33 @@ import {
 } from './ledger.js';
 import { RESERVE_LINE, SEARCH_SET_ASIDE_USD, STALE_AFTER_MS, OPEN_MAX } from './limits.js';
 import { incurredChargeNanos } from './money.js';
+import { priceUsage } from '../modelPriceTable.js';
 import {
   SET, UID, MODEL, RUNNING, DEC, NOV_LAST, DEC_FIRST, ATTEMPT, SET_ASIDE, STEP, at, usd, N, argsOf, setOf, usageOf, priced,
   ledgerWith, lineLimit, reserveLimit,
 } from './__fixtures__/spendFixtures.js';
 
-/** A pure world: the ledger and the operations, changed only by what each plan says to write. */
+/**
+ * No answer carries a dollar figure: not in dollars, not in whole nano-dollars, at any depth. The only numbers an
+ * answer may carry are two counts (stale reservations settled, parts charged at their maximum) and the price table's
+ * version; no string in it reads as a figure.
+ */
+const ANSWER_COUNTS = new Set(['staleSettled', 'unknownParts', 'priceTableVersion']);
+function expectNoFigure(answer) {
+  const numbersIn = (v, path = '') => (typeof v === 'number' ? [path] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => numbersIn(x, path ? `${path}.${k}` : k)) : []);
+  const figuresIn = (v) => (typeof v === 'string' ? (/\d\.\d|\$/.test(v) ? [v] : []) : v && typeof v === 'object' ? Object.values(v).flatMap(figuresIn) : []);
+  expect(JSON.stringify(answer)).not.toMatch(/usd|nano|dollar/i);
+  expect(numbersIn(answer).filter((k) => !ANSWER_COUNTS.has(k)), JSON.stringify(answer)).toEqual([]);
+  expect(figuresIn(answer), JSON.stringify(answer)).toEqual([]);
+}
+
+/** A pure world: the ledger and the operations, changed only by what each plan says to write. Every answer is scanned. */
 function world({ ledger = null, ops = {} } = {}) {
   const w = { ledger, ops: { ...ops }, writes: 0 };
+  Object.defineProperty(w, 'answers', { value: 0, writable: true, enumerable: false }); // not part of what the world holds
   const apply = (plan, opId) => {
+    expectNoFigure(plan.result);
+    w.answers += 1;
     if (!plan.ledger) return plan;
     w.writes += 1;
     w.ledger = plan.ledger;
@@ -64,7 +85,8 @@ describe('a reservation sets aside the most the call can cost', () => {
       fromLineUsd: usd(STEP), fromReserveUsd: 0, state: 'reserved', reservedAt: DEC, closedBy: null, chargeUsd: null,
     });
     expect(w.cur()).toMatchObject({ month: '2026-12', limitSet: { name: SET.name, version: SET.version }, limitUsd: SET.totalUsd, reservedUsd: usd(STEP), settledUsd: 0 });
-    expect(w.line()).toEqual({ limitUsd: SET.lines.research_forms, calls: 1, reservedUsd: usd(STEP), settledUsd: 0, reservedFromReserveUsd: 0, settledFromReserveUsd: 0 });
+    expect(w.line()).toEqual({ limitUsd: SET.lines.research_forms, reservations: 1, reservedUsd: usd(STEP), settledUsd: 0, reservedFromReserveUsd: 0, settledFromReserveUsd: 0 });
+    expect(w.ops['op-1'].model).toMatchObject({ cacheTtl: MODEL.cacheTtl, serverTools: [] });
     expect(w.ledger.open).toEqual({ 'op-1': { line: 'research_forms', month: '2026-12', maxUsd: usd(STEP), fromReserveUsd: 0, reservedAt: DEC } });
     expect(Object.keys(w.cur().lines)).toEqual(callLinesOf(SET));
   });
@@ -75,33 +97,44 @@ describe('a reservation sets aside the most the call can cost', () => {
     expect(N(w.ops.a.maxUsd)).toBe(MODEL.attempts * ATTEMPT);
     expect(N(w.ops.b.maxUsd)).toBe(ATTEMPT);
   });
-  it('no answer carries a dollar figure: not a reservation, a replay, a refusal, a settlement or a release', () => {
+  it('no answer carries a dollar figure: a reservation, a replay, each refusal, a sweep, a settlement above its set-aside, a late one, a release', () => {
     const w = world();
     const answers = [w.reserve().result, w.reserve().result, w.reserve({ opId: 'x', model: { ...MODEL, id: 'no-such-model' } }).result,
-      w.reserve({ opId: 'y' }, { switchState: { running: false, state: 'stopped' } }).result, w.settle('op-1').result];
+      w.reserve({ opId: 'y' }, { switchState: { running: false, state: 'stopped' } }).result, w.reserve({ opId: 'z', model: { ...MODEL, cacheTtl: '1h' } }).result,
+      w.settle('op-1', { attempts: [null, null, null], searches: [null] }).result];
     w.reserve({ opId: 'r' });
     answers.push(w.release('r').result, w.settle('op-1').result, w.reserve({ opId: 'big' }, { set: setOf({ totalUsd: usd(STEP) }) }).result);
-    // No figure at all, in dollars or in whole nano-dollars, at any depth: the only numbers an answer may carry are two
-    // counts (stale reservations settled, parts charged at their maximum) and the price table's version.
-    const COUNTS = new Set(['staleSettled', 'unknownParts', 'priceTableVersion']);
-    const numbersIn = (v, at = '') => (typeof v === 'number' ? [at] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => numbersIn(x, at ? `${at}.${k}` : k)) : []);
-    const figuresIn = (v) => (typeof v === 'string' ? (/\d\.\d|\$/.test(v) ? [v] : []) : v && typeof v === 'object' ? Object.values(v).flatMap(figuresIn) : []);
-    for (const a of answers) {
-      expect(JSON.stringify(a)).not.toMatch(/usd|nano|dollar/i);
-      expect(numbersIn(a).filter((k) => !COUNTS.has(k)), JSON.stringify(a)).toEqual([]);
-      expect(figuresIn(a), JSON.stringify(a)).toEqual([]);
-    }
+    w.reserve({ opId: 'lost', nowIso: at(DEC, 1) });
+    answers.push(w.reserve({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS + 1) }).result, w.settle('lost', { nowIso: at(DEC, STALE_AFTER_MS + 2) }).result,
+      w.settle('lost', { attempts: [usageOf()], searches: [usd(STEP)], nowIso: at(DEC, STALE_AFTER_MS + 3) }).result,
+      w.settle('next', { nowIso: '2027-01-01T05:00:00.000Z' }).result);
+    for (const a of answers) expectNoFigure(a);
+    expect(answers.map((a) => a.code ?? a.where ?? a.closedEarlier ?? (a.idempotentReplay ? 'replay' : 'reserved'))).toEqual([
+      'reserved', 'replay', 'model_unpriced', 'paid_calls_stopped', 'pricing_unsupported', 'current', 'current', 'op_id_conflict', 'month_limit',
+      'reserved', 'stale_sweep', 'current', 'current',
+    ]);
+    expect(w.answers, 'two reservations made between, scanned as well').toBe(answers.length + 2);
   });
   it('a model the price table does not know is refused, and nothing is written', () => {
     const w = world();
     expect(w.reserve({ model: { ...MODEL, id: 'claude-unknown' } }).result).toMatchObject({ ok: false, code: 'model_unpriced', modelId: 'claude-unknown' });
     expect(w.writes).toBe(0);
   });
+  it('a 1-hour cache write or a server tool, which the table cannot price, is refused as spend.js refuses it, and nothing is written', () => {
+    const w = world();
+    expect(w.reserve({ model: { ...MODEL, cacheTtl: '1h' } }).result).toMatchObject({ ok: false, code: 'pricing_unsupported', unsupported: ['cache_write_1h'] });
+    expect(w.reserve({ model: { ...MODEL, serverTools: ['web_search'] } }).result).toMatchObject({ ok: false, code: 'pricing_unsupported', unsupported: ['server_tools'] });
+    expect(w.reserve({ model: { ...MODEL, cacheTtl: '1h', serverTools: ['web_search'] } }).result).toMatchObject({ unsupported: ['cache_write_1h', 'server_tools'] });
+    expect(w.writes).toBe(0);
+    for (const cacheTtl of ['none', '5m']) expect(world().reserve({ model: { ...MODEL, cacheTtl } }).result.ok, cacheTtl).toBe(true);
+  });
   it('malformed arguments throw before anything is planned', () => {
     const w = world();
     for (const over of [{ uid: '' }, { uid: 'a/b' }, { uid: '__x__' }, { opId: '../x' }, { line: RESERVE_LINE }, { line: 'desks' }, { purpose: '' },
       { sessionId: undefined }, { model: { ...MODEL, attempts: 0 } }, { model: { ...MODEL, maxInputTokens: 0 } }, { searches: -1 }, { searches: 1.5 },
-      { nowIso: '2026-12-17T15:00:00' }]) {
+      { nowIso: '2026-12-17T15:00:00' }, { model: { ...MODEL, cacheTtl: undefined } }, { model: { ...MODEL, cacheTtl: '10m' } },
+      { model: { ...MODEL, serverTools: undefined } }, { model: { ...MODEL, serverTools: [''] } }, { model: { ...MODEL, serverTools: 'web_search' } },
+      { model: { ...MODEL, cacheTtlMinutes: 60 } }]) {
       expect(() => w.reserve(over), JSON.stringify(over)).toThrow();
     }
     expect(w.writes).toBe(0);
@@ -126,7 +159,8 @@ describe('the order of a reservation\'s checks: the switch, then a replay, then 
     w.reserve();
     const before = JSON.stringify(w.ledger);
     expect(w.reserve().result).toEqual({ ok: true, idempotentReplay: true, opId: 'op-1', month: '2026-12', line: 'research_forms' });
-    for (const over of [{ searches: 0 }, { sessionId: 's2' }, { purpose: 'form_read' }, { line: 'monitoring' }, { model: { ...MODEL, attempts: 1 } }, { model: { ...MODEL, maxOutputTokens: 300 } }]) {
+    for (const over of [{ searches: 0 }, { sessionId: 's2' }, { purpose: 'form_read' }, { line: 'monitoring' }, { model: { ...MODEL, attempts: 1 } }, { model: { ...MODEL, maxOutputTokens: 300 } },
+      { model: { ...MODEL, id: 'claude-haiku-4-5' } }, { model: { ...MODEL, maxInputTokens: MODEL.maxInputTokens + 1 } }, { model: { ...MODEL, cacheTtl: '5m' } }]) {
       expect(w.reserve(over).result, JSON.stringify(over)).toEqual({ ok: false, code: 'op_id_conflict' });
     }
     expect(JSON.stringify(w.ledger)).toBe(before);
@@ -179,6 +213,12 @@ describe('the line, then the reserve, never another line; the month\'s total on 
     const lineShort = setOf({ lines: { research_forms: usd(STEP - 1000), [RESERVE_LINE]: usd(999) } });
     expect(world().reserve({}, { set: lineShort }).result).toEqual({ ok: false, code: 'month_limit', why: 'line' });
   });
+  it('a line lowered below what it already carries: the step draws wholly on the reserve, and the month stays as written', () => {
+    const w = world({ ledger: ledgerWith({ research_forms: [5_000] }) });
+    expect(w.reserve({}, { set: setOf({ lines: { research_forms: usd(1_000) } }) }).result).toMatchObject({ ok: true, fromReserve: true });
+    expect(w.ops['op-1']).toMatchObject({ fromLineUsd: 0, fromReserveUsd: usd(STEP) });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
+  });
   it('a player whose month is nearly full is refused the next paid step and nothing is written; it resumes next month', () => {
     const nearlyFull = ledgerWith({ research_forms: [lineLimit('research_forms') + reserveLimit - 1, reserveLimit - 1] });
     const w = world({ ledger: nearlyFull });
@@ -216,11 +256,25 @@ describe('a settlement records what the call cost and releases the rest', () => 
     expect(N(w.line().settledUsd)).toBe(sum);
     expect(w.cur().reservedUsd).toBe(0);
   });
-  it('a charge is never rounded down: a fraction of a nano-dollar is charged as a whole one', () => {
+  it('a charge is never rounded down: a fraction of a nano-dollar is charged as a whole one, on the operation, the line and the month', () => {
     const w = world();
     w.reserve();
     w.settle('op-1', { attempts: [usageOf()], searches: [0.0050000004] });
     expect(N(w.ops['op-1'].searchChargeUsd)).toBe(5_000_001);
+    const charge = priced(usageOf()) + 5_000_001;
+    expect(charge % 1000, 'not a whole micro-dollar, so a rounding to the micro-dollar would show').not.toBe(0);
+    expect([N(w.ops['op-1'].chargeUsd), N(w.line().settledUsd), N(w.cur().settledUsd)]).toEqual([charge, charge, charge]);
+  });
+  it('cache reads and cache writes are each priced at their own rate', () => {
+    const w = world();
+    w.reserve();
+    const write = { inputTokens: 1_000, outputTokens: 100, cacheWriteTokens: 5_000 };
+    const read = { inputTokens: 1_000, outputTokens: 100, cacheReadTokens: 7_000 };
+    w.settle('op-1', { attempts: [write, read], searches: [] });
+    const chargeOf = (u) => incurredChargeNanos(priceUsage(MODEL.id, { input_tokens: u.inputTokens, output_tokens: u.outputTokens, cache_read_input_tokens: u.cacheReadTokens ?? 0, cache_creation_input_tokens: u.cacheWriteTokens ?? 0 }).estUsd);
+    expect(chargeOf(write)).not.toBe(chargeOf({ inputTokens: 1_000, outputTokens: 100, cacheReadTokens: 5_000 }));
+    expect(N(w.ops['op-1'].modelChargeUsd)).toBe(chargeOf(write) + chargeOf(read));
+    expect(w.ops['op-1'].unknownParts).toBe(0);
   });
   it('an attempt the price table no longer prices (its model gone since the reservation) is charged at its maximum, never at zero', () => {
     const w = world();
@@ -231,7 +285,9 @@ describe('a settlement records what the call cost and releases the rest', () => 
     expect(N(w.ops['op-1'].chargeUsd)).toBe(ATTEMPT + incurredChargeNanos(0.004));
   });
   it('an attempt whose usage cannot be read, and a search that reports no cost, are each charged at their maximum', () => {
-    for (const attempt of [null, undefined, {}, { inputTokens: '9000', outputTokens: 10 }, { inputTokens: 0, outputTokens: 10 }, { inputTokens: 10.5, outputTokens: 1 }, { inputTokens: 10, outputTokens: 1, cacheReadTokens: -1 }]) {
+    for (const attempt of [null, undefined, {}, { inputTokens: '9000', outputTokens: 10 }, { inputTokens: 0, outputTokens: 10 }, { inputTokens: 10.5, outputTokens: 1 }, { inputTokens: 10, outputTokens: 1, cacheReadTokens: -1 },
+      // a shape this ledger does not know: the model adapter's own, and a key that may be a cost it would miss
+      { input: 9_000, output: 700 }, { inputTokens: 9_000, outputTokens: 700, cacheWrite1hTokens: 5_000 }]) {
       const w = world();
       w.reserve();
       w.settle('op-1', { attempts: [attempt], searches: [0.004] });
@@ -270,13 +326,25 @@ describe('a settlement records what the call cost and releases the rest', () => 
     expect(w.ops['op-1'].chargeAboveReservation).toEqual({ modelOverUsd: 0, searchOverUsd: usd(7) });
     expect(N(w.ops['op-1'].chargeUsd)).toBeLessThan(STEP);
   });
+  it('a settlement draws on the reserve only for what its line has no room for by then: room the line got back is used first', () => {
+    const w = world({ ledger: ledgerWith({ research_forms: [lineLimit('research_forms') - STEP - 1000] }) });
+    w.reserve({ opId: 'x' });
+    w.reserve({ opId: 'a' });
+    expect(w.ops.a).toMatchObject({ fromLineUsd: usd(1000), fromReserveUsd: usd(STEP - 1000) });
+    w.release('x');
+    w.settle('a', { attempts: [usageOf()], searches: [0.004] });
+    expect(w.ops.a.chargeFromReserveUsd).toBe(0);
+    expect(w.line()).toMatchObject({ reservedUsd: 0, reservedFromReserveUsd: 0, settledFromReserveUsd: 0 });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
+  });
   it('a settlement charges the line\'s part first, then the reserve\'s', () => {
     const w = world({ ledger: ledgerWith({ research_forms: [lineLimit('research_forms') - 1000] }) });
     w.reserve();
     w.settle('op-1', { attempts: [usageOf()], searches: [0.004] });
     const charge = priced(usageOf()) + incurredChargeNanos(0.004);
     expect(w.ops['op-1'].chargeFromReserveUsd).toBe(usd(charge - 1000));
-    expect(w.line()).toMatchObject({ settledFromReserveUsd: usd(charge - 1000), reservedFromReserveUsd: 0 });
+    expect(w.line()).toMatchObject({ settledFromReserveUsd: usd(charge - 1000), reservedFromReserveUsd: 0, reservedUsd: 0 });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
   });
   it('a replay of the same settlement is answered and writes nothing; a different one is a conflict', () => {
     const w = world();
@@ -328,9 +396,17 @@ describe('a settlement that never arrives stays charged in full', () => {
     expect(w.reserve({ opId: 'early', nowIso: at(DEC, STALE_AFTER_MS - 1) }).result.staleSettled).toBe(0);
     expect(w.ops.lost.state).toBe('reserved');
     expect(w.reserve({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) }).result).toMatchObject({ ok: true, staleSettled: 1 });
-    expect(w.ops.lost).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', closedAt: at(DEC, STALE_AFTER_MS), chargeUsd: usd(STEP), releasedUsd: 0, attemptsMade: null, unknownParts: MODEL.attempts + 1 });
+    expect(w.ops.lost).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', closedAt: at(DEC, STALE_AFTER_MS), chargeUsd: usd(STEP), releasedUsd: 0, attemptsMade: null, unknownParts: MODEL.attempts + 1, lateSettledAt: null });
     expect(Object.keys(w.ledger.open).sort()).toEqual(['early', 'next']);
     expect(w.cur()).toMatchObject({ reservedUsd: usd(2 * STEP), settledUsd: usd(STEP), flags: { staleAtMaximum: 1, chargeAboveReservation: 0, unknownParts: MODEL.attempts + 1 } });
+  });
+  it('a reservation that borrowed from the reserve is charged its whole maximum, the reserve carrying what it lent', () => {
+    const w = world({ ledger: ledgerWith({ research_forms: [lineLimit('research_forms') - 1000] }) });
+    w.reserve({ opId: 'lost' });
+    w.reserve({ opId: 'next', searches: 0, model: { ...MODEL, attempts: 1 }, line: 'monitoring', nowIso: at(DEC, STALE_AFTER_MS) });
+    expect(w.ops.lost).toMatchObject({ closedBy: 'stale_sweep', chargeUsd: usd(STEP), chargeFromReserveUsd: usd(STEP - 1000) });
+    expect(w.line()).toMatchObject({ reservedUsd: 0, settledFromReserveUsd: usd(STEP - 1000) });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
   });
   it('the late settlement is answered, and nothing is charged twice or written', () => {
     const w = world();
@@ -341,18 +417,68 @@ describe('a settlement that never arrives stays charged in full', () => {
     expect(w.release('lost').result).toMatchObject({ ok: true, closedEarlier: 'stale_sweep' });
     expect(JSON.stringify(w)).toBe(before);
   });
+  it('a late settlement that cost more than its maximum: the difference is added to its month and flagged, once', () => {
+    const w = world();
+    w.reserve({ opId: 'lost' });
+    w.reserve({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) });
+    const late = { attempts: [usageOf()], searches: [usd(STEP)], nowIso: at(DEC, STALE_AFTER_MS + 1) };
+    const searchNanos = incurredChargeNanos(usd(STEP));
+    const charge = priced(usageOf()) + searchNanos;
+    expect(w.settle('lost', late).result).toEqual({ ok: true, idempotentReplay: false, closedEarlier: 'stale_sweep', opId: 'lost', month: '2026-12', where: 'current', flags: [CHARGE_ABOVE_RESERVATION] });
+    expect(w.ops.lost).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', chargeUsd: usd(charge), attemptsMade: 1, searchesMade: 1, unknownParts: 0, lateSettledAt: late.nowIso });
+    expect(w.ops.lost.chargeAboveReservation).toEqual({ modelOverUsd: 0, searchOverUsd: usd(searchNanos - SET_ASIDE) });
+    expect(w.cur()).toMatchObject({ settledUsd: usd(charge), reservedUsd: usd(STEP), flags: { staleAtMaximum: 1, chargeAboveReservation: 1, unknownParts: 0 } });
+    expect(w.line()).toMatchObject({ settledUsd: usd(charge), settledFromReserveUsd: 0 });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
+    const before = JSON.stringify(w.ledger) + JSON.stringify(w.ops);
+    expect(w.settle('lost', late).result).toEqual({ ok: true, idempotentReplay: true, closedEarlier: 'stale_sweep', opId: 'lost', month: '2026-12' });
+    expect(w.settle('lost', { ...late, searches: [usd(2 * STEP)] }).result).toEqual({ ok: false, code: 'op_id_conflict', opId: 'lost' });
+    expect(w.release('lost').result).toEqual({ ok: false, code: 'op_id_conflict', opId: 'lost' });
+    expect(JSON.stringify(w.ledger) + JSON.stringify(w.ops)).toBe(before);
+    expect(monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: Object.values(w.ops) }).ledgerAgrees).toBe(true);
+  });
+  it('a late settlement above its maximum after the month rolled over is added to last month; older, to the operation alone', () => {
+    const w = world();
+    w.reserve({ opId: 'lost', nowIso: at(NOV_LAST, -STALE_AFTER_MS) });
+    w.reserve({ opId: 'next', nowIso: DEC_FIRST });
+    expect(w.ops.lost).toMatchObject({ month: '2026-11', closedBy: 'stale_sweep' });
+    const late = { attempts: [usageOf()], searches: [usd(STEP)], nowIso: at(DEC_FIRST, 1) };
+    expect(w.settle('lost', late).result).toMatchObject({ ok: true, where: 'last', flags: [CHARGE_ABOVE_RESERVATION] });
+    expect(w.ledger.lastMonth).toMatchObject({ settledUsd: usd(priced(usageOf()) + incurredChargeNanos(usd(STEP))), flags: { chargeAboveReservation: 1 } });
+    expect(w.cur()).toMatchObject({ settledUsd: 0, reservedUsd: usd(STEP) });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
+    const old = world();
+    old.reserve({ opId: 'sep', nowIso: '2026-09-15T15:00:00.000Z' });
+    old.reserve({ opId: 'oct', nowIso: '2026-10-15T15:00:00.000Z' });
+    old.reserve({ opId: 'dec', nowIso: DEC });
+    expect(old.ops.sep.closedBy).toBe('stale_sweep');
+    const months = JSON.stringify([old.ledger.current, old.ledger.lastMonth]);
+    expect(old.settle('sep', late).result).toMatchObject({ ok: true, where: 'retired' });
+    expect(N(old.ops.sep.chargeUsd)).toBe(priced(usageOf()) + incurredChargeNanos(usd(STEP)));
+    expect(JSON.stringify([old.ledger.current, old.ledger.lastMonth])).toBe(months);
+  });
   it('a refused reservation settles nothing: the sweep is part of the reservation it rides on', () => {
     const w = world();
     w.reserve({ opId: 'lost' });
     expect(w.reserve({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) }, { switchState: { running: false, state: 'stopped' } }).result.ok).toBe(false);
     expect(w.ops.lost.state).toBe('reserved');
+    // Refused only after the sweep was planned: the month's total has no room once the stale one is charged in full.
+    const before = JSON.stringify(w.ledger) + JSON.stringify(w.ops);
+    const tight = setOf({ totalUsd: usd(STEP) });
+    expect(w.reserve({ opId: 'big', nowIso: at(DEC, STALE_AFTER_MS) }, { set: tight }).result).toEqual({ ok: false, code: 'month_limit', why: 'total' });
+    const plan = planReserve({ ledger: w.ledger, op: null, staleOps: { lost: w.ops.lost }, switchState: RUNNING }, argsOf({ opId: 'big', nowIso: at(DEC, STALE_AFTER_MS) }), tight);
+    expect([plan.ledger, plan.opDoc, plan.stalePatches]).toEqual([null, null, {}]);
+    expect(JSON.stringify(w.ledger) + JSON.stringify(w.ops)).toBe(before);
     expect(() => planReserve({ ledger: w.ledger, op: null, staleOps: {}, switchState: RUNNING }, argsOf({ opId: 'n', nowIso: at(DEC, STALE_AFTER_MS) }))).toThrow(/was not read/);
   });
   it('a stale entry whose operation is missing or not open fails closed', () => {
     const w = world();
     w.reserve({ opId: 'lost' });
     const later = argsOf({ opId: 'n', nowIso: at(DEC, STALE_AFTER_MS) });
-    for (const stale of [null, { ...w.ops.lost, state: 'settled' }, { ...w.ops.lost, maxUsd: usd(STEP + 1000), model: { ...w.ops.lost.model } }]) {
+    const noCache = { ...w.ops.lost.model };
+    delete noCache.cacheTtl;
+    for (const stale of [null, { ...w.ops.lost, state: 'settled' }, { ...w.ops.lost, maxUsd: usd(STEP + 1000), model: { ...w.ops.lost.model } },
+      { ...w.ops.lost, model: noCache }, { ...w.ops.lost, model: { ...w.ops.lost.model, cacheTtl: '1h' } }, { ...w.ops.lost, model: { ...w.ops.lost.model, serverTools: ['web_search'] } }]) {
       expect(planReserve({ ledger: w.ledger, op: null, staleOps: { lost: stale }, switchState: RUNNING }, later).result).toMatchObject({ ok: false, code: 'spend_state_invalid' });
     }
   });
@@ -372,6 +498,11 @@ describe(`the open list holds at most ${OPEN_MAX}`, () => {
     for (let i = 0; i < OPEN_MAX; i += 1) w.reserve({ opId: `o${i}`, searches: 0, model: { ...MODEL, attempts: 1 }, nowIso: at(DEC, i * 1000) });
     expect(w.reserve({ opId: 'one-more', nowIso: at(DEC, STALE_AFTER_MS + 1000) }).result).toMatchObject({ ok: true, staleSettled: 2 });
     expect(Object.keys(w.ledger.open)).toHaveLength(OPEN_MAX - 1);
+  });
+  it('last month\'s open reservations count too: the list is the player\'s, not the month\'s', () => {
+    const w = world();
+    for (let i = 0; i < OPEN_MAX; i += 1) w.reserve({ opId: `o${i}`, searches: 0, model: { ...MODEL, attempts: 1 }, nowIso: at(NOV_LAST, -i) });
+    expect(w.reserve({ opId: 'x', nowIso: DEC_FIRST }).result).toEqual({ ok: false, code: 'open_full' });
   });
 });
 
@@ -512,6 +643,7 @@ describe('a ledger that is not as written fails closed, writing nothing', () => 
     seen.add(w.reserve({ opId: 'a', nowIso: DEC_FIRST }).result.code);
     seen.add(world({ ledger: { ...ledgerWith({}), uid: 'u2' } }).reserve().result.code);
     seen.add(world().reserve({}, { set: setOf({ totalUsd: 0 }) }).result.code);
+    seen.add(world().reserve({ model: { ...MODEL, serverTools: ['web_search'] } }).result.code);
     const full = world();
     for (let i = 0; i < OPEN_MAX; i += 1) full.reserve({ opId: `o${i}`, searches: 0, model: { ...MODEL, attempts: 1 } });
     seen.add(full.reserve({ opId: 'x' }).result.code);
@@ -520,25 +652,46 @@ describe('a ledger that is not as written fails closed, writing nothing', () => 
 });
 
 describe('the reader for us: one player\'s month, by line', () => {
-  it('what the month really cost, the calls, the forms, the open reservations and the room left unused', () => {
+  it('what the month really cost: its reservations and how each closed, the calls, the forms, the open ones, the room unused', () => {
     const w = world({ ledger: ledgerWith({}) });
     w.reserve({ opId: 'a', sessionId: 's1' });
     w.settle('a', { attempts: [usageOf()], searches: [0.004] });
     w.reserve({ opId: 'b', sessionId: 's1', searches: 0 });
     w.settle('b', { attempts: [null, usageOf(8_000, 300)], searches: [] });
     w.reserve({ opId: 'c', sessionId: 's2', nowIso: at(DEC, 60_000) });
-    w.reserve({ opId: 'm', sessionId: null, line: 'monitoring', searches: 0, nowIso: at(DEC, 61_000) });
+    w.reserve({ opId: 'm', sessionId: 's3', line: 'monitoring', searches: 0, nowIso: at(DEC, 61_000) });
     w.release('m');
     const ops = Object.values(w.ops);
     const view = monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: [...ops, { ...ops[0], uid: 'u2' }, { ...ops[0], month: '2026-11' }] });
     const settled = priced(usageOf()) + incurredChargeNanos(0.004) + ATTEMPT + priced(usageOf(8_000, 300));
-    expect(view).toMatchObject({ uid: UID, month: '2026-12', limitSet: { name: SET.name, version: SET.version }, limitUsd: SET.totalUsd, reserveLimitUsd: SET.lines[RESERVE_LINE], ledgerAgrees: true, refusals: null });
-    expect(view.totals).toEqual({ calls: 4, attemptsMade: 3, searchesMade: 1, reservedUsd: usd(STEP), settledUsd: usd(settled), fromReserveUsd: 0, unknownParts: 1, chargeAboveReservation: 0, staleAtMaximum: 0, forms: 2 });
-    expect(view.lines.research_forms).toMatchObject({ calls: 3, forms: 2, settledUsd: usd(settled), reservedUsd: usd(STEP), limitUsd: SET.lines.research_forms });
-    expect(view.lines.monitoring).toMatchObject({ calls: 1, forms: 0, settledUsd: 0, reservedUsd: 0 });
-    expect(view.lines.film_room).toMatchObject({ calls: 0, settledUsd: 0 });
+    expect(view).toMatchObject({ uid: UID, month: '2026-12', limitSet: { name: SET.name, version: SET.version }, limitUsd: SET.totalUsd, limitUsdInForce: SET.totalUsd, reserveLimitUsd: SET.lines[RESERVE_LINE], ledgerAgrees: true, refusals: null });
+    // A released reservation made no paid call: it is counted as released, and its form (s3) is not a form that spent.
+    expect(view.totals).toEqual({
+      reservations: 4, settledSteps: 2, releasedSteps: 1, staleAtMaximum: 0, openSteps: 1, attemptsMade: 3, searchesMade: 1, forms: 2,
+      reservedUsd: usd(STEP), settledUsd: usd(settled), fromReserveUsd: 0, unknownParts: 1, chargeAboveReservation: 0,
+    });
+    expect(view.lines.research_forms).toMatchObject({ reservations: 3, settledSteps: 2, openSteps: 1, forms: 2, settledUsd: usd(settled), reservedUsd: usd(STEP), limitUsd: SET.lines.research_forms });
+    expect(view.lines.monitoring).toMatchObject({ reservations: 1, releasedSteps: 1, forms: 0, settledUsd: 0, reservedUsd: 0 });
+    expect(view.lines.film_room).toMatchObject({ reservations: 0, settledUsd: 0 });
     expect(view.open).toEqual([{ opId: 'c', line: 'research_forms', reservedAt: at(DEC, 60_000) }]);
     expect(view.unusedUsd).toBe(usd(N(SET.totalUsd) - settled - STEP));
+    expect(view.overUsd).toBe(0);
+  });
+  it('a month above its limit (a charge above its set-aside) shows what it went over, and no room below zero', () => {
+    const w = world();
+    w.reserve();
+    const huge = SET.totalUsd + 1;
+    w.settle('op-1', { attempts: [usageOf()], searches: [huge] });
+    const view = monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: Object.values(w.ops) });
+    expect(view.unusedUsd).toBe(0);
+    expect(view.overUsd).toBe(usd(priced(usageOf()) + incurredChargeNanos(huge) - N(SET.totalUsd)));
+  });
+  it('a set lowered since the month\'s last reservation shows beside the month\'s own record of its limit', () => {
+    const w = world();
+    w.reserve();
+    const lowered = setOf({ totalUsd: usd(STEP) });
+    const view = monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: Object.values(w.ops), set: lowered });
+    expect([view.limitUsd, view.limitUsdInForce]).toEqual([SET.totalUsd, usd(STEP)]);
   });
   it('a month the ledger no longer holds is rebuilt from its operations alone, under the set they were reserved under', () => {
     const w = world();
@@ -546,11 +699,23 @@ describe('the reader for us: one player\'s month, by line', () => {
     w.settle('sep', { nowIso: '2026-09-15T15:01:00.000Z' });
     const view = monthViewOf({ uid: UID, month: '2026-09', ledger: { ...w.ledger, current: emptyMonthOf('2026-11', SET), lastMonth: emptyMonthOf('2026-10', SET) }, ops: Object.values(w.ops) });
     expect(view).toMatchObject({ limitSet: { name: SET.name, version: SET.version, totalUsd: SET.totalUsd }, limitUsd: SET.totalUsd, ledgerAgrees: null, refusals: null });
-    expect(view.totals.calls).toBe(1);
+    expect(view.totals).toMatchObject({ reservations: 1, settledSteps: 1 });
   });
-  it('a ledger that disagrees with its operations is shown as disagreeing', () => {
-    const w = world();
-    w.reserve({ opId: 'a' });
+  it('a ledger that disagrees with its operations is shown as disagreeing: a total, a line\'s reservations, the reserve\'s part', () => {
+    const w = world({ ledger: ledgerWith({}) });
+    const small = setOf({ lines: { research_forms: usd(1000) } });
+    w.reserve({ opId: 'a' }, { set: small });
+    w.settle('a', { attempts: [usageOf()], searches: [0.004] });
+    w.reserve({ opId: 'b' }, { set: small });
+    expect(N(w.line().settledFromReserveUsd)).toBeGreaterThan(0);
+    expect(w.line().reservedFromReserveUsd).toBe(usd(STEP));
+    const agrees = (ledger) => monthViewOf({ uid: UID, month: '2026-12', ledger, ops: Object.values(w.ops) }).ledgerAgrees;
+    expect(agrees(w.ledger)).toBe(true);
+    const lineWith = (change) => ({ ...w.ledger, current: { ...w.cur(), lines: { ...w.cur().lines, research_forms: { ...w.line(), ...change } } } });
+    expect(agrees({ ...w.ledger, current: { ...w.cur(), reservedUsd: 0 } })).toBe(false);
+    expect(agrees(lineWith({ reservations: w.line().reservations + 1 }))).toBe(false);
+    expect(agrees(lineWith({ settledFromReserveUsd: usd(N(w.line().settledFromReserveUsd) - 1) }))).toBe(false);
+    expect(agrees(lineWith({ reservedFromReserveUsd: usd(STEP - 1) }))).toBe(false);
     expect(monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: [] }).ledgerAgrees).toBe(false);
   });
 });

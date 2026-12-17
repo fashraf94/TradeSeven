@@ -2,9 +2,13 @@
 //
 // THE PLAYER'S LEDGER IN FIRESTORE (beta task 2.3, session 1). Each function runs inside the CALLER'S transaction, so a
 // reservation lands in the same commit as the step that admits it, and a settlement in the same commit as the step
-// that records it (session 2 wires the form). Each reads everything it needs first and writes only after, so the
-// caller must call it after its own last read. Every write it makes is whole: the ledger by one tx.set of the planned
+// that records it (session 2 wires the form). Every write it makes is whole: the ledger by one tx.set of the planned
 // document, an operation by tx.create (once) or tx.update (its closing).
+//
+// THE CALLING RULE. Firestore's server SDK refuses a read after a write in one transaction (the in-memory doubles do
+// not), and each function here reads first and writes after. So a caller makes at most ONE ledger call in a
+// transaction, after its own last read and before its own first write. A caller that writes first, or calls the ledger
+// twice in one transaction, fails on the server; store.test.js holds every row to that rule.
 //
 //   reservePlayerSpend   reads the master switch, the ledger, the operation and every stale open operation; then, unless
 //                        refused, ONE tx.create of the operation, ONE tx.update per stale operation settled in full, and
@@ -12,7 +16,11 @@
 //   settlePlayerSpend    reads the ledger and the operation; then ONE tx.update of the operation and ONE tx.set of the
 //                        ledger. Never gated by the switch: what a call cost is always recorded.
 //   releasePlayerSpend   the same, at no charge, only for a step that made no model call and no search.
-//   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player).
+//   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player). Two reads outside
+//                        any transaction, so a figure may be one write behind the other; it writes nothing.
+//
+// Every refusal is logged, with its code and no dollar figure: PLAYER_SPEND_STATE_INVALID (an error: the stored ledger
+// is not as written) or PLAYER_SPEND_REFUSED (the switch, the month's limit, the open list, a conflict...).
 //
 // The player's id is the caller's to supply: session 2's route must hand in the signed-in request's id (or the
 // owner-checked session's), never a body field. Nothing in session 1 enforces that; it is a duty of that caller. Each
@@ -30,36 +38,43 @@ export const ledgerRefOf = (db, uid) => db.collection(PLAYER_SPEND_COLLECTION).d
 export const opRefOf = (db, uid, opId) => ledgerRefOf(db, uid).collection(PLAYER_SPEND_OPS_COLLECTION).doc(opId);
 const dataOf = (snap) => (snap?.exists ? snap.data() : null);
 
-/** The ids a document path is built from are checked before any ref is made. */
+/** The ids a document path is built from are checked before any ref is made, so a malformed id is never read. */
 function checkedPath(fn, uid, opId) {
-  if (!isUid(uid)) throw new Error(`${fn}: uid must be the signed-in player's id`);
+  if (!isUid(uid)) throw new Error(`${fn}: uid must be a player's id (1 to 128 characters, no slash); the caller takes it from the signed-in request`);
   if (typeof opId !== 'string' || !OP_ID.test(opId)) throw new Error(`${fn}: opId must be a safe document id`);
 }
 
-function logRefusal(fn, uid, result) {
-  if (result.code === 'spend_state_invalid') console.error(`[PlayerSpend] PLAYER_SPEND_STATE_INVALID ${fn} ${uid} ${result.opId ?? ''} (${result.why}); refused, nothing written`);
+/** Every refusal, one line: the function, the code, the player, the operation and why. Never a dollar figure. */
+function logRefusal(fn, uid, opId, result) {
+  const why = result.why ? ` (${result.why})` : '';
+  if (result.code === 'spend_state_invalid') console.error(`[PlayerSpend] PLAYER_SPEND_STATE_INVALID ${fn} ${uid} ${opId}${why}; refused, nothing written`);
+  else console.warn(`[PlayerSpend] PLAYER_SPEND_REFUSED ${fn} ${result.code} ${uid} ${opId}${why}; nothing written`);
 }
 
+/** Logged inside the caller's transaction, before it commits: a retry logs it again, and a failed commit records nothing. */
 function logAbove(uid, opId, above) {
-  if (above) console.error(`[PlayerSpend] PLAYER_SPEND_CHARGE_ABOVE_RESERVATION ${uid} ${opId} (${CHARGE_ABOVE_RESERVATION}): model over by ${above.modelOverUsd} USD, searches over by ${above.searchOverUsd} USD; recorded as charged`);
+  if (above) console.error(`[PlayerSpend] PLAYER_SPEND_CHARGE_ABOVE_RESERVATION ${uid} ${opId} (${CHARGE_ABOVE_RESERVATION}): model over by ${above.modelOverUsd} USD, searches over by ${above.searchOverUsd} USD; to be recorded as charged when the caller's transaction commits`);
 }
 
 /**
  * Reserve a paid call's maximum before the call, in the caller's transaction.
- * @param {object} args { uid, opId, line, purpose, sessionId, model: { id, maxInputTokens, maxOutputTokens, attempts }, searches, nowIso }
+ * @param {object} args { uid, opId, line, purpose, sessionId, model: { id, maxInputTokens, maxOutputTokens, attempts, cacheTtl, serverTools }, searches, nowIso }
  * @param {{ limits?: object }} [options] the limit set (default: the set in force)
  * @returns {Promise<object>} { ok: true, ... } or { ok: false, code, ... }; no dollar figure either way
  */
 export async function reservePlayerSpend(tx, db, args, { limits = PLAYER_SPEND_LIMITS } = {}) {
   checkedPath('reservePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
-  const switchState = await readPaidCallsSwitch(tx, db);
-  const ledger = dataOf(await tx.get(ledgerRefOf(db, uid)));
-  const op = dataOf(await tx.get(opRefOf(db, uid, opId)));
-  const staleOps = {};
-  for (const staleId of staleOpenIdsOf(ledger, args.nowIso)) staleOps[staleId] = dataOf(await tx.get(opRefOf(db, uid, staleId)));
+  const [switchState, ledgerSnap, opSnap] = await Promise.all([
+    readPaidCallsSwitch(tx, db), tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId)),
+  ]);
+  const ledger = dataOf(ledgerSnap);
+  const op = dataOf(opSnap);
+  const staleIds = staleOpenIdsOf(ledger, args.nowIso);
+  const staleSnaps = await Promise.all(staleIds.map((staleId) => tx.get(opRefOf(db, uid, staleId))));
+  const staleOps = Object.fromEntries(staleIds.map((staleId, i) => [staleId, dataOf(staleSnaps[i])]));
   const plan = planReserve({ ledger, op, staleOps, switchState }, args, limits);
-  if (!plan.result.ok) { logRefusal('reservePlayerSpend', uid, plan.result); return plan.result; }
+  if (!plan.result.ok) { logRefusal('reservePlayerSpend', uid, opId, plan.result); return plan.result; }
   if (plan.ledger === null) return plan.result; // a replay: written before
   for (const [staleId, patch] of Object.entries(plan.stalePatches)) tx.update(opRefOf(db, uid, staleId), patch);
   tx.create(opRefOf(db, uid, opId), plan.opDoc);
@@ -75,11 +90,12 @@ export async function reservePlayerSpend(tx, db, args, { limits = PLAYER_SPEND_L
 export async function settlePlayerSpend(tx, db, args) {
   checkedPath('settlePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
-  const ledger = dataOf(await tx.get(ledgerRefOf(db, uid)));
-  const op = dataOf(await tx.get(opRefOf(db, uid, opId)));
-  const plan = planSettle({ ledger, op }, args);
-  if (!plan.result.ok) { logRefusal('settlePlayerSpend', uid, plan.result); return plan.result; }
-  if (plan.ledger === null) return plan.result; // a replay, or closed earlier in full: nothing more to write
+  const [ledgerSnap, opSnap] = await Promise.all([tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId))]);
+  const plan = planSettle({ ledger: dataOf(ledgerSnap), op: dataOf(opSnap) }, args);
+  if (!plan.result.ok) { logRefusal('settlePlayerSpend', uid, opId, plan.result); return plan.result; }
+  // A replay, or closed earlier in full at no less than this charge: nothing more to write. (Closed earlier in full
+  // below this charge, the plan writes what it cost above that maximum, flagged.)
+  if (plan.ledger === null) return plan.result;
   tx.update(opRefOf(db, uid, opId), plan.opPatch);
   tx.set(ledgerRefOf(db, uid), plan.ledger);
   logAbove(uid, opId, plan.above);
@@ -94,10 +110,9 @@ export async function settlePlayerSpend(tx, db, args) {
 export async function releasePlayerSpend(tx, db, args) {
   checkedPath('releasePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
-  const ledger = dataOf(await tx.get(ledgerRefOf(db, uid)));
-  const op = dataOf(await tx.get(opRefOf(db, uid, opId)));
-  const plan = planRelease({ ledger, op }, args);
-  if (!plan.result.ok) { logRefusal('releasePlayerSpend', uid, plan.result); return plan.result; }
+  const [ledgerSnap, opSnap] = await Promise.all([tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId))]);
+  const plan = planRelease({ ledger: dataOf(ledgerSnap), op: dataOf(opSnap) }, args);
+  if (!plan.result.ok) { logRefusal('releasePlayerSpend', uid, opId, plan.result); return plan.result; }
   if (plan.ledger === null) return plan.result;
   tx.update(opRefOf(db, uid, opId), plan.opPatch);
   tx.set(ledgerRefOf(db, uid), plan.ledger);
@@ -106,12 +121,15 @@ export async function releasePlayerSpend(tx, db, args) {
 
 /**
  * One player's month (`YYYY-MM`, Eastern), by line, with its open reservations: for us, server only. Reads the
- * ledger and the month's operations (one query on the operation's month).
+ * ledger and the month's operations (one query on the operation's month), outside any transaction: the two reads are
+ * not one moment, so a reservation or settlement landing between them shows as the ledger disagreeing. Read again.
+ * @param {{ uid: string, month: string, limits?: object }} args  `limits`: the set in force (default), shown beside
+ *   the month's own record of its limit
  */
-export async function readPlayerSpendMonth(db, { uid, month }) {
+export async function readPlayerSpendMonth(db, { uid, month, limits = PLAYER_SPEND_LIMITS }) {
   if (!isUid(uid)) throw new Error('readPlayerSpendMonth: uid must be a player\'s id');
   if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('readPlayerSpendMonth: month must be YYYY-MM');
   const ledger = dataOf(await ledgerRefOf(db, uid).get());
   const snap = await ledgerRefOf(db, uid).collection(PLAYER_SPEND_OPS_COLLECTION).where('month', '==', month).get();
-  return monthViewOf({ uid, month, ledger, ops: snap.docs.map((d) => d.data()) });
+  return monthViewOf({ uid, month, ledger, ops: snap.docs.map((d) => d.data()), set: limits });
 }
