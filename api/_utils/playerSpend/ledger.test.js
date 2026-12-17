@@ -81,9 +81,15 @@ describe('a reservation sets aside the most the call can cost', () => {
       w.reserve({ opId: 'y' }, { switchState: { running: false, state: 'stopped' } }).result, w.settle('op-1').result];
     w.reserve({ opId: 'r' });
     answers.push(w.release('r').result, w.settle('op-1').result, w.reserve({ opId: 'big' }, { set: setOf({ totalUsd: usd(STEP) }) }).result);
+    // No figure at all, in dollars or in whole nano-dollars, at any depth: the only numbers an answer may carry are two
+    // counts (stale reservations settled, parts charged at their maximum) and the price table's version.
+    const COUNTS = new Set(['staleSettled', 'unknownParts', 'priceTableVersion']);
+    const numbersIn = (v, at = '') => (typeof v === 'number' ? [at] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => numbersIn(x, at ? `${at}.${k}` : k)) : []);
+    const figuresIn = (v) => (typeof v === 'string' ? (/\d\.\d|\$/.test(v) ? [v] : []) : v && typeof v === 'object' ? Object.values(v).flatMap(figuresIn) : []);
     for (const a of answers) {
-      expect(JSON.stringify(a)).not.toMatch(/usd/i);
-      for (const v of Object.values(a)) if (typeof v === 'number') expect(Number.isInteger(v), JSON.stringify(a)).toBe(true);
+      expect(JSON.stringify(a)).not.toMatch(/usd|nano|dollar/i);
+      expect(numbersIn(a).filter((k) => !COUNTS.has(k)), JSON.stringify(a)).toEqual([]);
+      expect(figuresIn(a), JSON.stringify(a)).toEqual([]);
     }
   });
   it('a model the price table does not know is refused, and nothing is written', () => {

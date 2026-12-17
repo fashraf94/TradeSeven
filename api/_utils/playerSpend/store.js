@@ -14,8 +14,9 @@
 //   releasePlayerSpend   the same, at no charge, only for a step that made no model call and no search.
 //   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player).
 //
-// The player's id is the caller's: the signed-in request's, handed in by the route, never a body field. Each player's
-// money lives under their own document, so one player's calls never read or touch another's.
+// The player's id is the caller's to supply: session 2's route must hand in the signed-in request's id (or the
+// owner-checked session's), never a body field. Nothing in session 1 enforces that; it is a duty of that caller. Each
+// player's money lives under their own document, so one player's calls never read or touch another's.
 
 import { PLAYER_SPEND_LIMITS } from './limits.js';
 import { readPaidCallsSwitch } from './switch.js';
