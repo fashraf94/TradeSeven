@@ -27,7 +27,7 @@ import { PARSE_OPTIONS } from '../_utils/filmRoom/__fixtures__/jsSource.js';
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], failGet: null, holdCount: null,
-  failRead: null, failGetOnce: null, waited: [],
+  failRead: null, failGetOnce: null, waited: [], throwFormRead: false,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -75,6 +75,10 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
       return next ?? { items: [], costDollars: 0, elapsedMs: 5, readAt: new Date().toISOString() };
     },
   };
+});
+vi.mock('../_utils/sharedResearch/form.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, formReadOf: (...args) => { if (state.throwFormRead) throw new Error('test: formReadOf threw'); return real.formReadOf(...args); } };
 });
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-09' }),
@@ -190,7 +194,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, env, db: strictDb(env.db),
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], txs: [], failGet: null, holdCount: null,
-    failRead: null, failGetOnce: null, waited: [],
+    failRead: null, failGetOnce: null, waited: [], throwFormRead: false,
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -354,6 +358,15 @@ describe('a request that throws after its reservation, before a writer takes the
 });
 
 describe('the read\'s two closers settle what its call cost (review SC-1)', () => {
+  it('the read\'s call made, then a throw before its save: settled at the call\'s usage, never released nor left open (fix check M4, M5)', async () => {
+    const id = await openSentence();
+    state.turnQueue.push(() => { state.throwFormRead = true; return READ_IDEA(); });
+    const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(100) }));
+    expect(r.statusCode).toBe(500);
+    expect(state.turns).toHaveLength(1);
+    expect(opsOf()).toHaveLength(1);
+    expect(opsOf()[0]).toMatchObject({ purpose: 'form_read', state: 'settled', chargeUsd: settledCharge({ usage: { input: 300, output: 40 }, search: null }) });
+  });
   it('a read whose answer is no use but whose usage is known: settled at that usage, never released', async () => {
     const id = await openSentence();
     state.turnQueue.push({ ...READ_IDEA(), ok: false, reason: 'model_refusal', output: undefined, usage: { input: 300, output: 5 }, stopReason: 'refusal' });
@@ -492,6 +505,18 @@ describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () =>
     const [op] = opsOf();
     expect(op).toMatchObject({ purpose: 'form_fill', state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)) });
     expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+  });
+
+  it('the ceiling refuses and failStep\'s own write is lost: the reservation stays open, as item 5 says, and the throw closes nothing (fix check M6)', async () => {
+    const id = await openTicker();
+    const wide = [1, 2, 3, 4, 5].map((index) => ({ ...ITEMS[0], index, url: `https://wide${index}.example.com/a`, host: `wide${index}.example.com`, highlights: ['\u0800'.repeat(1_500), '\u0800'.repeat(1_500)] }));
+    state.retrievalQueue.push(() => { state.failGetOnce = `sharedResearchSessions/${id}`; return { items: wide, costDollars: 0.005, elapsedMs: 5, readAt: new Date().toISOString() }; });
+    const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(r.statusCode).toBe(400);
+    expect(r.body).toMatchObject({ error: 'prompt_too_large' });
+    expect(state.turns).toEqual([]);
+    expect(state.failGetOnce).toBeNull(); // failStep's session read was the one lost
+    expect(opsOf().map((o) => [o.purpose, o.state])).toEqual([['form_fill', 'reserved']]);
   });
 
   it('an ordinary step (about a quarter of the ceiling) runs as before: the ceiling never fires; the byte boundary itself is held in formSpend.test.js', async () => {

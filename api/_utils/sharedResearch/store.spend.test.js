@@ -17,6 +17,10 @@
 //   - given no `spend`, no writer reads or writes anything under playerSpend.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makeMandateFakeDb } from '../__testsupport__/mandateFakeFirestore.js';
 import { beginStep, recordStep, recordRead, failStep, closeThrownFormStep } from './store.js';
 import { formSpendOpIdOf } from './formSpend.js';
@@ -262,6 +266,9 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
     expect(snapshotOf(db)).toBe(before);
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+    // the installed SDK throws exactly that message (fix check: the row's own string is not proof)
+    const sdk = path.dirname(createRequire(import.meta.url).resolve('@google-cloud/firestore'));
+    expect(readFileSync(path.join(sdk, 'document-reader.js'), 'utf8')).toContain('throw new Error(`Did not receive document for "${docRef.path}".`);');
     // the message alone, anywhere but its start, is not it
     const a = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH, failCode: null, failMessage: `a fault: Did not receive document for "${SWITCH}".` });
     const err = await linesOf(() => begin(a).then(() => null, (e) => e));
@@ -370,6 +377,32 @@ describe('recordStep settles the step (the go\'s items 4 and 6)', () => {
     const ops = db.txs.at(-1);
     expect(ledgerCallsIn(ops)).toBe(1);
     expect(ops.filter(([op, p]) => op !== 'get' && !isSpend(p))).toEqual([]);
+  });
+
+  it('the rerun finished first: the first request\'s late failStep closes its own reservation at its own usage, never the rerun\'s (fix check M12)', async () => {
+    const db = stepDb();
+    await begin(db);
+    const RERUN = '2026-12-17T15:00:40.000Z';
+    await begin(db, { nowIso: RERUN });
+    await record(db, { spend: { turn: TURN, search: SEARCH, attempt: RERUN } });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ status: 'completed', startedAt: RERUN });
+    const rerunOp = JSON.stringify(db._get(opPath(STEP, RERUN)));
+    const OWN = { input: 2_000, output: 100 };
+    await linesOf(() => fail(db, { spend: { turn: { ...TURN, usage: OWN }, search: SEARCH, attempt: NOW } }));
+    expect(db._get(opPath())).toMatchObject({ state: 'settled', chargeUsd: charged({ usage: OWN }) });
+    expect(JSON.stringify(db._get(opPath(STEP, RERUN)))).toBe(rerunOp);
+    expect(db._get(LEDGER).open).toEqual({});
+  });
+
+  it('the same, with the first request\'s usage unknown: its reservation is left open, as item 5 says, never settled (fix check M13)', async () => {
+    const db = stepDb();
+    await begin(db);
+    const RERUN = '2026-12-17T15:00:40.000Z';
+    await begin(db, { nowIso: RERUN });
+    await record(db, { spend: { turn: TURN, search: SEARCH, attempt: RERUN } });
+    await linesOf(() => fail(db, { spend: { turn: { ...TURN, ok: false, usage: null }, search: SEARCH, attempt: NOW } }));
+    expect(db._get(opPath())).toMatchObject({ state: 'reserved' });
+    expect(Object.keys(db._get(LEDGER).open)).toHaveLength(1);
   });
 
   it('a closer handed no attempt leaves the reservation open: one line logged, the step recorded as before', async () => {
@@ -543,6 +576,13 @@ describe('the close of a step whose request threw before a writer took it (revie
     expect(out).toBe(false);
     expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toHaveLength(1);
+  });
+  it('one attempt only, as failStep: its transaction is run with maxAttempts 1 (fix check M14)', () => {
+    const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'store.js'), 'utf8').replace(/\r\n/g, '\n');
+    const fn = src.slice(src.indexOf('export async function closeThrownFormStep('));
+    const body = fn.slice(0, fn.indexOf('\n}\n'));
+    expect(body.match(/runTransaction\(/g)).toHaveLength(1);
+    expect(body).toMatch(/\}, \{ maxAttempts: 1 \}\);/);
   });
   it('another player\'s session: nothing under playerSpend read, nothing written', async () => {
     const db = stepDb();
