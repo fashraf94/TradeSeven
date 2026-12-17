@@ -1040,9 +1040,11 @@ async function persistResults(db, allRanked, sectorAggregates, scannerResults, s
 
 export default async function handler(req, res) {
   // Verify cron auth
+  // Open paid routes fix, row E (17 Dec 2026): the check runs on every method. It used to run on GET
+  // only, so a POST did the whole job with no check at all.
   const isVercelCron = req.headers['x-vercel-cron'] === '1';
   const authHeader = req.headers.authorization;
-  if (req.method === 'GET' && !isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

@@ -19,6 +19,9 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 vi.mock('../../services/firebase', () => ({}), { virtual: true });
+// The submit now goes through fetchWithAuth (open paid routes fix A1); its sign-in source is faked so the
+// widget imports without the Firebase client config, as before.
+vi.mock('../../firebase/authService', () => ({ getIdToken: async () => null }));
 vi.mock('./useErrorCapture', () => ({ default: () => ({ getRecentErrors: () => [] }) }));
 vi.mock('../../hooks/useCooldown', () => ({
   useCooldown: () => ({ isOnCooldown: false, remainingMs: 0, startCooldown: vi.fn() }),

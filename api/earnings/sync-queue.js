@@ -9,6 +9,7 @@
 
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { CACHE_TTLS, BATCH_CONFIG } from '../../src/config/earningsConfig.js';
+import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 
 // IV Data Cache - prevents redundant API calls
 const ivDataCache = new Map();
@@ -98,17 +99,9 @@ export default async function handler(req, res) {
 
   const { days = 7 } = req.query;
 
-  // Auth check for cron
-  const authHeader = req.headers.authorization;
-  const cronSecret = process.env.CRON_SECRET;
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const isTestMode = req.query.testMode === 'true';
-
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    if (!isVercelCron && !isTestMode) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-  }
+  // Open paid routes fix, row D (17 Dec 2026): the admin secret only, by header or Bearer. The old check
+  // admitted ?testMode=true and the x-vercel-cron header; no schedule calls this route.
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     console.log(`[sync-queue] Starting sync for next ${days} days`);

@@ -356,3 +356,4 @@ export async function settleSpend(tx, book, { opId, actualUsd, unpriced } = {}, 
   }
   return result;
 }
+export { nanosOf, usdOf, isInstant, OP_ID, NANOS_PER_MICRO, PRICED_CACHE_TTLS };
