@@ -57,16 +57,36 @@ export const MAX_DOWNLOADS_PER_RUN = 2;
 /**
  * A session's file is asked for only this long after its close. The vendor's finishing time is not recorded
  * anywhere in the repo (ASSUMED); the scheduled runs come about 13 hours after the close, and a hand-triggered run
- * earlier in the evening asks for the session before, so an unfinished file can never be the one frozen.
+ * earlier in the evening asks for the session before. That the file is final by then is ASSUMED, so the ready check
+ * below also looks at the file itself before anything is frozen.
  */
 export const FILE_FINAL_AFTER_MS = 8 * 60 * 60 * 1000;
 
 /**
- * A downloaded file is kept only when at least this share of the list has a row dated the session. Below it the
- * file is taken to be unfinished: nothing is frozen, the night is marked failed, and a later run asks again. The
- * 9 Dec file held a dated close for 2,455 of the 2,469 (99.4%). Provisional.
+ * THE READY CHECK. A downloaded file is frozen as the night's file only when all three hold; otherwise nothing is
+ * frozen, the night is marked failed (`file_not_ready`, with the counts and the refused file's size and hash), and a
+ * later run asks again:
+ *   - every one of the 16 funds has a row dated the session (they trade every session; one still on the day before
+ *     means the file is not the session's yet);
+ *   - at least MIN_SHARE_DATED of the 2,469 stocks have a row dated the session;
+ *   - at most MAX_SHARE_STALE of them have a row dated another day (an unfinished file shows as rows still on the day
+ *     before; a stock with no row at all is the ordinary gap of a name that did not trade, and is not counted here).
+ * The 9 Dec file held a dated close for 2,455 of the 2,469 (99.4%). Both shares are ASSUMED and provisional: run stop
+ * 1 measures the real ones.
  */
 export const MIN_SHARE_DATED = 0.9;
+export const MAX_SHARE_STALE = 0.02;
+
+/** `latestFetchableSession` walks back at most this many calendar days to find a session whose file is final. */
+export const LATEST_SEARCH_DAYS = 15;
+
+/**
+ * A `partial` night (its file is stored; the budget ran out or a write failed) older than the lookback is still
+ * finished by a later run, from its stored file, with no download: at most this many such nights a run, oldest first,
+ * after the lookback's own nights. A `failed` night older than the lookback has no stored file; the backfill script
+ * (session 2) asks for it again.
+ */
+export const RESUME_OLDER_LIMIT = 5;
 
 /** Stock writes go in transactions of this many symbols. */
 export const WRITE_CHUNK = 200;
@@ -85,5 +105,5 @@ export const BAR_FIELDS = Object.freeze(['open', 'high', 'low', 'close', 'volume
 /** A difference between two fetches of the same day is a change in one of these (founder ruling Q-11). */
 export const RAW_FIELDS = Object.freeze(['open', 'high', 'low', 'close', 'volume']);
 
-/** The one-line log prefix. */
+/** The prefix of the run's one log line (and of the stock-write failure line). Never followed by the key. */
 export const LOG_PREFIX = '[dailyBars]';

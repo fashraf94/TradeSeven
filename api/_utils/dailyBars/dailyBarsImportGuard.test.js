@@ -11,9 +11,11 @@
 //    by design: a path assembled at run time.
 // 2. The game is untouched: the rankings job, the chart's evidence sweep and the setup evaluator import none of it.
 // 3. Inside the library: only constants.js names the vendor's host and only fetch.js puts the key in an address;
-//    nothing reads the environment (the key is the cron's, handed down); nothing logs except run.js's one error line,
-//    which carries a session and an error's name; no model or search client is named; every collection written is one
-//    of the task's own.
+//    nothing reads the environment (the key is the cron's, handed down); nothing logs except run.js's two lines (the
+//    run's one line of sessions, outcomes and counts; a write failure's session and error name); every collection
+//    written is one of the task's own.
+// 4. Rule 5, no model call and no search, over the library, the cron and the probe: no model or search client is
+//    named, and no package is imported but node's own and firebase-admin.
 // Planted rows prove the scanner catches each way in.
 
 import { describe, it, expect } from 'vitest';
@@ -133,13 +135,30 @@ describe('inside the library (rules 5 and 10)', () => {
   it('nothing in the library reads the environment: the key is the cron\'s, handed down', () => {
     expect(libFiles().filter((f) => /process\.env|import\.meta\.env/.test(f.text)).map((f) => f.path)).toEqual([]);
   });
-  it('the library logs one line, in run.js, with a session and an error\'s name', () => {
+  it('the library logs in run.js only: the run\'s one line (sessions, outcomes, counts) and a write failure\'s session and error name', () => {
     const logs = libFiles().flatMap((f) => [...f.text.matchAll(/console\.(\w+)\(([^\n]*)/g)].map((m) => [f.path, m[1], m[2]]));
-    expect(logs).toEqual([[`${LIB}run.js`, 'error', "'[dailyBars] stock writes failed', JSON.stringify({ session, name: String(err?.name ?? 'Error').slice(0, 40) }));"]]);
+    expect(logs).toEqual([
+      [`${LIB}run.js`, 'log', '`${LOG_PREFIX} run ${JSON.stringify({ status: summary.status, target: summary.target, downloads: summary.downloads, nights })}`);'],
+      [`${LIB}run.js`, 'error', "`${LOG_PREFIX} stock writes failed`, JSON.stringify({ session, name: String(err?.name ?? 'Error').slice(0, 40) }));"],
+    ]);
+    // the run line's nights carry only these fields
+    expect(FILES.find((f) => f.path === `${LIB}run.js`).text).toContain('const nights = summary.nights.map((n) => ({ session: n.session, outcome: n.outcome, reason: n.reason ?? null, bars: n.bars ?? null, lacked: n.lacked ?? null }));');
   });
-  it('no model call and no search: no model or search client is named', () => {
+  // the task's code that runs: the library, the cron and the probe (their tests excluded)
+  const taskCode = () => [...libFiles(), ...FILES.filter((f) => f.path === 'api/cron/daily-bars.js' || f.path === 'scripts/daily-bars-probe.mjs')];
+  it('no model call and no search: no model or search client is named, in the library, the cron or the probe', () => {
     const CLIENTS = /anthropic|openai|@google\/genai|gemini|exa\.ai|perplexity|tavily|serpapi|claudeClient|callModel/i;
-    expect(libFiles().filter((f) => CLIENTS.test(f.text)).map((f) => f.path)).toEqual([]);
+    expect(taskCode()).toHaveLength(libFiles().length + 2);
+    expect(taskCode().filter((f) => CLIENTS.test(f.text)).map((f) => f.path)).toEqual([]);
+  });
+  it('no package is imported by the library, the cron or the probe but node\'s own and firebase-admin', () => {
+    const PACKAGES_ALLOWED = /^(?:node:|firebase-admin(?:\/|$))/;
+    const bare = taskCode().flatMap((f) => importSpecifiersOf(f.text, f.path).filter((sp) => !sp.startsWith('.') && !sp.startsWith('/')).map((sp) => [f.path, sp]));
+    expect(bare.filter(([, sp]) => !PACKAGES_ALLOWED.test(sp))).toEqual([]);
+    // planted: a model client added to the cron or the probe is caught
+    for (const planted of ["import Anthropic from '@anthropic-ai/sdk';", "const { default: OpenAI } = await import('openai');"]) {
+      expect(importSpecifiersOf(planted, 'api/cron/daily-bars.js').filter((sp) => !PACKAGES_ALLOWED.test(sp))).toHaveLength(1);
+    }
   });
   it('every collection the library names is one of the task\'s own', () => {
     const named = libFiles().flatMap((f) => [...f.text.matchAll(/collection\(\s*'([^']+)'/g)].map((m) => m[1]));

@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import {
   COLLECTIONS, CRON_PATH, CRON_SCHEDULE, MAX_DURATION_S, RUN_BUDGET_MS, DOWNLOAD_TIMEOUT_MS, DOWNLOAD_RESERVE_MS,
   WRITE_RESERVE_MS, LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN, FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, FIRST_SESSION,
-  LACK_REASONS, RAW_FIELDS, BAR_FIELDS, MAX_ROWS_JSON_BYTES,
+  LACK_REASONS, RAW_FIELDS, BAR_FIELDS, MAX_ROWS_JSON_BYTES, MAX_SHARE_STALE, LATEST_SEARCH_DAYS, RESUME_OLDER_LIMIT,
 } from './constants.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -31,18 +31,33 @@ describe('the cron entry and the handler', () => {
     expect(DOWNLOAD_RESERVE_MS).toBeGreaterThan(DOWNLOAD_TIMEOUT_MS);
     expect(DOWNLOAD_RESERVE_MS).toBeLessThan(RUN_BUDGET_MS);
   });
-  it('the runs are Tuesday to Saturday at 4:15 and 5:15 AM Central standard time (5:15 and 6:15 in daylight time)', () => {
-    const central = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
-    expect([central('2027-01-05T10:15:00Z'), central('2027-01-05T11:15:00Z')]).toEqual(['Tue 4:15 AM', 'Tue 5:15 AM']);
-    expect(central('2027-01-09T10:15:00Z')).toBe('Sat 4:15 AM');
-    expect([central('2026-07-07T10:15:00Z'), central('2026-07-07T11:15:00Z')]).toEqual(['Tue 5:15 AM', 'Tue 6:15 AM']);
+  it('the runs are Tuesday to Saturday at 4:15 and 5:15 AM Central standard time (5:15 and 6:15 in daylight time), read from the schedule itself', () => {
+    // every UTC time the schedule names in one winter week and one summer week, in Central time
+    const [minute, hours, dom, month, days] = CRON_SCHEDULE.split(' ');
+    expect([dom, month]).toEqual(['*', '*']);
+    const [d0, d1] = days.split('-').map(Number);
+    const runsIn = (sundayIso) => {
+      const out = [];
+      for (let d = d0; d <= d1; d += 1) {
+        for (const h of hours.split(',').map(Number)) {
+          const t = new Date(sundayIso);
+          t.setUTCDate(t.getUTCDate() + d);
+          t.setUTCHours(h, Number(minute), 0, 0);
+          out.push(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(t));
+        }
+      }
+      return out;
+    };
+    const week = (a, b) => ['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].flatMap((d) => [`${d} ${a}`, `${d} ${b}`]);
+    expect(runsIn('2027-01-03T00:00:00Z')).toEqual(week('4:15 AM', '5:15 AM'));
+    expect(runsIn('2026-07-05T00:00:00Z')).toEqual(week('5:15 AM', '6:15 AM'));
   });
 });
 
 describe('the numbers', () => {
   it('are the ones the Phase 0 report and the rulings set', () => {
-    expect({ LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN, FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, FIRST_SESSION, MAX_ROWS_JSON_BYTES }).toEqual({
-      LOOKBACK_SESSIONS: 5, MAX_DOWNLOADS_PER_RUN: 2, FILE_FINAL_AFTER_MS: 8 * 3600 * 1000, MIN_SHARE_DATED: 0.9, FIRST_SESSION: '2026-01-02', MAX_ROWS_JSON_BYTES: 900000,
+    expect({ LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN, FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, MAX_SHARE_STALE, LATEST_SEARCH_DAYS, RESUME_OLDER_LIMIT, FIRST_SESSION, MAX_ROWS_JSON_BYTES }).toEqual({
+      LOOKBACK_SESSIONS: 5, MAX_DOWNLOADS_PER_RUN: 2, FILE_FINAL_AFTER_MS: 8 * 3600 * 1000, MIN_SHARE_DATED: 0.9, MAX_SHARE_STALE: 0.02, LATEST_SEARCH_DAYS: 15, RESUME_OLDER_LIMIT: 5, FIRST_SESSION: '2026-01-02', MAX_ROWS_JSON_BYTES: 900000,
     });
     expect(LACK_REASONS).toEqual(['not_in_file', 'duplicate_rows', 'stale_date', 'unusable_price']);
     expect(RAW_FIELDS).toEqual(['open', 'high', 'low', 'close', 'volume']);

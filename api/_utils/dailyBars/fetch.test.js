@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { downloadSessionFile, requestOf, DailyBarsDownloadError, DOWNLOAD_FAILURES } from './fetch.js';
+import { downloadSessionFile, readUsageCounter, requestOf, DailyBarsDownloadError, DOWNLOAD_FAILURES, USAGE_FIELDS } from './fetch.js';
 
 const KEY = 'sk-planted-vendor-key-1234';
 const okBody = (text) => {
@@ -110,5 +110,45 @@ describe('a failure says what failed and never carries the key', () => {
     vi.useFakeTimers();
     await downloadSessionFile({ session: '2026-12-15', apiKey: KEY, fetchImpl: async () => okBody('[]'), now: fixedNow });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('the body is kept as text beside its parsed value (ruling Q-13: rows kept as fetched)', () => {
+  it('returns the decoded body exactly, and the value parsed from it', async () => {
+    const text = '[{"code":"AAPL","open":250.10,"close":252.00}]';
+    const out = await downloadSessionFile({ session: '2026-12-15', apiKey: KEY, fetchImpl: async () => okBody(text), now: fixedNow });
+    expect(out.text).toBe(text);
+    expect(out.payload).toEqual([{ code: 'AAPL', open: 250.1, close: 252 }]);
+    expect(out.bytes).toBe(Buffer.byteLength(text));
+  });
+});
+
+describe('the usage counter (ruling Q-3: the account\'s name and email never printed, logged or saved)', () => {
+  const answer = { name: 'Planted Holder', email: 'planted@example.invalid', subscriptionType: 'x', inviteToken: 'tok-1', apiRequests: 1207, dailyRateLimit: 100000, apiRequestsDate: '2026-12-17', extraLimit: 0 };
+  it('keeps the four count and date fields only', async () => {
+    const fetchImpl = vi.fn(async () => okBody(JSON.stringify(answer)));
+    const out = await readUsageCounter({ apiKey: KEY, fetchImpl });
+    expect(out).toEqual({ apiRequests: 1207, dailyRateLimit: 100000, apiRequestsDate: '2026-12-17', extraLimit: 0 });
+    expect(Object.keys(out).every((k) => USAGE_FIELDS.includes(k))).toBe(true);
+    expect(fetchImpl.mock.calls[0][0]).toBe(`https://eodhd.com/api/user?api_token=${KEY}&fmt=json`);
+  });
+  it('a field of the wrong kind is dropped, never kept as given', async () => {
+    const out = await readUsageCounter({ apiKey: KEY, fetchImpl: async () => okBody(JSON.stringify({ apiRequests: 'Planted Holder', apiRequestsDate: 'planted@example.invalid', dailyRateLimit: 5 })) });
+    expect(out).toEqual({ dailyRateLimit: 5 });
+  });
+  it.each([
+    ['a network error carrying the address', async () => { throw new Error(`fetch failed https://eodhd.com/api/user?api_token=${KEY}`); }, 'request_failed'],
+    ['a refused answer', async () => ({ ok: false, status: 401, arrayBuffer: async () => new ArrayBuffer(0) }), 'http_status'],
+    ['a body that is not JSON', async () => okBody(`<html>${KEY}</html>`), 'not_json'],
+  ])('%s: a fixed reason, never the key', async (_name, fetchImpl, reason) => {
+    const err = await readUsageCounter({ apiKey: KEY, fetchImpl }).catch((e) => e);
+    expect(err).toBeInstanceOf(DailyBarsDownloadError);
+    expect(err.reason).toBe(reason);
+    expect(`${err.message} ${err.stack}`).not.toContain(KEY);
+  });
+  it('no key: refused before any request', async () => {
+    const fetchImpl = vi.fn();
+    await expect(readUsageCounter({ apiKey: '', fetchImpl })).rejects.toThrow(TypeError);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

@@ -11,8 +11,10 @@
 // error message is built from the address, the response or the error it replaces, because a fetch failure can carry
 // the address and the address carries the key.
 //
-// The body is read as bytes, hashed and measured, then parsed. Nothing is cached and nothing is written. The size and
-// the hash are of the body as received by the process: after any transfer compression is undone.
+// The body is read as bytes, hashed and measured, then decoded as UTF-8 and parsed. The decoded text is returned
+// beside the parsed value, so our rows can be kept as the vendor wrote them (file.js keepOurRows; ruling Q-13).
+// Nothing is cached and nothing is written. The size and the hash are of the body as received by the process: after
+// any transfer compression is undone.
 
 import { createHash } from 'node:crypto';
 import { VENDOR_BASE, DOWNLOAD_TIMEOUT_MS } from './constants.js';
@@ -40,7 +42,7 @@ export function requestOf(session, kind = 'eod') {
  * Download one session's file.
  *
  * @param {{ session: string, kind?: 'eod'|'splits', apiKey: string, fetchImpl?: Function, timeoutMs?: number, now?: () => Date }} args
- * @returns {Promise<{ payload: *, bytes: number, sha256: string, fetchedAt: string, request: string, readMs: number }>}
+ * @returns {Promise<{ payload: *, text: string, bytes: number, sha256: string, fetchedAt: string, request: string, readMs: number }>}
  */
 export async function downloadSessionFile({ session, kind = 'eod', apiKey, fetchImpl = globalThis.fetch, timeoutMs = DOWNLOAD_TIMEOUT_MS, now = () => new Date() } = {}) {
   if (typeof session !== 'string' || !DATE_RE.test(session)) throw new TypeError('downloadSessionFile: `session` must be YYYY-MM-DD');
@@ -73,20 +75,23 @@ export async function downloadSessionFile({ session, kind = 'eod', apiKey, fetch
   const fetchedAt = now().toISOString();
   const readMs = Date.now() - started;
   const sha256 = createHash('sha256').update(buffer).digest('hex');
+  const text = buffer.toString('utf8');
   let payload;
   try {
-    payload = JSON.parse(buffer.toString('utf8'));
+    payload = JSON.parse(text);
   } catch {
     throw new DailyBarsDownloadError('not_json');
   }
-  return { payload, bytes: buffer.length, sha256, fetchedAt, request, readMs };
+  return { payload, text, bytes: buffer.length, sha256, fetchedAt, request, readMs };
 }
 
 /** The usage counter's fields that may be printed or stored: counts and a date, never the account's name or email. */
 export const USAGE_FIELDS = Object.freeze(['apiRequests', 'dailyRateLimit', 'apiRequestsDate', 'extraLimit']);
 
 /**
- * Read the vendor's usage counter (`/api/user`; ASSUMED to cost no call, run stop 1 checks it). The answer also names
+ * Read the vendor's usage counter (`/api/user`; ASSUMED to cost no call, run stop 1 checks it). The same four fields
+ * as the directory generator's own reader (an inline closure in its fetchSources, lines 623-626), which cannot be
+ * called or imported here: the research list's boundary test bars that script from every scheduled reader. The answer also names
  * the account's holder and email (founder ruling Q-3: never printed, logged or saved): only USAGE_FIELDS are kept, and
  * only when they are a number or a YYYY-MM-DD date. The key is in the address and nowhere else, as for a download.
  */

@@ -43,9 +43,12 @@
 // researchSectorOf) and its test. THIS IS THE FIRST SCHEDULED READER OF THE RESEARCH LIST: a nightly job
 // (api/cron/daily-bars.js, dark behind DAILY_BARS_ENABLED) keeps the vendor's daily prices for the list's stocks and,
 // from session 2, their risk facts, and NOTHING ELSE: no rank, no pin, no Wire hash, no screen, no agent. No game job
-// and no agent reads the list through it: the founder's guard row below fails when any file outside the task's files
-// names the list module. Session 2 adds the backfill script and its test here, and the count script if it names the
-// list, in their own commit.
+// and no agent reads the list through it. Two guards keep that: the founder's row below fails when any file but the
+// task's files NAMED in DAILY_LIST_NAMERS names the list module; and the library's own guard
+// (api/_utils/dailyBars/dailyBarsImportGuard.test.js) fails when any file outside the task imports ANY file of the
+// library, so a reach through the nightly run is caught there. The run stop 1 probe (scripts/daily-bars-probe.mjs: run
+// by hand, read-only, never scheduled) also reads the list through the module. Session 2 adds the backfill script and
+// its test here, and the count script if it names the list, in their own commit.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -128,12 +131,20 @@ const MEASURES_ALLOWED = new Set([
   'api/_utils/researchUniverse.boundary.test.js',
 ]);
 
-/** Beta task 5.1 (ruling Q-1): the nightly list module, named only by the task's own files and this file. */
+/**
+ * Beta task 5.1 (ruling Q-1): the nightly list module, named only by these files, each by name (a new file of the task
+ * that names it is added here in its own commit, as session 2's backfill will be).
+ */
 const DAILY_LIST_NAMES = /dailyBars[\\/]list\b/i;
-const isDailyBarsTaskFile = (p) => p.startsWith('api/_utils/dailyBars/') || /^api\/cron\/daily-bars(?:\.[a-z]+)?\.(?:test\.)?js$/.test(p)
-  || /^scripts\/daily-bars-[a-z-]+\.(?:mjs|test\.js)$/.test(p) || /^test\/rules\/dailyBars[A-Za-z]+\.rules\.mjs$/.test(p)
-  || p === 'api/_utils/researchUniverse.boundary.test.js';
-const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !isDailyBarsTaskFile(f.path)).map((f) => f.path);
+const DAILY_LIST_NAMERS = new Set([
+  'api/_utils/dailyBars/list.js', // the module
+  'api/_utils/dailyBars/list.test.js',
+  'api/_utils/dailyBars/dailyBarsImportGuard.test.js', // the library's guard pins who imports it
+  'scripts/daily-bars-probe.mjs', // run stop 1's probe: hand-run, read-only
+  'scripts/daily-bars-probe.test.js',
+  'api/_utils/researchUniverse.boundary.test.js', // this file
+]);
+const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !DAILY_LIST_NAMERS.has(f.path)).map((f) => f.path);
 
 function walk(rel, out) {
   for (const ent of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
@@ -247,7 +258,8 @@ describe('nothing outside the two modules and their tests names them', () => {
   });
   it('Beta task 5.1 (ruling Q-1, the founder\'s row): nothing outside the task\'s files imports the nightly list module', () => {
     expect(dailyListOffendersIn(scanned)).toEqual([]);
-    expect(scanned.filter((f) => DAILY_LIST_NAMES.test(f.text)).length).toBeGreaterThan(1);
+    // alive: every named file is scanned and names the module, so the row sees what it guards
+    expect(scanned.filter((f) => DAILY_LIST_NAMES.test(f.text)).map((f) => f.path).sort()).toEqual([...DAILY_LIST_NAMERS].sort());
   });
 });
 
@@ -259,12 +271,14 @@ describe('Beta task 5.1 (ruling Q-1): the nightly list module\'s row catches eac
     ['a case variant (Windows resolves it)', 'api/zz.js', "import x from './_utils/DailyBars/List.js';"],
     ['a require', 'api/zz.cjs', "const l = require('./_utils/dailyBars/list');"],
     ['a script that is not the task\'s', 'scripts/zz-readout.mjs', "import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';"],
+    ['a new script that looks like the task\'s but is not named', 'scripts/daily-bars-agent-feed.mjs', "import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';"],
+    ['a new cron file beside the task\'s cron', 'api/cron/daily-bars.agent.js', "import { LIST_STOCKS } from '../_utils/dailyBars/list.js';"],
+    ['a new file inside the library', 'api/_utils/dailyBars/agentFeed.js', "import { LIST_STOCKS } from '../dailyBars/list.js';"],
   ])('%s', (_title, p, text) => {
     expect(dailyListOffendersIn([{ path: p, text }])).toEqual([p]);
   });
-  it('passes the task\'s own files', () => {
-    const own = ['api/_utils/dailyBars/run.js', 'api/cron/daily-bars.js', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js', 'test/rules/dailyBarsStore.rules.mjs'];
-    expect(dailyListOffendersIn(own.map((p) => ({ path: p, text: "import { LIST_STOCKS } from './dailyBars/list.js';" })))).toEqual([]);
+  it('passes the named files, and only them', () => {
+    expect(dailyListOffendersIn([...DAILY_LIST_NAMERS].map((p) => ({ path: p, text: "import { LIST_STOCKS } from './dailyBars/list.js';" })))).toEqual([]);
   });
   it('the list module and its test are listed by name, and no other file of the task is', () => {
     expect(ALLOWED.has('api/_utils/dailyBars/list.js')).toBe(true);

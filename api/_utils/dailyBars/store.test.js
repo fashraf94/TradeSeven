@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeFakeDb } from './__fixtures__/fakeDb.js';
 import {
-  readNights, readDayFile, dayFileOf, rowsOfDayFile, createDayFile, rawDifference, extendRuns, recordNight,
+  readNights, readPartialNights, readDayFile, dayFileOf, rowsOfDayFile, createDayFile, rawDifference, extendRuns, recordNight,
 } from './store.js';
 import { SCHEMA_VERSION, SOURCE, MAX_ROWS_JSON_BYTES, WRITE_RESERVE_MS } from './constants.js';
 
@@ -20,28 +20,32 @@ const extend = (db, bars, opts = {}) => extendRuns(db, { session: S, bars, writt
 
 describe('the night\'s file document', () => {
   const download = { request: '/api/eod-bulk-last-day/US?date=2026-12-15&fmt=json', fetchedAt: T1, bytes: 123456, sha256: 'ab'.repeat(32) };
-  const rows = [{ code: 'AAPL', date: S, close: 51.77 }, { code: 'BRK.B', date: S, close: 480.13 }];
-  it('holds our rows as received, the whole file\'s count, size and hash, the request without a key and the list', () => {
-    const made = dayFileOf({ session: S, download, rows, rowCount: 48000, list: { size: 2469, kept: 2485, version: 'abc' } });
+  // our rows' texts as the vendor wrote them (file.js keepOurRows): `51.70` and the space stay as written
+  const rowTexts = ['{"code":"AAPL","date":"2026-12-15","close":51.70}', '{"code":"BRK.B", "date":"2026-12-15","close":480.13}'];
+  const rows = rowTexts.map((t) => JSON.parse(t));
+  it('holds our rows as fetched, the whole file\'s count, size and hash, the request without a key and the list', () => {
+    const made = dayFileOf({ session: S, download, rowTexts, rowCount: 48000, list: { size: 2469, kept: 2485, version: 'abc' } });
     expect(made.ok).toBe(true);
+    const rowsJson = `[${rowTexts.join(',')}]`;
     expect(made.doc).toEqual({
       schemaVersion: SCHEMA_VERSION, session: S, source: SOURCE, request: download.request, fetchedAt: T1,
       file: { rowCount: 48000, bytes: 123456, sha256: 'ab'.repeat(32) }, list: { size: 2469, kept: 2485, version: 'abc' },
-      rowsKept: 2, rowsBytes: Buffer.byteLength(JSON.stringify(rows)), rowsJson: JSON.stringify(rows),
+      rowsKept: 2, rowsBytes: Buffer.byteLength(rowsJson), rowsJson,
     });
+    expect(made.doc.rowsJson).toContain('"close":51.70}');
     expect(rowsOfDayFile(made.doc)).toEqual(rows);
   });
   it('refuses rows that would not fit one document, rather than cutting them', () => {
-    const big = Array.from({ length: 6000 }, (_, i) => ({ code: `S${i}`, note: 'x'.repeat(150) }));
-    const made = dayFileOf({ session: S, download, rows: big, rowCount: 6000, list: {} });
+    const big = Array.from({ length: 6000 }, (_, i) => JSON.stringify({ code: `S${i}`, note: 'x'.repeat(150) }));
+    const made = dayFileOf({ session: S, download, rowTexts: big, rowCount: 6000, list: {} });
     expect(made.ok).toBe(false);
     expect(made.reason).toBe('rows_too_large');
     expect(made.rowsBytes).toBeGreaterThan(MAX_ROWS_JSON_BYTES);
   });
   it('is created once: a second create writes nothing and answers the first', async () => {
     const f = makeFakeDb();
-    const first = dayFileOf({ session: S, download, rows, rowCount: 10, list: {} }).doc;
-    const second = dayFileOf({ session: S, download: { ...download, fetchedAt: T2, sha256: 'cd'.repeat(32) }, rows: [], rowCount: 11, list: {} }).doc;
+    const first = dayFileOf({ session: S, download, rowTexts, rowCount: 10, list: {} }).doc;
+    const second = dayFileOf({ session: S, download: { ...download, fetchedAt: T2, sha256: 'cd'.repeat(32) }, rowTexts: [], rowCount: 11, list: {} }).doc;
     expect(await createDayFile(f.db, S, first)).toEqual({ created: true, doc: first });
     const again = await createDayFile(f.db, S, second);
     expect(again).toEqual({ created: false, doc: first });
@@ -124,6 +128,18 @@ describe('extendRuns: a bar is added where none is held, and never written over'
     expect(doc.differences).toEqual({});
     expect(doc.adjustedChanges[S]).toEqual([{ fetchedAt: T2, source: SOURCE, kept: 51.77, later: 25.89 }]);
   });
+  it('two adjusted-only changes at different fetch times are both kept, in order; the same one again once', async () => {
+    const f = makeFakeDb();
+    const T3 = '2026-12-18T10:15:00.000Z';
+    await extend(f.db, { AAPL: bar() });
+    await extend(f.db, { AAPL: bar({ adjustedClose: 25.89, fetchedAt: T2 }) });
+    await extend(f.db, { AAPL: bar({ adjustedClose: 25.89, fetchedAt: T2 }) });
+    await extend(f.db, { AAPL: bar({ adjustedClose: 12.94, fetchedAt: T3 }) });
+    expect(f.get('dailyBars/AAPL_2026').adjustedChanges[S]).toEqual([
+      { fetchedAt: T2, source: SOURCE, kept: 51.77, later: 25.89 },
+      { fetchedAt: T3, source: SOURCE, kept: 51.77, later: 12.94 },
+    ]);
+  });
   it('a bar lands in its session\'s year', async () => {
     const f = makeFakeDb();
     await extendRuns(f.db, { session: '2027-01-04', bars: { AAPL: bar() }, writtenAt: T1, deadlineMs: FAR, clockMs: () => 0 });
@@ -171,5 +187,28 @@ describe('recordNight: a complete night is final', () => {
     expect(got.get('2026-12-14')).toBe(null);
     expect(got.get(S).status).toBe('partial');
     expect((await readNights(f.db, [])).size).toBe(0);
+  });
+});
+
+describe('readPartialNights: the partial nights, oldest first', () => {
+  it('names only partial nights, in session order, at most the limit', async () => {
+    const f = makeFakeDb({
+      'dailyBarNights/2026-12-10': { status: 'partial' }, 'dailyBarNights/2026-12-08': { status: 'partial' },
+      'dailyBarNights/2026-12-09': { status: 'complete' }, 'dailyBarNights/2026-12-11': { status: 'failed' },
+      'dailyBarNights/2026-12-14': { status: 'partial' }, 'dailyBarFiles/2026-12-01': { status: 'partial' },
+    });
+    expect(await readPartialNights(f.db, 5)).toEqual(['2026-12-08', '2026-12-10', '2026-12-14']);
+    expect(await readPartialNights(f.db, 2)).toEqual(['2026-12-08', '2026-12-10']);
+  });
+});
+
+describe('the fake keeps Firestore\'s field mask, so a row can see a mask that leaves out what the code reads', () => {
+  it('a masked read holds only the masked fields', async () => {
+    const f = makeFakeDb({ 'dailyBars/AAA_2026': { symbol: 'AAA', bars: { [S]: bar(), '2026-12-14': bar() }, differences: {} } });
+    const ref = f.db.collection('dailyBars').doc('AAA_2026');
+    const [snap] = await f.db.getAll(ref, { fieldMask: ['symbol', `bars.${S}`] });
+    expect(snap.data()).toEqual({ symbol: 'AAA', bars: { [S]: bar() } });
+    const inTx = await f.db.runTransaction(async (tx) => (await tx.getAll(ref, { fieldMask: [`differences.${S}`] }))[0].data());
+    expect(inTx).toEqual({});
   });
 });

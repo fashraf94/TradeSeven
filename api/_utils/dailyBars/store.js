@@ -3,9 +3,10 @@
 // Beta task 5.1 — THE STORE: every write the nightly prices make, and the reads the job needs to make them. Four
 // collections, all server-only (firestore.rules denies each to every client; test/rules/dailyBarsDenials.rules.mjs):
 //
-//   dailyBarFiles/{session}     the night's file, CREATED ONCE and never updated: our rows exactly as fetched (one
-//                               JSON text field, so 2,485 map keys are not indexed), the whole file's row count, byte
-//                               size and SHA-256, the request without its key, the fetch time, the list's record.
+//   dailyBarFiles/{session}     the night's file, CREATED ONCE and never updated: our rows exactly as fetched, each
+//                               row the vendor's own text (one JSON text field `rowsJson`, "[" + the rows' texts joined
+//                               by "," + "]", so 2,485 map keys are not indexed), the whole file's row count, byte size
+//                               and SHA-256, the request without its key, the fetch time, the list's record.
 //   dailyBars/{symbol}_{year}   one symbol's run of bars for a year, `bars.{session}`. A bar is written only where none
 //                               is held. A bar already held is NEVER overwritten (rule 6): a later fetch that differs
 //                               in a raw field is appended to `differences.{session}` with both values, and one that
@@ -29,6 +30,15 @@ export async function readNights(db, sessions) {
   return new Map(sessions.map((s, i) => [s, snaps[i].exists ? snaps[i].data() : null]));
 }
 
+/**
+ * The sessions of `partial` nights, oldest first (an equality query is ordered by document id, and the id is the
+ * session date), at most `limit` of them.
+ */
+export async function readPartialNights(db, limit) {
+  const snap = await db.collection('dailyBarNights').where('status', '==', 'partial').limit(limit).get();
+  return snap.docs.map((d) => d.id);
+}
+
 /** The night's file document, or null. */
 export async function readDayFile(db, session) {
   const snap = await db.collection('dailyBarFiles').doc(session).get();
@@ -36,11 +46,12 @@ export async function readDayFile(db, session) {
 }
 
 /**
- * The night's file document (pure). Refuses (`{ ok: false, reason: 'rows_too_large' }`) rows that would not fit one
+ * The night's file document (pure). `rowTexts` are our rows' texts as the vendor wrote them (file.js keepOurRows);
+ * they are joined, never re-written. Refuses (`{ ok: false, reason: 'rows_too_large' }`) rows that would not fit one
  * document, rather than cutting them.
  */
-export function dayFileOf({ session, download, rows, rowCount, list }) {
-  const rowsJson = JSON.stringify(rows);
+export function dayFileOf({ session, download, rowTexts, rowCount, list }) {
+  const rowsJson = `[${rowTexts.join(',')}]`;
   const rowsBytes = Buffer.byteLength(rowsJson, 'utf8');
   if (rowsBytes > MAX_ROWS_JSON_BYTES) return { ok: false, reason: 'rows_too_large', rowsBytes };
   return {
@@ -53,7 +64,7 @@ export function dayFileOf({ session, download, rows, rowCount, list }) {
       fetchedAt: download.fetchedAt,
       file: { rowCount, bytes: download.bytes, sha256: download.sha256 },
       list,
-      rowsKept: rows.length,
+      rowsKept: rowTexts.length,
       rowsBytes,
       rowsJson,
     },

@@ -548,7 +548,7 @@ const DARK_BY_DESIGN = {
   // Re-adding it while it ships true fails the DARK_BY_DESIGN integrity test
   // below.
   DAILY_BARS_ENABLED:
-    'Beta task 5.1 — the nightly prices: one vendor download a night of the whole-market file for the latest completed session, the rows of the 2,469 stocks of the research list and the 16 funds kept as fetched, each symbol\'s run of bars extended, the night\'s count written (build prompt of 16 Dec 2026; Phase 0 report docs/audits/20261216_PHASE0_NIGHTLY_BARS.md). Built dark: with it false the cron answers { skipped: true } before it takes a Firestore handle or makes a request. Flips only in the founder\'s own pull request after the merge and the backfill; the flip moves the pins in dailyBarsFlags.test.js and api/cron/daily-bars.dark.test.js and drops this entry in the same commit',
+    'Beta task 5.1 — the nightly prices: one vendor download a night of the whole-market file for the latest completed session (on a catch-up night at most two a run, two runs a night), the rows of the 2,469 stocks of the research list and the 16 funds kept as fetched, each symbol\'s run of bars extended, the night\'s count written (build prompt of 16 Dec 2026; Phase 0 report docs/audits/20261216_PHASE0_NIGHTLY_BARS.md). Built dark: with it false the cron answers { skipped: true } before it takes a Firestore handle or makes a request. Flips only in the founder\'s own pull request after the merge and the backfill; the flip moves the pins in dailyBarsFlags.test.js and api/cron/daily-bars.dark.test.js and drops this entry in the same commit',
 };
 
 // ── Build the live flag → value map from the source modules ──────────────────

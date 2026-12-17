@@ -2,17 +2,18 @@
 //
 // Beta task 5.1 — the nightly run, on the real calendar (src/utils/marketCalendar.js), an in-memory store and a fetch
 // double. Section 3.5's rows: a night written twice equals once; a holiday makes no request; a half day is a session;
-// missing is said, never guessed; the key is never stored or answered.
+// missing is said, never guessed; the key is never stored or answered; an unfinished file is never frozen; a partial
+// night is finished from its stored file; every run writes one log line.
 //
 // DEPENDENCY-SURFACE GUARD (BUILD_RULES §4): the REAL, unmocked import of run.js (and through it the calendar of record,
 // src/utils/marketCalendar.js) is the runtime guard for that import. Never mock it.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeFakeDb } from './__fixtures__/fakeDb.js';
-import { bulkFile, fakeFetch, rowFor } from './__fixtures__/bulkFile.js';
-import { latestFetchableSession, lookbackSessions, runDailyBars } from './run.js';
-import { LIST_STOCKS } from './list.js';
-import { SOURCE, DOWNLOAD_RESERVE_MS, RUN_BUDGET_MS } from './constants.js';
+import { bulkFile, bulkText, fakeFetch, rowFor } from './__fixtures__/bulkFile.js';
+import { latestFetchableSession, lookbackSessions, runDailyBars, readinessOf } from './run.js';
+import { LIST_STOCKS, SECTOR_FUNDS, MARKET_FUNDS } from './list.js';
+import { SOURCE, DOWNLOAD_RESERVE_MS, RUN_BUDGET_MS, MAX_SHARE_STALE } from './constants.js';
 import { requestOf } from './fetch.js';
 
 const KEY = 'sk-planted-vendor-key-5678';
@@ -20,6 +21,8 @@ const at = (iso) => new Date(iso);
 const WED = '2026-12-16T10:15:00.000Z'; // the morning after Tuesday 15 Dec
 const DEC = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'];
 const completeNights = (sessions) => Object.fromEntries(sessions.map((s) => [`dailyBarNights/${s}`, { status: 'complete', session: s }]));
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 async function run(f, fetch, iso = WED, extra = {}) {
   return runDailyBars({ db: f.db, apiKey: KEY, now: () => at(iso), handlerStartMs: 0, clockMs: () => 0, fetchImpl: fetch.impl, ...extra });
@@ -69,6 +72,8 @@ describe('one night', () => {
     const file = f.get('dailyBarFiles/2026-12-15');
     expect(file.request).toBe(requestOf('2026-12-15'));
     expect(file.rowsKept).toBe(2484);
+    // the vendor's text for MSFT's row, byte for byte (ruling Q-13)
+    expect(file.rowsJson).toContain(bulkText([rowFor('MSFT', '2026-12-15')]).slice(1, -1));
     expect(file.file.rowCount).toBe(2484 + 40);
 
     const nvda = f.get('dailyBars/NVDA_2026').bars['2026-12-15'];
@@ -141,7 +146,7 @@ describe('the calendar decides', () => {
     const f = makeFakeDb();
     const fetch = fakeFetch({});
     const out = await run(f, fetch, '2028-01-04T11:15:00Z');
-    expect(out).toEqual({ status: 'calendar_missing', target: null, downloads: 0, nights: [] });
+    expect(out).toEqual({ status: 'calendar_missing', target: null, sessions: [], downloads: 0, nights: [] });
     expect([fetch.calls.length, f.log.length, f.state.reads]).toEqual([0, 0, 0]);
   });
 });
@@ -152,14 +157,41 @@ describe('a night that cannot be finished is said, never guessed', () => {
     const half = new Set(LIST_STOCKS.slice(0, 1500));
     const early = bulkFile('2026-12-15', { patch: Object.fromEntries([...half].map((s) => [s, { date: '2026-12-14' }])) });
     const out = await run(f, fakeFetch({ '2026-12-15': early }));
-    expect(out.nights).toEqual([{ session: '2026-12-15', outcome: 'failed', reason: 'file_not_ready', datedStocks: 969 }]);
+    const readiness = { ready: false, fundsDated: 16, funds: 16, datedStocks: 969, staleStocks: 1500, stocks: 2469 };
+    expect(out.nights).toEqual([{ session: '2026-12-15', outcome: 'failed', reason: 'file_not_ready', readiness }]);
     expect(f.has('dailyBarFiles/2026-12-15')).toBe(false);
     expect(f.paths().filter((p) => p.startsWith('dailyBars/'))).toEqual([]);
-    expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'failed', reason: 'file_not_ready', datedStocks: 969, count: null, lacked: null });
+    const night = f.get('dailyBarNights/2026-12-15');
+    expect(night).toMatchObject({ status: 'failed', reason: 'file_not_ready', readiness, count: null, lacked: null });
+    // what was refused is identified: its fetch time, size, hash and row count; never its body
+    const body = Buffer.from(bulkText(early), 'utf8');
+    expect(night.refused).toEqual({ fetchedAt: WED, rowCount: early.length, bytes: body.length, sha256: (await import('node:crypto')).createHash('sha256').update(body).digest('hex') });
+    expect(night.rowsJson).toBeUndefined();
     const fetch = fakeFetch({ '2026-12-15': bulkFile('2026-12-15') });
     await run(f, fetch, '2026-12-16T11:15:00Z');
     expect(fetch.calls).toHaveLength(1);
     expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'complete', runs: 2 });
+  });
+  it('a file whose funds are still on the day before is unfinished, even with most stocks dated (planted: a ready check that looks at stocks only)', async () => {
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    const stale = [...SECTOR_FUNDS, ...MARKET_FUNDS, ...LIST_STOCKS.slice(0, 40)];
+    const early = bulkFile('2026-12-15', { patch: Object.fromEntries(stale.map((s) => [s, { date: '2026-12-14' }])) });
+    const out = await run(f, fakeFetch({ '2026-12-15': early }));
+    expect(out.nights[0]).toMatchObject({ outcome: 'failed', reason: 'file_not_ready', readiness: { ready: false, fundsDated: 0, datedStocks: 2429, staleStocks: 40 } });
+    expect(f.has('dailyBarFiles/2026-12-15')).toBe(false);
+  });
+  it('more than MAX_SHARE_STALE of the stocks still on another day is unfinished; at or under it, the file is kept and those stocks lack a bar', () => {
+    const cap = Math.floor(MAX_SHARE_STALE * LIST_STOCKS.length);
+    const fileWith = (n) => bulkFile('2026-12-15', { patch: Object.fromEntries(LIST_STOCKS.slice(0, n).map((s) => [s, { date: '2026-12-14' }])) });
+    expect(readinessOf(fileWith(cap), '2026-12-15')).toMatchObject({ ready: true, staleStocks: cap });
+    expect(readinessOf(fileWith(cap + 1), '2026-12-15')).toMatchObject({ ready: false, staleStocks: cap + 1 });
+  });
+  it('stocks with no row at all are the ordinary gap, not an unfinished file: kept, each lacking not_in_file', async () => {
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    const missing = LIST_STOCKS.slice(0, 120);
+    const out = await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { omit: missing }) }));
+    expect(out.nights[0]).toMatchObject({ outcome: 'complete', lacked: 120 });
+    expect(f.get('dailyBarNights/2026-12-15').count.stocks.lacking.not_in_file).toBe(120);
   });
   it.each([
     ['a refused request', { status: 402 }, 'http_status'],
@@ -215,6 +247,41 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     const barsOf = (db) => Object.fromEntries(db.paths().filter((p) => p.startsWith('dailyBars/')).map((p) => [p, db.get(p).bars]));
     expect(barsOf(f)).toEqual(barsOf(g));
   });
+  it('a partial night older than the lookback is finished from its stored file, with no download, after the lookback\'s nights', async () => {
+    const f = makeFakeDb(completeNights(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']));
+    const fetch = fakeFetch({ '2026-12-08': bulkFile('2026-12-08') });
+    let t = 0;
+    await run(f, fetch, '2026-12-09T10:15:00Z', { clockMs: () => { t += 30_000; return t; } });
+    expect(f.get('dailyBarNights/2026-12-08').status).toBe('partial');
+    // a week passes with the switch off; 8 Dec is now outside the lookback of 15 Dec
+    const g = makeFakeDb({ ...f.dump(), ...completeNights(DEC) });
+    const later = fakeFetch({});
+    const out = await run(g, later);
+    expect(later.calls).toHaveLength(0);
+    expect(out.resumed).toEqual(['2026-12-08']);
+    expect(out.nights).toEqual([expect.objectContaining({ session: '2026-12-08', outcome: 'complete', reason: null })]);
+    expect(g.get('dailyBarNights/2026-12-08')).toMatchObject({ status: 'complete', runs: 2 });
+    const h = makeFakeDb(completeNights(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']));
+    await run(h, fakeFetch({ '2026-12-08': bulkFile('2026-12-08') }), '2026-12-09T10:15:00Z');
+    expect(g.get('dailyBars/AAPL_2026').bars).toEqual(h.get('dailyBars/AAPL_2026').bars);
+  });
+  it('a partial night older than the lookback with no stored file is left for the backfill, with no download', async () => {
+    const f = makeFakeDb({ ...completeNights(DEC), 'dailyBarNights/2026-12-01': { status: 'partial', session: '2026-12-01' } });
+    const fetch = fakeFetch({ '2026-12-01': bulkFile('2026-12-01') });
+    const out = await run(f, fetch);
+    expect(fetch.calls).toHaveLength(0);
+    expect(out.nights).toEqual([{ session: '2026-12-01', outcome: 'deferred', reason: 'no_file_outside_lookback' }]);
+  });
+  it('a night another run finished first is reported as complete and not written again', async () => {
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15') }));
+    const writes = f.log.length;
+    // this run read the nights before the other run completed 15 Dec
+    const db = { ...f.db, getAll: async (...refs) => refs.map(() => ({ exists: false, data: () => undefined })) };
+    const out = await runDailyBars({ db, apiKey: KEY, now: () => at(WED), handlerStartMs: 0, clockMs: () => 0, fetchImpl: fakeFetch({}).impl });
+    expect(out.nights.find((n) => n.session === '2026-12-15')).toMatchObject({ outcome: 'complete', reason: 'already_complete' });
+    expect(f.log.length).toBe(writes);
+  });
   it('a failed write leaves the night partial; the next run finishes it', async () => {
     const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
     const fetch = fakeFetch({ '2026-12-15': bulkFile('2026-12-15') });
@@ -225,5 +292,34 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     await run(f, fetch, '2026-12-16T11:15:00Z');
     expect(fetch.calls).toHaveLength(1);
     expect(f.get('dailyBarNights/2026-12-15').status).toBe('complete');
+  });
+});
+
+describe('the log: one line a run (Phase 0: a failed night is seen in a one-line log)', () => {
+  const linesOf = (spy) => spy.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith('[dailyBars] run '));
+  const parsed = (line) => JSON.parse(line.slice('[dailyBars] run '.length));
+  it('a run that keeps a night writes one line with the night\'s outcome, never the key', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { omit: ['AAPL'] }) }));
+    const lines = linesOf(spy);
+    expect(lines).toHaveLength(1);
+    expect(parsed(lines[0])).toEqual({ status: 'ran', target: '2026-12-15', downloads: 1, nights: [{ session: '2026-12-15', outcome: 'complete', reason: null, bars: 2484, lacked: 1 }] });
+    expect(spy.mock.calls.flat().join(' ')).not.toContain(KEY);
+  });
+  it('a failed night is in the line with its reason', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    await run(f, fakeFetch({ '2026-12-15': { status: 402 } }));
+    expect(parsed(linesOf(spy)[0]).nights).toEqual([{ session: '2026-12-15', outcome: 'failed', reason: 'http_status', bars: null, lacked: null }]);
+  });
+  it('a run with nothing to do, and a run outside the calendar, each still write their line', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await run(makeFakeDb(completeNights(DEC)), fakeFetch({}));
+    await run(makeFakeDb(), fakeFetch({}), '2028-01-04T11:15:00Z');
+    expect(linesOf(spy).map(parsed)).toEqual([
+      { status: 'ran', target: '2026-12-15', downloads: 0, nights: [] },
+      { status: 'calendar_missing', target: null, downloads: 0, nights: [] },
+    ]);
   });
 });

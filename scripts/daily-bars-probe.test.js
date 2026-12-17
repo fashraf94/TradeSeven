@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
-import { parseArgs, planOf, runProbe, summarizeEod, adjustedCheck, summarizeSplits, EXIT } from './daily-bars-probe.mjs';
-import { bulkFile, rowFor } from '../api/_utils/dailyBars/__fixtures__/bulkFile.js';
+import { parseArgs, planOf, runProbe, summarizeEod, adjustedCheck, summarizeSplits, sessionAllowed, centralOf, EXIT } from './daily-bars-probe.mjs';
+import { bulkFile, bulkText, rowFor } from '../api/_utils/dailyBars/__fixtures__/bulkFile.js';
 import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -18,7 +18,7 @@ const NAME = 'Planted Holder Name';
 const EMAIL = 'planted.holder@example.invalid';
 const NOW = () => new Date('2026-12-17T15:00:00Z');
 
-function vendor({ splits = [{ code: 'AAPL', date: '2026-12-16', split: '4.000000/1.000000' }], user = null } = {}) {
+function vendor({ splits = [{ code: 'AAPL', date: '2026-12-16', split: '4.000000/1.000000' }], user = null, splitsText = null } = {}) {
   let usage = 100;
   const calls = [];
   const impl = async (url) => {
@@ -30,7 +30,11 @@ function vendor({ splits = [{ code: 'AAPL', date: '2026-12-16', split: '4.000000
     };
     if (u.pathname === '/api/user') return body(user ?? { name: NAME, email: EMAIL, apiRequests: usage, dailyRateLimit: 100000, apiRequestsDate: '2026-12-17', subscriptionType: 'x' });
     usage += 100;
-    if (u.searchParams.get('type') === 'splits') return splits instanceof Error ? Promise.reject(splits) : body(splits);
+    if (u.searchParams.get('type') === 'splits') {
+      if (splits instanceof Error) return Promise.reject(splits);
+      if (splitsText !== null) { const b = Buffer.from(splitsText); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
+      return body(splits);
+    }
     const date = u.searchParams.get('date');
     return body(bulkFile(date, { omit: ['AAPL'] }));
   };
@@ -54,6 +58,29 @@ describe('the arguments: known ones only, refused before the key is looked up', 
     expect(r.code).toBe(EXIT.BAD_ARGS);
     expect(r.loadEnv).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it('a refused argument is never echoed: a key pasted by mistake stays unprinted', async () => {
+    const r = await probe(['--go', `EODHD_API_KEY=${KEY}`]);
+    expect(r.code).toBe(EXIT.BAD_ARGS);
+    expect(r.text).toContain('argument 2; not shown');
+    expect(r.text).not.toContain(KEY.slice(0, 12));
+  });
+  it.each([
+    ['a Saturday', '2026-12-19'], ['a holiday', '2026-12-25'], ['the future', '2027-06-01'], ['2 Jan 2026 itself (call 2 asks for it)', '2026-01-02'],
+    ['a session whose file is not final yet', '2026-12-17'], ['outside the calendar', '2025-12-31'],
+  ])('--session refuses %s before anything is read or asked', async (_name, session) => {
+    expect(sessionAllowed(session, NOW())).toBe(false);
+    const fetchImpl = vi.fn();
+    const r = await probe(['--go', `--session=${session}`], { fetchImpl });
+    expect(r.code).toBe(EXIT.BAD_ARGS);
+    expect(r.loadEnv).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it('--session takes a completed session whose file is final', async () => {
+    expect(sessionAllowed('2026-12-15', NOW())).toBe(true);
+    const r = await probe(['--session=2026-12-15']);
+    expect(r.code).toBe(EXIT.OK);
+    expect(r.lines[2]).toBe('  2. whole-market file, 2026-12-15  /api/eod-bulk-last-day/US?date=2026-12-15&fmt=json');
   });
 });
 
@@ -98,6 +125,16 @@ describe('with --go', () => {
     expect(r.text).not.toContain(EMAIL);
     expect(r.text).not.toContain('subscriptionType');
     expect(r.text).toContain('"spent": 300');
+    expect(r.text).toContain('not measured: two reads give the total only');
+    // each whole-market file gets the adjusted-close check, the latest one included (Phase 0's premise)
+    expect(r.text).toContain('2. whole-market file, 2026-12-16: adjusted close against close, our rows');
+    expect(r.text).toContain('3. whole-market file, 2026-01-02: adjusted close against close, our rows');
+  });
+  it('--each measures each download\'s cost', async () => {
+    const r = await probe(['--go', '--each']);
+    const costs = JSON.parse(r.text.slice(r.text.indexOf('cost of the run by the usage counter\n') + 'cost of the run by the usage counter\n'.length));
+    expect(costs.spent).toBe(300);
+    expect(costs.eachStep.map((s) => s.spent)).toEqual([100, 100, 100]);
   });
   it('a failed download is reported and the probe goes on', async () => {
     const v = vendor({ splits: new Error(`fetch failed https://eodhd.com/api/x?api_token=${KEY}`) });
@@ -114,28 +151,54 @@ describe('with --go', () => {
     expect(r.text).not.toContain(KEY);
     expect(r.text).toContain('[key]');
   });
+  it('a key echoed as a URL carries it, or as JSON escapes it, is masked too', async () => {
+    const odd = 'ab+c/d=e"f\\g-1234567';
+    const echoed = [{ code: 'AAPL', date: '2026-12-16', url: `api_token=${encodeURIComponent(odd)}`, raw: odd }];
+    const r = await probe(['--go'], { env: { EODHD_API_KEY: odd }, fetchImpl: vendor({ splits: echoed }).impl });
+    for (const form of [odd, encodeURIComponent(odd), JSON.stringify(odd).slice(1, -1)]) expect(r.text).not.toContain(form);
+    expect(r.text.match(/\[key\]/g).length).toBeGreaterThanOrEqual(2);
+  });
 });
 
 describe('the summaries', () => {
   const S = '2026-12-16';
-  const download = (payload) => ({ payload, bytes: 1234, sha256: 'ab'.repeat(32), fetchedAt: '2026-12-17T15:00:01.000Z', request: '/r', readMs: 5 });
-  it('a whole-market file: fields, a real row, share-class spellings, what the list holds and lacks, and the fit', () => {
+  const download = (payload) => {
+    const text = Array.isArray(payload) ? bulkText(payload) : JSON.stringify(payload);
+    return { payload: JSON.parse(text), text, bytes: 1234, sha256: 'ab'.repeat(32), fetchedAt: '2026-12-17T15:00:01.000Z', request: '/r', readMs: 5 };
+  };
+  it('a whole-market file: fields, a real row and its text, share-class spellings, what the list holds and lacks, the ready check, and the fit', () => {
     const file = bulkFile(S, { omit: ['AAPL', 'SPY'], dotted: true });
     const out = summarizeEod(download(file), S);
     expect(out.file).toEqual({ rowCount: file.length, bytes: 1234, sha256: 'ab'.repeat(32) });
+    expect(out.fetchedAtCentral).toBe('Dec 17, 2026, 9:00:01 AM CST');
     expect(Object.keys(out.fields)).toEqual(['adjusted_close', 'close', 'code', 'date', 'exchange_short_name', 'high', 'low', 'open', 'volume']);
-    expect(out.sampleRow).toBe(file.find((r) => r.code === 'A'));
+    expect(out.sampleRow).toEqual(file.find((r) => r.code === 'A'));
+    expect(out.sampleRowText).toBe(bulkText([file.find((r) => r.code === 'A')]).slice(1, -1));
     expect(out.shareClassCodes['BRK-B']).toEqual(['BRK.B']);
+    expect(out.shareClassSpellingsInFile['BRK-B']).toEqual(['BRK.B']);
+    expect(out.readiness).toMatchObject({ ready: false, fundsDated: 15, funds: 16, datedStocks: 2468 });
     expect(out.stocks).toMatchObject({ size: 2469, dated: 2468, withBar: 2468, lacked: [['AAPL', 'not_in_file']] });
     expect(out.funds).toEqual({ size: 16, withBar: 15, lacked: [['SPY', 'not_in_file']] });
     expect(out.keptRowsFitOneDocument).toBe(true);
     expect(out.datesInFile).toEqual({ [S]: file.length });
   });
-  it('the adjusted-close check counts our rows whose adjusted close differs, largest first', () => {
-    const rows = [rowFor('AAPL', '2026-01-02', { close: 100.13, adjusted_close: 98.77 }), rowFor('MSFT', '2026-01-02', { close: 50, adjusted_close: 50 }), rowFor('NVDA', '2026-01-02', { close: 180.37, adjusted_close: 18.04 }), rowFor('XOM', '2026-01-02', { adjusted_close: null }), rowFor('ZZQ1', '2026-01-02', { close: 1, adjusted_close: 2 })];
-    const out = adjustedCheck(rows);
-    expect(out).toMatchObject({ rows: 4, equal: 1, differ: 2, missing: 1 });
+  it('a share-class spelling the map cannot read still shows, apart from "not traded" (BRKB, never mapped to BRK-B)', () => {
+    const file = bulkFile(S, { omit: ['BRK-B', 'BF-B'] });
+    file.push({ ...rowFor('BRK-B', S), code: 'BRKB' });
+    const out = summarizeEod(download(file), S);
+    expect(out.shareClassCodes['BRK-B']).toEqual([]);
+    expect(out.shareClassSpellingsInFile['BRK-B']).toEqual(['BRKB']);
+    expect(out.shareClassSpellingsInFile['BF-B']).toEqual([]);
+  });
+  it('the adjusted-close check counts our rows whose adjusted close differs, largest first; prices as text count as the job reads them', () => {
+    const rows = [rowFor('AAPL', '2026-01-02', { close: 100.13, adjusted_close: 98.77 }), rowFor('MSFT', '2026-01-02', { close: 50, adjusted_close: 50 }), rowFor('NVDA', '2026-01-02', { close: 180.37, adjusted_close: 18.04 }), rowFor('XOM', '2026-01-02', { adjusted_close: null }), rowFor('CVX', '2026-01-02', { close: '75.53', adjusted_close: '75.53' }), rowFor('ZZQ1', '2026-01-02', { close: 1, adjusted_close: 2 })];
+    const out = adjustedCheck(download(rows));
+    expect(out).toMatchObject({ rows: 5, equal: 2, differ: 2, missing: 1 });
     expect(out.largest.map((d) => d.code)).toEqual(['NVDA', 'AAPL']);
+  });
+  it('times are also given in US Central', () => {
+    expect(centralOf('2026-07-01T10:15:00.000Z')).toBe('Jul 1, 2026, 5:15:00 AM CDT');
+    expect(centralOf(null)).toBe(null);
   });
   it('the splits file: its fields and our rows; a non-list answer is described, not guessed', () => {
     const rows = [{ code: 'AAPL', date: S, split: '4/1' }, { code: 'ZZQ9', date: S, split: '1/10' }];

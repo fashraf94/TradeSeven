@@ -5,8 +5,10 @@
 // `npm run test:rules` (firebase emulators:exec sets FIRESTORE_EMULATOR_HOST), outside the default suite (no `.test.` in
 // the name). The setupEvidenceStore.rules.mjs precedent. What the in-memory fake (api/_utils/dailyBars/__fixtures__/
 // fakeDb.js) only assumes is checked here on the real SDK: `create` on an existing document fails with code 6; a
-// transaction's getAll with a field mask on a date-keyed path; an update whose key is a date-keyed dotted path; a
-// transaction that creates a document it just read as missing.
+// transaction's getAll with a field mask on a date-keyed path (and that the mask holds the differences already kept, so
+// a second differing fetch adds to them and never replaces them); an update whose key is a date-keyed dotted path; a
+// transaction that creates a document it just read as missing; the equality query for partial nights; and the night's
+// rows kept as the vendor's own text, byte for byte.
 //
 // The vendor is a fetch double and the clock a fixed function; nothing waits and nothing leaves the machine. The file
 // clears its four collections before and after.
@@ -17,11 +19,11 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { createDayFile, readDayFile, extendRuns, recordNight, readNights } from '../../api/_utils/dailyBars/store.js';
+import { createDayFile, readDayFile, extendRuns, recordNight, readNights, readPartialNights } from '../../api/_utils/dailyBars/store.js';
 import { runDailyBars } from '../../api/_utils/dailyBars/run.js';
 import { readBars } from '../../api/_utils/dailyBars/reader.js';
 import { SOURCE } from '../../api/_utils/dailyBars/constants.js';
-import { bulkFile, fakeFetch } from '../../api/_utils/dailyBars/__fixtures__/bulkFile.js';
+import { bulkFile, bulkText, fakeFetch } from '../../api/_utils/dailyBars/__fixtures__/bulkFile.js';
 
 const RUN = Date.now().toString(36);
 const COLLS = ['dailyBarFiles', 'dailyBars', 'dailyBarNights', 'dailyRiskFacts'];
@@ -100,6 +102,23 @@ describe('a symbol\'s run of bars on the real SDK', () => {
     expect(doc.differences['2026-12-14']).toEqual([{ fetchedAt: T2, source: SOURCE, fields: { close: { kept: 51.77, later: 51.91 } }, adjustedClose: { kept: 51.77, later: 51.77 } }]);
     expect(doc.adjustedChanges['2026-12-14']).toEqual([{ fetchedAt: '2026-12-18T10:15:00.000Z', source: SOURCE, kept: 51.77, later: 25.89 }]);
   });
+  it('two later fetches that differ in different ways: the first bar is kept and BOTH differences are recorded, in order', async () => {
+    const T3 = '2026-12-18T10:15:05.000Z';
+    await extendRuns(db, { session: '2026-12-14', bars: { DDD: bar() }, writtenAt: T1, deadlineMs: FAR, clockMs: () => 0 });
+    const one = await extendRuns(db, { session: '2026-12-14', bars: { DDD: bar({ close: 51.91, fetchedAt: T2 }) }, writtenAt: T2, deadlineMs: FAR, clockMs: () => 0 });
+    const two = await extendRuns(db, { session: '2026-12-14', bars: { DDD: bar({ volume: 4471, fetchedAt: T3 }) }, writtenAt: T3, deadlineMs: FAR, clockMs: () => 0 });
+    expect([one.differences.raw, two.differences.raw]).toEqual([['DDD'], ['DDD']]);
+    const doc = (await db.doc('dailyBars/DDD_2026').get()).data();
+    expect(doc.bars['2026-12-14']).toEqual(bar());
+    expect(doc.differences['2026-12-14']).toEqual([
+      { fetchedAt: T2, source: SOURCE, fields: { close: { kept: 51.77, later: 51.91 } }, adjustedClose: { kept: 51.77, later: 51.77 } },
+      { fetchedAt: T3, source: SOURCE, fields: { volume: { kept: 4400, later: 4471 } }, adjustedClose: { kept: 51.77, later: 51.77 } },
+    ]);
+    // the same differing fetch seen again is not recorded twice
+    const again = await extendRuns(db, { session: '2026-12-14', bars: { DDD: bar({ volume: 4471, fetchedAt: T3 }) }, writtenAt: T3, deadlineMs: FAR, clockMs: () => 0 });
+    expect((await db.doc('dailyBars/DDD_2026').get()).data().differences['2026-12-14']).toHaveLength(2);
+    expect(again.differences.raw).toEqual(['DDD']); // still counted as differing this run; the record holds it once
+  });
   it('the field-masked read sees the held bar: an equal bar writes nothing', async () => {
     await extendRuns(db, { session: '2026-12-14', bars: { CCC: bar() }, writtenAt: T1, deadlineMs: FAR, clockMs: () => 0 });
     const before = (await db.doc('dailyBars/CCC_2026').get()).updateTime;
@@ -126,6 +145,13 @@ describe('the night: complete is final', () => {
     expect(nights.get('2026-12-02')).toMatchObject({ status: 'complete', runs: 1, lastRunAt: T1 });
     expect(nights.get('2026-12-03')).toBe(null);
   });
+  it('the partial nights are found by the real equality query, oldest first', async () => {
+    await recordNight(db, '2026-11-30', { status: 'partial', lastRunAt: T1, completedAt: null });
+    await recordNight(db, '2026-11-24', { status: 'partial', lastRunAt: T1, completedAt: null });
+    await recordNight(db, '2026-11-25', { status: 'failed', lastRunAt: T1, completedAt: null });
+    expect(await readPartialNights(db, 5)).toEqual(['2026-11-24', '2026-11-30']);
+    expect(await readPartialNights(db, 1)).toEqual(['2026-11-24']);
+  });
 });
 
 describe('the whole run on the real SDK', () => {
@@ -145,6 +171,12 @@ describe('the whole run on the real SDK', () => {
     expect(once).not.toContain('sk-planted-emulator-key');
     const night = (await db.doc('dailyBarNights/2026-12-15').get()).data();
     expect(night).toMatchObject({ status: 'complete', runs: 1, lacked: { AAPL: 'not_in_file' } });
+    // the kept rows are the vendor's own text, byte for byte (prices like 250.10 keep their written form)
+    const keptText = (await db.doc('dailyBarFiles/2026-12-15').get()).data().rowsJson;
+    const kept = new Set(JSON.parse(keptText).map((r) => r.code));
+    const keptRows = bulkFile('2026-12-15', { omit: ['AAPL'] }).filter((r) => kept.has(r.code));
+    expect(keptRows).toHaveLength(2484);
+    expect(keptText).toBe(`[${keptRows.map((r) => bulkText([r]).slice(1, -1)).join(',')}]`);
     expect((await db.collection('dailyBars').count().get()).data().count).toBe(2484);
   }, 120_000);
 });

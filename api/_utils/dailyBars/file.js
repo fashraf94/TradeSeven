@@ -2,16 +2,19 @@
 //
 // Beta task 5.1 — FROM THE NIGHT'S FILE TO THE NIGHT'S BARS. Pure: no store, no network, no clock.
 //
-// 1. keepOurRows: of the vendor's whole-market file, the rows whose `code` maps to one of our 2,485 symbols, exactly
-//    as received and in file order (founder ruling Q-13: our rows as fetched, plus the whole file's row count, byte
-//    size and SHA-256; the rest of the file is not stored).
+// 1. keepOurRows: of the vendor's whole-market file, the rows whose `code` maps to one of our 2,485 symbols, in file
+//    order, each kept as the TEXT the vendor wrote (founder ruling Q-13: "our 2,485 rows exactly as fetched", plus the
+//    whole file's row count, byte size and SHA-256; the rest of the file is not stored). The text of each row is cut
+//    from the decoded body by splitTopLevelArray, and every kept cut is checked against the parsed row before it is
+//    kept: a body the cut cannot match is refused (`rows_unsplittable`), never re-written.
 // 2. barsOfNight: one bar per symbol that has exactly one row, dated the session, with four usable prices. Every other
 //    kept symbol LACKS a bar, with its reason (rule 7: missing is said, never guessed):
 //      not_in_file     no row maps to it;
 //      duplicate_rows  two or more rows map to it (never chosen between);
 //      stale_date      its row is dated another day;
 //      unusable_price  its open, high, low or raw close is not a finite number above zero.
-//    A volume is kept as the vendor gave it, zero and null included; the facts' volume policy judges it later.
+//    A bar's volume is the existing mapper's reading of the row's volume (a number, or null when the row has none or
+//    an unreadable one); zero is kept as zero. The row's own text stays in the night's file.
 // 3. A bar is the RAW basis (rule 6; FD-P3-2, setupEvaluator/thresholds.js:68): the raw open, high, low, close and
 //    volume, with the vendor's adjusted close kept BESIDE them as `adjustedClose`, never in their place. The row is
 //    read by the existing mapper (marketDataCache.js mapDailyRows; setupEvaluator/dailyBarsAdapter.js attachAdjustedClose),
@@ -26,15 +29,82 @@ import { SOURCE } from './constants.js';
 
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-/** Our rows of a parsed file, as received, in file order; the file's row count. Null rows when the payload is not an array. */
-export function keepOurRows(payload, kept = KEPT_SET) {
-  if (!Array.isArray(payload)) return { ok: false, reason: 'not_an_array', rowCount: null, rows: [] };
-  const rows = [];
-  for (const row of payload) {
-    const s = ourSymbolOfCode(row?.code);
-    if (s !== null && kept.has(s)) rows.push(row);
+const JSON_WS = new Set([' ', '\t', '\n', '\r']);
+
+/**
+ * The texts of a JSON array's elements, cut from `text` exactly (each without the whitespace around it), or null when
+ * `text` is not one JSON array. Strings and escapes are honoured, so a bracket or comma inside a string never cuts.
+ */
+export function splitTopLevelArray(text) {
+  if (typeof text !== 'string') return null;
+  let i = 0;
+  while (i < text.length && JSON_WS.has(text[i])) i += 1;
+  if (text[i] !== '[') return null;
+  const out = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let start = -1;
+  let sawComma = false;
+  for (i += 1; i < text.length; i += 1) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') { inString = true; if (depth === 0 && start < 0) start = i; continue; }
+    if (c === '{' || c === '[') { if (depth === 0 && start < 0) start = i; depth += 1; continue; }
+    if (c === '}' || c === ']') {
+      if (depth > 0) { depth -= 1; continue; }
+      if (c === '}') return null;
+      if (start >= 0) out.push(text.slice(start, i).trimEnd());
+      else if (sawComma) return null;
+      for (let j = i + 1; j < text.length; j += 1) if (!JSON_WS.has(text[j])) return null;
+      return out;
+    }
+    if (depth > 0) continue;
+    if (c === ',') {
+      if (start < 0) return null;
+      out.push(text.slice(start, i).trimEnd());
+      start = -1;
+      sawComma = true;
+      continue;
+    }
+    if (!JSON_WS.has(c) && start < 0) start = i;
   }
-  return { ok: true, rowCount: payload.length, rows };
+  return null;
+}
+
+/**
+ * Our rows of a downloaded file, in file order, each with the text the vendor wrote for it; the file's row count.
+ * `{ ok: false }` with a reason when the payload is not an array, or its text cannot be cut to match it.
+ *
+ * @param {{ payload: *, text: string }} file the parsed body and the decoded body it was parsed from
+ * @returns {{ ok: boolean, reason?: string, rowCount: number|null, rows: object[], rowTexts: string[] }}
+ */
+export function keepOurRows({ payload, text } = {}, kept = KEPT_SET) {
+  if (!Array.isArray(payload)) return { ok: false, reason: 'not_an_array', rowCount: null, rows: [], rowTexts: [] };
+  const texts = splitTopLevelArray(text);
+  if (texts === null || texts.length !== payload.length) return { ok: false, reason: 'rows_unsplittable', rowCount: payload.length, rows: [], rowTexts: [] };
+  const rows = [];
+  const rowTexts = [];
+  for (let i = 0; i < payload.length; i += 1) {
+    const row = payload[i];
+    const s = ourSymbolOfCode(row?.code);
+    if (s === null || !kept.has(s)) continue;
+    let cut;
+    try {
+      cut = JSON.parse(texts[i]);
+    } catch {
+      return { ok: false, reason: 'rows_unsplittable', rowCount: payload.length, rows: [], rowTexts: [] };
+    }
+    if (JSON.stringify(cut) !== JSON.stringify(row)) return { ok: false, reason: 'rows_unsplittable', rowCount: payload.length, rows: [], rowTexts: [] };
+    rows.push(row);
+    rowTexts.push(texts[i]);
+  }
+  return { ok: true, rowCount: payload.length, rows, rowTexts };
 }
 
 /** One raw row → a bar on the raw basis, or null when any of the four prices is unusable. */
@@ -93,6 +163,25 @@ export function countDated(rows, session, symbols) {
     if (s !== null && want.has(s) && row?.date === session) seen.add(s);
   }
   return seen.size;
+}
+
+/**
+ * How many of `symbols` have a row but none dated the session (rows still on another day; the unfinished-file sign of
+ * the ready check). A symbol with no row at all is not counted.
+ */
+export function countStale(rows, session, symbols) {
+  const want = new Set(symbols);
+  const any = new Set();
+  const dated = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const s = ourSymbolOfCode(row?.code);
+    if (s === null || !want.has(s)) continue;
+    any.add(s);
+    if (row?.date === session) dated.add(s);
+  }
+  let n = 0;
+  for (const s of any) if (!dated.has(s)) n += 1;
+  return n;
 }
 
 /** Counts of the lacked reasons over `symbols`, every reason present (zero included). */

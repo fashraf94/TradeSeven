@@ -48,7 +48,26 @@ export function bulkFile(session, { symbols = KEPT_SYMBOLS, omit = [], patch = {
   return rows;
 }
 
-/** A fetch double: answers each URL from `files` (session → payload, or a function of the URL), counts the calls. */
+const PRICE_FIELDS = new Set(['open', 'high', 'low', 'close', 'adjusted_close']);
+
+/**
+ * The file's text as a vendor might write it, NOT as JSON.stringify would: every price with two decimals (`250.10`,
+ * `252.00`) and a newline between rows. It parses to the same values, so only a store that keeps the text (ruling
+ * Q-13: "exactly as fetched") keeps these bytes.
+ */
+export function bulkText(rows) {
+  const value = (k, v) => (PRICE_FIELDS.has(k) && typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : JSON.stringify(v));
+  const rowText = (r) => `{${Object.entries(r).map(([k, v]) => `${JSON.stringify(k)}:${value(k, v)}`).join(',')}}`;
+  return `[${rows.map(rowText).join(',\n')}]`;
+}
+
+/** A download as fetch.js returns its body: the text, and the value parsed from it. */
+export function asDownload(rows) {
+  const text = bulkText(rows);
+  return { payload: JSON.parse(text), text };
+}
+
+/** A fetch double: answers each URL from `files` (session → payload, or a function of the URL), counts the calls. An array is written by bulkText. */
 export function fakeFetch(files) {
   const calls = [];
   const impl = async (url, init) => {
@@ -58,7 +77,7 @@ export function fakeFetch(files) {
     if (answer instanceof Error) throw answer;
     if (answer && answer.status && !answer.body) return { ok: false, status: answer.status, arrayBuffer: async () => new ArrayBuffer(0) };
     if (answer === undefined) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
-    const text = typeof answer === 'string' ? answer : JSON.stringify(answer);
+    const text = typeof answer === 'string' ? answer : Array.isArray(answer) ? bulkText(answer) : JSON.stringify(answer);
     const bytes = Buffer.from(text, 'utf8');
     return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) };
   };
