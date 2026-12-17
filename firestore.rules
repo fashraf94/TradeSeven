@@ -1457,8 +1457,10 @@ service cloud.firestore {
     // dailyBarFiles/{session} is a night's file as fetched, dailyBars/{id} one
     // symbol's run of bars for a year, dailyBarNights/{session} a night's count,
     // and dailyRiskFacts/{id} one stock's facts for one night (written from
-    // session 2). All four are written only by the nightly job and the backfill
-    // through the Admin SDK. SERVER-ONLY: no client reads and no client verb for
+    // session 2). Session 2 adds dailySplitFiles/{id}: a night's splits file or
+    // one stock's splits list, as fetched. All five are written only by the
+    // nightly job and the backfill through the Admin SDK. SERVER-ONLY: no
+    // client reads and no client verb for
     // anyone, an owner or admin claim included. These blocks equal the default
     // deny below, so deploying them changes nothing live. Proven by
     // test/rules/dailyBarsDenials.rules.mjs (npm run test:rules).
@@ -1472,6 +1474,9 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
     match /dailyRiskFacts/{id} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /dailySplitFiles/{id} {
       allow read, write: if false;  // Admin SDK only
     }
 

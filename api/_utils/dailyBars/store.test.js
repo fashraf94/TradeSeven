@@ -171,7 +171,11 @@ describe('recordNight: a complete night is final', () => {
     const f = makeFakeDb();
     expect(await recordNight(f.db, S, night('partial', T1))).toEqual({ written: true, status: 'partial' });
     expect(await recordNight(f.db, S, night('complete', T2))).toEqual({ written: true, status: 'complete' });
-    expect(f.get(`dailyBarNights/${S}`)).toEqual({ ...night('complete', T2), schemaVersion: SCHEMA_VERSION, session: S, runs: 2, firstRunAt: T1 });
+    expect(f.get(`dailyBarNights/${S}`)).toEqual({
+      ...night('complete', T2), schemaVersion: SCHEMA_VERSION, session: S, runs: 2, firstRunAt: T1,
+      // session 2, ruling 1: every run's line, earlier first
+      attempts: [{ at: T1, by: 'cron', status: 'partial', reason: null }, { at: T2, by: 'cron', status: 'complete', reason: null }],
+    });
   });
   it('a complete night is never written again', async () => {
     const f = makeFakeDb();

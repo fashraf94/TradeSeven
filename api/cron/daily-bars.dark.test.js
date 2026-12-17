@@ -51,5 +51,7 @@ describe('the switch off, unmocked', () => {
     } finally {
       process.env = realEnv;
     }
-  });
+    // session 2's graph also loads the facts' shared functions (the adapter, the ATR, the rank): a cold import of the
+    // whole graph took 5.8 s with twenty files running at once on Windows, past the 5 s default; about 1 s alone
+  }, 20_000);
 });

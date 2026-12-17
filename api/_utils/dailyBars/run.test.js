@@ -21,6 +21,9 @@ const at = (iso) => new Date(iso);
 const WED = '2026-12-16T10:15:00.000Z'; // the morning after Tuesday 15 Dec
 const DEC = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'];
 const completeNights = (sessions) => Object.fromEntries(sessions.map((s) => [`dailyBarNights/${s}`, { status: 'complete', session: s }]));
+// session 2: a night is two downloads, its prices file and its splits file; these split the calls by kind
+const eodCalls = (fetch) => fetch.calls.filter((c) => !c.url.includes('type=splits')).map((c) => /date=([\d-]+)/.exec(c.url)[1]);
+const splitCalls = (fetch) => fetch.calls.filter((c) => c.url.includes('type=splits')).map((c) => /date=([\d-]+)/.exec(c.url)[1]);
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -64,9 +67,10 @@ describe('one night', () => {
     const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
     const fetch = fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { omit: ['AAPL'], patch: { NVDA: { close: 180.37, adjusted_close: 90.19 } } }) });
     const out = await run(f, fetch);
-    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls).toHaveLength(2);
     expect(fetch.calls[0].url).toContain('date=2026-12-15');
-    expect(out).toMatchObject({ status: 'ran', target: '2026-12-15', downloads: 1 });
+    expect(fetch.calls[1].url).toContain('type=splits&date=2026-12-15');
+    expect(out).toMatchObject({ status: 'ran', target: '2026-12-15', downloads: 2 });
     expect(out.nights).toEqual([{ session: '2026-12-15', outcome: 'complete', reason: null, bars: 2484, lacked: 1, differences: { raw: 0, adjustedOnly: 0 } }]);
 
     const file = f.get('dailyBarFiles/2026-12-15');
@@ -86,6 +90,10 @@ describe('one night', () => {
     expect(night.count.funds).toEqual({ size: 16, withBar: 16, lacking: { not_in_file: 0, duplicate_rows: 0, stale_date: 0, unusable_price: 0 } });
     expect(night.file).toEqual({ fetchedAt: file.fetchedAt, rowCount: 2524, bytes: file.file.bytes, sha256: file.file.sha256, rowsKept: 2484 });
     expect(night.completedAt).toBe(WED);
+    // session 2: the night's splits file held (an empty one: no split tonight), and the run's attempt line
+    expect(night.splits).toMatchObject({ held: true, by: 'file', splits: [], rejected: [], kept: 0 });
+    expect(night.attempts).toEqual([{ at: WED, by: 'cron', status: 'complete', reason: null }]);
+    expect(night.keptBy).toBe('cron');
   });
 
   it('a night written twice equals a night written once: the second run makes no request and no write', async () => {
@@ -95,7 +103,7 @@ describe('one night', () => {
     const once = f.dump();
     const writes = f.log.length;
     const again = await run(f, fetch, '2026-12-16T11:15:00Z');
-    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls).toHaveLength(2);
     expect(f.log.length).toBe(writes);
     expect(f.dump()).toEqual(once);
     expect(again).toMatchObject({ status: 'ran', downloads: 0, nights: [] });
@@ -116,7 +124,8 @@ describe('one night', () => {
     const g = makeFakeDb({ ...completeNights(DEC.slice(0, 4)), 'dailyBarFiles/2026-12-15': fileDoc });
     const second = fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { patch: { MSFT: { close: 999.99 } } }) });
     await run(g, second);
-    expect(second.calls).toHaveLength(0);
+    // no prices download; the night's splits file was not held, so it alone is asked for
+    expect([eodCalls(second), splitCalls(second)]).toEqual([[], ['2026-12-15']]);
     expect(g.get('dailyBars/MSFT_2026').bars['2026-12-15'].close).toBe(400.13);
   });
 });
@@ -127,10 +136,10 @@ describe('the calendar decides', () => {
     const f = makeFakeDb(completeNights(before));
     const fetch = fakeFetch({ '2026-12-24': bulkFile('2026-12-24') });
     await run(f, fetch, '2026-12-25T10:15:00Z');
-    expect(fetch.calls.map((c) => /date=([\d-]+)/.exec(c.url)[1])).toEqual(['2026-12-24']);
+    expect(fetch.calls.map((c) => /date=([\d-]+)/.exec(c.url)[1])).toEqual(['2026-12-24', '2026-12-24']);
     await run(f, fetch, '2026-12-26T10:15:00Z');
     await run(f, fetch, '2026-12-26T11:15:00Z');
-    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls).toHaveLength(2);
     expect(f.has('dailyBarNights/2026-12-25')).toBe(false);
     expect(f.paths().some((p) => p.includes('2026-12-25'))).toBe(false);
   });
@@ -146,7 +155,7 @@ describe('the calendar decides', () => {
     const f = makeFakeDb();
     const fetch = fakeFetch({});
     const out = await run(f, fetch, '2028-01-04T11:15:00Z');
-    expect(out).toEqual({ status: 'calendar_missing', target: null, sessions: [], downloads: 0, nights: [] });
+    expect(out).toEqual({ status: 'calendar_missing', target: null, sessions: [], downloads: 0, nights: [], facts: [] });
     expect([fetch.calls.length, f.log.length, f.state.reads]).toEqual([0, 0, 0]);
   });
 });
@@ -169,8 +178,13 @@ describe('a night that cannot be finished is said, never guessed', () => {
     expect(night.rowsJson).toBeUndefined();
     const fetch = fakeFetch({ '2026-12-15': bulkFile('2026-12-15') });
     await run(f, fetch, '2026-12-16T11:15:00Z');
-    expect(fetch.calls).toHaveLength(1);
+    expect([eodCalls(fetch), splitCalls(fetch)]).toEqual([['2026-12-15'], ['2026-12-15']]);
     expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'complete', runs: 2 });
+    // ruling 1: the refusal is still there after the success, with its readiness
+    expect(f.get('dailyBarNights/2026-12-15').attempts).toEqual([
+      { at: WED, by: 'cron', status: 'failed', reason: 'file_not_ready', readiness },
+      { at: '2026-12-16T11:15:00.000Z', by: 'cron', status: 'complete', reason: null },
+    ]);
   });
   it('a file whose funds are still on the day before is unfinished, even with most stocks dated (planted: a ready check that looks at stocks only)', async () => {
     const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
@@ -209,17 +223,21 @@ describe('a night that cannot be finished is said, never guessed', () => {
 });
 
 describe('a backlog is worked oldest first, within the run\'s limits', () => {
-  it('at most two downloads a run; the rest wait for the next run', async () => {
+  it('at most four downloads a run (two nights, each its prices and its splits); the rest wait for the next run', async () => {
     const f = makeFakeDb();
     const fetch = fakeFetch(Object.fromEntries(DEC.map((s) => [s, bulkFile(s)])));
     const first = await run(f, fetch);
+    expect(first.downloads).toBe(4);
     expect(first.nights.map((n) => [n.session, n.outcome, n.reason])).toEqual([
       ['2026-12-09', 'complete', null], ['2026-12-10', 'complete', null],
       ['2026-12-11', 'deferred', 'download_cap'], ['2026-12-14', 'deferred', 'download_cap'], ['2026-12-15', 'deferred', 'download_cap'],
     ]);
     await run(f, fetch, '2026-12-16T11:15:00Z');
     await run(f, fetch, '2026-12-17T10:15:00Z');
-    expect(fetch.calls.map((c) => /date=([\d-]+)/.exec(c.url)[1])).toEqual([...DEC, '2026-12-16']);
+    expect(eodCalls(fetch)).toEqual([...DEC, '2026-12-16']);
+    // the double holds no 16 Dec file: that night failed on its prices, so its splits were never asked for
+    expect(splitCalls(fetch)).toEqual(DEC);
+    expect(f.get('dailyBarNights/2026-12-16')).toMatchObject({ status: 'failed', reason: 'http_status', splits: null });
   });
   it('no new download starts without the reserve left in the budget', async () => {
     const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
@@ -239,7 +257,8 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     expect(partial.status).toBe('partial');
     expect(partial.writes.notReached).toBeGreaterThan(0);
     await run(f, fetch, '2026-12-16T11:15:00Z');
-    expect(fetch.calls).toHaveLength(1);
+    // no second prices download: the stored file finishes the bars; the splits file, deferred by the deadline, is asked for once
+    expect([eodCalls(fetch), splitCalls(fetch)]).toEqual([['2026-12-15'], ['2026-12-15']]);
     expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'complete', runs: 2 });
 
     const g = makeFakeDb(completeNights(DEC.slice(0, 4)));
@@ -257,7 +276,8 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     const g = makeFakeDb({ ...f.dump(), ...completeNights(DEC) });
     const later = fakeFetch({});
     const out = await run(g, later);
-    expect(later.calls).toHaveLength(0);
+    // no prices download; its splits file (deferred by the deadline that cut it short) is the one download it needs
+    expect([eodCalls(later), splitCalls(later)]).toEqual([[], ['2026-12-08']]);
     expect(out.resumed).toEqual(['2026-12-08']);
     expect(out.nights).toEqual([expect.objectContaining({ session: '2026-12-08', outcome: 'complete', reason: null })]);
     expect(g.get('dailyBarNights/2026-12-08')).toMatchObject({ status: 'complete', runs: 2 });
@@ -290,7 +310,7 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     expect(out.nights[0]).toMatchObject({ outcome: 'partial', reason: 'write_failed' });
     expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'partial', reason: 'write_failed' });
     await run(f, fetch, '2026-12-16T11:15:00Z');
-    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls).toHaveLength(2);
     expect(f.get('dailyBarNights/2026-12-15').status).toBe('complete');
   });
 });
@@ -304,7 +324,11 @@ describe('the log: one line a run (Phase 0: a failed night is seen in a one-line
     await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { omit: ['AAPL'] }) }));
     const lines = linesOf(spy);
     expect(lines).toHaveLength(1);
-    expect(parsed(lines[0])).toEqual({ status: 'ran', target: '2026-12-15', downloads: 1, nights: [{ session: '2026-12-15', outcome: 'complete', reason: null, bars: 2484, lacked: 1 }] });
+    expect(parsed(lines[0])).toEqual({
+      status: 'ran', target: '2026-12-15', downloads: 2, nights: [{ session: '2026-12-15', outcome: 'complete', reason: null, bars: 2484, lacked: 1 }],
+      // the night is complete, but its facts wait for the nights before it (only five are held here)
+      facts: DEC.map((s) => ({ session: s, outcome: 'waiting', reason: 'nights_not_complete' })),
+    });
     expect(spy.mock.calls.flat().join(' ')).not.toContain(KEY);
   });
   it('a failed night is in the line with its reason', async () => {
@@ -318,17 +342,17 @@ describe('the log: one line a run (Phase 0: a failed night is seen in a one-line
     await run(makeFakeDb(completeNights(DEC)), fakeFetch({}));
     await run(makeFakeDb(), fakeFetch({}), '2028-01-04T11:15:00Z');
     expect(linesOf(spy).map(parsed)).toEqual([
-      { status: 'ran', target: '2026-12-15', downloads: 0, nights: [] },
-      { status: 'calendar_missing', target: null, downloads: 0, nights: [] },
+      { status: 'ran', target: '2026-12-15', downloads: 0, nights: [], facts: DEC.map((s) => ({ session: s, outcome: 'waiting', reason: 'nights_not_complete' })) },
+      { status: 'calendar_missing', target: null, downloads: 0, nights: [], facts: [] },
     ]);
   });
   it('a run the store stops with a throw still writes its one line, with what it did before the throw', async () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
-    f.state.failWrites = 2; // the stock chunk's commit, then the night's own
+    f.state.failWrites = 2; // the stock chunk's commit, then the night's own (the empty splits file writes no split)
     await expect(run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15') }))).rejects.toThrow('UNAVAILABLE');
-    expect(linesOf(spy).map(parsed)).toEqual([{ status: 'threw', target: '2026-12-15', downloads: 1, nights: [] }]);
+    expect(linesOf(spy).map(parsed)).toEqual([{ status: 'threw', target: '2026-12-15', downloads: 2, nights: [], facts: [] }]);
     expect(f.has('dailyBarFiles/2026-12-15')).toBe(true);
   });
   it('a store error carrying a key-like text never reaches any line (only the error\'s name is logged)', async () => {
