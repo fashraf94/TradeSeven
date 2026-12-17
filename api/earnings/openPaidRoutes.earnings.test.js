@@ -143,12 +143,20 @@ describe('B — verify-stock answers only the admin secret', () => {
     expect(claudeCreate).toHaveBeenCalledTimes(3);
   });
 
+  it('?quarters=0 or a negative makes no paid call', async () => {
+    for (const quarters of ['0', '-5']) {
+      const r = await run(verifyStock.default, { headers: bearer, query: { symbol: 'UAL', quarters } });
+      expect(r.code, quarters).toBe(200);
+    }
+    expect(claudeCreate).not.toHaveBeenCalled();
+  });
+
   it('?quarters is clamped: 999 makes at most 12 paid calls; nonsense reads as 12', async () => {
     const r = await run(verifyStock.default, { headers: bearer, query: { symbol: 'UAL', quarters: '999' } });
     expect(r.code).toBe(200);
     expect(claudeCreate).toHaveBeenCalledTimes(verifyStock.MAX_VERIFY_QUARTERS);
     expect(verifyStock.MAX_VERIFY_QUARTERS).toBe(12);
-    for (const [raw, want] of [['999', 12], ['12', 12], ['1', 1], ['0', 12], ['-5', 12], ['abc', 12], [undefined, 12], [['1', '999'], 12], ['7.9', 7]]) {
+    for (const [raw, want] of [['999', 12], ['12', 12], ['13', 12], ['1', 1], ['0', 0], ['-5', 0], ['abc', 12], [undefined, 12], [['1', '999'], 12], ['7.9', 7], [Infinity, 12]]) {
       expect(verifyStock.clampQuarters(raw), String(raw)).toBe(want);
     }
   });
@@ -242,7 +250,9 @@ describe('D — verify-calendar, the one caller of verify-stock, still works and
 });
 
 describe('D — verify-batch\'s ?limit is clamped by the server', () => {
-  it('?limit=1000 reads at most 5 queued stocks; nonsense reads as 5; a smaller number is kept', async () => {
+  // A zero or negative limit reads as 5, not 0: Firestore drops a limit of 0 (it sends no limit at all,
+  // @google-cloud/firestore build/src/reference/query.js:979), so 0 would read the whole queue.
+  it('?limit=1000 reads at most 5 queued stocks; nonsense, zero and negatives read as 5; a smaller number is kept', async () => {
     expect(verifyBatch.MAX_STOCKS_PER_BATCH).toBe(5);
     await run(verifyBatch.default, { headers: bearer, query: { limit: '1000' } });
     const queueLimits = db.limits.filter((l) => l.name === 'verificationQueue').map((l) => l.n);

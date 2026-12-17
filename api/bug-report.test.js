@@ -232,6 +232,16 @@ describe('A2 — list, update and classify answer only a signed-in founder', () 
     expect(store.listCalls).toBe(1);
   });
 
+  it('list: the founder list matches whole uids only (a uid that merely contains, or starts, a listed one is refused)', async () => {
+    for (const list of ['u_player_admin', 'u_playerX', 'xu_player', ' u_play ', 'U_PLAYER', '*', ',']) {
+      vi.stubEnv('MANDATE_FOUNDER_UIDS', list);
+      expect((await invoke({ method: 'GET', token: PLAYER_TOKEN })).code, list).toBe(403);
+    }
+    vi.stubEnv('MANDATE_FOUNDER_UIDS', 'u_other, u_player ,u_third');
+    expect((await invoke({ method: 'GET', token: PLAYER_TOKEN })).code).toBe(200);
+    expect(store.listCalls).toBe(1);
+  });
+
   it('list: with the founder list unset or empty, nobody is a founder', async () => {
     vi.stubEnv('MANDATE_FOUNDER_UIDS', '');
     expect((await invoke({ method: 'GET', token: FOUNDER_TOKEN })).code).toBe(403);

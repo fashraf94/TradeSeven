@@ -60,6 +60,9 @@ export { ADMIN_USERS };
 export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  // The route answers 401/403 to anyone not signed in or not on the founder list (open paid routes fix, A2):
+  // say so, rather than showing an empty list as "running clean".
+  const [refused, setRefused] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState('all');
   const [expandedId, setExpandedId] = useState(null);
@@ -72,8 +75,14 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
     try {
       // The list and the update answer only a signed-in founder (MANDATE_FOUNDER_UIDS on the server).
       const res = await fetchWithAuth('/api/bug-report?limit=50');
+      if (res.status === 401 || res.status === 403) {
+        setRefused(true);
+        setReports([]);
+        return;
+      }
       const data = await res.json();
       if (data.success && data.reports) {
+        setRefused(false);
         setReports(data.reports);
       }
     } catch (err) {
@@ -98,6 +107,10 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'update', reportId, ...updates }),
       });
+      if (res.status === 401 || res.status === 403) {
+        setRefused(true);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         // Update local state
@@ -271,9 +284,11 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
           }}>
             <Bug size={40} style={{ marginBottom: 12, opacity: 0.4 }} />
             <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>
-              {reports.length === 0
-                ? 'No reports yet — your app is running clean!'
-                : 'No reports match the current filters'}
+              {refused
+                ? 'Access refused — sign in again, or this account is not allowed to read bug reports'
+                : reports.length === 0
+                  ? 'No reports yet — your app is running clean!'
+                  : 'No reports match the current filters'}
             </div>
             <div style={{ fontSize: 13 }}>
               {reports.length > 0 && 'Try adjusting the status or severity filters'}

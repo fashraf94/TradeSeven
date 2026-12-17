@@ -19,10 +19,14 @@ import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 /** The most quarters one request may verify: one paid call each. EODHD's history holds 12. */
 export const MAX_VERIFY_QUARTERS = 12;
 
-/** `?quarters=` as a count of paid calls: a positive integer, at most MAX_VERIFY_QUARTERS; anything else reads as the maximum. */
+/**
+ * `?quarters=` as a count of paid calls: a whole number is kept up to MAX_VERIFY_QUARTERS (zero or less: none);
+ * anything that is not a number reads as MAX_VERIFY_QUARTERS, the route's old default.
+ */
 export function clampQuarters(raw) {
   const n = typeof raw === 'string' || typeof raw === 'number' ? Number.parseInt(raw, 10) : NaN;
-  return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_VERIFY_QUARTERS) : MAX_VERIFY_QUARTERS;
+  if (!Number.isInteger(n)) return MAX_VERIFY_QUARTERS;
+  return Math.max(0, Math.min(n, MAX_VERIFY_QUARTERS));
 }
 
 // Initialize Anthropic client lazily

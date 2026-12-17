@@ -115,4 +115,24 @@ describe('the admin screen\'s list and update carry the founder\'s token (A2)', 
     expect(authOf(updates[0])).toBe('Bearer id-token-of-the-signed-in-player');
     expect(JSON.parse(updates[0][1].body)).toMatchObject({ action: 'update', reportId: 'rep1', status: 'fixed' });
   });
+
+  it.each([[403, 'Forbidden'], [401, 'Authentication required']])('a %s from the list says access was refused, not "running clean"', async (status, error) => {
+    fetchSpy.mockImplementation(async () => ({ ok: false, status, json: async () => ({ success: false, error }) }));
+    await act(async () => {
+      root.render(<BugReportAdmin user={{ uid: 'u_not_listed', username: 'Flash' }} colors={{}} isDesktop onBack={() => {}} />);
+    });
+    await settle();
+    expect(container.textContent).toContain('Access refused');
+    expect(container.textContent).not.toContain('running clean');
+  });
+
+  it('an empty list from a founder still reads "running clean"', async () => {
+    fetchSpy.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ success: true, reports: [], count: 0 }) }));
+    await act(async () => {
+      root.render(<BugReportAdmin user={{ uid: 'u_founder', username: 'Flash' }} colors={{}} isDesktop onBack={() => {}} />);
+    });
+    await settle();
+    expect(container.textContent).toContain('running clean');
+    expect(container.textContent).not.toContain('Access refused');
+  });
 });

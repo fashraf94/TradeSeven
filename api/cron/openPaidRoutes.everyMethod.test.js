@@ -71,7 +71,8 @@ describe('E — the job check runs on every method', () => {
     expect(workStarted()).toBe(false);
   });
 
-  it.each(JOBS)('%s: a POST with a wrong secret, or "Bearer undefined", is refused (401)', async (_name, load) => {
+  // With CRON_SECRET set, as here. With it unset, "Bearer undefined" still matches on every method: that is row F.
+  it.each(JOBS)('%s: a POST with a wrong secret, or "Bearer undefined" (CRON_SECRET set), is refused (401)', async (_name, load) => {
     for (const authorization of ['Bearer wrong-secret', 'Bearer undefined']) {
       const r = await call(load, { method: 'POST', headers: { authorization } });
       expect(r.code).toBe(401);
