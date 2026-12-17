@@ -1,0 +1,60 @@
+// api/_utils/dailyBars/constants.test.js
+//
+// Beta task 5.1 — the numbers, pinned where they are used: the cron entry in vercel.json, the handler's maxDuration,
+// the budget inside it, the schedule's Central time, and the collection names store.js writes by literal.
+
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect } from 'vitest';
+import {
+  COLLECTIONS, CRON_PATH, CRON_SCHEDULE, MAX_DURATION_S, RUN_BUDGET_MS, DOWNLOAD_TIMEOUT_MS, DOWNLOAD_RESERVE_MS,
+  WRITE_RESERVE_MS, LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN, FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, FIRST_SESSION,
+  LACK_REASONS, RAW_FIELDS, BAR_FIELDS, MAX_ROWS_JSON_BYTES,
+} from './constants.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..', '..');
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+const VERCEL = JSON.parse(read('vercel.json'));
+
+describe('the cron entry and the handler', () => {
+  it('vercel.json carries exactly one entry for the path, at the schedule', () => {
+    const mine = VERCEL.crons.filter((c) => c.path === CRON_PATH);
+    expect(mine).toEqual([{ path: '/api/cron/daily-bars', schedule: '15 10,11 * * 2-6' }]);
+    expect(CRON_SCHEDULE).toBe('15 10,11 * * 2-6');
+  });
+  it('the handler declares maxDuration 300, and the run budget, a download and a write fit inside it', () => {
+    expect(read('api/cron/daily-bars.js')).toMatch(/^export const config = \{ maxDuration: 300 \};$/m);
+    expect(MAX_DURATION_S).toBe(300);
+    expect(RUN_BUDGET_MS + WRITE_RESERVE_MS).toBeLessThan(MAX_DURATION_S * 1000);
+    expect(DOWNLOAD_RESERVE_MS).toBeGreaterThan(DOWNLOAD_TIMEOUT_MS);
+    expect(DOWNLOAD_RESERVE_MS).toBeLessThan(RUN_BUDGET_MS);
+  });
+  it('the runs are Tuesday to Saturday at 4:15 and 5:15 AM Central standard time (5:15 and 6:15 in daylight time)', () => {
+    const central = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+    expect([central('2027-01-05T10:15:00Z'), central('2027-01-05T11:15:00Z')]).toEqual(['Tue 4:15 AM', 'Tue 5:15 AM']);
+    expect(central('2027-01-09T10:15:00Z')).toBe('Sat 4:15 AM');
+    expect([central('2026-07-07T10:15:00Z'), central('2026-07-07T11:15:00Z')]).toEqual(['Tue 5:15 AM', 'Tue 6:15 AM']);
+  });
+});
+
+describe('the numbers', () => {
+  it('are the ones the Phase 0 report and the rulings set', () => {
+    expect({ LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN, FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, FIRST_SESSION, MAX_ROWS_JSON_BYTES }).toEqual({
+      LOOKBACK_SESSIONS: 5, MAX_DOWNLOADS_PER_RUN: 2, FILE_FINAL_AFTER_MS: 8 * 3600 * 1000, MIN_SHARE_DATED: 0.9, FIRST_SESSION: '2026-01-02', MAX_ROWS_JSON_BYTES: 900000,
+    });
+    expect(LACK_REASONS).toEqual(['not_in_file', 'duplicate_rows', 'stale_date', 'unusable_price']);
+    expect(RAW_FIELDS).toEqual(['open', 'high', 'low', 'close', 'volume']);
+    expect(BAR_FIELDS).toEqual([...RAW_FIELDS, 'adjustedClose', 'fetchedAt', 'source']);
+  });
+});
+
+describe('the collections', () => {
+  it('store.js writes each by its literal name, and only these', () => {
+    expect(COLLECTIONS).toEqual({ files: 'dailyBarFiles', bars: 'dailyBars', nights: 'dailyBarNights', facts: 'dailyRiskFacts' });
+    const named = [...read('api/_utils/dailyBars/store.js').matchAll(/collection\('([^']+)'\)/g)].map((m) => m[1]);
+    expect(new Set(named)).toEqual(new Set(['dailyBarFiles', 'dailyBars', 'dailyBarNights']));
+    expect(read('api/_utils/dailyBars/store.js')).not.toMatch(/collection\((?!')/);
+  });
+});

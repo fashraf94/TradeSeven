@@ -1,0 +1,89 @@
+// api/_utils/dailyBars/constants.js
+//
+// Beta task 5.1, session 1 — the nightly prices: THE NUMBERS. Build prompt of 16 Dec 2026 ("nightly prices and risk
+// facts for the whole list"), its Phase 0 report (docs/audits/20261216_PHASE0_NIGHTLY_BARS.md) and
+// the founder's rulings Q-1 to Q-13 of the same evening. Pure: no imports. Every window, cutoff and limit the store and
+// the nightly job use is named here, so a reader can find it and a test can pin it.
+
+/** The shape of every document this store writes. */
+export const SCHEMA_VERSION = 1;
+
+/** The source stamped on every bar: the vendor's whole-market file for one session, asked for by its date. */
+export const SOURCE = 'eodhd/eod-bulk-last-day/US';
+
+/** The vendor's base address. The key is added by fetch.js alone and never stored, logged or returned. */
+export const VENDOR_BASE = 'https://eodhd.com/api';
+
+/**
+ * The four collections, all server-only (an explicit deny block each in firestore.rules). store.js writes each by
+ * its literal name, so the protected-store scan can resolve the plain writes; constants.test.js pins that the two
+ * spellings agree.
+ *   dailyBarFiles/{session}         the night's file: our rows exactly as fetched, the whole file's size and hash
+ *   dailyBars/{symbol}_{year}       one stock's run of bars for one year, keyed by session date
+ *   dailyBarNights/{session}        the night's status and its count
+ *   dailyRiskFacts/{session}_{sym}  one stock's facts for one night (session 2; denied now, written later)
+ */
+export const COLLECTIONS = Object.freeze({
+  files: 'dailyBarFiles',
+  bars: 'dailyBars',
+  nights: 'dailyBarNights',
+  facts: 'dailyRiskFacts',
+});
+
+/** The first session the store holds (the build prompt: nothing before 2026; 1 Jan 2026 was a holiday). */
+export const FIRST_SESSION = '2026-01-02';
+export const FIRST_YEAR = 2026;
+
+/** The cron (vercel.json): Tuesday to Saturday, 10:15 and 11:15 UTC = 4:15 and 5:15 AM Central standard time. */
+export const CRON_PATH = '/api/cron/daily-bars';
+export const CRON_SCHEDULE = '15 10,11 * * 2-6';
+/** The handler's maxDuration, in seconds (its config; pinned). */
+export const MAX_DURATION_S = 300;
+
+/** One run stops starting new work after this long, so it ends well inside MAX_DURATION_S. */
+export const RUN_BUDGET_MS = 240_000;
+/** One download may take this long before it is abandoned. */
+export const DOWNLOAD_TIMEOUT_MS = 90_000;
+/** A new download starts only with at least this much of the budget left (its timeout, and time to write). */
+export const DOWNLOAD_RESERVE_MS = DOWNLOAD_TIMEOUT_MS + 30_000;
+/** A new chunk of stock writes starts only with at least this much of the budget left. */
+export const WRITE_RESERVE_MS = 20_000;
+
+/** Each run looks at the latest completed session and the ones before it, this many in all, and repairs any not complete. */
+export const LOOKBACK_SESSIONS = 5;
+/** At most this many downloads in one run (each is one vendor request for one session's whole file). */
+export const MAX_DOWNLOADS_PER_RUN = 2;
+
+/**
+ * A session's file is asked for only this long after its close. The vendor's finishing time is not recorded
+ * anywhere in the repo (ASSUMED); the scheduled runs come about 13 hours after the close, and a hand-triggered run
+ * earlier in the evening asks for the session before, so an unfinished file can never be the one frozen.
+ */
+export const FILE_FINAL_AFTER_MS = 8 * 60 * 60 * 1000;
+
+/**
+ * A downloaded file is kept only when at least this share of the list has a row dated the session. Below it the
+ * file is taken to be unfinished: nothing is frozen, the night is marked failed, and a later run asks again. The
+ * 9 Dec file held a dated close for 2,455 of the 2,469 (99.4%). Provisional.
+ */
+export const MIN_SHARE_DATED = 0.9;
+
+/** Stock writes go in transactions of this many symbols. */
+export const WRITE_CHUNK = 200;
+
+/** The night's file document refuses to hold more than this many bytes of rows (one document holds at most 1 MiB). */
+export const MAX_ROWS_JSON_BYTES = 900_000;
+
+/** Why a symbol on our lists has no bar for a night. */
+export const LACK_REASONS = Object.freeze(['not_in_file', 'duplicate_rows', 'stale_date', 'unusable_price']);
+
+/** A night's status. Only `complete` is final; a run never writes over it. */
+export const NIGHT_STATUSES = Object.freeze(['complete', 'partial', 'failed']);
+
+/** A stored bar's fields. The four prices and the volume are the raw basis (FD-P3-2); adjustedClose is kept beside them. */
+export const BAR_FIELDS = Object.freeze(['open', 'high', 'low', 'close', 'volume', 'adjustedClose', 'fetchedAt', 'source']);
+/** A difference between two fetches of the same day is a change in one of these (founder ruling Q-11). */
+export const RAW_FIELDS = Object.freeze(['open', 'high', 'low', 'close', 'volume']);
+
+/** The one-line log prefix. */
+export const LOG_PREFIX = '[dailyBars]';

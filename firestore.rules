@@ -1452,6 +1452,29 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 5.1 (build prompt of Dec 16, 2026; Phase 0 report
+    // docs/audits/20261216_PHASE0_NIGHTLY_BARS.md): the nightly prices.
+    // dailyBarFiles/{session} is a night's file as fetched, dailyBars/{id} one
+    // symbol's run of bars for a year, dailyBarNights/{session} a night's count,
+    // and dailyRiskFacts/{id} one stock's facts for one night (written from
+    // session 2). All four are written only by the nightly job and the backfill
+    // through the Admin SDK. SERVER-ONLY: no client reads and no client verb for
+    // anyone, an owner or admin claim included. These blocks equal the default
+    // deny below, so deploying them changes nothing live. Proven by
+    // test/rules/dailyBarsDenials.rules.mjs (npm run test:rules).
+    match /dailyBarFiles/{session} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /dailyBars/{id} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /dailyBarNights/{session} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /dailyRiskFacts/{id} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // ═══════════════════════════════════════════
     // AGENT LEARNING SYSTEM — L1 Foundation (DARK-INERT)
     // Architecture V1.3 (FROZEN), T13: learning evidence is a
