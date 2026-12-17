@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', SECRET);
   vi.stubEnv('EODHD_API_KEY', 'not-a-real-key');
   vi.stubEnv('PERPLEXITY_API_KEY', 'not-a-real-key');
+  for (const name of ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY']) vi.stubEnv(name, '');
   for (const m of ['log', 'warn', 'error', 'info']) vi.spyOn(console, m).mockImplementation(() => {});
 });
 afterEach(() => {

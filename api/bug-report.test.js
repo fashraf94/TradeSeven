@@ -19,15 +19,25 @@ const PLAYER_TOKEN = 'player-token-0123456789abcdef';
 const FOUNDER_TOKEN = 'founder-token-0123456789abcdef';
 const TOKENS = { [PLAYER_TOKEN]: { uid: 'u_player' }, [FOUNDER_TOKEN]: { uid: 'u_founder' } };
 
+const authCalls = { n: 0 };
 vi.mock('./_utils/firebaseAdmin.js', () => ({
   getFirebaseAuth: () => ({
     verifyIdToken: async (token) => {
+      authCalls.n += 1;
       if (TOKENS[token]) return TOKENS[token];
       throw Object.assign(new Error('bad token'), { code: 'auth/argument-error' });
     },
   }),
 }));
-vi.mock('./_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
+// The rate limiter: lets everything through unless a row tells it to refuse (then it answers 429 itself).
+const limiter = { refuse: false };
+vi.mock('./_utils/security.js', () => ({
+  applySecurityMiddleware: (_req, res) => {
+    if (!limiter.refuse) return false;
+    res.status(429).json({ error: 'Too many requests' });
+    return true;
+  },
+}));
 
 const classifySpy = vi.fn(async () => ({ severity: 'minor', category: 'ui' }));
 vi.mock('./_utils/bugReportClassifier.js', () => ({ classifyBugReport: (...a) => classifySpy(...a) }));
@@ -106,7 +116,11 @@ beforeEach(() => {
   store.added = []; store.updates = []; store.docs = new Map(); store.listCalls = 0;
   store.docs.set('rep1', { ticketNumber: 'CB-0001', userDescription: 'it broke', metadata: {} });
   classifySpy.mockClear();
+  authCalls.n = 0;
+  limiter.refuse = false;
   vi.stubEnv('MANDATE_FOUNDER_UIDS', 'u_founder');
+  // Never real service-account values, whatever the shell holds.
+  for (const name of ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY']) vi.stubEnv(name, '');
   vi.stubGlobal('fetch', vi.fn(async (url) => { throw new Error(`no outside call in tests: ${url}`); }));
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -210,6 +224,26 @@ describe('A1 — what reaches the store and the paid classifier is bounded by th
     expect(MAX_RECENT_ERROR_CHARS).toBeGreaterThan(200 + '...'.length);
   });
 
+  it('a field of the wrong type is cut to its type before the store and the classifier (the classifier reads screen size, isMobile and every error line)', async () => {
+    const huge = 'B'.repeat(100_000);
+    const r = await invoke({
+      token: PLAYER_TOKEN,
+      body: {
+        userDescription: 'it broke',
+        metadata: { screenWidth: 1440, screenHeight: huge, isMobile: huge, isDesktop: { nested: huge }, recentErrors: [{ nested: huge }, ['x', huge], 'a real error'] },
+      },
+    });
+    expect(r.code).toBe(201);
+    const saved = store.added[0].metadata;
+    expect(saved.screenWidth).toBe(1440);
+    expect(saved.screenHeight).toBe(0);
+    expect(saved.isMobile).toBe(true);
+    expect(saved.isDesktop).toBe(true);
+    expect(saved.recentErrors).toEqual(['a real error']);
+    await flush();
+    expect(JSON.stringify(classifySpy.mock.calls[0][1]).length).toBeLessThan(1000);
+  });
+
   it('a numeric id is kept as its text; a missing metadata object gives the old defaults', () => {
     expect(boundedMetadata({ battleId: 42 }).battleId).toBe('42');
     expect(boundedMetadata(undefined)).toEqual({
@@ -277,8 +311,22 @@ describe('A2 — list, update and classify answer only a signed-in founder', () 
     expect(store.added[0].reporterUid).toBe('u_founder');
   });
 
-  it('other methods → 405 before any sign-in work', async () => {
-    const r = await invoke({ method: 'PUT', token: FOUNDER_TOKEN, body: {} });
-    expect(r.code).toBe(405);
+  it('other methods → 405 before any sign-in work (no token needed to get the 405; no token check runs)', async () => {
+    for (const method of ['PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
+      const r = await invoke({ method, body: { userDescription: 'it broke' } });
+      expect(r.code, method).toBe(405);
+    }
+    expect(authCalls.n).toBe(0);
+    expect(store.added).toEqual([]);
+  });
+
+  it('the rate limiter runs first: when it refuses, no token check, no store, no classification', async () => {
+    limiter.refuse = true;
+    const r = await invoke({ token: PLAYER_TOKEN, body: { userDescription: 'it broke', metadata: WIDGET_METADATA } });
+    expect(r.code).toBe(429);
+    expect(authCalls.n).toBe(0);
+    await flush();
+    expect(store.added).toEqual([]);
+    expect(classifySpy).not.toHaveBeenCalled();
   });
 });

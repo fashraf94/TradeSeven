@@ -16,7 +16,7 @@ import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 // Open paid routes fix, row B (17 Dec 2026): every quarter verified is one paid Sonnet call with web search,
 // so the route answers only the admin secret (its one caller, verify-calendar.js, sends it) and the
 // number of quarters is clamped by the server.
-/** The most quarters one request may verify: one paid call each. EODHD's history holds 12. */
+/** The most quarters one request may verify: one paid call each (the route's old default; earnings-history returns at most 8). */
 export const MAX_VERIFY_QUARTERS = 12;
 
 /**

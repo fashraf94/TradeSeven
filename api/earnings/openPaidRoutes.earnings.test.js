@@ -104,6 +104,9 @@ beforeEach(() => {
   vi.stubEnv('ADMIN_SECRET', '');
   vi.stubEnv('CRON_SECRET', SECRET);
   vi.stubEnv('CLAUDE_API_KEY', 'not-a-real-key');
+  // Never a real key or service account in a failure message, whatever the shell holds.
+  vi.stubEnv('EODHD_API_KEY', 'not-a-real-key');
+  for (const name of ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY']) vi.stubEnv(name, '');
   for (const m of ['log', 'warn', 'error']) vi.spyOn(console, m).mockImplementation(() => {});
 });
 afterEach(() => {

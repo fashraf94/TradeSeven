@@ -119,6 +119,13 @@ describe('C — a larger value is cut to the branch ceiling', () => {
     },
   );
 
+  it('a number sent as text is not a length on a branch whose default is under its ceiling either (technical quick: "1200" → 800)', async () => {
+    await ask(tech('quick', '1200'));
+    expect(lastMaxTokens()).toBe(800);
+    await ask(research('300'));
+    expect(lastMaxTokens()).toBe(500);
+  });
+
   it('outputCeiling: the caller may ask for less, never more', () => {
     expect(outputCeiling(100, 300, 300)).toBe(100);
     expect(outputCeiling(301, 300, 300)).toBe(300);

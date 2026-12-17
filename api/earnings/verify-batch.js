@@ -15,7 +15,7 @@ import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 // Import batch constants from centralized config
 const { BACKOFF_DELAYS, QUARTERS_PER_ITERATION, DEFAULT_STOCKS_PER_BATCH } = BATCH_CONFIG;
 
-/** The most stocks one run may take (each costs up to QUARTERS_PER_ITERATION paid calls): the config's batch size. */
+/** The most stocks one run may take (each: up to QUARTERS_PER_ITERATION quarters, each up to 3 paid attempts): the config's batch size. */
 export const MAX_STOCKS_PER_BATCH = DEFAULT_STOCKS_PER_BATCH;
 
 /** `?limit=` as a count of stocks: a positive integer, at most MAX_STOCKS_PER_BATCH; anything else reads as the maximum. */
