@@ -248,6 +248,7 @@ describe('the night: complete is final', () => {
     expect(masked.get('2026-12-03')).toBe(null);
   });
   it('the partial nights are found by the real equality query, oldest first', async () => {
+    await clearMine(); // the facts row above leaves a partial 16 Dec night
     await recordNight(db, '2026-11-30', { status: 'partial', lastRunAt: T1, completedAt: null });
     await recordNight(db, '2026-11-24', { status: 'partial', lastRunAt: T1, completedAt: null });
     await recordNight(db, '2026-11-25', { status: 'failed', lastRunAt: T1, completedAt: null });
