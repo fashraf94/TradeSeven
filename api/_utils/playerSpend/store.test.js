@@ -222,14 +222,19 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       ['null', null, false],
     ];
     for (const [name, doc, runs] of states) {
-      it(`${name}: ${runs ? 'admitted' : 'refused, nothing written'}`, async () => {
+      it(`${name}: ${runs ? 'admitted' : 'refused, nothing written, and the log tells a stop from a malformed document'}`, async () => {
         const env = envOf(doc === undefined ? {} : { [SWITCH]: doc });
+        const logs = [];
+        vi.spyOn(console, 'warn').mockImplementation((line) => { logs.push(line); });
         const result = await reserve(env);
+        vi.restoreAllMocks();
         if (runs) expect(result).toMatchObject({ ok: true });
         else {
-          expect(result).toEqual({ ok: false, code: 'paid_calls_stopped', switch: name === 'stopped' ? 'stopped' : 'malformed' });
+          const state = name === 'stopped' ? 'stopped' : 'malformed';
+          expect(result).toEqual({ ok: false, code: 'paid_calls_stopped', switch: state });
           expect(env.get(LEDGER)).toBeUndefined();
           expect(env.get(opPath('op-1'))).toBeUndefined();
+          expect(logs).toEqual([`[PlayerSpend] PLAYER_SPEND_REFUSED reservePlayerSpend paid_calls_stopped ${UID} op-1 (switch ${state}); nothing written`]);
         }
       });
     }

@@ -72,7 +72,11 @@ import {
 export const PLAYER_SPEND_VERSION = 1;
 export const PLAYER_SPEND_COLLECTION = 'playerSpend';
 export const PLAYER_SPEND_OPS_COLLECTION = 'ops';
-/** The flag a settlement carries when a part of a call cost more than was set aside for it. */
+/**
+ * The flag a settlement carries when a part of a call cost more than was set aside for it: an attempt above its own
+ * maximum, a search above its own set-aside, or an attempt or search beyond those reserved (nothing was set aside for
+ * it), each judged on its own, even when the step's whole charge stays under its maximum.
+ */
 export const CHARGE_ABOVE_RESERVATION = 'charge_above_reservation';
 export const OP_STATES = Object.freeze(['reserved', 'settled', 'released']);
 /** How an operation closed: by its caller's settlement, by its caller's release, or in full by a later sweep. */
@@ -354,7 +358,10 @@ const isReadableUsage = (u) => isPlainObject(u) && Object.keys(u).every((k) => U
   && Number.isSafeInteger(u.inputTokens) && u.inputTokens >= 1
   && isCount(u.outputTokens) && [u.cacheReadTokens, u.cacheWriteTokens].every((x) => x === undefined || isCount(x));
 
-/** One model attempt's charge: its usage priced by the table, or (unreadable, unpriced) the attempt's maximum. */
+/**
+ * One model attempt's charge: its usage priced by the table, or (unreadable, unpriced, or a charge too large to hold
+ * exactly as whole nano-dollars) the attempt's maximum.
+ */
 function attemptChargeOf(op, usage) {
   const max = nanosOf(op.model.attemptMaxUsd);
   if (!isReadableUsage(usage)) return { nanos: max, unknown: true };
@@ -365,24 +372,45 @@ function attemptChargeOf(op, usage) {
     cache_creation_input_tokens: usage.cacheWriteTokens ?? 0,
   });
   if (priced.priced !== true || typeof priced.estUsd !== 'number' || !Number.isFinite(priced.estUsd) || priced.estUsd <= 0) return { nanos: max, unknown: true };
-  return { nanos: incurredChargeNanos(priced.estUsd), unknown: false };
+  const nanos = incurredChargeNanos(priced.estUsd);
+  return Number.isSafeInteger(nanos) ? { nanos, unknown: false } : { nanos: max, unknown: true };
 }
 
-/** One search's charge: what it reported, or (no report, a report of nothing) the set-aside. */
+/**
+ * One search's charge: what it reported, or (no report, a report of nothing, or one too large to hold exactly as whole
+ * nano-dollars, which no search costs) the set-aside. A figure that cannot be held is never stored: it would leave the
+ * ledger unreadable and the player refused for good.
+ */
 function searchChargeOf(op, usd) {
-  if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) return { nanos: incurredChargeNanos(usd), unknown: false };
+  if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) {
+    const nanos = incurredChargeNanos(usd);
+    if (Number.isSafeInteger(nanos)) return { nanos, unknown: false };
+  }
   return { nanos: nanosOf(op.searches.setAsideUsd), unknown: true };
 }
 
 /** What a settlement charges, part by part, and whether a part cost more than was set aside for it. */
 function chargeOfParts(op, attempts, searches) {
+  const attemptMax = nanosOf(op.model.attemptMaxUsd);
+  const setAside = nanosOf(op.searches.setAsideUsd);
   let modelNanos = 0;
   let searchNanos = 0;
   let unknownParts = 0;
-  for (const usage of attempts) { const c = attemptChargeOf(op, usage); modelNanos += c.nanos; if (c.unknown) unknownParts += 1; }
-  for (const usd of searches) { const c = searchChargeOf(op, usd); searchNanos += c.nanos; if (c.unknown) unknownParts += 1; }
-  const modelOver = maxNanos(0, modelNanos - op.model.attempts * nanosOf(op.model.attemptMaxUsd));
-  const searchOver = maxNanos(0, searchNanos - op.searches.count * nanosOf(op.searches.setAsideUsd));
+  // What each part cost above what was set aside for it; a part beyond those reserved had nothing set aside.
+  let modelOver = 0;
+  let searchOver = 0;
+  attempts.forEach((usage, i) => {
+    const c = attemptChargeOf(op, usage);
+    modelNanos += c.nanos;
+    if (c.unknown) unknownParts += 1;
+    modelOver += i < op.model.attempts ? maxNanos(0, c.nanos - attemptMax) : c.nanos;
+  });
+  searches.forEach((usd, i) => {
+    const c = searchChargeOf(op, usd);
+    searchNanos += c.nanos;
+    if (c.unknown) unknownParts += 1;
+    searchOver += i < op.searches.count ? maxNanos(0, c.nanos - setAside) : c.nanos;
+  });
   return {
     nanos: modelNanos + searchNanos,
     modelNanos,
@@ -603,6 +631,8 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
  * maximum it is answered and nothing is written: nothing is charged twice. Above it, the difference is added to the
  * operation and to its own month (its line first, as far as the line has room, then the reserve) and flagged, once;
  * the same late settlement again is a replay, a different one a conflict. A release is answered and writes nothing.
+ * A late settlement at or below the maximum leaves no mark, so a later, different one is judged on its own: it can
+ * only add to what the operation was charged, never take from it.
  */
 function planLateExcess(ledger, op, a, closedBy, charge, none) {
   const answered = { ok: true, idempotentReplay: false, closedEarlier: 'stale_sweep', opId: a.opId, month: op.month };

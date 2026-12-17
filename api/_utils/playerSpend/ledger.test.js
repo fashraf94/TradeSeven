@@ -297,19 +297,26 @@ describe('a settlement records what the call cost and releases the rest', () => 
   it('an attempt whose usage cannot be read, and a search that reports no cost, are each charged at their maximum', () => {
     for (const attempt of [null, undefined, {}, { inputTokens: '9000', outputTokens: 10 }, { inputTokens: 0, outputTokens: 10 }, { inputTokens: 10.5, outputTokens: 1 }, { inputTokens: 10, outputTokens: 1, cacheReadTokens: -1 },
       // a shape this ledger does not know: the model adapter's own, and a key that may be a cost it would miss
-      { input: 9_000, output: 700 }, { inputTokens: 9_000, outputTokens: 700, cacheWrite1hTokens: 5_000 }]) {
+      { input: 9_000, output: 700 }, { inputTokens: 9_000, outputTokens: 700, cacheWrite1hTokens: 5_000 },
+      // a usage whose charge is too large to hold exactly as whole nano-dollars
+      { inputTokens: 1, outputTokens: Number.MAX_SAFE_INTEGER }]) {
       const w = world();
       w.reserve();
       w.settle('op-1', { attempts: [attempt], searches: [0.004] });
       expect(N(w.ops['op-1'].modelChargeUsd), JSON.stringify(attempt)).toBe(ATTEMPT);
       expect(w.ops['op-1'].unknownParts).toBe(1);
+      expect(ledgerProblem(w.ledger, UID), JSON.stringify(attempt)).toBeNull();
     }
-    for (const search of [null, undefined, 0, -0.002, Number.NaN, '0.004']) {
+    // A report too large to hold exactly (no search costs that) is never stored: the ledger stays readable, and the
+    // player's next step is admitted.
+    for (const search of [null, undefined, 0, -0.002, Number.NaN, '0.004', 1e8, 1e300, Number.MAX_VALUE]) {
       const w = world();
       w.reserve();
       w.settle('op-1', { attempts: [usageOf()], searches: [search] });
       expect(N(w.ops['op-1'].searchChargeUsd), String(search)).toBe(SET_ASIDE);
       expect(w.cur().flags.unknownParts).toBe(1);
+      expect(ledgerProblem(w.ledger, UID), String(search)).toBeNull();
+      expect(w.reserve({ opId: 'next', nowIso: at(DEC, 60_000) }).result.ok, String(search)).toBe(true);
     }
   });
   it('a first attempt that failed unseen and a second that answered: the first at its maximum, the second as priced', () => {
@@ -335,6 +342,22 @@ describe('a settlement records what the call cost and releases the rest', () => 
     w.settle('op-1', { attempts: [usageOf()], searches: [searchUsd] });
     expect(w.ops['op-1'].chargeAboveReservation).toEqual({ modelOverUsd: 0, searchOverUsd: usd(7) });
     expect(N(w.ops['op-1'].chargeUsd)).toBeLessThan(STEP);
+  });
+  it('each part is judged on its own: an attempt above its own maximum, or a part beyond those reserved, is flagged though the step stays under its maximum', () => {
+    // An attempt that read twice its input ceiling: above its own maximum, the step's whole charge still under the step's.
+    const big = usageOf(MODEL.maxInputTokens * 2, 10);
+    expect(priced(big)).toBeGreaterThan(ATTEMPT);
+    const w = world();
+    w.reserve();
+    expect(w.settle('op-1', { attempts: [big], searches: [] }).result.flags).toEqual([CHARGE_ABOVE_RESERVATION]);
+    expect(N(w.ops['op-1'].chargeUsd)).toBeLessThan(STEP);
+    expect(w.ops['op-1'].chargeAboveReservation).toEqual({ modelOverUsd: usd(priced(big) - ATTEMPT), searchOverUsd: 0 });
+    // Three attempts and a search on a step that reserved one attempt and no search: nothing was set aside for the rest.
+    const x = world();
+    x.reserve({ model: { ...MODEL, attempts: 1 }, searches: 0 });
+    expect(x.settle('op-1', { attempts: [usageOf(), usageOf(), usageOf()], searches: [0.004] }).result.flags).toEqual([CHARGE_ABOVE_RESERVATION]);
+    expect(N(x.ops['op-1'].chargeUsd)).toBeLessThan(ATTEMPT + SET_ASIDE);
+    expect(x.ops['op-1'].chargeAboveReservation).toEqual({ modelOverUsd: usd(2 * priced(usageOf())), searchOverUsd: usd(incurredChargeNanos(0.004)) });
   });
   it('a settlement draws on the reserve only for what its line has no room for by then: room the line got back is used first', () => {
     const w = world({ ledger: ledgerWith({ research_forms: [lineLimit('research_forms') - STEP - 1000] }) });

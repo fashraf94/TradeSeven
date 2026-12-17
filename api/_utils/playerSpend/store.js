@@ -50,9 +50,13 @@ function checkedPath(fn, uid, opId) {
   if (typeof opId !== 'string' || !OP_ID.test(opId)) throw new Error(`${fn}: opId must be a safe document id`);
 }
 
-/** Every refusal, one line: the function, the code, the player, the operation and why. Never a dollar figure. */
+/**
+ * Every refusal, one line: the function, the code, the player, the operation and why (for the switch, its state, so a
+ * stop and a malformed document are told apart). Never a dollar figure. Logged inside the caller's transaction: a
+ * refusal that a retry then admits has still logged its line, so a count from the logs is an upper bound.
+ */
 function logRefusal(fn, uid, opId, result) {
-  const why = result.why ? ` (${result.why})` : '';
+  const why = result.why ? ` (${result.why})` : (result.switch ? ` (switch ${result.switch})` : '');
   if (result.code === 'spend_state_invalid') console.error(`[PlayerSpend] PLAYER_SPEND_STATE_INVALID ${fn} ${uid} ${opId}${why}; refused, nothing written`);
   else console.warn(`[PlayerSpend] PLAYER_SPEND_REFUSED ${fn} ${result.code} ${uid} ${opId}${why}; nothing written`);
 }
