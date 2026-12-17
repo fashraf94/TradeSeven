@@ -19,6 +19,7 @@
 | Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On the merge commit `fecbd4d92`: **exit 0. Test Files 1,840 passed, 16 skipped (1,856). Tests 46,579 passed, 231 skipped (46,810).** 448 s. On `1014684bb` before the merge it was also exit 0, with 1,836 files passed and 16 skipped (1,852), and every file of the task was collected and passed. |
 | Emulator suite (`npm run test:rules`) | On `fecbd4d92`, and on `1014684bb` before it: exit 0, 51 files, 937 tests. `dailyBarsStore` 11 of 11; `dailyBarsDenials` 26 of 26. |
 | Lint gate; `vite build` | On `fecbd4d92`: the lint gate is clean. The build's 65 assets, the CSS included, are byte-identical to main's own build at `258f00d4`. |
+| Run stop 1 | Run on the founder's go, 17 Dec 2026, 11:24 AM CST: 3 downloads, **300 calls by the usage counter, 100 each**. The latest file held 2,451 of the 2,469 stocks and all 16 funds. The 2 Jan file came back re-adjusted. The splits download exists and costs 100 calls. Section "Run stop 1" below. |
 
 ## The findings, the refuters' verdicts, and what was done
 
@@ -103,6 +104,7 @@ The verdict counts in the table above are counted from these rows. D-10 counts a
 2. **The adjusted close and the split check.**
    - FD-P3-2 names the adjusted close for the split check.
    - Session 1's reader does not attach it by default, because on the nightly bars it equals the close and the check would pass a split.
+   - Run stop 1 corrects the premise: on 16 Dec the adjusted close equals the close for 2,450 of our 2,467 rows, not all. Section "Run stop 1" below.
    - Session 2's splits download (Q-2) is the remedy. Until then the check says `not_available`.
 
 ## The mutation battery
@@ -142,6 +144,83 @@ Two mutation reviewers worked on fresh archives of `6539cd885` (the fixes above)
 3. **One boundary row's case did not test what its title said.** A new library file importing `./list.js` names no folder. The library's guard now pins the list module's importers by name.
 4. **The run's log line was lost when a store write threw.** It is now written in a `finally`, with status `threw` and the nights worked before the throw.
 5. **The dark test imported the switch's module before its spies**, so an import-time read there was not caught. It is now imported after them.
+
+## Run stop 1 (17 Dec 2026, on the founder's go)
+
+The founder's go came on 17 Dec 2026. The probe, `node scripts/daily-bars-probe.mjs --go --each`, ran in this worktree at `e4a54e2e` from 11:24:53 to 11:24:59 AM CST. It exited 0 and wrote nothing to the database or to disk. A run without `--go` came first and listed the same seven calls.
+
+**The key** came the house way (Q-12):
+- The main checkout's `.env.local` was copied to this worktree's root for the run. `git check-ignore` confirmed it is ignored (`.gitignore:37`).
+- Only the presence of the name `EODHD_API_KEY` was checked. No value was printed.
+- The copy was deleted after the run.
+- The probe's output was then checked against the key, as written and URL-encoded. It does not appear.
+- The usage counter's account name and email were never read out of its answer.
+
+**The calls**, as approved: 3 downloads and 4 usage reads.
+
+| Call | Usage counter after it | Spent |
+|---|---|---|
+| (before) | 16,596 | |
+| Whole-market file, 16 Dec 2026 | 16,696 | 100 |
+| Whole-market file, 2 Jan 2026 | 16,796 | 100 |
+| Splits file, 16 Dec 2026 | 16,896 | 100 |
+
+That is 300 calls in all, as estimated. Each step includes one usage read, so a usage read cost nothing. The account's daily limit is 100,000 calls, plus 500 extra. 16,896 had been used on 17 Dec by 11:25 AM CST. The counter's date stayed `2026-12-17` throughout, so no reset fell between two reads.
+
+**A real row's fields.** Every row of both files carries the same nine fields: `code`, `exchange_short_name`, `date`, `open`, `high`, `low`, `close`, `adjusted_close` and `volume`. Prices and volume are JSON numbers. Here is AAPL's 16 Dec row, as fetched:
+
+```json
+{"code":"AAPL","exchange_short_name":"US","date":"2026-12-16","open":326.58,"high":328.5,"low":323.2,"close":326.57,"adjusted_close":326.57,"volume":55218733}
+```
+
+**The files.**
+
+| | 16 Dec 2026 (the latest session) | 2 Jan 2026 |
+|---|---|---|
+| Rows | 43,772 | 48,754 |
+| Bytes | 6,574,190 | 7,361,050 |
+| SHA-256 | `c88446a0719b9f645e14e466c510920335247150be36a003bfaff806cc289432` | `3dcf115c60477a718f6bc35b64d92cd780e79a5d8220c2c4b50f68615099ef11` |
+| Rows dated that session | all of them | all of them |
+| Fetched | 11:24:56 AM CST, 17 Dec | 11:24:59 AM CST, 17 Dec |
+| Our rows kept | 2,467: 2,451 stocks and 16 funds | 2,412: 2,396 stocks and 16 funds |
+| The kept rows fit one document | yes | yes |
+| The ready check | ready: 16 of 16 funds, 2,451 stocks dated, none stale | ready: 16 of 16 funds, 2,396 stocks dated, none stale |
+
+**A probe slip.** The kept rows' byte size was meant to be printed, but the field came out empty. The probe reads `fit.rowsBytes` (`scripts/daily-bars-probe.mjs:140`), and on success the size sits at `fit.doc.rowsBytes`.
+- The check itself ran: on both days the kept rows are under the 900,000-byte cap.
+- The stored document carries its own `rowsBytes`.
+- Not fixed in session 1, because a code change would reopen the tail. It is for session 2.
+
+**Which of the 2,469 the latest file held:** 2,451, and all 16 funds. The other 18 stocks are not in the file at all (`not_in_file`). None was refused for a duplicate, a stale date or an unusable price.
+
+Against the 14 of 9 Dec:
+- **In both (13):** AES, AGM-A, BIO-B, BIPC, BKH, BNT, BOW, DSGR, DV, HZO, PCRX, TECH, VAL.
+- **Only on 9 Dec (1):** AUPH. It is in the 16 Dec file.
+- **Only on 16 Dec (5):** CSAN, JBIO, OGN, PSNL, WSO-B.
+
+The 2 Jan file lacked 73 stocks, all `not_in_file`: AADX, ACCV, ADRX, AGBK, AGLT, ALMR, ANT, ARXS, AVLN, BIO-B, BOBS, BRVE, BSP, BXDC, CBRS, COAG, CSQR, CTY, DPC, EQPT, EROK, FDXF, FORTY, FPS, FRVO, GENB, HAWK, HONA, INFQ, INIO, IOND, ITG, JAN, JMKE, KARD, KLRA, LCLN, LFTO, LIFE, LIME, LYNX, MAIR, MANE, MBGL, MDA, MFP, MMED, MSGR, MWH, NHP, OCTV, PAYP, PBLS, PS, QNT, REF, RML, SECZ, SENEB, SGP, SIND, SKHY, SPCX, SPTX, SSMR, STDN, SUNB, TRAX, VGNT, WSE, WSO-B, WWB, XE.
+
+**Share-class spellings.** The vendor writes our 17 share classes with a dash, as the symbol map does (`BRK-B`).
+- 16 Dec: 14 of the 17 are there under the dash. AGM-A, BIO-B and WSO-B are there in no spelling.
+- 2 Jan: 15 of the 17. AGM-A is there; BIO-B and WSO-B are not.
+- So BIO-B and WSO-B are in neither file, in any spelling the probe looks for: with a dash, dot or slash, with none, or with `.US`.
+- The files also hold codes with no separator, which the map does not read: `HEIA` on 16 Dec, beside `HEI-A`; `GEFB` and `MKCV` on 2 Jan, beside `GEF-B` and `MKC-V`. The probe does not show what those rows are.
+
+**Did the 2 Jan file come back re-adjusted? Yes.**
+- 1,469 of our 2,412 rows have an adjusted close that differs from the close. AAPL's close is 271.01, its adjusted close 270.0691.
+- The largest ratios of adjusted close to close are whole numbers, as a later split would give: AGL 25, ASST 20, ENHA 10, KRSA 7, TOP 5, MQ 4.
+- So a dated file's adjusted close is restated to the day it is fetched, while its open, high, low and close stay as they were. This is FD-P3-2's case: every fact uses the raw bar.
+
+**The latest file's adjusted close.** Phase 0 assumed that on the nightly file it equals the close.
+- On 16 Dec it does for 2,450 of our 2,467 rows. 17 differ.
+- The largest is IRDM: close 48.46, adjusted 21.46, a ratio of 0.443. Next come NRP 0.980, RYN 0.986, FG 0.987, FNF 0.987, ARES 0.989, GEF 0.990 and GEF-B 0.990.
+- Both values are kept as fetched in the stored row. This corrects question 2's premise above.
+
+**Does the splits download exist? Yes.**
+- `type=splits` for 16 Dec answered a JSON list of 2 rows, 167 bytes.
+- Its four fields are `code`, `exchange`, `date` and `split`, a ratio written as text, for example `"1.000000/4000.000000"`.
+- Neither row is ours: BFCH and BFCHD.
+- **It costs 100 calls, the same as a whole-market file.** With one a night under Q-2 (a), a night's cost goes from 100 calls to 200.
 
 ## The tail
 
