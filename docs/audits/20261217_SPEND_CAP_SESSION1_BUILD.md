@@ -134,7 +134,7 @@ Rows: "a lowered line…" and the lowered-limit rows in `ledger.test.js`. VERIFI
 
 ## What a month really cost: the reader (addition 2)
 
-`readPlayerSpendMonth(db, { uid, month })` (`store.js:135`), for us, never a player. By line and in total:
+`readPlayerSpendMonth(db, { uid, month })` (`store.js:139`), for us, never a player. By line and in total:
 - `settledUsd`, and `fromReserveUsd` (the part the reserve carried);
 - `reservations`, of them `settledSteps`, `releasedSteps`, `staleAtMaximum` and `openSteps`;
 - `attemptsMade` and `searchesMade`: the model calls and searches the settlements reported (the count of calls);
