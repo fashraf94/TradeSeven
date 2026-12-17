@@ -336,7 +336,7 @@ describe('a request that throws after its reservation, before a writer takes the
     expect(opsOf().map((o) => o.state)).toEqual(['reserved']);
     expect(state.txs.slice(txs).flat().filter(([op, p]) => op !== 'get' && isSpend(p)).length).toBe(2); // the reservation's create and set only
   });
-  it('a replay whose day\'s count read fails: nothing to close, nothing touched', async () => {
+  it('a replay whose day\'s count read fails: nothing to close, no close run, nothing touched', async () => {
     const id = await openTicker();
     searched();
     state.turnQueue.push(FILL());
@@ -344,9 +344,12 @@ describe('a request that throws after its reservation, before a writer takes the
     const before = JSON.stringify(opsOf());
     const txs = state.txs.length;
     state.failRead = `sharedResearchQuota/${UID}`;
-    await thrown(id);
+    const lines = await thrown(id);
     expect(JSON.stringify(opsOf())).toBe(before);
     expect(state.txs.slice(txs).flat().filter(([, p]) => isSpend(p))).toEqual([]);
+    // a replay made no reservation, so no close transaction runs and none is logged as left open (battery T9)
+    expect(state.txs.length - txs).toBe(1); // beginStep's own
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toEqual([]);
   });
 });
 
