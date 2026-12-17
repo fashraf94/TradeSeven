@@ -7,6 +7,22 @@ import { requireAuth } from './_utils/authMiddleware.js';
 import { getSystemPromptForMode } from './_utils/technicalAnalysisPrompts.js';
 import { detectQuestionType, INTELLIGENCE_SYSTEM_PROMPT } from './_utils/intelligencePrompt.js';
 
+// Open paid routes fix, row C (17 Dec 2026): the caller's `maxTokens` used to set the paid answer's length
+// with no ceiling. Each branch now has a named ceiling: the largest value the app sends today (or, where
+// no client sends one, the branch's own default). The caller may ask for less, never more.
+export const ADVISOR_MAX_TOKENS = Object.freeze({
+  technicalDeep: 3000, // Sonnet; technicalAnalysisAI.js sends 3000 (AnalysisQATab.jsx sends 1500)
+  technicalOther: 1500, // Haiku; technicalAnalysisAI.js sends 1500 (quick) and 800 (explore)
+  gameplan: 300, // Haiku; aiStrategyService.js sends 300 and 200
+  research: 500, // Haiku; no client sends a value: the default
+});
+
+/** The answer length a branch sends: the caller's value if it is a positive integer, else the branch default; never above the ceiling. */
+export function outputCeiling(requested, fallback, ceiling) {
+  const wanted = Number.isInteger(requested) && requested > 0 ? requested : fallback;
+  return Math.min(wanted, ceiling);
+}
+
 // Dynamic system prompt with current date
 const getResearchSystemPrompt = () => {
   const today = new Date().toLocaleDateString('en-US', {
@@ -1015,7 +1031,11 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           model: mode === 'deep' ? 'claude-sonnet-4-6' : 'claude-haiku-4-5-20251001',
-          max_tokens: techMaxTokens || (mode === 'deep' ? 3000 : 800),
+          max_tokens: outputCeiling(
+            techMaxTokens,
+            mode === 'deep' ? 3000 : 800,
+            mode === 'deep' ? ADVISOR_MAX_TOKENS.technicalDeep : ADVISOR_MAX_TOKENS.technicalOther,
+          ),
           // Sonnet 4.6 defaults to high effort; pin deep mode to low + thinking
           // disabled to preserve Sonnet-4-like latency. Haiku 4.5 rejects
           // output_config.effort, so only the deep (Sonnet) branch carries these.
@@ -1073,7 +1093,7 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           model: 'claude-haiku-4-5-20251001',
-          max_tokens: maxTokens || 300,
+          max_tokens: outputCeiling(maxTokens, 300, ADVISOR_MAX_TOKENS.gameplan),
           system: GAMEPLAN_SYSTEM_PROMPT,
           messages: [
             { role: 'user', content: userInput }
@@ -1111,7 +1131,7 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           model: 'claude-haiku-4-5-20251001',
-          max_tokens: maxTokens || 500,
+          max_tokens: outputCeiling(maxTokens, 500, ADVISOR_MAX_TOKENS.research),
           system: getResearchSystemPrompt(),
           messages: [
             { role: 'user', content: userInput }
