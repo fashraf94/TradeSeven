@@ -1435,6 +1435,19 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 2.2, the event record (session 2; build record
+    // docs/audits/20261217_EVENT_RECORD_SESSION2_BUILD.md): ideaEvents/{entryId}
+    // is one entry of one player's record of an idea. Entries are written once
+    // (append only) by /api/forge/shared-research through the Admin SDK, inside
+    // the transaction that records the thing, and read only on the server.
+    // Nothing in the record is readable or writable from the client, the owner
+    // included (the build prompt: the record is the server's). This block equals
+    // the default deny below, so deploying it changes nothing live. Proven by
+    // test/rules/ideaEventsDenials.rules.mjs (npm run test:rules).
+    match /ideaEvents/{entryId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Beta task 2.1, the plan file (build review
     // docs/audits/20261216_PLAN_FILE_SESSION2_BUILD_REVIEW.md): ideaPlans/{planId}
     // is one player's plan, and ideaPlanIndex/{uid} the player's counter of the

@@ -1,7 +1,8 @@
 // api/_utils/ideaEvents/words.js
 //
 // THE EVENT RECORD'S FIXED LINES (beta task 2.2, session 1; the founder approved them in the Phase 0 rulings of 16 Dec
-// 2026, ruling Q-H: twenty as written, the "first candidate" line reworded). Each entry's one-line `summary` is one of
+// 2026, ruling Q-H: twenty as written, the "first candidate" line reworded; session 2 adds the failed read's line, which
+// the founder approved word for word in the rulings of 17 Dec 2026, ruling 1). Each entry's one-line `summary` is one of
 // these, or one of the three lines the form and the plan file already write, which model.js calls and never copies:
 // form.js NOT_RESEARCHED, ideaPlans/words.js startedLineOf and stoppedLineOf.
 //
@@ -30,6 +31,8 @@ export const openedTickerLineOf = ({ label }) => `You opened research on ${label
 export const READ_IDEA_LINE = 'Your words were read as an idea, so the research looks for who gets paid.';
 export const READ_DIRECTION_LINE = 'Your words were read as an area, so the research looks for companies selling into it.';
 export const readOneCompanyLineOf = ({ label }) => `Your words were read as one company, ${label}, so the research is on it.`;
+/** read_ran, a read that failed or made no call (session 2, ruling 1): written by code, in place of the route's line */
+export const READ_FAILED_LINE = 'The read of your words did not finish, so the research treats them as an idea.';
 
 /** step_ran, by the step's kind; a failed step has its own line, whatever its kind */
 export const STEP_FIND_LINE = 'The research looked for the companies paid in this idea.';

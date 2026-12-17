@@ -17,6 +17,12 @@
 //   readExploreStory, readExploreInvestigations   an Explore story at `open`; Explore's read (B6a X-2, X-1)
 //   readExploreAgent / exploreAgentOf             the read's `agent` (B6c X-9)
 //   beginQuestionProposal / recordQuestion        the investigation's question (Amendment C N-11, N-12)
+//
+// The event record (beta task 2.2, session 2): openOwnWords, recordRead, recordStep and failStep each take one optional
+// argument, `events`, a builder the route hands in on the research form's admitted actions only. It is called inside
+// the transaction with what the transaction read and the form it writes, and its entries are read and created through
+// ideaEvents/store.js appendEventsIn: after the writer's own reads and before its first write. Given none, a writer
+// makes no read and no write more than before.
 //   equippedListOf / readEquippedList             the list equip replaces (B6c X-9, Q-3; Q-4's saved-session read)
 //
 // The quota: `sharedResearchQuota/{uid}` (the player's day) and
@@ -56,6 +62,7 @@ import { CLAIMS_READ_LIMIT } from './opening.js';
 import { RESEARCH_STAMP, universeOf } from './sessionUniverse.js';
 import { EXPLORE_RECORD_KIND } from '../../../src/constants/sharedResearch.js';
 import { FORM_SHAPE, FORM_STEP_MAX } from '../../../src/constants/sharedResearch.js';
+import { appendEventsIn, eventGapPatchOf } from '../ideaEvents/store.js';
 import {
   EXPLORE_OPEN_READ, EXPLORE_ENDED_READ, EXPLORE_RECORDS_READ, sessionsToReadOf, sessionsByIdOf, livePerStoryOf, lastPerStoryOf, exploreItemsOf,
 } from './explore.js';
@@ -610,8 +617,11 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
  * `formUpdate(form, recordAfter, session)` (beta task 1.2): a research form step's result, landed on the form read in
  * THIS transaction against the record as this step leaves it — the session's `form`, in the same write. Null for every
  * other step: the write is exactly as before.
+ * `events(session, form)` (beta task 2.2, session 2): a research form step's entries, built from the session read here
+ * and the form this step writes; read before the first write and created with the step (ideaEvents/store.js). A builder
+ * that throws leaves the step as it is and adds one to the session's gap count. Null: the write is exactly as before.
  */
-export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null, formUpdate = null }) {
+export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null, formUpdate = null, events = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   return db.runTransaction(async (tx) => {
@@ -630,11 +640,13 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
     for (const f of findings) take(findingAppendPatch(r, f, { nowIso }));
     if (summary) take(summaryRevisionPatch(r, { text: summary.text, basedOn: summary.basedOn, expectedRev }, { nowIso }));
     take(turnPatch(r, { kind: 'completion', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }));
+    // the form this step writes, worked out before any write (pure), so its entries are read before every write too
+    const form = formUpdate ? formUpdate(s.form, r, s) : null;
+    const appended = events ? await appendEventsIn(tx, db, () => events(s, form), { uid, sessionId, stepId, kind: 'step_ran' }) : null;
     tx.update(recordRef, recordPatch);
     const prior = s.retrieval ?? {};
     const thesis = cardUpdate ? cardUpdate(s.thesis, r) : null;
     const exchange = cardUpdate && reportOf ? { ...partnerExchange, report: reportOf(s.thesis, thesis, r) } : partnerExchange;
-    const form = formUpdate ? formUpdate(s.form, r, s) : null;
     const sessionPatch = {
       exchanges: [...(s.exchanges ?? []), exchange],
       stepsUsed: (s.stepsUsed ?? 0) + 1,
@@ -648,10 +660,12 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
       updatedAt: nowIso,
       ...(cardUpdate ? { thesis } : {}),
       ...(formUpdate ? { form } : {}),
+      ...(appended?.gap ? eventGapPatchOf(s) : {}),
     };
     tx.update(ref, sessionPatch);
     const g = globalDayOf(dataOf(globalSnap), etDate);
     tx.set(quotaRefOf(db, GLOBAL_QUOTA_ID), { ...g, steps: g.steps + 1, updatedAt: nowIso });
+    appended?.write();
     return { session: { ...s, ...sessionPatch }, record: { ...stored, ...recordPatch } };
   });
 }
@@ -666,8 +680,9 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
  * change. `partnerExchange`: a `none` form's fixed line, its one exchange; every other route writes none.
  * `refundCall`: no model call was made, so the call beginStep counted is given back on the player's day and the app's,
  * as failStep's refund (only calls made count).
+ * `events(session, form)` (beta task 2.2, session 2): the read's entries, as recordStep's. Null: exactly as before.
  */
-export async function recordRead(db, { uid, sessionId, stepId, turn = null, partnerExchange = null, refundCall = false, nowIso, formUpdate }) {
+export async function recordRead(db, { uid, sessionId, stepId, turn = null, partnerExchange = null, refundCall = false, nowIso, formUpdate, events = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   return db.runTransaction(async (tx) => {
@@ -681,13 +696,17 @@ export async function recordRead(db, { uid, sessionId, stepId, turn = null, part
     const globalSnap = refund ? await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID)) : null;
     if (s.status !== 'open' || !isOwnedRecord(stored, uid) || stored.state !== 'open') throw refuse(409, 'session_not_open', { cancellation: true });
     if (s.lastStep?.stepId !== stepId || s.lastStep?.status !== 'running') throw refuse(409, 'step_in_flight', { cancellation: true });
+    // the form this read writes, worked out before any write (pure), so its entries are read before every write too
+    const form = formUpdate(s.form, stored, s);
+    const appended = events ? await appendEventsIn(tx, db, () => events(s, form), { uid, sessionId, stepId, kind: 'read_ran' }) : null;
     const recordPatch = turn ? turnPatch(stored, { kind: turn.ok ? 'completion' : 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }) : null;
     if (recordPatch) tx.update(recordRef, recordPatch);
     const sessionPatch = {
-      form: formUpdate(s.form, stored, s),
+      form,
       lastStep: { ...s.lastStep, status: 'completed', endedAt: nowIso, error: null, query: null, summaryWithheld: false },
       updatedAt: nowIso,
       ...(partnerExchange ? { exchanges: [...(s.exchanges ?? []), partnerExchange] } : {}),
+      ...(appended?.gap ? eventGapPatchOf(s) : {}),
     };
     tx.update(ref, sessionPatch);
     if (refund) {
@@ -696,6 +715,7 @@ export async function recordRead(db, { uid, sessionId, stepId, turn = null, part
       if (day.stepCalls > 0) tx.set(quotaRefOf(db, uid), { ...day, stepCalls: day.stepCalls - 1, updatedAt: nowIso });
       if (g.stepCalls > 0) tx.set(quotaRefOf(db, GLOBAL_QUOTA_ID), { ...g, stepCalls: g.stepCalls - 1, updatedAt: nowIso });
     }
+    appended?.write();
     return { session: { ...s, ...sessionPatch }, record: recordPatch ? { ...stored, ...recordPatch } : stored };
   });
 }
@@ -713,8 +733,13 @@ export async function recordRead(db, { uid, sessionId, stepId, turn = null, part
  * SI-2; fail-safe: an unconfirmed write keeps the count). An investigation that
  * has already ended keeps its `updatedAt` (its close), which `previous` reads
  * (refuter SI-1).
+ *
+ * `events(session, form)` (beta task 2.2, session 2): a research form step's failure entries, built from the session read
+ * here and the form this write lands (null when it lands none); read before the first write and created with the
+ * failure, so they share its fate: best-effort, as this write is (the founder's acceptance, rulings section 3.3). A
+ * builder that throws leaves the failure as it is and adds one to the session's gap count. Null: exactly as before.
  */
-export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS, formFailed = null }) {
+export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, refundCall = false, deadlineMs = TURN_OUTCOME_DEADLINE_MS, formFailed = null, events = null }) {
   let timer = null;
   try {
     const ref = sessionRefOf(db, sessionId);
@@ -728,13 +753,15 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
       const globalSnap = refund ? await tx.get(quotaRefOf(db, GLOBAL_QUOTA_ID)) : null;
       // `formFailed` (beta task 1.2): a research form step's failed attempt, landed on the form read in this transaction
       const formAfter = formFailed && s.form ? formFailed(s.form) : null;
-      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt, ...(formAfter ? { form: formAfter } : {}) });
+      const appended = events ? await appendEventsIn(tx, db, () => events(s, formAfter), { uid, sessionId, stepId, kind: 'step_ran' }) : null;
+      tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt, ...(formAfter ? { form: formAfter } : {}), ...(appended?.gap ? eventGapPatchOf(s) : {}) });
       if (refund) {
         const day = playerDayOf(dataOf(playerSnap), etDate);
         const g = globalDayOf(dataOf(globalSnap), etDate);
         if (day.stepCalls > 0) tx.set(quotaRefOf(db, uid), { ...day, stepCalls: day.stepCalls - 1, updatedAt: nowIso });
         if (g.stepCalls > 0) tx.set(quotaRefOf(db, GLOBAL_QUOTA_ID), { ...g, stepCalls: g.stepCalls - 1, updatedAt: nowIso });
       }
+      appended?.write();
       return 'recorded';
     }, { maxAttempts: 1 });
     const out = await Promise.race([write, new Promise((r) => { timer = setTimeout(() => r('unconfirmed'), deadlineMs); })]);
@@ -1018,8 +1045,11 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
  * `form` (beta task 1.2, ruling R3): open a research FORM session instead — stamped `shape: 'form'` with this form and
  * no card, its step budget the form's six (FORM_STEP_MAX), so the step admission enforces the ceiling; a requestId that
  * made any other session answers invalid_request, both ways. Null (every builder open): exactly as before.
+ * `events(session)` (beta task 2.2, session 2): a research form's opening entries, built from the session this open
+ * writes; read before the first write and created with the session (ideaEvents/store.js). A retry finds its session and
+ * writes nothing, entries included. A builder that throws leaves the open as it is, its session's gap count at one.
  */
-export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null, form = null }) {
+export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null, form = null, events = null }) {
   const etDate = etDateOf(nowIso);
   const shape = form ? FORM_SHAPE : 'builder';
   return db.runTransaction(async (tx) => {
@@ -1039,11 +1069,14 @@ export async function openOwnWords(db, { uid, requestId, sessionId, entry, excha
       ...(form ? { shape: FORM_SHAPE, form, stepBudget: FORM_STEP_MAX } : { shape: 'builder', thesis }),
       ...(universe === RESEARCH_STAMP ? { universe: RESEARCH_STAMP } : {}),
     };
-    tx.set(sessionRefOf(db, sessionId), session);
+    const appended = events ? await appendEventsIn(tx, db, () => events(session), { uid, sessionId, kind: 'form_opened' }) : null;
+    const written = appended?.gap ? { ...session, ...eventGapPatchOf(session) } : session;
+    tx.set(sessionRefOf(db, sessionId), written);
     tx.create(researchWorkRefOf(db, record.researchWorkId), record);
     const after = { ...day, investigationsOpened: day.investigationsOpened + 1 };
     tx.set(quotaRefOf(db, uid), { ...after, updatedAt: nowIso });
-    return { session, record, day: after, existing: false, replay: false, previous: null };
+    appended?.write();
+    return { session: written, record, day: after, existing: false, replay: false, previous: null };
   });
 }
 

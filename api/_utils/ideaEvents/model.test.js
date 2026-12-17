@@ -4,6 +4,8 @@
 // id and order, its kinds and their detail, each writer's entries built from real form changes (the form's own
 // functions, never a form by hand where the form can make it), the internal tags, what a player may read, and no
 // `undefined` anywhere. Pure: no store, no clock, no network. Every sentence below is made up for these rows.
+// Session 2 (rulings of 17 Dec 2026, ruling 1): a read that failed or made no call is written by code, with its reason
+// and its own line; the rows on the read say which expectations moved.
 
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -19,7 +21,7 @@ import * as WORDS from './words.js';
 import {
   readFormInput, openingFormOf, awaitingReadOf, formReadOf, checkFormTurn, settleFormStep, failedFormStep, chooseIn, labelOf, NOT_RESEARCHED,
 } from '../sharedResearch/form.js';
-import { formRouteOf } from '../sharedResearch/formRoute.js';
+import { formRouteOf, threwRouteOf } from '../sharedResearch/formRoute.js';
 import { buildFormSystemPrompt, buildFormReadSystemPrompt } from '../sharedResearch/formPrompt.js';
 import { BASELINE, methodRefOf } from '../sharedResearch/method.js';
 import { PRICES_AS_OF } from '../sharedResearch/modelTurn.js';
@@ -135,6 +137,9 @@ function everyEntry() {
   const deere = wordsForm('Deere keeps making tractors for farmers');
   out.push(...readEventsOf({ userId: UID, session: sessionOf(deere, sid(46)), after: readOf(deere, readTurn('one_company', { company: { name: 'Deere', symbol: 'DE' } })), stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN }));
   out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(h.opened, sid(47)), after: null, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'persist_failed', turn: null }));
+  // a read that made no call (session 2, ruling 1): written by code, with its reason
+  const unread = wordsForm();
+  out.push(...readEventsOf({ userId: UID, session: sessionOf(unread, sid(59)), after: readOf(unread, null), stepId: 'read-1', attempt: T(1), at: T(1) }));
   // a step that takes things out, and one that fails after its checks with what they took out
   const rf = removingFind();
   out.push(...stepEventsOf({ userId: UID, session: sessionOf(rf.read, sid(48)), after: rf.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'switchgear suppliers', checked: rf.find.r }));
@@ -278,7 +283,7 @@ describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', (
     expect(detailFits(shape, detail)).toBe(true);
     expect(() => entryOf({ kind, userId: UID, sessionId: SID, at: T(1), rank: 0, by: 'code', detail, summary: 'A line.' })).toThrow(/reserved/);
   });
-  it('no line is written for a reserved kind: the words module holds the 21 lines only', () => {
+  it('no line is written for a reserved kind: the words module holds the 22 lines only', () => {
     expect(Object.keys(WORDS).filter((k) => /check|update|marked|known|earned/i.test(k))).toEqual([]);
   });
 });
@@ -301,7 +306,9 @@ describe('an entry is checked as it is built: a builder\'s mistake is a test fai
     ['an empty summary', { summary: '' }],
     ['a summary past 160 characters', { summary: 'x'.repeat(161) }],
     ['run tags on a plan entry', { run: runOf({ kind: 'read', stepNumber: 0 }) }],
-    ['a read with no run tags', { kind: 'read_ran', by: 'research', detail: { route: 'idea' } }],
+    // moved by session 2 (ruling 1): a read's detail holds `failed` too, so this read is refused for its tags alone
+    ['a read with no run tags', { kind: 'read_ran', by: 'research', detail: { route: 'idea', failed: null } }],
+    ['a read with no `failed` (session 2, ruling 1)', { kind: 'read_ran', by: 'research', detail: { route: 'idea' }, run: runOf({ kind: 'read', stepNumber: 0 }) }],
     ['removed text on a plan entry', { removed: [] }],
     ['an attempt that is not a time', { attempt: 'twice' }],
     ['a step id with no attempt (a re-run would take the failed run\'s id; review EVR-B2)', { stepId: 'step-1' }],
@@ -344,7 +351,41 @@ describe('recordRead: read_ran, with what the read decided', () => {
     const { entries } = read(readTurn('idea'));
     expect(entries.map((e) => e.kind)).toEqual(['read_ran']);
     expect(entries[0]).toMatchObject({ by: 'research', detail: { route: 'idea' }, summary: WORDS.READ_IDEA_LINE, stepId: 'read-1', removed: null, work: null });
+    // moved by session 2 (ruling 1): a read that ran carries `failed: null`, and is otherwise unchanged
+    expect(entries[0].detail).toEqual({ route: 'idea', failed: null });
     expect(entries[0].run).toMatchObject({ stepNumber: 0, pass: null, prompt: { kind: 'read', list: null, wordsVersion: FORM_READ_WORDS_VERSION } });
+  });
+  // session 2, ruling 1 of 17 Dec 2026: a read that failed or made no call is told apart by the form's own route block
+  // (formRoute.js `failed`), written by code, keeps the route the form took (an idea) and takes the failed read's line
+  const failedRead = (turn, threw = false) => {
+    const before = wordsForm();
+    const route = threw ? threwRouteOf({ sentence: before.input.text, turn, universe }) : formRouteOf({ sentence: before.input.text, turn, universe });
+    const after = formReadOf(before, { ...route, stepId: 'read-1', calls: turn ? 1 : 0, costUsd: 0, elapsedMs: 700, at: T(1) }, { names, nowIso: T(1) });
+    return { after, entries: readEventsOf({ userId: UID, session: sessionOf(before), after, stepId: 'read-1', attempt: T(1), at: T(1), turn, elapsedMs: 700 }) };
+  };
+  it.each([
+    ['no call made (no time left)', null, false, 'no_call'],
+    ['the call failed', { ok: false, reason: 'model_error_529' }, false, 'model_error_529'],
+    ['the call timed out', { ok: false, reason: 'aborted' }, false, 'aborted'],
+    ['an answer code cannot read', { ok: true, output: null }, false, 'unparseable_output'],
+    ['the route threw on the answer', readTurn('idea'), true, 'route_threw'],
+  ])('a failed read, %s: by code, its reason, the failed read\'s line, the route the form took (ruling 1)', (_, turn, threw, reason) => {
+    const { after, entries } = failedRead(turn, threw);
+    expect(after.route).toMatchObject({ kind: 'idea', failed: reason });
+    expect(entries.map((e) => e.kind)).toEqual(['read_ran']);
+    expect(entries[0]).toMatchObject({ by: 'code', detail: { route: 'idea', failed: reason }, summary: WORDS.READ_FAILED_LINE });
+    expect(entries[0].summary).toBe('The read of your words did not finish, so the research treats them as an idea.');
+    expect(entries[0].run).toMatchObject({ stepNumber: 0, pass: null, prompt: { kind: 'read' } });
+    // the player reads the reason as a code, beside the line
+    expect(playerViewOf(entries[0])).toMatchObject({ by: 'code', detail: { route: 'idea', failed: reason }, summary: WORDS.READ_FAILED_LINE });
+  });
+  it('a read that ran is unchanged by ruling 1: by the research, the route\'s own line, `failed` null, on every route', () => {
+    for (const [turn, text] of [[readTurn('idea'), OBS], [readTurn('direction', { area: 'AI chips and servers' }), 'I like AI stocks. How can we play them?'], [readTurn('one_company', { company: { name: 'Deere', symbol: 'DE' } }), 'Deere keeps making tractors for farmers'], [readTurn('none', { noneKind: 'market_view' }), OBS]]) {
+      const { after, entries } = read(turn, text);
+      expect(after.route.failed).toBeNull();
+      expect(entries[0]).toMatchObject({ kind: 'read_ran', by: 'research', detail: { route: after.route.kind, failed: null } });
+      expect(entries[0].summary).not.toBe(WORDS.READ_FAILED_LINE);
+    }
   });
   it('an area', () => {
     const { after, entries } = read(readTurn('direction', { area: 'AI chips and servers' }), 'I like AI stocks. How can we play them?');

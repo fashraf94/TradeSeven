@@ -5,6 +5,10 @@
 // but this folder's tests reaches the readers by any chain of imports, no client file reaches this folder, no file
 // outside it spells the store's name, and the three session-1 modules write nothing (rule 6: this task adds no request
 // that returns entries to a player). Every sentence below is made up.
+// Session 2: the research store now imports this folder's write (store.js), so a client-side TEST module that imports
+// the research store reaches this folder too. A test module is never in the client's bundle, and a client module that
+// imports such a test is itself a client module on the chain, so the client rule reads client modules other than tests;
+// a planted row keeps both sides of that line.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -225,7 +229,7 @@ function reachersOf(edges, targets) {
 /**
  * The census's breaches in `files`: a module that reaches the readers by any chain, unless it is this folder's own test
  * (an in-folder module that re-exports them is a reader too; review EVR-C3); a src/ module that reaches this folder by
- * any chain; a module outside this folder that spells the store's name (it would read the store without the readers);
+ * any chain, a test module aside (it is never served; session 2); a module outside this folder that spells the store's name (it would read the store without the readers);
  * and every import that could not be followed.
  */
 function breaches(files, planted) {
@@ -236,7 +240,8 @@ function breaches(files, planted) {
   }
   const folderModules = [...new Set([...edges.keys(), ...[...edges.values()].flatMap((s) => [...s])])].filter((m) => m.startsWith(FOLDER));
   for (const [from, chain] of reachersOf(edges, folderModules)) {
-    if (from.startsWith('src/')) out.push(`${from} (client) reaches ${chain.at(-1)}: ${chain.join(' → ')}`);
+    // a client-side test module is never served (session 2: two import the research store, which writes the entries)
+    if (from.startsWith('src/') && !isTestModule(from)) out.push(`${from} (client) reaches ${chain.at(-1)}: ${chain.join(' → ')}`);
   }
   for (const { file, src } of files) {
     const where = rel(file);
@@ -260,7 +265,8 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
   it('the walk is alive: the readers\' own test reaches them, and the reader\'s own imports are read', { timeout: 60_000 }, () => {
     const { edges } = graphOf(repo());
     const readers = reachersOf(edges, [READER]);
-    expect([...readers.keys()].sort()).toEqual([READER, `${FOLDER}read.test.js`]);
+    // moved by session 2: the route history test (this folder's) reads the entries back through the readers too
+    expect([...readers.keys()].sort()).toEqual([`${FOLDER}history.route.test.js`, READER, `${FOLDER}read.test.js`]);
     expect(edges.get(READER)).toEqual(new Set([`${FOLDER}model.js`, 'api/_utils/researchRecords/model.js']));
   });
   it('the walk bites: each planted way in fails, and a planted test in this folder does not', () => {
@@ -286,6 +292,12 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       // something no module answers: each failed before the census read every module, and fails still
       [at('api', 'forge', 'zz-names.test.js'), "// reads ideaEvents\nconst part = 'read';\nexport const load = () => import(`../_utils/ideaEvents/${part}.js`);\n"],
       [at('api', 'forge', 'zz-unfollowed.js'), "// beside ideaEvents\nimport x from './zz-no-such-module.js';\nexport default x;\n"],
+      // allowed: a client-side test module that reaches this folder (session 2), and one that it imports...
+      [at('src', 'zz', 'Planted.test.jsx'), "export { playerViewOf } from '../../api/_utils/ideaEvents/model.js';\n"],
+      // ...but a client module that imports that test is a client module reaching the folder
+      [at('src', 'zz', 'UsesTest.jsx'), "export { playerViewOf } from './Planted.test.jsx';\n"],
+      // ...and a client module whose name holds "test" but is not a test module (review E7: the exemption is tests only)
+      [at('src', 'zz', 'latest.jsx'), "export { playerViewOf } from '../../api/_utils/ideaEvents/model.js';\n"],
       // allowed: this folder's own test
       [at('api', '_utils', 'ideaEvents', 'zz-planted.test.js'), "import { readIdeaEvents } from './read.js';\nexport default readIdeaEvents;\n"],
     ];
@@ -303,6 +315,8 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       'api/forge/zz-store.js spells the store\'s name',
       'src/zz/Bridge.jsx (client) reaches api/_utils/ideaEvents/model.js',
       'src/zz/Events.jsx (client) reaches api/_utils/ideaEvents/model.js',
+      'src/zz/UsesTest.jsx (client) reaches api/_utils/ideaEvents/model.js',
+      'src/zz/latest.jsx (client) reaches api/_utils/ideaEvents/model.js',
     ].sort());
   });
   it('the three session-1 modules write nothing: their imports pinned (no store handle comes in), no write name in any, the reader\'s store calls a query and its read', () => {
@@ -310,6 +324,11 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
     // computed key needs a store handle, which only the reader takes (and it names no member by a computed key)
     const WRITES = new Set(['create', 'set', 'update', 'delete', 'add', 'runTransaction', 'batch', 'commit', 'doc', 'recursiveDelete', 'bulkWriter']);
     const writesIn = (src, where) => memberNamesOf(src, where).filter((m) => WRITES.has(m.name)).map((m) => `${where} ${m.name}`);
+    // every module in this folder, at any depth, joins a write census (review E1): store.js's is store.test's (tx.create
+    // alone), the other three's is this row's; a new module (a backfill, say) turns this red until it joins one
+    const moduleFilesOf = (list) => list.map((f) => String(f).split(path.sep).join('/')).filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTestModule(f)).sort();
+    expect(moduleFilesOf(readdirSync(HERE, { recursive: true }))).toEqual(['model.js', 'read.js', 'store.js', 'words.js']);
+    expect(moduleFilesOf(['zz/backfill.mjs', 'zzBackfill.js', 'zz.test.js', 'notes.md', 'model.js'])).toEqual(['model.js', 'zz/backfill.mjs', 'zzBackfill.js']);
     const sources = Object.fromEntries(['words.js', 'model.js', 'read.js'].map((name) => [name, readFileSync(path.join(HERE, name), 'utf8')]));
     expect(Object.fromEntries(Object.entries(sources).map(([name, src]) => [name, importSpecifiersOf(src, name)]))).toEqual({
       'words.js': [],
