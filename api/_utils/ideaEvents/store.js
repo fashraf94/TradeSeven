@@ -47,7 +47,8 @@ const isFieldName = (k) => k.length > 0 && !/^__.*__$/.test(k);
 
 /**
  * A value the store can keep as written: null, a string, a number, a boolean, a plain object of such values under field
- * names the database takes, or an array of such values with no hole and no array directly inside it. The database
+ * names the database takes, or an array of such values with no hole and no array directly inside it. A class instance
+ * (a Date, a Map, any object whose prototype is not Object's) is not a plain object, so it is refused here. The database
  * refuses the rest: an `undefined`, a hole or an empty field name when tx.create is called, an array directly in an
  * array or a function when the transaction commits (review D3). Either way the writer's whole transaction would fail,
  * with an error it does not retry: checked here, so such an entry is a gap instead (ruling 5), and the thing it records

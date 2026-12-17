@@ -3,8 +3,8 @@
 // The event record's one write (beta task 2.2, session 2; the founder's go of 17 Dec 2026, sections 2 and 3), on the
 // transaction-faithful fake the plan store's race tests use (mandateFakeFirestore: versioned documents, a read-set check
 // at commit, retries, create-if-absent, a barrier between a transaction's reads and its commit), with forms made by the
-// form's own functions, every transaction under the real SDK's read-before-write rule, which the fake does not keep
-// (strictTx; review D2):
+// form's own functions, every writer's transaction under the real SDK's read-before-write rule, which the fake does
+// not keep (strictTx, through withTxQueries and logged(); review D2; a setup's own calls aside):
 //   - the helper: each entry's document read before any write, only absent entries created, never an update or a
 //     delete; a builder that throws (or builds another player's or form's entries, one entry twice, or a value the
 //     database refuses) is a gap: one log line, no entry read or written; a real builder forced to throw logs no word
@@ -415,11 +415,13 @@ describe('each of the six writers, inside the transaction that records the thing
 });
 
 describe('the races (section 3): no entry twice, none lost', () => {
+  // every writer here runs under the SDK's read-before-write rule too, retries included (refuter, D2)
+  const strict = (db) => withTxQueries(db);
   it('a retried transaction (a rival commit between its reads and its commit) writes its entries once', async () => {
     const db = await steppingDb();
     const before = db._txAttempts();
     db.setBarrier(async () => { await db.doc('sharedResearchQuota/_global').set({ steps: 0, etDate: '2026-12-17' }); });
-    await recordStep(db, stepArgs(stepBuilder));
+    await recordStep(strict(db), stepArgs(stepBuilder));
     expect(db._txAttempts() - before).toBe(2);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['step_ran']);
   });
@@ -431,35 +433,35 @@ describe('the races (section 3): no entry twice, none lost', () => {
       [rival] = stepBuilder(s, { ...s.form, stepsUsed: s.form.stepsUsed + 1 });
       await db.doc(`${IDEA_EVENTS_COLLECTION}/${rival.entryId}`).create({ ...rival, summary: 'The rival wrote this.' });
     });
-    const { lines } = await linesOf(() => recordStep(db, stepArgs(stepBuilder)));
+    const { lines } = await linesOf(() => recordStep(strict(db), stepArgs(stepBuilder)));
     expect(entriesIn(db)).toEqual([{ ...rival, summary: 'The rival wrote this.' }]);
     expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ stepId: STEP, status: 'completed' });
     expect(lines.map(([m]) => m)).toEqual(['warn']);
   });
   it('a double tap on a step: one records it and writes its entry, the other is refused and writes none', async () => {
     const db = await steppingDb();
-    const out = await Promise.allSettled([recordStep(db, stepArgs(stepBuilder)), recordStep(db, stepArgs(stepBuilder))]);
+    const out = await Promise.allSettled([recordStep(strict(db), stepArgs(stepBuilder)), recordStep(strict(db), stepArgs(stepBuilder))]);
     expect(out.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['step_ran']);
   });
   it('a double tap on a read: one entry', async () => {
     const db = await readingDb();
     const builder = (s, after) => readEventsOf({ userId: UID, session: s, after, stepId: READ, attempt: s.lastStep.startedAt, at: LATER, turn: TURN });
-    const out = await Promise.allSettled([recordRead(db, readArgs(builder)), recordRead(db, readArgs(builder))]);
+    const out = await Promise.allSettled([recordRead(strict(db), readArgs(builder)), recordRead(strict(db), readArgs(builder))]);
     expect(out.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['read_ran']);
   });
   it('two failures of one step at once: one lands its failure and its entry, the other writes nothing', async () => {
     const db = await steppingDb();
-    const out = await Promise.all([failStep(db, failArgs(failBuilder())), failStep(db, failArgs(failBuilder()))]);
+    const out = await Promise.all([failStep(strict(db), failArgs(failBuilder())), failStep(strict(db), failArgs(failBuilder()))]);
     expect(out.filter(Boolean)).toHaveLength(1);
     expect(entriesIn(db).map((e) => [e.kind, e.detail.failed])).toEqual([['step_ran', 'model_error_529']]);
   });
   it('a double tap on open (one request id): one form, one entry; the other is answered as a replay', async () => {
     const db = withTxQueries(makeMandateFakeDb({ 'agents/agent-1': AGENT }));
     const out = await Promise.all([
-      openOwnWords(db, openArgs({ sessionId: S, events: openBuilder() })),
-      openOwnWords(db, openArgs({ sessionId: S2, events: openBuilder() })),
+      openOwnWords(strict(db), openArgs({ sessionId: S, events: openBuilder() })),
+      openOwnWords(strict(db), openArgs({ sessionId: S2, events: openBuilder() })),
     ]);
     expect(out.map((o) => o.replay).sort()).toEqual([false, true]);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['form_opened']);
@@ -468,26 +470,26 @@ describe('the races (section 3): no entry twice, none lost', () => {
   });
   it('a double tap on save: one plan, one entry', async () => {
     const db = planDb();
-    const out = await Promise.all([savePlan(db, { uid: UID, sessionId: S, nowIso: LATER, events: saveBuilder }), savePlan(db, { uid: UID, sessionId: S, nowIso: LATER, events: saveBuilder })]);
+    const out = await Promise.all([savePlan(strict(db), { uid: UID, sessionId: S, nowIso: LATER, events: saveBuilder }), savePlan(strict(db), { uid: UID, sessionId: S, nowIso: LATER, events: saveBuilder })]);
     expect(out.map((o) => o.replay).sort()).toEqual([false, true]);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['plan_followed']);
   });
   it('a retried stop: one entry', async () => {
     const db = planDb();
-    await savePlan(db, { uid: UID, sessionId: S, nowIso: LATER });
+    await savePlan(strict(db), { uid: UID, sessionId: S, nowIso: LATER });
     const out = await Promise.all([
-      stopPlan(db, { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }), stopPlan(db, { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }),
+      stopPlan(strict(db), { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }), stopPlan(strict(db), { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }),
     ]);
     expect(out.map((o) => o.replay).sort()).toEqual([false, true]);
     expect(entriesIn(db).map((e) => e.kind)).toEqual(['plan_stopped']);
   });
   it('a stop beside a save, on the same counter: one retries, and both entries are written', async () => {
     const db = planDb();
-    await savePlan(db, { uid: UID, sessionId: S, nowIso: LATER });
+    await savePlan(strict(db), { uid: UID, sessionId: S, nowIso: LATER });
     const before = db._txAttempts();
     await Promise.all([
-      stopPlan(db, { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }),
-      savePlan(db, { uid: UID, sessionId: S2, nowIso: LAST, events: (plan) => [planFollowedEventOf({ userId: UID, plan, at: LAST })] }),
+      stopPlan(strict(db), { uid: UID, planId: S, rev: 1, nowIso: LAST, events: stopBuilder }),
+      savePlan(strict(db), { uid: UID, sessionId: S2, nowIso: LAST, events: (plan) => [planFollowedEventOf({ userId: UID, plan, at: LAST })] }),
     ]);
     expect(db._txAttempts() - before).toBe(3);
     expect(entriesIn(db).map((e) => [e.kind, e.sessionId]).sort()).toEqual([['plan_followed', S2], ['plan_stopped', S]]);
@@ -571,9 +573,11 @@ const WRITER_NAMES = ['openOwnWords', 'recordRead', 'recordStep', 'failStep', 's
 function writerCallsIn(src) {
   const ast = parse(src, PARSE_OPTIONS);
   const out = [];
-  const walk = (node, fn) => {
+  const walk = (node, fn, parent = null, grand = null) => {
     if (!node || typeof node.type !== 'string') return;
     const inside = node.type === 'FunctionDeclaration' ? node.id.name : fn;
+    // a writer named anywhere else (an alias, `.call`, an argument, a re-export) is a call no census can read (refuter, B2)
+    if (node.type === 'Identifier' && WRITER_NAMES.includes(node.name) && !isReadableUse(node, parent, grand)) out.push({ fn: inside, writer: node.name, plain: false, events: false });
     if (node.type === 'ImportSpecifier' && WRITER_NAMES.includes(node.imported.name ?? node.imported.value) && node.local.name !== (node.imported.name ?? node.imported.value)) {
       out.push({ fn: inside, writer: node.imported.name ?? node.imported.value, plain: false, events: false });
     }
@@ -587,12 +591,21 @@ function writerCallsIn(src) {
     }
     for (const [k, v] of Object.entries(node)) {
       if (k === 'loc') continue;
-      if (Array.isArray(v)) v.forEach((x) => walk(x, inside));
-      else if (v && typeof v === 'object') walk(v, inside);
+      if (Array.isArray(v)) v.forEach((x) => walk(x, inside, node, parent));
+      else if (v && typeof v === 'object') walk(v, inside, node, parent);
     }
   };
   walk(ast.program, null);
   return out;
+}
+/** A writer's name where the census reads it: a direct call, its own declaration, its import, a member called at once, or a plain key. */
+function isReadableUse(node, parent, grand) {
+  if (parent?.type === 'CallExpression') return parent.callee === node;
+  if (parent?.type === 'ImportSpecifier') return true;
+  if (parent?.type === 'FunctionDeclaration') return parent.id === node;
+  if (parent?.type === 'MemberExpression') return parent.property === node && !parent.computed && grand?.type === 'CallExpression' && grand.callee === parent;
+  if (['ObjectProperty', 'ObjectMethod', 'ClassMethod', 'ClassProperty'].includes(parent?.type)) return parent.key === node && !parent.computed && !parent.shorthand;
+  return false;
 }
 /** The modules under these roots, tests and their fixtures aside, whose text names any of these words. */
 function modulesNaming(words, roots) {
@@ -674,6 +687,10 @@ describe('the censuses', () => {
       'async function f() { await store.recordStep(db, opts); }',
       "import { failStep as noteFailure } from '../_utils/sharedResearch/store.js';",
       'async function f() { await savePlan(db, { uid }, { events: b }); }',
+      // a second call beside the first, by `.call` or an alias (the refuter's two, B2)
+      'async function f() { await failStep.call(null, db, zz); }',
+      'async function f() { const note = failStep; await note(db, zz); }',
+      'async function f() { await run(failStep, db, zz); }',
     ]) expect(writerCallsIn(planted).map((c) => c.plain), planted).toEqual([false]);
     expect(writerCallsIn('async function openForm() { await openOwnWords(db, { uid, events: b }); }')).toEqual([{ fn: 'openForm', writer: 'openOwnWords', plain: true, events: true }]);
   });
