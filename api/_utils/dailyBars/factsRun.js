@@ -4,15 +4,17 @@
 // nightly run (run.js) and the backfill (scripts/daily-bars-backfill.mjs); the facts themselves are facts.js, pure.
 //
 // WHEN. A night's facts are computed only when the night and every session its longest window reaches (121 before
-// it, never before 2 Jan 2026) are `complete`: a window resting on a night still partial or failed would freeze a gap
-// that is the store's, not the stock's. Until then the night's facts are `waiting`, with the nights not complete.
+// it, never before 2 Jan 2026) are `complete`, and every night of the window kept with no splits file holds its
+// ratio scan: a window resting on a night still partial or failed would freeze a gap that is the store's, not the
+// stock's, and one resting on a night not yet scanned would freeze every split there as unknown. Until then the
+// night's facts are `waiting`, with the nights not complete and the nights not scanned.
 //
 // HOW. The funds first (their histories serve every stock's sector fact), then the stocks in chunks of FACTS_CHUNK,
 // each chunk's yearly documents read once (`bars` and `splits` only). Each symbol's facts are kept compact; the list
 // rank is set once every swing is known (facts.js rankSwings). Then each symbol's document is CREATED ONCE (frozen as
 // computed: one already there is left as it is) and the night's count is added to the night, once.
 
-import { FACT_WINDOWS, FACTS_CHUNK } from './constants.js';
+import { FACT_WINDOWS, FACTS_CHUNK, FIRST_SESSION } from './constants.js';
 import { LIST_STOCKS, SECTOR_FUNDS, MARKET_FUNDS, sectorFundOf } from './list.js';
 import { historyOf, sessionsBack, symbolFactsOf, rankSwings, factsDocOf, factsCountOf } from './facts.js';
 import { readNights, readSplitAnswers, createFactsDocs, recordNightFacts } from './store.js';
@@ -24,15 +26,29 @@ const FUNDS = Object.freeze([...SECTOR_FUNDS, ...MARKET_FUNDS]);
 export const FACTS_CHUNK_RESERVE_MS = 30_000;
 
 /**
- * The sessions a night's facts rest on, their nights, and the ones not complete. A session whose splits file is held
- * answers from that file (its rejected rows by symbol), whatever its night document says: the backfill may fetch a
- * night's splits file after the night was recorded (a change of basis next to a night it refetched).
+ * A night's readiness (pure) from nights already read (readNightAnswers over sessions holding its window): the
+ * sessions its facts rest on, their nights, the ones not complete, and the ones kept with no splits file whose ratio
+ * scan is not stored (the window's oldest session needs no split answer: a split dated there restates nothing).
+ * `waiting`: both lists; the facts are computed only when it is empty.
+ */
+export function factsReadinessOf(session, answers) {
+  const sessions = sessionsBack(session, LONGEST_WINDOW);
+  const nights = new Map(sessions.map((s) => [s, answers.get(s) ?? null]));
+  const notComplete = sessions.filter((s) => nights.get(s)?.status !== 'complete');
+  const unscanned = sessions.slice(0, -1).filter((s) => {
+    const n = nights.get(s);
+    return n?.status === 'complete' && n.splits?.held !== true && n.splits?.by === 'ratio_check' && !n.splits.scan;
+  });
+  return { sessions, nights, notComplete, unscanned, waiting: [...notComplete, ...unscanned] };
+}
+
+/**
+ * factsReadinessOf, read from the store. A session whose splits file is held answers from that file (its rejected rows
+ * and its stated splits by symbol), whatever its night document says: the backfill may fetch a night's splits file
+ * after the night was recorded (a change of basis next to a night it refetched).
  */
 export async function factsReadiness(db, session) {
-  const sessions = sessionsBack(session, LONGEST_WINDOW);
-  const nights = await readNightAnswers(db, sessions);
-  const notComplete = sessions.filter((s) => nights.get(s)?.status !== 'complete');
-  return { sessions, nights, notComplete };
+  return factsReadinessOf(session, await readNightAnswers(db, sessionsBack(session, LONGEST_WINDOW)));
 }
 
 /** The nights' documents for `sessions`, each night's `splits` answered by its held splits file where there is one. */
@@ -46,11 +62,21 @@ export async function readNightAnswers(db, sessions) {
   }));
 }
 
-/** Each symbol's history (facts.js historyOf) from its yearly documents for the years `sessions` span. */
+/** The years `sessions` span, oldest first. */
+const yearsOf = (sessions) => [...new Set(sessions.map((s) => s.slice(0, 4)))].sort();
+
+/**
+ * Each symbol's history (facts.js historyOf) from its yearly documents for the years `sessions` span; and whether it
+ * holds a document for the year before them (its symbol field only), so a stock that lacks the first sessions of a year
+ * has a gap there, not a first bar after it (`heldBefore`), whatever night is asked.
+ */
 export async function readHistories(db, symbols, sessions) {
-  const years = [...new Set(sessions.map((s) => s.slice(0, 4)))].sort();
+  const years = yearsOf(sessions);
+  const before = String(Number(years[0]) - 1);
   const refs = symbols.flatMap((s) => years.map((y) => db.collection('dailyBars').doc(`${s}_${y}`)));
   const snaps = refs.length ? await db.getAll(...refs, { fieldMask: ['symbol', 'bars', 'splits'] }) : [];
+  const priorRefs = before >= FIRST_SESSION.slice(0, 4) ? symbols.map((s) => db.collection('dailyBars').doc(`${s}_${before}`)) : [];
+  const priors = priorRefs.length ? await db.getAll(...priorRefs, { fieldMask: ['symbol'] }) : [];
   const out = new Map();
   symbols.forEach((s, i) => {
     const bars = [];
@@ -62,7 +88,7 @@ export async function readHistories(db, symbols, sessions) {
       for (const [date, bar] of Object.entries(data.bars ?? {})) bars.push({ date, ...bar });
       for (const [date, split] of Object.entries(data.splits ?? {})) splits.push({ ...split, date });
     });
-    out.set(s, historyOf({ symbol: s, bars, splits }));
+    out.set(s, historyOf({ symbol: s, bars, splits, heldBefore: priors[i]?.exists === true }));
   });
   return out;
 }
@@ -74,7 +100,7 @@ export async function readHistories(db, symbols, sessions) {
  */
 async function historiesThrough(db, symbols, sessions, cache) {
   if (!cache) return readHistories(db, symbols, sessions);
-  const years = [...new Set(sessions.map((s) => s.slice(0, 4)))].sort().join(',');
+  const years = yearsOf(sessions).join(',');
   const keyOf = (s) => `${s}|${years}`;
   const missing = symbols.filter((s) => !cache.has(keyOf(s)));
   if (missing.length > 0) for (const [s, h] of await readHistories(db, missing, sessions)) cache.set(keyOf(s), h);

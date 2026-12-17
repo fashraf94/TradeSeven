@@ -7,19 +7,23 @@
 //   readFacts         one symbol's stored facts for one night, frozen as computed (null when none was stored)
 //   readNightFacts    the night's facts count, as the night carries it (null when none was added)
 //   factsOfStore      one symbol's facts for ANY night, computed now from the kept bars, the stored splits and the
-//                     nights' split answers by the same pure functions (facts.js), with no stored document (Q-6). The
-//                     list rank needs the whole list, so it says `not_ranked_yet`; a stored night has it.
+//                     nights' split answers by the same pure functions (facts.js) and the same reads (factsRun.js
+//                     readHistories), with no stored document (Q-6). The list rank needs the whole list, so it says
+//                     `not_ranked_yet`; a stored night has it.
 //   readAdapterRows   the rows the existing adapter takes, with an adjusted close DERIVED from the stored splits
 //                     (reader.js asAdapterRows { splitAnswers }): the adapter's own split check then trips at a stored
-//                     split, passes where the answer is "none", and says not_available where it is unknown. The
+//                     split whose ratio steps the derived ratio by more than its own 10% (a 21-for-20 or 11-for-10
+//                     split does not: the check passes it, by its own threshold), passes where the answer is "none",
+//                     and says not_available where the answer is unknown or a split is indicated with no ratio. The
 //                     derivation is said beside the rows (`adjustedCloseFrom: 'stored_splits'`, and each session's
-//                     answer), for the caller's sourceMeta.
+//                     answer, so a caller sees every stored split in range whatever the check said), for the caller's
+//                     sourceMeta.
 
 import { FIRST_SESSION } from './constants.js';
 import { readBars, asAdapterRows } from './reader.js';
 import { readFactsDoc } from './store.js';
 import { historyOf, splitAnswerAt, sessionsBack, symbolFactsOf } from './facts.js';
-import { readNightAnswers, LONGEST_WINDOW } from './factsRun.js';
+import { readNightAnswers, readHistories, LONGEST_WINDOW } from './factsRun.js';
 import { sectorFundOf } from './list.js';
 
 /** One symbol's stored facts for a night, or null. */
@@ -36,18 +40,10 @@ export async function readNightFacts(db, session) {
 /** One symbol's facts for `session`, computed now from the store (see the header). */
 export async function factsOfStore(db, symbol, session) {
   const sessions = sessionsBack(session, LONGEST_WINDOW);
-  const from = sessions[sessions.length - 1];
   const nights = await readNightAnswers(db, sessions);
-  const own = await readBars(db, symbol, { from: FIRST_SESSION, to: session });
   const fund = sectorFundOf(symbol);
-  const fundBars = fund ? await readBars(db, fund, { from, to: session }) : null;
-  return symbolFactsOf({
-    symbol,
-    session,
-    history: historyOf({ symbol, bars: own.bars, splits: own.splits }),
-    nights,
-    fundHistory: fundBars ? historyOf({ symbol: fund, bars: fundBars.bars, splits: fundBars.splits }) : null,
-  });
+  const histories = await readHistories(db, fund ? [symbol, fund] : [symbol], sessions);
+  return symbolFactsOf({ symbol, session, history: histories.get(symbol), nights, fundHistory: fund ? histories.get(fund) : null });
 }
 
 /**

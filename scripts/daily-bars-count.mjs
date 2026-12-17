@@ -2,17 +2,20 @@
 // scripts/daily-bars-count.mjs
 //
 // Beta task 5.1, session 2 — THE MORNING COUNT (the founder's go of 17 Dec 2026, ruling 6; Phase 0 Q9). READ-ONLY, run
-// by the founder by hand: it reads the nights' documents (dailyBarNights) and nothing else, writes nothing, makes no
-// vendor request and never reads the vendor key. One line a night:
+// by the founder by hand: it reads the nights' documents (dailyBarNights) and two fields of each night's splits file
+// (dailySplitFiles: the rows it could not read and the splits it states, as the facts read them) and nothing else,
+// writes nothing, makes no vendor request and never reads the vendor key. One line a night:
 //   the night's status (and why, when not complete); the stocks kept (with a bar) and the funds; the stocks missing,
 //   by reason; the prices file: refused as not ready or failed, and how often (every run's line, ruling 1), and when
-//   it was kept (US Central); the splits answer (the night's file, or the backfill's ratio check); the facts: how many
-//   stocks have every fact complete, how many are short and why (a stock short for two reasons counts under each), or
-//   that they are not computed and what they wait on.
+//   it was kept (US Central), and how often the night's splits file was not held (its reason); the splits answer (the
+//   night's file, or the backfill's ratio check); the facts: how many stocks have every fact complete, how many are
+//   short and why (a stock short for two reasons counts under each), or that they are not computed and what they wait
+//   on (nights of the window not complete, or not yet scanned).
 //
 // With --gaps, the gap report of ruling 7 instead, from the same documents (each night's `lacked`): per stock, the
-// nights it had no bar after its first one, the longest unbroken run of nights with a bar, and its reasons; the nights
-// not complete; and how many stocks have complete facts on the latest night.
+// nights it had no bar after its first one, the longest unbroken run of nights with a bar (a night not complete breaks
+// it, and is not counted as the stock's), and its reasons; the nights not complete; and how many stocks have complete
+// facts on the latest night.
 //
 // Usage:
 //   node scripts/daily-bars-count.mjs                  every night from 2 Jan 2026 to the latest completed session
@@ -21,10 +24,9 @@
 // Exit codes: 0 done; 1 a failure it could not report; 2 bad arguments; 4 no database.
 
 import process from 'node:process';
-import { readNights } from '../api/_utils/dailyBars/store.js';
 import { latestFetchableSession } from '../api/_utils/dailyBars/run.js';
 import { sessionsBack } from '../api/_utils/dailyBars/facts.js';
-import { LONGEST_WINDOW } from '../api/_utils/dailyBars/factsRun.js';
+import { readNightAnswers, factsReadinessOf } from '../api/_utils/dailyBars/factsRun.js';
 import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';
 import { FIRST_SESSION } from '../api/_utils/dailyBars/constants.js';
 import { getSessionForDate } from '../api/_utils/marketSchedule.js';
@@ -56,7 +58,9 @@ export function attemptsOf(night) {
   const list = Array.isArray(night?.attempts) ? night.attempts : [];
   const notReady = list.filter((a) => a?.reason === 'file_not_ready').length;
   const failed = list.filter((a) => a?.status === 'failed' && a?.reason !== 'file_not_ready').length;
-  return { runs: list.length, notReady, failed };
+  // a run that left the night partial because its splits file was not held (refused, failed or over the limits)
+  const splitsNotHeld = list.filter((a) => typeof a?.reason === 'string' && a.reason.startsWith('splits_')).length;
+  return { runs: list.length, notReady, failed, splitsNotHeld };
 }
 
 /**
@@ -71,7 +75,7 @@ export function lineOf(session, nights) {
   const fu = night.count?.funds;
   parts.push(st ? `kept ${n(st.withBar)} of ${n(st.size)} stocks, ${n(fu?.withBar)} of ${n(fu?.size)} funds; missing ${n(st.size - st.withBar)} (${reasons(st.lacking)})` : 'no bars kept');
   const at = attemptsOf(night);
-  parts.push(`file: ${at.runs} run(s), refused not ready ${at.notReady}, failed ${at.failed}${night.file?.fetchedAt ? `, kept ${centralOf(night.file.fetchedAt)}` : ''}`);
+  parts.push(`file: ${at.runs} run(s), refused not ready ${at.notReady}, failed ${at.failed}${night.file?.fetchedAt ? `, kept ${centralOf(night.file.fetchedAt)}` : ''}; splits file not held ${at.splitsNotHeld}`);
   const sp = night.splits;
   parts.push(sp ? (sp.held ? `splits: file, ${n(sp.splits?.length ?? 0)} stated${sp.rejected?.length ? `, ${sp.rejected.length} unreadable` : ''}` : sp.by === 'ratio_check' ? 'splits: the backfill\'s ratio check' : `splits: not held (${sp.reason})`) : 'splits: none recorded');
   const f = night.facts;
@@ -81,16 +85,21 @@ export function lineOf(session, nights) {
   } else if (night.status !== 'complete') {
     parts.push('facts: none (the night is not complete)');
   } else {
-    const window = sessionsBack(session, LONGEST_WINDOW);
-    const waiting = window.filter((d) => nights.get(d)?.status !== 'complete');
-    parts.push(waiting.length ? `facts: not computed; ${waiting.length} night(s) of the window not complete (${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? ', ...' : ''})` : 'facts: not computed yet');
+    const ready = factsReadinessOf(session, nights);
+    const list = (xs) => `${xs.slice(0, 3).join(', ')}${xs.length > 3 ? ', ...' : ''}`;
+    const why = [
+      ...(ready.notComplete.length ? [`${ready.notComplete.length} night(s) of the window not complete (${list(ready.notComplete)})`] : []),
+      ...(ready.unscanned.length ? [`${ready.unscanned.length} night(s) of the window not scanned (${list(ready.unscanned)})`] : []),
+    ];
+    parts.push(why.length ? `facts: not computed; ${why.join('; ')}` : 'facts: not computed yet');
   }
   return parts.join(' · ');
 }
 
 /**
  * The gap report (pure): per stock, from the nights' `lacked`. A night not complete is not counted against any stock
- * (it is listed apart); a stock's first night is the first complete night it had a bar.
+ * (it is listed apart) but breaks every stock's unbroken run; a stock's first night is the first complete night it had
+ * a bar.
  */
 export function gapsOf(sessions, nights, stocks = LIST_STOCKS) {
   const complete = sessions.filter((s) => nights.get(s)?.status === 'complete');
@@ -101,7 +110,8 @@ export function gapsOf(sessions, nights, stocks = LIST_STOCKS) {
     let longest = 0;
     const missing = [];
     const why = {};
-    for (const s of complete) {
+    for (const s of sessions) {
+      if (nights.get(s)?.status !== 'complete') { run = 0; continue; }
       const lack = nights.get(s)?.lacked?.[sym];
       if (lack) {
         if (first !== null) { missing.push(s); why[lack] = (why[lack] ?? 0) + 1; }
@@ -130,7 +140,7 @@ export function gapLines(g) {
   L.push(`gap report: ${g.complete} complete nights; not complete: ${g.notComplete.length ? g.notComplete.join(', ') : 'none'}`);
   L.push(`stocks by missing nights after their first bar: ${Object.entries(buckets).map(([k, v]) => `${k}: ${v}`).join('; ')}; never a bar: ${never.length}`);
   L.push(`latest complete night ${g.latest ?? 'none'}: ${g.latestFacts ? `${n(g.latestFacts.complete)} of ${n(g.latestFacts.size)} stocks with every fact complete` : 'facts not computed'}`);
-  L.push('symbol\tfirst bar\tmissing nights\tlongest unbroken run\treasons\tthe missing nights');
+  L.push('symbol\tfirst bar\tmissing nights\tlongest unbroken run (a night not complete breaks it)\treasons\tthe missing nights');
   for (const p of [...g.per].sort((a, b) => b.missing.length - a.missing.length || (a.symbol < b.symbol ? -1 : 1))) {
     L.push(`${p.symbol}\t${p.first ?? 'none'}\t${p.missing.length}\t${p.longest}\t${reasons(p.why)}\t${p.missing.join(' ')}`);
   }
@@ -160,7 +170,7 @@ export async function runCount({ argv, loadEnv, getDb, print, now }) {
     return EXIT.NO_DB;
   }
   const sessions = sessionsBack(latest.session, 100_000).reverse();
-  const nights = await readNights(db, sessions);
+  const nights = await readNightAnswers(db, sessions);
   if (args.gaps) {
     for (const line of gapLines(gapsOf(sessions, nights))) print(line);
     return EXIT.OK;

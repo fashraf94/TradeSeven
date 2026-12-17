@@ -30,8 +30,9 @@
 // REAL SPLIT FACTS (session 2, ruling 2). With `{ splitAnswers }` (each session's split answer, facts.js
 // splitAnswerAt; factsReader.js readAdapterRows builds them from the store) the adjusted close attached is DERIVED
 // from the stored splits, not the vendor's: each row's raw close divided by the ratios of the exact splits dated after
-// it, up to the newest row. The adapter's own check then trips exactly at a stored split and passes where the answer is
-// "none". Where the answer is unknown, or a split is indicated with no exact ratio, the row of that session gets NO
+// it, up to the newest row. The adapter's own check then trips at a stored split whose ratio steps the derived ratio by
+// more than its own 10% threshold (a split of 11-for-10 or less, such as a 5% stock dividend, does not trip it: the
+// answers passed beside the rows still name it), and passes where the answer is "none". Where the answer is unknown, or a split is indicated with no exact ratio, the row of that session gets NO
 // adjusted close, so the adapter says `not_available` rather than pass a window it cannot vouch for. The vendor's
 // adjusted close is never used for it.
 

@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { makeFakeDb } from './__fixtures__/fakeDb.js';
 import { bulkFile, fakeFetch } from './__fixtures__/bulkFile.js';
 import {
-  extendRuns, extendRunsMany, recordNight, recordSplits, createSplitFile, readSplitFile, splitFileOf, splitFileIdOf, readSplitAnswers,
+  extendRuns, extendRunsMany, recordNight, recordSplits, createSplitFile, createDayFile, readSplitFile, splitFileOf, splitFileIdOf, readSplitAnswers,
   readFileTimes, createFactsDocs, readFactsDoc, recordNightFacts, recordRatioScan,
 } from './store.js';
 import { readBars, readSplits, asAdapterRows } from './reader.js';
@@ -82,6 +82,16 @@ describe('recordSplits: an exact split kept once on its stock\'s document; never
     expect(doc.splitDifferences['2026-01-07']).toEqual([{ ratio: 0.05, split: '1/20', source: other.source, fileId: 'symbol_AGL', fetchedAt: T2, kept: { ratio: 0.04, split: '1.000000/25.000000' } }]);
     expect(doc.bars).toEqual({ '2026-01-06': bar() }); // the bars are untouched
   });
+  it('a second different split at a date with one difference held is appended after it, in a call of its own (the read reaches the differences held)', async () => {
+    const f = makeFakeDb();
+    await recordSplits(f.db, { splits: [split()], writtenAt: T1 });
+    const second = split({ ratio: 0.05, split: '1/20', fetchedAt: T2 });
+    const third = split({ ratio: 0.1, split: '1/10', fetchedAt: '2026-12-18T10:15:05.000Z' });
+    await recordSplits(f.db, { splits: [second], writtenAt: T2 });
+    expect(await recordSplits(f.db, { splits: [third], writtenAt: T2 })).toEqual({ kept: 0, already: 0, differences: [{ symbol: 'AGL', date: '2026-01-07' }] });
+    expect(f.get('dailyBars/AGL_2026').splitDifferences['2026-01-07'].map((d) => d.split)).toEqual(['1/20', '1/10']);
+    expect(f.get('dailyBars/AGL_2026').splits['2026-01-07'].split).toBe('1.000000/25.000000');
+  });
   it('the same date twice in one call: the first is kept, the second is a difference; a stock with no document gets one with no bars', async () => {
     const f = makeFakeDb();
     const out = await recordSplits(f.db, { splits: [split(), split({ ratio: 0.1, split: '1/10', fetchedAt: T2 })], writtenAt: T1 });
@@ -123,10 +133,11 @@ describe('the splits files and the held-file reads', () => {
   });
   it('the facts read a night\'s file by its rejected symbols; the backfill reads which files are held and when they were fetched', async () => {
     const f = makeFakeDb({
-      'dailySplitFiles/2026-12-15': { fetchedAt: T1, rejected: [{ symbol: 'X' }], rowsJson: '[]' },
+      'dailySplitFiles/2026-12-15': { fetchedAt: T1, rejected: [{ symbol: 'X' }], splits: [{ symbol: 'Y', date: '2026-12-15', ratio: 2, split: '2/1' }], rowsJson: '[]' },
       'dailyBarFiles/2026-12-15': { fetchedAt: T2, rowsJson: '[]' },
     });
-    expect([...(await readSplitAnswers(f.db, ['2026-12-14', '2026-12-15']))]).toEqual([['2026-12-15', { held: true, by: 'file', rejected: ['X'] }]]);
+    // and the splits it states, by symbol and date (one not kept on its stock is indicated, never "none": facts.js)
+    expect([...(await readSplitAnswers(f.db, ['2026-12-14', '2026-12-15']))]).toEqual([['2026-12-15', { held: true, by: 'file', rejected: ['X'], splits: [{ symbol: 'Y', date: '2026-12-15' }] }]]);
     expect([...(await readFileTimes(f.db, 'prices', ['2026-12-14', '2026-12-15']))]).toEqual([['2026-12-15', T2]]);
     expect([...(await readFileTimes(f.db, 'splits', ['2026-12-15']))]).toEqual([['2026-12-15', T1]]);
     await expect(readFileTimes(f.db, 'dailyBars', ['2026-12-15'])).rejects.toThrow(/no file kind/);
@@ -142,6 +153,18 @@ describe('the night\'s facts and ratio scan, added once', () => {
     expect(await createFactsDocs(f.db, [{ ...doc, computedAt: T2, complete: false }])).toEqual({ created: 0, kept: 1 });
     expect(await readFactsDoc(f.db, '2026-12-15', 'AAPL')).toEqual(doc);
     expect(await readFacts(f.db, '2026-12-15', 'NVDA')).toBe(null);
+  });
+  it('a create that fails for any reason but "already exists" throws: never counted as kept (facts, a splits file, a prices file)', async () => {
+    const f = makeFakeDb();
+    const doc = { session: '2026-12-15', symbol: 'AAPL', complete: true, computedAt: T1 };
+    f.state.failCreates = 1;
+    await expect(createFactsDocs(f.db, [doc])).rejects.toMatchObject({ code: 14 });
+    expect(f.has('dailyRiskFacts/2026-12-15_AAPL')).toBe(false);
+    f.state.failCreates = 1;
+    await expect(createSplitFile(f.db, '2026-12-15', { rowsJson: '[]' })).rejects.toMatchObject({ code: 14 });
+    f.state.failCreates = 1;
+    await expect(createDayFile(f.db, '2026-12-15', { rowsJson: '[]' })).rejects.toMatchObject({ code: 14 });
+    expect(f.log).toEqual([]);
   });
   it('the count goes on a complete night only, once', async () => {
     const f = makeFakeDb({ 'dailyBarNights/2026-12-14': { status: 'partial' }, 'dailyBarNights/2026-12-15': ratioNight() });
@@ -175,7 +198,7 @@ describe('the night\'s facts and ratio scan, added once', () => {
     const nights = await readNightAnswers(f.db, ['2026-12-14', '2026-12-15', '2026-12-16']);
     expect(nights.get('2026-12-14')).toBe(null);
     expect(nights.get('2026-12-15')).toMatchObject({ status: 'complete', splits: { held: true, by: 'file', rejected: [] } });
-    expect(nights.get('2026-12-16')).toEqual({ splits: { held: true, by: 'file', rejected: ['B'] } });
+    expect(nights.get('2026-12-16')).toEqual({ splits: { held: true, by: 'file', rejected: ['B'], splits: [] } });
   });
 });
 
@@ -226,6 +249,21 @@ describe('a night\'s facts from the store (factsRun.js, factsReader.js)', () => 
     const ready = await factsReadiness(f.db, NIGHT);
     expect(ready.sessions).toHaveLength(LONGEST_WINDOW);
     expect(ready.notComplete).toEqual([HIST[100]]);
+    expect(ready.waiting).toEqual([HIST[100]]);
+  });
+  it('waiting while a night of the window kept with no splits file has no ratio scan, naming it; the window\'s oldest night needs none', async () => {
+    const ratio = { status: 'complete', splits: { held: false, by: 'ratio_check' } };
+    const docs = longStore({ nightsPatch: { [HIST[100]]: ratio, [HIST[8]]: ratio } });
+    delete docs[`dailySplitFiles/${HIST[100]}`];
+    delete docs[`dailySplitFiles/${HIST[8]}`];
+    const f = makeFakeDb(docs);
+    const ready = await factsReadiness(f.db, NIGHT);
+    expect(ready.sessions[ready.sessions.length - 1]).toBe(HIST[8]); // the window's oldest
+    expect(ready.notComplete).toEqual([]);
+    expect(ready.unscanned).toEqual([HIST[100]]);
+    expect(ready.waiting).toEqual([HIST[100]]);
+    await recordRatioScan(f.db, HIST[100], { at: T1, indicated: [], unknown: [] });
+    expect((await factsReadiness(f.db, NIGHT)).waiting).toEqual([]);
   });
   it('computed by the pure functions from what the store holds, stored once, the night\'s count added once; a stock computed alone agrees', async () => {
     const f = makeFakeDb(longStore());
@@ -267,6 +305,27 @@ describe('a night\'s facts from the store (factsRun.js, factsReader.js)', () => 
     // 18 yearly documents (16 funds and 2 stocks) read once, not once a night
     expect(plainReads - (f.state.reads - reads)).toBe(18);
     expect([...cache.keys()]).toContain('AAPL|2026');
+  });
+  it('a window inside one year asks whether the stock holds the year before (its symbol field only), so a stock that lacks the year\'s first sessions has a gap, not a later first bar', async () => {
+    const night = '2027-02-12';
+    const W = sessionsBack(night, 15).reverse();
+    const bars = Object.fromEntries(W.slice(2).map((d, i) => [d, histBar(d, i)]));
+    const f = makeFakeDb({
+      'dailyBars/AAPL_2026': { symbol: 'AAPL', year: 2026, bars: { [NIGHT]: histBar(NIGHT, 0) } },
+      'dailyBars/AAPL_2027': { symbol: 'AAPL', year: 2027, bars },
+      'dailyBars/MSFT_2027': { symbol: 'MSFT', year: 2027, bars },
+    });
+    const hs = await readHistories(f.db, ['AAPL', 'MSFT'], W);
+    expect(hs.get('AAPL')).toMatchObject({ heldBefore: true, first: W[2] });
+    expect(hs.get('MSFT')).toMatchObject({ heldBefore: false, first: W[2] });
+    // the year before is never read in full: AAPL's 2026 bar is not in its history
+    expect(hs.get('AAPL').byDate.has(NIGHT)).toBe(false);
+    expect(symbolFactsOf({ symbol: 'AAPL', session: night, history: hs.get('AAPL'), nights: null }).facts.swing).toMatchObject({ reason: 'gap_in_window', dates: W.slice(0, 2) });
+    expect(symbolFactsOf({ symbol: 'MSFT', session: night, history: hs.get('MSFT'), nights: null }).facts.swing).toMatchObject({ reason: 'too_few_sessions', firstBar: W[2] });
+    // a window in 2026 asks nothing before 2 Jan 2026
+    const reads = f.state.reads;
+    await readHistories(f.db, ['AAPL'], sessionsBack(NIGHT, 15));
+    expect(f.state.reads - reads).toBe(1);
   });
   it('stops before a chunk near the deadline, storing nothing', async () => {
     const f = makeFakeDb(longStore());
@@ -341,20 +400,27 @@ describe('the nightly run\'s facts phase', () => {
     const out = await run();
     expect(out.nights).toEqual([expect.objectContaining({ session: NIGHT, outcome: 'complete' })]);
     // the lookback's five nights: the four held got their facts too (they had none), the target's own as well
-    expect(out.facts.map((x) => [x.session, x.outcome])).toEqual(sessionsBack(NIGHT, 5).reverse().map((s) => [s, 'complete']));
+    // then the run's own older nights within the longest window, oldest first: the four whose windows the store
+    // completes get their facts (they waited, and left the lookback); the rest still wait, summed in one entry
+    const older = HIST.slice(121, 125);
+    const waitingOlder = { session: HIST[8], outcome: 'waiting', reason: 'older_nights_waiting', nights: 113, last: HIST[120] };
+    expect(out.facts.map((x) => [x.session, x.outcome])).toEqual([...sessionsBack(NIGHT, 5).reverse(), ...older].map((s) => [s, 'complete']).concat([[HIST[8], 'waiting']]));
+    expect(out.facts[out.facts.length - 1]).toEqual(waitingOlder);
+    for (const s of older) expect(f.get(`dailyBarNights/${s}`).facts).toMatchObject({ status: 'complete', reconstruction: false });
     const night = f.get(`dailyBarNights/${NIGHT}`);
     expect(night.facts).toMatchObject({ status: 'complete', reconstruction: false });
     expect(f.get(`dailyRiskFacts/${NIGHT}_AAPL`)).toMatchObject({ reconstruction: false });
     // tonight's bar is the run's own (from the bulk file), so tonight's move is a number
     expect(f.get(`dailyRiskFacts/${NIGHT}_AAPL`).facts.move.ok).toBe(true);
     const line = spy.mock.calls.map((c) => c.join(' ')).find((l) => l.startsWith('[dailyBars] run '));
-    expect(JSON.parse(line.slice('[dailyBars] run '.length)).facts).toEqual(sessionsBack(NIGHT, 5).reverse().map((s) => ({ session: s, outcome: 'complete', reason: null })));
+    expect(JSON.parse(line.slice('[dailyBars] run '.length)).facts).toEqual([...sessionsBack(NIGHT, 5).reverse(), ...older].map((s) => ({ session: s, outcome: 'complete', reason: null })).concat([{ session: HIST[8], outcome: 'waiting', reason: 'older_nights_waiting' }]));
     // a second run: nothing to do, no facts written again
     const before = f.log.length;
     const again = await run();
-    expect(again.facts).toEqual([]);
+    expect(again.facts).toEqual([waitingOlder]);
     expect(f.log.slice(before)).toEqual([]);
-  });
+    // nine nights of the whole list (2,485 symbols each, most with no bars): about 3.5 s alone, more beside other files
+  }, 20_000);
   it('a night the backfill kept gets facts marked a later reconstruction; near the deadline the facts are deferred, never half-stored', async () => {
     const docs = longStore({ nightsPatch: Object.fromEntries(HIST.map((d) => [d, { keptBy: 'backfill' }])) });
     const f = makeFakeDb(docs);
@@ -364,6 +430,8 @@ describe('the nightly run\'s facts phase', () => {
     expect(f.log.filter((w) => w.path.startsWith('dailyRiskFacts/'))).toEqual([]);
     const out = await runDailyBars({ db: f.db, apiKey: KEY, now: () => new Date('2026-12-17T10:15:00.000Z'), handlerStartMs: 0, clockMs: () => 0, fetchImpl: fetch.impl });
     expect(out.facts.find((x) => x.session === NIGHT)).toMatchObject({ outcome: 'complete' });
+    // the backfill's older nights are the backfill's (Q-6: facts for its last 20 nights only): the run computes none
+    expect(out.facts.map((x) => x.session)).toEqual(sessionsBack(NIGHT, 5).reverse());
     expect(f.get(`dailyBarNights/${NIGHT}`).facts.reconstruction).toBe(true);
     expect(f.get(`dailyRiskFacts/${NIGHT}_AAPL`).reconstruction).toBe(true);
   });

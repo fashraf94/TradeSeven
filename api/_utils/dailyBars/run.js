@@ -16,7 +16,9 @@
 //     day); then the file document is created once, and the bars always come from that document, so the stored runs
 //     hold exactly what was recorded as fetched.
 // After the lookback's nights, up to RESUME_OLDER_LIMIT `partial` nights older than the lookback are finished from
-// their stored files, with no download.
+// their stored prices files, with no prices download (the night's splits file is still asked for if it is not held,
+// within the run's download limits, as below), oldest first among the first RESUME_OLDER_SCAN partial nights; one
+// whose splits download was made OLDER_SPLITS_TRIES times without being kept is not asked again (said in the line).
 // Then each symbol's run is extended (store.js extendRuns: never over a bar already held).
 // THE NIGHT'S SPLITS (ruling 2). Once the night's prices file is held, the night's splits file is asked for (the same
 // download in its splits form: 100 calls, so a night is 200) unless it is held already; it is created once, our rows as
@@ -29,9 +31,12 @@
 // budget left.
 //
 // THE NIGHT'S FACTS (ruling 5). After the nights, each lookback night that is complete and has no facts count yet gets
-// its facts (factsRun.js), once every night its longest window rests on is complete, budget permitting: computed on the
-// kept bars, each symbol's document created once, the night's count added once. A night kept by the backfill is marked
-// a later reconstruction (Q-6).
+// its facts (factsRun.js), once every night its longest window rests on is complete (and scanned, where kept with no
+// splits file), budget permitting: computed on the kept bars, each symbol's document created once, the night's count
+// added once. A night kept by the backfill is marked a later reconstruction (Q-6). Then, oldest first, each night the
+// nightly run kept within the longest window before the target that is complete with no facts yet (its facts waited
+// for a night that was finished after it left the lookback); a night kept by the backfill is left to the backfill,
+// which stores facts for its last BACKFILL_FACT_NIGHTS nights only (Q-6). No facts work makes a request.
 //
 // A complete night is never touched again: a second run of the same night makes no request and no write. A symbol the
 // file does not hold is counted with its reason, never invented.
@@ -47,6 +52,7 @@ import { toEtParts } from '../marketDataCache.js';
 import {
   SOURCE, SPLITS_SOURCE, FIRST_SESSION, RUN_BUDGET_MS, DOWNLOAD_RESERVE_MS, LOOKBACK_SESSIONS, MAX_DOWNLOADS_PER_RUN,
   FILE_FINAL_AFTER_MS, MIN_SHARE_DATED, MAX_SHARE_STALE, LATEST_SEARCH_DAYS, RESUME_OLDER_LIMIT, LACK_REASONS, LOG_PREFIX,
+  RESUME_OLDER_SCAN, OLDER_SPLITS_TRIES,
 } from './constants.js';
 import { downloadSessionFile } from './fetch.js';
 import { keepOurRows, barsOfNight, countDated, countStale, lackCounts } from './file.js';
@@ -56,12 +62,22 @@ import {
   readSplitFile, createSplitFile, splitFileOf, recordSplits,
 } from './store.js';
 import { splitsOfFileRows } from './splits.js';
-import { factsReadiness, computeNightFacts, storeNightFacts } from './factsRun.js';
+import { readNightAnswers, factsReadinessOf, computeNightFacts, storeNightFacts, LONGEST_WINDOW } from './factsRun.js';
+import { sessionsBack } from './facts.js';
 
 /** A night's facts start only with this much of the budget left (a whole list's read and its writes). */
 export const FACTS_RESERVE_MS = 60_000;
 
 const FUNDS = Object.freeze([...SECTOR_FUNDS, ...MARKET_FUNDS]);
+
+/**
+ * How many of a night's runs made its splits download and did not keep it (each a call spent): every run reason
+ * `splits_…` but a refusal by the run's own limits (no call) and a failed write (the file is held).
+ */
+export function splitsCallsSpent(night) {
+  const free = new Set(['splits_deadline', 'splits_download_cap', 'splits_write_failed']);
+  return (Array.isArray(night?.attempts) ? night.attempts : []).filter((a) => typeof a?.reason === 'string' && a.reason.startsWith('splits_') && !free.has(a.reason)).length;
+}
 
 /** The latest session whose file is final at `at`: `{ ok: true, session }`, or `{ ok: false, reason: 'calendar_missing' }`. */
 export function latestFetchableSession(at) {
@@ -185,9 +201,13 @@ async function runNights({ db, apiKey, now = () => new Date(), handlerStartMs = 
   progress.target = target.session;
   const sessions = lookbackSessions(target.session);
   const held = await readNights(db, sessions);
-  const older = (await readPartialNights(db, RESUME_OLDER_LIMIT)).filter((s) => s < sessions[0]);
+  const partials = (await readPartialNights(db, RESUME_OLDER_SCAN)).filter((s) => s < sessions[0]);
+  const partialNights = await readNights(db, partials, ['attempts']);
+  const spent = partials.filter((s) => splitsCallsSpent(partialNights.get(s)) >= OLDER_SPLITS_TRIES);
+  const older = partials.filter((s) => !spent.includes(s)).slice(0, RESUME_OLDER_LIMIT);
   const pending = [...sessions.filter((s) => held.get(s)?.status !== 'complete'), ...older];
   const nights = progress.nights;
+  if (spent.length > 0) nights.push({ session: spent[0], outcome: 'deferred', reason: 'older_splits_tries_spent', nights: spent.length });
   let downloads = 0;
   // recordNight declines to write over a night already complete (another run finished it): the outcome says so.
   const record = async (session, night, entry) => {
@@ -253,7 +273,7 @@ async function runNights({ db, apiKey, now = () => new Date(), handlerStartMs = 
       differences: extended ? { raw: extended.differences.raw.length, adjustedOnly: extended.differences.adjustedOnly.length } : null,
     });
   }
-  await runFacts({ db, sessions, now, clockMs, deadlineMs }, progress.facts);
+  await runFacts({ db, target: target.session, sessions, now, clockMs, deadlineMs }, progress.facts);
   return { status: 'ran', target: target.session, sessions, resumed: older, downloads, nights, facts: progress.facts };
 }
 
@@ -293,17 +313,39 @@ async function keepNightSplits(db, { session, apiKey, fetchImpl, now, downloadRe
 }
 
 /** The lookback nights' facts (see the header). Appends one entry a night worked to `out`. */
-async function runFacts({ db, sessions, now, clockMs, deadlineMs }, out) {
-  const held = await readNights(db, sessions);
-  for (const session of sessions) {
+async function runFacts({ db, target, sessions, now, clockMs, deadlineMs }, out) {
+  // the lookback's nights, then the nightly run's own older nights within the longest window (oldest first)
+  const recent = sessionsBack(target, LONGEST_WINDOW).reverse();
+  const held = await readNights(db, recent, ['status', 'facts.status', 'keptBy']);
+  const lookback = new Set(sessions);
+  const todo = (s) => held.get(s)?.status === 'complete' && held.get(s)?.facts?.status !== 'complete';
+  const older = recent.filter((s) => !lookback.has(s) && todo(s) && held.get(s)?.keptBy !== 'backfill');
+  const order = [...sessions.filter(todo), ...older];
+  if (order.length === 0) return;
+  // every window these nights rest on, read once (the nights and their splits files): the oldest one's window and the
+  // sessions from it to the target
+  const oldest = order.reduce((a, b) => (b < a ? b : a));
+  const answers = await readNightAnswers(db, [...new Set([...recent.filter((s) => s >= oldest), ...sessionsBack(oldest, LONGEST_WINDOW)])]);
+  // an older night still waiting is summed in one entry, so the run's one line stays short
+  const olderWaiting = [];
+  for (const [i, session] of order.entries()) {
     const night = held.get(session);
-    if (night?.status !== 'complete' || night.facts?.status === 'complete') continue;
-    if (clockMs() > deadlineMs - FACTS_RESERVE_MS) { out.push({ session, outcome: 'deferred', reason: 'deadline' }); continue; }
-    const ready = await factsReadiness(db, session);
-    if (ready.notComplete.length > 0) { out.push({ session, outcome: 'waiting', reason: 'nights_not_complete', nights: ready.notComplete.length }); continue; }
+    const isOlder = !lookback.has(session);
+    if (clockMs() > deadlineMs - FACTS_RESERVE_MS) {
+      if (isOlder) { out.push({ session, outcome: 'deferred', reason: 'deadline', olderLeft: order.length - i }); break; }
+      out.push({ session, outcome: 'deferred', reason: 'deadline' });
+      continue;
+    }
+    const ready = factsReadinessOf(session, answers);
+    if (ready.waiting.length > 0) {
+      if (isOlder) { olderWaiting.push(session); continue; }
+      out.push({ session, outcome: 'waiting', reason: ready.notComplete.length ? 'nights_not_complete' : 'nights_not_scanned', nights: ready.notComplete.length, unscanned: ready.unscanned.length });
+      continue;
+    }
     const computed = await computeNightFacts(db, session, { nights: ready.nights, deadlineMs, clockMs });
     if (!computed.done) { out.push({ session, outcome: 'deferred', reason: 'deadline' }); continue; }
     const stored = await storeNightFacts(db, session, { results: computed.results, count: computed.count, computedAt: now().toISOString(), reconstruction: night.keptBy === 'backfill' });
     out.push({ session, outcome: 'complete', reason: null, complete: computed.count.stocks.complete, short: computed.count.stocks.short, created: stored.created, kept: stored.kept });
   }
+  if (olderWaiting.length > 0) out.push({ session: olderWaiting[0], outcome: 'waiting', reason: 'older_nights_waiting', nights: olderWaiting.length, last: olderWaiting[olderWaiting.length - 1] });
 }

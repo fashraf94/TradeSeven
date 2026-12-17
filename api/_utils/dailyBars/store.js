@@ -1,6 +1,6 @@
 // api/_utils/dailyBars/store.js
 //
-// Beta task 5.1 — THE STORE: every write the nightly prices make, and the reads the job needs to make them. Four
+// Beta task 5.1 — THE STORE: every write the nightly prices make, and the reads the job needs to make them. Five
 // collections, all server-only (firestore.rules denies each to every client; test/rules/dailyBarsDenials.rules.mjs):
 //
 //   dailyBarFiles/{session}     the night's file, CREATED ONCE and never updated: our rows exactly as fetched, each
@@ -29,10 +29,10 @@ const ALREADY_EXISTS = 6;
 const same = (a, b) => (a === null || a === undefined ? b === null || b === undefined : Object.is(a, b));
 
 /** The nights' documents for `sessions`: session → data, or null when there is none. */
-export async function readNights(db, sessions) {
+export async function readNights(db, sessions, fieldMask = null) {
   if (sessions.length === 0) return new Map();
   const refs = sessions.map((s) => db.collection('dailyBarNights').doc(s));
-  const snaps = await db.getAll(...refs);
+  const snaps = fieldMask ? await db.getAll(...refs, { fieldMask }) : await db.getAll(...refs);
   return new Map(sessions.map((s, i) => [s, snaps[i].exists ? snaps[i].data() : null]));
 }
 
@@ -317,17 +317,23 @@ export function splitFileOf({ kind, session = null, symbol = null, from = null, 
 }
 
 /**
- * The nights' splits files, for the facts: session → `{ held: true, by: 'file', rejected: [symbols] }` for each held
- * (one small field read each).
+ * The nights' splits files, for the facts: session → `{ held: true, by: 'file', rejected: [symbols], splits: [{ symbol,
+ * date }] }` for each held (two small fields read each).
  */
 export async function readSplitAnswers(db, sessions) {
   if (sessions.length === 0) return new Map();
-  const snaps = await db.getAll(...sessions.map((s) => db.collection('dailySplitFiles').doc(s)), { fieldMask: ['rejected'] });
+  const snaps = await db.getAll(...sessions.map((s) => db.collection('dailySplitFiles').doc(s)), { fieldMask: ['rejected', 'splits'] });
   const out = new Map();
   sessions.forEach((s, i) => {
     if (!snaps[i].exists) return;
-    const rejected = snaps[i].data()?.rejected;
-    out.set(s, { held: true, by: 'file', rejected: Array.isArray(rejected) ? rejected.map((r) => r?.symbol) : [] });
+    const { rejected, splits } = snaps[i].data() ?? {};
+    out.set(s, {
+      held: true,
+      by: 'file',
+      rejected: Array.isArray(rejected) ? rejected.map((r) => r?.symbol) : [],
+      // the splits the file states (facts.js: one not kept on its stock is indicated, never "none")
+      splits: Array.isArray(splits) ? splits.map((x) => ({ symbol: x?.symbol, date: x?.date })) : [],
+    });
   });
   return out;
 }
@@ -354,13 +360,15 @@ export async function readSplitFile(db, id) {
 
 /** Create a splits answer's document once; when it is already there, nothing is written and the one there is returned. */
 export async function createSplitFile(db, id, doc) {
-  const fileRef = db.collection('dailySplitFiles').doc(id);
+  // its own name: the protected-store scan resolves a ref by its variable's name across the file (createDayFile's
+  // `fileRef` must stay dailyBarFiles)
+  const splitRef = db.collection('dailySplitFiles').doc(id);
   try {
-    await fileRef.create(doc);
+    await splitRef.create(doc);
     return { created: true, doc };
   } catch (err) {
     if (err?.code !== ALREADY_EXISTS) throw err;
-    const snap = await fileRef.get();
+    const snap = await splitRef.get();
     return { created: false, doc: snap.data() };
   }
 }

@@ -93,6 +93,19 @@ describe('the numbers, worked by hand', () => {
     expect(f.beyond).toBe(true);
     expect(f.lineRank).toBe(3);
   });
+  it('the unusual move compares sizes exactly: tonight\'s +10% from 1.00 ties the line\'s +10% from 1.10, so it is not beyond it', () => {
+    // in doubles 1.1 ÷ 1.0 − 1 is 0.10000000000000009 and 1.21 ÷ 1.1 − 1 is 0.09999999999999987: they would part
+    const W = sessionsBack(NIGHT, 122).reverse();
+    const at = { 30: 1.21, 60: 1.43, 120: 1.0, 121: 1.1 };
+    const closes = W.map((d, i) => at[i] ?? 1.1);
+    const h = H(W.map((d, i) => ({ date: d, open: closes[i], high: closes[i], low: closes[i], close: closes[i], volume: 5, adjustedClose: closes[i], fetchedAt: SAT })));
+    const f = unusualMoveOf(h, NIGHT, NONE);
+    expect(f.tonight).toBe(1.1 / 1.0 - 1);
+    expect(f.line).toBe(Math.abs(1.21 / 1.1 - 1)); // the third largest: +30%, −23.1%, then this +10%
+    expect(f.tonight).toBeGreaterThan(f.line); // the doubles alone would say beyond
+    expect(f.beyond).toBe(false);
+    expect(f.smaller).toBe(117); // all but +30%, −23.1% and the tie
+  });
   it('the worst overnight drops: open ÷ prior close − 1, the worst three with dates, of 120', () => {
     const W = sessionsBack(NIGHT, 121).reverse();
     const drops = { [W[40]]: -0.12, [W[80]]: -0.05, [W[100]]: -0.2, [W[110]]: -0.05 };
@@ -111,6 +124,8 @@ describe('the numbers, worked by hand', () => {
     expect(f.value).toBe(sum / 20);
     expect(f.daily).toHaveLength(20);
     expect(liquidityTierOf(f)).toMatchObject({ ok: true, tier: 'very_thin', dollarVolume: sum / 20 });
+    // the tier carries the window and the restatements of the dollar volume it rests on
+    expect(liquidityTierOf(f)).toMatchObject({ window: f.window, restated: f.restated });
   });
   it.each([
     [250_000_000, 'deep'], [249_999_999.99, 'liquid'], [50_000_000, 'liquid'], [49_999_999.99, 'thin'], [10_000_000, 'thin'], [9_999_999.99, 'very_thin'], [0.01, 'very_thin'],
@@ -175,6 +190,14 @@ describe('the split answer for a session (exact, the night\'s file, the ratio ch
     expect(splitAnswerAt(H(cron), NIGHT, nights)).toMatchObject({ kind: 'none', by: 'file' });
     expect(splitAnswerAt(historyOf({ symbol: 'MSFT', bars: cron }), NIGHT, nights)).toMatchObject({ kind: 'indicated', by: 'file_row_unreadable' });
   });
+  it('the night\'s file states a split for the stock that is not kept on it (a write that failed): indicated, never none', () => {
+    const nights = new Map([[NIGHT, { splits: { held: true, rejected: [], splits: [{ symbol: 'AAPL', date: NIGHT }, { symbol: 'MSFT', date: S2[0] }] } }]]);
+    expect(splitAnswerAt(H(barsOf(S2)), NIGHT, nights)).toEqual({ kind: 'indicated', date: NIGHT, by: 'file_split_not_kept' });
+    // kept: the exact split answers first
+    expect(splitAnswerAt(H(barsOf(S2), [{ date: NIGHT, ratio: 2, split: '2/1' }]), NIGHT, nights)).toMatchObject({ kind: 'exact', ratio: 2 });
+    // another stock's split, or the stock's at another date, is not this one
+    expect(splitAnswerAt(historyOf({ symbol: 'MSFT', bars: barsOf(S2) }), NIGHT, nights)).toMatchObject({ kind: 'none', by: 'file' });
+  });
   it('one basis: the adapter\'s own check trips at an adjusted-close step over 10%, passes under it; the stored scan says so', () => {
     const step = (k) => barsOf(S2, (d, i) => (i === 0 ? { adjustedClose: bar(d, i).close * k } : {}));
     expect(ratioCheckAt(H(step(2)), NIGHT)).toBe('step');
@@ -228,6 +251,16 @@ describe('every missing reason, said and never a number', () => {
     expect(f).toMatchObject({ reason: 'too_few_sessions', required: 122, available: 50, firstBar: ALL[ALL.length - 50] });
     expectNoNumber(f);
   });
+  it('a stock that holds a bar in a year before those read: sessions of the window with no bar are a gap, not a first bar after them', () => {
+    const night = '2027-02-12';
+    const W = sessionsBack(night, 15).reverse();
+    const bars = barsOf(W.slice(2)); // the stock lacks the window's first two sessions
+    const listing = swingOf(historyOf({ symbol: 'AAPL', bars }), night, null);
+    expect(listing).toMatchObject({ reason: 'too_few_sessions', available: 13, firstBar: W[2] });
+    const held = swingOf(historyOf({ symbol: 'AAPL', bars, heldBefore: true }), night, null);
+    expect(held).toMatchObject({ reason: 'gap_in_window', dates: W.slice(0, 2) });
+    expectNoNumber(held);
+  });
   it('a gap: a session after the first bar with no bar, never bridged, with its dates', () => {
     const holes = [ALL[100], ALL[120]];
     const h = H(barsOf(ALL.filter((d) => !holes.includes(d))));
@@ -275,6 +308,13 @@ describe('the list rank (Q-5) and the night', () => {
     expect(rankSwings(rs)).toBe(4);
     expect(rs.map((r) => r.facts.swingRank.value ?? r.facts.swingRank.reason)).toEqual([0, 67, 67, 100, 'gap_in_window']);
     expect(rs[4].facts.swingRank).toMatchObject({ from: 'swing' });
+  });
+  it('the rank carries the window and the restatements of the swing it ranks', () => {
+    const window = { from: 'a', to: 'b', sessions: 15, required: 15 };
+    const restated = [{ date: 'c', ratio: 0.5 }];
+    const rs = [{ symbol: 'A', kind: 'stock', facts: { swing: { ok: true, value: 0.01, window, restated } } }, resultFor('B', 0.02)];
+    rankSwings(rs);
+    expect(rs[0].facts.swingRank).toMatchObject({ ok: true, swing: 0.01, window, restated });
   });
   it('fewer than two swings: missing, never percentileRank\'s 50', () => {
     const rs = [resultFor('A', 0.01)];

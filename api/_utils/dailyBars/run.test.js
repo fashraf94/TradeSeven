@@ -285,6 +285,29 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     await run(h, fakeFetch({ '2026-12-08': bulkFile('2026-12-08') }), '2026-12-09T10:15:00Z');
     expect(g.get('dailyBars/AAPL_2026').bars).toEqual(h.get('dailyBars/AAPL_2026').bars);
   });
+  it('an older partial night whose splits download was made three times without being kept is not asked again (100 calls each); a refusal by the run\'s own limits is no try', async () => {
+    const f = makeFakeDb(completeNights(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']));
+    let t = 0;
+    await run(f, fakeFetch({ '2026-12-08': bulkFile('2026-12-08') }), '2026-12-09T10:15:00Z', { clockMs: () => { t += 30_000; return t; } });
+    const tries = (reasons) => {
+      const dump = { ...f.dump(), ...completeNights(DEC) };
+      dump['dailyBarNights/2026-12-08'].attempts = reasons.map((reason) => ({ by: 'cron', at: WED, status: 'partial', reason }));
+      return makeFakeDb(dump);
+    };
+    const spent = tries(['splits_not_an_array', 'splits_http_status', 'splits_not_an_array']);
+    const quiet = fakeFetch({});
+    const out = await run(spent, quiet);
+    expect(splitCalls(quiet)).toEqual([]);
+    expect(out.resumed).toEqual([]);
+    expect(out.nights).toEqual([{ session: '2026-12-08', outcome: 'deferred', reason: 'older_splits_tries_spent', nights: 1 }]);
+    expect(spent.get('dailyBarNights/2026-12-08').status).toBe('partial');
+    // two that cost a call, and refusals by the run's own limits and a failed write that cost none: asked again
+    const left = tries(['splits_not_an_array', 'splits_download_cap', 'splits_deadline', 'splits_write_failed', 'splits_http_status']);
+    const asked = fakeFetch({});
+    const again = await run(left, asked);
+    expect(splitCalls(asked)).toEqual(['2026-12-08']);
+    expect(again.resumed).toEqual(['2026-12-08']);
+  });
   it('a partial night older than the lookback with no stored file is left for the backfill, with no download', async () => {
     const f = makeFakeDb({ ...completeNights(DEC), 'dailyBarNights/2026-12-01': { status: 'partial', session: '2026-12-01' } });
     const fetch = fakeFetch({ '2026-12-01': bulkFile('2026-12-01') });

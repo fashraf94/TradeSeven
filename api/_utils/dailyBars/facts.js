@@ -20,6 +20,7 @@
 // The reasons, in the order they are tested (the first that holds is the one given):
 //   no_bar_tonight     the stock has no bar tonight: every fact is missing, never yesterday's values
 //   too_few_sessions   the window reaches before the first session kept (2 Jan 2026), or before the stock's first bar
+//                      (a stock that holds a bar in a year before those read has its first bar before the window)
 //   gap_in_window      a calendar session inside the window, after the stock's first bar, has no bar: never bridged
 //   split_in_window    a split is indicated inside the window and no exact ratio is stored for it
 //   splits_unknown     a session inside the window has no splits answer: no stored file, and no stored ratio scan
@@ -35,7 +36,8 @@
 // THE SPLIT ANSWER FOR A SESSION D (a split dated D restates the bars before D):
 //   1. an exact split stored for the stock at D: restate by its ratio;
 //   2. else the night's splits file is held: the stock has no split at D, unless its row in that file could not be
-//      read (then a split is indicated with no ratio);
+//      read, or the file states a split for it at D that is not kept on its document (a failed write not yet
+//      repaired): then a split is indicated with no ratio;
 //   3. else the night's stored ratio scan (ratioScanOf, run once by the backfill and kept on the night): the adapter's
 //      own split check on each stock's two bars around D, fetched on one basis (splits.js basisOf). A stock it tripped
 //      on has a split indicated with no ratio; one it could not check is unknown; every other stock has none;
@@ -47,6 +49,7 @@ import { calculateATR } from '../technicalCalculations.js';
 import { percentileRank } from '../rankingHelpers.js';
 import { classifyVolume } from '../setupEvaluator/volumePolicy.js';
 import { buildDailyEvidence } from '../setupEvaluator/dailyBarsAdapter.js';
+import { toDecimal, subtractDecimal, multiplyDecimal, compareDecimal } from '../setupEvaluator/evidenceValues.js';
 import { getPreviousSessionDate } from '../marketSchedule.js';
 import {
   SCHEMA_VERSION, FIRST_SESSION, FACT_WINDOWS, ATR_PERIOD, UNUSUAL_LINE_RANK, OVERNIGHT_WORST, LIQUIDITY_TIERS, FACT_NAMES,
@@ -87,7 +90,7 @@ const BACK_CACHE = new Map();
  * volume, adjustedClose, fetchedAt }` (the reader's bars); `splits`: the stored exact splits, an array of
  * `{ date, ratio, ... }` or the reader's map of date → split. The first stored split of a date is the one used.
  */
-export function historyOf({ symbol, bars = [], splits = [] }) {
+export function historyOf({ symbol, bars = [], splits = [], heldBefore = false }) {
   const byDate = new Map();
   for (const b of Array.isArray(bars) ? bars : []) if (b && typeof b.date === 'string' && !byDate.has(b.date)) byDate.set(b.date, b);
   let first = null;
@@ -95,7 +98,7 @@ export function historyOf({ symbol, bars = [], splits = [] }) {
   const list = Array.isArray(splits) ? splits : Object.entries(splits ?? {}).map(([date, s]) => ({ ...s, date }));
   const exact = new Map();
   for (const s of list) if (s && typeof s.date === 'string' && isPos(s.ratio) && !exact.has(s.date)) exact.set(s.date, s);
-  return { symbol, byDate, first, exact, steps: new Map() };
+  return { symbol, byDate, first, heldBefore: heldBefore === true, exact, steps: new Map() };
 }
 
 /** A night's split answer as the facts read it: the night document's `splits` (or a map of session → that). */
@@ -155,7 +158,11 @@ export function splitAnswerAt(h, d, nights) {
   if (ex) return { kind: 'exact', date: d, ratio: ex.ratio, split: ex.split ?? null, source: ex.source ?? null };
   const held = nightSplitsOf(nights, d);
   if (held?.held === true) {
-    return Array.isArray(held.rejected) && held.rejected.includes(h.symbol) ? { kind: 'indicated', date: d, by: 'file_row_unreadable' } : { kind: 'none', date: d, by: 'file' };
+    if (Array.isArray(held.rejected) && held.rejected.includes(h.symbol)) return { kind: 'indicated', date: d, by: 'file_row_unreadable' };
+    // the file states a split for the stock at d, but it is not kept on the stock's document (its write failed, and
+    // the repair has not run yet): a split with no stored ratio, never "none"
+    if (Array.isArray(held.splits) && held.splits.some((x) => x?.symbol === h.symbol && x?.date === d)) return { kind: 'indicated', date: d, by: 'file_split_not_kept' };
+    return { kind: 'none', date: d, by: 'file' };
   }
   const scan = held?.by === 'ratio_check' && held.scan && typeof held.scan === 'object' ? held.scan : null;
   if (scan && Array.isArray(scan.indicated) && Array.isArray(scan.unknown)) {
@@ -182,7 +189,7 @@ export function windowOf(h, session, size, nights) {
   const window = { from: sessions[sessions.length - 1], to: session, sessions: sessions.length, required: size };
   if (sessions.length < size) return { ok: false, reason: 'too_few_sessions', required: size, available: sessions.length, since: FIRST_SESSION, window };
   const missing = sessions.filter((d) => !h.byDate.has(d));
-  const beforeFirst = missing.filter((d) => d < h.first);
+  const beforeFirst = h.heldBefore ? [] : missing.filter((d) => d < h.first);
   if (beforeFirst.length > 0) return { ok: false, reason: 'too_few_sessions', required: size, available: size - beforeFirst.length, firstBar: h.first, window };
   if (missing.length > 0) return { ok: false, reason: 'gap_in_window', dates: [...missing].sort(byDateAsc), window };
   const restate = [];
@@ -234,6 +241,14 @@ export function moveOverSwingOf(move, swing) {
   return { ok: true, value: move.value / swing.value, move: move.value, swing: swing.value, window: swing.window, restated: swing.restated };
 }
 
+/** A move's size as an exact decimal pair: |close − prior| and the prior close (both prices positive). */
+const moveSizeOf = (close, prior) => {
+  const d = subtractDecimal(toDecimal(close), toDecimal(prior));
+  return { size: d.m < 0n ? { m: -d.m, e: d.e } : d, prior: toDecimal(prior) };
+};
+/** −1, 0 or 1 as size a (|c − p| ÷ p) is below, equal to or above size b, exactly: cross-multiplied by the priors. */
+const compareMoveSize = (a, b) => compareDecimal(multiplyDecimal(a.size, b.prior), multiplyDecimal(b.size, a.prior));
+
 /**
  * The unusual move: tonight's move against the 120 moves before it (122 bars). How many of the 120 were smaller in
  * size, and the line (the UNUSUAL_LINE_RANK-th largest size of the 120): beyond the line means beating 118 of 120.
@@ -245,12 +260,21 @@ export function unusualMoveOf(h, session, nights) {
   for (let i = 0; i + 1 < w.bars.length; i += 1) moves.push(w.bars[i].close / w.bars[i + 1].close - 1);
   const tonight = moves[0];
   const prior = moves.slice(1);
-  const sizes = prior.map((m) => Math.abs(m)).sort((a, b) => b - a);
-  const line = sizes[UNUSUAL_LINE_RANK - 1];
-  const size = Math.abs(tonight);
+  // The sizes are compared in exact decimals (the shared evidenceValues.js helpers, as the adapter's own threshold
+  // is): +10% from 1.00 to 1.10 and from 1.10 to 1.21 are the same size, though their doubles differ.
+  const sizes = [];
+  for (let i = 0; i + 1 < w.bars.length; i += 1) sizes.push(moveSizeOf(w.bars[i].close, w.bars[i + 1].close));
+  const top = [];
+  for (let i = 1; i < sizes.length; i += 1) {
+    let at = top.length;
+    while (at > 0 && compareMoveSize(sizes[i], sizes[top[at - 1]]) > 0) at -= 1;
+    if (at < UNUSUAL_LINE_RANK) { top.splice(at, 0, i); if (top.length > UNUSUAL_LINE_RANK) top.pop(); }
+  }
+  const lineAt = top[UNUSUAL_LINE_RANK - 1];
   return {
-    ok: true, tonight, size, smaller: prior.filter((m) => Math.abs(m) < size).length, of: prior.length, line, lineRank: UNUSUAL_LINE_RANK,
-    beyond: size > line, priorMoves: prior, window: w.window, restated: w.restated,
+    ok: true, tonight, size: Math.abs(tonight), smaller: sizes.slice(1).filter((s) => compareMoveSize(s, sizes[0]) < 0).length, of: prior.length,
+    line: Math.abs(moves[lineAt]), lineRank: UNUSUAL_LINE_RANK, beyond: compareMoveSize(sizes[0], sizes[lineAt]) > 0, priorMoves: prior,
+    window: w.window, restated: w.restated,
   };
 }
 
@@ -281,7 +305,7 @@ export function dollarVolumeOf(h, session, nights) {
 export function liquidityTierOf(dollarVolume) {
   if (!dollarVolume.ok) return { ...dollarVolume, from: 'dollarVolume' };
   const tier = LIQUIDITY_TIERS.find((t) => dollarVolume.value >= t.min);
-  return { ok: true, tier: tier.tier, dollarVolume: dollarVolume.value, window: dollarVolume.window };
+  return { ok: true, tier: tier.tier, dollarVolume: dollarVolume.value, window: dollarVolume.window, restated: dollarVolume.restated };
 }
 
 /** The stock's sector fund: its bar and its move tonight. */
@@ -297,7 +321,8 @@ export function sectorFundFactOf(symbol, session, fundHistory, nights) {
 /**
  * Every fact of one symbol for one night but the list rank (it needs the whole list: rankSwings). Pure; `fundHistory`
  * is the stock's sector fund's history (historyOf), and `nights` the nights' split answers (a map of session → the
- * night document, or of session → `{ splits }`), or null.
+ * night document, or of session → `{ splits }`; factsRun.js readNightAnswers reads them; factsReader.js factsOfStore
+ * reads them and calls this), or null: then every window of two bars or more is `splits_unknown`, said, never a number.
  */
 export function symbolFactsOf({ symbol, session, history, nights = null, fundHistory = null }) {
   const kind = kindOf(symbol);
@@ -335,7 +360,10 @@ export function rankSwings(results) {
   for (const r of stocks) {
     if (!r.facts.swing.ok) r.facts.swingRank = { ...r.facts.swing, from: 'swing' };
     else if (values.length < 2) r.facts.swingRank = { ok: false, reason: 'too_few_values', values: values.length };
-    else r.facts.swingRank = { ok: true, value: percentileRank(r.facts.swing.value, values), of: values.length, swing: r.facts.swing.value, ties: 'highest_position' };
+    else {
+      const { value, window, restated } = r.facts.swing;
+      r.facts.swingRank = { ok: true, value: percentileRank(value, values), of: values.length, swing: value, ties: 'highest_position', window, restated };
+    }
   }
   return values.length;
 }
