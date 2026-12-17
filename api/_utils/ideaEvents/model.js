@@ -5,7 +5,8 @@
 // module is the entry and its builders, and nothing else. It is pure: the caller hands in every time and every id, and
 // nothing here reads a clock, a store, the network or a model. Session 2 writes what the builders return, each entry
 // inside the transaction that already records the thing it records (the six writers: openOwnWords, recordRead,
-// recordStep, failStep, savePlan, stopPlan); no route reaches this module yet.
+// recordStep, failStep, savePlan, stopPlan, through store.js appendEventsIn); the route hands each writer its builder,
+// on the form's admitted actions only.
 //
 // The entry, schema `fantasytrades.event/1`, at ideaEvents/{entryId}, one document per entry (Phase 0 Q4):
 //   identity      schema; entryId, DERIVED from (sessionId, kind, stepId, attempt) — never minted, so a retried
@@ -44,7 +45,7 @@ import {
   FORM_FIELDS, FORM_WORDS_VERSION, FORM_READ_WORDS_VERSION, FORM_AREA_WORDS_VERSION,
 } from '../../../src/constants/sharedResearch.js';
 import {
-  SUMMARY_MAX, OPENED_WORDS_LINE, openedTickerLineOf, READ_IDEA_LINE, READ_DIRECTION_LINE, readOneCompanyLineOf,
+  SUMMARY_MAX, OPENED_WORDS_LINE, openedTickerLineOf, READ_IDEA_LINE, READ_DIRECTION_LINE, readOneCompanyLineOf, READ_FAILED_LINE,
   STEP_FIND_LINE, STEP_AREA_LINE, STEP_LINK_LINE, stepFillLineOf, stepRetryLineOf, STEP_FAILED_LINE, chosenByPlayerLineOf,
   chosenFromContextLineOf, chosenFirstCandidateLineOf, chosenByTickerLineOf, chosenBySentenceLineOf, endedCompleteLineOf,
   endedIncompleteLineOf, ENDED_NOTHING_RESEARCHED_LINE, ENDED_STEPS_FAILED_LINE, ENDED_SEARCHES_SPENT_LINE,
@@ -76,7 +77,9 @@ const deepFreeze = (o) => {
  */
 export const EVENT_DETAIL_SHAPES = deepFreeze({
   form_opened: { input: ['words', 'ticker'] },
-  read_ran: { route: ['idea', 'direction', 'one_company', 'none'] },
+  // `failed` (session 2, ruling 1 of 17 Dec 2026): the reason the read failed or made no call, as the form stores it
+  // (formRoute.js route.failed), or null for a read that ran
+  read_ran: { route: ['idea', 'direction', 'one_company', 'none'], failed: 'code_or_null' },
   step_ran: { kind: [...STEP_KINDS], searched: 'boolean', failed: 'code_or_null', blocked: 'code_or_null' },
   stock_chosen: { symbol: 'text', by: ['player', 'agent', 'ticker', 'sentence'], fromContext: 'boolean' },
   form_ended: { end: ['complete', 'incomplete', 'stopped'], reason: [null, 'not_researchable', 'steps_failed', 'searches_spent'], open: 'form_fields' },
@@ -368,15 +371,20 @@ const READ_LINES = Object.freeze({ idea: () => READ_IDEA_LINE, direction: () => 
  * recordRead: read_ran, then stock_chosen (one company read from the words), then form_ended (nothing to research).
  * `session` is the session the transaction read (its form is the form before), `after` the form it writes (formReadOf);
  * `attempt` the step's start time.
+ * A read that failed or made no call (session 2, ruling 1 of 17 Dec 2026) is told apart by the form's own route block
+ * (`after.route.failed`, formRoute.js: no_call, the turn's reason, unparseable_output or route_threw): it is written by
+ * code, keeps the route the form took (always an idea), carries the reason in `failed`, and takes READ_FAILED_LINE in
+ * place of the route's line. A read that ran is unchanged, its `failed` null.
  */
 export function readEventsOf({ userId, session, after, stepId, attempt, at, turn = null, elapsedMs = null }) {
   const route = after?.route?.kind;
   if (!Object.hasOwn(READ_LINES, route) && route !== 'one_company') throw new TypeError('readEventsOf needs the read\'s route');
   const base = baseOf({ userId, session, stepId, attempt, at });
   const before = formBeforeOf(session, 'readEventsOf');
-  const summary = route === 'one_company' ? summaryWithLabelOf(readOneCompanyLineOf, after.choice) : READ_LINES[route]();
+  const failed = hasText(after.route.failed) ? after.route.failed : null;
+  const summary = failed !== null ? READ_FAILED_LINE : route === 'one_company' ? summaryWithLabelOf(readOneCompanyLineOf, after.choice) : READ_LINES[route]();
   const read = (c, rank) => entryOf({
-    ...base, kind: 'read_ran', rank, by: 'research', detail: { route }, summary,
+    ...base, kind: 'read_ran', rank, by: failed !== null ? 'code' : 'research', detail: { route, failed }, summary,
     run: runOf({ kind: 'read', turn, elapsedMs, stepNumber: after.stepsUsed ?? 0 }),
   });
   return inOrder({ base, before, after }, [read, choiceEntryOf, endEntryOf]);
