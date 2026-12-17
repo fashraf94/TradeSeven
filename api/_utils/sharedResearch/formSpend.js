@@ -113,12 +113,16 @@ export function formSpendOpIdOf({ sessionId, stepId, attempt }) {
 }
 
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0;
-/** The adapter's usage ({ input, output }, exactly) as the ledger reads it; any other shape is unknown (null). */
+/**
+ * The adapter's usage ({ input, output }, exactly) as the ledger reads it; any other shape is unknown (null). At least
+ * one input token, as the ledger's own rule (ledger.js isReadableUsage: a call always reads its prompt): a usage with
+ * none is unknown here too, so the turn is charged its whole maximum, never one attempt's.
+ */
 export function ledgerUsageOf(usage) {
   if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null;
   const keys = Object.keys(usage).sort();
   if (keys.length !== 2 || keys[0] !== 'input' || keys[1] !== 'output') return null;
-  if (!isCount(usage.input) || !isCount(usage.output)) return null;
+  if (!isCount(usage.input) || usage.input < 1 || !isCount(usage.output)) return null;
   return { inputTokens: usage.input, outputTokens: usage.output };
 }
 

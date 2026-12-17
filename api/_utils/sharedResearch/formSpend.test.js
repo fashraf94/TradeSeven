@@ -147,8 +147,9 @@ describe('what a step is charged (the go\'s items 4 and 5)', () => {
 
   it('the adapter\'s usage, exactly { input, output }, is the ledger\'s { inputTokens, outputTokens }; any other shape is unknown', () => {
     expect(ledgerUsageOf({ input: 8_000, output: 900 })).toEqual({ inputTokens: 8_000, outputTokens: 900 });
-    expect(ledgerUsageOf({ input: 0, output: 0 })).toEqual({ inputTokens: 0, outputTokens: 0 });
-    for (const bad of [null, undefined, 3, [], {}, { input: 1 }, { input: 1, output: 2, cache: 3 }, { inputTokens: 1, outputTokens: 2 }, { input: -1, output: 2 }, { input: 1.5, output: 2 }, { input: '1', output: 2 }]) {
+    expect(ledgerUsageOf({ input: 1, output: 0 })).toEqual({ inputTokens: 1, outputTokens: 0 });
+    // no input token is no call the ledger can price (its own rule): unknown, like any other shape
+    for (const bad of [null, undefined, 3, [], {}, { input: 1 }, { input: 1, output: 2, cache: 3 }, { inputTokens: 1, outputTokens: 2 }, { input: -1, output: 2 }, { input: 1.5, output: 2 }, { input: '1', output: 2 }, { input: 0, output: 0 }, { input: 0, output: 300 }]) {
       expect(ledgerUsageOf(bad), JSON.stringify(bad)).toBeNull();
     }
   });
@@ -160,6 +161,7 @@ describe('what a step is charged (the go\'s items 4 and 5)', () => {
     expect(attemptsOf(turnOf({ usage: null }))).toEqual([null, null]);
     expect(attemptsOf(turnOf({ usage: { inputTokens: 1, outputTokens: 2 } }))).toEqual([null, null]);
     expect(attemptsOf(turnOf({ usage: null, attempts: 2 }))).toEqual([null, null]);
+    expect(attemptsOf(turnOf({ usage: { input: 0, output: 0 } }))).toEqual([null, null]);
   });
 
   it('the search: none; one at its reported cost; one whose cost is not known (failed, missing, zero) at its set-aside', () => {
