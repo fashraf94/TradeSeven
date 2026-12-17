@@ -361,13 +361,13 @@ export default async function handler(req, res) {
   }
 
   // Verify cron secret for automated calls
-  if (req.method === 'GET') {
-    const authHeader = req.headers.authorization;
-    const isVercelCron = req.headers['x-vercel-cron'] === '1';
+  // Open paid routes fix, row E (17 Dec 2026): the check runs on every method. It used to run on GET
+  // only, so a POST did the whole job with no check at all.
+  const authHeader = req.headers.authorization;
+  const isVercelCron = req.headers['x-vercel-cron'] === '1';
 
-    if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
+  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
   // Allow POST for manual testing

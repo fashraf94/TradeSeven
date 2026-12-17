@@ -10,9 +10,19 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { BATCH_CONFIG } from '../../src/config/earningsConfig.js';
+import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 
 // Import batch constants from centralized config
 const { BACKOFF_DELAYS, QUARTERS_PER_ITERATION, DEFAULT_STOCKS_PER_BATCH } = BATCH_CONFIG;
+
+/** The most stocks one run may take (each: up to QUARTERS_PER_ITERATION quarters, each up to 3 paid attempts): the config's batch size. */
+export const MAX_STOCKS_PER_BATCH = DEFAULT_STOCKS_PER_BATCH;
+
+/** `?limit=` as a count of stocks: a positive integer, at most MAX_STOCKS_PER_BATCH; anything else reads as the maximum. */
+export function clampBatchLimit(raw) {
+  const n = typeof raw === 'string' || typeof raw === 'number' ? Number.parseInt(raw, 10) : NaN;
+  return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_STOCKS_PER_BATCH) : MAX_STOCKS_PER_BATCH;
+}
 
 // Initialize Anthropic client lazily
 let anthropicClient = null;
@@ -35,19 +45,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { batch = 1, limit = DEFAULT_STOCKS_PER_BATCH } = req.query;
+  // Open paid routes fix, row D (17 Dec 2026): the admin secret only, by header or Bearer (the old check
+  // admitted ?testMode=true and the x-vercel-cron header; no schedule calls this route), and the batch
+  // size is clamped by the server.
+  if (!requireAdminSecret(req, res)) return;
 
-  // Auth check for cron
-  const authHeader = req.headers.authorization;
-  const cronSecret = process.env.CRON_SECRET;
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const isTestMode = req.query.testMode === 'true';
-
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    if (!isVercelCron && !isTestMode) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-  }
+  const { batch = 1 } = req.query;
+  const limit = clampBatchLimit(req.query.limit);
 
   if (!process.env.CLAUDE_API_KEY) {
     console.error('[verify-batch] CLAUDE_API_KEY not configured');

@@ -11,6 +11,23 @@ import Anthropic from '@anthropic-ai/sdk';
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { CACHE_TTLS } from '../../src/config/earningsConfig.js';
 import { sanitizeDocumentId } from '../_utils/sanitizeInput.js';
+import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
+
+// Open paid routes fix, row B (17 Dec 2026): every quarter verified is one paid Sonnet call with web search,
+// so the route answers only the admin secret (its one caller, verify-calendar.js, sends it) and the
+// number of quarters is clamped by the server.
+/** The most quarters one request may verify: one paid call each (the route's old default; earnings-history returns at most 8). */
+export const MAX_VERIFY_QUARTERS = 12;
+
+/**
+ * `?quarters=` as a count of paid calls: a whole number is kept up to MAX_VERIFY_QUARTERS (zero or less: none);
+ * anything that is not a number reads as MAX_VERIFY_QUARTERS, the route's old default.
+ */
+export function clampQuarters(raw) {
+  const n = typeof raw === 'string' || typeof raw === 'number' ? Number.parseInt(raw, 10) : NaN;
+  if (!Number.isInteger(n)) return MAX_VERIFY_QUARTERS;
+  return Math.max(0, Math.min(n, MAX_VERIFY_QUARTERS));
+}
 
 // Initialize Anthropic client lazily
 let anthropicClient = null;
@@ -33,7 +50,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { symbol: rawSymbol, quarters = 12, forceRefresh = false } = req.query;
+  // The admin secret, by header or Bearer only (500 when none is configured, 401 otherwise).
+  if (!requireAdminSecret(req, res)) return;
+
+  const { symbol: rawSymbol, forceRefresh = false } = req.query;
+  const quarters = clampQuarters(req.query.quarters);
 
   const upperSymbol = rawSymbol ? sanitizeDocumentId(rawSymbol.toUpperCase(), /^[A-Z0-9.-]+$/) : null;
   if (!upperSymbol) {
@@ -58,7 +79,7 @@ export default async function handler(req, res) {
         return daysSinceVerification < CACHE_TTLS.VERIFICATION_DAYS; // Cache validity from config
       });
 
-      if (recentlyVerified.length >= parseInt(quarters)) {
+      if (recentlyVerified.length >= quarters) {
         console.log(`[verify-stock] ${upperSymbol}: Using cached verification (${recentlyVerified.length} quarters)`);
         return res.status(200).json({
           success: true,
@@ -66,6 +87,12 @@ export default async function handler(req, res) {
           data: cached
         });
       }
+    }
+
+    // Zero quarters asked for: nothing to verify. Stop before the history fetch and before the cache write, so a
+    // forced refresh of zero quarters cannot replace a stored verification with an empty one (review R-3).
+    if (quarters === 0) {
+      return res.status(200).json({ success: true, source: 'none', data: null });
     }
 
     // Step 2: Fetch EODHD data for comparison
@@ -81,7 +108,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const eodhReactions = eodhData.data.reactions.slice(0, parseInt(quarters));
+    const eodhReactions = eodhData.data.reactions.slice(0, quarters);
 
     // Step 3: Verify each quarter with Claude web search
     const verifiedQuarters = [];

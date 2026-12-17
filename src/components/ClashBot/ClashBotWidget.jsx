@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Bug, X, Send, CheckCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import useErrorCapture from './useErrorCapture';
 import { useCooldown } from '../../hooks/useCooldown';
+import { fetchWithAuth } from '../../utils/fetchWithAuth';
 
 // =============================================================================
 // CONSTANTS
@@ -271,7 +272,8 @@ export default function ClashBotWidget({
 
     try {
       const data = await triggerCooldown(async () => {
-        const response = await fetch('/api/bug-report', {
+        // Signed in: the route refuses a report without the player's token (it starts a paid classification).
+        const response = await fetchWithAuth('/api/bug-report', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userDescription, metadata }),

@@ -11,6 +11,7 @@
 
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { sanitizeDocumentId } from '../_utils/sanitizeInput.js';
+import { requireAdminSecret } from '../_utils/adminSecretAuth.js';
 
 // Priority stocks from earningsCalendarService - high-interest stocks for retail investors
 const PRIORITY_STOCKS = new Set([
@@ -49,6 +50,9 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
+    // Open paid routes fix, row D (17 Dec 2026): adding to the queue feeds the paid verification jobs, so it
+    // answers only the admin secret (header or Bearer). The status read (GET) stays public.
+    if (!requireAdminSecret(req, res)) return;
     return handleAddToQueue(req, res);
   } else if (req.method === 'GET') {
     return handleGetQueueStatus(req, res);
