@@ -206,6 +206,12 @@ describe('the helper: read before any write, create only the absent, never updat
     ['an entry of another form', () => [entry(1, { sessionId: S2, detail: { planId: S2 } })], 'the builder\'s answer is not this writer\'s entries'],
     ['an entry that is not one (a plain object)', () => [{ ...entry(0), schema: 'x' }], 'the builder\'s answer is not this writer\'s entries'],
     ['one entry twice', () => [entry(0), entry(0)], 'the builder built one entry twice'],
+    // the Admin SDK refuses these when tx.create is called, which would fail the whole transaction (no fake does)
+    ['an entry with an undefined inside it', () => [{ ...entry(0), detail: { input: undefined } }], 'an entry holds a value the store cannot keep'],
+    ['an entry with an array directly in an array', () => [entry(0), { ...entry(1), work: { queries: [['Deere orders']], links: [] } }], 'an entry holds a value the store cannot keep'],
+    ['an entry holding a class instance', () => [{ ...entry(0), at: new Date(NOW) }], 'an entry holds a value the store cannot keep'],
+    ['an entry holding a function', () => [{ ...entry(0), summary: () => 'Line.' }], 'an entry holds a value the store cannot keep'],
+    ['an entry nested past any entry\'s depth', () => [{ ...entry(0), detail: JSON.parse(`${'{"a":'.repeat(14)}1${'}'.repeat(14)}`) }], 'an entry holds a value the store cannot keep'],
   ])('a gap when %s: nothing read or written, one log line with the session, the step, the kind and the message', async (_, build, message) => {
     const db = makeMandateFakeDb({});
     const l = logged(db);
@@ -221,6 +227,12 @@ describe('the helper: read before any write, create only the absent, never updat
     const { lines } = await linesOf(() => makeMandateFakeDb({}).runTransaction((tx) => appendEventsIn(tx, makeMandateFakeDb({}), () => { throw new Error(`x${'y'.repeat(500)}`); }, { uid: UID, sessionId: S, kind: 'step_ran' })));
     expect(lines).toHaveLength(1);
     expect(lines[0][1].length).toBeLessThan(400);
+  });
+  it('what the store keeps: every value an entry holds may be null, text, a number, a yes or no, a plain object, or an array of such values', async () => {
+    const keep = [{ a: null, b: 'x', c: 1.5, d: true, e: [{ f: [1, 'two', null] }], g: Object.assign(Object.create(null), { h: 0 }) }];
+    const db = makeMandateFakeDb({});
+    const out = await db.runTransaction(async (tx) => (await appendEventsIn(tx, db, () => [{ ...entry(0), work: { queries: [], links: keep } }], { uid: UID, sessionId: S, kind: 'form_opened' })).gap);
+    expect(out).toBe(false);
   });
   it('the gap count: none stored reads 0; one more each time; a stored count that is not a count reads 0', () => {
     expect(eventGapsOf({})).toBe(0);

@@ -6,12 +6,13 @@
 // clock moves a minute between requests, so each request's entries carry its own time.
 //
 //   - the record replays a plan's history in order: open, the read, a choice, a step, the form's end, a followed plan
-//     and a stop: every written kind once, in the order it happened, with its tags;
+//     and a stop: every written kind once, in the order it happened, with its tags; then one idea through its read, a
+//     step, the player's choice, a step, its end, a followed plan and a stop, the same way (eight entries);
 //   - a pass-1 step, the player's choice and a pass-2 step: the choice before the step it began;
 //   - a retried step writes its entry once (a repeat of a finished step; a failed step's re-run is a new attempt);
 //   - the failed read of ruling 1: its entry, its line, by code;
-//   - a second player reads none of the first player's entries; the player reader returns no run tag, no work and no
-//     removed text;
+//   - a second player reads none of the first player's entries, and a player id in a request's body is never the
+//     player's, on any path that writes; the player reader returns no run tag, no work and no removed text;
 //   - no `undefined` anywhere in a stored entry or a stored plan, deep;
 //   - a builder that throws never blocks the player and is never silent: the step is answered and stored as before,
 //     the session counts one gap, the player's answer does not show it, and the one log line holds no removed text.
@@ -140,6 +141,23 @@ const FILL = () => turnOk({
   whatToCheck: "Whether Deere's orders from farmers keep falling.",
   plain: 'Deere reported lower sales.',
 });
+/** A fill for Eaton (the idea's candidate), its fact, its question and a price wrong-if: the form ends complete. */
+const FILL_ETN = () => turnOk({
+  findings: [
+    { tempId: 't1', kind: 'earnings_fact', fact: 'Eaton reported third-quarter sales up 10 percent.', symbol: 'ETN', company: 'Eaton', item: 1, date: null },
+    { tempId: 't2', kind: 'coverage', fact: 'GE Vernova sells grid equipment that competes with Eaton.', symbol: 'GEV', company: 'GE Vernova', item: 2, date: null },
+    { tempId: 't3', kind: 'relationship', fact: 'Emerson sells controls that compete with Eaton.', symbol: 'EMR', company: 'Emerson', item: 3, date: null },
+  ],
+  question: "Will Eaton's sales to data center builders keep growing through next year?",
+  fact: 't1',
+  wrongIf: { text: "Eaton's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
+  peers: [
+    { name: 'GE Vernova', symbol: 'GEV', relation: 'competitor', why: 'GE Vernova competes with Eaton for grid equipment buyers.', ref: 't2' },
+    { name: 'Emerson', symbol: 'EMR', relation: 'competitor', why: 'Emerson competes with Eaton for controls buyers.', ref: 't3' },
+  ],
+  whatToCheck: "Whether Eaton's orders from data center builders keep growing.",
+  plain: 'Eaton reported higher sales.',
+});
 const EMPTY_FILL = () => turnOk({ findings: [], question: null, fact: null, wrongIf: null, peers: [], whatToCheck: null, plain: 'Nothing found.' });
 
 let env;
@@ -212,6 +230,46 @@ describe('the record replays a plan\'s history in order (section 3)', () => {
     expect(stopped).toMatchObject({ by: 'player', stepId: null, detail: { planId: id }, run: null, removed: null, work: null });
     // the step's attempt is the time the step began (beginStep's), so a re-run is a new entry and a retry the same one
     expect(sessionDoc(id).lastStep).toMatchObject({ stepId: uuid(1), status: 'completed', startedAt: at(2) });
+  });
+
+  it('one idea from open to a stopped plan: its read, a step, the player\'s choice, a step, the end, a followed plan and a stop', async () => {
+    const id = await open('Data centers are running short of power.', 'req-history-idea');
+    clock(1);
+    state.turnQueue.push(readTurn('idea'));
+    ok(await step(id, 100));
+    clock(2);
+    searched();
+    state.turnQueue.push(FIND());
+    expect(ok(await step(id, 1)).body.next).toBe('choose');
+    clock(3);
+    searched();
+    state.turnQueue.push(FILL_ETN());
+    expect(ok(await step(id, 2, { choice: { symbol: 'ETN' } })).body.form).toMatchObject({ state: 'complete', next: 'done' });
+    clock(4);
+    const saved = ok(await post({ action: 'plan', op: 'save', sessionId: id }));
+    clock(5);
+    ok(await post({ action: 'plan', op: 'stop', planId: id, rev: saved.body.plan.rev }));
+    const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
+    expect(entries.map((e) => [e.kind, e.by, e.stepId, e.at])).toEqual([
+      ['form_opened', 'player', null, at(0)],
+      ['read_ran', 'research', uuid(100), at(1)],
+      ['step_ran', 'research', uuid(1), at(2)],
+      ['stock_chosen', 'player', uuid(2), at(3)],
+      ['step_ran', 'research', uuid(2), at(3)],
+      ['form_ended', 'code', uuid(2), at(3)],
+      ['plan_followed', 'player', null, at(4)],
+      ['plan_stopped', 'player', null, at(5)],
+    ]);
+    expect(new Set(entries.map((e) => e.entryId)).size).toBe(8);
+    expect(storedEntries()).toHaveLength(8);
+    for (let i = 1; i < entries.length; i += 1) expect(entries[i].seq).toBeGreaterThan(entries[i - 1].seq);
+    expect(entries.map((e) => e.detail)).toEqual([
+      { input: 'words' }, { route: 'idea', failed: null }, { kind: 'find', searched: true, failed: null, blocked: null },
+      { symbol: 'ETN', by: 'player', fromContext: false }, { kind: 'fill', searched: true, failed: null, blocked: null },
+      { end: 'complete', reason: null, open: [] }, { planId: id }, { planId: id },
+    ]);
+    expect(entries.map((e) => (e.run ? [e.run.stepNumber, e.run.pass, e.run.prompt.kind] : null))).toEqual([null, [0, null, 'read'], [1, 1, 'find'], null, [2, 2, 'fill'], null, null, null]);
+    expect(Object.hasOwn(sessionDoc(id), EVENT_GAPS_FIELD)).toBe(false);
   });
 
   it('a pass-1 step, the player\'s choice, a pass-2 step: the choice comes before the step it began', async () => {
@@ -315,13 +373,37 @@ describe('one player\'s record (section 3)', () => {
     expect((await post({ action: 'plan', op: 'save', sessionId: id })).statusCode).not.toBe(200);
     expect((await post({ action: 'plan', op: 'stop', planId: id, rev: 2 })).statusCode).not.toBe(200);
     expect(JSON.stringify(storedEntries())).toBe(before);
-    // a player id in the body is never read as the player's: the entry is the signed-in player's
-    const own = await open('What about Caterpillar?', 'req-other-2');
-    clock(7);
+  });
+  it('a player id in the body is never the player\'s, on any path that writes: open, read, step, a failed step, save, stop', async () => {
+    state.user = { uid: OTHER };
+    const as = { uid: UID, userId: UID, playerId: UID };
+    const idea = ok(await post({ action: 'form', op: 'open', requestId: 'req-body-1', text: 'Data centers are running short of power.', ...as })).body.session.sessionId;
+    clock(1);
     state.turnQueue.push(readTurn('idea'));
-    ok(await post({ action: 'form', op: 'step', sessionId: own, stepId: uuid(100), uid: UID, userId: UID }));
-    expect((await readIdeaEvents(env.db, { uid: OTHER, sessionId: own })).map((e) => [e.kind, e.userId])).toEqual([['form_opened', OTHER], ['read_ran', OTHER]]);
-    expect(await readIdeaEvents(env.db, { uid: UID, sessionId: own })).toEqual([]);
+    ok(await step(idea, 100, as));
+    clock(2);
+    searched();
+    state.turnQueue.push({ ok: false, reason: 'model_error_529', usage: null, attempts: 1, elapsedMs: 300, costUsd: null });
+    expect((await step(idea, 1, as)).body).toMatchObject({ error: 'step_failed' });
+    clock(3);
+    searched();
+    state.turnQueue.push(FIND());
+    ok(await step(idea, 1, as));
+    const ticker = ok(await post({ action: 'form', op: 'open', requestId: 'req-body-2', text: 'DE', ...as })).body.session.sessionId;
+    clock(4);
+    searched();
+    state.turnQueue.push(FILL());
+    ok(await step(ticker, 2, as));
+    clock(5);
+    ok(await post({ action: 'plan', op: 'save', sessionId: ticker, ...as }));
+    clock(6);
+    ok(await post({ action: 'plan', op: 'stop', planId: ticker, rev: 1, ...as }));
+    const stored = storedEntries();
+    expect(stored.map((e) => e.kind).sort()).toEqual(['form_ended', 'form_opened', 'form_opened', 'plan_followed', 'plan_stopped', 'read_ran', 'step_ran', 'step_ran', 'step_ran', 'stock_chosen'].sort());
+    expect([...new Set(stored.map((e) => e.userId))]).toEqual([OTHER]);
+    expect(await readIdeaEvents(env.db, { uid: UID, sessionId: idea })).toEqual([]);
+    expect(await readIdeaEvents(env.db, { uid: UID, sessionId: ticker })).toEqual([]);
+    for (const id of [idea, ticker]) expect(Object.hasOwn(sessionDoc(id), EVENT_GAPS_FIELD)).toBe(false);
   });
   it('the player reader returns no run tag, no work and no removed text: removed text is stored, internal', async () => {
     const id = await open('Data centers are running short of power.', 'req-removed');

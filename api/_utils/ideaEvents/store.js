@@ -39,6 +39,22 @@ export const eventGapsOf = (session) => (Number.isSafeInteger(session?.[EVENT_GA
 export const eventGapPatchOf = (session) => ({ [EVENT_GAPS_FIELD]: eventGapsOf(session) + 1 });
 
 const messageOf = (err) => String(err?.message ?? err).replace(/\s+/g, ' ').slice(0, MESSAGE_MAX);
+/** How deep an entry's values may nest (an entry's own deepest is four). */
+const DEPTH_MAX = 12;
+
+/**
+ * A value the store can keep as written: null, a string, a number, a boolean, a plain object of such values, or an array
+ * of such values with no array directly inside it. The Admin SDK refuses anything else (an `undefined`, an array in an
+ * array, a class instance) when tx.create is called, which would fail the writer's whole transaction: checked here, so
+ * such an entry is a gap instead (ruling 5), and the thing it records is still written.
+ */
+function isStorable(v, depth = 0) {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return true;
+  if (depth >= DEPTH_MAX || typeof v !== 'object') return false;
+  if (Array.isArray(v)) return v.every((x) => !Array.isArray(x) && isStorable(x, depth + 1));
+  const proto = Object.getPrototypeOf(v);
+  return (proto === Object.prototype || proto === null) && Object.values(v).every((x) => isStorable(x, depth + 1));
+}
 
 /** Is this one of the writer's own entries: this schema, an id as eventIdOf derives it, this player, this form? */
 function isWritersEntry(e, uid, sessionId) {
@@ -49,8 +65,9 @@ function isWritersEntry(e, uid, sessionId) {
 /**
  * Inside a writer's transaction, after its own reads and checks and before its first write: build its entries, then
  * read each entry's document. Resolves `{ gap, write }`:
- *   gap    true when the builder threw, or built something that is not the writer's own entries: nothing is read or
- *          written for them, one line is logged, and the writer adds eventGapPatchOf(session) to its session write;
+ *   gap    true when the builder threw, or built something that is not the writer's own entries, or an entry the store
+ *          cannot keep (isStorable): nothing is read or written for them, one line is logged, and the writer adds
+ *          eventGapPatchOf(session) to its session write;
  *   write  called among the writer's writes: creates each entry not yet written (tx.create) and answers how many. It
  *          never updates and never deletes; an entry already written is left as it is.
  * `build()` returns the entries, in their order; `uid` is the signed-in player's id; `sessionId` the form's (the plan's)
@@ -62,6 +79,7 @@ export async function appendEventsIn(tx, db, build, { uid, sessionId, stepId = n
     entries = build();
     if (!Array.isArray(entries) || !entries.every((e) => isWritersEntry(e, uid, sessionId))) throw new TypeError('the builder\'s answer is not this writer\'s entries');
     if (new Set(entries.map((e) => e.entryId)).size !== entries.length) throw new TypeError('the builder built one entry twice');
+    if (!entries.every((e) => isStorable(e))) throw new TypeError('an entry holds a value the store cannot keep');
   } catch (err) {
     console.error(`[idea-events] an entry was not built, so this idea's record has a gap: session ${sessionId}, step ${stepId ?? 'none'}, kind ${kind}: ${messageOf(err)}`);
     return { gap: true, write: () => 0 };
