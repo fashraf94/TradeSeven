@@ -296,6 +296,8 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       [at('src', 'zz', 'Planted.test.jsx'), "export { playerViewOf } from '../../api/_utils/ideaEvents/model.js';\n"],
       // ...but a client module that imports that test is a client module reaching the folder
       [at('src', 'zz', 'UsesTest.jsx'), "export { playerViewOf } from './Planted.test.jsx';\n"],
+      // ...and a client module whose name holds "test" but is not a test module (review E7: the exemption is tests only)
+      [at('src', 'zz', 'latest.jsx'), "export { playerViewOf } from '../../api/_utils/ideaEvents/model.js';\n"],
       // allowed: this folder's own test
       [at('api', '_utils', 'ideaEvents', 'zz-planted.test.js'), "import { readIdeaEvents } from './read.js';\nexport default readIdeaEvents;\n"],
     ];
@@ -314,6 +316,7 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
       'src/zz/Bridge.jsx (client) reaches api/_utils/ideaEvents/model.js',
       'src/zz/Events.jsx (client) reaches api/_utils/ideaEvents/model.js',
       'src/zz/UsesTest.jsx (client) reaches api/_utils/ideaEvents/model.js',
+      'src/zz/latest.jsx (client) reaches api/_utils/ideaEvents/model.js',
     ].sort());
   });
   it('the three session-1 modules write nothing: their imports pinned (no store handle comes in), no write name in any, the reader\'s store calls a query and its read', () => {
@@ -321,6 +324,11 @@ describe('census: the readers stay on the server and unreached (rule 6), and ses
     // computed key needs a store handle, which only the reader takes (and it names no member by a computed key)
     const WRITES = new Set(['create', 'set', 'update', 'delete', 'add', 'runTransaction', 'batch', 'commit', 'doc', 'recursiveDelete', 'bulkWriter']);
     const writesIn = (src, where) => memberNamesOf(src, where).filter((m) => WRITES.has(m.name)).map((m) => `${where} ${m.name}`);
+    // every module in this folder, at any depth, joins a write census (review E1): store.js's is store.test's (tx.create
+    // alone), the other three's is this row's; a new module (a backfill, say) turns this red until it joins one
+    const moduleFilesOf = (list) => list.map((f) => String(f).split(path.sep).join('/')).filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTestModule(f)).sort();
+    expect(moduleFilesOf(readdirSync(HERE, { recursive: true }))).toEqual(['model.js', 'read.js', 'store.js', 'words.js']);
+    expect(moduleFilesOf(['zz/backfill.mjs', 'zzBackfill.js', 'zz.test.js', 'notes.md', 'model.js'])).toEqual(['model.js', 'zz/backfill.mjs', 'zzBackfill.js']);
     const sources = Object.fromEntries(['words.js', 'model.js', 'read.js'].map((name) => [name, readFileSync(path.join(HERE, name), 'utf8')]));
     expect(Object.fromEntries(Object.entries(sources).map(([name, src]) => [name, importSpecifiersOf(src, name)]))).toEqual({
       'words.js': [],

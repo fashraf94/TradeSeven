@@ -25,7 +25,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
-  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null,
+  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null, loseSave: false,
 }));
 vi.mock('../../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -90,6 +90,9 @@ const { readIdeaEvents, readIdeaEventsForPlayer } = await import('./read.js');
 const { IDEA_EVENTS_COLLECTION, EVENT_SCHEMA_ID, eventIdOf } = await import('./model.js');
 const { READ_FAILED_LINE, STEP_FAILED_LINE } = await import('./words.js');
 const { EVENT_GAPS_FIELD } = await import('./store.js');
+const { PRICES_AS_OF } = await import('../sharedResearch/modelTurn.js');
+const { BASELINE, methodRefOf } = await import('../sharedResearch/method.js');
+const { FORM_WORDS_VERSION, FORM_READ_WORDS_VERSION } = await import('../../../src/constants/sharedResearch.js');
 
 const UID = 'u1';
 const OTHER = 'u2';
@@ -191,7 +194,12 @@ function strictDb(db) {
     runTransaction: (fn, opts) => db.runTransaction((tx) => {
       let wrote = false;
       const w = (op) => (...a) => { wrote = true; return tx[op](...a); };
-      return fn({ ...tx, get: (ref) => { if (wrote) throw new Error(READ_AFTER_WRITE); return tx.get(ref); }, create: w('create'), set: w('set'), update: w('update'), delete: w('delete') });
+      // `state.loseSave`: the session update that completes a step throws once, as a lost save would (review E4)
+      const update = (ref, data, ...rest) => {
+        if (state.loseSave && ref.path?.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') { state.loseSave = false; throw new Error('test: the save was lost'); }
+        return w('update')(ref, data, ...rest);
+      };
+      return fn({ ...tx, get: (ref) => { if (wrote) throw new Error(READ_AFTER_WRITE); return tx.get(ref); }, create: w('create'), set: w('set'), update, delete: w('delete') });
     }, opts),
   };
 }
@@ -201,7 +209,7 @@ beforeEach(() => {
   clock(0);
   env = makeSrFirestore({ 'agents/agent-1': AGENT, 'agents/agent-2': { ...AGENT, ownerId: OTHER, name: 'Vega' }, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
   // the route runs on the fake under the real SDK's read-before-write rule (review D2): strictDb below
-  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: strictDb(env.db), turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null });
+  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: strictDb(env.db), turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null, loseSave: false });
   logged = [];
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -384,6 +392,19 @@ describe('a step\'s attempt (review A4)', () => {
     // the write's own time is the later one (the 5 s), so an attempt taken from the clock would give another id
     expect([read.at, ran.at]).toEqual([new Date(Date.parse(readStarted) + 5000).toISOString(), new Date(Date.parse(stepStarted) + 5000).toISOString()]);
     expect(ran.entryId).not.toBe(eventIdOf({ sessionId: id, kind: 'step_ran', stepId: uuid(1), attempt: ran.at }));
+    // the run tags the route hands over (review E3): the model's answer, the search's tally and the step's own time,
+    // the 5 s the model took above; the method and the prompt as the step ran them
+    expect(read.run).toEqual({
+      stepNumber: 0, pass: null, model: 'claude-sonnet-5-5', attempts: 1, tokens: { input: 300, output: 40 }, modelCostUsd: 0.001, pricesAsOf: PRICES_AS_OF,
+      modelElapsedMs: 400, searches: 0, searchCostUsd: 0, searchElapsedMs: null, elapsedMs: 5000, method: methodRefOf(BASELINE),
+      prompt: { kind: 'read', list: null, wordsVersion: FORM_READ_WORDS_VERSION, systemSha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    });
+    expect(ran.run).toEqual({
+      stepNumber: 1, pass: 1, model: 'claude-sonnet-5-5', attempts: 1, tokens: { input: 8000, output: 900 }, modelCostUsd: 0.03, pricesAsOf: PRICES_AS_OF,
+      modelElapsedMs: 900, searches: 1, searchCostUsd: 0.005, searchElapsedMs: 300, elapsedMs: 5000, method: methodRefOf(BASELINE),
+      prompt: { kind: 'find', list: 'game', wordsVersion: FORM_WORDS_VERSION, systemSha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    });
+    expect(ran.run.prompt.systemSha256).not.toBe(read.run.prompt.systemSha256);
   });
 });
 
@@ -455,6 +476,33 @@ describe('one player\'s record (section 3)', () => {
     expect(await readIdeaEvents(env.db, { uid: UID, sessionId: idea })).toEqual([]);
     expect(await readIdeaEvents(env.db, { uid: UID, sessionId: ticker })).toEqual([]);
     for (const id of [idea, ticker]) expect(Object.hasOwn(sessionDoc(id), EVENT_GAPS_FIELD)).toBe(false);
+  });
+  it('a step whose save was lost after its checks: its failure\'s entry keeps what the checks took out and the work it did (review E4)', async () => {
+    const id = await open('Data centers are running short of power.', 'req-lost-save');
+    clock(1);
+    state.turnQueue.push(readTurn('idea'));
+    ok(await step(id, 100));
+    clock(2);
+    searched();
+    state.turnQueue.push(FIND());
+    state.loseSave = true; // the step's save (the session update that completes it) fails, as a lost write would
+    const r = await step(id, 1);
+    // the player is told the step failed; the session keeps why
+    expect([r.statusCode, r.body.error]).toEqual([500, 'step_failed']);
+    expect(sessionDoc(id).lastStep).toMatchObject({ stepId: uuid(1), status: 'failed', error: 'persist_failed' });
+    const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
+    expect(entries.map((e) => e.kind)).toEqual(['form_opened', 'read_ran', 'step_ran']);
+    const lost = entries[2];
+    expect(lost).toMatchObject({ by: 'research', stepId: uuid(1), detail: { kind: 'find', failed: 'persist_failed' } });
+    // counts and codes only (ruling Q-B): one sentence taken out, by its code; the step's one query and its links
+    expect(lost.removed).toHaveLength(1);
+    expect(Object.keys(lost.removed[0]).sort()).toEqual(['code', 'field', 'kind', 'text']);
+    expect(lost.removed[0].text.length).toBeGreaterThan(0);
+    expect(lost.work.queries).toHaveLength(1);
+    expect(lost.work.links.length).toBeGreaterThan(0);
+    // and the player's view of it holds codes only
+    const [view] = (await readIdeaEventsForPlayer(env.db, { uid: UID, sessionId: id })).slice(2);
+    expect(view.removed).toEqual([{ kind: lost.removed[0].kind, field: lost.removed[0].field, code: lost.removed[0].code }]);
   });
   it('the player reader returns no run tag, no work and no removed text: removed text is stored, internal', async () => {
     const id = await open('Data centers are running short of power.', 'req-removed');
