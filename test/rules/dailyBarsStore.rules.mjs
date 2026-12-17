@@ -7,8 +7,9 @@
 // fakeDb.js) only assumes is checked here on the real SDK: `create` on an existing document fails with code 6; a
 // transaction's getAll with a field mask on a date-keyed path (and that the mask holds the differences already kept, so
 // a second differing fetch adds to them and never replaces them); an update whose key is a date-keyed dotted path; a
-// transaction that creates a document it just read as missing; the equality query for partial nights; and the night's
-// rows kept as the vendor's own text, byte for byte.
+// transaction that creates a document it just read as missing; the equality query for partial nights; the night's
+// rows kept as the vendor's own text, byte for byte; and two writers at once, which only the real SDK's transactions
+// serialize (a read taken outside the transaction would let the second overwrite the first without a trace).
 //
 // The vendor is a fetch double and the clock a fixed function; nothing waits and nothing leaves the machine. The file
 // clears its four collections before and after.
@@ -126,6 +127,24 @@ describe('a symbol\'s run of bars on the real SDK', () => {
     expect([again.created, again.written, again.unchanged]).toEqual([0, 0, 1]);
     expect((await db.doc('dailyBars/CCC_2026').get()).updateTime.isEqual(before)).toBe(true);
   });
+});
+
+describe('two writers at once on the real SDK: the reads are the transaction\'s, so the second sees the first', () => {
+  it('two fetches of one session for one symbol at once: one bar is kept and the other is recorded as a difference', async () => {
+    await extendRuns(db, { session: '2026-12-11', bars: { RACE: bar() }, writtenAt: T1, deadlineMs: FAR, clockMs: () => 0 });
+    const a = bar({ close: 51.81, fetchedAt: T1 });
+    const b = bar({ close: 51.93, fetchedAt: T2 });
+    await Promise.all([a, b].map((x) => extendRuns(db, { session: '2026-12-14', bars: { RACE: x }, writtenAt: x.fetchedAt, deadlineMs: FAR, clockMs: () => 0 })));
+    const doc = (await db.doc('dailyBars/RACE_2026').get()).data();
+    const kept = doc.bars['2026-12-14'];
+    expect([51.81, 51.93]).toContain(kept.close);
+    const other = kept.close === 51.81 ? b : a;
+    expect(doc.differences['2026-12-14']).toEqual([{ fetchedAt: other.fetchedAt, source: SOURCE, fields: { close: { kept: kept.close, later: other.close } }, adjustedClose: { kept: kept.adjustedClose, later: other.adjustedClose } }]);
+  }, 60_000);
+  it('two runs recording one night at once: both are counted', async () => {
+    await Promise.all([T1, T2].map((t) => recordNight(db, '2026-11-20', { status: 'failed', lastRunAt: t, completedAt: null })));
+    expect((await db.doc('dailyBarNights/2026-11-20').get()).data()).toMatchObject({ status: 'failed', runs: 2 }); // failed, so the partial-nights query below is not touched
+  }, 60_000);
 });
 
 describe('the reader on the real SDK', () => {

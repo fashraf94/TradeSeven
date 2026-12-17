@@ -322,4 +322,80 @@ describe('the log: one line a run (Phase 0: a failed night is seen in a one-line
       { status: 'calendar_missing', target: null, downloads: 0, nights: [] },
     ]);
   });
+  it('a run the store stops with a throw still writes its one line, with what it did before the throw', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    f.state.failWrites = 2; // the stock chunk's commit, then the night's own
+    await expect(run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15') }))).rejects.toThrow('UNAVAILABLE');
+    expect(linesOf(spy).map(parsed)).toEqual([{ status: 'threw', target: '2026-12-15', downloads: 1, nights: [] }]);
+    expect(f.has('dailyBarFiles/2026-12-15')).toBe(true);
+  });
+  it('a store error carrying a key-like text never reaches any line (only the error\'s name is logged)', async () => {
+    const printed = ['log', 'error', 'warn', 'info'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    const out = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    f.state.failWrites = 1;
+    f.state.failMessage = `UNAVAILABLE ${KEY}`;
+    await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15') }));
+    const all = [...printed.flatMap((s) => s.mock.calls), ...out.mock.calls].flat().map(String).join('\n');
+    expect(all).toContain('stock writes failed');
+    expect(all).not.toContain(KEY);
+  });
+});
+
+describe('the mutation lens\'s survivors (run.js)', () => {
+  const quiet = () => { vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {}); };
+  it('the ready share is taken over the 2,469 stocks: 2,223 dated and the rest absent is ready, 2,222 is not', () => {
+    const absent = (n) => LIST_STOCKS.slice(0, LIST_STOCKS.length - n);
+    expect(readinessOf(bulkFile('2026-12-15', { omit: absent(2223) }), '2026-12-15')).toMatchObject({ ready: true, datedStocks: 2223, staleStocks: 0, stocks: 2469 });
+    expect(readinessOf(bulkFile('2026-12-15', { omit: absent(2222) }), '2026-12-15')).toMatchObject({ ready: false, datedStocks: 2222 });
+  });
+  it('kept rows too large for one document: the night is failed rows_too_large, nothing frozen, the refused file said', async () => {
+    quiet();
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    const fat = bulkFile('2026-12-15', { patch: Object.fromEntries([...LIST_STOCKS, ...SECTOR_FUNDS, ...MARKET_FUNDS].map((s) => [s, { note: 'x'.repeat(300) }])) });
+    const out = await run(f, fakeFetch({ '2026-12-15': fat }));
+    expect(out.nights).toEqual([{ session: '2026-12-15', outcome: 'failed', reason: 'rows_too_large' }]);
+    expect(f.has('dailyBarFiles/2026-12-15')).toBe(false);
+    expect(f.get('dailyBarNights/2026-12-15').refused).toMatchObject({ rowCount: fat.length });
+  });
+  it('a file another run kept between our read and our create is the one the bars come from, never our download', async () => {
+    quiet();
+    const seed = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    await run(seed, fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { patch: { MSFT: { close: 400.13 } } }) }));
+    const g = makeFakeDb({ ...completeNights(DEC.slice(0, 4)), 'dailyBarFiles/2026-12-15': seed.get('dailyBarFiles/2026-12-15') });
+    const realCollection = g.db.collection;
+    let hidden = true; // our run reads the file as missing; the other run created it just after
+    const db = { ...g.db, collection: (name) => {
+      const c = realCollection(name);
+      if (name !== 'dailyBarFiles') return c;
+      return { ...c, doc: (id) => { const ref = c.doc(id); return { ...ref, get: async () => (hidden ? (hidden = false, { exists: false, data: () => undefined }) : ref.get()) }; } };
+    } };
+    await runDailyBars({ db, apiKey: KEY, now: () => at(WED), handlerStartMs: 0, clockMs: () => 0, fetchImpl: fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { patch: { MSFT: { close: 999.99 } } }) }).impl });
+    expect(g.get('dailyBars/MSFT_2026').bars['2026-12-15'].close).toBe(400.13);
+  });
+  it('a payload that is not a list: the refused file\'s row count is null, never 0', async () => {
+    quiet();
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    await run(f, fakeFetch({ '2026-12-15': { error: 'limit' } }));
+    expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'failed', reason: 'not_an_array', refused: { rowCount: null } });
+  });
+  it('a write-failed night says its writes and differences are not known (null), never zeros', async () => {
+    quiet();
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    f.state.failWrites = 1;
+    await run(f, fakeFetch({ '2026-12-15': bulkFile('2026-12-15') }));
+    expect(f.get('dailyBarNights/2026-12-15')).toMatchObject({ status: 'partial', reason: 'write_failed', writes: null, differences: null });
+  });
+  it('a partial night inside the lookback is worked once a run, never again as an older one', async () => {
+    quiet();
+    const f = makeFakeDb(completeNights(DEC.slice(0, 4)));
+    const fetch = fakeFetch({ '2026-12-15': bulkFile('2026-12-15') });
+    let t = 0;
+    await run(f, fetch, WED, { clockMs: () => { t += 30_000; return t; } });
+    const second = await run(f, fetch, '2026-12-16T11:15:00Z');
+    expect(second.resumed).toEqual([]);
+    expect(second.nights.map((n) => n.session)).toEqual(['2026-12-15']);
+  });
 });

@@ -15,7 +15,7 @@
 // (dotted paths), so a row can see a mask that leaves out a field the code then reads.
 // create on an existing document throws { code: 6 } (ALREADY_EXISTS); update on a missing one throws { code: 5 }.
 // Every stored value is a deep copy, so a caller can never change the store by holding an object. `log` lists every
-// write; `reads` counts reads. `failWrites` makes the next transaction's commit throw.
+// write; `reads` counts reads. `failWrites` makes the next transaction's commit throw, with `failMessage`.
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
@@ -57,7 +57,7 @@ function setPath(target, dotted, value) {
 export function makeFakeDb(initial = {}) {
   const docs = new Map(Object.entries(initial).map(([k, v]) => [k, clone(v)]));
   const log = [];
-  const state = { reads: 0, failWrites: 0 };
+  const state = { reads: 0, failWrites: 0, failMessage: 'UNAVAILABLE: commit failed' };
 
   const snapOf = (path, mask = null) => {
     state.reads += 1;
@@ -126,7 +126,7 @@ export function makeFakeDb(initial = {}) {
       const result = await fn(tx);
       if (state.failWrites > 0) {
         state.failWrites -= 1;
-        throw err(14, 'UNAVAILABLE: commit failed');
+        throw err(14, state.failMessage);
       }
       // All or nothing, as a commit is: every write is checked before any is applied.
       const exists = new Set();

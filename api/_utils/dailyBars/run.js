@@ -27,7 +27,9 @@
 //
 // THE LOG. Every run writes ONE line, `[dailyBars] run {...}`: the target, the downloads, and each night worked with
 // its outcome and reason (Phase 0: "a failed night is seen in the night's status, in a one-line log, and in the
-// morning count"). A stock-write failure also writes its own line. Neither carries the key, a URL or a vendor body.
+// morning count"). A run the store stops with a throw still writes it, with status `threw` and the nights worked
+// before the throw (the cron then answers 500). A stock-write failure also writes its own line. Neither carries the
+// key, a URL or a vendor body.
 
 import { getSessionForDate, getPreviousSessionDate } from '../marketSchedule.js';
 import { toEtParts } from '../marketDataCache.js';
@@ -123,20 +125,27 @@ function logRun(summary) {
  *   fetchImpl?: Function, budgetMs?: number }} args
  */
 export async function runDailyBars(args) {
-  const summary = await runNights(args);
-  logRun(summary);
-  return summary;
+  // what the run has done so far, so a throw still leaves its line
+  const progress = { status: 'threw', target: null, downloads: 0, nights: [] };
+  let summary = null;
+  try {
+    summary = await runNights(args, progress);
+    return summary;
+  } finally {
+    logRun(summary ?? progress);
+  }
 }
 
-async function runNights({ db, apiKey, now = () => new Date(), handlerStartMs = Date.now(), clockMs = () => Date.now(), fetchImpl, budgetMs = RUN_BUDGET_MS }) {
+async function runNights({ db, apiKey, now = () => new Date(), handlerStartMs = Date.now(), clockMs = () => Date.now(), fetchImpl, budgetMs = RUN_BUDGET_MS }, progress) {
   const deadlineMs = handlerStartMs + budgetMs;
   const target = latestFetchableSession(now());
   if (!target.ok) return { status: 'calendar_missing', target: null, sessions: [], downloads: 0, nights: [] };
+  progress.target = target.session;
   const sessions = lookbackSessions(target.session);
   const held = await readNights(db, sessions);
   const older = (await readPartialNights(db, RESUME_OLDER_LIMIT)).filter((s) => s < sessions[0]);
   const pending = [...sessions.filter((s) => held.get(s)?.status !== 'complete'), ...older];
-  const nights = [];
+  const nights = progress.nights;
   let downloads = 0;
   // recordNight declines to write over a night already complete (another run finished it): the outcome says so.
   const record = async (session, night, entry) => {
@@ -150,6 +159,7 @@ async function runNights({ db, apiKey, now = () => new Date(), handlerStartMs = 
       if (downloads >= MAX_DOWNLOADS_PER_RUN) { nights.push({ session, outcome: 'deferred', reason: 'download_cap' }); continue; }
       if (clockMs() > deadlineMs - DOWNLOAD_RESERVE_MS) { nights.push({ session, outcome: 'deferred', reason: 'deadline' }); continue; }
       downloads += 1;
+      progress.downloads = downloads;
       let download;
       try {
         download = await downloadSessionFile({ session, apiKey, fetchImpl, now });

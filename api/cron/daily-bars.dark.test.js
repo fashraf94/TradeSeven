@@ -10,16 +10,14 @@
 // DEPENDENCY-SURFACE GUARD (BUILD_RULES §4): this file's REAL, unmocked import of the cron is the runtime guard for the
 // library's import graph, src/config/dailyBarsFlags.js and src/utils/marketCalendar.js included. Never mock it.
 
+// Nothing of the guarded graph is imported at the top of this file: the switch's module too is imported only after the
+// spies, so an import-time read or print in it is caught as well.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getApps } from 'firebase-admin/app';
-import { DAILY_BARS_ENABLED } from '../../src/config/dailyBarsFlags.js';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('the switch off, unmocked', () => {
-  it('ships off', () => {
-    expect(DAILY_BARS_ENABLED).toBe(false);
-  });
   it('importing the cron and calling it takes no handle, makes no request, never reads the key and prints nothing', async () => {
     const fetchSpy = vi.fn(async () => { throw new Error('no request may leave'); });
     vi.stubGlobal('fetch', fetchSpy);
@@ -35,6 +33,9 @@ describe('the switch off, unmocked', () => {
     });
     try {
       const appsBefore = getApps().length;
+      vi.resetModules();
+      const { DAILY_BARS_ENABLED } = await import('../../src/config/dailyBarsFlags.js');
+      expect(DAILY_BARS_ENABLED).toBe(false); // ships off
       const { default: handler } = await import('./daily-bars.js');
       const r = { statusCode: null, body: null };
       r.status = (c) => { r.statusCode = c; return r; };

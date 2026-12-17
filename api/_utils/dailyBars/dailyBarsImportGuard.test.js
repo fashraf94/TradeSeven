@@ -133,6 +133,8 @@ describe('the game is untouched (rule 3)', () => {
 });
 
 describe('inside the library (rules 5 and 10)', () => {
+  // the task's code that runs: the library, the cron and the probe (their tests excluded)
+  const taskCode = () => [...libFiles(), ...FILES.filter((f) => f.path === 'api/cron/daily-bars.js' || f.path === 'scripts/daily-bars-probe.mjs')];
   it('only constants.js names the vendor\'s host; only fetch.js reads it and builds the key into an address', () => {
     expect(libFiles().filter((f) => /eodhd\.com/i.test(f.text)).map((f) => f.path)).toEqual(['api/_utils/dailyBars/constants.js']);
     expect(FILES.find((f) => f.path === `${LIB}fetch.js`).text).toMatch(/VENDOR_BASE/);
@@ -143,6 +145,8 @@ describe('inside the library (rules 5 and 10)', () => {
   });
   it('the library logs in run.js only: the run\'s one line (sessions, outcomes, counts) and a write failure\'s session and error name', () => {
     const logs = libFiles().flatMap((f) => [...f.text.matchAll(/console\.(\w+)\(([^\n]*)/g)].map((m) => [f.path, m[1], m[2]]));
+    // nothing writes to the process's streams directly, around the census
+    expect(taskCode().filter((f) => /process\s*\.\s*(?:stdout|stderr)|\bwriteSync\s*\(\s*[12]\b/.test(f.text) && f.path !== 'scripts/daily-bars-probe.mjs').map((f) => f.path)).toEqual([]);
     expect(logs).toEqual([
       [`${LIB}run.js`, 'log', '`${LOG_PREFIX} run ${JSON.stringify({ status: summary.status, target: summary.target, downloads: summary.downloads, nights })}`);'],
       [`${LIB}run.js`, 'error', "`${LOG_PREFIX} stock writes failed`, JSON.stringify({ session, name: String(err?.name ?? 'Error').slice(0, 40) }));"],
@@ -150,8 +154,16 @@ describe('inside the library (rules 5 and 10)', () => {
     // the run line's nights carry only these fields
     expect(FILES.find((f) => f.path === `${LIB}run.js`).text).toContain('const nights = summary.nights.map((n) => ({ session: n.session, outcome: n.outcome, reason: n.reason ?? null, bars: n.bars ?? null, lacked: n.lacked ?? null }));');
   });
-  // the task's code that runs: the library, the cron and the probe (their tests excluded)
-  const taskCode = () => [...libFiles(), ...FILES.filter((f) => f.path === 'api/cron/daily-bars.js' || f.path === 'scripts/daily-bars-probe.mjs')];
+  it('the cron reads the vendor key in one place: inside the handler, after the switch is checked', () => {
+    const text = FILES.find((f) => f.path === 'api/cron/daily-bars.js').text;
+    const reads = [...text.matchAll(/EODHD_API_KEY/g)].map((m) => m.index);
+    const handlerAt = text.indexOf('export default async function handler(');
+    const switchAt = text.indexOf('if (!dailyBarsFlagOn()) return res.status(200).json({ skipped: true });');
+    expect(reads).toHaveLength(1);
+    expect(handlerAt).toBeGreaterThan(-1);
+    expect(switchAt).toBeGreaterThan(handlerAt);
+    expect(reads[0]).toBeGreaterThan(switchAt);
+  });
   it('no model call and no search: no model or search client is named, in the library, the cron or the probe', () => {
     const CLIENTS = /anthropic|openai|@google\/genai|gemini|exa\.ai|perplexity|tavily|serpapi|claudeClient|callModel/i;
     expect(taskCode()).toHaveLength(libFiles().length + 2);
