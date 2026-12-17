@@ -25,6 +25,11 @@
 //   - the switch 'allowlist', for a player who is not on the allowlist;
 //   - the switch 'off', on a database that throws when it is touched at all: the `plan` and `form` requests answer as
 //     on the golden, so they made no read.
+//
+// Beta task 2.2, session 2 (the event record; ruling Q-E of 16 Dec 2026): the setup's two forms, run with the switch on,
+// now write their entries to the event record, which main never had. So the stored documents are compared WITHOUT the
+// record's documents (their keys under IDEA_EVENTS_COLLECTION), and a row of its own finds that the setup wrote some and
+// the requests with the switch off wrote none, not one entry read or written. The golden file stays main's.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -80,6 +85,9 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
 const { default: handler } = await import('./shared-research.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { planOf } = await import('../_utils/ideaPlans/model.js');
+const { IDEA_EVENTS_COLLECTION } = await import('../_utils/ideaEvents/model.js');
+/** A document of the event record (beta task 2.2, session 2), which the golden's `docs` leaves out (ruling Q-E). */
+const isEventKey = (key) => key.startsWith(`${IDEA_EVENTS_COLLECTION}/`);
 
 const GOLDEN = new URL('./__fixtures__/planOff.main.json', import.meta.url);
 const NOW = '2026-12-16T19:00:00.000Z';
@@ -198,6 +206,8 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   env.store.set(`ideaPlans/${STRANGER_PLAN}`, { ...built.plan, planId: STRANGER_PLAN, userId: 'u2', source: { ...built.plan.source, sessionId: STRANGER_PLAN } });
   Object.assign(state, { form, allowlisted });
   seen = { headers: {}, logs: {} };
+  const eventsAtSetup = [...env.store.keys()].filter(isEventKey).sort();
+  const eventDocsAtSetup = JSON.stringify(eventsAtSetup.map((k) => env.doc(k)));
   const reads0 = env.reads.length;
   const writes0 = env.writes.length;
   const answers = {};
@@ -205,8 +215,14 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   const actionReads = env.reads.slice(reads0);
   const actionWrites = env.writes.slice(writes0);
   for (const [name, query] of GETS(a)) answers[name] = await send(name, 'get', query);
-  const docs = Object.fromEntries([...env.store.keys()].sort().map((k) => [k, env.doc(k)]));
-  return JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs }));
+  const docs = Object.fromEntries([...env.store.keys()].filter((k) => !isEventKey(k)).sort().map((k) => [k, env.doc(k)]));
+  const eventsAtEnd = [...env.store.keys()].filter(isEventKey).sort();
+  // the event record, apart from the golden: what the setup wrote, and what the requests and reads did to it
+  const events = {
+    atSetup: eventsAtSetup, atEnd: eventsAtEnd, docsUnchanged: JSON.stringify(eventsAtEnd.map((k) => env.doc(k))) === eventDocsAtSetup,
+    touched: [...env.reads.slice(reads0), ...env.writes.slice(writes0)].filter(([, path]) => typeof path === 'string' && path.startsWith(IDEA_EVENTS_COLLECTION)),
+  };
+  return { ...JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs })), events };
 }
 
 /** The same requests on a database that throws when touched (the setup's forms are not needed: no request reaches one). */
@@ -224,7 +240,8 @@ afterEach(() => { vi.useRealTimers(); Object.assign(state, { form: 'allowlist', 
 
 describe('the switch off (rule 4): the plan action answers as an unknown action, and nothing else moves', () => {
   it('the golden is a real run: two forms completed, a plan stored, every request refused as unknown, nothing read or written', async () => {
-    const now = await runAll();
+    const { events, ...now } = await runAll(); // the event record is not the golden's (ruling Q-E)
+    expect(events.atSetup.length).toBeGreaterThan(0);
     if (process.env.GENERATE_PLAN_OFF_GOLDEN === '1') writeFileSync(GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
     const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
     expect(g.docs[`ideaPlans/${g.ids.a}`]).toMatchObject({ schema: 'fantasytrades.plan/1', status: 'following', rev: 1 });
@@ -252,6 +269,17 @@ describe('the switch off (rule 4): the plan action answers as an unknown action,
   it("the switch 'allowlist', for a player not on the allowlist: equal to the golden", async () => {
     const now = await runAll({ form: 'allowlist', allowlisted: false });
     expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
+  });
+  it.each([
+    ['off', true],
+    ['allowlist', false],
+  ])("the event record (beta task 2.2, session 2): the setup wrote entries; with the switch '%s' (on the allowlist: %s) nothing was read or written there", async (form, allowlisted) => {
+    const { events } = await runAll({ form, allowlisted });
+    // the setup's two ticker forms, with the switch on: opened, chosen by ticker, one step, ended complete (not vacuous)
+    expect(events.atSetup).toHaveLength(8);
+    expect(events.atEnd).toEqual(events.atSetup);
+    expect(events.docsUnchanged).toBe(true);
+    expect(events.touched).toEqual([]);
   });
   it('on a database that throws when touched, every plan and form request answers as on the golden: no read was made', async () => {
     const now = await runUntouchable();

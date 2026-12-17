@@ -93,6 +93,10 @@ import { peerMapPeersOf, peerMapSymbolsOf } from '../_utils/sharedResearch/peerM
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
 // beta task 2.1, the plan file: on the form's own switch
 import { savePlan, listPlans, readPlan, stopPlan } from '../_utils/ideaPlans/store.js';
+// beta task 2.2, session 2: the event record's builders, handed to the six writers on the form's own actions only
+import {
+  openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf,
+} from '../_utils/ideaEvents/model.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
 import { universeOf, universeStampFor, isResearchSession } from '../_utils/sharedResearch/sessionUniverse.js';
@@ -1097,6 +1101,16 @@ async function handleForm(body, res, ctx) {
   throw refuse(400, 'invalid_request');
 }
 
+// ── the event record (beta task 2.2, session 2) ──
+//
+// The form's paths hand each writer a builder of its entries (ideaEvents/model.js), called inside the writer's
+// transaction with the session it read (owner-checked) and the form it writes: the player's id is the gate's verified
+// uid, never a body field. A step's attempt is the start time beginStep stored on the session, so a retried transaction
+// builds the same entries and a re-run of a failed step builds new ones. Every time an entry holds is fixed before its
+// transaction. Only the form's actions (FORM_ACTIONS, on the form's switch) pass a builder: the switch off, no writer is
+// handed one, and nothing is written to the record.
+const attemptOf = (s) => s?.lastStep?.startedAt ?? null;
+
 /** Open: the player's words read as a ticker or a sentence (a ticker off the session's list stops here, at no cost). */
 async function openForm(body, res, { db, uid }) {
   const nowIso = new Date().toISOString();
@@ -1119,6 +1133,7 @@ async function openForm(body, res, { db, uid }) {
     exchanges: [playerExchange], findings, nowIso, method: selected.stamp, thesis: null, universe: stamp,
     // beta task 1.5: a sentence's first step is its read (a ticker skips it, at no cost)
     form: awaitingReadOf(openingFormOf({ text, input, universe, names, nowIso })),
+    events: (session) => openedEventsOf({ userId: uid, session, at: nowIso }),
   });
   return formAnswer(res, db, { session: opened.session, record: opened.record, day: opened.day, replay: opened.replay === true });
 }
@@ -1171,9 +1186,16 @@ async function stepForm(body, res, { db, uid }) {
     },
     nowIso: atIso,
   });
-  const failed = async (status, reason, { turn = null, retrievalTally = null, refundCall = false } = {}) => {
+  // `checked`: the step's checks, when it failed after them (its save lost): what they took out goes on its entry
+  const failed = async (status, reason, { turn = null, retrievalTally = null, refundCall = false, checked = null } = {}) => {
     const atIso = new Date().toISOString();
-    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall, formFailed: formFailedOf(reason, turn, retrievalTally, atIso) });
+    const elapsedMs = Date.now() - t0;
+    await failStep(db, {
+      uid, sessionId, stepId, reason, nowIso: atIso, refundCall, formFailed: formFailedOf(reason, turn, retrievalTally, atIso),
+      events: (s, after) => failedStepEventsOf({
+        userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason, turn, retrieval: retrievalTally, universe, elapsedMs, query, checked,
+      }),
+    });
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
     }
@@ -1207,7 +1229,13 @@ async function stepForm(body, res, { db, uid }) {
   });
   if (!fit.ok) {
     const atIso = new Date().toISOString();
-    await failStep(db, { uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: atIso, refundCall: true, formFailed: formFailedOf('prompt_too_large', null, retrievalTally, atIso) });
+    const elapsedMs = Date.now() - t0;
+    await failStep(db, {
+      uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: atIso, refundCall: true, formFailed: formFailedOf('prompt_too_large', null, retrievalTally, atIso),
+      events: (s, after) => failedStepEventsOf({
+        userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason: 'prompt_too_large', retrieval: retrievalTally, universe, elapsedMs, query,
+      }),
+    });
     if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
     throw refuse(400, 'prompt_too_large');
   }
@@ -1306,12 +1334,15 @@ async function stepForm(body, res, { db, uid }) {
       uid, sessionId, stepId, findings: checked.findings, summary: null, expectedRev: (record.summaryRevisions ?? []).length,
       turn: { elapsedMs: turn.elapsedMs, usage: turn.usage }, partnerExchange, retrieval: retrievalTally, query, nowIso: persistIso,
       formUpdate: () => nextForm,
+      events: (s, after) => stepEventsOf({
+        userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: persistIso, turn, retrieval: retrievalTally, universe, elapsedMs: step.elapsedMs, query, checked,
+      }),
     });
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
     const cancellation = code === 'summary_conflict' || err?.extra?.cancellation === true;
-    if (cancellation || err?.researchRecord) return failed(409, code, { turn, retrievalTally });
-    return failed(500, 'persist_failed', { turn, retrievalTally });
+    if (cancellation || err?.researchRecord) return failed(409, code, { turn, retrievalTally, checked });
+    return failed(500, 'persist_failed', { turn, retrievalTally, checked });
   }
   const pending = captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn, retrieval: retrievalTally, outcome: 'completion', notes: checked.notes.map((n) => n.code) }));
   return formAnswer(res, db, { session: saved.session, record: saved.record, day, extra: { changed: { findings: checked.findings.length } } }, pending, settleBy);
@@ -1375,6 +1406,7 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     saved = await recordRead(db, {
       uid, sessionId, stepId, turn: turn ? { ok: turn.ok === true, elapsedMs: turn.elapsedMs, usage: turn.usage } : null, partnerExchange,
       refundCall: turn === null, nowIso: persistIso, formUpdate: () => nextForm,
+      events: (s, after) => readEventsOf({ userId: uid, session: s, after, stepId, attempt: attemptOf(s), at: persistIso, turn, elapsedMs: route.elapsedMs }),
     });
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
@@ -1385,7 +1417,11 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     // stays in the form's cost (Q-F, as ruling R1 keeps a failed step's) and in the record's telemetry (review DWA-7)
     const lostCost = Number.isFinite(turn?.costUsd) ? turn.costUsd : 0;
     const keepCost = lostCost > 0 ? (f) => ({ ...f, costUsd: Math.round((f.costUsd + lostCost) * 1e6) / 1e6 }) : null;
-    await failStep(db, { uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null, formFailed: keepCost });
+    const elapsedMs = Date.now() - t0;
+    await failStep(db, {
+      uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null, formFailed: keepCost,
+      events: (s, after) => failedStepEventsOf({ userId: uid, session: s, after, kind: 'read', stepId, attempt: attemptOf(s), at: atIso, reason, turn, elapsedMs }),
+    });
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
     }
@@ -1405,12 +1441,14 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
 // lists the player's plans, `read` reads one whole, `stop` stops following one. It is admitted on exactly the form's
 // condition (FORM_ACTIONS below: one admission for both); with the switch off it answers exactly as an unknown action
 // does, and no GET reads a plan. The player's id is the gate's verified uid; no body field is read as an id. Every read
-// and write is the plan store's (ideaPlans/store.js): no model call and no search.
+// and write is the plan store's (ideaPlans/store.js): no model call and no search. Save and stop each hand their writer
+// the plan's entry (beta task 2.2, session 2), at the time the plan holds.
 
 async function handlePlan(body, res, { db, uid }) {
   if (body.op === 'save') {
     if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
-    const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso: new Date().toISOString() });
+    const nowIso = new Date().toISOString();
+    const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso, events: (plan) => [planFollowedEventOf({ userId: uid, plan, at: nowIso })] });
     return answer(res, 200, { plan: saved.plan, ...(saved.replay ? { replay: true } : {}) });
   }
   if (body.op === 'list') return answer(res, 200, await listPlans(db, { uid }));
@@ -1420,7 +1458,8 @@ async function handlePlan(body, res, { db, uid }) {
   }
   if (body.op === 'stop') {
     if (!isHostId(body.planId) || !Number.isInteger(body.rev) || body.rev < 1) throw refuse(400, 'invalid_request');
-    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso: new Date().toISOString() });
+    const nowIso = new Date().toISOString();
+    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso, events: (plan) => [planStoppedEventOf({ userId: uid, plan, at: nowIso })] });
     return answer(res, 200, { plan: stopped.plan, ...(stopped.replay ? { replay: true } : {}) });
   }
   throw refuse(400, 'invalid_request');
