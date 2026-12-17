@@ -1452,6 +1452,28 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 2.3, the player's monthly limit (session 1; build record
+    // docs/audits/20261217_SPEND_CAP_SESSION1_BUILD.md): playerSpend/{uid} is one
+    // player's monthly ledger, playerSpend/{uid}/ops/{opId} its reservations, and
+    // playerSpendConfig/{doc} the master switch for paid calls. All three are read
+    // and written only by the server through the Admin SDK, inside transactions.
+    // Nothing in them is readable or writable from the client, the owner included
+    // (the build prompt's rule 9). A block on a document does not cover its
+    // subcollection, so the reservations have their own. These blocks equal the
+    // default deny below, so deploying them changes nothing live. Proven by
+    // test/rules/playerSpendDenials.rules.mjs (npm run test:rules).
+    match /playerSpend/{uid} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
+    match /playerSpend/{uid}/ops/{opId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
+    match /playerSpendConfig/{doc} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // ═══════════════════════════════════════════
     // AGENT LEARNING SYSTEM — L1 Foundation (DARK-INERT)
     // Architecture V1.3 (FROZEN), T13: learning evidence is a
