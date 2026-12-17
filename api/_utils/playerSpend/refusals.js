@@ -3,8 +3,10 @@
 // HOW MANY STEPS THE LEDGER REFUSED, BY CODE AND MONTH (beta task 2.3, session 2; the founder's answer 1 to session 1's
 // questions). A refused reservation still writes nothing inside its transaction (rule 3) and keeps its one log line.
 // Beside it, after a refusal for lack of room (month_limit) or a stopped switch (paid_calls_stopped), the form's caller
-// makes ONE separate best-effort write here: outside any transaction, one attempt with a short deadline, adding one to
-// the count for that code in the player's month. Logs are short-lived; this count sizes the launch figure.
+// makes ONE separate best-effort write here: outside any transaction, one call with no retry of our own and a short
+// deadline, adding one to the count for that code in the player's month. Logs are short-lived; this count sizes the
+// launch figure. The SDK itself may resend the write's commit after a transport error (UNAVAILABLE, RESOURCE_EXHAUSTED),
+// so a refusal whose first commit landed unacknowledged can be counted twice: the count can run high, never low.
 //
 //   playerSpendRefusals/{month}_{uid}   { v, uid, month, counts: { month_limit?, paid_calls_stopped? }, updatedAt }
 //
@@ -18,7 +20,7 @@ import { isInstant, spendMonthOf } from './money.js';
 export const PLAYER_SPEND_REFUSALS_COLLECTION = 'playerSpendRefusals';
 /** The codes counted: no room, and a stopped (or malformed) switch. Every other refusal is logged only. */
 export const COUNTED_REFUSAL_CODES = Object.freeze(['month_limit', 'paid_calls_stopped']);
-/** How long the one attempt is waited for before it is called unconfirmed (and logged). */
+/** How long the one call is waited for before it is called unconfirmed (and logged); the write itself may land later. */
 export const REFUSAL_COUNT_DEADLINE_MS = 1_500;
 export const REFUSAL_COUNT_VERSION = 1;
 

@@ -152,6 +152,6 @@ export async function readPlayerSpendMonth(db, { uid, month, limits = PLAYER_SPE
   return {
     ...monthViewOf({ uid, month, ledger, ops: snap.docs.map((d) => d.data()), set: limits }),
     refusals,
-    refusalsNote: 'counted, best-effort, outside the refused transaction: month_limit and paid_calls_stopped (refusals.js); every refusal is also logged as PLAYER_SPEND_REFUSED',
+    refusalsNote: 'counted, best-effort, outside the refused transaction: month_limit and paid_calls_stopped (refusals.js); each counted refusal is also logged as PLAYER_SPEND_REFUSED',
   };
 }

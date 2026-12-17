@@ -21,14 +21,18 @@ const MODULES = ['limits.js', 'money.js', 'switch.js', 'ledger.js', 'store.js', 
 const SKIP = new Set(['node_modules', 'dist', '.git', 'coverage', '.vercel', '.claude']);
 const posix = (p) => p.split(sep).join('/');
 
-/** Who may import the ledger (session 2): its one caller's two modules, then the tests that hold them. */
-const IMPORTERS = [
-  'api/_utils/sharedResearch/store.js', // beginStep reserves; recordStep, recordRead and failStep settle or release
-  'api/forge/shared-research.js', // the refusal counts (refusals.js), outside any transaction
-  'api/_utils/sharedResearch/formSpend.test.js', // the maxima the ledger prices for each step kind
-  'api/_utils/sharedResearch/store.spend.test.js', // the four writers' ledger calls, on the race double
-  'api/forge/shared-research.formSpend.route.test.js', // the route's reservations, refusals, ceiling and counts
-].sort();
+/**
+ * Who may import the ledger (session 2), and WHICH of its modules each may name (review SC-3: a file pinned without its
+ * modules would let the route take the ledger's store and make a second caller): its one caller's two modules, then the
+ * tests that hold them.
+ */
+const IMPORTERS = {
+  'api/_utils/sharedResearch/store.js': ['store'], // beginStep reserves; recordStep, recordRead and failStep settle or release
+  'api/forge/shared-research.js': ['refusals'], // the refusal counts, outside any transaction; never the ledger itself
+  'api/_utils/sharedResearch/formSpend.test.js': ['ledger', 'limits', 'money'], // the maxima the ledger prices for each step kind
+  'api/_utils/sharedResearch/store.spend.test.js': ['limits', 'money', 'store'], // the four writers' ledger calls, on the race double
+  'api/forge/shared-research.formSpend.route.test.js': ['limits', 'money', 'store'], // the route's reservations, refusals, ceiling and counts
+};
 
 function sourcesUnder(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -44,10 +48,19 @@ describe('the ledger\'s importers: the research form\'s caller only (session 2)'
   it('under api/, src/, scripts/ and test/, only the form\'s writers, its route and their tests name a module of the ledger, but the ledger\'s own', () => {
     const files = ['api', 'src', 'scripts', 'test'].flatMap((d) => sourcesUnder(join(ROOT, d)));
     expect(files.length).toBeGreaterThan(1000);
-    const NAMES = /playerSpend\/(limits|money|switch|ledger|store|refusals)(\.js)?['"`]/;
-    const importers = files.filter((f) => !posix(relative(ROOT, f)).startsWith('api/_utils/playerSpend/')).filter((f) => NAMES.test(readFileSync(f, 'utf8')));
-    expect(importers.map((f) => posix(relative(ROOT, f))).sort()).toEqual(IMPORTERS);
+    const NAMES = /playerSpend\/(limits|money|switch|ledger|store|refusals)(\.js)?['"`]/g;
+    const named = {};
+    for (const f of files.filter((x) => !posix(relative(ROOT, x)).startsWith('api/_utils/playerSpend/'))) {
+      const modules = [...new Set([...readFileSync(f, 'utf8').matchAll(NAMES)].map((m) => m[1]))].sort();
+      if (modules.length) named[posix(relative(ROOT, f))] = modules;
+    }
+    expect(named).toEqual(IMPORTERS);
   }, 60_000); // a walk of every source file: seconds on a cold or busy disk
+  it('the scan sees every module a file names, each once (the walk is alive)', () => {
+    const NAMES = /playerSpend\/(limits|money|switch|ledger|store|refusals)(\.js)?['"`]/g;
+    const src = "import a from '../_utils/playerSpend/refusals.js';\nimport { b } from '../_utils/playerSpend/store.js';\nconst c = await import('../_utils/playerSpend/store.js');";
+    expect([...new Set([...src.matchAll(NAMES)].map((m) => m[1]))].sort()).toEqual(['refusals', 'store']);
+  });
 });
 
 describe('what the ledger\'s modules hold, read from their sources', () => {

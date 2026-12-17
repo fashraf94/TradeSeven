@@ -14,7 +14,8 @@
 //     can hold, its fixed system prompt and the player's words at their stored cap, which formSpend.test.js renders at
 //     its largest and holds under FORM_READ_MAX_BYTES. A token holds at least one byte, so bytes bound tokens. To
 //     that: the schema's own bytes, and OUTPUT_FORMAT_ALLOWANCE_TOKENS for what the API adds
-//     to a structured-output request (Phase 0 section 3: a bound from 1,740 recorded calls, not a published figure);
+//     to a structured-output request (the Phase 0 report, section 3, outside the repo and restated in session 2's build
+//     record: a bound from 1,740 recorded calls, not a published figure);
 //   - the output ceiling of its kind: FORM_STEP_OUTPUT_TOKENS, or FORM_READ_OUTPUT_TOKENS for the read;
 //   - FORM_CALL_ATTEMPTS attempts: runTurn retries once on a transport error, and a retried call may be billed twice
 //     (a network error says nothing about whether the first request was billed), so both are set aside;
@@ -165,6 +166,20 @@ export function settlementOf({ turn = null, search = null } = {}) {
 export function failureCloseOf({ turn = null, search = null } = {}) {
   if (turn && ledgerUsageOf(turn.usage) === null) return { close: 'open' };
   return settlementOf({ turn, search });
+}
+
+/**
+ * How a step's reservation closes when its request throws after beginStep and before a writer took the step (review
+ * SA-1, SB-2), from what the request had STARTED, never from what it returned: no search and no call started, a
+ * release; a search started and no call, the search settled (at its set-aside when it threw before it answered); a call
+ * that returned, settled as failStep would (its usage known) or left open (unknown); a call that threw before it
+ * returned, left open: it may have been billed, so the sweep charges its maximum (the go's item 5).
+ * @param {{ searched: boolean, search: object|null, called: boolean, turn: object|null }} spent
+ * @returns {{ close: 'release' } | { close: 'settle', attempts, searches } | { close: 'open' }}
+ */
+export function thrownCloseOf({ searched = false, search = null, called = false, turn = null } = {}) {
+  if (called && !turn) return { close: 'open' };
+  return failureCloseOf({ turn: called ? turn : null, search: searched ? (search ?? { error: 'threw' }) : null });
 }
 
 /**

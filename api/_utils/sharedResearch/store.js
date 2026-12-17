@@ -26,8 +26,9 @@
 //   equippedListOf / readEquippedList             the list equip replaces (B6c X-9, Q-3; Q-4's saved-session read)
 //
 // The player's monthly ledger (beta task 2.3, session 2): beginStep, recordStep, recordRead and failStep each take one
-// optional argument, `spend`, which the route hands on the research form's step only. With it, each makes ONE ledger
-// call (playerSpend/store.js) in its own transaction, in this order: the writer's own reads and checks; the form it
+// optional argument, `spend`, which the route hands on the research form's step only. With it, each makes at most ONE
+// ledger call (playerSpend/store.js) in its own transaction (none on a replay, a refusal before it, or a failure left
+// open), in this order: the writer's own reads and checks; the form it
 // writes; appendEventsIn (its reads); THE ONE LEDGER CALL (its reads, then its writes); the writer's own writes;
 // write(). beginStep reserves the step's maximum (formSpend.js), and a refusal throws before any write, so no quota,
 // lastStep, form or entry is written; recordStep and recordRead settle at the real charge, or release a read that made
@@ -76,7 +77,7 @@ import { EXPLORE_RECORD_KIND } from '../../../src/constants/sharedResearch.js';
 import { FORM_SHAPE, FORM_STEP_MAX } from '../../../src/constants/sharedResearch.js';
 import { appendEventsIn, eventGapPatchOf } from '../ideaEvents/store.js';
 import { reservePlayerSpend, settlePlayerSpend, releasePlayerSpend } from '../playerSpend/store.js';
-import { FORM_SPEND_LINE, formReservationOf, formSpendOpIdOf, settlementOf, failureCloseOf, formSpendRefusalOf } from './formSpend.js';
+import { FORM_SPEND_LINE, formReservationOf, formSpendOpIdOf, settlementOf, failureCloseOf, thrownCloseOf, formSpendRefusalOf } from './formSpend.js';
 import {
   EXPLORE_OPEN_READ, EXPLORE_ENDED_READ, EXPLORE_RECORDS_READ, sessionsToReadOf, sessionsByIdOf, livePerStoryOf, lastPerStoryOf, exploreItemsOf,
 } from './explore.js';
@@ -843,7 +844,15 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
     const etDate = etDateOf(nowIso);
     const write = db.runTransaction(async (tx) => {
       const s = dataOf(await tx.get(ref));
-      if (!isOwnedSession(s, uid) || s.lastStep?.stepId !== stepId || s.lastStep?.status !== 'running') return 'skipped';
+      if (!isOwnedSession(s, uid)) return 'skipped';
+      if (s.lastStep?.stepId !== stepId || s.lastStep?.status !== 'running') {
+        // beta task 2.3, session 2 (review SB-1, SD-7): the step is no longer this request's to fail (its own save landed,
+        // or a later run of the step took it), but the reservation its own attempt made is still this request's to close,
+        // by that attempt, as item 5 says. Its one ledger call, after the session read; nothing else is written. A save
+        // that landed settled it already: the same settlement again is answered as a replay, and nothing is written.
+        if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt: spend.attempt, nowIso, close: failureCloseOf(spend) });
+        return 'skipped';
+      }
       const started = typeof s.lastStep?.startedAt === 'string' ? etDateOf(s.lastStep.startedAt) : null;
       const refund = refundCall && started === etDate; // a call counted on another ET day is never refunded into today
       const playerSnap = refund ? await tx.get(quotaRefOf(db, uid)) : null;
@@ -871,6 +880,41 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
     return out !== 'unconfirmed';
   } catch (err) {
     console.error('[shared-research] step failure not noted:', err?.message || err);
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Beta task 2.3, session 2 (review SA-1, SB-2): THE RESERVATION OF A FORM STEP WHOSE REQUEST THREW after beginStep and
+ * before a writer took the step (a store read that failed, before or after the call). `spend` is what the request had
+ * started (formSpend.js thrownCloseOf): a release, a settlement, or nothing (a call that threw stays open). Its own
+ * transaction, one attempt, under the failure write's deadline: the session read for its owner, then the one ledger
+ * call; it writes nothing of its own, so the session, the form, the entries and the counts are exactly as they were (the
+ * step stays running, as on main, until it goes stale). Never throws: a failure is logged and leaves the reservation
+ * open, charged at its maximum by the sweep, as a failStep that fails does (the go's item 5).
+ */
+export async function closeThrownFormStep(db, { uid, sessionId, stepId, attempt, nowIso, spend, deadlineMs = TURN_OUTCOME_DEADLINE_MS }) {
+  let timer = null;
+  try {
+    const close = thrownCloseOf(spend);
+    if (close.close === 'open') return false;
+    const ref = sessionRefOf(db, sessionId);
+    const write = db.runTransaction(async (tx) => {
+      const s = dataOf(await tx.get(ref));
+      if (!isOwnedSession(s, uid)) return 'skipped';
+      await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt, nowIso, close });
+      return 'closed';
+    }, { maxAttempts: 1 });
+    const out = await Promise.race([write, new Promise((r) => { timer = setTimeout(() => r('unconfirmed'), deadlineMs); })]);
+    if (out === 'unconfirmed') {
+      write.catch((err) => console.error('[shared-research] late close of a thrown step failed:', err?.message || err));
+      console.error(`[shared-research] the close of a thrown step unconfirmed after ${deadlineMs} ms`);
+    }
+    return out === 'closed';
+  } catch (err) {
+    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${uid} ${sessionId} ${stepId}: the close of a thrown step failed; left open:`, err?.message || err);
     return false;
   } finally {
     if (timer) clearTimeout(timer);

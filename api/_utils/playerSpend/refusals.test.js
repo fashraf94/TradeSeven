@@ -1,8 +1,8 @@
 // api/_utils/playerSpend/refusals.test.js
 //
 // The count of refused steps (beta task 2.3, session 2; the founder's answer 1 to session 1's questions): ONE separate
-// best-effort write, outside any transaction, one attempt with a short deadline, adding one to a count by code and
-// month. It never throws, and its failure is logged only. On a small double that keeps a merge and an increment as
+// best-effort write, outside any transaction, one call with no retry of our own and a short deadline, adding one to a
+// count by code and month. It never throws, and its failure is logged only. On a small double that keeps a merge and an increment as
 // Firestore does, and on one that records the write exactly as it is sent.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -83,11 +83,11 @@ describe('the count of refused steps', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { db, writes } = countsDb({ fail: new Error('UNAVAILABLE: the write failed') });
     await expect(countPlayerSpendRefusal(db, { uid: 'u1', code: 'month_limit', nowIso: DEC, increment })).resolves.toBe(false);
-    expect(writes).toHaveLength(1); // one attempt, never retried
+    expect(writes).toHaveLength(1); // one call, no retry of our own (the SDK's own transport resend is below this double)
     expect(err.mock.calls.map((c) => c[0])).toEqual(['[PlayerSpend] PLAYER_SPEND_REFUSAL_COUNT_FAILED month_limit u1: UNAVAILABLE: the write failed']);
   });
 
-  it('a write not confirmed by its deadline: false at the deadline, logged; its late failure logged too; one attempt', async () => {
+  it('a write not confirmed by its deadline: false at the deadline, logged; its late failure logged too; one call', async () => {
     vi.useFakeTimers();
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     let release;

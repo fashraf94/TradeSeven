@@ -80,6 +80,19 @@ describe('what a step sets aside (the go\'s item 1)', () => {
     expect(FORM_CALL_ATTEMPTS).toBe(2);
   });
 
+  it('one search a step, never retried, as the set-aside assumes (review SC-11): retrieve calls the search once, and queryExa makes one fetch', () => {
+    const retrieval = source('retrieval.js');
+    const retrieveBody = retrieval.slice(retrieval.indexOf('export async function retrieve('));
+    expect(retrieveBody.slice(0, retrieveBody.indexOf('\n}\n')).match(/\bawait search\(/g)).toHaveLength(1);
+    expect(retrieveBody.slice(0, retrieveBody.indexOf('\n}\n'))).not.toMatch(/\b(while|for)\s*\(/);
+    const exa = readFileSync(`${HERE}../../helpers/exaClient.js`, 'utf8').replace(/\r\n/g, '\n');
+    const query = exa.slice(exa.indexOf('export async function queryExa('));
+    const body = query.slice(0, query.indexOf('\n}\n'));
+    expect(body.match(/\bfetch\(/g)).toHaveLength(1);
+    expect(body).not.toMatch(/\b(while|for)\s*\(|retry/i);
+    expect(FORM_SPEND_SEARCHES).toEqual({ read: 0, area: 1, find: 1, link: 1, fill: 1, retry: 0 });
+  });
+
   it('the ledger prices every kind\'s reservation, at two attempts and its searches; the maxima, printed', () => {
     const rows = [];
     for (const kind of FORM_SPEND_KINDS) {

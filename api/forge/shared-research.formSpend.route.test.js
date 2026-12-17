@@ -12,7 +12,10 @@
 //   - the step's request ceiling, in UTF-8 bytes, answers through the existing prompt_too_large path: no call, one log
 //     line of lengths only, the search settled;
 //   - the player's id is the signed-in one: a player id in the body is never read;
-//   - with the form's switch off, nothing under playerSpend is read or written.
+//   - a request that throws after its reservation and before a writer takes the step (a store read that fails) closes
+//     it by what it had started (review SA-1, SB-2); the read's two closers settle what its call cost (review SC-1);
+//   - with the form's switch off, nothing under playerSpend is touched by the route's transactions or stored (the
+//     planOff golden, which sees every read, is the guard for reads; review SC-6).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -24,6 +27,7 @@ import { PARSE_OPTIONS } from '../_utils/filmRoom/__fixtures__/jsSource.js';
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], failGet: null, holdCount: null,
+  failRead: null, failGetOnce: null, waited: [],
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -43,7 +47,7 @@ vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db 
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
 vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
 vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async () => true }));
-vi.mock('@vercel/functions', () => ({ waitUntil: (p) => p }));
+vi.mock('@vercel/functions', () => ({ waitUntil: (p) => { state.waited.push(p); return p; } }));
 /** The step's reservations open in the store right now (the model and the search look at the moment they are called). */
 const openNow = () => [...state.env.store.keys()].filter((k) => /^playerSpend\/[^/]+\/ops\//.test(k)).map((k) => state.env.doc(k)).filter((op) => op.state === 'reserved');
 vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => {
@@ -66,7 +70,9 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
     retrieve: async (args) => {
       state.retrievals.push(args);
       state.atCall.push(['search', openNow().map((op) => ({ uid: op.uid, purpose: op.purpose, line: op.line }))]);
-      return state.retrievalQueue.shift() ?? { items: [], costDollars: 0, elapsedMs: 5, readAt: new Date().toISOString() };
+      const next = state.retrievalQueue.shift();
+      if (typeof next === 'function') return next(args);
+      return next ?? { items: [], costDollars: 0, elapsedMs: 5, readAt: new Date().toISOString() };
     },
   };
 });
@@ -80,7 +86,7 @@ const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { formSpendOpIdOf } = await import('../_utils/sharedResearch/formSpend.js');
 const { reservePlayerSpend } = await import('../_utils/playerSpend/store.js');
-const { OPEN_MAX } = await import('../_utils/playerSpend/limits.js');
+const { OPEN_MAX, SEARCH_SET_ASIDE_USD } = await import('../_utils/playerSpend/limits.js');
 const { usdOf, incurredChargeNanos } = await import('../_utils/playerSpend/money.js');
 const { ledgerWith, lineLimit, reserveLimit, argsOf, priced } = await import('../_utils/playerSpend/__fixtures__/spendFixtures.js');
 
@@ -128,15 +134,20 @@ const FIND = () => turnOk({
 const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
 /**
  * The double under the SDK's rule. Each transaction's operations are logged ([op, path]); `state.failGet` makes one
- * path's read reject; the refusal count's write (outside any transaction) is recorded as sent, merge and increment
- * included, and may be held (`state.holdCount`).
+ * path's read reject in every transaction, `state.failGetOnce` in the next one only; `state.failRead` makes one
+ * path's plain read (outside a transaction) reject; the refusal count's write (outside any transaction) is recorded as
+ * sent, merge and increment included, and may be held (`state.holdCount`).
  */
+const UNAVAILABLE = () => Object.assign(new Error('UNAVAILABLE: the read failed'), { code: 14 });
 function strictDb(db) {
   return {
     ...db,
     collection: (name) => {
       const c = db.collection(name);
-      if (name !== 'playerSpendRefusals') return c;
+      if (name !== 'playerSpendRefusals') {
+        if (!state.failRead?.startsWith(`${name}/`)) return c;
+        return { ...c, doc: (id) => { const ref = c.doc(id); return ref.path === state.failRead ? { ...ref, get: () => Promise.reject(UNAVAILABLE()) } : ref; } };
+      }
       return { ...c, doc: (id) => ({ path: `${name}/${id}`, set: async (data, opts) => { state.counted.push({ path: `${name}/${id}`, data, opts }); if (state.holdCount) await state.holdCount; } }) };
     },
     runTransaction: (fn, opts) => db.runTransaction((tx) => {
@@ -149,7 +160,8 @@ function strictDb(db) {
         get: (ref) => {
           if (wrote) throw new Error(READ_AFTER_WRITE);
           ops.push(['get', ref.path]);
-          if (state.failGet && ref.path === state.failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), { code: 14 }));
+          if (state.failGet && ref.path === state.failGet) return Promise.reject(UNAVAILABLE());
+          if (state.failGetOnce && ref.path === state.failGetOnce) { state.failGetOnce = null; return Promise.reject(UNAVAILABLE()); }
           return tx.get(ref);
         },
         create: w('create'), set: w('set'), update: w('update'), delete: w('delete'),
@@ -178,6 +190,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, env, db: strictDb(env.db),
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], txs: [], failGet: null, holdCount: null,
+    failRead: null, failGetOnce: null, waited: [],
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -227,7 +240,7 @@ describe('every paid call is made with its reservation open, and settled after (
     expect(state.env.doc(LEDGER).open).toEqual({});
   });
 
-  it('a replay of a finished step and the reads make no reservation', async () => {
+  it('a replay of a finished step makes no reservation', async () => {
     const id = await openTicker();
     searched();
     state.turnQueue.push(FILL());
@@ -253,6 +266,106 @@ describe('every paid call is made with its reservation open, and settled after (
     await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
     const second = opsOf().find((o) => o.reservedAt === '2026-12-17T15:05:00.000Z');
     expect(second).toMatchObject({ state: 'settled', chargeUsd: settledCharge() });
+  });
+});
+
+describe('a request that throws after its reservation, before a writer takes the step (review SA-1, SB-2; the go\'s item 5)', () => {
+  /** The step, a read failing where named; the answer is the throw's (a server error), as on main. */
+  const thrown = async (id, stepId = uuid(1)) => {
+    const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId }));
+    expect(r.statusCode).toBe(500);
+    expect(r.body).toMatchObject({ error: 'server_error' });
+    return lines;
+  };
+  /** The close's own transaction: the session read, then the one ledger call, and nothing written but the ledger. */
+  const expectCloseOnly = (ops, id) => {
+    expect(ops[0]).toEqual(['get', `sharedResearchSessions/${id}`]);
+    expect(ops.filter(([op, p]) => op !== 'get' && !isSpend(p))).toEqual([]);
+    expect(ops.filter(([op, p]) => op === 'get' && p === LEDGER)).toHaveLength(1);
+  };
+  it('the day\'s count read fails before anything was made: no search, no call; released; the step left running, as on main', async () => {
+    const id = await openTicker();
+    state.failRead = `sharedResearchQuota/${UID}`;
+    await thrown(id);
+    expect(state.retrievals).toEqual([]);
+    expect(state.turns).toEqual([]);
+    expect(opsOf().map((o) => [o.purpose, o.state, o.chargeUsd])).toEqual([['form_fill', 'released', 0]]);
+    expect(sessionOf(id).lastStep).toMatchObject({ stepId: uuid(1), status: 'running', startedAt: NOW });
+    expectCloseOnly(state.txs.at(-1), id);
+  });
+  it('the same for the read: released', async () => {
+    const id = await openSentence();
+    state.failRead = `sharedResearchQuota/${UID}`;
+    await thrown(id, uuid(100));
+    expect(state.turns).toEqual([]);
+    expect(opsOf().map((o) => [o.purpose, o.state])).toEqual([['form_read', 'released']]);
+  });
+  it('the partner\'s read fails after the search, before the call: the search settled, nothing more', async () => {
+    const id = await openTicker();
+    searched();
+    state.failRead = 'agents/agent-1';
+    await thrown(id);
+    expect(state.retrievals).toHaveLength(1);
+    expect(state.turns).toEqual([]);
+    const [op] = opsOf();
+    expect(op).toMatchObject({ state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)), attemptsMade: 0, searchesMade: 1 });
+  });
+  it('the search throws: settled at its set-aside, no call', async () => {
+    const id = await openTicker();
+    state.retrievalQueue.push(() => { throw new Error('test: the search threw'); });
+    await thrown(id);
+    expect(state.turns).toEqual([]);
+    expect(opsOf()[0]).toMatchObject({ state: 'settled', searchChargeUsd: SEARCH_SET_ASIDE_USD, modelChargeUsd: 0 });
+  });
+  it('the names read fails after the call: the call and the search settled at the real charge', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push(FILL());
+    state.failRead = 'peerRankings/CAT';
+    await thrown(id);
+    expect(state.turns).toHaveLength(1);
+    expect(opsOf()[0]).toMatchObject({ state: 'settled', chargeUsd: settledCharge() });
+    expect(state.env.doc(LEDGER).open).toEqual({});
+  });
+  it('the call itself throws: left open, for the sweep to charge its maximum (it may have been billed)', async () => {
+    const id = await openTicker();
+    searched();
+    // no model answer queued: the model's seam throws
+    const txs = state.txs.length;
+    await thrown(id);
+    expect(opsOf().map((o) => o.state)).toEqual(['reserved']);
+    expect(state.txs.slice(txs).flat().filter(([op, p]) => op !== 'get' && isSpend(p)).length).toBe(2); // the reservation's create and set only
+  });
+  it('a replay whose day\'s count read fails: nothing to close, nothing touched', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push(FILL());
+    await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
+    const before = JSON.stringify(opsOf());
+    const txs = state.txs.length;
+    state.failRead = `sharedResearchQuota/${UID}`;
+    await thrown(id);
+    expect(JSON.stringify(opsOf())).toBe(before);
+    expect(state.txs.slice(txs).flat().filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+});
+
+describe('the read\'s two closers settle what its call cost (review SC-1)', () => {
+  it('a read whose answer is no use but whose usage is known: settled at that usage, never released', async () => {
+    const id = await openSentence();
+    state.turnQueue.push({ ...READ_IDEA(), ok: false, reason: 'model_refusal', output: undefined, usage: { input: 300, output: 5 }, stopReason: 'refusal' });
+    const r = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(100) });
+    expect(r.statusCode).toBe(200);
+    expect(opsOf()[0]).toMatchObject({ purpose: 'form_read', state: 'settled', chargeUsd: settledCharge({ usage: { input: 300, output: 5 }, search: null }) });
+  });
+  it('a read whose save is lost: failStep settles the call at its usage, never releases it', async () => {
+    const id = await openSentence();
+    // armed once the call is made: the next session read is recordRead's; failStep's, after it, answers
+    state.turnQueue.push(() => { state.failGetOnce = `sharedResearchSessions/${id}`; return READ_IDEA(); });
+    const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(100) }));
+    expect(r.statusCode).toBe(500);
+    expect(r.body).toMatchObject({ error: 'step_failed', reason: 'persist_failed' });
+    expect(opsOf()[0]).toMatchObject({ purpose: 'form_read', state: 'settled', chargeUsd: settledCharge({ usage: { input: 300, output: 40 }, search: null }) });
   });
 });
 
@@ -326,6 +439,27 @@ describe('a refused reservation (the go\'s item 3)', () => {
     expect(vi.getTimerCount()).toBe(1); // the count's own deadline, still pending: the answer did not wait for it
   });
 
+  it('on the platform, the count is handed to waitUntil, so it outlives the answer (review SC-4)', async () => {
+    const CONTEXT = Symbol.for('@vercel/request-context');
+    globalThis[CONTEXT] = { get: () => ({ waitUntil: () => undefined }) };
+    try {
+      const id = await openTicker();
+      state.env.store.set(SWITCH, { paidCalls: 'stopped' });
+      const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+      expect(r.statusCode).toBe(503);
+      expect(state.waited).toHaveLength(1);
+      await state.waited[0];
+      expect(state.counted).toHaveLength(1);
+    } finally {
+      delete globalThis[CONTEXT];
+    }
+    // off the platform, nothing is handed to it
+    state.waited = [];
+    const id2 = await openTicker('req-t2');
+    await linesOf(() => post({ action: 'form', op: 'step', sessionId: id2, stepId: uuid(2) }));
+    expect(state.waited).toEqual([]);
+  });
+
   it('a count write that fails is logged only: the answer is the same', async () => {
     const id = await openTicker();
     state.env.store.set(SWITCH, { paidCalls: 'stopped' });
@@ -357,13 +491,15 @@ describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () =>
     expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
   });
 
-  it('a request just under it runs as before: the ceiling never fires on the form\'s ordinary steps', async () => {
+  it('an ordinary step (about a quarter of the ceiling) runs as before: the ceiling never fires; the byte boundary itself is held in formSpend.test.js', async () => {
     const id = await openTicker();
     searched();
     state.turnQueue.push(FILL());
     const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
     expect(r.statusCode).toBe(200);
     expect(lines.filter(([, l]) => /FORM_(STEP|READ)_CEILING/.test(l))).toEqual([]);
+    // no figure of the ledger in the step's answer (review SC-9): none of its fields or lines is named in it
+    expect(JSON.stringify(r.body)).not.toMatch(/maxUsd|chargeUsd|attemptMaxUsd|limitUsd|settledUsd|reservedUsd|releasedUsd|research_forms|playerSpend|setAside/i);
   });
 });
 
@@ -405,11 +541,12 @@ describe('where the route hands `spend` (the census; a source-level dark pin)', 
     walk(ast.program, null, null);
     return out.sort();
   }
-  it('to beginStep in stepForm, and to the three closers in stepForm and readStep only: the form\'s step', () => {
+  it('to beginStep in stepForm, to the three closers in stepForm and readStep, and to the thrown step\'s close in stepFormClosing only: the form\'s step', () => {
     const src = readFileSync(new URL('./shared-research.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     expect(spendKeysIn(src)).toEqual([
       'readStep failStep', 'readStep recordRead',
       'stepForm beginStep', 'stepForm failStep', 'stepForm failStep', 'stepForm recordStep',
+      'stepFormClosing closeThrownFormStep',
     ]);
     // the walk is alive
     expect(spendKeysIn('function f() { recordStep(db, { spend: 1 }); g({ spend: 2 }); }')).toEqual(['f g', 'f recordStep']);
@@ -417,7 +554,7 @@ describe('where the route hands `spend` (the census; a source-level dark pin)', 
 });
 
 describe('dark: the form\'s switch off', () => {
-  it('a form step answers as an unknown action and nothing under playerSpend is read or written', async () => {
+  it('a form step answers as an unknown action, and no transaction touches playerSpend and nothing is stored under it (reads outside a transaction: the planOff golden)', async () => {
     const id = await openTicker();
     state.form = 'off';
     state.txs.length = 0;
