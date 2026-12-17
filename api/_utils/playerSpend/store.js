@@ -37,6 +37,12 @@ import { OP_ID } from './money.js';
 export const ledgerRefOf = (db, uid) => db.collection(PLAYER_SPEND_COLLECTION).doc(uid);
 export const opRefOf = (db, uid, opId) => ledgerRefOf(db, uid).collection(PLAYER_SPEND_OPS_COLLECTION).doc(opId);
 const dataOf = (snap) => (snap?.exists ? snap.data() : null);
+/**
+ * One read in the caller's transaction, always as a promise. The server SDK throws at once (not a rejection) on a read
+ * after a write; made a rejection here, a read that fails beside others in one Promise.all never leaves another read's
+ * failure unhandled (an unhandled rejection can end the process).
+ */
+const readOf = (tx, ref) => new Promise((resolve) => { resolve(tx.get(ref)); });
 
 /** The ids a document path is built from are checked before any ref is made, so a malformed id is never read. */
 function checkedPath(fn, uid, opId) {
@@ -66,12 +72,12 @@ export async function reservePlayerSpend(tx, db, args, { limits = PLAYER_SPEND_L
   checkedPath('reservePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
   const [switchState, ledgerSnap, opSnap] = await Promise.all([
-    readPaidCallsSwitch(tx, db), tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId)),
+    readPaidCallsSwitch(tx, db), readOf(tx, ledgerRefOf(db, uid)), readOf(tx, opRefOf(db, uid, opId)),
   ]);
   const ledger = dataOf(ledgerSnap);
   const op = dataOf(opSnap);
   const staleIds = staleOpenIdsOf(ledger, args.nowIso);
-  const staleSnaps = await Promise.all(staleIds.map((staleId) => tx.get(opRefOf(db, uid, staleId))));
+  const staleSnaps = await Promise.all(staleIds.map((staleId) => readOf(tx, opRefOf(db, uid, staleId))));
   const staleOps = Object.fromEntries(staleIds.map((staleId, i) => [staleId, dataOf(staleSnaps[i])]));
   const plan = planReserve({ ledger, op, staleOps, switchState }, args, limits);
   if (!plan.result.ok) { logRefusal('reservePlayerSpend', uid, opId, plan.result); return plan.result; }
@@ -90,7 +96,7 @@ export async function reservePlayerSpend(tx, db, args, { limits = PLAYER_SPEND_L
 export async function settlePlayerSpend(tx, db, args) {
   checkedPath('settlePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
-  const [ledgerSnap, opSnap] = await Promise.all([tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId))]);
+  const [ledgerSnap, opSnap] = await Promise.all([readOf(tx, ledgerRefOf(db, uid)), readOf(tx, opRefOf(db, uid, opId))]);
   const plan = planSettle({ ledger: dataOf(ledgerSnap), op: dataOf(opSnap) }, args);
   if (!plan.result.ok) { logRefusal('settlePlayerSpend', uid, opId, plan.result); return plan.result; }
   // A replay, or closed earlier in full at no less than this charge: nothing more to write. (Closed earlier in full
@@ -110,7 +116,7 @@ export async function settlePlayerSpend(tx, db, args) {
 export async function releasePlayerSpend(tx, db, args) {
   checkedPath('releasePlayerSpend', args?.uid, args?.opId);
   const { uid, opId } = args;
-  const [ledgerSnap, opSnap] = await Promise.all([tx.get(ledgerRefOf(db, uid)), tx.get(opRefOf(db, uid, opId))]);
+  const [ledgerSnap, opSnap] = await Promise.all([readOf(tx, ledgerRefOf(db, uid)), readOf(tx, opRefOf(db, uid, opId))]);
   const plan = planRelease({ ledger: dataOf(ledgerSnap), op: dataOf(opSnap) }, args);
   if (!plan.result.ok) { logRefusal('releasePlayerSpend', uid, opId, plan.result); return plan.result; }
   if (plan.ledger === null) return plan.result;
