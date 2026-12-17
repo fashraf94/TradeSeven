@@ -178,6 +178,10 @@ describe('session 2 on the real SDK', () => {
     // a symbol's whole history as the facts read it (field-masked: symbol, bars, splits)
     const h = (await readHistories(db, ['EEE', 'NONE'], ['2026-12-14', '2026-12-15'])).get('EEE');
     expect([...h.byDate.keys()].sort()).toEqual(['2026-12-14', '2026-12-15']);
+    // a window inside 2027 asks whether each stock holds 2026, by its symbol field only (the real SDK's field mask)
+    const next = await readHistories(db, ['EEE', 'NONE'], ['2027-01-04']);
+    expect([next.get('EEE').heldBefore, next.get('NONE').heldBefore]).toEqual([true, false]);
+    expect(next.get('EEE').byDate.size).toBe(0);
   });
   it('an exact split is kept once on its stock\'s document; a later different one is appended, never over the first; a stock with no document gets one with no bars', async () => {
     const split = (patch = {}) => ({ symbol: 'EEE', date: '2026-12-15', ratio: 0.04, split: '1.000000/25.000000', source: 'eodhd/splits', fileId: 'symbol_EEE', fetchedAt: T1, ...patch });
@@ -193,13 +197,13 @@ describe('session 2 on the real SDK', () => {
     expect(ggg).toMatchObject({ symbol: 'GGG', year: 2026, bars: {}, splits: { '2026-12-15': { ratio: 0.04 } } });
     expect((await readHistories(db, ['EEE'], ['2026-12-15'])).get('EEE').exact.get('2026-12-15')).toMatchObject({ ratio: 0.04 });
   });
-  it('a splits file is created once (the real ALREADY_EXISTS); the facts read its rejected symbols by a field mask; the backfill reads the fetch times', async () => {
-    const first = { kind: 'night', session: '2026-12-15', fetchedAt: T1, rowsJson: '[]', rejected: [{ symbol: 'HHH', reason: 'unreadable_ratio' }] };
+  it('a splits file is created once (the real ALREADY_EXISTS); the facts read its rejected symbols and its stated splits by a field mask; the backfill reads the fetch times', async () => {
+    const first = { kind: 'night', session: '2026-12-15', fetchedAt: T1, rowsJson: '[]', rejected: [{ symbol: 'HHH', reason: 'unreadable_ratio' }], splits: [{ symbol: 'III', date: '2026-12-15', ratio: 2, split: '2/1' }] };
     expect(await createSplitFile(db, '2026-12-15', first)).toEqual({ created: true, doc: first });
     expect(await createSplitFile(db, '2026-12-15', { ...first, fetchedAt: T2 })).toEqual({ created: false, doc: first });
     expect(await readSplitFile(db, '2026-12-15')).toEqual(first);
     const answers = await readSplitAnswers(db, ['2026-12-14', '2026-12-15']);
-    expect([...answers]).toEqual([['2026-12-15', { held: true, by: 'file', rejected: ['HHH'] }]]);
+    expect([...answers]).toEqual([['2026-12-15', { held: true, by: 'file', rejected: ['HHH'], splits: [{ symbol: 'III', date: '2026-12-15' }] }]]);
     expect([...(await readFileTimes(db, 'splits', ['2026-12-14', '2026-12-15']))]).toEqual([['2026-12-15', T1]]);
   });
   it('the facts documents are created once, frozen; the night\'s count and its ratio scan are added once, by dotted paths, to a complete night only', async () => {
@@ -238,6 +242,10 @@ describe('the night: complete is final', () => {
     const nights = await readNights(db, ['2026-12-02', '2026-12-03']);
     expect(nights.get('2026-12-02')).toMatchObject({ status: 'complete', runs: 1, lastRunAt: T1 });
     expect(nights.get('2026-12-03')).toBe(null);
+    // field-masked, as the nightly run's facts phase reads them (a dotted path included)
+    const masked = await readNights(db, ['2026-12-02', '2026-12-03'], ['status', 'facts.status', 'keptBy']);
+    expect(masked.get('2026-12-02')).toEqual({ status: 'complete' });
+    expect(masked.get('2026-12-03')).toBe(null);
   });
   it('the partial nights are found by the real equality query, oldest first', async () => {
     await recordNight(db, '2026-11-30', { status: 'partial', lastRunAt: T1, completedAt: null });
