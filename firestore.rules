@@ -1435,6 +1435,23 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 2.1, the plan file (build review
+    // docs/audits/20261216_PLAN_FILE_SESSION2_BUILD_REVIEW.md): ideaPlans/{planId}
+    // is one player's plan, and ideaPlanIndex/{uid} the player's counter of the
+    // plans they follow. Both are written only by /api/forge/shared-research
+    // through the Admin SDK, inside one transaction, and read there for the
+    // signed-in player. Nothing about a plan is readable from the client, the
+    // owner included (the build prompt's rule 6). These blocks equal the default
+    // deny below, so deploying them changes nothing live. Proven by
+    // test/rules/ideaPlansDenials.rules.mjs (npm run test:rules).
+    match /ideaPlans/{planId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
+    match /ideaPlanIndex/{uid} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // ═══════════════════════════════════════════
     // AGENT LEARNING SYSTEM — L1 Foundation (DARK-INERT)
     // Architecture V1.3 (FROZEN), T13: learning evidence is a

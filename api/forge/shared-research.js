@@ -91,6 +91,8 @@ import { FORM_SCHEMAS } from '../_utils/sharedResearch/formSchema.js';
 import { readEarningsDates, readLastClose } from '../_utils/sharedResearch/formMarket.js';
 import { peerMapPeersOf, peerMapSymbolsOf } from '../_utils/sharedResearch/peerMap.js';
 import { readExploreStory, readExploreInvestigations, readExploreAgent, readEquippedList } from '../_utils/sharedResearch/store.js';
+// beta task 2.1, the plan file: on the form's own switch
+import { savePlan, listPlans, readPlan, stopPlan } from '../_utils/ideaPlans/store.js';
 import { namesInScopeOf, openingFindingsOf, dropTextOf, dropTopicOf, storedRowsOf } from '../_utils/sharedResearch/opening.js';
 import { companiesOf, projectionOf, resolveSymbol, splitRole, answerStaleOf, nameAsTickerOf } from '../_utils/sharedResearch/companies.js';
 import { universeOf, universeStampFor, isResearchSession } from '../_utils/sharedResearch/sessionUniverse.js';
@@ -1397,9 +1399,38 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
   return formAnswer(res, db, { session: saved.session, record: saved.record, day, extra: { changed: { findings: 0 } } }, pending, settleBy);
 }
 
+// ── the plan file (beta task 2.1, session 2): on the research form's own switch ──
+//
+// One action, `plan`, with four operations: `save` follows a finished form (its session id is the plan's id), `list`
+// lists the player's plans, `read` reads one whole, `stop` stops following one. It is admitted on exactly the form's
+// condition (FORM_ACTIONS below: one admission for both); with the switch off it answers exactly as an unknown action
+// does, and no GET reads a plan. The player's id is the gate's verified uid; no body field is read as an id. Every read
+// and write is the plan store's (ideaPlans/store.js): no model call and no search.
+
+async function handlePlan(body, res, { db, uid }) {
+  if (body.op === 'save') {
+    if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
+    const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso: new Date().toISOString() });
+    return answer(res, 200, { plan: saved.plan, ...(saved.replay ? { replay: true } : {}) });
+  }
+  if (body.op === 'list') return answer(res, 200, await listPlans(db, { uid }));
+  if (body.op === 'read') {
+    if (!isHostId(body.planId)) throw refuse(400, 'invalid_request');
+    return answer(res, 200, { plan: await readPlan(db, { uid, planId: body.planId }) });
+  }
+  if (body.op === 'stop') {
+    if (!isHostId(body.planId) || !Number.isInteger(body.rev) || body.rev < 1) throw refuse(400, 'invalid_request');
+    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso: new Date().toISOString() });
+    return answer(res, 200, { plan: stopped.plan, ...(stopped.replay ? { replay: true } : {}) });
+  }
+  throw refuse(400, 'invalid_request');
+}
+
 // ── the handler ───────────────────────────────────────────────────────────────
 
 const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard, question: handleQuestion };
+// beta tasks 1.2 and 2.1: the research form's actions, each admitted only on the form's switch (never in ACTIONS)
+const FORM_ACTIONS = { form: handleForm, plan: handlePlan };
 
 export default async function handler(req, res) {
   const gated = await gateSharedResearchRoute(req, res, { methods: ['GET', 'POST'] });
@@ -1410,9 +1441,10 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') return await handleGet(req, res, ctx);
     const body = isPlainObject(req.body) ? req.body : {};
-    // beta task 1.2: the research form's action exists only while its switch admits this player; otherwise it is refused
-    // exactly as an unknown action is (the switch off: every answer as before)
-    const run = body.action === 'form' ? (sharedResearchFormOnFor(ctx.uid) ? handleForm : null) : Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
+    // beta tasks 1.2 and 2.1: the research form's actions (`form`, `plan`) exist only while its switch admits this player;
+    // otherwise each is refused exactly as an unknown action is (the switch off: every answer as before). Named by a
+    // string alone, as main's `body.action === 'form'` was (an action sent as an array is no form action).
+    const run = typeof body.action === 'string' && Object.hasOwn(FORM_ACTIONS, body.action) ? (sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null) : Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
     if (!run) throw refuse(400, 'invalid_request');
     return await run(body, res, ctx);
   } catch (err) {
