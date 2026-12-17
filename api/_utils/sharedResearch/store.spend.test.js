@@ -62,7 +62,7 @@ const READ_AFTER_WRITE = 'Firestore transactions require all reads to be execute
  * The double, each transaction's operations logged in order (one list per attempt, each [op, path]) and held to the
  * SDK's rule. `failGet`: a path whose read rejects, as a read the store could not answer.
  */
-function logged(db, { failGet = null, failCode = 14 } = {}) {
+function logged(db, { failGet = null, failCode = 14, failMessage = 'UNAVAILABLE: the read failed' } = {}) {
   const txs = [];
   return {
     txs,
@@ -77,7 +77,7 @@ function logged(db, { failGet = null, failCode = 14 } = {}) {
         get: (ref) => {
           if (ops.some(([op]) => op !== 'get')) throw new Error(READ_AFTER_WRITE);
           ops.push(['get', ref.path]);
-          if (failGet && ref.path === failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), failCode === null ? {} : { code: failCode }));
+          if (failGet && ref.path === failGet) return Promise.reject(Object.assign(new Error(failMessage), failCode === null ? {} : { code: failCode }));
           return tx.get(ref);
         },
         create: (ref, d) => { ops.push(['create', ref.path]); return tx.create(ref, d); },
@@ -253,6 +253,19 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
     expect(snapshotOf(db)).toBe(before);
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+  });
+
+  it('the SDK\'s one codeless read failure (a document the store never sent back) is a failed read too: the research_paused line (review SD-16)', async () => {
+    const db = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH, failCode: null, failMessage: `Did not receive document for "${SWITCH}".` });
+    const before = snapshotOf(db);
+    const { out, lines } = await linesOf(() => begin(db).then(() => null, (e) => e));
+    expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
+    expect(snapshotOf(db)).toBe(before);
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+    // the message alone, anywhere but its start, is not it
+    const a = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH, failCode: null, failMessage: `a fault: Did not receive document for "${SWITCH}".` });
+    const err = await linesOf(() => begin(a).then(() => null, (e) => e));
+    expect(err.out.sharedResearch).toBeUndefined();
   });
 
   it('a throw that is not the store\'s is a fault in the code, not the research_paused line: it stays as thrown, and nothing is written', async () => {

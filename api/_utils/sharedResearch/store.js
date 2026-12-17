@@ -647,10 +647,14 @@ const spendRefusalOf = (ledgerCode) => {
 /**
  * Reserve a form step's maximum: its id from the session, the step and the attempt this begin stores (nowIso). A
  * refusal throws the player's answer. A store error the ledger throws (a read that failed: it carries the store's
- * numeric code) is noted on `seen` and rethrown as it is, so runTransaction can retry it; beginStep answers it once no
- * retry is left. Any other throw (an argument the ledger refuses, a read after a write) is a fault in the code: not
- * noted, so it stays a server error.
+ * numeric code, or it is the SDK's one codeless read failure, a document the store never sent back) is noted on `seen`
+ * and rethrown as it is, so runTransaction can retry it; beginStep answers it once no retry is left. Any other throw (an
+ * argument the ledger refuses, a read after a write) is a fault in the code: not noted, so it stays a server error.
  */
+const isStoreReadError = (err) => Number.isInteger(err?.code) || SDK_DOCUMENT_NOT_RECEIVED.test(String(err?.message ?? ''));
+/** @google-cloud/firestore document-reader.js: a batch read whose stream ended without the document (no code). */
+const SDK_DOCUMENT_NOT_RECEIVED = /^Did not receive document for "/;
+
 async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind, seen }) {
   const opId = formSpendOpIdOf({ sessionId, stepId, attempt: nowIso });
   const args = { uid, opId, line: FORM_SPEND_LINE, sessionId, nowIso, ...formReservationOf(kind) };
@@ -658,7 +662,7 @@ async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind,
   try {
     out = await reservePlayerSpend(tx, db, args);
   } catch (err) {
-    if (Number.isInteger(err?.code)) seen.failed = err;
+    if (isStoreReadError(err)) seen.failed = err;
     throw err;
   }
   if (!out.ok) throw spendRefusalOf(out.code);
