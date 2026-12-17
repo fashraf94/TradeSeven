@@ -126,20 +126,26 @@ describe('the admin screen\'s list and update carry the founder\'s token (A2)', 
     expect(container.textContent).not.toContain('running clean');
   });
 
-  it('a refusal clears once a later refresh is admitted (the list shows again)', async () => {
-    let refuse = true;
-    fetchSpy.mockImplementation(async () => (refuse
+  // The refusal line shows only where the list is empty, so each admitted refresh below is checked on an empty list
+  // (a refusal that never cleared would still read "Access refused" there) and then on a list with a report.
+  it('a refusal clears once a later refresh is admitted', async () => {
+    let answer = 'refuse';
+    fetchSpy.mockImplementation(async () => (answer === 'refuse'
       ? { ok: false, status: 403, json: async () => ({ success: false, error: 'Forbidden' }) }
-      : { ok: true, status: 200, json: async () => ({ success: true, reports: [REPORT], count: 1 }) }));
+      : { ok: true, status: 200, json: async () => ({ success: true, reports: answer === 'empty' ? [] : [REPORT], count: answer === 'empty' ? 0 : 1 }) }));
     await act(async () => {
       root.render(<BugReportAdmin user={{ uid: 'u_founder', username: 'Flash' }} colors={{}} isDesktop onBack={() => {}} />);
     });
     await settle();
     expect(container.textContent).toContain('Access refused');
-    refuse = false;
+    answer = 'empty';
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     await settle();
     expect(container.textContent).not.toContain('Access refused');
+    expect(container.textContent).toContain('running clean');
+    answer = 'list';
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await settle();
     expect(container.textContent).toContain('CB-0001');
   });
 
