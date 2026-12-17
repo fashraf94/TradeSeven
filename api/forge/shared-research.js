@@ -1121,7 +1121,8 @@ const attemptOf = (s) => s?.lastStep?.startedAt ?? null;
 // The form's step hands its writers `spend`: beginStep reserves the step's maximum on the research_forms line (the
 // step's kind, from `admit`), recordStep and recordRead settle it at the real charge, failStep releases, settles or
 // leaves it open (store.js, formSpend.js). The player's id is the gate's verified uid; the operation's id comes from the
-// session the writer read. Only stepForm and readStep hand it: the switch off, nothing reads or writes the ledger.
+// session, the step and the attempt this request began (the start time its beginStep stored). Only stepForm and
+// readStep hand it: the switch off, nothing reads or writes the ledger.
 
 /**
  * A step the ledger refused for lack of room (month_limit) or a stopped switch (paid_calls_stopped) is counted, by code
@@ -1208,10 +1209,13 @@ async function stepForm(body, res, { db, uid }) {
   const day = await readQuota(db, { uid, nowIso });
   if (begun.replay) return formAnswer(res, db, { session: begun.session, record: begun.record, day, replay: true });
   const { session, record } = begun;
+  // beta task 2.3, session 2: the attempt this request began (the start time beginStep stored), which names the step's
+  // reservation; its closers settle or release that one, never a later run's
+  const attempt = attemptOf(session);
   const universe = universeOf(session);
   const kind = formStepKindOf(form);
   const observation = session.entry?.observation ?? form.input.text;
-  if (kind === 'read') return readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation });
+  if (kind === 'read') return readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt });
   // a failed attempt's search and cost stay on the form (ruling R1: a re-run never gets a free search)
   const formFailedOf = (reason, turn, retrievalTally, atIso) => (f) => failedFormStep(f, {
     step: {
@@ -1230,7 +1234,7 @@ async function stepForm(body, res, { db, uid }) {
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason, turn, retrieval: retrievalTally, universe, elapsedMs, query, checked,
       }),
       // every call of failed() comes after the search below, so `r` is the step's search (or null: none was made)
-      spend: { turn, search: r },
+      spend: { turn, search: r, attempt },
     });
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
@@ -1276,7 +1280,7 @@ async function stepForm(body, res, { db, uid }) {
       events: (s, after) => failedStepEventsOf({
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason: 'prompt_too_large', retrieval: retrievalTally, universe, elapsedMs, query,
       }),
-      spend: { turn: null, search: r },
+      spend: { turn: null, search: r, attempt },
     });
     if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
     throw refuse(400, 'prompt_too_large');
@@ -1379,7 +1383,7 @@ async function stepForm(body, res, { db, uid }) {
       events: (s, after) => stepEventsOf({
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: persistIso, turn, retrieval: retrievalTally, universe, elapsedMs: step.elapsedMs, query, checked,
       }),
-      spend: { turn, search: r },
+      spend: { turn, search: r, attempt },
     });
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
@@ -1400,22 +1404,15 @@ async function stepForm(body, res, { db, uid }) {
  * recordRead, which leaves the form's and the session's step counts as they are; the call counts on the player's day
  * as any call (Q-G), and is given back when none was made. A `none` form's fixed line is its only partner exchange.
  */
-async function readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation }) {
+async function readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt }) {
   const budgetMs = Math.min(FORM_READ_MODEL_MS, DEADLINE_MS - (Date.now() - t0));
-  const system = buildFormReadSystemPrompt();
-  const user = renderFormReadUser({ observation });
-  // beta task 2.3, session 2: the read's own ceiling (formSpend.js FORM_READ_MAX_BYTES), which its reservation was sized
-  // on. Over it no call is made: a read that made no call (an idea, at no cost). Its largest possible request is far
-  // below it, so it is never expected to fire; each fire logs one line of lengths only.
-  const over = formRequestOverOf({ kind: 'read', system, user });
-  if (over) console.warn(`[shared-research] FORM_READ_CEILING: system ${over.systemBytes} + user ${over.userBytes} bytes, over ${over.maxBytes}`);
   let turn = null;
-  if (budgetMs > 0 && !over) {
+  if (budgetMs > 0) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), budgetMs);
     try {
       turn = await runTurn({
-        kind: 'step', system, user, schema: FORM_READ_SCHEMA, signal: controller.signal,
+        kind: 'step', system: buildFormReadSystemPrompt(), user: renderFormReadUser({ observation }), schema: FORM_READ_SCHEMA, signal: controller.signal,
         deadlineAt: Date.now() + budgetMs, maxOutputTokens: FORM_READ_OUTPUT_TOKENS,
       });
     } catch (err) {
@@ -1457,7 +1454,7 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
       uid, sessionId, stepId, turn: turn ? { ok: turn.ok === true, elapsedMs: turn.elapsedMs, usage: turn.usage } : null, partnerExchange,
       refundCall: turn === null, nowIso: persistIso, formUpdate: () => nextForm,
       events: (s, after) => readEventsOf({ userId: uid, session: s, after, stepId, attempt: attemptOf(s), at: persistIso, turn, elapsedMs: route.elapsedMs }),
-      spend: { turn },
+      spend: { turn, attempt },
     });
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
@@ -1472,7 +1469,7 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     await failStep(db, {
       uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null, formFailed: keepCost,
       events: (s, after) => failedStepEventsOf({ userId: uid, session: s, after, kind: 'read', stepId, attempt: attemptOf(s), at: atIso, reason, turn, elapsedMs }),
-      spend: { turn, search: null },
+      spend: { turn, search: null, attempt },
     });
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });

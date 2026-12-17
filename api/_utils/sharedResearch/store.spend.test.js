@@ -56,7 +56,7 @@ const READ_AFTER_WRITE = 'Firestore transactions require all reads to be execute
  * The double, each transaction's operations logged in order (one list per attempt, each [op, path]) and held to the
  * SDK's rule. `failGet`: a path whose read rejects, as a read the store could not answer.
  */
-function logged(db, { failGet = null } = {}) {
+function logged(db, { failGet = null, failCode = 14 } = {}) {
   const txs = [];
   return {
     txs,
@@ -71,7 +71,7 @@ function logged(db, { failGet = null } = {}) {
         get: (ref) => {
           if (ops.some(([op]) => op !== 'get')) throw new Error(READ_AFTER_WRITE);
           ops.push(['get', ref.path]);
-          if (failGet && ref.path === failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), { code: 14 }));
+          if (failGet && ref.path === failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), failCode === null ? {} : { code: failCode }));
           return tx.get(ref);
         },
         create: (ref, d) => { ops.push(['create', ref.path]); return tx.create(ref, d); },
@@ -119,9 +119,11 @@ const stepBuilder = (session, after) => stepEventsOf({
   checked: { removedSentences: [], linkChecks: [] },
 });
 const throwing = () => { throw new Error('test: the builder threw'); };
+/** A closer's spend: the attempt its request began is NOW unless a row says otherwise. */
+const closing = (spend) => (spend ? { attempt: NOW, ...spend } : null);
 const record = (db, { spend = { turn: TURN, search: SEARCH }, events = stepBuilder } = {}) => recordStep(db, {
   uid: UID, sessionId: S, stepId: STEP, findings: [], summary: null, expectedRev: 0, turn: { elapsedMs: 900, usage: USAGE }, partnerExchange: STEP_EXCHANGE,
-  retrieval: TALLY, query: 'Deere orders', nowIso: LATER, formUpdate: (f) => ({ ...f, stepsUsed: f.stepsUsed + 1 }), events, spend,
+  retrieval: TALLY, query: 'Deere orders', nowIso: LATER, formUpdate: (f) => ({ ...f, stepsUsed: f.stepsUsed + 1 }), events, spend: closing(spend),
 });
 const failBuilder = (session, after) => failedStepEventsOf({
   userId: UID, session, after, kind: 'fill', stepId: STEP, attempt: session.lastStep.startedAt, at: LATER, reason: 'model_error_529', turn: TURN, retrieval: TALLY,
@@ -129,13 +131,13 @@ const failBuilder = (session, after) => failedStepEventsOf({
 const fail = (db, { spend, events = failBuilder, reason = 'model_error_529', refundCall = false, deadlineMs } = {}) => failStep(db, {
   uid: UID, sessionId: S, stepId: STEP, reason, nowIso: LATER, refundCall, ...(deadlineMs ? { deadlineMs } : {}),
   formFailed: (f) => failedFormStep(f, { step: { stepId: STEP, pass: 2, kind: 'fill', searched: true, calls: 1, failed: reason, costUsd: 0.035, elapsedMs: 900, at: LATER }, nowIso: LATER }),
-  events, spend,
+  events, spend: closing(spend),
 });
 const names = { ...GAME_COMPANY_NAMES };
 const readOf = (f) => formReadOf(f, { ...formRouteOf({ sentence: f.input.text, turn: { ...TURN, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'An idea.' } }, universe: gameUniverse }), stepId: READ, calls: 1, costUsd: 0.001, elapsedMs: 400, at: LATER }, { names, nowIso: LATER });
 const read = (db, { turn = TURN, events = (s, after) => readEventsOf({ userId: UID, session: s, after, stepId: READ, attempt: s.lastStep.startedAt, at: LATER, turn, elapsedMs: 400 }) } = {}) => recordRead(db, {
   uid: UID, sessionId: S, stepId: READ, turn: turn ? { ok: true, elapsedMs: 400, usage: turn.usage } : null, partnerExchange: null, refundCall: turn === null, nowIso: LATER,
-  formUpdate: readOf, events, spend: { turn },
+  formUpdate: readOf, events, spend: { turn, attempt: NOW },
 });
 
 describe('the strict wrapper keeps the server SDK\'s rule (the go\'s proof: a read after a write fails)', () => {
@@ -247,6 +249,23 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
   });
 
+  it('a throw that is not the store\'s is a fault in the code, not the research_paused line: it stays as thrown, and nothing is written', async () => {
+    // a read that rejects with no store code
+    const a = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH, failCode: null });
+    const before = snapshotOf(a);
+    const out = await linesOf(() => begin(a).then(() => null, (e) => e));
+    expect(out.out).toBeInstanceOf(Error);
+    expect(out.out.sharedResearch).toBeUndefined();
+    expect(out.out.message).toBe('UNAVAILABLE: the read failed');
+    expect(snapshotOf(a)).toBe(before);
+    // a kind the form has no reservation for
+    const b = stepDb();
+    const err = await begin(b, { spend: { kindOf: () => null } }).then(() => null, (e) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err.sharedResearch).toBeUndefined();
+    expect([...b._store.keys()].filter(isSpend)).toEqual([]);
+  });
+
   it('a refusal before the reservation (a closed session) reads no ledger', async () => {
     const db = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete', status: 'closed' }) }));
     await expect(begin(db)).rejects.toMatchObject({ status: 404 });
@@ -295,6 +314,28 @@ describe('recordStep settles the step (the go\'s items 4 and 6)', () => {
     expectLedgerOrder(a.txs.at(-1));
   });
 
+  it('closed by the attempt its request began: a stale run of the same step that began again since keeps its own reservation open', async () => {
+    const db = stepDb();
+    await begin(db);
+    const RERUN = '2026-12-17T15:00:40.000Z'; // past the running step's stale window: the same step id is admitted again
+    await begin(db, { nowIso: RERUN });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.startedAt).toBe(RERUN);
+    // the first request ends: its own reservation is settled; the rerun's stays open for the rerun to close
+    await record(db);
+    expect(db._get(opPath())).toMatchObject({ state: 'settled' });
+    expect(db._get(opPath(STEP, RERUN))).toMatchObject({ state: 'reserved' });
+  });
+
+  it('a closer handed no attempt leaves the reservation open: one line logged, the step recorded as before', async () => {
+    const db = stepDb();
+    await begin(db);
+    const { lines } = await linesOf(() => record(db, { spend: { turn: TURN, search: SEARCH, attempt: null } }));
+    expect(db._get(opPath())).toMatchObject({ state: 'reserved' });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.status).toBe('completed');
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toHaveLength(1);
+    expect(db.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+
   it('a settlement the ledger refuses (no reservation was made): the step is recorded as without the ledger, no gap counted, one line logged', async () => {
     const db = stepDb();
     await begin(db, { spend: null });
@@ -331,12 +372,14 @@ describe('failStep closes the reservation as the go\'s item 5 says', () => {
     await linesOf(() => fail(db, { spend, ...opts }));
     return db;
   };
-  it('no model call and no search: released', async () => {
+  it('no model call and no search: released; the step\'s start time kept as beginStep wrote it', async () => {
     const db = await failed({ turn: null, search: null }, { reason: 'deadline', refundCall: true });
     expect(db._get(opPath())).toMatchObject({ state: 'released', chargeUsd: 0 });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ stepId: STEP, status: 'failed', startedAt: NOW });
   });
   it('a search but no call: the search settled, never released', async () => {
     const db = await failed({ turn: null, search: SEARCH }, { reason: 'prompt_too_large', refundCall: true });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.startedAt).toBe(NOW);
     expect(db._get(opPath())).toMatchObject({ state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)) });
     expect(db._get(opPath()).chargeUsd).toBeGreaterThan(0);
   });

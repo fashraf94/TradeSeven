@@ -32,8 +32,9 @@
 // write(). beginStep reserves the step's maximum (formSpend.js), and a refusal throws before any write, so no quota,
 // lastStep, form or entry is written; recordStep and recordRead settle at the real charge, or release a read that made
 // no call; failStep releases, settles or leaves the reservation open (formSpend.js failureCloseOf). The operation's id
-// comes from the session id, the step id and lastStep.startedAt as this transaction read them; the player's id is the
-// owner-checked `uid`. A settlement the ledger refuses is logged by the ledger and never fails the step, and never
+// comes from the session id, the step id and the attempt: the lastStep.startedAt beginStep stores (the closers are
+// handed the one their request began); the player's id is the owner-checked `uid`. A settlement the ledger refuses is
+// logged by the ledger and never fails the step, and never
 // counts an event gap. Given none, a writer makes no ledger read and no ledger write.
 //
 // The quota: `sharedResearchQuota/{uid}` (the player's day) and
@@ -582,14 +583,15 @@ export async function openFromFraming(db, { uid, sessionId, question, direction,
  * `spend` (beta task 2.3, session 2; the research form's step only): `{ kindOf }`, the step's kind once `admit` has run.
  * The step's maximum is reserved on the player's ledger after every check here and before the first write; a refusal
  * throws, so nothing is written (formSpend.js formSpendRefusalOf says what the player is told). A read of the
- * reservation that fails refuses the step too, with the research_paused line: never run. The replay path above
+ * reservation that the store could not answer (an error carrying the store's numeric code) refuses the step too, with
+ * the research_paused line: never run; any other throw (a fault in the code) stays a server error. The replay path above
  * returns first, so a replay never reserves. Null: no ledger read and no ledger write, exactly as before.
  * @returns {Promise<{ replay: boolean, session, record, prior }>}  prior: the lastStep before this one
  */
 export async function beginStep(db, { uid, sessionId, stepId, intent, directionExchange = null, nowIso, nowMs = Date.parse(nowIso), admit = null, shape = null, spend = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
-  const seen = { failed: null }; // the error a reservation threw (a read that failed), on this transaction's last attempt
+  const seen = { failed: null }; // a store error the reservation threw (a read that failed), on this transaction's last attempt
   return db.runTransaction(async (tx) => {
     seen.failed = null;
     const s = dataOf(await tx.get(ref));
@@ -624,8 +626,9 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
     tx.update(ref, patch);
     return { replay: false, session: { ...s, ...patch }, record, prior: s.lastStep ?? null };
   }).catch((err) => {
-    // the reservation threw (a read of the switch, the ledger or an operation that failed): refused, never run (the go's
-    // item 3). Known by identity, after runTransaction has retried what it retries, so a contention retry is kept.
+    // a read of the reservation the store could not answer (the switch, the ledger or an operation): refused, never run
+    // (the go's item 3). Known by identity, after runTransaction has retried what it retries (the SDK rejects with the
+    // callback's own error object), so a contention retry is kept.
     if (seen.failed !== null && err === seen.failed) {
       console.error(`[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${uid} ${sessionId}: ${err?.message || err}; the step is refused, never run`);
       throw spendRefusalOf('read_failed');
@@ -642,8 +645,10 @@ const spendRefusalOf = (ledgerCode) => {
 
 /**
  * Reserve a form step's maximum: its id from the session, the step and the attempt this begin stores (nowIso). A
- * refusal throws the player's answer. The ledger throwing (a read that failed: the switch, the ledger, an operation) is
- * noted on `seen` and rethrown as it is, so runTransaction can retry it; beginStep answers it once no retry is left.
+ * refusal throws the player's answer. A store error the ledger throws (a read that failed: it carries the store's
+ * numeric code) is noted on `seen` and rethrown as it is, so runTransaction can retry it; beginStep answers it once no
+ * retry is left. Any other throw (an argument the ledger refuses, a read after a write) is a fault in the code: not
+ * noted, so it stays a server error.
  */
 async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind, seen }) {
   const opId = formSpendOpIdOf({ sessionId, stepId, attempt: nowIso });
@@ -652,7 +657,7 @@ async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind,
   try {
     out = await reservePlayerSpend(tx, db, args);
   } catch (err) {
-    seen.failed = err;
+    if (Number.isInteger(err?.code)) seen.failed = err;
     throw err;
   }
   if (!out.ok) throw spendRefusalOf(out.code);
@@ -660,14 +665,14 @@ async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind,
 
 /**
  * Close a form step's reservation, in its writer's transaction: release, settle, or (`open`) nothing. The id is the
- * one beginStep reserved under, from the session this transaction read. Answers the ledger's result; a refusal is the
- * ledger's to log and never fails the step.
+ * one beginStep reserved under: the session, the step and the attempt that request began (`attempt`, the
+ * lastStep.startedAt its beginStep stored), never the session as read now, which a later run of the same step may
+ * have moved on. Answers the ledger's result; a refusal is the ledger's to log and never fails the step.
  */
-async function closeFormStepIn(tx, db, { uid, sessionId, stepId, session, nowIso, close }) {
+async function closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt, nowIso, close }) {
   if (close.close === 'open') return null;
-  const attempt = session?.lastStep?.startedAt;
   if (typeof attempt !== 'string') {
-    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${uid} ${sessionId} ${stepId}: the step has no start time to find its reservation by`);
+    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${uid} ${sessionId} ${stepId}: no attempt to find its reservation by; left open`);
     return null;
   }
   const args = { uid, opId: formSpendOpIdOf({ sessionId, stepId, attempt }), nowIso };
@@ -692,8 +697,9 @@ async function closeFormStepIn(tx, db, { uid, sessionId, stepId, session, nowIso
  * `events(session, form)` (beta task 2.2, session 2): a research form step's entries, built from the session read here
  * and the form this step writes; read before the first write and created with the step (ideaEvents/store.js). A builder
  * that throws leaves the step as it is and adds one to the session's gap count. Null: the write is exactly as before.
- * `spend` (beta task 2.3, session 2; the research form's step only): `{ turn, search }`, the step's model turn and its
- * search as the route made them. The step's reservation is settled at the real charge (formSpend.js settlementOf) after
+ * `spend` (beta task 2.3, session 2; the research form's step only): `{ turn, search, attempt }`, the step's model turn
+ * and its search as the route made them, and the attempt its beginStep began (lastStep.startedAt, which names the
+ * reservation). The step's reservation is settled at the real charge (formSpend.js settlementOf) after
  * the entries' reads and before the first write. A settlement the ledger refuses is logged and never fails the step.
  * Null: no ledger read and no ledger write.
  */
@@ -720,7 +726,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
     const form = formUpdate ? formUpdate(s.form, r, s) : null;
     const appended = events ? await appendEventsIn(tx, db, () => events(s, form), { uid, sessionId, stepId, kind: 'step_ran' }) : null;
     // beta task 2.3, session 2: THE ONE LEDGER CALL, after every read (the entries' too) and before the first write
-    if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, session: s, nowIso, close: settlementOf(spend) });
+    if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt: spend.attempt, nowIso, close: settlementOf(spend) });
     tx.update(recordRef, recordPatch);
     const prior = s.retrieval ?? {};
     const thesis = cardUpdate ? cardUpdate(s.thesis, r) : null;
@@ -759,7 +765,8 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
  * `refundCall`: no model call was made, so the call beginStep counted is given back on the player's day and the app's,
  * as failStep's refund (only calls made count).
  * `events(session, form)` (beta task 2.2, session 2): the read's entries, as recordStep's. Null: exactly as before.
- * `spend` (beta task 2.3, session 2): `{ turn }`, the read's model turn (null when no call was made). The read's
+ * `spend` (beta task 2.3, session 2): `{ turn, attempt }`, the read's model turn (null when no call was made) and the
+ * attempt its beginStep began. The read's
  * reservation is settled at the real charge, or released when no call was made (formSpend.js settlementOf), after the
  * entries' reads and before the first write. A settlement the ledger refuses is logged and never fails the read.
  */
@@ -781,7 +788,7 @@ export async function recordRead(db, { uid, sessionId, stepId, turn = null, part
     const form = formUpdate(s.form, stored, s);
     const appended = events ? await appendEventsIn(tx, db, () => events(s, form), { uid, sessionId, stepId, kind: 'read_ran' }) : null;
     // beta task 2.3, session 2: THE ONE LEDGER CALL, after every read (the entries' too) and before the first write
-    if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, session: s, nowIso, close: settlementOf({ turn: spend.turn ?? null, search: null }) });
+    if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt: spend.attempt, nowIso, close: settlementOf({ turn: spend.turn ?? null, search: null }) });
     const recordPatch = turn ? turnPatch(stored, { kind: turn.ok ? 'completion' : 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }) : null;
     if (recordPatch) tx.update(recordRef, recordPatch);
     const sessionPatch = {
@@ -822,7 +829,8 @@ export async function recordRead(db, { uid, sessionId, stepId, turn = null, part
  * failure, so they share its fate: best-effort, as this write is (the founder's acceptance, rulings section 3.3). A
  * builder that throws leaves the failure as it is and adds one to the session's gap count. Null: exactly as before.
  *
- * `spend` (beta task 2.3, session 2; the research form only): `{ turn, search }`, what the failed step made. Its
+ * `spend` (beta task 2.3, session 2; the research form only): `{ turn, search, attempt }`, what the failed step made,
+ * and the attempt its beginStep began. Its
  * reservation is released (no call, no search), settled (a search with no call; a call whose usage is known) or left
  * open for the ledger's sweep to charge at its maximum (formSpend.js failureCloseOf), after the entries' reads and
  * before the first write, inside this one best-effort attempt: a lost failure leaves it open too. Null: no ledger read
@@ -844,7 +852,7 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
       const formAfter = formFailed && s.form ? formFailed(s.form) : null;
       const appended = events ? await appendEventsIn(tx, db, () => events(s, formAfter), { uid, sessionId, stepId, kind: 'step_ran' }) : null;
       // beta task 2.3, session 2: THE ONE LEDGER CALL, after every read (the entries' too) and before the first write
-      if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, session: s, nowIso, close: failureCloseOf(spend) });
+      if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt: spend.attempt, nowIso, close: failureCloseOf(spend) });
       tx.update(ref, { lastStep: { ...s.lastStep, status: 'failed', endedAt: nowIso, error: reason }, updatedAt: s.status === 'open' ? nowIso : s.updatedAt, ...(formAfter ? { form: formAfter } : {}), ...(appended?.gap ? eventGapPatchOf(s) : {}) });
       if (refund) {
         const day = playerDayOf(dataOf(playerSnap), etDate);

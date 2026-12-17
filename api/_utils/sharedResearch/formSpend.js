@@ -9,9 +9,11 @@
 // the research_forms line: the read, each step, and the step's search. The maximum covers everything the step can be
 // billed for:
 //   - the input ceiling: the step's request is at most FORM_STEP_MAX_BYTES UTF-8 bytes of system prompt and user
-//     message (ruling 1, option A; the route refuses a larger one through its prompt_too_large path before the call),
-//     the read's at most FORM_READ_MAX_BYTES (refused as a read that made no call). A token holds at least one byte,
-//     so bytes bound tokens. To that: the schema's own bytes, and OUTPUT_FORMAT_ALLOWANCE_TOKENS for what the API adds
+//     message (ruling 1, option A; the route refuses a larger one through its prompt_too_large path before the call).
+//     The read has no ceiling at run time (ruling 1 names the step's request only): its request is bounded by what it
+//     can hold, its fixed system prompt and the player's words at their stored cap, which formSpend.test.js renders at
+//     its largest and holds under FORM_READ_MAX_BYTES. A token holds at least one byte, so bytes bound tokens. To
+//     that: the schema's own bytes, and OUTPUT_FORMAT_ALLOWANCE_TOKENS for what the API adds
 //     to a structured-output request (Phase 0 section 3: a bound from 1,740 recorded calls, not a published figure);
 //   - the output ceiling of its kind: FORM_STEP_OUTPUT_TOKENS, or FORM_READ_OUTPUT_TOKENS for the read;
 //   - FORM_CALL_ATTEMPTS attempts: runTurn retries once on a transport error, and a retried call may be billed twice
@@ -41,10 +43,11 @@ export const FORM_SPEND_LINE = 'research_forms';
 /** Ruling 1, option A: the most a form step's request may hold, in UTF-8 bytes of its system prompt and user message. */
 export const FORM_STEP_MAX_BYTES = 40_000;
 /**
- * The read's own ceiling, by the same measure. Its system prompt is fixed and its user message holds the player's
- * words, at most OBSERVATION_MAX characters (session.js): its largest possible request is far below this (a row in
- * formSpend.test.js renders it), so it never fires on a request the form can make, and it keeps the read's set-aside
- * near a sixth of a step's.
+ * The read's request bound, by the same measure, which its set-aside is sized on: NOT a ceiling the route enforces
+ * (ruling 1 names the step's request only; a ceiling on the read is a question for the founder). Its system prompt is
+ * fixed and its user message holds the player's words, at most OBSERVATION_MAX characters (session.js): its largest
+ * possible request is far below this (a row in formSpend.test.js renders it and fails if a prompt change ever passes
+ * it), and it keeps the read's set-aside near a sixth of a step's.
  */
 export const FORM_READ_MAX_BYTES = 4_000;
 /** What the API adds to a structured-output request above the schema's own bytes (Phase 0 section 3: a data-based bound). */

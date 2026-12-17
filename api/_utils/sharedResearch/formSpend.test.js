@@ -1,8 +1,9 @@
 // api/_utils/sharedResearch/formSpend.test.js
 //
 // The research form's paid calls on the player's ledger (beta task 2.3, session 2): what each step kind sets aside
-// (printed, per kind), that the ledger prices every kind's reservation, the read's ceiling against its largest possible
-// request, the step's ceiling measured in UTF-8 bytes, the operation's id, and how a step's turn and search become a
+// (printed, per kind), that the ledger prices every kind's reservation, the read's bound against its largest possible
+// request (no ceiling at run time: ruling 1 names the step only), the step's ceiling measured in UTF-8 bytes, the
+// operation's id, and how a step's turn and search become a
 // settlement, a release or an open reservation. Pure: no store, no clock, no network.
 
 import { describe, it, expect } from 'vitest';
@@ -113,7 +114,7 @@ describe('the ceilings, in UTF-8 bytes (ruling 1, option A; the go\'s item 2)', 
     expect(formRequestOverOf({ kind: 'read', system: '', user: 'z'.repeat(FORM_READ_MAX_BYTES + 1) })).toMatchObject({ maxBytes: FORM_READ_MAX_BYTES });
   });
 
-  it('the read\'s largest possible request is under its ceiling: the player\'s words at their cap, three or four bytes a character', () => {
+  it('the read\'s largest possible request is under the bound its set-aside is sized on: the player\'s words at their cap, three or four bytes a character', () => {
     const system = buildFormReadSystemPrompt();
     for (const ch of ['\u0800', '\u{10000}']) {
       // the longest words the store keeps (cleanPlayerText caps by length, in UTF-16 units)

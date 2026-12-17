@@ -15,8 +15,11 @@
 //   - with the form's switch off, nothing under playerSpend is read or written.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { FieldValue } from 'firebase-admin/firestore';
+import { parse } from '@babel/parser';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
+import { PARSE_OPTIONS } from '../_utils/filmRoom/__fixtures__/jsSource.js';
 
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
@@ -302,14 +305,23 @@ describe('a refused reservation (the go\'s item 3)', () => {
     expect(SR_SERVER_COPY.step_in_flight).toBe('A step is already running for this investigation.');
   });
 
-  it('the count never delays the answer: a count write that never confirms leaves the answer as it was', async () => {
+  it('the count never delays the answer: with its write never confirming and no timer ever firing, the answer comes on promise turns alone', async () => {
     const id = await openTicker();
     state.env.store.set(SWITCH, { paidCalls: 'stopped' });
     state.holdCount = new Promise(() => {}); // never settles
-    const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
-    expect(r.statusCode).toBe(503);
-    expect(r.body.error).toBe('research_paused');
+    // no timer fires from here on: a route that waited for the count (its write, or its deadline) would never answer
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(NOW));
+    const spies = ['warn', 'error'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    let answered = null;
+    post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }).then((r) => { answered = r; });
+    for (let i = 0; i < 5_000 && answered === null; i += 1) await Promise.resolve();
+    for (const s of spies) s.mockRestore();
+    expect(answered, 'the answer waited for the count').not.toBeNull();
+    expect(answered.statusCode).toBe(503);
+    expect(answered.body.error).toBe('research_paused');
     expect(state.counted).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(1); // the count's own deadline, still pending: the answer did not wait for it
   });
 
   it('a count write that fails is logged only: the answer is the same', async () => {
@@ -367,6 +379,38 @@ describe('the player\'s id is the signed-in one (the go\'s item 7)', () => {
     state.env.store.set(SWITCH, { paidCalls: 'stopped' });
     await linesOf(async () => { await post({ action: 'form', op: 'step', sessionId: other, stepId: uuid(2), uid: 'u2', userId: 'u2' }); await tick(); });
     expect(state.counted.map((c) => [c.path, c.data.uid])).toEqual([[`playerSpendRefusals/2026-12_${UID}`, UID]]);
+  });
+});
+
+describe('where the route hands `spend` (the census; a source-level dark pin)', () => {
+  /** Every `spend` key in the route's source: the function declaration it stands in and the writer call it is handed to. */
+  function spendKeysIn(src) {
+    const ast = parse(src, PARSE_OPTIONS);
+    const out = [];
+    const walk = (node, fn, call) => {
+      if (!node || typeof node.type !== 'string') return;
+      const inside = node.type === 'FunctionDeclaration' ? node.id.name : fn;
+      const callee = node.type === 'CallExpression' && node.callee.type === 'Identifier' ? node.callee.name : null;
+      if (node.type === 'ObjectProperty' && !node.computed && (node.key.name ?? node.key.value) === 'spend') out.push(`${inside} ${call}`);
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'loc') continue;
+        // a key belongs to the call whose own argument object holds it
+        const next = callee && k === 'arguments' ? callee : node.type === 'ObjectExpression' ? call : node.type === 'CallExpression' ? null : call;
+        if (Array.isArray(v)) v.forEach((x) => walk(x, inside, next));
+        else if (v && typeof v === 'object') walk(v, inside, next);
+      }
+    };
+    walk(ast.program, null, null);
+    return out.sort();
+  }
+  it('to beginStep in stepForm, and to the three closers in stepForm and readStep only: the form\'s step', () => {
+    const src = readFileSync(new URL('./shared-research.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    expect(spendKeysIn(src)).toEqual([
+      'readStep failStep', 'readStep recordRead',
+      'stepForm beginStep', 'stepForm failStep', 'stepForm failStep', 'stepForm recordStep',
+    ]);
+    // the walk is alive
+    expect(spendKeysIn('function f() { recordStep(db, { spend: 1 }); g({ spend: 2 }); }')).toEqual(['f g', 'f recordStep']);
   });
 });
 
