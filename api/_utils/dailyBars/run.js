@@ -72,10 +72,11 @@ const FUNDS = Object.freeze([...SECTOR_FUNDS, ...MARKET_FUNDS]);
 
 /**
  * How many of a night's runs made its splits download and did not keep it (each a call spent): every run reason
- * `splits_…` but a refusal by the run's own limits (no call) and a failed write (the file is held).
+ * `splits_…` but a refusal by a run's own limits (the nightly run's deadline or download cap, the backfill's straddle
+ * cap: no call) and a failed write (the file is held).
  */
 export function splitsCallsSpent(night) {
-  const free = new Set(['splits_deadline', 'splits_download_cap', 'splits_write_failed']);
+  const free = new Set(['splits_deadline', 'splits_download_cap', 'splits_straddle_cap', 'splits_write_failed']);
   return (Array.isArray(night?.attempts) ? night.attempts : []).filter((a) => typeof a?.reason === 'string' && a.reason.startsWith('splits_') && !free.has(a.reason)).length;
 }
 

@@ -231,6 +231,11 @@ export function attemptOf(night, by) {
  * again (rule: a night written twice equals a night written once). `runs` counts the runs that wrote it, and
  * `attempts` keeps every one of their lines, earlier ones first: a refusal at 4:15 is still there after a success at
  * 5:15. `by` names the writer ('cron' or 'backfill').
+ *
+ * `keptBy` is whoever kept the night's prices file: once a run has kept it (the night holds a `file`), a later run
+ * that finishes the night (the nightly run a night the backfill left partial, or the backfill one the nightly run
+ * left) keeps that keeper, so the facts' reconstruction label and Q-6's reach follow the prices. `attempts` say who
+ * ran.
  */
 export async function recordNight(db, session, night, by = 'cron') {
   return db.runTransaction(async (tx) => {
@@ -240,7 +245,8 @@ export async function recordNight(db, session, night, by = 'cron') {
     if (prev?.status === 'complete') return { written: false, status: 'complete' };
     const runs = (Number.isInteger(prev?.runs) ? prev.runs : 0) + 1;
     const attempts = [...(Array.isArray(prev?.attempts) ? prev.attempts : []), attemptOf(night, by)];
-    tx.set(nightRef, { ...night, schemaVersion: SCHEMA_VERSION, session, runs, attempts, firstRunAt: prev?.firstRunAt ?? night.lastRunAt });
+    const keeper = prev?.file && typeof prev.keptBy === 'string' ? { keptBy: prev.keptBy } : {};
+    tx.set(nightRef, { ...night, ...keeper, schemaVersion: SCHEMA_VERSION, session, runs, attempts, firstRunAt: prev?.firstRunAt ?? night.lastRunAt });
     return { written: true, status: night.status };
   });
 }

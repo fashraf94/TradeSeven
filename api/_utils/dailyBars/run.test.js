@@ -308,6 +308,27 @@ describe('a backlog is worked oldest first, within the run\'s limits', () => {
     expect(splitCalls(asked)).toEqual(['2026-12-08']);
     expect(again.resumed).toEqual(['2026-12-08']);
   });
+  it('an older night the backfill left partial (its splits file over the backfill\'s cap, no call made) is finished by the nightly run, which keeps its keeper: no facts for it outside the backfill\'s nights (Q-6)', async () => {
+    const f = makeFakeDb(completeNights(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']));
+    let t = 0;
+    await run(f, fakeFetch({ '2026-12-08': bulkFile('2026-12-08') }), '2026-12-09T10:15:00Z', { clockMs: () => { t += 30_000; return t; } });
+    const dump = { ...f.dump(), ...completeNights(DEC) };
+    for (const s of ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']) dump[`dailyBarNights/${s}`].keptBy = 'backfill';
+    Object.assign(dump['dailyBarNights/2026-12-08'], {
+      keptBy: 'backfill', attempts: [1, 2, 3].map(() => ({ by: 'backfill', at: WED, status: 'partial', reason: 'splits_straddle_cap' })),
+    });
+    const left = makeFakeDb(dump);
+    expect(left.get('dailyBarNights/2026-12-08').file).not.toBe(null); // its prices file is held
+    const asked = fakeFetch({});
+    const out = await run(left, asked);
+    expect(splitCalls(asked)).toEqual(['2026-12-08']);
+    expect(out.resumed).toEqual(['2026-12-08']);
+    const night = left.get('dailyBarNights/2026-12-08');
+    expect(night).toMatchObject({ status: 'complete', keptBy: 'backfill' });
+    expect(night.attempts.map((a) => a.by)).toEqual(['backfill', 'backfill', 'backfill', 'cron']);
+    // the facts' catch-up leaves every night the backfill kept to the backfill: none of them is taken or waits
+    expect(out.facts.filter((x) => x.reason === 'older_nights_waiting')).toEqual([]);
+  });
   it('a partial night older than the lookback with no stored file is left for the backfill, with no download', async () => {
     const f = makeFakeDb({ ...completeNights(DEC), 'dailyBarNights/2026-12-01': { status: 'partial', session: '2026-12-01' } });
     const fetch = fakeFetch({ '2026-12-01': bulkFile('2026-12-01') });
