@@ -346,7 +346,8 @@ describe('lines: checked whole, one bad sentence removed and the rest kept (rule
   });
   it('a sentence is not split at "U.S." (or "Bros.")', () => {
     const k = keptLinesOf('U.S. Steel sells steel to carmakers. Warner Bros. Discovery owns studios.', { scan: scanOf(), held: [] });
-    expect(k).toEqual({ text: 'U.S. Steel sells steel to carmakers. Warner Bros. Discovery owns studios.', removed: [] });
+    // moved by task 2.2 (ruling Q-C): keptLinesOf also returns removedText, what it took out; text and removed are main's
+    expect(k).toEqual({ text: 'U.S. Steel sells steel to carmakers. Warner Bros. Discovery owns studios.', removed: [], removedText: [] });
   });
   it('a sentence pointing back at a removed one is removed too', () => {
     const k = keptLinesOf('Eaton and GE Vernova grew sales 41%. Both of them sell to builders. Power demand is rising.', { scan: scanOf(), held: [] });
@@ -702,7 +703,8 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
       'Eaton is a must-own name.', 'There is a high probability Deere beats estimates.', 'Deere will definitely rebound next year.',
     ]) {
       const k = keptLinesOf(`${s} Farm orders fell.`, { scan: scanOf(), held: [] });
-      expect(k, s).toEqual({ text: 'Farm orders fell.', removed: ['forecast'] });
+      // moved by task 2.2 (ruling Q-C): keptLinesOf also returns removedText, what it took out; text and removed are main's
+      expect(k, s).toEqual({ text: 'Farm orders fell.', removed: ['forecast'], removedText: [{ code: 'forecast', text: s }] });
     }
     expect(keptLinesOf('Meta says it will buy 2,600 megawatts of power.', { scan: scanOf(), held: [{ fact: 'Meta says it will buy 2,600 megawatts.' }] }).removed).toEqual([]);
     // in place: a peer's why line with praise is dropped, with its reason, and the form is not complete
@@ -800,8 +802,11 @@ describe('review A (BUILD_RULES §2): the fixes, one row each', () => {
   it('A10: a sentence past the field\'s length is left out whole and the sentences after it still count; one pointing back at it goes too', () => {
     const long = `Eaton sells ${'very '.repeat(40)}large switchgear.`;
     expect(long.length).toBeGreaterThan(200);
-    expect(keptLinesOf(`${long} It pays for itself.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'It pays for itself.', removed: ['too_long'] });
-    expect(keptLinesOf(`${long} Both of them sell gear. Power demand is rising.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'Power demand is rising.', removed: ['too_long', 'points_back'] });
+    // both moved by task 2.2 (ruling Q-C): keptLinesOf also returns removedText, what it took out; text and removed are main's
+    expect(keptLinesOf(`${long} It pays for itself.`, { scan: scanOf(), held: [], max: 200 })).toEqual({ text: 'It pays for itself.', removed: ['too_long'], removedText: [{ code: 'too_long', text: long }] });
+    expect(keptLinesOf(`${long} Both of them sell gear. Power demand is rising.`, { scan: scanOf(), held: [], max: 200 })).toEqual({
+      text: 'Power demand is rising.', removed: ['too_long', 'points_back'], removedText: [{ code: 'too_long', text: long }, { code: 'points_back', text: 'Both of them sell gear.' }],
+    });
     // a sells line that is all too long, its link holding: the candidate keeps its place on its link's own fact (the
     // second repair round, D); the removal is still said, and stored with its reason code
     const r = checkFormTurn('find', findOut({ flow: { payers: [], bought: 'x', paid: [{ name: 'Eaton', symbol: 'ETN' }] }, findings: [eatonLink], candidates: [{ ...eaton, sells: long }] }),
