@@ -152,3 +152,23 @@ describe('the usage counter (ruling Q-3: the account\'s name and email never pri
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+describe('the body is decoded strictly (ruling Q-13: never kept as other than fetched)', () => {
+  const raw = (bytes) => ({ ok: true, status: 200, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  it('a byte that is not UTF-8 refuses the body, never becoming U+FFFD', async () => {
+    const bytes = [...Buffer.from('[{"code":"AAPL","n":"'), 0xff, ...Buffer.from('"}]')];
+    const err = await downloadSessionFile({ session: '2026-12-15', apiKey: KEY, fetchImpl: async () => raw(bytes), now: fixedNow }).catch((e) => e);
+    expect(err).toBeInstanceOf(DailyBarsDownloadError);
+    expect(err.reason).toBe('not_json');
+  });
+  it('a leading byte-order mark refuses the body as before', async () => {
+    const bytes = [0xef, 0xbb, 0xbf, ...Buffer.from('[]')];
+    const err = await downloadSessionFile({ session: '2026-12-15', apiKey: KEY, fetchImpl: async () => raw(bytes), now: fixedNow }).catch((e) => e);
+    expect(err.reason).toBe('not_json');
+  });
+  it('valid UTF-8 beyond ASCII is kept exactly', async () => {
+    const text = '[{"code":"AAPL","name":"Société Générale ✓ 𝔸"}]';
+    const out = await downloadSessionFile({ session: '2026-12-15', apiKey: KEY, fetchImpl: async () => raw([...Buffer.from(text)]), now: fixedNow });
+    expect(out.text).toBe(text);
+  });
+});

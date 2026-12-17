@@ -29,6 +29,7 @@ import { attachAdjustedClose } from '../setupEvaluator/dailyBarsAdapter.js';
 import { MAINTAINED_HOLIDAY_YEARS } from '../marketSchedule.js';
 import { FIRST_SESSION, FIRST_YEAR } from './constants.js';
 import { barsOfNight } from './file.js';
+import { LIST_VERSION } from './list.js';
 import { readDayFile, rowsOfDayFile } from './store.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -69,18 +70,30 @@ export async function readBars(db, symbol, { from = FIRST_SESSION, to = null, ne
 }
 
 /**
- * One night's bars for every symbol on the list, from the night's stored file; `held: false` when no file is stored
- * for the session (the night was never kept, or failed). What lacked a bar is worked out against today's list.
+ * The reader's reason for a symbol on today's list with no row in a night kept under ANOTHER list: the night kept only
+ * its own list's rows, so whether the vendor's file held this symbol is not known. Said, never guessed as not_in_file.
+ */
+export const LIST_CHANGED = 'list_changed';
+
+/**
+ * One night's bars for every symbol on today's list, from the night's stored file; `held: false` when no file is
+ * stored for the session (the night was never kept, or failed). What lacked a bar is worked out against today's list.
+ * When the night was kept under another list version, `listChanged` names both versions and a symbol with no row is
+ * lacked as LIST_CHANGED, not not_in_file (a stale or unusable row is still said as such: its row was kept).
  *
  * @returns {Promise<{ session: string, held: boolean, fetchedAt: string|null, request: string|null,
- *   file: object|null, list: object|null, bars: Object<string, object>, lacked: Object<string, string> }>}
+ *   file: object|null, list: object|null, listChanged: { stored: string|null, today: string }|null,
+ *   bars: Object<string, object>, lacked: Object<string, string> }>}
  */
 export async function readNightBars(db, session) {
   if (typeof session !== 'string' || !DATE_RE.test(session)) throw new TypeError('readNightBars: `session` is YYYY-MM-DD');
   const doc = await readDayFile(db, session);
-  if (!doc) return { session, held: false, fetchedAt: null, request: null, file: null, list: null, bars: {}, lacked: {} };
+  if (!doc) return { session, held: false, fetchedAt: null, request: null, file: null, list: null, listChanged: null, bars: {}, lacked: {} };
   const { bars, lacked } = barsOfNight({ rows: rowsOfDayFile(doc), session, fetchedAt: doc.fetchedAt });
-  return { session, held: true, fetchedAt: doc.fetchedAt, request: doc.request, file: doc.file, list: doc.list, bars, lacked };
+  const stored = doc.list?.version ?? null;
+  const listChanged = stored === LIST_VERSION ? null : { stored, today: LIST_VERSION };
+  if (listChanged) for (const s of Object.keys(lacked)) if (lacked[s] === 'not_in_file') lacked[s] = LIST_CHANGED;
+  return { session, held: true, fetchedAt: doc.fetchedAt, request: doc.request, file: doc.file, list: doc.list, listChanged, bars, lacked };
 }
 
 /**

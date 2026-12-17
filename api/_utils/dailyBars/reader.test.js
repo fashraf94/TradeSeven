@@ -6,10 +6,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { makeFakeDb } from './__fixtures__/fakeDb.js';
-import { readBars, readNightBars, asAdapterRows } from './reader.js';
-import { extendRuns } from './store.js';
+import { readBars, readNightBars, asAdapterRows, LIST_CHANGED } from './reader.js';
+import { extendRuns, dayFileOf } from './store.js';
+import { asDownload } from './__fixtures__/bulkFile.js';
 import { runDailyBars } from './run.js';
-import { KEPT_SYMBOLS } from './list.js';
+import { KEPT_SYMBOLS, LIST_VERSION, listRecord } from './list.js';
 import { bulkFile, fakeFetch, rowFor } from './__fixtures__/bulkFile.js';
 import { SOURCE } from './constants.js';
 import { buildDailyEvidence } from '../setupEvaluator/dailyBarsAdapter.js';
@@ -88,7 +89,10 @@ describe('readNightBars: one night, the whole list, from the night\'s stored fil
     const f = makeFakeDb(Object.fromEntries(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'].map((d) => [`dailyBarNights/${d}`, { status: 'complete' }])));
     await runDailyBars({ db: f.db, apiKey: 'k', now: () => new Date('2026-12-16T10:15:00Z'), handlerStartMs: 0, clockMs: () => 0, fetchImpl: fakeFetch({ '2026-12-15': bulkFile('2026-12-15', { omit: ['AAPL'] }) }).impl });
     const night = await readNightBars(f.db, '2026-12-15');
-    expect(night).toMatchObject({ session: '2026-12-15', held: true, lacked: { AAPL: 'not_in_file' } });
+    expect(night).toMatchObject({ session: '2026-12-15', held: true, lacked: { AAPL: 'not_in_file' }, listChanged: null });
+    // the night's stamps, the request without a key, and the list it was kept under
+    expect(night).toMatchObject({ fetchedAt: '2026-12-16T10:15:00.000Z', request: '/api/eod-bulk-last-day/US?date=2026-12-15&fmt=json', list: listRecord() });
+    expect(night.file).toMatchObject({ rowCount: expect.any(Number), bytes: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(Object.keys(night.bars)).toHaveLength(KEPT_SYMBOLS.length - 1);
     expect(night.bars.MSFT).toEqual(f.get('dailyBars/MSFT_2026').bars['2026-12-15']);
     expect(night.bars.MSFT.close).toBe(rowFor('MSFT', '2026-12-15').close);
@@ -96,7 +100,7 @@ describe('readNightBars: one night, the whole list, from the night\'s stored fil
   });
   it('a night with no stored file is said, never filled', async () => {
     const f = makeFakeDb();
-    expect(await readNightBars(f.db, '2026-12-15')).toEqual({ session: '2026-12-15', held: false, fetchedAt: null, request: null, file: null, list: null, bars: {}, lacked: {} });
+    expect(await readNightBars(f.db, '2026-12-15')).toEqual({ session: '2026-12-15', held: false, fetchedAt: null, request: null, file: null, list: null, listChanged: null, bars: {}, lacked: {} });
     await expect(readNightBars(f.db, '15 Dec')).rejects.toThrow(TypeError);
   });
 });
@@ -140,5 +144,38 @@ describe('asAdapterRows: the existing adapter takes them, every price on the raw
     const ev = buildDailyEvidence({ rows: asAdapterRows(kept).rows, asOf: '2026-12-15', now: new Date('2026-12-16T10:15:00Z'), minBars: 55, symbol: 'SPLT' });
     expect(ev.checks?.splitCheck).not.toBe('heuristic_ok');
     expect(ev.checks?.splitCheck).toBe('not_available');
+  });
+});
+
+describe('readNightBars: a night kept under another list says so, never guesses a reason', () => {
+  it('a symbol with no row is lacked as list_changed, a stale row still as stale_date, and both versions are named', async () => {
+    const f = makeFakeDb();
+    const rows = bulkFile('2026-12-15', { omit: ['AAPL'] }).map((r) => (r.code === 'MSFT' ? { ...r, date: '2026-12-14' } : r));
+    const doc = dayFileOf({ session: '2026-12-15', download: { ...asDownload(rows), bytes: 1, sha256: 'ab'.repeat(32), fetchedAt: '2026-12-16T10:15:00.000Z', request: '/r' }, rowTexts: JSON.parse(JSON.stringify(rows)).map((r) => JSON.stringify(r)), rowCount: rows.length, list: { ...listRecord(), version: 'older0000000' } });
+    expect(doc.ok).toBe(true);
+    await f.db.collection('dailyBarFiles').doc('2026-12-15').create(doc.doc);
+    const night = await readNightBars(f.db, '2026-12-15');
+    expect(night.listChanged).toEqual({ stored: 'older0000000', today: LIST_VERSION });
+    expect(night.lacked).toEqual({ AAPL: LIST_CHANGED, MSFT: 'stale_date' });
+    expect(LIST_CHANGED).toBe('list_changed');
+  });
+});
+
+describe('readBars: the differences and adjusted-only changes come back, in range', () => {
+  it('a later fetch that changes only the adjusted close is read back, and a range that ends before it leaves it out', async () => {
+    const f = makeFakeDb();
+    const sessions = ['2026-12-14', '2026-12-15'];
+    await seed(f, 'AAPL', sessions);
+    await extendRuns(f.db, { session: '2026-12-15', bars: { AAPL: bar(1, { adjustedClose: 50.19, fetchedAt: '2026-12-18T10:15:00.000Z' }) }, writtenAt: '2026-12-18T10:16:00.000Z', deadlineMs: FAR, clockMs: () => 0 });
+    await extendRuns(f.db, { session: '2026-12-14', bars: { AAPL: bar(0, { close: 99.91, fetchedAt: '2026-12-18T10:15:00.000Z' }) }, writtenAt: '2026-12-18T10:16:00.000Z', deadlineMs: FAR, clockMs: () => 0 });
+    const all = await readBars(f.db, 'AAPL');
+    expect(all.adjustedChanges).toEqual({ '2026-12-15': [{ fetchedAt: '2026-12-18T10:15:00.000Z', source: SOURCE, kept: bar(1).close, later: 50.19 }] });
+    expect(Object.keys(all.differences)).toEqual(['2026-12-14']);
+    const early = await readBars(f.db, 'AAPL', { to: '2026-12-14' });
+    expect(early.adjustedChanges).toEqual({});
+    expect(Object.keys(early.differences)).toEqual(['2026-12-14']);
+    const late = await readBars(f.db, 'AAPL', { from: '2026-12-15' });
+    expect(late.differences).toEqual({});
+    expect(Object.keys(late.adjustedChanges)).toEqual(['2026-12-15']);
   });
 });

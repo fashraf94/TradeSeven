@@ -4,6 +4,7 @@
 // vendor code each, no two to the same"; founder ruling Q-7: five market funds). Listed by name in
 // researchUniverse.boundary.test.js (ruling Q-1), because it reads the directory to count it.
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { ALL_TICKERS, SECTOR_ETFS, STOCK_UNIVERSE } from '../rankingConfig.js';
 import { RESEARCH_DIRECTORY } from '../researchDirectory.js';
@@ -79,5 +80,13 @@ describe('the symbol map, in one place', () => {
   });
   it('a code that cannot be ours reads as null', () => {
     for (const bad of [null, undefined, 12, '', ' ', 'A B', 'A/B', '.US', '-X']) expect(ourSymbolOfCode(bad), String(bad)).toBe(null);
+  });
+});
+
+describe('the list\'s version covers every stock, its sector id and both fund lists', () => {
+  it('is the first 12 hex characters of the canonical form\'s SHA-256', () => {
+    const canonical = JSON.stringify({ stocks: LIST_STOCKS.map((s) => [s, sectorIdOf(s)]), sectorFunds: SECTOR_FUNDS, marketFunds: MARKET_FUNDS });
+    expect(LIST_VERSION).toBe(createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 12));
+    expect(LIST_STOCKS.every((s) => typeof sectorIdOf(s) === 'string')).toBe(true);
   });
 });

@@ -45,7 +45,8 @@ const isTaskFile = (p) => p.startsWith(LIB) || ALLOWED_OUTSIDE.has(p);
 const MENTIONS = /daily-?bars/i;
 /** Every local module a file imports (import, export-from, dynamic import, require), as repo paths; packages are skipped. */
 function importsOf(file) {
-  if (!MENTIONS.test(file.text)) return [];
+  // a file inside the library can import a sibling by a bare './list.js', which names no "dailyBars": always parsed
+  if (!file.path.startsWith(LIB) && !MENTIONS.test(file.text)) return [];
   return importSpecifiersOf(file.text, file.path)
     .filter((spec) => spec.startsWith('.'))
     .map((spec) => path.posix.normalize(path.posix.join(path.posix.dirname(file.path), spec.replace(/[?#].*$/s, ''))));
@@ -79,10 +80,15 @@ describe('the boundary: only this task\'s files import the library or its cron',
   it('every allowed file outside the library exists', () => {
     for (const p of ALLOWED_OUTSIDE) expect(existsSync(path.join(ROOT, p)), p).toBe(true);
   });
-  it('the list module is imported only inside the library and by the probe and its test', () => {
+  it('the list module is imported by exactly these files: the library\'s night, file and reader modules, their tests and fixture, and the probe (a new importer, inside the library or not, is added here by name)', () => {
     const importers = FILES.filter((f) => importsOf(f).some((t) => LIST_TARGET.test(t))).map((f) => f.path).sort();
-    expect(importers.filter((p) => !(p.startsWith(LIB) || p === 'scripts/daily-bars-probe.mjs' || p === 'scripts/daily-bars-probe.test.js'))).toEqual([]);
-    expect(importers).toContain(`${LIB}run.js`);
+    expect(importers).toEqual([
+      `${LIB}__fixtures__/bulkFile.js`, `${LIB}file.js`, `${LIB}file.test.js`, `${LIB}list.test.js`, `${LIB}reader.js`,
+      `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`, 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
+    ]);
+    // planted: a new library file importing its sibling by a bare path, with no "dailyBars" anywhere in its text
+    const planted = { path: `${LIB}zzFeed.js`, text: "import { LIST_STOCKS } from './list.js';\nexport const n = LIST_STOCKS.length;\n" };
+    expect(importsOf(planted).some((t) => LIST_TARGET.test(t))).toBe(true);
   });
 });
 

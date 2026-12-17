@@ -151,3 +151,20 @@ describe('the counts', () => {
     expect(lackCounts({ AAPL: 'not_in_file', SPY: 'stale_date' }, ['AAPL', 'MSFT'], LACK_REASONS)).toEqual({ not_in_file: 1, duplicate_rows: 0, stale_date: 0, unusable_price: 0 });
   });
 });
+
+describe('the mutation lens\'s survivors (file.js)', () => {
+  it.each([['null', null], ['absent', undefined]])('an open that is %s is no bar: never a default number, never the close', (_name, open) => {
+    const row = rowFor('AAPL', S);
+    if (open === undefined) delete row.open; else row.open = open;
+    expect(barOfRow(row, AT)).toBe(null);
+  });
+  it('an escaped quote inside a string does not end it, even where the cut would come out the same in pairs', () => {
+    expect(splitTopLevelArray(String.raw`[{"n":"a\"}"},{"m":1}]`)).toEqual([String.raw`{"n":"a\"}"}`, '{"m":1}']);
+    expect(splitTopLevelArray(String.raw`["a\\",{"b":"\"],["}]`)).toEqual([String.raw`"a\\"`, String.raw`{"b":"\"],["}`]);
+  });
+  it('a row dated AFTER the session is stale too, never the session\'s bar', () => {
+    const { bars, lacked } = barsOfNight({ rows: [rowFor('AAPL', '2026-12-16'), rowFor('MSFT', '2026-12-14'), rowFor('NVDA', S)], session: S, fetchedAt: AT, kept: ['AAPL', 'MSFT', 'NVDA'] });
+    expect(lacked).toEqual({ AAPL: 'stale_date', MSFT: 'stale_date' });
+    expect(Object.keys(bars)).toEqual(['NVDA']);
+  });
+});

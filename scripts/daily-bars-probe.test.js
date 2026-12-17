@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
-import { parseArgs, planOf, runProbe, summarizeEod, adjustedCheck, summarizeSplits, sessionAllowed, centralOf, EXIT } from './daily-bars-probe.mjs';
+import { parseArgs, planOf, runProbe, summarizeEod, adjustedCheck, summarizeSplits, sessionAllowed, centralOf, shareClassSpellings, EXIT } from './daily-bars-probe.mjs';
 import { bulkFile, bulkText, rowFor } from '../api/_utils/dailyBars/__fixtures__/bulkFile.js';
 import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';
 
@@ -220,5 +220,12 @@ describe('the script\'s shape', () => {
   });
   it('the list it reads is the list of record', () => {
     expect(LIST_STOCKS).toHaveLength(2469);
+  });
+});
+
+describe('shareClassSpellings: every way a share class could be spelled', () => {
+  it('any one separator or none, with or without .US, in either case; never a longer code', () => {
+    const codes = ['BRK-B', 'BRK/B', 'BRK.B', 'BRKB', 'BRK.B.US', 'brk.b', 'BRK-BB', 'BRK', 'XBRK.B'];
+    expect(shareClassSpellings(codes.map((code) => ({ code })))['BRK-B']).toEqual(['BRK-B', 'BRK/B', 'BRK.B', 'BRKB', 'BRK.B.US', 'brk.b']);
   });
 });

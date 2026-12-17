@@ -44,9 +44,10 @@
 // (api/cron/daily-bars.js, dark behind DAILY_BARS_ENABLED) keeps the vendor's daily prices for the list's stocks and,
 // from session 2, their risk facts, and NOTHING ELSE: no rank, no pin, no Wire hash, no screen, no agent. No game job
 // and no agent reads the list through it. Two guards keep that: the founder's row below fails when any file but the
-// task's files NAMED in DAILY_LIST_NAMERS names the list module; and the library's own guard
+// task's files NAMED in DAILY_LIST_NAMERS names the list module by its path; and the library's own guard
 // (api/_utils/dailyBars/dailyBarsImportGuard.test.js) fails when any file outside the task imports ANY file of the
-// library, so a reach through the nightly run is caught there. The run stop 1 probe (scripts/daily-bars-probe.mjs: run
+// library, so a reach through the nightly run is caught there, and it pins the list module's importers by name, so a
+// new library file importing it by a bare './list.js' (which names no folder) is caught there too. The run stop 1 probe (scripts/daily-bars-probe.mjs: run
 // by hand, read-only, never scheduled) also reads the list through the module. Session 2 adds the backfill script and
 // its test here, and the count script if it names the list, in their own commit.
 
@@ -273,7 +274,8 @@ describe('Beta task 5.1 (ruling Q-1): the nightly list module\'s row catches eac
     ['a script that is not the task\'s', 'scripts/zz-readout.mjs', "import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';"],
     ['a new script that looks like the task\'s but is not named', 'scripts/daily-bars-agent-feed.mjs', "import { LIST_STOCKS } from '../api/_utils/dailyBars/list.js';"],
     ['a new cron file beside the task\'s cron', 'api/cron/daily-bars.agent.js', "import { LIST_STOCKS } from '../_utils/dailyBars/list.js';"],
-    ['a new file inside the library', 'api/_utils/dailyBars/agentFeed.js', "import { LIST_STOCKS } from '../dailyBars/list.js';"],
+    // a bare './list.js' from a new library file names no folder: the library's guard pins those importers by name
+    ['a new file inside the library naming it by its folder', 'api/_utils/dailyBars/agentFeed.js', "import { LIST_STOCKS } from '../dailyBars/list.js';"],
   ])('%s', (_title, p, text) => {
     expect(dailyListOffendersIn([{ path: p, text }])).toEqual([p]);
   });

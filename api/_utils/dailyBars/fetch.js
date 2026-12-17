@@ -75,9 +75,12 @@ export async function downloadSessionFile({ session, kind = 'eod', apiKey, fetch
   const fetchedAt = now().toISOString();
   const readMs = Date.now() - started;
   const sha256 = createHash('sha256').update(buffer).digest('hex');
-  const text = buffer.toString('utf8');
   let payload;
+  let text;
   try {
+    // Strict UTF-8: a byte that is not UTF-8 refuses the body (JSON text is UTF-8), rather than becoming U+FFFD and
+    // being kept as if fetched. A leading byte-order mark is kept, so JSON.parse refuses it as before.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
     payload = JSON.parse(text);
   } catch {
     throw new DailyBarsDownloadError('not_json');
