@@ -122,8 +122,9 @@ describe('compute-index-intelligence — Phase A axis block wiring', () => {
     // with the Huddle S1 worker (/api/cron/huddle-worker — Huddle spec V1.1
     // §5.3 / Amendment A §A10, BUILD_RULES §6); 46 with the chart evidence sweep
     // (/api/cron/setup-evidence-sweep — spec CHART_EVIDENCE_SPEC_V1 SW-1); 47 with the Film
-    // Room agent's words (/api/cron/film-room-debrief — spec FILM_ROOM_BUILD_D2_WORDS_SPEC_V1 §7, DW-7). The axis block itself still adds none.
-    expect((vercel.match(/"schedule"/g) || []).length).toBe(47);
+    // Room agent's words (/api/cron/film-room-debrief — spec FILM_ROOM_BUILD_D2_WORDS_SPEC_V1 §7, DW-7); 48 with the nightly prices
+    // (/api/cron/daily-bars — beta task 5.1, founder ruling Q-8 of Dec 16, 2026; BUILD_RULES §6). The axis block itself still adds none.
+    expect((vercel.match(/"schedule"/g) || []).length).toBe(48);
     expect(vercel).toMatch(/"\/api\/cron\/intraday-poll"/);
     expect(vercel).toMatch(/"\/api\/cron\/intraday-validate"/);
     expect(vercel).not.toMatch(/rankingSnapshots/);

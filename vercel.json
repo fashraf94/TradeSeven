@@ -228,6 +228,10 @@
     {
       "path": "/api/cron/film-room-debrief",
       "schedule": "45 3 * * 2-6"
+    },
+    {
+      "path": "/api/cron/daily-bars",
+      "schedule": "15 10,11 * * 2-6"
     }
   ]
 }
