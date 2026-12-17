@@ -23,7 +23,8 @@ The branch changes 16 code, test and rules files and about 1,950 lines, so the r
   (SOUND, INCOMPLETE or WRONG). One refuter took B, C and D (`122a3583c` and `4bd6a2a15`); the other took A and E
   (`122a3583c` and `8142832fd`), and judged the first refuter's three notes too. Both proved their snapshots match their
   commits file for file at the end, and deleted their scratch.
-- **Each fix got a row, and a planted bug that turns the row red**, run in the final battery (build record).
+- **Each fix got a row and, but for C3, a planted bug that turns the row red**: the final battery's (build record), or,
+  for C1 and C2, the refuter's on its fixed snapshot. C3's rows run green under the emulator; no plant was run for them.
 
 ## The verdict
 
@@ -32,7 +33,8 @@ The branch changes 16 code, test and rules files and about 1,950 lines, so the r
 | Findings | 26: A 9, B 2, C 3, D 4, E 8 |
 | Refuted | 0 |
 | Blocking the go | 0 |
-| Fixed with a row and a planted bug | 16: A1 to A5, B2, C1 to C3, D1, D2, E1 to E4, E7 |
+| Fixed with a row and a planted bug (the battery's, or a refuter's on the fixed snapshot) | 15: A1 to A5, B2, C1, C2, D1, D2, E1 to E4, E7 |
+| Fixed with a row only (green under the emulator; no plant run) | 1: C3 |
 | Fixed in words (a note or a comment) | 2: D3, E8 |
 | Recorded as a known limit, not changed | 8: A6 to A9, B1, D4, E5, E6 (A7 and D4 are one limit; A8 is main's behaviour) |
 | The refuters' notes on the fixes | 10: from the first, B2, D1, D2 and D3; from the second, five fixes judged INCOMPLETE (E3, B2, A5, E4, D2) and one nit (E8). All closed, in `3f4f8124a`, `8142832fd` or `50d435f64`; each new row with a planted bug |

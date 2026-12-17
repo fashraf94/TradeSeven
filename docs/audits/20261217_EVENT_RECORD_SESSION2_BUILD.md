@@ -42,7 +42,7 @@ a sitting or a player.
 | Planted bugs | 65 planted, 65 caught, each by a row failing on an assertion; the six the go names among them. VERIFIED |
 | `vite build`, main against the head | 129 files each, byte-identical; a control word in a new file changes the CSS. VERIFIED |
 | `lint:gate` | Exit 0 on an LF snapshot. VERIFIED |
-| The review | 5 lenses and 2 refuters: 26 findings, none refuted, none blocking; 18 fixed (16 with a row and a planted bug), 8 recorded as limits (review record) |
+| The review | 5 lenses and 2 refuters: 26 findings, none refuted, none blocking; 18 fixed (15 with a row and a planted bug, 1 with a row only, 2 in words), 8 recorded as limits (review record) |
 | The full suite | Runs on the commit that adds this record. A file cannot hold the result of a run on itself, so the result is in the pull request and the report |
 
 ## What was built
@@ -82,7 +82,7 @@ writer runs it with no builder and with one, and checks not one read or write mo
 | `recordStep` | `:645` | `:668` | in its session update (`:663`) |
 | `failStep` | `:756` | `:764` | in its update (`:757`) |
 | `savePlan` | `ideaPlans/store.js:118` | `:122` | one update of the form session it reads (`:121`) |
-| `stopPlan` | `ideaPlans/store.js:143` | `:151` | it reads the form session before any write (`:145`); one update when it is the player's (`:149`), else a log line |
+| `stopPlan` | `ideaPlans/store.js:143` | `:151` | it reads the form session before any write (`:146`); one update when it is the player's (`:149`), else a log line |
 
 - **Every read comes before every write**, the entries' reads included. `recordStep` and `recordRead` now work out the
   form they write before their first write (the same call, the same arguments as main; a row pins them), so the
