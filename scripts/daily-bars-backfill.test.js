@@ -110,7 +110,10 @@ describe('the plan (no --go): it reads the store and makes no request, reads no 
   });
 });
 
-describe('--go', () => {
+// Each --go row runs whole sittings on the store double (most 1 to 1.5 s alone; the --split-lists=all row about 2 s).
+// Beside other files on a loaded machine the heaviest went past vitest's 5 s default (5.4 to 6.2 s in the mutation
+// battery), so the block has 20 s; no assertion depends on time.
+describe('--go', { timeout: 20_000 }, () => {
   it('no key: exit 4, no request, nothing written', async () => {
     const r = await backfill({ env: { FIREBASE_PROJECT_ID: PROJECT } });
     expect(r.code).toBe(EXIT.NO_KEY);
