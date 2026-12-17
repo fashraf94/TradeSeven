@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   EVENT_SCHEMA_ID, IDEA_EVENTS_COLLECTION, EVENT_KINDS, EVENT_BY, RESERVED_EVENT_BY, STEP_KINDS, PASS_OF_KIND, EVENT_DETAIL_SHAPES,
-  RESERVED_EVENT_KINDS, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, entryOf, summaryWithLabelOf, formEndOf,
+  RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, entryOf, summaryWithLabelOf, formEndOf,
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf, playerViewOf,
 } from './model.js';
 import * as WORDS from './words.js';
@@ -190,11 +190,14 @@ describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', (
   });
   it('five reserved kinds with ten variants, their detail shapes in code; none is a kind this task writes', () => {
     expect(Object.keys(RESERVED_EVENT_KINDS)).toEqual(['check_ran', 'update_shown', 'player_marked', 'known_entry_added', 'mark_earned']);
-    const variants = Object.entries(RESERVED_EVENT_KINDS).flatMap(([kind, shape]) => {
-      const listed = Object.entries(shape).find(([k, rule]) => Array.isArray(rule) && k !== 'known');
-      return listed ? listed[1].map((v) => `${kind}:${v}`) : [kind];
-    });
-    expect(variants).toHaveLength(10);
+    expect(Object.keys(RESERVED_VARIANT_FIELD)).toEqual(Object.keys(RESERVED_EVENT_KINDS));
+    const variants = Object.entries(RESERVED_VARIANT_FIELD).flatMap(([kind, field]) => (field ? RESERVED_EVENT_KINDS[kind][field].map((v) => `${kind}:${v}`) : [kind]));
+    expect(variants).toEqual([
+      'check_ran:quiet', 'check_ran:read_through', 'check_ran:strained', 'check_ran:wrong_if', 'check_ran:data_gap', 'update_shown',
+      'player_marked:useful', 'player_marked:not_useful', 'known_entry_added', 'mark_earned',
+    ]);
+    // a check can be replayed: its detail points at its saved inputs and result
+    expect(Object.keys(RESERVED_EVENT_KINDS.check_ran)).toEqual(['woke', 'outcome', 'checkId']);
     expect(Object.keys(RESERVED_EVENT_KINDS).filter((k) => EVENT_KINDS.includes(k))).toEqual([]);
   });
   it.each(Object.entries(RESERVED_EVENT_KINDS))('%s cannot be built, even with a detail of its own shape', (kind, shape) => {

@@ -83,18 +83,29 @@ export const EVENT_DETAIL_SHAPES = deepFreeze({
   plan_followed: { planId: 'id' },
   plan_stopped: { planId: 'id' },
 });
+/** The nightly check's five results (build prompt section 3.2). */
+const CHECK_OUTCOMES = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
 /**
- * The kinds a later stage writes (ruling Q-H): reserved here by name, with their `detail` shapes — five kinds, ten
- * variants (the nightly check's five outcomes, the two marks a player gives an update). Their words are that stage's:
- * no line exists for them here, and no entry of these kinds can be built in this task (entryOf refuses them).
+ * The kinds a later stage writes (ruling Q-H; build prompt section 3.2): reserved here by name, with their `detail`
+ * shapes, so they find their place ready. Their words are that stage's: no line exists for them here, and no entry of
+ * these kinds can be built in this task (entryOf refuses them).
+ *   check_ran          what woke the check, its result, and the id of the check's saved inputs and result (so a second
+ *                      reader can replay it)
+ *   update_shown       the update shown
+ *   player_marked      the update, the player's mark, and the update's result and what woke its check; the prompt
+ *                      version is a run tag (internal), so it goes under `run`, never in `detail`
+ *   known_entry_added  the stock, and whether a fact or a peer was added
+ *   mark_earned        the mark
  */
 export const RESERVED_EVENT_KINDS = deepFreeze({
-  check_ran: { outcome: ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap'] },
+  check_ran: { woke: 'text', outcome: [...CHECK_OUTCOMES], checkId: 'id' },
   update_shown: { updateId: 'id' },
-  player_marked: { updateId: 'id', mark: ['useful', 'not_useful'] },
+  player_marked: { updateId: 'id', mark: ['useful', 'not_useful'], outcome: [...CHECK_OUTCOMES], woke: 'text' },
   known_entry_added: { symbol: 'text', known: ['fact', 'peer'] },
   mark_earned: { mark: 'text' },
 });
+/** The ten variants the Phase 0 drafts were written for: by kind, the detail field that tells them apart (if any). */
+export const RESERVED_VARIANT_FIELD = Object.freeze({ check_ran: 'outcome', update_shown: null, player_marked: 'mark', known_entry_added: null, mark_earned: null });
 
 const hasText = (v) => typeof v === 'string' && v.length > 0;
 const isIsoTime = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
