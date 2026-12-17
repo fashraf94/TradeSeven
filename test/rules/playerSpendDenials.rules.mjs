@@ -47,6 +47,7 @@ const op = (uid, opId) => ({ v: 1, uid, opId, sessionId: 's1', line: 'research_f
 
 let testEnv;
 const seed = (path, data) => testEnv.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), path), data); });
+const unseed = (path) => testEnv.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), path)); });
 const asOwner = () => testEnv.authenticatedContext(OWNER_UID).firestore();
 const asOther = () => testEnv.authenticatedContext(OTHER_UID).firestore();
 const asPrivileged = () => testEnv.authenticatedContext(PRIVILEGED_UID, PRIVILEGED_CLAIMS).firestore();
@@ -94,6 +95,10 @@ describe('a ledger is unreadable and unwritable from the client, the owner\'s ow
       if (uid) {
         await assertFails(getDoc(doc(ctx(), `playerSpend/${uid}`)));
         await assertFails(setDoc(doc(ctx(), `playerSpend/${uid}`), ledger(uid)));
+        // Their own ledger where none exists yet: a create, not an update of a seeded one.
+        await unseed(`playerSpend/${uid}`);
+        await assertFails(setDoc(doc(ctx(), `playerSpend/${uid}`), ledger(uid)));
+        await seed(`playerSpend/${uid}`, ledger(uid));
       }
       await assertFails(setDoc(doc(ctx(), 'playerSpend/spend-new-4'), ledger('spend-new-4')));
       await assertFails(updateDoc(doc(ctx(), LEDGER), { 'current.settledUsd': 0 }));

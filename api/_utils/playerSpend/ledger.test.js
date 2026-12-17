@@ -134,7 +134,7 @@ describe('a reservation sets aside the most the call can cost', () => {
       { sessionId: undefined }, { model: { ...MODEL, attempts: 0 } }, { model: { ...MODEL, maxInputTokens: 0 } }, { searches: -1 }, { searches: 1.5 },
       { nowIso: '2026-12-17T15:00:00' }, { model: { ...MODEL, cacheTtl: undefined } }, { model: { ...MODEL, cacheTtl: '10m' } },
       { model: { ...MODEL, serverTools: undefined } }, { model: { ...MODEL, serverTools: [''] } }, { model: { ...MODEL, serverTools: 'web_search' } },
-      { model: { ...MODEL, cacheTtlMinutes: 60 } }]) {
+      { model: { ...MODEL, cacheTtlMinutes: 60 } }, { model: { ...MODEL, attempts: 4 } }]) {
       expect(() => w.reserve(over), JSON.stringify(over)).toThrow();
     }
     expect(w.writes).toBe(0);
@@ -217,6 +217,16 @@ describe('the line, then the reserve, never another line; the month\'s total on 
     const w = world({ ledger: ledgerWith({ research_forms: [5_000] }) });
     expect(w.reserve({}, { set: setOf({ lines: { research_forms: usd(1_000) } }) }).result).toMatchObject({ ok: true, fromReserve: true });
     expect(w.ops['op-1']).toMatchObject({ fromLineUsd: 0, fromReserveUsd: usd(STEP) });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
+  });
+  it('a step reserved before its line was lowered settles on the line it took: the line, over its new limit, has no room to give, and takes none from the reserve', () => {
+    const w = world();
+    w.reserve({ opId: 'before' });
+    expect(w.reserve({ opId: 'after', nowIso: at(DEC, 1_000) }, { set: setOf({ lines: { research_forms: usd(1_000) } }) }).result).toMatchObject({ ok: true, fromReserve: true });
+    w.settle('before');
+    const charge = priced(usageOf()) + incurredChargeNanos(0.005);
+    expect(w.ops.before).toMatchObject({ chargeUsd: usd(charge), chargeFromReserveUsd: 0 });
+    expect(w.line()).toMatchObject({ settledUsd: usd(charge), settledFromReserveUsd: 0, reservedFromReserveUsd: usd(STEP) });
     expect(ledgerProblem(w.ledger, UID)).toBeNull();
   });
   it('a player whose month is nearly full is refused the next paid step and nothing is written; it resumes next month', () => {
@@ -399,6 +409,9 @@ describe('a settlement that never arrives stays charged in full', () => {
     expect(w.ops.lost).toMatchObject({ state: 'settled', closedBy: 'stale_sweep', closedAt: at(DEC, STALE_AFTER_MS), chargeUsd: usd(STEP), releasedUsd: 0, attemptsMade: null, unknownParts: MODEL.attempts + 1, lateSettledAt: null });
     expect(Object.keys(w.ledger.open).sort()).toEqual(['early', 'next']);
     expect(w.cur()).toMatchObject({ reservedUsd: usd(2 * STEP), settledUsd: usd(STEP), flags: { staleAtMaximum: 1, chargeAboveReservation: 0, unknownParts: MODEL.attempts + 1 } });
+    // The reader counts it as charged in full by the sweep, never as settled by its caller.
+    expect(monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: Object.values(w.ops) }).totals)
+      .toMatchObject({ reservations: 3, staleAtMaximum: 1, settledSteps: 0, openSteps: 2, attemptsMade: 0, unknownParts: MODEL.attempts + 1 });
   });
   it('a reservation that borrowed from the reserve is charged its whole maximum, the reserve carrying what it lent', () => {
     const w = world({ ledger: ledgerWith({ research_forms: [lineLimit('research_forms') - 1000] }) });
@@ -436,6 +449,18 @@ describe('a settlement that never arrives stays charged in full', () => {
     expect(w.release('lost').result).toEqual({ ok: false, code: 'op_id_conflict', opId: 'lost' });
     expect(JSON.stringify(w.ledger) + JSON.stringify(w.ops)).toBe(before);
     expect(monthViewOf({ uid: UID, month: '2026-12', ledger: w.ledger, ops: Object.values(w.ops) }).ledgerAgrees).toBe(true);
+  });
+  it('a late settlement above its maximum on a line lowered below what it carries: the reserve takes the difference, no more', () => {
+    const w = world();
+    w.reserve({ opId: 'lost' });
+    w.reserve({ opId: 'next', nowIso: at(DEC, STALE_AFTER_MS) }, { set: setOf({ lines: { research_forms: usd(1_000) } }) });
+    expect(w.ops.lost).toMatchObject({ closedBy: 'stale_sweep', chargeFromReserveUsd: 0 });
+    const late = { attempts: [usageOf()], searches: [usd(STEP)], nowIso: at(DEC, STALE_AFTER_MS + 1) };
+    const excess = priced(usageOf()) + incurredChargeNanos(usd(STEP)) - STEP;
+    expect(w.settle('lost', late).result).toMatchObject({ ok: true, where: 'current', flags: [CHARGE_ABOVE_RESERVATION] });
+    expect(w.ops.lost.chargeFromReserveUsd).toBe(usd(excess));
+    expect(w.line()).toMatchObject({ settledUsd: usd(STEP + excess), settledFromReserveUsd: usd(excess) });
+    expect(ledgerProblem(w.ledger, UID)).toBeNull();
   });
   it('a late settlement above its maximum after the month rolled over is added to last month; older, to the operation alone', () => {
     const w = world();
