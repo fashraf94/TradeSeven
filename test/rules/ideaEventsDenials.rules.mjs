@@ -11,8 +11,8 @@
 //   · the owner can still read their own research session (a positive control: a misloaded ruleset that denies
 //     everything cannot pass this file by failing every request);
 //   · nobody — the owner included, another user, a privileged-claims context or an unauthenticated client — can get,
-//     list or query an entry (by player, or by player and form, as the server's reader asks), nor create, update, merge
-//     or delete one, the owner's own or anyone's;
+//     list or query an entry (by player, or by player and form, as the server's reader asks, or as a collection group),
+//     nor create, update, merge or delete one, the owner's own or anyone's;
 //   · the rules text carries exactly one deny block for it.
 //
 // Not part of the default vitest run (no `.test.` in the filename). Run:
@@ -22,7 +22,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
 import { RULES_TEXT, ruleBlocks } from './callRecordsRulesSuite.mjs';
 
 const RULES_SHA256 = createHash('sha256').update(RULES_TEXT).digest('hex');
@@ -92,6 +92,9 @@ describe('an entry is unreadable and unwritable from the client, the owner\'s ow
       // the server reader's own query: one player's entries of one form
       await assertFails(getDocs(query(collection(ctx(), STORE), where('userId', '==', OWNER_UID), where('sessionId', '==', SESSION_ID))));
       if (uid) await assertFails(getDocs(query(collection(ctx(), STORE), where('userId', '==', uid))));
+      // a collection-group query, past any match on the path (review C3)
+      await assertFails(getDocs(collectionGroup(ctx(), STORE)));
+      await assertFails(getDocs(query(collectionGroup(ctx(), STORE), where('userId', '==', uid ?? OWNER_UID))));
       await assertFails(setDoc(doc(ctx(), `${STORE}/${idOf(3)}`), entry(uid ?? OWNER_UID, SESSION_ID, 3)));
       await assertFails(updateDoc(doc(ctx(), ENTRY), { summary: 'Another line.' }));
       await assertFails(updateDoc(doc(ctx(), ENTRY), { userId: uid ?? 'anyone' }));

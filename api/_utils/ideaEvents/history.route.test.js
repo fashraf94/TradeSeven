@@ -1,8 +1,9 @@
 // api/_utils/ideaEvents/history.route.test.js
 //
 // The event record at the route (beta task 2.2, session 2; the founder's go of 17 Dec 2026, section 3): forms driven
-// through the real handler (api/forge/shared-research.js) on the atomic in-memory Firestore double, the model and the
-// search as fixed seams (no network), then the idea's entries read back through this folder's server-side reader. The
+// through the real handler (api/forge/shared-research.js) on the atomic in-memory Firestore double, kept to the real
+// SDK's rule that a transaction reads before it writes (strictDb; review D2), the model and the search as fixed seams
+// (no network), then the idea's entries read back through this folder's server-side reader. The
 // clock moves a minute between requests, so each request's entries carry its own time.
 //
 //   - the record replays a plan's history in order: open, the read, a choice, a step, the form's end, a followed plan
@@ -177,11 +178,29 @@ function undefinedPathsOf(v, at0 = '') {
   return Object.entries(v).flatMap(([k, x]) => undefinedPathsOf(x, `${at0}.${k}`));
 }
 
+/**
+ * The real Admin SDK's rule srFirestore does not keep (review D2): in one transaction, a read after any write throws
+ * ("Firestore transactions require all reads to be executed before all writes"). The route runs under it here, so a
+ * writer that reads its entries after its first write fails these rows as it would fail in production.
+ */
+const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
+function strictDb(db) {
+  return {
+    ...db,
+    runTransaction: (fn, opts) => db.runTransaction((tx) => {
+      let wrote = false;
+      const w = (op) => (...a) => { wrote = true; return tx[op](...a); };
+      return fn({ ...tx, get: (ref) => { if (wrote) throw new Error(READ_AFTER_WRITE); return tx.get(ref); }, create: w('create'), set: w('set'), update: w('update'), delete: w('delete') });
+    }, opts),
+  };
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   clock(0);
   env = makeSrFirestore({ 'agents/agent-1': AGENT, 'agents/agent-2': { ...AGENT, ownerId: OTHER, name: 'Vega' }, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
-  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: env.db, turnQueue: [], retrievalQueue: [], throwKind: null });
+  // the route runs on the fake under the real SDK's read-before-write rule (review D2): strictDb below
+  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: strictDb(env.db), turnQueue: [], retrievalQueue: [], throwKind: null });
   logged = [];
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -205,6 +224,11 @@ async function planHistory() {
 }
 
 describe('the record replays a plan\'s history in order (section 3)', () => {
+  it('the route runs under the real SDK\'s read-before-write rule (review D2): a read after a write throws', async () => {
+    const ref = env.db.collection('a').doc('1');
+    await expect(state.db.runTransaction(async (tx) => { tx.set(ref, { n: 1 }); await tx.get(ref); })).rejects.toThrow(READ_AFTER_WRITE);
+    await expect(state.db.runTransaction(async (tx) => { await tx.get(ref); tx.set(ref, { n: 1 }); return 'ok'; })).resolves.toBe('ok');
+  });
   it('open, the read, its choice, a step, the end, a followed plan and a stop: every written kind once, in order, with its tags', async () => {
     const id = await planHistory();
     const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
@@ -456,27 +480,31 @@ describe('no `undefined` in what is stored (section 3)', () => {
 
 describe('a builder that throws never blocks the player and is never silent (ruling 5)', () => {
   it.each([
-    ['form_opened', async () => open('Data centers are running short of power.', 'req-gap-open')],
+    ['form_opened', async () => ok(await post({ action: 'form', op: 'open', requestId: 'req-gap-open', text: 'Data centers are running short of power.' }))],
     ['read_ran', async (id) => { state.turnQueue.push(readTurn('idea')); return ok(await step(id, 100)); }],
     ['step_ran', async (id) => { state.turnQueue.push(readTurn('idea')); ok(await step(id, 100)); state.throwKind = 'step_ran'; searched(); state.turnQueue.push(FIND()); return ok(await step(id, 1)); }],
     ['step_failed', async (id) => { state.turnQueue.push(readTurn('idea')); ok(await step(id, 100)); state.throwKind = 'step_failed'; searched(); state.turnQueue.push({ ok: false, reason: 'model_error_529', usage: null, attempts: 1, elapsedMs: 300, costUsd: null }); return step(id, 1); }],
   ])('%s: the thing is written and answered as before, the session counts one gap, the answer hides it, one log line', async (kind, act) => {
     let id;
+    let answer;
     if (kind === 'form_opened') {
       state.throwKind = kind;
-      id = await act();
+      answer = await act();
+      id = answer.body.session.sessionId;
     } else {
       id = await open('Data centers are running short of power.', `req-gap-${kind}`);
       clock(1);
       if (kind === 'read_ran') state.throwKind = kind;
       logged = [];
-      await act(id);
+      answer = await act(id);
     }
     const s = sessionDoc(id);
     expect(s[EVENT_GAPS_FIELD]).toBe(1);
     const kinds = (await readIdeaEvents(env.db, { uid: UID, sessionId: id })).map((e) => e.kind);
     expect(kinds).not.toContain(kind === 'step_failed' ? 'step_ran' : kind);
-    // the answer the player gets never shows the count
+    // the answer the player gets never shows the count: the one that carried the gap (review C2), and the read-back
+    expect(answer.body).toBeTruthy();
+    expect(JSON.stringify(answer.body)).not.toContain(EVENT_GAPS_FIELD);
     expect(JSON.stringify((await readBack(id)).body)).not.toContain(EVENT_GAPS_FIELD);
     const lines = logged.filter(([, line]) => line.includes('[idea-events]'));
     expect(lines).toHaveLength(1);

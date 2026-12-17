@@ -3,10 +3,12 @@
 // The event record's one write (beta task 2.2, session 2; the founder's go of 17 Dec 2026, sections 2 and 3), on the
 // transaction-faithful fake the plan store's race tests use (mandateFakeFirestore: versioned documents, a read-set check
 // at commit, retries, create-if-absent, a barrier between a transaction's reads and its commit), with forms made by the
-// form's own functions:
+// form's own functions, every transaction under the real SDK's read-before-write rule, which the fake does not keep
+// (strictTx; review D2):
 //   - the helper: each entry's document read before any write, only absent entries created, never an update or a
-//     delete; a builder that throws (or builds another player's or form's entries, or one entry twice) is a gap: one
-//     log line, no entry read or written;
+//     delete; a builder that throws (or builds another player's or form's entries, one entry twice, or a value the
+//     database refuses) is a gap: one log line, no entry read or written; a real builder forced to throw logs no word
+//     it was handed;
 //   - each of the six writers: every read before every write, the entries' reads included; every entry created by
 //     tx.create inside the writer's own transaction; with no builder, not one read or write more, and with one, nothing
 //     stored but the entries differs;
@@ -14,8 +16,9 @@
 //     open, a save and a stop, two failures at once, and a save beside a stop: no entry twice, none lost;
 //   - a builder that throws: the thing written as without the record, one gap counted on the session;
 //   - the censuses: this module writes by tx.create alone; the six writers each call it once, inside their
-//     transaction; the route hands a builder on the form's own actions only; the builders' error messages carry codes,
-//     never a player's words.
+//     transaction; the route hands a builder on the form's own actions only, and every call of a writer outside the
+//     tests hands a plain object (review B2); every throw in the folder's modules is one plain string or a template
+//     of named codes, so the builders' error messages carry codes, never a player's words (review C1).
 // Every sentence below is made up.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -69,10 +72,26 @@ const restOf = (db) => JSON.stringify([...db._store.entries()].filter(([p]) => !
  * agents, by query): read as a plain query read. The quota document every open reads and writes stays in the read set,
  * which is what puts two opens one after the other.
  */
+/**
+ * The real Admin SDK's rule the fakes do not keep (review D2): in one transaction, a read after any write throws
+ * ("Firestore transactions require all reads to be executed before all writes"). Every transaction here runs under it.
+ */
+const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
+function strictTx(tx, get = (ref) => tx.get(ref)) {
+  let wrote = false;
+  const w = (op) => (...a) => { wrote = true; return tx[op](...a); };
+  return {
+    ...tx,
+    get: (ref) => { if (wrote) throw new Error(READ_AFTER_WRITE); return get(ref); },
+    create: w('create'), set: w('set'), update: w('update'), delete: w('delete'),
+  };
+}
 const withTxQueries = (db) => ({
   ...db,
-  runTransaction: (fn, opts) => db.runTransaction((tx) => fn({ ...tx, get: (ref) => (typeof ref?.path === 'string' ? tx.get(ref) : ref.get()) }), opts),
+  runTransaction: (fn, opts) => db.runTransaction((tx) => fn(strictTx(tx, (ref) => (typeof ref?.path === 'string' ? tx.get(ref) : ref.get()))), opts),
 });
+/** An array of two with a hole at 0 (written so, never as a sparse literal). */
+const holeyLinks = () => { const a = new Array(2); a[1] = { name: 'x' }; return a; };
 /** The fake, every transaction's operations logged in order: one list per attempt, each [op, path]. */
 function logged(db) {
   const txs = [];
@@ -84,6 +103,7 @@ function logged(db) {
       txs.push(ops);
       return fn({
         get: (ref) => {
+          if (ops.some(([op]) => op !== 'get')) throw new Error(READ_AFTER_WRITE); // review D2: as the real SDK
           if (typeof ref?.path !== 'string') { ops.push(['get', 'query']); return ref.get(); }
           ops.push(['get', ref.path]);
           return tx.get(ref);
@@ -212,6 +232,10 @@ describe('the helper: read before any write, create only the absent, never updat
     ['an entry holding a class instance', () => [{ ...entry(0), at: new Date(NOW) }], 'an entry holds a value the store cannot keep'],
     ['an entry holding a function', () => [{ ...entry(0), summary: () => 'Line.' }], 'an entry holds a value the store cannot keep'],
     ['an entry nested past any entry\'s depth', () => [{ ...entry(0), detail: JSON.parse(`${'{"a":'.repeat(14)}1${'}'.repeat(14)}`) }], 'an entry holds a value the store cannot keep'],
+    // the database refuses these too, and Array.prototype.every would skip a hole (review D1)
+    ['an entry with a hole in an array', () => [{ ...entry(0), work: { queries: [], links: holeyLinks() } }], 'an entry holds a value the store cannot keep'],
+    ['an entry with an empty field name', () => [{ ...entry(0), work: { queries: [], links: [], '': 1 } }], 'an entry holds a value the store cannot keep'],
+    ['an entry with a field name the database keeps for itself', () => [{ ...entry(0), work: { queries: [], links: [{ __name__: 'x' }] } }], 'an entry holds a value the store cannot keep'],
   ])('a gap when %s: nothing read or written, one log line with the session, the step, the kind and the message', async (_, build, message) => {
     const db = makeMandateFakeDb({});
     const l = logged(db);
@@ -222,6 +246,36 @@ describe('the helper: read before any write, create only the absent, never updat
     expect(out).toEqual({ gap: true, written: 0 });
     expect(l.txs).toEqual([[]]);
     expect(lines).toEqual([['error', `[idea-events] an entry was not built, so this idea's record has a gap: session ${S}, step ${STEP}, kind step_ran: ${message}`]]);
+  });
+  it('a real builder that throws logs no word it was handed: each forced to throw with a sentence in every text field (review C1)', async () => {
+    const WORD = 'quokka-sentence-REVIEW-C1';
+    const words = { text: WORD, words: WORD, reason: WORD, summary: WORD, plain: WORD, question: WORD };
+    const session = { userId: UID, sessionId: S, researchWorkId: null, kind: 'research', ...words, exchanges: [{ who: 'player', ...words }], form: { ...words, notes: [{ code: 'x', ...words }], steps: [] } };
+    const stranger = { ...session, userId: 'someone-else' };
+    const after = { ...words, route: { kind: 'not-a-route', ...words }, notes: [{ code: 'x', ...words }], choice: { symbol: WORD, name: WORD } };
+    const forced = [
+      ['form_opened', () => openedEventsOf({ userId: UID, session: stranger, at: NOW })],
+      ['read_ran', () => readEventsOf({ userId: UID, session, after, stepId: STEP, attempt: NOW, at: LATER })],
+      ['step_ran', () => stepEventsOf({ userId: UID, session, after, kind: 'fill', stepId: STEP, attempt: NOW, at: LATER, checked: { ...words, removedSentences: [{ kind: 'sentence', text: WORD }] } })],
+      ['step_ran', () => failedStepEventsOf({ userId: UID, session: stranger, after, kind: 'fill', stepId: STEP, attempt: NOW, at: LATER, reason: 'model_error_529', checked: null })],
+      ['plan_followed', () => [planFollowedEventOf({ userId: UID, plan: { ...words, userId: 'someone-else', planId: S }, at: NOW })]],
+      ['plan_stopped', () => [planStoppedEventOf({ userId: UID, plan: { ...words, userId: 'someone-else', planId: S }, at: NOW })]],
+    ];
+    for (const [kind, build] of forced) {
+      expect(build, kind).toThrow(); // the real builder throws on what it was handed
+      const db = makeMandateFakeDb({});
+      const { out, lines } = await linesOf(() => db.runTransaction(async (tx) => (await appendEventsIn(tx, db, build, { uid: UID, sessionId: S, stepId: STEP, kind })).gap));
+      expect(out, kind).toBe(true);
+      expect(lines, kind).toHaveLength(1);
+      expect(lines[0][1], kind).toContain(`kind ${kind}: `);
+      expect(lines[0][1], kind).not.toContain(WORD);
+    }
+  });
+  it('the fakes here keep the real SDK\'s rule (review D2): a read after a write in one transaction throws', async () => {
+    for (const db of [withTxQueries(makeMandateFakeDb({ 'a/1': { n: 1 } })), logged(makeMandateFakeDb({ 'a/1': { n: 1 } }))]) {
+      await expect(db.runTransaction(async (tx) => { tx.update(db.doc('a/1'), { n: 2 }); await tx.get(db.doc('a/1')); })).rejects.toThrow(READ_AFTER_WRITE);
+      await expect(db.runTransaction(async (tx) => { await tx.get(db.doc('a/1')); tx.update(db.doc('a/1'), { n: 2 }); return 'ok'; })).resolves.toBe('ok');
+    }
   });
   it('a gap\'s log line holds no entry: a builder whose error carries a long message is cut, and nothing else is printed', async () => {
     const { lines } = await linesOf(() => makeMandateFakeDb({}).runTransaction((tx) => appendEventsIn(tx, makeMandateFakeDb({}), () => { throw new Error(`x${'y'.repeat(500)}`); }, { uid: UID, sessionId: S, kind: 'step_ran' })));
@@ -429,6 +483,93 @@ function propertiesIn(src, key) {
   return out;
 }
 
+/**
+ * Every throw in a module's source (review C1), with the names its message interpolates: [] for one plain string, the
+ * names for a template whose every interpolation is a bare name, and null for anything else (a second argument, a string
+ * built by `+`, a message held in a variable, an interpolation that is not a bare name, a throw of something not made by
+ * `new …Error(…)`), which the census refuses.
+ */
+function throwsIn(src) {
+  const ast = parse(src, PARSE_OPTIONS);
+  const out = [];
+  const walk = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'ThrowStatement') {
+      const a = node.argument;
+      const one = a?.type === 'NewExpression' && a.callee.type === 'Identifier' && /Error$/.test(a.callee.name) && a.arguments.length === 1 ? a.arguments[0] : null;
+      const names = one?.type === 'StringLiteral' ? []
+        : one?.type === 'TemplateLiteral' && one.expressions.every((x) => x.type === 'Identifier') ? one.expressions.map((x) => x.name) : null;
+      out.push({ at: src.slice(node.start, node.end), names });
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'loc') continue;
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') walk(v);
+    }
+  };
+  walk(ast.program);
+  return out;
+}
+
+const WRITER_NAMES = ['openOwnWords', 'recordRead', 'recordStep', 'failStep', 'savePlan', 'stopPlan'];
+/**
+ * Every call of the six writers in a module's source (review B2): the function it sits in, whether its options are a
+ * plain object literal (no spread, no computed key, not a variable), and whether they name `events`. An import of a
+ * writer under another name counts as a call that is not plain, so a renamed writer cannot slip past.
+ */
+function writerCallsIn(src) {
+  const ast = parse(src, PARSE_OPTIONS);
+  const out = [];
+  const walk = (node, fn) => {
+    if (!node || typeof node.type !== 'string') return;
+    const inside = node.type === 'FunctionDeclaration' ? node.id.name : fn;
+    if (node.type === 'ImportSpecifier' && WRITER_NAMES.includes(node.imported.name ?? node.imported.value) && node.local.name !== (node.imported.name ?? node.imported.value)) {
+      out.push({ fn: inside, writer: node.imported.name ?? node.imported.value, plain: false, events: false });
+    }
+    const callee = node.type === 'CallExpression' ? node.callee : null;
+    const writer = callee?.type === 'Identifier' ? callee.name : callee?.type === 'MemberExpression' && !callee.computed ? callee.property.name : null;
+    if (WRITER_NAMES.includes(writer)) {
+      const opts = node.arguments[1];
+      const props = opts?.type === 'ObjectExpression' ? opts.properties : null;
+      const plain = props !== null && node.arguments.length === 2 && props.every((p) => p.type === 'ObjectProperty' && !p.computed);
+      out.push({ fn: inside, writer, plain, events: (props ?? []).some((p) => p.type === 'ObjectProperty' && !p.computed && (p.key.name ?? p.key.value) === 'events') });
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'loc') continue;
+      if (Array.isArray(v)) v.forEach((x) => walk(x, inside));
+      else if (v && typeof v === 'object') walk(v, inside);
+    }
+  };
+  walk(ast.program, null);
+  return out;
+}
+/** The modules under these roots, tests and their fixtures aside, whose text names any of these words. */
+function modulesNaming(words, roots) {
+  const out = [];
+  const walk = (dir) => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      if (d.name.startsWith('.') || d.name === 'node_modules' || d.name === '__fixtures__' || d.name === '__testsupport__') continue;
+      const abs = path.join(dir, d.name);
+      if (d.isDirectory()) walk(abs);
+      else if (/\.[cm]?jsx?$/.test(d.name) && !/\.test\.[cm]?jsx?$/.test(d.name)) {
+        const text = readFileSync(abs, 'utf8');
+        if (words.some((w) => text.includes(w))) out.push(path.relative(REPO, abs).split(path.sep).join('/'));
+      }
+    }
+  };
+  for (const r of roots) walk(path.join(REPO, r));
+  return out.sort();
+}
+/** Every call of the six writers outside the tests, by module and writer (review B2). */
+const CALLS_PINNED = {
+  'api/forge/shared-research.js failStep': 8,
+  'api/forge/shared-research.js openOwnWords': 2,
+  'api/forge/shared-research.js recordRead': 1,
+  'api/forge/shared-research.js recordStep': 3,
+  'api/forge/shared-research.js savePlan': 1,
+  'api/forge/shared-research.js stopPlan': 1,
+};
+
 describe('the censuses', () => {
   it('this module writes by tx.create alone: its imports pinned, no other write name, nothing by a computed key', () => {
     const src = sourceOf('api/_utils/ideaEvents/store.js');
@@ -440,7 +581,7 @@ describe('the censuses', () => {
     // the scan is alive
     expect(memberNamesOf('tx.set(ref, e); ref.update({});', 'planted').map((m) => m.name).sort()).toEqual(['set', 'update']);
   });
-  it('the six writers each call it once, on their own transaction, and nothing else does', () => {
+  it('the six writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
     const sr = callsIn(sourceOf('api/_utils/sharedResearch/store.js'), 'appendEventsIn');
     const plans = callsIn(sourceOf('api/_utils/ideaPlans/store.js'), 'appendEventsIn');
     expect([...sr, ...plans].map((c) => c.fn).sort()).toEqual(['failStep', 'openOwnWords', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
@@ -465,10 +606,49 @@ describe('the censuses', () => {
     // the walk is alive
     expect(propertiesIn('function handleStep() { recordStep(db, { events: f }); }', 'events')).toEqual(['handleStep']);
   });
-  it('the builders\' error messages carry codes, never a player\'s words: each one\'s interpolations are named', () => {
-    const src = sourceOf('api/_utils/ideaEvents/model.js');
-    const thrown = [...src.matchAll(/throw new \w*Error\(`([^`]*)`\)/g)].map((m) => [...m[1].matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1])).flat();
-    expect([...new Set(thrown)].sort()).toEqual(['RANK_MAX', 'SUMMARY_MAX', 'by', 'kind', 'who']);
+  it('every call of the six writers outside the tests hands a plain object, so no builder slips in unseen (review B2): a builder only on the form\'s four', { timeout: 60_000 }, () => {
+    const calls = modulesNaming(WRITER_NAMES, ['api', 'scripts']).flatMap((f) => writerCallsIn(sourceOf(f)).map((c) => ({ file: f, ...c })));
+    expect(calls.filter((c) => !c.plain)).toEqual([]);
+    // the walk is alive: every call it found, by module and writer (the writers' own modules call none of them)
+    const counted = {};
+    for (const c of calls) counted[`${c.file} ${c.writer}`] = (counted[`${c.file} ${c.writer}`] ?? 0) + 1;
+    expect(counted).toEqual(CALLS_PINNED);
+    expect(calls.filter((c) => c.events).map((c) => c.fn).sort()).toEqual(['handlePlan', 'handlePlan', 'openForm', 'readStep', 'readStep', 'stepForm', 'stepForm', 'stepForm']);
+  });
+  it('the writers\' census bites: options by a variable, a spread, a computed key, an assignment or a renamed import are each refused', () => {
+    for (const planted of [
+      'async function f() { const zz = { uid }; zz.events = () => []; await failStep(db, zz); }',
+      'async function f() { await failStep(db, { ...args }); }',
+      "async function f() { await failStep(db, { ['events']: b }); }",
+      'async function f() { await store.recordStep(db, opts); }',
+      "import { failStep as noteFailure } from '../_utils/sharedResearch/store.js';",
+      'async function f() { await savePlan(db, { uid }, { events: b }); }',
+    ]) expect(writerCallsIn(planted).map((c) => c.plain), planted).toEqual([false]);
+    expect(writerCallsIn('async function openForm() { await openOwnWords(db, { uid, events: b }); }')).toEqual([{ fn: 'openForm', writer: 'openOwnWords', plain: true, events: true }]);
+  });
+  it('the builders\' error messages carry codes, never a player\'s words: every throw in the folder\'s modules is one plain string or a template of named codes', () => {
+    const FILES = ['model.js', 'words.js', 'read.js', 'store.js'];
+    const found = FILES.map((f) => [f, throwsIn(sourceOf(`api/_utils/ideaEvents/${f}`))]);
+    for (const [f, list] of found) for (const t of list) expect(t.names, `${f}: ${t.at}`).not.toBeNull();
+    // the walk is alive: it finds each module's throws (the gap line prints store.js's own; every other is a builder's)
+    expect(Object.fromEntries(found.map(([f, list]) => [f, list.length]))).toEqual({ 'model.js': 30, 'words.js': 0, 'read.js': 2, 'store.js': 3 });
+    // and the names a message may carry are codes, each one named here: an entry's kind, a step kind, a choice's by, a
+    // maker's name, and two of the model's own limits
+    expect([...new Set(found.flatMap(([, list]) => list.flatMap((t) => t.names)))].sort()).toEqual(['RANK_MAX', 'SUMMARY_MAX', 'by', 'kind', 'who']);
+  });
+  it('the census bites: a message built any other way is refused (the review\'s two planted throws among them)', () => {
+    for (const planted of [
+      'throw new TypeError(`entryOf: the detail does not fit ${kind}: ${JSON.stringify(detail)}`, { cause: detail });',
+      'throw new TypeError(\'readEventsOf needs the read route: \' + JSON.stringify(after));',
+      'throw new TypeError(message);',
+      'throw err;',
+      'throw new TypeError(`a ${after.words}`);',
+      'throw new TypeError(\'one\', detail);',
+      'throw Object.assign(new Error(\'x\'), { detail });',
+      'throw new TypeError(String(detail));',
+    ]) expect(throwsIn(planted)[0].names, planted).toBeNull();
+    expect(throwsIn('throw new TypeError(`a ${kind}`);')[0].names).toEqual(['kind']);
+    expect(throwsIn('throw new TypeError(\'plain\');')[0].names).toEqual([]);
   });
 });
 

@@ -42,18 +42,28 @@ const messageOf = (err) => String(err?.message ?? err).replace(/\s+/g, ' ').slic
 /** How deep an entry's values may nest (an entry's own deepest is four). */
 const DEPTH_MAX = 12;
 
+/** A field name the database takes: not empty, and not one it keeps for itself (`__name__`, any `__…__`). */
+const isFieldName = (k) => k.length > 0 && !/^__.*__$/.test(k);
+
 /**
- * A value the store can keep as written: null, a string, a number, a boolean, a plain object of such values, or an array
- * of such values with no array directly inside it. The Admin SDK refuses anything else (an `undefined`, an array in an
- * array, a class instance) when tx.create is called, which would fail the writer's whole transaction: checked here, so
- * such an entry is a gap instead (ruling 5), and the thing it records is still written.
+ * A value the store can keep as written: null, a string, a number, a boolean, a plain object of such values under field
+ * names the database takes, or an array of such values with no hole and no array directly inside it. The database
+ * refuses the rest: an `undefined`, a hole or an empty field name when tx.create is called, an array directly in an
+ * array or a function when the transaction commits (review D3). Either way the writer's whole transaction would fail,
+ * with an error it does not retry: checked here, so such an entry is a gap instead (ruling 5), and the thing it records
+ * is still written. Stricter than the database (it would take a Date, for one): stricter only ever makes a gap, never
+ * a failure.
  */
 function isStorable(v, depth = 0) {
   if (v === null || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return true;
   if (depth >= DEPTH_MAX || typeof v !== 'object') return false;
-  if (Array.isArray(v)) return v.every((x) => !Array.isArray(x) && isStorable(x, depth + 1));
+  if (Array.isArray(v)) {
+    // by index: a hole is an undefined to the database, and every() would skip it (review D1)
+    for (let i = 0; i < v.length; i += 1) if (!(i in v) || Array.isArray(v[i]) || !isStorable(v[i], depth + 1)) return false;
+    return true;
+  }
   const proto = Object.getPrototypeOf(v);
-  return (proto === Object.prototype || proto === null) && Object.values(v).every((x) => isStorable(x, depth + 1));
+  return (proto === Object.prototype || proto === null) && Object.entries(v).every(([k, x]) => isFieldName(k) && isStorable(x, depth + 1));
 }
 
 /** Is this one of the writer's own entries: this schema, an id as eventIdOf derives it, this player, this form? */
