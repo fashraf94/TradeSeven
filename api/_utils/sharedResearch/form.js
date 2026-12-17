@@ -1059,7 +1059,7 @@ function passOneOf(kind, output, x) {
     const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
     const link = first && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
     linkChecks.push({
-      name: c.name, symbol: c.symbol, kept: link.ok, code: link.ok ? null : link.reason,
+      name: c.name, symbol: c.symbol, passed: link.ok, code: link.ok ? null : link.reason,
       findingId: link.finding?.findingId ?? null, url: typeof link.finding?.source?.url === 'string' && link.finding.source.url ? link.finding.source.url : null,
     });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
@@ -1348,8 +1348,10 @@ function passTwoOf(kind, output, x) {
  *   `{ kind: 'name', field, code, name }`, a finding screenedFindingsOf dropped `{ kind: 'finding', field: 'findings',
  *   code, url }` (its cited item's link, or null; no text) — and the question a check refused, `{ kind: 'question',
  *   field: 'question', code, text }`, which no note names. A finding validatedOf drops is not in it (the ruling names
- *   screenedFindingsOf). `linkChecks`, each candidate link a pass-1 step tested, in order: `{ name, symbol, kept, code,
- *   findingId, url }` (code: LINK_REASONS' key when refused, null when kept); a pass-2 step tests none.
+ *   screenedFindingsOf). `linkChecks`, each candidate link a pass-1 step tested, in order: `{ name, symbol, passed, code,
+ *   findingId, url }` — `passed` is the link check's own answer (linkOf), with LINK_REASONS' key as `code` when it is
+ *   refused (null when it passed). A candidate whose link passed can still go to context for another reason (its line on
+ *   what it sells; review EVR-A4): where it ends is the form's own (candidates, pending, context). A pass-2 step tests none.
  */
 export function checkFormTurn(kind, output, ctx) {
   const { form, session, record, items = [], universe = gameUniverse, names = {}, partnerName = null, observation = '' } = ctx;

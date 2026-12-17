@@ -20,8 +20,8 @@
 //                          and the step's number on the form (Q-G; the reader never orders by it)
 //                 removed  step_ran only: what the step's checks took out, text included (form.js checkFormTurn's
 //                          `removedSentences`; rulings Q-B, Q-D)
-//                 work     step_ran only: the step's search query or queries, and each candidate link it kept or
-//                          refused with its reason code (form.js `linkChecks`; section 3.1)
+//                 work     step_ran only: the step's search query or queries, and each candidate link it checked,
+//                          passed or refused with its reason code (form.js `linkChecks`; section 3.1)
 //                 The player-facing view (playerViewOf) never returns run, work or any removed text: removed comes back
 //                 as reason codes only.
 // No entry holds a score, a price target or a promise of its own, or another player's data. Every field is present on
@@ -208,7 +208,7 @@ function workOf({ query = null, links = [] }) {
   return {
     queries: hasText(query) ? [query] : [],
     links: (Array.isArray(links) ? links : []).map((l) => ({
-      name: typeof l?.name === 'string' ? l.name : null, symbol: hasText(l?.symbol) ? l.symbol : null, kept: l?.kept === true,
+      name: typeof l?.name === 'string' ? l.name : null, symbol: hasText(l?.symbol) ? l.symbol : null, passed: l?.passed === true,
       code: hasText(l?.code) ? l.code : null, findingId: hasText(l?.findingId) ? l.findingId : null, url: hasText(l?.url) ? l.url : null,
     })),
   };

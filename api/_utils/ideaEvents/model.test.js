@@ -298,7 +298,7 @@ describe('recordStep: step_ran, then the choice it lands, then the end it makes'
     expect(e).toMatchObject({ kind: 'step_ran', by: 'research', detail: { kind: 'find', searched: true, failed: null, blocked: null }, summary: WORDS.STEP_FIND_LINE });
     expect(e.removed).toEqual(h.find.r.removedSentences);
     expect(e.work).toEqual({ queries: ['data center power gear suppliers'], links: h.find.r.linkChecks });
-    expect(e.work.links.map((l) => [l.symbol, l.kept])).toEqual([['ETN', true]]);
+    expect(e.work.links.map((l) => [l.symbol, l.passed])).toEqual([['ETN', true]]);
   });
   it('the first pass-2 step lands the player\'s pick of the first candidate: by the player, its detail keeping "agent"', () => {
     const h = ideaHistory();
@@ -465,7 +465,7 @@ describe('what a player may read: no run tags, no work, no removed text, name or
         { kind: 'finding', field: 'findings', code: 'uncited', url: 'https://news.example.com/REMOVED-SENTINEL-3' },
         { kind: 'question', field: 'question', code: 'length', text: 'REMOVED-SENTINEL-4?' },
       ],
-      linkChecks: [{ name: 'REMOVED-SENTINEL-5 Inc', symbol: 'ETN', kept: false, code: 'unsupported', findingId: null, url: 'https://news.example.com/x' }],
+      linkChecks: [{ name: 'REMOVED-SENTINEL-5 Inc', symbol: 'ETN', passed: false, code: 'unsupported', findingId: null, url: 'https://news.example.com/x' }],
     };
     return stepEventsOf({ userId: UID, session: sessionOf(h.read), before: h.read, after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'REMOVED-SENTINEL-6 query', checked })[0];
   };

@@ -150,21 +150,32 @@ describe('checkFormTurn: removedSentences, one entry beside each removal note, i
 });
 
 describe('checkFormTurn: linkChecks, each candidate link a pass-1 step tested (section 3.1)', () => {
-  it('a kept link with its finding and source, and a refused one with its reason code', () => {
+  it('a link that passed, with its finding and source, and a refused one with its reason code', () => {
     const r = checkFormTurn('find', findOut({
       flow: { payers: [], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }] },
       findings: [eatonLink], candidates: [eaton, vernova],
     }), ctxOf({ form: sentenceForm(), observation: OBS, items: [item(1)] }));
     expect(r.ok).toBe(true);
-    const [kept, refused] = r.linkChecks;
+    const [passed, refused] = r.linkChecks;
     expect(r.linkChecks).toHaveLength(2);
     // each under the name the form keeps for it (the list's own name)
-    expect([kept.name, refused.name]).toEqual([r.form.candidates[0].name, r.form.pending[0].name]);
-    expect(kept).toEqual({ name: kept.name, symbol: 'ETN', kept: true, code: null, findingId: expect.stringMatching(new RegExp(`^${FINDING_ID_PREFIX}`)), url: url(1) });
-    expect(r.findings.map((f) => f.findingId)).toContain(kept.findingId);
-    expect(refused).toEqual({ name: refused.name, symbol: 'GEV', kept: false, code: 'link_missing', findingId: null, url: null });
+    expect([passed.name, refused.name]).toEqual([r.form.candidates[0].name, r.form.pending[0].name]);
+    expect(passed).toEqual({ name: passed.name, symbol: 'ETN', passed: true, code: null, findingId: expect.stringMatching(new RegExp(`^${FINDING_ID_PREFIX}`)), url: url(1) });
+    expect(r.findings.map((f) => f.findingId)).toContain(passed.findingId);
+    expect(refused).toEqual({ name: refused.name, symbol: 'GEV', passed: false, code: 'link_missing', findingId: null, url: null });
     // the waiting candidate keeps its reason on the form, as before: the list only adds
     expect(r.form.pending.map((p) => [p.symbol, p.reason])).toEqual([['GEV', 'link_missing']]);
+  });
+
+  it('a link that passed is not a candidate kept (review EVR-A4): with no line on what it sells, it goes to context', () => {
+    const r = checkFormTurn('find', findOut({
+      flow: { payers: [], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
+      findings: [eatonLink], candidates: [{ ...eaton, sells: '' }],
+    }), ctxOf({ form: sentenceForm(), observation: OBS, items: [item(1)] }));
+    expect(r.ok).toBe(true);
+    expect(r.linkChecks.map((l) => [l.symbol, l.passed, l.code])).toEqual([['ETN', true, null]]);
+    expect(r.form.candidates).toEqual([]);
+    expect(r.form.context.filter((c) => c.symbol === 'ETN').map((c) => c.reason)).toEqual(['no_sells_line']);
   });
 
   it('a pass-2 step tests no link: an empty list', () => {
