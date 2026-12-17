@@ -1,8 +1,8 @@
 // api/_utils/ideaEvents/words.test.js
 //
-// The event record's fixed lines (beta task 2.2, session 1; ruling Q-H): each of the 21 new lines word for word as the
-// founder approved it (twenty as written, the "first candidate" line reworded), the three called lines equal to their
-// own sources, and every line — with the longest label a stock can have — through the four word checks: the form's
+// The event record's fixed lines (beta task 2.2, session 1; ruling Q-H): each of the 22 new lines word for word as the
+// founder approved it (twenty as written, the "first candidate" line reworded; the failed read's line added in session 2,
+// approved word for word by the rulings of 17 Dec 2026, ruling 1), the three called lines equal to their own sources, and every line — with the longest label a stock can have — through the four word checks: the form's
 // honesty rules (form.js wordsFailOf), the form's relative-date rule (formWords.js FORM_RELATIVE_DATE), the server
 // copy's banned list (read from copy.guard.test.js, one list, never a second copy), and SUMMARY_MAX. No line is written
 // for a reserved kind (model.test.js refuses them).
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as WORDS from './words.js';
 import {
-  SUMMARY_MAX, OPENED_WORDS_LINE, openedTickerLineOf, READ_IDEA_LINE, READ_DIRECTION_LINE, readOneCompanyLineOf, STEP_FIND_LINE,
+  SUMMARY_MAX, OPENED_WORDS_LINE, openedTickerLineOf, READ_IDEA_LINE, READ_DIRECTION_LINE, readOneCompanyLineOf, READ_FAILED_LINE, STEP_FIND_LINE,
   STEP_AREA_LINE, STEP_LINK_LINE, stepFillLineOf, stepRetryLineOf, STEP_FAILED_LINE, chosenByPlayerLineOf, chosenFromContextLineOf,
   chosenFirstCandidateLineOf, chosenByTickerLineOf, chosenBySentenceLineOf, endedCompleteLineOf, endedIncompleteLineOf,
   ENDED_NOTHING_RESEARCHED_LINE, ENDED_STEPS_FAILED_LINE, ENDED_SEARCHES_SPENT_LINE,
@@ -44,16 +44,17 @@ const LABELLED = [
   ['chosenBySentenceLineOf', chosenBySentenceLineOf], ['endedCompleteLineOf', endedCompleteLineOf], ['endedIncompleteLineOf', endedIncompleteLineOf],
 ];
 const FIXED = [
-  ['OPENED_WORDS_LINE', OPENED_WORDS_LINE], ['READ_IDEA_LINE', READ_IDEA_LINE], ['READ_DIRECTION_LINE', READ_DIRECTION_LINE],
+  ['OPENED_WORDS_LINE', OPENED_WORDS_LINE], ['READ_IDEA_LINE', READ_IDEA_LINE], ['READ_DIRECTION_LINE', READ_DIRECTION_LINE], ['READ_FAILED_LINE', READ_FAILED_LINE],
   ['STEP_FIND_LINE', STEP_FIND_LINE], ['STEP_AREA_LINE', STEP_AREA_LINE], ['STEP_LINK_LINE', STEP_LINK_LINE], ['STEP_FAILED_LINE', STEP_FAILED_LINE],
   ['ENDED_NOTHING_RESEARCHED_LINE', ENDED_NOTHING_RESEARCHED_LINE], ['ENDED_STEPS_FAILED_LINE', ENDED_STEPS_FAILED_LINE],
   ['ENDED_SEARCHES_SPENT_LINE', ENDED_SEARCHES_SPENT_LINE],
 ];
 
-describe('the 21 new lines, word for word (ruling Q-H)', () => {
-  it('the module holds exactly these: 10 fixed lines, 11 with a label, and SUMMARY_MAX', () => {
+describe('the 22 new lines, word for word (ruling Q-H; session 2, ruling 1)', () => {
+  // moved by session 2 (ruling 1 of 17 Dec 2026): the failed read's line is the 22nd, the 11th fixed one
+  it('the module holds exactly these: 11 fixed lines, 11 with a label, and SUMMARY_MAX', () => {
     expect(Object.keys(WORDS).sort()).toEqual([...FIXED.map(([n]) => n), ...LABELLED.map(([n]) => n), 'SUMMARY_MAX'].sort());
-    expect(FIXED.length + LABELLED.length).toBe(21);
+    expect(FIXED.length + LABELLED.length).toBe(22);
     expect(SUMMARY_MAX).toBe(160);
   });
   it('form_opened, read_ran', () => {
@@ -62,6 +63,8 @@ describe('the 21 new lines, word for word (ruling Q-H)', () => {
     expect(READ_IDEA_LINE).toBe('Your words were read as an idea, so the research looks for who gets paid.');
     expect(READ_DIRECTION_LINE).toBe('Your words were read as an area, so the research looks for companies selling into it.');
     expect(readOneCompanyLineOf({ label: DE })).toBe('Your words were read as one company, Deere & Company (DE), so the research is on it.');
+    // a read that failed or made no call (session 2, ruling 1): the founder's words, as pasted
+    expect(READ_FAILED_LINE).toBe('The read of your words did not finish, so the research treats them as an idea.');
   });
   it('step_ran', () => {
     expect(STEP_FIND_LINE).toBe('The research looked for the companies paid in this idea.');

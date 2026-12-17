@@ -21,6 +21,13 @@
 // in the same transaction as the plan it counts, so two saves at once cannot both pass the limit (Q6): a query counting
 // the plans could not stop that, because a plan another transaction creates is not among this one's reads.
 //
+// The event record (beta task 2.2, session 2): savePlan and stopPlan each take one optional argument, `events(plan)`, a
+// builder the route hands in on the plan action (the form's own switch). It is called inside the transaction with the
+// plan this call writes, on the path that writes it only (a replay writes no entry), and its entries are read before
+// the first write and created with the plan (ideaEvents/store.js appendEventsIn). A builder that throws leaves the plan
+// as it is and adds one to the form session's gap count: savePlan writes it on the session it already read; stopPlan
+// reads the session for it, only then and still before any write. Given none, a call makes no read and no write more.
+//
 // Scale note (ruling R5): the list reads every plan of the player, with no cap and no composite index. A plan needs a
 // finished form, and a player opens at most PER_DAY investigations a day, so a pilot player's plans are few. A cap, a
 // page or an ordered query (with its index) is for the day that stops being true.
@@ -33,6 +40,7 @@ import { isOwnedSession, refuse } from '../sharedResearch/session.js';
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import { isHostId, isOwnedRecord } from '../researchRecords/model.js';
 import { FORM_SHAPE, FORM_SCHEMA_ID } from '../../../src/constants/sharedResearch.js';
+import { appendEventsIn, eventGapPatchOf } from '../ideaEvents/store.js';
 
 export const planRefOf = (db, planId) => db.collection(IDEA_PLANS_COLLECTION).doc(planId);
 export const planIndexRefOf = (db, uid) => db.collection(IDEA_PLAN_INDEX_COLLECTION).doc(uid);
@@ -81,7 +89,7 @@ const listOrder = (a, b) => {
  * invalid_intent (not a form), plan_no_choice, plan_not_finished or plan_limit. `nowIso` is minted once by the caller,
  * so a retried transaction builds the same plan.
  */
-export async function savePlan(db, { uid, sessionId, nowIso }) {
+export async function savePlan(db, { uid, sessionId, nowIso, events = null }) {
   if (!hasText(uid)) throw new TypeError('savePlan needs the signed-in player\'s id');
   if (!isHostId(sessionId)) throw refuse(400, 'invalid_request');
   const sessionRef = sessionRefOf(db, sessionId);
@@ -107,8 +115,11 @@ export async function savePlan(db, { uid, sessionId, nowIso }) {
     // the other plans the counter holds (an id already there, with no plan written, is never counted twice)
     const others = followingOf(index, uid).filter((id) => id !== sessionId);
     if (others.length >= PLAN_FOLLOW_MAX) throw refuse(409, 'plan_limit');
+    const appended = events ? await appendEventsIn(tx, db, () => events(built.plan), { uid, sessionId, kind: 'plan_followed' }) : null;
     tx.create(planRef, built.plan);
     tx.set(indexRef, { userId: uid, following: [...others, sessionId], updatedAt: nowIso });
+    if (appended?.gap) tx.update(sessionRef, eventGapPatchOf(session));
+    appended?.write();
     return { plan: built.plan, replay: false };
   });
 }
@@ -117,7 +128,7 @@ export async function savePlan(db, { uid, sessionId, nowIso }) {
  * Stop following a plan. Resolves `{ plan, replay }` (`replay`: the plan had already ended, and is answered as it is);
  * refuses with plan_not_found (a missing or a stranger's plan, whatever rev is sent) or plan_stale, with the plan.
  */
-export async function stopPlan(db, { uid, planId, rev, nowIso }) {
+export async function stopPlan(db, { uid, planId, rev, nowIso, events = null }) {
   if (!hasText(uid)) throw new TypeError('stopPlan needs the signed-in player\'s id');
   if (!isHostId(planId)) throw refuse(400, 'invalid_request');
   const planRef = planRefOf(db, planId);
@@ -129,8 +140,15 @@ export async function stopPlan(db, { uid, planId, rev, nowIso }) {
     if (stored.status !== 'following') return { plan: stored, replay: true };
     if (rev !== stored.rev) throw refuse(409, 'plan_stale', { plan: stored });
     const stopped = stoppedPlanOf(stored, { nowIso });
+    const appended = events ? await appendEventsIn(tx, db, () => events(stopped), { uid, sessionId: planId, kind: 'plan_stopped' }) : null;
+    // a gap is counted on the form session, read only when there is one to count (still before any write)
+    const sessionRef = appended?.gap ? sessionRefOf(db, planId) : null;
+    const session = sessionRef ? dataOf(await tx.get(sessionRef)) : null;
     tx.update(planRef, stopped);
     tx.set(indexRef, { userId: uid, following: followingOf(index, uid).filter((id) => id !== planId), updatedAt: nowIso });
+    if (sessionRef && isOwnedSession(session, uid)) tx.update(sessionRef, eventGapPatchOf(session));
+    else if (sessionRef) console.error(`[idea-events] the gap could not be counted: no form session ${planId} of the player's`);
+    appended?.write();
     return { plan: stopped, replay: false };
   });
 }

@@ -3,7 +3,8 @@
 // THE EVENT RECORD'S READERS (beta task 2.2, session 1; Phase 0 Q7). Server-side only: no request returns entries to a
 // player in this task (rule 6), and the census in read.test.js fails any module but this folder's tests that reaches this
 // one by any chain of imports.
-// The database rules deny every client read of ideaEvents (session 2).
+// The database rules deny every client read and write of ideaEvents, the owner included (session 2: firestore.rules,
+// proven by test/rules/ideaEventsDenials.rules.mjs).
 //
 //   readIdeaEvents           one form's entries (`sessionId`, the form session's id, which is the plan's id), the
 //                            caller's own, in order: by `seq`, then by entry id. INTERNAL: every field as stored, run
