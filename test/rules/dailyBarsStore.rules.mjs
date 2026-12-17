@@ -19,6 +19,7 @@ import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createDayFile, readDayFile, extendRuns, recordNight, readNights } from '../../api/_utils/dailyBars/store.js';
 import { runDailyBars } from '../../api/_utils/dailyBars/run.js';
+import { readBars } from '../../api/_utils/dailyBars/reader.js';
 import { SOURCE } from '../../api/_utils/dailyBars/constants.js';
 import { bulkFile, fakeFetch } from '../../api/_utils/dailyBars/__fixtures__/bulkFile.js';
 
@@ -105,6 +106,15 @@ describe('a symbol\'s run of bars on the real SDK', () => {
     const again = await extendRuns(db, { session: '2026-12-14', bars: { CCC: bar() }, writtenAt: T2, deadlineMs: FAR, clockMs: () => 0 });
     expect([again.created, again.written, again.unchanged]).toEqual([0, 0, 1]);
     expect((await db.doc('dailyBars/CCC_2026').get()).updateTime.isEqual(before)).toBe(true);
+  });
+});
+
+describe('the reader on the real SDK', () => {
+  it('reads the bars a run kept, oldest first and newest first, with their stamps', async () => {
+    const out = await readBars(db, 'AAA');
+    expect(out.years).toEqual({ 2026: 'held', 2027: 'none' });
+    expect(out.bars.map((b) => [b.date, b.close, b.fetchedAt])).toEqual([['2026-12-14', 51.77, T1], ['2026-12-15', 52.03, T1]]);
+    expect((await readBars(db, 'AAA', { newestFirst: true })).bars.map((b) => b.date)).toEqual(['2026-12-15', '2026-12-14']);
   });
 });
 

@@ -3,6 +3,9 @@
 // Beta task 5.1 — the nightly run, on the real calendar (src/utils/marketCalendar.js), an in-memory store and a fetch
 // double. Section 3.5's rows: a night written twice equals once; a holiday makes no request; a half day is a session;
 // missing is said, never guessed; the key is never stored or answered.
+//
+// DEPENDENCY-SURFACE GUARD (BUILD_RULES §4): the REAL, unmocked import of run.js (and through it the calendar of record,
+// src/utils/marketCalendar.js) is the runtime guard for that import. Never mock it.
 
 import { describe, it, expect } from 'vitest';
 import { makeFakeDb } from './__fixtures__/fakeDb.js';
