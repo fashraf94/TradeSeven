@@ -17,8 +17,7 @@
 //   - given no `spend`, no writer reads or writes anything under playerSpend.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeMandateFakeDb } from '../__testsupport__/mandateFakeFirestore.js';
@@ -267,8 +266,17 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(snapshotOf(db)).toBe(before);
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
     // the installed SDK throws exactly that message (fix check: the row's own string is not proof)
-    const sdk = path.dirname(createRequire(import.meta.url).resolve('@google-cloud/firestore'));
-    expect(readFileSync(path.join(sdk, 'document-reader.js'), 'utf8')).toContain('throw new Error(`Did not receive document for "${docRef.path}".`);');
+    // found as Node finds the package from here: the nearest node_modules above this file (a worktree runs its parent's).
+    // Read as a file, never loaded: the event census (ideaEvents/read.test.js) refuses a module loader in a test that
+    // names its folder
+    let sdk = null;
+    for (let d = path.dirname(fileURLToPath(import.meta.url)); !sdk; d = path.dirname(d)) {
+      const f = path.join(d, 'node_modules', '@google-cloud', 'firestore', 'build', 'src', 'document-reader.js');
+      if (existsSync(f)) sdk = f;
+      else if (path.dirname(d) === d) break;
+    }
+    expect(sdk).not.toBeNull();
+    expect(readFileSync(sdk, 'utf8')).toContain('throw new Error(`Did not receive document for "${docRef.path}".`);');
     // the message alone, anywhere but its start, is not it
     const a = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH, failCode: null, failMessage: `a fault: Did not receive document for "${SWITCH}".` });
     const err = await linesOf(() => begin(a).then(() => null, (e) => e));
