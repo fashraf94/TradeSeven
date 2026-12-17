@@ -1,0 +1,20 @@
+// api/_utils/playerSpend/money.js
+//
+// THE SHARED MONEY HELPERS (beta task 2.3, rule 5; ruling 9, the add-only form). The Practice Field's spend.js holds
+// the exact money arithmetic its $3-a-book limit runs on. This module shares it without copying it: spend.js gained one
+// appended export line and nothing else, and every helper here is spend.js's own function, re-exported.
+//
+//   nanosOf              a USD figure the ledger wrote, as whole nano-dollars (a unit conversion, never a rounding)
+//   usdOf                whole nano-dollars as USD
+//   incurredChargeNanos  what a call cost, as whole nano-dollars, never rounded down
+//   maxCallChargeMicros  the most one model call can cost, rounded UP to the micro-dollar (null when unpriced)
+//   spendMonthOf         the Eastern calendar month (YYYY-MM) of an instant
+//   isInstant            an ISO instant with its own offset
+//   OP_ID                the shape of a safe operation id (a document id Firestore does not reserve)
+//
+// Every rounding the player's ledger does goes through these. The ledger's own modules call no Math.round, Math.ceil
+// or Math.floor.
+
+export {
+  nanosOf, usdOf, incurredChargeNanos, maxCallChargeMicros, spendMonthOf, isInstant, OP_ID,
+} from '../practiceField/spend.js';
