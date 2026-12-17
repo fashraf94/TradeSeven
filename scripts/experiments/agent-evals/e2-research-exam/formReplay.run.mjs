@@ -52,6 +52,7 @@ const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/
 const { runExam } = await import('./run.mjs');
 const { seam } = await import('./seams.mjs');
 const { formKindOfSchema, withMarkOf } = await import('./formSeams.mjs');
+const { FORM_RECORD } = await import('./formDefinitions.mjs');
 
 const env = process.env;
 const ID_RX = /f_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -82,7 +83,7 @@ it('the research form\'s exam: a saved sitting, replayed', async () => {
   if (!READINGS.includes(reading)) throw new Error(`replay: E2_REPLAY_READING must be one of ${READINGS.join(', ')}`);
   const snapshot = JSON.parse(readFileSync(env.E2_REPLAY_SNAPSHOT, 'utf8'));
   const savedModes = JSON.parse(readFileSync(path.join(from, 'modes.json'), 'utf8'));
-  const ids = readdirSync(path.join(from, 'records')).filter((f) => /^[A-Z]\d-r[12]\.json$/.test(f)).map((f) => f.replace('.json', ''));
+  const ids = readdirSync(path.join(from, 'records')).filter((f) => FORM_RECORD.test(f)).map((f) => f.replace('.json', ''));
   const saved = ids.map((id) => ({
     id,
     record: JSON.parse(readFileSync(path.join(from, 'records', `${id}.json`), 'utf8')),

@@ -24,6 +24,17 @@ import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js'
 import { getSessionForDate } from '../../../../src/utils/marketCalendar.js';
 import { OUTPUT_ROOT } from './definitions.mjs';
 import { SNAPSHOT_SCHEMA, checkSnapshot, snapshotSha256 } from './formSeams.mjs';
+import { ownSnapshotFileOf, isDirectionsSitting, DIRECTIONS_A_RULES } from './formDefinitions.mjs';
+
+/**
+ * Review C5: E2_SNAPSHOT_SITTING names a sitting whose rules say it takes its own snapshot (directions-a), or nothing (the
+ * form sittings' shared one): anything else is refused before the fetch, so a typo costs no call and writes nothing.
+ */
+export function checkSnapshotSitting(sitting) {
+  if (sitting === null) return null;
+  if (isDirectionsSitting(sitting) && DIRECTIONS_A_RULES.marketSnapshot === 'own') return sitting;
+  throw new Error(`e2: E2_SNAPSHOT_SITTING names no sitting with its own market snapshot (${JSON.stringify(sitting)}); nothing fetched or written`);
+}
 
 const EODHD = 'https://eodhd.com/api';
 const DAY_MS = 86_400_000;
@@ -81,9 +92,13 @@ export async function buildMarketSnapshot({ apiKey, firstDay, closeDate, fetchIm
   });
 }
 
-/** Save it once: refused when the file is there. Returns the file and its SHA-256. */
-export function saveMarketSnapshot(snapshot, { outRoot = OUTPUT_ROOT } = {}) {
-  const file = path.join(outRoot, 'sittings', 'form-market-snapshot.json');
+/**
+ * Save it once: refused when the file is there. Returns the file and its SHA-256. Beta task 1.5, session 2: a sitting
+ * with its own snapshot (directions-a, formDefinitions.mjs `marketSnapshot: 'own'`) keeps it in its own folder,
+ * apart from the one the form sittings share (`sitting`).
+ */
+export function saveMarketSnapshot(snapshot, { outRoot = OUTPUT_ROOT, sitting = null } = {}) {
+  const file = checkSnapshotSitting(sitting) ? ownSnapshotFileOf(outRoot, sitting) : path.join(outRoot, 'sittings', 'form-market-snapshot.json');
   if (existsSync(file)) throw new Error(`e2: ${file} is already saved (the snapshot is fetched once); nothing written`);
   mkdirSync(path.dirname(file), { recursive: true });
   const text = `${JSON.stringify(snapshot, null, 2)}\n`;
@@ -95,8 +110,11 @@ export function saveMarketSnapshot(snapshot, { outRoot = OUTPUT_ROOT } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const firstDay = process.argv[2];
   const closeDate = process.argv[3] ?? closeDayBefore(firstDay);
+  // E2_SNAPSHOT_SITTING names a sitting with its own snapshot (directions-a); unset, the form sittings' shared one.
+  // Checked before the fetch (review C5)
+  const sitting = checkSnapshotSitting(process.env.E2_SNAPSHOT_SITTING || null);
   const snapshot = await buildMarketSnapshot({ apiKey: process.env.EODHD_API_KEY, firstDay, closeDate });
-  const { file, sha256 } = saveMarketSnapshot(snapshot);
+  const { file, sha256 } = saveMarketSnapshot(snapshot, { sitting });
   console.log(`[e2] market snapshot: ${Object.keys(snapshot.closes).length} closes on ${closeDate}, earnings dates for ${Object.keys(snapshot.earnings.dates).length} symbols ${firstDay} to ${snapshot.earnings.to}`);
   console.log(`[e2] written to ${file}; SHA-256 ${sha256}`);
 }

@@ -13,7 +13,7 @@ import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFiresto
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], logs: [], closes: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-  logLate: false, companiesThrow: false,
+  logLate: false, companiesThrow: false, routeThrow: false, namesThrow: false,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -39,6 +39,16 @@ vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async (r) => { if
 vi.mock('../_utils/sharedResearch/companies.js', async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, companiesOf: (...args) => { if (state.companiesThrow) throw new Error('test: the companies read failed'); return real.companiesOf(...args); } };
+});
+// beta task 1.5, session 2 (review DWC-12): the read's two throw paths after its call, at the route. `routeThrow`: code's
+// route decision (formRouteOf) throws; `namesThrow`: the next names read throws, once. Otherwise the real modules
+vi.mock('../_utils/sharedResearch/formRoute.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, formRouteOf: (...args) => { if (state.routeThrow) throw new Error('test: the route decision threw'); return real.formRouteOf(...args); } };
+});
+vi.mock('../_utils/sharedResearch/researchRows.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, namesFor: async (...args) => { if (state.namesThrow) { state.namesThrow = false; throw new Error('test: the names read failed'); } return real.namesFor(...args); } };
 });
 vi.mock('@vercel/functions', () => ({ waitUntil: (p) => p }));
 vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => {
@@ -74,6 +84,7 @@ const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_u
 const { buildFormReadSystemPrompt, renderFormReadUser } = await import('../_utils/sharedResearch/formPrompt.js');
 const { FORM_NONE_LINES, FORM_NO_AREA_SELLER } = await import('../_utils/sharedResearch/formWords.js');
 const { FORM_READ_OUTPUT_TOKENS, FORM_STEP_OUTPUT_TOKENS } = await import('../../src/constants/sharedResearch.js');
+const { GAME_COMPANY_NAMES } = await import('../_utils/sharedResearch/gameCompanyNames.js');
 
 const UID = 'u1';
 const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
@@ -126,7 +137,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, db: env.db,
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], logs: [], closes: [], earnings: [], closeAnswer: null, earningsAnswer: null,
-    logLate: false, companiesThrow: false,
+    logLate: false, companiesThrow: false, routeThrow: false, namesThrow: false,
   });
 });
 afterEach(() => {
@@ -316,6 +327,55 @@ describe('a read that fails is an idea (the plan\'s Q2: 200, never 504; it costs
     expect(quotaDoc(UID).stepCalls).toBe(0);
     expect(quotaDoc('_global').stepCalls).toBe(0);
     expect(state.logs).toEqual([]);
+  });
+
+  it('review DWC-12: code\'s route decision throws on a whole reply: 200, an idea with route_threw, the model\'s reading kept; the call counts; the next step is find', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const id = await openSentence('I like Deere and farm machines.');
+      state.turnQueue.push(() => { state.routeThrow = true; return readTurn('direction', { area: 'farm machines' }); });
+      const r = await stepForm(id, 100);
+      state.routeThrow = false;
+      expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+      expect(r.body).not.toHaveProperty('error');
+      expect(r.body.form.route).toMatchObject({ state: 'read', kind: 'idea', said: 'direction', overrode: 'read_failed', failed: 'route_threw', calls: 1, costUsd: 0.001 });
+      expect(r.body.form.route.named).toEqual([{ symbol: 'DE', name: 'Deere & Company', by: 'strict' }]);
+      expect(errors.mock.calls.some((c) => String(c[0]).includes('the form route threw'))).toBe(true);
+      expect([r.body.form.stepsUsed, r.body.form.steps, r.body.form.failedSteps, r.body.form.state]).toEqual([0, [], [], 'running']);
+      expect(sessionDoc(id).exchanges.filter((x) => x.who === 'partner')).toEqual([]);
+      expect([quotaDoc(UID).stepCalls, quotaDoc('_global').stepCalls]).toEqual([1, 1]);
+      searched();
+      state.turnQueue.push(FIND());
+      const next = await stepForm(id, 1);
+      expect(next.statusCode).toBe(200);
+      expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.find);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('review DWC-12: a one-company read whose names read throws: 200, the choice by the sentence with the list\'s own name; pass 2 next; the next step fills', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const id = await openSentence('What about Deere?');
+      state.turnQueue.push(() => { state.namesThrow = true; return readTurn('one_company', { company: { name: 'Deere', symbol: 'DE' } }); });
+      const r = await stepForm(id, 100);
+      expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+      expect(state.namesThrow).toBe(false); // the read's names read was the one that threw
+      expect(errors.mock.calls.some((c) => String(c[0]).includes('the form read\'s names read failed'))).toBe(true);
+      expect(r.body.form.route).toMatchObject({ kind: 'one_company', failed: null, overrode: null });
+      expect(r.body.form.choice).toMatchObject({ symbol: 'DE', by: 'sentence', fromContext: false });
+      // the list's own name, never the bare symbol (the review's lens D, D4)
+      expect(r.body.form.choice.name).toBe(GAME_COMPANY_NAMES.DE);
+      expect(r.body.form).toMatchObject({ pass: 2, next: 'step', stepsUsed: 0 });
+      searched();
+      state.turnQueue.push(turnOk({ findings: [], question: null, fact: null, wrongIf: null, peers: [], whatToCheck: null, plain: 'Nothing found.' }));
+      const fill = await stepForm(id, 1);
+      expect(fill.statusCode).toBe(200);
+      expect(state.turns.at(-1).schema).toBe(FORM_SCHEMAS.fill);
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it('a read whose save fails leaves the form waiting for its read, its failed steps untouched; a new request reads again', async () => {

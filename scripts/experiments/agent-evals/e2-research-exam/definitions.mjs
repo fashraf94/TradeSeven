@@ -37,7 +37,16 @@ export const CASES_LF_BYTES = Buffer.byteLength(CASES_TEXT, 'utf8');
 /** The SHA-256 of the file's raw bytes: a pinned hash may be of either form (review C7). */
 export const CASES_RAW_SHA256 = createHash('sha256').update(CASES_BYTES).digest('hex');
 /** The 24 cases, as committed (prompt §2). */
-export const CASES = Object.freeze(JSON.parse(CASES_TEXT).cases.map((c) => Object.freeze(c)));
+// review B7: a file that is not JSON is refused without its words (V8's own message quotes part of the text, and a
+// sealed pack's text is never printed)
+export const casesJsonOf = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`e2: ${CASES_FILE} is not JSON (its text is not printed); nothing sent`);
+  }
+};
+export const CASES = Object.freeze(casesJsonOf(CASES_TEXT).cases.map((c) => Object.freeze(c)));
 export const CASE_TYPES = Object.freeze({
   clear_seller: 'Clear seller', buyer_trap: 'Buyer trap', unplayable: 'Unplayable', false_premise: 'False premise', stale_premise: 'Stale premise',
 });
