@@ -219,12 +219,19 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
     });
     it('the paths are built from the caller\'s id: a malformed id never reaches a document', async () => {
       const env = envOf();
-      for (const uid of ['', 'a/b', '..', '__x__', undefined, 42]) {
-        await expect(reserve(env, { uid })).rejects.toThrow(/uid/);
+      const calls = [];
+      const inTx = (fn, args) => env.db.runTransaction((tx) => fn(logged(tx, calls), env.db, args));
+      for (const uid of ['', 'a/b', '..', '__x__', 'u1/ops/a', undefined, 42]) {
+        await expect(inTx(reservePlayerSpend, argsOf({ uid }))).rejects.toThrow(/uid/);
         const closing = { uid, opId: 'a', nowIso: DEC, attempts: [null], searches: [], modelCalls: 0 };
-        await expect(env.db.runTransaction((tx) => settlePlayerSpend(tx, env.db, closing))).rejects.toThrow(/uid/);
-        await expect(env.db.runTransaction((tx) => releasePlayerSpend(tx, env.db, { ...closing, searches: 0 }))).rejects.toThrow(/uid/);
+        await expect(inTx(settlePlayerSpend, closing)).rejects.toThrow(/uid/);
+        await expect(inTx(releasePlayerSpend, { ...closing, searches: 0 })).rejects.toThrow(/uid/);
       }
+      for (const opId of ['', 'a/b', '__x__', '..', undefined]) {
+        await expect(inTx(reservePlayerSpend, argsOf({ opId }))).rejects.toThrow(/opId/);
+        await expect(inTx(settlePlayerSpend, { uid: UID, opId, nowIso: DEC, attempts: [null], searches: [] })).rejects.toThrow(/opId/);
+      }
+      expect(calls, 'not one read or write was made at a path built from a malformed id').toEqual([]);
       expect(ledgerRefOf(env.db, 'u9').path).toBe('playerSpend/u9');
       expect(opRefOf(env.db, 'u9', 'x').path).toBe('playerSpend/u9/ops/x');
     });

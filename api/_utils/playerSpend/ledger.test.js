@@ -222,6 +222,14 @@ describe('a settlement records what the call cost and releases the rest', () => 
     w.settle('op-1', { attempts: [usageOf()], searches: [0.0050000004] });
     expect(N(w.ops['op-1'].searchChargeUsd)).toBe(5_000_001);
   });
+  it('an attempt the price table no longer prices (its model gone since the reservation) is charged at its maximum, never at zero', () => {
+    const w = world();
+    w.reserve();
+    w.ops['op-1'] = { ...w.ops['op-1'], model: { ...w.ops['op-1'].model, id: 'claude-retired-since' } };
+    expect(w.settle('op-1', { attempts: [usageOf()], searches: [0.004] }).result).toMatchObject({ ok: true, unknownParts: 1 });
+    expect(N(w.ops['op-1'].modelChargeUsd)).toBe(ATTEMPT);
+    expect(N(w.ops['op-1'].chargeUsd)).toBe(ATTEMPT + incurredChargeNanos(0.004));
+  });
   it('an attempt whose usage cannot be read, and a search that reports no cost, are each charged at their maximum', () => {
     for (const attempt of [null, undefined, {}, { inputTokens: '9000', outputTokens: 10 }, { inputTokens: 0, outputTokens: 10 }, { inputTokens: 10.5, outputTokens: 1 }, { inputTokens: 10, outputTokens: 1, cacheReadTokens: -1 }]) {
       const w = world();
