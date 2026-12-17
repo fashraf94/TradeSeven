@@ -17,6 +17,7 @@ import { makeMandateFakeDb } from '../__testsupport__/mandateFakeFirestore.js';
 import { savePlan, stopPlan, readPlan, listPlans, followingOf, planRowOf, isOwnedPlan, planRefOf, planIndexRefOf } from './store.js';
 import { planOf, PLAN_FOLLOW_MAX, PLAN_SCHEMA_ID } from './model.js';
 import { formDocs, sessionIdOf } from './__fixtures__/planForms.js';
+import { framingSessionOf } from '../sharedResearch/session.js';
 
 const UID = 'u1';
 const STRANGER = 'u2';
@@ -68,6 +69,19 @@ function logged(db) {
     }), opts),
   };
 }
+/** The fake, with doc() refusing an id that is not a non-empty string, as the real SDK's CollectionReference.doc does
+ *  (@google-cloud/firestore 7.11.6, collection-reference.js:179-185 and path.js:481-484); the fake mints an id instead. */
+const sdkLike = (db) => ({
+  ...db,
+  collection: (c) => {
+    const col = db.collection(c);
+    return { ...col, doc(...args) {
+      if (args.length > 0 && (typeof args[0] !== 'string' || args[0] === '')) throw new Error('Value for argument "documentPath" is not a valid resource path. Path must be a non-empty string.');
+      return col.doc(...args);
+    } };
+  },
+  runTransaction: (fn, opts) => db.runTransaction(fn, opts),
+});
 /** `n` plans the player already follows (each a complete form saved), on top of `docs`. */
 async function following(n, ...docs) {
   const ids = Array.from({ length: n }, (_, i) => sessionIdOf(50 + i));
@@ -256,14 +270,21 @@ describe('save: each refusal, in order, with nothing written', () => {
     expect(gone).toBeTruthy();
     await refused(dbOf(noRecord), { sessionId: A }, { status: 400, code: 'invalid_intent', extra: { reason: 'shape' } });
   });
-  it('a form session with no research record id: session_not_found, and no researchWork document is read (the real SDK refuses a doc with no id)', async () => {
+  it('the caller\'s own framing session (framingSessionOf: not a form, its record id null): invalid_intent, as Q7 says, on a doc() that refuses an empty id as the real SDK does', async () => {
+    const session = framingSessionOf({ sessionId: A, userId: UID, requestId: 'req-f', observation: 'Deere sold fewer machines', playerExchange: {}, nowIso: T1 });
+    const db = dbOf({ [`sharedResearchSessions/${A}`]: session });
+    const before = snapshot(db);
+    expect(await refusalOf(savePlan(sdkLike(db), { uid: UID, sessionId: A, nowIso: T2 }))).toEqual({ status: 400, code: 'invalid_intent', extra: { reason: 'shape' } });
+    expect(snapshot(db)).toBe(before);
+  });
+  it('a form session with no research record id: session_not_found, and no researchWork document is read (the fake mints an id where the real SDK refuses)', async () => {
     const docs = formDocs({ sessionId: A });
     const noRecordId = { ...docs[`sharedResearchSessions/${A}`] };
     delete noRecordId.researchWorkId;
     const db = dbOf(docs, { [`sharedResearchSessions/${A}`]: noRecordId });
     const l = logged(db);
     const before = snapshot(db);
-    expect(await refusalOf(savePlan(l, { uid: UID, sessionId: A, nowIso: T1 }))).toEqual({ status: 404, code: 'session_not_found', extra: {} });
+    expect(await refusalOf(savePlan(sdkLike(l), { uid: UID, sessionId: A, nowIso: T1 }))).toEqual({ status: 404, code: 'session_not_found', extra: {} });
     expect(l.log.filter(([, path]) => path.startsWith('researchWork/'))).toEqual([]);
     expect(snapshot(db)).toBe(before);
   });
