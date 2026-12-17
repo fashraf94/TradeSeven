@@ -419,10 +419,13 @@ export function wordsFailOf(text, { partnerName = null, priceMove = true } = {})
  * a number the held findings do not hold, — after any removal — a pointer back at a removed unit (fault 6), and the
  * field's length: a unit that would run past it is left out whole and the units after it still count. Shortening ends
  * at a unit, never inside one.
- * @returns {{ text: string|null, removed: string[] }}
+ * @returns {{ text: string|null, removed: string[], removedText: { code: string, text: string }[] }}  `removedText` (beta
+ *   task 2.2, the event record; ruling Q-C): each removed unit as it was written, with its code, in the order of
+ *   `removed`. It is internal: the form never stores or shows it (ruling Q-B).
  */
 export function keptLinesOf(text, { partnerName = null, scan, held = null, max = LINE_MAX, noDates = false, priceMove = true }) {
   const removed = [];
+  const removedText = [];
   let out = '';
   for (const unit of removalUnitsOf(clean(text))) {
     let why = wordsFailOf(unit, { partnerName, priceMove });
@@ -433,10 +436,12 @@ export function keptLinesOf(text, { partnerName = null, scan, held = null, max =
       else if (removed.length > 0 && POINTS_BACK.test(unit)) why = 'points_back';
       else if ((out ? out.length + 1 : 0) + unit.length > max) why = 'too_long';
     }
-    if (why) removed.push(why);
-    else out = out ? `${out} ${unit}` : unit;
+    if (why) {
+      removed.push(why);
+      removedText.push({ code: why, text: unit });
+    } else out = out ? `${out} ${unit}` : unit;
   }
-  return { text: out || null, removed };
+  return { text: out || null, removed, removedText };
 }
 
 const REMOVED_REASONS = Object.freeze({
@@ -456,6 +461,13 @@ const NAME_BROKE = Object.freeze({
 });
 const nameRemovedNoteOf = (why, field) => ({ code: `name_removed:${why}`, field, reason: `A company name it wrote held ${NAME_BROKE[why]}, so the name was removed.` });
 const notesOfRemoved = (removed, field) => removed.map((code) => ({ code: `sentence_removed:${code}`, field, reason: REMOVED_REASONS[code] }));
+/** Beta task 2.2 (rulings Q-B, Q-C): keptLinesOf's removed units, one entry per note notesOfRemoved writes, in its order. */
+const removedSentencesOf = (removedText, field) => removedText.map(({ code, text }) => ({ kind: 'sentence', field, code, text }));
+/**
+ * Beta task 2.2 (ruling Q-D, "as written"; review EVR-A3): a removed company name as the model wrote it, its symbol beside
+ * it, each null when it is not text. The check read the name cleaned and cut (companyOf); the entry keeps what was written.
+ */
+const writtenNameOf = (raw) => ({ name: typeof raw?.name === 'string' ? raw.name : null, symbol: typeof raw?.symbol === 'string' ? raw.symbol : null });
 
 // ── this step's findings: screened, then the step's own validator ───────────
 
@@ -464,15 +476,22 @@ const notesOfRemoved = (removed, field) => removed.map((code) => ({ code: `sente
  * does not write, a bad or repeated tempId, an empty fact, a forbidden word in the fact or its company, no item from this
  * step. A company named in words gets its symbol from the list's names (fault 1). The rest go to validateStepTurn in its
  * own shape (support by item index; never a supersedes, a summary, a next action or a reply).
+ * `dropped` (beta task 2.2, ruling Q-D): one entry per note this writes, in order: the reason code and the link of the
+ * search item the finding cited, when it cited one (no text). Internal: the form never stores or shows it.
  */
 function screenedFindingsOf(raw, { items, current, universe, names, partnerName }) {
   const notes = [];
+  const dropped = [];
   const indexes = new Set(items.map((it) => it.index));
   const seen = new Set(current.map((f) => f.findingId));
   const out = [];
   for (const rf of (Array.isArray(raw) ? raw : [])) {
     const tempId = clean(rf?.tempId);
-    const drop = (code, reason) => notes.push({ code: `finding_dropped:${code}`, field: 'findings', reason });
+    const cited = Number.isInteger(rf?.item) ? items.find((it) => it.index === rf.item) : null;
+    const drop = (code, reason) => {
+      notes.push({ code: `finding_dropped:${code}`, field: 'findings', reason });
+      dropped.push({ kind: 'finding', field: 'findings', code, url: typeof cited?.url === 'string' && cited.url ? cited.url : null });
+    };
     if (!tempId || seen.has(tempId)) { drop('temp_id', 'A finding with a missing or repeated id was dropped.'); continue; }
     seen.add(tempId);
     if (!FORM_FINDING_KINDS.includes(rf.kind)) { drop('kind', 'A finding of a kind the form does not write was dropped.'); continue; }
@@ -491,7 +510,7 @@ function screenedFindingsOf(raw, { items, current, universe, names, partnerName 
       at: typeof rf.date === 'string' && ISO_DAY.test(rf.date) ? rf.date : null, supersedes: null, support: { kind: 'retrieval', index: rf.item },
     });
   }
-  return { findings: out, notes };
+  return { findings: out, notes, dropped };
 }
 
 /**
@@ -890,6 +909,10 @@ function passOneOf(kind, output, x) {
   const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
   const notes = [];
   const written = [];
+  // beta task 2.2 (the event record; rulings Q-C, Q-D): what a check took out, one entry beside each note that says so,
+  // and each link the step checked. Internal: returned to the route, never stored on the form or shown
+  const removed = [];
+  const linkChecks = [];
   // beta task 1.5: the first pass-1 step is find on an idea, area on a direction; each reads its own answer
   const first = kind === 'find' || kind === 'area';
   // a name the list does not hold is the model's own words: it passes the honesty rules or is removed, with a note
@@ -899,11 +922,13 @@ function passOneOf(kind, output, x) {
     const why = wordsFailOf(c.name, { partnerName });
     if (!why) return c;
     notes.push(nameRemovedNoteOf(why, 'candidates'));
+    removed.push({ kind: 'name', field: 'candidates', code: why, ...writtenNameOf(raw) });
     return { name: '', symbol: null };
   };
   const lineOf = (text, field, opts = {}) => {
     const k = keptLinesOf(text, { partnerName, scan, held, ...opts });
     notes.push(...notesOfRemoved(k.removed, field));
+    removed.push(...removedSentencesOf(k.removedText, field));
     return k.text;
   };
   // beta task 1.6 (3.1, ruling C1): the named_by_player rule reads the listed companies the player's sentence names
@@ -1038,10 +1063,15 @@ function passOneOf(kind, output, x) {
     const byPlayerF = (k) => looselyNamed(k) || namesStockOf(observation, { symbol: k.symbol, name: k.name }) || namedByPlayer(k);
     const besideF = byPlayerF(c) ? () => false : (k) => besidePaid(k) && !byPlayerF(k);
     const link = first && nullLink ? { ok: false, reason: 'link_missing' } : linkOf(clean(linkRaw?.link), c, { resolveRef, urls, known: linkKnown(), besidePaid: besideF });
+    linkChecks.push({
+      name: c.name, symbol: c.symbol, passed: link.ok, code: link.ok ? null : link.reason,
+      findingId: link.finding?.findingId ?? null, url: typeof link.finding?.source?.url === 'string' && link.finding.source.url ? link.finding.source.url : null,
+    });
     // the sells line becomes a verified finding: its numbers must be in the link's own finding, never only in the
     // player's words (rule 5 — review A2)
     const kept = keptLinesOf(sellsRaw, { partnerName, scan, held: link.ok ? [link.finding] : held, max: FIELD_TEXT_MAX });
     notes.push(...notesOfRemoved(kept.removed, 'candidates'));
+    removed.push(...removedSentencesOf(kept.removedText, 'candidates'));
     // a line it wrote and removed whole: the reason codes of its removal, stored (D)
     const sellsRemoved = !kept.text && sellsRaw ? kept.removed : null;
     let sells = kept.text;
@@ -1125,7 +1155,7 @@ function passOneOf(kind, output, x) {
       ...form, flow, premise, candidates, pending: waiting, context, blocked, next: ended ? 'choose' : 'step',
       ...(kind === 'area' ? { areaSellers: sellers, areaWordsVersion: FORM_AREA_WORDS_VERSION } : {}),
     },
-    written, notes,
+    written, notes, removed, linkChecks,
     // a pass 1 that ends with no company on the list paid says so in code's own words, first (the honest-no reading); a
     // direction's in its own words (beta task 1.5, the plan's ruling on Q-B)
     words: [blocked ? (isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID) : null, premise.state !== 'not_applicable' ? premise.line : null, plain, ...contextLines].filter(Boolean),
@@ -1161,9 +1191,12 @@ const FACT_FROM_LINK = Object.freeze({
 function passTwoOf(kind, output, x) {
   const { form, universe, names, observation, todayEt, resolveRef, urls, held, scan, partnerName } = x;
   const notes = [];
+  // beta task 2.2 (rulings Q-C, Q-D): as in passOneOf, beside each note; and the question a check refused (no note says so)
+  const removed = [];
   const lineOf = (text, field, opts = {}) => {
     const k = keptLinesOf(text, { partnerName, scan, held, ...opts });
     notes.push(...notesOfRemoved(k.removed, field));
+    removed.push(...removedSentencesOf(k.removedText, field));
     return k.text;
   };
   const choice = form.choice;
@@ -1187,6 +1220,8 @@ function passTwoOf(kind, output, x) {
     fields.question = q.ok
       ? { ...fields.question, state: 'filled', text: q.text, reason: null }
       : { ...fields.question, state: 'not_verified', text: null, reason: QUESTION_REASONS[q.rule] ?? 'The question did not pass its checks.', askedShorter: fields.question.askedShorter || tooLong, tooLong };
+    // its text only when the model wrote one: `clean` would throw on some non-strings, and on main nothing reads them here
+    if (!q.ok) removed.push({ kind: 'question', field: 'question', code: typeof q.rule === 'string' && q.rule ? q.rule : null, text: typeof output.question === 'string' ? clean(output.question) : null });
   }
 
   // one dated fact about the chosen stock, from a search in this run
@@ -1265,7 +1300,10 @@ function passTwoOf(kind, output, x) {
         // a name the list does not hold is the model's words: it passes the honesty rules or is not stored
         const name = c.name || clean(raw?.name).slice(0, 120);
         const why = c.symbol ? null : wordsFailOf(name, { partnerName });
-        if (why) notes.push(nameRemovedNoteOf(why, 'peers'));
+        if (why) {
+          notes.push(nameRemovedNoteOf(why, 'peers'));
+          removed.push({ kind: 'name', field: 'peers', code: why, ...writtenNameOf(raw) });
+        }
         dropped.push({ name: why ? null : name, symbol: c.symbol, reason });
       };
       if (items.length >= FORM_PEERS_MAX) { drop(PEERS_CAPPED); continue; }
@@ -1293,7 +1331,7 @@ function passTwoOf(kind, output, x) {
   }
 
   const plain = lineOf(output.plain, 'plain');
-  return { form: { ...form, fields }, notes, written: [], words: [plain].filter(Boolean), needsClose: needsClose ? choice.symbol : null };
+  return { form: { ...form, fields }, notes, written: [], words: [plain].filter(Boolean), needsClose: needsClose ? choice.symbol : null, removed, linkChecks: [] };
 }
 
 // ── one step, checked ───────────────────────────────────────────────────────
@@ -1306,8 +1344,20 @@ function passTwoOf(kind, output, x) {
  *                        chosen stock, beta task 1.4) only widens the last step's earnings read; nothing here shows it
  *                        to the model
  * @returns {{ ok: true, findings: object[], form: object, text: string, notes: object[], needs: { close: string|null,
- *   earnings: string[]|null, earningsFromMap: string[]|null } } | { ok: false, rule: string }}  `earningsFromMap`: the
- *   symbols at the end of `earnings` that only the map adds; the route reads them apart (earningsWithMapOf)
+ *   earnings: string[]|null, earningsFromMap: string[]|null }, removedSentences: object[], linkChecks: object[] }
+ *   | { ok: false, rule: string }}  `earningsFromMap`: the symbols at the end of `earnings` that only the map adds; the
+ *   route reads them apart (earningsWithMapOf).
+ *   Beta task 2.2 (the event record; rulings Q-B, Q-C, Q-D and section 3), both INTERNAL — never stored on the form,
+ *   never shown, never a step's words: `removedSentences`, what this step's checks took out, one entry per note that
+ *   says so and in the notes' order — a sentence `{ kind: 'sentence', field, code, text }` (keptLinesOf), a company name
+ *   `{ kind: 'name', field, code, name, symbol }` (both as the model wrote them), a finding screenedFindingsOf dropped
+ *   `{ kind: 'finding', field: 'findings', code, url }` (its cited item's link, or null; no text) — and the question a
+ *   check refused, `{ kind: 'question',
+ *   field: 'question', code, text }`, which no note names. A finding validatedOf drops is not in it (the ruling names
+ *   screenedFindingsOf). `linkChecks`, each candidate link a pass-1 step tested, in order: `{ name, symbol, passed, code,
+ *   findingId, url }` — `passed` is the link check's own answer (linkOf), with LINK_REASONS' key as `code` when it is
+ *   refused (null when it passed). A candidate whose link passed can still go to context for another reason (its line on
+ *   what it sells; review EVR-A4): where it ends is the form's own (candidates, pending, context). A pass-2 step tests none.
  */
 export function checkFormTurn(kind, output, ctx) {
   const { form, session, record, items = [], universe = gameUniverse, names = {}, partnerName = null, observation = '' } = ctx;
@@ -1370,6 +1420,8 @@ export function checkFormTurn(kind, output, ctx) {
       earnings: final && next.choice ? earningsSymbolsOf(next, ctx.mapPeers) : null,
       earningsFromMap: final && next.choice ? earningsSymbolsOf(next, ctx.mapPeers).slice(earningsSymbolsOf(next, null).length) : null,
     },
+    removedSentences: [...screened.dropped, ...r.removed],
+    linkChecks: r.linkChecks,
   };
 }
 
