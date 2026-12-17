@@ -7,9 +7,12 @@
 //
 // Code fills only `{label}`: a stock's label as the form shows it (form.js labelOf, "Deere & Company (DE)"). A line that
 // would run past SUMMARY_MAX with its label takes the stock's symbol instead (model.js summaryWithLabelOf). No line holds
-// a number, a cost, a score, a price or a promise, or says the research is right; every line passes the form's honesty
-// rules (form.js wordsFailOf), its relative-date rule (formWords.js FORM_RELATIVE_DATE) and the server copy's banned list
-// (copy.guard.test.js) — words.test.js reads each of them from its own source.
+// a number, a cost, a score, a price or a promise, or says the research is right. Each line's own words pass the form's
+// honesty rules (form.js wordsFailOf), its relative-date rule (formWords.js FORM_RELATIVE_DATE) and the server copy's
+// banned list (copy.guard.test.js) — words.test.js reads each of them from its own source, with two labels filled in.
+// The label is the stock's own name, which the form already shows, and is not checked here: a few research-list names
+// trip those patterns themselves (a company named for a weekday; two whose names hold a banned word stem), so a line
+// with such a label would too (review EVR-D6). The game list's labels trip none.
 //
 // The kinds a later stage writes (model.js RESERVED_EVENT_KINDS) have NO line here: their words are written by that
 // stage (ruling Q-H). The Phase 0 drafts for them are kept in the build record only, so no draft can reach a player.

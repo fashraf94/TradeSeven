@@ -45,7 +45,8 @@ let minted = 0;
 const mint = () => { minted += 1; return `${FINDING_ID_PREFIX}00000000-0000-4000-8000-${String(minted).padStart(12, '0')}`; };
 const url = (n) => `https://news${n}.example.com/story-${n}`;
 const item = (index) => ({ index, url: url(index), host: `news${index}.example.com`, title: `Story ${index}`, highlights: [`Highlight ${index}`], publishedDate: '2026-12-01T00:00:00.000Z' });
-const sessionOf = (form) => ({ sessionId: SID, userId: UID, researchWorkId: RWID, form });
+/** A stored form session, as the transaction reads it (session.js isOwnedSession reads its status). */
+const sessionOf = (form, sessionId = SID) => ({ sessionId, userId: UID, researchWorkId: `sr_${sessionId}`, status: 'open', form });
 
 // ── forms, by the form's own functions ──────────────────────────────────────
 
@@ -86,22 +87,78 @@ function ideaHistory() {
   const chosen = chooseIn(failed, { agent: true }, { universe, names });
   if (!chosen.ok) throw new Error(`the history's choice failed: ${chosen.reason}`);
   const fill = stepped(chosen.form, 'fill', emptyFill, T(5));
-  return { opened, read, find, failed, fill };
+  return { opened, read, find, failed, chosen: chosen.form, fill };
 }
 
-/** Every writer's entries on every path this file builds: the no-undefined walk and the leak rows read them all. */
+/** The idea history's entries, one session, each step as its writer would build it (the order row reads these). */
+function historyEntries(h = ideaHistory()) {
+  return [
+    ...openedEventsOf({ userId: UID, session: sessionOf(h.opened), at: T(0) }),
+    ...readEventsOf({ userId: UID, session: sessionOf(h.opened), after: h.read, stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN, elapsedMs: 700 }),
+    ...stepEventsOf({ userId: UID, session: sessionOf(h.read), after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'data center power gear suppliers', checked: h.find.r }),
+    ...failedStepEventsOf({ userId: UID, session: sessionOf(h.find.after), after: h.failed, kind: 'fill', stepId: 'step-fill-1', attempt: T(4), at: T(4), reason: 'timeout', turn: null, retrieval: TALLY, query: 'Eaton orders' }),
+    ...stepEventsOf({ userId: UID, session: sessionOf(h.failed), after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), turn: TURN, retrieval: TALLY, checked: h.fill.r }),
+  ];
+}
+
+/**
+ * A find step that takes things out, as checkFormTurn returns it: a sentence, two names, a finding the step's checks
+ * drop (one citing a search item, one citing none) and a link refused with no finding (review EVR-D1).
+ */
+function removingFind() {
+  const read = readOf(wordsForm(), readTurn('idea'));
+  const bad = { tempId: 't2', kind: 'coverage', fact: 'You should buy Eaton now.', symbol: 'ETN', company: 'Eaton', item: 1, date: null };
+  const uncited = { tempId: 't3', kind: 'coverage', fact: 'Eaton is growing.', symbol: 'ETN', company: 'Eaton', item: 9, date: null };
+  const vernova = { name: 'GE Vernova', symbol: 'GEV', role: 'Supplier', sells: 'GE Vernova sells turbines to data center builders.', ifRight: 'gains', link: null };
+  const find = stepped(read, 'find', findOut({
+    flow: { payers: [{ name: 'Buy Nvidia now', symbol: null }], bought: 'power gear', paid: [{ name: 'Eaton', symbol: 'ETN' }, { name: 'GE Vernova', symbol: 'GEV' }] },
+    findings: [eatonLink, bad, uncited], candidates: [{ ...eaton, sells: `${eaton.sells} You should buy Eaton now.` }, vernova],
+    context: [{ name: 'Nvidia (strong buy)', symbol: null, why: 'It buys power gear.' }],
+    plain: 'Data centers are buying more power gear. You should buy Eaton now.',
+  }), T(3));
+  return { read, find };
+}
+
+/**
+ * Every writer's entries on every path this file builds, each history in a session of its own: the no-undefined walk
+ * and the leak rows read them all (rulings section 3, item 2; review EVR-D1).
+ */
 function everyEntry() {
   const h = ideaHistory();
-  const out = [
-    ...openedEventsOf({ userId: UID, session: sessionOf(h.opened), at: T(0) }),
-    ...openedEventsOf({ userId: UID, session: sessionOf(tickerForm()), at: T(0) }),
-    ...readEventsOf({ userId: UID, session: sessionOf(h.opened), before: h.opened, after: h.read, stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN, elapsedMs: 700 }),
-    ...readEventsOf({ userId: UID, session: sessionOf(h.opened), before: h.opened, after: readOf(h.opened, readTurn('none', { noneKind: 'market_view' })), stepId: 'read-1', attempt: T(1), at: T(1) }),
-    ...stepEventsOf({ userId: UID, session: sessionOf(h.read), before: h.read, after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'data center power gear suppliers', checked: h.find.r }),
-    ...failedStepEventsOf({ userId: UID, session: sessionOf(h.find.after), before: h.find.after, after: h.failed, kind: 'fill', stepId: 'step-fill-1', attempt: T(4), at: T(4), reason: 'timeout', turn: null, retrieval: TALLY, query: 'Eaton orders' }),
-    ...stepEventsOf({ userId: UID, session: sessionOf(h.failed), before: h.failed, after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), turn: TURN, retrieval: TALLY, checked: h.fill.r }),
-    ...stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), before: tickerForm(), after: formOf('complete').form, kind: 'fill', stepId: 'step-fill', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } }),
-  ];
+  const sid = (n) => sessionIdOf(n);
+  const out = [...historyEntries(h)];
+  // the other ways a form opens, reads and ends
+  out.push(...openedEventsOf({ userId: UID, session: sessionOf(tickerForm(), sid(43)), at: T(0) }));
+  out.push(...readEventsOf({ userId: UID, session: sessionOf(h.opened, sid(44)), after: readOf(h.opened, readTurn('none', { noneKind: 'market_view' })), stepId: 'read-1', attempt: T(1), at: T(1) }));
+  const area = wordsForm('I like AI stocks. How can we play them?');
+  out.push(...readEventsOf({ userId: UID, session: sessionOf(area, sid(45)), after: readOf(area, readTurn('direction', { area: 'AI chips and servers' })), stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN }));
+  const deere = wordsForm('Deere keeps making tractors for farmers');
+  out.push(...readEventsOf({ userId: UID, session: sessionOf(deere, sid(46)), after: readOf(deere, readTurn('one_company', { company: { name: 'Deere', symbol: 'DE' } })), stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN }));
+  out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(h.opened, sid(47)), after: null, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'persist_failed', turn: null }));
+  // a step that takes things out, and one that fails after its checks with what they took out
+  const rf = removingFind();
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(rf.read, sid(48)), after: rf.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'switchgear suppliers', checked: rf.find.r }));
+  out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(rf.read, sid(49)), after: rf.read, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'persist_failed', turn: TURN, retrieval: TALLY, query: 'switchgear suppliers', checked: rf.find.r }));
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(rf.find.after, sid(50)), after: rf.find.after, kind: 'link', stepId: 'step-link', attempt: T(4), at: T(4), turn: TURN, retrieval: TALLY, checked: { removedSentences: [], linkChecks: [] } }));
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(rf.read, sid(51)), after: rf.find.after, kind: 'area', stepId: 'step-area', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, checked: rf.find.r }));
+  // a refused question that is not text: its entry has no text (review EVR-A1)
+  const q = stepped(h.chosen, 'fill', { ...emptyFill, question: 42 }, T(5));
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(h.failed, sid(52)), after: q.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), turn: TURN, retrieval: TALLY, checked: q.r }));
+  // a player's own pick, and one from the context list
+  for (const [n, symbol] of [[53, 'ETN'], [54, 'GEV']]) {
+    const base = n === 54 ? { ...h.failed, context: [...h.failed.context, { symbol: 'GEV', name: 'GE Vernova', reason: 'payer' }] } : h.failed;
+    const fill = stepped(chooseIn(base, { symbol }, { universe, names }).form, 'fill', emptyFill, T(5));
+    out.push(...stepEventsOf({ userId: UID, session: sessionOf(base, sid(n)), after: fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: fill.r }));
+  }
+  // the ends: complete, incomplete (a retry with no search), and the two stopped ends
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(tickerForm(), sid(55)), after: formOf('complete').form, kind: 'fill', stepId: 'step-fill', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } }));
+  out.push(...stepEventsOf({ userId: UID, session: sessionOf(tickerForm(), sid(56)), after: formOf('incomplete').form, kind: 'retry', stepId: 'step-retry', attempt: T(6), at: T(6), turn: TURN, checked: { removedSentences: [], linkChecks: [] } }));
+  let worn = readOf(wordsForm(), readTurn('idea'));
+  for (let i = 1; i < FORM_FAILED_STEPS_MAX; i += 1) worn = failedFormStep(worn, { step: stepOf('find', T(2), { searched: false }), nowIso: T(2) });
+  out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(worn, sid(57)), after: failedFormStep(worn, { step: stepOf('find', T(3), { searched: false }), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' }));
+  const short = { ...readOf(wordsForm(), readTurn('idea')), searches: FORM_SEARCHES_MAX - 1 };
+  out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(short, sid(58)), after: failedFormStep(short, { step: stepOf('find', T(3), { searched: true }), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout', retrieval: TALLY }));
+  // the plan
   const { plan } = planOf({ ...planDocs(), userId: UID, nowIso: FORM_DONE_AT });
   out.push(planFollowedEventOf({ userId: UID, plan, at: FORM_DONE_AT }), planStoppedEventOf({ userId: UID, plan: stoppedPlanOf(plan, { nowIso: T(9) }), at: T(9) }));
   return out;
@@ -134,9 +191,19 @@ describe('the entry id: derived from what makes the entry one, never minted (Pha
     expect(eventIdOf({ ...id, [k]: v })).not.toBe(eventIdOf(id));
   });
   it('a step id run twice (a re-run after a failure) is two entries: the attempt is the step\'s start time', () => {
-    const [first] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), before: wordsForm(), after: failedFormStep(wordsForm(), { step: stepOf('find', T(3)), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' });
-    const [again] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), before: wordsForm(), after: failedFormStep(wordsForm(), { step: stepOf('find', T(5)), nowIso: T(5) }), kind: 'find', stepId: 'step-find', attempt: T(5), at: T(5), reason: 'timeout' });
+    const [first] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: failedFormStep(wordsForm(), { step: stepOf('find', T(3)), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' });
+    const [again] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: failedFormStep(wordsForm(), { step: stepOf('find', T(5)), nowIso: T(5) }), kind: 'find', stepId: 'step-find', attempt: T(5), at: T(5), reason: 'timeout' });
     expect(first.entryId).not.toBe(again.entryId);
+  });
+  it('the same step written again later (a retried transaction) keeps its id: the attempt, never the write time, makes it (review EVR-D2)', () => {
+    const h = ideaHistory();
+    const build = (at) => stepEventsOf({ userId: UID, session: sessionOf(h.read), after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at, checked: h.find.r });
+    const [now] = build(T(3));
+    const [later] = build(T(7));
+    expect(later.at).not.toBe(now.at);
+    expect(later.entryId).toBe(now.entryId);
+    const opened = (at) => openedEventsOf({ userId: UID, session: sessionOf(h.opened), at })[0].entryId;
+    expect(opened(T(7))).toBe(opened(T(0)));
   });
 });
 
@@ -162,17 +229,23 @@ describe('the order: time × 10 + rank, the entry id breaking a tie (ruling Q-G)
   it('one transaction\'s entries, in rank order: the thing that happened, then the choice, then the end', () => {
     const ticker = openedEventsOf({ userId: UID, session: sessionOf(tickerForm()), at: T(0) });
     expect(ticker.map((e) => [e.kind, e.seq - Date.parse(T(0)) * 10])).toEqual([['form_opened', 0], ['stock_chosen', 1]]);
-    const none = readEventsOf({ userId: UID, session: sessionOf(wordsForm()), before: wordsForm(), after: readOf(wordsForm(), readTurn('none', { noneKind: 'too_loose' })), stepId: 'read-1', attempt: T(1), at: T(1) });
+    const none = readEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: readOf(wordsForm(), readTurn('none', { noneKind: 'too_loose' })), stepId: 'read-1', attempt: T(1), at: T(1) });
     expect(none.map((e) => [e.kind, e.seq - Date.parse(T(1)) * 10])).toEqual([['read_ran', 0], ['form_ended', 1]]);
+    // the first pass-2 step: the player's choice came first, as the step began (review EVR-B1)
+    const h = ideaHistory();
+    const fill = stepEventsOf({ userId: UID, session: sessionOf(h.failed), after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: h.fill.r });
+    expect(fill.map((e) => [e.kind, e.seq - Date.parse(T(5)) * 10])).toEqual([['stock_chosen', 0], ['step_ran', 1]]);
   });
-  it('the order by seq agrees with the step\'s number on the form: read 0, find 1, a failed step 1, the step after it 2', () => {
-    const entries = everyEntry().filter((e) => e.sessionId === SID && e.run && e.at <= T(5) && e.stepId !== 'read-1' || (e.kind === 'read_ran' && e.detail.route === 'idea'));
-    const ordered = [...entries].sort(eventOrder);
-    expect(ordered.map((e) => [e.kind, e.detail.kind ?? e.detail.route, e.detail.failed ?? null, e.run.stepNumber])).toEqual([
-      ['read_ran', 'idea', null, 0], ['step_ran', 'find', null, 1], ['step_ran', 'fill', 'timeout', 1], ['step_ran', 'fill', null, 2],
-    ]);
-    const numbers = ordered.map((e) => e.run.stepNumber);
-    expect(numbers).toEqual([...numbers].sort((x, y) => x - y)); // never goes down
+  it('one idea\'s history, read back from any order, is in the order it happened, and the step numbers agree (Q-G; review EVR-D3)', () => {
+    const entries = historyEntries();
+    expect(new Set(entries.map((e) => e.entryId)).size).toBe(entries.length); // one history: no id twice
+    expect(new Set(entries.map((e) => e.sessionId))).toEqual(new Set([SID]));
+    const happened = [['form_opened', null], ['read_ran', 0], ['step_ran', 1], ['step_ran', 1], ['stock_chosen', null], ['step_ran', 2]];
+    for (const shuffled of [[...entries].reverse(), [entries[3], entries[5], entries[0], entries[2], entries[4], entries[1]]]) {
+      const ordered = [...shuffled].sort(eventOrder);
+      expect(ordered.map((e) => [e.kind, e.run ? e.run.stepNumber : null])).toEqual(happened);
+      expect(ordered.map((e) => e.detail.failed ?? null)).toEqual([null, null, null, 'timeout', null, null]);
+    }
   });
 });
 
@@ -231,11 +304,15 @@ describe('an entry is checked as it is built: a builder\'s mistake is a test fai
     ['a read with no run tags', { kind: 'read_ran', by: 'research', detail: { route: 'idea' } }],
     ['removed text on a plan entry', { removed: [] }],
     ['an attempt that is not a time', { attempt: 'twice' }],
+    ['a step id with no attempt (a re-run would take the failed run\'s id; review EVR-B2)', { stepId: 'step-1' }],
+    ['an attempt with no step id', { attempt: T(1) }],
   ])('%s is refused', (_, over) => {
     expect(() => entryOf({ ...ok, ...over })).toThrow(TypeError);
   });
   it('a builder refuses a session that is not the signed-in player\'s, and a plan that is not', () => {
     expect(() => openedEventsOf({ userId: 'player-two', session: sessionOf(wordsForm()), at: T(0) })).toThrow(/own/);
+    // the owner check is session.js isOwnedSession, called: a session it would not read is refused (review EVR-B9)
+    expect(() => openedEventsOf({ userId: UID, session: { ...sessionOf(wordsForm()), status: 'not-a-status' }, at: T(0) })).toThrow(/own/);
     const { plan } = planOf({ ...planDocs(), userId: UID, nowIso: FORM_DONE_AT });
     expect(() => planFollowedEventOf({ userId: 'player-two', plan, at: FORM_DONE_AT })).toThrow(/own/);
   });
@@ -261,7 +338,7 @@ describe('recordRead: read_ran, with what the read decided', () => {
   const read = (turn, text = OBS) => {
     const before = wordsForm(text);
     const after = readOf(before, turn);
-    return { after, entries: readEventsOf({ userId: UID, session: sessionOf(before), before, after, stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN, elapsedMs: 700 }) };
+    return { after, entries: readEventsOf({ userId: UID, session: sessionOf(before), after, stepId: 'read-1', attempt: T(1), at: T(1), turn: TURN, elapsedMs: 700 }) };
   };
   it('an idea: one entry, by the research, its run tags on it', () => {
     const { entries } = read(readTurn('idea'));
@@ -293,7 +370,7 @@ describe('recordRead: read_ran, with what the read decided', () => {
 describe('recordStep: step_ran, then the choice it lands, then the end it makes', () => {
   it('a find step: its removals, its query and the links it checked, internal', () => {
     const h = ideaHistory();
-    const [e, ...rest] = stepEventsOf({ userId: UID, session: sessionOf(h.read), before: h.read, after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'data center power gear suppliers', checked: h.find.r });
+    const [e, ...rest] = stepEventsOf({ userId: UID, session: sessionOf(h.read), after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'data center power gear suppliers', checked: h.find.r });
     expect(rest).toEqual([]); // pass 1 waits for the choice: the form runs on
     expect(e).toMatchObject({ kind: 'step_ran', by: 'research', detail: { kind: 'find', searched: true, failed: null, blocked: null }, summary: WORDS.STEP_FIND_LINE });
     expect(e.removed).toEqual(h.find.r.removedSentences);
@@ -302,20 +379,37 @@ describe('recordStep: step_ran, then the choice it lands, then the end it makes'
   });
   it('the first pass-2 step lands the player\'s pick of the first candidate: by the player, its detail keeping "agent"', () => {
     const h = ideaHistory();
-    const entries = stepEventsOf({ userId: UID, session: sessionOf(h.failed), before: h.failed, after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: h.fill.r });
-    expect(entries.map((e) => e.kind)).toEqual(['step_ran', 'stock_chosen']);
+    const entries = stepEventsOf({ userId: UID, session: sessionOf(h.failed), after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: h.fill.r });
+    expect(entries.map((e) => e.kind)).toEqual(['stock_chosen', 'step_ran']); // the choice began the step (review EVR-B1)
     const label = labelOf(h.fill.after.choice);
-    expect(entries[0].summary).toBe(`The research looked for sources on ${label} to fill in its parts.`);
-    expect([entries[1].by, entries[1].detail.by]).toEqual(['player', 'agent']);
-    expect(entries[1].summary).toBe(`You went with the research's first candidate, ${label}.`);
-    expect(entries[0].run.pass).toBe(2); // the step kind's pass, though the stored form before it was in pass 1
+    expect(entries[1].summary).toBe(`The research looked for sources on ${label} to fill in its parts.`);
+    expect([entries[0].by, entries[0].detail.by]).toEqual(['player', 'agent']);
+    expect(entries[0].summary).toBe(`You went with the research's first candidate, ${label}.`);
+    expect(entries[1].run.pass).toBe(2); // the step kind's pass, though the stored form before it was in pass 1
+  });
+  it('the form before is the session\'s: the route\'s copy, which already holds the choice, is never read (review EVR-B4)', () => {
+    const h = ideaHistory();
+    // the route's own form already holds the choice as the step begins; a builder handed it as `before` still reads the
+    // session's stored form, which holds none, so the choice is written
+    const entries = stepEventsOf({ userId: UID, session: sessionOf(h.failed), before: h.chosen, after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: h.fill.r });
+    expect(h.chosen.choice?.symbol).toBe('ETN');
+    expect(entries.map((e) => e.kind)).toEqual(['stock_chosen', 'step_ran']);
+    expect(() => stepEventsOf({ userId: UID, session: { ...sessionOf(h.failed), form: null }, after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: h.fill.r })).toThrow(TypeError);
+  });
+  it('a step with no search says so: searched is false (review EVR-D7)', () => {
+    const [e] = stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), after: formOf('incomplete').form, kind: 'retry', stepId: 'step-retry', attempt: T(6), at: T(6), turn: TURN, checked: { removedSentences: [], linkChecks: [] } });
+    expect(e.detail).toMatchObject({ kind: 'retry', searched: false });
+    expect(e.run).toMatchObject({ searches: 0, searchCostUsd: 0 });
+    const h = ideaHistory();
+    const [fill] = stepEventsOf({ userId: UID, session: sessionOf(h.chosen), after: h.fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), retrieval: TALLY, checked: h.fill.r });
+    expect(fill.detail.searched).toBe(true);
   });
   it('a player\'s own pick, and one from the other names the research found', () => {
     const h = ideaHistory();
     const pick = (form) => {
       const chosen = chooseIn(h.failed, form, { universe, names });
       const fill = stepped(chosen.form, 'fill', emptyFill, T(5));
-      return stepEventsOf({ userId: UID, session: sessionOf(h.failed), before: h.failed, after: fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: fill.r })[1];
+      return stepEventsOf({ userId: UID, session: sessionOf(h.failed), after: fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: fill.r })[0];
     };
     expect(pick({ symbol: 'ETN' })).toMatchObject({ by: 'player', detail: { by: 'player', fromContext: false }, summary: `You chose ${labelOf(h.fill.after.choice)}.` });
     const fromContext = pick({ symbol: 'NVDA' });
@@ -324,13 +418,13 @@ describe('recordStep: step_ran, then the choice it lands, then the end it makes'
     const withContext = { ...h.failed, context: [...h.failed.context, { symbol: 'GEV', name: 'GE Vernova', reason: 'payer' }] };
     const chosen = chooseIn(withContext, { symbol: 'GEV' }, { universe, names });
     const fill = stepped(chosen.form, 'fill', emptyFill, T(5));
-    const [, e] = stepEventsOf({ userId: UID, session: sessionOf(withContext), before: withContext, after: fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: fill.r });
+    const [e] = stepEventsOf({ userId: UID, session: sessionOf(withContext), after: fill.after, kind: 'fill', stepId: 'step-fill', attempt: T(5), at: T(5), checked: fill.r });
     expect(e).toMatchObject({ detail: { symbol: 'GEV', by: 'player', fromContext: true }, summary: `You chose ${labelOf(chosen.form.choice)} from the other names the research found.` });
   });
   it('a step that completes the form: step_ran, then form_ended complete (the plan fixture\'s complete form)', () => {
     const after = formOf('complete').form;
     expect(after.state).toBe('complete');
-    const entries = stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), before: tickerForm(), after, kind: 'fill', stepId: 'step-fill', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } });
+    const entries = stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), after, kind: 'fill', stepId: 'step-fill', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } });
     expect(entries.map((e) => [e.kind, e.summary])).toEqual([
       ['step_ran', 'The research looked for sources on Deere & Company (DE) to fill in its parts.'],
       ['form_ended', 'The research on Deere & Company (DE) is complete.'],
@@ -340,7 +434,7 @@ describe('recordStep: step_ran, then the choice it lands, then the end it makes'
   it('a step that ends the form with a part missing: form_ended incomplete, no reason, the parts not verified', () => {
     const after = formOf('incomplete').form;
     expect(after.state).toBe('incomplete');
-    const [, ended] = stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), before: tickerForm(), after, kind: 'retry', stepId: 'step-retry', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } });
+    const [, ended] = stepEventsOf({ userId: UID, session: sessionOf(tickerForm()), after, kind: 'retry', stepId: 'step-retry', attempt: T(6), at: T(6), checked: { removedSentences: [], linkChecks: [] } });
     expect(ended).toMatchObject({ kind: 'form_ended', by: 'code', detail: { end: 'incomplete', reason: null }, summary: 'The research on Deere & Company (DE) ended with one of its parts missing.' });
     expect(ended.detail.open).toContain('fact');
   });
@@ -349,7 +443,7 @@ describe('recordStep: step_ran, then the choice it lands, then the end it makes'
 describe('failStep: step_ran with its reason; the two early ends are "stopped" (ruling Q-A)', () => {
   it('a failed step keeps no choice and writes no stock_chosen; the form runs on', () => {
     const h = ideaHistory();
-    const entries = failedStepEventsOf({ userId: UID, session: sessionOf(h.find.after), before: h.find.after, after: h.failed, kind: 'fill', stepId: 'step-fill-1', attempt: T(4), at: T(4), reason: 'timeout', retrieval: TALLY, query: 'Eaton orders' });
+    const entries = failedStepEventsOf({ userId: UID, session: sessionOf(h.find.after), after: h.failed, kind: 'fill', stepId: 'step-fill-1', attempt: T(4), at: T(4), reason: 'timeout', retrieval: TALLY, query: 'Eaton orders' });
     expect(entries.map((e) => e.kind)).toEqual(['step_ran']);
     expect(entries[0]).toMatchObject({ detail: { kind: 'fill', searched: true, failed: 'timeout', blocked: null }, summary: WORDS.STEP_FAILED_LINE, removed: [], work: { queries: ['Eaton orders'], links: [] } });
   });
@@ -357,21 +451,33 @@ describe('failStep: step_ran with its reason; the two early ends are "stopped" (
     let before = readOf(wordsForm(), readTurn('idea'));
     for (let i = 1; i < FORM_FAILED_STEPS_MAX; i += 1) before = failedFormStep(before, { step: stepOf('find', T(2), { searched: false }), nowIso: T(2) });
     const after = failedFormStep(before, { step: stepOf('find', T(3), { searched: false }), nowIso: T(3) });
-    const entries = failedStepEventsOf({ userId: UID, session: sessionOf(before), before, after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' });
+    const entries = failedStepEventsOf({ userId: UID, session: sessionOf(before), after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' });
     expect(entries.map((e) => [e.kind, e.summary])).toEqual([['step_ran', WORDS.STEP_FAILED_LINE], ['form_ended', WORDS.ENDED_STEPS_FAILED_LINE]]);
     expect(entries[1].detail).toEqual({ end: 'stopped', reason: 'steps_failed', open: [...FORM_FIELDS] });
   });
   it('searches spent by failed steps before any pass-1 step: stopped, searches_spent (a form one search short, made so)', () => {
     const before = { ...readOf(wordsForm(), readTurn('idea')), searches: FORM_SEARCHES_MAX - 1 };
     const after = failedFormStep(before, { step: stepOf('find', T(3), { searched: true }), nowIso: T(3) });
-    const [, ended] = failedStepEventsOf({ userId: UID, session: sessionOf(before), before, after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout', retrieval: TALLY });
+    const [, ended] = failedStepEventsOf({ userId: UID, session: sessionOf(before), after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout', retrieval: TALLY });
     expect(ended).toMatchObject({ detail: { end: 'stopped', reason: 'searches_spent', open: [...FORM_FIELDS] }, summary: WORDS.ENDED_SEARCHES_SPENT_LINE });
   });
-  it('a lost read fails as a step: step_ran of kind read, its prompt the read\'s', () => {
+  it('a lost read fails as a step: step_ran of kind read, its prompt the read\'s; failStep may write no form (review EVR-B3)', () => {
     const before = wordsForm();
-    const after = failedFormStep(before, { step: { stepId: 'read-1', pass: null, kind: 'read', searched: false, calls: 1, costUsd: 0.002, elapsedMs: 700, at: T(1) }, nowIso: T(1) });
-    const [e] = failedStepEventsOf({ userId: UID, session: sessionOf(before), before, after, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'save_lost', turn: TURN });
-    expect(e).toMatchObject({ detail: { kind: 'read', searched: false, failed: 'save_lost' }, run: { stepNumber: 0, pass: null, prompt: { kind: 'read', list: null } } });
+    // the route's lost read (shared-research.js): the form keeps the call's cost, or, with no cost, failStep writes no form
+    const keepCost = { ...before, costUsd: Math.round((before.costUsd + 0.002) * 1e6) / 1e6 };
+    for (const after of [keepCost, null]) {
+      const entries = failedStepEventsOf({ userId: UID, session: sessionOf(before), after, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'persist_failed', turn: after ? TURN : null });
+      expect(entries.map((e) => e.kind)).toEqual(['step_ran']); // the form waits for its read: no end
+      expect(entries[0]).toMatchObject({ detail: { kind: 'read', searched: false, failed: 'persist_failed' }, run: { stepNumber: 0, pass: null, prompt: { kind: 'read', list: null } } });
+    }
+  });
+  it('a step that fails after its checks (its save lost) keeps what they took out and the links they tested (review EVR-B10)', () => {
+    const { read, find } = removingFind();
+    expect(find.r.removedSentences.length).toBeGreaterThan(0);
+    const [e] = failedStepEventsOf({ userId: UID, session: sessionOf(read), after: read, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'persist_failed', query: 'switchgear suppliers', checked: find.r });
+    expect(e.removed).toEqual(find.r.removedSentences);
+    expect(e.work).toEqual({ queries: ['switchgear suppliers'], links: find.r.linkChecks });
+    expect(e.summary).toBe(WORDS.STEP_FAILED_LINE);
   });
   it('the end is read only when this change made it: a form that had ended already makes none', () => {
     expect(formEndOf(formOf('complete').form, formOf('complete').form)).toBeNull();
@@ -467,7 +573,7 @@ describe('what a player may read: no run tags, no work, no removed text, name or
       ],
       linkChecks: [{ name: 'REMOVED-SENTINEL-5 Inc', symbol: 'ETN', passed: false, code: 'unsupported', findingId: null, url: 'https://news.example.com/x' }],
     };
-    return stepEventsOf({ userId: UID, session: sessionOf(h.read), before: h.read, after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'REMOVED-SENTINEL-6 query', checked })[0];
+    return stepEventsOf({ userId: UID, session: sessionOf(h.read), after: h.find.after, kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), turn: TURN, retrieval: TALLY, query: 'REMOVED-SENTINEL-6 query', checked })[0];
   };
   it('every plant is in the entry as stored (internal)', () => {
     const stored = JSON.stringify(planted());
@@ -489,11 +595,34 @@ describe('what a player may read: no run tags, no work, no removed text, name or
       expect(Object.keys(view)).toEqual(['kind', 'by', 'at', 'summary', 'detail', 'removed']);
       expect(JSON.stringify(view)).not.toMatch(/model-sentinel|"run"|"work"|"seq"|"entryId"|"userId"|"schema"/);
       expect(view.removed === null || view.removed.every((r) => Object.keys(r).join() === 'kind,field,code')).toBe(true);
+      // an entry the model writes loses nothing to the view's shape and code reading: its detail is shown whole, each
+      // removed code as written (reviews EVR-C1, C2)
+      expect(view.detail).toEqual(e.detail);
+      expect(view.removed).toEqual(e.removed === null ? null : e.removed.map(({ kind, field, code }) => ({ kind, field, code })));
     }
   });
-  it('a field a later stage adds is never returned by default; an unknown kind reads the same way', () => {
-    const later = { ...entryOf({ kind: 'plan_stopped', userId: UID, sessionId: SID, at: T(1), rank: 0, by: 'player', detail: { planId: SID }, summary: 'A line.' }), kind: 'check_ran', secret: 'REMOVED-SENTINEL-7' };
-    expect(playerViewOf(later)).toEqual({ kind: 'check_ran', by: 'player', at: T(1), summary: 'A line.', detail: { planId: SID }, removed: null });
+  const stopped = () => entryOf({ kind: 'plan_stopped', userId: UID, sessionId: SID, at: T(1), rank: 0, by: 'player', detail: { planId: SID }, summary: 'A line.' });
+  it('a field a later stage adds is never returned by default, at the top or inside a known kind\'s detail (review EVR-C1)', () => {
+    const e = stopped();
+    const later = { ...e, secret: 'REMOVED-SENTINEL-7', detail: { ...e.detail, modelCostUsd: 0.1234, note: 'REMOVED-SENTINEL-8' } };
+    expect(playerViewOf(later)).toEqual({ kind: 'plan_stopped', by: 'player', at: T(1), summary: 'A line.', detail: { planId: SID }, removed: null });
+    // a reserved kind: its own shape's fields only
+    const check = { ...later, kind: 'check_ran', detail: { woke: 'earnings', outcome: 'quiet', checkId: SID, internalScore: 7 } };
+    expect(playerViewOf(check).detail).toEqual({ woke: 'earnings', outcome: 'quiet', checkId: SID });
+  });
+  it('a code reads as a code or not at all: a sentence in a code field, or in a removed entry\'s code, is never shown (review EVR-C2)', () => {
+    const [step] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: null, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'model_error_429' });
+    expect(playerViewOf(step).detail).toEqual({ kind: 'read', searched: false, failed: 'model_error_429', blocked: null });
+    const sentence = 'This is a made-up sentence, not a code.';
+    const tampered = { ...step, detail: { ...step.detail, failed: sentence, blocked: sentence }, removed: [{ kind: 'sentence', field: sentence, code: sentence, text: 'x' }] };
+    const view = playerViewOf(tampered);
+    expect([view.detail.failed, view.detail.blocked]).toEqual([null, null]);
+    expect(view.removed).toEqual([{ kind: 'sentence', field: null, code: null }]);
+    expect(playerViewOf({ ...step, removed: [{ kind: 'sentence', field: 'wrongIf', code: 'too_long', text: 'x' }] }).removed).toEqual([{ kind: 'sentence', field: 'wrongIf', code: 'too_long' }]);
+  });
+  it('an entry of a kind this module does not know keeps its detail as stored (build prompt section 3.4), and nothing more', () => {
+    const unknown = { ...stopped(), kind: 'form_closed', detail: { closedBy: 'player' }, secret: 'REMOVED-SENTINEL-7' };
+    expect(playerViewOf(unknown)).toEqual({ kind: 'form_closed', by: 'player', at: T(1), summary: 'A line.', detail: { closedBy: 'player' }, removed: null });
   });
 });
 

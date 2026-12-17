@@ -23,7 +23,7 @@
 //                 work     step_ran only: the step's search query or queries, and each candidate link it checked,
 //                          passed or refused with its reason code (form.js `linkChecks`; section 3.1)
 //                 The player-facing view (playerViewOf) never returns run, work or any removed text: removed comes back
-//                 as reason codes only.
+//                 as reason codes only, and a known kind's detail as its shape's fields only.
 // No entry holds a score, a price target or a promise of its own, or another player's data. Every field is present on
 // every entry (null where a kind has none), and no value is ever `undefined` (the store refuses it).
 //
@@ -37,7 +37,7 @@ import { labelOf, NOT_RESEARCHED } from '../sharedResearch/form.js';
 import { buildFormSystemPrompt, buildFormReadSystemPrompt } from '../sharedResearch/formPrompt.js';
 import { BASELINE, methodRefOf } from '../sharedResearch/method.js';
 import { PRICES_AS_OF } from '../sharedResearch/modelTurn.js';
-import { etDateOf } from '../sharedResearch/session.js';
+import { etDateOf, isOwnedSession } from '../sharedResearch/session.js';
 import { isHostId } from '../researchRecords/model.js';
 import { startedLineOf, stoppedLineOf, planDateWordsOf } from '../ideaPlans/words.js';
 import {
@@ -92,8 +92,10 @@ const CHECK_OUTCOMES = Object.freeze(['quiet', 'read_through', 'strained', 'wron
  *   check_ran          what woke the check, its result, and the id of the check's saved inputs and result (so a second
  *                      reader can replay it)
  *   update_shown       the update shown
- *   player_marked      the update, the player's mark, and the update's result and what woke its check; the prompt
- *                      version is a run tag (internal), so it goes under `run`, never in `detail`
+ *   player_marked      the update, the player's mark, and the update's result and what woke its check. The prompt
+ *                      version section 3.2 names is internal (rule 10), so it never goes in `detail` (the player reads
+ *                      detail); the stage that writes this kind gives it its internal home (entryOf allows `run` on
+ *                      read_ran and step_ran only today; review EVR-B7)
  *   known_entry_added  the stock, and whether a fact or a peer was added
  *   mark_earned        the mark
  */
@@ -195,7 +197,7 @@ export function runOf({ kind, universe = null, turn = null, retrieval = null, el
 }
 
 /** What a step's checks took out (checkFormTurn's `removedSentences`), each entry by its own named fields. */
-function removedOf(list) {
+export function removedOf(list) {
   return (Array.isArray(list) ? list : []).map((r) => {
     const base = { kind: hasText(r?.kind) ? r.kind : null, field: hasText(r?.field) ? r.field : null, code: hasText(r?.code) ? r.code : null };
     if (r?.kind === 'name') return { ...base, name: typeof r.name === 'string' ? r.name : null };
@@ -204,7 +206,7 @@ function removedOf(list) {
   });
 }
 /** What a step did (section 3.1): its search queries, and each candidate link it checked (checkFormTurn's `linkChecks`). */
-function workOf({ query = null, links = [] }) {
+export function workOf({ query = null, links = [] }) {
   return {
     queries: hasText(query) ? [query] : [],
     links: (Array.isArray(links) ? links : []).map((l) => ({
@@ -231,6 +233,9 @@ export function entryOf({
   if (researchWorkId !== null && !hasText(researchWorkId)) throw new TypeError('entryOf: a research record id is text or null');
   if (stepId !== null && !hasText(stepId)) throw new TypeError('entryOf: a step id is text or null');
   if (attempt !== null && !isIsoTime(attempt)) throw new TypeError('entryOf: an attempt is the step\'s start time (ISO) or null');
+  // a step id can run again after a failure: without its start time a re-run would take the failed run's id, and a read
+  // before the create would skip it as written (review EVR-B2)
+  if ((stepId === null) !== (attempt === null)) throw new TypeError('entryOf: a step id comes with its attempt, and only with it');
   if (!EVENT_BY.includes(by)) throw new TypeError(`entryOf: no maker ${by}`);
   if (!detailFits(EVENT_DETAIL_SHAPES[kind], detail)) throw new TypeError(`entryOf: the detail does not fit ${kind}`);
   if (!hasText(summary) || summary.length > SUMMARY_MAX) throw new TypeError(`entryOf: a summary is 1 to ${SUMMARY_MAX} characters`);
@@ -290,36 +295,56 @@ function chosenLineOf(choice) {
   return choice.fromContext === true ? chosenFromContextLineOf : chosenByPlayerLineOf;
 }
 
-/** The entries a form change makes, after the entry of the thing that changed it: stock_chosen, then form_ended. */
-function changeEntriesOf({ base, before, after, firstRank }) {
-  const out = [];
-  let rank = firstRank;
+/** stock_chosen, when this change made the form's choice (the form before it held none); else null. */
+function choiceEntryOf({ base, before, after }, rank) {
   const choice = after?.choice;
-  if (!before?.choice && hasText(choice?.symbol)) {
-    out.push(entryOf({
-      ...base, kind: 'stock_chosen', rank: rank++, by: CHOICE_BY[choice.by],
-      detail: { symbol: choice.symbol, by: choice.by, fromContext: choice.fromContext === true },
-      summary: summaryWithLabelOf(chosenLineOf(choice), choice),
-    }));
-  }
+  if (before?.choice || !hasText(choice?.symbol)) return null;
+  return entryOf({
+    ...base, kind: 'stock_chosen', rank, by: CHOICE_BY[choice.by],
+    detail: { symbol: choice.symbol, by: choice.by, fromContext: choice.fromContext === true },
+    summary: summaryWithLabelOf(chosenLineOf(choice), choice),
+  });
+}
+/** form_ended, when this change ended the form; else null. */
+function endEntryOf({ base, before, after }, rank) {
   const ended = formEndOf(before, after);
-  if (ended) {
-    const open = FORM_FIELDS.filter((k) => after.fields?.[k]?.state !== 'filled');
-    const summary = ended.end === 'complete' ? summaryWithLabelOf(endedCompleteLineOf, after.choice)
-      : ended.reason === 'not_researchable' ? ENDED_NOTHING_RESEARCHED_LINE
-        : ended.reason === 'searches_spent' ? ENDED_SEARCHES_SPENT_LINE
-          : ended.reason === 'steps_failed' ? ENDED_STEPS_FAILED_LINE
-            : summaryWithLabelOf(endedIncompleteLineOf, after.choice);
-    out.push(entryOf({ ...base, kind: 'form_ended', rank: rank++, by: 'code', detail: { end: ended.end, reason: ended.reason, open }, summary }));
+  if (!ended) return null;
+  const open = FORM_FIELDS.filter((k) => after.fields?.[k]?.state !== 'filled');
+  const summary = ended.end === 'complete' ? summaryWithLabelOf(endedCompleteLineOf, after.choice)
+    : ended.reason === 'not_researchable' ? ENDED_NOTHING_RESEARCHED_LINE
+      : ended.reason === 'searches_spent' ? ENDED_SEARCHES_SPENT_LINE
+        : ended.reason === 'steps_failed' ? ENDED_STEPS_FAILED_LINE
+          : summaryWithLabelOf(endedIncompleteLineOf, after.choice);
+  return entryOf({ ...base, kind: 'form_ended', rank, by: 'code', detail: { end: ended.end, reason: ended.reason, open }, summary });
+}
+/** One transaction's entries, in the order they happened: each maker gets the next rank, and one that makes none skips. */
+function inOrder(change, makers) {
+  const out = [];
+  for (const make of makers) {
+    const e = make(change, out.length);
+    if (e) out.push(e);
   }
   return out;
 }
 
-/** The identity every entry of one form shares, from the owner-checked session (never a body). */
+/**
+ * The identity every entry of one form shares, from the owner-checked session (never a body): session.js isOwnedSession,
+ * called (rule 9; review EVR-B9).
+ */
 function baseOf({ userId, session, stepId = null, attempt = null, at }) {
   if (!hasText(userId)) throw new TypeError('an event needs the signed-in player\'s id');
-  if (!session || session.userId !== userId) throw new TypeError('an event\'s session is the signed-in player\'s own');
+  if (!isOwnedSession(session, userId)) throw new TypeError('an event\'s session is the signed-in player\'s own');
   return { userId, sessionId: session.sessionId, researchWorkId: hasText(session.researchWorkId) ? session.researchWorkId : null, stepId, attempt, at };
+}
+/**
+ * The form before the change: the one on the session the transaction read (review EVR-B4). The route's own copy of the
+ * form may already hold the step's choice (it lands as the step begins), so it is never asked for: read from the session,
+ * the "before" cannot be the wrong one.
+ */
+function formBeforeOf(session, who) {
+  const form = session?.form;
+  if (!form || typeof form !== 'object') throw new TypeError(`${who} needs the form session the transaction read`);
+  return form;
 }
 
 // ── the six writers' entries, in their order ─────────────────────────────────
@@ -330,29 +355,31 @@ export function openedEventsOf({ userId, session, at }) {
   if (!form || typeof form !== 'object') throw new TypeError('openedEventsOf needs a form session');
   const base = baseOf({ userId, session, at });
   const ticker = form.input?.read === 'ticker';
-  const opened = entryOf({
-    ...base, kind: 'form_opened', rank: 0, by: 'player', detail: { input: ticker ? 'ticker' : 'words' },
+  const opened = (c, rank) => entryOf({
+    ...base, kind: 'form_opened', rank, by: 'player', detail: { input: ticker ? 'ticker' : 'words' },
     summary: ticker && hasText(form.choice?.symbol) ? summaryWithLabelOf(openedTickerLineOf, form.choice) : OPENED_WORDS_LINE,
   });
-  return [opened, ...changeEntriesOf({ base, before: null, after: form, firstRank: 1 })];
+  return inOrder({ base, before: null, after: form }, [opened, choiceEntryOf, endEntryOf]);
 }
 
 const READ_LINES = Object.freeze({ idea: () => READ_IDEA_LINE, direction: () => READ_DIRECTION_LINE, none: () => NOT_RESEARCHED });
 
 /**
  * recordRead: read_ran, then stock_chosen (one company read from the words), then form_ended (nothing to research).
- * `before` is the form the transaction read, `after` the form it writes (formReadOf); `attempt` the step's start time.
+ * `session` is the session the transaction read (its form is the form before), `after` the form it writes (formReadOf);
+ * `attempt` the step's start time.
  */
-export function readEventsOf({ userId, session, before, after, stepId, attempt, at, turn = null, elapsedMs = null }) {
+export function readEventsOf({ userId, session, after, stepId, attempt, at, turn = null, elapsedMs = null }) {
   const route = after?.route?.kind;
   if (!Object.hasOwn(READ_LINES, route) && route !== 'one_company') throw new TypeError('readEventsOf needs the read\'s route');
   const base = baseOf({ userId, session, stepId, attempt, at });
+  const before = formBeforeOf(session, 'readEventsOf');
   const summary = route === 'one_company' ? summaryWithLabelOf(readOneCompanyLineOf, after.choice) : READ_LINES[route]();
-  const read = entryOf({
-    ...base, kind: 'read_ran', rank: 0, by: 'research', detail: { route }, summary,
+  const read = (c, rank) => entryOf({
+    ...base, kind: 'read_ran', rank, by: 'research', detail: { route }, summary,
     run: runOf({ kind: 'read', turn, elapsedMs, stepNumber: after.stepsUsed ?? 0 }),
   });
-  return [read, ...changeEntriesOf({ base, before, after, firstRank: 1 })];
+  return inOrder({ base, before, after }, [read, choiceEntryOf, endEntryOf]);
 }
 
 const STEP_LINES = Object.freeze({
@@ -361,47 +388,62 @@ const STEP_LINES = Object.freeze({
 });
 
 /**
- * recordStep: step_ran, then stock_chosen (the first pass-2 step lands the player's choice), then form_ended. `checked`
- * is checkFormTurn's answer (its internal `removedSentences` and `linkChecks`); `query` the step's search query.
+ * recordStep: stock_chosen first when this step lands the player's choice (the first pass-2 step: the player chose as
+ * the step began, store.js beginStep, so the choice comes before the step it started — section 3.5, "in the order it
+ * happened"; review EVR-B1), then step_ran, then form_ended. `session` is the session the transaction read, `after` the
+ * form it writes; `checked` is checkFormTurn's answer (its internal `removedSentences` and `linkChecks`); `query` the
+ * step's search query.
  */
 export function stepEventsOf({
-  userId, session, before, after, kind, stepId, attempt, at, turn = null, retrieval = null, universe = null, elapsedMs = null, query = null, checked,
+  userId, session, after, kind, stepId, attempt, at, turn = null, retrieval = null, universe = null, elapsedMs = null, query = null, checked,
 }) {
   if (!Object.hasOwn(STEP_LINES, kind)) throw new TypeError(`stepEventsOf: no step kind ${kind}`);
+  if (!after || typeof after !== 'object') throw new TypeError('stepEventsOf needs the form recordStep writes');
   const base = baseOf({ userId, session, stepId, attempt, at });
-  const step = entryOf({
-    ...base, kind: 'step_ran', rank: 0, by: 'research',
-    detail: { kind, searched: (retrieval?.calls ?? 0) > 0, failed: null, blocked: hasText(after?.blocked) ? after.blocked : null },
-    summary: STEP_LINES[kind](after?.choice),
+  const before = formBeforeOf(session, 'stepEventsOf');
+  const step = (c, rank) => entryOf({
+    ...base, kind: 'step_ran', rank, by: 'research',
+    detail: { kind, searched: (retrieval?.calls ?? 0) > 0, failed: null, blocked: hasText(after.blocked) ? after.blocked : null },
+    summary: STEP_LINES[kind](after.choice),
     run: runOf({ kind, universe, turn, retrieval, elapsedMs, stepNumber: after.stepsUsed }),
     removed: removedOf(checked?.removedSentences), work: workOf({ query, links: checked?.linkChecks }),
   });
-  return [step, ...changeEntriesOf({ base, before, after, firstRank: 1 })];
+  return inOrder({ base, before, after }, [choiceEntryOf, step, endEntryOf]);
 }
 
 /**
  * failStep: step_ran with the reason it failed, then form_ended when the failure ended the form (failed out, or its
  * searches spent). A failed step keeps no choice (failStep lands it on the stored form), so it writes no stock_chosen.
- * It is best-effort, as failStep is: the entry shares the step's fate (the founder's acceptance, section 3.3).
+ * `after` is the form failStep writes, or null when it writes none (a lost read with no cost to keep): the form did not
+ * change (review EVR-B3). `checked`, when the step failed after its checks (its save lost), carries what they took out
+ * and the links they tested (review EVR-B10). It is best-effort, as failStep is: the entry shares the step's fate (the
+ * founder's acceptance, section 3.3).
  */
 export function failedStepEventsOf({
-  userId, session, before, after, kind, stepId, attempt, at, reason, turn = null, retrieval = null, universe = null, elapsedMs = null, query = null,
+  userId, session, after = null, kind, stepId, attempt, at, reason, turn = null, retrieval = null, universe = null, elapsedMs = null, query = null,
+  checked = null,
 }) {
   if (!STEP_KINDS.includes(kind)) throw new TypeError(`failedStepEventsOf: no step kind ${kind}`);
   if (!hasText(reason)) throw new TypeError('failedStepEventsOf needs the reason the step failed');
-  if (!after || typeof after !== 'object') throw new TypeError('failedStepEventsOf needs the form failStep writes');
   const base = baseOf({ userId, session, stepId, attempt, at });
-  const step = entryOf({
-    ...base, kind: 'step_ran', rank: 0, by: 'research',
-    detail: { kind, searched: (retrieval?.calls ?? 0) > 0, failed: reason, blocked: hasText(after?.blocked) ? after.blocked : null },
+  const before = formBeforeOf(session, 'failedStepEventsOf');
+  const form = after && typeof after === 'object' ? after : before;
+  const step = (c, rank) => entryOf({
+    ...base, kind: 'step_ran', rank, by: 'research',
+    detail: { kind, searched: (retrieval?.calls ?? 0) > 0, failed: reason, blocked: hasText(form.blocked) ? form.blocked : null },
     summary: STEP_FAILED_LINE,
-    run: runOf({ kind, universe, turn, retrieval, elapsedMs, stepNumber: after.stepsUsed }),
-    removed: [], work: workOf({ query }),
+    run: runOf({ kind, universe, turn, retrieval, elapsedMs, stepNumber: form.stepsUsed ?? 0 }),
+    removed: removedOf(checked?.removedSentences), work: workOf({ query, links: checked?.linkChecks }),
   });
-  return [step, ...changeEntriesOf({ base, before, after, firstRank: 1 })];
+  return inOrder({ base, before, after: form }, [step, choiceEntryOf, endEntryOf]);
 }
 
-/** The plan's own identity: its id is the form session's id, its owner the signed-in player. */
+/**
+ * The plan's own identity: its id is the form session's id, its owner the signed-in player. The owner check is the
+ * writer's: savePlan and stopPlan run ideaPlans/store.js isOwnedPlan on the plan they read before they build an entry.
+ * It is not called here because store.js is where session 2 calls this module from, and the two would import each
+ * other (review EVR-B9); this check only ties the entry's player to the plan's.
+ */
 function planBaseOf({ userId, plan, at }) {
   if (!hasText(userId) || plan?.userId !== userId) throw new TypeError('a plan event\'s plan is the signed-in player\'s own');
   if (!isHostId(plan.planId)) throw new TypeError('a plan event needs the plan\'s id');
@@ -428,11 +470,31 @@ export function planStoppedEventOf({ userId, plan, at }) {
 
 // ── what a player may read ──────────────────────────────────────────────────
 
+/** A code or a field name as the form writes them ("timeout", "model_error_429", "wrongIf"): one word, never a sentence. */
+const CODE = /^[A-Za-z][A-Za-z0-9_:.-]{0,63}$/;
+const codeOrNull = (v) => (typeof v === 'string' && CODE.test(v) ? v : null);
+/**
+ * A known kind's detail as a player may read it: its shape's fields only (EVENT_DETAIL_SHAPES, or a reserved kind's), a
+ * code field only when it reads as a code (review EVR-C1, C2). A kind this module does not know keeps its detail as
+ * stored: the build prompt returns unknown kinds as they are (section 3.4).
+ */
+function detailViewOf(kind, detail) {
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return null;
+  const shape = Object.hasOwn(EVENT_DETAIL_SHAPES, kind) ? EVENT_DETAIL_SHAPES[kind] : Object.hasOwn(RESERVED_EVENT_KINDS, kind) ? RESERVED_EVENT_KINDS[kind] : null;
+  if (!shape) return structuredClone(detail);
+  const out = {};
+  for (const [k, rule] of Object.entries(shape)) {
+    if (Object.hasOwn(detail, k)) out[k] = rule === 'code_or_null' ? codeOrNull(detail[k]) : structuredClone(detail[k]);
+  }
+  return out;
+}
+
 /**
  * An entry as a player may read it (ruling Q-B; Phase 0 Q7): exactly kind, by, at, summary, detail, and `removed` as
- * reason codes only. Never run, work, seq, the ids, the schema or any removed text, name or link. Built from named fields,
- * so a field a later stage adds is never returned by default. An entry of a kind this module does not know is read the
- * same way.
+ * reason codes only. Never run, work, seq, the schema, the entry's own ids (entryId, userId, sessionId, researchWorkId,
+ * stepId) or any removed text, name or link. A plan kind's detail holds the plan's id, the player's own (Phase 0, as
+ * accepted). Built from named fields, so a field a later stage adds is never returned by default, at the top or inside a
+ * known kind's detail.
  */
 export function playerViewOf(entry) {
   const code = (v) => (hasText(v) ? v : null);
@@ -441,7 +503,7 @@ export function playerViewOf(entry) {
     by: code(entry?.by),
     at: code(entry?.at),
     summary: typeof entry?.summary === 'string' ? entry.summary : null,
-    detail: entry?.detail && typeof entry.detail === 'object' ? structuredClone(entry.detail) : null,
-    removed: Array.isArray(entry?.removed) ? entry.removed.map((r) => ({ kind: code(r?.kind), field: code(r?.field), code: code(r?.code) })) : null,
+    detail: detailViewOf(entry?.kind, entry?.detail),
+    removed: Array.isArray(entry?.removed) ? entry.removed.map((r) => ({ kind: codeOrNull(r?.kind), field: codeOrNull(r?.field), code: codeOrNull(r?.code) })) : null,
   };
 }
