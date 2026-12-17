@@ -89,6 +89,12 @@ export default async function handler(req, res) {
       }
     }
 
+    // Zero quarters asked for: nothing to verify. Stop before the history fetch and before the cache write, so a
+    // forced refresh of zero quarters cannot replace a stored verification with an empty one (review R-3).
+    if (quarters === 0) {
+      return res.status(200).json({ success: true, source: 'none', data: null });
+    }
+
     // Step 2: Fetch EODHD data for comparison
     const eodhResponse = await fetch(
       `${getBaseUrl(req)}/api/stocks/earnings-history?symbol=${upperSymbol}`

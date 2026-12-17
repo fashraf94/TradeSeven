@@ -146,12 +146,17 @@ describe('B — verify-stock answers only the admin secret', () => {
     expect(claudeCreate).toHaveBeenCalledTimes(3);
   });
 
-  it('?quarters=0 or a negative makes no paid call', async () => {
+  it('?quarters=0 or a negative makes no paid call, no history fetch and no cache write, even with forceRefresh', async () => {
     for (const quarters of ['0', '-5']) {
-      const r = await run(verifyStock.default, { headers: bearer, query: { symbol: 'UAL', quarters } });
-      expect(r.code, quarters).toBe(200);
+      for (const forceRefresh of ['false', 'true']) {
+        const r = await run(verifyStock.default, { headers: bearer, query: { symbol: 'UAL', quarters, forceRefresh } });
+        expect(r.code, `${quarters} ${forceRefresh}`).toBe(200);
+        expect(r.body).toEqual({ success: true, source: 'none', data: null });
+      }
     }
     expect(claudeCreate).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(db.writes).toEqual([]);
   });
 
   it('?quarters is clamped: 999 makes at most 12 paid calls; nonsense reads as 12', async () => {

@@ -107,10 +107,6 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'update', reportId, ...updates }),
       });
-      if (res.status === 401 || res.status === 403) {
-        setRefused(true);
-        return;
-      }
       const data = await res.json();
       if (data.success) {
         // Update local state
