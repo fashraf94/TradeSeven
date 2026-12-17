@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bug, ChevronDown, ChevronUp, Clock, User, Monitor, Loader2 } from 'lucide-react';
 import { getTimeAgo } from '../../utils/formatters';
+import { fetchWithAuth } from '../../utils/fetchWithAuth';
 
 // =============================================================================
 // CONSTANTS
@@ -69,7 +70,8 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
   const fetchReports = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      const res = await fetch('/api/bug-report?limit=50');
+      // The list and the update answer only a signed-in founder (MANDATE_FOUNDER_UIDS on the server).
+      const res = await fetchWithAuth('/api/bug-report?limit=50');
       const data = await res.json();
       if (data.success && data.reports) {
         setReports(data.reports);
@@ -91,7 +93,7 @@ export default function BugReportAdmin({ user, colors, isDesktop, onBack }) {
 
   const updateReport = async (reportId, updates) => {
     try {
-      const res = await fetch('/api/bug-report', {
+      const res = await fetchWithAuth('/api/bug-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'update', reportId, ...updates }),

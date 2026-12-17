@@ -1,12 +1,75 @@
 // api/bug-report.js
 // ClashBot Bug Reporter API endpoint
 // Modes: SUBMIT (POST), CLASSIFY (POST action), LIST (GET), UPDATE (POST action)
+//
+// Who may call (open paid routes fix, rows A1/A2, founder-approved 17 Dec 2026):
+//   - every mode needs a signed-in player (requireAuth) — SUBMIT starts a paid model call;
+//   - LIST, UPDATE and CLASSIFY are the founder's triage tools: the signed-in uid must be on the
+//     founder list (MANDATE_FOUNDER_UIDS, the list the Mandate and Practice Field founder doors read).
+//     Unset or empty: nobody.
+// What reaches the paid classifier is bounded by the server, never by the caller: the description
+// by sanitizeInput (5,000 characters) and every metadata field by the ceilings below.
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { applySecurityMiddleware } from './_utils/security.js';
+import { requireAuth } from './_utils/authMiddleware.js';
+import { readPracticeFieldFounderList } from './_utils/practiceField/playerList.js';
 import { classifyBugReport } from './_utils/bugReportClassifier.js';
 import { sanitizeInput, sanitizeDocumentId } from './_utils/sanitizeInput.js';
+
+// =============================================================================
+// CEILINGS ON WHAT A REPORT MAY CARRY (stored, and sent to the paid classifier)
+// =============================================================================
+
+/** The longest browser identification string kept. Real ones run ~150–250 characters. */
+export const MAX_USER_AGENT_CHARS = 512;
+/** The longest single recent-error line kept. The widget already trims each to 200 (+ '...'). */
+export const MAX_RECENT_ERROR_CHARS = 500;
+/** How many recent-error lines are kept (the widget keeps the last 5). */
+export const MAX_RECENT_ERRORS = 5;
+/** Every other text field of the metadata (screen, game mode, ids, version, the client's user id). */
+export const MAX_METADATA_FIELD_CHARS = 200;
+
+// A string is cut to its ceiling; a finite number (a numeric id, say) is kept as its text; anything else
+// (an object, an array) is dropped — the widget sends only strings, numbers and booleans.
+const textOf = (value, max) => {
+  if (typeof value === 'string') return value.slice(0, max);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value).slice(0, max);
+  return null;
+};
+const countOf = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+
+/**
+ * The metadata a report keeps, every field typed and bounded. A real widget's values pass through
+ * unchanged; anything else is cut to its ceiling or dropped. Pure; exported for the tests.
+ */
+export function boundedMetadata(metadata) {
+  const m = metadata && typeof metadata === 'object' ? metadata : {};
+  return {
+    screen: textOf(m.screen, MAX_METADATA_FIELD_CHARS) || 'unknown',
+    gameMode: textOf(m.gameMode, MAX_METADATA_FIELD_CHARS) || null,
+    battleId: textOf(m.battleId, MAX_METADATA_FIELD_CHARS) || null,
+    battleType: textOf(m.battleType, MAX_METADATA_FIELD_CHARS) || null,
+    userAgent: textOf(m.userAgent, MAX_USER_AGENT_CHARS) || '',
+    screenWidth: countOf(m.screenWidth),
+    screenHeight: countOf(m.screenHeight),
+    isMobile: Boolean(m.isMobile),
+    isDesktop: Boolean(m.isDesktop),
+    appVersion: textOf(m.appVersion, MAX_METADATA_FIELD_CHARS) || 'beta',
+    recentErrors: Array.isArray(m.recentErrors)
+      ? m.recentErrors
+        .slice(0, MAX_RECENT_ERRORS)
+        .filter((e) => typeof e === 'string')
+        .map((e) => e.slice(0, MAX_RECENT_ERROR_CHARS))
+      : [],
+  };
+}
+
+/** Is this signed-in uid on the founder list? Read at call time; unset or empty: nobody. */
+function isFounder(uid) {
+  return typeof uid === 'string' && uid.length > 0 && readPracticeFieldFounderList().includes(uid);
+}
 
 // =============================================================================
 // FIREBASE ADMIN INITIALIZATION
@@ -41,34 +104,45 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return res.status(405).json({ success: false, error: 'Method not allowed' });
+  }
+
+  // Every mode needs a signed-in player (401 otherwise, sent by requireAuth).
+  const user = await requireAuth(req, res);
+  if (!user) return;
+
   // Route by HTTP method
   if (req.method === 'GET') {
+    if (!isFounder(user.uid)) return refuseNonFounder(res);
     return handleList(req, res);
   }
 
-  if (req.method === 'POST') {
-    const { action } = req.body || {};
+  const { action } = req.body || {};
 
-    if (action === 'classify') {
-      return handleClassify(req, res);
-    }
-
-    if (action === 'update') {
-      return handleUpdate(req, res);
-    }
-
-    // Default POST = SUBMIT
-    return handleSubmit(req, res);
+  if (action === 'classify') {
+    if (!isFounder(user.uid)) return refuseNonFounder(res);
+    return handleClassify(req, res);
   }
 
-  return res.status(405).json({ success: false, error: 'Method not allowed' });
+  if (action === 'update') {
+    if (!isFounder(user.uid)) return refuseNonFounder(res);
+    return handleUpdate(req, res);
+  }
+
+  // Default POST = SUBMIT, by any signed-in player
+  return handleSubmit(req, res, user);
+}
+
+function refuseNonFounder(res) {
+  return res.status(403).json({ success: false, error: 'Forbidden' });
 }
 
 // =============================================================================
 // MODE 1: SUBMIT — Create a new bug report
 // =============================================================================
 
-async function handleSubmit(req, res) {
+async function handleSubmit(req, res, user) {
   try {
     const { userDescription: rawDescription, metadata } = req.body;
 
@@ -102,7 +176,9 @@ async function handleSubmit(req, res) {
     // Build the report document per schema
     const reportData = {
       ticketNumber,
-      userId: metadata?.userId || 'anonymous',
+      userId: textOf(metadata?.userId, MAX_METADATA_FIELD_CHARS) || 'anonymous',
+      // Who sent it, as the server verified it (A1b) — the client's userId above is the name it shows.
+      reporterUid: user.uid,
       status: 'new',
 
       // Raw user input
@@ -113,20 +189,8 @@ async function handleSubmit(req, res) {
 
       // Auto-captured metadata from the widget
       metadata: {
-        screen: metadata?.screen || 'unknown',
-        gameMode: metadata?.gameMode || null,
-        battleId: metadata?.battleId || null,
-        battleType: metadata?.battleType || null,
-        userAgent: metadata?.userAgent || '',
-        screenWidth: metadata?.screenWidth || 0,
-        screenHeight: metadata?.screenHeight || 0,
-        isMobile: metadata?.isMobile || false,
-        isDesktop: metadata?.isDesktop || false,
+        ...boundedMetadata(metadata),
         timestamp: FieldValue.serverTimestamp(),
-        appVersion: metadata?.appVersion || 'beta',
-        recentErrors: Array.isArray(metadata?.recentErrors)
-          ? metadata.recentErrors.slice(0, 5)
-          : [],
       },
 
       // Admin fields
