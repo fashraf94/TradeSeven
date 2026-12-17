@@ -2,9 +2,9 @@
 
 **The go:** "Task 5.1, nightly prices: run stop 1 accepted, and 'go' for session 2 (facts, count, backfill)", 17 December 2026, with rulings 1 to 10 and sections 2 and 3. **Run stop 2 (the backfill: vendor calls and writes to the live database) still waits for the founder's own "go" at that moment.** This report covers the build and its review. The run stop's numbers are added after it runs.
 
-**Branch:** `claude/nightly-facts`, cut from `origin/main` at `0b279712` after #1193 merged. Main had not moved when the final checks started, and it was fetched again before the push.
+**Branch:** `claude/nightly-facts`, cut from `origin/main` at `0b279712` after #1193 merged. The final checks ran first on `8e8a71811`, the frozen code. Main then moved to `9e4c1921` (#1196, the event record's session 2: 18 files). Two of them are shared with this branch, `firestore.rules` and the protected-stores allowlist. It merged in automatically at `93ae23324`, with both sides' blocks and entries kept, and every final check ran again on that merge commit. `origin/main` was fetched again before the push.
 
-**Why a full review:** the branch is over BUILD_RULES §2's threshold, with 33 files and 3,951 lines added. So:
+**Why a full review:** the branch is over BUILD_RULES §2's threshold, with 33 files and 3,951 lines added before this report. So:
 - the review was multi-lens and adversarial;
 - every finding went to a refuter;
 - the fixes were mutation-checked;
@@ -22,11 +22,11 @@
 | Fixed | 30, in `c46a5893b` with emulator rows in `ce8df3e55`. A-1 is built as an option and put to the founder. B-2, D-3 and E-7 (one letter gap) are a question. The three REFUTED were not changed. |
 | The repros, run again on `ce8df3e55` | Every defect a reviewer reproduced is gone, apart from the open question (the plan's remaining allowance) and a reported nit (no headroom over the allowance). The re-run found **two new defects in the fixes**, a minor and a nit, both fixed in `b8d9dabf9`. |
 | Mutation battery | On `ce8df3e55`: **40 planted, 40 killed, none survived**. That is 10 of section 3.5's bugs in the facts' form and 30 of the fixes' own gates; a side variant was also killed. The two new fixes were planted on `b8d9dabf9`: both killed. |
-| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On `8e8a71811`: **exit 0. Test Files 1,855 passed, 16 skipped (1,871). Tests 46,998 passed, 231 skipped (47,229).** 501 s. All 21 of the task's files were collected and passed. |
-| Emulator suite (`npm run test:rules`) | On `8e8a71811`: exit 0, 52 files, 963 tests. `dailyBarsStore` 15 of 15; `dailyBarsDenials` 32 of 32. The session 2 rows first ran on the emulator at `ce8df3e55`, where one row red: an earlier row had left a partial night that the real query then found. It was fixed in `579de5c5a`. |
-| Lint gate; `vite build` | On `8e8a71811`: the lint gate is clean. The build's 66 assets, the CSS included (`index-DXxojBT9.css`), match main's own build at `0b279712` by hash, size and name. |
+| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On the merge commit `93ae23324`: **exit 0. Test Files 1,857 passed, 16 skipped (1,873). Tests 47,095 passed, 231 skipped (47,326).** 489 s. All 21 of the task's files were collected and passed. Before the merge, on `8e8a71811`: **exit 0. Test Files 1,855 passed, 16 skipped (1,871). Tests 46,998 passed, 231 skipped (47,229).** 501 s. All 21 of the task's files were collected and passed. |
+| Emulator suite (`npm run test:rules`) | On `93ae23324`: exit 0, 53 files, 969 tests. On `8e8a71811`: exit 0, 52 files, 963 tests. `dailyBarsStore` 15 of 15; `dailyBarsDenials` 32 of 32. The session 2 rows first ran on the emulator at `ce8df3e55`, where one row red: an earlier row had left a partial night that the real query then found. It was fixed in `579de5c5a`. |
+| Lint gate; `vite build` | On `93ae23324` and on `8e8a71811`: the lint gate is clean. The build's 66 assets, the CSS included (`index-DXxojBT9.css`), match main's own build by hash, size and name: at `9e4c1921` for the merge, and at `0b279712` before it. |
 | The switch off | `DAILY_BARS_ENABLED` is `false`. The dark row (the real cron, unmocked) answers skipped before a database handle, the key or a request, and prints nothing. It now loads 37 modules against main's 26, with no import-time effects, so its timeout is 20 s. |
-| The game untouched | `git diff origin/main...HEAD` is empty over `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*`, `setup-evidence-sweep*`, `mandateCorporateActions.js`, `technicalCalculations.js`, `rankingHelpers.js`, `marketSchedule.js`, `marketDataCache.js`, `api/cron/daily-bars.js`, `vercel.json` and the calendar of record. No golden file is in the diff. The 21 golden and sweep test files ran in WSL on main and on `8e8a71811`: 914 rows, and every one passed on both. |
+| The game untouched | `git diff origin/main...HEAD` is empty over `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*`, `setup-evidence-sweep*`, `mandateCorporateActions.js`, `technicalCalculations.js`, `rankingHelpers.js`, `marketSchedule.js`, `marketDataCache.js`, `api/cron/daily-bars.js`, `vercel.json` and the calendar of record. No golden file is in the diff. The 21 golden and sweep test files ran in WSL: on main at `9e4c1921` and on `93ae23324`, and on main at `0b279712` and on `8e8a71811`. Each run had 914 rows, and every row passed on all four. |
 | Vendor calls and live writes | **None.** No vendor call and no write to the live database was made in this session. |
 
 ## The findings, the refuters' verdicts, and what was done
@@ -255,14 +255,16 @@ Nothing here has run. The go starts it, on the head this pull request's checks p
 
 ## The tail
 
-Every check ran on `8e8a71811`, the head the code was frozen at. Only this report comes after it. Tailwind does not scan `docs/` (`src/index.css:9`), so the report cannot change the build.
+Every check ran twice. The first round was on `8e8a71811`, the head the code was frozen at. The second was on `93ae23324`, that head merged with main at `9e4c1921`, which is the tree GitHub's checks test. The only commit between the two holds this report, and the merge brings in #1196's own files. Tailwind does not scan `docs/` (`src/index.css:9`), so the report cannot change the build.
 
-- **`origin/main`** was fetched before the final checks and again before the push: still `0b279712`.
-- **Full suite:** WSL, in a private worktree on the lockfile's install, with Node 20.20.2, `TZ=UTC` and `--maxWorkers=8`, under the shared suite lock. Exit 0. Test Files 1,855 passed, 16 skipped (1,871). Tests 46,998 passed, 231 skipped (47,229). 501 s.
-- **Emulator suite:** exit 0, 52 files, 963 tests.
-- **Lint gate:** exit 0.
-- **`vite build`:** the asset list (hash, size, name) matches main's own build at `0b279712`, built the same way in the same worktree. There are 66 assets, with one CSS file.
-- **Goldens:** 21 files, 914 rows, all passed on main and on the branch.
+- **`origin/main`** was `0b279712` when the first round started. When fetched before the push it was `9e4c1921`; that was merged in, and the second round ran on the merge.
+- **Full suite:** WSL, in a private worktree on the lockfile's install, with Node 20.20.2, `TZ=UTC` and `--maxWorkers=8`, under the shared suite lock.
+  - `93ae23324`: exit 0. Test Files 1,857 passed, 16 skipped (1,873). Tests 47,095 passed, 231 skipped (47,326). 489 s.
+  - `8e8a71811`: exit 0. Test Files 1,855 passed, 16 skipped (1,871). Tests 46,998 passed, 231 skipped (47,229). 501 s.
+- **Emulator suite:** exit 0 on both: 53 files and 969 tests on the merge (#1196 adds `ideaEventsDenials`), 52 and 963 before it.
+- **Lint gate:** exit 0 on both.
+- **`vite build`:** on each head, the asset list (hash, size, name) matches main's own build (`9e4c1921` for the merge, `0b279712` before it), built the same way in the same worktree. There are 66 assets, with one CSS file.
+- **Goldens:** 21 files and 914 rows, all passed on both mains and both heads.
 - **Windows (targeted):** the library's, the scripts' and the cron's rows, the probe, the boundary test, the flag guard and the protected-stores scan: 19 files, 453 tests, all passed on `b8d9dabf9`; the backfill's file again on `8e8a71811` (29 of 29).
 
 ## What tasks 5.2 to 5.5 read
