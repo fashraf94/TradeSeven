@@ -1215,7 +1215,8 @@ function passTwoOf(kind, output, x) {
     fields.question = q.ok
       ? { ...fields.question, state: 'filled', text: q.text, reason: null }
       : { ...fields.question, state: 'not_verified', text: null, reason: QUESTION_REASONS[q.rule] ?? 'The question did not pass its checks.', askedShorter: fields.question.askedShorter || tooLong, tooLong };
-    if (!q.ok) removed.push({ kind: 'question', field: 'question', code: typeof q.rule === 'string' && q.rule ? q.rule : null, text: clean(output.question) });
+    // its text only when the model wrote one: `clean` would throw on some non-strings, and on main nothing reads them here
+    if (!q.ok) removed.push({ kind: 'question', field: 'question', code: typeof q.rule === 'string' && q.rule ? q.rule : null, text: typeof output.question === 'string' ? clean(output.question) : null });
   }
 
   // one dated fact about the chosen stock, from a search in this run

@@ -113,6 +113,16 @@ describe('checkFormTurn: removedSentences, one entry beside each removal note, i
     expect(asNotes(r.removedSentences)).toEqual(removalNotesOf(r.notes).map(({ code, field }) => ({ code, field })));
   });
 
+  it('a question that is not text (review EVR-A1): the step goes on as on main, its entry has no text', () => {
+    // the schema makes the question a string or null; a value past it must not make the step fail where main's would not
+    for (const question of [JSON.parse('{"toString":1}'), 42]) {
+      const r = checkFormTurn('fill', fillOut({ question }), ctxOf({ form: deereForm(), observation: 'DE', items: [item(1), item(2)] }));
+      expect(r.ok).toBe(true);
+      expect(r.form.fields.question.state).toBe('not_verified');
+      expect(r.removedSentences.filter((x) => x.kind === 'question')).toEqual([{ kind: 'question', field: 'question', code: 'empty', text: null }]);
+    }
+  });
+
   it('a question that passes is not in it', () => {
     const r = checkFormTurn('fill', fillOut(), ctxOf({ form: deereForm(), observation: 'DE', items: [item(1), item(2)] }));
     expect(r.form.fields.question.state).toBe('filled');
