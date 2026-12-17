@@ -36,6 +36,12 @@ import { tensionStateFrom } from './correlationAssembly.js';
 // V3 Sub-build 2 — the summary contract must validate against its own schema
 // lock (additionalProperties:false) end-to-end from the real endpoint.
 import { validateContract, deepDiveContractSchema } from './summaryContractSchema.js';
+// Prompt B — the read binding: the ONE cache-key rule, the group identity hash,
+// and the real L1 (never mocked in this file). The ONE contract hash comes from
+// the narrator's module below (it re-exports summaryContract.js's function).
+import { membershipHash } from './summaryContract.js';
+import { deriveDeepDiveKey } from './correlationCacheKey.js';
+import { getFromCache } from '../_utils/serverCache.js';
 
 // ==================== HOISTED MOCK STATE ====================
 const { authReturnValue, labFlag, rqFlag, spyAvailable, synthFlag, extFlag, bigDoc } = vi.hoisted(() => ({
@@ -75,6 +81,9 @@ vi.mock('../../src/config/featureFlags.js', async (importOriginal) => ({
   get CORRELATION_RELATIONSHIP_QUALITY_ENABLED() { return rqFlag.on; },
   get CORRELATION_SYNTHESIS_ENABLED() { return synthFlag.on; },
   get CORRELATION_EXTENDED_DRIVERS_ENABLED() { return extFlag.on; },
+  // Prompt B: the end-to-end binding row runs the real narrator; pin narration on
+  // so a narration rollback never reds a row about the read binding.
+  get CORRELATION_NARRATION_ENABLED() { return true; },
 }));
 
 // Partial-mock the contract module so a test can force the doc over the size
@@ -83,6 +92,14 @@ vi.mock('./summaryContract.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, serializedByteSize: (obj) => (bigDoc.on ? 10_000_000 : actual.serializedByteSize(obj)) };
 });
+
+// Prompt B — the end-to-end binding rows also run the REAL narrator handler; its
+// model is mocked out (no network in tests), so a request that passes the
+// binding is answered by the deterministic template floor.
+vi.mock('../_utils/gemmaClient.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  callGemmaVoiceWithRetry: async () => ({ success: false, error: 'mocked: no network in tests' }),
+}));
 
 // BUILD_RULES §4 dependency-surface guard: correlation.js imports
 // src/config/featureFlags.js (an api→src import). This real handler import —
@@ -94,6 +111,8 @@ vi.mock('./summaryContract.js', async (importOriginal) => {
 // is a named export of the same handler file (single-driver-endpoint logic),
 // unit-tested here where the mocks already exist.
 const { default: handler, buildConditionMasks } = await import('./correlation.js');
+// Prompt B — the narrator, for the end-to-end "explain only the read on screen" rows.
+const { default: narrateHandler, contractHashOf, narrationDocIdOf, activeVersions } = await import('./correlation-narrate.js');
 
 // ==================== Deterministic fixture ====================
 
@@ -181,6 +200,8 @@ const MEMBER_C_WIRE = toWire(memberCCloses, eqDates);
 // ==================== fetch stub + request plumbing ====================
 
 const fetchCalls = { count: 0, symbols: [] };
+// Prompt B — wire symbols forced to 404 (a member that loaded before fails on a refresh).
+const wireDown = new Set();
 
 function wireFor(symbol) {
   if (symbol === 'BNO.US') return DRIVER_WIRE; // BRENT's registry symbol (Fix 1: BNO ETF proxy)
@@ -208,6 +229,7 @@ vi.stubGlobal('fetch', async (url) => {
   // V3: the SPY.US reference can be forced unavailable to exercise the deep
   // dive's spy_unavailable degrade path (the wire is otherwise always served).
   if (symbol === 'SPY.US' && !spyAvailable.on) return { ok: false, status: 404, json: async () => ({}) };
+  if (wireDown.has(symbol)) return { ok: false, status: 404, json: async () => ({}) };
   const wire = wireFor(symbol);
   if (!wire) return { ok: false, status: 404, json: async () => ({}) };
   return { ok: true, status: 200, json: async () => wire };
@@ -657,9 +679,9 @@ describe('V2 Build 1 — pair mode (CUSTOM synthetic driver)', () => {
     expect(wireSymbols).not.toContain('BRK.B.US');
     expect(wireSymbols).not.toContain('BRK.B');
     expect(res.body.meta.driver).toBe('CUSTOM');
-    expect(res.body.meta.driverLabel).toBe('BRK.B'); // synthetic label = raw ticker (canonical app form)
+    expect(res.body.meta.driverLabel).toBe('BRK-B'); // synthetic label = the canonical ticker (house hyphen form — prompt B ruling B)
     expect(res.body.meta.driverUnit).toBe('% change');
-    expect(res.body.beta.interpretation).toBe('group % move per 1% move in BRK.B');
+    expect(res.body.beta.interpretation).toBe('group % move per 1% move in BRK-B');
     expect(res.body.beta.unit).toBe('% change');
   });
 
@@ -770,7 +792,7 @@ describe('validation + config guards', () => {
     await handler(req, res);
     expect(res.statusCode).toBe(422); // passes validation; fails only at the (unmocked BF-B.US) fetch
     expect(res.body.error).toBe('group_unavailable');
-    expect(res.body.droppedSymbols).toEqual(['BF.B']); // reported in app form, not wire form
+    expect(res.body.droppedSymbols).toEqual(['BF-B']); // reported in the canonical form (house hyphen — prompt B ruling B), never the wire form BF-B.US
   });
 
   it('normalizes symbols for EODHD: BRK.B fetches as BRK-B.US and a user-entered SPY.US canonicalizes (never BRK.B.US / SPY.US.US)', async () => {
@@ -785,7 +807,7 @@ describe('validation + config guards', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.meta.partial).toBe(false);
     expect(res.body.meta.droppedSymbols).toEqual([]);
-    expect(res.body.meta.group).toEqual(['BRK.B', 'SPY']); // canonical app form: dots kept, trailing .US stripped
+    expect(res.body.meta.group).toEqual(['BRK-B', 'SPY']); // canonical form: dots → hyphens (house form — prompt B ruling B), trailing .US stripped
     expect(res.body.meta.joinedCloses).toBe(360);
     const wireSymbols = fetchCalls.symbols.slice(before);
     expect(wireSymbols).toContain('BRK-B.US'); // repo-standard dot→hyphen class-share form
@@ -1330,6 +1352,199 @@ describe('summary contract (Change 3) — flag combinations + shape', () => {
       expect(['broad_based', 'single_driver']).toContain(res.body.relationshipQuality.contribution.breadthStatus);
     } finally {
       synthFlag.on = false;
+    }
+  });
+});
+
+// ==================== Prompt B — explain only the read on screen; count each stock once ====================
+describe('prompt B — one ticker rule (BRK.B and BRK-B are one member)', () => {
+  it('["BRK-B", "BRK.B", "AAA", "BBB"] is three members: Berkshire is fetched once and counted once, under the same id as [" brk.b ", "aaa.us", "bbb"]', async () => {
+    const before = fetchCalls.symbols.length;
+    const { req, res } = makeReqRes({ group: ['BRK-B', 'BRK.B', 'AAA', 'BBB'], driver: 'BRENT', lookbackDays: 400, forceRefresh: true });
+    await handler(req, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.meta.group).toEqual(['BRK-B', 'AAA', 'BBB']);
+    expect(res.body.meta.partial).toBe(false);
+    const wire = fetchCalls.symbols.slice(before);
+    expect(wire.filter((s) => s === 'BRK-B.US')).toHaveLength(1); // Berkshire's prices are fetched once...
+    // ...and enter the member series once: one contribution entry per member (the >= 3 gate is met).
+    const c = res.body.relationshipQuality.contribution;
+    expect(c.memberSymbols).toEqual(['BRK-B', 'AAA', 'BBB']);
+    expect(c.members).toHaveLength(3);
+    expect(res.body.meta.docId).toBe(deriveDeepDiveKey({ group: [' brk.b ', 'aaa.us', 'bbb'], driver: 'BRENT', lookbackDays: 400 }).docId);
+  });
+});
+
+describe('prompt B — the read binding (meta.contractHash) and partial summaries', () => {
+  const FULL = { group: ['AAA', 'BBB', 'DDD'], driver: 'BRENT', lookbackDays: 402 }; // a cache key no other row uses
+
+  it('a fresh answer that was stored carries meta.contractHash = the hash of the STORED contract; the stored document is unchanged', async () => {
+    synthFlag.on = true;
+    try {
+      const setsBefore = store.setCalls.length;
+      const { req, res } = makeReqRes({ ...FULL, forceRefresh: true });
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+      expect(store.setCalls.length).toBe(setsBefore + 1);
+      const stored = store.setCalls[store.setCalls.length - 1].data;
+      expect(res.body.meta).toHaveProperty('contractHash');
+      const fullHash = res.body.meta.contractHash;
+      expect(fullHash).toMatch(/^[0-9a-f]{40}$/);
+      expect(fullHash).toBe(contractHashOf(stored.payload.summaryContract));
+      expect(fullHash).toBe(contractHashOf(res.body.summaryContract));
+      // The narrator hashes the copy Firestore hands back, not this in-memory object.
+      // The fake store keeps references, so prove the contract is plain JSON: its
+      // JSON round trip (what a store returns) hashes the same.
+      expect(contractHashOf(JSON.parse(JSON.stringify(stored.payload.summaryContract)))).toBe(fullHash);
+      expect(stored.payload.meta).not.toHaveProperty('contractHash'); // stamped on the served copy only
+      expect(getFromCache(`correlation:${res.body.meta.docId}`).meta).not.toHaveProperty('contractHash'); // L1 holds the payload by reference
+    } finally {
+      synthFlag.on = false;
+    }
+  });
+
+  it('the in-memory cache answer carries the same hash', async () => {
+    synthFlag.on = true;
+    try {
+      // Its own stored read first, so the row passes when run alone.
+      const first = makeReqRes({ ...FULL, forceRefresh: true });
+      await handler(first.req, first.res);
+      const { req, res } = makeReqRes({ ...FULL });
+      await handler(req, res);
+      expect(res.body.meta.cached).toBe(true);
+      expect(res.body.meta).toHaveProperty('contractHash');
+      expect(res.body.meta.contractHash).toMatch(/^[0-9a-f]{40}$/);
+      expect(res.body.meta.contractHash).toBe(first.res.body.meta.contractHash);
+    } finally {
+      synthFlag.on = false;
+    }
+  });
+
+  it('the stored-cache answer (an L1 miss) carries the hash of the stored contract', async () => {
+    synthFlag.on = true;
+    try {
+      // Its own stored read first, so the row passes when run alone.
+      const seedRun = makeReqRes({ ...FULL, forceRefresh: true });
+      await handler(seedRun.req, seedRun.res);
+      // A key that was never in L1 (lookback 403), seeded with a Firestore-round-tripped copy of the stored doc.
+      const body = { ...FULL, lookbackDays: 403 };
+      const { docId } = deriveDeepDiveKey(body);
+      const stored = structuredClone(store.docs.get(`correlationIntelligence/${deriveDeepDiveKey(FULL).docId}`));
+      store.docs.set(`correlationIntelligence/${docId}`, stored);
+      const fetchesBefore = fetchCalls.count;
+      const { req, res } = makeReqRes(body);
+      await handler(req, res);
+      expect(fetchCalls.count).toBe(fetchesBefore); // served from the store, not recomputed
+      expect(res.body.meta.cached).toBe(true);
+      expect(res.body.meta.contractHash).toBe(contractHashOf(stored.payload.summaryContract));
+    } finally {
+      synthFlag.on = false;
+    }
+  });
+
+  it('no summary, no hash: with synthesis dark nothing is stamped', () => {
+    expect(out.meta).not.toHaveProperty('contractHash'); // the canonical run (synthesis off)
+  });
+
+  // Founder ruling D: a fresh answer that was NOT stored carries no hash, so the
+  // Lab never offers an explanation the narrator could only refuse.
+  it.each([
+    ['a member failed (partial)', { group: ['AAA', 'CCC'], driver: 'BRENT', lookbackDays: 400 }, () => {}],
+    ['the S&P reference failed', { ...FULL, lookbackDays: 410 }, () => { spyAvailable.on = false; }],
+    ['the document was over the size budget', { ...FULL, lookbackDays: 411 }, () => { bigDoc.on = true; }],
+    ['the store write failed', { ...FULL, lookbackDays: 412 }, () => {
+      const failing = makeFakeFirestore();
+      failing.collection = (name) => ({ doc: (id) => ({ get: async () => ({ exists: false, data: () => undefined }), set: async () => { throw new Error(`store down: ${name}/${id}`); } }) });
+      activeFirestore = failing;
+    }],
+  ])('not stored → no meta.contractHash: %s', async (_label, body, breakIt) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    synthFlag.on = true;
+    breakIt();
+    try {
+      const { req, res } = makeReqRes({ ...body, forceRefresh: true });
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.summaryContract?.kind).toBe('deepDive'); // the read HAS a summary...
+      expect(res.body.meta).not.toHaveProperty('contractHash'); // ...but no hash, because nothing stored it
+    } finally {
+      synthFlag.on = false;
+      spyAvailable.on = true;
+      bigDoc.on = false;
+      activeFirestore = store;
+      warn.mockRestore();
+    }
+  });
+
+  it('a partial read\'s summary lists only the stocks that loaded', async () => {
+    synthFlag.on = true;
+    try {
+      const { req, res } = makeReqRes({ group: ['AAA', 'BBB', 'CCC'], driver: 'BRENT', lookbackDays: 400, forceRefresh: true });
+      await handler(req, res);
+      expect(res.body.meta.partial).toBe(true);
+      expect(res.body.meta.group).toEqual(['AAA', 'BBB', 'CCC']); // meta keeps the REQUESTED group (the narrator's fallback key)
+      const g = res.body.summaryContract.group;
+      expect(g.memberSymbols).toEqual(['AAA', 'BBB']);
+      expect(g.memberCount).toBe(2);
+      expect(g.membershipHash).toBe(membershipHash(['AAA', 'BBB']));
+      expect(validateContract(deepDiveContractSchema[1], res.body.summaryContract).errors).toEqual([]);
+    } finally {
+      synthFlag.on = false;
+    }
+  });
+
+  it('byte-identical where nothing is wrong: a full dot-free read keeps today\'s cache id, contract and narration cache id (pinned from main @ ddd8b01)', async () => {
+    synthFlag.on = true;
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T18:00:00.000Z') });
+    try {
+      const { req, res } = makeReqRes({ group: ['AAA', 'BBB', 'DDD'], driver: 'BRENT', lookbackDays: 404, forceRefresh: true });
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+      const h = contractHashOf(res.body.summaryContract);
+      expect([res.body.meta.docId, h, narrationDocIdOf(h, activeVersions())]).toEqual([
+        'd45a489e236ae9ee03c709c9163d158a48faa32e',
+        'cc494bee9eec6faf8ce16b10915da658ddd98330',
+        '1bb26789499c9a8b34d7ccd44acd8d927e02c13c',
+      ]);
+    } finally {
+      vi.useRealTimers();
+      synthFlag.on = false;
+    }
+  });
+
+  it('end to end: a stored full read, then a partial refresh with the same id — the partial read\'s explanation is refused; the stored read\'s is served', async () => {
+    const BODY = { group: ['AAA', 'BBB', 'DDD'], driver: 'BRENT', lookbackDays: 405 };
+    const narrate = async (extra) => {
+      const r = { code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+      await narrateHandler({ method: 'POST', body: { ...BODY, ...extra } }, r);
+      return r;
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    synthFlag.on = true;
+    try {
+      const full = makeReqRes({ ...BODY, forceRefresh: true });
+      await handler(full.req, full.res);
+      expect(full.res.body.meta.partial).toBe(false);
+      wireDown.add('DDD.US'); // the refresh loses one member
+      const partial = makeReqRes({ ...BODY, forceRefresh: true });
+      await handler(partial.req, partial.res);
+      expect(partial.res.body.meta.partial).toBe(true);
+      expect(partial.res.body.meta.docId).toBe(full.res.body.meta.docId); // the SAME cache id as the stored full read
+      expect(partial.res.body.meta).not.toHaveProperty('contractHash');
+      // What the Lab would send for the partial read (no hash) — and even the partial contract's own hash — is refused:
+      for (const contractHash of [partial.res.body.meta.contractHash, contractHashOf(partial.res.body.summaryContract)]) {
+        const r = await narrate({ docId: partial.res.body.meta.docId, contractHash });
+        expect(r.code).toBe(409);
+        expect(r.body).toEqual({ error: 'result_mismatch' });
+      }
+      // The stored full read, named by its own hash, is still explained (template floor: the model is mocked out).
+      const ok = await narrate({ docId: full.res.body.meta.docId, contractHash: full.res.body.meta.contractHash });
+      expect(ok.code).toBe(200);
+      expect(typeof ok.body.narration).toBe('string');
+    } finally {
+      wireDown.clear();
+      synthFlag.on = false;
+      warn.mockRestore();
     }
   });
 });

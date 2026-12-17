@@ -70,8 +70,9 @@ export function isReturnField(field) {
   return RETURN_FIELDS.has(field);
 }
 
-// Friendly labels for the plain-language spec line. Flat fields only; dot-path
-// fields are humanized in friendlyField below.
+// Friendly labels for the plain-language spec line. Flat fields, plus the four trend /
+// candle dot-paths; the open-ended arch_scores.* and momentumFactors.* paths are
+// humanized in friendlyField below.
 const FIELD_LABELS = Object.freeze({
   compositeScore: 'composite score',
   fundamentalScore: 'fundamental score',
@@ -88,8 +89,12 @@ const FIELD_LABELS = Object.freeze({
   dailyRange: 'daily range',
   sma200_position: 'distance from 200-day SMA',
   nr7Flag: 'NR7 (tight) setup',
-  trend: 'trend',
-  recentAction: 'recent action',
+  // The job writes trend as three readings and the candle as one (screenStocks.js
+  // TREND_KEYS / RECENT_ACTION_KEYS); the bare names are no longer screenable.
+  'trend.shortTerm': '20-day trend',
+  'trend.intermediate': '50-day trend',
+  'trend.longTerm': '200-day trend',
+  'recentAction.lastCandlePattern': 'last candle',
   return1W: '1-week return',
   return1M: '1-month return',
   return3M: '3-month return',
@@ -161,13 +166,14 @@ export function rankFieldToType(field) {
 
 /**
  * Resolve + scale the ranked metric into the number RankRow should display.
- * 0–1 fields are scaled ×100; null / non-numeric → 0. NOT rounded here — RankRow
- * rounds for the label, and the unrounded value keeps the progress bar smooth.
+ * 0–1 fields are scaled ×100; null / non-numeric → null, which RankRow shows as a
+ * dash (it used to be 0, so a stock with no value read as scoring zero). A real 0
+ * stays 0. NOT rounded here — RankRow rounds for the label, and the unrounded value
+ * keeps the progress bar smooth.
  */
 export function headlineValue(result, field) {
-  const raw = resolveRankValue(result, field);
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return 0;
+  const n = toFiniteOrNull(resolveRankValue(result, field));
+  if (n == null) return null;
   return UNIT_INTERVAL_FIELDS.has(field) ? n * 100 : n;
 }
 

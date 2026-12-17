@@ -3688,6 +3688,38 @@ describe('buildVoiceLayerPrompt — research mode regression (unchanged by Phase
   });
 });
 
+// The screener's field reference names trend and candle by the shape the rankings job
+// really writes: trend = { shortTerm, intermediate, longTerm } ('up' | 'down'), and
+// recentAction = { lastCandlePattern } (api/cron/compute-index-intelligence.js:1071-1075,
+// :1097-1099). It used to call both plain strings, so the model emitted `trend eq up`,
+// which the engine compared with a whole object and matched nothing.
+describe('buildVoiceLayerPrompt — research mode names the trend readings and the candle field', () => {
+  const prompt = buildVoiceLayerPrompt({ mode: 'research', researchContext: { previousSpec: null } });
+  const lineStarting = (head) => prompt.split('\n').find((l) => l.startsWith(head));
+
+  it('names the three trend readings, their two words, and the timeframe mapping; no longer calls trend a string', () => {
+    const line = lineStarting('- trend.shortTerm, trend.intermediate, trend.longTerm ');
+    expect(line).toBeDefined();
+    expect(line).toContain('20-day, 50-day and 200-day average: "up" = above, "down" = at or below.');
+    expect(line).toContain('FILTER-ONLY: use eq, neq or in with "up" or "down"; never rankBy.');
+    // A request with no timeframe maps to the 50-day reading; short / long map to 20 / 200.
+    expect(line).toMatch(/with no timeframe \S trend\.intermediate \(50-day\)/);
+    expect(line).toMatch(/"short-term" \S trend\.shortTerm \(20-day\)/);
+    expect(line).toMatch(/"long-term" \S trend\.longTerm \(200-day\)/);
+    expect(line).toContain('Say in message which timeframe you used.');
+    expect(prompt).not.toContain('trend (string)');
+    expect(prompt).not.toContain('recentAction (string)');
+  });
+
+  it("names the candle field with exactly the producer's five labels, filter-only", () => {
+    const line = lineStarting('- recentAction.lastCandlePattern ');
+    expect(line).toBeDefined();
+    const labels = [...line.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    expect(labels).toEqual(['bullish_engulfing', 'bearish_engulfing', 'hammer', 'shooting_star', 'doji']);
+    expect(line).toContain('FILTER-ONLY: use eq, neq or in; never rankBy.');
+  });
+});
+
 describe('buildVoiceLayerPrompt — multi-dimension narration nudge (Per-Name Layer)', () => {
   const DIGEST = {
     size: 2, covered: 2, offUniverse: [],

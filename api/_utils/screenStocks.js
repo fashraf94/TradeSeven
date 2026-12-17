@@ -24,15 +24,17 @@ import { STOCK_UNIVERSE } from './rankingConfig.js';
 
 // ── Allowlist (inline; mirrors the persisted stock shape) ────────────────────────────
 
-// Top-level scalar / categorical / boolean fields written per stock in
-// api/cron/compute-index-intelligence.js:944-988 (+ baggerBombRank mutated on at :993).
+// Top-level scalar / categorical / boolean fields written per stock in the rankings
+// entry (`stockEntry`, api/cron/compute-index-intelligence.js:1380-1443; baggerBombRank is
+// added afterwards by assignGameModeRanks at :1449). `trend` and `recentAction` are NOT
+// here: the job writes them as objects, so they are namespaces below.
 export const SCALAR_FIELDS = Object.freeze(new Set([
   'symbol', 'sectorId', 'sectorName', 'industryName',
   'fundamentalScore', 'fundamentalRank',
   'technicalScore', 'technicalRank', 'sectorTechnicalRank', 'sectorTechnicalTotal',
   'compositeScore', 'baggerBombFit', 'baggerBombRank',
   'atrPercentile', 'dailyRange', 'nr7Flag', 'bBandwidthPercentile',
-  'momentumScore', 'momentumRank', 'sma200_position', 'trend', 'recentAction',
+  'momentumScore', 'momentumRank', 'sma200_position',
   // Conversational Performance — realized period returns (signed percent; null on thin history)
   'return1W', 'return1M', 'return3M', 'returnYTD', 'return12M',
 ]));
@@ -49,11 +51,55 @@ export const MOMENTUM_KEYS = Object.freeze([
   'peadAdjustment',
 ]);
 
-// Namespaces addressable via dot-path (`arch_scores.degen`, `momentumFactors.heat`).
+// The three readings under `trend`, each the price against one average:
+//   trend = { shortTerm (20-day), intermediate (50-day), longTerm (200-day) }
+// (compute-index-intelligence.js:1071-1075, carried onto the entry at :1428). Each is
+// 'up' (price above the average), 'down' (at or below), or null (too little history) —
+// classifyTrend, technicalCalculations.js:477-482.
+export const TREND_KEYS = Object.freeze(['shortTerm', 'intermediate', 'longTerm']);
+export const TREND_VALUES = Object.freeze(['up', 'down']);
+
+// The one reading under `recentAction`: the last daily candle's pattern
+// (compute-index-intelligence.js:1097-1099, carried at :1434), one of detectCandlePattern's
+// labels (analyticalPrimitives.js:297-347) or null when no pattern shows.
+export const RECENT_ACTION_KEYS = Object.freeze(['lastCandlePattern']);
+export const CANDLE_PATTERNS = Object.freeze([
+  'bullish_engulfing', 'bearish_engulfing', 'hammer', 'shooting_star', 'doji',
+]);
+
+// Namespaces addressable via dot-path (`arch_scores.degen`, `momentumFactors.heat`,
+// `trend.intermediate`, `recentAction.lastCandlePattern`).
 export const NESTED_NAMESPACES = Object.freeze({
   arch_scores: Object.freeze(new Set(ARCH_KEYS)),
   momentumFactors: Object.freeze(new Set(MOMENTUM_KEYS)),
+  trend: Object.freeze(new Set(TREND_KEYS)),
+  recentAction: Object.freeze(new Set(RECENT_ACTION_KEYS)),
 });
+
+// Word fields: the four readings that hold a word from a closed list, not a number. They
+// take eq / neq / in only, with a value from their list (trimmed and lower-cased before
+// the check, so 'UP' compares as 'up' — a rejected filter would widen the screen), and
+// they can never be a rankBy field.
+const WORD_FIELD_OPS = Object.freeze(new Set(['eq', 'neq', 'in']));
+export const WORD_FIELD_VALUES = Object.freeze({
+  'trend.shortTerm': TREND_VALUES,
+  'trend.intermediate': TREND_VALUES,
+  'trend.longTerm': TREND_VALUES,
+  'recentAction.lastCandlePattern': CANDLE_PATTERNS,
+});
+
+function wordFieldValues(field) {
+  return typeof field === 'string' && Object.prototype.hasOwnProperty.call(WORD_FIELD_VALUES, field)
+    ? WORD_FIELD_VALUES[field]
+    : null;
+}
+
+// Trim + lower-case a word-field value (a string, or each string in an `in` list).
+// Anything else passes through untouched and then fails the list check.
+function normalizeWordValue(value) {
+  const one = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v);
+  return Array.isArray(value) ? value.map(one) : one(value);
+}
 
 export const SUPPORTED_OPS = Object.freeze(new Set([
   'gt', 'gte', 'lt', 'lte', 'eq', 'neq', 'in', 'between', 'isTrue', 'isFalse',
@@ -78,8 +124,8 @@ export const MAX_IN_VALUES = 100;
 /**
  * True only for an allowlisted field. Scalars match directly; a single-dot path matches
  * only when the namespace is known AND the sub-key is in that namespace's set.
- *   compositeScore ✓ · arch_scores.degen ✓ · momentumFactors.heat ✓
- *   arch_scores ✗ (bare) · arch_scores.bogus ✗ · pe_ratio ✗ · a.b.c ✗
+ *   compositeScore ✓ · arch_scores.degen ✓ · momentumFactors.heat ✓ · trend.intermediate ✓
+ *   arch_scores ✗ (bare) · trend ✗ (bare) · arch_scores.bogus ✗ · pe_ratio ✗ · a.b.c ✗
  */
 export function isAllowedField(field) {
   if (typeof field !== 'string' || field.length === 0) return false;
@@ -269,13 +315,56 @@ function predicateRejectionReason(pred) {
   if (typeof pred.field !== 'string' || pred.field.length === 0) return 'malformed_predicate';
   if (!isAllowedField(pred.field)) return 'field_not_allowed';
   if (typeof pred.op !== 'string' || !SUPPORTED_OPS.has(pred.op)) return 'unsupported_op';
+  const wordValues = wordFieldValues(pred.field);
+  if (wordValues && !WORD_FIELD_OPS.has(pred.op)) return 'unsupported_op';
   if (pred.op === 'in' && !Array.isArray(pred.value)) return 'malformed_value';
   if (pred.op === 'in' && pred.value.length > MAX_IN_VALUES) return 'value_too_large';
   if (pred.op === 'between' && (!Array.isArray(pred.value) || pred.value.length !== 2)) return 'malformed_value';
+  if (wordValues) {
+    // Every value must be on the field's list; an empty `in` list (which could match
+    // nothing) is refused too.
+    const value = normalizeWordValue(pred.value);
+    const values = pred.op === 'in' ? value : [value];
+    if (values.length === 0 || !values.every(v => wordValues.includes(v))) return 'malformed_value';
+  }
   return null;
 }
 
+// A plain-words detail for the trend and candle fields, or null for every other field
+// (which keeps its generic detail below). Covers the bare names and unknown readings
+// (`trend`, `trend.weekly`), a wrong op, a value off the list, and a rankBy attempt.
+function wordFieldDetail(reason, field) {
+  if (typeof field !== 'string') return null;
+  if (reason === 'field_not_allowed' || reason === 'invalid_rank_field') {
+    if (field === 'trend' || field.startsWith('trend.')) {
+      if (!wordFieldValues(field)) {
+        return `Trend has three readings: ${TREND_KEYS.map(k => `trend.${k}`).join(', ')}`;
+      }
+    }
+    if (field === 'recentAction' || field.startsWith('recentAction.')) {
+      if (!wordFieldValues(field)) {
+        return `Recent action has one reading: ${RECENT_ACTION_KEYS.map(k => `recentAction.${k}`).join(', ')}`;
+      }
+    }
+  }
+  const values = wordFieldValues(field);
+  if (!values) return null;
+  const isTrend = values === TREND_VALUES;
+  switch (reason) {
+    case 'unsupported_op': return `${field} takes eq, neq or in`;
+    case 'malformed_value': return isTrend
+      ? `${field} is 'up' or 'down'`
+      : `${field} is one of: ${values.join(', ')}`;
+    case 'invalid_rank_field': return isTrend
+      ? `${field} is a word ('up' or 'down'), not a number, so it can't rank stocks`
+      : `${field} is a word (a candle name), not a number, so it can't rank stocks`;
+    default: return null;
+  }
+}
+
 function rejectionDetail(reason, field, op) {
+  const wordDetail = wordFieldDetail(reason, field);
+  if (wordDetail) return wordDetail;
   switch (reason) {
     case 'field_not_allowed': return `Field '${field}' is not in the screening allowlist`;
     case 'unsupported_op': return `Op '${op}' is not supported`;
@@ -346,7 +435,7 @@ function collectReferencedFields(validFilters, rankBy) {
 }
 
 // Project a stock into a value-carrying result that mirrors the source shape: scalars
-// flat, nested namespaces (arch_scores / momentumFactors) keep their parent object and
+// flat, nested namespaces (arch_scores / momentumFactors / trend / recentAction) keep their parent object and
 // MERGE when multiple sub-keys are referenced. Resolved-but-absent values become `null`
 // (never `undefined`) so the object is cleanly serializable.
 function projectResult(stock, referencedFields) {
@@ -428,7 +517,10 @@ export function screenStocks(stocks, screenSpec) {
         detail: rejectionDetail(reason, isObj ? pred.field : undefined, isObj ? pred.op : undefined),
       });
     } else {
-      validFilters.push({ field: pred.field, op: pred.op, value: pred.value });
+      // A word field carries the trimmed, lower-cased word it is compared with, so the
+      // applied spec (and the spec line drawn from it) shows the word that was matched.
+      const value = wordFieldValues(pred.field) ? normalizeWordValue(pred.value) : pred.value;
+      validFilters.push({ field: pred.field, op: pred.op, value });
     }
   }
 
@@ -438,7 +530,10 @@ export function screenStocks(stocks, screenSpec) {
   let rankField;
   let rankDirection;
 
-  if (!rawRank || typeof rawRank.field !== 'string' || !isAllowedField(rawRank.field)) {
+  // A word field (trend reading, candle) is allowlisted for filters but holds a word, not
+  // a number, so it is refused as a rank key like any non-allowlisted field.
+  if (!rawRank || typeof rawRank.field !== 'string' || !isAllowedField(rawRank.field)
+      || wordFieldValues(rawRank.field)) {
     // Bad or absent field → fall back to the doc's native composite-desc sort.
     if (rawRank && rawRank.field !== undefined) {
       rejectedFilters.push({

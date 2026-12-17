@@ -4,7 +4,7 @@
  * never drift (the bug: analysis omitted lookbackDays, narrate sent it explicitly).
  */
 import { describe, it, expect } from 'vitest';
-import { deriveDeepDiveKey, deepDiveDocId, isValidDocId, LOOKBACK } from './correlationCacheKey.js';
+import { deriveDeepDiveKey, deepDiveDocId, isValidDocId, LOOKBACK, canonicalSymbol } from './correlationCacheKey.js';
 
 describe('deriveDeepDiveKey — no defaulting drift', () => {
   it('omitting lookbackDays and sending the default produce the SAME docId (the exact drift)', () => {
@@ -38,6 +38,45 @@ describe('deriveDeepDiveKey — no defaulting drift', () => {
     expect(deriveDeepDiveKey({ group: ['CVX'], driver: 123 }).error).toBe('invalid_driver');
     expect(deriveDeepDiveKey({ group: ['bad ticker!'], driver: 'BRENT' }).error).toBe('invalid_symbol');
     expect(deriveDeepDiveKey({ group: ['CVX'], driver: 'BRENT', lookbackDays: 'x' }).error).toBe('invalid_lookback');
+  });
+});
+
+// ── Prompt B — ONE ticker rule for the Lab (trim, upper-case, strip one '.US',
+//    then dots → hyphens: the house share-class form) ──────────────────────────
+describe('canonicalSymbol — one ticker rule, so a stock is counted once', () => {
+  it('trims, upper-cases, strips ONE trailing .US, then turns dots into hyphens (in that order)', () => {
+    expect(typeof canonicalSymbol).toBe('function'); // the one shared rule is exported
+    expect(canonicalSymbol(' brk.b ')).toBe('BRK-B');
+    expect(canonicalSymbol('BRK-B')).toBe('BRK-B');
+    expect(canonicalSymbol('aapl.us')).toBe('AAPL'); // .US stripped BEFORE the hyphen step — never AAPL-US
+    expect(canonicalSymbol('BRK.B.US')).toBe('BRK-B');
+    expect(canonicalSymbol('bf.b')).toBe('BF-B');
+    expect(canonicalSymbol('SPY')).toBe('SPY');
+  });
+
+  it('a member that is not a string is refused as an invalid symbol, not thrown on', () => {
+    expect(deriveDeepDiveKey({ group: [123, 'AAPL'], driver: 'BRENT' })).toEqual({ error: 'invalid_symbol' });
+  });
+
+  it('BRK-B and BRK.B are ONE member and one cache id, however they are typed', () => {
+    const a = deriveDeepDiveKey({ group: ['BRK-B', 'BRK.B', 'AAPL'], driver: 'BRENT' });
+    const b = deriveDeepDiveKey({ group: [' brk.b ', 'aapl.us'], driver: 'BRENT' });
+    expect(a.group).toEqual(['BRK-B', 'AAPL']);
+    expect(b.group).toEqual(['BRK-B', 'AAPL']);
+    expect(a.docId).toBe(b.docId);
+  });
+
+  it('a CUSTOM driver follows the same rule (brk.b → BRK-B in the key)', () => {
+    const k = deriveDeepDiveKey({ group: ['AAPL'], driver: 'CUSTOM', customSymbol: 'brk.b' });
+    expect(k.customSymbol).toBe('BRK-B');
+    expect(k.docId).toBe(deriveDeepDiveKey({ group: ['AAPL'], driver: 'CUSTOM', customSymbol: 'BRK-B' }).docId);
+  });
+
+  it('byte-identical where nothing is wrong: dot-free requests keep today\'s cache ids (pinned from main @ ddd8b01)', () => {
+    expect(deriveDeepDiveKey({ group: ['XOM', 'CVX', 'COP'], driver: 'BRENT' }).docId)
+      .toBe('620cfaa4a49c860497a978305892a3eb60021dea');
+    expect(deriveDeepDiveKey({ group: ['AAPL', 'MSFT'], driver: 'CUSTOM', customSymbol: 'nvda.us', lookbackDays: 252 }).docId)
+      .toBe('cf64b2a7fb546ed15eb7c1a8209c8c699ce882c7');
   });
 });
 

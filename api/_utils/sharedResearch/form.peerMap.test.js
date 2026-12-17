@@ -16,6 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { settleFormStep, peersWithMapOf, nextCheckSymbolsOf, openingFormOf, displayNameOf, labelOf, earningsWithMapOf } from './form.js';
 import { nextCheckOf } from './formSchedule.js';
 import { peerMapPeersOf, OFF_LIST_REASON } from './peerMap.js';
+import { PEER_MAP_LINKS } from './peerMapData.js';
 import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { FORM_PEERS_MAX, FORM_COMPLETE_NEEDS_PEERS } from '../../../src/constants/sharedResearch.js';
@@ -24,6 +25,10 @@ const TODAY = '2026-12-11'; // a Friday: the fifth session after it is Friday 18
 const NOW = '2026-12-11T20:00:00.000Z';
 const agentPeer = (symbol, relation = 'competitor', n = 2) => ({ symbol, name: displayNameOf(symbol), relation, why: `${displayNameOf(symbol)} moves with the stock.`, findingId: `f-${n}` });
 const mapOf = (symbol, universe = gameUniverse) => peerMapPeersOf(symbol, { universe, todayEt: TODAY });
+/** The Constellation Energy to Microsoft link in the record: its date is read from there, so a newer file needs no edit here. */
+const CEG_MSFT_LINK = PEER_MAP_LINKS.find((l) => l.linkId === 'ai-data-center-electricity/CEG/power-crane-ppa');
+/** The calendar day `n` days from `day` (YYYY-MM-DD), counted in UTC so no clock or zone moves it. */
+const dayPlus = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const fieldOf = (items, extra = {}) => ({
   state: items.length >= 2 ? 'filled' : 'not_verified', reason: items.length >= 2 ? null : (items.length ? 'Fewer than 2 peers have a sourced finding.' : 'Not filled yet.'),
   items, dropped: [], ...extra,
@@ -59,7 +64,7 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     expect(field.items).toEqual([
       {
         symbol: 'MSFT', name: msft.name, relation: 'customer', from: 'map', source: 'connections', linkId: 'ai-data-center-electricity/CEG/power-crane-ppa', otherLinkIds: [],
-        link: msft.link, figure: null, quote: msft.quote, url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: '2027-01-08', dueForRecheck: false, research: null,
+        link: msft.link, figure: null, quote: msft.quote, url: msft.url, publishedDate: '2024-09-20', namedAs: null, expiresOn: CEG_MSFT_LINK.expiresOn, dueForRecheck: false, research: null,
       },
       { ...agentPeer('ETN', 'supplier', 2), from: 'research' },
       { ...agentPeer('CAT', 'competitor', 3), from: 'research' },
@@ -93,7 +98,8 @@ describe('the merge: the map\'s peers first, then the agent\'s, no company twice
     expect(field).toMatchObject({ state: 'filled', reason: null });
   });
   it('a map peer whose link is past its date: kept, and the line says its link is due for re-check', () => {
-    const due = peerMapPeersOf('CEG', { universe: gameUniverse, todayEt: '2027-01-09' });
+    // the day after the link's own date, read from the record
+    const due = peerMapPeersOf('CEG', { universe: gameUniverse, todayEt: dayPlus(CEG_MSFT_LINK.expiresOn, 1) });
     const field = peersWithMapOf(fieldOf([agentPeer('ETN', 'supplier', 2)]), due, choiceOf('CEG'));
     expect(field.items.map((p) => [p.symbol, p.dueForRecheck])).toEqual([['MSFT', true], ['ETN', undefined]]);
     expect(field.confirmed).toBe(`The peer map confirmed ${labelOf(due.peers[0])} (its link is due for re-check). This session's research confirmed ${labelOf(agentPeer('ETN'))}.`);
