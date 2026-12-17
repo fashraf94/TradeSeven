@@ -2,8 +2,10 @@
 //
 // THE PLAYER'S LEDGER IN FIRESTORE (beta task 2.3, session 1). Each function runs inside the CALLER'S transaction, so a
 // reservation lands in the same commit as the step that admits it, and a settlement in the same commit as the step
-// that records it (session 2 wires the form). Every write it makes is whole: the ledger by one tx.set of the planned
-// document, an operation by tx.create (once) or tx.update (its closing).
+// that records it. Every write it makes is whole: the ledger by one tx.set of the planned document, an operation by
+// tx.create (once) or tx.update (its closing). Session 2 wired the research form: sharedResearch/store.js is the one
+// caller (beginStep reserves; recordStep, recordRead and failStep settle or release), and api/forge/shared-research.js
+// keeps the refusal counts beside it (refusals.js).
 //
 // THE CALLING RULE. Firestore's server SDK refuses a read after a write in one transaction (the in-memory doubles do
 // not), and each function here reads first and writes after. So a caller makes at most ONE ledger call in a
@@ -16,14 +18,15 @@
 //   settlePlayerSpend    reads the ledger and the operation; then ONE tx.update of the operation and ONE tx.set of the
 //                        ledger. Never gated by the switch: what a call cost is always recorded.
 //   releasePlayerSpend   the same, at no charge, only for a step that made no model call and no search.
-//   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player). Two reads outside
-//                        any transaction, so a figure may be one write behind the other; it writes nothing.
+//   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player). Three reads outside
+//                        any transaction (the ledger, the month's operations, the refusal counts), so a figure may be
+//                        one write behind another; it writes nothing.
 //
 // Every refusal is logged, with its code and no dollar figure: PLAYER_SPEND_STATE_INVALID (an error: the stored ledger
 // is not as written) or PLAYER_SPEND_REFUSED (the switch, the month's limit, the open list, a conflict...).
 //
-// The player's id is the caller's to supply: session 2's route must hand in the signed-in request's id (or the
-// owner-checked session's), never a body field. Nothing in session 1 enforces that; it is a duty of that caller. Each
+// The player's id is the caller's to supply: the route hands in the signed-in request's id, and sharedResearch/store.js
+// reserves and settles under it only after the session's owner check, never from a body field. Each
 // player's money lives under their own document, so one player's calls never read or touch another's.
 
 import { PLAYER_SPEND_LIMITS } from './limits.js';
@@ -33,6 +36,7 @@ import {
   planReserve, planSettle, planRelease, monthViewOf,
 } from './ledger.js';
 import { OP_ID } from './money.js';
+import { refusalCountRefOf, refusalCountsOf } from './refusals.js';
 
 export const ledgerRefOf = (db, uid) => db.collection(PLAYER_SPEND_COLLECTION).doc(uid);
 export const opRefOf = (db, uid, opId) => ledgerRefOf(db, uid).collection(PLAYER_SPEND_OPS_COLLECTION).doc(opId);
@@ -133,6 +137,9 @@ export async function releasePlayerSpend(tx, db, args) {
  * One player's month (`YYYY-MM`, Eastern), by line, with its open reservations: for us, server only. Reads the
  * ledger and the month's operations (one query on the operation's month), outside any transaction: the two reads are
  * not one moment, so a reservation or settlement landing between them shows as the ledger disagreeing. Read again.
+ * `refusals` (session 2, the founder's answer 1): how many reservations the month refused for lack of room
+ * (month_limit) or a stopped switch (paid_calls_stopped), from the separate count the form's caller keeps
+ * (refusals.js); a third read, best-effort as the count's write is, so it may run behind the logs.
  * @param {{ uid: string, month: string, limits?: object }} args  `limits`: the set in force (default), shown beside
  *   the month's own record of its limit
  */
@@ -141,5 +148,10 @@ export async function readPlayerSpendMonth(db, { uid, month, limits = PLAYER_SPE
   if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('readPlayerSpendMonth: month must be YYYY-MM');
   const ledger = dataOf(await ledgerRefOf(db, uid).get());
   const snap = await ledgerRefOf(db, uid).collection(PLAYER_SPEND_OPS_COLLECTION).where('month', '==', month).get();
-  return monthViewOf({ uid, month, ledger, ops: snap.docs.map((d) => d.data()), set: limits });
+  const refusals = refusalCountsOf(dataOf(await refusalCountRefOf(db, uid, month).get()));
+  return {
+    ...monthViewOf({ uid, month, ledger, ops: snap.docs.map((d) => d.data()), set: limits }),
+    refusals,
+    refusalsNote: 'counted, best-effort, outside the refused transaction: month_limit and paid_calls_stopped (refusals.js); every refusal is also logged as PLAYER_SPEND_REFUSED',
+  };
 }

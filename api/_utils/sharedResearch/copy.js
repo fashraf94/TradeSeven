@@ -50,6 +50,11 @@ export const SR_SERVER_COPY = Object.freeze({
   invalid_working_question: 'A question is 1 to 140 characters.',
   // the plan file (beta task 2.1): plan_no_choice, plan_not_finished, plan_limit, plan_stale, plan_not_found
   ...PLAN_REFUSAL_LINES,
+  // the player's monthly ledger (beta task 2.3, ruling 6): the two lines the founder approved, word for word. Neither
+  // carries a figure. month_limit: no room in the month for the step's maximum; research_paused: the master switch is
+  // stopped (or unreadable), or the ledger refused for a fault on our side (formSpend.js formSpendRefusalOf)
+  month_limit: "This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and reading, saving an idea and closing still work.",
+  research_paused: "I can't take research steps right now. Your form is kept as it is, and reading, saving an idea and closing still work.",
 });
 
 /** The line for a code; the generic line for one not listed. */

@@ -1,0 +1,383 @@
+// api/forge/shared-research.formSpend.route.test.js
+//
+// The research form's paid calls on the player's ledger, AT THE ROUTE (beta task 2.3, session 2), on the atomic
+// in-memory double run under the server SDK's rule that no read follows a write in a transaction (strictDb below), the
+// model, the search and the market reads as seams (no network). What is held:
+//   - every paid call is made with its reservation open: the mocked model and search each look, at the moment they are
+//     called, for the step's open reservation on the research_forms line, of the step's own kind; after the step, it is
+//     settled at the real charge;
+//   - a refused reservation answers the approved line (month_limit, research_paused) or the existing step_in_flight,
+//     makes no call and no search and writes nothing of the step; a refusal for no room or a stop is counted once,
+//     outside the transaction, and the answer never waits for it;
+//   - the step's request ceiling, in UTF-8 bytes, answers through the existing prompt_too_large path: no call, one log
+//     line of lengths only, the search settled;
+//   - the player's id is the signed-in one: a player id in the body is never read;
+//   - with the form's switch off, nothing under playerSpend is read or written.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { FieldValue } from 'firebase-admin/firestore';
+import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
+
+const state = vi.hoisted(() => ({
+  mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
+  turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], failGet: null, holdCount: null,
+}));
+vi.mock('../../src/config/sharedResearchFlags.js', () => ({
+  SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
+  get SHARED_RESEARCH_MODE() { return state.mode; },
+  SHARED_RESEARCH_BUILDER_MODES: Object.freeze(['off', 'on']),
+  get SHARED_RESEARCH_BUILDER_MODE() { return state.builder; },
+  SHARED_RESEARCH_QUESTIONS_MODES: Object.freeze(['off', 'on']),
+  get SHARED_RESEARCH_QUESTIONS_MODE() { return state.questions; },
+  SHARED_RESEARCH_UNIVERSE_MODES: Object.freeze(['off', 'founder', 'on']),
+  get SHARED_RESEARCH_UNIVERSE_MODE() { return state.universe; },
+  SHARED_RESEARCH_FORM_MODES: Object.freeze(['off', 'allowlist']),
+  get SHARED_RESEARCH_FORM_MODE() { return state.form; },
+}));
+vi.mock('../_utils/callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: () => state.allowlisted }));
+vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: () => true }));
+vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
+vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
+vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
+vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async () => true }));
+vi.mock('@vercel/functions', () => ({ waitUntil: (p) => p }));
+/** The step's reservations open in the store right now (the model and the search look at the moment they are called). */
+const openNow = () => [...state.env.store.keys()].filter((k) => /^playerSpend\/[^/]+\/ops\//.test(k)).map((k) => state.env.doc(k)).filter((op) => op.state === 'reserved');
+vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return {
+    ...real,
+    runTurn: async (args) => {
+      state.turns.push(args);
+      state.atCall.push(['model', openNow().map((op) => ({ uid: op.uid, purpose: op.purpose, line: op.line }))]);
+      const next = state.turnQueue.shift();
+      if (!next) throw new Error('test: no model answer queued');
+      return typeof next === 'function' ? next(args) : next;
+    },
+  };
+});
+vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return {
+    ...real,
+    retrieve: async (args) => {
+      state.retrievals.push(args);
+      state.atCall.push(['search', openNow().map((op) => ({ uid: op.uid, purpose: op.purpose, line: op.line }))]);
+      return state.retrievalQueue.shift() ?? { items: [], costDollars: 0, elapsedMs: 5, readAt: new Date().toISOString() };
+    },
+  };
+});
+vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
+  readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-09' }),
+  readEarningsDates: async () => ({ ok: true, dates: {} }),
+}));
+
+const { default: handler } = await import('./shared-research.js');
+const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
+const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
+const { formSpendOpIdOf } = await import('../_utils/sharedResearch/formSpend.js');
+const { reservePlayerSpend } = await import('../_utils/playerSpend/store.js');
+const { OPEN_MAX } = await import('../_utils/playerSpend/limits.js');
+const { usdOf, incurredChargeNanos } = await import('../_utils/playerSpend/money.js');
+const { ledgerWith, lineLimit, reserveLimit, argsOf, priced } = await import('../_utils/playerSpend/__fixtures__/spendFixtures.js');
+
+const UID = 'u1';
+const NOW = '2026-12-17T15:00:00.000Z';
+const LEDGER = `playerSpend/${UID}`;
+const SWITCH = 'playerSpendConfig/switch';
+const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
+const res = () => { const r = { statusCode: null, body: null }; r.status = (c) => { r.statusCode = c; return r; }; r.json = (b) => { r.body = b; return r; }; r.setHeader = () => r; return r; };
+const post = async (body) => { resetUidRateLimits(); const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
+const USAGE = { input: 8000, output: 900 };
+const turnOk = (output) => ({ ok: true, output, usage: USAGE, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03, stopReason: 'end_turn' });
+const READ_IDEA = () => ({ ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states a trend.' }, usage: { input: 300, output: 40 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 400, costUsd: 0.001, stopReason: 'end_turn' });
+const uuid = (n) => `9a8b7c6d-5e4f-4a3b-8c2d-${String(n).padStart(12, '0')}`;
+const ITEMS = [1, 2, 3].map((index) => ({
+  index, url: `https://news${index}.example.com/story-${index}`, title: `Story ${index}`, host: `news${index}.example.com`, publishedDate: '2026-12-01T00:00:00.000Z', highlights: [`Highlight ${index}`],
+}));
+const searched = (over = {}) => state.retrievalQueue.push({ items: ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString(), ...over });
+const FILL = () => turnOk({
+  findings: [
+    { tempId: 't1', kind: 'earnings_fact', fact: 'Deere reported fiscal fourth-quarter sales down 11 percent.', symbol: 'DE', company: 'Deere', item: 1, date: null },
+    { tempId: 't2', kind: 'coverage', fact: 'Caterpillar sells tractors and loaders that compete with Deere.', symbol: 'CAT', company: 'Caterpillar', item: 2, date: null },
+    { tempId: 't3', kind: 'relationship', fact: 'Eaton supplies electrical parts to Deere.', symbol: 'ETN', company: 'Eaton', item: 3, date: null },
+  ],
+  question: "Will Deere's sales to farmers keep falling through next year?",
+  fact: 't1',
+  wrongIf: { text: "Deere's shares fall more than 15% from today's close", check: 'price', direction: 'falls', percent: 15, date: null, figure: null, refs: ['t1'] },
+  peers: [
+    { name: 'Caterpillar', symbol: 'CAT', relation: 'competitor', why: 'Caterpillar competes with Deere for machine buyers.', ref: 't2' },
+    { name: 'Eaton', symbol: 'ETN', relation: 'supplier', why: 'Eaton supplies parts that go into Deere machines.', ref: 't3' },
+  ],
+  whatToCheck: "Whether Deere's orders from farmers keep falling.",
+  plain: 'Deere reported lower sales.',
+});
+const FIND = () => turnOk({
+  flow: { payers: [{ name: 'Microsoft', symbol: 'MSFT' }], bought: 'power gear for data centers', paid: [{ name: 'Eaton', symbol: 'ETN' }] },
+  premise: { state: 'not_applicable', ref: null, line: 'This is a general trend.' },
+  findings: [{ tempId: 't1', kind: 'relationship', fact: 'Eaton supplies switchgear to data center builders.', symbol: 'ETN', company: 'Eaton', item: 1, date: null }],
+  candidates: [{ name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', ifRight: 'gains', link: 't1' }],
+  context: [],
+  plain: 'Eaton is paid for the power gear.',
+});
+
+/** The server SDK's rule, which the double does not keep: in one transaction, no read after a write. */
+const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
+/**
+ * The double under the SDK's rule. Each transaction's operations are logged ([op, path]); `state.failGet` makes one
+ * path's read reject; the refusal count's write (outside any transaction) is recorded as sent, merge and increment
+ * included, and may be held (`state.holdCount`).
+ */
+function strictDb(db) {
+  return {
+    ...db,
+    collection: (name) => {
+      const c = db.collection(name);
+      if (name !== 'playerSpendRefusals') return c;
+      return { ...c, doc: (id) => ({ path: `${name}/${id}`, set: async (data, opts) => { state.counted.push({ path: `${name}/${id}`, data, opts }); if (state.holdCount) await state.holdCount; } }) };
+    },
+    runTransaction: (fn, opts) => db.runTransaction((tx) => {
+      let wrote = false;
+      const ops = [];
+      state.txs.push(ops);
+      const w = (op) => (ref, ...a) => { wrote = true; ops.push([op, ref.path]); return tx[op](ref, ...a); };
+      return fn({
+        ...tx,
+        get: (ref) => {
+          if (wrote) throw new Error(READ_AFTER_WRITE);
+          ops.push(['get', ref.path]);
+          if (state.failGet && ref.path === state.failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), { code: 14 }));
+          return tx.get(ref);
+        },
+        create: w('create'), set: w('set'), update: w('update'), delete: w('delete'),
+      });
+    }, opts),
+  };
+}
+
+const isSpend = (p) => typeof p === 'string' && p.startsWith('playerSpend');
+const opsOf = () => [...state.env.store.keys()].filter((k) => k.startsWith(`${LEDGER}/ops/`)).map((k) => state.env.doc(k));
+const sessionOf = (id) => state.env.doc(`sharedResearchSessions/${id}`);
+const settledCharge = ({ usage = USAGE, search = 0.005 } = {}) => usdOf(priced({ inputTokens: usage.input, outputTokens: usage.output }) + (search ? incurredChargeNanos(search) : 0));
+async function linesOf(fn) {
+  const lines = [];
+  const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation((...args) => { lines.push([m, args.join(' ')]); }));
+  try { return { out: await fn(), lines }; } finally { for (const s of spies) s.mockRestore(); }
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const openTicker = async (requestId = 'req-t') => (await post({ action: 'form', op: 'open', requestId, text: 'DE' })).body.session.sessionId;
+const openSentence = async (requestId = 'req-s') => (await post({ action: 'form', op: 'open', requestId, text: 'Data centers are running short of power.' })).body.session.sessionId;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOW));
+  const env = makeSrFirestore({ 'agents/agent-1': AGENT, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
+  Object.assign(state, {
+    mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, env, db: strictDb(env.db),
+    turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], txs: [], failGet: null, holdCount: null,
+  });
+});
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('the strict database (the go\'s proof)', () => {
+  it('a read after a write in one transaction fails; a read before it does not', async () => {
+    const ref = state.env.db.collection('scratch').doc('a');
+    await expect(state.db.runTransaction(async (tx) => { tx.set(ref, { n: 1 }); await tx.get(ref); })).rejects.toThrow(READ_AFTER_WRITE);
+    await expect(state.db.runTransaction(async (tx) => { await tx.get(ref); tx.set(ref, { n: 1 }); return 'ok'; })).resolves.toBe('ok');
+  });
+});
+
+describe('every paid call is made with its reservation open, and settled after (the go\'s items 1 and 4)', () => {
+  it('a ticker form\'s step: its search and its model call each made while the step\'s fill reservation is open; then settled at the real charge', async () => {
+    const id = await openTicker();
+    expect(opsOf()).toEqual([]); // opening a form is no paid call
+    searched();
+    state.turnQueue.push(FILL());
+    const r = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    const open = [{ uid: UID, purpose: 'form_fill', line: 'research_forms' }];
+    expect(state.atCall).toEqual([['search', open], ['model', open]]);
+    const [op] = opsOf();
+    expect(op).toMatchObject({
+      opId: formSpendOpIdOf({ sessionId: id, stepId: uuid(1), attempt: NOW }), uid: UID, sessionId: id, state: 'settled', closedBy: 'settle', chargeUsd: settledCharge(),
+    });
+    expect(state.env.doc(LEDGER).open).toEqual({});
+    // every transaction kept the SDK's rule, and none made more than one ledger call
+    for (const ops of state.txs) expect(ops.filter(([op, p]) => op === 'get' && p === LEDGER).length).toBeLessThanOrEqual(1);
+  });
+
+  it('a sentence form\'s read and its find: the read\'s call made under its read reservation (no search), the find\'s search and call under its find reservation; each settled', async () => {
+    const id = await openSentence();
+    state.turnQueue.push(READ_IDEA());
+    expect((await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(100) })).statusCode).toBe(200);
+    searched();
+    state.turnQueue.push(FIND());
+    expect((await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) })).statusCode).toBe(200);
+    expect(state.atCall).toEqual([
+      ['model', [{ uid: UID, purpose: 'form_read', line: 'research_forms' }]],
+      ['search', [{ uid: UID, purpose: 'form_find', line: 'research_forms' }]],
+      ['model', [{ uid: UID, purpose: 'form_find', line: 'research_forms' }]],
+    ]);
+    const ops = opsOf();
+    expect(ops.map((o) => [o.purpose, o.state, o.searches.count])).toEqual(expect.arrayContaining([['form_read', 'settled', 0], ['form_find', 'settled', 1]]));
+    expect(ops.find((o) => o.purpose === 'form_read').chargeUsd).toBe(settledCharge({ usage: { input: 300, output: 40 }, search: null }));
+    expect(state.env.doc(LEDGER).open).toEqual({});
+  });
+
+  it('a replay of a finished step and the reads make no reservation', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push(FILL());
+    await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
+    const before = JSON.stringify(opsOf());
+    const again = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
+    expect(again.statusCode).toBe(200);
+    expect(state.turns).toHaveLength(1);
+    expect(JSON.stringify(opsOf())).toBe(before);
+    expect(state.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+
+  it('a model error whose usage is not known leaves the reservation open (the sweep charges it); a cut-off reply with its usage is settled', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push({ ok: false, reason: 'model_error_529', usage: null, model: 'claude-sonnet-5-5', attempts: 2, elapsedMs: 900, costUsd: null, stopReason: null });
+    await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(opsOf().map((o) => o.state)).toEqual(['reserved']);
+    // the stale reservation stays open; the next step (a new attempt) reserves its own
+    searched();
+    state.turnQueue.push({ ...FILL(), ok: false, reason: 'output_cut_off', output: undefined, stopReason: 'max_tokens' });
+    vi.setSystemTime(new Date('2026-12-17T15:05:00.000Z'));
+    await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    const second = opsOf().find((o) => o.reservedAt === '2026-12-17T15:05:00.000Z');
+    expect(second).toMatchObject({ state: 'settled', chargeUsd: settledCharge() });
+  });
+});
+
+describe('a refused reservation (the go\'s item 3)', () => {
+  const fullOpen = async () => {
+    const db = state.env.db;
+    for (let i = 0; i < OPEN_MAX; i += 1) {
+      const r = await db.runTransaction((tx) => reservePlayerSpend(tx, db, argsOf({ opId: `o${i}`, nowIso: NOW, searches: 0, model: { ...argsOf().model, attempts: 1 } })));
+      expect(r.ok).toBe(true);
+    }
+  };
+  it.each([
+    ['no room left this month', { [LEDGER]: ledgerWith({ research_forms: [lineLimit('research_forms') + reserveLimit, reserveLimit] }) }, null, 429, 'month_limit', 'month_limit'],
+    ['the switch stopped', { [SWITCH]: { paidCalls: 'stopped' } }, null, 503, 'research_paused', 'paid_calls_stopped'],
+    ['a read of the switch that fails', {}, SWITCH, 503, 'research_paused', null],
+    ['the open list full', {}, 'full', 409, 'step_in_flight', null],
+  ])('%s: the line, no call, no search, nothing of the step written; counted only for no room or a stop', async (_, seed, setup, status, code, counted) => {
+    const id = await openTicker();
+    for (const [k, v] of Object.entries(seed)) state.env.store.set(k, structuredClone(v));
+    if (setup === 'full') await fullOpen();
+    else if (setup) state.failGet = setup;
+    const session = JSON.stringify(sessionOf(id));
+    const quota = JSON.stringify(state.env.doc(`sharedResearchQuota/${UID}`));
+    const opsBefore = JSON.stringify(opsOf());
+    const { out: r } = await linesOf(async () => { const x = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }); await tick(); return x; });
+    expect(r.statusCode).toBe(status);
+    expect(r.body).toEqual({ error: code, message: SR_SERVER_COPY[code] });
+    expect(JSON.stringify(r.body)).not.toMatch(/\$|\d/); // no figure of any kind in the answer
+    expect(state.turns).toEqual([]);
+    expect(state.retrievals).toEqual([]);
+    expect(JSON.stringify(sessionOf(id))).toBe(session); // no lastStep, no form
+    expect(JSON.stringify(state.env.doc(`sharedResearchQuota/${UID}`))).toBe(quota);
+    expect(JSON.stringify(opsOf())).toBe(opsBefore);
+    if (counted) {
+      expect(state.counted).toHaveLength(1);
+      const [c] = state.counted;
+      expect(c.path).toBe(`playerSpendRefusals/2026-12_${UID}`);
+      expect(c.opts).toEqual({ merge: true });
+      expect(c.data).toMatchObject({ v: 1, uid: UID, month: '2026-12', updatedAt: NOW });
+      expect(Object.keys(c.data.counts)).toEqual([counted]);
+      expect(c.data.counts[counted].isEqual(FieldValue.increment(1))).toBe(true);
+    } else {
+      expect(state.counted).toEqual([]);
+    }
+  });
+
+  it('the approved lines, word for word', () => {
+    expect(SR_SERVER_COPY.month_limit).toBe("This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and reading, saving an idea and closing still work.");
+    expect(SR_SERVER_COPY.research_paused).toBe("I can't take research steps right now. Your form is kept as it is, and reading, saving an idea and closing still work.");
+    expect(SR_SERVER_COPY.step_in_flight).toBe('A step is already running for this investigation.');
+  });
+
+  it('the count never delays the answer: a count write that never confirms leaves the answer as it was', async () => {
+    const id = await openTicker();
+    state.env.store.set(SWITCH, { paidCalls: 'stopped' });
+    state.holdCount = new Promise(() => {}); // never settles
+    const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(r.statusCode).toBe(503);
+    expect(r.body.error).toBe('research_paused');
+    expect(state.counted).toHaveLength(1);
+  });
+
+  it('a count write that fails is logged only: the answer is the same', async () => {
+    const id = await openTicker();
+    state.env.store.set(SWITCH, { paidCalls: 'stopped' });
+    state.holdCount = Promise.reject(new Error('UNAVAILABLE: the count failed'));
+    state.holdCount.catch(() => {});
+    const { out: r, lines } = await linesOf(async () => { const x = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }); await tick(); return x; });
+    expect(r.body).toEqual({ error: 'research_paused', message: SR_SERVER_COPY.research_paused });
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_REFUSAL_COUNT_FAILED'))).toHaveLength(1);
+  });
+});
+
+describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () => {
+  it('a request over 40,000 bytes: prompt_too_large through the existing path, no model call, one line of lengths only, the search settled', async () => {
+    const id = await openTicker();
+    // five items, each two highlights of three-byte characters: well under the character budget, far over in bytes
+    const wide = [1, 2, 3, 4, 5].map((index) => ({ ...ITEMS[0], index, url: `https://wide${index}.example.com/a`, host: `wide${index}.example.com`, highlights: ['\u0800'.repeat(1_500), '\u0800'.repeat(1_500)] }));
+    searched({ items: wide });
+    const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(r.statusCode).toBe(400);
+    expect(r.body).toEqual({ error: 'prompt_too_large', message: SR_SERVER_COPY.prompt_too_large });
+    expect(state.turns).toEqual([]);
+    expect(state.retrievals).toHaveLength(1);
+    const fired = lines.filter(([, l]) => l.includes('FORM_STEP_CEILING'));
+    expect(fired).toHaveLength(1);
+    expect(fired[0][1]).toMatch(/^\[shared-research\] FORM_STEP_CEILING fill: system \d+ \+ user \d+ bytes, over 40000$/);
+    expect(fired[0][1]).not.toContain('\u0800');
+    const [op] = opsOf();
+    expect(op).toMatchObject({ purpose: 'form_fill', state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)) });
+    expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+  });
+
+  it('a request just under it runs as before: the ceiling never fires on the form\'s ordinary steps', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push(FILL());
+    const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(r.statusCode).toBe(200);
+    expect(lines.filter(([, l]) => /FORM_(STEP|READ)_CEILING/.test(l))).toEqual([]);
+  });
+});
+
+describe('the player\'s id is the signed-in one (the go\'s item 7)', () => {
+  it('a player id in the body is never read: the reservation and the count are the signed-in player\'s', async () => {
+    const id = await openTicker();
+    searched();
+    state.turnQueue.push(FILL());
+    const r = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1), uid: 'u2', userId: 'u2', playerId: 'u2' });
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect([...state.env.store.keys()].filter(isSpend).every((k) => k === LEDGER || k.startsWith(`${LEDGER}/`))).toBe(true);
+    expect(opsOf()).toHaveLength(1);
+    // and a refusal is counted under the signed-in player
+    const other = await openTicker('req-t2');
+    state.env.store.set(SWITCH, { paidCalls: 'stopped' });
+    await linesOf(async () => { await post({ action: 'form', op: 'step', sessionId: other, stepId: uuid(2), uid: 'u2', userId: 'u2' }); await tick(); });
+    expect(state.counted.map((c) => [c.path, c.data.uid])).toEqual([[`playerSpendRefusals/2026-12_${UID}`, UID]]);
+  });
+});
+
+describe('dark: the form\'s switch off', () => {
+  it('a form step answers as an unknown action and nothing under playerSpend is read or written', async () => {
+    const id = await openTicker();
+    state.form = 'off';
+    state.txs.length = 0;
+    const r = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
+    expect(r.statusCode).toBe(400);
+    expect(state.txs.flat().filter(([, p]) => isSpend(p))).toEqual([]);
+    expect([...state.env.store.keys()].filter(isSpend)).toEqual([]);
+  });
+});

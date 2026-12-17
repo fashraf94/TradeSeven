@@ -647,7 +647,19 @@ describe('row 11 — ownership and the archetype boundary', () => {
     // the environment and nothing else: it imports nothing (pinned here), so no store is reachable through it.
     const FOUNDER_LIST = path.join(REPO, 'api', '_utils', 'practiceField', 'playerList.js');
     expect(specsOf(readReal(FOUNDER_LIST))).toEqual([]);
-    expect(reached.filter((f) => FORBIDDEN.some((d) => inside(f, d)) && f !== FOUNDER_LIST).map((f) => path.relative(REPO, f))).toEqual([]);
+    // Beta task 2.3, session 2: the form reserves and settles on the player's ledger (sharedResearch/store.js imports
+    // playerSpend/store.js), whose money helpers are spend.js's own, re-exported by playerSpend/money.js (session 1,
+    // ruling 8). So two more files under practiceField/ are reached: spend.js, pure arithmetic on figures handed in,
+    // and constants.js, which it reads one constant from. Neither is a store: their imports are pinned here, and
+    // neither reaches a Practice Field store, a book or Firestore (spend.js's two other imports are the price table
+    // and a src/ data file).
+    const SPEND_MONEY = path.join(REPO, 'api', '_utils', 'practiceField', 'spend.js');
+    const SPEND_CONSTANTS = path.join(REPO, 'api', '_utils', 'practiceField', 'constants.js');
+    expect(specsOf(readReal(SPEND_MONEY))).toEqual(['../../../src/data/practiceFieldSlots.js', '../modelPriceTable.js', './constants.js']);
+    expect(specsOf(readReal(SPEND_CONSTANTS))).toEqual([]);
+    expect(reached).toContain(SPEND_MONEY); // the exception is used: not vacuous
+    const ALLOWED = new Set([FOUNDER_LIST, SPEND_MONEY, SPEND_CONSTANTS]);
+    expect(reached.filter((f) => FORBIDDEN.some((d) => inside(f, d)) && !ALLOWED.has(f)).map((f) => path.relative(REPO, f))).toEqual([]);
     // Proven on a planted edge: a Shared Research module importing a Practice Field store is caught.
     const planted = new Map([[path.join(SR, 'zz.js'), "import { x } from './method.js';\nimport { y } from '../practiceField/ideaBook.js';"]]);
     const readPlanted = (f) => (planted.has(f) ? planted.get(f) : readReal(f));

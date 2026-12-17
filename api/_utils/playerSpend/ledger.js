@@ -34,14 +34,15 @@
 //     the replay of an open reservation, so a stop can never be stepped round by sending the same id again.
 //   - No result carries a dollar figure. Only the reader (monthViewOf) shows money, and it is for us, never a player.
 //
-// FOR THE CALLER (session 2 wires the research form; in session 1 nothing calls this)
-//   - The codes are the ledger's own; the form maps them to what the player is told. paid_calls_stopped: the approved
-//     research_paused line. month_limit: the approved month_limit line. open_full: the existing step_in_flight answer
-//     ("A step is already running for this investigation."), never admitted. The rest (op_id_conflict,
-//     op_already_closed, model_unpriced, pricing_unsupported, clock_behind_spend_month, spend_state_invalid) are
-//     faults on our side, not the player's: the form chooses their line in session 2, with no dollar figure.
+// FOR THE CALLER (session 2 wired the research form: sharedResearch/store.js and formSpend.js, the one caller)
+//   - The codes are the ledger's own; the form maps them to what the player is told (formSpend.js formSpendRefusalOf).
+//     paid_calls_stopped: the approved research_paused line. month_limit: the approved month_limit line. open_full:
+//     the existing step_in_flight answer ("A step is already running for this investigation."), never admitted. The
+//     rest (op_id_conflict, op_already_closed, model_unpriced, pricing_unsupported, clock_behind_spend_month,
+//     spend_state_invalid) are faults on our side, not the player's: the form shows the research_paused line for them,
+//     with no dollar figure.
 //   - A failed read of the master switch is not an answer: it throws, the caller's transaction fails, and no call is
-//     made. The form chooses what the player sees for it in session 2.
+//     made. The form shows the research_paused line for it (session 2, the go's item 3).
 //   - Usage is { inputTokens, outputTokens, cacheReadTokens?, cacheWriteTokens? }, exactly those keys. Any other shape
 //     (the model adapter's own { input, output }, for one) is unreadable and charged at the attempt's maximum, so the
 //     caller maps it.

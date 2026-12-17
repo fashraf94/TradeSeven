@@ -1,0 +1,391 @@
+// api/_utils/sharedResearch/store.spend.test.js
+//
+// The research form's four writers on the player's ledger (beta task 2.3, session 2), on the race double
+// (mandateFakeFirestore: buffered writes, atomic commits) with every transaction logged and held to the server SDK's
+// rule that no read follows a write (which the double does not keep). What is held:
+//   - beginStep reserves the step's maximum after every read and check and before its first write; a refusal (no room,
+//     a stop, a full open list, a ledger not as written, a failed read of the switch) throws the player's answer and
+//     writes nothing: no quota, no lastStep, no operation, no ledger; a replay never reserves; startedAt is written once,
+//     and the operation's id is the session's, the step's and that start time's;
+//   - recordStep, recordRead and failStep make ONE ledger call each, after the entries' reads and before the first
+//     write; a builder that throws still counts its gap and never changes the ledger; a settlement the ledger refuses
+//     never fails the write and never counts a gap; failStep releases, settles the search, settles the call, or leaves
+//     the reservation open, as the go's item 5 says;
+//   - given no `spend`, no writer reads or writes anything under playerSpend.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { makeMandateFakeDb } from '../__testsupport__/mandateFakeFirestore.js';
+import { beginStep, recordStep, recordRead, failStep } from './store.js';
+import { formSpendOpIdOf } from './formSpend.js';
+import { formDocs, sessionIdOf } from '../ideaPlans/__fixtures__/planForms.js';
+import { formReadOf, failedFormStep } from './form.js';
+import { formRouteOf } from './formRoute.js';
+import { exchangeOf } from './session.js';
+import { gameUniverse } from './companies.js';
+import { GAME_COMPANY_NAMES } from './gameCompanyNames.js';
+import { stepEventsOf, failedStepEventsOf, readEventsOf, IDEA_EVENTS_COLLECTION } from '../ideaEvents/model.js';
+import { FORM_SHAPE, FORM_INTENT } from '../../../src/constants/sharedResearch.js';
+import { reservePlayerSpend } from '../playerSpend/store.js';
+import { OPEN_MAX } from '../playerSpend/limits.js';
+import { usdOf, incurredChargeNanos } from '../playerSpend/money.js';
+import { ledgerWith, lineLimit, reserveLimit, argsOf, priced } from '../playerSpend/__fixtures__/spendFixtures.js';
+
+const UID = 'u1';
+const NOW = '2026-12-17T15:00:00.000Z';
+const LATER = '2026-12-17T15:01:00.000Z';
+const S = sessionIdOf(81);
+const STEP = '9a8b7c6d-5e4f-4a3b-8c2d-000000000001';
+const READ = '9a8b7c6d-5e4f-4a3b-8c2d-000000000100';
+const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
+const USAGE = { input: 8000, output: 900 };
+const TURN = { ok: true, output: null, usage: USAGE, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03 };
+const SEARCH = { items: [], costDollars: 0.005, elapsedMs: 300, readAt: NOW };
+const TALLY = { calls: 1, costDollars: 0.005, elapsedMs: 300 };
+const LEDGER = `playerSpend/${UID}`;
+const SWITCH = 'playerSpendConfig/switch';
+const opIdOf = (stepId = STEP, attempt = NOW) => formSpendOpIdOf({ sessionId: S, stepId, attempt });
+const opPath = (stepId = STEP, attempt = NOW) => `${LEDGER}/ops/${opIdOf(stepId, attempt)}`;
+const isSpend = (p) => typeof p === 'string' && p.startsWith('playerSpend');
+const isEvent = (p) => typeof p === 'string' && p.startsWith(`${IDEA_EVENTS_COLLECTION}/`);
+/** What the settled step cost, as the ledger charges it: the usage priced, and the search at its reported cost. */
+const charged = ({ usage = USAGE, search = 0.005 } = {}) => usdOf(priced({ inputTokens: usage.input, outputTokens: usage.output }) + (search === null ? 0 : incurredChargeNanos(search)));
+
+/** The server SDK's rule, which the double does not keep: in one transaction, no read after a write. */
+const READ_AFTER_WRITE = 'Firestore transactions require all reads to be executed before all writes.';
+/**
+ * The double, each transaction's operations logged in order (one list per attempt, each [op, path]) and held to the
+ * SDK's rule. `failGet`: a path whose read rejects, as a read the store could not answer.
+ */
+function logged(db, { failGet = null } = {}) {
+  const txs = [];
+  return {
+    txs,
+    _get: (p) => db._get(p),
+    _store: db._store,
+    collection: (...a) => db.collection(...a),
+    doc: (...a) => db.doc(...a),
+    runTransaction: (fn, opts) => db.runTransaction((tx) => {
+      const ops = [];
+      txs.push(ops);
+      return fn({
+        get: (ref) => {
+          if (ops.some(([op]) => op !== 'get')) throw new Error(READ_AFTER_WRITE);
+          ops.push(['get', ref.path]);
+          if (failGet && ref.path === failGet) return Promise.reject(Object.assign(new Error('UNAVAILABLE: the read failed'), { code: 14 }));
+          return tx.get(ref);
+        },
+        create: (ref, d) => { ops.push(['create', ref.path]); return tx.create(ref, d); },
+        set: (ref, d, o) => { ops.push(['set', ref.path]); return tx.set(ref, d, o); },
+        update: (ref, d) => { ops.push(['update', ref.path]); return tx.update(ref, d); },
+        delete: (ref) => { ops.push(['delete', ref.path]); return tx.delete(ref); },
+      });
+    }, opts),
+  };
+}
+/** Every stored document, by path, as JSON. */
+const snapshotOf = (db) => JSON.stringify([...db._store.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([p, e]) => [p, e.data]));
+/** A transaction's ledger calls: each one reads the ledger once, so its reads of the ledger are its calls. */
+const ledgerCallsIn = (ops) => ops.filter(([op, p]) => op === 'get' && p === LEDGER).length;
+/** In one transaction: every read before every write; the ledger's reads after every other read; its writes first. */
+function expectLedgerOrder(ops) {
+  const firstWrite = ops.findIndex(([op]) => op !== 'get');
+  const reads = ops.slice(0, firstWrite === -1 ? ops.length : firstWrite);
+  expect(ops.slice(reads.length).filter(([op]) => op === 'get'), JSON.stringify(ops)).toEqual([]);
+  const firstLedgerRead = reads.findIndex(([, p]) => isSpend(p));
+  expect(firstLedgerRead, JSON.stringify(ops)).toBeGreaterThan(-1);
+  // the writer's own reads and the entries' reads all come before the ledger's
+  expect(reads.slice(firstLedgerRead).filter(([, p]) => !isSpend(p)), JSON.stringify(ops)).toEqual([]);
+  // and the ledger's writes are the transaction's first writes
+  const writes = ops.slice(reads.length);
+  const lastLedgerWrite = writes.map(([, p]) => isSpend(p)).lastIndexOf(true);
+  expect(writes.slice(0, lastLedgerWrite + 1).every(([, p]) => isSpend(p)), JSON.stringify(ops)).toBe(true);
+}
+async function linesOf(fn) {
+  const lines = [];
+  const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation((...args) => { lines.push([m, args.join(' ')]); }));
+  try { return { out: await fn(), lines }; } finally { for (const s of spies) s.mockRestore(); }
+}
+afterEach(() => { vi.restoreAllMocks(); });
+
+const fillSpend = { kindOf: () => 'fill' };
+const readSpend = { kindOf: () => 'read' };
+const begin = (db, { stepId = STEP, spend = fillSpend, uid = UID, nowIso = NOW } = {}) => beginStep(db, { uid, sessionId: S, stepId, intent: FORM_INTENT, nowIso, shape: FORM_SHAPE, spend });
+const stepDb = (seed = {}) => logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }), ...seed }));
+const readDb = (seed = {}) => logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'no_choice' }), ...seed }));
+
+const STEP_EXCHANGE = exchangeOf({ who: 'partner', kind: 'step', text: 'Nothing new was found.', at: LATER, stepId: STEP, intent: FORM_INTENT, findingIds: [] });
+const stepBuilder = (session, after) => stepEventsOf({
+  userId: UID, session, after, kind: 'fill', stepId: STEP, attempt: session.lastStep.startedAt, at: LATER, turn: TURN, retrieval: TALLY, query: 'Deere orders',
+  checked: { removedSentences: [], linkChecks: [] },
+});
+const throwing = () => { throw new Error('test: the builder threw'); };
+const record = (db, { spend = { turn: TURN, search: SEARCH }, events = stepBuilder } = {}) => recordStep(db, {
+  uid: UID, sessionId: S, stepId: STEP, findings: [], summary: null, expectedRev: 0, turn: { elapsedMs: 900, usage: USAGE }, partnerExchange: STEP_EXCHANGE,
+  retrieval: TALLY, query: 'Deere orders', nowIso: LATER, formUpdate: (f) => ({ ...f, stepsUsed: f.stepsUsed + 1 }), events, spend,
+});
+const failBuilder = (session, after) => failedStepEventsOf({
+  userId: UID, session, after, kind: 'fill', stepId: STEP, attempt: session.lastStep.startedAt, at: LATER, reason: 'model_error_529', turn: TURN, retrieval: TALLY,
+});
+const fail = (db, { spend, events = failBuilder, reason = 'model_error_529', refundCall = false, deadlineMs } = {}) => failStep(db, {
+  uid: UID, sessionId: S, stepId: STEP, reason, nowIso: LATER, refundCall, ...(deadlineMs ? { deadlineMs } : {}),
+  formFailed: (f) => failedFormStep(f, { step: { stepId: STEP, pass: 2, kind: 'fill', searched: true, calls: 1, failed: reason, costUsd: 0.035, elapsedMs: 900, at: LATER }, nowIso: LATER }),
+  events, spend,
+});
+const names = { ...GAME_COMPANY_NAMES };
+const readOf = (f) => formReadOf(f, { ...formRouteOf({ sentence: f.input.text, turn: { ...TURN, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'An idea.' } }, universe: gameUniverse }), stepId: READ, calls: 1, costUsd: 0.001, elapsedMs: 400, at: LATER }, { names, nowIso: LATER });
+const read = (db, { turn = TURN, events = (s, after) => readEventsOf({ userId: UID, session: s, after, stepId: READ, attempt: s.lastStep.startedAt, at: LATER, turn, elapsedMs: 400 }) } = {}) => recordRead(db, {
+  uid: UID, sessionId: S, stepId: READ, turn: turn ? { ok: true, elapsedMs: 400, usage: turn.usage } : null, partnerExchange: null, refundCall: turn === null, nowIso: LATER,
+  formUpdate: readOf, events, spend: { turn },
+});
+
+describe('the strict wrapper keeps the server SDK\'s rule (the go\'s proof: a read after a write fails)', () => {
+  it('a transaction that writes, then reads, fails; nothing it wrote is kept', async () => {
+    const db = stepDb();
+    const before = snapshotOf(db);
+    await expect(db.runTransaction(async (tx) => {
+      tx.set(db.doc('scratch/a'), { a: 1 });
+      await tx.get(db.doc(LEDGER));
+    })).rejects.toThrow(READ_AFTER_WRITE);
+    expect(snapshotOf(db)).toBe(before);
+  });
+});
+
+describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
+  it('after every read and check, before the first write: the switch, the ledger and the operation read, then the operation created and the ledger set, then the quota and the session', async () => {
+    const db = stepDb();
+    const begun = await begin(db);
+    expect(begun.replay).toBe(false);
+    const [ops] = db.txs;
+    expect(ops).toEqual([
+      ['get', `sharedResearchSessions/${S}`], ['get', `researchWork/sr_${S}`], ['get', 'sharedResearchQuota/_global'], ['get', `sharedResearchQuota/${UID}`],
+      ['get', SWITCH], ['get', LEDGER], ['get', opPath()],
+      ['create', opPath()], ['set', LEDGER],
+      ['set', `sharedResearchQuota/${UID}`], ['set', 'sharedResearchQuota/_global'], ['update', `sharedResearchSessions/${S}`],
+    ]);
+    expectLedgerOrder(ops);
+    expect(db._get(opPath())).toMatchObject({ opId: opIdOf(), uid: UID, sessionId: S, line: 'research_forms', purpose: 'form_fill', state: 'reserved', reservedAt: NOW, searches: { count: 1 } });
+    expect(Object.keys(db._get(LEDGER).open)).toEqual([opIdOf()]);
+    // startedAt is the begin's own time, written once; the operation's id is built from it
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ stepId: STEP, status: 'running', startedAt: NOW });
+  });
+
+  it('the read reserves as a read: its own purpose and maximum, no search', async () => {
+    const db = readDb();
+    await begin(db, { stepId: READ, spend: readSpend });
+    expect(db._get(opPath(READ))).toMatchObject({ purpose: 'form_read', searches: { count: 0 }, model: { maxOutputTokens: 300, attempts: 2 } });
+  });
+
+  it('a replay (the same step id, completed) never reserves: no ledger read, no ledger write', async () => {
+    const db = stepDb();
+    await begin(db);
+    await record(db);
+    const before = snapshotOf(db);
+    const again = await begin(db, { nowIso: LATER });
+    expect(again.replay).toBe(true);
+    expect(db.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
+    expect(snapshotOf(db)).toBe(before);
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.startedAt).toBe(NOW);
+  });
+
+  it('the same step still running: refused step_in_flight before any ledger read; startedAt untouched', async () => {
+    const db = stepDb();
+    await begin(db);
+    await expect(begin(db, { nowIso: '2026-12-17T15:00:01.000Z' })).rejects.toMatchObject({ status: 409, code: 'step_in_flight' });
+    expect(db.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.startedAt).toBe(NOW);
+  });
+
+  it('a failed step run again: a new reservation under its new start time; the first, closed, is not touched', async () => {
+    const db = stepDb();
+    await begin(db);
+    await linesOf(() => fail(db, { spend: { turn: null, search: null }, reason: 'deadline', refundCall: true }));
+    const first = JSON.stringify(db._get(opPath()));
+    await begin(db, { nowIso: LATER });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ stepId: STEP, status: 'running', startedAt: LATER });
+    expect(db._get(opPath(STEP, LATER))).toMatchObject({ state: 'reserved', reservedAt: LATER });
+    expect(JSON.stringify(db._get(opPath()))).toBe(first);
+    expect(opIdOf(STEP, LATER)).not.toBe(opIdOf());
+  });
+
+  it('another player\'s session: refused as not found, before any ledger read (the uid is the owner-checked one)', async () => {
+    const db = stepDb();
+    await expect(begin(db, { uid: 'u2' })).rejects.toMatchObject({ status: 404, code: 'session_not_found' });
+    expect(db.txs.flat().filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+
+  const full = async (db) => {
+    for (let i = 0; i < OPEN_MAX; i += 1) {
+      const r = await db.runTransaction((tx) => reservePlayerSpend(tx, db, argsOf({ opId: `o${i}`, nowIso: NOW, searches: 0, model: { ...argsOf().model, attempts: 1 } })));
+      expect(r.ok).toBe(true);
+    }
+  };
+  it.each([
+    ['no room left this month', { [LEDGER]: ledgerWith({ research_forms: [lineLimit('research_forms') + reserveLimit, reserveLimit] }) }, null, { status: 429, code: 'month_limit', spendRefusal: 'month_limit' }],
+    ['the switch stopped', { [SWITCH]: { paidCalls: 'stopped' } }, null, { status: 503, code: 'research_paused', spendRefusal: 'paid_calls_stopped' }],
+    ['the switch malformed', { [SWITCH]: { paidCalls: 'runing' } }, null, { status: 503, code: 'research_paused', spendRefusal: 'paid_calls_stopped' }],
+    ['the ledger not as written', { [LEDGER]: { ...ledgerWith({}), uid: 'u2' } }, null, { status: 503, code: 'research_paused', spendRefusal: 'spend_state_invalid' }],
+    ['the open list full', {}, full, { status: 409, code: 'step_in_flight', spendRefusal: 'open_full' }],
+  ])('%s: refused with the player\'s answer, and nothing written (no quota, no lastStep, no operation, no ledger)', async (_, seed, setup, refusal) => {
+    const db = stepDb(seed);
+    if (setup) await setup(db);
+    const before = snapshotOf(db);
+    const { out, lines } = await linesOf(() => begin(db).then(() => null, (e) => e));
+    expect(out).toMatchObject(refusal);
+    expect(snapshotOf(db)).toBe(before);
+    expect(db.txs.at(-1).filter(([op]) => op !== 'get')).toEqual([]);
+    // the ledger logged its refusal, with its code and no figure
+    expect(lines.filter(([, l]) => /PLAYER_SPEND_REFUSED|PLAYER_SPEND_STATE_INVALID/.test(l))).toHaveLength(1);
+    expect(lines.map(([, l]) => l).join('\n')).not.toMatch(/\$|\d+\.\d+/);
+  });
+
+  it('a read of the switch that fails: refused with the research_paused line, never run, nothing written, one line logged', async () => {
+    const db = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete' }) }), { failGet: SWITCH });
+    const before = snapshotOf(db);
+    const { out, lines } = await linesOf(() => begin(db).then(() => null, (e) => e));
+    expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
+    expect(snapshotOf(db)).toBe(before);
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+  });
+
+  it('a refusal before the reservation (a closed session) reads no ledger', async () => {
+    const db = logged(makeMandateFakeDb({ 'agents/agent-1': AGENT, ...formDocs({ sessionId: S, kind: 'complete', status: 'closed' }) }));
+    await expect(begin(db)).rejects.toMatchObject({ status: 404 });
+    expect(db.txs.flat().filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+});
+
+describe('recordStep settles the step (the go\'s items 4 and 6)', () => {
+  it('ONE ledger call, after the entries\' reads and before the first write; settled at the real charge; the entries kept', async () => {
+    const db = stepDb();
+    await begin(db);
+    await record(db);
+    const ops = db.txs.at(-1);
+    expectLedgerOrder(ops);
+    expect(ledgerCallsIn(ops)).toBe(1);
+    expect(ops.filter(([op, p]) => op !== 'get' && isSpend(p))).toEqual([['update', opPath()], ['set', LEDGER]]);
+    // the entries were read before the ledger
+    expect(ops.findIndex(([, p]) => isEvent(p))).toBeLessThan(ops.findIndex(([, p]) => isSpend(p)));
+    expect(db._get(opPath())).toMatchObject({ state: 'settled', closedBy: 'settle', chargeUsd: charged(), attemptsMade: 1 });
+    expect(db._get(LEDGER).open).toEqual({});
+    expect([...db._store.keys()].filter(isEvent)).toHaveLength(1);
+    // entries keep their shape: no spend field on an entry
+    for (const p of [...db._store.keys()].filter(isEvent)) expect(JSON.stringify(db._get(p))).not.toMatch(/spend|chargeUsd|maxUsd/i);
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ startedAt: NOW, status: 'completed' });
+  });
+
+  it('a search whose cost is not known is charged its set-aside; a retried call, the first attempt at its maximum', async () => {
+    const db = stepDb();
+    await begin(db);
+    await record(db, { spend: { turn: { ...TURN, attempts: 2 }, search: { error: 'timeout' } } });
+    const op = db._get(opPath());
+    expect(op).toMatchObject({ state: 'settled', attemptsMade: 2 });
+    expect(op.chargeUsd).toBeGreaterThan(charged({ search: null }));
+  });
+
+  it('a builder that throws: one gap counted on the session, and the ledger settled as without it (a builder never changes the ledger)', async () => {
+    const a = stepDb();
+    await begin(a);
+    await linesOf(() => record(a, { events: throwing }));
+    const b = stepDb();
+    await begin(b);
+    await record(b);
+    expect(a._get(`sharedResearchSessions/${S}`).eventGaps).toBe(1);
+    expect(a._get(opPath())).toEqual(b._get(opPath()));
+    expect(a._get(LEDGER)).toEqual(b._get(LEDGER));
+    expectLedgerOrder(a.txs.at(-1));
+  });
+
+  it('a settlement the ledger refuses (no reservation was made): the step is recorded as without the ledger, no gap counted, one line logged', async () => {
+    const db = stepDb();
+    await begin(db, { spend: null });
+    const { lines } = await linesOf(() => record(db));
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep.status).toBe('completed');
+    expect(db._get(`sharedResearchSessions/${S}`).eventGaps ?? 0).toBe(0);
+    expect([...db._store.keys()].filter(isSpend)).toEqual([]);
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_REFUSED'))).toHaveLength(1);
+  });
+});
+
+describe('recordRead settles or releases the read', () => {
+  it('a read that made its call: settled at its usage, after the entries\' reads, before the first write', async () => {
+    const db = readDb();
+    await begin(db, { stepId: READ, spend: readSpend });
+    await read(db);
+    expectLedgerOrder(db.txs.at(-1));
+    expect(ledgerCallsIn(db.txs.at(-1))).toBe(1);
+    expect(db._get(opPath(READ))).toMatchObject({ state: 'settled', chargeUsd: charged({ search: null }) });
+  });
+  it('a read that made no call: released at no charge', async () => {
+    const db = readDb();
+    await begin(db, { stepId: READ, spend: readSpend });
+    await read(db, { turn: null });
+    expect(db._get(opPath(READ))).toMatchObject({ state: 'released', chargeUsd: 0 });
+    expect(db._get(LEDGER).open).toEqual({});
+  });
+});
+
+describe('failStep closes the reservation as the go\'s item 5 says', () => {
+  const failed = async (spend, opts = {}) => {
+    const db = stepDb();
+    await begin(db);
+    await linesOf(() => fail(db, { spend, ...opts }));
+    return db;
+  };
+  it('no model call and no search: released', async () => {
+    const db = await failed({ turn: null, search: null }, { reason: 'deadline', refundCall: true });
+    expect(db._get(opPath())).toMatchObject({ state: 'released', chargeUsd: 0 });
+  });
+  it('a search but no call: the search settled, never released', async () => {
+    const db = await failed({ turn: null, search: SEARCH }, { reason: 'prompt_too_large', refundCall: true });
+    expect(db._get(opPath())).toMatchObject({ state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)) });
+    expect(db._get(opPath()).chargeUsd).toBeGreaterThan(0);
+  });
+  it('a call with its usage known: settled at its charge', async () => {
+    const db = await failed({ turn: { ...TURN, ok: false, reason: 'output_cut_off' }, search: SEARCH });
+    expect(db._get(opPath())).toMatchObject({ state: 'settled', chargeUsd: charged() });
+  });
+  it('a call whose usage is not known (an abort, a model error): left open, for the sweep to charge its maximum', async () => {
+    const db = await failed({ turn: { ...TURN, ok: false, reason: 'aborted', usage: null }, search: SEARCH });
+    expect(db._get(opPath())).toMatchObject({ state: 'reserved' });
+    expect(Object.keys(db._get(LEDGER).open)).toEqual([opIdOf()]);
+    expect(db.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
+  });
+  it('ONE ledger call, after the entries\' reads (and a refund\'s quota reads) and before the first write', async () => {
+    for (const refundCall of [false, true]) {
+      const db = await failed({ turn: null, search: SEARCH }, { refundCall, reason: 'prompt_too_large' });
+      const ops = db.txs.at(-1);
+      expectLedgerOrder(ops);
+      expect(ledgerCallsIn(ops)).toBe(1);
+    }
+  });
+  it('a builder that throws: the gap counted, the reservation closed as without it', async () => {
+    const db = await failed({ turn: null, search: SEARCH }, { events: throwing, reason: 'prompt_too_large', refundCall: true });
+    expect(db._get(`sharedResearchSessions/${S}`).eventGaps).toBe(1);
+    expect(db._get(opPath())).toMatchObject({ state: 'settled' });
+  });
+  it('failStep itself failing (its write lost): the reservation stays open', async () => {
+    const inner = stepDb();
+    await begin(inner);
+    const lost = { ...inner, runTransaction: () => Promise.reject(new Error('UNAVAILABLE: the write failed')) };
+    await linesOf(() => fail(lost, { spend: { turn: null, search: null }, reason: 'deadline', refundCall: true }));
+    expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
+  });
+});
+
+describe('dark: given no spend, no writer reads or writes the ledger', () => {
+  it('beginStep, recordStep, failStep and recordRead, each without spend: nothing under playerSpend read or written', async () => {
+    const a = stepDb();
+    await begin(a, { spend: null });
+    await record(a, { spend: null });
+    const b = stepDb();
+    await begin(b, { spend: null });
+    await linesOf(() => fail(b, { spend: null }));
+    const c = readDb();
+    await begin(c, { stepId: READ, spend: null });
+    await recordRead(c, { uid: UID, sessionId: S, stepId: READ, turn: { ok: true, elapsedMs: 400, usage: USAGE }, partnerExchange: null, nowIso: LATER, formUpdate: readOf });
+    for (const db of [a, b, c]) {
+      expect(db.txs.flat().filter(([, p]) => isSpend(p))).toEqual([]);
+      expect([...db._store.keys()].filter(isSpend)).toEqual([]);
+    }
+  });
+});
