@@ -2,7 +2,7 @@
 
 **Build prompt:** "nightly prices and risk facts for the whole list", 16 December 2026. Phase 0 report `docs/audits/20261216_PHASE0_NIGHTLY_BARS.md`. The founder's rulings Q-1 to Q-13 and "GO for session 1 only" came the same evening.
 
-**Branch:** `claude/nightly-bars`, cut from `origin/main` at `6d0d9822`. `origin/main` was fetched again before the final checks and was still `6d0d9822`.
+**Branch:** `claude/nightly-bars`, cut from `origin/main` at `6d0d9822`. While the first final suite ran, main moved to `258f00d4` (#1192, the event record: 11 files, none of them shared with this branch). It was merged in cleanly at `fecbd4d92`, and every final check was run again on that merge commit.
 
 **Why a full review:** the branch is over BUILD_RULES §2's threshold (10 files or 1,500 lines). So the review was multi-lens and adversarial, every finding went to a refuter, it was mutation-checked, and `vite build` ran explicitly.
 
@@ -16,9 +16,9 @@
 | CONFIRMED / PARTLY / REFUTED | 17 CONFIRMED, 16 PARTLY, 4 REFUTED (table below). |
 | Fixed | 27, in `6539cd885`. The rest are reported, with the reason, under "Not fixed". |
 | Mutation battery | 140 planted on the fixed code. 112 killed, 24 survived, 4 equivalent. Each survivor got a row and was planted again: every one is now killed, the two race mutants on the emulator. The reviewers found 5 more defects in the fixes; all are fixed. |
-| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On `1014684bb`: **exit 0. Test Files 1,836 passed, 16 skipped (1,852). Tests 46,449 passed, 231 skipped (46,680).** 540 s. Every file of the task was collected and passed. |
-| Emulator suite (`npm run test:rules`) | On `1014684bb`: exit 0, 51 files, 937 tests. `dailyBarsStore` 11 of 11; `dailyBarsDenials` 26 of 26. |
-| Lint gate; `vite build` | On `1014684bb`: the lint gate is clean. The build's 65 assets, the CSS included, are byte-identical to main's. |
+| Full suite (WSL, Node 20.20.2, TZ=UTC, 8 workers) | On the merge commit `fecbd4d92`: **exit 0. Test Files 1,840 passed, 16 skipped (1,856). Tests 46,579 passed, 231 skipped (46,810).** 448 s. On `1014684bb` before the merge it was also exit 0, with 1,836 files passed and 16 skipped (1,852), and every file of the task was collected and passed. |
+| Emulator suite (`npm run test:rules`) | On `fecbd4d92`, and on `1014684bb` before it: exit 0, 51 files, 937 tests. `dailyBarsStore` 11 of 11; `dailyBarsDenials` 26 of 26. |
+| Lint gate; `vite build` | On `fecbd4d92`: the lint gate is clean. The build's 65 assets, the CSS included, are byte-identical to main's own build at `258f00d4`. |
 
 ## The findings, the refuters' verdicts, and what was done
 
@@ -145,16 +145,17 @@ Two mutation reviewers worked on fresh archives of `6539cd885` (the fixes above)
 
 ## The tail
 
-Every check ran on `1014684bb`, the code as pushed. The only commit after it fills in this report.
+Every check ran twice. The first round was on `1014684bb`, the branch alone. The second was on `fecbd4d92`, the branch merged with main at `258f00d4`, which is the tree GitHub's checks test. The only commit after the merge fills in this report.
 
-- **`origin/main`** was fetched again before the push. It was still `6d0d9822`, so nothing was merged in.
-- **Full suite:** WSL, a private worktree at `1014684bb`. The install matches the lockfile (`6d01297094c2`). Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under the shared suite lock.
-  - Exit 0. Test Files: 1,836 passed, 16 skipped (1,852). Tests: 46,449 passed, 231 skipped (46,680).
-- **Emulator suite:** exit 0, 51 files, 937 tests.
-- **Lint gate:** clean.
-- **`vite build`:** the asset list (hash, size, name) is identical to main's at `6d0d9822`: 65 assets, the one CSS file `index-DXxojBT9.css` included.
+- **`origin/main`** was fetched again before the push and was still `258f00d4`.
+- **Full suite:** WSL, a private worktree. The install matches the lockfile (`6d01297094c2`). Node 20.20.2, `TZ=UTC`, `--maxWorkers=8`, under the shared suite lock.
+  - `fecbd4d92`: exit 0. Test Files 1,840 passed, 16 skipped (1,856). Tests 46,579 passed, 231 skipped (46,810).
+  - `1014684bb`: exit 0. Test Files 1,836 passed, 16 skipped (1,852). Tests 46,449 passed, 231 skipped (46,680).
+- **Emulator suite:** exit 0 on both: 51 files, 937 tests.
+- **Lint gate:** clean on both.
+- **`vite build`:** on `fecbd4d92`, the asset list (hash, size, name) is identical to main's own build at `258f00d4`. On `1014684bb`, it is identical to main's at `6d0d9822`. Each is 65 assets, with the one CSS file `index-DXxojBT9.css`.
 - **The game untouched (§3.5):**
   - `git diff origin/main...HEAD` over the rankings job, the evidence sweep, `setupEvaluator/`, `setupEvidence/`, the row mapper, the calendar, the lists and the indicator code is empty.
-  - The static import closure of `compute-rankings.js`, `setup-evidence-sweep.js` and `setupEvaluator/` is 33 files, with none unresolved. **None of the 39 files this branch changes is in it.**
+  - The static import closure of `compute-rankings.js`, `setup-evidence-sweep.js` and `setupEvaluator/` is 33 files, with none unresolved. **None of the 39 files this branch changes is in it** (checked on `1014684bb`; the merge adds only #1192's files).
   - The 21 golden and sweep test files ran in WSL on main and on the branch (`6539cd885`): 914 rows, and every one passed on both. The only name that differs between the two runs is one row whose title prints the current time.
 - **The switch off:** the real cron, unmocked, answers `{ skipped: true }`, with spies set before any module of the graph is imported. It takes no Firebase handle, makes no request, never reads the key, and prints nothing.
