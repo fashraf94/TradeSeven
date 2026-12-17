@@ -52,7 +52,7 @@ Each claim is marked VERIFIED (a row, a command or a count shown here checked it
 | `firestore.rules` | One deny block, `playerSpendRefusals/{docId}`. |
 | `test/rules/playerSpendDenials.rules.mjs` | The count's denials, the owner included, with a positive control. |
 | `api/_utils/compositionProtectedStoresScan.js`, `...Allowlist.json` | `playerSpendRefusals` listed, its one write site counted; the ledger's note rewritten for session 2. |
-| Tests | 4 new files, 135 rows: `formSpend.test.js` 16, `store.spend.test.js` 49, `shared-research.formSpend.route.test.js` 29, `refusals.test.js` 14 (each `it`; `it.each` tables count their cases). Changed: `playerSpend/store.test.js` (2 rows, each run on both doubles, and one row's expectation), `dark.test.js` (+1 row, the census by module), the `planOff` golden (+1 row; the golden file itself unchanged), `kb1.route.test.js` (row 11), `ideaEvents/store.test.js` (the event census's one line), `test/rules/playerSpendDenials.rules.mjs` (the count's denials). |
+| Tests | 4 new files, 108 rows: `formSpend.test.js` 16, `store.spend.test.js` 49, `shared-research.formSpend.route.test.js` 29, `refusals.test.js` 14 (the full suite's own count per file at `ddae84108`). Changed: `playerSpend/store.test.js` (2 rows, each run on both doubles, and one row's expectation), `dark.test.js` (+1 row, the census by module), the `planOff` golden (+1 row; the golden file itself unchanged), `kb1.route.test.js` (row 11), `ideaEvents/store.test.js` (the event census's one line), `test/rules/playerSpendDenials.rules.mjs` (the count's denials). |
 
 ## 1. Every paid call is reserved before it is made (item 1)
 
