@@ -355,6 +355,19 @@ describe('recordRead settles or releases the read', () => {
     expectLedgerOrder(db.txs.at(-1));
     expect(ledgerCallsIn(db.txs.at(-1))).toBe(1);
     expect(db._get(opPath(READ))).toMatchObject({ state: 'settled', chargeUsd: charged({ search: null }) });
+    expect(db._get(`sharedResearchSessions/${S}`).lastStep).toMatchObject({ stepId: READ, status: 'completed', startedAt: NOW });
+  });
+  it('a builder that throws: one gap counted on the session, and the ledger settled as without it', async () => {
+    const a = readDb();
+    await begin(a, { stepId: READ, spend: readSpend });
+    await linesOf(() => read(a, { events: throwing }));
+    const b = readDb();
+    await begin(b, { stepId: READ, spend: readSpend });
+    await read(b);
+    expect(a._get(`sharedResearchSessions/${S}`).eventGaps).toBe(1);
+    expect(a._get(opPath(READ))).toEqual(b._get(opPath(READ)));
+    expect(a._get(LEDGER)).toEqual(b._get(LEDGER));
+    expectLedgerOrder(a.txs.at(-1));
   });
   it('a read that made no call: released at no charge', async () => {
     const db = readDb();

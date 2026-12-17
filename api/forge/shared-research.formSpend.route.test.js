@@ -277,7 +277,7 @@ describe('a refused reservation (the go\'s item 3)', () => {
     const session = JSON.stringify(sessionOf(id));
     const quota = JSON.stringify(state.env.doc(`sharedResearchQuota/${UID}`));
     const opsBefore = JSON.stringify(opsOf());
-    const { out: r } = await linesOf(async () => { const x = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }); await tick(); return x; });
+    const { out: r, lines } = await linesOf(async () => { const x = await post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }); await tick(); return x; });
     expect(r.statusCode).toBe(status);
     expect(r.body).toEqual({ error: code, message: SR_SERVER_COPY[code] });
     expect(JSON.stringify(r.body)).not.toMatch(/\$|\d/); // no figure of any kind in the answer
@@ -296,6 +296,8 @@ describe('a refused reservation (the go\'s item 3)', () => {
       expect(c.data.counts[counted].isEqual(FieldValue.increment(1))).toBe(true);
     } else {
       expect(state.counted).toEqual([]);
+      // never handed to the count at all: the count's own refusal of an uncounted code would log a line
+      expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_REFUSAL_COUNT'))).toEqual([]);
     }
   });
 
