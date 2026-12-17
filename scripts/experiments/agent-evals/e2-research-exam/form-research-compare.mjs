@@ -12,11 +12,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formChangesOf } from './formCounts.mjs';
 import { formChangesMarkdown } from './formReport.mjs';
-import { FORM_RESEARCH_BEFORE, FORM_RESEARCH_SITTINGS } from './formDefinitions.mjs';
+import { FORM_RESEARCH_BEFORE, FORM_RESEARCH_SITTINGS, FORM_RECORD } from './formDefinitions.mjs';
 
 const readJson = (folder, file) => JSON.parse(readFileSync(path.join(folder, file), 'utf8'));
 /** A folder's records, never its first tries (records/<case>-r<run>.json). */
-export const recordsOf = (folder) => readdirSync(path.join(folder, 'records')).filter((f) => /^[A-Z]\d-r[12]\.json$/.test(f)).sort().map((f) => readJson(path.join(folder, 'records'), f));
+export const recordsOf = (folder) => readdirSync(path.join(folder, 'records')).filter((f) => FORM_RECORD.test(f)).sort().map((f) => readJson(path.join(folder, 'records'), f));
 
 /**
  * The two folders, checked: `now` holds a research-list sitting, `before` holds the real run of the sitting that pack ran

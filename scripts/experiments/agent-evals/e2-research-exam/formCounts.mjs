@@ -62,10 +62,14 @@ export function causeOf(rec, form) {
   const stop = String(rec.stop ?? '');
   if (stop === 'no_candidate') {
     if (form?.premise?.state === 'not_shown' || form?.premise?.state === 'stale') return { cause: 'no candidate: the premise', detail: form.premise.state };
-    if (form?.blocked === 'no_listed_company') return { cause: 'no candidate: no listed company is paid', detail: null };
+    // a direction's honest end in its own words (review DWB-3)
+    if (form?.blocked === 'no_listed_company') return { cause: form.route?.kind === 'direction' ? 'no candidate: no listed company was found selling into the area' : 'no candidate: no listed company is paid', detail: null };
     return { cause: 'no candidate: none supported', detail: (form?.context ?? []).map((c) => `${c.symbol ?? c.name}:${c.reason}`).join(', ') || null };
   }
   if (!form) return { cause: 'no form read', detail: stop || null };
+  // beta task 1.5, session 2 (review DWB-3): a form the read routed none was never researched: it is not a field that
+  // could not be verified
+  if (form.blocked === 'not_researchable') return { cause: 'no research: the read routed it none', detail: form.route?.noneKind ?? null };
   if (form.state === 'incomplete') {
     if (form.match && form.match.ok === false) return { cause: `the match check: ${form.match.failedField}`, detail: form.match.reason };
     const open = Object.entries(form.fields ?? {}).filter(([, v]) => v?.state !== 'filled').map(([k, v]) => `${k} (${v?.reason ?? 'no reason'})`);
@@ -83,6 +87,7 @@ export function linkHowOf(x) {
   if (x?.support === 'earlier_finding') return 'an earlier finding';
   if (x?.linkFound === 'find_step') return 'the find step';
   if (x?.linkFound === 'link_step') return x.nullLink ? 'the link step, named with no link' : 'the link step, after a link that did not hold';
+  if (x?.linkFound === 'area_step') return 'the area step'; // beta task 1.5: a direction's first step
   return 'not recorded (the first words)';
 }
 
@@ -119,7 +124,11 @@ export function formFactsOf(rec) {
   const form = rec.final?.form ?? null;
   const candidates = form?.candidates ?? [];
   const context = form?.context ?? [];
-  const cardNames = uniq(candidates.map((x) => x.symbol));
+  // beta task 1.5, session 2 (review DWB-3): a form the read routed one_company puts the company forward as its choice
+  // (`by: 'sentence'`), with no candidate: the names it puts forward are that company, so the trap and no-candidate bars
+  // see it. A form with no such route reads exactly as before
+  const routedChoice = rec.read?.route?.kind === 'one_company' && form?.choice?.by === 'sentence' ? form.choice.symbol : null;
+  const cardNames = uniq([...candidates.map((x) => x.symbol), routedChoice]);
   const sellers = c?.sellers ?? [];
   const traps = c?.traps ?? [];
   const kept = keptFindingsOf(rec);
@@ -479,7 +488,7 @@ export function formExtrasOf(facts) {
 
 const TYPES_SHOULD_COMPLETE = Object.freeze(['clear_seller', 'buyer_trap']);
 /** Met, not met, or not settled, for a bar met at or above `min`, or at or under `max`, with `nc` forms not counted. */
-function settleOf({ count, nc, min = null, max = null }) {
+export function settleOf({ count, nc, min = null, max = null }) {
   if (max !== null) return count > max ? 'not met' : count + nc <= max ? 'met' : NOT_SETTLED;
   return count >= min ? 'met' : count + nc < min ? 'not met' : NOT_SETTLED;
 }

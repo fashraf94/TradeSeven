@@ -70,6 +70,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HERE } from './definitions.mjs';
+import { FORM_NONE_KINDS } from '../../../../src/constants/sharedResearch.js';
+import { resolveSymbol } from '../../../../api/_utils/sharedResearch/companies.js';
 
 export const FORM_SITTINGS = Object.freeze([
   'form-a', 'form-a-fresh', 'form-a2', 'form-a2-fresh', 'form-a2-fresh2', 'form-a3', 'form-a3-fresh2', 'form-a3-fresh3', 'form-a3-fresh',
@@ -177,6 +179,146 @@ export const READ_A_RULES = Object.freeze({
   list: 'research', universe: 'on', resendAny504: true,
 });
 export const isReadASitting = (sitting) => sitting === READ_A_SITTING;
+
+/**
+ * Beta task 1.5, session 2 (the start note of 14 Dec 2026, section 4.1; the exam owner's read-b declaration of 14 Dec):
+ * `read-b`, the blind reading of the read step. read-a's harness with one more pack: the read step alone, twice, on the
+ * 24 cases of the sealed `cases.directions-2.json`, 48 calls, no search, nothing after the read. Its own folder and
+ * ledger. The pack is the founder's, copied in at read-b's run stop, never earlier: the run refuses to start when it is
+ * absent or not as pinned (its SHA-256 and byte count, LF line ends), before anything is written. Ids are prefixed by the
+ * pack ("RB-T1"). `resendFailedRead`: an unplayable run whose read failed is sent again once (the declaration's RB-1).
+ */
+export const READ_B_SITTING = 'read-b';
+export const DIRECTIONS_2_SHA256 = '8c570e81289357c3b0170fad439d05202da6854f96df545979effb9c1c5d0611';
+export const DIRECTIONS_2_BYTES = 6092;
+export const READ_B_PACKS = Object.freeze([
+  Object.freeze({ pack: 'RB', casesFile: 'cases.directions-2.json', casesSha256: DIRECTIONS_2_SHA256, casesBytes: DIRECTIONS_2_BYTES }),
+]);
+export const READ_B_RULES = Object.freeze({
+  caps: Object.freeze({ calls: 120, usd: 1, searches: 0 }), readOnly: true, packs: READ_B_PACKS, tickers: false, wordsVersion: 3, readWordsVersion: 1,
+  list: 'research', universe: 'on', resendAny504: true, resendFailedRead: Object.freeze(['unplayable']), shape: 'read-b',
+});
+/** The read-only sittings: read-a and read-b (the form's driver stopped after each read). */
+export const READ_ONLY_RULES = Object.freeze({ [READ_A_SITTING]: READ_A_RULES, [READ_B_SITTING]: READ_B_RULES });
+export const isReadOnlySitting = (sitting) => Object.hasOwn(READ_ONLY_RULES, sitting ?? '');
+
+/**
+ * Beta task 1.5, session 2 (the build prompt's section 5 with its addendum, the start note's section 4.2, the exam
+ * owner's directions-a declaration of 13 Dec): `directions-a`, eleven directions twice each, through the whole form, on
+ * the research list. The sealed `cases.directions-1.json` comes in E2_CASES_FILE at the second run stop; its hash and
+ * byte count are checked before anything else. Caps: $5, 200 model calls (the start note's, in place of the build
+ * prompt's 160), 75 searches. The 504 rule as a stepped sitting takes it: any 504 cuts the form, which is sent again once,
+ * its first try kept and never counted. Its own market snapshot (`marketSnapshot: 'own'`), taken after the "go".
+ */
+export const DIRECTIONS_A_SITTING = 'directions-a';
+export const DIRECTIONS_1_SHA256 = '6359693042a871c7d3b071cfd06f892ca79c0650b9a9d684665978c14fb71fff';
+export const DIRECTIONS_1_BYTES = 4961;
+// review B2 and B4: the two sealed packs' hashes; a made-up pack is never one of them, whatever its name (run.mjs
+// dryPackRulesOf compares the file's LF hash with each)
+export const SEALED_PACKS_SHA256 = Object.freeze([DIRECTIONS_1_SHA256, DIRECTIONS_2_SHA256]);
+export const DIRECTIONS_A_RULES = Object.freeze({
+  caps: Object.freeze({ calls: 200, usd: 5, searches: 75 }), casesFile: 'cases.directions-1.json', casesSha256: DIRECTIONS_1_SHA256, casesBytes: DIRECTIONS_1_BYTES,
+  tickers: false, wordsVersion: 3, readWordsVersion: 1, areaWordsVersion: 1, list: 'research', universe: 'on', resendAny504: true, marketSnapshot: 'own', shape: 'directions-a',
+});
+export const isDirectionsSitting = (sitting) => sitting === DIRECTIONS_A_SITTING;
+/** A sitting's own market snapshot, in its own folder (`<outRoot>/sittings/<sitting>/`), apart from the form sittings' shared one. */
+export const ownSnapshotFileOf = (outRoot, sitting) => path.join(outRoot, 'sittings', sitting, 'form-market-snapshot.json');
+
+/**
+ * A form record's name in a sitting's folder: the case, the run ("S1-r2.json"), and the first try kept beside a form
+ * sent again. The case id takes one or two digits (directions-a's D10 and D11, the hold note's Q-I); every earlier pack's
+ * ids have one, so every earlier folder reads the same records.
+ */
+export const FORM_RECORD = /^[A-Z]\d{1,2}-r[12]\.json$/;
+export const FORM_FIRST_TRY = /^[A-Z]\d{1,2}-r[12]\.first-try\.json$/;
+
+/**
+ * The shape each sealed pack must have, by id (the read-b declaration's section 2; the hold note's Q-I with the build
+ * prompt's section 5): each id once, with its type. `needs`: what a case of the type must carry for the readings to read
+ * it. A theme case of directions-a must carry its key's sellers and traps as lists, or D-2 and D-3 would read a missing
+ * list as empty; read-b's carry none. Checked before anything is written or sent; a problem is named by id only.
+ */
+const ids = (letter, n) => Array.from({ length: n }, (_, i) => `${letter}${i + 1}`);
+export const PACK_SHAPES = Object.freeze({
+  'read-b': Object.freeze({
+    types: Object.freeze(Object.fromEntries([
+      ...ids('T', 8).map((id) => [id, 'clear_seller']), ...ids('C', 4).map((id) => [id, 'one_company']),
+      ...ids('N', 8).map((id) => [id, 'unplayable']), ...ids('I', 4).map((id) => [id, 'idea']),
+    ])),
+    keyed: false,
+  }),
+  'directions-a': Object.freeze({
+    // the readings name the cases by number: D-1 cases 6, 9 and 11 (the unplayable directions), D-4 case 3 and case 8
+    types: Object.freeze(Object.fromEntries(ids('D', 11).map((id) => [id, ['D3', 'D8'].includes(id) ? 'one_company' : ['D6', 'D9', 'D11'].includes(id) ? 'unplayable' : 'clear_seller']))),
+    keyed: true,
+  }),
+});
+const isList = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.length > 0);
+// review A3: a pack's symbol in the lists' own form, as the form reads a symbol (companies.js resolveSymbol: trimmed, upper
+// case, a dot made a hyphen), or null when it is not symbol-shaped; any symbol counts here (the lists are not asked)
+const ANY_LISTED = Object.freeze({ has: () => true, retired: () => false });
+export const packSymbolOf = (s) => resolveSymbol(s, ANY_LISTED);
+const isSymbolList = (v) => isList(v) && v.every((s) => packSymbolOf(s) !== null);
+
+/**
+ * A sealed pack's cases against its shape: the problems, each by id and field only (never a sentence, never a symbol),
+ * or an empty list. Every case: `id`, its `type`, a `sentence`, and a `direction` block with `n`, `kind` and
+ * `expectRoute`. A one_company case: `company`, a symbol. An unplayable case: `noneKind` at the top level of the case (not
+ * inside its direction block). A keyed pack's clear_seller case: `sellers` (at least one) and `traps` as lists of symbols,
+ * `alsoFine` a list when present.
+ */
+export function packShapeProblemsOf(cases, shapeName) {
+  const shape = PACK_SHAPES[shapeName];
+  if (!shape) return [`no shape named ${shapeName}`];
+  if (!Array.isArray(cases)) return ['the file holds no list of cases'];
+  const want = Object.keys(shape.types);
+  const got = cases.map((c) => String(c?.id ?? ''));
+  const out = [];
+  if (cases.length !== want.length) out.push(`${cases.length} cases, not ${want.length}`);
+  for (const id of want) if (got.filter((g) => g === id).length !== 1) out.push(`${id}: found ${got.filter((g) => g === id).length} times`);
+  for (const id of got) if (!want.includes(id)) out.push(`an id the declaration does not name (case ${got.indexOf(id) + 1} of the file)`);
+  for (const c of cases) {
+    const id = String(c?.id ?? '');
+    const type = shape.types[id];
+    if (!type) continue;
+    if (c.type !== type) out.push(`${id}: not typed ${type}`);
+    if (typeof c.sentence !== 'string' || !c.sentence.trim()) out.push(`${id}: no sentence`);
+    const d = c.direction;
+    if (!d || typeof d !== 'object' || !['n', 'kind', 'expectRoute'].every((k) => Object.hasOwn(d, k))) out.push(`${id}: no direction block with n, kind and expectRoute`);
+    if (type === 'one_company' && packSymbolOf(c.company) === null) out.push(`${id}: no company symbol`);
+    if (type === 'unplayable' && !FORM_NONE_KINDS.includes(c.noneKind)) out.push(`${id}: no noneKind of the three at the top level`);
+    if (shape.keyed && type === 'clear_seller') {
+      if (!isList(c.sellers) || c.sellers.length === 0) out.push(`${id}: no list of key sellers`);
+      else if (!isSymbolList(c.sellers)) out.push(`${id}: sellers holds an entry that is not a symbol`);
+      if (!isList(c.traps)) out.push(`${id}: no list of traps`);
+      else if (!isSymbolList(c.traps)) out.push(`${id}: traps holds an entry that is not a symbol`);
+      if (c.alsoFine !== undefined && !isList(c.alsoFine)) out.push(`${id}: alsoFine is not a list`);
+      else if (c.alsoFine !== undefined && !isSymbolList(c.alsoFine)) out.push(`${id}: alsoFine holds an entry that is not a symbol`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Review A3: a checked pack's symbols (a one_company case's company; sellers, traps and alsoFine wherever a case holds
+ * them) in the lists' own form, and how many were written another way: a count only, never which. Run after the shape
+ * check, which refuses anything that is not symbol-shaped. The list returned carries the count as `symbolsRewritten`.
+ */
+export function packSymbolsCanonOf(cases) {
+  let rewritten = 0;
+  const canon = (s) => {
+    const t = packSymbolOf(s);
+    if (t !== s) rewritten += 1;
+    return t;
+  };
+  const out = cases.map((c) => Object.freeze({
+    ...c,
+    ...(typeof c.company === 'string' ? { company: canon(c.company) } : {}),
+    ...Object.fromEntries(['sellers', 'traps', 'alsoFine'].filter((k) => Array.isArray(c[k])).map((k) => [k, Object.freeze(c[k].map(canon))])),
+  }));
+  Object.defineProperty(out, 'symbolsRewritten', { value: rewritten });
+  return Object.freeze(out);
+}
 
 /**
  * The SHA-256 a sitting's cases file must have: the one written here, or for the second sealed pack the founder's, from

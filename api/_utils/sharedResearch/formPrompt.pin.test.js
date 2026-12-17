@@ -46,8 +46,9 @@ const linking = (universe) => ({
   pending: [{ name: 'Eaton Corporation PLC', symbol: 'ETN', role: 'Supplier' }],
 });
 /** A ticker form the price-close rule reopened: its question and fact filled, its wrong-if emptied, its peers still open. */
-const reopened = (symbol, universe) => {
-  const f = ticker(symbol, universe);
+const reopened = (symbol, universe) => reopenedOf(ticker(symbol, universe));
+/** A form the price-close rule reopened, from any form at pass 2 (beta task 1.5, session 2: one read from a sentence too). */
+const reopenedOf = (f) => {
   return {
     ...f,
     stepsUsed: 1,
@@ -107,6 +108,11 @@ function messages() {
   // one company read from a sentence sends the fill a ticker's form sends (the steps left as main's fixture has them)
   const ceg = 'Constellation Energy';
   add('fill/game/CEG-after-read-one-company', { kind: 'fill', form: afterRead(`What about ${ceg}?`, readAnswer('one_company', { company: { name: ceg, symbol: 'CEG' } }), gameUniverse), universe: gameUniverse });
+  // beta task 1.5, session 2 (review DWC-14): the retry of one company read from a sentence, after the price-close rule
+  // reopened it, sends the retry a ticker's reopened form sends (main's pins, copied)
+  add('retry/game/CEG-after-read-one-company-reopened', { kind: 'retry', form: reopenedOf(afterRead(`What about ${ceg}?`, readAnswer('one_company', { company: { name: ceg, symbol: 'CEG' } }), gameUniverse)), universe: gameUniverse, stepsLeft: 0 });
+  // and on the research list, where both sittings run (the review's lens D, D6): main's retry/research/GLW-reopened pins
+  add('retry/research/GLW-after-read-one-company-reopened', { kind: 'retry', form: reopenedOf(afterRead('What about Corning?', readAnswer('one_company', { company: { name: 'Corning', symbol: 'GLW' } }), RESEARCH_SESSION_UNIVERSE)), universe: RESEARCH_SESSION_UNIVERSE, stepsLeft: 0 });
   return out;
 }
 
@@ -188,6 +194,12 @@ const PINS = {
   'link/game/after-read-idea:focus': '10b9a015325a4080383ff56553278973fa1095f9d10aadf2fcbff335fefa532f',
   'fill/game/CEG-after-read-one-company:user': '85c508120671107ff51fc13a236ec85e710ebc5978e31b26557876eda6186ee8',
   'fill/game/CEG-after-read-one-company:focus': 'd75ae5b4af1a85ecd3bda39f404c67e37e9454dcc83349c4277868801503cb8c',
+  // beta task 1.5, session 2 (review DWC-14): main's retry/game/CEG-reopened pins, copied
+  'retry/game/CEG-after-read-one-company-reopened:user': '3b4dd8ccb39a09021c744bdf23fb45852a5c1924b86c56f44ab54b773911bad2',
+  'retry/game/CEG-after-read-one-company-reopened:focus': '3431b0764b631c941275a49edc4d825a99ff8d573f2568e38025e708e5450d56',
+  // the review's lens D, D6: main's retry/research/GLW-reopened pins, copied
+  'retry/research/GLW-after-read-one-company-reopened:user': 'a92ddb49c3300b52994ec542bd9cf40a3f73c91304d42821f377f011226e0992',
+  'retry/research/GLW-after-read-one-company-reopened:focus': '046e648e2bd99dd36dcec047189fc23b8509655848fd7794d7a5b9d4025a84f5',
 };
 
 /** Beta task 1.5: the new prompts' SHA-256, taken on this branch (claude/direction-way-in) — its own baseline, not main's. */
@@ -244,6 +256,8 @@ describe('rule 3: the form\'s prompt words stay as they were on main', () => {
     const copies = {
       'find/game/after-read-idea': 'find/game', 'find/research/after-read-idea': 'find/research', 'find/game/after-read-failed': 'find/game',
       'find/research/after-read-no-call': 'find/research', 'link/game/after-read-idea': 'link/game', 'fill/game/CEG-after-read-one-company': 'fill/game/CEG',
+      'retry/game/CEG-after-read-one-company-reopened': 'retry/game/CEG-reopened',
+      'retry/research/GLW-after-read-one-company-reopened': 'retry/research/GLW-reopened',
     };
     for (const [row, of] of Object.entries(copies)) for (const part of ['user', 'focus']) expect(PINS[`${row}:${part}`], row).toBe(PINS[`${of}:${part}`]);
     expect(stepsLeftOf(afterRead(OBS, readAnswer('idea'), gameUniverse))).toBe(stepsLeftOf(sentence(gameUniverse)));
