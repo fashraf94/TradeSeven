@@ -227,7 +227,7 @@ Every one of them is killed at `8623a7ef`.
 
 ## Found outside this task (not fixed)
 
-- `isHostId` (researchRecords/model.js:108) admits ids that real Firestore reserves (`__x__`). A crafted request with
+- `isHostId` (researchRecords/model.js:112) admits ids that real Firestore reserves (`__x__`). A crafted request with
   such an id would most likely get a server error where a fake answers `not_found`; the same holds for the form's own
   actions today. For whoever owns `isHostId`. ASSUMED (no emulator or live database here).
 - copy.js now carries model.js's import graph. Moving `PLAN_REFUSAL_LINES` and `PLAN_FOLLOW_MAX` into a leaf module would
