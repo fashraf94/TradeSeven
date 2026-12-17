@@ -58,8 +58,8 @@ function isStorable(v, depth = 0) {
   if (v === null || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return true;
   if (depth >= DEPTH_MAX || typeof v !== 'object') return false;
   if (Array.isArray(v)) {
-    // by index: a hole is an undefined to the database, and every() would skip it (review D1)
-    for (let i = 0; i < v.length; i += 1) if (!(i in v) || Array.isArray(v[i]) || !isStorable(v[i], depth + 1)) return false;
+    // by index, so a hole reads as the undefined it is to the database (refused below); every() would skip it (review D1)
+    for (let i = 0; i < v.length; i += 1) if (Array.isArray(v[i]) || !isStorable(v[i], depth + 1)) return false;
     return true;
   }
   const proto = Object.getPrototypeOf(v);

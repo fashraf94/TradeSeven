@@ -55,6 +55,7 @@ const S = sessionIdOf(71);
 const S2 = sessionIdOf(72);
 const STEP = '9a8b7c6d-5e4f-4a3b-8c2d-000000000001';
 const READ = '9a8b7c6d-5e4f-4a3b-8c2d-000000000100';
+const OTHER_STEP = '9a8b7c6d-5e4f-4a3b-8c2d-000000000002';
 const names = { ...GAME_COMPANY_NAMES };
 const AGENT = { ownerId: UID, name: 'Atlas', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
 const TURN = { ok: true, output: null, usage: { input: 8000, output: 900 }, model: 'claude-sonnet-5-5', attempts: 1, elapsedMs: 900, costUsd: 0.03 };
@@ -193,6 +194,10 @@ const WRITERS = [
   ['recordRead', readingDb, (db, events) => recordRead(db, readArgs(events)), (s, after) => readEventsOf({ userId: UID, session: s, after, stepId: READ, attempt: s.lastStep.startedAt, at: LATER, turn: TURN, elapsedMs: 400 }), ['read_ran']],
   ['recordStep', steppingDb, (db, events) => recordStep(db, stepArgs(events)), stepBuilder, ['step_ran']],
   ['failStep', steppingDb, (db, events) => failStep(db, failArgs(events)), failBuilder(), ['step_ran']],
+  // the refund branches (review A1): a read with no call, and a step refused before its call, also read both quota
+  // documents; those reads come before every write too
+  ['recordRead, a read with no call (refunded)', readingDb, (db, events) => recordRead(db, { ...readArgs(events), turn: null, refundCall: true }), (s, after) => readEventsOf({ userId: UID, session: s, after, stepId: READ, attempt: s.lastStep.startedAt, at: LATER, elapsedMs: 400 }), ['read_ran']],
+  ['failStep, a step refused before its call (refunded)', steppingDb, (db, events) => failStep(db, { ...failArgs(events, 'prompt_too_large'), refundCall: true }), failBuilder('prompt_too_large'), ['step_ran']],
   ['savePlan', async () => planDb(), (db, events) => savePlan(db, { uid: UID, sessionId: S, nowIso: LATER, events }), saveBuilder, ['plan_followed']],
   ['stopPlan', async () => { const db = planDb(); await savePlan(db, { uid: UID, sessionId: S, nowIso: LATER }); return db; },
     (db, events) => stopPlan(db, { uid: UID, planId: S, rev: 1, nowIso: LAST, events }), stopBuilder, ['plan_stopped']],
@@ -345,13 +350,59 @@ describe('each of the six writers, inside the transaction that records the thing
     expect(withoutGap(db)).toBe(restOf(bare));
     expect(lines.filter(([m]) => m === 'error').map(([, t]) => t)).toEqual([expect.stringContaining(`session ${S}`)]);
     expect(lines.filter(([, t]) => t.includes('test: the builder threw'))).toHaveLength(1);
-    // a second gap on the same session counts two (the stop's own row: its plan can be stopped once only)
-    if (name === 'openOwnWords' || name === 'stopPlan') return;
+    // a second gap on a session that already holds gaps adds one (review A3: the stop's form session may hold gaps
+    // from its open, read, steps or save); an open makes a new session, so it has none before
+    if (name === 'openOwnWords') return;
     const again = await setup();
     const stored = again._get(`sharedResearchSessions/${S}`);
     again._store.set(`sharedResearchSessions/${S}`, { version: 9, data: { ...stored, [EVENT_GAPS_FIELD]: 4 } });
     await linesOf(() => call(again, () => { throw new TypeError('test: the builder threw'); }));
     expect(again._get(`sharedResearchSessions/${S}`)[EVENT_GAPS_FIELD]).toBe(5);
+  });
+  it('the refund branches read both quota documents, and before the first write (review A1)', async () => {
+    const refunded = WRITERS.filter(([n]) => n.includes('(refunded)'));
+    expect(refunded).toHaveLength(2);
+    for (const [name, setup, call, builder] of refunded) {
+      const db = await setup();
+      const l = logged(db);
+      await call(l, builder);
+      const [ops] = l.txs;
+      expectInOrder(ops);
+      expect(ops.filter(([op, p]) => op === 'get' && p.startsWith('sharedResearchQuota/')).map(([, p]) => p).sort(), name).toEqual(['sharedResearchQuota/_global', `sharedResearchQuota/${UID}`]);
+      expect(ops.filter(([op, p]) => op === 'set' && p.startsWith('sharedResearchQuota/')).length, name).toBeGreaterThan(0);
+    }
+  });
+  it('a failStep that is skipped calls no builder and writes nothing: the step already recorded, or another step running (review A2)', async () => {
+    for (const [label, prepare, stepId] of [
+      ['the step already recorded', (db) => recordStep(db, stepArgs(null)), STEP],
+      ['another step running', async () => {}, OTHER_STEP],
+    ]) {
+      const db = await steppingDb();
+      await prepare(db);
+      const before = restOf(db);
+      const built = vi.fn(failBuilder());
+      expect(await failStep(db, { ...failArgs(built), stepId }), label).toBe(true);
+      expect(built, label).not.toHaveBeenCalled();
+      expect(entriesIn(db), label).toEqual([]);
+      expect(restOf(db), label).toBe(before);
+    }
+  });
+  it('recordStep and recordRead hand formUpdate the form, the record and the session the transaction read, as on main (review A5)', async () => {
+    for (const [name, setup, writer, argsOf] of [['recordStep', steppingDb, recordStep, stepArgs], ['recordRead', readingDb, recordRead, readArgs]]) {
+      const db = await setup();
+      const session = db._get(`sharedResearchSessions/${S}`);
+      const record = db._get(`researchWork/${session.researchWorkId}`);
+      expect(record, name).toBeTruthy();
+      const args = argsOf(null);
+      const seen = [];
+      await writer(db, { ...args, formUpdate: (...a) => { seen.push(structuredClone(a)); return args.formUpdate(...a); } });
+      expect(seen, name).toHaveLength(1);
+      expect(seen[0][0], name).toEqual(session.form);
+      expect(seen[0][2], name).toEqual(session);
+      // recordStep hands the record with this step's own patches applied (main's `r`); recordRead the record it read
+      if (name === 'recordRead') expect(seen[0][1], name).toEqual(record);
+      else expect(seen[0][1], name).toMatchObject({ researchWorkId: record.researchWorkId, userId: record.userId });
+    }
   });
   it('stopPlan: a gap whose form session is not the player\'s is logged, and the stop goes on', async () => {
     const db = planDb();

@@ -25,7 +25,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
 
 const state = vi.hoisted(() => ({
-  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turnQueue: [], retrievalQueue: [], throwKind: null,
+  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null,
 }));
 vi.mock('../../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -51,6 +51,7 @@ vi.mock('../sharedResearch/modelTurn.js', async (importOriginal) => {
   return {
     ...real,
     runTurn: async () => {
+      state.onTurn?.(); // a row may move the clock while the model answers (review A4)
       const next = state.turnQueue.shift();
       if (!next) throw new Error('test: no model answer queued');
       return next;
@@ -86,7 +87,7 @@ vi.mock('./model.js', async (importOriginal) => {
 const { default: handler } = await import('../../forge/shared-research.js');
 const { resetUidRateLimits } = await import('../sharedResearch/gate.js');
 const { readIdeaEvents, readIdeaEventsForPlayer } = await import('./read.js');
-const { IDEA_EVENTS_COLLECTION, EVENT_SCHEMA_ID } = await import('./model.js');
+const { IDEA_EVENTS_COLLECTION, EVENT_SCHEMA_ID, eventIdOf } = await import('./model.js');
 const { READ_FAILED_LINE, STEP_FAILED_LINE } = await import('./words.js');
 const { EVENT_GAPS_FIELD } = await import('./store.js');
 
@@ -200,7 +201,7 @@ beforeEach(() => {
   clock(0);
   env = makeSrFirestore({ 'agents/agent-1': AGENT, 'agents/agent-2': { ...AGENT, ownerId: OTHER, name: 'Vega' }, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' } });
   // the route runs on the fake under the real SDK's read-before-write rule (review D2): strictDb below
-  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: strictDb(env.db), turnQueue: [], retrievalQueue: [], throwKind: null });
+  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, db: strictDb(env.db), turnQueue: [], retrievalQueue: [], throwKind: null, onTurn: null });
   logged = [];
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -357,6 +358,32 @@ describe('a retried step writes its entry once (section 3)', () => {
     expect(entries[2].summary).toBe(STEP_FAILED_LINE);
     expect(new Set(entries.map((e) => e.entryId)).size).toBe(entries.length);
     expect(storedEntries()).toHaveLength(entries.length);
+  });
+});
+
+describe('a step\'s attempt (review A4)', () => {
+  it('a read\'s and a step\'s entries carry the start time beginStep stored, not the clock at the write, so a retried transaction builds the same ids (review A4)', async () => {
+    state.onTurn = () => vi.setSystemTime(new Date(Date.now() + 5000)); // each model answer lands 5 s after its step began
+    const id = await open('Data centers are running short of power.', 'req-attempt');
+    clock(1);
+    state.turnQueue.push(readTurn('idea'));
+    ok(await step(id, 100));
+    const readStarted = sessionDoc(id).lastStep.startedAt;
+    clock(2);
+    searched();
+    state.turnQueue.push(FIND());
+    ok(await step(id, 1));
+    const stepStarted = sessionDoc(id).lastStep.startedAt;
+    expect([readStarted, stepStarted]).toEqual([at(1), at(2)]);
+    const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
+    const read = entries.find((e) => e.kind === 'read_ran');
+    const ran = entries.find((e) => e.kind === 'step_ran');
+    // an entry keeps its attempt only in its id (model.js eventIdOf): the id is the one the stored start time gives
+    expect(read.entryId).toBe(eventIdOf({ sessionId: id, kind: 'read_ran', stepId: uuid(100), attempt: readStarted }));
+    expect(ran.entryId).toBe(eventIdOf({ sessionId: id, kind: 'step_ran', stepId: uuid(1), attempt: stepStarted }));
+    // the write's own time is the later one (the 5 s), so an attempt taken from the clock would give another id
+    expect([read.at, ran.at]).toEqual([new Date(Date.parse(readStarted) + 5000).toISOString(), new Date(Date.parse(stepStarted) + 5000).toISOString()]);
+    expect(ran.entryId).not.toBe(eventIdOf({ sessionId: id, kind: 'step_ran', stepId: uuid(1), attempt: ran.at }));
   });
 });
 
