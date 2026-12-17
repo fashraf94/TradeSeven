@@ -337,7 +337,7 @@ describe('each of the six writers, inside the transaction that records the thing
   });
   it.each(WRITERS)('%s: a builder that throws leaves the thing as without the record, and counts one gap on the form session', async (name, setup, call) => {
     const bare = await setup();
-    await call(bare, null);
+    await call(withTxQueries(bare), null);
     const db = await setup();
     const l = logged(db);
     const { lines } = await linesOf(() => call(l, () => { throw new TypeError('test: the builder threw'); }));
@@ -356,7 +356,7 @@ describe('each of the six writers, inside the transaction that records the thing
     const again = await setup();
     const stored = again._get(`sharedResearchSessions/${S}`);
     again._store.set(`sharedResearchSessions/${S}`, { version: 9, data: { ...stored, [EVENT_GAPS_FIELD]: 4 } });
-    await linesOf(() => call(again, () => { throw new TypeError('test: the builder threw'); }));
+    await linesOf(() => call(withTxQueries(again), () => { throw new TypeError('test: the builder threw'); }));
     expect(again._get(`sharedResearchSessions/${S}`)[EVENT_GAPS_FIELD]).toBe(5);
   });
   it('the refund branches read both quota documents, and before the first write (review A1)', async () => {
@@ -381,7 +381,7 @@ describe('each of the six writers, inside the transaction that records the thing
       await prepare(db);
       const before = restOf(db);
       const built = vi.fn(failBuilder());
-      expect(await failStep(db, { ...failArgs(built), stepId }), label).toBe(true);
+      expect(await failStep(withTxQueries(db), { ...failArgs(built), stepId }), label).toBe(true);
       expect(built, label).not.toHaveBeenCalled();
       expect(entriesIn(db), label).toEqual([]);
       expect(restOf(db), label).toBe(before);
@@ -395,20 +395,24 @@ describe('each of the six writers, inside the transaction that records the thing
       expect(record, name).toBeTruthy();
       const args = argsOf(null);
       const seen = [];
-      await writer(db, { ...args, formUpdate: (...a) => { seen.push(structuredClone(a)); return args.formUpdate(...a); } });
+      await writer(withTxQueries(db), { ...args, formUpdate: (...a) => { seen.push(structuredClone(a)); return args.formUpdate(...a); } });
       expect(seen, name).toHaveLength(1);
       expect(seen[0][0], name).toEqual(session.form);
       expect(seen[0][2], name).toEqual(session);
-      // recordStep hands the record with this step's own patches applied (main's `r`); recordRead the record it read
+      // recordStep hands the record with this step's own patches applied (main's `r`: the record it then writes; the
+      // refuter's note on A5), recordRead the record it read
       if (name === 'recordRead') expect(seen[0][1], name).toEqual(record);
-      else expect(seen[0][1], name).toMatchObject({ researchWorkId: record.researchWorkId, userId: record.userId });
+      else {
+        expect(seen[0][1], name).toEqual(db._get(`researchWork/${session.researchWorkId}`));
+        expect(seen[0][1], name).not.toEqual(record);
+      }
     }
   });
   it('stopPlan: a gap whose form session is not the player\'s is logged, and the stop goes on', async () => {
     const db = planDb();
     await savePlan(db, { uid: UID, sessionId: S, nowIso: LATER });
     db._store.delete(`sharedResearchSessions/${S}`);
-    const { out, lines } = await linesOf(() => stopPlan(db, { uid: UID, planId: S, rev: 1, nowIso: LAST, events: () => { throw new TypeError('test: the builder threw'); } }));
+    const { out, lines } = await linesOf(() => stopPlan(withTxQueries(db), { uid: UID, planId: S, rev: 1, nowIso: LAST, events: () => { throw new TypeError('test: the builder threw'); } }));
     expect(out.plan).toMatchObject({ status: 'ended' });
     expect(lines.map(([, t]) => t)).toEqual([expect.stringContaining('kind plan_stopped: test: the builder threw'), `[idea-events] the gap could not be counted: no form session ${S} of the player's`]);
   });
@@ -604,7 +608,8 @@ function isReadableUse(node, parent, grand) {
   if (parent?.type === 'ImportSpecifier') return true;
   if (parent?.type === 'FunctionDeclaration') return parent.id === node;
   if (parent?.type === 'MemberExpression') return parent.property === node && !parent.computed && grand?.type === 'CallExpression' && grand.callee === parent;
-  if (['ObjectProperty', 'ObjectMethod', 'ClassMethod', 'ClassProperty'].includes(parent?.type)) return parent.key === node && !parent.computed && !parent.shorthand;
+  // a key in a destructuring pattern names the writer to bind it to another name: an alias (the refuter's note on B2)
+  if (['ObjectProperty', 'ObjectMethod', 'ClassMethod', 'ClassProperty'].includes(parent?.type)) return parent.key === node && !parent.computed && !parent.shorthand && grand?.type !== 'ObjectPattern';
   return false;
 }
 /** The modules under these roots, tests and their fixtures aside, whose text names any of these words. */
@@ -691,6 +696,7 @@ describe('the censuses', () => {
       'async function f() { await failStep.call(null, db, zz); }',
       'async function f() { const note = failStep; await note(db, zz); }',
       'async function f() { await run(failStep, db, zz); }',
+      "async function f() { const { failStep: zzNote } = await import('../_utils/sharedResearch/store.js'); await zzNote(db, zz); }",
     ]) expect(writerCallsIn(planted).map((c) => c.plain), planted).toEqual([false]);
     expect(writerCallsIn('async function openForm() { await openOwnWords(db, { uid, events: b }); }')).toEqual([{ fn: 'openForm', writer: 'openOwnWords', plain: true, events: true }]);
   });

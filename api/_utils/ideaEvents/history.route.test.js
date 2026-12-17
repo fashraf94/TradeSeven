@@ -194,9 +194,14 @@ function strictDb(db) {
     runTransaction: (fn, opts) => db.runTransaction((tx) => {
       let wrote = false;
       const w = (op) => (...a) => { wrote = true; return tx[op](...a); };
-      // `state.loseSave`: the session update that completes a step throws once, as a lost save would (review E4)
+      // `state.loseSave`: the session update that completes a step or a read throws once, as a lost save would (review
+      // E4); 'cancel' throws it as the store's cancellation (a 409)
       const update = (ref, data, ...rest) => {
-        if (state.loseSave && ref.path?.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') { state.loseSave = false; throw new Error('test: the save was lost'); }
+        if (state.loseSave && ref.path?.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') {
+          const lose = state.loseSave;
+          state.loseSave = false;
+          throw lose === 'cancel' ? Object.assign(new Error('test: the save was refused'), { code: 'step_in_flight', extra: { cancellation: true } }) : new Error('test: the save was lost');
+        }
         return w('update')(ref, data, ...rest);
       };
       return fn({ ...tx, get: (ref) => { if (wrote) throw new Error(READ_AFTER_WRITE); return tx.get(ref); }, create: w('create'), set: w('set'), update, delete: w('delete') });
@@ -477,7 +482,11 @@ describe('one player\'s record (section 3)', () => {
     expect(await readIdeaEvents(env.db, { uid: UID, sessionId: ticker })).toEqual([]);
     for (const id of [idea, ticker]) expect(Object.hasOwn(sessionDoc(id), EVENT_GAPS_FIELD)).toBe(false);
   });
-  it('a step whose save was lost after its checks: its failure\'s entry keeps what the checks took out and the work it did (review E4)', async () => {
+  it.each([
+    // a lost save (500), and a save refused as a cancellation (409; the refuter's note on E4): each failure hands the checks
+    ['lost', true, 500, 'persist_failed'],
+    ['refused as a cancellation', 'cancel', 409, 'step_in_flight'],
+  ])('a step whose save was %s after its checks: its failure\'s entry keeps what the checks took out, the work it did and its run tags (review E4, E3)', async (_, lose, status, reason) => {
     const id = await open('Data centers are running short of power.', 'req-lost-save');
     clock(1);
     state.turnQueue.push(readTurn('idea'));
@@ -485,24 +494,50 @@ describe('one player\'s record (section 3)', () => {
     clock(2);
     searched();
     state.turnQueue.push(FIND());
-    state.loseSave = true; // the step's save (the session update that completes it) fails, as a lost write would
+    state.onTurn = () => vi.setSystemTime(new Date(Date.now() + 5000)); // the model answers 5 s after the step began
+    state.loseSave = lose; // the step's save (the session update that completes it) fails once
     const r = await step(id, 1);
     // the player is told the step failed; the session keeps why
-    expect([r.statusCode, r.body.error]).toEqual([500, 'step_failed']);
-    expect(sessionDoc(id).lastStep).toMatchObject({ stepId: uuid(1), status: 'failed', error: 'persist_failed' });
+    expect([r.statusCode, r.body.error]).toEqual([status, 'step_failed']);
+    expect(sessionDoc(id).lastStep).toMatchObject({ stepId: uuid(1), status: 'failed', error: reason });
     const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
     expect(entries.map((e) => e.kind)).toEqual(['form_opened', 'read_ran', 'step_ran']);
     const lost = entries[2];
-    expect(lost).toMatchObject({ by: 'research', stepId: uuid(1), detail: { kind: 'find', failed: 'persist_failed' } });
+    expect(lost).toMatchObject({ by: 'research', stepId: uuid(1), detail: { kind: 'find', failed: reason } });
     // counts and codes only (ruling Q-B): one sentence taken out, by its code; the step's one query and its links
     expect(lost.removed).toHaveLength(1);
     expect(Object.keys(lost.removed[0]).sort()).toEqual(['code', 'field', 'kind', 'text']);
     expect(lost.removed[0].text.length).toBeGreaterThan(0);
     expect(lost.work.queries).toHaveLength(1);
     expect(lost.work.links.length).toBeGreaterThan(0);
+    // the call it paid for, whole (review E3): the model's answer, the search's tally and the step's own 5 s; a failed
+    // step leaves the form's step count as it was (Q-G), so its number is the count before it
+    expect(lost.run).toEqual({
+      stepNumber: 0, pass: 1, model: 'claude-sonnet-5-5', attempts: 1, tokens: { input: 8000, output: 900 }, modelCostUsd: 0.03, pricesAsOf: PRICES_AS_OF,
+      modelElapsedMs: 900, searches: 1, searchCostUsd: 0.005, searchElapsedMs: 300, elapsedMs: 5000, method: methodRefOf(BASELINE),
+      prompt: { kind: 'find', list: 'game', wordsVersion: FORM_WORDS_VERSION, systemSha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    });
     // and the player's view of it holds codes only
     const [view] = (await readIdeaEventsForPlayer(env.db, { uid: UID, sessionId: id })).slice(2);
     expect(view.removed).toEqual([{ kind: lost.removed[0].kind, field: lost.removed[0].field, code: lost.removed[0].code }]);
+  });
+  it('a read whose save was lost: its failure\'s entry keeps the call it paid for, whole (review E3)', async () => {
+    const id = await open('Data centers are running short of power.', 'req-lost-read');
+    clock(1);
+    state.turnQueue.push(readTurn('idea'));
+    state.onTurn = () => vi.setSystemTime(new Date(Date.now() + 5000));
+    state.loseSave = true;
+    const r = await step(id, 100);
+    expect([r.statusCode, r.body.error, r.body.reason]).toEqual([500, 'step_failed', 'persist_failed']);
+    const entries = await readIdeaEvents(env.db, { uid: UID, sessionId: id });
+    expect(entries.map((e) => e.kind)).toEqual(['form_opened', 'step_ran']);
+    const [, lost] = entries;
+    expect(lost).toMatchObject({ by: 'research', stepId: uuid(100), detail: { kind: 'read', failed: 'persist_failed' }, summary: STEP_FAILED_LINE });
+    expect(lost.run).toEqual({
+      stepNumber: 0, pass: null, model: 'claude-sonnet-5-5', attempts: 1, tokens: { input: 300, output: 40 }, modelCostUsd: 0.001, pricesAsOf: PRICES_AS_OF,
+      modelElapsedMs: 400, searches: 0, searchCostUsd: 0, searchElapsedMs: null, elapsedMs: 5000, method: methodRefOf(BASELINE),
+      prompt: { kind: 'read', list: null, wordsVersion: FORM_READ_WORDS_VERSION, systemSha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    });
   });
   it('the player reader returns no run tag, no work and no removed text: removed text is stored, internal', async () => {
     const id = await open('Data centers are running short of power.', 'req-removed');
