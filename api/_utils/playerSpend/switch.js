@@ -9,10 +9,13 @@
 //   anything else                        malformed: refused, as stopped (a typo never means running)
 //   a failed read                        not an answer: the read throws inside the caller's transaction, so the
 //                                        transaction fails, no reservation is made and nothing is written. It is not
-//                                        the paid_calls_stopped refusal; what the player sees for it is session 2's
+//                                        the paid_calls_stopped refusal; the research form (session 2, store.js
+//                                        beginStep) answers it with the research_paused line and never runs the step
 //
-// Its reach in this task: every call that reserves through the player's ledger (store.js reservePlayerSpend). Settling
-// and releasing never read it: what a call already cost is always recorded. Nothing in this module remembers a read.
+// Its reach: every call that reserves through the player's ledger (store.js reservePlayerSpend), which since session 2
+// is the research form's paid steps (its read, each step and the step's search); no other paid call reserves yet.
+// Settling and releasing never read it: what a call already cost is always recorded. Nothing in this module remembers a
+// read.
 // Server only; firestore.rules denies the document to every client.
 
 export const PLAYER_SPEND_CONFIG_COLLECTION = 'playerSpendConfig';

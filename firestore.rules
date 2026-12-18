@@ -1510,6 +1510,16 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 2.3, session 2: playerSpendRefusals/{docId} counts the steps the
+    // ledger refused for lack of room or a stopped switch, one document per
+    // player and month (api/_utils/playerSpend/refusals.js), written by the
+    // server through the Admin SDK in one best-effort write outside any
+    // transaction. Server only, as the ledger is, the owner included; equal to
+    // the default deny below. Proven by the same rules file.
+    match /playerSpendRefusals/{docId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // ═══════════════════════════════════════════
     // AGENT LEARNING SYSTEM — L1 Foundation (DARK-INERT)
     // Architecture V1.3 (FROZEN), T13: learning evidence is a

@@ -667,9 +667,12 @@ describe('the censuses', () => {
     // those four are reached only through the form's two actions, admitted only on the form's switch
     expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan };');
     expect(src).toContain('(sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null)');
-    expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepForm\(body, res, ctx\);/);
+    // beta task 2.3, session 2 (review SA-1): handleForm reaches stepForm through stepFormClosing, which closes the step's
+    // reservation when the request throws (it hands no builder)
+    expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepFormClosing\(body, res, ctx\);/);
     expect(src.match(/\bopenForm\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
-    expect(src.match(/\bstepForm\(/g)).toHaveLength(1 + 1);
+    expect(src.match(/\bstepFormClosing\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
+    expect(src.match(/\bstepForm\(/g)).toHaveLength(1 + 1); // its declaration and stepFormClosing's call
     expect(src.match(/\breadStep\(/g)).toHaveLength(1 + 1); // its declaration and stepForm's call
     expect(src.match(/\bhandlePlan\b/g)).toHaveLength(2); // its declaration and FORM_ACTIONS
     // the walk is alive
