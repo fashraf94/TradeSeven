@@ -181,6 +181,10 @@ describe('the summaries', () => {
     expect(out.funds).toEqual({ size: 16, withBar: 15, lacked: [['SPY', 'not_in_file']] });
     expect(out.keptRowsFitOneDocument).toBe(true);
     expect(out.datesInFile).toEqual({ [S]: file.length });
+    // session 2, ruling 9 (red on session 1's code, which read fit.rowsBytes and printed nothing): the kept rows' size, measured
+    const ours = file.filter((r) => LIST_STOCKS.includes(r.code.replace(/\./g, '-')) || ['XLK', 'XLV', 'XLF', 'XLE', 'XLY', 'XLP', 'XLI', 'XLB', 'XLU', 'XLRE', 'XLC', 'QQQ', 'DIA', 'IWM', 'RSP'].includes(r.code));
+    expect(out.keptRowsBytes).toBe(Buffer.byteLength(`[${ours.map((r) => bulkText([r]).slice(1, -1)).join(',')}]`, 'utf8'));
+    expect(out.keptRowsBytes).toBeGreaterThan(300_000);
   });
   it('a share-class spelling the map cannot read still shows, apart from "not traded" (BRKB, never mapped to BRK-B)', () => {
     const file = bulkFile(S, { omit: ['BRK-B', 'BF-B'] });
