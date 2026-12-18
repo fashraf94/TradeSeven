@@ -28,7 +28,7 @@ import { PARSE_OPTIONS } from '../_utils/filmRoom/__fixtures__/jsSource.js';
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], failGet: null, holdCount: null,
-  failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false,
+  failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false, logs: [],
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -47,7 +47,7 @@ vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: 
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
 vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
-vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async () => true }));
+vi.mock('../_utils/shadowLogger.js', () => ({ logConversation: async (r) => { state.logs.push(r); return true; } }));
 vi.mock('@vercel/functions', () => ({ waitUntil: (p) => { state.waited.push(p); return p; } }));
 /** The step's reservations open in the store right now (the model and the search look at the moment they are called). */
 const openNow = () => [...state.env.store.keys()].filter((k) => /^playerSpend\/[^/]+\/ops\//.test(k)).map((k) => state.env.doc(k)).filter((op) => op.state === 'reserved');
@@ -199,7 +199,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, env, db: strictDb(env.db),
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], txs: [], failGet: null, holdCount: null,
-    failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false,
+    failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false, logs: [],
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -495,6 +495,19 @@ describe('a refused reservation (the go\'s item 3)', () => {
 });
 
 describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () => {
+  /**
+   * Only the answer's code changed (the founder's answer 1): every record of the refused step still names its reason,
+   * prompt_too_large: the session's last step, the form's failed step, the step's event entry and the call record.
+   */
+  async function recordsKeepTheReason(id) {
+    expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+    expect(sessionOf(id).form.failedSteps.at(-1)).toMatchObject({ stepId: uuid(1), failed: 'prompt_too_large' });
+    const ran = [...state.env.store.keys()].filter((k) => k.startsWith('ideaEvents/')).map((k) => state.env.doc(k)).filter((e) => e.kind === 'step_ran');
+    expect(ran.map((e) => e.detail.failed)).toEqual(['prompt_too_large']);
+    await Promise.all(state.waited);
+    expect(state.logs.filter((l) => l.sessionId === id && l.outcome === 'failure').map((l) => l.failureReason)).toEqual(['prompt_too_large']);
+  }
+
   it('a request over 40,000 bytes: the form\'s own line (form_step_too_large), no model call, one line of lengths only, the search settled; the records keep prompt_too_large', async () => {
     const id = await openTicker();
     // five items, each two highlights of three-byte characters: well under the character budget, far over in bytes
@@ -511,7 +524,7 @@ describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () =>
     expect(fired[0][1]).not.toContain('\u0800');
     const [op] = opsOf();
     expect(op).toMatchObject({ purpose: 'form_fill', state: 'settled', chargeUsd: usdOf(incurredChargeNanos(0.005)) });
-    expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+    await recordsKeepTheReason(id);
   });
 
   it('the ceiling refuses and failStep\'s own write is lost: the reservation stays open, as item 5 says, and the throw closes nothing (fix check M6)', async () => {
@@ -535,21 +548,44 @@ describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () =>
     expect(r.body).toEqual({ error: 'form_step_too_large', message: SR_SERVER_COPY.form_step_too_large });
     expect(state.turns).toEqual([]);
     expect(lines.filter(([, l]) => l.includes('FORM_STEP_CEILING'))).toEqual([]);
-    expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+    await recordsKeepTheReason(id);
   });
 
-  it('where each line is thrown: form_step_too_large once, in stepForm (the form\'s step) only; prompt_too_large twice, by the older steps, never in stepForm', () => {
+  it('where each line is thrown (a parse of the route): form_step_too_large once, by stepForm only; prompt_too_large by the two older steps only; every refusal\'s code a literal', () => {
     const src = readFileSync(new URL('./shared-research.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-    const from = src.indexOf('\nasync function stepForm(');
-    const to = src.indexOf('\nasync function', from + 1);
-    expect(from).toBeGreaterThan(0);
-    expect(to).toBeGreaterThan(from);
-    const form = src.slice(from, to);
-    const rest = src.slice(0, from) + src.slice(to);
-    expect(form.match(/refuse\(400, 'form_step_too_large'\)/g)).toHaveLength(1);
-    expect(rest.match(/'form_step_too_large'/g)).toBeNull();
-    expect(form.match(/refuse\(\d+, 'prompt_too_large'\)/g)).toBeNull();
-    expect(rest.match(/refuse\(400, 'prompt_too_large'\)/g)).toHaveLength(2);
+    const ast = parse(src, PARSE_OPTIONS);
+    const thrown = [];
+    const loose = [];
+    const strings = [];
+    // each refusal is named by the top-level declaration it stands in: a helper is its own name, never stepForm's
+    const nameOf = (st) => {
+      const d = /^Export/.test(st.type) && st.declaration ? st.declaration : st;
+      if (d.type === 'FunctionDeclaration') return d.id?.name ?? '<default>';
+      if (d.type === 'VariableDeclaration') return d.declarations.map((x) => x.id?.name ?? '<pattern>').join(',');
+      return `<${st.type}>`;
+    };
+    const walk = (node, top) => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'StringLiteral' && node.value === 'form_step_too_large') strings.push(top);
+      if (node.type === 'TemplateElement' && node.value.cooked.includes('form_step_too_large')) strings.push(top);
+      // no refusal is built but through refuse
+      if (node.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'SharedResearchError') loose.push(`${top}:${node.loc.start.line}`);
+      const made = node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'refuse';
+      if (made) {
+        const [status, code] = node.arguments;
+        if (status?.type !== 'NumericLiteral' || code?.type !== 'StringLiteral') loose.push(`${top}:${node.loc.start.line}`);
+        else if (code.value === 'prompt_too_large' || code.value === 'form_step_too_large') thrown.push(`${top} ${status.value} ${code.value}`);
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'loc' || /Comments$/.test(k)) continue;
+        if (Array.isArray(v)) v.forEach((x) => walk(x, top));
+        else if (v && typeof v === 'object') walk(v, top);
+      }
+    };
+    for (const st of ast.program.body) walk(st, nameOf(st));
+    expect(loose).toEqual([]);
+    expect(thrown.sort()).toEqual(['handleBuildStep 400 prompt_too_large', 'handleStep 400 prompt_too_large', 'stepForm 400 form_step_too_large']);
+    expect(strings).toEqual(['stepForm']); // the new code is written nowhere else the route could answer with it
   });
 
   it('an ordinary step (about a quarter of the ceiling) runs as before: the ceiling never fires; the byte boundary itself is held in formSpend.test.js', async () => {
