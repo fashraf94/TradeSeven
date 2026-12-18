@@ -9,8 +9,9 @@
 //   - a refused reservation answers the approved line (month_limit, research_paused) or the existing step_in_flight,
 //     makes no call and no search and writes nothing of the step; a refusal for no room or a stop is counted once,
 //     outside the transaction, and the answer never waits for it;
-//   - the step's request ceiling, in UTF-8 bytes, answers through the existing prompt_too_large path: no call, one log
-//     line of lengths only, the search settled;
+//   - the step's request ceiling, in UTF-8 bytes, answers with the form's own line (form_step_too_large, the founder's
+//     answer 1 of 17 Dec 2026; the older steps keep prompt_too_large): no call, one log line of lengths only, the search
+//     settled;
 //   - the player's id is the signed-in one: a player id in the body is never read;
 //   - a request that throws after its reservation and before a writer takes the step (a store read that fails) closes
 //     it by what it had started (review SA-1, SB-2); the read's two closers settle what its call cost (review SC-1);
@@ -27,7 +28,7 @@ import { PARSE_OPTIONS } from '../_utils/filmRoom/__fixtures__/jsSource.js';
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], failGet: null, holdCount: null,
-  failRead: null, failGetOnce: null, waited: [], throwFormRead: false,
+  failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -79,6 +80,10 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
 vi.mock('../_utils/sharedResearch/form.js', async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, formReadOf: (...args) => { if (state.throwFormRead) throw new Error('test: formReadOf threw'); return real.formReadOf(...args); } };
+});
+vi.mock('../_utils/sharedResearch/promptBudget.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, fitPrompt: (args) => (state.tooLarge ? { ok: false, error: 'prompt_too_large', tokens: 99_999 } : real.fitPrompt(args)) };
 });
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-09' }),
@@ -194,7 +199,7 @@ beforeEach(() => {
   Object.assign(state, {
     mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: UID }, env, db: strictDb(env.db),
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], atCall: [], counted: [], txs: [], failGet: null, holdCount: null,
-    failRead: null, failGetOnce: null, waited: [], throwFormRead: false,
+    failRead: null, failGetOnce: null, waited: [], throwFormRead: false, tooLarge: false,
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -430,9 +435,11 @@ describe('a refused reservation (the go\'s item 3)', () => {
     }
   });
 
-  it('the approved lines, word for word', () => {
-    expect(SR_SERVER_COPY.month_limit).toBe("This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and reading, saving an idea and closing still work.");
-    expect(SR_SERVER_COPY.research_paused).toBe("I can't take research steps right now. Your form is kept as it is, and reading, saving an idea and closing still work.");
+  it('the approved lines, word for word (the founder\'s answers 1 and 2 of 17 Dec 2026); the older steps\' line unchanged', () => {
+    expect(SR_SERVER_COPY.month_limit).toBe("This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and you can still open it or close it.");
+    expect(SR_SERVER_COPY.research_paused).toBe("I can't take research steps right now. Your form is kept as it is, and you can still open it or close it.");
+    expect(SR_SERVER_COPY.form_step_too_large).toBe('This step had more to read than a step can take, so it stopped before giving an answer. You can close this form.');
+    expect(SR_SERVER_COPY.prompt_too_large).toBe('This investigation holds more than one step can read. Close it, or save what it found as an idea.');
     expect(SR_SERVER_COPY.step_in_flight).toBe('A step is already running for this investigation.');
   });
 
@@ -488,14 +495,14 @@ describe('a refused reservation (the go\'s item 3)', () => {
 });
 
 describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () => {
-  it('a request over 40,000 bytes: prompt_too_large through the existing path, no model call, one line of lengths only, the search settled', async () => {
+  it('a request over 40,000 bytes: the form\'s own line (form_step_too_large), no model call, one line of lengths only, the search settled; the records keep prompt_too_large', async () => {
     const id = await openTicker();
     // five items, each two highlights of three-byte characters: well under the character budget, far over in bytes
     const wide = [1, 2, 3, 4, 5].map((index) => ({ ...ITEMS[0], index, url: `https://wide${index}.example.com/a`, host: `wide${index}.example.com`, highlights: ['\u0800'.repeat(1_500), '\u0800'.repeat(1_500)] }));
     searched({ items: wide });
     const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
     expect(r.statusCode).toBe(400);
-    expect(r.body).toEqual({ error: 'prompt_too_large', message: SR_SERVER_COPY.prompt_too_large });
+    expect(r.body).toEqual({ error: 'form_step_too_large', message: SR_SERVER_COPY.form_step_too_large });
     expect(state.turns).toEqual([]);
     expect(state.retrievals).toHaveLength(1);
     const fired = lines.filter(([, l]) => l.includes('FORM_STEP_CEILING'));
@@ -513,10 +520,36 @@ describe('the step\'s request ceiling, in UTF-8 bytes (the go\'s item 2)', () =>
     state.retrievalQueue.push(() => { state.failGetOnce = `sharedResearchSessions/${id}`; return { items: wide, costDollars: 0.005, elapsedMs: 5, readAt: new Date().toISOString() }; });
     const { out: r } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
     expect(r.statusCode).toBe(400);
-    expect(r.body).toMatchObject({ error: 'prompt_too_large' });
+    expect(r.body).toMatchObject({ error: 'form_step_too_large' });
     expect(state.turns).toEqual([]);
     expect(state.failGetOnce).toBeNull(); // failStep's session read was the one lost
     expect(opsOf().map((o) => [o.purpose, o.state])).toEqual([['form_fill', 'reserved']]);
+  });
+
+  it('the form\'s step over the token cap (fitPrompt refuses, before the byte ceiling is measured): the same line, form_step_too_large, no model call', async () => {
+    const id = await openTicker();
+    searched();
+    state.tooLarge = true;
+    const { out: r, lines } = await linesOf(() => post({ action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }));
+    expect(r.statusCode).toBe(400);
+    expect(r.body).toEqual({ error: 'form_step_too_large', message: SR_SERVER_COPY.form_step_too_large });
+    expect(state.turns).toEqual([]);
+    expect(lines.filter(([, l]) => l.includes('FORM_STEP_CEILING'))).toEqual([]);
+    expect(sessionOf(id).lastStep).toMatchObject({ status: 'failed', error: 'prompt_too_large' });
+  });
+
+  it('where each line is thrown: form_step_too_large once, in stepForm (the form\'s step) only; prompt_too_large twice, by the older steps, never in stepForm', () => {
+    const src = readFileSync(new URL('./shared-research.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const from = src.indexOf('\nasync function stepForm(');
+    const to = src.indexOf('\nasync function', from + 1);
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const form = src.slice(from, to);
+    const rest = src.slice(0, from) + src.slice(to);
+    expect(form.match(/refuse\(400, 'form_step_too_large'\)/g)).toHaveLength(1);
+    expect(rest.match(/'form_step_too_large'/g)).toBeNull();
+    expect(form.match(/refuse\(\d+, 'prompt_too_large'\)/g)).toBeNull();
+    expect(rest.match(/refuse\(400, 'prompt_too_large'\)/g)).toHaveLength(2);
   });
 
   it('an ordinary step (about a quarter of the ceiling) runs as before: the ceiling never fires; the byte boundary itself is held in formSpend.test.js', async () => {

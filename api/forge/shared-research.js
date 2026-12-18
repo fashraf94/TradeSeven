@@ -1310,7 +1310,8 @@ async function stepForm(body, res, { db, uid }, spent) {
       spend: { turn: null, search: r, attempt },
     });
     if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
-    throw refuse(400, 'prompt_too_large');
+    // the form's own line (the founder's answer 1 of 17 Dec 2026); the reason the records keep is still prompt_too_large
+    throw refuse(400, 'form_step_too_large');
   }
 
   // One model turn, its answer capped (ruling R2: a reply cut off at the cap fails its step).

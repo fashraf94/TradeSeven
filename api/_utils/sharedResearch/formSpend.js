@@ -9,7 +9,7 @@
 // the research_forms line: the read, each step, and the step's search. The maximum covers everything the step can be
 // billed for:
 //   - the input ceiling: the step's request is at most FORM_STEP_MAX_BYTES UTF-8 bytes of system prompt and user
-//     message (ruling 1, option A; the route refuses a larger one through its prompt_too_large path before the call).
+//     message (ruling 1, option A; the route refuses a larger one before the call, with the form's own ceiling line).
 //     The read has no ceiling at run time (ruling 1 names the step's request only): its request is bounded by what it
 //     can hold, its fixed system prompt and the player's words at their stored cap, which formSpend.test.js renders at
 //     its largest and holds under FORM_READ_MAX_BYTES. A token holds at least one byte, so bytes bound tokens. To
