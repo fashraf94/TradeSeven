@@ -30,6 +30,12 @@
 // now write their entries to the event record, which main never had. So the stored documents are compared WITHOUT the
 // record's documents (their keys under IDEA_EVENTS_COLLECTION), and a row of its own finds that the setup wrote some and
 // the requests with the switch off wrote none, not one entry read or written. The golden file stays main's.
+//
+// Beta task 2.3, session 2 (the player's ledger): the setup's two steps, run with the switch on, now reserve and settle
+// on the player's ledger, which main never had. Its documents (every key under 'playerSpend': the ledger, its
+// operations, the refusal counts and the master switch) are left out of `docs` the same way, and a row of its own finds
+// that the setup wrote the ledger and two settled operations, and that with the switch off not one of those documents
+// was read or written (the go's item 8: a golden row).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -88,6 +94,9 @@ const { planOf } = await import('../_utils/ideaPlans/model.js');
 const { IDEA_EVENTS_COLLECTION } = await import('../_utils/ideaEvents/model.js');
 /** A document of the event record (beta task 2.2, session 2), which the golden's `docs` leaves out (ruling Q-E). */
 const isEventKey = (key) => key.startsWith(`${IDEA_EVENTS_COLLECTION}/`);
+/** A document of the player's ledger, its refusal counts or its switch (beta task 2.3, session 2): left out the same way. */
+const isSpendKey = (key) => key.startsWith('playerSpend');
+const isGoldenKey = (key) => !isEventKey(key) && !isSpendKey(key);
 
 const GOLDEN = new URL('./__fixtures__/planOff.main.json', import.meta.url);
 const NOW = '2026-12-16T19:00:00.000Z';
@@ -208,6 +217,8 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   seen = { headers: {}, logs: {} };
   const eventsAtSetup = [...env.store.keys()].filter(isEventKey).sort();
   const eventDocsAtSetup = JSON.stringify(eventsAtSetup.map((k) => env.doc(k)));
+  const spendAtSetup = [...env.store.keys()].filter(isSpendKey).sort();
+  const spendDocsAtSetup = JSON.stringify(spendAtSetup.map((k) => env.doc(k)));
   const reads0 = env.reads.length;
   const writes0 = env.writes.length;
   const answers = {};
@@ -215,14 +226,21 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   const actionReads = env.reads.slice(reads0);
   const actionWrites = env.writes.slice(writes0);
   for (const [name, query] of GETS(a)) answers[name] = await send(name, 'get', query);
-  const docs = Object.fromEntries([...env.store.keys()].filter((k) => !isEventKey(k)).sort().map((k) => [k, env.doc(k)]));
+  const docs = Object.fromEntries([...env.store.keys()].filter(isGoldenKey).sort().map((k) => [k, env.doc(k)]));
   const eventsAtEnd = [...env.store.keys()].filter(isEventKey).sort();
   // the event record, apart from the golden: what the setup wrote, and what the requests and reads did to it
   const events = {
     atSetup: eventsAtSetup, atEnd: eventsAtEnd, docsUnchanged: JSON.stringify(eventsAtEnd.map((k) => env.doc(k))) === eventDocsAtSetup,
     touched: [...env.reads.slice(reads0), ...env.writes.slice(writes0)].filter(([, path]) => typeof path === 'string' && path.startsWith(IDEA_EVENTS_COLLECTION)),
   };
-  return { ...JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs })), events };
+  // the player's ledger, apart from the golden in the same way
+  const spendAtEnd = [...env.store.keys()].filter(isSpendKey).sort();
+  const spend = {
+    atSetup: spendAtSetup, atEnd: spendAtEnd, docsUnchanged: JSON.stringify(spendAtEnd.map((k) => env.doc(k))) === spendDocsAtSetup,
+    setupDocs: JSON.parse(spendDocsAtSetup),
+    touched: [...env.reads.slice(reads0), ...env.writes.slice(writes0)].filter(([, path]) => typeof path === 'string' && isSpendKey(path)),
+  };
+  return { ...JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs })), events, spend };
 }
 
 /** The same requests on a database that throws when touched (the setup's forms are not needed: no request reaches one). */
@@ -240,7 +258,8 @@ afterEach(() => { vi.useRealTimers(); Object.assign(state, { form: 'allowlist', 
 
 describe('the switch off (rule 4): the plan action answers as an unknown action, and nothing else moves', () => {
   it('the golden is a real run: two forms completed, a plan stored, every request refused as unknown, nothing read or written', async () => {
-    const { events, ...now } = await runAll(); // the event record is not the golden's (ruling Q-E)
+    const { events, spend, ...now } = await runAll(); // the event record (ruling Q-E) and the ledger are not the golden's
+    expect(spend.atSetup.length).toBeGreaterThan(0);
     expect(events.atSetup.length).toBeGreaterThan(0);
     if (process.env.GENERATE_PLAN_OFF_GOLDEN === '1') writeFileSync(GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
     const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
@@ -263,11 +282,11 @@ describe('the switch off (rule 4): the plan action answers as an unknown action,
     for (const [name] of GETS(g.ids.a).slice(2)) expect(JSON.stringify(g.answers[name]), name).not.toContain('fantasytrades.plan/1');
   });
   it("the switch 'off': equal to the golden, key by key and in key order", async () => {
-    const now = await runAll({ form: 'off' });
+    const { events, spend, ...now } = await runAll({ form: 'off' });
     expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
   });
   it("the switch 'allowlist', for a player not on the allowlist: equal to the golden", async () => {
-    const now = await runAll({ form: 'allowlist', allowlisted: false });
+    const { events, spend, ...now } = await runAll({ form: 'allowlist', allowlisted: false });
     expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
   });
   it.each([
@@ -280,6 +299,25 @@ describe('the switch off (rule 4): the plan action answers as an unknown action,
     expect(events.atEnd).toEqual(events.atSetup);
     expect(events.docsUnchanged).toBe(true);
     expect(events.touched).toEqual([]);
+  });
+  it.each([
+    ['off', true],
+    ['allowlist', false],
+  ])("the player's ledger (beta task 2.3, session 2): the setup reserved and settled its two steps; with the switch '%s' (on the allowlist: %s) no ledger, operation, count or switch document was read or written", async (form, allowlisted) => {
+    const { spend } = await runAll({ form, allowlisted });
+    // the setup's two ticker forms, one step each, with the switch on: the ledger and two operations, both settled; no
+    // switch document (missing means running) and no refusal count (nothing was refused). Not vacuous.
+    expect(spend.atSetup).toHaveLength(3);
+    expect(spend.atSetup[0]).toBe(`playerSpend/${UID}`);
+    for (const key of spend.atSetup.slice(1)) {
+      expect(key).toMatch(new RegExp(`^playerSpend/${UID}/ops/form-[0-9a-f]{64}$`));
+      expect(spend.setupDocs[spend.atSetup.indexOf(key)]).toMatchObject({ line: 'research_forms', closedBy: 'settle' });
+    }
+    expect(spend.setupDocs[0].current.lines.research_forms.reservations).toBe(2);
+    expect(spend.setupDocs[0].open).toEqual({});
+    expect(spend.atEnd).toEqual(spend.atSetup);
+    expect(spend.docsUnchanged).toBe(true);
+    expect(spend.touched).toEqual([]);
   });
   it('on a database that throws when touched, every plan and form request answers as on the golden: no read was made', async () => {
     const now = await runUntouchable();

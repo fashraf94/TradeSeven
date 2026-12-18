@@ -143,6 +143,13 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
   });
 
   describe('the calling rule: one ledger call in a transaction, after the caller\'s reads and before its writes', () => {
+    it('the wrapper itself (session 2, the go\'s proof): a plain read after a plain write fails; a read before it does not', async () => {
+      const env = envOf();
+      const ref = ledgerRefOf(env.db, 'someone-else');
+      await expect(env.db.runTransaction(async (tx) => { const t = strict(tx); t.set(ref, { n: 1 }); await t.get(ref); })).rejects.toThrow(READ_AFTER_WRITE);
+      await expect(env.db.runTransaction(async (tx) => { const t = strict(tx); t.update(opRefOf(env.db, UID, 'x'), { n: 1 }); await t.get(ref); })).rejects.toThrow(READ_AFTER_WRITE);
+      await expect(env.db.runTransaction(async (tx) => { const t = strict(tx); await t.get(ref); t.set(ref, { n: 1 }); return 'ok'; })).resolves.toBe('ok');
+    });
     it('a caller that writes before its ledger call fails on the server\'s rule, and nothing is written', async () => {
       const env = envOf();
       const before = env.snapshot();
@@ -372,12 +379,23 @@ describe.each(Object.keys(DOUBLES))('on %s', (kind) => {
       await reserve(env, { opId: 'b', sessionId: 's2', nowIso: at(DEC, 1000) });
       await reserve(env, { uid: 'u2', opId: 'z' });
       const view = await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12' });
-      expect(view).toMatchObject({ uid: UID, month: '2026-12', ledgerAgrees: true, refusals: null, limitUsd: SET.totalUsd, limitUsdInForce: SET.totalUsd });
+      // session 2: the refusal counts (none kept yet: both codes at 0)
+      expect(view).toMatchObject({ uid: UID, month: '2026-12', ledgerAgrees: true, refusals: { month_limit: 0, paid_calls_stopped: 0 }, limitUsd: SET.totalUsd, limitUsdInForce: SET.totalUsd });
+      expect(view.refusalsNote).toMatch(/^counted, best-effort/);
       expect(view.totals).toMatchObject({ reservations: 2, settledSteps: 1, openSteps: 1, forms: 2, reservedUsd: usd(STEP), settledUsd: usd(priced(usageOf()) + incurredChargeNanos(0.005)) });
       expect(view.open).toEqual([{ opId: 'b', line: 'research_forms', reservedAt: at(DEC, 1000) }]);
       expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-11' })).totals.reservations).toBe(0);
       expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12', limits: setOf({ totalUsd: usd(STEP) }) })).limitUsdInForce).toBe(usd(STEP));
       await expect(readPlayerSpendMonth(env.db, { uid: UID, month: '2026-13' })).rejects.toThrow(/YYYY-MM/);
+    });
+    it('the refusal counts (session 2, the founder\'s answer 1): the player\'s month\'s, by code; another month or player has its own', async () => {
+      const env = envOf({
+        [`playerSpendRefusals/2026-12_${UID}`]: { v: 1, uid: UID, month: '2026-12', counts: { month_limit: 3, paid_calls_stopped: 1 }, updatedAt: at(DEC, 0) },
+        'playerSpendRefusals/2026-12_u2': { v: 1, uid: 'u2', month: '2026-12', counts: { month_limit: 7 }, updatedAt: at(DEC, 0) },
+      });
+      expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-12' })).refusals).toEqual({ month_limit: 3, paid_calls_stopped: 1 });
+      expect((await readPlayerSpendMonth(env.db, { uid: UID, month: '2026-11' })).refusals).toEqual({ month_limit: 0, paid_calls_stopped: 0 });
+      expect((await readPlayerSpendMonth(env.db, { uid: 'u2', month: '2026-12' })).refusals).toEqual({ month_limit: 7, paid_calls_stopped: 0 });
     });
   });
 });
