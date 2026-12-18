@@ -19,14 +19,14 @@ Each claim is marked VERIFIED (a row, a command or a count shown here checked it
 | §1.1 refusal counts: one best-effort write outside any transaction, server only, returned by `readPlayerSpendMonth` | **Built as answered** | section 3; `refusals.test.js` (14 rows); rules suite (`playerSpendDenials`) |
 | §1.2 replays kept; §1.3 choice A for a late settlement above the maximum | **Kept as built in session 1** | session 1's rows, unchanged and green |
 | Item 1: reserve every paid call in `beginStep` on `research_forms`, the maximum per kind | **Built** | section 1 (the maxima: read $0.045, area $0.285, find $0.290, link $0.278, fill $0.285, retry $0.267); plants G1a, G1b |
-| Item 2: a 40,000-byte UTF-8 ceiling on the step's request, `prompt_too_large`, one line of lengths | **Built** | section 2; plants X5, X6 |
+| Item 2: a 40,000-byte UTF-8 ceiling on the step's request, `prompt_too_large`, one line of lengths | **Built**; since the founder's answer 1 its answer is `form_step_too_large` | sections 2 and 11; plants X5, X6 |
 | Item 3: a refusal throws before any write; the two lines word for word; a failed switch read → `research_paused`; a full list → `step_in_flight` | **Built** | section 3; plants G7, X9, X13, X14 |
 | Item 4: settle at the real charge; an unknown usage at the maximum | **Built** | section 4; plants X8, X11, X12 |
 | Item 5: `failStep` releases, settles the search, settles a known call, or leaves open | **Built**, and the review added the same rule for a request that throws before a writer takes the step | sections 4 and 9; plants G6, T1 to T9, R-M12, R-M13 |
 | Item 6: reads → form → `appendEventsIn` → one ledger call → writes → `write()` | **Built** | section 5; plants G3a to G5c, G10a, G10b |
 | Item 7: ids from the session, the step and the attempt; `startedAt` once; the verified uid | **Built** | section 6; plants G2a, G2b, G9a to G9c |
 | Item 8: dark with the switch off; calls run with no switch document; the daily counts stay | **Built** | section 7; the `planOff` golden's new row; the dark census |
-| Item 9: the line the ceiling's refusal shows | **Not true for a form.** A new line is proposed, not built | section 2; the report's question 1 |
+| Item 9: the line the ceiling's refusal shows | **Not true for a form.** A new line was proposed; the founder approved it (answer 1) and it is now built | sections 2 and 11 |
 | Replay: 304 forms, main against the branch | **304 of 304 the same; 0 ceiling refusals** | section 8 |
 | The margin per kind against 40,000 | **None under 25%.** The smallest is fill: 55.8%, or 46.9% counting the schema | section 8 |
 | The ledger's cost | **Held $0.290 at most against a median form's $0.117 (about 2.5×).** $2.40 buys 18 median forms (29 with reads at nothing). The month's edge loses 2 forms at the median (at most 4) | section 8 |
@@ -91,7 +91,8 @@ bytes even when every character is three bytes, held under 4,000 by a row that r
 
 On the step's request only (system prompt + user message, UTF-8 bytes; `formSpend.js` `formRequestOverOf`), checked
 in `stepForm` after the prompt is built and before the model call. Over it, the step goes through the existing
-`prompt_too_large` path: `failStep` (the search already made is settled, item 5), then a 400 `prompt_too_large`. Each
+`prompt_too_large` path: `failStep` (the search already made is settled, item 5), then a 400 `prompt_too_large` (since
+the founder's answer 1, a 400 `form_step_too_large`; the records still say `prompt_too_large`: section 11). Each
 fire logs ONE line of lengths only: `[shared-research] FORM_STEP_CEILING <kind>: system <n> + user <n> bytes, over
 40000`. VERIFIED (route row "a request over 40,000 bytes": five items of two highlights in three-byte characters, no
 model call, one line with no word of the request, the operation settled at the search's cost).
@@ -114,7 +115,8 @@ ceiling (`copy.js:32` stays: the older steps answer with it), no figure, and pas
 
 > "This step had more to read than a step can take, so it stopped before giving an answer. You can close this form."
 
-Not built (item 9 asks for a proposal).
+Not built at first (item 9 asks for a proposal). The founder approved it on 17 Dec 2026 (answer 1), and it is built
+under a new code, `form_step_too_large`: section 11.
 
 ## 3. A refusal throws before any write (item 3)
 
@@ -126,8 +128,8 @@ and no search).
 
 | Ledger code | The player sees | Status |
 |---|---|---|
-| `month_limit` | "This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and reading, saving an idea and closing still work." | 429 |
-| `paid_calls_stopped` (stopped or malformed switch) | "I can't take research steps right now. Your form is kept as it is, and reading, saving an idea and closing still work." (`research_paused`) | 503 |
+| `month_limit` | "This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and you can still open it or close it." (the founder's answer 2; section 11) | 429 |
+| `paid_calls_stopped` (stopped or malformed switch) | "I can't take research steps right now. Your form is kept as it is, and you can still open it or close it." (`research_paused`; answer 2) | 503 |
 | a switch read that fails (a store error, or the SDK's one codeless read failure, a document never sent back) | the `research_paused` line; the step never runs | 503 |
 | `open_full` | the existing `step_in_flight`: "A step is already running for this investigation." | 409 |
 | every other code (`op_id_conflict`, `op_already_closed`, `model_unpriced`, `pricing_unsupported`, `clock_behind_spend_month`, `spend_state_invalid`), and any store error a ledger read throws | the `research_paused` line (true for each: the step is refused and never run; no figure) | 503 |
@@ -325,8 +327,8 @@ no close runs and none is logged (`313dd0b2e`), and T9 is caught. The R-plants w
 | X2 | spend handed to another writer (the legacy step's failStep) | 1 | `shared-research.formSpend.route.test.js`: where the route hands `spend` (the census; a source-level dark pin) to beginStep in stepForm, to the three clo |
 | X3 | closed by the session read at close time, not the begun attempt (recordStep) | 2 | `store.spend.test.js`: recordStep settles the step (the go's items 4 and 6) closed by the attempt its request began: a stale run and  |
 | X4 | every throw from the ledger tagged as a failed read | 2 | `store.spend.test.js`: beginStep reserves the step (the go's items 1, 3 and 7) the SDK's one codeless read failure (a document the st |
-| X5 | the step's ceiling not enforced | 1 | `shared-research.formSpend.route.test.js`: the step's request ceiling, in UTF-8 bytes (the go's item 2) a request over 40,000 bytes: prompt_too_large thr |
-| X6 | the ceiling measured in characters, not UTF-8 bytes | 3 | `shared-research.formSpend.route.test.js`: the step's request ceiling, in UTF-8 bytes (the go's item 2) a request over 40,000 bytes: prompt_too_large thr |
+| X5 | the step's ceiling not enforced | 2 | `shared-research.formSpend.route.test.js`: the step's request ceiling, in UTF-8 bytes (the go's item 2) a request over 40,000 bytes: the form's own line (form_step_too_large)… (re-run on the final rows, section 11) |
+| X6 | the ceiling measured in characters, not UTF-8 bytes | 4 | `shared-research.formSpend.route.test.js`: the step's request ceiling, in UTF-8 bytes (the go's item 2) a request over 40,000 bytes: the form's own line (form_step_too_large)… (re-run on the final rows, section 11) |
 | X7 | a settlement the ledger refuses fails the step | 3 | `store.spend.test.js`: recordStep settles the step (the go's items 4 and 6) a settlement the ledger refuses (no reservation was made) |
 | X8 | an unknown usage settled at what is known, not left open | 4 | `shared-research.formSpend.route.test.js`: every paid call is made with its reservation open, and settled after (the go's items 1 and 4) a model error wh |
 | X9 | month_limit answered as research_paused | 3 | `shared-research.formSpend.route.test.js`: a refused reservation (the go's item 3) no room left this month: the line, no call, no search, nothing of the  |
@@ -520,4 +522,81 @@ The emulator has no network latency: production adds a round trip per wave of re
   are not in the diff. VERIFIED (`git diff --name-only 9e4c19213`, and a grep of the added lines)
 - **$0.** No model call, no search and no network call was made. The replay and the timing ran on doubles and the
   emulator. VERIFIED
+
+## 11. The founder's answers (17 Dec 2026), and what was built for them
+
+The founder accepted the build, its review, the limits kept (1 to 13) and the go-live notes as written, and answered
+the report's seven questions. Two of them change code; the other five keep the build as it is.
+
+| # | Question | Answer | What it changed |
+|---|---|---|---|
+| 1 | The ceiling's line | **Approved as proposed**, under a new code thrown only at the form's ceiling; `copy.js`'s `prompt_too_large` line stays for the older steps | Built (below) |
+| 2 | The two ledger lines | **Replaced by the proposed ones**, word for word | Built (below) |
+| 3 | The read's bound | **No run-time ceiling.** The row that renders the largest possible read is the guard; a charge above a reservation is recorded and flagged (choice A) | Nothing |
+| 4 | What the 40,000 counts | **The build's reading kept**: the system prompt and the user message; the schema is covered by the set-aside. Both margins stay in this record (section 8) | Nothing |
+| 5 | The lost acknowledgement | **The token is not built now.** Limit 1 stands; it goes on the list for after paper trading | Nothing |
+| 6 | The refusal count | **The upper-bound count is kept** | Nothing |
+| 7 | Addition 5 | **No lever now.** All of it goes to the launch-cost work after paper trading. Recorded for then: levers 1 + 2 are the cheap step, lever 3 or 5 the large one | Nothing |
+
+**What was built** (`cea2cb261`; no other code moved):
+- `api/_utils/sharedResearch/copy.js:58-59`: `month_limit` and `research_paused` are the approved lines, word for word:
+  - "This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and you can still open it or close it."
+  - "I can't take research steps right now. Your form is kept as it is, and you can still open it or close it."
+- `copy.js:62`: a new code, `form_step_too_large`, with the approved line, word for word: "This step had more to read
+  than a step can take, so it stopped before giving an answer. You can close this form." `copy.js:32`, the
+  `prompt_too_large` line, is unchanged.
+- `api/forge/shared-research.js:1314`: the form's step throws `form_step_too_large` where it threw `prompt_too_large`.
+  It is the one refusal of the form's step before its call, so both ways in answer with it: the 40,000-byte ceiling,
+  and `fitPrompt`'s token cap, which runs first. The older steps still throw `prompt_too_large` (`:581`, `:857`).
+  What the records keep is unchanged: the session's `lastStep.error`, the form's failed step, the event entry and the
+  call record still say `prompt_too_large`. No reader answers a player with a stored reason, and the client shows the
+  answer's own message (`gate.js` `copyFor`).
+- `api/_utils/sharedResearch/formSpend.js:12`: one comment, which named the old path.
+
+**Rows** (`shared-research.formSpend.route.test.js`):
+- "the approved lines, word for word" (:438) pins the three lines, and pins `prompt_too_large`'s line unchanged.
+- The two ceiling rows (:498, :517) expect the new code and line.
+- A new row (:529) takes the token cap's way in, through a seam on `fitPrompt`, and gets the same line, with no call.
+- The byte-ceiling row and the token-cap row check that every record of the refused step keeps `prompt_too_large`:
+  the session's last step, the form's failed step, the event entry and the call record (`recordsKeepTheReason`).
+- A census row parses the route and names each refusal by the top-level declaration it stands in:
+  - `form_step_too_large` is thrown once, by `stepForm`, and written nowhere else;
+  - `prompt_too_large` is thrown by `handleStep` and `handleBuildStep` only;
+  - every refusal's code is a literal, and no refusal is built but through `refuse`.
+
+**The review of this change** (r4: an adversarial reviewer on the delta, a read-only snapshot of `cea2cb261`). It
+found the three lines word for word, the code thrown only at the form's ceiling, and nothing else moved in behaviour.
+No reader turns a stored reason into a line: `gate.js` answers `copyFor` of the thrown code, and the client shows
+the answer's message. It made three findings, each now closed:
+1. This record was not yet updated. Closed by this section.
+2. The census was a text slice, so a helper function, a comment or double quotes got past it (its plants P1, P2, P3,
+   P7). It is now a parse (`d377d2e8b`).
+3. Only one of the four records' reasons was checked (its plants P4a to P4c survived). All four are checked now.
+
+**Planted bugs:** 16 of 16 caught against the final rows. Plants X5 and X6 were re-run on the final rows, as were L1
+to L7.
+
+| Plant | What it breaks |
+|---|---|
+| L1, L2 | either ledger line left as it was |
+| L3 | the ceiling line not word for word |
+| L4 | the form still throws `prompt_too_large` |
+| L5 | an older step throws the form's line |
+| L6 | the token cap's way in keeps `prompt_too_large` |
+| L7 | the older steps' line changed |
+| P7, P7b, P1 | a top-level helper throws the form's line, for the form and the builder step, the builder step alone, or the older ledger step |
+| P2 | the token cap's way in keeps the old code through a conditional, with the old literal left in a comment |
+| P3 | the old code thrown in double quotes |
+| P4a, P4b, P4c | the form's failed step, the event entry or the call record records the new code |
+| P9 | the form's refusal built without `refuse` |
+
+**Outside the letter, a question at most.** Three older lines can still reach a form step, and each still says
+"saving an idea" works:
+- `step_limit` and `budget_paused`, which `beginStep` throws for any step (`store.js:612`, `:614`);
+- `budget_spent`, from the step's admission (`session.js:269`), whenever a form's session reaches its step budget.
+
+That clause is the one the founder's answer 2 removed from the ledger's lines. Not changed: the letter asks for the
+three lines only.
+
+**Checks on this change:** run on the head that carries this section; the results are written here by the next commit, which touches this line only.
 
