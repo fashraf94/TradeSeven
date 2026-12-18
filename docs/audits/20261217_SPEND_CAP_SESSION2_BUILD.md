@@ -598,5 +598,12 @@ to L7.
 That clause is the one the founder's answer 2 removed from the ledger's lines. Not changed: the letter asks for the
 three lines only.
 
-**Checks on this change:** run on the head that carries this section; the results are written here by the next commit, which touches this line only.
+**Checks on this change:** all run in WSL at `9b42eb4a5`, the head that carries this section (Node 20.20.2, `TZ=UTC`); all $0.
+- **Full suite**, 8 workers under `flock`: exit 0. 1,856 files and 47,074 rows passed; 16 files and 231 rows were
+  skipped. That is two rows more than at `ddae84108`: the token-cap row, and the census rewritten in place.
+- **Rules suite**: exit 0, 53 files, 964 rows.
+- **`lint:gate`**: exit 0.
+- **The vite build pair**: main `9e4c19213` and `9b42eb4a5` give the same 129 files, byte for byte. The control
+  changed 120 files, so the pair can see a change.
+- **The next commit** touches this paragraph only. Its head was built again and compared (the PR's description).
 
