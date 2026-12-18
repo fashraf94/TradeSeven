@@ -1,0 +1,1967 @@
+{
+  "ids": {
+    "a": "00000000-0000-4000-8000-000000000003"
+  },
+  "answers": {
+    "founder frame": {
+      "status": 400,
+      "body": {
+        "error": "invalid_observation",
+        "message": "Your words are 1 to 500 characters."
+      }
+    },
+    "founder open": {
+      "status": 400,
+      "body": {
+        "error": "invalid_observation",
+        "message": "Your words are 1 to 500 characters."
+      }
+    },
+    "founder step": {
+      "status": 400,
+      "body": {
+        "error": "invalid_direction",
+        "message": "A direction is 1 to 500 characters."
+      }
+    },
+    "founder close": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder adopt": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder card": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder question": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder notice accept": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder notice, no op": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder form open": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder form step, the founder's form": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder form step, a reserved id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder form step, a malformed id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder plan list": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder plan save": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder plan read": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder plan read, missing": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder plan stop": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder an unknown action": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder no action": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder GET the open list": {
+      "status": 200,
+      "body": {
+        "open": [
+          {
+            "sessionId": "00000000-0000-4000-8000-000000000003",
+            "question": "Build a thesis on: DE",
+            "state": "open",
+            "lastTurnAt": "2026-12-18T19:00:00.000Z",
+            "findingsCount": 4
+          }
+        ],
+        "quota": {
+          "investigationsToday": 1,
+          "perDay": 3,
+          "framingsToday": 0,
+          "framingsPerDay": 10,
+          "stepsToday": 1,
+          "stepsPerDay": 30
+        }
+      }
+    },
+    "founder GET Explore": {
+      "status": 200,
+      "body": {
+        "quota": {
+          "investigationsToday": 1,
+          "perDay": 3,
+          "framingsToday": 0,
+          "framingsPerDay": 10,
+          "stepsToday": 1,
+          "stepsPerDay": 30
+        },
+        "items": [],
+        "agent": {
+          "id": "agent-1",
+          "name": "Atlas",
+          "equippedList": null
+        }
+      }
+    },
+    "founder GET the founder's form": {
+      "status": 200,
+      "body": {
+        "session": {
+          "sessionId": "00000000-0000-4000-8000-000000000003",
+          "status": "open",
+          "entry": {
+            "kind": "observation",
+            "itemRef": null,
+            "observation": "DE",
+            "direction": null,
+            "topic": null,
+            "names": []
+          },
+          "frame": null,
+          "lastError": null,
+          "exchanges": [
+            {
+              "who": "player",
+              "kind": "observation",
+              "text": "DE",
+              "at": "2026-12-18T19:00:00.000Z"
+            },
+            {
+              "who": "partner",
+              "kind": "step",
+              "text": "Deere reported lower sales.",
+              "at": "2026-12-18T19:00:00.000Z",
+              "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+              "intent": "form"
+            }
+          ],
+          "stepsUsed": 1,
+          "stepBudget": 6,
+          "lastStep": {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "intent": "form",
+            "status": "completed",
+            "startedAt": "2026-12-18T19:00:00.000Z",
+            "endedAt": "2026-12-18T19:00:00.000Z",
+            "error": null,
+            "query": "Deere & Company latest results, guidance and news: DE — DE",
+            "summaryWithheld": false
+          },
+          "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+          "adoption": null,
+          "createdAt": "2026-12-18T19:00:00.000Z",
+          "updatedAt": "2026-12-18T19:00:00.000Z"
+        },
+        "record": {
+          "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+          "question": "Build a thesis on: DE",
+          "state": "open",
+          "terminalReason": null,
+          "endedAt": null,
+          "createdAt": "2026-12-18T19:00:00.000Z",
+          "lastTurnAt": "2026-12-18T19:00:00.000Z",
+          "summary": null,
+          "answerStale": false,
+          "summaryRevisions": [],
+          "findings": [
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000002",
+              "kind": "observation",
+              "symbol": null,
+              "fact": "DE",
+              "source": {
+                "recordKind": "exchange",
+                "recordId": null,
+                "label": "Your words"
+              },
+              "at": "2026-12-18T19:00:00.000Z",
+              "asOf": null,
+              "status": "unverified",
+              "statusReason": "player_words",
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000005",
+              "kind": "earnings_fact",
+              "symbol": "DE",
+              "fact": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news1.example.com/story-1",
+                "label": "news1.example.com · Story 1",
+                "url": "https://news1.example.com/story-1"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000006",
+              "kind": "coverage",
+              "symbol": null,
+              "fact": "Caterpillar sells tractors and loaders that compete with Deere.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news2.example.com/story-2",
+                "label": "news2.example.com · Story 2",
+                "url": "https://news2.example.com/story-2"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            },
+            {
+              "findingId": "f_00000000-0000-4000-8000-000000000007",
+              "kind": "relationship",
+              "symbol": null,
+              "fact": "Other · Eaton: Eaton supplies electrical parts to Deere.",
+              "source": {
+                "recordKind": "retrieval",
+                "recordId": "https://news3.example.com/story-3",
+                "label": "news3.example.com · Story 3",
+                "url": "https://news3.example.com/story-3"
+              },
+              "at": "2026-12-01T00:00:00.000Z",
+              "asOf": "2026-12-01T00:00:00.000Z",
+              "status": "verified",
+              "statusReason": null,
+              "supersedes": null
+            }
+          ],
+          "superseded": [],
+          "lines": {
+            "support": null,
+            "complication": null,
+            "missing": null
+          },
+          "nextAction": null,
+          "age": null
+        },
+        "companies": {
+          "supported": [],
+          "leads": [
+            {
+              "name": "Eaton",
+              "symbol": null,
+              "findingIds": [
+                "f_00000000-0000-4000-8000-000000000007"
+              ],
+              "status": "verified",
+              "statusReason": null,
+              "unresolved": "identity_unresolved"
+            }
+          ]
+        },
+        "form": {
+          "schema": "research-form/v1",
+          "wordsVersion": 3,
+          "input": {
+            "text": "DE",
+            "read": "ticker",
+            "symbol": "DE"
+          },
+          "list": "game",
+          "premise": null,
+          "flow": null,
+          "candidates": [],
+          "pending": [],
+          "context": [],
+          "blocked": null,
+          "choice": {
+            "symbol": "DE",
+            "name": "Deere & Company",
+            "by": "ticker",
+            "fromContext": false
+          },
+          "fields": {
+            "question": {
+              "state": "filled",
+              "reason": null,
+              "text": "Will Deere's sales to farmers keep falling through next year?",
+              "findingIds": [],
+              "askedShorter": false
+            },
+            "fact": {
+              "state": "filled",
+              "reason": null,
+              "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+              "findingId": "f_00000000-0000-4000-8000-000000000005",
+              "url": "https://news1.example.com/story-1",
+              "publishedDate": "2026-12-01"
+            },
+            "wrongIf": {
+              "state": "filled",
+              "reason": null,
+              "text": "Deere's shares fall more than 15% from today's close",
+              "check": "price",
+              "value": {
+                "percent": 15,
+                "direction": "falls",
+                "close": 400,
+                "closeDate": "2026-12-09",
+                "level": 340
+              },
+              "findingIds": [
+                "f_00000000-0000-4000-8000-000000000005"
+              ],
+              "awaitingClose": false
+            },
+            "peers": {
+              "state": "filled",
+              "reason": null,
+              "items": [
+                {
+                  "symbol": "CAT",
+                  "name": "Caterpillar Inc",
+                  "relation": "competitor",
+                  "why": "Caterpillar competes with Deere for machine buyers.",
+                  "findingId": "f_00000000-0000-4000-8000-000000000006",
+                  "from": "research"
+                },
+                {
+                  "symbol": "ETN",
+                  "name": "Eaton Corporation PLC",
+                  "relation": "supplier",
+                  "why": "Eaton supplies parts that go into Deere machines.",
+                  "findingId": "f_00000000-0000-4000-8000-000000000007",
+                  "from": "research"
+                }
+              ],
+              "dropped": [],
+              "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+            },
+            "nextCheck": {
+              "state": "filled",
+              "reason": null,
+              "date": "2026-12-28",
+              "rule": "first_check",
+              "what": "Whether Deere's orders from farmers keep falling.",
+              "firstCheckSessions": 5,
+              "reviewSessions": 10,
+              "earningsWithin15": [],
+              "earningsRead": "ok",
+              "earningsSymbol": null
+            }
+          },
+          "match": {
+            "ok": true,
+            "symbol": "DE",
+            "findingCompany": "DE",
+            "sellerRole": null,
+            "failedField": null,
+            "reason": null
+          },
+          "state": "complete",
+          "pass": 2,
+          "next": "done",
+          "steps": [
+            {
+              "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+              "pass": 2,
+              "kind": "fill",
+              "searched": true,
+              "calls": 1,
+              "costUsd": 0.035,
+              "elapsedMs": 0,
+              "at": "2026-12-18T19:00:00.000Z"
+            }
+          ],
+          "failedSteps": [],
+          "stepsUsed": 1,
+          "searches": 1,
+          "costUsd": 0.035,
+          "notes": [],
+          "createdAt": "2026-12-18T19:00:00.000Z",
+          "updatedAt": "2026-12-18T19:00:00.000Z"
+        },
+        "next": "done",
+        "quota": {
+          "investigationsToday": 1,
+          "perDay": 3,
+          "framingsToday": 0,
+          "framingsPerDay": 10,
+          "stepsToday": 1,
+          "stepsPerDay": 30
+        }
+      }
+    },
+    "founder GET a missing id": {
+      "status": 404,
+      "body": {
+        "error": "session_not_found",
+        "message": "That investigation could not be found."
+      }
+    },
+    "founder GET a malformed id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "founder GET a reserved id": {
+      "status": 404,
+      "body": {
+        "error": "session_not_found",
+        "message": "That investigation could not be found."
+      }
+    },
+    "founder GET with no id": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "message": "That request could not be read. Try again."
+      }
+    },
+    "invited frame": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited open": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited step": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited close": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited adopt": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited card": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited question": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited notice accept": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited notice, no op": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited form open": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited form step, the founder's form": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited form step, a reserved id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited form step, a malformed id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited plan list": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited plan save": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited plan read": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited plan read, missing": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited plan stop": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited an unknown action": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited no action": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET the open list": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET Explore": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET the founder's form": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET a missing id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET a malformed id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET a reserved id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    },
+    "invited GET with no id": {
+      "status": 404,
+      "body": {
+        "error": "disabled"
+      }
+    }
+  },
+  "headers": {
+    "founder frame": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder open": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder step": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder close": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder adopt": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder card": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder question": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder notice accept": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder notice, no op": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder form open": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder form step, the founder's form": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder form step, a reserved id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder form step, a malformed id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder plan list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder plan save": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder plan read": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder plan read, missing": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder plan stop": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder an unknown action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder no action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET the open list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET Explore": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET the founder's form": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET a missing id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET a malformed id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET a reserved id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "founder GET with no id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited frame": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited open": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited step": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited close": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited adopt": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited card": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited question": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited notice accept": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited notice, no op": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited form open": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited form step, the founder's form": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited form step, a reserved id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited form step, a malformed id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited plan list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited plan save": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited plan read": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited plan read, missing": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited plan stop": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited an unknown action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited no action": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET the open list": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET Explore": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET the founder's form": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET a missing id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET a malformed id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET a reserved id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ],
+    "invited GET with no id": [
+      [
+        "Cache-Control",
+        "no-store"
+      ]
+    ]
+  },
+  "logs": {
+    "founder frame": [],
+    "founder open": [],
+    "founder step": [],
+    "founder close": [],
+    "founder adopt": [],
+    "founder card": [],
+    "founder question": [],
+    "founder notice accept": [],
+    "founder notice, no op": [],
+    "founder form open": [],
+    "founder form step, the founder's form": [],
+    "founder form step, a reserved id": [],
+    "founder form step, a malformed id": [],
+    "founder plan list": [],
+    "founder plan save": [],
+    "founder plan read": [],
+    "founder plan read, missing": [],
+    "founder plan stop": [],
+    "founder an unknown action": [],
+    "founder no action": [],
+    "founder GET the open list": [],
+    "founder GET Explore": [],
+    "founder GET the founder's form": [],
+    "founder GET a missing id": [],
+    "founder GET a malformed id": [],
+    "founder GET a reserved id": [],
+    "founder GET with no id": [],
+    "invited frame": [],
+    "invited open": [],
+    "invited step": [],
+    "invited close": [],
+    "invited adopt": [],
+    "invited card": [],
+    "invited question": [],
+    "invited notice accept": [],
+    "invited notice, no op": [],
+    "invited form open": [],
+    "invited form step, the founder's form": [],
+    "invited form step, a reserved id": [],
+    "invited form step, a malformed id": [],
+    "invited plan list": [],
+    "invited plan save": [],
+    "invited plan read": [],
+    "invited plan read, missing": [],
+    "invited plan stop": [],
+    "invited an unknown action": [],
+    "invited no action": [],
+    "invited GET the open list": [],
+    "invited GET Explore": [],
+    "invited GET the founder's form": [],
+    "invited GET a missing id": [],
+    "invited GET a malformed id": [],
+    "invited GET a reserved id": [],
+    "invited GET with no id": []
+  },
+  "actionReads": [
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "query",
+      "researchWork"
+    ],
+    [
+      "get",
+      "sharedResearchSessions/00000000-0000-4000-8000-000000000003"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "query",
+      "sharedResearchSessions"
+    ],
+    [
+      "query",
+      "sharedResearchSessions"
+    ],
+    [
+      "query",
+      "researchWork"
+    ],
+    [
+      "query",
+      "agents"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "get",
+      "sharedResearchSessions/00000000-0000-4000-8000-000000000003"
+    ],
+    [
+      "get",
+      "researchWork/sr_00000000-0000-4000-8000-000000000003"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "get",
+      "sharedResearchSessions/11111111-2222-4333-8444-555555555555"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ],
+    [
+      "get",
+      "sharedResearchSessions/__x__"
+    ],
+    [
+      "get",
+      "sharedResearchQuota/u1"
+    ]
+  ],
+  "actionWrites": [],
+  "docs": {
+    "agents/agent-1": {
+      "ownerId": "u1",
+      "name": "Atlas",
+      "archetype": "contrarian",
+      "loadouts": {
+        "baggerbomb": {
+          "archetype": "momentum_chaser",
+          "book": null
+        }
+      }
+    },
+    "agents/agent-2": {
+      "ownerId": "u2",
+      "name": "Orion",
+      "archetype": "contrarian",
+      "loadouts": {
+        "baggerbomb": {
+          "archetype": "momentum_chaser",
+          "book": null
+        }
+      }
+    },
+    "ideaEvents/73f88a19a14d31977a4cb3a7126e5fe92ae3373eb2c6fed71b3eaaceba051093": {
+      "schema": "fantasytrades.event/1",
+      "entryId": "73f88a19a14d31977a4cb3a7126e5fe92ae3373eb2c6fed71b3eaaceba051093",
+      "userId": "u1",
+      "at": "2026-12-18T19:00:00.000Z",
+      "seq": 17976204000000,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+      "kind": "step_ran",
+      "by": "research",
+      "detail": {
+        "kind": "fill",
+        "searched": true,
+        "failed": null,
+        "blocked": null
+      },
+      "summary": "The research looked for sources on Deere & Company (DE) to fill in its parts.",
+      "run": {
+        "stepNumber": 1,
+        "pass": 2,
+        "model": "claude-sonnet-5-5",
+        "attempts": 1,
+        "tokens": {
+          "input": 8000,
+          "output": 900
+        },
+        "modelCostUsd": 0.03,
+        "pricesAsOf": "2026-11-12",
+        "modelElapsedMs": 900,
+        "searches": 1,
+        "searchCostUsd": 0.005,
+        "searchElapsedMs": 300,
+        "elapsedMs": 0,
+        "method": {
+          "id": "baseline",
+          "version": "v0",
+          "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+          "source": "baseline"
+        },
+        "prompt": {
+          "kind": "fill",
+          "list": "game",
+          "wordsVersion": 3,
+          "systemSha256": "1014535101f294b95c6427e048b3d64ea1aac981fb9fa29853279ff12c3e959c"
+        }
+      },
+      "removed": [],
+      "work": {
+        "queries": [
+          "Deere & Company latest results, guidance and news: DE — DE"
+        ],
+        "links": []
+      }
+    },
+    "ideaEvents/c41a2234d85fe41737ccd7603fd455b130880b2cea44d197edb0878c6fedb6bb": {
+      "schema": "fantasytrades.event/1",
+      "entryId": "c41a2234d85fe41737ccd7603fd455b130880b2cea44d197edb0878c6fedb6bb",
+      "userId": "u1",
+      "at": "2026-12-18T19:00:00.000Z",
+      "seq": 17976204000000,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "stepId": null,
+      "kind": "form_opened",
+      "by": "player",
+      "detail": {
+        "input": "ticker"
+      },
+      "summary": "You opened research on Deere & Company (DE).",
+      "run": null,
+      "removed": null,
+      "work": null
+    },
+    "ideaEvents/d15075502070a315a50cc6d59a50d591204a7db311be909b28bf4bafbd4021b8": {
+      "schema": "fantasytrades.event/1",
+      "entryId": "d15075502070a315a50cc6d59a50d591204a7db311be909b28bf4bafbd4021b8",
+      "userId": "u1",
+      "at": "2026-12-18T19:00:00.000Z",
+      "seq": 17976204000001,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "stepId": null,
+      "kind": "stock_chosen",
+      "by": "player",
+      "detail": {
+        "symbol": "DE",
+        "by": "ticker",
+        "fromContext": false
+      },
+      "summary": "You chose Deere & Company (DE) by its ticker.",
+      "run": null,
+      "removed": null,
+      "work": null
+    },
+    "ideaEvents/dfb9e077d92af4d0541a70b880d338433206d2c1bc32ae0fa45e8477b9a0cb8e": {
+      "schema": "fantasytrades.event/1",
+      "entryId": "dfb9e077d92af4d0541a70b880d338433206d2c1bc32ae0fa45e8477b9a0cb8e",
+      "userId": "u1",
+      "at": "2026-12-18T19:00:00.000Z",
+      "seq": 17976204000001,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+      "kind": "form_ended",
+      "by": "code",
+      "detail": {
+        "end": "complete",
+        "reason": null,
+        "open": []
+      },
+      "summary": "The research on Deere & Company (DE) is complete.",
+      "run": null,
+      "removed": null,
+      "work": null
+    },
+    "ideaPlanIndex/u1": {
+      "userId": "u1",
+      "following": [
+        "00000000-0000-4000-8000-000000000003"
+      ],
+      "updatedAt": "2026-12-18T19:00:00.000Z"
+    },
+    "ideaPlans/00000000-0000-4000-8000-000000000003": {
+      "schema": "fantasytrades.plan/1",
+      "planId": "00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "rev": 1,
+      "createdAt": "2026-12-18T19:00:00.000Z",
+      "updatedAt": "2026-12-18T19:00:00.000Z",
+      "source": {
+        "sessionId": "00000000-0000-4000-8000-000000000003",
+        "researchWorkId": "sr_00000000-0000-4000-8000-000000000003"
+      },
+      "status": "following",
+      "ended": null,
+      "choice": {
+        "symbol": "DE",
+        "name": "Deere & Company",
+        "by": "ticker",
+        "fromContext": false,
+        "option": "follow",
+        "at": "2026-12-18T19:00:00.000Z"
+      },
+      "research": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000005",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000005"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000006",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000007",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-28",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-18T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-18T19:00:00.000Z",
+        "updatedAt": "2026-12-18T19:00:00.000Z"
+      },
+      "known": [
+        {
+          "kind": "fact",
+          "symbol": "DE",
+          "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "from": "form",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000005"
+          },
+          "addedAt": "2026-12-18T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "CAT",
+          "relation": "competitor",
+          "text": "Caterpillar competes with Deere for machine buyers.",
+          "source": {
+            "from": "form",
+            "url": "https://news2.example.com/story-2",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000006"
+          },
+          "addedAt": "2026-12-18T19:00:00.000Z"
+        },
+        {
+          "kind": "peer",
+          "symbol": "ETN",
+          "relation": "supplier",
+          "text": "Eaton supplies parts that go into Deere machines.",
+          "source": {
+            "from": "form",
+            "url": "https://news3.example.com/story-3",
+            "publishedDate": "2026-12-01",
+            "findingId": "f_00000000-0000-4000-8000-000000000007"
+          },
+          "addedAt": "2026-12-18T19:00:00.000Z"
+        }
+      ],
+      "nextCheck": {
+        "date": "2026-12-28",
+        "rule": "first_check",
+        "what": "Whether Deere's orders from farmers keep falling.",
+        "earningsSymbol": null
+      },
+      "health": {
+        "state": "not_checked",
+        "at": null,
+        "reason": null
+      },
+      "story": [
+        {
+          "at": "2026-12-18T19:00:00.000Z",
+          "day": "2026-12-18",
+          "code": "started",
+          "text": "You started following Deere & Company (DE). Its next check is Monday, December 28."
+        }
+      ],
+      "wordsVersion": 1,
+      "reviewDate": null,
+      "marketFacts": null,
+      "marketFactsAt": null,
+      "storyType": null,
+      "horizon": null,
+      "marks": null,
+      "setup": null,
+      "sizing": null,
+      "bookIdeaId": null
+    },
+    "peerRankings/DE": {
+      "ticker": "DE",
+      "name": "Deere & Company",
+      "sector": "Industrials"
+    },
+    "playerSpend/u1": {
+      "v": 1,
+      "uid": "u1",
+      "current": {
+        "month": "2026-12",
+        "limitSet": {
+          "name": "pilot",
+          "version": 1
+        },
+        "limitSetsSeen": [
+          "pilot@1"
+        ],
+        "limitUsd": 10,
+        "reserveLimitUsd": 1.9,
+        "reservedUsd": 0,
+        "settledUsd": 0.03,
+        "lines": {
+          "research_forms": {
+            "limitUsd": 2.4,
+            "reservations": 1,
+            "reservedUsd": 0,
+            "settledUsd": 0.03,
+            "reservedFromReserveUsd": 0,
+            "settledFromReserveUsd": 0
+          },
+          "monitoring": {
+            "limitUsd": 4.5,
+            "reservations": 0,
+            "reservedUsd": 0,
+            "settledUsd": 0,
+            "reservedFromReserveUsd": 0,
+            "settledFromReserveUsd": 0
+          },
+          "film_room": {
+            "limitUsd": 1.2,
+            "reservations": 0,
+            "reservedUsd": 0,
+            "settledUsd": 0,
+            "reservedFromReserveUsd": 0,
+            "settledFromReserveUsd": 0
+          },
+          "archetype": {
+            "limitUsd": 0,
+            "reservations": 0,
+            "reservedUsd": 0,
+            "settledUsd": 0,
+            "reservedFromReserveUsd": 0,
+            "settledFromReserveUsd": 0
+          }
+        },
+        "flags": {
+          "chargeAboveReservation": 0,
+          "staleAtMaximum": 0,
+          "unknownParts": 0
+        }
+      },
+      "lastMonth": null,
+      "open": {},
+      "updatedAt": "2026-12-18T19:00:00.000Z"
+    },
+    "playerSpend/u1/ops/form-8afeff82a61d3b53f8da23ce1a3c043a643174c68847f8755981d294c6a6c30e": {
+      "v": 1,
+      "uid": "u1",
+      "opId": "form-8afeff82a61d3b53f8da23ce1a3c043a643174c68847f8755981d294c6a6c30e",
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "line": "research_forms",
+      "purpose": "form_fill",
+      "month": "2026-12",
+      "limitSet": {
+        "name": "pilot",
+        "version": 1,
+        "totalUsd": 10
+      },
+      "model": {
+        "id": "claude-sonnet-5-5",
+        "maxInputTokens": 46535,
+        "maxOutputTokens": 2000,
+        "attempts": 2,
+        "cacheTtl": "none",
+        "serverTools": [],
+        "attemptMaxUsd": 0.136338
+      },
+      "searches": {
+        "count": 1,
+        "setAsideUsd": 0.012
+      },
+      "priceTableVersion": 3,
+      "maxUsd": 0.284676,
+      "fromLineUsd": 0.284676,
+      "fromReserveUsd": 0,
+      "state": "settled",
+      "reservedAt": "2026-12-18T19:00:00.000Z",
+      "closedBy": "settle",
+      "closedAt": "2026-12-18T19:00:00.000Z",
+      "chargeUsd": 0.03,
+      "modelChargeUsd": 0.025,
+      "searchChargeUsd": 0.005,
+      "chargeFromReserveUsd": 0,
+      "releasedUsd": 0.254676,
+      "attemptsMade": 1,
+      "searchesMade": 1,
+      "unknownParts": 0,
+      "chargeAboveReservation": null,
+      "lateSettledAt": null
+    },
+    "researchWork/sr_00000000-0000-4000-8000-000000000003": {
+      "schemaVersion": 2,
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "origin": "shared_research",
+      "host": {
+        "collection": "sharedResearchSessions",
+        "id": "00000000-0000-4000-8000-000000000003"
+      },
+      "createdAt": "2026-12-18T19:00:00.000Z",
+      "watchlistId": null,
+      "hypothesisVersion": null,
+      "question": "Build a thesis on: DE",
+      "stages": {
+        "universeSize": null,
+        "matchedPreLimit": null,
+        "shortlisted": null,
+        "selectedForInvestigation": null,
+        "investigationsCompleted": null,
+        "eligible": null
+      },
+      "symbols": [],
+      "symbolsTruncated": false,
+      "budget": null,
+      "telemetry": {
+        "attempts": 1,
+        "completions": 1,
+        "failures": 0,
+        "cancellations": 0,
+        "elapsedMs": 900,
+        "firstTurnAt": "2026-12-18T19:00:00.000Z",
+        "lastTurnAt": "2026-12-18T19:00:00.000Z",
+        "tokens": {
+          "input": 8000,
+          "output": 900
+        }
+      },
+      "state": "open",
+      "terminalReason": null,
+      "endedAt": null,
+      "updatedAt": "2026-12-18T19:00:00.000Z",
+      "symbolKeys": [
+        "DE"
+      ],
+      "findings": [
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000002",
+          "kind": "observation",
+          "symbol": null,
+          "fact": "DE",
+          "source": {
+            "recordKind": "exchange",
+            "recordId": "00000000-0000-4000-8000-000000000001",
+            "label": "Your words"
+          },
+          "at": "2026-12-18T19:00:00.000Z",
+          "asOf": null,
+          "status": "unverified",
+          "statusReason": "player_words",
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000005",
+          "kind": "earnings_fact",
+          "symbol": "DE",
+          "fact": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news1.example.com/story-1",
+            "label": "news1.example.com · Story 1",
+            "url": "https://news1.example.com/story-1"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000006",
+          "kind": "coverage",
+          "symbol": null,
+          "fact": "Caterpillar sells tractors and loaders that compete with Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news2.example.com/story-2",
+            "label": "news2.example.com · Story 2",
+            "url": "https://news2.example.com/story-2"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        },
+        {
+          "findingId": "f_00000000-0000-4000-8000-000000000007",
+          "kind": "relationship",
+          "symbol": null,
+          "fact": "Other · Eaton: Eaton supplies electrical parts to Deere.",
+          "source": {
+            "recordKind": "retrieval",
+            "recordId": "https://news3.example.com/story-3",
+            "label": "news3.example.com · Story 3",
+            "url": "https://news3.example.com/story-3"
+          },
+          "at": "2026-12-01T00:00:00.000Z",
+          "asOf": "2026-12-01T00:00:00.000Z",
+          "status": "verified",
+          "statusReason": null,
+          "pin": null,
+          "supersedes": null
+        }
+      ]
+    },
+    "sharedResearchQuota/_global": {
+      "etDate": "2026-12-18",
+      "steps": 1,
+      "framings": 0,
+      "stepCalls": 1,
+      "updatedAt": "2026-12-18T19:00:00.000Z"
+    },
+    "sharedResearchQuota/u1": {
+      "etDate": "2026-12-18",
+      "investigationsOpened": 1,
+      "framingsRun": 0,
+      "stepCalls": 1,
+      "updatedAt": "2026-12-18T19:00:00.000Z"
+    },
+    "sharedResearchSessions/00000000-0000-4000-8000-000000000003": {
+      "schemaVersion": 1,
+      "sessionId": "00000000-0000-4000-8000-000000000003",
+      "userId": "u1",
+      "requestId": "req-a",
+      "createdAt": "2026-12-18T19:00:00.000Z",
+      "updatedAt": "2026-12-18T19:00:00.000Z",
+      "status": "open",
+      "entry": {
+        "kind": "observation",
+        "itemRef": null,
+        "observation": "DE",
+        "direction": null,
+        "topic": null,
+        "names": []
+      },
+      "itemKey": null,
+      "frame": null,
+      "lastError": null,
+      "exchanges": [
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000001",
+          "who": "player",
+          "kind": "observation",
+          "text": "DE",
+          "at": "2026-12-18T19:00:00.000Z"
+        },
+        {
+          "exchangeId": "00000000-0000-4000-8000-000000000004",
+          "who": "partner",
+          "kind": "step",
+          "text": "Deere reported lower sales.",
+          "at": "2026-12-18T19:00:00.000Z",
+          "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+          "intent": "form",
+          "findingIds": [
+            "f_00000000-0000-4000-8000-000000000005",
+            "f_00000000-0000-4000-8000-000000000006",
+            "f_00000000-0000-4000-8000-000000000007"
+          ],
+          "retrieval": {
+            "readAt": "2026-12-18T19:00:00.000Z",
+            "items": [
+              {
+                "index": 1,
+                "url": "https://news1.example.com/story-1",
+                "host": "news1.example.com",
+                "title": "Story 1",
+                "highlights": [
+                  "Highlight 1"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "fee6b3980eb3ef03bb13f48d335d847aacd2591161d7fae1b131660d59e69788",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000005"
+                ]
+              },
+              {
+                "index": 2,
+                "url": "https://news2.example.com/story-2",
+                "host": "news2.example.com",
+                "title": "Story 2",
+                "highlights": [
+                  "Highlight 2"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "89465cd201ab093b13671d944805c79850611f131aab0464cf0cba1e36badc38",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000006"
+                ]
+              },
+              {
+                "index": 3,
+                "url": "https://news3.example.com/story-3",
+                "host": "news3.example.com",
+                "title": "Story 3",
+                "highlights": [
+                  "Highlight 3"
+                ],
+                "publishedDate": "2026-12-01T00:00:00.000Z",
+                "seenSha256": "a52261148fef38fbc6117b83416a494c639504f9fcf31793b0fb48eca7b30034",
+                "findingIds": [
+                  "f_00000000-0000-4000-8000-000000000007"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "stepsUsed": 1,
+      "stepBudget": 6,
+      "lastStep": {
+        "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+        "intent": "form",
+        "status": "completed",
+        "startedAt": "2026-12-18T19:00:00.000Z",
+        "endedAt": "2026-12-18T19:00:00.000Z",
+        "error": null,
+        "query": "Deere & Company latest results, guidance and news: DE — DE",
+        "summaryWithheld": false
+      },
+      "researchWorkId": "sr_00000000-0000-4000-8000-000000000003",
+      "retrieval": {
+        "calls": 1,
+        "costDollars": 0.005,
+        "elapsedMs": 300
+      },
+      "method": {
+        "id": "baseline",
+        "version": "v0",
+        "sha256": "72fb845a2d12be5d98195f1d9f451d3e8b7a323f269a94cc82a088cdcaeb95d1",
+        "source": "baseline",
+        "consumer": "shared_research.observation",
+        "selectedAt": "2026-12-18T19:00:00.000Z",
+        "fallbackReason": "not_authorized"
+      },
+      "attribution": {
+        "agentId": "agent-1",
+        "archetypeCodeId": "contrarian",
+        "baggerbombArchetypeCodeId": "momentum_chaser",
+        "identityVersion": 2,
+        "at": "2026-12-18T19:00:00.000Z"
+      },
+      "adoption": null,
+      "shape": "form",
+      "form": {
+        "schema": "research-form/v1",
+        "wordsVersion": 3,
+        "input": {
+          "text": "DE",
+          "read": "ticker",
+          "symbol": "DE"
+        },
+        "list": "game",
+        "premise": null,
+        "flow": null,
+        "candidates": [],
+        "pending": [],
+        "context": [],
+        "blocked": null,
+        "choice": {
+          "symbol": "DE",
+          "name": "Deere & Company",
+          "by": "ticker",
+          "fromContext": false
+        },
+        "fields": {
+          "question": {
+            "state": "filled",
+            "reason": null,
+            "text": "Will Deere's sales to farmers keep falling through next year?",
+            "findingIds": [],
+            "askedShorter": false
+          },
+          "fact": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere reported fiscal fourth-quarter sales down 11 percent.",
+            "findingId": "f_00000000-0000-4000-8000-000000000005",
+            "url": "https://news1.example.com/story-1",
+            "publishedDate": "2026-12-01"
+          },
+          "wrongIf": {
+            "state": "filled",
+            "reason": null,
+            "text": "Deere's shares fall more than 15% from today's close",
+            "check": "price",
+            "value": {
+              "percent": 15,
+              "direction": "falls",
+              "close": 400,
+              "closeDate": "2026-12-09",
+              "level": 340
+            },
+            "findingIds": [
+              "f_00000000-0000-4000-8000-000000000005"
+            ],
+            "awaitingClose": false
+          },
+          "peers": {
+            "state": "filled",
+            "reason": null,
+            "items": [
+              {
+                "symbol": "CAT",
+                "name": "Caterpillar Inc",
+                "relation": "competitor",
+                "why": "Caterpillar competes with Deere for machine buyers.",
+                "findingId": "f_00000000-0000-4000-8000-000000000006",
+                "from": "research"
+              },
+              {
+                "symbol": "ETN",
+                "name": "Eaton Corporation PLC",
+                "relation": "supplier",
+                "why": "Eaton supplies parts that go into Deere machines.",
+                "findingId": "f_00000000-0000-4000-8000-000000000007",
+                "from": "research"
+              }
+            ],
+            "dropped": [],
+            "confirmed": "This session's research confirmed Caterpillar Inc (CAT) and Eaton Corporation PLC (ETN)."
+          },
+          "nextCheck": {
+            "state": "filled",
+            "reason": null,
+            "date": "2026-12-28",
+            "rule": "first_check",
+            "what": "Whether Deere's orders from farmers keep falling.",
+            "firstCheckSessions": 5,
+            "reviewSessions": 10,
+            "earningsWithin15": [],
+            "earningsRead": "ok",
+            "earningsSymbol": null
+          }
+        },
+        "match": {
+          "ok": true,
+          "symbol": "DE",
+          "findingCompany": "DE",
+          "sellerRole": null,
+          "failedField": null,
+          "reason": null
+        },
+        "state": "complete",
+        "pass": 2,
+        "next": "done",
+        "steps": [
+          {
+            "stepId": "9a8b7c6d-5e4f-4a3b-8c2d-000000000001",
+            "pass": 2,
+            "kind": "fill",
+            "searched": true,
+            "calls": 1,
+            "costUsd": 0.035,
+            "elapsedMs": 0,
+            "at": "2026-12-18T19:00:00.000Z"
+          }
+        ],
+        "failedSteps": [],
+        "stepsUsed": 1,
+        "searches": 1,
+        "costUsd": 0.035,
+        "notes": [],
+        "createdAt": "2026-12-18T19:00:00.000Z",
+        "updatedAt": "2026-12-18T19:00:00.000Z"
+      }
+    }
+  }
+}

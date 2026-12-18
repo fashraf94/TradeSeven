@@ -20,6 +20,16 @@
 // PER-UID, PER-METHOD limiter (spec §16 FQ-8: 10 POST and 30 GET a minute for
 // one player, each method its own window → 429 `rate_limited`). Like the IP
 // limiter it is in memory, per function instance.
+//
+// Beta task 2.4 (ruling R1 of 17 Dec 2026): THE INVITED PLAYERS. A caller the
+// owner's admission does not admit is admitted as an INVITED player when the
+// research form's switch is at 'allowlist' AND INVITED_PLAYER_UIDS names them
+// (invitedPlayers/list.js, read at call time, fail-closed). The gate then
+// resolves `{ user, invited: true }`, and the route admits them to the form,
+// the plan and the notice only. A uid the owner's admission admits keeps the
+// founder's path whatever the invited list says (`{ user }`, as before); with
+// the switch off, or the list unset, empty or malformed, nobody is admitted
+// this way: the same 404 as before, before any read.
 
 import { SHARED_RESEARCH_MODE, SHARED_RESEARCH_MODES } from '../../../src/config/sharedResearchFlags.js';
 import { SHARED_RESEARCH_BUILDER_MODE } from '../../../src/config/sharedResearchFlags.js';
@@ -27,10 +37,11 @@ import { SHARED_RESEARCH_QUESTIONS_MODE } from '../../../src/config/sharedResear
 import { SHARED_RESEARCH_FORM_MODE, SHARED_RESEARCH_FORM_MODES } from '../../../src/config/sharedResearchFlags.js';
 import { isCockpitOwnerAllowlisted } from '../callRecords/mode.js';
 import { hypothesisRecordsOnFor } from '../hypothesisRecords/gate.js';
+import { isInvitedPlayer } from '../invitedPlayers/list.js';
 import { applySecurityMiddleware } from '../security.js';
 import { requireAuth } from '../authMiddleware.js';
 import { ResearchRecordError } from '../researchRecords/model.js';
-import { copyFor } from './copy.js';
+import { copyFor, formStepCopyFor } from './copy.js';
 
 const OFF = 'off';
 export const RATE_LIMITS = Object.freeze({
@@ -128,6 +139,19 @@ export function sharedResearchFormOnFor(uid) {
   }
 }
 
+/**
+ * May this caller come in as an INVITED player NOW (beta task 2.4, ruling R1)? The form's switch at 'allowlist' AND the
+ * invited list (INVITED_PLAYER_UIDS). It admits the form, the plan and the notice only (the route). Never throws.
+ */
+export function invitedPlayerOnFor(uid) {
+  try {
+    if (typeof uid !== 'string' || uid.length === 0) return false;
+    return sharedResearchFormMode() === 'allowlist' && isInvitedPlayer(uid) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The gate for one caller (D-4): the mode's admission AND idea-record admission. Never throws. */
 export function sharedResearchOnFor(uid) {
   try {
@@ -141,8 +165,9 @@ export function sharedResearchOnFor(uid) {
 }
 
 /**
- * Run the gate. Resolves `{ user }`, or null when the route has already
- * answered (middleware, disabled, auth or method).
+ * Run the gate. Resolves `{ user }` (the owner's admission), `{ user, invited:
+ * true }` (an invited player, beta task 2.4), or null when the route has
+ * already answered (middleware, disabled, auth or method).
  */
 export async function gateSharedResearchRoute(req, res, { methods = ['GET', 'POST'] } = {}) {
   const rateLimit = req?.method === 'GET' ? RATE_LIMITS.GET : RATE_LIMITS.POST;
@@ -154,7 +179,10 @@ export async function gateSharedResearchRoute(req, res, { methods = ['GET', 'POS
   }
   const user = await requireAuth(req, res);
   if (!user) return null;
-  if (!sharedResearchOnFor(user.uid)) {
+  // beta task 2.4: the owner's admission first; the invited list only for a caller it does not admit
+  const owner = sharedResearchOnFor(user.uid);
+  const invited = !owner && invitedPlayerOnFor(user.uid);
+  if (!owner && !invited) {
     res.status(404).json({ ...DISABLED_BODY });
     return null;
   }
@@ -168,7 +196,7 @@ export async function gateSharedResearchRoute(req, res, { methods = ['GET', 'POS
     res.status(429).json({ error: 'rate_limited', message: copyFor('rate_limited') });
     return null;
   }
-  return { user };
+  return invited ? { user, invited: true } : { user };
 }
 
 export { SharedResearchError, refuse } from './session.js';
@@ -183,7 +211,8 @@ const RECORD_CLIENT_CODES = new Set(['invalid_question', 'record_closed', 'quest
  * → 400 with its code when it is the caller's, else 500; anything else → 500.
  */
 export function sendSharedResearchError(res, err, label) {
-  if (err?.sharedResearch) return res.status(err.status).json({ error: err.code, message: copyFor(err.code), ...err.extra });
+  // beta task 2.4 (the go's item 6): a refusal of the research form's step (marked by the route) reads the form's line
+  if (err?.sharedResearch) return res.status(err.status).json({ error: err.code, message: err.formStep === true ? formStepCopyFor(err.code) : copyFor(err.code), ...err.extra });
   if (err?.hypothesisInput) return res.status(400).json({ error: 'invalid_adoption', reason: err.code, message: copyFor('invalid_adoption') });
   if (err instanceof ResearchRecordError || err?.researchRecord) {
     if (RECORD_CLIENT_CODES.has(err.code)) return res.status(400).json({ error: err.code, message: copyFor(err.code) });

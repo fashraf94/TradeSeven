@@ -330,6 +330,10 @@ export const PROTECTED_COLLECTIONS = new Set([
   // one best-effort write outside any transaction (api/_utils/playerSpend/refusals.js). Its one write resolves to this
   // name, so it is listed here to be counted against the allowlist: a second writer fails the scan.
   'playerSpendRefusals',
+  // Beta task 2.4, invited players (ruling R6 of 17 Dec 2026, which approved the record: deny-all, written only by the
+  // route): the notice's acceptance, one document per player (api/_utils/invitedPlayers/notice.js acceptNotice), in one
+  // transaction. Listed, as the refusal counts were, so that its one write site is counted: a second writer fails the scan.
+  'playerNotices',
 ]);
 
 // T1A-07 — THE MONEY STORE. The book (`mandates/{bookId}`: the quarterly Mandate book and the Practice Field idea

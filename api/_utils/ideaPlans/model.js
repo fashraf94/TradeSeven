@@ -9,8 +9,8 @@
 // The record, schema `fantasytrades.plan/1`, at ideaPlans/{planId} (ruling R3):
 //   identity      schema, planId (the form session's id), userId (the signed-in player's, from the request, never the
 //                 body), rev (1, then one more per write), createdAt, updatedAt, source { sessionId, researchWorkId }.
-//                 Every finding id in the research resolves on that research record. The player's own step words stay on
-//                 the session and are not copied.
+//                 Every finding id in the research resolves on that research record. The player's opening words ARE
+//                 kept: the research below is formViewOf(form), whose `input.text` holds them (beta task 2.4, F1).
 //   status        'following', or 'ended' after a stop; `ended` is null, or { at, by, reason } once it ends
 //   the choice    { symbol, name, by, fromContext, option: 'follow', at }: the form's chosen stock, and the player's option
 //                 (`follow` is the only option in this task)

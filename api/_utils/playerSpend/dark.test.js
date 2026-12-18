@@ -32,6 +32,8 @@ const IMPORTERS = {
   'api/_utils/sharedResearch/formSpend.test.js': ['ledger', 'limits', 'money'], // the maxima the ledger prices for each step kind
   'api/_utils/sharedResearch/store.spend.test.js': ['limits', 'money', 'store'], // the four writers' ledger calls, on the race double
   'api/forge/shared-research.formSpend.route.test.js': ['limits', 'money', 'store'], // the route's reservations, refusals, ceiling and counts
+  // the invited players' task (rulings of 17 Dec 2026): the spend refusals an invited player meets (step_in_flight fills the open reservations), a test only
+  'api/forge/shared-research.invitedPlayers.route.test.js': ['limits', 'store'],
 };
 
 function sourcesUnder(dir, out = []) {
