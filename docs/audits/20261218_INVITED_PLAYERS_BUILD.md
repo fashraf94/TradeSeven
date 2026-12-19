@@ -8,7 +8,8 @@ review's fixes and rows), and the commits after them (these two records).
 The brief, in its order of authority: the rulings R1 to R10 (they win); the Phase 0 report (its Q12 write list is the
 default build); the build prompt (its rules and its section 3 tests); `docs/BUILD_RULES.md`. The go of 18 Dec 2026
 approved the form's three lines (its item 6) and asked for the notice's contact; none was typed, so the contact is the
-placeholder, held in one named constant.
+placeholder, held in one named constant. Your answers of 18 Dec 2026 to the build's eight questions are in section 11;
+no contact was typed under them either.
 
 $0: no model call, no search, no network request, never a request to the live site. Nobody is invited:
 `INVITED_PLAYER_UIDS` is set nowhere, and `SHARED_RESEARCH_FORM_MODE` stays `'off'`. Secrets and account-id lists are
@@ -75,7 +76,7 @@ refusal (R5).
 
 | When | Status | Code | Line |
 |---|---|---|---|
-| Any `form` or `plan` request before they accepted the current version (also after a new version) | 403 | `notice_needed` | Before you start, read the note on what we keep and choose "I understand". (written by the build: a question for you) |
+| Any `form` or `plan` request before they accepted the current version (also after a new version) | 403 | `notice_needed` | Before you start, read the note on what we keep and choose "I understand". (written by the build; you approved it on 18 Dec 2026, section 11) |
 | `notice` `accept` while the contact is still the placeholder | 403 | `notice_needed` | the same line |
 | `notice` `accept` with a version that is not the current one | 400 | `invalid_request` | That request could not be read. Try again. |
 | `notice` `accept`, the current version | 200 | | `notice: { version: 1, accepted: true }` (and `replay: true` when already accepted) |
@@ -85,7 +86,7 @@ refusal (R5).
 | When | Status | Code | Line |
 |---|---|---|---|
 | Their words empty or over 500 characters | 400 | `invalid_observation` | Your words are 1 to 500 characters. |
-| A bad request id, or a ticker that is not on the game's list | 400 | `invalid_request` | That request could not be read. Try again. |
+| A bad request id, or a ticker that is not on the research list (today's list: section 3) | 400 | `invalid_request` | That request could not be read. Try again. |
 | A fourth open in one US Eastern day (three a day) | 429 | `daily_limit` | You have opened today's investigations. You can open another tomorrow. |
 | No agent yet (onboarding makes it) | 503 | `attribution_unavailable` | Your agent could not be found, so nothing was started. Try again. |
 | Opened | 200 | | the form, `next`, the day's counts |
@@ -171,6 +172,15 @@ it can be followed); `form.state`, `form.pass` and `form.stepsUsed`; `session.la
    cockpit list, so it keeps your path (R1) and proves nothing about the invited one (the review's IPR-11). On it:
    the notice is asked; accept; open a form, leave, find it on another device; follow its plan; your own account's ids
    answer 404 to it, and its ids answer 404 to a third account. Then invite the next person.
+
+**The stock list (no step needed).** Today an invited player's ticker entry and form are checked against the wider
+research list (the game's 228 plus the directory), as yours are. `SHARED_RESEARCH_UNIVERSE_MODE` decides it
+(`src/config/sharedResearchFlags.js:111`, `'on'`, pinned by `sharedResearchFlags.test.js`). At open, `researchListFor`
+reads it (`api/_utils/sharedResearch/sessionUniverse.js:55`; it reads no invited flag, and `'founder'` would admit only
+`MANDATE_FOUNDER_UIDS`) through `universeStampFor` (`api/forge/shared-research.js:1166`), and the ticker is checked
+against that list (`shared-research.js:1168-1169`). The list is stamped on the session at open, and the form's steps
+read the stamp (`universeOf`, `sessionUniverse.js:459`), so a form keeps the list it opened on. VERIFIED by reading:
+the invited route test runs with this switch mocked `'off'`, so no row opens an invited form at `'on'`.
 
 ## 4. How to invite and remove one person
 
@@ -270,7 +280,7 @@ index c33fb4a0a..d9d00382c 100644
   arrives: no cost, time, count, model name, token count, record or finding id, player id, or top-level reason code.
   A field the screen needs and does not find is a decision for you, named in that file.
 - **The 400s carry no reason.** An off-list ticker and every `invalid_intent` reach the screen as the code and its line
-  only (the review's IPA-1; a question for you, section 11). With a well-formed request id and words, a 400
+  only (the review's IPA-1; answered, section 11: the screen shows a line of its own). With a well-formed request id and words, a 400
   `invalid_request` on `form` `open` has one cause: the ticker is off the list.
 - **A failed step has no line** (`step_failed`, main's shape): the screen picks one by code (`SR_SERVER_COPY.step_failed`
   is "That step did not complete, and nothing was added. Try again."). `session.lastStep.error` carries the failure's
@@ -285,9 +295,10 @@ index c33fb4a0a..d9d00382c 100644
   `next` is `'done'` is left out (R10). A fourth half-done form is not shown. Rows carry `sessionId`, `question`,
   `state`, `lastTurnAt` and `findingsCount`: no shape and no `next`, so the screen opens a row to learn its state.
   **A finished form that is not yet followed is on no list** (the review's IPV-12): from another device the player
-  cannot find it unless the screen kept its id. A question for you (section 11).
+  cannot find it unless the screen kept its id. Answered (section 11): a "finished, not followed yet" list comes with the
+  screen task.
 - **No close.** An invited player cannot close a form (`close` is an older action, R2), though six lines they can meet
-  promise it (section 11).
+  promise it; "close" is the screen's own control (section 11).
 - **The limits a player meets:** three opens a day, six steps a form, 30 step calls a day, five plans followed, $10 a
   month.
 
@@ -349,32 +360,69 @@ session document from the browser (the rules, once deployed); the notice record 
 - The calibration fence's files: untouched. No new flag. No new `api/` import into `src/`.
 - Secrets and account-id lists by name only. No sealed file opened. No rules deployed.
 
-## 11. The readings, and the questions for you
+## 11. The readings, and your answers
 
-The build read these; each is reported, none blocks.
+The build read these; each was reported, none blocked. You answered all eight on 18 Dec 2026 and accepted the build as
+built (the answers page, from the plan thread). The answers ask for no change to the route, the view, the gate or the
+rules. The questions are numbered as on your page; each is followed by its answer.
 
-1. **The off-list ticker and the 400 reasons (M7; the review's IPA-1).** R5's allowlist leaves out a top-level `reason`
+1. **Six lines promise "close", and an invited player cannot close a form (the review's IPD-4, IPV-13).** The go's
+   three lines (item 6), `month_limit` and `research_paused` (your answer 2 of 17 Dec 2026) and `form_step_too_large`
+   (your answer 1) say the form can be closed; R2 makes `close` an older action. **A form-scoped `close` for invited
+   players, other words for them, or "close" read as the screen's own?**
+
+   **Answer:** Leave the six lines and the route as they are. For an invited player, "close" is the screen's own
+   control: it leaves the form and returns to their list. No form-scoped close is built here. Carried to the form's
+   screen task: a control with that word on every form, and its Phase 0 decides whether the pilot needs a real "remove
+   this form from my list".
+2. **The off-list ticker and the 400 reasons (M7; the review's IPA-1).** R5's allowlist leaves out a top-level `reason`
    and the player's own `word`, so an off-list ticker reads "That request could not be read. Try again." (main's
    line). Naming `word` alone is clean (no other refusal carries it; verified by the refuter); naming `reason` is not
    (it would pass `step_failed`'s codes, which R5 removed). **Should an invited player get their own `word` back, or a
    line of its own for an off-list ticker?**
-2. **Six lines promise "close", and an invited player cannot close a form (the review's IPD-4, IPV-13).** The go's
-   three lines (item 6), `month_limit` and `research_paused` (your answer 2 of 17 Dec 2026) and `form_step_too_large`
-   (your answer 1) say the form can be closed; R2 makes `close` an older action. **A form-scoped `close` for invited
-   players, other words for them, or "close" read as the screen's own?**
+
+   **Answer:** Leave as built: no `word`, no `reason`. The screen holds the word it sent, so it shows a line of its own
+   for a ticker entry refused 400 at open. Carried to the screen task; you approve those words then.
 3. **A finished form not yet followed is on no list (IPV-12).** **Follow at the moment of finishing, or a "finished"
    list?**
+
+   **Answer:** No automatic follow: following is the player's choice and counts toward the five. A "finished, not
+   followed yet" list is built with the screen task, not here.
 4. **A malformed step id answers 400, not 404 (M1; IPD-8, IPR-10).** Q5 calls a non-UUID step id malformed; R3 says a
    malformed id answers as a missing one. A step id and a request id have no "missing" form (a fresh one starts a paid
    step or a new form), so the build keeps 400, which reveals nothing (the same for every session). **Keep 400?**
+
+   **Answer:** Keep 400 for a malformed step id.
 5. **The notice's refusal line is the build's (M6):** "Before you start, read the note on what we keep and choose "I
    understand"." **Approve, or give the words.**
+
+   **Answer:** Approved as written: Before you start, read the note on what we keep and choose "I understand".
 6. **GET is not notice-gated (M5; IPB-1).** R6 gates the `form` and `plan` operations; the open list must answer (it
    is the probe). So after a new version a player can read their form by GET but not their plans. **Gate the form's
    GET too?**
+
+   **Answer:** GET stays as built, not notice-gated. Carried: the screen shows the notice's sheet first whenever the
+   probe says `accepted: false`.
 7. **R5 keeps `lastStep.error` and removes `failedSteps[].failed`,** which carry the same code (e.g.
    `model_error_529`). The build follows both lists. **Keep?**
+
+   **Answer:** Keep both: `lastStep.error` stays, `failedSteps[].failed` stays removed. Carried: the screen picks a
+   line by the code and never prints the code.
 8. **The placeholder loop (M4; IPB-2):** no change asked; the screen must not show the notice until the contact is in.
+
+   **Answer:** Agreed. No change.
+
+**The notice's contact.** No contact was typed under the answers page, so the placeholder stays
+(`api/_utils/invitedPlayers/noticeContact.js:13`), and it stays go-live step 1 (section 3).
+
+**Carried to the form's screen task**, from these answers:
+- a "close" control on every form, which leaves the form and returns to the list; that task's Phase 0 decides on a real
+  "remove this form from my list" (answer 1);
+- a line of its own for a ticker entry refused 400 at open, its words for you to approve (answer 2);
+- a "finished, not followed yet" list (answer 3);
+- the notice's sheet first whenever the probe says `accepted: false`, and never while the contact is the placeholder
+  (answers 6 and 8);
+- a line picked by `lastStep.error`'s code, the code never printed (answer 7).
 
 Settled readings, for the record: M2 (R10's `leaveDone` only for a caller the form's switch admits: forced, since
 main's `planOff` golden lists finished forms with the switch off); M3 (item 6's lines for the founder too: "for every
@@ -414,7 +462,7 @@ player"); M8 (the rules tests' positive controls moved to the owner's research r
   - Rows that could not fail, fixed: IPA-4, IPA-6, IPD-7, IPC-1 to IPC-10, and IPF-1 to IPF-3.
   - Words fixed: IPD-5, IPD-6, IPD-9, F1's clause, IPF-4 and IPF-5.
   - Proven on the emulator: IPC-11 and IPC-12.
-  - Readings put to you: section 11.
+  - Readings put to you, and your answers: section 11.
 - **The battery.** 47 bugs planted one at a time on a snapshot of `cfba5002c`, each file restored and checked by hash. A baseline run with nothing planted passes all ten test files the battery uses. The plants are 33 of the coordinator's (IPM-1 to IPM-33) and lens C's 14 that had stayed green, planted again on the fixed code (LC-*). 46 go red. IPM-2 (a stranger's plan answered as missing, with an extra field) stays green on the invited rows, because the player view cuts the field before an invited player gets it, so no invited answer can differ. Your plan rows catch the same plant (`shared-research.plan.route.test.js`, one row red). On the invited path, the same plant with another code (IPM-2b) or another status (IPM-2c) goes red (two rows each).
 - **The tail.** On the frozen code, `9813d0748`, after checking that `origin/main` was still `e6f06d0cb` (merged at `70754bc35`), in this order (US Central, 18 Dec 2026):
   1. the full suite, once, in WSL (8 workers, TZ=UTC, Node 20, under the suite lock), 7:55 to 8:03 PM: exit 0, `Test Files  1862 passed | 16 skipped (1878)`;
