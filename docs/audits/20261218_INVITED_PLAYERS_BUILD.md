@@ -3,7 +3,7 @@
 Date: Friday 18 Dec 2026, US Central. Branch `claude/invited-players`. The Phase 0 report and the founder's rulings R1 to
 R10: `docs/audits/20261217_PHASE0_INVITED_PLAYERS.md`. The review record:
 `docs/audits/20261218_INVITED_PLAYERS_REVIEW.md`. Commits: `7a6b105fa` (the build), `cfba5002c` and `9813d0748` (the
-review's fixes and rows), and the commit after them (these two records).
+review's fixes and rows), and the commits after them (these two records).
 
 The brief, in its order of authority: the rulings R1 to R10 (they win); the Phase 0 report (its Q12 write list is the
 default build); the build prompt (its rules and its section 3 tests); `docs/BUILD_RULES.md`. The go of 18 Dec 2026
@@ -31,7 +31,7 @@ named, never read or printed. No sealed file was opened. Nothing was deployed: t
 | The review (BUILD_RULES section 2) | four lenses and three refuters; no blocking finding. 41 findings, one MAJOR (IPC-1, a row that could not fail). Every one was fixed, proven, or put to you as a reading (section 11). |
 | The mutation battery | 47 plants on `cfba5002c`: 46 red. IPM-2 stays green on the invited rows because the view cuts the field it plants; it is red on your rows, and two stronger variants are red on the invited rows. The fix check's five green plants, planted again on `9813d0748`: 5 of 5 red |
 | The rules diff and the allowlist diff | whole, in section 5 |
-| The pull request | this branch's draft pull request (draft, on Hold) |
+| The pull request | [#1199](https://github.com/fashraf94/TradeSeven/pull/1199), a draft, on Hold |
 
 ## 1. What was built
 
@@ -100,7 +100,7 @@ refusal (R5).
 | Another step of theirs still running (35 s), or their ledger's open list full | 409 | `step_in_flight` | A step is already running for this investigation. |
 | The form has taken all six of its steps | 409 | `budget_spent` | This form has used all of its steps. You can still open it or close it. (the go's item 6) |
 | 30 step calls in one US Eastern day | 429 | `step_limit` | You have used today's research steps. You can take another tomorrow; your form is kept as it is, and you can still open it or close it. (item 6) |
-| The app's daily ceiling reached (section 3, step 5) | 503 | `budget_paused` | Research steps are paused for today because the daily research budget is used. Your form is kept as it is, and you can still open it or close it. (item 6) |
+| The app's daily ceiling reached (section 3, step 6) | 503 | `budget_paused` | Research steps are paused for today because the daily research budget is used. Your form is kept as it is, and you can still open it or close it. (item 6) |
 | No room in the month's $10 for the step's maximum | 429 | `month_limit` | This month's research steps are used. I can take the next step from the first day of next month; your form is kept as it is, and you can still open it or close it. |
 | The paid-calls switch stopped, or the ledger refused for a fault on our side | 503 | `research_paused` | I can't take research steps right now. Your form is kept as it is, and you can still open it or close it. |
 | The step had more to read than a step can take | 400 | `form_step_too_large` | This step had more to read than a step can take, so it stopped before giving an answer. You can close this form. |
@@ -404,7 +404,7 @@ player"); M8 (the rules tests' positive controls moved to the owner's research r
   missing id; the notice's transaction on the real SDK; F3 recorded. With the reserved mapping removed, five of its
   nine rows go red (the reserved id answers 500): R3's reserved leg has a guard that can fail. The five changed rules
   files: `sharedResearchSessions`, `ideaEventsDenials`, `ideaPlansDenials`, `playerSpendDenials` and `playerNoticesDenials`, 60 of 60 on this machine's emulator. Lens C's three rules plants each turn rows red there (2, 3 and 4 rows). The unplanted control passes, 22 of 22.
-- **The replay.** The six saved form sittings were replayed dry, with no model call and no search, through main's route (an archive of `e6f06d0cb`) and the fix commit's (an archive of `cfba5002c`, its four changed code files tied to the commit's blobs by hash). The comparison reads only each stored form and its research record, and prints paths and counts, never a value. 304 forms on each side, 304 the same, differ 0, no sitting missing. It reached 741 steps, 1,579 notes, 1,045 exchanges and 2,876 findings. The replays' own diverged counts are the same on both sides (0, 0, 0, 2, 1, 2), and all were before this task. The build commit `7a6b105fa` gave the same result
+- **The replay.** The six saved form sittings were replayed dry, with no model call and no search, through main's route (an archive of `e6f06d0cb`) and the fix commit's (an archive of `cfba5002c`, its four changed code files tied to the commit's blobs by hash). The comparison reads only each stored form and its research record, and prints paths and counts, never a value. 304 forms on each side, 304 the same, differ 0, no sitting missing. It reached 741 steps, 1,579 notes, 1,045 exchanges and 2,876 findings. The replays' own diverged counts are the same on both sides (0, 0, 0, 2, 1, 2), and all were before this task. The build commit `7a6b105fa` gave the same result.
 - **The review** (the review record).
   - Four lenses on `7a6b105fa`: A on isolation, B on the notice, the spend order and the rules, C on mutation, D on
     the letter.
@@ -415,11 +415,11 @@ player"); M8 (the rules tests' positive controls moved to the owner's research r
   - Words fixed: IPD-5, IPD-6, IPD-9, F1's clause, IPF-4 and IPF-5.
   - Proven on the emulator: IPC-11 and IPC-12.
   - Readings put to you: section 11.
-- **The battery.** 47 bugs planted one at a time on a snapshot of `cfba5002c`, each file restored and checked by hash. A baseline run with nothing planted passes all ten test files the battery uses. The plants are 33 of the coordinator's (IPM-1 to IPM-33) and lens C's 14 that had stayed green, planted again on the fixed code (LC-*). 46 go red. IPM-2 (a stranger's plan answered as missing, with an extra field) stays green on the invited rows, because the player view cuts the field before an invited player gets it, so no invited answer can differ. Your plan rows catch the same plant (`shared-research.plan.route.test.js`, one row red). On the invited path, the same plant with another code (IPM-2b) or another status (IPM-2c) goes red (two rows each)
+- **The battery.** 47 bugs planted one at a time on a snapshot of `cfba5002c`, each file restored and checked by hash. A baseline run with nothing planted passes all ten test files the battery uses. The plants are 33 of the coordinator's (IPM-1 to IPM-33) and lens C's 14 that had stayed green, planted again on the fixed code (LC-*). 46 go red. IPM-2 (a stranger's plan answered as missing, with an extra field) stays green on the invited rows, because the player view cuts the field before an invited player gets it, so no invited answer can differ. Your plan rows catch the same plant (`shared-research.plan.route.test.js`, one row red). On the invited path, the same plant with another code (IPM-2b) or another status (IPM-2c) goes red (two rows each).
 - **The tail.** On the frozen code, `9813d0748`, after checking that `origin/main` was still `e6f06d0cb` (merged at `70754bc35`), in this order (US Central, 18 Dec 2026):
   1. the full suite, once, in WSL (8 workers, TZ=UTC, Node 20, under the suite lock), 7:55 to 8:03 PM: exit 0, `Test Files  1862 passed | 16 skipped (1878)`;
   2. the rules suite in WSL, 8:03 to 8:07 PM: exit 0, 55 files, 979 rows;
   3. `lint:gate` in WSL, 8:07 PM: exit 0;
   4. the `vite build` pair, run alongside the suite: as in the verdict table.
 
-  The replay and the battery ran on `cfba5002c`. The last code commit, `9813d0748`, changes only comment lines in its two code files (`playerView.js` and `sharedResearchFlags.js`) and adds rows, so both stand for it. The fix check's five plants were planted again on its rows. The commit that adds these two records changes no other file
+  The replay and the battery ran on `cfba5002c`. The last code commit, `9813d0748`, changes only comment lines in its two code files (`playerView.js` and `sharedResearchFlags.js`) and adds rows, so both stand for it. The fix check's five plants were planted again on its rows. The commits that add and correct these two records change no other file.
