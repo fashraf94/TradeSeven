@@ -4,17 +4,19 @@
 // §6.10, K-8) — Firestore security-rules acceptance for the two new collections:
 //
 //   sharedResearchSessions/{sessionId}  the investigation's host session —
-//     server-written only (the Shared Research route, Admin SDK), readable by its
-//     owner on the session's own `userId`
+//     server-only (the Shared Research route, Admin SDK): no client reads or
+//     writes it, the owner included (beta task 2.4, ruling R4 of 17 Dec 2026;
+//     before it, the owner could read it on the session's own `userId`)
 //   sharedResearchQuota/{uid}           the daily counts (and `_global`, the
 //     app's) — server-only: no client reads or writes them, the owner included
 //
 // THE CLAIMS:
-//   · the owner gets their session AND lists their sessions with a query
-//     constrained to their own userId (positive controls — a misloaded or
-//     over-broad ruleset cannot pass by failing everything);
-//   · another authenticated user, a privileged-claims context and an
-//     unauthenticated client cannot get it or list it;
+//   · the owner reads their own research record (researchWork, still
+//     owner-readable: the positive control — a misloaded ruleset that denies
+//     everything cannot pass by failing everything);
+//   · nobody — the owner included, another authenticated user, a
+//     privileged-claims context or an unauthenticated client — can get a
+//     session, list the owner's sessions or list the collection;
 //   · nobody — the owner included — can create, update, merge or delete a session;
 //   · nobody can read or write a quota document, the owner's own or `_global`;
 //   · the rules text carries exactly these two blocks.
@@ -38,6 +40,7 @@ const SESSION_ID = '6f1c2b0e-8a7d-4c3b-9e21-0a5d4f3e2b1c';
 const SESSION = `sharedResearchSessions/${SESSION_ID}`;
 const OTHER_SESSION = 'sharedResearchSessions/1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const QUOTA = `sharedResearchQuota/${OWNER_UID}`;
+const RECORD = `researchWork/sr_${SESSION_ID}`;
 const GLOBAL = 'sharedResearchQuota/_global';
 
 // The session as the route writes it (api/_utils/sharedResearch/session.js openSessionOf), trimmed.
@@ -79,20 +82,17 @@ beforeEach(async () => {
   await seed(OTHER_SESSION, session(OTHER_UID, { sessionId: '1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f' }));
   await seed(QUOTA, { etDate: '2026-11-12', investigationsOpened: 1, framingsRun: 2, updatedAt: '2026-11-12T14:00:00.000Z' });
   await seed(GLOBAL, { etDate: '2026-11-12', steps: 7, framings: 3, updatedAt: '2026-11-12T14:00:00.000Z' });
+  await seed(RECORD, { researchWorkId: `sr_${SESSION_ID}`, userId: OWNER_UID, origin: 'shared_research', state: 'open' });
 });
 
-describe('the owner reads their session (positive controls)', () => {
-  it('gets the session', async () => {
-    await assertSucceeds(getDoc(doc(asOwner(), SESSION)));
-  });
-  it('lists their sessions with a query constrained to their own userId', async () => {
-    const own = await assertSucceeds(getDocs(query(collection(asOwner(), 'sharedResearchSessions'), where('userId', '==', OWNER_UID))));
-    expect(own.docs.map((d) => d.id)).toEqual([SESSION_ID]);
+describe('the positive control: the ruleset is loaded and admits what it should', () => {
+  it('the owner reads their own research record', async () => {
+    await assertSucceeds(getDoc(doc(asOwner(), RECORD)));
   });
 });
 
-describe('no one else reads it', () => {
-  for (const [who, ctx] of NOT_THE_OWNER) {
+describe('no one reads a session, the owner included (beta task 2.4, ruling R4)', () => {
+  for (const [who, ctx] of EVERYONE) {
     it(`${who} cannot get it, list the owner's sessions or list the collection unconstrained`, async () => {
       await assertFails(getDoc(doc(ctx(), SESSION)));
       await assertFails(getDocs(query(collection(ctx(), 'sharedResearchSessions'), where('userId', '==', OWNER_UID))));
@@ -132,11 +132,9 @@ describe('the daily counts are server-only: unreadable and unwritable', () => {
 });
 
 describe('the posture is written down', () => {
-  it('ONE sessions block: owner read on the session\'s own userId, no client create, update or delete', () => {
+  it('ONE sessions block: no read, no write (beta task 2.4, ruling R4)', () => {
     expect(ruleBlocks(RULES_TEXT, /\/sharedResearchSessions\/\{sessionId\}/)).toEqual([[
-      'allow read: if request.auth != null',
-      '&& resource.data.userId == request.auth.uid;',
-      'allow create, update, delete: if false;',
+      'allow read, write: if false;',
     ]]);
   });
   it('ONE quota block: no read, no write', () => {

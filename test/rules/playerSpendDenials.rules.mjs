@@ -12,8 +12,9 @@
 // their own.
 //
 // THE CLAIMS:
-//   · the owner can still read their own research session (a positive control: a misloaded ruleset that denies
-//     everything cannot pass this file by failing every request);
+//   · the owner can still read their own research record (a positive control: a misloaded ruleset that denies
+//     everything cannot pass this file by failing every request). The invited players' task (ruling R4) denied
+//     the client the research session, which this control read before; the record stays readable by its owner;
 //   · nobody — the owner included, another user, a privileged-claims context or an unauthenticated client — can get,
 //     list, query, create, update, merge or delete a ledger, a reservation, the switch or a refusal count, the owner's
 //     own or anyone's;
@@ -43,7 +44,7 @@ const OTHER_OP = `${OTHER_LEDGER}/ops/step-9`;
 const SWITCH = 'playerSpendConfig/switch';
 const COUNT = `playerSpendRefusals/2026-12_${OWNER_UID}`;
 const OTHER_COUNT = `playerSpendRefusals/2026-12_${OTHER_UID}`;
-const SESSION = 'sharedResearchSessions/3c2b1a09-8f7e-4d6c-9b5a-000000000001';
+const RECORD = 'researchWork/sr_3c2b1a09-8f7e-4d6c-9b5a-000000000001';
 
 // The documents as the ledger writes them (api/_utils/playerSpend/ledger.js), trimmed to what the rules could look at.
 const ledger = (uid) => ({ v: 1, uid, current: { month: '2026-12', reservedUsd: 0, settledUsd: 0, lines: {} }, lastMonth: null, open: {}, updatedAt: '2026-12-17T15:00:00.000Z' });
@@ -84,12 +85,12 @@ beforeEach(async () => {
   await seed(SWITCH, { paidCalls: 'running' });
   await seed(COUNT, count(OWNER_UID));
   await seed(OTHER_COUNT, count(OTHER_UID));
-  await seed(SESSION, { sessionId: '3c2b1a09-8f7e-4d6c-9b5a-000000000001', userId: OWNER_UID, status: 'open', shape: 'form' });
+  await seed(RECORD, { researchWorkId: 'sr_3c2b1a09-8f7e-4d6c-9b5a-000000000001', userId: OWNER_UID, origin: 'shared_research', state: 'open' });
 });
 
 describe('the positive control: the ruleset is loaded and admits what it should', () => {
-  it('the owner reads their own research session', async () => {
-    await assertSucceeds(getDoc(doc(asOwner(), SESSION)));
+  it('the owner reads their own research record', async () => {
+    await assertSucceeds(getDoc(doc(asOwner(), RECORD)));
   });
 });
 

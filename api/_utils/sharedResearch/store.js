@@ -180,14 +180,23 @@ export async function readQuota(db, { uid, nowIso }) {
   return playerDayOf(dataOf(await quotaRefOf(db, uid).get()), etDateOf(nowIso));
 }
 
-/** "Continue your research" (spec §6.3 GET ?list=open; routine 6): the deployed (userId, createdAt desc) index, filtered in memory. */
-export async function listOpen(db, { uid }) {
+/**
+ * "Continue your research" (spec §6.3 GET ?list=open; routine 6): the deployed (userId, createdAt desc) index, filtered in memory.
+ * `leaveDone` (beta task 2.4, ruling R10 of 17 Dec 2026): a research form whose `next` is 'done' is left out of the list,
+ * so a finished form never pushes a half-done one out of the three shown. Nothing is written; the stored form stays as it
+ * is. The route asks for it only for a caller the form's switch admits (with the switch off, the list is as before).
+ * `formsOnly` (beta task 2.4, the review's IPA-3): an invited player reads research forms only (ruling R2), so their list
+ * holds forms only; an older session of theirs (a uid with a cockpit past) would open as a missing one.
+ */
+export async function listOpen(db, { uid, leaveDone = false, formsOnly = false }) {
   const snap = await db.collection(RESEARCH_WORK_COLLECTION).where('userId', '==', uid).orderBy('createdAt', 'desc').limit(LIST_OPEN_READ).get();
   const records = snap.docs.map((d) => d.data()).filter((r) => isOwnedRecord(r, uid) && r.origin === 'shared_research' && r.state === 'open' && r.host?.collection === SESSIONS_COLLECTION);
   const rows = [];
   for (const r of records) {
     const s = dataOf(await sessionRefOf(db, r.host.id).get());
     if (!isOwnedSession(s, uid) || s.status !== 'open') continue;
+    if (leaveDone && shapeIn(s) === FORM_SHAPE && s.form?.next === 'done') continue;
+    if (formsOnly && shapeIn(s) !== FORM_SHAPE) continue;
     rows.push({ at: s.updatedAt, row: { sessionId: s.sessionId, question: r.question ?? null, state: r.state, lastTurnAt: r.telemetry?.lastTurnAt ?? null, findingsCount: Array.isArray(r.findings) ? r.findings.length : 0 } });
   }
   rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

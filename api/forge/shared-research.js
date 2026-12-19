@@ -36,6 +36,10 @@
 // admission and landing, the card op, the save and Explore's read (`frame`). Off, nothing changes (N-2): `question`
 // answers as an unknown action, a `find_against` step as an unknown goal. On, every builder answer carries the five
 // questions, a completed step stores its report, and an own-words investigation may hold its question (`question`).
+//
+// INVITED PLAYERS (beta task 2.4, rulings R1 to R10 of 17 Dec 2026): a player the gate admits from INVITED_PLAYER_UIDS
+// (on the form's switch only) is served by handleInvited, near the end of this file: the form, the plan and the notice,
+// the notice checked first, every answer cut to the player's view. Everyone else's answers are as before.
 
 import { randomUUID } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
@@ -98,6 +102,8 @@ import { savePlan, listPlans, readPlan, stopPlan } from '../_utils/ideaPlans/sto
 import { FieldValue } from 'firebase-admin/firestore';
 import { formRequestOverOf } from '../_utils/sharedResearch/formSpend.js';
 import { countPlayerSpendRefusal, COUNTED_REFUSAL_CODES } from '../_utils/playerSpend/refusals.js';
+import { acceptNotice, assertNoticeAccepted, readNotice } from '../_utils/invitedPlayers/notice.js';
+import { playerResponseOf } from '../_utils/invitedPlayers/playerView.js';
 // beta task 2.2, session 2: the event record's builders, handed to the six writers on the form's own actions only
 import {
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf,
@@ -252,21 +258,31 @@ const answer = async (res, status, body, pending = null, deadlineAt = null) => {
 
 // ── GET ───────────────────────────────────────────────────────────────────────
 
-async function handleGet(req, res, { db, uid, frame = false }) {
+async function handleGet(req, res, { db, uid, frame = false, invited = false }) {
   const t0 = Date.now();
   const nowIso = new Date(t0).toISOString();
   const day = await readQuota(db, { uid, nowIso });
-  if (req.query?.list === 'open') return res.status(200).json({ open: await listOpen(db, { uid }), quota: quotaViewOf(day) });
+  if (req.query?.list === 'open') {
+    // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
+    // list also carries the notice, its version and whether they accepted it (ruling R6), and holds forms only (the
+    // review's IPA-3: an older session of theirs would open as a missing one)
+    const open = await listOpen(db, { uid, leaveDone: invited || sharedResearchFormOnFor(uid), formsOnly: invited });
+    if (invited) return res.status(200).json({ open, quota: quotaViewOf(day), notice: await readNotice(db, { uid }) });
+    return res.status(200).json({ open, quota: quotaViewOf(day) });
+  }
   // B6a X-1: Explore's one read — the day's quota and, per Explore story investigated, its open and last-ended
   // investigation (api/_utils/sharedResearch/explore.js). No write. B6c X-9: and the player's agent (null when none;
   // nothing refused for it), read in parallel. A failing agents query fails the read, as any of its reads would (H-6).
-  if (req.query?.list === 'explore') {
+  // Beta task 2.4 (ruling R2): Explore is an older action; an invited player's `list=explore` is read as an unknown list.
+  if (req.query?.list === 'explore' && !invited) {
     const [items, agent] = await Promise.all([readExploreInvestigations(db, { uid, frame }), readExploreAgent(db, { uid })]);
     return res.status(200).json({ quota: quotaViewOf(day), items, agent });
   }
-  const sessionId = req.query?.sessionId;
+  const sessionId = invited ? invitedIdOf(req.query?.sessionId) : req.query?.sessionId;
   if (!isHostId(sessionId)) throw refuse(400, 'invalid_request');
   const { session, record } = await readInvestigation(db, { uid, sessionId });
+  // beta task 2.4: an invited player reads research forms only; any other session answers as a missing one
+  if (invited && shapeIn(session) !== FORM_SHAPE) throw refuse(404, 'session_not_found');
   const lines = latestLinesOf(session);
   const companies = await companiesFor(db, record, session);
   // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
@@ -1224,6 +1240,8 @@ async function stepForm(body, res, { db, uid }, spent) {
     spend: { kindOf: () => formStepKindOf(form) },
   }).catch((err) => {
     countSpendRefusal(db, uid, err, nowIso);
+    // beta task 2.4 (the go's item 6): a refusal of the form's step answers the form's own line for its code
+    if (err?.sharedResearch) err.formStep = true;
     throw err;
   });
   // beta task 2.3, session 2 (review SA-1, SB-2): from here a reservation is this request's to close; on a throw before a
@@ -1554,9 +1572,58 @@ const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close:
 // beta tasks 1.2 and 2.1: the research form's actions, each admitted only on the form's switch (never in ACTIONS)
 const FORM_ACTIONS = { form: handleForm, plan: handlePlan };
 
+// ── invited players (beta task 2.4) ──────────────────────────────────────────
+//
+// A player the gate admits from the invited list (INVITED_PLAYER_UIDS, rulings R1 to R10 of 17 Dec 2026) reaches the
+// form, the plan and the notice, and nothing else: every older action answers as an unknown action (400
+// invalid_request, ruling R2), and Explore's list as an unknown list. Before every `form` and `plan` operation, and so
+// before any read of a session, a plan or the ledger, the notice is checked (403 notice_needed until accepted, ruling
+// R6). On these paths a session or plan id that is a string but malformed or reserved is read as a missing one (ruling
+// R3), and every answer, error answers included, is cut to the player's view (ruling R5, invitedPlayers/playerView.js).
+// The player's id is the gate's verified uid; no body field is read as one. The founder's path is the handler below it,
+// unchanged.
+
+const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, notice: handleNotice };
+/** An id that is never minted (sessions and plans are named by UUIDs): reading it is reading a missing one. */
+const MISSING_ID = 'none';
+/** The ids Firestore keeps for itself. */
+const RESERVED_ID = /^__.*__$/;
+/** Ruling R3: a string id an invited player sends that is malformed or reserved is read as a missing one. */
+const invitedIdOf = (id) => (typeof id === 'string' && (!isHostId(id) || RESERVED_ID.test(id)) ? MISSING_ID : id);
+const invitedBodyOf = (body) => {
+  const out = { ...body };
+  for (const key of ['sessionId', 'planId']) if (Object.hasOwn(out, key)) out[key] = invitedIdOf(out[key]);
+  return out;
+};
+
+/** The notice (ruling R6): `accept` records the signed-in player's acceptance of the current version. */
+async function handleNotice(body, res, { db, uid }) {
+  if (body.op !== 'accept') throw refuse(400, 'invalid_request');
+  const accepted = await acceptNotice(db, { uid, version: body.version, nowIso: new Date().toISOString() });
+  return answer(res, 200, { notice: accepted.notice, ...(accepted.replay ? { replay: true } : {}) });
+}
+
+async function handleInvited(req, res, gated) {
+  const out = playerResponseOf(res);
+  const ctx = { db: getFirebaseAdmin(), uid: gated.user.uid, frame: sharedResearchQuestionsMode() === 'on', invited: true };
+  const action = req.method === 'GET' ? 'read' : req.body?.action;
+  try {
+    if (req.method === 'GET') return await handleGet(req, out, ctx);
+    const body = isPlainObject(req.body) ? req.body : {};
+    const run = typeof body.action === 'string' && Object.hasOwn(INVITED_ACTIONS, body.action) ? INVITED_ACTIONS[body.action] : null;
+    if (!run) throw refuse(400, 'invalid_request');
+    // the notice check: before the operation is read, so nothing of a session, a plan or the ledger is touched
+    if (run !== handleNotice) await assertNoticeAccepted(ctx.db, { uid: ctx.uid });
+    return await run(invitedBodyOf(body), out, ctx);
+  } catch (err) {
+    return sendSharedResearchError(out, err, typeof action === 'string' ? action : 'request');
+  }
+}
+
 export default async function handler(req, res) {
   const gated = await gateSharedResearchRoute(req, res, { methods: ['GET', 'POST'] });
   if (!gated) return undefined;
+  if (gated.invited === true) return handleInvited(req, res, gated);
   // Amendment C K-3: the five questions' switch, read once for this request — after the gate — and handed on
   const ctx = { db: getFirebaseAdmin(), uid: gated.user.uid, frame: sharedResearchQuestionsMode() === 'on' };
   const action = req.method === 'GET' ? 'read' : req.body?.action;

@@ -59,6 +59,7 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => {
 const { default: handler } = await import('./shared-research.js');
 const { SHARED_RESEARCH_LIST_MARKER } = await import('../_utils/hypothesisRecords/model.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
+const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 
 const UID = 'u1';
 const AGENT = { ownerId: UID, name: 'Rook', archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } };
@@ -367,12 +368,26 @@ describe('steps', () => {
   it('the budget: the 11th step is budget_spent; the app\'s ceiling is budget_paused (503) with no model call', async () => {
     const { session } = await openStory();
     seedEnv.store.get(`sharedResearchSessions/${session.sessionId}`).stepsUsed = 10;
-    expect((await stepWith(session.sessionId, 1, 'next', null)).body.error).toBe('budget_spent');
+    const spent = await stepWith(session.sessionId, 1, 'next', null);
+    expect(spent.body.error).toBe('budget_spent');
+    // beta task 2.4 (the go's item 6): the older step keeps its own line byte for byte; only a form's step reads the form's
+    expect(spent.body.message).toBe('This investigation has used all of its steps. Reading, saving an idea and closing still work.');
     seedEnv.store.get(`sharedResearchSessions/${session.sessionId}`).stepsUsed = 0;
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
     seedEnv.store.set('sharedResearchQuota/_global', { etDate: today, steps: 150, framings: 0 });
     const paused = await stepWith(session.sessionId, 2, 'next', null);
     expect([paused.statusCode, paused.body.error]).toEqual([503, 'budget_paused']);
+    expect(paused.body.message).toBe(SR_SERVER_COPY.budget_paused);
+    expect(paused.body.message).toContain('saving an idea');
+    expect(state.turns).toHaveLength(0);
+  });
+  it('beta task 2.4 (the go\'s item 6): the older step\'s day limit keeps its own line byte for byte', async () => {
+    const { session } = await openStory();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const quota = seedEnv.store.get(`sharedResearchQuota/${UID}`) ?? {};
+    seedEnv.store.set(`sharedResearchQuota/${UID}`, { ...quota, etDate: today, stepCalls: 1_000 });
+    const limited = await stepWith(session.sessionId, 1, 'next', null);
+    expect([limited.statusCode, limited.body]).toEqual([429, { error: 'step_limit', message: "You have used today's research steps. You can take another tomorrow; reading, saving an idea and closing still work." }]);
     expect(state.turns).toHaveLength(0);
   });
   it('a foreign session is session_not_found; malformed requests are invalid_request; a running step blocks another', async () => {

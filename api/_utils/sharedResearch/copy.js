@@ -60,7 +60,27 @@ export const SR_SERVER_COPY = Object.freeze({
   // the research form's own ceiling (beta task 2.3, session 2; the founder's answer 1 of 17 Dec 2026, word for word):
   // thrown only by the form's step whose request is over its ceiling. prompt_too_large above stays the older steps' line
   form_step_too_large: 'This step had more to read than a step can take, so it stopped before giving an answer. You can close this form.',
+  // invited players (beta task 2.4, ruling R6): a form or plan request before the player accepted the notice's current
+  // version (invitedPlayers/notice.js). Written by the build, not by the founder: listed in the build record for a check
+  notice_needed: 'Before you start, read the note on what we keep and choose "I understand".',
 });
 
 /** The line for a code; the generic line for one not listed. */
 export const copyFor = (code) => (Object.hasOwn(SR_SERVER_COPY, code) ? SR_SERVER_COPY[code] : SR_SERVER_COPY.server_error);
+
+/**
+ * The research FORM's own lines for three refusals of its step (beta task 2.4; the go of 18 Dec 2026, item 6, word for
+ * word). The older lines above say "saving an idea" still works, which is false on a form, so when a form's step is
+ * refused with one of these codes, for every player, the answer keeps the code and its status and gives this line. The
+ * older steps (ledger, builder) keep the lines above byte for byte. Each code reaches a form's step: step_limit and
+ * budget_paused are beginStep's day limits (store.js), and budget_spent is its admission once a form has taken all of
+ * its steps (session.js stepAdmissionOf, before the form's own `form_done`).
+ */
+export const SR_FORM_STEP_COPY = Object.freeze({
+  step_limit: 'You have used today\'s research steps. You can take another tomorrow; your form is kept as it is, and you can still open it or close it.',
+  budget_paused: 'Research steps are paused for today because the daily research budget is used. Your form is kept as it is, and you can still open it or close it.',
+  budget_spent: 'This form has used all of its steps. You can still open it or close it.',
+});
+
+/** The line for a refusal of the form's step: the form's own line for the three codes above, else copyFor's. */
+export const formStepCopyFor = (code) => (Object.hasOwn(SR_FORM_STEP_COPY, code) ? SR_FORM_STEP_COPY[code] : copyFor(code));

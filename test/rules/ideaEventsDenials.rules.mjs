@@ -8,8 +8,9 @@
 // It is server-only (the build prompt: "Nothing in the new store is readable from the client's database rules").
 //
 // THE CLAIMS:
-//   · the owner can still read their own research session (a positive control: a misloaded ruleset that denies
-//     everything cannot pass this file by failing every request);
+//   · the owner can still read their own research record (a positive control: a misloaded ruleset that denies
+//     everything cannot pass this file by failing every request). Beta task 2.4 (ruling R4) denied the client the
+//     research session, which this control read before; the record stays readable by its owner;
 //   · nobody — the owner included, another user, a privileged-claims context or an unauthenticated client — can get,
 //     list or query an entry (by player, or by player and form, as the server's reader asks, or as a collection group),
 //     nor create, update, merge or delete one, the owner's own or anyone's;
@@ -37,7 +38,7 @@ const STORE = 'ideaEvents';
 const idOf = (n) => createHash('sha256').update(`entry-${n}`).digest('hex');
 const ENTRY = `${STORE}/${idOf(1)}`;
 const OTHER_ENTRY = `${STORE}/${idOf(2)}`;
-const SESSION = `sharedResearchSessions/${SESSION_ID}`;
+const RECORD = `researchWork/sr_${SESSION_ID}`;
 
 // An entry as the store writes it (api/_utils/ideaEvents/model.js entryOf), trimmed to what the rules could look at.
 const entry = (userId, sessionId, n) => ({
@@ -73,12 +74,12 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
   await seed(ENTRY, entry(OWNER_UID, SESSION_ID, 1));
   await seed(OTHER_ENTRY, entry(OTHER_UID, OTHER_SESSION_ID, 2));
-  await seed(SESSION, { sessionId: SESSION_ID, userId: OWNER_UID, status: 'open', shape: 'form' });
+  await seed(RECORD, { researchWorkId: `sr_${SESSION_ID}`, userId: OWNER_UID, origin: 'shared_research', state: 'open' });
 });
 
 describe('the positive control: the ruleset is loaded and admits what it should', () => {
-  it('the owner reads their own research session', async () => {
-    await assertSucceeds(getDoc(doc(asOwner(), SESSION)));
+  it('the owner reads their own research record', async () => {
+    await assertSucceeds(getDoc(doc(asOwner(), RECORD)));
   });
 });
 
