@@ -7,8 +7,9 @@
 // search and the market reads are seams; the stores, the ledger and the transactions are the real code on the real SDK.
 //
 //   - player A opens a form, finishes it and follows its plan, and leaves a second form half done;
-//   - player B, for every path that takes an id, gets exactly what a missing id gets for A's ids, a malformed id, a
-//     reserved id (`__x__`, which the server SDK refuses to read) and an id with a slash;
+//   - player B, for every path that takes a session or a plan id, gets exactly what a missing id gets for A's ids, a
+//     malformed id, a reserved id (`__x__`, which the server SDK refuses to read) and an id with a slash (the request
+//     id's row, a stranger's treated as a new request, is in the route test);
 //   - the notice's acceptance is one transaction, read before it is written, on the real SDK;
 //   - the founder's own path is RECORDED, not changed (F3 of the Phase 0 report): what a reserved id answers there.
 //

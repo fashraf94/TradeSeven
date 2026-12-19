@@ -8,7 +8,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const state = vi.hoisted(() => ({ mode: 'allowlist', form: 'allowlist', cockpit: new Set(['u1']), user: { uid: 'u2' }, calls: [], throwForm: false }));
+// `hyp`: the idea records' admission, the cockpit list unless a row sets it apart (the review's IPA-2: idea records off)
+const state = vi.hoisted(() => ({ mode: 'allowlist', form: 'allowlist', cockpit: new Set(['u1']), hyp: null, user: { uid: 'u2' }, calls: [], throwForm: false }));
 vi.mock('../../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
   get SHARED_RESEARCH_MODE() { return state.mode; },
@@ -16,7 +17,7 @@ vi.mock('../../../src/config/sharedResearchFlags.js', () => ({
   get SHARED_RESEARCH_FORM_MODE() { if (state.throwForm) throw new Error('boom'); return state.form; },
 }));
 vi.mock('../callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: (uid) => state.cockpit.has(uid) }));
-vi.mock('../hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: (uid) => state.cockpit.has(uid) }));
+vi.mock('../hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: (uid) => (state.hyp ?? state.cockpit).has(uid) }));
 vi.mock('../security.js', () => ({ applySecurityMiddleware: () => { state.calls.push('middleware'); return false; } }));
 vi.mock('../authMiddleware.js', () => ({ requireAuth: async () => { state.calls.push('auth'); return state.user; } }));
 
@@ -29,7 +30,7 @@ const res = () => { const r = { statusCode: null, body: null, headers: {} }; r.s
 const gate = async (method = 'POST') => { const r = res(); const out = await gateSharedResearchRoute({ method, headers: {} }, r); return { out, r }; };
 
 beforeEach(() => {
-  Object.assign(state, { mode: 'allowlist', form: 'allowlist', cockpit: new Set(['u1']), user: { uid: 'u2' }, calls: [], throwForm: false });
+  Object.assign(state, { mode: 'allowlist', form: 'allowlist', cockpit: new Set(['u1']), hyp: null, user: { uid: 'u2' }, calls: [], throwForm: false });
   process.env[ENV] = 'u2,u3';
   resetUidRateLimits();
 });
@@ -56,6 +57,13 @@ describe('invitedPlayerOnFor(uid): the form\'s switch AND the invited list', () 
     state.throwForm = false;
     for (const uid of [undefined, null, '', 7, {}]) expect(invitedPlayerOnFor(uid)).toBe(false);
   });
+  it('a uid on the cockpit list is never invited, even on the invited list (Phase 0 Q3\'s fourth condition; the review\'s IPA-2)', () => {
+    process.env[ENV] = 'u1,u2';
+    expect(invitedPlayerOnFor('u1')).toBe(false);
+    state.hyp = new Set(); // idea records off: the owner's admission says no, and the cockpit list still keeps u1 out
+    expect(invitedPlayerOnFor('u1')).toBe(false);
+    expect(invitedPlayerOnFor('u2')).toBe(true);
+  });
   it('it does not widen the owner\'s admission: an invited uid is not admitted by sharedResearchOnFor', () => {
     expect(sharedResearchOnFor('u2')).toBe(false);
     expect(sharedResearchOnFor('u1')).toBe(true);
@@ -75,6 +83,24 @@ describe('the gate', () => {
     state.user = { uid: 'u1' };
     process.env[ENV] = 'u1,u2';
     expect((await gate()).out).toEqual({ user: { uid: 'u1' } });
+  });
+  it('a caller the owner\'s admission admits is never invited, even off the cockpit list (the route\'s mode \'on\', idea records admitting them)', async () => {
+    state.mode = 'on';
+    state.hyp = new Set(['u1', 'u2']);
+    process.env[ENV] = 'u2';
+    expect((await gate()).out).toEqual({ user: { uid: 'u2' } });
+  });
+  it('a uid on both lists keeps the founder\'s path when idea records are off too: the founder\'s 404, never the invited door (the review\'s IPA-2)', async () => {
+    state.user = { uid: 'u1' };
+    state.hyp = new Set();
+    process.env[ENV] = 'u1,u2';
+    const { out, r } = await gate();
+    expect(out).toBeNull();
+    expect([r.statusCode, r.body]).toEqual([404, { error: 'disabled' }]);
+    // and the same with the invited list naming u2 only: the founder's answer does not depend on the invited list
+    process.env[ENV] = 'u2';
+    const again = await gate();
+    expect([again.out, again.r.statusCode, again.r.body]).toEqual([null, 404, { error: 'disabled' }]);
   });
   it.each([
     ['the form\'s switch off', () => { state.form = 'off'; }],

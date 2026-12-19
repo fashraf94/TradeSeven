@@ -1,15 +1,18 @@
 // api/_utils/invitedPlayers/playerView.js
 //
 // Beta task 2.4 (ruling R5 of 17 Dec 2026): WHAT AN INVITED PLAYER'S ANSWER MAY CARRY, as an ALLOWLIST. Every answer
-// the route gives an invited player, success and error alike and at every status, passes through playerAnswerOf: a
-// field is kept only when it is named below, so a field a later task adds to a session, a form, a plan or an error
-// (`eventGaps`, anything of the spend ledger) never reaches a player until someone names it here.
+// the route's invited path gives, success and error alike and at every status, passes through playerAnswerOf: a field
+// is kept only when it is named below, so a field a later task adds to a session, a form, a plan or an error
+// (`eventGaps`, anything of the spend ledger) never reaches a player until someone names it here. (The gate's own
+// answers, sent before the route knows the caller is invited, are fixed bodies of `error` and `message` only.)
 //
 // Named: the fields a player reads; the ids resume needs (sessionId, planId, stepId); the top-level `error` with its
 // `message`; `lastStep` with its stepId, status and error; `lastError`; each note's `field` and plain `reason`; the
-// form's and the plan's state codes the screen picks its words by; and what a later request sends back (a candidate's
-// or a context entry's `symbol`, the plan's `rev`). Never named: a cost, a time taken, a call or search count, what the
-// model said or why code overrode it, any record or finding id but the three, the player's id, our reason codes.
+// form's and the plan's state codes the screen picks its words by (`next`, the form's `route.noneKind` from its fixed
+// list, the plan's `ended.reason` and its story's `code`); and what a later request sends back (a candidate's or a
+// context entry's `symbol`, the plan's `rev`). Never named: a cost, a time taken, a call or search count, what the
+// model said (`said`) or why code overrode it (`overrode`, `failed`), any record or finding id but the three, the
+// player's id, a top-level reason code.
 //
 // The founder's answers, `formViewOf`, every stored form and plan, and the exam are untouched: this module only reads
 // an answer about to be sent. Pure; never throws on a value it does not know (it leaves it out).

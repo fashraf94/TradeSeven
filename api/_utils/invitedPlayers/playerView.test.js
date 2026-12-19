@@ -79,8 +79,40 @@ describe('a field added later never reaches a player until it is named', () => {
     const names = [];
     const walk = (shape) => { if (shape === true) return; if (Array.isArray(shape)) { walk(shape[0]); return; } for (const [k, v] of Object.entries(shape)) { names.push(k); walk(v); } };
     walk(PLAYER_ANSWER);
-    expect(names.filter((k) => /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|^said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved/i.test(k))).toEqual([]);
+    expect(names.filter((k) => /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved|forcedBy|recordId|recordKind|statusReason|^word$/i.test(k))).toEqual([]);
     expect(Object.keys(PLAYER_ANSWER)).not.toContain('reason');
+  });
+  // The review's IPC-3: the route's deep scan judges an answer by this view, so a name added here passes it. Every name
+  // the view keeps is pinned below, as R5 lists them (the fields a player reads plus the ids resume needs): a name added
+  // to the view is a ruling first, then a line here.
+  it('every name the view keeps, pinned', () => {
+    const shapeText = (s) => (s === true ? '' : Array.isArray(s) ? `[${shapeText(s[0])}]` : `{${Object.entries(s).map(([k, v]) => k + shapeText(v)).join(',')}}`);
+    const FORM = '{input{text,read,symbol},list,premise{claim,state,date,ageDays,lastConfirmed,reason,line},flow{payers[{name,symbol}],bought,paid[{name,symbol}]},'
+      + 'candidates[{symbol,name,role,sells,ifRight}],pending[{symbol,name,role,sells,ifRight}],context[{name,symbol,role,why,ifRight}],blocked,choice{symbol,name,by,fromContext},'
+      + 'fields{question{state,reason,text},fact{state,reason,text,url,publishedDate},wrongIf{state,reason,text,check,awaitingClose,value{percent,direction,close,closeDate,level,figure,date}},'
+      + 'peers{state,reason,confirmed,items[{symbol,name,relation,why,from,link,quote,url,publishedDate,namedAs,expiresOn,dueForRecheck,figure{value,unit,qualifier,base,period,asWritten},research{relation,why}}],'
+      + 'dropped[{name,symbol,reason,from}]},nextCheck{state,reason,date,rule,what}},match{ok,symbol,failedField,reason},state,pass,next,steps[{stepId,pass,kind,at}],failedSteps[{stepId,pass,kind,at}],'
+      + 'stepsUsed,notes[{field,reason}],route{state,kind,company{symbol,name},area,noneKind,shown,stepId,at},createdAt,updatedAt}';
+    const FINDING = '{kind,symbol,fact,source{label,url},at,asOf,status}';
+    expect(Object.fromEntries(Object.entries(PLAYER_ANSWER).map(([k, v]) => [k, shapeText(v)]))).toEqual({
+      error: '',
+      message: '',
+      notice: '{version,accepted}',
+      session: '{sessionId,status,lastError{code,at},exchanges[{who,kind,text,at,stepId}],stepsUsed,stepBudget,lastStep{stepId,status,error},createdAt,updatedAt,universe,question{text,by,at}}',
+      record: `{question,state,terminalReason,endedAt,createdAt,lastTurnAt,summary{text,at},answerStale,findings[${FINDING}],nextAction${FINDING},age}`,
+      companies: '{supported[{symbol,name,role,relationship,eligibility,openQuestion{fact},claim{fact}}],leads[{name,symbol,status}]}',
+      form: FORM,
+      next: '',
+      quota: '{investigationsToday,perDay,framingsToday,framingsPerDay,stepsToday,stepsPerDay}',
+      changed: '{findings}',
+      replay: '',
+      plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason},choice{symbol,name,by,fromContext,option,at},research${FORM},`
+        + 'known[{kind,symbol,relation,text,quote,source{from,url,publishedDate},addedAt}],nextCheck{date,rule,what},health{state,at,reason},story[{at,day,code,text}]}',
+      plans: '[{planId,symbol,name,status,health{state,at,reason},nextCheckDate,lastLine{day,text}}]',
+      following: '',
+      max: '',
+      open: '[{sessionId,question,state,lastTurnAt,findingsCount}]',
+    });
   });
 });
 

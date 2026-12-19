@@ -27,7 +27,10 @@
 // (invitedPlayers/list.js, read at call time, fail-closed). The gate then
 // resolves `{ user, invited: true }`, and the route admits them to the form,
 // the plan and the notice only. A uid the owner's admission admits keeps the
-// founder's path whatever the invited list says (`{ user }`, as before); with
+// founder's path whatever the invited list says (`{ user }`, as before), and a
+// uid on the cockpit list is never admitted this way (R1: a uid on both lists
+// keeps the founder's path, so with idea records rolled back it gets the
+// founder's 404, not the invited door: the review's IPA-2); with
 // the switch off, or the list unset, empty or malformed, nobody is admitted
 // this way: the same 404 as before, before any read.
 
@@ -141,11 +144,13 @@ export function sharedResearchFormOnFor(uid) {
 
 /**
  * May this caller come in as an INVITED player NOW (beta task 2.4, ruling R1)? The form's switch at 'allowlist' AND the
- * invited list (INVITED_PLAYER_UIDS). It admits the form, the plan and the notice only (the route). Never throws.
+ * invited list (INVITED_PLAYER_UIDS), AND not on the cockpit list (Phase 0 Q3's fourth condition: a uid on both lists
+ * keeps the founder's path). It admits the form, the plan and the notice only (the route). Never throws.
  */
 export function invitedPlayerOnFor(uid) {
   try {
     if (typeof uid !== 'string' || uid.length === 0) return false;
+    if (isCockpitOwnerAllowlisted(uid) === true) return false;
     return sharedResearchFormMode() === 'allowlist' && isInvitedPlayer(uid) === true;
   } catch {
     return false;

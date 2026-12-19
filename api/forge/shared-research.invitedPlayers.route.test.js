@@ -29,7 +29,7 @@ import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFiresto
 const state = vi.hoisted(() => ({
   mode: 'allowlist', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', cockpit: ['u1'], user: { uid: 'u1' }, db: null, env: null,
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], txs: [], counted: [], tooLarge: false, logs: [], waited: [],
-  contact: 'removals@example.test', scanned: [], ids: 0,
+  contact: 'removals@example.test', scanned: [], ids: 0, hyp: null,
 }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -44,7 +44,8 @@ vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   get SHARED_RESEARCH_FORM_MODE() { return state.form; },
 }));
 vi.mock('../_utils/callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: (uid) => state.cockpit.includes(uid) }));
-vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: (uid) => state.cockpit.includes(uid) }));
+// the idea records' admission: the cockpit list unless a row sets it apart (`hyp`: the review's IPA-2, idea records off)
+vi.mock('../_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: (uid) => (state.hyp ?? state.cockpit).includes(uid) }));
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
 vi.mock('../_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
 vi.mock('../_utils/authMiddleware.js', () => ({ requireAuth: async () => state.user }));
@@ -106,6 +107,8 @@ const INVITED_ENV = 'INVITED_PLAYER_UIDS';
 const MISSING = '11111111-2222-4333-8444-555555555555';
 const MALFORMED = 'not an id!';
 const RESERVED = '__x__';
+/** A path with a reserved id in it: the server refuses one (F3, on the emulator); the double does not, so rows look at the reads. */
+const RESERVED_PATH = /(^|\/)__.*__(\/|$)/;
 const agentOf = (ownerId, name) => ({ ownerId, name, archetype: 'contrarian', loadouts: { baggerbomb: { archetype: 'momentum_chaser', book: null } } });
 const SEED = {
   'agents/agent-1': agentOf(FOUNDER, 'Atlas'),
@@ -125,10 +128,11 @@ const SEARCH_ELAPSED = 43_210;
 const MODEL = 'claude-sonnet-5-5';
 const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED)];
 /** A key that is ours wherever it stands (a reason code at the top level is checked apart: `reason` is a plain line below it). */
-const OUR_KEY = /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|^said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved/i;
+const OUR_KEY = /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved|forcedBy|recordId|recordKind|statusReason|^word$/i;
 
 const turnOk = (output) => ({ ok: true, output, usage: { input: TOKENS_IN, output: TOKENS_OUT }, model: MODEL, attempts: 1, elapsedMs: ELAPSED, costUsd: COST, stopReason: 'end_turn' });
 const READ_IDEA = () => ({ ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'The player states a trend.' }, usage: { input: TOKENS_IN, output: TOKENS_OUT }, model: MODEL, attempts: 1, elapsedMs: ELAPSED, costUsd: COST, stopReason: 'end_turn' });
+const READ_NONE = () => ({ ok: true, output: { reading: 'none', area: null, company: null, noneKind: 'market_view', plain: 'The player states a view of the market.' }, usage: { input: TOKENS_IN, output: TOKENS_OUT }, model: MODEL, attempts: 1, elapsedMs: ELAPSED, costUsd: COST, stopReason: 'end_turn' });
 const ITEMS = [1, 2, 3].map((index) => ({
   index, url: `https://news${index}.example.com/story-${index}`, title: `Story ${index}`, host: `news${index}.example.com`, publishedDate: '2026-12-01T00:00:00.000Z', highlights: [`Highlight ${index}`],
 }));
@@ -249,7 +253,7 @@ beforeEach(() => {
   const env = makeSrFirestore(SEED);
   Object.assign(state, {
     mode: 'allowlist', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', cockpit: [FOUNDER], user: { uid: FOUNDER }, env, db: strictDb(env.db),
-    turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], txs: [], counted: [], tooLarge: false, logs: [], waited: [], contact: 'removals@example.test',
+    turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], txs: [], counted: [], tooLarge: false, logs: [], waited: [], contact: 'removals@example.test', hyp: null,
   });
   process.env[INVITED_ENV] = `${A},${B}`;
 });
@@ -314,6 +318,18 @@ describe('admission (rulings R1 and R2)', () => {
     const s = await fillStep(FOUNDER, id);
     expect(s.body.form.steps[0].costUsd).toBe(Number(STEP_COST));
     expect(state.env.reads.filter(([, p]) => String(p).startsWith('playerNotices'))).toEqual([]);
+  });
+  it('a uid on both lists keeps the founder\'s path when idea records are off too: the founder\'s 404 before any read, never the invited door (the review\'s IPA-2)', async () => {
+    process.env[INVITED_ENV] = `${FOUNDER},${A}`;
+    state.hyp = [];
+    accept(FOUNDER); // were the invited door open, the form would open
+    const [r0, w0] = [reads(), writes()];
+    for (const [method, payload] of [['post', { action: 'form', op: 'open', requestId: 'r-h', text: 'DE' }], ['post', { action: 'notice', op: 'accept', version: 1 }], ['get', { list: 'open' }]]) {
+      const r = await send(FOUNDER, method, payload);
+      expect([r.status, r.body], JSON.stringify(payload)).toEqual([404, { error: 'disabled' }]);
+    }
+    expect(state.env.reads.slice(r0)).toEqual([]);
+    expect(state.env.writes.slice(w0)).toEqual([]);
   });
   it.each([
     ['the form\'s switch off', () => { state.form = 'off'; }],
@@ -408,6 +424,10 @@ describe('the notice (ruling R6; the go\'s item 1)', () => {
     ['no version', { op: 'accept' }],
     ['no op', {}],
     ['another op', { op: 'read' }],
+    // the review's IPC-9: the op is checked on its own, not through the version
+    ['no op, the current version', { version: NOTICE_VERSION }],
+    ['another op, the current version', { op: 'read', version: NOTICE_VERSION }],
+    ['the op as a list, the current version', { op: ['accept'], version: NOTICE_VERSION }],
   ])('%s: 400 invalid_request, nothing written', async (_, extra) => {
     const w0 = writes();
     const r = await post(A, { action: 'notice', ...extra });
@@ -426,6 +446,13 @@ describe('the notice (ruling R6; the go\'s item 1)', () => {
   it('the open list carries the notice for an invited player only', async () => {
     expect((await get(A, { list: 'open' })).body).toEqual({ open: [], quota: expect.any(Object), notice: { version: NOTICE_VERSION, accepted: false } });
     expect(Object.keys((await get(FOUNDER, { list: 'open' })).body)).toEqual(['open', 'quota']);
+  });
+  it('the open list\'s notice is the signed-in player\'s: B, not accepted, naming A (accepted) in the query reads B\'s own (the review\'s IPC-8)', async () => {
+    accept(A);
+    expect((await get(A, { list: 'open' })).body.notice).toEqual({ version: NOTICE_VERSION, accepted: true });
+    for (const key of ['uid', 'userId', 'playerId']) {
+      expect((await get(B, { list: 'open', [key]: A })).body.notice, key).toEqual({ version: NOTICE_VERSION, accepted: false });
+    }
   });
 });
 
@@ -454,7 +481,11 @@ describe('two invited accounts cannot see each other (the build prompt\'s sectio
     const answerFor = async (id) => { const [method, payload] = build(id); const r = await send(B, method, payload); return JSON.stringify([r.status, r.body, r.headers]); };
     const missing = await answerFor(MISSING);
     expect(JSON.parse(missing)[0]).toBe(404);
+    const r0 = reads();
     for (const id of [done, half, MALFORMED, RESERVED, '', '__session__', `${'a'.repeat(129)}`]) expect(await answerFor(id), id).toBe(missing);
+    // a reserved id is never read: the server refuses one (F3), so reading it would answer 500, not the missing one's 404;
+    // the double does not refuse it, so this is the row that sees the reserved leg here (the review's IPA-4)
+    expect(state.env.reads.slice(r0).filter(([, p]) => RESERVED_PATH.test(String(p)))).toEqual([]);
     // and nothing of A's was changed by B's requests
     expect(state.env.doc(`ideaPlans/${done}`)).toMatchObject({ status: 'following', rev: 1, userId: A });
     expect(state.env.doc(`sharedResearchSessions/${half}`).lastStep ?? null).toBeNull();
@@ -466,7 +497,23 @@ describe('two invited accounts cannot see each other (the build prompt\'s sectio
     expect((await get(A, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual([half]); // the finished form left out (R10)
     expect((await post(A, { action: 'plan', op: 'list' })).body.plans.map((p) => p.planId)).toEqual([done]);
   });
-  it('a non-string id is not read as one: 400, as on main', async () => {
+  it('Q5\'s request id: B opening with A\'s request id gets a new form of B\'s own, as a never-used one does; A\'s is A\'s replay (the review\'s IPD-7)', async () => {
+    accept(A);
+    accept(B);
+    const aId = await openTicker(A, 'req-shared');
+    const shared = await post(B, { action: 'form', op: 'open', requestId: 'req-shared', text: 'DE' });
+    expect(shared.status, JSON.stringify(shared.body)).toBe(200);
+    expect(Object.hasOwn(shared.body, 'replay')).toBe(false);
+    expect(shared.body.session.sessionId).not.toBe(aId);
+    expect(state.env.doc(`sharedResearchSessions/${shared.body.session.sessionId}`).userId).toBe(B);
+    const never = await post(B, { action: 'form', op: 'open', requestId: 'req-never-used', text: 'DE' });
+    expect(never.status).toBe(200);
+    expect(keysOf(shared.body).sort()).toEqual(keysOf(never.body).sort());
+    const again = await post(A, { action: 'form', op: 'open', requestId: 'req-shared', text: 'DE' });
+    expect([again.status, again.body.replay, again.body.session.sessionId]).toEqual([200, true, aId]);
+    expect(state.env.doc(`sharedResearchSessions/${aId}`).userId).toBe(A);
+  });
+  it('a non-string id is not read as one: 400, as the founder\'s path answers it', async () => {
     accept(B);
     for (const sessionId of [7, ['x'], { id: 'x' }, null]) {
       expect((await post(B, { action: 'plan', op: 'save', sessionId })).body).toEqual({ error: 'invalid_request', message: SR_SERVER_COPY.invalid_request });
@@ -658,22 +705,39 @@ describe('the spend lines reach an invited player word for word, through the cut
 
 describe('the open list leaves out a finished form (ruling R10)', () => {
   it('for an invited player and for the founder on the form\'s switch: a finished form is left out, three half-done ones shown, the stored form unchanged', async () => {
+    // the finished form is the newest (the review's IPC-1): the list keeps the three newest, so a finished form left in
+    // would push the oldest half-done one out, and this row fails for either player
     accept(A);
     for (const uid of [A, FOUNDER]) {
-      newDay(uid);
-      const done = await openTicker(uid, `req-done-${uid}`);
-      await fillStep(uid, done);
-      const stored = JSON.stringify(state.env.doc(`sharedResearchSessions/${done}`));
       const halves = [];
       for (let i = 0; i < 3; i += 1) {
         vi.setSystemTime(new Date(Date.parse(NOW) + (i + 1) * 60_000));
         newDay(uid);
         halves.push(await openTicker(uid, `req-half-${uid}-${i}`));
       }
+      vi.setSystemTime(new Date(Date.parse(NOW) + 10 * 60_000));
+      newDay(uid);
+      const done = await openTicker(uid, `req-done-${uid}`);
+      expect((await fillStep(uid, done)).body.next, uid).toBe('done');
+      const stored = JSON.stringify(state.env.doc(`sharedResearchSessions/${done}`));
       vi.setSystemTime(new Date(NOW));
       const open = (await get(uid, { list: 'open' })).body.open.map((r) => r.sessionId);
       expect(open.sort(), uid).toEqual([...halves].sort());
       expect(JSON.stringify(state.env.doc(`sharedResearchSessions/${done}`))).toBe(stored);
+    }
+  });
+  it('a form read as `none` ends incomplete with nothing left to do: it is left out too, for an invited player and the founder (R10 keys on `next`; the review\'s IPC-2)', async () => {
+    accept(A);
+    for (const uid of [A, FOUNDER]) {
+      newDay(uid);
+      const o = await post(uid, { action: 'form', op: 'open', requestId: `req-none-${uid}`, text: 'I think the whole market is too expensive.' });
+      expect(o.status, JSON.stringify(o.body)).toBe(200);
+      const id = o.body.session.sessionId;
+      expect((await get(uid, { list: 'open' })).body.open.map((r) => r.sessionId), uid).toEqual([id]);
+      state.turnQueue.push(READ_NONE());
+      const read = await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(200) });
+      expect([read.status, read.body.form?.state, read.body.form?.next], JSON.stringify(read.body).slice(0, 300)).toEqual([200, 'incomplete', 'done']);
+      expect((await get(uid, { list: 'open' })).body.open, uid).toEqual([]);
     }
   });
   it('a fourth half-done form: the list shows three (the form\'s screen must know it)', async () => {
@@ -684,6 +748,55 @@ describe('the open list leaves out a finished form (ruling R10)', () => {
       await openTicker(A, `req-q-${i}`);
     }
     expect((await get(A, { list: 'open' })).body.open).toHaveLength(3);
+  });
+});
+
+describe('an invited player\'s open list holds forms only, and their GET is cut (the review\'s IPA-3 and IPA-6)', () => {
+  /** An older (builder) session and its research record, as a uid with a cockpit past may own. */
+  const seedOlder = (uid, id, at) => {
+    state.env.store.set(`researchWork/sr_${id}`, { researchWorkId: `sr_${id}`, userId: uid, origin: 'shared_research', state: 'open', host: { collection: 'sharedResearchSessions', id }, question: 'An older idea', findings: [], createdAt: at, telemetry: { lastTurnAt: null } });
+    state.env.store.set(`sharedResearchSessions/${id}`, { sessionId: id, userId: uid, status: 'open', shape: 'builder', researchWorkId: `sr_${id}`, exchanges: [], stepsUsed: 0, stepBudget: 10, createdAt: at, updatedAt: at });
+  };
+  it('an older session of theirs is left out of the list (it would open as a missing one); their form is listed; the founder\'s list is as before', async () => {
+    accept(B);
+    seedOlder(B, 'older-b-1', '2026-12-01T15:00:00.000Z');
+    seedOlder(B, 'older-b-2', '2026-12-02T15:00:00.000Z');
+    expect((await get(B, { list: 'open' })).body.open).toEqual([]);
+    expect((await get(B, { sessionId: 'older-b-1' })).status).toBe(404);
+    const id = await openTicker(B);
+    expect((await get(B, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual([id]);
+    seedOlder(FOUNDER, 'older-f-1', '2026-12-01T15:00:00.000Z');
+    expect((await get(FOUNDER, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual(['older-f-1']);
+  });
+  it('the GET of their form carries none of the session\'s or the record\'s own fields; the founder\'s carries them', async () => {
+    accept(A);
+    const id = await openTicker(A);
+    const g = await get(A, { sessionId: id });
+    expect(g.status).toBe(200);
+    expect(Object.keys(g.body).sort()).toEqual(['companies', 'form', 'next', 'quota', 'record', 'session']);
+    for (const part of [g.body.session, g.body.record]) {
+      for (const k of ['researchWorkId', 'userId', 'entry', 'telemetry']) expect(Object.hasOwn(part, k), k).toBe(false);
+    }
+    const fid = await openTicker(FOUNDER);
+    expect((await get(FOUNDER, { sessionId: fid })).body.session.researchWorkId).toMatch(/^sr_/);
+  });
+});
+
+describe('what the cut keeps is the value it names (the review\'s IPC-4 and IPC-10)', () => {
+  it('a form step\'s `changed.findings` is the number of findings that landed (the fixture\'s three), for an invited player and for the founder: never a figure re-expressed', async () => {
+    accept(A);
+    for (const uid of [A, FOUNDER]) {
+      const id = await openTicker(uid, `req-changed-${uid}`);
+      const r = await fillStep(uid, id);
+      expect([r.status, r.body.changed], uid).toEqual([200, { findings: 3 }]);
+    }
+  });
+  it('a ticker off the list: the invited player\'s answer is exactly the code and its line; the founder\'s also names the word and the reason', async () => {
+    accept(A);
+    const invited = await post(A, { action: 'form', op: 'open', requestId: 'req-off', text: 'TSM' });
+    expect([invited.status, invited.body]).toEqual([400, { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request }]);
+    const founder = await post(FOUNDER, { action: 'form', op: 'open', requestId: 'req-off', text: 'TSM' });
+    expect([founder.status, founder.body]).toEqual([400, { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request, reason: 'not_on_list', word: 'TSM' }]);
   });
 });
 

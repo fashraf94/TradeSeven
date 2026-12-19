@@ -264,8 +264,9 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
-    // list also carries the notice, its version and whether they accepted it (ruling R6)
-    const open = await listOpen(db, { uid, leaveDone: invited || sharedResearchFormOnFor(uid) });
+    // list also carries the notice, its version and whether they accepted it (ruling R6), and holds forms only (the
+    // review's IPA-3: an older session of theirs would open as a missing one)
+    const open = await listOpen(db, { uid, leaveDone: invited || sharedResearchFormOnFor(uid), formsOnly: invited });
     if (invited) return res.status(200).json({ open, quota: quotaViewOf(day), notice: await readNotice(db, { uid }) });
     return res.status(200).json({ open, quota: quotaViewOf(day) });
   }

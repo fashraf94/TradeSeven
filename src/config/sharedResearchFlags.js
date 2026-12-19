@@ -155,7 +155,13 @@ export const SHARED_RESEARCH_FORM_MODES = Object.freeze(['off', 'allowlist']);
  *   'off'        nothing changes: the `form` action answers as an unknown action does, and every other answer, stored
  *                record and test is today's.
  *   'allowlist'  a uid the cockpit's SERVER-SIDE allowlist admits (isCockpitOwnerAllowlisted, read at call time) may
- *                open and run a form session (stamped `shape: 'form'` at open; the stamp never changes).
+ *                open and run a form session (stamped `shape: 'form'` at open; the stamp never changes); and an
+ *                invited player may come in (see INVITED PLAYERS below).
+ *
+ * INVITED PLAYERS (beta task 2.4, ruling R1 of 17 Dec 2026): this switch is also the invited players' door. At
+ * 'allowlist', a uid that INVITED_PLAYER_UIDS names and the cockpit's list does not is admitted to the form, the plan
+ * and the notice only (invitedPlayerOnFor in gate.js); at 'off', and after a rollback to 'off', an invited player gets
+ * the 404 a player on no list gets, on every request.
  *
  * RUNWAY: 'off' ships with slice A (the server and its exam, dark) and stays 'off' through slice B (the screen, dark);
  * then the founder's own one-line PR moves it to 'allowlist' with its pin. Never a build PR.
