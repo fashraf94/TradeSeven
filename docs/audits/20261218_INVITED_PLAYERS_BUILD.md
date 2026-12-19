@@ -118,7 +118,7 @@ refusal (R5).
 | `save` on research missing a part | 400 | `plan_not_finished` | This research is missing one of its parts, so it cannot be followed. |
 | `save` with five plans already followed | 409 | `plan_limit` | You are following 5 plans, the most at one time. Stop following one of them to follow this one. |
 | `read` or `stop` on a missing, another player's, a malformed or a reserved plan id | 404 | `plan_not_found` | That plan could not be found. |
-| `stop` with an old `rev` | 409 | `plan_stale` | This plan changed in another tab or on another device. Here it is as it is now: please try again. (with the plan as it is) |
+| `stop` with an old `rev` | 409 | `plan_stale` | This plan changed in another tab or on another device. Here it is as it is now: please try again. (The answer carries the plan as it is now.) |
 | A bad op, a non-string id, a bad `rev` | 400 | `invalid_request` | That request could not be read. Try again. |
 | `save`, `list`, `read`, `stop` done | 200 | | `plan`, or `plans` with `following` and `max` |
 
@@ -161,10 +161,12 @@ it can be followed); `form.state`, `form.pass` and `form.stepsUsed`; `session.la
 6. **The app's daily ceiling.** `SHARED_RESEARCH_GLOBAL_STEPS_PER_DAY` (server-only; default 150,
    `src/constants/sharedResearch.js`). It counts completed steps across all players in a US Eastern day and pauses
    everyone's steps when reached (503 `budget_paused`); step calls, retries included, pause at twice the figure. Each
-   player, you included, has at most 30 step calls a day (`STEP_CALLS_PER_DAY`), so **30 × (N + 1)** for N invited
-   players means no player is ever paused by the others: N = 4 needs 150 (the default), N = 5 needs 180, N = 10 needs
-   330, N = 20 needs 630. A day of three new forms each, six steps a form, is 18 steps a player: 18 × N plus your own is
-   the figure for a typical day, not the most.
+   account that can take research steps has at most 30 step calls a day (`STEP_CALLS_PER_DAY`), and a completed step is
+   one of them. Those accounts are the N invited players and the K accounts on `COCKPIT_ALLOWLIST_UIDS` (at least two:
+   you and your test account). So **30 × (N + K)** means no player is ever paused by the others. With K = 2: N = 3 needs
+   150 (the default), N = 4 needs 180, N = 5 needs 210, N = 10 needs 360, N = 20 needs 660. A typical day of three new
+   forms, six steps each, is 18 steps an account: 18 × (N + K) is the figure for a typical day, not the most. (The first
+   draft of this step said 30 × (N + 1), which left out the test account.)
 7. **Your check with a second account.** Use a FRESH account, not the test account: the test account is on the
    cockpit list, so it keeps your path (R1) and proves nothing about the invited one (the review's IPR-11). On it:
    the notice is asked; accept; open a form, leave, find it on another device; follow its plan; your own account's ids
