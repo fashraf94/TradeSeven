@@ -3,8 +3,9 @@
 // Beta task 2.4 (ruling R5 of 17 Dec 2026): WHAT AN INVITED PLAYER'S ANSWER MAY CARRY, as an ALLOWLIST. Every answer
 // the route's invited path gives, success and error alike and at every status, passes through playerAnswerOf: a field
 // is kept only when it is named below, so a field a later task adds to a session, a form, a plan or an error
-// (`eventGaps`, anything of the spend ledger) never reaches a player until someone names it here. (The gate's own
-// answers, sent before the route knows the caller is invited, are fixed bodies of `error` and `message` only.)
+// (`eventGaps`, anything of the spend ledger) never reaches a player until someone names it here. (What is sent before
+// the route knows the caller is invited is the gate's and its middleware's, and holds nothing of the player's or ours:
+// `error`, a `message` where one is set, and at the per-IP limit `success` and `retryAfter`.)
 //
 // Named: the fields a player reads; the ids resume needs (sessionId, planId, stepId); the top-level `error` with its
 // `message`; `lastStep` with its stepId, status and error; `lastError`; each note's `field` and plain `reason`; the

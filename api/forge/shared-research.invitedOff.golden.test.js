@@ -18,12 +18,13 @@
 // (as JSON text): every answer, the headers each request set, the lines each one logged, every read and write the requests
 // made, and every stored document at the end.
 //
-// What the compared requests reach (the review's IPD-6): with the form's switch off, every POST the founder sends here is
-// refused with a 400 (`frame` and `open` refuse their words, `step` its direction, and every other action, the form's,
-// the plan's and the notice's among them, answers `invalid_request`), so the requests write nothing and the writes
-// compared are none; the stored documents compared are the setup's, written with the switch on. The older actions' successes with the switch off are held by main's unchanged goldens
-// (shared-research.questionsOff.golden.test.js, shared-research.planOff.golden.test.js) and the older route tests, not by
-// this file.
+// What the compared requests reach (the review's IPD-6): with the form's switch off, every POST the founder sends here
+// is refused with a 400 (`frame` and `open` refuse their words, `step` its direction, and every other action, the
+// form's, the plan's and the notice's among them, answers `invalid_request`), so the requests write nothing and the
+// writes compared are none; the stored documents compared are the setup's, written with the switch on. Held elsewhere,
+// by main's unchanged goldens and the older route tests: the older actions' successes with the five questions' switch
+// off (shared-research.questionsOff.golden.test.js), and the founder's reads and the plan's refusals with the form's
+// switch off (shared-research.planOff.golden.test.js).
 //
 // The runs that compare (each against the same golden):
 //   - the switch 'off', the invited list unset;

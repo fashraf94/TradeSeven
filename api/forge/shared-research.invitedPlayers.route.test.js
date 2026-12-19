@@ -615,6 +615,8 @@ describe('a new account starts, leaves and resumes (the build prompt\'s section 
     state.turnQueue.push(FIND());
     const found = await post(B, { action: 'form', op: 'step', sessionId: id, stepId: uuid(1) });
     expect(found.body.next).toBe('choose');
+    // the review's IPF-3: a second count, the find's two findings, so a cost of ours rounded at any scale cannot pass both
+    expect(found.body.changed).toEqual({ findings: 2 });
     const pick = found.body.form.candidates[0];
     expect(pick).toEqual({ symbol: 'ETN', name: expect.any(String), role: 'Supplier', sells: 'Eaton sells switchgear that data center builders pay for.', ifRight: 'gains' });
     searched();
@@ -752,21 +754,34 @@ describe('the open list leaves out a finished form (ruling R10)', () => {
 });
 
 describe('an invited player\'s open list holds forms only, and their GET is cut (the review\'s IPA-3 and IPA-6)', () => {
-  /** An older (builder) session and its research record, as a uid with a cockpit past may own. */
-  const seedOlder = (uid, id, at) => {
+  /**
+   * An older session and its research record, as a uid with a cockpit past may own: a builder session, or a ledger one
+   * (the older research step, stored with no `shape`; the review's IPF-1).
+   */
+  const seedOlder = (uid, id, at, shape = 'builder') => {
     state.env.store.set(`researchWork/sr_${id}`, { researchWorkId: `sr_${id}`, userId: uid, origin: 'shared_research', state: 'open', host: { collection: 'sharedResearchSessions', id }, question: 'An older idea', findings: [], createdAt: at, telemetry: { lastTurnAt: null } });
-    state.env.store.set(`sharedResearchSessions/${id}`, { sessionId: id, userId: uid, status: 'open', shape: 'builder', researchWorkId: `sr_${id}`, exchanges: [], stepsUsed: 0, stepBudget: 10, createdAt: at, updatedAt: at });
+    state.env.store.set(`sharedResearchSessions/${id}`, { sessionId: id, userId: uid, status: 'open', ...(shape ? { shape } : {}), researchWorkId: `sr_${id}`, exchanges: [], stepsUsed: 0, stepBudget: 10, createdAt: at, updatedAt: at });
   };
   it('an older session of theirs is left out of the list (it would open as a missing one); their form is listed; the founder\'s list is as before', async () => {
     accept(B);
     seedOlder(B, 'older-b-1', '2026-12-01T15:00:00.000Z');
     seedOlder(B, 'older-b-2', '2026-12-02T15:00:00.000Z');
+    seedOlder(B, 'older-b-3', '2026-12-03T15:00:00.000Z', null);
     expect((await get(B, { list: 'open' })).body.open).toEqual([]);
     expect((await get(B, { sessionId: 'older-b-1' })).status).toBe(404);
+    expect((await get(B, { sessionId: 'older-b-3' })).status).toBe(404);
     const id = await openTicker(B);
     expect((await get(B, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual([id]);
     seedOlder(FOUNDER, 'older-f-1', '2026-12-01T15:00:00.000Z');
     expect((await get(FOUNDER, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual(['older-f-1']);
+  });
+  it('three older sessions newer than their half-done form never push it off their list: the cut is made before the three are kept (the review\'s IPF-2)', async () => {
+    accept(B);
+    const id = await openTicker(B);
+    seedOlder(B, 'older-b-4', '2026-12-18T16:00:00.000Z');
+    seedOlder(B, 'older-b-5', '2026-12-18T16:01:00.000Z', null);
+    seedOlder(B, 'older-b-6', '2026-12-18T16:02:00.000Z');
+    expect((await get(B, { list: 'open' })).body.open.map((r) => r.sessionId)).toEqual([id]);
   });
   it('the GET of their form carries none of the session\'s or the record\'s own fields; the founder\'s carries them', async () => {
     accept(A);
