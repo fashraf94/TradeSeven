@@ -438,6 +438,52 @@ No night has a stock short for `splits_unknown`. The 16 funds have every fact co
 
 **Not changed:** `DAILY_BARS_ENABLED` stays `false`. There was no merge, and no code was changed during the run stop. Pull request 1197 stays a draft on Hold.
 
+## The founder's rulings on run stop 2 (21 Dec 2026)
+
+Run stop 2 was accepted: one sitting, 26,785 calls, 243 nights complete, facts for 20 nights, nothing refused, every list read. Flash marks pull request 1197 ready and merges it; the session does not.
+
+1. **The 27 stocks with missing nights: no refetch.** "Not in file" means the vendor's own file had no row that night. The gaps stay as honest gaps.
+2. **CBSH (a likely stock dividend the vendor's list does not state): no remedy in this task.**
+   - The stored facts stay as computed. CBSH goes to task 5.2's first report as a named input, with this question. Either:
+     - a small committed file of hand-confirmed corporate actions (symbol, effective date, ratio, kind, source), which the readers apply ahead of the vendor's list; or
+     - a shorter "not trusted" list, which makes a reader answer a missing reason for any window that holds a listed date.
+   - **Until one exists, no later task may use a frozen fact for a listed stock and date as a real move.** The list starts below.
+3. **CMCSA, HON and SPGI (ratios that look like spin-off adjustments): left as stored.**
+   - Restating the price by such a ratio is the reading wanted. Restating share volume by it is not exact.
+   - They go on the same list with kind `spin_off`, and to Astra with the split-restating rule.
+   - Which facts read share volume is below.
+4. **ENHA and MSGK (the vendor's date is later than the price change): left as stored.**
+   - Both go on the list with the date the price changed and the date the vendor states.
+   - The rule to propose in 5.2: when the scan flags a date with no ratio, and the vendor states a ratio matching the observed change within a few sessions after it, the effective date is the scan's.
+   - No stored split is rewritten.
+5. **Ruling 8's three codes (GEFB, MKCV, HEIA): no mapping change here.** They go to 5.2's first report with the counts above.
+6. **The gap after 18 Dec: avoided by flipping this week.** The dates are checked against the code in "Going live" below. If the flip is not live in time, one more backfill sitting with every list (`all`) comes first, on Flash's go at a new run stop.
+
+### The list: corporate actions a reader must not take on trust (started 21 Dec 2026)
+
+Until 5.2 decides the list's form, a frozen fact whose window holds one of these dates, for that stock, is not to be used as a real move.
+
+| Symbol | Kind | Effective date (by the prices) | Date the vendor states | Ratio | Source and status |
+|---|---|---|---|---|---|
+| CBSH | stock dividend, likely; not confirmed | 2026-12-01 | none | none stated; a 5% stock dividend would be 1.05 | The vendor states it nowhere: the list is empty and the adjusted close steps 0.51%. The raw close fell 7.09% (53.73 to 49.92). |
+| CMCSA | `spin_off` | 2026-01-05 | 2026-01-05 | 1067/1000 | the vendor's list (`eodhd/splits`), kept as an exact split |
+| HON | `spin_off` | 2026-06-29 | 2026-06-29 | 1907/2000 | the vendor's list, kept as an exact split |
+| SPGI | `spin_off` | 2026-07-01 | 2026-07-01 | 1057/1000 | the vendor's list, kept as an exact split |
+| ENHA | reverse split, by its ratio | 2026-10-26 | 2026-10-29 | 1/10 | the vendor's list. The price stepped on 26 Oct: close 1.10 to 10.90, and the vendor's adjusted close stepped there too. |
+| MSGK | not known; the vendor states a split | 2026-10-26 | 2026-10-27 | 1328/1000 | the vendor's list. The price stepped on 26 Oct: close 388.63 to 289.45, and the adjusted-to-close ratio went from 0.753 to 1. |
+
+### Which facts read share volume
+
+No stored fact reads share volume alone as a value.
+- Share volume enters only the 20-session `dollarVolume`, which is the mean of close × volume each day, and its `unusable_volume` check.
+- The restatement multiplies a bar's volume and divides its close by the same ratio, so each day's close × volume is unchanged. The check only asks whether the volume is missing, not a number, zero or negative, and no positive ratio changes that.
+- `liquidityTier` comes from the dollar volume.
+- So the spin-off ratios change no stored number through volume.
+
+Outside the stored facts, two places see share volume:
+- `restateBars` (`splits.js`) hands any caller restated bars whose volume is multiplied by the ratio. A later task that reads those bars' volume alone, such as a relative volume, would read the spin-off ratio as a change in share count.
+- `readAdapterRows` passes the volume raw, not restated, beside the derived adjusted close.
+
 ## Going live (for the founder: none of this is done)
 
 1. **The release.** First merge #1197. Then the flip pull request, in ONE commit (BUILD_RULES §2). The flag's own doc comment lists what that commit changes:
@@ -446,14 +492,27 @@ No night has a stock short for `splits_unknown`. The 16 funds have every fact co
    - the DARK_BY_DESIGN expect of its registration row turned around;
    - the DARK_BY_DESIGN entry in `flagPinGuard.test.js` dropped;
    - `api/cron/daily-bars.dark.test.js` turned around or dropped.
-2. **Before the flip, close the gap after 18 Dec.** This needs the founder's go: vendor calls and live writes.
-   - The nightly run looks at the latest completed session and the four before it (`LOOKBACK_SESSIONS` 5). Beyond those it finishes only `partial` nights. A night never stored is never fetched by the nightly run.
-   - So if the flip comes more than five sessions after 18 Dec, the nights between stay absent. Every facts night whose 122-session window holds one then waits (`nights_not_complete`) until that night leaves the window, about six months later.
-   - So one more backfill sitting through the night before the flip comes first. It costs 100 calls a night of the gap, plus the lists.
-   - With `--split-lists=all`, the later `--through` gives every list a new id, so all 2,485 are asked again: 2,485 calls.
-   - With `--split-lists=flagged`, only newly flagged stocks are asked. The gap's nights then have only the ratio scan, because the backfill fetches no night's splits file.
-   - Which to use is a question for the founder.
-   - That sitting stores facts for the last 20 nights of its range that have none. Facts already stored are kept as created.
+2. **Before the flip, close the gap after 18 Dec, or flip in time (ruling 6).** Checked against the code (`run.js` `latestFetchableSession` and `lookbackSessions`, on the market calendar of `src/utils/marketCalendar.js`):
+   - The 24 Dec half day is a session.
+   - 25 Dec is a holiday.
+   - Each run's look-back is five sessions in all, the target included.
+
+   | The run (Central) | Target | Look-back |
+   |---|---|---|
+   | Tue 22 Dec, 4:15 and 5:15 AM | 21 Dec | 15, 16, 17, 18, 21 Dec |
+   | Wed 23 Dec | 22 Dec | 16, 17, 18, 21, 22 Dec |
+   | Thu 24 Dec | 23 Dec | 17, 18, 21, 22, 23 Dec |
+   | Fri 25 Dec and Sat 26 Dec | 24 Dec | 18, 21, 22, 23, 24 Dec |
+   | **Tue 29 Dec** | 28 Dec | **21**, 22, 23, 24, 28 Dec |
+   | Wed 30 Dec | 29 Dec | 22, 23, 24, 28, 29 Dec: 21 Dec is no longer reached |
+
+   - A run makes at most 4 downloads (`MAX_DOWNLOADS_PER_RUN`). A night needs two, its prices file and its splits file, so a run fetches at most two nights, oldest first.
+   - A new download also needs 120 s of the run's 240 s budget left. The live timing of two nights in one run is not measured, because the backfill wrote its bars in batches.
+   - If the first live run is Tue 29 Dec at 4:15 AM: that run takes 21 and 22 Dec, the 5:15 AM run takes 23 and 24 Dec, and Wed 30 Dec takes 28 and 29 Dec.
+   - If the first live run is the 5:15 AM one: it alone can take 21 Dec, with no second try that morning.
+   - **So the flip must be merged and deployed before Tue 29 Dec, 4:15 AM Central.** The hard edge is 5:15 AM, with no room for a failed download.
+   - Later than that, one more backfill sitting with every list comes first, on Flash's go at a new run stop.
+   - The cost if that sitting is needed: 100 calls a night of the gap, plus 2,485 for the lists, because a later `--through` gives every list a new id.
 3. **The first morning after the flip.** The nightly run fires at 4:15 and 5:15 AM Central, Tuesday to Saturday (`15 10,11 * * 2-6` UTC). In `node scripts/daily-bars-count.mjs`, its night's line reads:
    - `{session}  complete · kept N of 2,469 stocks, 16 of 16 funds; missing M (not_in_file M) · file: 1 run(s), refused not ready 0, failed 0, kept {time}; splits file not held 0 · splits: file, K stated · facts: X of 2,469 stocks complete, Y short (…)`
    - The splits part reads "splits: file" rather than the backfill's ratio check.
@@ -500,3 +559,7 @@ Every check ran twice. The first round was on `8e8a71811`, the head the code was
   - ENHA's 20, 23 and 24 Nov `dollarVolume.restated`, and MSGK's 20 Nov, name a split that does not apply to the bars it restates. The value is unchanged.
 - **5.4:** CMCSA (5 Jan), HON (29 Jun) and SPGI (1 Jul) have vendor ratios kept as exact splits that look like spin-off adjustments. A window that holds one of those dates restates the bars before it by that ratio, the volumes too, as it would for a split.
 - **5.5:** the 16 funds have every fact complete on all 20 nights. The vendor's lists state no split for any fund.
+- **5.2's first report (rulings 2, 4 and 5):**
+  - CBSH, with the question of the list's form: a hand-confirmed file applied ahead of the vendor's list, or a "not trusted" list that answers a missing reason;
+  - the effective-date rule for ENHA and MSGK;
+  - ruling 8's three codes, with their counts: GEFB 214 of 214 nights with the same close as GEF-B, MKCV 183 of 212 with MKC-V, and HEIA 171 of 171 with HEI-A.
