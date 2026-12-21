@@ -603,6 +603,24 @@ describe('to a ready card, and its save (§B4.5; §B10 S-B1, PF-1, PF-3)', () =>
     const saved = await post({ action: 'adopt', sessionId: id, rev: t.body.thesis.rev });
     expect(saved.statusCode, JSON.stringify(saved.body)).toBe(200);
   });
+  it('beta task 2.4 (the go\'s item 6): the builder\'s step keeps the older three lines byte for byte, with no model call (the review\'s IPC-5)', async () => {
+    const { id } = await toReady();
+    const turns = state.turns.length;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const doc = sessionDoc(id);
+    env.store.set(`sharedResearchSessions/${id}`, { ...doc, stepsUsed: doc.stepBudget });
+    const spent = await build(id, 9, 'direction', null, { direction: 'look again' });
+    expect([spent.statusCode, spent.body.error, spent.body.message]).toEqual([409, 'budget_spent', 'This investigation has used all of its steps. Reading, saving an idea and closing still work.']);
+    env.store.set(`sharedResearchSessions/${id}`, doc);
+    env.store.set('sharedResearchQuota/_global', { etDate: today, steps: 150, framings: 0 });
+    const paused = await build(id, 10, 'direction', null, { direction: 'look again' });
+    expect([paused.statusCode, paused.body.error, paused.body.message]).toEqual([503, 'budget_paused', 'Research steps are paused for today — the daily research budget is used. Your investigation is kept; reading, saving an idea and closing still work.']);
+    env.store.delete('sharedResearchQuota/_global');
+    env.store.set(`sharedResearchQuota/${UID}`, { ...(quotaDoc() ?? {}), etDate: today, stepCalls: 1_000 });
+    const limited = await build(id, 11, 'direction', null, { direction: 'look again' });
+    expect([limited.statusCode, limited.body.error, limited.body.message]).toEqual([429, 'step_limit', "You have used today's research steps. You can take another tomorrow; reading, saving an idea and closing still work."]);
+    expect(state.turns.length).toBe(turns);
+  });
 });
 
 // ── B5: before the switch (Amendment B §B13, Nov 17) ───────────────────────────────

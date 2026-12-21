@@ -325,6 +325,15 @@ export const PROTECTED_COLLECTIONS = new Set([
   // around the daily build's fetch and read by the idea book's close, sales and admission — listed so every write site
   // to it is counted against the allowlist. Founder sign-off required.
   'practiceFieldCaParseReports',
+  // Beta task 2.3, session 2 (the founder's answer 1 to session 1's questions: a server-only place of its own, "(deny
+  // block, denials rows, allowlist entry)"; that answer is taken as the sign-off): the count of steps the player's ledger refused, by player and month, server-only, written in
+  // one best-effort write outside any transaction (api/_utils/playerSpend/refusals.js). Its one write resolves to this
+  // name, so it is listed here to be counted against the allowlist: a second writer fails the scan.
+  'playerSpendRefusals',
+  // Beta task 2.4, invited players (ruling R6 of 17 Dec 2026, which approved the record: deny-all, written only by the
+  // route): the notice's acceptance, one document per player (api/_utils/invitedPlayers/notice.js acceptNotice), in one
+  // transaction. Listed, as the refusal counts were, so that its one write site is counted: a second writer fails the scan.
+  'playerNotices',
 ]);
 
 // T1A-07 — THE MONEY STORE. The book (`mandates/{bookId}`: the quarterly Mandate book and the Practice Field idea

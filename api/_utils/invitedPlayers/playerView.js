@@ -1,0 +1,181 @@
+// api/_utils/invitedPlayers/playerView.js
+//
+// Beta task 2.4 (ruling R5 of 17 Dec 2026): WHAT AN INVITED PLAYER'S ANSWER MAY CARRY, as an ALLOWLIST. Every answer
+// the route's invited path gives, success and error alike and at every status, passes through playerAnswerOf: a field
+// is kept only when it is named below, so a field a later task adds to a session, a form, a plan or an error
+// (`eventGaps`, anything of the spend ledger) never reaches a player until someone names it here. (What is sent before
+// the route knows the caller is invited is the gate's and its middleware's, and holds nothing of the player's or ours:
+// `error`, a `message` where one is set, and at the per-IP limit `success` and `retryAfter`.)
+//
+// Named: the fields a player reads; the ids resume needs (sessionId, planId, stepId); the top-level `error` with its
+// `message`; `lastStep` with its stepId, status and error; `lastError`; each note's `field` and plain `reason`; the
+// form's and the plan's state codes the screen picks its words by (`next`, the form's `route.noneKind` from its fixed
+// list, the plan's `ended.reason` and its story's `code`); and what a later request sends back (a candidate's or a
+// context entry's `symbol`, the plan's `rev`). Never named: a cost, a time taken, a call or search count, what the
+// model said (`said`) or why code overrode it (`overrode`, `failed`), any record or finding id but the three, the
+// player's id, a top-level reason code.
+//
+// The founder's answers, `formViewOf`, every stored form and plan, and the exam are untouched: this module only reads
+// an answer about to be sent. Pure; never throws on a value it does not know (it leaves it out).
+
+/** A leaf: kept when it is a string, a number, a boolean or null; an object or an array there is left out. */
+const P = true;
+
+/** The form as an invited player reads it (the stored form, formViewOf, is left as it is). */
+const FORM = Object.freeze({
+  input: { text: P, read: P, symbol: P },
+  list: P,
+  premise: { claim: P, state: P, date: P, ageDays: P, lastConfirmed: P, reason: P, line: P },
+  flow: { payers: [{ name: P, symbol: P }], bought: P, paid: [{ name: P, symbol: P }] },
+  candidates: [{ symbol: P, name: P, role: P, sells: P, ifRight: P }],
+  pending: [{ symbol: P, name: P, role: P, sells: P, ifRight: P }],
+  context: [{ name: P, symbol: P, role: P, why: P, ifRight: P }],
+  blocked: P,
+  choice: { symbol: P, name: P, by: P, fromContext: P },
+  fields: {
+    question: { state: P, reason: P, text: P },
+    fact: { state: P, reason: P, text: P, url: P, publishedDate: P },
+    wrongIf: {
+      state: P, reason: P, text: P, check: P, awaitingClose: P,
+      value: { percent: P, direction: P, close: P, closeDate: P, level: P, figure: P, date: P },
+    },
+    peers: {
+      state: P, reason: P, confirmed: P,
+      items: [{
+        symbol: P, name: P, relation: P, why: P, from: P, link: P, quote: P, url: P, publishedDate: P, namedAs: P, expiresOn: P, dueForRecheck: P,
+        figure: { value: P, unit: P, qualifier: P, base: P, period: P, asWritten: P },
+        research: { relation: P, why: P },
+      }],
+      dropped: [{ name: P, symbol: P, reason: P, from: P }],
+    },
+    nextCheck: { state: P, reason: P, date: P, rule: P, what: P },
+  },
+  match: { ok: P, symbol: P, failedField: P, reason: P },
+  state: P,
+  pass: P,
+  next: P,
+  steps: [{ stepId: P, pass: P, kind: P, at: P }],
+  failedSteps: [{ stepId: P, pass: P, kind: P, at: P }],
+  stepsUsed: P,
+  notes: [{ field: P, reason: P }],
+  route: { state: P, kind: P, company: { symbol: P, name: P }, area: P, noneKind: P, shown: P, stepId: P, at: P },
+  createdAt: P,
+  updatedAt: P,
+});
+
+/** A session (sessionViewOf) as an invited player reads it. */
+const SESSION = Object.freeze({
+  sessionId: P,
+  status: P,
+  lastError: { code: P, at: P },
+  exchanges: [{ who: P, kind: P, text: P, at: P, stepId: P }],
+  stepsUsed: P,
+  stepBudget: P,
+  lastStep: { stepId: P, status: P, error: P },
+  createdAt: P,
+  updatedAt: P,
+  universe: P,
+  question: { text: P, by: P, at: P },
+});
+
+/** A finding (findingViewOf) as an invited player reads it: no finding, record or exchange id. */
+const FINDING = Object.freeze({ kind: P, symbol: P, fact: P, source: { label: P, url: P }, at: P, asOf: P, status: P });
+
+/** The research record's projection (projectionOf) as an invited player reads it. */
+const RECORD = Object.freeze({
+  question: P, state: P, terminalReason: P, endedAt: P, createdAt: P, lastTurnAt: P,
+  summary: { text: P, at: P }, answerStale: P, findings: [FINDING], nextAction: FINDING, age: P,
+});
+
+/** The companies the record supports (companiesOf) as an invited player reads them. */
+const COMPANIES = Object.freeze({
+  supported: [{ symbol: P, name: P, role: P, relationship: P, eligibility: P, openQuestion: { fact: P }, claim: { fact: P } }],
+  leads: [{ name: P, symbol: P, status: P }],
+});
+
+/** The player's own day counts (quotaViewOf): counts and limits, no figure of ours. */
+const QUOTA = Object.freeze({ investigationsToday: P, perDay: P, framingsToday: P, framingsPerDay: P, stepsToday: P, stepsPerDay: P });
+
+/** A plan (planOf, as stored) as an invited player reads it: no player id, no schema, no source ids. */
+const PLAN = Object.freeze({
+  planId: P, rev: P, createdAt: P, updatedAt: P, status: P,
+  ended: { at: P, by: P, reason: P },
+  choice: { symbol: P, name: P, by: P, fromContext: P, option: P, at: P },
+  research: FORM,
+  known: [{ kind: P, symbol: P, relation: P, text: P, quote: P, source: { from: P, url: P, publishedDate: P }, addedAt: P }],
+  nextCheck: { date: P, rule: P, what: P },
+  health: { state: P, at: P, reason: P },
+  story: [{ at: P, day: P, code: P, text: P }],
+});
+
+/** One row of the plan list (planRowOf). */
+const PLAN_ROW = Object.freeze({ planId: P, symbol: P, name: P, status: P, health: { state: P, at: P, reason: P }, nextCheckDate: P, lastLine: { day: P, text: P } });
+
+/** One row of the open list (listOpen). */
+const OPEN_ROW = Object.freeze({ sessionId: P, question: P, state: P, lastTurnAt: P, findingsCount: P });
+
+/** Every top-level key an invited player's answer may carry. */
+export const PLAYER_ANSWER = Object.freeze({
+  error: P,
+  message: P,
+  notice: { version: P, accepted: P },
+  session: SESSION,
+  record: RECORD,
+  companies: COMPANIES,
+  form: FORM,
+  next: P,
+  quota: QUOTA,
+  changed: { findings: P },
+  replay: P,
+  plan: PLAN,
+  plans: [PLAN_ROW],
+  following: P,
+  max: P,
+  open: [OPEN_ROW],
+});
+
+const DROP = Symbol('drop');
+const isLeaf = (v) => v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** `value` cut to `shape`: a key, an item or a leaf that the shape does not name, or that is not of its kind, is left out. */
+export function pick(value, shape) {
+  if (shape === P) return isLeaf(value) ? value : DROP;
+  if (value === null) return null;
+  if (Array.isArray(shape)) {
+    if (!Array.isArray(value)) return DROP;
+    const out = [];
+    for (const item of value) {
+      const kept = pick(item, shape[0]);
+      if (kept !== DROP) out.push(kept);
+    }
+    return out;
+  }
+  if (!isRecord(value)) return DROP;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (!Object.hasOwn(shape, k)) continue;
+    const kept = pick(v, shape[k]);
+    if (kept !== DROP) out[k] = kept;
+  }
+  return out;
+}
+
+/** An invited player's answer: the body cut to PLAYER_ANSWER (an answer that is not an object becomes an empty one). */
+export function playerAnswerOf(body) {
+  const out = pick(body, PLAYER_ANSWER);
+  return isRecord(out) ? out : {};
+}
+
+/**
+ * The response an invited player's request writes to: `status` and `setHeader` as the real one; `json` sends the body
+ * cut to PLAYER_ANSWER. Every answer the route gives, the error answers included, goes through it.
+ */
+export function playerResponseOf(res) {
+  const out = {
+    status(code) { res.status(code); return out; },
+    setHeader(name, value) { res.setHeader(name, value); return out; },
+    json(body) { return res.json(playerAnswerOf(body)); },
+  };
+  return out;
+}

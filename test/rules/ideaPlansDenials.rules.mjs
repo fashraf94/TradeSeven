@@ -8,8 +8,9 @@
 // Both are server-only (the build prompt's rule 6: nothing about a plan is readable from the client's database rules).
 //
 // THE CLAIMS:
-//   · the owner can still read their own research session (a positive control: a misloaded ruleset that denies
-//     everything cannot pass this file by failing every request);
+//   · the owner can still read their own research record (a positive control: a misloaded ruleset that denies
+//     everything cannot pass this file by failing every request). Beta task 2.4 (ruling R4) denied the client the
+//     research session, which this control read before; the record stays readable by its owner;
 //   · nobody — the owner included, another user, a privileged-claims context or an unauthenticated client — can get,
 //     list, query, create, update, merge or delete a plan or a counter, the owner's own or anyone's;
 //   · the rules text carries exactly one deny block for each.
@@ -34,7 +35,7 @@ const PLAN = `ideaPlans/${PLAN_ID}`;
 const OTHER_PLAN = 'ideaPlans/3c2b1a09-8f7e-4d6c-9b5a-000000000002';
 const INDEX = `ideaPlanIndex/${OWNER_UID}`;
 const OTHER_INDEX = `ideaPlanIndex/${OTHER_UID}`;
-const SESSION = `sharedResearchSessions/${PLAN_ID}`;
+const RECORD = `researchWork/sr_${PLAN_ID}`;
 
 // The plan as the store writes it (api/_utils/ideaPlans/model.js planOf), trimmed to what the rules could look at.
 const plan = (userId, planId = PLAN_ID) => ({
@@ -74,12 +75,12 @@ beforeEach(async () => {
   await seed(OTHER_PLAN, plan(OTHER_UID, '3c2b1a09-8f7e-4d6c-9b5a-000000000002'));
   await seed(INDEX, counter(OWNER_UID, [PLAN_ID]));
   await seed(OTHER_INDEX, counter(OTHER_UID, ['3c2b1a09-8f7e-4d6c-9b5a-000000000002']));
-  await seed(SESSION, { sessionId: PLAN_ID, userId: OWNER_UID, status: 'open', shape: 'form' });
+  await seed(RECORD, { researchWorkId: `sr_${PLAN_ID}`, userId: OWNER_UID, origin: 'shared_research', state: 'open' });
 });
 
 describe('the positive control: the ruleset is loaded and admits what it should', () => {
-  it('the owner reads their own research session', async () => {
-    await assertSucceeds(getDoc(doc(asOwner(), SESSION)));
+  it('the owner reads their own research record', async () => {
+    await assertSucceeds(getDoc(doc(asOwner(), RECORD)));
   });
 });
 

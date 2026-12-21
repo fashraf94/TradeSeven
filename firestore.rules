@@ -1419,16 +1419,19 @@ service cloud.firestore {
     // Shared Research "Work an idea" (spec docs/specs/
     // 20261109_SHARED_RESEARCH_B1_B2_BUILD_SPEC_V1_2.md §5.1, §6.10): the
     // investigation's host session, written only by /api/forge/shared-research
-    // through the Admin SDK; read by its owner on the session's own userId
-    // (the analysisSessions block's shape). Its daily counts —
-    // sharedResearchQuota/{uid} and the app's sharedResearchQuota/_global —
-    // are server-only: no client reads or writes them. Proven by
-    // test/rules/sharedResearchSessions.rules.mjs (npm run test:rules).
-    // Deployed by the founder before the allowlist step (spec §11.1 step 4).
+    // through the Admin SDK. Its daily counts — sharedResearchQuota/{uid} and
+    // the app's sharedResearchQuota/_global — are server-only: no client reads
+    // or writes them. Proven by test/rules/sharedResearchSessions.rules.mjs
+    // (npm run test:rules). Deployed by the founder before the allowlist step
+    // (spec §11.1 step 4).
+    // Beta task 2.4, invited players (ruling R4 of 17 Dec 2026): the session
+    // was readable by its owner; it holds our own working fields (a step's
+    // cost, the search text, what the model said), and no screen reads it (the
+    // app reads a session only through the route). Now no client reads or
+    // writes it, the owner included, as the event record and the plans. A
+    // CHANGE TO A LIVE RULE: deployed by the founder, a go-live step.
     match /sharedResearchSessions/{sessionId} {
-      allow read: if request.auth != null
-                  && resource.data.userId == request.auth.uid;
-      allow create, update, delete: if false;
+      allow read, write: if false;  // Admin SDK only
     }
 
     match /sharedResearchQuota/{uid} {
@@ -1512,6 +1515,27 @@ service cloud.firestore {
     }
 
     match /playerSpendConfig/{doc} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
+    // Beta task 2.3, session 2: playerSpendRefusals/{docId} counts the steps the
+    // ledger refused for lack of room or a stopped switch, one document per
+    // player and month (api/_utils/playerSpend/refusals.js), written by the
+    // server through the Admin SDK in one best-effort write outside any
+    // transaction. Server only, as the ledger is, the owner included; equal to
+    // the default deny below. Proven by the same rules file.
+    match /playerSpendRefusals/{docId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
+    // Beta task 2.4, invited players (ruling R6 of 17 Dec 2026):
+    // playerNotices/{uid} records that one player accepted the notice (its
+    // version and when), written only by /api/forge/shared-research through
+    // the Admin SDK (api/_utils/invitedPlayers/notice.js), with the uid from
+    // the signed-in request. Server only, the owner included; equal to the
+    // default deny below, so deploying it changes nothing live. Proven by
+    // test/rules/playerNoticesDenials.rules.mjs (npm run test:rules).
+    match /playerNotices/{uid} {
       allow read, write: if false;  // Admin SDK only
     }
 

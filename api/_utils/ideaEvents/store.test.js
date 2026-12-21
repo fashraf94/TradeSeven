@@ -667,11 +667,23 @@ describe('the censuses', () => {
     // those four are reached only through the form's two actions, admitted only on the form's switch
     expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan };');
     expect(src).toContain('(sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null)');
-    expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepForm\(body, res, ctx\);/);
+    // beta task 2.3, session 2 (review SA-1): handleForm reaches stepForm through stepFormClosing, which closes the step's
+    // reservation when the request throws (it hands no builder)
+    expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepFormClosing\(body, res, ctx\);/);
     expect(src.match(/\bopenForm\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
-    expect(src.match(/\bstepForm\(/g)).toHaveLength(1 + 1);
+    expect(src.match(/\bstepFormClosing\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
+    expect(src.match(/\bstepForm\(/g)).toHaveLength(1 + 1); // its declaration and stepFormClosing's call
     expect(src.match(/\breadStep\(/g)).toHaveLength(1 + 1); // its declaration and stepForm's call
-    expect(src.match(/\bhandlePlan\b/g)).toHaveLength(2); // its declaration and FORM_ACTIONS
+    // its declaration, FORM_ACTIONS, and (beta task 2.4) INVITED_ACTIONS: the invited players' actions, reached only when
+    // the gate admitted the caller from the invited list, which it does only on the form's switch (gate.js)
+    expect(src.match(/\bhandlePlan\b/g)).toHaveLength(3);
+    expect(src).toContain('const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, notice: handleNotice };');
+    expect(src.match(/\bINVITED_ACTIONS\b/g)).toHaveLength(3); // its declaration and handleInvited's two reads
+    expect(src).toContain('if (gated.invited === true) return handleInvited(req, res, gated);');
+    expect(src.match(/\bhandleInvited\(/g)).toHaveLength(1 + 1); // its declaration and the handler's call
+    const gate = sourceOf('api/_utils/sharedResearch/gate.js');
+    expect(gate).toContain("return sharedResearchFormMode() === 'allowlist' && isInvitedPlayer(uid) === true;");
+    expect(gate).toContain('return invited ? { user, invited: true } : { user };');
     // the walk is alive
     expect(propertiesIn('function handleStep() { recordStep(db, { events: f }); }', 'events')).toEqual(['handleStep']);
   });
