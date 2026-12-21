@@ -20,9 +20,11 @@
 //   - A and B (and C) each play the pilot; every store on the list holds each one's documents;
 //   - the plan reads and writes nothing: the whole emulator is the same after it, update times included;
 //   - A is removed, the shadow log searched (the default): the oracle finds nothing of A's but the agent; B's documents
-//     are the same byte for byte, update times included; a second run finds 0 (and, with nothing left to date the
-//     shadow log, never says "left: 0"), and so does a run on the days the first receipt keeps;
-//   - C's removal crashes between batches, and the same command run again finishes it; B is untouched;
+//     are the same byte for byte, update times included; the same command again, on the same machine (it reads the
+//     checkpoint the first run kept), finds 0 and says "left: 0" (the build prompt's line 44); on another machine (no
+//     checkpoint), a second run finds 0 and, with nothing left to date the shadow log, never says "left: 0", and so
+//     does a run on the days the first receipt keeps;
+//   - C's removal crashes between batches, and the same command run again on the same machine finishes it; B is untouched;
 //   - the refusals: a uid gate reads nothing; an account with a session that is not a form; a document at the player's
 //     id whose owner is someone else. Each deletes nothing.
 //
@@ -81,7 +83,7 @@ const { STORES } = await import('../../api/_utils/playerRemoval/model.js');
 const { planFirestore, countsOf } = await import('../../api/_utils/playerRemoval/firestore.js');
 const { SHADOW_PREFIX } = await import('../../api/_utils/playerRemoval/shadow.js');
 const { makeShadowBucket } = await import('../../api/_utils/playerRemoval/__fixtures__/removalDoubles.js');
-const { runCli, EXIT } = await import('../../scripts/remove-player-data.mjs');
+const { runCli, EXIT, checkpointRecordOf } = await import('../../scripts/remove-player-data.mjs');
 
 const RUN = Date.now().toString(36);
 const A = `prm-a-${RUN}`;
@@ -176,16 +178,20 @@ const canon = (v) => (Array.isArray(v) ? v.map(canon) : v !== null && typeof v =
 const asStored = (snap) => ({ data: JSON.stringify(canon(snap.data())), updateTime: `${snap.updateTime.seconds}.${String(snap.updateTime.nanoseconds).padStart(9, '0')}` });
 const storedMap = (snaps) => Object.fromEntries(snaps.map((s) => [s.ref.path, asStored(s)]).sort(([a], [b]) => a.localeCompare(b)));
 
-/** The founder's command, handed the emulator and a storage double (an empty shadow log unless one is given); what it prints and writes is kept. */
-function command({ getDb = async () => state.db, bucket = makeShadowBucket({}), batchSize = null } = {}) {
+/**
+ * The founder's command, handed the emulator and a storage double (an empty shadow log unless one is given); what it
+ * prints and writes is kept. `records` is the machine's folder: hand in an earlier command's to run on the same machine
+ * (its checkpoints are read back), or leave it out for another machine.
+ */
+function command({ getDb = async () => state.db, bucket = makeShadowBucket({}), batchSize = null, records = [] } = {}) {
   const printed = [];
-  const records = [];
   const deps = {
     getDb: vi.fn(getDb),
     getBucket: vi.fn(async () => bucket),
     loadEnv: vi.fn(async () => {}),
     print: (s) => printed.push(String(s)),
     writeRecord: (kind, body) => { records.push({ kind, body: JSON.parse(JSON.stringify(body)) }); return `scripts/output/player-removal/emulator-${kind}.json`; },
+    readCheckpoints: async (uid) => records.filter((r) => r.kind === checkpointRecordOf(uid)).map((r, i) => ({ path: `scripts/output/player-removal/emulator-${i}-${r.kind}.json`, body: r.body })),
     ...(batchSize ? { batchSize } : {}),
   };
   return { deps, printed, records, run: (argv) => runCli(argv, deps), text: () => printed.join('\n') };
@@ -293,22 +299,32 @@ describe('the removal on the emulator, the players\' data written by the app its
     expect(cmd.text()).not.toContain(GAME_TYPED);
     const receipt = cmd.records.find((r) => r.kind === 'receipt').body;
     console.log(`player removal on the emulator: A removed, ${receipt.rows.reduce((n, r) => n + r.deleted, 0)} documents in ${receipt.rows.length} stores, left ${receipt.rows.reduce((n, r) => n + r.left, 0)}; shadow ${JSON.stringify(receipt.shadow)} of ${state.shadow.length} research lines logged; B's ${Object.keys(keepB).length} documents the same`);
-    // safe to run twice: the same command again finds 0 and deletes nothing. The stores that dated the shadow log are
-    // gone, so it says so and never "left: 0" (review T-1): the first receipt's "left: 0" is the record
+    // safe to run twice: the same command again, on the same machine, reads the checkpoint the first run kept, searches
+    // the same days, finds 0, deletes nothing and says "left: 0" (the build prompt's line 44)
     expect(receipt.shadow).toMatchObject({ mode: 'searched', covers: true, left: 0, late: 0 });
-    const again = command({ bucket });
-    expect(await again.run([...uidArgs(A), '--go'])).toBe(EXIT.LEFT);
+    const checkpoints = cmd.records.filter((r) => r.kind === checkpointRecordOf(A));
+    expect(checkpoints).toEqual([expect.objectContaining({ body: expect.objectContaining({ uid: A, noneRan: false, window: receipt.activity }) })]);
+    const again = command({ bucket, records: cmd.records });
+    expect(await again.run([...uidArgs(A), '--go'])).toBe(EXIT.DONE);
     expect(again.text()).toMatch(/^total\s+0$/m);
     expect(again.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
-    expect(again.printed.filter((l) => l.startsWith('left: '))).toEqual([expect.stringMatching(/^left: the shadow log, not searched: nothing of theirs is left to date it /)]);
-    // on the days the first receipt keeps, given by hand: 0 found again, and still not "left: 0"
+    expect(again.text()).toContain('(from the checkpoint of an earlier run on this machine)');
+    expect(again.text()).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
+    expect(again.records.findLast((r) => r.kind === 'receipt').body.shadow).toMatchObject({ mode: 'searched', activityFrom: 'checkpoint', days: receipt.shadow.days, covers: true });
+    expect(again.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: 0']);
+    // on another machine (no checkpoint): 0 found, and with nothing left to date the shadow log, never "left: 0"
+    const elsewhere = command({ bucket });
+    expect(await elsewhere.run([...uidArgs(A), '--go'])).toBe(EXIT.LEFT);
+    expect(elsewhere.text()).toMatch(/^total\s+0$/m);
+    expect(elsewhere.printed.filter((l) => l.startsWith('left: '))).toEqual([expect.stringMatching(/^left: the shadow log, not searched: nothing of theirs is left to date it, and this machine holds no checkpoint of their removal /)]);
+    // there, on the days the first receipt keeps, given by hand: 0 found again, and still not "left: 0"
     const byHand = command({ bucket });
     expect(await byHand.run([...uidArgs(A), '--days', receipt.shadow.days, '--go'])).toBe(EXIT.LEFT);
     expect(byHand.text()).toMatch(/^total\s+0$/m);
     expect(byHand.text()).toContain('days given by hand');
     expect(byHand.text()).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
     expect(byHand.printed.filter((l) => l.startsWith('left: '))).toEqual([`left: the shadow log on any day outside ${receipt.shadow.days}: these days were given by hand, and no run can check them (bring the receipts to a session).`]);
-    expect(again.text() + byHand.text()).not.toContain(GAME_TYPED);
+    expect(again.text() + elsewhere.text() + byHand.text() + JSON.stringify(cmd.records)).not.toContain(GAME_TYPED);
     expect(bucket.names()).toEqual(kept);
     expect(storedMap(await docsOf(B))).toEqual(keepB);
   });
@@ -335,7 +351,7 @@ describe('the removal on the emulator, the players\' data written by the app its
     expect(first.text()).toContain('Run the same command again');
     const left = (await docsOf(C)).filter((s) => !GAME_SIDE(s.ref.path)).length;
     expect(left).toBe(all - 3);
-    const rerun = command({ batchSize: 1 });
+    const rerun = command({ batchSize: 1, records: first.records });
     expect(await rerun.run([...uidArgs(C), '--go'])).toBe(EXIT.DONE);
     expect((await docsOf(C)).map((s) => s.ref.path).filter((p) => !GAME_SIDE(p))).toEqual([]);
     expect(storedMap(await docsOf(B))).toEqual(keepB);

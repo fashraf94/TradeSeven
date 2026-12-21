@@ -3,16 +3,19 @@
 // The founder's command to remove one invited player's data (remove-player-data.mjs), run through runCli with a
 // database double and a storage double handed in: never the real command, never an environment file, never a network.
 // The arguments, the uid gate and the emulator gate before anything is read, the plan that deletes nothing, the removal
-// and its receipt, the refusals, the shadow log first and searched by default, when "left: 0" may be printed, a crash
-// and the run after it, a late write and a late line (left), the failure line, and no player's words in anything it
+// and its receipt, the refusals, the shadow log first and searched by default, when "left: 0" may be printed, the
+// checkpoint a run keeps before its first delete, a crash, a late write and a late line and the same command run again
+// after each, the run on another machine (no checkpoint), the failure line, and no player's words in anything it
 // prints or writes.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
 import {
   runCli, parseArgs, manifestOf, cleanOf, isDirectRun, emulatorProblemOf, shadowCredentialsOf, EXIT, USAGE, OUT_DIR, EMULATOR_VARIABLES,
+  CHECKPOINT_KIND, checkpointRecordOf, isCheckpointFileOf, checkpointProblemOf, readCheckpointsIn, mergeWindows, checkpointOf,
 } from './remove-player-data.mjs';
 import { planFirestore } from '../api/_utils/playerRemoval/firestore.js';
 import { SHADOW_PREFIX, SHADOW_READ_MAX } from '../api/_utils/playerRemoval/shadow.js';
@@ -32,8 +35,15 @@ const researchLine = (uid) => shadowLine({ userId: uid, gameMode: 'shared_resear
 const gameLine = (uid, gameMode) => shadowLine({ userId: uid, gameMode, userMessage: PLAYER_WORDS });
 const lastLine = (w) => w.printed.filter((l) => l.startsWith('left: '));
 // the words a run prints when it is not clean, restated here so that a change to them is a change to a row
-const NO_DAYS_LEFT = 'the shadow log, not searched: nothing of theirs is left to date it (after a receipt of theirs that ended "left: 0", that is expected; if none did, give the days an earlier receipt names with --days, then bring the receipts to a session)';
-const BY_HAND_LINE = 'days given by hand: nothing of the player\'s is left to date the shadow log, so no run can check these days, and this receipt never says "left: 0"';
+const NO_DAYS_LEFT = 'the shadow log, not searched: nothing of theirs is left to date it, and this machine holds no checkpoint of their removal (run the same command on the machine that ran their first removal; if that cannot be done, give the days an earlier receipt names with --days, then bring the receipts to a session)';
+const BY_HAND_LINE = 'days given by hand: no session, event or checkpoint of the player\'s on this machine dates the shadow log, so no run can check these days, and this receipt never says "left: 0"';
+const NONE_RAN_LINE = 'shadow log  nothing to search: no session or event of theirs while the notice was still here (now, or by the checkpoint of an earlier run), so no step of theirs ran';
+const NO_SHADOW_LEFT = 'left: the shadow log, not searched (--no-shadow): run the same command again without --no-shadow (if it is refused, or cannot date the shadow log, bring the receipts to a session).';
+const FROM_DB = 'their sessions and events';
+const FROM_CHECKPOINT = 'the checkpoint of an earlier run on this machine';
+/** Another machine: the same records written, none read back (its folder holds no checkpoint). */
+const ELSEWHERE = { readCheckpoints: async () => [] };
+const CHECKPOINT_A = checkpointRecordOf(A);
 const byHandLeft = (days) => `the shadow log on any day outside ${days}: these days were given by hand, and no run can check them (bring the receipts to a session)`;
 const TOO_BIG_WAY_ON = 'Bring this line to a session; or, to remove the stores now, run with --no-shadow and bring its receipt to a session for the shadow log.';
 const receiptPartOf = (w) => w.printed.slice(w.printed.lastIndexOf('player removal: RECEIPT'));
@@ -62,10 +72,13 @@ function world({ seed, files = {}, trace = null } = {}) {
     now: () => `2026-12-21T12:00:0${(tick += 1) % 10}.000Z`,
     print: (s) => printed.push(String(s)),
     writeRecord: vi.fn((kind, body) => { records.push({ kind, body: JSON.parse(JSON.stringify(body)) }); return `${OUT_DIR}/run-${kind}.json`; }),
+    // this machine's folder: the checkpoints the runs above wrote for that uid, read back by their name (the kind)
+    readCheckpoints: vi.fn(async (uid) => records.map((r, i) => ({ ...r, i })).filter((r) => r.kind === checkpointRecordOf(uid)).map((r) => ({ path: `${OUT_DIR}/run-${r.i}-${r.kind}.json`, body: r.body }))),
   };
   const text = () => printed.join('\n');
   return { db, bucket, printed, records, deps, text };
 }
+const checkpointsOf = (w) => w.records.filter((r) => r.kind === CHECKPOINT_A).map((r) => r.body);
 const run = (w, argv, extra = {}) => runCli(argv, { ...w.deps, ...extra });
 const UID = ['--uid', A, '--confirm-uid', A];
 const receiptOf = (w) => w.records.findLast((r) => r.kind === 'receipt').body;
@@ -126,6 +139,7 @@ describe('the uid gate: nothing is read for a missing, mismatched, misshapen or 
     expect(w.deps.getDb).not.toHaveBeenCalled();
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.deps.writeRecord).not.toHaveBeenCalled();
+    expect(w.deps.readCheckpoints).not.toHaveBeenCalled();
     expect(w.db.paths()).toEqual(before);
   });
 });
@@ -148,12 +162,13 @@ describe('the emulator gate: the live run never reads an emulator (review P-2)',
     expect(w.deps.getDb).not.toHaveBeenCalled();
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.deps.writeRecord).not.toHaveBeenCalled();
+    expect(w.deps.readCheckpoints).not.toHaveBeenCalled();
   });
   it('the plan and the receipt name the database they read', async () => {
     const w = world();
     await run(w, [...UID, '--go']);
     expect(w.printed.filter((l) => l.startsWith('database    '))).toEqual([`database    ${TARGET}`, `database    ${TARGET}`]);
-    expect(w.records.map((r) => r.body.target)).toEqual([TARGET, TARGET]);
+    expect(w.records.filter((r) => r.kind !== CHECKPOINT_A).map((r) => r.body.target)).toEqual([TARGET, TARGET]);
   });
 });
 
@@ -170,7 +185,7 @@ describe('the plan: it reads, prints a row per store and the shadow log, writes 
     for (const s of STORES) expect(t).toMatch(new RegExp(`^${s.label.replace(/[{}/]/g, '\\$&')}\\s+\\d+$`, 'm'));
     expect(t).toMatch(/^total\s+16$/m);
     expect(t).not.toContain('NOTHING FOUND');
-    expect(t).toContain('activity    first 2026-12-19T09:30:00.000Z, last 2026-12-19T16:00:00.000Z');
+    expect(t).toContain(`activity    first 2026-12-19T09:30:00.000Z, last 2026-12-19T16:00:00.000Z (from ${FROM_DB})`);
     expect(t).toContain(`shadow log  1 file(s) on 1 day(s), ${DAYS}`);
     expect(t).toContain('this player\'s research lines: 1 file(s) (deleted with --go)');
     expect(t).toContain(`manifest    ${OUT_DIR}/run-plan-manifest.json`);
@@ -182,10 +197,11 @@ describe('the plan: it reads, prints a row per store and the shadow log, writes 
     await run(w, UID);
     expect(w.records.map((r) => r.kind)).toEqual(['plan-manifest']);
     const m = w.records[0].body;
-    expect(Object.keys(m).sort()).toEqual(['activity', 'anomalies', 'at', 'kind', 'mode', 'shadow', 'stores', 'target', 'uid']);
+    expect(Object.keys(m).sort()).toEqual(['activity', 'anomalies', 'at', 'checkpoints', 'kind', 'mode', 'shadow', 'stores', 'target', 'uid']);
     expect(m.stores.flatMap((s) => s.paths).sort()).toEqual(EVERY_A);
     for (const s of m.stores) expect(Object.keys(s).sort()).toEqual(['paths', 'store']);
-    expect(m.shadow).toMatchObject({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, listed: 2, research: [file(DAY, 'a1')] });
+    expect(m.checkpoints).toEqual([]);
+    expect(m.shadow).toMatchObject({ mode: 'searched', activityFrom: 'database', days: DAYS, activityDays: DAYS, covers: true, listed: 2, research: [file(DAY, 'a1')] });
     const json = JSON.stringify(m);
     for (const p of EVERY_B) expect(json).not.toContain(p);
     expect(json).not.toContain(file(DAY, 'b1'));
@@ -260,14 +276,32 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(t).toMatch(/^started {5}2026-12-21T/m);
     expect(t).toMatch(/^ended {7}2026-12-21T/m);
     expect(lastLine(w)).toEqual(['left: 0']);
-    expect(w.records.map((r) => r.kind)).toEqual(['go-manifest', 'receipt']);
+    expect(w.records.map((r) => r.kind)).toEqual(['go-manifest', CHECKPOINT_A, 'receipt']);
     const receipt = receiptOf(w);
     expect(receipt.rows.every((r) => r.found === r.deleted && r.left === 0)).toBe(true);
     expect(receipt.rows.reduce((n, r) => n + r.deleted, 0)).toBe(EVERY_A.length);
-    expect(receipt).toMatchObject({ left: 0, storesKept: false, activity: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' } });
-    expect(receipt.shadow).toEqual({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 0, deleted: 0, left: 0, late: 0, gameKept: 0 });
+    expect(receipt).toMatchObject({ left: 0, storesKept: false, checkpoint: `${OUT_DIR}/run-${CHECKPOINT_A}.json`, activity: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' } });
+    expect(receipt.shadow).toEqual({ mode: 'searched', activityFrom: 'database', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 0, deleted: 0, left: 0, late: 0, gameKept: 0 });
+    // the checkpoint: the window the plan read, the uid and the time; nothing else
+    expect(checkpointsOf(w)).toEqual([{ kind: CHECKPOINT_KIND, uid: A, at: receipt.startedAt, window: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' }, noneRan: false }]);
+    expect(receiptPartOf(w)).toContain(`checkpoint  ${OUT_DIR}/run-${CHECKPOINT_A}.json (keep this folder: the same command run again reads the player's days from it)`);
   });
-  it('safe to run twice: the second run finds 0 and deletes nothing; with nothing left to date the shadow log, it never says "left: 0" (review T-1)', async () => {
+  it('safe to run twice: the same command again finds 0, deletes nothing, searches the checkpoint\'s days and says "left: 0" (the build prompt\'s line 44)', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    const commits = w.db.calls.commits.length;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
+    expect(w.text()).toMatch(/^total\s+0$/m);
+    expect(w.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
+    expect(w.text()).toContain(`activity    first 2026-12-19T09:30:00.000Z, last 2026-12-19T16:00:00.000Z (from ${FROM_CHECKPOINT})`);
+    expect(w.text()).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
+    expect(receiptOf(w).shadow).toMatchObject({ mode: 'searched', activityFrom: 'checkpoint', days: DAYS, covers: true, byHand: false });
+    expect(lastLine(w)).toEqual(['left: 0']);
+    expect(w.records.filter((r) => r.kind === 'go-manifest').at(-1).body.checkpoints).toEqual([`${OUT_DIR}/run-1-${CHECKPOINT_A}.json`]);
+  });
+  it('on another machine (no checkpoint): the second run finds 0 and, with nothing left to date the shadow log, never says "left: 0"; days by hand neither (review T-1)', async () => {
     const w = world();
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
     expect(lastLine(w)).toEqual(['left: 0']); // the first receipt is the record
@@ -275,14 +309,15 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(days).toBe(DAYS);
     const commits = w.db.calls.commits.length;
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT); // no activity dates now: the shadow log cannot be searched
+    expect(await run(w, [...UID, '--go'], ELSEWHERE)).toBe(EXIT.LEFT); // no activity dates and no checkpoint
     expect(w.text()).toMatch(/^total\s+0$/m);
-    expect(w.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
+    expect(w.text()).toContain('activity    none found in the sessions, the event record or a checkpoint on this machine');
+    expect(w.text()).toContain('shadow log  not searched: no activity dates, no checkpoint on this machine and no --days (an earlier receipt or manifest names the days)');
     expect(w.text()).toMatch(/^sharedResearchSessions\s+0\s+0\s+0$/m);
     expect(receiptPartOf(w)).toContain(`${'shadow log'.padEnd(34)}  not searched (no days)`);
     expect(lastLine(w)).toEqual([`left: ${NO_DAYS_LEFT}.`]);
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', days, '--go'])).toBe(EXIT.LEFT);
+    expect(await run(w, [...UID, '--days', days, '--go'], ELSEWHERE)).toBe(EXIT.LEFT);
     expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
     expect(w.text()).toContain(BY_HAND_LINE);
     // the receipt itself names them, under its shadow days, not only the plan above it
@@ -331,6 +366,12 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
     expect(w.text()).toMatch(/^sharedResearchSessions\s+2\s+2\s+1$/m);
     expect(lastLine(w)).toEqual(['left: sharedResearchSessions. Run the same command again.']);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).toContain(`(from ${FROM_DB}, and the checkpoint of an earlier run on this machine)`);
+    expect(w.db.has('sharedResearchSessions/s_a_late')).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
   });
 });
 
@@ -385,7 +426,7 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.bucket.names()).toEqual([file('2026-12-10', 'b2'), file('2026-12-18', 'a0'), file(DAY, 'ag'), file(DAY, 'b1')]);
     expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+0$/m);
     expect(w.text()).toContain('the player\'s 1 file(s) from the game on these days: kept, not part of this removal');
-    expect(receiptOf(w).shadow).toEqual({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 2, deleted: 2, left: 0, late: 0, gameKept: 1 });
+    expect(receiptOf(w).shadow).toEqual({ mode: 'searched', activityFrom: 'database', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 2, deleted: 2, left: 0, late: 0, gameKept: 1 });
     expect(w.text()).not.toContain('days given by hand');
     expect(lastLine(w)).toEqual(['left: 0']);
   });
@@ -425,7 +466,7 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.calls.commits).toEqual([]);
     expect(w.records[0].body.shadow.perDay).toEqual({ [DAY]: SHADOW_READ_MAX + 1 });
   });
-  it('--no-shadow removes the stores and never says "left: 0"; the shadow log\'s days are in the receipt; --days deletes its lines and is not "left: 0" either (review S-2, T-1)', async () => {
+  it('--no-shadow removes the stores and never says "left: 0"; the same command without --no-shadow then searches the checkpoint\'s days and finishes (review S-2, refuter N)', async () => {
     const w = world({ files: files() });
     expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
     expect(w.deps.getBucket).not.toHaveBeenCalled();
@@ -433,60 +474,123 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.text()).toContain(`shadow log  not searched (--no-shadow): the player's days are ${DAYS}`);
     expect(receiptPartOf(w)).toContain(`${'shadow log'.padEnd(34)}  not searched (--no-shadow)`);
     expect(receiptPartOf(w)).toContain(`shadow days ${DAYS} (the player's activity)`);
-    expect(lastLine(w)).toEqual([`left: the shadow log, not searched (--no-shadow): run again with --days ${DAYS}, then bring the receipts to a session.`]);
+    expect(lastLine(w)).toEqual([NO_SHADOW_LEFT]);
     expect(receiptOf(w)).toMatchObject({ shadow: { mode: 'skipped', activityDays: DAYS, found: 0 }, left: [expect.stringContaining('the shadow log, not searched')] });
+    expect(checkpointsOf(w)).toEqual([expect.objectContaining({ window: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' }, noneRan: false })]);
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
     w.printed.length = 0;
     expect(await run(w, UID)).toBe(EXIT.DONE);
-    expect(w.text()).toContain('shadow log  not searched: no activity dates and no --days (an earlier receipt or manifest names the days)');
+    expect(w.text()).toContain(`shadow log  4 file(s) on 1 day(s), ${DAYS}`);
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
+    expect(w.bucket.has(file(DAY, 'a2'))).toBe(false);
+    expect(w.bucket.has(file(DAY, 'b1'))).toBe(true);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('--no-shadow, then on another machine: --days deletes its lines and is not "left: 0" (review S-2, T-1)', async () => {
+    const w = world({ files: files() });
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    w.printed.length = 0;
+    expect(await run(w, UID, ELSEWHERE)).toBe(EXIT.DONE);
+    expect(w.text()).toContain('shadow log  not searched: no activity dates, no checkpoint on this machine and no --days (an earlier receipt or manifest names the days)');
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', DAYS, '--go'], ELSEWHERE)).toBe(EXIT.LEFT);
     expect(w.text()).toContain(BY_HAND_LINE);
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
     expect(w.bucket.has(file(DAY, 'b1'))).toBe(true);
     expect(lastLine(w)).toEqual([`left: ${byHandLeft(DAYS)}.`]);
   });
-  it('over the cap, then --no-shadow, then one of the receipt\'s days by hand: never "left: 0" while a line is left (review T-1)', async () => {
+  const overCap = () => {
     const per = Math.floor(SHADOW_READ_MAX / 2) + 1;
     const many = {};
     for (const day of ['2026-12-18', DAY]) for (let i = 0; i < per - 1; i += 1) many[file(day, `n${i}`)] = researchLine(B);
     many[file('2026-12-18', 'a0')] = researchLine(A);
     many[file(DAY, 'a1')] = researchLine(A);
-    const w = world({ seed: TWO_DAY, files: many });
+    return world({ seed: TWO_DAY, files: many });
+  };
+  it('over the cap, then --no-shadow, then one of the player\'s days by hand: the checkpoint\'s days are not covered, so never "left: 0" while a line is left (review T-1)', async () => {
+    const w = overCap();
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
     expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
-    expect(lastLine(w).at(-1)).toBe(`left: the shadow log, not searched (--no-shadow): run again with --days ${TWO_DAYS}, then bring the receipts to a session.`);
+    expect(lastLine(w).at(-1)).toBe(NO_SHADOW_LEFT);
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', TWO_DAYS, '--go'])).toBe(EXIT.REFUSED);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
     // the stores are gone: --no-shadow has nothing left to remove, so the refusal offers a session only
     expect(w.printed.filter((l) => l.startsWith('REFUSED  the shadow log:'))).toEqual([expect.stringMatching(/none was read \(the files per day are above\)\. Bring this line to a session\.$/)]);
     w.printed.length = 0;
     expect(await run(w, [...UID, '--days', '2026-12-18..2026-12-18', '--go'])).toBe(EXIT.LEFT);
     expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
-    expect(lastLine(w)).toEqual([`left: ${byHandLeft('2026-12-18..2026-12-18')}.`]);
+    expect(lastLine(w)).toEqual([`left: the stores, kept until the shadow log is searched on every one of the player's days (${TWO_DAYS}).`]);
     expect(receiptOf(w).left).not.toBe(0);
   });
-  it('a player who accepted the notice and ran no step: nothing to search in the shadow log, and left: 0', async () => {
+  it('the same on another machine: days by hand, never "left: 0" while a line is left (review T-1)', async () => {
+    const w = overCap();
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', TWO_DAYS, '--go'], ELSEWHERE)).toBe(EXIT.REFUSED);
+    expect(w.printed.filter((l) => l.startsWith('REFUSED  the shadow log:'))).toEqual([expect.stringMatching(/none was read \(the files per day are above\)\. Bring this line to a session\.$/)]);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', '2026-12-18..2026-12-18', '--go'], ELSEWHERE)).toBe(EXIT.LEFT);
+    expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft('2026-12-18..2026-12-18')}.`]);
+  });
+  it('over the cap while the stores are still there: the refusal offers --no-shadow as well as a session', async () => {
+    const w = overCap();
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain(`none was read (the files per day are above). ${TOO_BIG_WAY_ON}`);
+  });
+  it('a player who accepted the notice and ran no step: nothing to search in the shadow log, and left: 0; the same command again, the same', async () => {
     const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b') }, files: files() });
     expect(await run(w, UID)).toBe(EXIT.DONE);
-    expect(w.text()).toContain('activity    none found in the sessions and the event record');
-    expect(w.text()).toContain('shadow log  nothing to search: no session or event of theirs while the notice is still here, so no step of theirs ran');
+    expect(w.text()).toContain('activity    none found in the sessions, the event record or a checkpoint on this machine');
+    expect(w.text()).toContain(NONE_RAN_LINE);
     expect(w.text()).not.toMatch(/NOTHING FOUND|NO NOTICE/);
     w.printed.length = 0;
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.db.has(`playerNotices/${A}`)).toBe(false);
     expect(receiptOf(w).shadow).toMatchObject({ mode: 'none-ran', covers: false, found: 0 });
-    expect(receiptPartOf(w)).toContain('shadow log  nothing to search: no session or event of theirs while the notice is still here, so no step of theirs ran');
+    expect(receiptPartOf(w)).toContain(NONE_RAN_LINE);
+    expect(checkpointsOf(w)).toEqual([expect.objectContaining({ window: null, noneRan: true })]);
+    expect(lastLine(w)).toEqual(['left: 0']);
+    // the notice is gone now; the checkpoint says no step had run, so the second run is the same (line 44)
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).toContain('NOTHING FOUND');
     expect(lastLine(w)).toEqual(['left: 0']);
   });
-  it('the same player with --days: refused, nothing deleted; no step ran, so there are no days to give', async () => {
+  it('a crash in that run after the notice went: the checkpoint keeps "no step ran", and the same command again finishes', async () => {
+    const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], [`playerSpend/${A}`]: pilotSeed(A, 'a')[`playerSpend/${A}`], ...pilotSeed(B, 'b') } });
+    w.db.hooks.failCommitAt = 2;
+    expect(await run(w, [...UID, '--go'], { batchSize: 1 })).toBe(EXIT.FAILED);
+    expect(w.db.has(`playerNotices/${A}`)).toBe(false);
+    expect(w.db.has(`playerSpend/${A}`)).toBe(true);
+    w.db.hooks.failCommitAt = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).toContain(NONE_RAN_LINE);
+    expect(w.db.has(`playerSpend/${A}`)).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+    // on another machine the same rerun cannot know that no step ran
+    const elsewhere = world({ seed: { [`playerSpend/${A}`]: pilotSeed(A, 'a')[`playerSpend/${A}`] } });
+    expect(await run(elsewhere, [...UID, '--go'], ELSEWHERE)).toBe(EXIT.LEFT);
+    expect(lastLine(elsewhere)).toEqual([`left: ${NO_DAYS_LEFT}.`]);
+  });
+  it('the same player with --days: refused, nothing deleted; it says what it read, never what the shadow log holds (refuter N)', async () => {
     const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b') }, files: files() });
     expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.REFUSED);
-    expect(w.text()).toContain('REFUSED  --days: the notice is still here and the player has no session and no event, so no step of theirs ran and the shadow log holds nothing of theirs. Run the same command without --days.');
+    expect(w.text()).toContain('REFUSED  --days: no session, event or checkpoint of theirs dates the shadow log, and the notice is still here, so this run reads them as a player who ran no step. If an earlier receipt of theirs names shadow days, bring it to a session; otherwise run the same command without --days.');
+    expect(w.text()).not.toContain('holds nothing of theirs');
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.db.calls.commits).toEqual([]);
+    // the notice gone and a checkpoint that no step had run: the same refusal, worded for it
+    await run(w, [...UID, '--go']);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain('and the checkpoint of an earlier run says no step of theirs had run, so this run reads them as a player who ran no step.');
   });
   it('a session or an event of theirs with no date: refused, with or without --days; the days cannot be read (review T-5)', async () => {
     for (const [seed, n] of [
@@ -558,12 +662,23 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.calls.commits).toEqual([]);
     expect(lastLine(w)).toEqual(['left: the stores, kept until the shadow log is searched on every one of the player\'s days.']);
   });
-  it('an activity longer than one run\'s days, with --no-shadow: the stores go, and the receipt sends the shadow log to a session', async () => {
+  it('an activity longer than one run\'s days, with --no-shadow: the stores go; the checkpoint keeps the whole window, so the same command again is refused, never "left: 0"', async () => {
     const w = world({ seed: TOO_LONG });
     expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
     expect(w.db.calls.commits.length).toBeGreaterThan(0);
     expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
-    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (--no-shadow): bring the receipts to a session.']);
+    expect(lastLine(w)).toEqual([NO_SHADOW_LEFT]);
+    expect(checkpointsOf(w)).toEqual([expect.objectContaining({ window: { first: '2025-11-01T10:00:00.000Z', last: '2026-12-19T16:00:00.000Z' } })]);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain('REFUSED  the shadow log: the player\'s activity spans more than 366 days.');
+  });
+  it('a checkpoint and the database together over a year (a player let back in and removed again): refused, never "left: 0" (the runbook names it)', async () => {
+    const w = world();
+    w.records.push({ kind: CHECKPOINT_A, body: { kind: CHECKPOINT_KIND, uid: A, at: '2025-11-02T00:00:00.000Z', window: { first: '2025-11-01T10:00:00.000Z', last: '2025-11-01T11:00:00.000Z' }, noneRan: false } });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain('REFUSED  the shadow log: the player\'s activity spans more than 366 days.');
+    expect(w.db.calls.commits).toEqual([]);
   });
   it('a planned file there again after its delete: the recount finds it left, the anchor is kept, and the same command again finishes', async () => {
     const w = world({ files: files() });
@@ -591,15 +706,25 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
     expect(lastLine(w)).toEqual(['left: 0']);
   });
-  it('a line logged in the moment after the sessions\' last batch (the window): --days deletes it, and is not "left: 0" (review S-3, T-1)', async () => {
+  it('a line logged after the sessions\' last batch: the checkpoint dates the same command run again, which finds it and finishes (refuter N: N-B1)', async () => {
     const w = world({ files: files() });
     w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
     expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+1$/m);
-    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) logged since the plan; run again with --days ${DAYS}).`]);
+    expect(lastLine(w)).toEqual(['left: the shadow log (1 file(s) logged since the plan; run the same command again).']);
     w.db.hooks.afterCommit = null;
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('the same line on another machine: --days deletes it, and is not "left: 0" (review S-3, T-1)', async () => {
+    const w = world({ files: files() });
+    w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', DAYS, '--go'], ELSEWHERE)).toBe(EXIT.LEFT);
     expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
     expect(lastLine(w)).toEqual([`left: ${byHandLeft(DAYS)}.`]);
   });
@@ -613,7 +738,8 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     const w = world({ seed: TWO_DAY, files: { [file('2026-12-18', 'a0')]: researchLine(A) } });
     w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
-    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) logged since the plan; run again with --days ${TWO_DAYS}).`]);
+    expect(lastLine(w)).toEqual(['left: the shadow log (1 file(s) logged since the plan; run the same command again).']);
+    expect(receiptOf(w).shadow).toMatchObject({ days: TWO_DAYS, late: 1 });
   });
   it('a shadow delete that fails after another file went: "may already be deleted", and the stores untouched (review T-4)', async () => {
     const w = world({ seed: pilotSeed(A, 'a') });
@@ -624,6 +750,213 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.calls.commits).toEqual([]);
     expect(w.text()).toContain('Some documents or files may already be deleted. Run the same command again');
     expect(w.text()).not.toContain('Nothing was deleted.');
+  });
+});
+
+describe('the checkpoint: kept before the first delete, so that the same command run again finishes the job (refuter N)', () => {
+  const EVENTS_COMMIT = STORES.length - 1; // pilotSeed fills every store, one batch each: the events, then the sessions
+  const SESSIONS_COMMIT = STORES.length;
+  const notice = () => pilotSeed(A, 'a')[`playerNotices/${A}`];
+  it('a throw after the sessions\' last batch, before the receipt (N-C1): FAILED, and the same command again finishes', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    w.db.hooks.afterCommit = (n) => { if (n === SESSIONS_COMMIT) throw new Error('UNAVAILABLE: the connection dropped'); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.FAILED);
+    expect(w.text()).toContain('Some documents or files may already be deleted. Run the same command again, on this machine: it reads the checkpoint this run kept, plans afresh and finishes the job.');
+    expect(w.records.map((r) => r.kind)).toEqual(['go-manifest', CHECKPOINT_A]);
+    expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(receiptOf(w).shadow).toMatchObject({ activityFrom: 'checkpoint', days: DAYS, covers: true });
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a failure on the final recount\'s listing (N-C2): FAILED, and the same command again finishes', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    let lists = 0;
+    // the plan's listing, the count before the sessions and events go, then the final count's
+    const flaky = { ...w.bucket, getFiles: async (q) => { lists += 1; if (lists === 3) throw new Error('503 Service Unavailable'); return w.bucket.getFiles(q); } };
+    expect(await run(w, [...UID, '--go'], { getBucket: async () => flaky })).toBe(EXIT.FAILED);
+    expect(lists).toBe(3);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('the receipt cannot be written (N-C3): FAILED, and the same command again finishes', async () => {
+    const w = world();
+    const writeRecord = vi.fn((kind, body) => { if (kind === 'receipt') throw new Error('ENOSPC: no space left on device'); return w.deps.writeRecord(kind, body); });
+    expect(await run(w, [...UID, '--go'], { writeRecord })).toBe(EXIT.FAILED);
+    expect(w.records.map((r) => r.kind)).toEqual(['go-manifest', CHECKPOINT_A]);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a late write to a store after the count before the sessions and events go (N-B2): left, and the same command again finishes', async () => {
+    const w = world();
+    const ledger = pilotSeed(A, 'a')[`playerSpend/${A}`];
+    w.db.hooks.afterCommit = (n, db) => { if (n === EVENTS_COMMIT) db.put(`playerSpend/${A}`, { ...ledger, spentMicros: 1300 }); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual(['left: playerSpend. Run the same command again.']);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.db.has(`playerSpend/${A}`)).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('another player\'s line on a plan day that cannot be read in the final count (N-F1): left, and the same command again finishes', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    const real = w.bucket;
+    let fail = true;
+    const flaky = {
+      ...real,
+      getFiles: async (q) => {
+        const [files] = await real.getFiles(q);
+        return [files.map((f) => (f.name.endsWith('/b9.jsonl') ? { ...f, download: async () => { if (fail) { fail = false; throw new Error('socket hang up'); } return f.download(); } } : f))];
+      },
+    };
+    w.db.hooks.afterCommit = (n) => { if (n === EVENTS_COMMIT) real.rewrite(file(DAY, 'b9'), researchLine(B)); };
+    expect(await run(w, [...UID, '--go'], { getBucket: async () => flaky })).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual(['left: the shadow log (1 file(s) logged since the plan; run the same command again).']);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'], { getBucket: async () => flaky })).toBe(EXIT.DONE);
+    expect(real.has(file(DAY, 'b9'))).toBe(true);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a crash between the events\' batch and the sessions\', with a day only the events dated and a late line on it (N-A1): the checkpoint keeps that day', async () => {
+    const w = world({ seed: { ...pilotSeed(A, 'a'), [`${EVENTS}/ev_a_9`]: { userId: A, at: '2026-12-21T09:00:00.000Z' }, ...pilotSeed(B, 'b') } });
+    w.db.hooks.afterCommit = (n) => { if (n === EVENTS_COMMIT) w.bucket.rewrite(file('2026-12-20', 'a9'), researchLine(A)); };
+    w.db.hooks.failCommitAt = SESSIONS_COMMIT;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.FAILED);
+    w.db.hooks.afterCommit = null;
+    w.db.hooks.failCommitAt = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(receiptOf(w).shadow).toMatchObject({ activityFrom: 'both', days: '2026-12-19..2026-12-21' });
+    expect(w.bucket.has(file('2026-12-20', 'a9'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a late notice and a late line after the count before the sessions and events go (N-D1): the checkpoint keeps it from reading as "no step ran"', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    w.db.hooks.afterCommit = (n, db) => { if (n === EVENTS_COMMIT) { db.put(`playerNotices/${A}`, notice()); w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); } };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).not.toContain('nothing to search');
+    expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
+    expect(w.db.has(`playerNotices/${A}`)).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('--no-shadow and a late notice (N-D2): the same command without --no-shadow searches the checkpoint\'s days, never "no step ran"', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A), [file(DAY, 'a2')]: researchLine(A) } });
+    w.db.hooks.afterCommit = (n, db) => { if (n === EVENTS_COMMIT) db.put(`playerNotices/${A}`, notice()); };
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect([...w.bucket.calls.deletes].sort()).toEqual([file(DAY, 'a1'), file(DAY, 'a2')]);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('the checkpoint cannot be written: FAILED, nothing deleted anywhere; the same command again finishes', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
+    const before = w.db.paths();
+    const writeRecord = vi.fn((kind, body) => { if (kind === CHECKPOINT_A) throw new Error('EACCES: permission denied'); return w.deps.writeRecord(kind, body); });
+    expect(await run(w, [...UID, '--go'], { writeRecord })).toBe(EXIT.FAILED);
+    expect(w.text()).toContain('Nothing was deleted. If it fails the same way twice, stop and bring this line to a session.');
+    expect(w.text()).not.toContain('may already be deleted');
+    expect(w.bucket.calls.deletes).toEqual([]);
+    expect(w.db.calls.commits).toEqual([]);
+    expect(w.db.paths()).toEqual(before);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a plan writes no checkpoint; a run on days by hand with nothing to date writes none', async () => {
+    const w = world();
+    await run(w, UID);
+    expect(checkpointsOf(w)).toEqual([]);
+    const bare = world({ seed: pilotSeed(B, 'b'), files: { [file(DAY, 'a1')]: researchLine(A) } });
+    expect(await run(bare, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(checkpointsOf(bare)).toEqual([]);
+  });
+  it('the writer and the reader are handed in together or not at all: half of them fails before anything is read', async () => {
+    for (const extra of [{ readCheckpoints: undefined }, { writeRecord: undefined }]) {
+      const w = world();
+      expect(await run(w, [...UID, '--go'], extra)).toBe(EXIT.FAILED);
+      expect(w.printed).toEqual(['FAILED: writeRecord and readCheckpoints are handed in together, or neither is. Nothing was read.']);
+      expect(w.deps.loadEnv).not.toHaveBeenCalled();
+      expect(w.deps.getDb).not.toHaveBeenCalled();
+    }
+  });
+  it.each([
+    ['not JSON', undefined, 'is not JSON'],
+    ['another player\'s', { kind: CHECKPOINT_KIND, uid: B, at: 't', window: null, noneRan: true }, 'names another player'],
+    ['not a checkpoint', { kind: 'player-removal-receipt', uid: A }, 'is not a checkpoint'],
+  ])('a file named as this player\'s checkpoint that is %s: refused before the database is read, naming the file only', async (_, body, why) => {
+    const w = world();
+    const readCheckpoints = async () => [{ path: `${OUT_DIR}/zz-checkpoint-${A}.json`, body }];
+    expect(await run(w, [...UID, '--go'], { readCheckpoints })).toBe(EXIT.REFUSED);
+    expect(w.printed).toEqual([`REFUSED  ${OUT_DIR}/zz-checkpoint-${A}.json: a file named as this player's checkpoint that ${why}. Nothing was read from the database. Bring this line to a session.`]);
+    expect(w.deps.getDb).not.toHaveBeenCalled();
+    expect(w.text()).not.toContain(B);
+  });
+  it('checkpointProblemOf: the whole body checked, a fixed phrase each', () => {
+    const ok = { kind: CHECKPOINT_KIND, uid: A, at: 't', window: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' }, noneRan: false };
+    expect(checkpointProblemOf(ok, A)).toBeNull();
+    expect(checkpointProblemOf({ ...ok, window: null, noneRan: true }, A)).toBeNull();
+    for (const [body, why] of [
+      [null, 'is not JSON'], [[ok], 'is not JSON'], ['text', 'is not JSON'],
+      [{ ...ok, kind: 'x' }, 'is not a checkpoint'],
+      [{ ...ok, uid: B }, 'names another player'], [{ ...ok, uid: A.toLowerCase() }, 'names another player'],
+      [{ ...ok, window: null, noneRan: false }, 'has no window and does not say that no step ran'],
+      [{ ...ok, window: null }, 'has no window and does not say that no step ran'],
+      [{ ...ok, noneRan: true }, 'has a window and says that no step ran'],
+      [{ ...ok, noneRan: undefined }, 'has a window and says that no step ran'],
+      [{ ...ok, window: { first: 'yesterday', last: ok.window.last } }, 'has a window that is not two times in order'],
+      [{ ...ok, window: { first: '2026-12-19', last: ok.window.last } }, 'has a window that is not two times in order'],
+      [{ ...ok, window: { first: ok.window.last, last: ok.window.first } }, 'has a window that is not two times in order'],
+      [{ ...ok, window: [] }, 'has a window that is not two times in order'],
+    ]) expect(checkpointProblemOf(body, A), JSON.stringify(body)).toBe(why);
+  });
+  it('isCheckpointFileOf: the whole name, the stamp, then exactly this uid', () => {
+    const stamp = '2026-12-21T12-00-01-000Z';
+    expect(isCheckpointFileOf(`${stamp}-checkpoint-${A}.json`, A)).toBe(true);
+    for (const name of [
+      `${stamp}-checkpoint-x-${A}.json`, `${stamp}-checkpoint-checkpoint-${A}.json`, `${stamp}-checkpoint-${A}x.json`,
+      `${stamp}-checkpoint-${A}.json.bak`, `checkpoint-${A}.json`, `zz-checkpoint-${A}.json`, `${stamp}-receipt.json`,
+      `${stamp}-checkpoint-${B}.json`, `${stamp}-checkpoint-${A.toLowerCase()}.json`, `a/${stamp}-checkpoint-${A}.json`,
+    ]) expect(isCheckpointFileOf(name, A), name).toBe(false);
+    expect(isCheckpointFileOf(`${stamp}-checkpoint-a.b.json`, 'a.b')).toBe(true);
+    expect(isCheckpointFileOf(`${stamp}-checkpoint-aXb.json`, 'a.b')).toBe(false); // a '.' in a uid is a '.'
+  });
+  it('readCheckpointsIn: only the files named for this uid are opened; one that is not JSON comes back unread; no folder is none', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'zz-removal-'));
+    try {
+      const stamp = (s) => `2026-12-21T12-00-0${s}-000Z`;
+      const body = { kind: CHECKPOINT_KIND, uid: A, at: 't', window: null, noneRan: true };
+      writeFileSync(path.join(dir, `${stamp(2)}-checkpoint-${A}.json`), 'not json');
+      writeFileSync(path.join(dir, `${stamp(1)}-checkpoint-${A}.json`), JSON.stringify(body));
+      writeFileSync(path.join(dir, `${stamp(3)}-checkpoint-${B}.json`), 'not json either');
+      writeFileSync(path.join(dir, `${stamp(4)}-checkpoint-x-${A}.json`), 'not json either');
+      writeFileSync(path.join(dir, `${stamp(5)}-receipt.json`), 'not json either');
+      expect(readCheckpointsIn(dir, 'shown', A)).toEqual([
+        { path: `shown/${stamp(1)}-checkpoint-${A}.json`, body },
+        { path: `shown/${stamp(2)}-checkpoint-${A}.json`, body: undefined },
+      ]);
+      expect(readCheckpointsIn(path.join(dir, 'none'), 'shown', A)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('mergeWindows and checkpointOf: the window spans every one read; a run keeps a window or "no step ran", never days by hand', () => {
+    const w1 = { first: '2026-12-18T10:00:00.000Z', last: '2026-12-18T11:00:00.000Z' };
+    const w2 = { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' };
+    expect(mergeWindows([null, w2, w1, null])).toEqual({ first: w1.first, last: w2.last });
+    expect(mergeWindows([w2])).toEqual(w2);
+    expect(mergeWindows([null, undefined])).toBeNull();
+    expect(checkpointOf({ uid: A, at: 't', part: { window: w2, noneRan: false } })).toEqual({ kind: CHECKPOINT_KIND, uid: A, at: 't', window: w2, noneRan: false });
+    expect(checkpointOf({ uid: A, at: 't', part: { window: null, noneRan: true } })).toEqual({ kind: CHECKPOINT_KIND, uid: A, at: 't', window: null, noneRan: true });
+    expect(checkpointOf({ uid: A, at: 't', part: { window: null, noneRan: false, byHand: true, days: [DAY] } })).toBeNull();
   });
 });
 
@@ -735,7 +1068,16 @@ describe('the module: a door that reads nothing until it is run, and never at im
     expect(gate).toBeGreaterThan(0);
     expect(gate).toBeLessThan(body.indexOf('deps.loadEnv()'));
     expect(body.indexOf('deps.loadEnv()')).toBeLessThan(body.indexOf('deps.targetProblem()'));
-    expect(body.indexOf('deps.targetProblem()')).toBeLessThan(body.indexOf('deps.getDb()'));
+    expect(body.indexOf('deps.targetProblem()')).toBeLessThan(body.indexOf('deps.readCheckpoints(uid)'));
+    expect(body.indexOf('deps.readCheckpoints(uid)')).toBeLessThan(body.indexOf('deps.getDb()'));
+  });
+  it('the checkpoint is written before the first delete: before the deletes are marked as begun, and before the shadow log\'s', () => {
+    const body = code.slice(code.indexOf('export async function runCommand'));
+    const write = body.indexOf('deps.writeRecord(checkpointRecordOf(uid)');
+    expect(write).toBeGreaterThan(body.indexOf('if (!parsed.go)'));
+    expect(write).toBeLessThan(body.indexOf('deps.progress.deleting = true'));
+    expect(body.indexOf('deps.progress.deleting = true')).toBeLessThan(body.indexOf('deleteShadowFiles('));
+    expect(body.indexOf('deleteShadowFiles(')).toBeLessThan(body.indexOf('deleteFound('));
   });
   it('a failure prints errorLineOf, never the raw message', () => {
     const body = code.slice(code.indexOf('export async function runCli'));

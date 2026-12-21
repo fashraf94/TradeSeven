@@ -9,7 +9,8 @@ deletes the research data the pilot keeps for that one player, and nothing of th
 **The live run is always your own go.** You type the commands yourself, on your own machine, in your checkout of
 `main`, in a fresh terminal opened in the repository folder. The command reads its credentials from your `.env.local`
 by name: the three `FIREBASE_…` lines for the database, and `GCS_CREDENTIALS` for the shadow log (the research route's
-record of each model call). Never paste a credential into a chat or a file.
+record of each model call). Never paste a credential into a chat or a file. **Run every step of one removal on the same
+machine, in the same checkout**: the command keeps a checkpoint there that its reruns read (step 3).
 
 - If a `FIREBASE_…` line is missing, it stops with **`CREDENTIALS NOT READY — nothing was read, nothing was written`**
   (exit code 4). Fix `.env.local` and start again.
@@ -38,7 +39,9 @@ this page does not close their account (see step 5).
 
 **Never put a removed player's id back** until their removal has ended in `left: 0`, or a session has closed it (step
 4). The command reads "the notice is still here" as "no removal has deleted anything yet"; a player let back in would
-accept the notice again, and a later run could then miss the shadow log lines an unfinished removal left behind.
+accept the notice again, and a later run could then miss the shadow log lines an unfinished removal left behind. If a
+removed player is ever invited again and later asks again, the new removal also reads the old one's checkpoint (step
+3): when the two together span more than a year, the command refuses, and the removal goes to a session.
 
 ## 2. Run the plan, and read it
 
@@ -49,7 +52,8 @@ node scripts/remove-player-data.mjs --uid THEIR_ID --confirm-uid THEIR_ID
 It deletes nothing. It prints:
 
 - one row per store with the number of documents it found, and the total;
-- the player's first and last activity;
+- the player's first and last activity, and where it came from: their sessions and events, a checkpoint an earlier
+  run kept on this machine (step 3), or both;
 - the shadow log on those days (an hour's margin each side): the files listed, the player's research files by name,
   and a count of the player's lines from the game.
 
@@ -73,16 +77,21 @@ Then read it like this:
     credential may not be able to read files.
   - a session or an event of theirs with no date: the days to search cannot be read.
   - more shadow log files on those days than one run reads, with the count per day; or an activity longer than a year.
-    The line offers `--no-shadow`, which removes the stores now and leaves the shadow log out. That receipt never says
-    `left: 0`, and its shadow log then needs a session (step 4), so you cannot send the reply until a session closes it.
-  - `--days` for a player who ran no step: run the same command without `--days`.
+    While the stores are still there, the line offers `--no-shadow`, which removes them now and leaves the shadow log
+    out. That receipt never says `left: 0`, and its shadow log then needs a session (step 4), so you cannot send the
+    reply until a session closes it.
+  - `--days` for a player who, by all the command can read, ran no step. If an earlier receipt of theirs names shadow
+    days, bring it to a session; otherwise run the same command without `--days`.
+  - a file under `scripts/output/player-removal/` named as this player's checkpoint that is not one (another
+    player's, or not readable). Nothing was read from the database. Do not edit or delete the file.
 
   Bring the line to a session.
 - **"this player's lines from the game on these days: N file(s)":** the player also used a game feature (the workshop,
   the set analysis, the screener chat or the agent chat). Those lines hold what they typed. This removal keeps them:
   they are the game's, not the pilot's. The reply in step 6 says so.
-- **"shadow log  nothing to search":** they accepted the notice and never ran a research step. Nothing in the shadow log
-  is theirs.
+- **"shadow log  nothing to search":** they accepted the notice and never ran a research step: the notice is still
+  there with no session and no event of theirs, or an earlier run's checkpoint says it was. There is nothing of theirs
+  to search.
 - **`FAILED`** (exit code 1): nothing was deleted (a plan never deletes). Run the plan again. If it fails the same way
   twice, stop and bring the line to a session.
 
@@ -97,12 +106,19 @@ in the shadow log first, then the documents, store by store, in batches: the ses
 everything else counted 0 again. Each document and each file is deleted only at
 the version the plan read. If one was written since, the command stops with **`FAILED`** (exit code 1).
 
+**The checkpoint.** Before its first delete, it writes a file under `scripts/output/player-removal/`, named
+`…-checkpoint-THEIR_ID.json`: the window of the player's activity its plan read (or that they ran no step), the id and
+the time, nothing else. Every later run of the command for that id on this machine reads it, so a rerun still knows
+which days of the shadow log to search after the player's sessions and events are gone. **Keep that folder, and run
+every rerun on this machine.** If the file cannot be written, the command stops with `FAILED` before deleting anything.
+
 A `FAILED` line names the error's kind and a cleaned message (no addresses, keys, paths or ids). The line under it says
 what to do:
 
 - **"Nothing was deleted."** Nothing was. Run the same command again.
-- **"Some documents or files may already be deleted."** Run the same command again: it plans afresh and finishes the
-  job. Its plan will say `NO NOTICE`, because the notice is deleted first. On a rerun that is expected.
+- **"Some documents or files may already be deleted."** Run the same command again, on this machine: it reads the
+  checkpoint, plans afresh and finishes the job. Its plan will say `NO NOTICE`, because the notice is deleted first,
+  and its activity may come from the checkpoint. On a rerun both are expected.
 
 If it fails the same way twice, stop and bring the line to a session.
 
@@ -112,29 +128,34 @@ The receipt has one row per store (**found**, **deleted**, **left**), then the s
 the start and end times, and a last line:
 
 - **`left: 0`** (exit code 0): done. Every store counted again at 0, and the shadow log was searched on every day of the
-  activity this run read from the player's own sessions and events (or the player ran no step, so it held nothing of
-  theirs). **This, or a session that closes the removal, is the only thing that lets you send the reply.**
+  activity this run read from the player's own sessions and events and this machine's checkpoint (or the player ran no
+  step, so there was nothing of theirs to search). **This, or a session that closes the removal, is the only thing
+  that lets you send the reply.** The same command run again afterwards finds 0 and says `left: 0` again.
 - **`left:` and what is still held** (exit code 3):
   - **store names**, or **"… kept so that the same command run again still dates the shadow log"**, or **"the shadow
-    log (… run the same command again)"**: something was written after the plan (a late step). The command deletes the
-    player's sessions and events last, and keeps them when anything else is left, so that a rerun can still find the
-    player's days. Wait ten minutes and run the same command again.
+    log (… run the same command again)"**: something was written after the plan (a late step), or a file came back.
+    The checkpoint, and the sessions and events the command keeps while anything else is left, let a rerun on this
+    machine find the player's days. Wait ten minutes and run the same command again.
   - **"the stores, kept until…":** a run with `--days` that did not cover the player's days. Run again without `--days`.
-  - **"the shadow log (… run again with --days …)"**, or **"the shadow log, not searched (--no-shadow)"**: run again
-    with the `--days` it names. That run deletes what it finds, and ends as the next item. (The first comes only from a
-    line logged in the moment after the sessions' last batch.)
-  - **"the shadow log on any day outside …: these days were given by hand"**: once the player's sessions and events are
-    gone, nothing is left to date the shadow log, so no run can check that the days typed are all of the player's. This
-    never ends `left: 0`. Bring the receipts to a session. It checks that the days typed are every day of the
+  - **"the shadow log, not searched (--no-shadow)"**: run the same command again without `--no-shadow`, on this
+    machine (the checkpoint keeps the days). If that is refused for its size, bring the receipts to a session.
+  - **"the shadow log (… run again with --days …)"**: only after a run on days given by hand (next item). Run again with
+    the `--days` it names; that run deletes what it finds, and ends as the next item.
+  - **"the shadow log on any day outside …: these days were given by hand"**: on a machine without the checkpoint, once
+    the player's sessions and events are gone, nothing is left to date the shadow log, so no run can check that the
+    days typed are all of the player's. This never ends `left: 0`. Bring the receipts to a session. It checks that the days typed are every day of the
     **`shadow days`** line of the receipt that removed the stores (for an activity longer than a year that line is
     missing: it reads the receipt file's `activity`, first and last), and that no run found a file left or logged
     since; then it closes the removal.
-  - **"the shadow log, not searched: nothing of theirs is left to date it"**: a rerun after the removal. If an earlier
-    receipt of theirs ended `left: 0`, nothing is left to do. If none did, run with the `--days` an earlier receipt
-    names, then bring the receipts to a session.
+  - **"the shadow log, not searched: nothing of theirs is left to date it, and this machine holds no checkpoint"**:
+    this machine never ran their removal, or its `scripts/output/player-removal/` folder was deleted. Run the same
+    command on the machine that ran their first removal. If that cannot be done: if an earlier receipt of theirs ended
+    `left: 0`, nothing is left to do; if none did, run with the `--days` an earlier receipt names, then bring the
+    receipts to a session.
 
-**Keep the receipt's `shadow days` line** (the receipt file under `scripts/output/player-removal/` keeps it too). Once
-the stores are gone, it is the only record of the player's days, and the session in the item above reads it.
+**Keep the folder `scripts/output/player-removal/`, and the receipt's `shadow days` line.** Once the stores are gone,
+the checkpoint in that folder is what dates the shadow log for a rerun, and the receipts are what a session reads if
+the folder is lost.
 
 One row needs a word: **`playerSpend`**. Deleting the player's ledger resets their month: if they were ever let back
 in, their spend this month would start again at zero.
@@ -142,8 +163,10 @@ in, their spend this month would start again at zero.
 ## 5. Note what was removed, and what this cannot reach
 
 Write one line where you keep such records: the date, the receipt's counts and its last line. Each run leaves local
-files under `scripts/output/player-removal/` (ids, names and counts, no words): a plan manifest, a `--go` manifest and a
-receipt. Keep or delete them once the line is written.
+files under `scripts/output/player-removal/` (ids, names, counts and times, no words): a plan manifest, a `--go`
+manifest, a checkpoint and a receipt. **Keep the folder.** A later run of the same command reads the checkpoint from
+it; with it deleted, a rerun can no longer date the shadow log once the sessions and events are gone, and the removal
+goes back to a session (step 4).
 
 **Removed:**
 
