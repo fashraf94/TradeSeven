@@ -32,8 +32,8 @@ below.
   `Authorization: Bearer <token>` header.
 - **Cron auth (manual fire).** `api/cron/live-draft-fire.js` is the
   `*/10 * * * *` fire/drive cron. On preview it never runs itself; trigger the
-  handler by hand with either `x-vercel-cron: 1` **or**
-  `Authorization: Bearer <CRON_SECRET>`.
+  handler by hand with `Authorization: Bearer <CRON_SECRET>` only (the one
+  scheduler guard, `api/_utils/cronSecretAuth.js`).
 - **The slots.** Wed 7:00pm / Sat 12:00pm / Sun 7:00pm / Mon 8:45am ET
   (`src/config/liveDraftSlots.js`, founder-editable). A claim creates the
   occurrence's FORMING group lazily and stamps `scheduledDraftAt` (that slot's
@@ -80,7 +80,7 @@ or via the backdated-`scheduledDraftAt` path from §0):
 
 ```
 POST /api/cron/live-draft-fire
-  Authorization: Bearer <CRON_SECRET>      # or header  x-vercel-cron: 1
+  Authorization: Bearer <CRON_SECRET>
 ```
 
 - [ ] The response summarizes the pass:
