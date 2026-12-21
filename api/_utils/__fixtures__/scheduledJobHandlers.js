@@ -7,7 +7,8 @@
 // every listed handler with each refused credential and with the bearer.
 //
 // Each entry: `file` (repo-relative); `scheduled` (a vercel.json cron path; the census checks it both ways); `methods`
-// when the handler answers 405 to every other method BEFORE its guard (absent: it reaches the guard on any method);
+// when the handler answers 405 to every other method BEFORE its guard (absent: every method reaches the guard; either
+// way, an OPTIONS preflight (200) or the fantasytimes rate limiter (429) may answer first, with no work);
 // `query` when the handler needs one to reach its guard at all (activate-training-pod's dark gate answers 404 first)
 // or to get past a second gate after it (debug-tournaments and migrate-dates refuse without ?testMode=true, AFTER the
 // guard: testMode never admits anyone on its own).

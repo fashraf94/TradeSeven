@@ -104,6 +104,13 @@ describe('bugReports/_counter: unreadable and unwritable from every client', () 
       await assertFails(setDoc(doc(ctx(), 'bugReports/_counter'), { count: 999 }, { merge: true }));
       await assertFails(deleteDoc(doc(ctx(), 'bugReports/_counter')));
     });
+    // Session 2 review (L5-1): beforeEach seeds the counter, so every setDoc above is an UPDATE. A create needs the
+    // counter absent; without this row a grant that never names bugReports (`match /{c}/_counter { allow create … }`)
+    // passed the whole file.
+    it(`${who} cannot create the counter when it is absent`, async () => {
+      await testEnv.withSecurityRulesDisabled(async (c) => { await deleteDoc(doc(c.firestore(), 'bugReports/_counter')); });
+      await assertFails(setDoc(doc(ctx(), 'bugReports/_counter'), { count: 0 }));
+    });
   }
 });
 

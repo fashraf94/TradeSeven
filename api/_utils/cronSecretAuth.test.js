@@ -76,6 +76,12 @@ const CASES = [
   { name: 'no headers object', secret: SECRET, req: {}, admitted: false },
   { name: 'headers: null', secret: SECRET, req: { headers: null }, admitted: false },
   { name: 'no request at all', secret: SECRET, req: undefined, admitted: false },
+  // Session 2 review (L1-1): the digests must keep every UTF-16 code unit. A one-byte encoding ('latin1', 'ascii')
+  // would give a secret with a character above U+00FF the same digest as its low-byte alias.
+  { name: 'a secret with a character above U+00FF, against its low-byte alias', secret: 'made-up-\u0129', req: { headers: { authorization: 'Bearer made-up-)' } }, admitted: false },
+  // An encoding pin only: no real header or environment value carries a lone surrogate (Node turns one into U+FFFD),
+  // but 'utf8' would hash these two alike, and the guard's comment calls its encoding lossless.
+  { name: 'a lone surrogate sent, U+FFFD stored (pins the lossless encoding)', secret: 'x\ufffd', req: { headers: { authorization: 'Bearer x\ud800' } }, admitted: false },
 ];
 
 describe('the one meaning, on every method', () => {
@@ -164,5 +170,24 @@ describe('how it reads', () => {
     expect(src).not.toMatch(/[!=]==\s*`Bearer/);
     expect(src).not.toMatch(/x-vercel-cron/);
     expect(src).not.toMatch(/req\.(method|query|body)|req\?\.(method|query|body)/);
+  });
+
+  // Session 2 review (L1-2): the rows above test what the guard answers; this pins how it answers. A short-cut that
+  // answers the same on every row (a length check before the digest compare, an endsWith, a one-byte encoding) would
+  // leave every other row green. The guard's code, comments stripped and whitespace collapsed, must be exactly this:
+  // a change to its code changes this pin on purpose; a comment-only edit or CRLF line endings leave it green.
+  it('is exactly the reviewed code, nothing added before the digest compare', () => {
+    const src = stripComments(readFileSync(resolve(import.meta.dirname, 'cronSecretAuth.js'), 'utf8'), 'cronSecretAuth.js');
+    expect(src.replace(/\s+/g, ' ').trim()).toBe([
+      "import { createHash, timingSafeEqual } from 'node:crypto';",
+      "const digestOf = (text) => createHash('sha256').update(text, 'utf16le').digest();",
+      'export function isCronSecretValid(req) {',
+      'const secret = process.env.CRON_SECRET;',
+      "if (typeof secret !== 'string' || secret.trim() === '') return false;",
+      'const authorization = req?.headers?.authorization;',
+      "if (typeof authorization !== 'string') return false;",
+      `return timingSafeEqual(digestOf(authorization), digestOf(\`Bearer \${secret}\`));`,
+      '}',
+    ].join(' '));
   });
 });
