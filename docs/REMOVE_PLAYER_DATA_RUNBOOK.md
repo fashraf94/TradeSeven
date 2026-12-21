@@ -116,7 +116,8 @@ every rerun on this machine.** If the file cannot be written, the command stops 
 A run that ends `left: 0` then writes `…-closed-THEIR_ID.json` there (the id, the time and the receipt's file): the
 removal is closed on this machine, and no later run is dated by a checkpoint from before it.
 
-A `FAILED` line names the error's kind and a cleaned message (no addresses, keys, paths or ids). The line under it says
+A `FAILED` line names the error's kind and a cleaned message (no addresses, keys, paths or ids; a folder name with a
+space can leave its last word). The line under it says
 what to do:
 
 - **"Nothing was deleted."** Nothing was. Run the same command again.
@@ -160,10 +161,13 @@ the start and end times, and a last line:
     left to do; if none did, run with the `--days` a receipt of this removal names, then bring the receipts to a
     session. A receipt from an earlier removal of the same player does not count.
   - **"… a removal of theirs on this machine was closed at TIME (FILE) …"**: nothing of theirs is left to date the
-    shadow log, and this machine closed a removal of theirs at that time. If the request you are answering came before
-    that time, that removal answered it: its receipt ended `left: 0`. If it came after (the player was let back in and
-    asked again), this request's removal ran on another machine: run the same command there, or bring the receipts to
-    a session.
+    shadow log, and this machine closed a removal of theirs. Do not go by the time; the line's own "if the request came
+    before that time" is not the test. Ask one thing: **did a `--go` you ran for this request end `left: 0`?**
+    - Yes: the reply goes on that receipt (the close names its file). This is the line a clean second run ends with.
+    - No: run the same command on the machine that ran this request's first `--go`, if that is another machine. If it
+      was this one, or that cannot be done, bring the receipts to a session.
+    - Either way, if TIME is later than this run's own `time` line (`started` on a receipt), this machine's clock
+      was wrong when the close was written: bring the receipts to a session.
 
 **Keep the folder `scripts/output/player-removal/`, and the receipt's `shadow days` line.** Once the stores are gone,
 the checkpoint in that folder is what dates the shadow log for a rerun, and the receipts are what a session reads if

@@ -707,6 +707,14 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.text()).toContain('REFUSED  the shadow log: the player\'s activity spans more than 366 days.');
     expect(w.db.calls.commits).toEqual([]);
   });
+  it('a checkpoint over a year beside the notice alone, with --days: the activity is too long, never "no step ran" (battery 7, P9r2)', async () => {
+    const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b', { day: '2026-12-10' }), ...GLOBAL_DAY }, files: { [file(DAY, 'a1')]: researchLine(A) } });
+    w.records.push({ kind: CHECKPOINT_A, body: { kind: CHECKPOINT_KIND, uid: A, at: '2026-12-20T00:00:00.000Z', window: { first: '2025-11-01T10:00:00.000Z', last: '2026-12-19T16:00:00.000Z' }, noneRan: false } });
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).not.toContain(NONE_RAN_LINE);
+    expect(w.db.has(`playerNotices/${A}`)).toBe(true);
+    expect(lastLine(w)).toEqual(['left: the stores, kept until the shadow log is searched on every one of the player\'s days.']);
+  });
   it('a planned file there again after its delete: the recount finds it left, the anchor is kept, and the same command again finishes', async () => {
     const w = world({ files: files() });
     w.db.hooks.afterCommit = (n) => { if (n === 1) w.bucket.rewrite(file(DAY, 'a1'), researchLine(A)); };
@@ -795,6 +803,8 @@ describe('the checkpoint: kept before the first delete, so that the same command
     w.printed.length = 0;
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
     expect(receiptOf(w).shadow).toMatchObject({ activityFrom: 'checkpoint', days: DAYS, covers: true });
+    // the rerun's manifest names the checkpoint it read (battery 7, K31)
+    expect(w.records.filter((r) => r.kind === 'go-manifest').at(-1).body.checkpoints).toEqual([`${OUT_DIR}/run-1-${CHECKPOINT_A}.json`]);
     expect(lastLine(w)).toEqual(['left: 0']);
   });
   it('a failure on the final recount\'s listing (N-C2): FAILED, and the same command again finishes', async () => {
