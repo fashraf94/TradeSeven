@@ -248,3 +248,46 @@ describe('R-4 by the letter: one check answering two listed dates is ONE first c
     expect(r22.plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'] });
   });
 });
+
+describe('the refuter\'s rows on the fixed code (R-4: one re-wake per symbol and fiscal period; a re-run says the same)', () => {
+  const P = '2026-10-31';
+  const farPlans = [{ ...PLAN, nextCheck: { date: '2027-03-01', rule: 'interval' } }];
+  /** Nights of AAA's own report [night, date, period]; task 3.2 answers each night's open wakes that night. */
+  function walkOwn(steps) {
+    let wakes = [];
+    const checks = [];
+    const codes = [];
+    for (const [night, date, period] of steps) {
+      const r = decide({ night, plans: farPlans, wakes, earnings: own(date, period) });
+      wakes = applied(wakes, r);
+      if (wakes.some((w) => w.state === 'open' && w.reason === 'earnings_own')) checks.push(night);
+      codes.push(...r.plans[0].suppressed.map((s) => `${night}:${s.code}`));
+      wakes = wakes.map((w) => (w.state === 'open' ? close(w, night) : w));
+    }
+    return { checks, codes };
+  }
+  it('N-1: the period read, lost and read again (P, none, P) is one report: two checks, then spent', () => {
+    const { checks, codes } = walkOwn([['2026-12-14', '2026-12-16', P], ['2026-12-16', '2026-12-16', P], ['2026-12-17', '2026-12-18', null], ['2026-12-18', '2026-12-18', null], ['2026-12-21', '2026-12-22', P], ['2026-12-22', '2026-12-22', P]]);
+    expect(checks).toEqual(['2026-12-16', '2026-12-18']);
+    expect(codes).toEqual(['2026-12-21:earnings_rewake_spent', '2026-12-22:earnings_rewake_spent']);
+  });
+  it('N-1: P, none, none, P: two checks', () => {
+    const { checks } = walkOwn([['2026-12-14', '2026-12-16', P], ['2026-12-16', '2026-12-16', P], ['2026-12-17', '2026-12-18', null], ['2026-12-18', '2026-12-18', null], ['2026-12-21', '2026-12-22', null], ['2026-12-22', '2026-12-22', null], ['2026-12-23', '2026-12-28', P], ['2026-12-28', '2026-12-28', P]]);
+    expect(checks).toEqual(['2026-12-16', '2026-12-18']);
+  });
+  it('N-1 controls: none, P, none and none, P, P: two checks', () => {
+    expect(walkOwn([['2026-12-14', '2026-12-16', null], ['2026-12-16', '2026-12-16', null], ['2026-12-17', '2026-12-18', P], ['2026-12-18', '2026-12-18', P], ['2026-12-21', '2026-12-22', null], ['2026-12-22', '2026-12-22', null]]).checks).toEqual(['2026-12-16', '2026-12-18']);
+    expect(walkOwn([['2026-12-14', '2026-12-16', null], ['2026-12-16', '2026-12-16', null], ['2026-12-17', '2026-12-18', P], ['2026-12-18', '2026-12-18', P], ['2026-12-21', '2026-12-22', P], ['2026-12-22', '2026-12-22', P]]).checks).toEqual(['2026-12-16', '2026-12-18']);
+  });
+  it('N-2: the first check (16 Dec) ran on 17; night 22 lists 17 and 18 of its period: 18 is the one re-wake, 17 already checked, and a re-run says exactly the same', () => {
+    const first = fired('2026-12-16', P, { closedNight: '2026-12-17' });
+    const earnings = { state: 'complete', bySymbol: { AAA: read(rep('2026-12-17'), rep('2026-12-18')), BBB: read() } };
+    const r1 = decide({ night: '2026-12-22', plans: farPlans, wakes: [first], earnings });
+    expect(r1.writes.map((w) => [w.op, w.doc?.key?.date, w.doc?.state, w.doc?.rewakeOf])).toEqual([['create', '2026-12-18', 'open', first.wakeId]]);
+    expect(r1.plans[0].suppressed).toEqual([{ symbol: 'AAA', date: '2026-12-17', code: 'earnings_already_checked' }]);
+    const r2 = decide({ night: '2026-12-22', plans: farPlans, wakes: applied([first], r1), earnings });
+    expect(r2.writes).toEqual([]);
+    expect(r2.plans).toEqual(r1.plans);
+    expect(r2.summary.earnings.suppressed).toEqual(r1.summary.earnings.suppressed);
+  });
+});

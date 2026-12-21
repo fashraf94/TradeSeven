@@ -335,9 +335,11 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
       }
       const answer = answersBySymbol[symbol];
       const read = { symbol, answer, window: { from: window.from, to: window.to } };
-      // by the calendar, not the read: past the window it can no longer be woken late
+      // R-7: a failed read withdraws nothing. Read, a heads-up whose date fell out of the window is withdrawn; not read,
+      // it stays as it is (it can no longer be woken late, so it is no longer a possible night: see `scheduledDue`)
+      if (answer.state !== 'read') continue;
       if (typeof d === 'string' && d < window.from) { withdraw(w, 'past_catch_up', { detail: read }); continue; }
-      if (answer.state !== 'read' || d > window.to) continue;
+      if (d > window.to) continue;
       const reports = listed.get(symbol);
       if (reports.has(d)) continue;
       const others = [...reports.values()];
@@ -365,6 +367,10 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
      * heads-up a check since answered); a re-wake is one that names the wake it repeats (`rewakeOf`) and is not withdrawn.
      * Checks are counted by the night they ran (one check a plan a night answers all its open wakes), and every wake
      * still owed its check counts as the one check to come: two wakes one check answered are one check, not two.
+     * A re-wake belongs to the report it repeats, whatever its own period: one whose `rewakeOf` names a wake of the
+     * report joins it (the period read, lost and read again is still one report). The first check answering this report
+     * (owed while this one opens, or run on or after its session) is judged before the re-wake budget, so the code does
+     * not hang on the order of tonight's decisions: a re-run of the night, which sees tonight's re-wake, says the same.
      */
     const rewakeTest = (symbol, report, dueSession, id, opening) => {
       const others = [...mine.values()].filter((w) => w.wakeId !== id && EARNINGS_REASONS.includes(w.reason) && w.key?.symbol === symbol);
@@ -375,22 +381,35 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
       const byPeriod = samePeriod.length > 0;
       const pool = byPeriod ? samePeriod : others.filter((w) => q === null || w.report?.period == null);
       const near = (w, inclusive) => typeof w.dueSession === 'string' && (inclusive ? w.dueSession >= lo && w.dueSession <= hi : w.dueSession > lo && w.dueSession < hi);
-      const same = byPeriod ? pool : pool.filter((w) => near(w, true));
+      const own = byPeriod ? pool : pool.filter((w) => near(w, true));
+      const ids = new Set(own.map((w) => w.wakeId));
+      const joined = [];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const w of others) {
+          if (!ids.has(w.wakeId) && typeof w.rewakeOf === 'string' && ids.has(w.rewakeOf)) { ids.add(w.wakeId); joined.push(w); grew = true; }
+        }
+      }
+      const same = [...own, ...joined];
       const firsts = same.filter(answered).sort((a, b) => {
         const x = checkNightOf(a) ?? a.opened?.night ?? '9999-99-99';
         const y = checkNightOf(b) ?? b.opened?.night ?? '9999-99-99';
         return x < y ? -1 : x > y ? 1 : byId(a, b);
       });
       // with a period, any other re-wake of it; with none, a re-wake fewer than ten sessions away (both in some ten)
-      const rewakes = pool.filter((w) => typeof w.rewakeOf === 'string' && w.state !== 'withdrawn' && (byPeriod || near(w, false)));
+      const rewakes = [
+        ...pool.filter((w) => typeof w.rewakeOf === 'string' && w.state !== 'withdrawn' && (byPeriod || near(w, false))),
+        ...joined.filter((w) => w.state !== 'withdrawn'),
+      ];
       if (firsts.length === 0 && rewakes.length === 0) return { code: null, of: null };
+      const first = firsts[0] ?? null;
+      const ran = first ? checkNightOf(first) : null;
+      // the first check answers this report: still owed while this one opens, or run on or after this report's session
+      if (first && (ran === null ? opening : ran >= dueSession)) return { code: 'earnings_already_checked', of: first.wakeId };
       const checks = new Set(firsts.map((w) => checkNightOf(w) ?? 'owed'));
-      if (rewakes.length > 0 || checks.size >= 2) return { code: 'earnings_rewake_spent', of: (firsts[0] ?? rewakes[0]).wakeId };
-      const first = firsts[0];
-      const ran = checkNightOf(first);
-      // the first check not yet run: a heads-up may wait for it; on its night, the first check, still owed, answers it
-      if (ran === null) return opening ? { code: 'earnings_already_checked', of: first.wakeId } : { code: null, of: first.wakeId };
-      return ran < dueSession ? { code: null, of: first.wakeId } : { code: 'earnings_already_checked', of: first.wakeId };
+      if (rewakes.length > 0 || checks.size >= 2) return { code: 'earnings_rewake_spent', of: (first ?? rewakes[0]).wakeId };
+      // the first check ran before this report (the one re-wake), or is owed and this is a heads-up that may wait for it
+      return { code: null, of: first.wakeId };
     };
     for (const c of symbols.counted) {
       const reports = listed.get(c.symbol);
@@ -462,8 +481,10 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
     }
     summary.plans.notWoken.not_due += 1;
     const comingReports = [...listed.values()].flatMap((m) => [...m.keys()]).map(dueSessionOf).filter((d) => typeof d === 'string' && d > night);
-    // a heads-up still scheduled for tonight or before (its read failed) can open, late, on the next session
-    const scheduledDue = [...mine.values()].filter((w) => w.planId === plan.planId && w.state === 'scheduled')
+    // a heads-up still scheduled for tonight or before (its read failed) can open, late, on the next session; one whose
+    // date fell out of the read's window cannot (R-7: it stays, unread, until a read withdraws it)
+    const scheduledDue = [...mine.values()]
+      .filter((w) => w.planId === plan.planId && w.state === 'scheduled' && !(typeof w.key?.date === 'string' && w.key.date < window.from))
       .map((w) => (typeof w.dueSession === 'string' && w.dueSession > night ? w.dueSession : sessionAfter(night, 1)));
     const requestDue = ownRecord?.open && ownRecord.open.session > night ? ownRecord.open.session : null;
     answers.push({

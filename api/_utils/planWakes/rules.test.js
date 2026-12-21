@@ -412,13 +412,16 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
       expect(decide({ plans: [{ ...PLAN, status: 'ended' }], requests: [record] }).writes).toEqual([]);
     }
   });
-  it('D-9: a heads-up whose date fell out of the read\'s window is withdrawn by the calendar, `past_catch_up`, whatever the read', () => {
+  it('D-9, to R-7\'s letter: a heads-up whose date fell out of the read\'s window is withdrawn `past_catch_up` only when its symbol is read; a failed read withdraws nothing, and the heads-up is no longer a possible night', () => {
     const stale = { wakeId: idOf('BBB', '2026-12-01'), planId: 'p1', userId: 'u1', reason: 'earnings_peer', key: { symbol: 'BBB', date: '2026-12-01' }, state: 'scheduled', dueSession: '2026-12-01', report: { date: '2026-12-01', timing: null, period: null }, rewakeOf: null };
     for (const answer of [{ state: 'failed', reason: 'http_503' }, { state: 'unknown', reason: 'vendor_code_unknown' }, undefined]) {
       const r = decide({ plans: plans31, wakes: [stale], earnings: { state: 'partial', bySymbol: { AAA: read(), ...(answer ? { BBB: answer } : {}) } } });
-      expect(r.writes, JSON.stringify(answer)).toEqual([expect.objectContaining({ wakeId: stale.wakeId, from: 'scheduled', patch: expect.objectContaining({ withdrawn: expect.objectContaining({ why: 'past_catch_up', detail: expect.objectContaining({ symbol: 'BBB', window: { from: '2026-12-08', to: '2027-01-07' } }) }) }) })]);
-      expect(r.plans[0]).toMatchObject({ outcome: 'not_woken', nextPossible: '2026-12-31' });
+      expect(r.writes, JSON.stringify(answer)).toEqual([]);
+      expect(r.plans[0], JSON.stringify(answer)).toMatchObject({ outcome: 'not_woken', nextPossible: '2026-12-31' });
     }
+    const r = decide({ plans: plans31, wakes: [stale], earnings: { state: 'complete', bySymbol: { AAA: read(), BBB: read() } } });
+    expect(r.writes).toEqual([expect.objectContaining({ wakeId: stale.wakeId, from: 'scheduled', patch: expect.objectContaining({ withdrawn: expect.objectContaining({ why: 'past_catch_up', detail: expect.objectContaining({ symbol: 'BBB', window: { from: '2026-12-08', to: '2027-01-07' } }) }) }) })]);
+    expect(r.plans[0]).toMatchObject({ outcome: 'not_woken', nextPossible: '2026-12-31' });
   });
   it('D-4: only a wake task 3.2 CLOSED says the date was not moved; a check-date wake a past run withdrew is reinstated, open', () => {
     const withdrawn = applied([], decide()).map((w) => ({ ...w, state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'plan_ended' } }));

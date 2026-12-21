@@ -59,3 +59,18 @@ describe('nextCheckAfterCheck', () => {
     expect(nextCheckAfterCheck({ ...base, night: 'today', earnings: EARNINGS })).toEqual({ ok: false, code: 'night_unreadable', ruleVersion: 'plan-wake/1' });
   });
 });
+
+describe('the symbols it is handed (the review\'s D-7: a list it cannot read is never "no report")', () => {
+  it('peers.js `counted` entries read as their symbols', () => {
+    const earnings = answer({ DE: read('2026-12-11'), CAT: read() });
+    const bySymbol = nextCheckAfterCheck({ ...base, earnings });
+    const byEntry = nextCheckAfterCheck({ ...base, symbols: [{ symbol: 'DE', as: 'stock' }, { symbol: 'CAT', as: 'research' }], earnings });
+    expect(byEntry).toEqual(bySymbol);
+    expect(byEntry).toMatchObject({ ok: true, date: '2026-12-11', rule: 'earnings', earningsSymbol: 'DE', earningsRead: 'ok' });
+  });
+  it('a list it cannot read is refused, `symbols_unreadable`', () => {
+    for (const symbols of [[], undefined, null, 'DE', [{ as: 'stock' }], ['DE', ''], ['DE', 7], [null]]) {
+      expect(nextCheckAfterCheck({ ...base, symbols, earnings: answer({ DE: read() }) }), JSON.stringify(symbols) ?? 'undefined').toEqual({ ok: false, code: 'symbols_unreadable', ruleVersion: 'plan-wake/1' });
+    }
+  });
+});

@@ -32,20 +32,24 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * The next check after a check on `night` (the session the check answered): the earlier of the next report date of the
  * stock or a counted peer after the night, and the interval for the plan's option and health. A tie reads as earnings
  * (as on the form, formSchedule.js nextCheckOf, whose loop earningsWithinOf this calls). `symbols`: the stock first,
- * then the counted peers (peers.js). `earnings`: the night's answer per symbol, as the wake stores it
+ * then the counted peers: symbols, or peers.js's `counted` entries (`{ symbol, as }`). A list that is not one (not an
+ * array, empty, or an entry with no symbol) is refused, `symbols_unreadable`: never read as "no report" (rule 7).
+ * `earnings`: the night's answer per symbol, as the wake stores it
  * (earnings.js earningsBySymbolOf: `{ bySymbol: { [symbol]: { state: 'read', reports } | { state, reason } } }`).
  * Only a symbol READ gives a date: a symbol that failed, was not read, or is unknown (R-3's list, whatever the answer
  * says) is never "no report"; it is named in `notRead`, and `earningsRead` says `partial` (some read) or `failed` (none).
  * @returns {{ ok: true, date: string|null, rule: 'earnings'|'interval'|null, earningsSymbol: string|null,
  *   intervalSessions: number, earningsRead: 'ok'|'partial'|'failed', notRead: object[], reason: string|null,
- *   ruleVersion: string } | { ok: false, code: 'option_unknown'|'night_unreadable', ruleVersion: string }}
+ *   ruleVersion: string } | { ok: false, code: 'option_unknown'|'night_unreadable'|'symbols_unreadable', ruleVersion: string }}
  */
 export function nextCheckAfterCheck({ night, option, healthState, symbols, earnings }) {
   if (!isIsoDay(night)) return { ok: false, code: 'night_unreadable', ruleVersion: PLAN_WAKE_RULE_VERSION };
   const intervalSessions = intervalSessionsOf({ option, healthState });
   if (intervalSessions === null) return { ok: false, code: 'option_unknown', ruleVersion: PLAN_WAKE_RULE_VERSION };
+  const entries = Array.isArray(symbols) ? symbols.map((s) => (hasText(s) ? s : isObject(s) && hasText(s.symbol) ? s.symbol : null)) : [];
+  if (entries.length === 0 || entries.includes(null)) return { ok: false, code: 'symbols_unreadable', ruleVersion: PLAN_WAKE_RULE_VERSION };
   const answers = isObject(earnings?.bySymbol) ? earnings.bySymbol : {};
-  const list = [...new Set((Array.isArray(symbols) ? symbols : []).filter(hasText))];
+  const list = [...new Set(entries)];
   const dates = {};
   const notRead = [];
   for (const s of list) {
