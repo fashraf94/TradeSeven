@@ -67,3 +67,15 @@ describe('readEarningsDates, asked withReports (R-4)', () => {
     expect(seen[1]).toBe(seen[0]);
   });
 });
+
+describe('rows that disagree are kept apart, never collapsed to one (R-4, second condition; the review\'s E34)', () => {
+  it('two rows of one date and period that differ only in timing: two reports, each with its own timing', async () => {
+    const rows = [
+      { code: 'DE.US', report_date: '2026-12-15', date: '2026-10-31', before_after_market: 'BeforeMarket' },
+      { code: 'DE.US', report_date: '2026-12-15', date: '2026-10-31', before_after_market: 'AfterMarket' },
+    ];
+    const r = await readEarningsDates({ symbols: ['DE'], from: '2026-12-10', to: '2027-01-10', apiKey: KEY, fetchImpl: jsonOf(rows), withReports: true });
+    expect(r.reports.DE.map((x) => x.timing).sort()).toEqual(['AfterMarket', 'BeforeMarket']);
+    expect(r.dates.DE).toEqual(['2026-12-15']);
+  });
+});

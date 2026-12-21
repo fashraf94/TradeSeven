@@ -222,7 +222,8 @@ describe('who is woken', () => {
     const wakes = applied([], decide({ night: '2026-12-14', earnings: { state: 'complete', bySymbol: { AAA: read(), BBB: read(rep('2026-12-17')) } } }));
     const record = { planId: 'p1', userId: 'u1', open: { requestId: 'r1', at: 'x', session: '2026-12-16' }, recent: [] };
     const r = decide({ plans: [{ ...PLAN, status: 'ended' }], wakes, requests: [record] });
-    expect(r.plans).toEqual([{ planId: 'p1', userId: 'u1', outcome: 'ended', withdrawn: [ID.bbb17] }]);
+    expect(r.plans).toEqual([{ planId: 'p1', userId: 'u1', outcome: 'ended' }]);
+    expect(r.writes.find((w) => w.op === 'update').wakeId).toBe(ID.bbb17);
     expect(r.writes.map((w) => [w.op, w.op === 'update' ? w.patch.withdrawn.why : w.record?.recent?.[0]?.outcome])).toEqual([['update', 'plan_ended'], ['request', 'plan_ended']]);
   });
   it('a plan the job cannot judge is written once as `not_judged`, its code the key; never opened', () => {

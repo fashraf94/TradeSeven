@@ -241,7 +241,8 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
         writes.push({ op: 'request', planId: plan.planId, planRev, from: ownRecord.open.requestId, record: requestClosedRecordOf(ownRecord, { night, outcome: 'plan_ended', nowIso: nowIso ?? null, ruleVersion }) });
         changes.requests.closedPlanEnded += 1;
       }
-      answers.push({ planId: plan.planId, userId: plan.userId, outcome: 'ended', withdrawn: active.map((w) => w.wakeId).sort() });
+      // the answer is the night's, the same on every run of it: what this run withdrew is in its writes and `changes`
+      answers.push({ planId: plan.planId, userId: plan.userId, outcome: 'ended' });
       continue;
     }
     summary.plans.considered += 1;
@@ -362,6 +363,8 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
      * symbol's wakes of the same fiscal period; with no period (or none of its period known), those with no period due
      * within REWAKE_NO_PERIOD_SESSIONS sessions of it. Its first check is the earliest of them answered (opened, or a
      * heads-up a check since answered); a re-wake is one that names the wake it repeats (`rewakeOf`) and is not withdrawn.
+     * Checks are counted by the night they ran (one check a plan a night answers all its open wakes), and every wake
+     * still owed its check counts as the one check to come: two wakes one check answered are one check, not two.
      */
     const rewakeTest = (symbol, report, dueSession, id, opening) => {
       const others = [...mine.values()].filter((w) => w.wakeId !== id && EARNINGS_REASONS.includes(w.reason) && w.key?.symbol === symbol);
@@ -381,7 +384,8 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
       // with a period, any other re-wake of it; with none, a re-wake fewer than ten sessions away (both in some ten)
       const rewakes = pool.filter((w) => typeof w.rewakeOf === 'string' && w.state !== 'withdrawn' && (byPeriod || near(w, false)));
       if (firsts.length === 0 && rewakes.length === 0) return { code: null, of: null };
-      if (rewakes.length > 0 || firsts.length >= 2) return { code: 'earnings_rewake_spent', of: (firsts[0] ?? rewakes[0]).wakeId };
+      const checks = new Set(firsts.map((w) => checkNightOf(w) ?? 'owed'));
+      if (rewakes.length > 0 || checks.size >= 2) return { code: 'earnings_rewake_spent', of: (firsts[0] ?? rewakes[0]).wakeId };
       const first = firsts[0];
       const ran = checkNightOf(first);
       // the first check not yet run: a heads-up may wait for it; on its night, the first check, still owed, answers it
