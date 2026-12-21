@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(*.env)",
+      "Read(*.env.*)",
+      "Read(!.env.example)",
+      "Read(!*.env.example)",
+      "Read(.gcs-credentials.json)",
+      "Read(*.key)",
+      "Read(*.pem)",
+      "Read(*.token)",
+      "Read(.eodhd_key)",
+      "Read(eodhd_key*)",
+      "Read(discovery/**/*.secret)",
+
+      "Edit(/.claude/settings.json)",
+
+      "Bash(gh pr merge *)",
+      "Bash(gh api */merge*)",
+      "Bash(gh api graphql *mergePullRequest*)",
+      "Bash(gh api graphql *PullRequestAutoMerge*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git branch -D *)",
+
+      "Bash(pkill *)",
+      "Bash(killall *)",
+      "Bash(kill-port *)",
+      "Bash(npx kill-port *)",
+      "Bash(fuser *-k*)",
+      "Bash(taskkill *)",
+      "Bash(taskkill.exe *)"
+    ],
+    "ask": [
+      "Edit(/api/agent/decide.js)",
+      "Edit(/api/_utils/agentSwapExecution.js)",
+      "Edit(/api/_utils/agentScoring.js)",
+      "Edit(/api/_utils/agentRiskManager.js)",
+      "Edit(/api/_utils/agentArchetypeConfig.js)",
+      "Edit(/api/_utils/agentBattleService.js)",
+      "Edit(/api/_utils/agentPromptAssembly.js)",
+      "Edit(/api/_utils/agentEvalPromptAssembly.js)",
+      "Edit(/api/_utils/agentGuardrails.js)",
+      "Edit(/api/_utils/archetypeScoring.js)",
+      "Edit(/api/_utils/tournamentUserScoring.js)",
+
+      "Bash(firebase deploy*)",
+      "Bash(npx firebase deploy*)",
+      "Bash(npm run deploy*)",
+      "Bash(firebase firestore:delete*)",
+      "Bash(npx firebase firestore:delete*)",
+      "Bash(vercel *--prod*)",
+      "Bash(npx vercel *--prod*)",
+      "Bash(vercel promote*)",
+      "Bash(vercel rollback*)",
+      "Bash(vercel env *)",
+      "Bash(npx vercel env *)",
+
+      "Bash(node scripts/remove-player-data.mjs *--go*)"
+    ]
+  }
+}
