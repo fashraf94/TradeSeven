@@ -186,9 +186,10 @@ const ERROR_CLASSES = Object.freeze(['Error', 'TypeError', 'RangeError', 'Syntax
 /**
  * The command's failure line for any thrown value (review P-1): its class from a fixed list, and its message with key
  * blocks, addresses, paths and id-like tokens taken out, bounded to ERROR_LINE_MAX. An SDK's message carries the
- * server's own text (a storage 403 can name the calling service account), so it is never printed as it came. The same
- * patterns as the film room census's failure line (scripts/census-film-room-b1.mjs censusErrorLine), kept here because
- * that module's imports reach a database client.
+ * server's own text (a storage 403 can name the calling service account), so it is never printed as it came. The film
+ * room census's failure line's patterns (scripts/census-film-room-b1.mjs censusErrorLine), kept here because that
+ * module's imports reach a database client, and one more: a Windows path (a '\' in a token) is a path too, since a
+ * local file's error names the checkout's folder, and with it the machine's account name (refuter K).
  */
 export function errorLineOf(err) {
   const errorLike = typeof err === 'function' || (err !== null && typeof err === 'object');
@@ -199,7 +200,7 @@ export function errorLineOf(err) {
   text = text
     .replace(/-----BEGIN[\s\S]*?(?:-----END[^-]*-----|$)/g, '[key]')
     .replace(/[^\s@]+@[^\s@]+/g, '[address]')
-    .replace(/\S*\/\S*/g, '[path]')
+    .replace(/\S*[/\\]\S*/g, '[path]')
     .replace(/[A-Za-z0-9_-]{8,}/g, (t) => ((/[0-9]/.test(t) && /[A-Za-z]/.test(t)) || (t.length >= 12 && /[a-z]/.test(t) && /[A-Z]/.test(t)) || /^[0-9]{9,}$/.test(t) ? '[id]' : t))
     .replace(/\s+/g, ' ')
     .trim();

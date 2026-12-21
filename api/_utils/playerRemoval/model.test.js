@@ -182,6 +182,12 @@ describe('the failure line: a class from a fixed list and a cleaned message (rev
     const line = errorLineOf(err('svc-reader@zzproj-census.iam.gserviceaccount.com does not have storage.objects.delete access to fantasytrades/shadow/conversations/x. -----BEGIN PRIVATE KEY-----\nMIIzzkey\n-----END PRIVATE KEY----- uid Xq3PlayerAaaaaaaaaaaaaaaaaa1', 'ApiError'));
     expect(line).toBe('ApiError: [address] does not have storage.objects.delete access to [path] [key] uid [id]');
   });
+  it('a Windows path, with a drive or a share, and with a space in a folder\'s name, is taken out whole (refuter K)', () => {
+    expect(errorLineOf(err("ENOTDIR: not a directory, scandir 'C:\\Users\\zzowner\\AppData\\Local\\Temp\\a-file'"))).toBe('Error: ENOTDIR: not a directory, scandir [path]');
+    expect(errorLineOf(err('EACCES: permission denied, open \\\\zzhost\\share\\out\\x.json'))).toBe('Error: EACCES: permission denied, open [path]');
+    expect(errorLineOf(err('EPERM: operation not permitted, rename C:\\Users\\Zz Owner\\repo\\x.json.tmp'))).toBe('Error: EPERM: operation not permitted, rename [path] [path]');
+    expect(errorLineOf(err('ENOENT: no such file, open C:/Users/zzowner/repo/x.json'))).toBe('Error: ENOENT: no such file, open [path]');
+  });
   it('a key block cut off before its end is taken out to the end', () => {
     expect(errorLineOf(err('bad key -----BEGIN PRIVATE KEY-----\nMIIzz'))).toBe('Error: bad key [key]');
   });

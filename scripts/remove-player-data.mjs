@@ -41,6 +41,10 @@
 // after the sessions and events are gone: after a crash, a late write or a late line (refuter N). Only files named for
 // this uid are read; one that is not a checkpoint of this uid's refuses the run before the database is read. On another
 // machine, or with the folder deleted, there is none: the run falls back to --days given by hand and a session.
+// A run that ends "left: 0" then CLOSES the removal on this machine: `<time>-closed-<uid>.json`, the uid, the time and
+// the receipt's file. A checkpoint kept before the last close never dates a run again, nor says that no step ran: a
+// later run cannot tell that removal, done, from a new removal of a player let back in whose stores went on another
+// machine (refuter K). A close that cannot be written fails the run, and the same command run again closes it.
 //
 // THE REFUSALS (exit 2, nothing deleted): the uid gates above; an emulator setting in the environment (this command
 // removes live data only); a session that is not a research form, or a research record of another origin (a history
@@ -48,22 +52,23 @@
 // holds someone else, or a day counter without a player's day's shape; a subcollection this removal does not know; a
 // shadow file holding this player's line beside someone else's, or one that could not be read; more shadow files than
 // one sitting reads; an activity longer than the shadow log's day limit without --days; a session or an event with no
-// date; --days for a player who ran no step; a checkpoint file named for this uid that is not this uid's checkpoint.
-// No flag overrides a refusal.
+// date (with --no-shadow too); --days for a player who ran no step; a file named as this uid's checkpoint or close that
+// is not one. No flag overrides a refusal; --no-shadow is the way on the size refusals name.
 //
 // "left: 0" is printed in two states only (cleanOf), and every other run names what it holds back: every store counted
 // 0 again, and EITHER this run searched the shadow log on days that cover the activity it read from the player's own
-// sessions and events and this machine's checkpoints, and found none of their research lines left and none logged
-// since the plan, OR nothing dates it and the notice was still here (or a checkpoint says it was) with no session and
-// no event of theirs, so no step ran and there was nothing to search.
+// sessions and events and this machine's open checkpoints, and found none of their research lines left and none logged
+// since the plan, OR nothing dates it and the notice was still here with no session and no event of theirs found (or
+// an open checkpoint says so), so no step ran and there was nothing to search.
 //
-// SAFE TO RUN TWICE, on the machine that ran the first --go: --go always plans afresh, deletes each document only at
-// the version its plan read (a document written since is left, its batch fails whole), keeps its checkpoint before
-// its first delete, and deletes the stores that date the shadow log (the sessions and the events) last, only once
-// every other store counted 0 again and the shadow log counted clean. A run that fails half way (exit 1), or ends with
-// something left (exit 3), is finished by running the same command again: the checkpoint still dates the shadow log.
-// A clean second run finds 0 and says "left: 0". On another machine there is no checkpoint: once the sessions and the
-// events are gone, a rerun there says so, and the receipts go to a session.
+// SAFE TO RUN TWICE, on the machine that ran the removal's first --go: --go always plans afresh, deletes each document
+// only at the version its plan read (a document written since is left, its batch fails whole), keeps its checkpoint
+// before its first delete, and deletes the stores that date the shadow log (the sessions and the events) last, only
+// once every other store counted 0 again and the shadow log counted clean. A run that fails half way (exit 1), or ends
+// with something left (exit 3), is finished by running the same command again: the checkpoint still dates the shadow
+// log. A clean second run, after the close, finds 0 and names the close (its time and file), never "left: 0" (the
+// build prompt: "the receipt of a clean second run says found 0"). On another machine there is no checkpoint: once the
+// sessions and the events are gone, a rerun there says so, and the receipts go to a session.
 //
 // EXIT CODES: 0 done (a plan printed, or a removal with left: 0); 1 failed (a bad argument, an error: run again);
 // 2 refused; 3 a removal finished with something left (the last line says what, and how to finish it); 4 the
@@ -82,7 +87,7 @@
 // test/rules/playerRemoval.rules.mjs (npm run test:rules).
 
 import process from 'node:process';
-import { mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, openSync, writeSync, fsyncSync, closeSync, renameSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STORES, ANOMALY, uidProblemOf, errorLineOf } from '../api/_utils/playerRemoval/model.js';
@@ -100,21 +105,29 @@ export const OUT_DIR = 'scripts/output/player-removal';
 export const CHECKPOINT_KIND = 'player-removal-checkpoint';
 /** The record's kind, and so the end of its file's name: one uid's checkpoints are told apart by name alone. */
 export const checkpointRecordOf = (uid) => `checkpoint-${uid}`;
+/**
+ * The close: kept on this machine by a run that ends "left: 0", before it says so. A checkpoint kept before the last
+ * close never dates a later run, nor says that no step ran (refuter K: a later run cannot tell that removal, done, from
+ * a new one of a player let back in whose stores went on another machine).
+ */
+export const CLOSE_KIND = 'player-removal-close';
+export const closeRecordOf = (uid) => `closed-${uid}`;
 // the stamp writeLocalRecord gives a file (an ISO time with ':' and '.' as '-')
 const STAMP = '\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z';
-/** Is this file name one of this uid's checkpoints? The whole name, exactly: a uid may hold '-'. */
+/** Is this file name one of this uid's checkpoints or closes? The whole name, exactly: a uid may hold '-'. */
 export function isCheckpointFileOf(name, uid) {
   const escaped = String(uid).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${STAMP}-${checkpointRecordOf(escaped)}\\.json$`).test(String(name));
+  return new RegExp(`^${STAMP}-(?:${checkpointRecordOf(escaped)}|${closeRecordOf(escaped)})\\.json$`).test(String(name));
 }
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const isInstant = (v) => typeof v === 'string' && INSTANT.test(v) && Number.isFinite(Date.parse(v));
-/** Why a checkpoint's body is not this uid's checkpoint, as a fixed phrase (never a value of it); null when it is. */
+/** Why a body is not this uid's checkpoint or close, as a fixed phrase (never a value of it); null when it is. */
 export function checkpointProblemOf(body, uid) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return 'is not JSON';
-  if (body.kind !== CHECKPOINT_KIND) return 'is not a checkpoint';
+  if (body.kind !== CHECKPOINT_KIND && body.kind !== CLOSE_KIND) return 'is not a checkpoint';
   if (body.uid !== uid) return 'names another player';
+  if (body.kind === CLOSE_KIND) return isInstant(body.at) ? null : 'is a close without its time';
   if (body.window === null) return body.noneRan === true ? null : 'has no window and does not say that no step ran';
   if (body.noneRan !== false) return 'has a window and says that no step ran';
   const w = body.window;
@@ -123,15 +136,17 @@ export function checkpointProblemOf(body, uid) {
 }
 
 /**
- * This uid's checkpoint files in `dir` (shown as `rel`): [{ path, body }], `body` undefined when the file is not JSON.
- * Only files named for this uid are opened; no folder is no checkpoint.
+ * This uid's checkpoint and close files in `dir` (shown as `rel`), oldest first by the time in their names:
+ * [{ path, body }], `body` undefined when the file is not JSON. Only files named for this uid are opened; no folder is
+ * none. A file that cannot be read (a folder of that name, a lock) fails the run before the database is read.
  */
 export function readCheckpointsIn(dir, rel, uid) {
   let names;
   try { names = readdirSync(dir); } catch (err) { if (err?.code === 'ENOENT') return []; throw err; }
   return names.filter((n) => isCheckpointFileOf(n, uid)).sort().map((n) => {
+    const text = readFileSync(path.join(dir, n), 'utf8');
     let body;
-    try { body = JSON.parse(readFileSync(path.join(dir, n), 'utf8')); } catch { body = undefined; }
+    try { body = JSON.parse(text); } catch { body = undefined; }
     return { path: `${rel}/${n}`, body };
   });
 }
@@ -235,10 +250,11 @@ const span = (days) => (days.length ? `${days[0]}..${days.at(-1)}` : null);
  * and no --days); or 'searched'. The activity is the window read from the player's own sessions and events, merged
  * with this machine's checkpoints of earlier runs (`window`, `windowFrom`). `covers`: the days searched hold every day
  * of it; days given by hand while nothing dates them (`byHand`) never cover (review T-1). `keepStores`: the activity is
- * there but the days do not cover it, so the stores that date it are kept. `noneRan`: nothing dates the shadow log and
- * the notice is still here, or a checkpoint says it was when no session or event of theirs existed.
+ * there but the days do not cover it, so the stores that date it are kept. `noneRan`: nothing dates the shadow log, and
+ * the notice is still here with no session and no event of theirs found (dated or not), or an open checkpoint says it
+ * was. `checkpoints` are this machine's open ones (kept since its last close); `closed`, that close, or null.
  */
-async function shadowPartOf(parsed, plan, uid, deps, checkpoints = []) {
+async function shadowPartOf(parsed, plan, uid, deps, checkpoints = [], closed = null) {
   const fromCheckpoint = checkpoints.some((c) => c.window !== null);
   const window = mergeWindows([plan.window, ...checkpoints.map((c) => c.window)]);
   const windowFrom = plan.window ? (fromCheckpoint ? 'both' : 'database') : (fromCheckpoint ? 'checkpoint' : null);
@@ -249,11 +265,14 @@ async function shadowPartOf(parsed, plan, uid, deps, checkpoints = []) {
   // was let back in after one that did not end "left: 0" (review T-3: the runbook forbids it)
   const untouched = plan.stores.find((s) => s.key === 'notice').found.length > 0;
   const dated = activityTooLong || activityDays.length > 0;
-  const noneRan = !dated && (untouched || checkpoints.some((c) => c.noneRan));
+  // no step ran: none of their sessions and events found at all, not merely none dated (refuter K: K-2)
+  const activityFound = plan.stores.some((s) => (s.key === 'sessions' || s.key === 'events') && s.found.length > 0);
+  const noneRan = !dated && ((untouched && !activityFound) || checkpoints.some((c) => c.noneRan));
   const undated = plan.undated ?? 0;
-  const part = { mode: null, window, windowFrom, activityDays, activityTooLong, untouched, noneRan, undated, days: [], covers: false, byHand: false, keepStores: false, shadow: null };
-  if (parsed.noShadow) return { ...part, mode: 'skipped' };
+  const part = { mode: null, window, windowFrom, activityDays, activityTooLong, untouched, noneRan, undated, closed, days: [], covers: false, byHand: false, keepStores: false, shadow: null };
+  // undated before --no-shadow: a run that cannot read the player's days keeps no checkpoint and removes nothing
   if (undated > 0) return { ...part, mode: 'undated' };
+  if (parsed.noShadow) return { ...part, mode: 'skipped' };
   if (parsed.daysList === undefined && activityTooLong) return { ...part, mode: 'too-long' };
   if (noneRan) return { ...part, mode: parsed.daysList === undefined ? 'none-ran' : 'none-ran-days' };
   const days = parsed.daysList ?? activityDays;
@@ -296,6 +315,7 @@ export function manifestOf({ uid, at, mode, target, plan, part, checkpoints = []
     anomalies: plan.anomalies.map((a) => ({ store: a.store, path: a.path, why: a.why })),
     activity: plan.window,
     checkpoints: checkpoints.map((c) => c.path),
+    closed: part?.closed?.path ?? null,
     shadow: {
       mode: part?.mode ?? null, activityFrom: part?.windowFrom ?? null, activityDays: span(part?.activityDays ?? []), days: span(part?.days ?? []), covers: part?.covers ?? false,
       byHand: part?.byHand ?? false, keepStores: part?.keepStores ?? false, undated: part?.undated ?? 0, listed: shadow?.listed ?? 0, overCap: shadow?.overCap ?? false, perDay: shadow?.overCap ? shadow.perDay : null,
@@ -321,7 +341,8 @@ function planLines({ uid, at, mode, target, plan, part, manifestPath }) {
   out.push(`${pad('total', 34)}${num(totalOf(plan))}`, '');
   if (totalOf(plan) === 0) out.push(NOTHING_FOUND_LINE, '');
   else if (plan.stores.find((s) => s.key === 'notice').found.length === 0) out.push(NO_NOTICE_LINE, '');
-  out.push(part.window ? `activity    first ${part.window.first}, last ${part.window.last} (from ${ACTIVITY_FROM[part.windowFrom]})` : 'activity    none found in the sessions, the event record or a checkpoint on this machine');
+  if (part.closed) out.push(`closed      ${CLOSED_LINE(part.closed)}`);
+  out.push(part.window ? `activity    first ${part.window.first}, last ${part.window.last} (from ${ACTIVITY_FROM[part.windowFrom]})` : `activity    none found in the sessions, the event record or a checkpoint on this machine${part.closed ? ' since that close' : ''}`);
   out.push(...shadowPlanLines(part));
   if (manifestPath) out.push(`manifest    ${manifestPath}`);
   return out;
@@ -335,13 +356,15 @@ const ACTIVITY_FROM = Object.freeze({
 });
 const NONE_RAN_LINE = 'shadow log  nothing to search: no session or event of theirs while the notice was still here (now, or by the checkpoint of an earlier run), so no step of theirs ran';
 const BY_HAND_LINE = 'days given by hand: no session, event or checkpoint of the player\'s on this machine dates the shadow log, so no run can check these days, and this receipt never says "left: 0"';
+// a close is named by its time and its file, never in the words of a clean receipt: this run searched nothing (refuter K)
+const CLOSED_LINE = (closed) => `a removal of theirs on this machine was closed at ${closed.at} (${closed.path}); no checkpoint kept before it dates this run`;
 
 function shadowPlanLines(part) {
   const activity = span(part.activityDays);
   if (part.mode === 'skipped') return [`shadow log  not searched (--no-shadow)${activity ? `: the player's days are ${activity}` : ''}`];
   if (part.mode === 'undated') return [`shadow log  not searched: ${part.undated} session(s) or event(s) of theirs carry no date`];
   if (part.mode === 'too-long') return [`shadow log  not searched: the activity spans more than ${SHADOW_DAYS_MAX} days`];
-  if (part.mode === 'no-days') return ['shadow log  not searched: no activity dates, no checkpoint on this machine and no --days (an earlier receipt or manifest names the days)'];
+  if (part.mode === 'no-days') return [part.closed ? 'shadow log  not searched: no activity dates, no checkpoint on this machine since the close above, and no --days' : 'shadow log  not searched: no activity dates, no checkpoint on this machine and no --days (an earlier receipt or manifest names the days)'];
   if (part.mode === 'none-ran' || part.mode === 'none-ran-days') return [NONE_RAN_LINE];
   const { shadow, days } = part;
   const out = [`shadow log  ${shadow.listed} file(s) on ${days.length} day(s), ${span(days)}`];
@@ -389,7 +412,10 @@ const ANCHOR = Object.freeze(['events', 'sessions']);
 const ANCHOR_LABELS = STORES.filter((s) => ANCHOR.includes(s.key)).map((s) => s.label).join(' and ');
 const storesOf = (plan, keep) => ({ ...plan, stores: plan.stores.filter((s) => keep(s.key)) });
 
-const NO_DAYS_HELD = 'the shadow log, not searched: nothing of theirs is left to date it, and this machine holds no checkpoint of their removal (run the same command on the machine that ran their first removal; if that cannot be done, give the days an earlier receipt names with --days, then bring the receipts to a session)';
+// "this removal": a player let back in and removed again has an earlier removal, whose machine and receipts are not
+// this one's (refuter K)
+const NO_DAYS_HELD = 'the shadow log, not searched: nothing of theirs is left to date it, and this machine holds no checkpoint of this removal (run the same command on the machine that ran this removal\'s first --go; if that cannot be done, give the days a receipt of this removal names with --days, then bring the receipts to a session)';
+const CLOSED_HELD = (closed) => `the shadow log, not searched: nothing of theirs is left to date it, and ${CLOSED_LINE(closed)}. If the request you are answering came before that time, that removal answered it; if after, run the same command on the machine that ran this removal's first --go, or bring the receipts to a session`;
 
 /** What a run that is not clean (cleanOf) still holds back, in words: never empty. */
 function stillHeldOf({ plan, leftBy, part, shadowCount, anchorKept }) {
@@ -401,7 +427,7 @@ function stillHeldOf({ plan, leftBy, part, shadowCount, anchorKept }) {
   if (part.keepStores) out.push(`the stores, kept until the shadow log is searched on every one of the player's days${activity ? ` (${activity})` : ''}`);
   if (anchorKept) out.push(`${ANCHOR_LABELS}, kept so that the same command run again still dates the shadow log`);
   if (part.mode === 'skipped') out.push('the shadow log, not searched (--no-shadow): run the same command again without --no-shadow (if it is refused, or cannot date the shadow log, bring the receipts to a session)');
-  if (part.mode === 'no-days') out.push(NO_DAYS_HELD);
+  if (part.mode === 'no-days') out.push(part.closed ? CLOSED_HELD(part.closed) : NO_DAYS_HELD);
   if (part.byHand) out.push(`the shadow log on any day outside ${span(part.days)}: these days were given by hand, and no run can check them (bring the receipts to a session)`);
   // a run that read a window kept it in its checkpoint before its first delete: the same command run again is dated
   const again = part.byHand ? `run again with --days ${span(part.days)}` : 'run the same command again';
@@ -412,7 +438,7 @@ function stillHeldOf({ plan, leftBy, part, shadowCount, anchorKept }) {
   return out;
 }
 
-function receiptLines({ uid, target, startedAt, endedAt, plan, deleted, leftBy, part, shadowDeleted, shadowCount, clean, stillHeld, checkpointPath, receiptPath }) {
+function receiptLines({ uid, target, startedAt, endedAt, plan, deleted, leftBy, part, shadowDeleted, shadowCount, clean, stillHeld, checkpointPath, closePath, receiptPath }) {
   const out = [`player removal: RECEIPT`, `player      ${uid}`, `database    ${target}`, `started     ${startedAt}`, '', `${pad('store', 34)}${num('found')}${num('deleted', 9)}${num('left')}`];
   for (const s of plan.stores) out.push(`${pad(s.label, 34)}${num(s.found.length)}${num(deleted[s.key], 9)}${num(leftBy[s.key])}`);
   if (part.mode === 'searched') {
@@ -428,6 +454,7 @@ function receiptLines({ uid, target, startedAt, endedAt, plan, deleted, leftBy, 
   }
   out.push('', LEDGER_LINE);
   if (checkpointPath) out.push('', `checkpoint  ${checkpointPath} (keep this folder: the same command run again reads the player's days from it)`);
+  if (closePath) out.push(`closed      ${closePath} (this removal is closed on this machine: a later run finds 0 and names this file)`);
   out.push('', `ended       ${endedAt}`);
   out.push(clean ? 'left: 0' : `left: ${stillHeld.join('; ')}.`);
   if (receiptPath) out.push(`receipt     ${receiptPath}`);
@@ -449,22 +476,27 @@ export async function runCommand(parsed, deps) {
     print(`REFUSED  ${targetProblem}. Nothing was read.`);
     return EXIT.REFUSED;
   }
-  // this machine's checkpoints of earlier runs, only this uid's by name, each checked whole before the database is read
-  const checkpoints = [];
+  // this machine's checkpoints and closes of earlier runs, oldest first, only this uid's by name, each checked whole
+  // before the database is read
+  const records = [];
   const badCheckpoints = [];
   for (const r of await deps.readCheckpoints(uid)) {
     const why = checkpointProblemOf(r.body, uid);
-    if (why) badCheckpoints.push(`REFUSED  ${r.path}: a file named as this player's checkpoint that ${why}. Nothing was read from the database. Bring this line to a session.`);
-    else checkpoints.push({ path: r.path, window: r.body.window, noneRan: r.body.noneRan });
+    if (why) badCheckpoints.push(`REFUSED  ${r.path}: a file named as this player's checkpoint or close that ${why}. Nothing was read from the database. Bring this line to a session.`);
+    else records.push({ ...r.body, path: r.path });
   }
   if (badCheckpoints.length) {
     for (const line of badCheckpoints) print(line);
     return EXIT.REFUSED;
   }
+  // only the checkpoints kept since the last close date this run (refuter K)
+  const lastClose = records.findLastIndex((r) => r.kind === CLOSE_KIND);
+  const closed = lastClose >= 0 ? { path: records[lastClose].path, at: records[lastClose].at } : null;
+  const checkpoints = records.slice(lastClose + 1).filter((r) => r.kind === CHECKPOINT_KIND).map((r) => ({ path: r.path, window: r.window, noneRan: r.noneRan }));
   const db = await deps.getDb();
   const startedAt = now();
   const plan = await planFirestore(db, uid);
-  const part = await shadowPartOf(parsed, plan, uid, deps, checkpoints);
+  const part = await shadowPartOf(parsed, plan, uid, deps, checkpoints, closed);
   const mode = parsed.go ? 'go' : 'plan';
   const manifestPath = deps.writeRecord(`${mode}-manifest`, manifestOf({ uid, at: startedAt, mode, target: deps.target, plan, part, checkpoints }));
   for (const line of planLines({ uid, at: startedAt, mode, target: deps.target, plan, part, manifestPath })) print(line);
@@ -524,8 +556,11 @@ export async function runCommand(parsed, deps) {
     left: clean ? 0 : stillHeld,
   };
   const receiptPath = deps.writeRecord('receipt', receipt);
+  // a clean run closes the removal on this machine before it says "left: 0", so that no checkpoint kept before the close
+  // dates a later run (refuter K). A close that cannot be written fails the run; the same command run again closes it
+  const closePath = clean ? deps.writeRecord(closeRecordOf(uid), { kind: CLOSE_KIND, uid, at: endedAt, receipt: receiptPath }) : null;
   print('');
-  for (const line of receiptLines({ uid, target: deps.target, startedAt, endedAt, plan, deleted, leftBy, part, shadowDeleted, shadowCount, clean, stillHeld, checkpointPath, receiptPath })) print(line);
+  for (const line of receiptLines({ uid, target: deps.target, startedAt, endedAt, plan, deleted, leftBy, part, shadowDeleted, shadowCount, clean, stillHeld, checkpointPath, closePath, receiptPath })) print(line);
   return clean ? EXIT.DONE : EXIT.LEFT;
 }
 
@@ -534,7 +569,17 @@ function writeLocalRecord(kind, body, at = new Date()) {
   const stamp = at.toISOString().replace(/[:.]/g, '-');
   const rel = `${OUT_DIR}/${stamp}-${kind}.json`;
   mkdirSync(path.join(ROOT, OUT_DIR), { recursive: true });
-  writeFileSync(path.join(ROOT, rel), `${JSON.stringify(body, null, 2)}\n`, 'utf8');
+  // whole or not at all (refuter K: K-3): written to a file whose name no reader matches (it ends .tmp), flushed to the
+  // disk, then renamed into place
+  const file = path.join(ROOT, rel);
+  const fd = openSync(`${file}.tmp`, 'w');
+  try {
+    writeSync(fd, `${JSON.stringify(body, null, 2)}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(`${file}.tmp`, file);
   return rel;
 }
 
@@ -550,7 +595,7 @@ export async function runCli(argv, {
 } = {}) {
   // the checkpoints are read where the records are written: both this machine's folder, or both handed in, never one
   // of each (a test that hands in its writer must never read the real folder)
-  if ((writeRecord === writeLocalRecord) !== (readCheckpoints === readLocalCheckpoints)) {
+  if (typeof writeRecord !== 'function' || typeof readCheckpoints !== 'function' || (writeRecord === writeLocalRecord) !== (readCheckpoints === readLocalCheckpoints)) {
     print('FAILED: writeRecord and readCheckpoints are handed in together, or neither is. Nothing was read.');
     return EXIT.FAILED;
   }
