@@ -8,8 +8,9 @@ Flash's approval of R-7.
 The commits, oldest first: `4b3bc63bc` the rules, the intervals, the request model and the three shared additions;
 `75ebe23d7` and `0c4b545be` replay rows; `78b5bbc20` the review's fixes (lenses A to D); `017242b95` lens E's fixes and
 rows; `68a9eb89d` the refuter's fixes, after which no code changed; `8b65175d1` two rows for the battery's one surviving
-plant (tests only, §8); then these two records, and a merge of main at `f80aa9163` (pull request 1204:
-`.claude/settings.json` and two lines of `CLAUDE.md`; it touches no file of this branch).
+plant (tests only, §8); then these two records; a merge of main at `f80aa9163` (pull request 1204:
+`.claude/settings.json` and two lines of `CLAUDE.md`; it touches no file of this branch); and the suite's result in §1
+and §8.
 
 No model call, no search, no network, no vendor call, no read of the live database: $0. The earnings read is injected
 in every test. No store, no handler, no schedule entry, no change to `vercel.json`, the rules file or the allowlist: those
@@ -23,7 +24,7 @@ Each claim is marked VERIFIED (a row, a command or a count shown here checked it
 |---|---|
 | Session 1 built | Yes: the rules, the intervals, the request model, the replay with the go's six additions, and the three pure shared additions (R-13). No store, no handler, no schedule entry |
 | The number first (§7) | A plan with three peers: **4.33 to 4.67** wakes (paid checks) per 21 sessions; with none: **4.33**. At five followed plans and about $3 per player per month, one check can cost at most about **$0.13 to $0.14** |
-| The full suite (Linux, the merge commit) | See §8 |
+| The full suite (Linux, the merge with main `f0e2de84a`) | **Exit 0.** Test files: 1883 passed, 16 skipped (1899). Rows: 47816 passed, 231 skipped (48047). §8 |
 | The switch-off check | Not in session 1: there is no job and no switch yet (session 2) |
 | No plan changed, no event written | VERIFIED: the decision writes only wake documents and request records, on every replayed night (replay row "rule 5"; plants M09, M10); `planWakes/` imports nothing from `ideaEvents/` or `ideaPlans/`, and neither changes (§8) |
 | The allowlist diff, whole | Empty: session 1 adds no write site (`compositionProtectedStoresAllowlist.json` unchanged) |
@@ -362,7 +363,7 @@ otherwise. All VERIFIED: each was run, and the numbers are the run's.
 
 | Check | Result |
 |---|---|
-| The full suite, Linux | RUN AFTER THIS COMMIT, on the merge with main: its result is the next commit's |
+| The full suite, Linux | On the merge with main, `f0e2de84a`: WSL, Node 20.20.2, `TZ=UTC`, 8 workers, under the suite lock, 5:18 to 5:26 PM US Central. **Exit 0.** Test files: 1883 passed, 16 skipped (1899). Rows: 47816 passed, 231 skipped (48047). The run holds every file of `planWakes/` (183 rows), the peer map's census, the protected-store scan and the route's parity test; no file failed |
 | This build's rows (Windows) | `planWakes/`: 8 files, 183 rows pass. With the peer map's census, the form's schedule and market tests, the gate's tests and the route's parity test: 20 files, 447 rows pass |
 | The form's own tests (R-4 (1)) | `formMarket.test.js` and `formSchedule.test.js` are untouched (`git diff e4d3f072a 8b65175d1` lists neither) and pass |
 | The six saved sittings (R-4 (1)) | The free replay of the six saved sittings, on main and on the branch: **304 of 304 forms the same**, none differ, none missing (64 + 5 × 48). It ran on a branch tree whose `formSchedule.js`, `formMarket.js`, `gate.js` and `api/forge/shared-research.js` are byte for byte those of `8b65175d1` (`cmp`); nothing else the branch changes is imported outside `planWakes/` and its tests. The replay mocks `formMarket.js` whole (§5) |
@@ -370,7 +371,7 @@ otherwise. All VERIFIED: each was run, and the numbers are the run's.
 | The battery of planted bugs | 107 plants: the builder's 73 (M01 to M73) and lens E's 34. On `68a9eb89d`: the control run 285 of 285 green, 105 killed, two survived. **M43** (R-4's test skipped when a withdrawn wake is reinstated) survived because a heads-up reinstated ahead of its session is tested again when it opens. Only a date back on its own night, or late, skipped the test and paid a third check. Two rows now hold both cases (`8b65175d1`). On that commit the control run is 287 of 287 green, and M43 is killed by both rows. **M52** is equivalent: the read gate R-7's letter put on the line before it (`68a9eb89d`) leaves its change nothing to change, and M69 holds that rule. Every plant was restored byte for byte, checked by SHA-256. Final: **106 of 107 killed, one equivalent** |
 | The refuter's fuzz, on the final code | 40 seeds × 8 modes, 320 walks on `68a9eb89d`: no hard check fired. One `two_rewakes_within_10` (in the two-period mode): its re-wakes repeat two different periods, which the letter allows (review record) |
 | Lint | `eslint api/_utils/planWakes`: no problem. `lint:gate` (the whole repository, the gate's config, no warning allowed): exit 0 |
-| The build | `vite build` of main (`e4d3f072a`) and of `8b65175d1`, in one tree: 129 files each, **byte for byte the same**, maps included. Control: two Tailwind classes written into a comment in `planWakes/rules.js` reached the CSS and renamed the chunks, so the build does read `api/`. The pushed head against main at `f80aa9163`: the next commit's |
+| The build | `vite build` of main (`e4d3f072a`) and of `8b65175d1`, in one tree: 129 files each, **byte for byte the same**, maps included. Control: two Tailwind classes written into a comment in `planWakes/rules.js` reached the CSS and renamed the chunks, so the build does read `api/`. Then the merge with main (`f0e2de84a`) and main at `f80aa9163`, in one tree: 129 files each, byte for byte the same. The commit after the merge changes only these two records, under `docs/`, which the CSS does not read (`src/index.css`: `@source not "../docs"`) |
 | Protected files | `git diff e4d3f072a 8b65175d1` lists nothing in `vercel.json`, `firestore.rules`, `firestore.indexes.json`, `api/_utils/compositionProtectedStoresAllowlist.json`, `api/_utils/ideaEvents/`, `api/_utils/ideaPlans/` or `api/cron/` |
 | No network, no store, no clock | The source files of `planWakes/` import only each other, `node:crypto`, the market calendar, `formSchedule.js`, `session.js` and `idValidation.js`. None holds a `fetch`, a store handle, an environment read or a clock read (a search of the six files; the only hits are comments naming `ideaEvents` and `ideaPlans`) |
 | Cost | $0: no model call, no search, no vendor call, no read of the live database. The earnings read is injected in every row |
