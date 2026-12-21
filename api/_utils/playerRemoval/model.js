@@ -177,3 +177,32 @@ export function chunksOf(list, size = BATCH_MAX) {
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
+
+/** The longest failure line the command prints. */
+export const ERROR_LINE_MAX = 200;
+/** Error classes the failure line may name; any other name prints as `Error` (a name is never trusted as text). */
+const ERROR_CLASSES = Object.freeze(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'ApiError', 'GoogleError', 'FirebaseError', 'FirebaseAppError']);
+
+/**
+ * The command's failure line for any thrown value (review P-1): its class from a fixed list, and its message with key
+ * blocks, addresses, paths and id-like tokens taken out, bounded to ERROR_LINE_MAX. An SDK's message carries the
+ * server's own text (a storage 403 can name the calling service account), so it is never printed as it came. The same
+ * patterns as the film room census's failure line (scripts/census-film-room-b1.mjs censusErrorLine), kept here because
+ * that module's imports reach a database client.
+ */
+export function errorLineOf(err) {
+  const errorLike = typeof err === 'function' || (err !== null && typeof err === 'object');
+  let name = 'Error';
+  try { if (errorLike && ERROR_CLASSES.includes(err.name)) name = err.name; } catch { name = 'Error'; }
+  let text = '';
+  try { text = String(errorLike ? err.message ?? '' : err ?? ''); } catch { text = ''; }
+  text = text
+    .replace(/-----BEGIN[\s\S]*?(?:-----END[^-]*-----|$)/g, '[key]')
+    .replace(/[^\s@]+@[^\s@]+/g, '[address]')
+    .replace(/\S*\/\S*/g, '[path]')
+    .replace(/[A-Za-z0-9_-]{8,}/g, (t) => ((/[0-9]/.test(t) && /[A-Za-z]/.test(t)) || (t.length >= 12 && /[a-z]/.test(t) && /[A-Z]/.test(t)) || /^[0-9]{9,}$/.test(t) ? '[id]' : t))
+    .replace(/\s+/g, ' ')
+    .trim();
+  const line = text ? `${name}: ${text}` : name;
+  return line.length > ERROR_LINE_MAX ? `${line.slice(0, ERROR_LINE_MAX - 3)}...` : line;
+}

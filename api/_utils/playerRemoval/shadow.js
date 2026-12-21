@@ -12,7 +12,8 @@
 // pilot's: this removal counts them, by their gameMode code, and leaves them (the game side is report only). It deletes
 // a file only when every line in it is this player's research line (`userId` equal to the uid AND `gameMode`
 // 'shared_research'). A file holding a line of someone else's beside one of this player's is never deleted, and refuses
-// the removal until someone looks at it. A file that cannot be read is counted and left: a second run reads it again.
+// the removal until someone looks at it. A file that cannot be read refuses the removal too (review S-1): the stores that
+// date the shadow log are deleted with it, so a file left unread would never be searched again.
 //
 // The bucket is handed in (the storage client on the founder's machine, or a test double). The lines are parsed in
 // memory and never printed, logged or kept: only file names, counts and gameMode codes leave this module.
@@ -110,7 +111,7 @@ export async function planShadow(bucket, uid, days, { readMax = SHADOW_READ_MAX,
   const files = await listShadowFiles(bucket, days);
   const perDay = Object.fromEntries(days.map((d) => [d, 0]));
   for (const f of files) perDay[f.day] += 1;
-  const base = { days: [...days], listed: files.length, perDay, overCap: false, research: [], game: [], mixed: [], unreadable: [], modes: {} };
+  const base = { days: [...days], listed: files.length, names: files.map((f) => f.name), perDay, overCap: false, research: [], game: [], mixed: [], unreadable: [], modes: {} };
   if (files.length > readMax) return { ...base, overCap: true, readMax };
   const kinds = await inPool(files, readAtOnce, async (f) => {
     try {
@@ -144,8 +145,25 @@ export async function deleteShadowFiles(found) {
   return deleted;
 }
 
-/** How many of these files still exist. */
-export async function shadowLeftOf(found) {
-  const exists = await inPool(found, READ_AT_ONCE, async (f) => (await f.file.exists())[0] === true);
-  return exists.filter(Boolean).length;
+/**
+ * The recount after the deletes (review S-3): the plan's days listed again. `left` is the plan's research files still
+ * there; `late` the files listed since the plan that are this player's research lines, or that hold their line beside
+ * another's, or that cannot be read (any of them may be theirs). A file from the game is not counted: it is kept.
+ */
+export async function recountShadow(bucket, uid, plan, { readAtOnce = READ_AT_ONCE } = {}) {
+  const now = await listShadowFiles(bucket, plan.days);
+  const listed = new Set(plan.names);
+  const research = new Set(plan.research.map((f) => f.name));
+  const left = now.filter((f) => research.has(f.name)).length;
+  const fresh = now.filter((f) => !listed.has(f.name));
+  const kinds = await inPool(fresh, readAtOnce, async (f) => {
+    try {
+      const [buf] = await f.file.download();
+      return classifyShadowText(Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf), uid).kind;
+    } catch {
+      return 'unreadable';
+    }
+  });
+  const late = kinds.filter((k) => k === 'research' || k === 'mixed' || k === 'unreadable').length;
+  return { left, late };
 }

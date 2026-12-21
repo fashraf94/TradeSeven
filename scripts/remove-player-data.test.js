@@ -2,15 +2,18 @@
 //
 // The founder's command to remove one invited player's data (remove-player-data.mjs), run through runCli with a
 // database double and a storage double handed in: never the real command, never an environment file, never a network.
-// The arguments, the uid gate before anything is read, the plan that deletes nothing, the removal and its receipt, the
-// refusals, the shadow log first, a crash and the run after it, a late write (left), and no player's words in anything
-// it prints or writes.
+// The arguments, the uid gate and the emulator gate before anything is read, the plan that deletes nothing, the removal
+// and its receipt, the refusals, the shadow log first and searched by default, when "left: 0" may be printed, a crash
+// and the run after it, a late write and a late line (left), the failure line, and no player's words in anything it
+// prints or writes.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
-import { runCli, parseArgs, manifestOf, isDirectRun, EXIT, USAGE, OUT_DIR } from './remove-player-data.mjs';
+import {
+  runCli, parseArgs, manifestOf, isDirectRun, emulatorProblemOf, shadowCredentialsOf, EXIT, USAGE, OUT_DIR, EMULATOR_VARIABLES,
+} from './remove-player-data.mjs';
 import { planFirestore } from '../api/_utils/playerRemoval/firestore.js';
 import { SHADOW_PREFIX, SHADOW_READ_MAX } from '../api/_utils/playerRemoval/shadow.js';
 import { STORES } from '../api/_utils/playerRemoval/model.js';
@@ -22,9 +25,12 @@ const B = 'Yz9PlayerBbbbbbbbbbbbbbbbbb2';
 const EVERY_A = Object.keys(pilotSeed(A, 'a')).sort();
 const EVERY_B = Object.keys(pilotSeed(B, 'b')).sort();
 const DAY = '2026-12-19';
+const DAYS = `${DAY}..${DAY}`;
+const TARGET = 'the test double';
 const file = (day, name) => `${SHADOW_PREFIX}${day}/${name}.jsonl`;
 const researchLine = (uid) => shadowLine({ userId: uid, gameMode: 'shared_research', battleId: null, validationNotes: [PLAYER_WORDS] });
 const gameLine = (uid, gameMode) => shadowLine({ userId: uid, gameMode, userMessage: PLAYER_WORDS });
+const lastLine = (w) => w.printed.filter((l) => l.startsWith('left: '));
 
 /** A run's world: the two doubles, what was printed, what was written, and the deps that hand them in. */
 function world({ seed, files = {}, trace = null } = {}) {
@@ -37,6 +43,7 @@ function world({ seed, files = {}, trace = null } = {}) {
     getDb: vi.fn(async () => db),
     getBucket: vi.fn(async () => bucket),
     loadEnv: vi.fn(async () => {}),
+    target: TARGET,
     now: () => `2026-12-21T12:00:0${(tick += 1) % 10}.000Z`,
     print: (s) => printed.push(String(s)),
     writeRecord: vi.fn((kind, body) => { records.push({ kind, body: JSON.parse(JSON.stringify(body)) }); return `${OUT_DIR}/run-${kind}.json`; }),
@@ -46,21 +53,24 @@ function world({ seed, files = {}, trace = null } = {}) {
 }
 const run = (w, argv, extra = {}) => runCli(argv, { ...w.deps, ...extra });
 const UID = ['--uid', A, '--confirm-uid', A];
+const receiptOf = (w) => w.records.findLast((r) => r.kind === 'receipt').body;
 
 describe('the arguments', () => {
   it('the known flags, each once', () => {
-    expect(parseArgs([...UID])).toMatchObject({ uid: A, confirmUid: A, go: false, shadow: false, days: null, help: false });
-    expect(parseArgs([...UID, '--go', '--shadow', '--days', '2026-12-18..2026-12-19'])).toMatchObject({ go: true, shadow: true, daysList: ['2026-12-18', '2026-12-19'] });
+    expect(parseArgs([...UID])).toMatchObject({ uid: A, confirmUid: A, go: false, noShadow: false, days: null, help: false });
+    expect(parseArgs([...UID, '--go', '--days', '2026-12-18..2026-12-19'])).toMatchObject({ go: true, noShadow: false, daysList: ['2026-12-18', '2026-12-19'] });
+    expect(parseArgs([...UID, '--go', '--no-shadow'])).toMatchObject({ go: true, noShadow: true });
     expect(parseArgs(['-h']).help).toBe(true);
   });
   it.each([
     ['an unknown flag', [...UID, '--force'], /^unknown argument "--force"$/],
+    ['the retired --shadow', [...UID, '--shadow'], /^unknown argument "--shadow"$/],
     ['a flag twice', [...UID, '--go', '--go'], /^--go is given twice$/],
     ['the uid twice', ['--uid', A, '--uid', A, '--confirm-uid', A], /^--uid is given twice$/],
     ['a flag without its value', ['--uid', '--confirm-uid', A], /^--uid needs a value$/],
     ['a value at the end', ['--uid'], /^--uid needs a value$/],
-    ['--days without --shadow', [...UID, '--days', '2026-12-18..2026-12-19'], /give --shadow with it/],
-    ['--days that are not days', [...UID, '--shadow', '--days', 'last week'], /^days: give two UTC days/],
+    ['--days with --no-shadow', [...UID, '--no-shadow', '--days', '2026-12-18..2026-12-19'], /leave out --no-shadow/],
+    ['--days that are not days', [...UID, '--days', 'last week'], /^days: give two UTC days/],
     ['a bare word', [...UID, 'go'], /^unknown argument "go"$/],
   ])('%s is refused, saying why', (_, argv, why) => {
     expect(() => parseArgs(argv)).toThrow(why);
@@ -105,43 +115,121 @@ describe('the uid gate: nothing is read for a missing, mismatched, misshapen or 
   });
 });
 
-describe('the plan: it reads, prints a row per store, writes a manifest of paths, and deletes nothing', () => {
-  it('one row per store with its count, the activity, the manifest; exit 0, nothing deleted', async () => {
+describe('the emulator gate: the live run never reads an emulator (review P-2)', () => {
+  it('emulatorProblemOf names each setting by name, never its value', () => {
+    expect(EMULATOR_VARIABLES).toEqual(['FIRESTORE_EMULATOR_HOST', 'STORAGE_EMULATOR_HOST']);
+    expect(emulatorProblemOf({})).toBeNull();
+    expect(emulatorProblemOf({ FIRESTORE_EMULATOR_HOST: '', STORAGE_EMULATOR_HOST: '  ' })).toBeNull();
+    const one = emulatorProblemOf({ FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' });
+    expect(one).toMatch(/^FIRESTORE_EMULATOR_HOST is set \(the value is not printed\): this command removes live data only/);
+    expect(one).not.toContain('127.0.0.1');
+    expect(emulatorProblemOf({ FIRESTORE_EMULATOR_HOST: 'h:1', STORAGE_EMULATOR_HOST: 'h:2' })).toMatch(/^FIRESTORE_EMULATOR_HOST and STORAGE_EMULATOR_HOST are set/);
+  });
+  it('a problem refuses after the environment is loaded and before the database or the bucket is opened', async () => {
     const w = world();
+    expect(await run(w, [...UID, '--go'], { targetProblem: () => 'FIRESTORE_EMULATOR_HOST is set (the value is not printed): x' })).toBe(EXIT.REFUSED);
+    expect(w.printed).toEqual(['REFUSED  FIRESTORE_EMULATOR_HOST is set (the value is not printed): x. Nothing was read.']);
+    expect(w.deps.loadEnv).toHaveBeenCalledTimes(1);
+    expect(w.deps.getDb).not.toHaveBeenCalled();
+    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.deps.writeRecord).not.toHaveBeenCalled();
+  });
+  it('the plan and the receipt name the database they read', async () => {
+    const w = world();
+    await run(w, [...UID, '--go']);
+    expect(w.printed.filter((l) => l.startsWith('database    '))).toEqual([`database    ${TARGET}`, `database    ${TARGET}`]);
+    expect(w.records.map((r) => r.body.target)).toEqual([TARGET, TARGET]);
+  });
+});
+
+describe('the plan: it reads, prints a row per store and the shadow log, writes a manifest of paths, and deletes nothing', () => {
+  it('one row per store with its count, the activity, the shadow log searched by default, the manifest; exit 0, nothing deleted', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A) } });
     const before = w.db.paths();
     expect(await run(w, UID)).toBe(EXIT.DONE);
     expect(w.db.calls.commits).toEqual([]);
     expect(w.db.paths()).toEqual(before);
+    expect(w.bucket.calls.deletes).toEqual([]);
     const t = w.text();
     expect(t).toContain('player removal: PLAN (nothing is deleted)');
     for (const s of STORES) expect(t).toMatch(new RegExp(`^${s.label.replace(/[{}/]/g, '\\$&')}\\s+\\d+$`, 'm'));
     expect(t).toMatch(/^total\s+16$/m);
+    expect(t).not.toContain('NOTHING FOUND');
     expect(t).toContain('activity    first 2026-12-19T09:30:00.000Z, last 2026-12-19T16:00:00.000Z');
-    expect(t).toContain('shadow log  not searched: add --shadow to search the 1 day(s) 2026-12-19 to 2026-12-19');
+    expect(t).toContain(`shadow log  1 file(s) on 1 day(s), ${DAYS}`);
+    expect(t).toContain('this player\'s research lines: 1 file(s) (deleted with --go)');
     expect(t).toContain(`manifest    ${OUT_DIR}/run-plan-manifest.json`);
     expect(t).toContain('PLAN ONLY: nothing was deleted. To delete, run the same command with --go.');
-    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.bucket.calls.lists).toEqual([`${SHADOW_PREFIX}${DAY}/`]);
   });
-  it('the manifest: paths only, every one of A\'s and none of B\'s; no field\'s value', async () => {
-    const w = world();
+  it('the manifest: paths and file names only, every one of A\'s and none of B\'s; no field\'s value', async () => {
+    const w = world({ files: { [file(DAY, 'a1')]: researchLine(A), [file(DAY, 'b1')]: researchLine(B) } });
     await run(w, UID);
     expect(w.records.map((r) => r.kind)).toEqual(['plan-manifest']);
     const m = w.records[0].body;
-    expect(Object.keys(m).sort()).toEqual(['activity', 'anomalies', 'at', 'kind', 'mode', 'shadow', 'stores', 'uid']);
+    expect(Object.keys(m).sort()).toEqual(['activity', 'anomalies', 'at', 'kind', 'mode', 'shadow', 'stores', 'target', 'uid']);
     expect(m.stores.flatMap((s) => s.paths).sort()).toEqual(EVERY_A);
     for (const s of m.stores) expect(Object.keys(s).sort()).toEqual(['paths', 'store']);
+    expect(m.shadow).toMatchObject({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, listed: 2, research: [file(DAY, 'a1')] });
     const json = JSON.stringify(m);
     for (const p of EVERY_B) expect(json).not.toContain(p);
+    expect(json).not.toContain(file(DAY, 'b1'));
     for (const value of [PLAYER_WORDS, 'following', 'settled', '1200', 'paid_calls_stopped']) expect(json).not.toContain(value);
   });
-  it('manifestOf keeps nothing but paths, codes and dates, whatever a plan entry carries', () => {
+  it('manifestOf keeps nothing but paths, names, codes and dates, whatever a plan entry carries', () => {
     const plan = { stores: [{ label: 'x', found: [{ path: 'x/1', ref: { secret: PLAYER_WORDS }, owner: A, updateTime: { v: 1 } }] }], anomalies: [], window: null };
-    expect(JSON.stringify(manifestOf({ uid: A, at: 't', mode: 'plan', plan, shadow: null }))).not.toContain(PLAYER_WORDS);
+    const part = { mode: 'searched', activityDays: [], days: [DAY], covers: true, shadow: { listed: 1, overCap: false, research: [{ name: 'f', file: { secret: PLAYER_WORDS } }], game: [], mixed: [], unreadable: [] } };
+    for (const p of [part, null]) expect(JSON.stringify(manifestOf({ uid: A, at: 't', mode: 'plan', target: 'x', plan, part: p }))).not.toContain(PLAYER_WORDS);
+  });
+  it('an id with nothing anywhere: NOTHING FOUND, and no "left: 0" from a removal of nothing (review R-3)', async () => {
+    const Z = 'Zz0PlayerNobodyyyyyyyyyyyyy3';
+    const w = world();
+    expect(await run(w, ['--uid', Z, '--confirm-uid', Z])).toBe(EXIT.DONE);
+    expect(w.text()).toMatch(/^total\s+0$/m);
+    expect(w.text()).toContain('NOTHING FOUND for this id in any store.');
+    expect(w.text()).toContain('On a first run, stop: the id is wrong, or this is not the live database.');
+    w.printed.length = 0;
+    expect(await run(w, ['--uid', Z, '--confirm-uid', Z, '--go'])).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+  });
+});
+
+describe('the notice: accepted before anything else, so a first plan without it is the wrong id or the wrong database (review R-3)', () => {
+  it('documents but no notice: the plan says NO NOTICE and how to read it; with the notice, it says nothing', async () => {
+    const seed = pilotSeed(A, 'a');
+    delete seed[`playerNotices/${A}`];
+    const w = world({ seed });
+    expect(await run(w, UID)).toBe(EXIT.DONE);
+    expect(w.text()).toContain('NO NOTICE for this id: an invited player accepts it before anything else is written. After an earlier removal of it, that is expected. On a first run, stop: the id is wrong, or this is not the live database.');
+    expect(w.text()).not.toContain('NOTHING FOUND');
+    const ok = world();
+    await run(ok, UID);
+    expect(ok.text()).not.toContain('NO NOTICE');
+  });
+  it('after a crash that deleted the notice first, the rerun says NO NOTICE and finishes', async () => {
+    const w = world();
+    w.db.hooks.failCommitAt = 2;
+    expect(await run(w, [...UID, '--go'], { batchSize: 1 })).toBe(EXIT.FAILED);
+    expect(w.db.has(`playerNotices/${A}`)).toBe(false);
+    w.db.hooks.failCommitAt = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).toContain('NO NOTICE for this id');
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a --go run says at its head that the deletes follow the plan; a plan says nothing is deleted', async () => {
+    const w = world();
+    await run(w, UID);
+    expect(w.printed[0]).toBe('player removal: PLAN (nothing is deleted)');
+    w.printed.length = 0;
+    await run(w, [...UID, '--go']);
+    expect(w.printed[0]).toBe('player removal: PLAN for --go (the deletes follow it)');
+    expect(w.text()).not.toContain('PLAN (nothing is deleted)');
   });
 });
 
 describe('--go: deletes what a fresh plan finds, counts again, and prints a receipt', () => {
-  it('every document of A\'s gone, B\'s and the app-wide counter the same; found, deleted and left per store; left: 0', async () => {
+  it('every document of A\'s gone, B\'s and the app-wide counter the same; found, deleted and left per store; the shadow log\'s row and days; left: 0', async () => {
     const w = world();
     const keep = Object.fromEntries([...EVERY_B, 'sharedResearchQuota/_global'].map((p) => [p, w.db.raw(p)]));
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
@@ -151,33 +239,44 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(t).toContain('player removal: RECEIPT');
     expect(t).toMatch(/^playerSpend\/\{uid\}\/ops\s+2\s+2\s+0$/m);
     expect(t).toMatch(/^sharedResearchSessions\s+2\s+2\s+0$/m);
-    expect(t).toMatch(/^shadow log\s+not searched \(run with --shadow\)$/m);
+    expect(t).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
+    expect(t).toContain(`shadow days ${DAYS}`);
     expect(t).toContain('playerSpend: deleting the player\'s ledger resets their month');
     expect(t).toMatch(/^started {5}2026-12-21T/m);
     expect(t).toMatch(/^ended {7}2026-12-21T/m);
-    expect(w.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: 0']);
+    expect(lastLine(w)).toEqual(['left: 0']);
     expect(w.records.map((r) => r.kind)).toEqual(['go-manifest', 'receipt']);
-    const receipt = w.records[1].body;
+    const receipt = receiptOf(w);
     expect(receipt.rows.every((r) => r.found === r.deleted && r.left === 0)).toBe(true);
     expect(receipt.rows.reduce((n, r) => n + r.deleted, 0)).toBe(EVERY_A.length);
+    expect(receipt).toMatchObject({ left: 0, storesKept: false, activity: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' } });
+    expect(receipt.shadow).toEqual({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 0, deleted: 0, left: 0, late: 0, gameKept: 0 });
   });
-  it('safe to run twice: a clean second run finds 0 and deletes nothing', async () => {
+  it('safe to run twice: the second run finds 0 and deletes nothing; it says "left: 0" only with the shadow log\'s days, which the first receipt keeps', async () => {
     const w = world();
     await run(w, [...UID, '--go']);
+    const days = receiptOf(w).shadow.days;
+    expect(days).toBe(DAYS);
     const commits = w.db.calls.commits.length;
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT); // no activity dates now: the shadow log cannot be searched
     expect(w.text()).toMatch(/^total\s+0$/m);
-    expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
+    expect(w.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
     expect(w.text()).toMatch(/^sharedResearchSessions\s+0\s+0\s+0$/m);
-    expect(w.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: 0']);
+    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', days, '--go'])).toBe(EXIT.DONE);
+    expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
+    expect(w.text()).toContain('days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names');
+    expect(receiptOf(w).shadow).toMatchObject({ mode: 'searched', days, byHand: true, covers: true });
+    expect(lastLine(w)).toEqual(['left: 0']);
   });
   it('a crash between batches (exit 1, run again), then the rerun finishes; nothing of B\'s touched', async () => {
     const w = world();
     const keep = Object.fromEntries(EVERY_B.map((p) => [p, w.db.raw(p)]));
     w.db.hooks.failCommitAt = 5;
     expect(await run(w, [...UID, '--go'], { batchSize: 1 })).toBe(EXIT.FAILED);
-    expect(w.text()).toContain('Run the same command again');
+    expect(w.text()).toContain('Some documents or files may already be deleted. Run the same command again');
     expect(w.db.paths().filter((p) => EVERY_A.includes(p)).length).toBe(EVERY_A.length - 4);
     w.db.hooks.failCommitAt = null;
     w.printed.length = 0;
@@ -185,6 +284,7 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
     for (const [p, raw] of Object.entries(keep)) expect(w.db.raw(p), p).toEqual(raw);
     expect(w.db.calls.deletes.filter((p) => EVERY_B.includes(p))).toEqual([]);
+    expect(lastLine(w)).toEqual(['left: 0']);
   });
   it('a late write after the deletes: the recount finds it, the receipt names the store, exit 3', async () => {
     const w = world();
@@ -193,7 +293,7 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
     expect(w.text()).toMatch(/^sharedResearchSessions\s+2\s+2\s+1$/m);
-    expect(w.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: sharedResearchSessions. Run the same command again.']);
+    expect(lastLine(w)).toEqual(['left: sharedResearchSessions. Run the same command again.']);
   });
 });
 
@@ -203,94 +303,223 @@ describe('the refusals: printed, exit 2, nothing deleted; no flag overrides them
     ['a record of another origin', { 'researchWork/rw_a_9': { userId: A, origin: 'dialogue' } }, 'a research record whose origin is not the shared research'],
     ['a document at the player\'s id whose owner is someone else', { [`playerNotices/${A}`]: { userId: B } }, 'its owner field holds someone else'],
   ])('%s', async (_, extra, line) => {
-    const w = world({ seed: { ...pilotSeed(A, 'a'), ...pilotSeed(B, 'b'), ...extra } });
+    const w = world({ seed: { ...pilotSeed(A, 'a'), ...pilotSeed(B, 'b'), ...extra }, files: { [file(DAY, 'a1')]: researchLine(A) } });
     const before = w.db.paths();
-    expect(await run(w, [...UID, '--go', '--shadow'])).toBe(EXIT.REFUSED);
-    expect(w.text()).toContain(line);
-    expect(w.text()).toMatch(/^REFUSED {2}/m);
-    expect(w.text()).toContain('Nothing was deleted.');
+    for (const argv of [[...UID, '--go'], [...UID, '--go', '--no-shadow']]) {
+      w.printed.length = 0;
+      expect(await run(w, argv)).toBe(EXIT.REFUSED);
+      expect(w.text()).toContain(line);
+      expect(w.text()).toMatch(/^REFUSED {2}/m);
+      expect(w.text()).toContain('Nothing was deleted.');
+    }
     expect(w.db.calls.commits).toEqual([]);
     expect(w.bucket.calls.deletes).toEqual([]);
     expect(w.db.paths()).toEqual(before);
   });
 });
 
-describe('--shadow: the player\'s research lines on their days, deleted first', () => {
+describe('the shadow log: searched by default on the player\'s days, deleted first; "left: 0" only after a search that covers them', () => {
   const files = () => ({
     [file(DAY, 'a1')]: researchLine(A),
     [file(DAY, 'a2')]: researchLine(A),
     [file(DAY, 'b1')]: researchLine(B),
     [file(DAY, 'ag')]: gameLine(A, 'workshop'),
     [file('2026-12-10', 'b2')]: researchLine(B),
+    [file('2026-12-18', 'a0')]: researchLine(A),
   });
   it('the plan lists and reads the days, names A\'s research files and counts the game\'s; deletes nothing', async () => {
     const w = world({ files: files() });
-    expect(await run(w, [...UID, '--shadow'])).toBe(EXIT.DONE);
+    expect(await run(w, UID)).toBe(EXIT.DONE);
     expect(w.bucket.calls.lists).toEqual([`${SHADOW_PREFIX}${DAY}/`]);
     expect(w.bucket.calls.deletes).toEqual([]);
     const t = w.text();
-    expect(t).toContain('shadow log  4 file(s) on 1 day(s), 2026-12-19 to 2026-12-19');
+    expect(t).toContain(`shadow log  4 file(s) on 1 day(s), ${DAYS}`);
     expect(t).toContain('this player\'s research lines: 2 file(s) (deleted with --go)');
     expect(t).toContain(`              ${file(DAY, 'a1')}`);
-    expect(t).toContain('this player\'s lines from the game: 1 file(s) (workshop 1): kept, not part of this removal');
+    expect(t).toContain('this player\'s lines from the game on these days: 1 file(s) (workshop 1): kept, not part of this removal');
     expect(w.records[0].body.shadow.research).toEqual([file(DAY, 'a1'), file(DAY, 'a2')]);
   });
-  it('--go deletes the shadow files before any Firestore commit; only A\'s research files go; the receipt has the shadow row', async () => {
+  it('--go deletes the shadow files before any Firestore commit; only A\'s research files on the days go; the receipt has the shadow row', async () => {
     const trace = [];
     const w = world({ files: files(), trace });
-    expect(await run(w, [...UID, '--shadow', '--go'])).toBe(EXIT.DONE);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
     expect(trace.slice(0, 2)).toEqual([`shadow:${file(DAY, 'a1')}`, `shadow:${file(DAY, 'a2')}`]);
     expect(trace.slice(2).every((e) => e.startsWith('commit:'))).toBe(true);
-    expect(w.bucket.names()).toEqual([file('2026-12-10', 'b2'), file(DAY, 'ag'), file(DAY, 'b1')]);
+    expect(w.bucket.names()).toEqual([file('2026-12-10', 'b2'), file('2026-12-18', 'a0'), file(DAY, 'ag'), file(DAY, 'b1')]);
     expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+0$/m);
     expect(w.text()).toContain('the player\'s 1 file(s) from the game on these days: kept, not part of this removal');
-    expect(w.records[1].body.shadow).toEqual({ found: 2, deleted: 2, left: 0, notRead: 0, gameKept: 1 });
-    expect(w.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: 0']);
+    expect(receiptOf(w).shadow).toEqual({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 2, deleted: 2, left: 0, late: 0, gameKept: 1 });
+    expect(w.text()).not.toContain('days given by hand');
+    expect(lastLine(w)).toEqual(['left: 0']);
   });
   it('a file holding A\'s line beside B\'s: refused whole, nothing deleted anywhere', async () => {
     const w = world({ files: { ...files(), [file(DAY, 'mx')]: `${researchLine(A)}${researchLine(B)}` } });
-    expect(await run(w, [...UID, '--shadow', '--go'])).toBe(EXIT.REFUSED);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
     expect(w.text()).toContain(`REFUSED  ${file(DAY, 'mx')}: a shadow log file holding this player's line beside someone else's`);
     expect(w.bucket.calls.deletes).toEqual([]);
     expect(w.db.calls.commits).toEqual([]);
   });
-  it('more files on the days than one sitting reads: the count printed, none read, refused', async () => {
+  it('a file that cannot be read: refused whole, nothing deleted; read again, the removal finishes (review S-1)', async () => {
+    const w = world({ files: files() });
+    const failing = makeShadowBucket(files(), { failDownload: [file(DAY, 'a2')] });
+    for (const argv of [UID, [...UID, '--go']]) {
+      w.printed.length = 0;
+      expect(await run(w, argv, { getBucket: async () => failing })).toBe(EXIT.REFUSED);
+      expect(w.text()).toContain(`REFUSED  ${file(DAY, 'a2')}: a shadow log file that could not be read.`);
+      expect(w.text()).toContain('Nothing was deleted.');
+    }
+    expect(failing.calls.deletes).toEqual([]);
+    expect(w.db.calls.commits).toEqual([]);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a2'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('more files on the days than one sitting reads: the count and the files per day printed, none read, refused', async () => {
     const many = Object.fromEntries(Array.from({ length: SHADOW_READ_MAX + 1 }, (_, i) => [file(DAY, `n${i}`), researchLine(B)]));
     const w = world({ files: many });
-    expect(await run(w, [...UID, '--shadow', '--go'])).toBe(EXIT.REFUSED);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
     expect(w.text()).toContain(`shadow log  ${SHADOW_READ_MAX + 1} file(s) on 1 day(s)`);
-    expect(w.text()).toContain(`more than one sitting reads (${SHADOW_READ_MAX}): none was read. Split the days with --days.`);
+    expect(w.text()).toContain(`more than one sitting reads (${SHADOW_READ_MAX}): none was read. Files per day:`);
+    expect(w.text()).toContain(`              ${DAY}  ${SHADOW_READ_MAX + 1}`);
+    expect(w.text()).toContain('none was read (the files per day are above). Bring this line to a session, or run with --no-shadow to remove the stores now and leave the shadow log for later (the receipt keeps its days).');
+    expect(w.text()).not.toMatch(/in parts/);
     expect(w.bucket.calls.downloads).toEqual([]);
     expect(w.db.calls.commits).toEqual([]);
+    expect(w.records[0].body.shadow.perDay).toEqual({ [DAY]: SHADOW_READ_MAX + 1 });
   });
-  it('a file that cannot be read is kept and named in the receipt: exit 3, run again', async () => {
+  it('--no-shadow removes the stores and never says "left: 0"; the shadow log\'s days are in the receipt, and --days finishes it (review S-2)', async () => {
     const w = world({ files: files() });
-    const bucket = makeShadowBucket(files(), { failDownload: [file(DAY, 'a2')] });
-    expect(await run(w, [...UID, '--shadow', '--go'], { getBucket: async () => bucket })).toBe(EXIT.LEFT);
-    expect(w.text()).toContain('could not be read: 1 file(s)');
-    expect(w.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: shadow log (1 file(s) not read). Run the same command again.']);
-    expect(bucket.has(file(DAY, 'a2'))).toBe(true);
-  });
-  it('after the stores are gone, the days are given by hand: --days', async () => {
-    const w = world({ files: files() });
-    await run(w, [...UID, '--go']); // the stores first, without the shadow log
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
+    expect(w.text()).toContain(`shadow log  not searched (--no-shadow): the player's days are ${DAYS}`);
+    expect(lastLine(w)).toEqual([`left: the shadow log, not searched (run again without --no-shadow, with --days ${DAYS}).`]);
+    expect(receiptOf(w)).toMatchObject({ shadow: { mode: 'skipped', activityDays: DAYS, found: 0 }, left: [expect.stringContaining('the shadow log, not searched')] });
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--shadow'])).toBe(EXIT.DONE);
-    expect(w.text()).toContain('shadow log  no days to search (no activity dates; give --days FROM..TO)');
-    expect(await run(w, [...UID, '--shadow', '--days', '2026-12-19..2026-12-19', '--go'])).toBe(EXIT.DONE);
+    expect(await run(w, UID)).toBe(EXIT.DONE);
+    expect(w.text()).toContain('shadow log  not searched: no activity dates and no --days (an earlier receipt or manifest names the days)');
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.DONE);
+    expect(w.text()).toContain('days given by hand');
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
     expect(w.bucket.has(file(DAY, 'b1'))).toBe(true);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a player who accepted the notice and ran no step: nothing to search in the shadow log, and left: 0', async () => {
+    const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b') }, files: files() });
+    expect(await run(w, UID)).toBe(EXIT.DONE);
+    expect(w.text()).toContain('activity    none found in the sessions and the event record');
+    expect(w.text()).toContain('shadow log  nothing to search: no session or event of theirs while the notice is still here, so no step of theirs ran');
+    expect(w.text()).not.toMatch(/NOTHING FOUND|NO NOTICE/);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.db.has(`playerNotices/${A}`)).toBe(false);
+    expect(receiptOf(w).shadow).toMatchObject({ mode: 'none-ran', covers: true, found: 0 });
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('once the notice is gone, no activity is not proof: without --days the shadow log is not searched and it is not left: 0', async () => {
+    const w = world({ seed: { [`playerSpend/${A}`]: pilotSeed(A, 'a')[`playerSpend/${A}`] }, files: files() });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).toContain('NO NOTICE for this id');
+    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+  });
+  it('--days that do not cover the player\'s activity: their files on those days go, the stores are kept, and it is not "left: 0"', async () => {
+    const w = world({ files: files() });
+    const before = w.db.paths();
+    expect(await run(w, [...UID, '--days', '2026-12-18..2026-12-18', '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).toContain(`these days do not cover the player's activity (${DAYS}): the stores are kept in this run`);
+    expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
+    expect(w.db.calls.commits).toEqual([]);
+    expect(w.db.paths()).toEqual(before);
+    expect(lastLine(w)).toEqual([`left: the stores, kept until the shadow log is searched on every one of the player's days (${DAYS}).`]);
+    expect(receiptOf(w)).toMatchObject({ storesKept: true, shadow: { covers: false, deleted: 1 } });
+  });
+  it('an activity longer than one run\'s days: refused without --days, never a crash (review S-4)', async () => {
+    const seed = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_old': { userId: A, shape: 'form', createdAt: '2025-11-01T10:00:00.000Z', updatedAt: '2025-11-01T10:00:00.000Z' } };
+    const w = world({ seed });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain('REFUSED  the shadow log: the player\'s activity spans more than 366 days. Bring this line to a session, or run with --no-shadow to remove the stores now and leave the shadow log for later (the receipt keeps its days).');
+    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.db.calls.commits).toEqual([]);
+  });
+  it('a planned file there again after its delete: the recount finds it left, not gone', async () => {
+    const w = world({ files: files() });
+    w.db.hooks.afterCommit = (n) => { if (n === 1) w.bucket.rewrite(file(DAY, 'a1'), researchLine(A)); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+1$/m);
+    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) still there; run again with --days ${DAYS}).`]);
+    expect(receiptOf(w).shadow).toMatchObject({ left: 1, late: 0 });
+  });
+  it('a line logged after the plan: the recount lists the days again and finds it; --days finishes it (review S-3)', async () => {
+    const w = world({ files: files() });
+    w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+1$/m);
+    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) logged since the plan; run again with --days ${DAYS}).`]);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+});
+
+describe('a failure: its class and a cleaned message, and whether anything may be deleted (review P-1)', () => {
+  const leaky = () => {
+    const e = new Error(`svc-reader@zzproj-census.iam.gserviceaccount.com does not have storage.objects.list access. -----BEGIN PRIVATE KEY-----\nMIIzzkey\n-----END PRIVATE KEY----- at projects/zzproj/buckets/x for ${A}`);
+    e.name = 'ApiError';
+    return e;
+  };
+  it('a failure before any delete: no address, key, path or id; "Nothing was deleted."', async () => {
+    const w = world();
+    const bucket = { getFiles: async () => { throw leaky(); } };
+    expect(await run(w, UID, { getBucket: async () => bucket })).toBe(EXIT.FAILED);
+    const failed = w.printed.filter((l) => l.startsWith('FAILED: '));
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatch(/^FAILED: ApiError: \[address\] does not have storage\.objects\.list access\. \[key\] at \[path\] for \[id\]$/);
+    for (const bad of ['svc-reader', 'gserviceaccount', 'BEGIN', 'MIIzzkey', 'projects/zzproj', A]) expect(w.text()).not.toContain(bad);
+    expect(w.text()).toContain('Nothing was deleted. If it fails the same way twice, stop and bring this line to a session.');
+    expect(w.text()).not.toContain('may already be deleted');
+  });
+  it('a failure after the deletes began: the same cleaning, and "run the same command again"', async () => {
+    const w = world();
+    w.db.hooks.afterCommit = (n) => { if (n === 1) throw leaky(); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.FAILED);
+    expect(w.text()).not.toContain('gserviceaccount');
+    expect(w.text()).toContain('Some documents or files may already be deleted. Run the same command again');
+  });
+  it('a class name that is not an error class prints as Error', async () => {
+    const w = world();
+    const bucket = { getFiles: async () => { const e = new Error('boom'); e.name = A; throw e; } };
+    await run(w, UID, { getBucket: async () => bucket });
+    expect(w.printed.filter((l) => l.startsWith('FAILED: '))).toEqual(['FAILED: Error: boom']);
+  });
+});
+
+describe('the shadow log\'s credential: read by name, never repeated (review P-4)', () => {
+  it('missing or not JSON: a fixed message, never the value', () => {
+    expect(() => shadowCredentialsOf(undefined)).toThrow(/^GCS_CREDENTIALS is not set: the shadow log cannot be read/);
+    expect(() => shadowCredentialsOf('  ')).toThrow(/^GCS_CREDENTIALS is not set/);
+    let message = '';
+    try { shadowCredentialsOf('zzsecretvalue-not-json'); } catch (err) { message = err.message; }
+    expect(message).toBe('GCS_CREDENTIALS is set but is not JSON (the service account, as the shadow logger reads it)');
+    expect(shadowCredentialsOf('{"type":"service_account"}')).toEqual({ type: 'service_account' });
   });
 });
 
 describe('no player\'s words, in anything it prints or writes', () => {
-  it('across a plan, a removal with the shadow log, a refusal and a crash', async () => {
+  it('across a plan, a removal with the shadow log, a refusal, a crash and a run without the shadow log', async () => {
     const out = [];
     for (const [argv, setup] of [
       [UID, null],
-      [[...UID, '--shadow', '--go'], null],
+      [[...UID, '--go'], null],
       [[...UID, '--go'], (w) => w.db.put('researchWork/rw_a_9', { userId: A, origin: 'dialogue', question: PLAYER_WORDS })],
       [[...UID, '--go'], (w) => { w.db.hooks.failCommitAt = 2; }],
+      [[...UID, '--no-shadow', '--go'], null],
     ]) {
       const w = world({ files: { [file(DAY, 'a1')]: researchLine(A), [file(DAY, 'ag')]: gameLine(A, 'workshop') } });
       if (setup) setup(w);
@@ -315,16 +544,24 @@ describe('the module: a door that reads nothing until it is run, and never at im
       '../api/_utils/playerRemoval/model.js', '../api/_utils/playerRemoval/firestore.js', '../api/_utils/playerRemoval/shadow.js',
     ]);
   });
-  it('the environment is read in one place, for the shadow log\'s credential, by name', () => {
-    expect([...code.matchAll(/process\.env\b[.\w]*/g)].map((m) => m[0])).toEqual(['process.env.GCS_CREDENTIALS']);
+  it('the environment is read in two places, by name: the shadow log\'s credential, and the emulator gate at the entry point', () => {
+    expect([...code.matchAll(/process\.env\b[.\w]*/g)].map((m) => m[0])).toEqual(['process.env.GCS_CREDENTIALS', 'process.env']);
+    expect(code).toContain('shadowCredentialsOf(process.env.GCS_CREDENTIALS)');
+    expect(code).toContain('targetProblem: () => emulatorProblemOf(process.env)');
     expect(code).not.toMatch(/console\.(log|error|warn)\([^)]*(raw|credentials)/);
   });
-  it('the uid is checked before the environment is loaded or the database opened', () => {
+  it('the uid is checked before the environment is loaded, and the emulator gate before the database is opened', () => {
     const body = code.slice(code.indexOf('export async function runCommand'));
     const gate = body.indexOf('uidProblemOf(');
     expect(gate).toBeGreaterThan(0);
     expect(gate).toBeLessThan(body.indexOf('deps.loadEnv()'));
-    expect(body.indexOf('deps.loadEnv()')).toBeLessThan(body.indexOf('deps.getDb()'));
+    expect(body.indexOf('deps.loadEnv()')).toBeLessThan(body.indexOf('deps.targetProblem()'));
+    expect(body.indexOf('deps.targetProblem()')).toBeLessThan(body.indexOf('deps.getDb()'));
+  });
+  it('a failure prints errorLineOf, never the raw message', () => {
+    const body = code.slice(code.indexOf('export async function runCli'));
+    expect(body).toContain('print(`FAILED: ${errorLineOf(err)}`)');
+    expect(body.match(/err\.message/g)).toEqual(['err.message']); // the argument error only: the command's own text
   });
   it('it runs only as the entry point: the full paths compared', () => {
     const here = path.resolve('scripts', 'remove-player-data.mjs');

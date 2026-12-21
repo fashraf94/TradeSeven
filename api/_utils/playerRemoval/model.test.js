@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   STORES, FIND, ANOMALY, ACCOUNT_ID_SHAPE, PILOT_ORIGIN, BATCH_MAX, LEDGER_COLLECTION,
-  uidProblemOf, isPlayerDay, isProvenOwned, readingOf, activityWindowOf, inPool, chunksOf,
+  uidProblemOf, isPlayerDay, isProvenOwned, readingOf, activityWindowOf, inPool, chunksOf, errorLineOf, ERROR_LINE_MAX,
 } from './model.js';
 import { IDEA_EVENTS_COLLECTION } from '../ideaEvents/model.js';
 import { GLOBAL_QUOTA_ID } from '../sharedResearch/session.js';
@@ -173,6 +173,38 @@ describe('the helpers', () => {
     expect(out).toEqual([50, 10, 40, 20, 30]);
     expect(most).toBe(2);
     expect(await inPool([], 4, async () => 1)).toEqual([]);
+  });
+});
+
+describe('the failure line: a class from a fixed list and a cleaned message (review P-1)', () => {
+  const err = (message, name = 'Error') => Object.assign(new Error(message), { name });
+  it('an address, a key block, a path and an id-like token are taken out; plain words stay', () => {
+    const line = errorLineOf(err('svc-reader@zzproj-census.iam.gserviceaccount.com does not have storage.objects.delete access to fantasytrades/shadow/conversations/x. -----BEGIN PRIVATE KEY-----\nMIIzzkey\n-----END PRIVATE KEY----- uid Xq3PlayerAaaaaaaaaaaaaaaaaa1', 'ApiError'));
+    expect(line).toBe('ApiError: [address] does not have storage.objects.delete access to [path] [key] uid [id]');
+  });
+  it('a key block cut off before its end is taken out to the end', () => {
+    expect(errorLineOf(err('bad key -----BEGIN PRIVATE KEY-----\nMIIzz'))).toBe('Error: bad key [key]');
+  });
+  it('a class name off the list prints as Error, whatever it holds', () => {
+    for (const name of ['Xq3PlayerAaaaaaaaaaaaaaaaaa1', 'MyError', 'svc@x.iam.gserviceaccount.com', '']) expect(errorLineOf(err('boom', name))).toBe('Error: boom');
+    for (const name of ['TypeError', 'ApiError', 'GoogleError', 'FirebaseError', 'FirebaseAppError']) expect(errorLineOf(err('boom', name))).toBe(`${name}: boom`);
+  });
+  it('bounded: a long message is cut to the limit, with a mark', () => {
+    const line = errorLineOf(err('word '.repeat(200)));
+    expect(line.length).toBe(ERROR_LINE_MAX);
+    expect(line.endsWith('...')).toBe(true);
+  });
+  it('any thrown value: a string, a number, nothing, an object, an error whose message throws', () => {
+    expect(errorLineOf('quota exceeded')).toBe('Error: quota exceeded');
+    expect(errorLineOf(7)).toBe('Error: 7');
+    expect(errorLineOf(undefined)).toBe('Error');
+    expect(errorLineOf(null)).toBe('Error');
+    expect(errorLineOf({ message: 'code 7 at projects/p/databases/d' })).toBe('Error: code 7 at [path]');
+    const hostile = { get name() { throw new Error('x'); }, get message() { throw new Error('y'); } };
+    expect(errorLineOf(hostile)).toBe('Error');
+  });
+  it('whitespace and line breaks fold to one line', () => {
+    expect(errorLineOf(err('a\n\n  b\tc'))).toBe('Error: a b c');
   });
 });
 

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   SHADOW_BUCKET, SHADOW_PROJECT_ID, SHADOW_STREAM, SHADOW_PREFIX, RESEARCH_GAME_MODE, WINDOW_PAD_MS, SHADOW_READ_MAX, SHADOW_DAYS_MAX,
-  dayKeyOf, isDayKey, daysFrom, parseDaysArg, shadowDaysOf, classifyShadowText, listShadowFiles, planShadow, deleteShadowFiles, shadowLeftOf,
+  dayKeyOf, isDayKey, daysFrom, parseDaysArg, shadowDaysOf, classifyShadowText, listShadowFiles, planShadow, deleteShadowFiles, recountShadow,
 } from './shadow.js';
 import { makeShadowBucket, shadowLine, PLAYER_WORDS } from './__fixtures__/removalDoubles.js';
 
@@ -86,7 +86,7 @@ describe('what a file holds, for this uid', () => {
     expect(classifyShadowText(shadowLine({ userId: B, gameMode: 'shared_research', sessionId: A }), A)).toEqual({ kind: 'other' });
     expect(classifyShadowText(shadowLine({ userId: `${A}x`, gameMode: 'shared_research' }), A)).toEqual({ kind: 'other' });
   });
-  it('an empty file or a line that is not JSON: unreadable (kept, read again next time)', () => {
+  it('an empty file or a line that is not JSON: unreadable (it refuses the removal until it can be read)', () => {
     expect(classifyShadowText('', A)).toEqual({ kind: 'unreadable' });
     expect(classifyShadowText('\n\n', A)).toEqual({ kind: 'unreadable' });
     expect(classifyShadowText(`${research(A)}{not json\n`, A)).toEqual({ kind: 'unreadable' });
@@ -113,6 +113,7 @@ describe('the plan: the days listed, every file read and sorted; nothing written
     const plan = await planShadow(bucket, A, [DAY, '2026-12-20']);
     expect(bucket.calls.lists).toEqual([`${SHADOW_PREFIX}${DAY}/`, `${SHADOW_PREFIX}2026-12-20/`]);
     expect(plan.listed).toBe(6);
+    expect(plan.names).toEqual(bucket.names().filter((n) => n.startsWith(`${SHADOW_PREFIX}${DAY}/`) || n.startsWith(`${SHADOW_PREFIX}2026-12-20/`)));
     expect(plan.perDay).toEqual({ [DAY]: 5, '2026-12-20': 1 });
     expect(plan.research.map((f) => f.name)).toEqual([at(DAY, 'a1'), at(DAY, 'a2'), at('2026-12-20', 'a3')]);
     expect(plan.game.map((f) => f.name)).toEqual([at(DAY, 'ag')]);
@@ -159,7 +160,7 @@ describe('the delete: this player\'s research files only, each at the generation
     expect(await deleteShadowFiles(plan.research)).toBe(3);
     expect(bucket.calls.deletes).toEqual([at(DAY, 'a1'), at(DAY, 'a2'), at('2026-12-20', 'a3')]);
     expect(bucket.names()).toEqual(before.filter((n) => !bucket.calls.deletes.includes(n)));
-    expect(await shadowLeftOf(plan.research)).toBe(0);
+    expect(await recountShadow(bucket, A, plan)).toEqual({ left: 0, late: 0 });
     const again = await planShadow(bucket, A, [DAY, '2026-12-20']);
     expect(again.research).toEqual([]);
   });
@@ -169,7 +170,29 @@ describe('the delete: this player\'s research files only, each at the generation
     bucket.rewrite(at(DAY, 'a2'), research(B));
     await expect(deleteShadowFiles(plan.research)).rejects.toThrow(/412/);
     expect(bucket.has(at(DAY, 'a2'))).toBe(true);
-    expect(await shadowLeftOf(plan.research)).toBe(1);
+    expect(await recountShadow(bucket, A, plan)).toEqual({ left: 1, late: 0 });
+  });
+  it('the recount lists the days again: a file of this player\'s logged since the plan is late; a game file or another player\'s is not', async () => {
+    const bucket = bucketAB();
+    const plan = await planShadow(bucket, A, [DAY]);
+    await deleteShadowFiles(plan.research);
+    bucket.rewrite(at(DAY, 'n1'), research(A));
+    bucket.rewrite(at(DAY, 'n2'), research(B));
+    bucket.rewrite(at(DAY, 'n3'), game(A, 'workshop'));
+    bucket.rewrite(at(DAY, 'n4'), `${research(A)}${research(B)}`);
+    bucket.rewrite(at(DAY, 'n5'), '');
+    const downloads = bucket.calls.downloads.length;
+    expect(await recountShadow(bucket, A, plan)).toEqual({ left: 0, late: 3 });
+    // only the files listed since the plan are read again
+    expect(bucket.calls.downloads.slice(downloads).sort()).toEqual([at(DAY, 'n1'), at(DAY, 'n2'), at(DAY, 'n3'), at(DAY, 'n4'), at(DAY, 'n5')]);
+    expect(bucket.calls.lists.at(-1)).toBe(`${SHADOW_PREFIX}${DAY}/`);
+  });
+  it('a new file that cannot be downloaded counts as late (it may be this player\'s)', async () => {
+    const files = { [at(DAY, 'a1')]: research(A) };
+    const first = makeShadowBucket(files);
+    const plan = await planShadow(first, A, [DAY]);
+    const later = makeShadowBucket({ ...files, [at(DAY, 'n1')]: research(B) }, { failDownload: [at(DAY, 'n1')] });
+    expect(await recountShadow(later, A, plan)).toEqual({ left: 1, late: 1 });
   });
   it('a file with no generation is never deleted blind', async () => {
     const bucket = bucketAB();

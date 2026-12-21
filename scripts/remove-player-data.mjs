@@ -3,45 +3,64 @@
 // THE FOUNDER'S COMMAND TO REMOVE ONE INVITED PLAYER'S DATA, BY HAND (ruling R7 of 17 Dec 2026; the build prompt of
 // 18 Dec 2026; the runbook docs/REMOVE_PLAYER_DATA_RUNBOOK.md). A thin door over api/_utils/playerRemoval/: the stores
 // and the checks (model.js), the Firestore reads and deletes (firestore.js), the shadow log (shadow.js). Nothing in the
-// app calls it. It calls no model and no search, and writes nothing but deletes (and its own two local files).
+// app calls it. It calls no model and no search, and writes nothing but deletes (and its own local files).
 //
 // USAGE (from the repo root of the founder's checkout on `main`, where .env.local lives):
 //
-//   node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--shadow] [--days FROM..TO] [--go]
+//   node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--days FROM..TO | --no-shadow] [--go]
 //
-//   Without --go it only PLANS: it reads, prints one row per store (the documents found) and writes a manifest of the
-//   documents' paths (ids only, no field values) to scripts/output/player-removal/ (git-ignored). With --go it plans
-//   afresh, deletes what that plan found, in batches, counts again and prints a receipt: one row per store (found,
-//   deleted, left), the start and end time, and "left: 0" or the stores that still hold something.
+//   Without --go it only PLANS: it reads, prints one row per store (the documents found) and what the shadow log holds
+//   for the player, and writes a manifest of the documents' paths and the files' names (ids only, no field values) to
+//   scripts/output/player-removal/ (git-ignored). With --go it plans afresh, deletes what that plan found (the shadow
+//   log's files first, then the stores, in batches), counts again and prints a receipt: one row per store (found,
+//   deleted, left), the shadow log's row and its days, the start and end time, and "left: 0" or what is still held.
 //
 //   --uid, --confirm-uid  the player's account id, typed twice; the two must be the same exactly, and the id must have
 //                         an account id's shape. Nothing is read for a malformed, mismatched or reserved one.
-//   --shadow              also search the shadow log (cloud storage) on the days of the player's own activity, and
-//                         with --go delete the player's research lines there FIRST (before the stores that date them)
-//   --days FROM..TO       the shadow log's UTC days, instead of the days the player's activity gives (with --shadow);
-//                         needed only once the player's sessions and events are gone
+//   --days FROM..TO       the shadow log's UTC days, instead of the days the player's activity gives: once the
+//                         player's sessions and events are gone (an earlier receipt names the days)
+//   --no-shadow           leave the shadow log out of this run (its receipt then never says "left: 0")
 //   --help                print this and touch nothing
 //
-// THE REFUSALS (exit 2, nothing deleted): the uid gates above; a session that is not a research form, or a research
-// record of another origin (a history outside the pilot: the founder's and the test account's); a document found by
-// the player's id whose owner field holds someone else, or a day counter without a player's day's shape; a subcollection
-// this removal does not know; a shadow file holding this player's line beside someone else's; more shadow files on the
-// days than one sitting reads (the count is printed: split the days with --days). No flag overrides a refusal.
+// THE SHADOW LOG is searched by default (the build prompt: the plan names the files, --go deletes them), on the days of
+// the player's own first and last activity, padded an hour each side. The stores that date it (the sessions and the
+// events) are deleted only in a run whose shadow search covered every one of those days: a run with --days that does
+// not cover them deletes the player's files on the days given and KEEPS the stores. More files on the days than one
+// sitting reads, or an activity longer than one run's days, is refused with the count per day: bring the line to a
+// session, or remove the stores with --no-shadow and leave the shadow log for later (the receipt keeps its days).
+// The notice is deleted first, so while it is still here no earlier run deleted anything: a player with no session and
+// no event then ran no step, and the shadow log holds nothing of theirs to search. Once the stores are gone nothing
+// dates the shadow log: days given by hand are named so in the receipt, and must be the days an earlier receipt names.
+//
+// THE REFUSALS (exit 2, nothing deleted): the uid gates above; an emulator setting in the environment (this command
+// removes live data only); a session that is not a research form, or a research record of another origin (a history
+// outside the pilot: the founder's and the test account's); a document found by the player's id whose owner field
+// holds someone else, or a day counter without a player's day's shape; a subcollection this removal does not know; a
+// shadow file holding this player's line beside someone else's, or one that could not be read; more shadow files than
+// one sitting reads; an activity longer than the shadow log's day limit without --days. No flag overrides a refusal.
+//
+// "left: 0" is printed only when every store holds nothing of the player's AND the shadow log holds none of their
+// research lines on days that cover the player's activity: searched on those days; or held nothing to search (the
+// notice still here, no step ran); or, once the stores are gone, searched on days given by hand, which the plan and the
+// receipt name as such. Anything else names what is left.
 //
 // SAFE TO RUN TWICE: --go always plans afresh, deletes each document only at the version its plan read (a document
 // written since is left, its batch fails whole) and deletes the stores that date the shadow log last. A run that fails
-// half way (exit 1) is finished by running the same command again; a clean second run finds 0.
+// half way (exit 1) is finished by running the same command again; a clean second run finds 0 (and says "left: 0"
+// with the shadow log's days from the first receipt).
 //
 // EXIT CODES: 0 done (a plan printed, or a removal with left: 0); 1 failed (a bad argument, an error: run again);
-// 2 refused; 3 a removal finished with something left (late writes: run again).
+// 2 refused; 3 a removal finished with something left (the last line says what, and how to finish it); 4 the
+// environment file lacks the database's credentials (scripts/loadLocalEnv.js says which, by name).
 //
 // CREDENTIALS are read by name only, inside main, after the arguments and the uid are checked: Firestore's service
-// account (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, through scripts/loadLocalEnv.js) and, with
-// --shadow only, the shadow log's (GCS_CREDENTIALS, as shadowLogger.js reads it). Importing this module reads no
-// environment file and opens no connection; --help exits before either.
+// account (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, through scripts/loadLocalEnv.js) and, for
+// the shadow log, its own (GCS_CREDENTIALS, as the shadow logger reads it). Importing this module reads no environment
+// file and opens no connection; --help exits before either.
 //
-// WHAT IT PRINTS: store names, counts, document paths (ids), the uid, times and codes. Never a field's value, never a
-// player's words, never a line of the shadow log.
+// WHAT IT PRINTS: store names, counts, document paths (ids), file names, the uid, times and codes. Never a field's
+// value, never a player's words, never a line of the shadow log; a failure prints its error's class and a message with
+// addresses, keys, paths and ids taken out (model.js errorLineOf).
 //
 // Tests: scripts/remove-player-data.test.js (a database double and a storage double); the emulator proof,
 // test/rules/playerRemoval.rules.mjs (npm run test:rules).
@@ -50,10 +69,10 @@ import process from 'node:process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STORES, ANOMALY, uidProblemOf } from '../api/_utils/playerRemoval/model.js';
+import { STORES, ANOMALY, uidProblemOf, errorLineOf } from '../api/_utils/playerRemoval/model.js';
 import { planFirestore, deleteFound, countsOf } from '../api/_utils/playerRemoval/firestore.js';
 import {
-  SHADOW_BUCKET, SHADOW_PROJECT_ID, SHADOW_READ_MAX, parseDaysArg, shadowDaysOf, planShadow, deleteShadowFiles, shadowLeftOf,
+  SHADOW_BUCKET, SHADOW_PROJECT_ID, SHADOW_READ_MAX, SHADOW_DAYS_MAX, parseDaysArg, shadowDaysOf, planShadow, deleteShadowFiles, recountShadow,
 } from '../api/_utils/playerRemoval/shadow.js';
 
 export const EXIT = Object.freeze({ DONE: 0, FAILED: 1, REFUSED: 2, LEFT: 3 });
@@ -62,22 +81,22 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = 'scripts/output/player-removal';
 
 export const USAGE = [
-  'node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--shadow] [--days FROM..TO] [--go]',
+  'node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--days FROM..TO | --no-shadow] [--go]',
   '',
   '  Without --go: a plan only. It reads, prints what it found, writes a manifest of paths, and deletes nothing.',
-  '  --go                  delete what a fresh plan finds, then count again and print a receipt',
+  '  --go                  delete what a fresh plan finds (the shadow log first), then count again and print a receipt',
   '  --uid, --confirm-uid  the player\'s account id, twice, the same exactly',
-  '  --shadow              also search the shadow log on the player\'s days (with --go, delete their research lines)',
-  '  --days FROM..TO       the shadow log\'s UTC days (YYYY-MM-DD..YYYY-MM-DD), instead of the player\'s own',
+  '  --days FROM..TO       the shadow log\'s UTC days (YYYY-MM-DD..YYYY-MM-DD), once the player\'s own are gone (an earlier receipt names them)',
+  '  --no-shadow           leave the shadow log out of this run (the receipt then never says "left: 0")',
   '  --help                print this and touch nothing',
 ].join('\n');
 
 const VALUE_FLAGS = new Set(['--uid', '--confirm-uid', '--days']);
-const BOOLEAN_FLAGS = new Set(['--go', '--shadow', '--help', '-h']);
+const BOOLEAN_FLAGS = new Set(['--go', '--no-shadow', '--help', '-h']);
 
 /** The command line, or a throw naming what is wrong. Only the flags above; each once. */
 export function parseArgs(argv) {
-  const out = { uid: null, confirmUid: null, go: false, shadow: false, days: null, help: false };
+  const out = { uid: null, confirmUid: null, go: false, noShadow: false, days: null, help: false };
   const seen = new Set();
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -87,7 +106,7 @@ export function parseArgs(argv) {
     seen.add(name);
     if (BOOLEAN_FLAGS.has(a)) {
       if (name === '--go') out.go = true;
-      else if (name === '--shadow') out.shadow = true;
+      else if (name === '--no-shadow') out.noShadow = true;
       else out.help = true;
       continue;
     }
@@ -98,9 +117,28 @@ export function parseArgs(argv) {
     else if (a === '--confirm-uid') out.confirmUid = v;
     else out.days = v;
   }
-  if (out.days !== null && !out.shadow) throw new Error('--days is for the shadow log: give --shadow with it');
+  if (out.days !== null && out.noShadow) throw new Error('--days is for the shadow log: leave out --no-shadow');
   if (out.days !== null) out.daysList = parseDaysArg(out.days);
   return out;
+}
+
+/** The emulator settings that would turn the live run's reads and deletes to an emulator (review P-2). */
+export const EMULATOR_VARIABLES = Object.freeze(['FIRESTORE_EMULATOR_HOST', 'STORAGE_EMULATOR_HOST']);
+
+/** Why this environment is not the live one, by name only; null when no emulator setting is present. */
+export function emulatorProblemOf(env) {
+  const set = EMULATOR_VARIABLES.filter((n) => typeof env?.[n] === 'string' && env[n].trim() !== '');
+  if (set.length === 0) return null;
+  const one = set.length === 1;
+  return `${set.join(' and ')} ${one ? 'is' : 'are'} set (the value is not printed): this command removes live data only. Unset ${one ? 'it' : 'them'} in this terminal and in .env.local, then run it again`;
+}
+
+/** The shadow log's credential, parsed; a value that is not JSON is never repeated (review P-4). */
+export function shadowCredentialsOf(raw) {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new Error('GCS_CREDENTIALS is not set: the shadow log cannot be read. Set it in .env.local, or give --no-shadow and remove the shadow log later');
+  }
+  try { return JSON.parse(raw); } catch { throw new Error('GCS_CREDENTIALS is set but is not JSON (the service account, as the shadow logger reads it)'); }
 }
 
 const UID_LINES = Object.freeze({
@@ -116,82 +154,145 @@ const ANOMALY_LINES = Object.freeze({
   [ANOMALY.NOT_PILOT]: 'a research record whose origin is not the shared research: this account has a history outside the pilot',
   [ANOMALY.SUBCOLLECTION]: 'a subcollection this removal does not know',
   shadow_mixed_file: 'a shadow log file holding this player\'s line beside someone else\'s',
+  shadow_unreadable_file: 'a shadow log file that could not be read. Run the plan again in a few minutes; if it repeats, the shadow log\'s credential may not read files',
 });
 
-/** The manifest: paths only (ids), never a field's value. */
-export function manifestOf({ uid, at, mode, plan, shadow }) {
+const span = (days) => (days.length ? `${days[0]}..${days.at(-1)}` : null);
+
+/**
+ * The shadow log's part of a run: 'skipped' (--no-shadow), 'too-long' (the activity spans more days than one run
+ * searches, and no --days), 'none-ran' (no activity dates while the notice is still here: no step ran, nothing to
+ * search), 'no-days' (no activity dates, the notice gone, and no --days) or 'searched'. `covers`: the days searched hold
+ * every day of the player's activity, so the stores that date the shadow log may go; with no activity left to date it,
+ * the days given are taken as the player's (`byHand`, named so in the receipt).
+ */
+async function shadowPartOf(parsed, plan, uid, deps) {
+  let activityDays = [];
+  let activityTooLong = false;
+  try { activityDays = shadowDaysOf(plan.window); } catch { activityTooLong = true; }
+  // the notice is deleted first (model.js STORES): while it is here, no document of theirs has been deleted
+  const untouched = plan.stores.find((s) => s.key === 'notice').found.length > 0;
+  const dated = activityTooLong || activityDays.length > 0;
+  const part = { mode: null, activityDays, activityTooLong, days: [], covers: false, byHand: false, shadow: null };
+  if (parsed.noShadow) return { ...part, mode: 'skipped' };
+  if (parsed.daysList === undefined && activityTooLong) return { ...part, mode: 'too-long' };
+  const days = parsed.daysList ?? activityDays;
+  if (days.length === 0) return untouched ? { ...part, mode: 'none-ran', covers: true } : { ...part, mode: 'no-days' };
+  const covers = dated ? !activityTooLong && activityDays.every((d) => days.includes(d)) : true;
+  const shadow = await planShadow(await deps.getBucket(), uid, days);
+  return { ...part, mode: 'searched', days, covers, byHand: !dated && !untouched, shadow };
+}
+
+/** The manifest: paths and file names only (ids), never a field's value. */
+export function manifestOf({ uid, at, mode, target, plan, part }) {
+  const shadow = part?.shadow ?? null;
   return {
-    kind: 'player-removal-manifest', mode, uid, at,
+    kind: 'player-removal-manifest', mode, uid, at, target,
     stores: plan.stores.map((s) => ({ store: s.label, paths: s.found.map((f) => f.path) })),
     anomalies: plan.anomalies.map((a) => ({ store: a.store, path: a.path, why: a.why })),
     activity: plan.window,
-    shadow: shadow ? {
-      days: shadow.days, listed: shadow.listed, overCap: shadow.overCap,
-      research: shadow.research.map((f) => f.name), game: shadow.game.map((f) => f.name),
-      mixed: shadow.mixed.map((f) => f.name), unreadable: shadow.unreadable.map((f) => f.name),
-    } : null,
+    shadow: {
+      mode: part?.mode ?? null, activityDays: span(part?.activityDays ?? []), days: span(part?.days ?? []), covers: part?.covers ?? false,
+      byHand: part?.byHand ?? false, listed: shadow?.listed ?? 0, overCap: shadow?.overCap ?? false, perDay: shadow?.overCap ? shadow.perDay : null,
+      research: (shadow?.research ?? []).map((f) => f.name), game: (shadow?.game ?? []).map((f) => f.name),
+      mixed: (shadow?.mixed ?? []).map((f) => f.name), unreadable: (shadow?.unreadable ?? []).map((f) => f.name),
+    },
   };
 }
 
 const pad = (s, n) => String(s).padEnd(n);
 const num = (n, w = 7) => String(n).padStart(w);
+const totalOf = (plan) => plan.stores.reduce((n, s) => n + s.found.length, 0);
 
-function planLines({ uid, at, plan, shadow, shadowAsked, manifestPath }) {
-  const out = [`player removal: PLAN (nothing is deleted)`, `player      ${uid}`, `time        ${at}`, '', `${pad('store', 34)}${num('found')}`];
+const NOTHING_FOUND_LINE = 'NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected. On a first run, stop: the id is wrong, or this is not the live database.';
+// the route asks for the notice before any form or plan is written (shared-research.js assertNoticeAccepted), so a
+// first plan of an invited player who used the pilot always finds it; it is deleted first, so a rerun may not (review R-3)
+const NO_NOTICE_LINE = 'NO NOTICE for this id: an invited player accepts it before anything else is written. After an earlier removal of it, that is expected. On a first run, stop: the id is wrong, or this is not the live database.';
+
+function planLines({ uid, at, mode, target, plan, part, manifestPath }) {
+  const head = mode === 'go' ? 'player removal: PLAN for --go (the deletes follow it)' : 'player removal: PLAN (nothing is deleted)';
+  const out = [head, `player      ${uid}`, `database    ${target}`, `time        ${at}`, '', `${pad('store', 34)}${num('found')}`];
   for (const s of plan.stores) out.push(`${pad(s.label, 34)}${num(s.found.length)}`);
-  out.push(`${pad('total', 34)}${num(plan.stores.reduce((n, s) => n + s.found.length, 0))}`, '');
+  out.push(`${pad('total', 34)}${num(totalOf(plan))}`, '');
+  if (totalOf(plan) === 0) out.push(NOTHING_FOUND_LINE, '');
+  else if (plan.stores.find((s) => s.key === 'notice').found.length === 0) out.push(NO_NOTICE_LINE, '');
   out.push(plan.window ? `activity    first ${plan.window.first}, last ${plan.window.last}` : 'activity    none found in the sessions and the event record');
-  out.push(...shadowPlanLines({ shadow, shadowAsked, plan }));
+  out.push(...shadowPlanLines(part));
   if (manifestPath) out.push(`manifest    ${manifestPath}`);
   return out;
 }
 
-function shadowPlanLines({ shadow, shadowAsked, plan }) {
-  if (!shadowAsked) {
-    const days = shadowDaysOf(plan.window);
-    return [days.length
-      ? `shadow log  not searched: add --shadow to search the ${days.length} day(s) ${days[0]} to ${days.at(-1)}`
-      : 'shadow log  not searched: no activity dates (give --shadow --days FROM..TO to search days by hand)'];
-  }
-  if (shadow.days.length === 0) return ['shadow log  no days to search (no activity dates; give --days FROM..TO)'];
-  const out = [`shadow log  ${shadow.listed} file(s) on ${shadow.days.length} day(s), ${shadow.days[0]} to ${shadow.days.at(-1)}`];
+const NONE_RAN_LINE = 'shadow log  nothing to search: no session or event of theirs while the notice is still here, so no step of theirs ran';
+const BY_HAND_LINE = 'days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names';
+
+function shadowPlanLines(part) {
+  const activity = span(part.activityDays);
+  if (part.mode === 'skipped') return [`shadow log  not searched (--no-shadow)${activity ? `: the player's days are ${activity}` : ''}`];
+  if (part.mode === 'too-long') return [`shadow log  not searched: the activity spans more than ${SHADOW_DAYS_MAX} days`];
+  if (part.mode === 'no-days') return ['shadow log  not searched: no activity dates and no --days (an earlier receipt or manifest names the days)'];
+  if (part.mode === 'none-ran') return [NONE_RAN_LINE];
+  const { shadow, days } = part;
+  const out = [`shadow log  ${shadow.listed} file(s) on ${days.length} day(s), ${span(days)}`];
+  if (part.byHand) out.push(`            ${BY_HAND_LINE}`);
+  if (!part.covers) out.push(`            these days do not cover the player's activity${activity ? ` (${activity})` : ''}: the stores are kept in this run`);
   if (shadow.overCap) {
-    out.push(`            more than one sitting reads (${SHADOW_READ_MAX}): none was read. Split the days with --days.`);
+    out.push(`            more than one sitting reads (${SHADOW_READ_MAX}): none was read. Files per day:`);
+    for (const [day, n] of Object.entries(shadow.perDay)) if (n > 0) out.push(`              ${day}  ${n}`);
     return out;
   }
   out.push(`            this player's research lines: ${shadow.research.length} file(s) (deleted with --go)`);
   for (const f of shadow.research) out.push(`              ${f.name}`);
   const modes = Object.entries(shadow.modes).sort(([a], [b]) => a.localeCompare(b)).map(([m, n]) => `${m} ${n}`).join(', ');
-  out.push(`            this player's lines from the game: ${shadow.game.length} file(s)${modes ? ` (${modes})` : ''}: kept, not part of this removal`);
-  if (shadow.unreadable.length) out.push(`            could not be read: ${shadow.unreadable.length} file(s) (kept; a second run reads them again)`);
+  out.push(`            this player's lines from the game on these days: ${shadow.game.length} file(s)${modes ? ` (${modes})` : ''}: kept, not part of this removal`);
   return out;
 }
 
-function refusalLines({ plan, shadow }) {
+// never "in parts": once the stores are gone a part cannot be told from the whole, and its receipt would say left: 0
+const TOO_BIG_WAY_ON = 'Bring this line to a session, or run with --no-shadow to remove the stores now and leave the shadow log for later (the receipt keeps its days).';
+
+function refusalLines({ plan, part }) {
   const out = [];
   for (const a of plan.anomalies) out.push(`REFUSED  ${a.path}: ${ANOMALY_LINES[a.why] ?? a.why}`);
+  if (part.mode === 'too-long') out.push(`REFUSED  the shadow log: the player's activity spans more than ${SHADOW_DAYS_MAX} days. ${TOO_BIG_WAY_ON}`);
+  const shadow = part.shadow;
+  if (shadow?.overCap) out.push(`REFUSED  the shadow log: ${shadow.listed} files on these days, more than one sitting reads (${SHADOW_READ_MAX}); none was read (the files per day are above). ${TOO_BIG_WAY_ON}`);
   for (const f of shadow?.mixed ?? []) out.push(`REFUSED  ${f.name}: ${ANOMALY_LINES.shadow_mixed_file}`);
-  if (shadow?.overCap) out.push(`REFUSED  the shadow log: ${shadow.listed} files on these days, more than one sitting reads (${SHADOW_READ_MAX}). Split the days with --days, or leave out --shadow.`);
+  for (const f of shadow?.unreadable ?? []) out.push(`REFUSED  ${f.name}: ${ANOMALY_LINES.shadow_unreadable_file}`);
   return out;
 }
 
 const LEDGER_LINE = `${STORES.find((s) => s.key === 'ledger').label}: deleting the player's ledger resets their month: if they were let back in, their spend this month would start again at zero.`;
 
-function receiptLines({ uid, startedAt, endedAt, plan, deleted, after, shadow, shadowDeleted, shadowLeft, receiptPath }) {
-  const leftBy = countsOf(after);
-  const out = [`player removal: RECEIPT`, `player      ${uid}`, `started     ${startedAt}`, '', `${pad('store', 34)}${num('found')}${num('deleted', 9)}${num('left')}`];
+/** What is still held after a removal, in words; empty only when "left: 0" may be printed. */
+function stillHeldOf({ plan, leftBy, part, storesKept, shadowCount }) {
+  // the stores kept on purpose are named once, as kept; otherwise each store a recount still finds
+  const out = storesKept ? [] : plan.stores.filter((s) => leftBy[s.key] > 0).map((s) => s.label);
+  if (out.length) out[out.length - 1] += '. Run the same command again';
+  const activity = span(part.activityDays);
+  if (storesKept) out.push(`the stores, kept until the shadow log is searched on every one of the player's days${activity ? ` (${activity})` : ''}`);
+  if (part.mode === 'skipped') out.push(`the shadow log, not searched (run again without --no-shadow${activity ? `, with --days ${activity}` : ''})`);
+  if (part.mode === 'no-days') out.push('the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest)');
+  if (shadowCount && shadowCount.left > 0) out.push(`the shadow log (${shadowCount.left} file(s) still there; run again with --days ${span(part.days)})`);
+  if (shadowCount && shadowCount.late > 0) out.push(`the shadow log (${shadowCount.late} file(s) logged since the plan; run again with --days ${span(part.days)})`);
+  return out;
+}
+
+function receiptLines({ uid, target, startedAt, endedAt, plan, deleted, leftBy, part, storesKept, shadowDeleted, shadowCount, stillHeld, receiptPath }) {
+  const out = [`player removal: RECEIPT`, `player      ${uid}`, `database    ${target}`, `started     ${startedAt}`, '', `${pad('store', 34)}${num('found')}${num('deleted', 9)}${num('left')}`];
   for (const s of plan.stores) out.push(`${pad(s.label, 34)}${num(s.found.length)}${num(deleted[s.key], 9)}${num(leftBy[s.key])}`);
-  const stillHeld = plan.stores.filter((s) => leftBy[s.key] > 0).map((s) => s.label);
-  if (shadow) {
-    out.push(`${pad('shadow log (research lines)', 34)}${num(shadow.research.length)}${num(shadowDeleted, 9)}${num(shadowLeft)}`);
-    if (shadowLeft > 0) stillHeld.push('shadow log');
-    if (shadow.unreadable.length) stillHeld.push(`shadow log (${shadow.unreadable.length} file(s) not read)`);
-    if (shadow.game.length) out.push(`            the player's ${shadow.game.length} file(s) from the game on these days: kept, not part of this removal`);
+  if (part.mode === 'searched') {
+    out.push(`${pad('shadow log (research lines)', 34)}${num(part.shadow.research.length)}${num(shadowDeleted, 9)}${num(shadowCount.left + shadowCount.late)}`);
+    out.push(`shadow days ${span(part.days)}${part.covers ? '' : ' (not every day of the player\'s activity: the stores were kept)'}`);
+    if (part.byHand) out.push(`            ${BY_HAND_LINE}`);
+    if (part.shadow.game.length) out.push(`            the player's ${part.shadow.game.length} file(s) from the game on these days: kept, not part of this removal`);
+  } else if (part.mode === 'none-ran') {
+    out.push(NONE_RAN_LINE);
   } else {
-    out.push(`${pad('shadow log', 34)}  not searched (run with --shadow)`);
+    out.push(`${pad('shadow log', 34)}  not searched${part.mode === 'skipped' ? ' (--no-shadow)' : ' (no days)'}`);
+    if (part.activityDays.length) out.push(`shadow days ${span(part.activityDays)} (the player's activity)`);
   }
   out.push('', LEDGER_LINE, '', `ended       ${endedAt}`);
-  out.push(stillHeld.length === 0 ? 'left: 0' : `left: ${stillHeld.join(', ')}. Run the same command again.`);
+  out.push(stillHeld.length === 0 ? 'left: 0' : `left: ${stillHeld.join('; ')}.`);
   if (receiptPath) out.push(`receipt     ${receiptPath}`);
   return out;
 }
@@ -206,18 +307,19 @@ export async function runCommand(parsed, deps) {
   }
   const uid = parsed.uid;
   await deps.loadEnv();
+  const targetProblem = deps.targetProblem ? deps.targetProblem() : null;
+  if (targetProblem) {
+    print(`REFUSED  ${targetProblem}. Nothing was read.`);
+    return EXIT.REFUSED;
+  }
   const db = await deps.getDb();
   const startedAt = now();
   const plan = await planFirestore(db, uid);
-  let shadow = null;
-  if (parsed.shadow) {
-    const days = parsed.daysList ?? shadowDaysOf(plan.window);
-    shadow = await planShadow(days.length ? await deps.getBucket() : null, uid, days);
-  }
+  const part = await shadowPartOf(parsed, plan, uid, deps);
   const mode = parsed.go ? 'go' : 'plan';
-  const manifestPath = deps.writeRecord(`${mode}-manifest`, manifestOf({ uid, at: startedAt, mode, plan, shadow }));
-  for (const line of planLines({ uid, at: startedAt, plan, shadow, shadowAsked: parsed.shadow, manifestPath })) print(line);
-  const refusals = refusalLines({ plan, shadow });
+  const manifestPath = deps.writeRecord(`${mode}-manifest`, manifestOf({ uid, at: startedAt, mode, target: deps.target, plan, part }));
+  for (const line of planLines({ uid, at: startedAt, mode, target: deps.target, plan, part, manifestPath })) print(line);
+  const refusals = refusalLines({ plan, part });
   if (refusals.length) {
     print('');
     for (const line of refusals) print(line);
@@ -229,26 +331,37 @@ export async function runCommand(parsed, deps) {
     print('PLAN ONLY: nothing was deleted. To delete, run the same command with --go.');
     return EXIT.DONE;
   }
-  // the shadow log first: the sessions and the events, deleted last, are what date it
-  const shadowDeleted = shadow ? await deleteShadowFiles(shadow.research) : 0;
-  const deleted = await deleteFound(db, plan, deps.batchSize ? { batchSize: deps.batchSize } : {});
-  const after = await planFirestore(db, uid);
-  const shadowLeft = shadow ? await shadowLeftOf(shadow.research) : 0;
+  if (deps.progress) deps.progress.deleting = true;
+  // the shadow log first: the sessions and the events, deleted last, are what date it; and the stores go only when
+  // this run searched every one of the player's days
+  const shadowDeleted = part.mode === 'searched' ? await deleteShadowFiles(part.shadow.research) : 0;
+  const storesKept = part.mode === 'searched' && !part.covers;
+  const deleted = storesKept
+    ? Object.fromEntries(plan.stores.map((s) => [s.key, 0]))
+    : await deleteFound(db, plan, deps.batchSize ? { batchSize: deps.batchSize } : {});
+  const leftBy = countsOf(await planFirestore(db, uid));
+  const shadowCount = part.mode === 'searched' ? await recountShadow(await deps.getBucket(), uid, part.shadow) : null;
   const endedAt = now();
-  const leftBy = countsOf(after);
+  const stillHeld = stillHeldOf({ plan, leftBy, part, storesKept, shadowCount });
   const receipt = {
-    kind: 'player-removal-receipt', uid, startedAt, endedAt,
+    kind: 'player-removal-receipt', uid, target: deps.target, startedAt, endedAt,
     rows: plan.stores.map((s) => ({ store: s.label, found: s.found.length, deleted: deleted[s.key], left: leftBy[s.key] })),
-    shadow: shadow ? { found: shadow.research.length, deleted: shadowDeleted, left: shadowLeft, notRead: shadow.unreadable.length, gameKept: shadow.game.length } : null,
+    activity: plan.window,
+    shadow: {
+      mode: part.mode, days: span(part.days), activityDays: span(part.activityDays), covers: part.covers, byHand: part.byHand,
+      found: part.shadow?.research.length ?? 0, deleted: shadowDeleted, left: shadowCount?.left ?? 0, late: shadowCount?.late ?? 0,
+      gameKept: part.shadow?.game.length ?? 0,
+    },
+    storesKept,
+    left: stillHeld.length === 0 ? 0 : stillHeld,
   };
   const receiptPath = deps.writeRecord('receipt', receipt);
   print('');
-  for (const line of receiptLines({ uid, startedAt, endedAt, plan, deleted, after, shadow, shadowDeleted, shadowLeft, receiptPath })) print(line);
-  const anyLeft = Object.values(leftBy).some((n) => n > 0) || shadowLeft > 0 || (shadow?.unreadable.length ?? 0) > 0;
-  return anyLeft ? EXIT.LEFT : EXIT.DONE;
+  for (const line of receiptLines({ uid, target: deps.target, startedAt, endedAt, plan, deleted, leftBy, part, storesKept, shadowDeleted, shadowCount, stillHeld, receiptPath })) print(line);
+  return stillHeld.length === 0 ? EXIT.DONE : EXIT.LEFT;
 }
 
-/** Write one of the run's two local files (JSON) under OUT_DIR; answers its path from the repo root. */
+/** Write one of the run's local files (JSON) under OUT_DIR; answers its path from the repo root. */
 function writeLocalRecord(kind, body, at = new Date()) {
   const stamp = at.toISOString().replace(/[:.]/g, '-');
   const rel = `${OUT_DIR}/${stamp}-${kind}.json`;
@@ -258,8 +371,8 @@ function writeLocalRecord(kind, body, at = new Date()) {
 }
 
 export async function runCli(argv, {
-  getDb, getBucket, loadEnv = async () => {}, now = () => new Date().toISOString(), print = (s) => console.log(s),
-  writeRecord = writeLocalRecord, batchSize = null,
+  getDb, getBucket, loadEnv = async () => {}, targetProblem = null, target = 'the database handed in',
+  now = () => new Date().toISOString(), print = (s) => console.log(s), writeRecord = writeLocalRecord, batchSize = null,
 } = {}) {
   let parsed;
   try { parsed = parseArgs(argv); } catch (err) {
@@ -269,11 +382,14 @@ export async function runCli(argv, {
     return EXIT.FAILED;
   }
   if (parsed.help) { print(USAGE); return EXIT.DONE; }
+  const progress = { deleting: false };
   try {
-    return await runCommand(parsed, { getDb, getBucket, loadEnv, now, print, writeRecord, batchSize });
+    return await runCommand(parsed, { getDb, getBucket, loadEnv, targetProblem, target, now, print, writeRecord, batchSize, progress });
   } catch (err) {
-    print(`FAILED: ${err?.name ?? 'Error'}: ${err?.message ?? err}`);
-    print('Some documents or files may already be deleted. Run the same command again: it plans afresh and finishes the job.');
+    print(`FAILED: ${errorLineOf(err)}`);
+    print(progress.deleting
+      ? 'Some documents or files may already be deleted. Run the same command again: it plans afresh and finishes the job. If it fails the same way twice, stop and bring this line to a session.'
+      : 'Nothing was deleted. If it fails the same way twice, stop and bring this line to a session.');
     return EXIT.FAILED;
   }
 }
@@ -291,12 +407,9 @@ async function productionDb() {
   return getFirebaseAdmin();
 }
 
-/** The shadow log's bucket, opened here only, with --shadow: its credential read by name, never printed. */
+/** The shadow log's bucket, opened here only: its credential read by name, never printed. */
 async function productionBucket() {
-  const raw = process.env.GCS_CREDENTIALS;
-  if (!raw) throw new Error('GCS_CREDENTIALS is not set: the shadow log cannot be read (leave out --shadow, or set it in .env.local)');
-  let credentials;
-  try { credentials = JSON.parse(raw); } catch { throw new Error('GCS_CREDENTIALS is set but is not JSON (the service account, as shadowLogger.js reads it)'); }
+  const credentials = shadowCredentialsOf(process.env.GCS_CREDENTIALS);
   const { Storage } = await import('@google-cloud/storage');
   return new Storage({ projectId: SHADOW_PROJECT_ID, credentials }).bucket(SHADOW_BUCKET);
 }
@@ -309,6 +422,9 @@ export function isDirectRun(moduleUrl, argv1) {
 }
 
 if (isDirectRun(import.meta.url, process.argv[1])) {
-  runCli(process.argv.slice(2), { getDb: productionDb, getBucket: productionBucket, loadEnv: loadProductionEnv })
-    .then((code) => { process.exitCode = code; });
+  runCli(process.argv.slice(2), {
+    getDb: productionDb, getBucket: productionBucket, loadEnv: loadProductionEnv,
+    targetProblem: () => emulatorProblemOf(process.env),
+    target: 'the live project .env.local names (FIREBASE_PROJECT_ID; not printed)',
+  }).then((code) => { process.exitCode = code; });
 }
