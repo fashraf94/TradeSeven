@@ -183,9 +183,11 @@ export function makeRemovalDb(seed = {}, { trace = null } = {}) {
 /**
  * The shadow log's double: `files` maps a file's name to its text. `bucket.getFiles({ prefix })` lists the names under
  * the prefix, each with a generation; `file.download()`, `file.delete({ ifGenerationMatch })` and `file.exists()`.
- * `failDownload`: names whose download throws. Every listing, read and delete is recorded.
+ * `failDownload`: names whose download throws; `failDelete`: names whose delete throws (after the precondition);
+ * `afterDelete(name, bucket)`: runs after each delete, to log a line while a run is under way. Every listing, read and
+ * delete is recorded.
  */
-export function makeShadowBucket(files = {}, { failDownload = [], trace = null } = {}) {
+export function makeShadowBucket(files = {}, { failDownload = [], failDelete = [], afterDelete = null, trace = null } = {}) {
   const store = new Map();
   let gen = 1000;
   for (const [name, text] of Object.entries(files)) store.set(name, { text, generation: String((gen += 1)) });
@@ -203,13 +205,15 @@ export function makeShadowBucket(files = {}, { failDownload = [], trace = null }
       const f = store.get(name);
       if (!f) throw new Error(`the shadow double: ${name} does not exist`);
       if (ifGenerationMatch !== f.generation) { const e = new Error(`412 precondition failed: ${name}`); e.code = 412; throw e; }
+      if (failDelete.includes(name)) throw new Error('the shadow double: socket hang up');
       store.delete(name);
       calls.deletes.push(name);
       if (trace) trace.push(`shadow:${name}`);
+      if (afterDelete) afterDelete(name, bucket);
     },
     async exists() { return [store.has(name)]; },
   });
-  return {
+  const bucket = {
     calls,
     async getFiles({ prefix } = {}) {
       calls.lists.push(prefix);
@@ -220,4 +224,5 @@ export function makeShadowBucket(files = {}, { failDownload = [], trace = null }
     names: () => [...store.keys()].sort(),
     rewrite(name, text) { store.set(name, { text, generation: String((gen += 1)) }); },
   };
+  return bucket;
 }

@@ -20,7 +20,8 @@
 //   - A and B (and C) each play the pilot; every store on the list holds each one's documents;
 //   - the plan reads and writes nothing: the whole emulator is the same after it, update times included;
 //   - A is removed, the shadow log searched (the default): the oracle finds nothing of A's but the agent; B's documents
-//     are the same byte for byte, update times included; a second run, on the days the first receipt keeps, finds 0;
+//     are the same byte for byte, update times included; a second run finds 0 (and, with nothing left to date the
+//     shadow log, never says "left: 0"), and so does a run on the days the first receipt keeps;
 //   - C's removal crashes between batches, and the same command run again finishes it; B is untouched;
 //   - the refusals: a uid gate reads nothing; an account with a session that is not a form; a document at the player's
 //     id whose owner is someone else. Each deletes nothing.
@@ -292,16 +293,22 @@ describe('the removal on the emulator, the players\' data written by the app its
     expect(cmd.text()).not.toContain(GAME_TYPED);
     const receipt = cmd.records.find((r) => r.kind === 'receipt').body;
     console.log(`player removal on the emulator: A removed, ${receipt.rows.reduce((n, r) => n + r.deleted, 0)} documents in ${receipt.rows.length} stores, left ${receipt.rows.reduce((n, r) => n + r.left, 0)}; shadow ${JSON.stringify(receipt.shadow)} of ${state.shadow.length} research lines logged; B's ${Object.keys(keepB).length} documents the same`);
-    // safe to run twice: the stores that dated the shadow log are gone, so the second run takes its days from the receipt
+    // safe to run twice: the same command again finds 0 and deletes nothing. The stores that dated the shadow log are
+    // gone, so it says so and never "left: 0" (review T-1): the first receipt's "left: 0" is the record
     expect(receipt.shadow).toMatchObject({ mode: 'searched', covers: true, left: 0, late: 0 });
     const again = command({ bucket });
-    expect(await again.run([...uidArgs(A), '--days', receipt.shadow.days, '--go'])).toBe(EXIT.DONE);
+    expect(await again.run([...uidArgs(A), '--go'])).toBe(EXIT.LEFT);
     expect(again.text()).toMatch(/^total\s+0$/m);
     expect(again.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
-    expect(again.text()).toContain('days given by hand');
-    expect(again.text()).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
-    expect(again.printed.filter((l) => l.startsWith('left: '))).toEqual(['left: 0']);
-    expect(again.text()).not.toContain(GAME_TYPED);
+    expect(again.printed.filter((l) => l.startsWith('left: '))).toEqual([expect.stringMatching(/^left: the shadow log, not searched: nothing of theirs is left to date it /)]);
+    // on the days the first receipt keeps, given by hand: 0 found again, and still not "left: 0"
+    const byHand = command({ bucket });
+    expect(await byHand.run([...uidArgs(A), '--days', receipt.shadow.days, '--go'])).toBe(EXIT.LEFT);
+    expect(byHand.text()).toMatch(/^total\s+0$/m);
+    expect(byHand.text()).toContain('days given by hand');
+    expect(byHand.text()).toMatch(/^shadow log \(research lines\)\s+0\s+0\s+0$/m);
+    expect(byHand.printed.filter((l) => l.startsWith('left: '))).toEqual([`left: the shadow log on any day outside ${receipt.shadow.days}: these days were given by hand, and no run can check them (bring the receipts to a session).`]);
+    expect(again.text() + byHand.text()).not.toContain(GAME_TYPED);
     expect(bucket.names()).toEqual(kept);
     expect(storedMap(await docsOf(B))).toEqual(keepB);
   });

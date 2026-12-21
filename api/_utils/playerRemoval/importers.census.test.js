@@ -89,11 +89,12 @@ describe('the removal is loaded by the founder\'s command alone (review R-6)', (
     for (const r of opaque) expect(read(r), r).not.toMatch(/playerRemoval|remove-player-data/);
   });
 
-  it('the census sees each kind of load: planted text for a static, a dynamic and a require load is resolved', () => {
+  it('the census sees each kind of load: planted text for a static, a re-export, a dynamic and a require load is resolved', () => {
     const from = path.join(REPO, 'api/_utils/zz-planted.js');
     for (const src of [
       "import { deleteFound } from './playerRemoval/firestore.js';",
       "export { STORES } from './playerRemoval/model.js';",
+      "export * from './playerRemoval/model.js';",
       "const m = await import('./playerRemoval/model.js');",
       "const s = require('./playerRemoval/shadow.js');",
     ]) {

@@ -60,7 +60,22 @@ describe('the plan: every store of the player\'s, nothing of anyone else\'s, and
     const plan = await planFirestore(db, 'NobodyCcccccccccccccccccccc3');
     expect(Object.values(countsOf(plan)).every((n) => n === 0)).toBe(true);
     expect(plan.window).toBeNull();
+    expect(plan.undated).toBe(0);
     expect(plan.anomalies).toEqual([]);
+  });
+  it('a session or an event of the player\'s with no date at all is counted as undated; one date of three is enough (review T-5)', async () => {
+    const events = Object.keys(pilotSeed(A, 'a')).find((p) => p.endsWith('/ev_a_1')).split('/')[0];
+    const db = makeRemovalDb({
+      ...seedAB(),
+      'sharedResearchSessions/s_a_9': { userId: A, shape: 'form', createdAt: 'yesterday' },
+      'sharedResearchSessions/s_a_8': { userId: A, shape: 'form', updatedAt: '2026-12-19T12:00:00.000Z' },
+      [`${events}/ev_a_9`]: { userId: A },
+      [`${events}/ev_b_9`]: { userId: B },
+    });
+    const plan = await planFirestore(db, A);
+    expect(plan.undated).toBe(2);
+    expect((await planFirestore(db, B)).undated).toBe(1);
+    expect((await planFirestore(makeRemovalDb(seedAB()), A)).undated).toBe(0);
   });
   it('the plan keeps each document\'s owner as read and its update time, and the day counter\'s shape', async () => {
     const db = makeRemovalDb(seedAB());

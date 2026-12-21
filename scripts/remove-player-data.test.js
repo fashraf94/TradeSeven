@@ -12,7 +12,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
 import {
-  runCli, parseArgs, manifestOf, isDirectRun, emulatorProblemOf, shadowCredentialsOf, EXIT, USAGE, OUT_DIR, EMULATOR_VARIABLES,
+  runCli, parseArgs, manifestOf, cleanOf, isDirectRun, emulatorProblemOf, shadowCredentialsOf, EXIT, USAGE, OUT_DIR, EMULATOR_VARIABLES,
 } from './remove-player-data.mjs';
 import { planFirestore } from '../api/_utils/playerRemoval/firestore.js';
 import { SHADOW_PREFIX, SHADOW_READ_MAX } from '../api/_utils/playerRemoval/shadow.js';
@@ -31,6 +31,18 @@ const file = (day, name) => `${SHADOW_PREFIX}${day}/${name}.jsonl`;
 const researchLine = (uid) => shadowLine({ userId: uid, gameMode: 'shared_research', battleId: null, validationNotes: [PLAYER_WORDS] });
 const gameLine = (uid, gameMode) => shadowLine({ userId: uid, gameMode, userMessage: PLAYER_WORDS });
 const lastLine = (w) => w.printed.filter((l) => l.startsWith('left: '));
+// the words a run prints when it is not clean, restated here so that a change to them is a change to a row
+const NO_DAYS_LEFT = 'the shadow log, not searched: nothing of theirs is left to date it (after a receipt of theirs that ended "left: 0", that is expected; if none did, give the days an earlier receipt names with --days, then bring the receipts to a session)';
+const BY_HAND_LINE = 'days given by hand: nothing of the player\'s is left to date the shadow log, so no run can check these days, and this receipt never says "left: 0"';
+const byHandLeft = (days) => `the shadow log on any day outside ${days}: these days were given by hand, and no run can check them (bring the receipts to a session)`;
+const TOO_BIG_WAY_ON = 'Bring this line to a session; or, to remove the stores now, run with --no-shadow and bring its receipt to a session for the shadow log.';
+const receiptPartOf = (w) => w.printed.slice(w.printed.lastIndexOf('player removal: RECEIPT'));
+/** A's pilot over two UTC days: a third form session on 2026-12-18, the day before pilotSeed's (review T-2). */
+const TWO_DAY = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_3': { userId: A, shape: 'form', createdAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T11:00:00.000Z' }, ...pilotSeed(B, 'b') };
+const TWO_DAYS = '2026-12-18..2026-12-19';
+const EVENTS = Object.keys(pilotSeed(A, 'a')).find((p) => p.endsWith('/ev_a_1')).split('/')[0];
+/** An activity longer than one run's days: a session a year and more before pilotSeed's. */
+const TOO_LONG = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_old': { userId: A, shape: 'form', createdAt: '2025-11-01T10:00:00.000Z', updatedAt: '2025-11-01T10:00:00.000Z' } };
 
 /** A run's world: the two doubles, what was printed, what was written, and the deps that hand them in. */
 function world({ seed, files = {}, trace = null } = {}) {
@@ -190,7 +202,7 @@ describe('the plan: it reads, prints a row per store and the shadow log, writes 
     expect(w.text()).toContain('On a first run, stop: the id is wrong, or this is not the live database.');
     w.printed.length = 0;
     expect(await run(w, ['--uid', Z, '--confirm-uid', Z, '--go'])).toBe(EXIT.LEFT);
-    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+    expect(lastLine(w)).toEqual([`left: ${NO_DAYS_LEFT}.`]);
   });
 });
 
@@ -252,9 +264,10 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(receipt).toMatchObject({ left: 0, storesKept: false, activity: { first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' } });
     expect(receipt.shadow).toEqual({ mode: 'searched', days: DAYS, activityDays: DAYS, covers: true, byHand: false, found: 0, deleted: 0, left: 0, late: 0, gameKept: 0 });
   });
-  it('safe to run twice: the second run finds 0 and deletes nothing; it says "left: 0" only with the shadow log\'s days, which the first receipt keeps', async () => {
+  it('safe to run twice: the second run finds 0 and deletes nothing; with nothing left to date the shadow log, it never says "left: 0" (review T-1)', async () => {
     const w = world();
-    await run(w, [...UID, '--go']);
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(lastLine(w)).toEqual(['left: 0']); // the first receipt is the record
     const days = receiptOf(w).shadow.days;
     expect(days).toBe(DAYS);
     const commits = w.db.calls.commits.length;
@@ -263,16 +276,19 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(w.text()).toMatch(/^total\s+0$/m);
     expect(w.text()).toContain('NOTHING FOUND for this id in any store. After an earlier removal of it, that is expected.');
     expect(w.text()).toMatch(/^sharedResearchSessions\s+0\s+0\s+0$/m);
-    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+    expect(receiptPartOf(w)).toContain(`${'shadow log'.padEnd(34)}  not searched (no days)`);
+    expect(lastLine(w)).toEqual([`left: ${NO_DAYS_LEFT}.`]);
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', days, '--go'])).toBe(EXIT.DONE);
+    expect(await run(w, [...UID, '--days', days, '--go'])).toBe(EXIT.LEFT);
     expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
-    expect(w.text()).toContain('days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names');
+    expect(w.text()).toContain(BY_HAND_LINE);
     // the receipt itself names them, under its shadow days, not only the plan above it
-    const receiptPart = w.printed.slice(w.printed.indexOf('player removal: RECEIPT'));
-    expect(receiptPart[receiptPart.findIndex((l) => l.startsWith('shadow days ')) + 1]).toBe('            days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names');
-    expect(receiptOf(w).shadow).toMatchObject({ mode: 'searched', days, byHand: true, covers: true });
-    expect(lastLine(w)).toEqual(['left: 0']);
+    const receiptPart = receiptPartOf(w);
+    expect(receiptPart[receiptPart.findIndex((l) => l.startsWith('shadow days ')) + 1]).toBe(`            ${BY_HAND_LINE}`);
+    expect(receiptPart).toContain(`shadow days ${days}`);
+    expect(receiptOf(w).shadow).toMatchObject({ mode: 'searched', days, byHand: true, covers: false });
+    expect(receiptOf(w)).toMatchObject({ storesKept: false, left: [byHandLeft(days)] });
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft(days)}.`]);
   });
   it('a crash between batches (exit 1, run again), then the rerun finishes; nothing of B\'s touched', async () => {
     const w = world();
@@ -385,30 +401,50 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.text()).toContain(`shadow log  ${SHADOW_READ_MAX + 1} file(s) on 1 day(s)`);
     expect(w.text()).toContain(`more than one sitting reads (${SHADOW_READ_MAX}): none was read. Files per day:`);
     expect(w.text()).toContain(`              ${DAY}  ${SHADOW_READ_MAX + 1}`);
-    expect(w.text()).toContain('none was read (the files per day are above). Bring this line to a session, or run with --no-shadow to remove the stores now and leave the shadow log for later (the receipt keeps its days).');
+    expect(w.text()).toContain(`none was read (the files per day are above). ${TOO_BIG_WAY_ON}`);
     expect(w.text()).not.toMatch(/in parts/);
     expect(w.bucket.calls.downloads).toEqual([]);
     expect(w.db.calls.commits).toEqual([]);
     expect(w.records[0].body.shadow.perDay).toEqual({ [DAY]: SHADOW_READ_MAX + 1 });
   });
-  it('--no-shadow removes the stores and never says "left: 0"; the shadow log\'s days are in the receipt, and --days finishes it (review S-2)', async () => {
+  it('--no-shadow removes the stores and never says "left: 0"; the shadow log\'s days are in the receipt; --days deletes its lines and is not "left: 0" either (review S-2, T-1)', async () => {
     const w = world({ files: files() });
     expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
     expect(w.text()).toContain(`shadow log  not searched (--no-shadow): the player's days are ${DAYS}`);
-    expect(lastLine(w)).toEqual([`left: the shadow log, not searched (run again without --no-shadow, with --days ${DAYS}).`]);
+    expect(receiptPartOf(w)).toContain(`${'shadow log'.padEnd(34)}  not searched (--no-shadow)`);
+    expect(receiptPartOf(w)).toContain(`shadow days ${DAYS} (the player's activity)`);
+    expect(lastLine(w)).toEqual([`left: the shadow log, not searched (--no-shadow): run again with --days ${DAYS}, then bring the receipts to a session.`]);
     expect(receiptOf(w)).toMatchObject({ shadow: { mode: 'skipped', activityDays: DAYS, found: 0 }, left: [expect.stringContaining('the shadow log, not searched')] });
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
     w.printed.length = 0;
     expect(await run(w, UID)).toBe(EXIT.DONE);
     expect(w.text()).toContain('shadow log  not searched: no activity dates and no --days (an earlier receipt or manifest names the days)');
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.DONE);
-    expect(w.text()).toContain('days given by hand');
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(w.text()).toContain(BY_HAND_LINE);
     expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
     expect(w.bucket.has(file(DAY, 'b1'))).toBe(true);
-    expect(lastLine(w)).toEqual(['left: 0']);
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft(DAYS)}.`]);
+  });
+  it('over the cap, then --no-shadow, then one of the receipt\'s days by hand: never "left: 0" while a line is left (review T-1)', async () => {
+    const per = Math.floor(SHADOW_READ_MAX / 2) + 1;
+    const many = {};
+    for (const day of ['2026-12-18', DAY]) for (let i = 0; i < per - 1; i += 1) many[file(day, `n${i}`)] = researchLine(B);
+    many[file('2026-12-18', 'a0')] = researchLine(A);
+    many[file(DAY, 'a1')] = researchLine(A);
+    const w = world({ seed: TWO_DAY, files: many });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    expect(lastLine(w).at(-1)).toBe(`left: the shadow log, not searched (--no-shadow): run again with --days ${TWO_DAYS}, then bring the receipts to a session.`);
+    expect(await run(w, [...UID, '--days', TWO_DAYS, '--go'])).toBe(EXIT.REFUSED);
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--days', '2026-12-18..2026-12-18', '--go'])).toBe(EXIT.LEFT);
+    expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(true);
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft('2026-12-18..2026-12-18')}.`]);
+    expect(receiptOf(w).left).not.toBe(0);
   });
   it('a player who accepted the notice and ran no step: nothing to search in the shadow log, and left: 0', async () => {
     const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b') }, files: files() });
@@ -420,14 +456,39 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.db.has(`playerNotices/${A}`)).toBe(false);
-    expect(receiptOf(w).shadow).toMatchObject({ mode: 'none-ran', covers: true, found: 0 });
+    expect(receiptOf(w).shadow).toMatchObject({ mode: 'none-ran', covers: false, found: 0 });
+    expect(receiptPartOf(w)).toContain('shadow log  nothing to search: no session or event of theirs while the notice is still here, so no step of theirs ran');
     expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('the same player with --days: refused, nothing deleted; no step ran, so there are no days to give', async () => {
+    const w = world({ seed: { [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], ...pilotSeed(B, 'b') }, files: files() });
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.REFUSED);
+    expect(w.text()).toContain('REFUSED  --days: the notice is still here and the player has no session and no event, so no step of theirs ran and the shadow log holds nothing of theirs. Run the same command without --days.');
+    expect(w.deps.getBucket).not.toHaveBeenCalled();
+    expect(w.db.calls.commits).toEqual([]);
+  });
+  it('a session or an event of theirs with no date: refused, with or without --days; the days cannot be read (review T-5)', async () => {
+    for (const [seed, n] of [
+      [{ ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_9': { userId: A, shape: 'form' } }, 1],
+      [{ ...pilotSeed(A, 'a'), [`${EVENTS}/ev_a_9`]: { userId: A }, [`${EVENTS}/ev_a_8`]: { userId: A, at: 'not a time' } }, 2],
+      // the notice and one session, undated: not "no step ran" (review T-5's sequence)
+      [{ [`playerNotices/${A}`]: pilotSeed(A, 'a')[`playerNotices/${A}`], 'sharedResearchSessions/s_a_9': { userId: A, shape: 'form', createdAt: 'yesterday' } }, 1],
+    ]) {
+      for (const argv of [[...UID, '--go'], [...UID, '--days', DAYS, '--go']]) {
+        const w = world({ seed, files: files() });
+        expect(await run(w, argv)).toBe(EXIT.REFUSED);
+        expect(w.text()).toContain(`shadow log  not searched: ${n} session(s) or event(s) of theirs carry no date`);
+        expect(w.text()).toContain(`REFUSED  the shadow log: ${n} session(s) or event(s) of theirs carry no date, so the days to search cannot be read. Bring this line to a session.`);
+        expect(w.deps.getBucket).not.toHaveBeenCalled();
+        expect(w.db.calls.commits).toEqual([]);
+      }
+    }
   });
   it('once the notice is gone, no activity is not proof: without --days the shadow log is not searched and it is not left: 0', async () => {
     const w = world({ seed: { [`playerSpend/${A}`]: pilotSeed(A, 'a')[`playerSpend/${A}`] }, files: files() });
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
     expect(w.text()).toContain('NO NOTICE for this id');
-    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (give its days with --days FROM..TO, from an earlier receipt or manifest).']);
+    expect(lastLine(w)).toEqual([`left: ${NO_DAYS_LEFT}.`]);
   });
   it('--days that do not cover the player\'s activity: their files on those days go, the stores are kept, and it is not "left: 0"', async () => {
     const w = world({ files: files() });
@@ -439,15 +500,49 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.calls.commits).toEqual([]);
     expect(w.db.paths()).toEqual(before);
     expect(lastLine(w)).toEqual([`left: the stores, kept until the shadow log is searched on every one of the player's days (${DAYS}).`]);
+    expect(receiptPartOf(w)).toContain('shadow days 2026-12-18..2026-12-18 (not every day of the player\'s activity: the stores were kept)');
     expect(receiptOf(w)).toMatchObject({ storesKept: true, shadow: { covers: false, deleted: 1 } });
   });
+  it('a player active on two days, --days on one of them: the stores are kept, and it is not "left: 0" (review T-2)', async () => {
+    const w = world({ seed: TWO_DAY, files: { [file('2026-12-18', 'a0')]: researchLine(A), [file(DAY, 'a1')]: researchLine(A) } });
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual([`left: the stores, kept until the shadow log is searched on every one of the player's days (${TWO_DAYS}).`]);
+    expect(w.db.calls.commits).toEqual([]);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
+    expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(true);
+    // the same command without --days searches both days, and finishes
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.calls.lists).toContain(`${SHADOW_PREFIX}2026-12-18/`);
+    expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('an event of theirs outside their sessions\' days dates the shadow log too (review T-2)', async () => {
+    const w = world({ seed: { ...pilotSeed(A, 'a'), [`${EVENTS}/ev_a_9`]: { userId: A, at: '2026-12-21T09:00:00.000Z' } }, files: { [file('2026-12-21', 'a2')]: researchLine(A) } });
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(receiptOf(w).shadow).toMatchObject({ days: '2026-12-19..2026-12-21', found: 1, deleted: 1 });
+    expect(w.bucket.has(file('2026-12-21', 'a2'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
   it('an activity longer than one run\'s days: refused without --days, never a crash (review S-4)', async () => {
-    const seed = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_old': { userId: A, shape: 'form', createdAt: '2025-11-01T10:00:00.000Z', updatedAt: '2025-11-01T10:00:00.000Z' } };
-    const w = world({ seed });
+    const w = world({ seed: TOO_LONG });
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
-    expect(w.text()).toContain('REFUSED  the shadow log: the player\'s activity spans more than 366 days. Bring this line to a session, or run with --no-shadow to remove the stores now and leave the shadow log for later (the receipt keeps its days).');
+    expect(w.text()).toContain(`REFUSED  the shadow log: the player's activity spans more than 366 days. ${TOO_BIG_WAY_ON}`);
     expect(w.deps.getBucket).not.toHaveBeenCalled();
     expect(w.db.calls.commits).toEqual([]);
+  });
+  it('an activity longer than one run\'s days, with --days: the stores are kept, and it is not "left: 0" (review T-2)', async () => {
+    const w = world({ seed: TOO_LONG, files: { [file(DAY, 'a1')]: researchLine(A) } });
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
+    expect(w.db.calls.commits).toEqual([]);
+    expect(lastLine(w)).toEqual(['left: the stores, kept until the shadow log is searched on every one of the player\'s days.']);
+  });
+  it('an activity longer than one run\'s days, with --no-shadow: the stores go, and the receipt sends the shadow log to a session', async () => {
+    const w = world({ seed: TOO_LONG });
+    expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
+    expect(w.db.calls.commits.length).toBeGreaterThan(0);
+    expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
+    expect(lastLine(w)).toEqual(['left: the shadow log, not searched (--no-shadow): bring the receipts to a session.']);
   });
   it('a planned file there again after its delete: the recount finds it left, not gone', async () => {
     const w = world({ files: files() });
@@ -457,7 +552,7 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) still there; run again with --days ${DAYS}).`]);
     expect(receiptOf(w).shadow).toMatchObject({ left: 1, late: 0 });
   });
-  it('a line logged after the plan: the recount lists the days again and finds it; --days finishes it (review S-3)', async () => {
+  it('a line logged after the plan: the recount lists the days again and finds it; --days deletes it, and is not "left: 0" (review S-3, T-1)', async () => {
     const w = world({ files: files() });
     w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
@@ -465,9 +560,51 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) logged since the plan; run again with --days ${DAYS}).`]);
     w.db.hooks.afterCommit = null;
     w.printed.length = 0;
-    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.DONE);
+    expect(await run(w, [...UID, '--days', DAYS, '--go'])).toBe(EXIT.LEFT);
     expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
-    expect(lastLine(w)).toEqual(['left: 0']);
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft(DAYS)}.`]);
+  });
+  it('a line logged during a run on days given by hand: named with the days given, not the activity\'s (there is none)', async () => {
+    const w = world({ seed: pilotSeed(B, 'b') });
+    const bucket = makeShadowBucket({ [file(DAY, 'a1')]: researchLine(A) }, { afterDelete: (name, b) => { if (name.endsWith('/a1.jsonl')) b.rewrite(file(DAY, 'a9'), researchLine(A)); } });
+    expect(await run(w, [...UID, '--days', DAYS, '--go'], { getBucket: async () => bucket })).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual([`left: ${byHandLeft(DAYS)}; the shadow log (1 file(s) logged since the plan; run again with --days ${DAYS}).`]);
+  });
+  it('the recount lists every day of the plan: a line logged on its last day is found (review T-2)', async () => {
+    const w = world({ seed: TWO_DAY, files: { [file('2026-12-18', 'a0')]: researchLine(A) } });
+    w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) logged since the plan; run again with --days ${TWO_DAYS}).`]);
+  });
+  it('a shadow delete that fails after another file went: "may already be deleted", and the stores untouched (review T-4)', async () => {
+    const w = world({ seed: pilotSeed(A, 'a') });
+    const bucket = makeShadowBucket({ [file(DAY, 'a1')]: researchLine(A), [file(DAY, 'a2')]: researchLine(A) }, { failDelete: [file(DAY, 'a2')] });
+    expect(await run(w, [...UID, '--go'], { getBucket: async () => bucket })).toBe(EXIT.FAILED);
+    expect(bucket.has(file(DAY, 'a1'))).toBe(false);
+    expect(bucket.has(file(DAY, 'a2'))).toBe(true);
+    expect(w.db.calls.commits).toEqual([]);
+    expect(w.text()).toContain('Some documents or files may already be deleted. Run the same command again');
+    expect(w.text()).not.toContain('Nothing was deleted.');
+  });
+});
+
+describe('cleanOf: the one gate of "left: 0" (review T-1)', () => {
+  const zero = Object.fromEntries(STORES.map((s) => [s.key, 0]));
+  const searched = { mode: 'searched', covers: true, byHand: false, keepStores: false };
+  const count = (left, late) => ({ left, late });
+  it.each([
+    ['a search that covers the activity, none left, none late', { part: searched, leftBy: zero, shadowCount: count(0, 0) }, true],
+    ['no step ran: the notice, no session, no event', { part: { mode: 'none-ran', covers: false }, leftBy: zero, shadowCount: null }, true],
+    ['a store counted again above 0', { part: searched, leftBy: { ...zero, sessions: 1 }, shadowCount: count(0, 0) }, false],
+    ['no step ran, but a store counted again above 0', { part: { mode: 'none-ran', covers: false }, leftBy: { ...zero, ledger: 1 }, shadowCount: null }, false],
+    ['days that do not cover the activity', { part: { ...searched, covers: false, keepStores: true }, leftBy: zero, shadowCount: count(0, 0) }, false],
+    ['days given by hand', { part: { ...searched, covers: false, byHand: true }, leftBy: zero, shadowCount: count(0, 0) }, false],
+    ['a file still there', { part: searched, leftBy: zero, shadowCount: count(1, 0) }, false],
+    ['a line logged since the plan', { part: searched, leftBy: zero, shadowCount: count(0, 1) }, false],
+    ['--no-shadow', { part: { mode: 'skipped', covers: false }, leftBy: zero, shadowCount: null }, false],
+    ['nothing dates the shadow log, and no days', { part: { mode: 'no-days', covers: false }, leftBy: zero, shadowCount: null }, false],
+  ])('%s', (_, state, clean) => {
+    expect(cleanOf(state)).toBe(clean);
   });
 });
 

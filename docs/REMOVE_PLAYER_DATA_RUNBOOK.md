@@ -36,6 +36,10 @@ email, copy the **User UID** (28 characters). Paste it from there into each comm
 From the redeploy on, the player gets the same "not found" as someone who was never invited. They can still sign in:
 this page does not close their account (see step 5).
 
+**Never put a removed player's id back** until their removal has ended in `left: 0`, or a session has closed it (step
+4). The command reads "the notice is still here" as "no removal has deleted anything yet"; a player let back in would
+accept the notice again, and a later run could then miss the shadow log lines an unfinished removal left behind.
+
 ## 2. Run the plan, and read it
 
 ```powershell
@@ -67,9 +71,11 @@ Then read it like this:
   - a shadow log file that holds their line beside someone else's.
   - a shadow log file that could not be read. Run the plan again in a few minutes. If it repeats, the shadow log's
     credential may not be able to read files.
+  - a session or an event of theirs with no date: the days to search cannot be read.
   - more shadow log files on those days than one run reads, with the count per day; or an activity longer than a year.
-    The line offers `--no-shadow`, which removes the stores now and leaves the shadow log for later. That receipt never
-    says `left: 0`, so you cannot send the reply until the shadow log is finished.
+    The line offers `--no-shadow`, which removes the stores now and leaves the shadow log out. That receipt never says
+    `left: 0`, and its shadow log then needs a session (step 4), so you cannot send the reply until a session closes it.
+  - `--days` for a player who ran no step: run the same command without `--days`.
 
   Bring the line to a session.
 - **"this player's lines from the game on these days: N file(s)":** the player also used a game feature (the workshop,
@@ -105,18 +111,25 @@ The receipt has one row per store (**found**, **deleted**, **left**), then the s
 the start and end times, and a last line:
 
 - **`left: 0`** (exit code 0): done. Every store counted again at 0, and the shadow log was searched on every day of the
-  player's activity, or held nothing to search. **This is the only line that lets you send the reply.**
+  activity this run read from the player's own sessions and events (or the player ran no step, so it held nothing of
+  theirs). **This, or a session that closes the removal, is the only thing that lets you send the reply.**
 - **`left:` and what is still held** (exit code 3):
   - **store names:** something was written after the plan (a late step). Wait ten minutes and run the same command
     again.
-  - **"the shadow log (… logged since the plan …)"** or **"(… still there …)":** run again with the `--days` it names.
-  - **"the shadow log, not searched":** a `--no-shadow` run, or a rerun with nothing left to date the shadow log. The
-    line says which `--days` to give.
   - **"the stores, kept until…":** a run with `--days` that did not cover the player's days. Run again without `--days`.
+  - **"the shadow log (… logged since the plan …)"** or **"(… still there …)"**, or **"the shadow log, not searched
+    (--no-shadow)"**: run again with the `--days` it names. That run deletes what it finds, and ends as the next item.
+  - **"the shadow log on any day outside …: these days were given by hand"**: once the player's sessions and events are
+    gone, nothing is left to date the shadow log, so no run can check that the days typed are all of the player's. This
+    never ends `left: 0`. Bring the receipts to a session. It checks that the days typed are every day of the
+    **`shadow days`** line of the receipt that removed the stores, and that no run found a file left or logged since;
+    then it closes the removal.
+  - **"the shadow log, not searched: nothing of theirs is left to date it"**: a rerun after the removal. If an earlier
+    receipt of theirs ended `left: 0`, nothing is left to do. If none did, run with the `--days` an earlier receipt
+    names, then bring the receipts to a session.
 
 **Keep the receipt's `shadow days` line** (the receipt file under `scripts/output/player-removal/` keeps it too). Once
-the stores are gone, it is the only record of the player's days. A later run with `--days` says **"days given by hand"**:
-those days must be the ones that line names.
+the stores are gone, it is the only record of the player's days, and the session in the item above reads it.
 
 One row needs a word: **`playerSpend`**. Deleting the player's ledger resets their month: if they were ever let back
 in, their spend this month would start again at zero.
@@ -162,8 +175,8 @@ receipt. Keep or delete them once the line is written.
 
 ## 6. Reply to the player — DRAFT, for you to approve before it is sent
 
-Use it only when the receipt's last line is **`left: 0`**. Change it before sending if something here does not fit, for
-example a player who never used the game.
+Use it only when the receipt's last line is **`left: 0`**, or a session has closed the removal (step 4). Change it
+before sending if something here does not fit, for example a player who never used the game.
 
 > **DRAFT.** We have deleted the research data we kept for you: your research forms and records, your plans, your
 > usage counts, your notice record and our logs of your research steps. Your game account and what you did in the game

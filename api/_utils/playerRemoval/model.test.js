@@ -206,6 +206,11 @@ describe('the failure line: a class from a fixed list and a cleaned message (rev
   it('whitespace and line breaks fold to one line', () => {
     expect(errorLineOf(err('a\n\n  b\tc'))).toBe('Error: a b c');
   });
+  it('an id with no digit (mixed case, 12 or more), and a long number, are ids; a plain word is not (review T-6)', () => {
+    expect(errorLineOf(err('player XqPlayerAaaaaaaaaaaaaaaaaab gone'))).toBe('Error: player [id] gone');
+    expect(errorLineOf(err('project 123456789012 gone'))).toBe('Error: project [id] gone');
+    expect(errorLineOf(err('a precondition failed, deadline exceeded'))).toBe('Error: a precondition failed, deadline exceeded');
+  });
 });
 
 describe('the module is pure', () => {

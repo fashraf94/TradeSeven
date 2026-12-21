@@ -41,8 +41,10 @@ export async function findIn(db, store, uid) {
 /**
  * The plan: every store's documents proven the player's (`found`), and every anomaly. A document not proven the
  * player's is never in `found`; it is an anomaly. Writes nothing.
+ * `window` spans the dates of the player's sessions and events; `undated` counts those of them with no date at all, whose
+ * days the window cannot hold (review T-5: the command refuses to date the shadow log then).
  * @returns {Promise<{ uid, stores: Array<{ key, label, found: Array<{ path, ref, updateTime, owner, playerDay }> }>,
- *   anomalies: Array<{ store, path, why }>, window: { first, last } | null }>}
+ *   anomalies: Array<{ store, path, why }>, window: { first, last } | null, undated: number }>}
  */
 export async function planFirestore(db, uid) {
   const stores = [];
@@ -73,7 +75,7 @@ export async function planFirestore(db, uid) {
       if (!s.store.subcollections.includes(name)) anomalies.push({ store: s.label, path: `${f.path}/${name}`, why: ANOMALY.SUBCOLLECTION });
     }
   });
-  return { uid, stores, anomalies, window: activityWindowOf(dated) };
+  return { uid, stores, anomalies, window: activityWindowOf(dated), undated: dated.filter((d) => activityWindowOf([d]) === null).length };
 }
 
 /** Each store's count of documents found. */
