@@ -38,7 +38,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { stripComments, callNamesOf } from '../filmRoom/__fixtures__/jsSource.js';
+import { stripComments, callNamesOf, importSpecifiersOf, resolveImport } from '../filmRoom/__fixtures__/jsSource.js';
 import { THESIS_CARD_FIELD } from './thesis.js';
 import {
   buildRecord, findingAppendPatch, closePatch, turnPatch, summaryRevisionPatch, questionPatch, manualFunnel, emptyTelemetry, researchWorkIdFor,
@@ -135,9 +135,13 @@ describe('PF-2 — nothing deletes or prunes a research record or its findings',
   it('the one exception, by hand: only the removal deletes in a module that imports one naming the collection, and it refuses any account that could hold a card', { timeout: 60_000 }, async () => {
     const NAMES_IT = /\bRESEARCH_WORK_COLLECTION\b|\bresearchWorkRefOf\b|['"`]researchWork['"`/]/;
     const naming = new Set(TREE.filter((r) => NAMES_IT.test(codeOf(r))));
-    // a module's own relative imports, resolved to repo paths (one hop: a static `from '...'`)
-    const importsOf = (r) => [...codeOf(r).matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)]
-      .map((m) => path.posix.normalize(path.posix.join(path.posix.dirname(r), m[1])));
+    // a module's own imports, read by the lexer and resolved to repo paths: a static or a dynamic import, a re-export
+    // and a require each count (review R-2); one that names no file loads nothing. Two hops, through a module that does
+    // not name the collection (the removal's firestore.js), are the removal's own importer census's (review R-6).
+    const importsOf = (r) => importSpecifiersOf(read(r), r).flatMap((spec) => {
+      try { const hit = resolveImport(path.join(REPO, r), spec, REPO); return hit ? [rel(hit)] : []; }
+      catch (err) { if (err.code === 'UNRESOLVED_IMPORT') return []; throw err; }
+    });
     const oneHop = TREE.filter((r) => !naming.has(r)
       && importsOf(r).some((i) => naming.has(i))
       && callNamesOf(read(r), r).some((c) => /^(?:delete|recursiveDelete|arrayRemove)$/.test(c.name)));
