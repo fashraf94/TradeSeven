@@ -59,6 +59,21 @@ describe('earningsBySymbolOf: each symbol read, failed or unknown, never guessed
     expect(r.bySymbol).toEqual({ AAA: { state: 'read', reports: [] }, BBB: { state: 'failed', reason: 'http_503' }, CCC: { state: 'failed', reason: 'not_read' } });
     expect(r.state).toBe('partial');
   });
+  it('a symbol read in any batch is read: a failed batch before its retry never hides the retry (D-6), in either order', () => {
+    const failed = { symbols: ['AAA'], answer: { ok: false, reason: 'timeout' } };
+    const retry = { symbols: ['AAA'], answer: ok({ AAA: [{ date: '2026-12-17', timing: null, period: null }] }) };
+    const read = { state: 'read', reports: [{ date: '2026-12-17', timing: null, period: null }] };
+    expect(earningsBySymbolOf({ symbols: ['AAA'], batches: [failed, retry] }).bySymbol.AAA).toEqual(read);
+    expect(earningsBySymbolOf({ symbols: ['AAA'], batches: [retry, failed] }).bySymbol.AAA).toEqual(read);
+    // two failures: the first failure's reason is kept
+    expect(earningsBySymbolOf({ symbols: ['AAA'], batches: [failed, { symbols: ['AAA'], answer: { ok: false, reason: 'http_503' } }] }).bySymbol.AAA).toEqual({ state: 'failed', reason: 'timeout' });
+  });
+  it('a report date that is not a real day (2026-12-32) makes the symbol unreadable, not "no report" (C-12)', () => {
+    const r = earningsBySymbolOf({ symbols: ['AAA'], batches: [{ symbols: ['AAA'], answer: ok({ AAA: [{ date: '2026-12-32', timing: null, period: null }] }) }] });
+    expect(r.bySymbol.AAA).toEqual({ state: 'failed', reason: 'unreadable' });
+    const p = earningsBySymbolOf({ symbols: ['AAA'], batches: [{ symbols: ['AAA'], answer: ok({ AAA: [{ date: '2026-12-17', timing: null, period: '2026-02-30' }] }) }] });
+    expect(p.bySymbol.AAA).toEqual({ state: 'failed', reason: 'unreadable' });
+  });
   it('an answer with no `reports` (the form\'s shape) is not a read: failed, unreadable; so is a malformed report', () => {
     const r = earningsBySymbolOf({
       symbols: ['AAA', 'BBB'],

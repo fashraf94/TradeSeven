@@ -14,7 +14,7 @@
 // no report in the window. The two cannot be told apart. The named list holds the symbols already known to be written
 // differently at the vendor.
 
-import { sessionAheadOf, sessionBefore } from './model.js';
+import { sessionAheadOf, sessionBefore, isIsoDay } from './model.js';
 
 /** Symbols in one request (R-3; the repo's batching precedent, api/cron/compute-estimates.js CHUNK_SIZE). */
 export const EARNINGS_BATCH_SIZE = 30;
@@ -43,7 +43,6 @@ export function earningsUnknownReasonOf(symbol) {
 }
 
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * The read's window for `night`: `{ ok: true, from, to, aheadSessions }`, or `{ ok: false, code: 'calendar_missing' }`
@@ -66,8 +65,9 @@ export function earningsBatchesOf(symbols) {
   return batches;
 }
 
-const reportFits = (r) => r && typeof r === 'object' && typeof r.date === 'string' && ISO_DAY.test(r.date)
-  && (r.timing === null || hasText(r.timing)) && (r.period === null || (typeof r.period === 'string' && ISO_DAY.test(r.period)));
+// a real calendar day (isIsoDay), not only its pattern: a vendor date like 2026-12-32 makes the symbol unreadable
+const reportFits = (r) => r && typeof r === 'object' && isIsoDay(r.date)
+  && (r.timing === null || hasText(r.timing)) && (r.period === null || isIsoDay(r.period));
 
 /**
  * One answer per symbol from the batches' answers. `batches`: [{ symbols, answer }], each `answer` readEarningsDates's
@@ -81,10 +81,11 @@ export function earningsBySymbolOf({ symbols, batches }) {
   for (const b of Array.isArray(batches) ? batches : []) {
     const ok = b?.answer?.ok === true && b.answer.reports && typeof b.answer.reports === 'object' && !Array.isArray(b.answer.reports);
     for (const s of Array.isArray(b?.symbols) ? b.symbols : []) {
-      if (!hasText(s) || answered.has(s)) continue;
-      if (!ok) { answered.set(s, { state: 'failed', reason: b?.answer?.ok === true ? 'unreadable' : (hasText(b?.answer?.reason) ? b.answer.reason : 'unreadable') }); continue; }
+      // a symbol read in any batch is read (the first read kept): a failed batch before its retry never hides the retry
+      if (!hasText(s) || answered.get(s)?.state === 'read') continue;
+      if (!ok) { if (!answered.has(s)) answered.set(s, { state: 'failed', reason: b?.answer?.ok === true ? 'unreadable' : (hasText(b?.answer?.reason) ? b.answer.reason : 'unreadable') }); continue; }
       const list = b.answer.reports[s];
-      if (list !== undefined && (!Array.isArray(list) || !list.every(reportFits))) { answered.set(s, { state: 'failed', reason: 'unreadable' }); continue; }
+      if (list !== undefined && (!Array.isArray(list) || !list.every(reportFits))) { if (!answered.has(s)) answered.set(s, { state: 'failed', reason: 'unreadable' }); continue; }
       answered.set(s, { state: 'read', reports: (list ?? []).map((r) => ({ date: r.date, timing: r.timing, period: r.period })) });
     }
   }

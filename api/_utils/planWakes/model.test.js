@@ -12,6 +12,7 @@ import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/
 import {
   wakeIdOf, isIsoDay, isSessionDay, dueSessionOf, sessionBefore, sessionAheadOf, nightRefusalOf, nightCloseIsoOf,
   PLAN_WAKE_RULE_VERSION, PLAN_WAKE_SCHEMA_ID, WAKE_REASONS, RESERVED_WAKE_REASONS, NOT_JUDGED_CODES, WAKE_STATES,
+  NOT_WOKEN_CODES, WITHDRAWN_CODES, NIGHT_REFUSAL_CODES,
 } from './model.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +25,10 @@ describe('the names (the go\'s accepted names, R-10, R-12)', () => {
     expect(WAKE_REASONS).toEqual(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
     expect(RESERVED_WAKE_REASONS).toEqual(['unusual_move']);
     expect(WAKE_STATES).toEqual(['scheduled', 'open', 'closed', 'withdrawn', 'not_judged']);
-    expect(NOT_JUDGED_CODES).toEqual(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable']);
+    expect(NOT_JUDGED_CODES).toEqual(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable', 'plan_status_unreadable']);
+    expect(NOT_WOKEN_CODES).toEqual(['not_due', 'not_admitted']);
+    expect(WITHDRAWN_CODES).toEqual(['date_moved', 'date_gone', 'peer_left_out', 'checked_since', 'past_catch_up', 'plan_ended', 'earnings_already_checked', 'earnings_rewake_spent']);
+    expect(NIGHT_REFUSAL_CODES).toEqual(['night_unreadable', 'calendar_missing', 'night_not_a_session', 'peer_map_unreadable']);
   });
 });
 
@@ -32,7 +36,11 @@ describe('wakeIdOf (rule 8: derived, never minted)', () => {
   it('a SHA-256 of the schema, the plan, the reason and the key\'s parts, in a fixed order', () => {
     expect(wakeIdOf({ planId: 'p1', reason: 'check_date', key: { date: '2026-12-15' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'check_date', '2026-12-15']));
     expect(wakeIdOf({ planId: 'p1', reason: 'earnings_peer', key: { date: '2026-12-17', symbol: 'BBB' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'earnings_peer', 'BBB', '2026-12-17']));
-    expect(wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'request', 'r-1']));
+    expect(wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1', session: '2026-12-15' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'request', 'r-1', '2026-12-15']));
+    // the request's session is part of its key (C-9): the same id on another session is another wake; no session, refused
+    expect(wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1', session: '2026-12-16' } })).not.toBe(wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1', session: '2026-12-15' } }));
+    expect(() => wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1' } })).toThrow();
+    expect(() => wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1', session: 'today' } })).toThrow();
     expect(wakeIdOf({ planId: 'p1', reason: 'not_judged', key: { code: 'peers_unreadable' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'not_judged', 'peers_unreadable']));
   });
   it('one key, one id: the same input gives the same id; another plan, reason or key, another id', () => {
@@ -115,11 +123,17 @@ describe('the boundaries every planWakes module keeps', () => {
     expect(opaqueImportsOf(text, file)).toEqual([]);
     expect(code).not.toMatch(/Date\.now\s*\(|new Date\(\s*\)|Math\.random|process\.env|fetch\s*\(|firebase|firestore|ideaEvents|setTimeout/i);
     const allowed = new Set([
-      'node:crypto', '../../../src/utils/marketCalendar.js', '../sharedResearch/formSchedule.js', '../sharedResearch/peerMap.js',
-      '../sharedResearch/peerMapData.js', '../sharedResearch/session.js', '../idValidation.js',
+      'node:crypto', '../../../src/utils/marketCalendar.js', '../sharedResearch/formSchedule.js',
+      '../sharedResearch/session.js', '../idValidation.js',
       './model.js', './peers.js', './earnings.js', './requests.js',
     ]);
     for (const spec of importSpecifiersOf(text, file)) expect(allowed.has(spec), `${file} imports ${spec}`).toBe(true);
+  });
+  it('the peer map is handed in, never read here: no module names the map, its record or its reader (the map\'s census, sharedResearch/peerMap.test.js)', () => {
+    for (const file of sources) {
+      const code = stripComments(readFileSync(path.join(HERE, file), 'utf8'), file);
+      expect(code, file).not.toMatch(/peerMap\.js|peerMapData\.js|peer-map\.json|PEER_MAP_LINKS|peerMapLinksDueOf\s*\(/);
+    }
   });
   it('the interval table is its own (R-8): intervals.js names neither of the form\'s intervals', () => {
     const code = stripComments(readFileSync(path.join(HERE, 'intervals.js'), 'utf8'), 'intervals.js');

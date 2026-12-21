@@ -13,13 +13,15 @@
 // leads with: paid checks per plan per 21 sessions, by reason, over the 32 nights and over a whole quarter.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { decideNight, wakeIdsToReadOf, WAKE_HISTORY_SESSIONS } from './rules.js';
+import { decideNight, wakeIdsToReadOf, WAKE_HISTORY_SESSIONS, WAKE_FIELDS_READ } from './rules.js';
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
 import { countedSymbolsOf } from './peers.js';
 import { nextCheckAfterCheck } from './intervals.js';
 import { checkRequestOf } from './requests.js';
 import { dueSessionOf, sessionBefore, wakeIdOf, EARNINGS_REASONS } from './model.js';
 import { readEarningsDates } from '../sharedResearch/formMarket.js';
+// the job will read the map and hand the rules its answer; a test may call the reader (the map's census names shipped code)
+import { peerMapLinksDueOf } from '../sharedResearch/peerMap.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { getSessionForDate } from '../../../src/utils/marketCalendar.js';
 import * as F from './__fixtures__/replayNights.js';
@@ -31,6 +33,20 @@ const deepFreeze = (v) => {
 const frozenCopy = (v) => deepFreeze(structuredClone(v));
 const nextDay = (d) => new Date(Date.parse(`${d}T12:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
 const runTimeOf = (night) => `${nextDay(night)}T11:45:00.000Z`;
+/** The peer map as the job hands it in on `night`: every link id on the record, and the ids peerMapLinksDueOf answers. */
+const peerMapOn = (night, links) => ({ linkIds: links.map((l) => l.linkId), dueLinkIds: peerMapLinksDueOf(night, { links }).map((l) => l.linkId) });
+/** A stored wake as the field mask WAKE_FIELDS_READ reads it (the read contract's parts 2 and 3). */
+function maskedWake(w) {
+  const out = {};
+  for (const path of WAKE_FIELDS_READ) {
+    const [head, tail] = path.split('.');
+    if (!Object.hasOwn(w, head)) continue;
+    if (!tail) out[head] = structuredClone(w[head]);
+    else if (w[head] && typeof w[head] === 'object' && Object.hasOwn(w[head], tail)) out[head] = { ...(out[head] ?? {}), [tail]: structuredClone(w[head][tail]) };
+    else if (w[head] === null) out[head] = null;
+  }
+  return out;
+}
 
 /** A fake EODHD calendar: the rows of the asked symbols inside [from, to], as the vendor's rows carry them. */
 const vendorFetch = (table, failed, counter) => async (url) => {
@@ -75,7 +91,7 @@ function rebuiltFromStored(doc) {
     const when = doc.state === 'scheduled' ? doc.dueSession > night && doc.dueSession <= sessionAfter(night, HEADS_UP_SESSIONS) : doc.dueSession <= night;
     return listed && own && due && when;
   }
-  if (doc.reason === 'request') return f.request?.requestId === doc.key.requestId && f.request.session <= night && doc.state === 'open';
+  if (doc.reason === 'request') return f.request?.requestId === doc.key.requestId && f.request.session === doc.key.session && f.request.session <= night && doc.state === 'open';
   return false;
 }
 
@@ -101,17 +117,25 @@ async function walk({ nights, plans, vendorOn, failedNights = [], admissionOn, r
     for (const r of world.requests.values()) if (r.open) named.add(r.planId);
     const handed = [...world.plans.values()].filter((p) => p.status === 'following' || named.has(p.planId));
     const admission = admissionOn(i);
+    const peerMap = peerMapOn(night, links);
     const symbols = [...new Set(handed.filter((p) => p.status === 'following' && admission[p.userId])
-      .flatMap((p) => { const c = countedSymbolsOf(p, { night, links }); return c.ok ? c.counted.map((x) => x.symbol) : []; }))];
+      .flatMap((p) => { const c = countedSymbolsOf(p, { peerMap }); return c.ok ? c.counted.map((x) => x.symbol) : []; }))];
     const earnings = await readNight(night, symbols, vendorOn(i), failedNights.includes(i));
-    const base = { night, nowIso: runTimeOf(night), plans: handed, admission, earnings: { bySymbol: earnings.bySymbol, state: earnings.state, counts: earnings.counts }, requests: [...world.requests.values()], links };
+    const base = { night, nowIso: runTimeOf(night), plans: handed, admission, earnings: { bySymbol: earnings.bySymbol, state: earnings.state, counts: earnings.counts }, requests: [...world.requests.values()], peerMap };
     const input = frozenCopy({ ...base, wakes: [...world.wakes.values()] });
     const result = decideNight(input);
-    // the read contract: ids by wakeIdsToReadOf, every scheduled or open wake, every wake opened in the last 20 sessions
+    // the read contract: (1) the ids wakeIdsToReadOf names, whole; (2) every scheduled or open wake; (3) every earnings
+    // wake opened or withdrawn in the last 63 sessions, every other wake opened since the read's window began. Parts 2
+    // and 3 through the field mask WAKE_FIELDS_READ.
     const probeIds = new Set(wakeIdsToReadOf(frozenCopy(base)));
     const historyFrom = sessionBefore(night, WAKE_HISTORY_SESSIONS);
-    const contractWakes = [...world.wakes.values()].filter((w) => probeIds.has(w.wakeId) || w.state === 'scheduled' || w.state === 'open' || (typeof w.opened?.night === 'string' && w.opened.night >= historyFrom));
-    const contract = decideNight(frozenCopy({ ...base, wakes: contractWakes }));
+    const windowFrom = earningsWindowOf(night).from;
+    const inHistory = (d) => typeof d === 'string' && d >= historyFrom;
+    const contractWakes = [...world.wakes.values()].filter((w) => probeIds.has(w.wakeId) || w.state === 'scheduled' || w.state === 'open'
+      || (EARNINGS_REASONS.includes(w.reason) ? inHistory(w.opened?.night) || inHistory(w.withdrawn?.night) : typeof w.opened?.night === 'string' && w.opened.night >= windowFrom));
+    const contractRead = contractWakes.map((w) => (probeIds.has(w.wakeId) ? w : maskedWake(w)));
+    const masked = contractRead.filter((w, k) => w !== contractWakes[k]).length;
+    const contract = decideNight(frozenCopy({ ...base, wakes: contractRead }));
     // apply the writes, as the store will
     const applyErrors = [];
     for (const w of result.writes) {
@@ -135,15 +159,16 @@ async function walk({ nights, plans, vendorOn, failedNights = [], admissionOn, r
       const p = world.plans.get(a.planId);
       const health = monitor.healthAfter?.[a.planId]?.[i];
       const healthState = health ?? p.health.state;
-      const counted = countedSymbolsOf(p, { night, links });
-      const dates = Object.fromEntries(Object.entries(earnings.bySymbol).filter(([, v]) => v.state === 'read').map(([s, v]) => [s, v.reports.map((r) => r.date)]));
-      const next = nextCheckAfterCheck({ night, option: p.choice.option, healthState, symbols: counted.counted.map((c) => c.symbol), earnings: failedRead ? { ok: false, reason: 'http_503' } : { ok: true, dates } });
+      const counted = countedSymbolsOf(p, { peerMap });
+      // the night's answer per symbol, as the wake stores it: a symbol not read is never "no report" (intervals.js)
+      const next = nextCheckAfterCheck({ night, option: p.choice.option, healthState, symbols: counted.counted.map((c) => c.symbol), earnings: { bySymbol: earnings.bySymbol } });
+      if (failedRead && next.earningsRead !== 'failed') throw new Error(`night ${i}: a failed read must give a failed next check`);
       world.plans.set(a.planId, { ...p, rev: p.rev + 1, health: { state: healthState, at: null, reason: null }, nextCheck: { ...p.nextCheck, date: next.date, rule: next.rule, earningsSymbol: next.earningsSymbol } });
     }
     const inContract = new Set(contractWakes.map((w) => w.wakeId));
     const leftOut = input.wakes.filter((w) => !inContract.has(w.wakeId));
     const leftOutByHistory = leftOut.filter((w) => typeof w.opened?.night === 'string').length;
-    records.push({ i, night, input, result, contract, rerun, rerunV2, probeIds, contractSize: contractWakes.length, storeSize: input.wakes.length, leftOutByHistory, leftOutNeverOpened: leftOut.length - leftOutByHistory, calls: earnings.calls, applyErrors });
+    records.push({ i, night, input, result, contract, rerun, rerunV2, probeIds, masked, contractSize: contractWakes.length, storeSize: input.wakes.length, leftOutByHistory, leftOutNeverOpened: leftOut.length - leftOutByHistory, calls: earnings.calls, applyErrors });
   }
   return { records, checks, requestAnswers, world };
 }
@@ -313,9 +338,12 @@ describe('the replay: what holds every night', () => {
     const sum = (k) => allRecords().reduce((n, r) => n + r[k], 0);
     console.log(`[replay] read contract, nights reading fewer (night:left out): 32 nights ${by(main.records)} | quarter ${by(quarter.records)} | half year ${by(half.records)}`);
     console.log(`[replay] read contract: ${smaller} of ${allRecords().length} nights read fewer wakes than the store held; ${leftOut} wake-reads left out in all (${sum('leftOutNeverOpened')} never opened, ${sum('leftOutByHistory')} opened before the history), with the same decision`);
-    // not vacuous: both of the contract's cuts are reached (a wake never opened and not named; a wake opened before the history)
-    expect(sum('leftOutNeverOpened')).toBeGreaterThan(0);
+    // not vacuous: the history's cut is reached (a wake opened before it), and the field mask is applied (C-6: the
+    // decision reads only WAKE_FIELDS_READ of parts 2 and 3). A never-opened wake is now read while it was withdrawn in
+    // the history (63 sessions), so no fixture here is old enough to leave one out: the count is printed, not held.
     expect(sum('leftOutByHistory')).toBeGreaterThan(0);
+    console.log(`[replay] read contract: ${sum('masked')} wake-reads through the field mask, with the same decision`);
+    expect(sum('masked')).toBeGreaterThan(100);
   });
   it('rule 5: the decision writes only wake documents and request records, never a plan or an event entry, and changes nothing it is handed (all frozen)', () => {
     for (const r of main.records) {

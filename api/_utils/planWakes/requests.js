@@ -7,7 +7,8 @@
 //
 // THE RECORD, one per plan, at ideaCheckRequests/{planId} (R-10):
 //   { schema, planId, userId (the owner, for the removal script), open: { requestId, at, session } | null,
-//     recent: [{ requestId, at, session, outcome, wakeId, night }] (newest first, at most CHECK_REQUEST_RECENT_MAX),
+//     recent: [{ requestId, at, session, outcome, wakeId, night, ruleVersion }] (newest first, at most
+//     CHECK_REQUEST_RECENT_MAX),
 //     updatedAt }
 // THE LIMITS: at most one open request per plan; at most one per plan in any CHECK_REQUEST_GAP_SESSIONS sessions, counted
 // from the last request's session (a request is allowed when sessionAfter(last, 5) is on or before its own session). A
@@ -20,7 +21,7 @@
 import { isValidForgeId } from '../idValidation.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
-import { dueSessionOf } from './model.js';
+import { dueSessionOf, PLAN_WAKE_RULE_VERSION } from './model.js';
 
 export const CHECK_REQUEST_SCHEMA_ID = 'fantasytrades.checkRequest/1';
 export const CHECK_REQUEST_GAP_SESSIONS = 5;
@@ -82,13 +83,13 @@ export const openRequestDueOn = (record, night) => (isObject(record?.open) && ty
 
 /**
  * The record once its open request leaves `open` on `night` (the job writes it): `woken`, with the wake that answers it,
- * or `plan_ended` (R-9: the plan ended with the request open, and no wake is opened). Newest first, at most
- * CHECK_REQUEST_RECENT_MAX kept.
+ * or `plan_ended` (R-9: the plan ended with the request open, and no wake is opened), stamped with the rule version that
+ * decided it. Newest first, at most CHECK_REQUEST_RECENT_MAX kept.
  */
-export function requestClosedRecordOf(record, { night, outcome, wakeId = null, nowIso }) {
+export function requestClosedRecordOf(record, { night, outcome, wakeId = null, nowIso, ruleVersion = PLAN_WAKE_RULE_VERSION }) {
   if (!isObject(record?.open)) throw new TypeError('requestClosedRecordOf: the record has no open request');
   if (!CHECK_REQUEST_OUTCOMES.includes(outcome)) throw new TypeError(`requestClosedRecordOf: unknown outcome ${String(outcome)}`);
-  const done = { ...record.open, outcome, wakeId, night };
+  const done = { ...record.open, outcome, wakeId, night, ruleVersion };
   const recent = [done, ...(Array.isArray(record.recent) ? record.recent : [])].slice(0, CHECK_REQUEST_RECENT_MAX);
   return { ...record, open: null, recent, updatedAt: nowIso };
 }

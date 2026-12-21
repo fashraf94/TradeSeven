@@ -1,7 +1,10 @@
 // api/_utils/planWakes/peers.js
 //
 // WHICH SYMBOLS COUNT for a plan's earnings wake (beta task 3.1; the founder's rulings R-1 and R-2 of 21 Dec 2026). Pure:
-// the caller hands in the night and the peer map's live record.
+// the caller hands in the peer map as it stands tonight (peerMapOf): the link ids on the live record, and the ids of
+// peerMapLinksDueOf(night). Nothing here imports the map or its reader: the peer map's census
+// (sharedResearch/peerMap.test.js, "who reads the map") keeps them to the form's route, and the caller that reads them
+// (session 2's job) meets that census with the founder's ruling R-2 in hand.
 //
 //   R-1  The chosen stock, the peers the form kept (`research.fields.peers.items`) and the `known` peer entries, each
 //        symbol once. Never `dropped`: the plan cannot tell which dropped peers counted for the form's own date. A
@@ -18,10 +21,8 @@
 // model.js seededKnownOf).
 //
 // `peers_unreadable` (ruling R-10's not-judged codes): the plan's symbols cannot be read: no chosen stock; a peers field
-// with no list of items; an item or a `known` peer with no symbol; a map peer with no link id and no research beside it.
-
-import { peerMapLinksDueOf } from '../sharedResearch/peerMap.js';
-import { PEER_MAP_LINKS } from '../sharedResearch/peerMapData.js';
+// with no list of items; an item or a `known` peer with no symbol; a map peer with no link id and no research beside it;
+// a map peer and no peer map handed in (`peer_map`).
 
 /** Why a peer is left out on a night. */
 export const PEER_LEFT_OUT_CODES = Object.freeze(['link_gone', 'link_due']);
@@ -31,14 +32,33 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const textsOf = (list) => (Array.isArray(list) ? list.filter(hasText) : []);
 
 /**
- * The plan's symbols on `night` (US Eastern): `{ ok: true, stock, counted, left }`, or `{ ok: false, code:
+ * The peer map as the rules read it: `{ record, due }`, two sets of link ids, from the caller's `{ linkIds, dueLinkIds }`
+ * (every link id on the live record; the ids of peerMapLinksDueOf(night) on it). Null when either is not a list of ids,
+ * or a due id is not on the record: the rules never guess a map they were not handed. An answer of peerMapOf is
+ * accepted as it is.
+ */
+export function peerMapOf(peerMap) {
+  if (peerMap?.record instanceof Set && peerMap?.due instanceof Set) return peerMap;
+  const ids = (list) => (Array.isArray(list) && list.every(hasText) ? list : null);
+  const linkIds = ids(peerMap?.linkIds);
+  const dueLinkIds = ids(peerMap?.dueLinkIds);
+  if (!linkIds || !dueLinkIds) return null;
+  const record = new Set(linkIds);
+  if (!dueLinkIds.every((id) => record.has(id))) return null;
+  return Object.freeze({ record, due: new Set(dueLinkIds) });
+}
+
+/**
+ * The plan's symbols tonight: `{ ok: true, stock, counted, left }`, or `{ ok: false, code:
  * 'peers_unreadable', detail }`. `counted`: the stock first ({ symbol, as: 'stock' }), then each peer that counts
  * ({ symbol, as: 'peer', from: ['research'|'map', …], linkIds, liveLinkIds }), in the items' order and then the known
  * entries' order. `left`: each map peer left out ({ symbol, linkIds, why }).
+ * A map peer cannot be judged without the map: with no readable `peerMap` (peerMapOf), a plan that has one is
+ * `peers_unreadable` (detail `peer_map`).
  * @param {object} plan  the plan as stored (ideaPlans/model.js)
- * @param {{ night: string, links?: object[] }} p  `links`: the peer map's live record (peerMapData.js unless handed in)
+ * @param {{ peerMap: object }} p  the peer map tonight: `{ linkIds, dueLinkIds }`, or peerMapOf's answer
  */
-export function countedSymbolsOf(plan, { night, links = PEER_MAP_LINKS }) {
+export function countedSymbolsOf(plan, { peerMap } = {}) {
   const unreadable = (detail) => ({ ok: false, code: 'peers_unreadable', detail });
   const stock = plan?.choice?.symbol;
   if (!hasText(stock)) return unreadable('stock');
@@ -80,8 +100,11 @@ export function countedSymbolsOf(plan, { night, links = PEER_MAP_LINKS }) {
     }
   }
 
-  const record = new Set((Array.isArray(links) ? links : []).map((l) => l?.linkId).filter(hasText));
-  const due = new Set(peerMapLinksDueOf(night, { links: Array.isArray(links) ? links : [] }).map((l) => l?.linkId));
+  const needsMap = [...bySymbol.values()].some((h) => h.linkIds.length > 0);
+  const map = needsMap ? peerMapOf(peerMap) : null;
+  if (needsMap && !map) return unreadable('peer_map');
+  const record = map ? map.record : new Set();
+  const due = map ? map.due : new Set();
   const counted = [{ symbol: stock, as: 'stock' }];
   const left = [];
   for (const [symbol, { from, linkIds }] of bySymbol) {

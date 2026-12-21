@@ -9,7 +9,8 @@
 //   check_date     key { date }              the plan's check date is reached
 //   earnings_own   key { symbol, date }      the chosen stock reports (the symbol and the report date, R-4's third
 //   earnings_peer  key { symbol, date }      a counted peer reports    condition: the key stays these two)
-//   request        key { requestId }         the player asked ("check now")
+//   request        key { requestId, session } the player asked ("check now"); the session too, so an id sent again
+//                                            on another session is a new request, never an old wake
 //   unusual_move   reserved by name and refused (ruling R-12)
 //   not_judged     key { code }              a plan the job cannot judge, written once (ruling R-10's addition)
 // Its states: `scheduled` (an earnings heads-up, free), `open` (a paid check is due: task 3.2 answers it), `closed` (by
@@ -32,14 +33,25 @@ export const EARNINGS_REASONS = Object.freeze(['earnings_own', 'earnings_peer'])
 export const NOT_JUDGED_REASON = 'not_judged';
 export const WAKE_STATES = Object.freeze(['scheduled', 'open', 'closed', 'withdrawn', 'not_judged']);
 
-/** Why a plan the job cannot judge is not judged (rule 7: listed with its reason, never skipped in silence). */
-export const NOT_JUDGED_CODES = Object.freeze(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable']);
+/**
+ * Why a plan the job cannot judge is not judged (rule 7: listed with its reason, never skipped in silence): R-10's four,
+ * and a plan whose status is neither of the plan model's two (`following`, `ended`), never guessed to be either.
+ */
+export const NOT_JUDGED_CODES = Object.freeze(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable', 'plan_status_unreadable']);
 /** Why a plan is not woken tonight and nothing is written for it. */
 export const NOT_WOKEN_CODES = Object.freeze(['not_due', 'not_admitted']);
-/** Why a wake is withdrawn: its trace. */
-export const WITHDRAWN_CODES = Object.freeze(['date_moved', 'date_gone', 'peer_left_out', 'checked_since', 'past_catch_up', 'plan_ended']);
-/** Why a night is refused (rule 7: a night the calendar does not cover is refused with its reason). */
-export const NIGHT_REFUSAL_CODES = Object.freeze(['night_unreadable', 'calendar_missing', 'night_not_a_session']);
+/**
+ * Why a wake is withdrawn: its trace. A heads-up whose date moved or vanished (`date_moved`, `date_gone`), whose peer
+ * is left out (`peer_left_out`), whose report a check since answered (`checked_since`), past the read's window
+ * (`past_catch_up`), of a plan that ended (`plan_ended`); and a heads-up R-4 refuses on its night
+ * (`earnings_already_checked`, `earnings_rewake_spent`).
+ */
+export const WITHDRAWN_CODES = Object.freeze(['date_moved', 'date_gone', 'peer_left_out', 'checked_since', 'past_catch_up', 'plan_ended', 'earnings_already_checked', 'earnings_rewake_spent']);
+/**
+ * Why a night is refused (rule 7: a night the calendar does not cover is refused with its reason); and a night handed
+ * no readable peer map (`peer_map_unreadable`): its map peers cannot be judged, so nothing is decided.
+ */
+export const NIGHT_REFUSAL_CODES = Object.freeze(['night_unreadable', 'calendar_missing', 'night_not_a_session', 'peer_map_unreadable']);
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -52,7 +64,7 @@ function keyPartsOf(reason, key) {
   if (!key || typeof key !== 'object' || Array.isArray(key)) return null;
   if (reason === 'check_date') return isIsoDay(key.date) && Object.keys(key).length === 1 ? [key.date] : null;
   if (EARNINGS_REASONS.includes(reason)) return hasText(key.symbol) && isIsoDay(key.date) && Object.keys(key).length === 2 ? [key.symbol, key.date] : null;
-  if (reason === 'request') return hasText(key.requestId) && Object.keys(key).length === 1 ? [key.requestId] : null;
+  if (reason === 'request') return hasText(key.requestId) && isIsoDay(key.session) && Object.keys(key).length === 2 ? [key.requestId, key.session] : null;
   if (reason === NOT_JUDGED_REASON) return NOT_JUDGED_CODES.includes(key.code) && Object.keys(key).length === 1 ? [key.code] : null;
   return null;
 }
