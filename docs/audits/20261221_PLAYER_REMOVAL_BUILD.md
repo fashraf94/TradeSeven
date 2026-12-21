@@ -16,13 +16,13 @@ deletes nothing live.
 | First checks (notice.js on main; the two audit records on main; BUILD_RULES read) | **PASS**, all three |
 | Q10's list complete against main | **Complete.** No unlisted store on the pilot's path holds a player's id or words. No STOP condition |
 | Indexes | **None missing.** Every query is one equality clause on one field, answered by the automatic single-field index; `firestore.indexes.json` exempts none of these fields |
-| The script | `node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--days FROM..TO \| --no-shadow] [--go]`: plans by default, deletes with `--go`; the shadow log searched by default; a receipt with found / deleted / left and `left: 0` only when nothing is held |
-| Emulator proof | **PASS** (7 rows). A's 18 documents in 10 stores removed, left 0; the independent oracle finds nothing of A's but the game's agent; B's 19 documents the same byte for byte, update times included; the plan leaves the whole emulator unchanged; a second run on the receipt's days finds 0; a crash between batches and the rerun; the refusals |
-| Planted bugs | **Three batteries, every plant caught** (§5): the five the prompt names and their second layers, then one for every row still green, then the review's fixes |
-| Review (BUILD_RULES §2) | `docs/audits/20261221_PLAYER_REMOVAL_REVIEW.md`: two majors found and fixed (a false `left: 0`), the rest fixed or put to you |
+| The script | `node scripts/remove-player-data.mjs --uid <id> --confirm-uid <id> [--days FROM..TO \| --no-shadow] [--go]`: plans by default, deletes with `--go`; the shadow log searched by default; a receipt with found / deleted / left, and `left: 0` from one gate only (§2); before its first delete `--go` keeps a checkpoint of the player's days on the machine, and the sessions and events go last, kept while anything else is left, so the same command run again finishes the job; a run that ends `left: 0` closes the removal on its machine, so no earlier checkpoint dates a later removal |
+| Emulator proof | **PASS** (7 rows). A's 18 documents in 10 stores removed, left 0; the independent oracle finds nothing of A's but the game's agent; B's 19 documents the same byte for byte, update times included; the plan leaves the whole emulator unchanged; the run closes the removal, and the same command again finds 0 and names the close, never `left: 0` (on another machine, without the checkpoint, it finds 0 and does not say `left: 0` either); a crash between batches and the rerun; the refusals |
+| Planted bugs | **Every one caught that a row can reach.** Seven batteries; the last, on the final code: 209 planted, 209 ran, 205 caught. Of the four that passed, two are equivalent and two got a row each, which their plant now turns red (§5.4). The prompt's five, each with its second layer, caught on the unit files and on the emulator |
+| Review (BUILD_RULES §2) | `docs/audits/20261221_PLAYER_REMOVAL_REVIEW.md`: five lenses and their refuters, then three narrow refuters (N, K, L), each on the fixes before it. Nine majors found, all fixed: four in the first round (a false `left: 0` after an unreadable shadow file; the shadow log off by default; an SDK's error text printed as it came; a wrong id giving `left: 0`); two in lens T (a false `left: 0` on days given by hand after the read cap; every fixture player active on one day); two from refuter N (a throw after the sessions' last batch left the same command unable to finish; a late notice read as "no step ran"); one from refuter K (an earlier removal's checkpoint dated a later one: a false `left: 0`). Refuter L found no bare `left: 0` without a runbook breach; a machine clock days ahead could make the runbook send the reply with a line held, and the runbook no longer goes by the time (§7, reading 8). The rest fixed, disclosed or put to you |
 | What it cannot remove | `errorLogs` (no uid); the model's and the search's providers' copies; Vercel's logs; the game and the sign-in account; any backup, point-in-time copy or soft-deleted file |
 | Runbook | `docs/REMOVE_PLAYER_DATA_RUNBOOK.md` (the repo keeps its runbooks in `docs/`, e.g. `docs/MANDATE_RUNBOOK.md`; there is no `docs/runbooks/`) |
-| For you | Six readings and five questions (§7) |
+| For you | Ten readings and five questions (§7) |
 
 ## 1. The inventory: Q10's list against main
 
@@ -146,11 +146,32 @@ that finds no Auth deletion code outside tests).
   update time the plan read as a precondition, so a document written since is not deleted.
 - **Pilot data only.** A session that is not a form, or a research record of another origin, refuses the whole
   removal. No flag overrides it. A subcollection the removal does not know refuses it too.
-- **Safe to run twice.** `--go` always plans afresh; a clean second run finds 0, and says `left: 0` when it is given
-  the shadow log's days from the first receipt. A crash between batches is finished by running the same command again.
-- **Order.** The shadow log first (the sessions and events, deleted last, date it); then the notice, the refusal counts,
-  the ledger's ops before the ledger, the day counter, the plans before their index, the records, the events, the
-  sessions.
+- **Safe to run twice** (the prompt: "a second run after a crash or a late write finishes the job. The receipt of a
+  clean second run says found 0"). `--go` always plans afresh. Two things keep a rerun dated once the first run has
+  begun to delete:
+  - **The checkpoint** (refuter N). Before its first delete, `--go` writes
+    `scripts/output/player-removal/<time>-checkpoint-<uid>.json` on the machine that runs it: the window of the
+    player's activity its plan read from their sessions and events (or that no step of theirs had run), the uid and the
+    time; no days typed by hand, no words. If it cannot be written, the run stops with `FAILED` and "Nothing was
+    deleted". Every run reads this uid's checkpoints (by an anchored file name, then the whole body checked) and merges
+    their windows with the database's, so after a crash anywhere, even after the sessions' last batch, the same command
+    on the same machine still knows the days, searches them and finishes with `left: 0`. A checkpoint with a window means
+    a step ran, whatever the notice says. The plan, the manifest and the receipt say where the activity came from.
+  - **The anchor.** The sessions and the events are deleted last: the removal deletes every other store, counts the
+    stores and the shadow log again, and deletes them only when that count is clean, so a run on another machine (no
+    checkpoint) still finds the days while anything else is left.
+  - **The close** (refuter K). A run that ends `left: 0` writes `<time>-closed-<uid>.json` (the uid, the time, the
+    receipt's file) after the receipt and before it prints `left: 0`; if it cannot, the run fails and the same command
+    closes it. A checkpoint kept before the last close never dates a later run, nor says that no step ran. Without
+    this, a player removed here, let back in, and removed again with the stores on another machine was dated back here
+    by the first removal's checkpoint, and got a bare `left: 0` with the second removal's line held.
+
+  So the receipt of a clean second run finds 0 and names the close (its time and file), never `left: 0`: the prompt
+  asks only that it say found 0, and a later run cannot tell that removal, done, from a new one whose stores went on
+  another machine. On another machine, once the sessions and events are gone, nothing dates the shadow log: it finds
+  0, says so, and does not say `left: 0` (next items).
+- **Order.** The shadow log first; then the notice, the refusal counts, the ledger's ops before the ledger, the day
+  counter, the plans before their index, the records; then, after the count above, the events and the sessions.
 - **The shadow log is searched by default**, as the prompt says (the plan names the files, `--go` deletes them). The
   plan narrows the days to the player's first and last activity (from their sessions and events, padded an hour each
   side), lists those days' files and reads each. It deletes a file only when its line is this player's research line
@@ -160,17 +181,27 @@ that finds no Auth deletion code outside tests).
   plan is reported, not missed.
 - **Refused in the shadow log** (nothing deleted anywhere): a file holding someone else's line beside the player's; a
   file that could not be read (read again, the removal finishes); more than 20,000 files on the days, or an activity
-  longer than 366 days, with the count per day. The way on is a session, or `--no-shadow` (below). Never "in parts":
-  once the stores are gone, a part cannot be told from the whole.
-- **When it says `left: 0`.** Only when every store counts 0 again **and** the shadow log holds none of the player's
-  research lines on days that cover their activity. Covered means one of three things: searched on those days; nothing
-  to search (no session or event while the notice is still here, so no step ran); or searched on days given by hand once
-  the stores are gone, which the plan and the receipt name as such. A run with `--days` that does not cover the activity
-  deletes the player's files on those days and **keeps the stores**. `--no-shadow` removes the stores and never says
-  `left: 0`; its receipt keeps the player's days.
-- **A failure** prints its class from a fixed list and its message with addresses, key blocks, paths and id-like tokens
-  taken out, bounded to 200 characters (`model.js` `errorLineOf`; an SDK's message carries the server's text). Then
-  whether anything may already be deleted.
+  longer than 366 days, with the count per day; a session or an event with no date (the days cannot be read; review
+  T-5); `--days` for a player who, by all the command can read, ran no step. The way on is a session, or, while the
+  stores are there, `--no-shadow` (below). Never "in parts": once the stores are gone, a part cannot be told from the
+  whole. A session or an event with no date is refused with `--no-shadow` too (refuter K: K-2). Before the database is
+  read: a file named as this player's checkpoint or close that is not one (not JSON, another kind, another player's, a
+  window that is not two times in order, a close without its time); the line names the file, never its content. A file
+  of that name that cannot be read fails the run, nothing deleted.
+- **When it says `left: 0`.** One gate, `cleanOf`, and two states (review T-1). Every store counts 0 again, and
+  **either** the shadow log was searched on days that cover every day of the activity this run read from the player's
+  own sessions and events and this machine's open checkpoints (kept since its last close), and its count after the
+  deletes finds none of their research lines left and none logged since the plan; **or** no step ran: no session and
+  no event of theirs found at all, and the notice still here, or an open checkpoint that says so. Any other run names what it holds back and exits 3. A run with `--days` that does not cover the
+  activity deletes the player's files on those days and **keeps the stores**. `--no-shadow` removes the stores and never
+  says `left: 0`; the same command again without it searches the checkpoint's days. On a machine without the checkpoint,
+  once the stores are gone, a run on days given by hand deletes the player's lines on those days and never says
+  `left: 0`, because no run can check them; the runbook sends its receipts to a session.
+- **A failure** prints its class from a fixed list and its message with addresses, key blocks, paths (any word holding
+  `/` or `\`) and id-like tokens taken out, bounded to 200 characters (`model.js` `errorLineOf`; an SDK's message
+  carries the server's text). Then whether anything may already be deleted. One gap is left (refuter L, R9): a quoted
+  path whose last folder's name holds a space leaves that name's last word (`mkdir 'C:\Users\Jo Ann'` prints
+  `[path] Ann'`), on the founder's own screen.
 - **The spend ledger.** Deleting `playerSpend/{uid}` resets the player's month: said in the receipt and the runbook.
 - **Nothing else.** No sign-in account, no agent, no game record, no other player's document, no write but deletes.
   It prints store names, counts, document paths, file names, the uid, times and codes; never a field's value or a line
@@ -180,11 +211,11 @@ that finds no Auth deletion code outside tests).
 
 | File | Rows | What it holds |
 |---|---|---|
-| `api/_utils/playerRemoval/model.test.js` | 36 | the list and its order, the fields read, the uid gate, the owner proof, the pilot readings, the window, the failure line, purity |
-| `api/_utils/playerRemoval/firestore.test.js` | 21 | the query shapes, the plan writes nothing, both owner layers, the pilot refusals, the order, batches, preconditions, a crash and the rerun |
+| `api/_utils/playerRemoval/model.test.js` | 38 | the list and its order, the fields read, the uid gate, the owner proof, the pilot readings, the window, the failure line, purity |
+| `api/_utils/playerRemoval/firestore.test.js` | 22 | the query shapes, the plan writes nothing, both owner layers, the pilot refusals, the order, batches, preconditions, a crash and the rerun |
 | `api/_utils/playerRemoval/shadow.test.js` | 24 | the constants pinned against `shadowLogger.js` and the route, the days, what a file holds, the cap, the generation, the recount (a file still there, a file logged since) |
 | `api/_utils/playerRemoval/importers.census.test.js` | 5 | outside its folder only the command, its test, the emulator proof and PF-2's census load the removal; nothing loads the command but its tests; every kind of load seen |
-| `scripts/remove-player-data.test.js` | 58 | the arguments, the uid gate and the emulator gate before anything is read, the plan, the notice, the receipt, the refusals, the shadow log by default and first, when `left: 0` may be said, a crash, a late write and a late line, the failure line, the credential, no words anywhere |
+| `scripts/remove-player-data.test.js` | 115 | the arguments, the uid gate and the emulator gate before anything is read, the plan, the notice, the receipt, the refusals, the shadow log by default and first, when `left: 0` may be said, a crash, a late write and a late line (each followed by the same command run again, on the same machine and on another), the checkpoint (written before the first delete, read by exact name, every body checked, a failed write, the writer and reader handed in together), the close (a removal let back in and removed again on two machines, a failed close, a run that is not clean writes none), the failure line, the credential, no words anywhere |
 | `api/_utils/sharedResearch/thesisRecord.census.test.js` | +1 | PF-2's one exception (§6) |
 
 The doubles are in `api/_utils/playerRemoval/__fixtures__/removalDoubles.js`: a Firestore double with only the surface
@@ -203,8 +234,8 @@ the emulator and finds every document whose path or any value holds the player's
 |---|---|
 | A, B and C play the pilot | every store on the list holds each one's documents: A has 18 (notice 1, refusals 1, ops 1, ledger 1, day counter 1, plans 1, index 1, records 2, events 7, sessions 2); the oracle finds 19 (the agent included) |
 | The plan | the whole emulator the same after it, update times included; no shadow file touched; no `NOTHING FOUND` or `NO NOTICE` |
-| A removed, the shadow log searched | 18 deleted in 10 stores, left 0; the oracle finds nothing of A's but the agent; B's 19 documents the same byte for byte; A's research file deleted (1 of the 3 research lines logged), A's game line kept; a second run on the receipt's days finds 0 and says `left: 0` |
-| C crashes between batches | after three batches the run dies (exit 1, "run the same command again"); the rerun finishes; B untouched |
+| A removed, the shadow log searched | 18 deleted in 10 stores, left 0; the oracle finds nothing of A's but the agent; B's 19 documents the same byte for byte; A's research file deleted (1 of the 3 research lines logged), A's game line kept; the run kept a checkpoint whose window is the receipt's activity, and closed the removal; the same command again on that machine finds 0 and names the close, never `left: 0`; on another machine (no checkpoint) it finds 0 and, with nothing left to date the shadow log, does not say `left: 0`; a run there on the receipt's days, given by hand, finds 0 and does not either |
+| C crashes between batches | after three batches the run dies (exit 1, "run the same command again"); the rerun, with the first run's checkpoint, finishes; B untouched |
 | The uid gate | a mismatch, a path, `_global`: refused before the database is opened |
 | A session that is not a form | refused whole, nothing deleted |
 | A document at the player's id owned by someone else | refused whole, that document never deleted |
@@ -215,7 +246,10 @@ Each bug was planted alone in the committed code, the unit files were run, and f
 emulator file too (7 rows); then the committed file was written back. A plant counts as caught only when the run exits
 non-zero **and** names at least one red row; a plant whose text was not found exactly once counts as broken, not caught.
 The runner and its results are kept outside the repo (see the review record). The first two batteries ran on the code
-the review read (121 unit rows); the third on the code after the review's fixes (§5.3).
+the review read (121 unit rows); the third and fourth on the code after the first review's fixes (153 unit rows, §5.3).
+A fifth, on the code after review T's fixes, was stopped at 84 of its 152 plants when refuter N's findings changed the
+code; a sixth, on the checkpoint, at 92 of its 187 when refuter K's did (all caught so far in both; superseded and not
+counted). The seventh ran on the final code, with the checkpoint and the close (212 unit rows; the final head adds one, §5.4).
 
 **The five the prompt names**, each with its second layer:
 
@@ -256,9 +290,83 @@ for each row still green, 47 in all:
 plant, the seven emulator rows included. The eight rows that never did are the thesis census's own rows from main
 (PF-1's five, and PF-2's rows 1, 2 and 4), which this build does not change.
 
-### 5.3 The third battery: the review's fixes
+### 5.3 The third and fourth batteries: the review's fixes
 
-RESULTS_PENDING
+**The first two again, on the fixed code.** Their 70 plants, three of them re-cut because the fixes rewrote the text
+they planted in: the shadow log deleted after the stores (M12); a file that could not be read not refused (M17, the
+review's S-1); `--days` allowed with `--no-shadow` (A4).
+
+**The third battery: one plant for each fix.**
+
+| Area | Plants | Caught |
+|---|---|---|
+| The failure line (a key block, an address, a path, an id kept; any class name; no cap; the raw message printed; "nothing was deleted" after deletes began), the emulator gate (a value printed, the storage setting ignored, the gate never asked), the credential parsed bare | 12 | 12 |
+| When `left: 0` may be said: any days counted as covering; the stores deleted though the days do not cover; `--no-shadow`, no days, a file still there and a late line each not held; the recount counting a late research line only, never listing again, or finding nothing left; no activity taken as no step after the notice is gone; days by hand not marked, in the plan or in the receipt; `NOTHING FOUND` and `NO NOTICE` gone; the files per day not printed; over the cap or over 366 days not refused; a `--go` run headed "nothing is deleted"; kept stores listed as left | 19 | 18 |
+| Who loads the removal: an app module importing it, loading it by a dynamic import, and (the review's R-2) a module that deletes loading `model.js` by a dynamic import, which PF-2's own row now sees | 3 | 3 |
+
+**104 planted, 104 ran, 103 caught.** The survivor: the receipt's own "days given by hand" line removed (S12). Every
+row stayed green because the plan above the receipt prints the same line. A row now reads the line under the
+receipt's shadow days (`0359a9f9b`).
+
+**The fourth battery.** S12 again, and one plant for each row still green on the fixed code: the importer census's
+four guard rows (a walk that reads almost nothing; dangling imports dropped; a dangling import that names the removal;
+a computed load that names it; the shared lexer losing `require`), and the failure line's whitespace row. **7
+planted, 7 ran, 7 caught.**
+
+Across the third and fourth batteries, every row this build had then (153 unit rows and the 7 emulator rows) went red
+under at least one plant, except the same eight thesis-census rows from main. The runner restores each file with `git
+checkout`; in the third battery it wrote two app files back from the blob with LF endings where the checkout has CRLF
+(content identical, checked out again; `git status` clean after).
+
+**Then review T found a false `left: 0` these batteries could not see** (§5.4): every fixture player was active on one
+day, and the rows themselves pinned `left: 0` on days given by hand.
+
+### 5.4 The seventh battery: the final code, with the checkpoint and the close
+
+Battery 7 ran on `15ed6697b`, the code the final head (`ebdd94619`) still holds: the final head changes only the
+runbook and the test file, adding two rows and one check, and a row added can only make more plants fail. It holds
+every plant of the sixth battery (187), twelve re-cut because the close rewrote the text they planted in, and 22 new
+plants for the close and the rest of refuter K's fixes. Each ran on the unit files (212 rows); 17 also on the emulator
+file.
+
+| Plant (the five the prompt names) | Unit rows red | Emulator rows red |
+|---|---|---|
+| 1. A query without the owner check | 62 | 3 of 7 |
+| 2. A delete by id alone | 4 | 1 of 7 |
+| 3. The plan mode writing | 80 | 2 of 7 |
+| 4. A store left out (the event record; the ledger's ops) | 26; 19 | 3 of 7; 3 of 7 |
+| 5. Someone else's document in the plan; both layers gone | 5; 35 | 1 of 7; 5 of 7 |
+
+**The close's plants**, each caught: the close never written (9 red, and the emulator's second run); written by a run
+that is not clean (14); a close that cannot be written, ignored (2); the close never read (5, and the emulator); the
+checkpoints before the close still read (5); the first checkpoint after it dropped (21); the close written before the
+receipt (3); the no-days line not naming the close (4); a close with no time, or another player's, taken (2; 2); the
+local reader not matching a close's name (2); a file that cannot be read taken as not JSON (1); the record written in
+place (1); a null writer or reader passing the pair guard (1); a Windows path kept in the failure line (1); the plan's
+or the receipt's `closed` line gone (1; 1); the no-days line back to "their first removal" (6); the close timed at the
+run's start (1); the manifest not naming the close (1); `--no-shadow` skipping the undated refusal again (1).
+
+**209 planted, 209 ran, 205 caught.** On the emulator, 15 of the 17 turned the file red; the other two (one delete call
+for every store; the checkpoints not merged) were caught by unit rows. The four that passed:
+
+- **The unreachable fallback** of the "still held" list removed (C8-fallback-gone): planted as expected-equivalent.
+  Every state that is not clean names at least one thing it holds before the fallback is reached.
+- **"No step ran" counting only dated sessions and events** (C10, refuter K's K-2 in its second half): equivalent.
+  Every session and event the plan finds goes into the dates it reads (`api/_utils/playerRemoval/firestore.js:66`), so one found gives either a
+  window, which dates the shadow log, or an entry with no date, which is refused before "no step ran" is read
+  (`scripts/remove-player-data.mjs:274`). The state is reached: the undated rows hold the notice and a session with no
+  date, and they stay refused, with nothing written.
+- **The manifest not naming the checkpoints it read** (K31): no row read that list. The crash rerun's row now checks
+  it, and the plant turns that row red.
+- **A too-long checkpoint read as "no step ran"** (P9r2): it differs only with `--days`, the notice alone and a
+  checkpoint over a year, a state the app cannot reach (the pilot is under a year old) but a double can. A new row
+  builds it, and the plant turns that row red.
+
+**The rows no plant turned red** were then listed: 11 of 213. Eight are the thesis census's own rows from main (PF-1's
+five, PF-2's rows 1, 2 and 4), which this build does not change. The other three were each given a plant, run on the
+final head's rows: the new row above (P9r2, 1 red); `cleanOf` never clean after a search (30 red, its own row among
+them); `cleanOf` without its covering check (20 red, "days that do not cover the activity" among them). After the seventh
+battery, every row this build added has turned red under at least one plant.
 
 ## 6. PF-2, the thesis census's one exception
 
@@ -283,16 +391,42 @@ question 1).
 2. **The shadow log is searched by default.** The prompt says the plan names the files and `--go` deletes them; it also
    says to make the shadow log its own flag, off by default, "if the days hold too many files to read in a sitting".
    The live log cannot be sized from here (no live reads), so the command sizes it on every run: over 20,000 files it
-   refuses with the count per day and names `--no-shadow`. The first build had it the other way round (`--shadow`,
-   off by default) without saying so; the review found that, and a false `left: 0` it allowed (review S-1, S-2).
+   refuses with the count per day and names `--no-shadow`, whose shadow log then goes to a session. The first build had
+   it the other way round (`--shadow`, off by default) without saying so; the review found that, and a false `left: 0`
+   it allowed (review S-1, S-2).
 3. **The uid reaches Vercel's logs** on every spend refusal and on a few failure lines (§1, "Logs"). No words.
 4. **Wait after the redeploy.** A step in flight when the id leaves `INVITED_PLAYER_UIDS` can still write; the runbook
-   says to wait ten minutes (a step runs at most 30 seconds, `api/forge/shared-research.js:125`), and the receipt
-   catches a late write or a late shadow line (exit 3, run again).
+   says to wait ten minutes (a step runs at most 30 seconds, `api/forge/shared-research.js:125`). After a late write or
+   a late shadow line, the same command again on the same machine finishes (§2).
 5. **The wrong id.** A first plan with no notice, or nothing at all, stops the runbook (§2). An id that belongs to
    **another invited player** would plan that player's data instead; nothing in the command can tell. The runbook's
    guard is copying the id from the console, by the player's email.
-6. **A failure line** names the error's class and a cleaned message, never the SDK's text as it came (§2).
+6. **A failure line** names the error's class and a cleaned message, never the SDK's text as it came (§2). A folder
+   name with a space can leave its last word in it (refuter L, R9; not fixed).
+7. **A removed player is never let back in** before their removal ended `left: 0` or a session closed it (runbook step
+   1; review T-3). The command reads "the notice is still here" as "no removal has deleted anything yet"; a player let
+   back in would accept the notice again, and a later run could miss lines an unfinished removal left.
+8. **The checkpoint is a local file, and every step of a removal runs on one machine** (refuters N and K). After the
+   sessions and events are gone, the checkpoint is the only thing that dates the shadow log, so the runbook says to
+   keep the folder `scripts/output/player-removal/` and run every rerun on the machine that ran this removal's first
+   `--go`. The command reads only what it wrote itself, by an anchored name and a whole-body check, and it holds the
+   database's window, never days typed by hand. Without it (another machine, or the folder deleted), a rerun finds 0
+   and says the shadow log could not be dated: the safe side, and a session. A run that ends `left: 0` closes the
+   removal on its machine, so a player let back in and removed again starts afresh there; the price is that a clean
+   second run names the close instead of saying `left: 0` again (reading 10). One case stays with you: a removal a
+   session closed (not `left: 0`) leaves its checkpoint open, so tell the session before a later removal of that
+   player (runbook step 1). The command trusts this machine's clock as it trusts its folder: which checkpoints a close
+   closes is read from the files' time stamps. A clock that ran days ahead during one removal and was set right before
+   the next can hide the next one's checkpoint (refuter L, K2-1). That run never says `left: 0`; it names a close whose
+   time is later than its own `time` line, and the runbook sends that to a session.
+9. **Days given by hand never end `left: 0`; a session closes such a removal** (review T-1). A run checks no days it is
+   told: only what it read from the database, or a checkpoint it wrote itself. Typed days are reached only on a machine
+   without the checkpoint, after the sessions and events are gone; the session checks them against the receipts.
+10. **A clean second run says found 0, and never `left: 0` again** (refuter K). After a run ends `left: 0`, the same
+   command finds 0 in every store and every column, deletes nothing, and ends with exit code 3 and a last line that
+   starts with `left:` and names the close (its time and file). The prompt's line 44 asks that it say found 0; it does.
+   It cannot say `left: 0`, because no run can tell that finished removal from a new one of the same player whose
+   stores went to another machine. The reply goes on the receipt that ended `left: 0` (runbook step 4).
 
 **Questions.**
 
