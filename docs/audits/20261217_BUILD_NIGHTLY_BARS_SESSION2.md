@@ -161,6 +161,17 @@ Both were planted on `b8d9dabf9`. Dropping the keeper reds the store row and the
    - `RESUME_OLDER_SCAN` 20: partial nights the nightly run reads.
    - `OLDER_SPLITS_TRIES` 3: paid splits asks for an older night.
 
+### The founder's rulings on the four questions (pasted Sunday 20 Dec 2026, 11:53 PM US Central)
+
+The build and its review were accepted as written: the fixes, the three reverted changes, the departures and the "not fixed" list. Pull request 1197 stays a draft on Hold until the plan thread has read run stop 2's results.
+
+1. **Every list** (`--split-lists=all`). The facts are created once, so a stock dividend read as a real move must be stopped now. The hold on phase D is handled by the order of sittings, with no code change.
+2. **The plan's remaining allowance: as built.** The plan reads no key and no counter; `--go` reads the counter before any priced call.
+3. **The derived adjusted close in the facts' reader: the reading meant.** It is our own arithmetic on our stored exact ratios. The vendor's adjusted close stays off by default and is never a basis. The run's report says when the derived one is absent, for task 5.2.
+4. **The three new numbers stand** as provisional named constants.
+
+The page was pasted on a Sunday, so by its own rule it is the founder's go for run stop 2 with every list.
+
 ## The mutation battery
 
 Two mutation reviewers worked on fresh full archives of `ce8df3e55`, each in its own snapshot. They planted one bug at a time and ran the library's rows, the backfill's, the count's and the cron's (15 files, 330 rows). Each file was restored byte-exact (`cmp`) before the next bug. The control passed before and after in both. A row that timed out under load was not counted as a kill, and every mutant it touched has its own value-check kill.
