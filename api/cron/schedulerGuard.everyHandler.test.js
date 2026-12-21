@@ -11,6 +11,11 @@
 // the process and nothing is spent. The handlers that answer 405 to a method before their guard are called only on
 // the method they serve; activate-training-pod is called with ?nextArc=1, past its dark gate. The rate limiter some
 // handlers run first is real: each call comes from its own made-up address, so it never answers for the guard.
+//
+// The clock is pinned (session 2 review, L3-3): Date reads a fixed weekday instant, so what an admitted call does does
+// not depend on the day the suite runs. Unpinned, the count of admitted calls that started work moved with the wall
+// clock (a holiday, a weekend, a time window) and fell below its floor on 25 Dec 2026, when eight fantasytimes
+// handlers answer "Market holiday" before any work. Only Date is faked; timers stay real.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { resolve } from 'node:path';
@@ -48,6 +53,8 @@ let address = 0;
 /** For the anti-vacuous row: what each admitted call did, by handler and method. */
 const admittedDid = new Map();
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(PINNED_NOW);
   reached.firestore = 0;
   reached.model = 0;
   fetchSpy = vi.fn(async (url) => { throw new Error(`no outside call in tests: ${url}`); });
@@ -58,12 +65,17 @@ beforeEach(() => {
   for (const m of ['log', 'warn', 'error', 'info', 'debug']) vi.spyOn(console, m).mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const workStarted = () => reached.firestore > 0 || reached.model > 0 || fetchSpy.mock.calls.length > 0;
+/** The errors the counters throw: a throw past the guard is admitted only when it is one of them. */
+const WORK_SENTINEL = /PAST_THE_GATE|NO_MODEL_CALL_IN_TESTS|no outside call in tests/;
+/** A fixed weekday instant: Monday 21 Dec 2026, 11:50 AM Central, the market open. */
+const PINNED_NOW = Date.parse('2026-12-21T17:50:00Z');
 
 /** One call, as Vercel would make it; the answer, or the error thrown past the handler. */
 async function call(handler, { method, headers = {}, query = {}, body = {} }) {
@@ -122,14 +134,24 @@ describe.each(GUARDED_HANDLERS)('$file', (entry) => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
+  // Past the guard, a call must end in work or in an answer of its own; a throw that is not one of the counters'
+  // sentinels (a TypeError, a name left undefined) or a 5xx with no work started is a handler broken past its guard
+  // (session 2 review, L3-3). The counters are reset per call, so a POST never inherits its GET's work.
   it(`admits the bearer (${methods.join(' and ')})`, async () => {
     const handler = (await load(entry.file)).default;
+    const problems = [];
     for (const method of methods) {
+      reached.firestore = 0;
+      reached.model = 0;
+      fetchSpy.mockClear();
       const r = await call(handler, { method, headers: { authorization: `Bearer ${CRON_TEST_SECRET}` }, query: { ...(entry.query ?? {}) } });
-      expect(r.code === 401 && JSON.stringify(r.body) === '{"error":"Unauthorized"}', `${method}: ${JSON.stringify(r)}`).toBe(false);
-      expect(r.code !== undefined || r.thrown !== undefined, `${method}: an answer or a throw past the guard`).toBe(true);
+      if (r.code === 401 && JSON.stringify(r.body) === '{"error":"Unauthorized"}') problems.push(`${method}: refused: ${JSON.stringify(r)}`);
+      if (r.code === undefined && r.thrown === undefined) problems.push(`${method}: neither an answer nor a throw`);
+      if (r.thrown !== undefined && !WORK_SENTINEL.test(r.thrown)) problems.push(`${method}: a throw past the guard that is not a work sentinel: ${r.thrown}`);
+      if (r.code >= 500 && !workStarted()) problems.push(`${method}: a ${r.code} before any work: ${JSON.stringify(r.body)}`);
       admittedDid.set(`${entry.file} ${method}`, workStarted() ? 'work' : `answer ${r.code}`);
     }
+    expect(problems).toEqual([]);
   }, 120_000);
 });
 
@@ -144,8 +166,9 @@ describe('the matrix covers THE LIST, and its "no work" is not vacuous', () => {
     const calls = GUARDED_HANDLERS.flatMap((e) => (e.methods ?? ['GET', 'POST']).map((m) => `${e.file} ${m}`));
     expect(calls.filter((k) => !admittedDid.has(k)), 'an admission row that did not run').toEqual([]);
     const worked = calls.filter((k) => admittedDid.get(k) === 'work');
-    // 21 Dec 2026: 74 of the 104 admitted calls started work; the rest answered first (a switch off: 200 skipped; a
-    // missing parameter: 400; a method served only after the guard: 405).
+    // At the pinned instant, 75 of the 104 admitted calls start work (counted per call); the other 29 answer first: a
+    // switch that is off or a time window (200), a missing parameter (400), a method served only after the guard (405).
+    // The floor proves the counters are wired; the admission rows above check each call.
     expect(worked.length).toBeGreaterThanOrEqual(60);
   });
 });

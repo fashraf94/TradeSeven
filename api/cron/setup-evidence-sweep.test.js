@@ -1,7 +1,7 @@
 // api/cron/setup-evidence-sweep.test.js
 //
 // The chart's evidence, PR B — the sweep's cron (spec docs/specs/CHART_EVIDENCE_SPEC_V1.md SW-1, SW-6):
-// auth (the vercel-cron header or the bearer secret; an unset secret never matches), the flag off
+// auth (the bearer secret only; the cron header alone and an unset secret are refused), the flag off
 // answering exactly { skipped: true } before the Firestore handle is taken or the run is called, the
 // flag on handing the run its handler start, and a thrown run (a surfaced programming error) a 500.
 

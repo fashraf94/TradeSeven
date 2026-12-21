@@ -1,7 +1,7 @@
 // api/cron/daily-bars.test.js
 //
-// Beta task 5.1 — the nightly prices' cron (build prompt rule 4 and rule 10): auth (the vercel-cron header or the
-// bearer secret; an unset secret never matches); the switch off answering exactly { skipped: true } before the key is
+// Beta task 5.1 — the nightly prices' cron (build prompt rule 4 and rule 10): auth (the bearer secret only; the cron
+// header alone and an unset secret are refused); the switch off answering exactly { skipped: true } before the key is
 // read, the Firestore handle taken or the run called; the switch on handing the run the key and its start; a thrown
 // run a 500 that never carries the key. daily-bars.dark.test.js runs the switch-off row on the real, unmocked graph.
 

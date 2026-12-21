@@ -133,14 +133,18 @@ describe('the handler — guard, flag, wiring', () => {
     }
   });
 
-  it('the backfill entry is ADMIN-ONLY: the cron header alone never runs it', async () => {
+  it('with an ADMIN_SECRET set, the bearer alone never runs a backfill', async () => {
+    // Session 2 review (L3-1): this row used to send the x-vercel-cron header alone, which since row F stops at the
+    // cron guard, so it no longer reached the admin check it is about. With ADMIN_SECRET set, the scheduler's bearer
+    // gets past the cron guard and must stop at the admin check: a valid, closed range, and nothing written.
+    process.env.ADMIN_SECRET = 'admin-secret';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-09-26T15:00:00Z'));
     const fx = await capturedDay();
     const t = await worldOf(fx);
     admin.db = t.db;
     const r = res();
-    // The header alone, as this row always sent it (cronReq sends the bearer since row F): it now stops at the cron
-    // guard, where it used to stop at the admin check.
-    await handler({ headers: { 'x-vercel-cron': '1' }, query: { backfill: '2026-09-24..2026-09-24' } }, r);
+    await handler({ headers: cronHeaders(), query: { backfill: '2026-09-24..2026-09-24' } }, r);
     expect(r.statusCode).toBe(401);
     expect(t.writeLog).toEqual([]);
   });
