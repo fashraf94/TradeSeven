@@ -54,16 +54,16 @@ describe('the arguments', () => {
     expect(parseArgs(['-h']).help).toBe(true);
   });
   it.each([
-    ['an unknown flag', [...UID, '--force']],
-    ['a flag twice', [...UID, '--go', '--go']],
-    ['the uid twice', ['--uid', A, '--uid', A, '--confirm-uid', A]],
-    ['a flag without its value', ['--uid', '--confirm-uid', A]],
-    ['a value at the end', ['--uid']],
-    ['--days without --shadow', [...UID, '--days', '2026-12-18..2026-12-19']],
-    ['--days that are not days', [...UID, '--shadow', '--days', 'last week']],
-    ['a bare word', [...UID, 'go']],
-  ])('%s is refused', (_, argv) => {
-    expect(() => parseArgs(argv)).toThrow();
+    ['an unknown flag', [...UID, '--force'], /^unknown argument "--force"$/],
+    ['a flag twice', [...UID, '--go', '--go'], /^--go is given twice$/],
+    ['the uid twice', ['--uid', A, '--uid', A, '--confirm-uid', A], /^--uid is given twice$/],
+    ['a flag without its value', ['--uid', '--confirm-uid', A], /^--uid needs a value$/],
+    ['a value at the end', ['--uid'], /^--uid needs a value$/],
+    ['--days without --shadow', [...UID, '--days', '2026-12-18..2026-12-19'], /give --shadow with it/],
+    ['--days that are not days', [...UID, '--shadow', '--days', 'last week'], /^days: give two UTC days/],
+    ['a bare word', [...UID, 'go'], /^unknown argument "go"$/],
+  ])('%s is refused, saying why', (_, argv, why) => {
+    expect(() => parseArgs(argv)).toThrow(why);
   });
   it('a bad argument: FAILED with the usage, and nothing read', async () => {
     const w = world();
@@ -308,7 +308,8 @@ describe('the module: a door that reads nothing until it is run, and never at im
   const code = stripComments(src, 'remove-player-data.mjs');
   it('no shebang; no environment file, database or storage client among its static imports', () => {
     expect(src.startsWith('#!')).toBe(false);
-    const statics = [...code.matchAll(/^import\s[^;]*?from\s+['"]([^'"]+)['"]/gms)].map((m) => m[1]);
+    // every static import, a bare one (`import 'x'`) included
+    const statics = [...code.matchAll(/^import\s+(?:[^;'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gms)].map((m) => m[1]);
     expect(statics).toEqual([
       'node:process', 'node:fs', 'node:path', 'node:url',
       '../api/_utils/playerRemoval/model.js', '../api/_utils/playerRemoval/firestore.js', '../api/_utils/playerRemoval/shadow.js',

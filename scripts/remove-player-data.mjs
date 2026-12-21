@@ -1,7 +1,7 @@
 // scripts/remove-player-data.mjs
 //
 // THE FOUNDER'S COMMAND TO REMOVE ONE INVITED PLAYER'S DATA, BY HAND (ruling R7 of 17 Dec 2026; the build prompt of
-// 18 Dec 2026; the runbook docs/runbooks/REMOVE_PLAYER_DATA.md). A thin door over api/_utils/playerRemoval/: the stores
+// 18 Dec 2026; the runbook docs/REMOVE_PLAYER_DATA_RUNBOOK.md). A thin door over api/_utils/playerRemoval/: the stores
 // and the checks (model.js), the Firestore reads and deletes (firestore.js), the shadow log (shadow.js). Nothing in the
 // app calls it. It calls no model and no search, and writes nothing but deletes (and its own two local files).
 //
