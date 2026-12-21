@@ -34,6 +34,10 @@ const IMPORTERS = {
   'api/forge/shared-research.formSpend.route.test.js': ['limits', 'money', 'store'], // the route's reservations, refusals, ceiling and counts
   // the invited players' task (rulings of 17 Dec 2026): the spend refusals an invited player meets (step_in_flight fills the open reservations), a test only
   'api/forge/shared-research.invitedPlayers.route.test.js': ['limits', 'store'],
+  // the by-hand removal of one invited player's data (ruling R7 of 17 Dec 2026): the ledger's and the refusal counts'
+  // collection names, to find one player's documents and delete them; it calls neither module's functions
+  'api/_utils/playerRemoval/model.js': ['ledger', 'refusals'],
+  'test/rules/playerRemoval.rules.mjs': ['refusals'], // its emulator proof: a refusal count written by the ledger's own writer
 };
 
 function sourcesUnder(dir, out = []) {
