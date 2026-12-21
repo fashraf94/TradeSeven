@@ -127,6 +127,18 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     const late = decide({ night: '2026-12-18', plans: moved, wakes: afterCheck(), earnings: peerAt(rep('2026-12-17')) });
     expect(late.plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], late: true });
   });
+  it('a date that moves and moves back: the withdrawn wake is reinstated, found by its id (the read contract\'s first part), and the other withdrawn naming it', () => {
+    const movedAway = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt(rep('2026-12-18')) });
+    const store = applied(headsUp(), movedAway).map((w) => (w.wakeId === ID.check15 ? close(w, '2026-12-15') : w));
+    const back = decideNight(input({ night: '2026-12-16', plans: moved, wakes: store, earnings: peerAt(rep('2026-12-17')) }));
+    expect(back.writes).toEqual([
+      { op: 'update', wakeId: ID.bbb17, from: 'withdrawn', patch: { state: 'scheduled', withdrawn: null, reinstated: { night: '2026-12-16', ruleVersion: 'plan-wake/1', after: { night: '2026-12-15', why: 'date_moved', replacedBy: ID.bbb18, ruleVersion: 'plan-wake/1' } } } },
+      { op: 'update', wakeId: ID.bbb18, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-16', why: 'date_moved', replacedBy: ID.bbb17, ruleVersion: 'plan-wake/1' } } },
+    ]);
+    expect(back.summary.wakes.reinstated).toBe(1);
+    // the withdrawn wake was never opened and is in no state the contract reads by state: only its id finds it
+    expect(wakeIdsToReadOf(input({ night: '2026-12-16', plans: moved, earnings: peerAt(rep('2026-12-17')) }))).toContain(ID.bbb17);
+  });
   it('a report up to five sessions back with a check since is not woken: its heads-up is withdrawn, `checked_since`', () => {
     const checkedOn18 = [...afterCheck(), { wakeId: 'other', planId: 'p1', reason: 'check_date', key: { date: '2026-12-18' }, state: 'closed', opened: { night: '2026-12-18' }, closed: { night: '2026-12-18' } }];
     const r = decide({ night: '2026-12-21', plans: moved, wakes: checkedOn18, earnings: peerAt(rep('2026-12-17')) });
