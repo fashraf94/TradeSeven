@@ -1,0 +1,381 @@
+// api/_utils/planWakes/replay.test.js
+//
+// THE REPLAY (beta task 3.1, session 1, the build prompt's section 3.2): "the right plans are flagged on replayed nights".
+// The made-up world of __fixtures__/replayNights.js is walked night by night over 32 sessions that cross two holidays,
+// two half days and every weekend between; each night's wakes are held to the expected wakes written there by hand.
+// The earnings read goes through the real reader (formMarket.js readEarningsDates, `withReports: true`) against a fake
+// vendor, in batches (earnings.js), so no request leaves this file. After each night a stand-in for task 3.2 answers the
+// woken plans, closes their wakes and moves their check date through nextCheckAfterCheck, as 3.2 will.
+//
+// Each night is also held to: a second run writes nothing new (rule 8); the read contract decides the same as the whole
+// store (rules.js); every input is deep-frozen, so the decision cannot change a plan or anything else it is handed
+// (rule 5); every wake made can be rebuilt from its stored facts alone (rule 6). The last rows print the number the report
+// leads with: paid checks per plan per 21 sessions, by reason, over the 32 nights and over a whole quarter.
+
+import { describe, it, expect, beforeAll } from 'vitest';
+import { decideNight, wakeIdsToReadOf, WAKE_HISTORY_SESSIONS } from './rules.js';
+import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
+import { countedSymbolsOf } from './peers.js';
+import { nextCheckAfterCheck } from './intervals.js';
+import { checkRequestOf } from './requests.js';
+import { dueSessionOf, sessionBefore, wakeIdOf, EARNINGS_REASONS } from './model.js';
+import { readEarningsDates } from '../sharedResearch/formMarket.js';
+import { sessionAfter } from '../sharedResearch/formSchedule.js';
+import { getSessionForDate } from '../../../src/utils/marketCalendar.js';
+import * as F from './__fixtures__/replayNights.js';
+
+const deepFreeze = (v) => {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k of Object.keys(v)) deepFreeze(v[k]); }
+  return v;
+};
+const frozenCopy = (v) => deepFreeze(structuredClone(v));
+const nextDay = (d) => new Date(Date.parse(`${d}T12:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+const runTimeOf = (night) => `${nextDay(night)}T11:45:00.000Z`;
+
+/** A fake EODHD calendar: the rows of the asked symbols inside [from, to], as the vendor's rows carry them. */
+const vendorFetch = (table, failed, counter) => async (url) => {
+  counter.calls += 1;
+  if (failed) return { ok: false, status: 503, json: async () => ({}) };
+  const u = new URL(url);
+  const symbols = u.searchParams.get('symbols').split(',').map((c) => c.replace(/\.US$/, ''));
+  const from = u.searchParams.get('from');
+  const to = u.searchParams.get('to');
+  const rows = [];
+  for (const s of symbols) {
+    for (const r of table[s] ?? []) {
+      if (r.date >= from && r.date <= to) rows.push({ code: `${s}.US`, report_date: r.date, date: r.period, before_after_market: r.timing, currency: 'USD', actual: null, estimate: null, difference: null, percent: null });
+    }
+  }
+  return { ok: true, status: 200, json: async () => ({ type: 'Earnings', earnings: rows }) };
+};
+
+/** The night's read, as session 2's job will make it: batches of the counted symbols through readEarningsDates. */
+async function readNight(night, symbols, table, failed) {
+  const window = earningsWindowOf(night);
+  const counter = { calls: 0 };
+  const batches = [];
+  for (const b of earningsBatchesOf(symbols)) {
+    batches.push({ symbols: b, answer: await readEarningsDates({ symbols: b, from: window.from, to: window.to, apiKey: 'test-key', fetchImpl: vendorFetch(table, failed, counter), withReports: true }) });
+  }
+  return { ...earningsBySymbolOf({ symbols, batches }), calls: counter.calls };
+}
+
+/** The rule-6 "second reader": the reason a created wake was made, from the stored document alone. */
+function rebuiltFromStored(doc) {
+  const f = doc.facts;
+  const night = doc.createdNight;
+  if (doc.reason === 'check_date') {
+    return f.checkDate.date === doc.key.date && dueSessionOf(doc.key.date) === doc.dueSession && doc.dueSession <= night && doc.state === 'open';
+  }
+  if (EARNINGS_REASONS.includes(doc.reason)) {
+    const answer = f.earnings.bySymbol[doc.key.symbol];
+    const listed = answer?.state === 'read' && answer.reports.some((r) => r.date === doc.key.date);
+    const own = doc.reason === 'earnings_own' ? f.symbols.counted[0].symbol === doc.key.symbol : f.symbols.counted.slice(1).some((c) => c.symbol === doc.key.symbol);
+    const due = dueSessionOf(doc.key.date) === doc.dueSession;
+    const when = doc.state === 'scheduled' ? doc.dueSession > night && doc.dueSession <= sessionAfter(night, HEADS_UP_SESSIONS) : doc.dueSession <= night;
+    return listed && own && due && when;
+  }
+  if (doc.reason === 'request') return f.request?.requestId === doc.key.requestId && f.request.session <= night && doc.state === 'open';
+  return false;
+}
+
+/** Walk `nights` over `plans`, as the job and task 3.2 would. Returns every night's record and the paid checks. */
+async function walk({ nights, plans, vendorOn, failedNights = [], admissionOn, requestEvents = [], stopEvents = [], monitor = {}, links = [] }) {
+  const world = { plans: new Map(plans.map((p) => [p.planId, structuredClone(p)])), wakes: new Map(), requests: new Map() };
+  const records = [];
+  const checks = [];
+  const requestAnswers = [];
+  for (let i = 0; i < nights.length; i += 1) {
+    const night = nights[i];
+    for (const ev of requestEvents.filter((e) => e.beforeNight === i)) {
+      const got = checkRequestOf({ uid: ev.uid, planId: ev.planId, requestId: ev.requestId, nowIso: ev.nowIso, plan: world.plans.get(ev.planId) ?? null, record: world.requests.get(ev.planId) ?? null });
+      requestAnswers.push({ ev, got });
+      if (got.ok && !got.replay) world.requests.set(ev.planId, got.record);
+    }
+    for (const ev of stopEvents.filter((e) => e.beforeNight === i)) {
+      const p = world.plans.get(ev.planId);
+      world.plans.set(ev.planId, { ...p, status: 'ended', ended: { at: ev.nowIso, by: 'player', reason: 'player_stopped' }, rev: p.rev + 1 });
+    }
+    // the plans the job reads: every followed plan, and every plan an open or scheduled wake or an open request names
+    const named = new Set([...world.wakes.values()].filter((w) => w.state === 'scheduled' || w.state === 'open').map((w) => w.planId));
+    for (const r of world.requests.values()) if (r.open) named.add(r.planId);
+    const handed = [...world.plans.values()].filter((p) => p.status === 'following' || named.has(p.planId));
+    const admission = admissionOn(i);
+    const symbols = [...new Set(handed.filter((p) => p.status === 'following' && admission[p.userId])
+      .flatMap((p) => { const c = countedSymbolsOf(p, { night, links }); return c.ok ? c.counted.map((x) => x.symbol) : []; }))];
+    const earnings = await readNight(night, symbols, vendorOn(i), failedNights.includes(i));
+    const base = { night, nowIso: runTimeOf(night), plans: handed, admission, earnings: { bySymbol: earnings.bySymbol, state: earnings.state, counts: earnings.counts }, requests: [...world.requests.values()], links };
+    const input = frozenCopy({ ...base, wakes: [...world.wakes.values()] });
+    const result = decideNight(input);
+    // the read contract: ids by wakeIdsToReadOf, every scheduled or open wake, every wake opened in the last 20 sessions
+    const probeIds = new Set(wakeIdsToReadOf(frozenCopy(base)));
+    const historyFrom = sessionBefore(night, WAKE_HISTORY_SESSIONS);
+    const contractWakes = [...world.wakes.values()].filter((w) => probeIds.has(w.wakeId) || w.state === 'scheduled' || w.state === 'open' || (typeof w.opened?.night === 'string' && w.opened.night >= historyFrom));
+    const contract = decideNight(frozenCopy({ ...base, wakes: contractWakes }));
+    // apply the writes, as the store will
+    const applyErrors = [];
+    for (const w of result.writes) {
+      if (w.op === 'create') { if (world.wakes.has(w.wakeId)) applyErrors.push(`create over ${w.wakeId}`); world.wakes.set(w.wakeId, structuredClone(w.doc)); }
+      else if (w.op === 'update') { const cur = world.wakes.get(w.wakeId); if (!cur || cur.state !== w.from) applyErrors.push(`update from ${w.from} on ${cur?.state}`); world.wakes.set(w.wakeId, { ...cur, ...structuredClone(w.patch) }); }
+      else if (w.op === 'request') { const cur = world.requests.get(w.planId); if (cur?.open?.requestId !== w.from) applyErrors.push(`request from ${w.from}`); world.requests.set(w.planId, structuredClone(w.record)); }
+      else applyErrors.push(`unknown op ${w.op}`);
+    }
+    const rerun = decideNight(frozenCopy({ ...base, nowIso: `${nextDay(night)}T12:45:00.000Z`, requests: [...world.requests.values()], wakes: [...world.wakes.values()] }));
+    // the same night again under a newer rule version: a past night's decision is never changed
+    const rerunV2 = decideNight(frozenCopy({ ...base, nowIso: `${nextDay(night)}T13:45:00.000Z`, requests: [...world.requests.values()], wakes: [...world.wakes.values()], ruleVersion: 'plan-wake/2' }));
+    // the stand-in for task 3.2: answer each woken plan (all its open wakes, one check), then move its check date
+    const failedRead = earnings.state === 'failed';
+    for (const a of result.plans) {
+      if (a.outcome !== 'woken' || (monitor.unanswered?.[a.planId] ?? []).includes(i)) continue;
+      for (const w of world.wakes.values()) {
+        if (w.planId === a.planId && w.state === 'open') world.wakes.set(w.wakeId, { ...w, state: 'closed', closed: { night, checkId: `check:${a.planId}:${night}`, at: result.nightCloseIso } });
+      }
+      checks.push({ planId: a.planId, i, night, reasons: a.reasons });
+      if ((monitor.leavesDate?.[a.planId] ?? []).includes(i)) continue;
+      const p = world.plans.get(a.planId);
+      const health = monitor.healthAfter?.[a.planId]?.[i];
+      const healthState = health ?? p.health.state;
+      const counted = countedSymbolsOf(p, { night, links });
+      const dates = Object.fromEntries(Object.entries(earnings.bySymbol).filter(([, v]) => v.state === 'read').map(([s, v]) => [s, v.reports.map((r) => r.date)]));
+      const next = nextCheckAfterCheck({ night, option: p.choice.option, healthState, symbols: counted.counted.map((c) => c.symbol), earnings: failedRead ? { ok: false, reason: 'http_503' } : { ok: true, dates } });
+      world.plans.set(a.planId, { ...p, rev: p.rev + 1, health: { state: healthState, at: null, reason: null }, nextCheck: { ...p.nextCheck, date: next.date, rule: next.rule, earningsSymbol: next.earningsSymbol } });
+    }
+    const inContract = new Set(contractWakes.map((w) => w.wakeId));
+    const leftOut = input.wakes.filter((w) => !inContract.has(w.wakeId));
+    const leftOutByHistory = leftOut.filter((w) => typeof w.opened?.night === 'string').length;
+    records.push({ i, night, input, result, contract, rerun, rerunV2, probeIds, contractSize: contractWakes.length, storeSize: input.wakes.length, leftOutByHistory, leftOutNeverOpened: leftOut.length - leftOutByHistory, calls: earnings.calls, applyErrors });
+  }
+  return { records, checks, requestAnswers, world };
+}
+
+/** A plan's answer on a night, in the fixture's words. */
+const wordOf = (a) => (a.outcome === 'woken' ? a.reasons : a.outcome === 'not_judged' ? `not_judged:${a.code}` : a.outcome === 'ended' ? 'ended' : a.code);
+
+let main;
+let quarter;
+let half;
+/** Half a year of sessions from the quarter's first, walked on the calendar (no hand-written nights: the properties only). */
+const HALF_YEAR = (() => { const out = [F.QUARTER_SESSIONS[0]]; while (out.length < 126) out.push(sessionAfter(out.at(-1), 1)); return out; })();
+beforeAll(async () => {
+  main = await walk({
+    nights: F.SESSIONS, plans: F.PLANS, vendorOn: F.vendorOn, failedNights: F.FAILED_READ_NIGHTS, admissionOn: F.admissionOn,
+    requestEvents: F.REQUEST_EVENTS, stopEvents: F.STOP_EVENTS, monitor: F.MONITOR, links: F.LINKS,
+  });
+  quarter = await walk({
+    nights: F.QUARTER_SESSIONS, plans: F.QUARTER_PLANS, vendorOn: F.quarterVendorOn,
+    admissionOn: () => Object.fromEntries(F.QUARTER_PLANS.map((p) => [p.userId, 'owner'])),
+  });
+  half = await walk({
+    nights: HALF_YEAR, plans: F.QUARTER_PLANS, vendorOn: F.quarterVendorOn,
+    admissionOn: () => Object.fromEntries(F.QUARTER_PLANS.map((p) => [p.userId, 'owner'])),
+  });
+});
+const allRecords = () => [...main.records, ...quarter.records, ...half.records];
+
+describe('the fixture\'s calendar, counted by hand', () => {
+  it('32 sessions, then a quarter of 63, each the session after the one before; the holidays and half days it crosses', () => {
+    expect(F.SESSIONS).toHaveLength(32);
+    expect(F.QUARTER_SESSIONS).toHaveLength(63);
+    for (let i = 1; i < F.QUARTER_SESSIONS.length; i += 1) expect(sessionAfter(F.QUARTER_SESSIONS[i - 1], 1)).toBe(F.QUARTER_SESSIONS[i]);
+    for (const d of F.HOLIDAYS_CROSSED) expect(getSessionForDate(d).isTradingDay).toBe(false);
+    for (const d of F.HALF_DAYS_CROSSED) expect(getSessionForDate(d).isEarlyClose).toBe(true);
+    // a weekend inside: Fri 20 Nov to Mon 23 Nov
+    expect(F.SESSIONS[4]).toBe('2026-11-20');
+    expect(F.SESSIONS[5]).toBe('2026-11-23');
+  });
+});
+
+describe('the replay: 32 nights, the right plans flagged', () => {
+  it('every plan, every night, as written by hand', () => {
+    const wrong = [];
+    for (const r of main.records) {
+      for (const [planId, byNight] of Object.entries(F.EXPECTED_NIGHTS)) {
+        const a = r.result.plans.find((x) => x.planId === planId);
+        const last = F.LAST_NIGHT_HANDED_IN[planId];
+        if (last !== undefined && r.i > last) { if (a) wrong.push(`${planId} night ${r.i}: handed in after its end`); continue; }
+        const want = byNight[r.i] ?? 'not_due';
+        if (!a) { wrong.push(`${planId} night ${r.i}: no answer, want ${JSON.stringify(want)}`); continue; }
+        if (JSON.stringify(wordOf(a)) !== JSON.stringify(want)) wrong.push(`${planId} night ${r.i} (${r.night}): got ${JSON.stringify(wordOf(a))}, want ${JSON.stringify(want)}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('every night is decided (none refused), and no plan has two answers on one night: one wake per plan per night', () => {
+    for (const r of main.records) {
+      expect(r.result.ok).toBe(true);
+      const ids = r.result.plans.map((a) => a.planId);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+  it('the free heads-ups: each `scheduled` wake made on the night written by hand, and no other', () => {
+    const made = main.records.flatMap((r) => r.result.writes.filter((w) => w.op === 'create' && w.doc.state === 'scheduled').map((w) => [w.doc.planId, r.i, w.doc.key.symbol, w.doc.key.date]));
+    expect(made).toEqual([...F.EXPECTED_SCHEDULED]);
+  });
+  it('withdrawn wakes, each with its trace: a date moved (naming the new wake), gone, a peer left out, a plan ended', () => {
+    const got = main.records.flatMap((r) => r.result.writes.filter((w) => w.op === 'update' && w.patch.state === 'withdrawn').map((w) => {
+      const doc = main.world.wakes.get(w.wakeId);
+      return [doc.planId, r.i, doc.key.symbol, doc.key.date, w.patch.withdrawn.why, w.patch.withdrawn.replacedBy];
+    }));
+    const want = F.EXPECTED_WITHDRAWN.map(([planId, i, symbol, date, why, newDate]) => [planId, i, symbol, date, why,
+      newDate ? wakeIdOf({ planId, reason: symbol === main.world.plans.get(planId).choice.symbol ? 'earnings_own' : 'earnings_peer', key: { symbol, date: newDate } }) : null]);
+    expect(got).toEqual(want);
+  });
+  it('a moved date after its wake fired: one re-wake naming the wake it repeats, then no more (with and with no fiscal period)', () => {
+    const got = main.records.flatMap((r) => r.result.writes.filter((w) => w.op === 'create' && w.doc.rewakeOf).map((w) => [w.doc.planId, r.i, w.doc.key.symbol, w.doc.key.date, w.doc.rewakeOf]));
+    const want = F.EXPECTED_REWAKES.map(([planId, i, symbol, date, firstDate]) => [planId, i, symbol, date, wakeIdOf({ planId, reason: 'earnings_own', key: { symbol, date: firstDate } })]);
+    expect(got).toEqual(want);
+    for (const [planId, nights, code] of F.EXPECTED_SUPPRESSED) {
+      const on = main.records.filter((r) => r.result.plans.find((a) => a.planId === planId)?.suppressed?.some((s) => s.code === code)).map((r) => r.i);
+      expect(on, planId).toEqual(nights);
+    }
+  });
+  it('the failed read (night 20): every symbol stored as failed; no plan woken by earnings; nothing withdrawn; the check date still woken', () => {
+    const r = main.records[20];
+    expect(r.result.summary.earnings.state).toBe('failed');
+    expect(Object.values(r.input.earnings.bySymbol).every((v) => v.state === 'failed' || v.state === 'unknown')).toBe(true);
+    expect(r.result.plans.filter((a) => a.outcome === 'woken').map((a) => [a.planId, a.reasons])).toEqual([['plan-e2', ['check_date']]]);
+    expect(r.result.writes.filter((w) => w.op === 'update' && w.patch.state === 'withdrawn')).toEqual([]);
+    // the heads-up due that night stays scheduled, and opens late the next night (EXPECTED_LATE)
+    const e1 = main.records[21].result.plans.find((a) => a.planId === 'plan-e1');
+    expect(e1.late).toBe(true);
+    for (const [planId, i, reason] of F.EXPECTED_LATE) {
+      const opened = main.records[i].result.writes.filter((w) => w.op === 'update' && w.patch.state === 'open' && w.patch.opened.late === true);
+      expect(opened.map((w) => [main.world.wakes.get(w.wakeId).planId, main.world.wakes.get(w.wakeId).reason])).toEqual([[planId, reason]]);
+    }
+  });
+  it('a check date unanswered for three nights is one open wake that says since when', () => {
+    for (const [planId, i, since] of F.EXPECTED_SINCE) expect(main.records[i].result.plans.find((a) => a.planId === planId).since).toBe(since);
+    const fWakes = [...main.world.wakes.values()].filter((w) => w.planId === 'plan-f' && w.key.date === '2026-11-20');
+    expect(fWakes).toHaveLength(1);
+    expect(fWakes[0].closed.night).toBe('2026-11-24');
+  });
+  it('peers left out, named with their link ids and why, on every night they are out', () => {
+    for (const [planId, first, last, symbol, why] of F.EXPECTED_LEFT) {
+      for (const r of main.records) {
+        const a = r.result.plans.find((x) => x.planId === planId);
+        const left = (a.left ?? []).find((l) => l.symbol === symbol);
+        if (r.i >= first && r.i <= last) expect(left, `${planId} ${r.i}`).toMatchObject({ symbol, why });
+        else expect(left, `${planId} ${r.i}`).toBeUndefined();
+      }
+    }
+    // K2's peer is kept by its live other link, and says which link keeps it
+    const k2 = main.world.wakes.get(wakeIdOf({ planId: 'plan-k2', reason: 'earnings_peer', key: { symbol: 'KMQ', date: '2026-12-16' } }));
+    expect(k2.opened.facts.symbols.counted.find((c) => c.symbol === 'KMQ')).toMatchObject({ linkIds: ['L-K2', 'L-K3'], liveLinkIds: ['L-K3'] });
+  });
+  it('the requests: answered by hand (open, too soon, a replay, another player\'s, malformed), joined, closed when the plan ends, left open on a plan not judged', () => {
+    for (const { ev, got } of main.requestAnswers) {
+      if (ev.want.ok) expect(got, ev.requestId).toMatchObject({ ok: true, replay: ev.want.replay === true, request: { requestId: ev.requestId, session: ev.want.session } });
+      else expect(got, ev.requestId).toEqual({ ok: false, code: ev.want.code, ...(ev.want.allowedFrom ? { allowedFrom: ev.want.allowedFrom } : {}) });
+    }
+    for (const [planId, requestId, i, outcome] of F.EXPECTED_REQUESTS_CLOSED) {
+      const rec = main.world.requests.get(planId);
+      expect(rec.recent.find((x) => x.requestId === requestId), requestId).toMatchObject({ outcome, night: F.SESSIONS[i] });
+    }
+    for (const [planId, requestId] of F.EXPECTED_REQUESTS_WAITING) expect(main.world.requests.get(planId).open.requestId).toBe(requestId);
+    // N's plan ended with its request open: no wake was opened for it
+    expect([...main.world.wakes.values()].filter((w) => w.planId === 'plan-n')).toEqual([]);
+  });
+  it('a plan not judged is written once, as `not_judged`, and never opened', () => {
+    const nj = [...main.world.wakes.values()].filter((w) => w.state === 'not_judged').map((w) => [w.planId, w.key.code, w.createdNight]).sort();
+    expect(nj).toEqual([
+      ['plan-p1', 'check_date_unreadable', '2026-11-16'],
+      ['plan-p2', 'check_date_outside_calendar', '2026-11-16'],
+      ['plan-p3', 'check_date_not_moved', '2026-11-18'],
+      ['plan-p4', 'peers_unreadable', '2026-11-16'],
+    ]);
+    expect([...main.world.wakes.values()].filter((w) => w.planId === 'plan-p3' && w.state === 'open')).toEqual([]);
+  });
+});
+
+describe('the replay: what holds every night', () => {
+  it('rule 8: a second run of the same night writes nothing new, and answers every plan the same, under this rule version or a newer one', () => {
+    for (const r of allRecords()) {
+      expect(r.rerun.writes, r.night).toEqual([]);
+      expect(r.rerunV2.writes, `${r.night} under plan-wake/2`).toEqual([]);
+      expect(r.rerunV2.plans, `${r.night} under plan-wake/2`).toEqual(r.rerun.plans);
+      expect(r.rerun.plans.map((a) => [a.planId, wordOf(a)]), r.night).toEqual(r.result.plans.map((a) => [a.planId, wordOf(a)]));
+    }
+  });
+  it('the writes apply cleanly: each create is new, each update finds the state it read, each request record the request it closes', () => {
+    for (const r of allRecords()) expect(r.applyErrors, r.night).toEqual([]);
+  });
+  it('the read contract: the ids wakeIdsToReadOf names, every open or scheduled wake and a quarter (63 sessions) of history decide exactly as the whole store', () => {
+    let smaller = 0;
+    let leftOut = 0;
+    for (const r of allRecords()) {
+      expect({ plans: r.contract.plans, writes: r.contract.writes, summary: r.contract.summary }, r.night).toEqual({ plans: r.result.plans, writes: r.result.writes, summary: r.result.summary });
+      for (const id of r.result.consulted) expect(r.probeIds.has(id), `${r.night} ${id}`).toBe(true);
+      if (r.contractSize < r.storeSize) smaller += 1;
+      leftOut += r.storeSize - r.contractSize;
+    }
+    const by = (rs) => rs.filter((r) => r.contractSize < r.storeSize).map((r) => `${r.i}:${r.storeSize - r.contractSize}`).join(' ');
+    const sum = (k) => allRecords().reduce((n, r) => n + r[k], 0);
+    console.log(`[replay] read contract, nights reading fewer (night:left out): 32 nights ${by(main.records)} | quarter ${by(quarter.records)} | half year ${by(half.records)}`);
+    console.log(`[replay] read contract: ${smaller} of ${allRecords().length} nights read fewer wakes than the store held; ${leftOut} wake-reads left out in all (${sum('leftOutNeverOpened')} never opened, ${sum('leftOutByHistory')} opened before the history), with the same decision`);
+    // not vacuous: both of the contract's cuts are reached (a wake never opened and not named; a wake opened before the history)
+    expect(sum('leftOutNeverOpened')).toBeGreaterThan(0);
+    expect(sum('leftOutByHistory')).toBeGreaterThan(0);
+  });
+  it('rule 5: the decision writes only wake documents and request records, never a plan or an event entry, and changes nothing it is handed (all frozen)', () => {
+    for (const r of main.records) {
+      for (const w of r.result.writes) expect(['create', 'update', 'request']).toContain(w.op);
+      expect(Object.isFrozen(r.input.plans[0])).toBe(true);
+    }
+  });
+  it('rule 6: every wake made can be rebuilt from its stored facts alone; each carries the plan\'s id and revision, the night and the rule version', () => {
+    let n = 0;
+    for (const r of main.records) {
+      for (const w of r.result.writes.filter((x) => x.op === 'create' && x.doc.state !== 'not_judged')) {
+        n += 1;
+        expect(rebuiltFromStored(w.doc), `${r.night} ${w.doc.reason} ${JSON.stringify(w.doc.key)}`).toBe(true);
+        expect(w.doc).toMatchObject({ planId: expect.any(String), planRev: expect.any(Number), createdNight: r.night, ruleVersion: 'plan-wake/1' });
+        expect(w.doc.facts.plan).toMatchObject({ planId: w.doc.planId, rev: w.doc.planRev });
+      }
+    }
+    expect(n).toBeGreaterThan(60);
+  });
+});
+
+/** Paid checks per plan per 21 sessions, by reason (a check counts once for each reason it carried). */
+function per21(checks, planIds, sessions) {
+  const out = {};
+  for (const planId of planIds) {
+    const mine = checks.filter((c) => c.planId === planId);
+    const byReason = {};
+    for (const c of mine) for (const reason of c.reasons) byReason[reason] = (byReason[reason] ?? 0) + 1;
+    out[planId] = {
+      checks: mine.length,
+      per21: Math.round((mine.length * 21 / sessions) * 100) / 100,
+      byReasonPer21: Object.fromEntries(Object.entries(byReason).sort().map(([k, v]) => [k, Math.round((v * 21 / sessions) * 100) / 100])),
+    };
+  }
+  return out;
+}
+
+describe('the number the report leads with: paid checks per plan per 21 sessions, by reason', () => {
+  it('a whole quarter (63 sessions), three peers and none, each symbol reporting once: as written by hand', () => {
+    const wrong = [];
+    for (const r of quarter.records) {
+      for (const [planId, byNight] of Object.entries(F.QUARTER_EXPECTED)) {
+        const a = r.result.plans.find((x) => x.planId === planId);
+        const want = byNight[r.i] ?? 'not_due';
+        if (JSON.stringify(wordOf(a)) !== JSON.stringify(want)) wrong.push(`${planId} ${r.i} got ${JSON.stringify(wordOf(a))} want ${JSON.stringify(want)}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    const n = per21(quarter.checks, ['plan-r3', 'plan-r0'], F.QUARTER_SESSIONS.length);
+    console.log(`[replay] paid checks per plan per 21 sessions, a quarter of ${F.QUARTER_SESSIONS.length} sessions: ${JSON.stringify(n)}`);
+    expect(n['plan-r3']).toEqual({ checks: 13, per21: 4.33, byReasonPer21: { check_date: 4.33, earnings_own: 0.33, earnings_peer: 1 } });
+    expect(n['plan-r0']).toEqual({ checks: 13, per21: 4.33, byReasonPer21: { check_date: 4.33, earnings_own: 0.33 } });
+    const calls = quarter.records.map((r) => r.calls);
+    console.log(`[replay] vendor requests a night, the quarter: ${Math.min(...calls)} to ${Math.max(...calls)}`);
+  });
+  it('the 32 replayed nights, every plan (printed for the report)', () => {
+    const ids = Object.keys(F.EXPECTED_NIGHTS);
+    const n = per21(main.checks, ids, F.SESSIONS.length);
+    console.log(`[replay] paid checks per plan per 21 sessions, 32 nights: ${JSON.stringify(n)}`);
+    const calls = main.records.map((r) => r.calls);
+    console.log(`[replay] vendor requests a night, 32 nights: ${Math.min(...calls)} to ${Math.max(...calls)}`);
+    expect(n['plan-a'].checks).toBe(6);
+  });
+});

@@ -1,0 +1,128 @@
+// api/_utils/planWakes/model.test.js
+//
+// Beta task 3.1, session 1: the wakes' ids, codes and sessions (model.js), and the boundaries every module of
+// planWakes/ keeps (no clock, no store, no network, no event record, no gate, no form constants in the interval table).
+
+import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
+import {
+  wakeIdOf, isIsoDay, isSessionDay, dueSessionOf, sessionBefore, sessionAheadOf, nightRefusalOf, nightCloseIsoOf,
+  PLAN_WAKE_RULE_VERSION, PLAN_WAKE_SCHEMA_ID, WAKE_REASONS, RESERVED_WAKE_REASONS, NOT_JUDGED_CODES, WAKE_STATES,
+} from './model.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const sha = (parts) => createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex');
+
+describe('the names (the go\'s accepted names, R-10, R-12)', () => {
+  it('the rule version, the schema, the reasons, the states', () => {
+    expect(PLAN_WAKE_RULE_VERSION).toBe('plan-wake/1');
+    expect(PLAN_WAKE_SCHEMA_ID).toBe('fantasytrades.planWake/1');
+    expect(WAKE_REASONS).toEqual(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
+    expect(RESERVED_WAKE_REASONS).toEqual(['unusual_move']);
+    expect(WAKE_STATES).toEqual(['scheduled', 'open', 'closed', 'withdrawn', 'not_judged']);
+    expect(NOT_JUDGED_CODES).toEqual(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable']);
+  });
+});
+
+describe('wakeIdOf (rule 8: derived, never minted)', () => {
+  it('a SHA-256 of the schema, the plan, the reason and the key\'s parts, in a fixed order', () => {
+    expect(wakeIdOf({ planId: 'p1', reason: 'check_date', key: { date: '2026-12-15' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'check_date', '2026-12-15']));
+    expect(wakeIdOf({ planId: 'p1', reason: 'earnings_peer', key: { date: '2026-12-17', symbol: 'BBB' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'earnings_peer', 'BBB', '2026-12-17']));
+    expect(wakeIdOf({ planId: 'p1', reason: 'request', key: { requestId: 'r-1' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'request', 'r-1']));
+    expect(wakeIdOf({ planId: 'p1', reason: 'not_judged', key: { code: 'peers_unreadable' } })).toBe(sha([PLAN_WAKE_SCHEMA_ID, 'p1', 'not_judged', 'peers_unreadable']));
+  });
+  it('one key, one id: the same input gives the same id; another plan, reason or key, another id', () => {
+    const ids = [
+      wakeIdOf({ planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' } }),
+      wakeIdOf({ planId: 'p1', reason: 'earnings_peer', key: { symbol: 'AAA', date: '2026-12-17' } }),
+      wakeIdOf({ planId: 'p2', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' } }),
+      wakeIdOf({ planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-18' } }),
+      wakeIdOf({ planId: 'p1', reason: 'check_date', key: { date: '2026-12-17' } }),
+    ];
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(wakeIdOf({ planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' } })).toBe(ids[0]);
+  });
+  it('refuses the reserved reason (R-12), an unknown reason, a missing plan, and a key that does not fit its reason', () => {
+    expect(() => wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { date: '2026-12-15' } })).toThrow(/reserved/);
+    for (const bad of [
+      { planId: 'p1', reason: 'bogus', key: { date: '2026-12-15' } },
+      { planId: '', reason: 'check_date', key: { date: '2026-12-15' } },
+      { planId: 'p1', reason: 'check_date', key: { date: '2026-12-15', extra: 1 } },
+      { planId: 'p1', reason: 'check_date', key: { date: '2026-02-30' } },
+      { planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA' } },
+      { planId: 'p1', reason: 'earnings_own', key: { symbol: ' ', date: '2026-12-15' } },
+      { planId: 'p1', reason: 'request', key: {} },
+      { planId: 'p1', reason: 'not_judged', key: { code: 'not_due' } },
+      { planId: 'p1', reason: 'check_date', key: ['2026-12-15'] },
+    ]) expect(() => wakeIdOf(bad), JSON.stringify(bad)).toThrow(TypeError);
+  });
+});
+
+describe('the sessions (the calendar of record)', () => {
+  it('isIsoDay: real calendar days only', () => {
+    expect(isIsoDay('2026-12-15')).toBe(true);
+    for (const d of ['2026-02-30', '2026-13-01', '12/15/2026', '', null, 20261215]) expect(isIsoDay(d)).toBe(false);
+  });
+  it('a date falls due on its own session, else the next one; null off the calendar', () => {
+    expect(isSessionDay('2026-12-15')).toBe(true);
+    expect(isSessionDay('2026-12-25')).toBe(false);
+    expect(isSessionDay('2028-03-01')).toBe(null);
+    expect(dueSessionOf('2026-12-15')).toBe('2026-12-15');
+    expect(dueSessionOf('2026-11-26')).toBe('2026-11-27'); // Thanksgiving: the half day after
+    expect(dueSessionOf('2026-12-26')).toBe('2026-12-28'); // a Saturday after Christmas
+    expect(dueSessionOf('2028-03-01')).toBe(null);
+  });
+  it('sessionBefore walks back over holidays (counted by hand); null off the calendar', () => {
+    expect(sessionBefore('2026-11-30', 2)).toBe('2026-11-25');
+    expect(sessionBefore('2026-12-15', 63)).toBe('2026-09-16');
+    expect(sessionBefore('2026-12-15', 64)).toBe('2026-09-15');
+    expect(sessionBefore('2026-01-05', 3)).toBe(null);
+    expect(sessionBefore('2026-12-15', 0)).toBe(null);
+  });
+  it('sessionAheadOf says how many sessions the calendar still holds', () => {
+    expect(sessionAheadOf('2026-12-23', 3)).toEqual({ date: '2026-12-29', sessions: 3 });
+    expect(sessionAheadOf('2027-12-28', 5)).toEqual({ date: '2027-12-31', sessions: 3 });
+    expect(sessionAheadOf('2027-12-31', 5)).toEqual({ date: null, sessions: 0 });
+  });
+  it('a night must be a session the calendar holds (rule 7)', () => {
+    expect(nightRefusalOf('2026-12-24')).toBe(null);
+    expect(nightRefusalOf('2026-12-25')).toBe('night_not_a_session');
+    expect(nightRefusalOf('2026-12-26')).toBe('night_not_a_session');
+    expect(nightRefusalOf('2028-01-03')).toBe('calendar_missing');
+    expect(nightRefusalOf('tonight')).toBe('night_unreadable');
+  });
+  it('the night\'s close as an exact time (R-14): 4 PM ET, 1 PM on a half day, in either season', () => {
+    expect(nightCloseIsoOf('2026-12-15')).toBe('2026-12-15T21:00:00.000Z');
+    expect(nightCloseIsoOf('2026-12-24')).toBe('2026-12-24T18:00:00.000Z');
+    expect(nightCloseIsoOf('2026-07-15')).toBe('2026-07-15T20:00:00.000Z');
+    expect(nightCloseIsoOf('2026-12-25')).toBe(null);
+  });
+});
+
+describe('the boundaries every planWakes module keeps', () => {
+  const sources = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
+  it('the six modules, and no other', () => {
+    expect(sources).toEqual(['earnings.js', 'intervals.js', 'model.js', 'peers.js', 'requests.js', 'rules.js']);
+  });
+  it.each(sources)('%s: no clock, no store, no network, no environment; imports only the calendar, the shared research helpers and its own modules', (file) => {
+    // the house parser (filmRoom/__fixtures__/jsSource.js): an import or a word inside a comment or a string is not code
+    const text = readFileSync(path.join(HERE, file), 'utf8');
+    const code = stripComments(text, file);
+    expect(opaqueImportsOf(text, file)).toEqual([]);
+    expect(code).not.toMatch(/Date\.now\s*\(|new Date\(\s*\)|Math\.random|process\.env|fetch\s*\(|firebase|firestore|ideaEvents|setTimeout/i);
+    const allowed = new Set([
+      'node:crypto', '../../../src/utils/marketCalendar.js', '../sharedResearch/formSchedule.js', '../sharedResearch/peerMap.js',
+      '../sharedResearch/peerMapData.js', '../sharedResearch/session.js', '../idValidation.js',
+      './model.js', './peers.js', './earnings.js', './requests.js',
+    ]);
+    for (const spec of importSpecifiersOf(text, file)) expect(allowed.has(spec), `${file} imports ${spec}`).toBe(true);
+  });
+  it('the interval table is its own (R-8): intervals.js names neither of the form\'s intervals', () => {
+    const code = stripComments(readFileSync(path.join(HERE, 'intervals.js'), 'utf8'), 'intervals.js');
+    expect(code).not.toMatch(/FORM_REVIEW_SESSIONS|FORM_FIRST_CHECK_SESSIONS|constants\/sharedResearch/);
+  });
+});
