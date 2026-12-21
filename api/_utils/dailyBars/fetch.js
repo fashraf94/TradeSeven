@@ -3,8 +3,12 @@
 // Beta task 5.1 — THE ONE DOWNLOAD: the vendor's whole-market file for ONE session, asked for by its date
 // (`/eod-bulk-last-day/US?date=YYYY-MM-DD`, the form the research exam's snapshot used on 10 Dec,
 // scripts/experiments/agent-evals/e2-research-exam/fetchMarketSnapshot.mjs:71). `kind: 'splits'` asks the same
-// endpoint for the session's splits (`type=splits`): ASSUMED to exist; nothing in the nightly job asks for it in
-// session 1 (founder ruling Q-2 waits for run stop 1), only the run stop 1 probe does.
+// endpoint for the session's splits (`type=splits`): run stop 1 (17 Dec 2026) found it, at 100 calls like the prices
+// file, and the founder's ruling 2 of that day makes it the night's second download.
+//
+// downloadSymbolSplits asks for ONE STOCK's own splits list (`/splits/{CODE}.US?from=&to=`, the endpoint the mandate
+// snapshot already calls, mandateUniverseSnapshot.js:443). The backfill asks it only for a stock its ratio scan flags
+// (the founder's go of 17 Dec 2026, §2); its cost is ASSUMED 1 call (constants.js CALLS).
 //
 // The key (rule 10) is the caller's argument, read from the environment by the process that needs it. It is put
 // into the request address here and nowhere else: the stored and returned `request` is built WITHOUT it, and no
@@ -18,6 +22,7 @@
 
 import { createHash } from 'node:crypto';
 import { VENDOR_BASE, DOWNLOAD_TIMEOUT_MS } from './constants.js';
+import { vendorCodeOf } from './symbols.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = Object.freeze(['eod', 'splits']);
@@ -50,6 +55,30 @@ export async function downloadSessionFile({ session, kind = 'eod', apiKey, fetch
   if (typeof apiKey !== 'string' || apiKey.length === 0) throw new TypeError('downloadSessionFile: no vendor key');
   const request = requestOf(session, kind);
   const url = `${VENDOR_BASE}/eod-bulk-last-day/US?${kind === 'splits' ? 'type=splits&' : ''}date=${session}&api_token=${encodeURIComponent(apiKey)}&fmt=json`;
+  return readBody({ url, request, fetchImpl, timeoutMs, now });
+}
+
+/** The request for one stock's splits list as it may be stored and printed: never the key. */
+export function symbolSplitsRequestOf(symbol, from, to) {
+  return `/api/splits/${vendorCodeOf(symbol)}?from=${from}&to=${to}&fmt=json`;
+}
+
+/**
+ * Download one stock's own splits list, `from` to `to` (session dates). The same body rules as a session file.
+ *
+ * @returns {Promise<{ payload: *, text: string, bytes: number, sha256: string, fetchedAt: string, request: string, readMs: number }>}
+ */
+export async function downloadSymbolSplits({ symbol, from, to, apiKey, fetchImpl = globalThis.fetch, timeoutMs = DOWNLOAD_TIMEOUT_MS, now = () => new Date() } = {}) {
+  if (typeof symbol !== 'string' || !/^[A-Z0-9][A-Z0-9-]*$/.test(symbol)) throw new TypeError('downloadSymbolSplits: `symbol` must be one of our spellings');
+  if (typeof from !== 'string' || !DATE_RE.test(from) || typeof to !== 'string' || !DATE_RE.test(to)) throw new TypeError('downloadSymbolSplits: `from` and `to` must be YYYY-MM-DD');
+  if (typeof apiKey !== 'string' || apiKey.length === 0) throw new TypeError('downloadSymbolSplits: no vendor key');
+  const request = symbolSplitsRequestOf(symbol, from, to);
+  const url = `${VENDOR_BASE}/splits/${vendorCodeOf(symbol)}?from=${from}&to=${to}&api_token=${encodeURIComponent(apiKey)}&fmt=json`;
+  return readBody({ url, request, fetchImpl, timeoutMs, now });
+}
+
+/** The one body reader: a timer to the end of the body, bytes hashed and measured, strict UTF-8, JSON. */
+async function readBody({ url, request, fetchImpl, timeoutMs, now }) {
   const started = Date.now();
   // The intraday poller's timer (intraday/intradayFetch.js): a plain setTimeout and AbortController, so fake timers
   // drive it. It runs from the request to the END OF THE BODY.

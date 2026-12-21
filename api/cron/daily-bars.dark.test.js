@@ -51,5 +51,8 @@ describe('the switch off, unmocked', () => {
     } finally {
       process.env = realEnv;
     }
-  });
+    // session 2's graph adds eleven modules (the facts, the splits, the facts' readers and run, and the shared exact
+    // decimals and rank they call): a cold import of the whole graph took 5.8 s with twenty files running at once on
+    // Windows, past the 5 s default; about 1 s alone
+  }, 20_000);
 });

@@ -171,7 +171,22 @@ describe('recordNight: a complete night is final', () => {
     const f = makeFakeDb();
     expect(await recordNight(f.db, S, night('partial', T1))).toEqual({ written: true, status: 'partial' });
     expect(await recordNight(f.db, S, night('complete', T2))).toEqual({ written: true, status: 'complete' });
-    expect(f.get(`dailyBarNights/${S}`)).toEqual({ ...night('complete', T2), schemaVersion: SCHEMA_VERSION, session: S, runs: 2, firstRunAt: T1 });
+    expect(f.get(`dailyBarNights/${S}`)).toEqual({
+      ...night('complete', T2), schemaVersion: SCHEMA_VERSION, session: S, runs: 2, firstRunAt: T1,
+      // session 2, ruling 1: every run's line, earlier first
+      attempts: [{ at: T1, by: 'cron', status: 'partial', reason: null }, { at: T2, by: 'cron', status: 'complete', reason: null }],
+    });
+  });
+  it('keeps the keeper of the night\'s prices file: a later run that finishes the night does not change it; the attempts say who ran', async () => {
+    const f = makeFakeDb();
+    const file = { fetchedAt: T1, rowCount: 1, bytes: 1, sha256: 'x', rowsKept: 1 };
+    await recordNight(f.db, S, { ...night('partial', T1), file, keptBy: 'backfill' }, 'backfill');
+    await recordNight(f.db, S, { ...night('complete', T2), file, keptBy: 'cron' }, 'cron');
+    expect(f.get(`dailyBarNights/${S}`)).toMatchObject({ status: 'complete', keptBy: 'backfill', attempts: [{ by: 'backfill' }, { by: 'cron' }] });
+    // a night with no prices file kept yet (a failed night) takes its keeper from the run that keeps one
+    await recordNight(f.db, '2026-12-14', { ...night('failed', T1), file: null, keptBy: 'cron' }, 'cron');
+    await recordNight(f.db, '2026-12-14', { ...night('complete', T2), file, keptBy: 'backfill' }, 'backfill');
+    expect(f.get('dailyBarNights/2026-12-14').keptBy).toBe('backfill');
   });
   it('a complete night is never written again', async () => {
     const f = makeFakeDb();

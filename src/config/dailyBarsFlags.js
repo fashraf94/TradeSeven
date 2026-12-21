@@ -11,8 +11,10 @@
  * DAILY_BARS_ENABLED — the nightly prices: api/cron/daily-bars.js downloads, for the latest completed session, the
  * vendor's whole-market file by its date (one request), keeps the rows of the 2,469 stocks of the research list, the
  * 11 sector funds and the five market funds exactly as fetched, extends each symbol's run of bars, and writes the
- * night's count. It looks back five sessions and repairs a night that is not complete, at most two downloads a run.
- * Two runs a night, Tuesday to Saturday at 4:15 and 5:15 AM Central standard time. No model call, no search.
+ * night's count. From session 2 it also downloads the night's splits file (one request) and keeps our symbols' exact
+ * splits, then computes and stores the night's risk facts. It looks back five sessions and repairs a night that is not
+ * complete, at most four downloads a run. Two runs a night, Tuesday to Saturday at 4:15 and 5:15 AM Central standard
+ * time. No model call, no search.
  *
  * OFF — FALSE (built dark, session 1 of task 5.1). With it false the cron answers `{ skipped: true }` before it takes
  * a Firestore handle or makes a request. The founder turns it on in a flip pull request after the merge and the
