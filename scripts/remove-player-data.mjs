@@ -48,9 +48,12 @@
 // still here with no session and no event of theirs, so no step ran and there was nothing to search.
 //
 // SAFE TO RUN TWICE: --go always plans afresh, deletes each document only at the version its plan read (a document
-// written since is left, its batch fails whole) and deletes the stores that date the shadow log last. A run that fails
-// half way (exit 1) is finished by running the same command again; a clean second run finds 0 (and, with nothing left
-// to date the shadow log, says so: the first receipt's "left: 0" is the record).
+// written since is left, its batch fails whole) and deletes the stores that date the shadow log (the sessions and the
+// events) last, and only once every other store counted 0 again and the shadow log counted clean: a late write or a
+// late line keeps them, so the same command run again is still dated. A run that fails half way (exit 1), or ends
+// with something left (exit 3), is finished by running the same command again; a clean second run finds 0 (and, with
+// nothing left to date the shadow log, says so: the first receipt's "left: 0" is the record). The one window left is a
+// late line or a crash in the moment after the sessions' last batch: its receipt names it, and a session closes it.
 //
 // EXIT CODES: 0 done (a plan printed, or a removal with left: 0); 1 failed (a bad argument, an error: run again);
 // 2 refused; 3 a removal finished with something left (the last line says what, and how to finish it); 4 the
@@ -279,7 +282,8 @@ function refusalLines({ plan, part }) {
   if (part.mode === 'none-ran-days') out.push('REFUSED  --days: the notice is still here and the player has no session and no event, so no step of theirs ran and the shadow log holds nothing of theirs. Run the same command without --days.');
   if (part.mode === 'too-long') out.push(`REFUSED  the shadow log: the player's activity spans more than ${SHADOW_DAYS_MAX} days. ${TOO_BIG_WAY_ON}`);
   const shadow = part.shadow;
-  if (shadow?.overCap) out.push(`REFUSED  the shadow log: ${shadow.listed} files on these days, more than one sitting reads (${SHADOW_READ_MAX}); none was read (the files per day are above). ${TOO_BIG_WAY_ON}`);
+  // once the stores are gone (days given by hand), --no-shadow has nothing left to remove: a session only
+  if (shadow?.overCap) out.push(`REFUSED  the shadow log: ${shadow.listed} files on these days, more than one sitting reads (${SHADOW_READ_MAX}); none was read (the files per day are above). ${part.byHand ? 'Bring this line to a session.' : TOO_BIG_WAY_ON}`);
   for (const f of shadow?.mixed ?? []) out.push(`REFUSED  ${f.name}: ${ANOMALY_LINES.shadow_mixed_file}`);
   for (const f of shadow?.unreadable ?? []) out.push(`REFUSED  ${f.name}: ${ANOMALY_LINES.shadow_unreadable_file}`);
   return out;
@@ -287,18 +291,31 @@ function refusalLines({ plan, part }) {
 
 const LEDGER_LINE = `${STORES.find((s) => s.key === 'ledger').label}: deleting the player's ledger resets their month: if they were let back in, their spend this month would start again at zero.`;
 
+/**
+ * The shadow log's anchor: the stores whose dates date it (firestore.js planFirestore reads the sessions' and the
+ * events'). A removal deletes them last, and only once every other store counted 0 again and the shadow log counted
+ * clean; otherwise it keeps them, so that the same command run again is still dated and finishes the job (the build
+ * prompt: "a second run after a crash or a late write finishes the job"; review T-1).
+ */
+const ANCHOR = Object.freeze(['events', 'sessions']);
+const ANCHOR_LABELS = STORES.filter((s) => ANCHOR.includes(s.key)).map((s) => s.label).join(' and ');
+const storesOf = (plan, keep) => ({ ...plan, stores: plan.stores.filter((s) => keep(s.key)) });
+
 /** What a run that is not clean (cleanOf) still holds back, in words: never empty. */
-function stillHeldOf({ plan, leftBy, part, shadowCount }) {
+function stillHeldOf({ plan, leftBy, part, shadowCount, anchorKept }) {
   // the stores kept on purpose are named once, as kept; otherwise each store a recount still finds
-  const out = part.keepStores ? [] : plan.stores.filter((s) => leftBy[s.key] > 0).map((s) => s.label);
+  const kept = (key) => part.keepStores || (anchorKept && ANCHOR.includes(key));
+  const out = plan.stores.filter((s) => leftBy[s.key] > 0 && !kept(s.key)).map((s) => s.label);
   if (out.length) out[out.length - 1] += '. Run the same command again';
   const activity = span(part.activityDays);
   if (part.keepStores) out.push(`the stores, kept until the shadow log is searched on every one of the player's days${activity ? ` (${activity})` : ''}`);
+  if (anchorKept) out.push(`${ANCHOR_LABELS}, kept so that the same command run again still dates the shadow log`);
   if (part.mode === 'skipped') out.push(`the shadow log, not searched (--no-shadow): ${activity ? `run again with --days ${activity}, then ` : ''}bring the receipts to a session`);
   if (part.mode === 'no-days') out.push('the shadow log, not searched: nothing of theirs is left to date it (after a receipt of theirs that ended "left: 0", that is expected; if none did, give the days an earlier receipt names with --days, then bring the receipts to a session)');
   if (part.byHand) out.push(`the shadow log on any day outside ${span(part.days)}: these days were given by hand, and no run can check them (bring the receipts to a session)`);
-  if (shadowCount && shadowCount.left > 0) out.push(`the shadow log (${shadowCount.left} file(s) still there; run again with --days ${span(part.days)})`);
-  if (shadowCount && shadowCount.late > 0) out.push(`the shadow log (${shadowCount.late} file(s) logged since the plan; run again with --days ${span(part.days)})`);
+  const again = anchorKept ? 'run the same command again' : `run again with --days ${span(part.days)}`;
+  if (shadowCount && shadowCount.left > 0) out.push(`the shadow log (${shadowCount.left} file(s) still there; ${again})`);
+  if (shadowCount && shadowCount.late > 0) out.push(`the shadow log (${shadowCount.late} file(s) logged since the plan; ${again})`);
   // unreachable while each state above is named; kept so that a state added later still holds "left: 0" back
   if (out.length === 0) out.push('a state this run cannot vouch for (bring the receipt to a session)');
   return out;
@@ -363,15 +380,25 @@ export async function runCommand(parsed, deps) {
   // this run searched every one of the player's days
   const shadowDeleted = part.mode === 'searched' ? await deleteShadowFiles(part.shadow.research) : 0;
   const storesKept = part.keepStores;
-  const deleted = storesKept
-    ? Object.fromEntries(plan.stores.map((s) => [s.key, 0]))
-    : await deleteFound(db, plan, deps.batchSize ? { batchSize: deps.batchSize } : {});
+  const opts = deps.batchSize ? { batchSize: deps.batchSize } : {};
+  const deleted = Object.fromEntries(plan.stores.map((s) => [s.key, 0]));
+  let anchorKept = false;
+  if (!storesKept) {
+    // every store but the anchor; then, only if the rest counts 0 again and the shadow log counts clean, the anchor
+    Object.assign(deleted, await deleteFound(db, storesOf(plan, (key) => !ANCHOR.includes(key)), opts));
+    const mid = countsOf(await planFirestore(db, uid));
+    const midShadow = part.mode === 'searched' ? await recountShadow(await deps.getBucket(), uid, part.shadow) : null;
+    // an anchor is kept only where the plan found one: a run on days given by hand has none to keep
+    const anchored = plan.stores.some((s) => ANCHOR.includes(s.key) && s.found.length > 0);
+    anchorKept = anchored && (Object.entries(mid).some(([key, n]) => n > 0 && !ANCHOR.includes(key)) || (midShadow !== null && midShadow.left + midShadow.late > 0));
+    if (!anchorKept) Object.assign(deleted, await deleteFound(db, storesOf(plan, (key) => ANCHOR.includes(key)), opts));
+  }
   const leftBy = countsOf(await planFirestore(db, uid));
   const shadowCount = part.mode === 'searched' ? await recountShadow(await deps.getBucket(), uid, part.shadow) : null;
   const endedAt = now();
   // "left: 0" has one gate: cleanOf (review T-1); the words only say what a run that is not clean holds back
   const clean = cleanOf({ part, leftBy, shadowCount });
-  const stillHeld = clean ? [] : stillHeldOf({ plan, leftBy, part, shadowCount });
+  const stillHeld = clean ? [] : stillHeldOf({ plan, leftBy, part, shadowCount, anchorKept });
   const receipt = {
     kind: 'player-removal-receipt', uid, target: deps.target, startedAt, endedAt,
     rows: plan.stores.map((s) => ({ store: s.label, found: s.found.length, deleted: deleted[s.key], left: leftBy[s.key] })),
@@ -382,6 +409,7 @@ export async function runCommand(parsed, deps) {
       gameKept: part.shadow?.game.length ?? 0,
     },
     storesKept,
+    anchorKept,
     left: clean ? 0 : stillHeld,
   };
   const receiptPath = deps.writeRecord('receipt', receipt);

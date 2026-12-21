@@ -41,6 +41,9 @@ const receiptPartOf = (w) => w.printed.slice(w.printed.lastIndexOf('player remov
 const TWO_DAY = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_3': { userId: A, shape: 'form', createdAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T11:00:00.000Z' }, ...pilotSeed(B, 'b') };
 const TWO_DAYS = '2026-12-18..2026-12-19';
 const EVENTS = Object.keys(pilotSeed(A, 'a')).find((p) => p.endsWith('/ev_a_1')).split('/')[0];
+/** The anchor: the stores that date the shadow log, deleted last; pilotSeed fills every store, one batch each. */
+const ANCHOR_HELD = `${STORES.filter((s) => ['events', 'sessions'].includes(s.key)).map((s) => s.label).join(' and ')}, kept so that the same command run again still dates the shadow log`;
+const BEFORE_ANCHOR = STORES.length - 2;
 /** An activity longer than one run's days: a session a year and more before pilotSeed's. */
 const TOO_LONG = { ...pilotSeed(A, 'a'), 'sharedResearchSessions/s_a_old': { userId: A, shape: 'form', createdAt: '2025-11-01T10:00:00.000Z', updatedAt: '2025-11-01T10:00:00.000Z' } };
 
@@ -305,6 +308,21 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(w.db.calls.deletes.filter((p) => EVERY_B.includes(p))).toEqual([]);
     expect(lastLine(w)).toEqual(['left: 0']);
   });
+  it('a late write to the ledger before the sessions and the events go: they are kept, and the same command again finishes (the build prompt: a second run after a late write finishes the job)', async () => {
+    const w = world();
+    const ledger = pilotSeed(A, 'a')[`playerSpend/${A}`];
+    w.db.hooks.afterCommit = (n, db) => { if (n === BEFORE_ANCHOR) db.put(`playerSpend/${A}`, { ...ledger, spentMicros: 1300 }); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(w.db.has(`playerNotices/${A}`)).toBe(false);
+    expect(w.db.paths().filter((p) => p.startsWith('sharedResearchSessions/s_a_') || p.startsWith(`${EVENTS}/ev_a_`)).length).toBe(4);
+    expect(lastLine(w)).toEqual([`left: playerSpend. Run the same command again; ${ANCHOR_HELD}.`]);
+    expect(receiptOf(w)).toMatchObject({ anchorKept: true, storesKept: false });
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
   it('a late write after the deletes: the recount finds it, the receipt names the store, exit 3', async () => {
     const w = world();
     w.db.hooks.afterCommit = (n, db) => {
@@ -438,7 +456,10 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.REFUSED);
     expect(await run(w, [...UID, '--no-shadow', '--go'])).toBe(EXIT.LEFT);
     expect(lastLine(w).at(-1)).toBe(`left: the shadow log, not searched (--no-shadow): run again with --days ${TWO_DAYS}, then bring the receipts to a session.`);
+    w.printed.length = 0;
     expect(await run(w, [...UID, '--days', TWO_DAYS, '--go'])).toBe(EXIT.REFUSED);
+    // the stores are gone: --no-shadow has nothing left to remove, so the refusal offers a session only
+    expect(w.printed.filter((l) => l.startsWith('REFUSED  the shadow log:'))).toEqual([expect.stringMatching(/none was read \(the files per day are above\)\. Bring this line to a session\.$/)]);
     w.printed.length = 0;
     expect(await run(w, [...UID, '--days', '2026-12-18..2026-12-18', '--go'])).toBe(EXIT.LEFT);
     expect(w.bucket.has(file('2026-12-18', 'a0'))).toBe(false);
@@ -544,15 +565,33 @@ describe('the shadow log: searched by default on the player\'s days, deleted fir
     expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
     expect(lastLine(w)).toEqual(['left: the shadow log, not searched (--no-shadow): bring the receipts to a session.']);
   });
-  it('a planned file there again after its delete: the recount finds it left, not gone', async () => {
+  it('a planned file there again after its delete: the recount finds it left, the anchor is kept, and the same command again finishes', async () => {
     const w = world({ files: files() });
     w.db.hooks.afterCommit = (n) => { if (n === 1) w.bucket.rewrite(file(DAY, 'a1'), researchLine(A)); };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
     expect(w.text()).toMatch(/^shadow log \(research lines\)\s+2\s+2\s+1$/m);
-    expect(lastLine(w)).toEqual([`left: the shadow log (1 file(s) still there; run again with --days ${DAYS}).`]);
+    expect(lastLine(w)).toEqual([`left: ${ANCHOR_HELD}; the shadow log (1 file(s) still there; run the same command again).`]);
     expect(receiptOf(w).shadow).toMatchObject({ left: 1, late: 0 });
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a1'))).toBe(false);
+    expect(lastLine(w)).toEqual(['left: 0']);
   });
-  it('a line logged after the plan: the recount lists the days again and finds it; --days deletes it, and is not "left: 0" (review S-3, T-1)', async () => {
+  it('a line logged before the sessions and the events go: they are kept, and the same command again finds it and finishes (review S-3, T-1)', async () => {
+    const w = world({ files: files() });
+    w.db.hooks.afterCommit = (n) => { if (n === BEFORE_ANCHOR) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);
+    expect(w.db.calls.commits.length).toBe(BEFORE_ANCHOR);
+    expect(lastLine(w)).toEqual([`left: ${ANCHOR_HELD}; the shadow log (1 file(s) logged since the plan; run the same command again).`]);
+    w.db.hooks.afterCommit = null;
+    w.printed.length = 0;
+    expect(await run(w, [...UID, '--go'])).toBe(EXIT.DONE);
+    expect(w.bucket.has(file(DAY, 'a9'))).toBe(false);
+    expect(w.db.paths().filter((p) => EVERY_A.includes(p))).toEqual([]);
+    expect(lastLine(w)).toEqual(['left: 0']);
+  });
+  it('a line logged in the moment after the sessions\' last batch (the window): --days deletes it, and is not "left: 0" (review S-3, T-1)', async () => {
     const w = world({ files: files() });
     w.db.hooks.afterCommit = (n) => { if (n === STORES.length) w.bucket.rewrite(file(DAY, 'a9'), researchLine(A)); };
     expect(await run(w, [...UID, '--go'])).toBe(EXIT.LEFT);

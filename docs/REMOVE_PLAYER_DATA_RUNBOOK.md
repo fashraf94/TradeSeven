@@ -93,7 +93,8 @@ node scripts/remove-player-data.mjs --uid THEIR_ID --confirm-uid THEIR_ID --go
 ```
 
 It starts with a plan of its own, headed `PLAN for --go (the deletes follow it)`. It deletes the player's research files
-in the shadow log first, then the documents, store by store, in batches. Each document and each file is deleted only at
+in the shadow log first, then the documents, store by store, in batches: the sessions and the events last, once
+everything else counted 0 again. Each document and each file is deleted only at
 the version the plan read. If one was written since, the command stops with **`FAILED`** (exit code 1).
 
 A `FAILED` line names the error's kind and a cleaned message (no addresses, keys, paths or ids). The line under it says
@@ -114,16 +115,20 @@ the start and end times, and a last line:
   activity this run read from the player's own sessions and events (or the player ran no step, so it held nothing of
   theirs). **This, or a session that closes the removal, is the only thing that lets you send the reply.**
 - **`left:` and what is still held** (exit code 3):
-  - **store names:** something was written after the plan (a late step). Wait ten minutes and run the same command
-    again.
+  - **store names**, or **"… kept so that the same command run again still dates the shadow log"**, or **"the shadow
+    log (… run the same command again)"**: something was written after the plan (a late step). The command deletes the
+    player's sessions and events last, and keeps them when anything else is left, so that a rerun can still find the
+    player's days. Wait ten minutes and run the same command again.
   - **"the stores, kept until…":** a run with `--days` that did not cover the player's days. Run again without `--days`.
-  - **"the shadow log (… logged since the plan …)"** or **"(… still there …)"**, or **"the shadow log, not searched
-    (--no-shadow)"**: run again with the `--days` it names. That run deletes what it finds, and ends as the next item.
+  - **"the shadow log (… run again with --days …)"**, or **"the shadow log, not searched (--no-shadow)"**: run again
+    with the `--days` it names. That run deletes what it finds, and ends as the next item. (The first comes only from a
+    line logged in the moment after the sessions' last batch.)
   - **"the shadow log on any day outside …: these days were given by hand"**: once the player's sessions and events are
     gone, nothing is left to date the shadow log, so no run can check that the days typed are all of the player's. This
     never ends `left: 0`. Bring the receipts to a session. It checks that the days typed are every day of the
-    **`shadow days`** line of the receipt that removed the stores, and that no run found a file left or logged since;
-    then it closes the removal.
+    **`shadow days`** line of the receipt that removed the stores (for an activity longer than a year that line is
+    missing: it reads the receipt file's `activity`, first and last), and that no run found a file left or logged
+    since; then it closes the removal.
   - **"the shadow log, not searched: nothing of theirs is left to date it"**: a rerun after the removal. If an earlier
     receipt of theirs ended `left: 0`, nothing is left to do. If none did, run with the `--days` an earlier receipt
     names, then bring the receipts to a session.
