@@ -973,17 +973,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Bug Reports (ClashBot)
+    // Bug Reports (ClashBot) — server-only (finding H of the open-routes report, approved Dec 21, 2026). The
+    // report route (api/bug-report.js) reads and writes both with the Admin SDK, which these rules never bind; no
+    // client reads or writes either. Before: any signed-in user could create a report, update any report (and so
+    // overwrite another player's), and read or rewrite the counter.
     match /bugReports/{reportId} {
-      allow read: if false;
-      allow create: if request.auth != null
-                    && request.resource.data.userId is string
-                    && request.resource.data.userId.size() > 0;
-      allow update: if request.auth != null;
-      allow delete: if false;
+      allow read, write: if false;
     }
     match /bugReports/_counter {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
 
     // ═══════════════════════════════════════════
