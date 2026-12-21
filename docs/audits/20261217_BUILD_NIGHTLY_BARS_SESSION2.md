@@ -393,7 +393,7 @@ All 243 nights are complete. A night kept between 2,393 and 2,466 of the 2,469 s
 | 2026-12-17 | 2,417 | 52 | 19 | 14 | 10 | 5 | 4 |
 | 2026-12-18 | 2,417 | 52 | 18 | 17 | 8 | 5 | 4 |
 
-No night has a stock short for `splits_unknown`.
+No night has a stock short for `splits_unknown`. The 16 funds have every fact complete on all 20 nights, by each night's stored count.
 
 **The vendor's lists against the flagged dates.**
 - Phase B flagged 47 stocks at 49 dates.
@@ -438,6 +438,29 @@ No night has a stock short for `splits_unknown`.
 
 **Not changed:** `DAILY_BARS_ENABLED` stays `false`. There was no merge, and no code was changed during the run stop. Pull request 1197 stays a draft on Hold.
 
+## Going live (for the founder: none of this is done)
+
+1. **The release.** First merge #1197. Then the flip pull request, in ONE commit (BUILD_RULES §2). The flag's own doc comment lists what that commit changes:
+   - `DAILY_BARS_ENABLED` set to `true`, with its paragraph;
+   - the first row of `dailyBarsFlags.test.js` moved to `true`;
+   - the DARK_BY_DESIGN expect of its registration row turned around;
+   - the DARK_BY_DESIGN entry in `flagPinGuard.test.js` dropped;
+   - `api/cron/daily-bars.dark.test.js` turned around or dropped.
+2. **Before the flip, close the gap after 18 Dec.** This needs the founder's go: vendor calls and live writes.
+   - The nightly run looks at the latest completed session and the four before it (`LOOKBACK_SESSIONS` 5). Beyond those it finishes only `partial` nights. A night never stored is never fetched by the nightly run.
+   - So if the flip comes more than five sessions after 18 Dec, the nights between stay absent. Every facts night whose 122-session window holds one then waits (`nights_not_complete`) until that night leaves the window, about six months later.
+   - So one more backfill sitting through the night before the flip comes first. It costs 100 calls a night of the gap, plus the lists.
+   - With `--split-lists=all`, the later `--through` gives every list a new id, so all 2,485 are asked again: 2,485 calls.
+   - With `--split-lists=flagged`, only newly flagged stocks are asked. The gap's nights then have only the ratio scan, because the backfill fetches no night's splits file.
+   - Which to use is a question for the founder.
+   - That sitting stores facts for the last 20 nights of its range that have none. Facts already stored are kept as created.
+3. **The first morning after the flip.** The nightly run fires at 4:15 and 5:15 AM Central, Tuesday to Saturday (`15 10,11 * * 2-6` UTC). In `node scripts/daily-bars-count.mjs`, its night's line reads:
+   - `{session}  complete · kept N of 2,469 stocks, 16 of 16 funds; missing M (not_in_file M) · file: 1 run(s), refused not ready 0, failed 0, kept {time}; splits file not held 0 · splits: file, K stated · facts: X of 2,469 stocks complete, Y short (…)`
+   - The splits part reads "splits: file" rather than the backfill's ratio check.
+   - The facts part carries no "(later reconstruction)".
+   - If a night of the window is missing, the facts part reads `facts: not computed; {n} night(s) of the window not complete (…)` instead.
+4. **How to turn it off.** One commit sets `DAILY_BARS_ENABLED` back to `false` and turns the flip's test rows back. The cron then answers skipped before a database handle, the key or a request. The stored nights, bars, lists and facts stay as they are; nothing in the game reads them.
+
 ## The tail
 
 Every check ran twice. The first round was on `8e8a71811`, the head the code was frozen at. The second was on `93ae23324`, that head merged with main at `9e4c1921`, which is the tree GitHub's checks test. The only commit between the two holds this report, and the merge brings in #1196's own files. Tailwind does not scan `docs/` (`src/index.css:9`), so the report cannot change the build.
@@ -469,3 +492,11 @@ Every check ran twice. The first round was on `8e8a71811`, the head the code was
 - **5.5, the market and sector record:**
   - `readFacts` for the 16 funds' frozen facts (`FUND_FACTS`: no rank and no sector fund), and `readNightFacts` for the night's count;
   - `readBars` for their history.
+
+**What run stop 2 adds for each task** (no remedy built here):
+- **5.2:** the derived adjusted close is absent on 308 stock-sessions of 19 stocks. That is 8 flagged dates with no ratio, plus 300 unknown, each the session after a night with no bar. It is wrong for ENHA on 27 and 28 Oct, ten times too high, because the vendor's list dates the split 29 Oct where the price stepped on 26 Oct. It is null for MSGK on 26 Oct.
+- **5.3:** these stored facts carry a known premise:
+  - CBSH's 1 Dec move of −7.09% is frozen as a real move. It may hold a 5% stock dividend the vendor states nowhere.
+  - ENHA's 20, 23 and 24 Nov `dollarVolume.restated`, and MSGK's 20 Nov, name a split that does not apply to the bars it restates. The value is unchanged.
+- **5.4:** CMCSA (5 Jan), HON (29 Jun) and SPGI (1 Jul) have vendor ratios kept as exact splits that look like spin-off adjustments. A window that holds one of those dates restates the bars before it by that ratio, the volumes too, as it would for a split.
+- **5.5:** the 16 funds have every fact complete on all 20 nights. The vendor's lists state no split for any fund.
