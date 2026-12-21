@@ -38,6 +38,7 @@ import { makeTapeDb } from '../_utils/filmTape/__fixtures__/tapeFirestore.js';
 import { seedDay, capturedDay, skippedModeDay, multiDay } from '../_utils/filmTape/__fixtures__/tapeFixtures.js';
 import { flatRows } from '../_utils/filmTape/__fixtures__/tapeBars.js';
 import { runExport, makeFirestoreReader } from '../../scripts/export-film-tape.js';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 const RANGE = '2026-09-21..2026-09-25';
 const DAYS = ['2026-09-21', '2026-09-22', '2026-09-23', '2026-09-24', '2026-09-25'];
@@ -58,7 +59,7 @@ function res() {
   return r;
 }
 // The cron guard (Bearer CRON_SECRET) AND the admin secret: a backfill needs both.
-const adminReq = (query) => ({ headers: { authorization: 'Bearer cron-secret', 'x-admin-secret': 'admin-secret' }, query });
+const adminReq = (query) => ({ headers: cronHeaders({ 'x-admin-secret': 'admin-secret' }), query });
 
 let t;
 const clock = { advancePerTapeWrite: 0 };
@@ -67,7 +68,7 @@ const saved = {};
 beforeAll(async () => {
   saved.CRON_SECRET = process.env.CRON_SECRET;
   saved.ADMIN_SECRET = process.env.ADMIN_SECRET;
-  process.env.CRON_SECRET = 'cron-secret';
+  process.env.CRON_SECRET = CRON_TEST_SECRET;
   process.env.ADMIN_SECRET = 'admin-secret';
   vi.useFakeTimers({ toFake: ['Date'] });
   const store = {};
@@ -101,7 +102,7 @@ describe('the backfill entry, end to end, resumable by the queue flag', () => {
   it('the cron secret alone never runs a backfill when an admin secret is set', async () => {
     vi.setSystemTime(BACKFILL_AT);
     const r = res();
-    await closeHandler({ headers: { authorization: 'Bearer cron-secret' }, query: { backfill: RANGE } }, r);
+    await closeHandler({ headers: cronHeaders(), query: { backfill: RANGE } }, r);
     expect(r.statusCode).toBe(401);
     expect(t.writeLog).toEqual([]);
   });
@@ -161,7 +162,7 @@ describe('the backfill entry, end to end, resumable by the queue flag', () => {
   it('the next candle morning enriches every backfilled day inside the retry window', async () => {
     vi.setSystemTime(CANDLES_AT);
     const r = res();
-    await candleHandler({ headers: { 'x-vercel-cron': '1' }, query: {} }, r);
+    await candleHandler({ headers: cronHeaders(), query: {} }, r);
     expect(r.statusCode).toBe(200);
     const enriched = BATTLE_DAYS.filter(([, id]) => id !== 'b-flat6');
     expect(r.body.written.map((w) => w.path).sort()).toEqual(enriched.map(([d, id]) => tapePath(id, d)).sort());

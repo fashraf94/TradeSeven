@@ -49,6 +49,10 @@ import {
   calculateBollingerBands,
 } from '../_utils/technicalCalculations.js';
 import { eodPayloadOldestFirst } from '../_utils/__fixtures__/eodPayload.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const CRON_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'compute-index-intelligence.js');
 const SOURCE = readFileSync(CRON_PATH, 'utf8');
@@ -441,7 +445,7 @@ const runHandler = async () => {
   const res = { code: null, body: null,
     status(c) { this.code = c; return this; },
     json(b) { this.body = b; return this; } };
-  await mod.default({ headers: { 'x-vercel-cron': '1' }, query: {} }, res);
+  await mod.default({ headers: cronHeaders(), query: {} }, res);
   return res;
 };
 

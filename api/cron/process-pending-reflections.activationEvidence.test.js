@@ -18,6 +18,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeCallsFirestore } from '../_utils/__fixtures__/callsFirestore.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const state = vi.hoisted(() => ({ reviewOn: false, activationFlagOn: false, observerImpl: null, observerCalls: [], order: [] }));
 // ACTIVATION_EVIDENCE_ENABLED ships TRUE (the 2026-11-06 flip), so these rows set it explicitly
@@ -56,7 +60,7 @@ const GOLDEN = {
   pendingReviewOn: '{"processed":1,"succeeded":1,"failed":0,"skipped":0,"wireSweep":null,"hypothesisReview":{"skipped":null,"starved":false,"availableMs":8000,"rows":1,"horizonElapsed":1,"battleEnded":0,"staleDeleted":0,"notDue":0,"battleLive":0,"battleMissing":0,"malformed":0,"skippedOff":0,"unconfirmed":0,"failed":0,"cut":false,"cursorBefore":null,"cursorAfter":null,"dueCursorBefore":null,"dueCursorAfter":null,"ms":0},"duration":0}',
 };
 
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 function makeRes() {
   const o = { statusCode: null, body: null };
   o.status = (code) => ({ json: (payload) => { o.statusCode = code; o.body = payload; return o; } });

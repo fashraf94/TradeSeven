@@ -11,6 +11,7 @@
 // those imports. The flag module is mocked by spreading the real one.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 const flags = vi.hoisted(() => ({ writer: true }));
 vi.mock('../../src/config/featureFlags.js', async (importOriginal) => ({
@@ -38,7 +39,7 @@ function res() {
   r.json = (b) => { r.body = b; return r; };
   return r;
 }
-const cronReq = (query = {}) => ({ headers: { 'x-vercel-cron': '1' }, query });
+const cronReq = (query = {}) => ({ headers: cronHeaders(), query });
 
 async function worldOf(...fixtures) {
   const store = {};
@@ -50,7 +51,7 @@ let savedEnv;
 beforeEach(() => {
   flags.writer = true; admin.db = null; admin.calls = 0;
   savedEnv = { CRON_SECRET: process.env.CRON_SECRET, ADMIN_SECRET: process.env.ADMIN_SECRET };
-  process.env.CRON_SECRET = 'cron-secret'; delete process.env.ADMIN_SECRET;
+  process.env.CRON_SECRET = CRON_TEST_SECRET; delete process.env.ADMIN_SECRET;
 });
 afterEach(() => {
   process.env.CRON_SECRET = savedEnv.CRON_SECRET;
@@ -73,7 +74,7 @@ describe('the handler — guard, flag, wiring', () => {
     const fx = await capturedDay();
     const t = await worldOf(fx);
     admin.db = t.db;
-    for (const req of [cronReq(), cronReq({ backfill: '2026-09-21..2026-09-24' }), { headers: { authorization: 'Bearer cron-secret' }, query: { backfill: '2026-09-21..2026-09-24' } }]) {
+    for (const req of [cronReq(), cronReq({ backfill: '2026-09-21..2026-09-24' }), { headers: cronHeaders(), query: { backfill: '2026-09-21..2026-09-24' } }]) {
       const r = res();
       await handler(req, r);
       expect(r.statusCode).toBe(200);
@@ -137,7 +138,9 @@ describe('the handler — guard, flag, wiring', () => {
     const t = await worldOf(fx);
     admin.db = t.db;
     const r = res();
-    await handler(cronReq({ backfill: '2026-09-24..2026-09-24' }), r);
+    // The header alone, as this row always sent it (cronReq sends the bearer since row F): it now stops at the cron
+    // guard, where it used to stop at the admin check.
+    await handler({ headers: { 'x-vercel-cron': '1' }, query: { backfill: '2026-09-24..2026-09-24' } }, r);
     expect(r.statusCode).toBe(401);
     expect(t.writeLog).toEqual([]);
   });
@@ -147,10 +150,12 @@ describe('the handler — guard, flag, wiring', () => {
     admin.db = (await worldOf()).db;
     const call = async (headers) => { const r = res(); await handler({ headers, query: { backfill: 'bad-range' } }, r); return r.statusCode; };
     expect(await call({ authorization: 'Bearer admin-secret' })).toBe(401);                            // fails the cron guard
-    expect(await call({ authorization: 'Bearer cron-secret' })).toBe(401);                             // fails the admin check
-    expect(await call({ 'x-vercel-cron': '1' })).toBe(401);                                            // the scheduled call never backfills
-    expect(await call({ authorization: 'Bearer cron-secret', 'x-admin-secret': 'admin-secret' })).toBe(400); // both: through to the range check
-    expect(await call({ 'x-vercel-cron': '1', 'x-admin-secret': 'admin-secret' })).toBe(400);
+    expect(await call(cronHeaders())).toBe(401);                                                       // fails the admin check
+    expect(await call({ 'x-vercel-cron': '1' })).toBe(401);                                            // the header alone admits nothing (row F)
+    expect(await call(cronHeaders({ 'x-admin-secret': 'admin-secret' }))).toBe(400);                  // both: through to the range check
+    // The scheduler guard (row F): the header with the admin secret but no bearer used to reach the range check (400);
+    // the header admits nothing now, so it stops at the cron guard.
+    expect(await call({ 'x-vercel-cron': '1', 'x-admin-secret': 'admin-secret' })).toBe(401);
   });
 
   it('the backfill entry validates its range', async () => {
@@ -159,7 +164,7 @@ describe('the handler — guard, flag, wiring', () => {
     vi.setSystemTime(Date.parse('2026-09-28T15:00:00Z')); // Monday 11:00 ET: that session is open
     for (const [bad, word] of [['2026-09-24', 'invalid_range'], ['2026-09-26..2026-09-24', 'invalid_range'], ['2026-09-26..2026-09-27', 'no_sessions_in_range'], ['2026-01-02..2026-06-30', 'range_too_long'], ['2026-09-21..2026-09-28', 'range_not_closed']]) {
       const r = res();
-      await handler({ headers: { authorization: 'Bearer cron-secret' }, query: { backfill: bad } }, r);
+      await handler({ headers: cronHeaders(), query: { backfill: bad } }, r);
       expect(r.statusCode, bad).toBe(400);
       expect(r.body).toEqual({ error: word });
     }
@@ -172,7 +177,7 @@ describe('the handler — guard, flag, wiring', () => {
     const t = await worldOf(fx);
     admin.db = t.db;
     const r = res();
-    await handler({ headers: { authorization: 'Bearer cron-secret' }, query: { backfill: '2026-09-23..2026-09-25' } }, r);
+    await handler({ headers: cronHeaders(), query: { backfill: '2026-09-23..2026-09-25' } }, r);
     expect(r.statusCode).toBe(200);
     expect(r.body).toMatchObject({ mode: 'backfill', complete: true, resumeFrom: null, dates: ['2026-09-23', '2026-09-24', '2026-09-25'] });
     expect(r.body.written).toEqual([expect.objectContaining({ battleId: 'b-captured', etDate: '2026-09-24' })]);

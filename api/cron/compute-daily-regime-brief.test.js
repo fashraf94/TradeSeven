@@ -49,6 +49,10 @@ vi.mock('../_utils/huddle/worker.js', async (importOriginal) => {
 });
 
 import handler, { readBriefAnswer } from './compute-daily-regime-brief.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const TODAY = '2026-10-28';
 const EVENT = { label: 'FOMC rate decision', eventDate: '2026-10-28', eventTime: '2:00 PM ET', kind: 'fed', whyItMatters: 'Rate path sets the tone for duration and growth.', tickers: ['SPY', 'TLT'] };
@@ -70,7 +74,7 @@ const res = () => {
   r.json = (body) => { r.body = body; return r; };
   return r;
 };
-const run = async () => { const r = res(); await handler({ headers: { 'x-vercel-cron': '1' } }, r); return r; };
+const run = async () => { const r = res(); await handler({ headers: cronHeaders() }, r); return r; };
 /** The JSON a log line carried, by its message. */
 /**
  * Huddle S1 (spec V1.1 §5.1 as replaced by Amendment A §A10): the handler now also writes ONE huddleRuns marker
@@ -251,7 +255,7 @@ describe('(c) only a missing or empty brief fails, and a failed run never overwr
     state.create = vi.fn(() => new Promise(() => {}));
     const r = res();
     let settled = false;
-    const pending = handler({ headers: { 'x-vercel-cron': '1' } }, r).then(() => { settled = true; });
+    const pending = handler({ headers: cronHeaders() }, r).then(() => { settled = true; });
     await vi.advanceTimersByTimeAsync(44_999);
     // A shorter timeout would have answered by now (review L3 #19: the row passed for any timeout of 45 s or less).
     expect(settled).toBe(false);

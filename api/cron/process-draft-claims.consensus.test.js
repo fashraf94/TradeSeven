@@ -29,6 +29,10 @@ vi.mock('../_utils/validatedCatalystCache.js', () => ({ flushExpiredCatalysts: v
 import handler from './process-draft-claims.js';
 import { seedConsensus } from '../_utils/fantasyTimesConsensus.js';
 import { flushExpiredCatalysts } from '../_utils/validatedCatalystCache.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const IN_WINDOW = new Date('2026-06-10T13:25:00Z');  // Wed 9:25 AM ET (EDT) — pre-market
 const OFF_WINDOW = new Date('2026-06-10T14:25:00Z'); // Wed 10:25 AM ET — not pre-market
@@ -45,7 +49,7 @@ function emptyDb() {
 }
 
 function makeReqRes() {
-  const req = { headers: { 'x-vercel-cron': '1' } };
+  const req = { headers: cronHeaders() };
   const res = { statusCode: null, body: null };
   res.status = (code) => { res.statusCode = code; return res; };
   res.json = (payload) => { res.body = payload; return res; };

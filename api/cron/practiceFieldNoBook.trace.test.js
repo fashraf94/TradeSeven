@@ -55,6 +55,10 @@ import { makeMandateFakeDb } from '../_utils/__testsupport__/mandateFakeFirestor
 import { buildNewMandateDoc } from '../_utils/mandateSchema.js';
 import { setPracticeFieldModeForTests } from '../_utils/practiceField/mode.js';
 import { seedBook, windDownBook } from '../_utils/practiceField/__testsupport__/fixtures.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const REGISTRY = 'practiceFieldBooks/_registry';
 const VINTAGE = {
@@ -176,7 +180,7 @@ async function fire(s, mode, prepare = null) {
   const err = vi.spyOn(console, 'error').mockImplementation((...x) => logs.push(['error', ...x]));
   const response = {};
   const res = { status(n) { response.status = n; return this; }, json(x) { response.body = x; return this; } };
-  const req = { headers: { 'x-vercel-cron': '1' }, method: 'POST' };
+  const req = { headers: cronHeaders(), method: 'POST' };
   try {
     if (s.close) await runCloseSweep(req, res, { db, now, closeTick: { date: '2026-11-17', closeKey: '2026-11-17_close' } });
     else {

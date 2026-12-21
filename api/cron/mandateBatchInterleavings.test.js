@@ -60,6 +60,10 @@ import { closeBook } from '../_utils/mandateClosePass.js';
 import { escapeMandate } from '../_utils/mandateEscape.js';
 import { makeMandateFakeDb } from '../_utils/__testsupport__/mandateFakeFirestore.js';
 import { buildNewMandateDoc } from '../_utils/mandateSchema.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const OPEN30 = { date: '2026-08-12', slot: 'open30', tickKey: '2026-08-12_open30' };
 const MIDDAY = { date: '2026-08-12', slot: 'midday', tickKey: '2026-08-12_midday' };
@@ -106,7 +110,7 @@ const SNAP_OPEN30 = snap(OPEN30.tickKey, 200, '2026-08-12T14:00:00Z');
 const SNAP_MIDDAY = snap(MIDDAY.tickKey, 201, '2026-08-12T16:45:00Z');
 
 function fakeReqRes() {
-  const req = { headers: { 'x-vercel-cron': '1' }, method: 'POST' };
+  const req = { headers: cronHeaders(), method: 'POST' };
   const captured = {};
   const res = {
     status(code) { captured.code = code; return this; },

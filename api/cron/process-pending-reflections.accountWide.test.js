@@ -16,6 +16,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createFirestoreFake } from '../_utils/__fixtures__/wireFirestoreFake.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 vi.mock('../_utils/wireFlags.js', () => ({ getWireFlags: () => ({ metricsEnabled: false, writesEnabled: false, continuityEnabled: false, editorialEnabled: false }) }));
 vi.mock('../../src/config/featureFlags.js', async (importOriginal) => ({ ...(await importOriginal()), CALL_RECORDS_MODE: 'off' }));
@@ -40,7 +44,7 @@ const { APIError, InternalServerError } = await import('@anthropic-ai/sdk');
 const { computeReflectionOutcomeReadout } = await import('../../scripts/reflection-outcome-readout.mjs');
 
 const HOUR = 60 * 60 * 1000;
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 const makeRes = () => { const out = {}; out.status = (code) => ({ json: (body) => { out.statusCode = code; out.body = body; return out; } }); return out; };
 const doc = async (path) => (await fakeDb.collection(path.split('/')[0]).doc(path.split('/')[1]).get()).data();
 const apiErr = (status, type, message, extra = {}) =>

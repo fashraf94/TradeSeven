@@ -18,6 +18,10 @@ import {
   makeIntradayCandles, makeHoldResult, makeToolUseResponse, deepClone,
 } from '../_utils/__fixtures__/tickStampsHarness.js';
 import { withCaptureStore, permanentDoc } from '../_utils/__fixtures__/tickCaptureHarness.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const mocks = vi.hoisted(() => ({ getStockAnalysisData: vi.fn(), fetchIntradayBatch: vi.fn(), create: vi.fn() }));
 const world = vi.hoisted(() => ({ db: null, battles: [] }));
@@ -117,7 +121,7 @@ describe('the REAL handler finalizes a thrown tick — after its fault receipt (
     world.db = makeThrowingDb(battle);
 
     const response = res();
-    await handler({ headers: { 'x-vercel-cron': '1' } }, response);
+    await handler({ headers: cronHeaders() }, response);
 
     expect(response.statusCode).toBe(200);
     expect(response.payload, 'the handler must have reached its summary').toBeTruthy();
@@ -149,7 +153,7 @@ describe('the REAL handler finalizes a thrown tick — after its fault receipt (
     world.db = db;
 
     const response = res();
-    await handler({ headers: { 'x-vercel-cron': '1' } }, response);
+    await handler({ headers: cronHeaders() }, response);
 
     expect(response.payload.errors, 'the tick must have errored').toBe(1);
     expect(response.payload.captureTicks, 'the errored tick is counted').toBe(1);
@@ -188,7 +192,7 @@ describe('the REAL handler finalizes a thrown tick — after its fault receipt (
     world.db = db;
 
     const response = res();
-    await handler({ headers: { 'x-vercel-cron': '1' } }, response);
+    await handler({ headers: cronHeaders() }, response);
 
     expect(response.payload.errors).toBe(0);
     expect(response.payload.evaluated).toBe(1);
@@ -239,7 +243,7 @@ describe('the REAL handler finalizes a thrown tick — after its fault receipt (
     });
 
     const response = res();
-    await handler({ headers: { 'x-vercel-cron': '1' } }, response);
+    await handler({ headers: cronHeaders() }, response);
 
     expect(response.payload, 'the handler must have reached its summary').toBeTruthy();
     expect(response.payload.errors, 'exactly one battle errored').toBe(1);

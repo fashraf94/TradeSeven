@@ -29,6 +29,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { isEmptyDate, toYYYYMMDD } from '../../src/utils/dateUtils.js';
 import { sanitizeDocumentId } from '../_utils/sanitizeInput.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Initialize Firebase Admin
 function getFirebaseAdmin() {
@@ -88,9 +89,7 @@ async function fetchEarningsCalendar(fromDate, toDate) {
 
 export default async function handler(req, res) {
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

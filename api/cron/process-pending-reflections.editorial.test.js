@@ -9,6 +9,10 @@
 // Plus the gates: flag off → editorial never consulted; non-Sunday → same.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const reflectCalls = [];
 vi.mock('../agent/reflect.js', () => ({
@@ -75,7 +79,7 @@ function makeRes() {
     json(obj) { this.body = obj; return this; },
   };
 }
-const cronReq = () => ({ method: 'GET', headers: { 'x-vercel-cron': '1' } });
+const cronReq = () => ({ method: 'GET', headers: cronHeaders() });
 
 const SUNDAY = new Date('2026-08-02T18:00:00Z');
 const MONDAY = new Date('2026-08-03T18:00:00Z');

@@ -38,6 +38,10 @@ import { wireModelCall } from '../_utils/wireModelCall.js';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { appendEarningsResult } from '../_utils/fantasyTimesConsensus.js';
 import { makeWireDb, writtenStories, stubRecapModel } from './__fixtures__/recapWireHarness.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 // ── fakes ────────────────────────────────────────────────────────────────
 
@@ -48,7 +52,7 @@ function makeRes() {
   return r;
 }
 
-const cronReq = { headers: { 'x-vercel-cron': '1' }, method: 'POST', query: {}, body: {} };
+const cronReq = { headers: cronHeaders(), method: 'POST', query: {}, body: {} };
 
 function stubToolResponse() {
   stubRecapModel(wireModelCall);

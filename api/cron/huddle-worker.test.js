@@ -7,6 +7,10 @@
 // mock, so each row sets the state it pins, whatever the shipped value.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const flag = vi.hoisted(() => ({ on: false }));
 vi.mock('../../src/config/huddleFlags.js', () => ({ get DRB_HUDDLE_ENABLED() { return flag.on; } }));
@@ -27,7 +31,7 @@ function fakeRes() {
   res.json = (b) => { res.body = b; return res; };
   return res;
 }
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' } });
+const cronReq = () => ({ headers: cronHeaders() });
 
 const COHORT_BEFORE = process.env.HUDDLE_PLAYER_UIDS;
 const setCohort = (v) => { if (v === undefined) delete process.env.HUDDLE_PLAYER_UIDS; else process.env.HUDDLE_PLAYER_UIDS = v; };

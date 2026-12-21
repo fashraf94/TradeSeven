@@ -23,6 +23,10 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import {
   FROZEN_NOW, makeTickBattle, makeRankingsDoc, makeTechDocs, makeHoldResult, makeToolUseResponse, deepClone,
 } from '../_utils/__fixtures__/tickStampsHarness.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const flags = vi.hoisted(() => ({ capture: false }));
 const net = vi.hoisted(() => ({ anthropicStatus: 200, anthropicHeaders: {}, eodhd: [], anthropic: 0, eodStatus: {}, marketOpen: true }));
@@ -161,7 +165,7 @@ async function runOnce({ capture }) {
   world.battles = [battle];
   world.db = makeRunDb([battle]);
   const res = { status() { return res; }, json(p) { res.payload = p; return res; } };
-  await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+  await handler({ headers: cronHeaders() }, res);
   return { run: world.db.__runDocs[0], db: world.db, res };
 }
 
@@ -253,7 +257,7 @@ describe('the run record\'s `eodhd` block — this run\'s requests by endpoint',
     world.battles = [makeTickBattle()];
     world.db = makeRunDb(world.battles);
     const res = { status() { return res; }, json() { return res; } };
-    await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    await handler({ headers: cronHeaders() }, res);
     const second = world.db.__runDocs[0];
     expect(second.eodhd.requests.eod).toBe(net.eodhd.filter((x) => x === 'eod').length);
     expect(second.eodhd.requests.eod).toBe(first.run.eodhd.requests.eod);
@@ -270,7 +274,7 @@ describe('review OB-4: no rate-limit window outlives its invocation', () => {
     world.battles = [makeTickBattle()];
     world.db = makeRunDb(world.battles);
     const res = { status() { return res; }, json(p) { res.payload = p; return res; } };
-    await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    await handler({ headers: cronHeaders() }, res);
     expect(res.payload).toMatchObject({ skipped: true, reason: 'market_closed' }); // anti-vacuous: the early return ran
     expect(world.db.__runDocs).toEqual([]); // no record on that path…
     expect(openRateLimitWindowCount()).toBe(0); // …and still no window left behind

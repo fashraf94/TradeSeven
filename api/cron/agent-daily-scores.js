@@ -34,6 +34,7 @@ import { getCurrentTradingDayServer } from '../_utils/agentEvalPromptAssembly.js
 // BaggerBomb cleanup C1 / C2: the shared first-trading-day rule (a Node-clean
 // src/ module, BUILD_RULES §4; agent-evaluate imports the same one).
 import { beforeFirstTradingDay, firstTradingDayOf } from '../../src/utils/tieredFirstTradingDay.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 function logInfo(msg, extra = {}) {
   console.log(`[agent-daily-scores] ${msg}`, extra);
@@ -229,9 +230,7 @@ async function resetBattleDaily(db, battleDoc, currentPrices, dailyBySymbol = {}
  */
 export default async function handler(req, res) {
   // --- Auth ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

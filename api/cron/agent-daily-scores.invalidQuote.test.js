@@ -14,6 +14,10 @@
 process.env.TZ = 'UTC';
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const state = vi.hoisted(() => ({ battles: [], updates: [] }));
 
@@ -57,7 +61,7 @@ async function runDailyScores(held) {
     eod: { 'AVB.US': DAILY.AVB, 'MPC.US': [{ date: '2026-10-13', open: 470, high: 478, low: 469, close: 476.98, adjusted_close: 476.98, volume: 1000000 }] },
   });
   const res = { statusCode: null, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
-  await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+  await handler({ headers: cronHeaders() }, res);
   expect(res.statusCode).toBe(200);
   expect(state.updates).toHaveLength(1);
   return state.updates[0].u['scoreState.bankedBadgePoints.breakdown.day1'];

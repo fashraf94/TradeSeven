@@ -8,9 +8,10 @@
  * close pass: model calls never share the tape writer's 300-second budget, and a failure here never touches the tape.
  *
  * The handler is auth + gate + wiring:
- *   1. its secret (Amendment F DF-7): `CRON_SECRET` set and non-empty, and `Authorization: Bearer $CRON_SECRET` —
- *      the Vercel cron header alone no longer admits a request. THE FOUNDER'S PRECONDITION: with no CRON_SECRET in
- *      the production environment, every scheduled run answers 401 and writes nothing;
+ *   1. its secret (Amendment F DF-7; since the scheduler guard, Dec 2026, through api/_utils/cronSecretAuth.js, the
+ *      one guard every scheduled job shares): `CRON_SECRET` set and not blank, and `Authorization: Bearer $CRON_SECRET`
+ *      — the Vercel cron header alone admits nothing. THE FOUNDER'S PRECONDITION: with no CRON_SECRET in the
+ *      production environment, every scheduled run answers 401 and writes nothing;
  *   2. FILM_ROOM_DEBRIEF_MODE read at CALL time (api/_utils/filmRoom/debriefGate.js): 'off' answers
  *      200 { skipped: true } before the Firestore handle is even taken — zero reads, zero calls, zero writes;
  *   3. the pass (api/_utils/filmRoom/debriefPass.js): the ET date of the run, its admitted tiered battle days, one
@@ -26,6 +27,7 @@
  */
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 import { filmRoomDebriefMode } from '../_utils/filmRoom/debriefGate.js';
 import { runDebriefPass, publicSummaryOf, errorKindOf, errorCodeOf } from '../_utils/filmRoom/debriefPass.js';
 
@@ -36,12 +38,10 @@ const LOG_PREFIX = '[film-room-debrief]';
 export default async function handler(req, res, { getDb = getFirebaseAdmin, pass = runDebriefPass } = {}) {
   const startMs = Date.now();
   // Amendment F DF-7 (Astra's F7): the paid endpoint requires its secret — 401 before the gate and before any read
-  // unless CRON_SECRET is set and non-empty AND the request carries `Authorization: Bearer <CRON_SECRET>`. The
-  // `x-vercel-cron` header alone no longer admits a request (Vercel sends the bearer on every scheduled run when the
-  // secret is set). This endpoint only: the other crons keep their own guard (the founder's separate item).
-  const secret = process.env.CRON_SECRET;
-  // (a secret of only spaces is no secret: the fix round's review, R-6)
-  if (typeof secret !== 'string' || secret.trim() === '' || req.headers?.authorization !== `Bearer ${secret}`) {
+  // unless CRON_SECRET is set and not blank AND the request carries `Authorization: Bearer <CRON_SECRET>`. The
+  // `x-vercel-cron` header alone admits nothing (Vercel sends the bearer on every scheduled run when the secret is
+  // set). This endpoint's meaning is now every scheduled job's: the one guard, api/_utils/cronSecretAuth.js.
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   // The gate, read at CALL time, before any Firestore access.

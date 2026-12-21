@@ -10,7 +10,7 @@
 // prompt fast-lane, idempotent with it (activateTrainingPod skips already-done
 // work), so a lost trigger is always recovered.
 //
-// INTERNAL-ONLY: Bearer CRON_SECRET (the decide.js internal-caller idiom) —
+// INTERNAL-ONLY: Bearer CRON_SECRET (api/_utils/cronSecretAuth.js, the one scheduler guard) —
 // never a browser. Dark-gated exactly like training-pick: reachable only when
 // LEAGUE_NEXT_ARC_ENABLED OR ?nextArc=1. maxDuration 300s (the orchestrator-cron
 // ceiling, Condition 4) — ample headroom over the worst case (Sonnet human-clone
@@ -23,6 +23,7 @@ import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { getGroup } from '../_utils/tournamentGroupService.js';
 import { activateTrainingPod } from '../_utils/tournamentOrchestrator.js';
 import { isValidForgeId } from '../_utils/idValidation.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 import { GROUP_STATUS } from '../../src/constants/leagueTournament.js';
 import { LEAGUE_NEXT_ARC_ENABLED } from '../../src/config/featureFlags.js';
 
@@ -44,9 +45,8 @@ export default async function handler(req, res) {
   if (!(LEAGUE_NEXT_ARC_ENABLED === true || req.query?.nextArc === '1')) {
     return res.status(404).json({ error: 'training_disabled', message: 'Training mode is not available.' });
   }
-  // Internal-only: CRON_SECRET. An unset secret can never authorize anyone.
-  const isInternal = Boolean(process.env.CRON_SECRET) && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`;
-  if (!isInternal) {
+  // Internal-only: CRON_SECRET. An unset or blank secret can never authorize anyone.
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

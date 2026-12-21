@@ -35,6 +35,7 @@ import {
   MANDATE_ROLLOVER_MAX_BOOKS_PER_FIRE,
   MANDATE_MISSED_MARKS_ALERT,
 } from '../_utils/mandateConfig.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const TIME_BUDGET_MS = 290_000; // 10s buffer under maxDuration for the response
 const LOG_PREFIX = '[MandateRollover]';
@@ -42,10 +43,8 @@ const MANDATES_COLLECTION = 'mandates';
 
 // ── Handler ──────────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
-  // 1. Auth (§7): x-vercel-cron OR CRON_SECRET on ALL methods (no GET-only bypass).
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // 1. Auth (§7): `Bearer CRON_SECRET` on ALL methods (no GET-only bypass), the one scheduler guard.
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

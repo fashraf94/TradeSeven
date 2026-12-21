@@ -238,6 +238,7 @@ import {
   runAwardTransaction,
   runRepairSweep,
 } from '../_utils/masterySettlement.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // maxDuration raised 60→300 (agent-eval budget-starvation fix, July 2026). The
 // Pro-plan ceiling supports it — tournament-orchestrator.js already runs at 300.
@@ -296,9 +297,7 @@ export function shouldRebuildHotBench({ isNewTradingDay, rankingsComputedMs, las
 
 export default async function handler(req, res) {
   // ---- 1. Auth ----
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

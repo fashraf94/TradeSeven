@@ -11,6 +11,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFirestoreFake } from '../_utils/__fixtures__/wireFirestoreFake.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const flagState = { metricsEnabled: false, writesEnabled: true, continuityEnabled: false };
 vi.mock('../_utils/wireFlags.js', () => ({
@@ -56,7 +60,7 @@ const { publishStoryWithWire } = await import('../_utils/wireWriteThrough.js');
 const NOW = new Date('2026-07-24T18:00:00Z');
 const MARKET_DATE = '2026-07-24';
 
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 
 function makeRes() {
   const out = { statusCode: null, body: null };

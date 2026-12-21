@@ -6,6 +6,7 @@
 // run a 500 that never carries the key. daily-bars.dark.test.js runs the switch-off row on the real, unmocked graph.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 const state = vi.hoisted(() => ({ on: false, adminCalls: 0, runs: [], runResult: { status: 'ran' }, runThrows: null }));
 vi.mock('../../src/config/dailyBarsFlags.js', () => ({ get DAILY_BARS_ENABLED() { return state.on; } }));
@@ -23,11 +24,11 @@ function res() {
   r.json = (b) => { r.body = b; return r; };
   return r;
 }
-const call = async (headers = { 'x-vercel-cron': '1' }) => { const r = res(); await handler({ method: 'GET', headers }, r); return r; };
+const call = async (headers = cronHeaders()) => { const r = res(); await handler({ method: 'GET', headers }, r); return r; };
 
 beforeEach(() => {
   Object.assign(state, { on: false, adminCalls: 0, runs: [], runResult: { status: 'ran' }, runThrows: null });
-  vi.stubEnv('CRON_SECRET', 'cron-secret-for-tests');
+  vi.stubEnv('CRON_SECRET', CRON_TEST_SECRET);
   vi.stubEnv('EODHD_API_KEY', KEY);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -45,9 +46,9 @@ describe('auth', () => {
     expect([r.statusCode, r.body]).toEqual([401, { error: 'Unauthorized' }]);
     expect([state.adminCalls, state.runs.length]).toEqual([0, 0]);
   });
-  it('the vercel-cron header, or the bearer secret, is admitted', async () => {
-    expect((await call({ 'x-vercel-cron': '1' })).statusCode).toBe(200);
-    expect((await call({ authorization: 'Bearer cron-secret-for-tests' })).statusCode).toBe(200);
+  it('only the bearer secret is admitted; the vercel-cron header alone is refused (the scheduler guard, row F)', async () => {
+    expect((await call({ 'x-vercel-cron': '1' })).statusCode).toBe(401);
+    expect((await call(cronHeaders())).statusCode).toBe(200);
     expect((await call({ authorization: 'Bearer wrong' })).statusCode).toBe(401);
   });
   it('an unset or empty CRON_SECRET never matches "Bearer undefined" or "Bearer "', async () => {

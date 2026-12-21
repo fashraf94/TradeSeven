@@ -192,7 +192,18 @@ export const WIRE_VALIDATOR_VERSION = '1.7.0';
 // assessTickerUniverseCaveat does not fire (no validator bump); this file
 // moves mechanically as the constant host. Editorial gate off, so the
 // gateEpoch reset is dormant.
-export const WIRE_GENERATION_VERSION = 24;
+// v25 (scheduler guard, row F, Dec 21, 2026): eight surface seam files
+// (generate-column, generate-econ, generate-macro, generate-mover,
+// generate-pulse, generate-recap, scan-movers, submit-earnings-batch) change
+// only their caller check — the x-vercel-cron header / bearer lines become one
+// call to api/_utils/cronSecretAuth.js (Bearer CRON_SECRET only) and one
+// import line. No prompt, schema, parameter or request byte changes; the
+// version is in no idempotency, payload, chain or story key (read before the
+// bump, the founder's Q-1 condition), so no story generates twice. This file
+// moves mechanically as the constant host: NINE per-file hashes move.
+// TICKER_TO_SECTOR untouched (no validator bump). Editorial gate off, so the
+// gateEpoch reset is dormant.
+export const WIRE_GENERATION_VERSION = 25;
 export const WIRE_DIGEST_RENDERER_VERSION = '1.0.0';
 
 // ── N3 editorial version constants (Spec V1.2 N3, F-M3/F-M4) ──────────────

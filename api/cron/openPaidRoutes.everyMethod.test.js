@@ -2,8 +2,9 @@
 //
 // Open paid routes fix, row E (founder-approved 17 Dec 2026). Seven jobs checked their caller only when
 // the request was a GET; a POST skipped the check and ran the whole job (compute-briefs: about 61 paid
-// Perplexity calls). The same check now runs on every method. What the check accepts is unchanged
-// here; the x-vercel-cron header is row F, its own task.
+// Perplexity calls). The same check now runs on every method. What the check accepts changed in row F (the
+// scheduler guard, Dec 2026): only `Authorization: Bearer <CRON_SECRET>` with the secret set and not blank; the
+// x-vercel-cron header admits nothing (the last row below).
 // Each row stops at the first store read: Firestore's getFirestore is a fake that records the call and
 // throws, so a job let past the check does no work and spends nothing, and a refused one never reaches
 // it. Every outside fetch throws.
@@ -72,7 +73,7 @@ describe('E — the job check runs on every method', () => {
     expect(workStarted()).toBe(false);
   });
 
-  // With CRON_SECRET set, as here. With it unset, "Bearer undefined" still matches on every method: that is row F.
+  // With CRON_SECRET set, as here. With it unset or empty: the last row below.
   it.each(JOBS)('%s: a POST with a wrong secret, or "Bearer undefined" (CRON_SECRET set), is refused (401)', async (_name, load) => {
     for (const authorization of ['Bearer wrong-secret', 'Bearer undefined']) {
       const r = await call(load, { method: 'POST', headers: { authorization } });
@@ -97,5 +98,21 @@ describe('E — the job check runs on every method', () => {
     const r = await call(load, { method: 'POST', headers: { authorization: `Bearer ${SECRET}` } });
     expect(r.code).not.toBe(401);
     expect(workStarted()).toBe(true);
+  });
+
+  // Row F (the scheduler guard): with CRON_SECRET unset, "Bearer undefined" used to match on all seven, and with it
+  // empty, "Bearer " did; the x-vercel-cron header alone used to admit five of them (not options/*). All refused now,
+  // on both methods.
+  it.each(JOBS)('%s: the header alone, "Bearer undefined" with no secret and "Bearer " with an empty one are refused (row F)', async (_name, load) => {
+    for (const method of ['GET', 'POST']) {
+      expect((await call(load, { method, headers: { 'x-vercel-cron': '1' } })).code, `${method} header`).toBe(401);
+      vi.stubEnv('CRON_SECRET', undefined);
+      expect((await call(load, { method, headers: { authorization: 'Bearer undefined' } })).code, `${method} unset`).toBe(401);
+      expect((await call(load, { method, headers: { authorization: 'Bearer undefined', 'x-vercel-cron': '1' } })).code, `${method} unset + header`).toBe(401);
+      vi.stubEnv('CRON_SECRET', '');
+      expect((await call(load, { method, headers: { authorization: 'Bearer ' } })).code, `${method} empty`).toBe(401);
+      vi.stubEnv('CRON_SECRET', SECRET);
+    }
+    expect(workStarted()).toBe(false);
   });
 });

@@ -77,10 +77,14 @@ import { buildNewMandateDoc } from '../_utils/mandateSchema.js';
 import { MANDATE_BATCH_COLLECTION } from '../_utils/mandateBatchTransport.js';
 import { CANDIDATE_UNIVERSE } from '../_utils/mandateCandidateUniverse.js';
 import { MANDATE_QUOTE_BATCH_SIZE } from '../_utils/mandateConfig.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 // A cron-authenticated req + a res that captures the terminal status/json.
 function fakeReqRes() {
-  const req = { headers: { 'x-vercel-cron': '1' }, method: 'POST' };
+  const req = { headers: cronHeaders(), method: 'POST' };
   const captured = {};
   const res = {
     status(code) { captured.code = code; return this; },

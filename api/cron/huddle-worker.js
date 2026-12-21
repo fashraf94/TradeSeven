@@ -8,20 +8,19 @@
 // With DRB_HUDDLE_ENABLED off it EXITS AT ONCE: no read, no write (A §A10) — and so it does with the
 // flag on while the Huddle's cohort, HUDDLE_PLAYER_UIDS, is unset or empty (Amendment E §E7: fail
 // closed). Live, each invocation reconciles today's confirmed plans of the cohort, recovers an
-// unfinished enqueue stage, and drains the cohort's queue rows (api/_utils/huddle/worker.js). Auth: the vercel-cron header or
-// `Bearer CRON_SECRET`, the house pattern. Crons do not run on Vercel preview (BUILD_RULES
+// unfinished enqueue stage, and drains the cohort's queue rows (api/_utils/huddle/worker.js). Auth: `Bearer CRON_SECRET`
+// only, the one scheduler guard. Crons do not run on Vercel preview (BUILD_RULES
 // §6): verification is the unit and emulator rows plus the first production run.
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { isHuddleOn, isHuddleLive } from '../_utils/huddle/gate.js';
 import { runWorkerInvocation } from '../_utils/huddle/worker.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {
-  const isVercelCron = req.headers?.['x-vercel-cron'] === '1';
-  const authHeader = req.headers?.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!isHuddleOn()) return res.status(200).json({ skipped: true, reason: 'flag_off' });

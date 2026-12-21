@@ -35,6 +35,7 @@ import {
 import { isPreMarketWindow, isTodayHoliday, formatDateString, getETDate } from '../_utils/marketSchedule.js';
 import { seedConsensus } from '../_utils/fantasyTimesConsensus.js';
 import { flushExpiredCatalysts } from '../_utils/validatedCatalystCache.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // ============================================
 // LOGGING
@@ -528,9 +529,7 @@ async function processClaimsForDraft(db, draft) {
 
 export default async function handler(req, res) {
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

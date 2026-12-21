@@ -41,10 +41,11 @@ import candleHandler from './film-tape-candles.js';
 import { getReviewAvailability } from '../../src/utils/reviewAvailability.js';
 import { makeTapeDb } from '../_utils/filmTape/__fixtures__/tapeFirestore.js';
 import { seedDay, capturedDay } from '../_utils/filmTape/__fixtures__/tapeFixtures.js';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 const NIGHT = Date.parse('2026-09-25T02:15:30.000Z');   // 22:15 EDT on 2026-09-24 — the close pass
 const MORNING = Date.parse('2026-09-25T11:00:30.000Z'); // 07:00 EDT on 2026-09-25 — the candle pass
-const cronReq = (query = {}) => ({ headers: { 'x-vercel-cron': '1' }, query });
+const cronReq = (query = {}) => ({ headers: cronHeaders(), query });
 
 function res() {
   const r = { statusCode: null, body: null };
@@ -63,7 +64,7 @@ let savedEnv;
 beforeEach(() => {
   admin.db = null; admin.calls = 0; fetches.calls = [];
   savedEnv = { CRON_SECRET: process.env.CRON_SECRET, ADMIN_SECRET: process.env.ADMIN_SECRET };
-  process.env.CRON_SECRET = 'cron-secret'; delete process.env.ADMIN_SECRET;
+  process.env.CRON_SECRET = CRON_TEST_SECRET; delete process.env.ADMIN_SECRET;
 });
 afterEach(() => {
   process.env.CRON_SECRET = savedEnv.CRON_SECRET;
@@ -97,7 +98,7 @@ describe('the flip, with the REAL flag values (no flag mock in this file)', () =
     admin.db = t.db;
     process.env.ADMIN_SECRET = 'admin-secret';
     const r = res();
-    await closeHandler({ headers: { authorization: 'Bearer cron-secret', 'x-admin-secret': 'admin-secret' }, query: { backfill: '2026-09-21..2026-09-24' } }, r);
+    await closeHandler({ headers: cronHeaders({ 'x-admin-secret': 'admin-secret' }), query: { backfill: '2026-09-21..2026-09-24' } }, r);
     expect(r.statusCode).toBe(200);
     expect(r.body.reason).not.toBe('flag_off');
     expect(r.body.mode).toBe('backfill');

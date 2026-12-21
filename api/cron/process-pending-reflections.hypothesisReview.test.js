@@ -18,6 +18,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeCallsFirestore, stored } from '../_utils/__fixtures__/callsFirestore.js';
+import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+useCronTestSecret();
 
 const state = vi.hoisted(() => ({ flagOn: false, passImpl: null }));
 
@@ -50,7 +54,7 @@ const NOW = Date.parse('2026-10-21T21:00:00Z');
 const ENV = 'COCKPIT_ALLOWLIST_UIDS';
 let savedEnv;
 
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 function makeRes() {
   const out = { statusCode: null, body: null };
   out.status = (code) => ({ json: (payload) => { out.statusCode = code; out.body = payload; return out; } });
