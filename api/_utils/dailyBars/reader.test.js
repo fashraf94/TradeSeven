@@ -65,7 +65,7 @@ describe('readBars: any depth held, oldest first or newest first, with fetch sta
   });
   it('a symbol with nothing kept reads as no bars and says which years are absent', async () => {
     const f = makeFakeDb();
-    expect(await readBars(f.db, 'NONE')).toEqual({ symbol: 'NONE', from: '2026-01-02', to: null, years: { 2026: 'none', 2027: 'none' }, bars: [], differences: {}, adjustedChanges: {} });
+    expect(await readBars(f.db, 'NONE')).toEqual({ symbol: 'NONE', from: '2026-01-02', to: null, years: { 2026: 'none', 2027: 'none' }, bars: [], differences: {}, adjustedChanges: {}, splits: {}, splitDifferences: {} });
   });
   it('a recorded later difference comes with the bars of its range; the kept bar is the first', async () => {
     const f = makeFakeDb();

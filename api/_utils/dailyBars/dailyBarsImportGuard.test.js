@@ -14,7 +14,7 @@
 //    nothing reads the environment (the key is the cron's, handed down); nothing logs except run.js's two lines (the
 //    run's one line of sessions, outcomes and counts; a write failure's session and error name); every collection
 //    written is one of the task's own.
-// 4. Rule 5, no model call and no search, over the library, the cron and the probe: no model or search client is
+// 4. Rule 5, no model call and no search, over the library, the cron and the scripts: no model or search client is
 //    named, and no package is imported but node's own and firebase-admin.
 // Planted rows prove the scanner catches each way in.
 
@@ -30,15 +30,24 @@ const CODE_FILE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
 const SKIP = new Set(['node_modules', 'dist', 'coverage', 'docs']);
 
 const LIB = 'api/_utils/dailyBars/';
-/** This task's files outside the library folder: the cron and its tests, the run-stop probe and its test, the emulator rows. */
+/**
+ * This task's files outside the library folder: the cron and its tests, the run-stop probe, the backfill and the morning
+ * count (session 2) and their tests, the emulator rows.
+ */
 const ALLOWED_OUTSIDE = new Set([
   'api/cron/daily-bars.js',
   'api/cron/daily-bars.test.js',
   'api/cron/daily-bars.dark.test.js',
   'scripts/daily-bars-probe.mjs',
   'scripts/daily-bars-probe.test.js',
+  'scripts/daily-bars-backfill.mjs',
+  'scripts/daily-bars-backfill.test.js',
+  'scripts/daily-bars-count.mjs',
+  'scripts/daily-bars-count.test.js',
   'test/rules/dailyBarsStore.rules.mjs',
 ]);
+/** The hand-run scripts: they print to the process's stdout, the library never does. */
+const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
 const isTaskFile = (p) => p.startsWith(LIB) || ALLOWED_OUTSIDE.has(p);
 
 /** Only a file whose text mentions the name can import the library by a written path; only those are parsed. */
@@ -81,11 +90,12 @@ describe('the boundary: only this task\'s files import the library or its cron',
   it('every allowed file outside the library exists', () => {
     for (const p of ALLOWED_OUTSIDE) expect(existsSync(path.join(ROOT, p)), p).toBe(true);
   });
-  it('the list module is imported by exactly these files: the library\'s night, file and reader modules, their tests and fixture, and the probe (a new importer, inside the library or not, is added here by name)', () => {
+  it('the list module is imported by exactly these files: the library\'s night, file, reader and facts modules, their tests and fixture, the probe, the backfill and the count (a new importer, inside the library or not, is added here by name)', () => {
     const importers = FILES.filter((f) => importsOf(f).some((t) => LIST_TARGET.test(t))).map((f) => f.path).sort();
     expect(importers).toEqual([
-      `${LIB}__fixtures__/bulkFile.js`, `${LIB}file.js`, `${LIB}file.test.js`, `${LIB}list.test.js`, `${LIB}reader.js`,
-      `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`, 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
+      `${LIB}__fixtures__/bulkFile.js`, `${LIB}facts.js`, `${LIB}factsReader.js`, `${LIB}factsRun.js`, `${LIB}file.js`, `${LIB}file.test.js`,
+      `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
+      'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
     ]);
     // planted: a new library file importing its sibling by a bare path, with no "dailyBars" anywhere in its text
     const planted = { path: `${LIB}zzFeed.js`, text: "import { LIST_STOCKS } from './list.js';\nexport const n = LIST_STOCKS.length;\n" };
@@ -134,8 +144,8 @@ describe('the game is untouched (rule 3)', () => {
 });
 
 describe('inside the library (rules 5 and 10)', () => {
-  // the task's code that runs: the library, the cron and the probe (their tests excluded)
-  const taskCode = () => [...libFiles(), ...FILES.filter((f) => f.path === 'api/cron/daily-bars.js' || f.path === 'scripts/daily-bars-probe.mjs')];
+  // the task's code that runs: the library, the cron and the three scripts (their tests excluded)
+  const taskCode = () => [...libFiles(), ...FILES.filter((f) => f.path === 'api/cron/daily-bars.js' || SCRIPTS.includes(f.path))];
   it('only constants.js names the vendor\'s host; only fetch.js reads it and builds the key into an address', () => {
     expect(libFiles().filter((f) => /eodhd\.com/i.test(f.text)).map((f) => f.path)).toEqual(['api/_utils/dailyBars/constants.js']);
     expect(FILES.find((f) => f.path === `${LIB}fetch.js`).text).toMatch(/VENDOR_BASE/);
@@ -144,16 +154,18 @@ describe('inside the library (rules 5 and 10)', () => {
   it('nothing in the library reads the environment: the key is the cron\'s, handed down', () => {
     expect(libFiles().filter((f) => /process\.env|import\.meta\.env/.test(f.text)).map((f) => f.path)).toEqual([]);
   });
-  it('the library logs in run.js only: the run\'s one line (sessions, outcomes, counts) and a write failure\'s session and error name', () => {
+  it('the library logs in run.js only: the run\'s one line (sessions, outcomes, counts) and a write failure\'s session and error name (stocks, or splits)', () => {
     const logs = libFiles().flatMap((f) => [...f.text.matchAll(/console\.(\w+)\(([^\n]*)/g)].map((m) => [f.path, m[1], m[2]]));
     // nothing writes to the process's streams directly, around the census
-    expect(taskCode().filter((f) => /process\s*\.\s*(?:stdout|stderr)|\bwriteSync\s*\(\s*[12]\b/.test(f.text) && f.path !== 'scripts/daily-bars-probe.mjs').map((f) => f.path)).toEqual([]);
+    expect(taskCode().filter((f) => /process\s*\.\s*(?:stdout|stderr)|\bwriteSync\s*\(\s*[12]\b/.test(f.text) && !SCRIPTS.includes(f.path)).map((f) => f.path)).toEqual([]);
     expect(logs).toEqual([
-      [`${LIB}run.js`, 'log', '`${LOG_PREFIX} run ${JSON.stringify({ status: summary.status, target: summary.target, downloads: summary.downloads, nights })}`);'],
+      [`${LIB}run.js`, 'log', '`${LOG_PREFIX} run ${JSON.stringify({ status: summary.status, target: summary.target, downloads: summary.downloads, nights, facts })}`);'],
       [`${LIB}run.js`, 'error', "`${LOG_PREFIX} stock writes failed`, JSON.stringify({ session, name: String(err?.name ?? 'Error').slice(0, 40) }));"],
+      [`${LIB}run.js`, 'error', "`${LOG_PREFIX} split writes failed`, JSON.stringify({ session, name: String(err?.name ?? 'Error').slice(0, 40) }));"],
     ]);
-    // the run line's nights carry only these fields
+    // the run line's nights and facts carry only these fields
     expect(FILES.find((f) => f.path === `${LIB}run.js`).text).toContain('const nights = summary.nights.map((n) => ({ session: n.session, outcome: n.outcome, reason: n.reason ?? null, bars: n.bars ?? null, lacked: n.lacked ?? null }));');
+    expect(FILES.find((f) => f.path === `${LIB}run.js`).text).toContain('const facts = (summary.facts ?? []).map((n) => ({ session: n.session, outcome: n.outcome, reason: n.reason ?? null }));');
   });
   it('the cron reads the vendor key in one place: inside the handler, after the switch is checked', () => {
     const text = FILES.find((f) => f.path === 'api/cron/daily-bars.js').text;
@@ -165,12 +177,12 @@ describe('inside the library (rules 5 and 10)', () => {
     expect(switchAt).toBeGreaterThan(handlerAt);
     expect(reads[0]).toBeGreaterThan(switchAt);
   });
-  it('no model call and no search: no model or search client is named, in the library, the cron or the probe', () => {
+  it('no model call and no search: no model or search client is named, in the library, the cron or the scripts', () => {
     const CLIENTS = /anthropic|openai|@google\/genai|gemini|exa\.ai|perplexity|tavily|serpapi|claudeClient|callModel/i;
-    expect(taskCode()).toHaveLength(libFiles().length + 2);
+    expect(taskCode()).toHaveLength(libFiles().length + 4);
     expect(taskCode().filter((f) => CLIENTS.test(f.text)).map((f) => f.path)).toEqual([]);
   });
-  it('no package is imported by the library, the cron or the probe but node\'s own and firebase-admin', () => {
+  it('no package is imported by the library, the cron or the scripts but node\'s own and firebase-admin', () => {
     const PACKAGES_ALLOWED = /^(?:node:|firebase-admin(?:\/|$))/;
     const bare = taskCode().flatMap((f) => importSpecifiersOf(f.text, f.path).filter((sp) => !sp.startsWith('.') && !sp.startsWith('/')).map((sp) => [f.path, sp]));
     expect(bare.filter(([, sp]) => !PACKAGES_ALLOWED.test(sp))).toEqual([]);
@@ -182,6 +194,6 @@ describe('inside the library (rules 5 and 10)', () => {
   it('every collection the library names is one of the task\'s own', () => {
     const named = libFiles().flatMap((f) => [...f.text.matchAll(/collection\(\s*'([^']+)'/g)].map((m) => m[1]));
     expect(named.length).toBeGreaterThan(0);
-    expect(named.filter((c) => !['dailyBarFiles', 'dailyBars', 'dailyBarNights', 'dailyRiskFacts'].includes(c))).toEqual([]);
+    expect(named.filter((c) => !['dailyBarFiles', 'dailyBars', 'dailyBarNights', 'dailyRiskFacts', 'dailySplitFiles'].includes(c))).toEqual([]);
   });
 });

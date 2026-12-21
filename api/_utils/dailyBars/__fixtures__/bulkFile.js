@@ -67,13 +67,30 @@ export function asDownload(rows) {
   return { payload: JSON.parse(text), text };
 }
 
-/** A fetch double: answers each URL from `files` (session → payload, or a function of the URL), counts the calls. An array is written by bulkText. */
+/** One splits row as the vendor's splits file writes it (run stop 1: code, exchange, date, split). */
+export function splitRow(symbol, date, split) {
+  return { code: symbol, exchange: 'US', date, split };
+}
+
+/**
+ * A fetch double: answers each URL from `files` (or a function of the URL), counts the calls. An array is written by
+ * bulkText. A prices file is `files[session]`; a night's splits file is `files['splits:' + session]`, an EMPTY file
+ * when not given (most nights state no split); one stock's splits list is `files['symbolSplits:' + CODE]` (CODE as
+ * asked, e.g. AGL.US).
+ */
 export function fakeFetch(files) {
   const calls = [];
   const impl = async (url, init) => {
     calls.push({ url, init });
     const session = /[?&]date=(\d{4}-\d{2}-\d{2})/.exec(url)?.[1];
-    const answer = typeof files === 'function' ? files(url, session) : files[session];
+    const symbolCode = /\/splits\/([^?]+)\?/.exec(url)?.[1];
+    const kind = symbolCode ? 'symbolSplits' : url.includes('type=splits') ? 'splits' : 'eod';
+    const lookup = () => {
+      if (kind === 'eod') return files[session];
+      const key = kind === 'splits' ? `splits:${session}` : `symbolSplits:${decodeURIComponent(symbolCode)}`;
+      return Object.hasOwn(files, key) ? files[key] : kind === 'splits' ? [] : undefined;
+    };
+    const answer = typeof files === 'function' ? files(url, session, kind) : lookup();
     if (answer instanceof Error) throw answer;
     if (answer && answer.status && !answer.body) return { ok: false, status: answer.status, arrayBuffer: async () => new ArrayBuffer(0) };
     if (answer === undefined) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };

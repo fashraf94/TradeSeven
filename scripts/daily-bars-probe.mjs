@@ -137,7 +137,8 @@ export function summarizeEod(download, session) {
     shareClassSpellingsInFile: shareClassSpellings(payload),
     readiness: readinessOf(ours.rows, session),
     rowsKept: ours.rows.length,
-    keptRowsBytes: fit.rowsBytes,
+    // session 2, ruling 9: a fitting file's size is on its document (run stop 1 printed this empty)
+    keptRowsBytes: fit.ok ? fit.doc.rowsBytes : fit.rowsBytes,
     keptRowsFitOneDocument: fit.ok,
     stocks: {
       size: LIST_STOCKS.length,

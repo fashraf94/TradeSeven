@@ -1,21 +1,22 @@
 // test/rules/dailyBarsDenials.rules.mjs
 //
 // Beta task 5.1, the nightly prices (build prompt of Dec 16, 2026, rule 4) — Firestore security-rules acceptance for
-// its four collections:
+// its five collections:
 //
 //   dailyBarFiles/{session}     a night's file as fetched
 //   dailyBars/{symbol}_{year}   one symbol's run of bars for a year
 //   dailyBarNights/{session}    a night's count
-//   dailyRiskFacts/{id}         one stock's facts for one night (written from session 2; denied now)
+//   dailyRiskFacts/{id}         one stock's facts for one night (written from session 2)
+//   dailySplitFiles/{id}        a night's splits file or one stock's splits list, as fetched (session 2)
 //
-// All four are server-only. Nothing in them belongs to a player, so "an owner" is a signed-in user whose uid IS the
+// All five are server-only. Nothing in them belongs to a player, so "an owner" is a signed-in user whose uid IS the
 // document's key (the shape an owner rule would match), beside another user, a privileged-claims context (admin) and
 // an unauthenticated client.
 //
 // THE CLAIMS:
 //   · a signed-in user still reads their own watchlist (a positive control: a misloaded ruleset that denies everything
 //     cannot pass this file by failing every request);
-//   · nobody can get, list, create, update, merge or delete a document of any of the four, whatever their claims;
+//   · nobody can get, list, create, update, merge or delete a document of any of the five, whatever their claims;
 //   · the rules text carries exactly one deny block for each.
 //
 // Not part of the default vitest run (no `.test.` in the filename). Run:
@@ -42,6 +43,7 @@ const STORES = [
   ['dailyBars', 'AAPL_2026', 'AAPL_2026', () => ({ schemaVersion: 1, symbol: 'AAPL', year: 2026, bars: { [SESSION]: bar }, differences: {}, adjustedChanges: {} })],
   ['dailyBarNights', SESSION, SESSION, () => ({ schemaVersion: 1, session: SESSION, status: 'complete', runs: 1 })],
   ['dailyRiskFacts', `${SESSION}_AAPL`, `${SESSION}_AAPL`, () => ({ schemaVersion: 1, session: SESSION, symbol: 'AAPL' })],
+  ['dailySplitFiles', SESSION, SESSION, () => ({ schemaVersion: 1, kind: 'night', session: SESSION, rowsKept: 0, rowsJson: '[]', splits: [], rejected: [] })],
 ];
 
 let testEnv;
@@ -104,10 +106,11 @@ describe('the posture is written down', () => {
     ['dailyBars', /\/dailyBars\/\{id\}/],
     ['dailyBarNights', /\/dailyBarNights\/\{session\}/],
     ['dailyRiskFacts', /\/dailyRiskFacts\/\{id\}/],
+    ['dailySplitFiles', /\/dailySplitFiles\/\{id\}/],
   ])('ONE %s block: no read, no write', (_name, re) => {
     expect(ruleBlocks(RULES_TEXT, re)).toEqual([['allow read, write: if false;']]);
   });
-  it('no other block names any of the four', () => {
-    expect(RULES_TEXT.match(/match \/(dailyBarFiles|dailyBars|dailyBarNights|dailyRiskFacts)\//g)).toHaveLength(4);
+  it('no other block names any of the five', () => {
+    expect(RULES_TEXT.match(/match \/(dailyBarFiles|dailyBars|dailyBarNights|dailyRiskFacts|dailySplitFiles)\//g)).toHaveLength(5);
   });
 });
