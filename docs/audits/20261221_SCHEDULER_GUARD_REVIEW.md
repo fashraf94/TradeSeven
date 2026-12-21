@@ -65,8 +65,8 @@ The commits are listed in the build record §5.
 | L2-1 = L3-5 = L4-7 = L6-6 | The census's first row timed out under load: a cold parse of `api/` inside the 5 s limit: about 1 to 3.9 s alone, and 4.3 to 8.9 s under load | Confirmed by three refuters. One four-file run went red and the rerun was green | Minor (it can fail the 2-vCPU CI gate) | Fixed: the tree is parsed in a `beforeAll` (120 s limit), and the census rows get 60 s. It passes under `--testTimeout=3000 --hookTimeout=3000` |
 | L2-2 | The fixture's note on `methods` was false for an OPTIONS preflight | Confirmed: 17 handlers, not 18 | Doc nit | Fixed |
 | L2-3 | Stale "Called by Vercel cron" headers in three unscheduled handlers | Confirmed stale; an edit is outside the letter | Nit, pre-existing | Left. Question 1 to Flash |
-| L3-1 | `film-tape-close.test.js:136` no longer guarded the admin check: it sent the header, which stops at the cron guard | Confirmed; lowered to a nit, because `:153` and `tapeAstraDelta:1273` still guard it | Nit | Fixed: the bearer with `ADMIN_SECRET` set, a valid range, 401 and nothing written. It turns red with the admin check off |
-| L3-2 | Phase 0 promised adaptations not built as written | Confirmed as a record nit. Phase 0 cited the wrong row: `:153` and `:1273` carry the promised proof | Nit | Recorded (build record §7) |
+| L3-1 | `film-tape-close.test.js:136` no longer guarded the admin check: it sent the header, which stops at the cron guard | Confirmed; lowered to a nit, because the L3-F5 row's bearer-only line (`:157` at the frozen code) and `tapeAstraDelta:1273` still guard it | Nit | Fixed: the bearer with `ADMIN_SECRET` set, a valid range, 401 and nothing written. It turns red with the admin check off |
+| L3-2 | Phase 0 promised adaptations not built as written | Confirmed as a record nit, with a correction: Phase 0 cited the L3-F5 row (`:151-153` at main `b7c6cc115`), not `:136`. That row's bearer-only line (`:157` now) and `tapeAstraDelta:1273` carry the promised proof | Nit | Recorded (build record §7) |
 | L3-3 | The matrix counted any throw past the guard as "admitted" | Confirmed. lint:gate catches the undefined-name case; the fix adds TypeErrors and wrong calls | Gap, low | Fixed: a throw that is not one of the counters' sentinels, or a 5xx before any work, is a problem |
 | NEW-1 (refuter of L3) | The matrix floor (≥ 60) fails on 25 Dec 2026: the holiday list is UTC-keyed, and eight jobs answer "Market holiday" first, giving 56 to 58 | New | Blocks a Christmas suite run | Fixed: the clock is pinned to a weekday instant. At the pin, 75 of 104 admitted calls start work |
 | NEW-2 (refuter of L3) | Work counters reset per row, not per call, so a POST 405 inherited its GET's work: 71 true, 76 counted | New | Minor | Fixed: counters reset per call |
@@ -165,7 +165,7 @@ The battery ran on the frozen code: an LF `git archive` of `8c4acb15c`, with Nod
 | C10 | Rule 1 stops reading regex literals | The regex planted row |
 | C11 | 2a stops reading a template `CRON_SECRET` | The template planted row |
 | M1 | A TypeError past the guard (`season-daily-evaluate`) | Matrix admission row (L3-3's tightening) |
-| M2 | `film-tape-close`'s admin check switched off | The rewritten L3-1 row, and L3-F5's `:153` |
+| M2 | `film-tape-close`'s admin check switched off | The rewritten L3-1 row, and the L3-F5 row (its bearer-only line, `:157`) |
 | R1 | Rules: `allow create: if true` inside `bugReports/_counter` | 6 of 19: the five new create rows and the posture row |
 | R2 | Rules: `match /{c}/_counter { allow create: if true; }` before the default deny (L5-1's hole) | 5 of 19: the five new create rows. Before L5-1's row, this plant passed 14 of 14 (refuter L5) |
 
