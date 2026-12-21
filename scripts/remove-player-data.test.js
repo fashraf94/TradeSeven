@@ -268,6 +268,9 @@ describe('--go: deletes what a fresh plan finds, counts again, and prints a rece
     expect(await run(w, [...UID, '--days', days, '--go'])).toBe(EXIT.DONE);
     expect(w.db.calls.commits.length).toBe(commits); // nothing found, no batch opened
     expect(w.text()).toContain('days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names');
+    // the receipt itself names them, under its shadow days, not only the plan above it
+    const receiptPart = w.printed.slice(w.printed.indexOf('player removal: RECEIPT'));
+    expect(receiptPart[receiptPart.findIndex((l) => l.startsWith('shadow days ')) + 1]).toBe('            days given by hand: no activity is left to date the shadow log, so they must be the days an earlier receipt names');
     expect(receiptOf(w).shadow).toMatchObject({ mode: 'searched', days, byHand: true, covers: true });
     expect(lastLine(w)).toEqual(['left: 0']);
   });
