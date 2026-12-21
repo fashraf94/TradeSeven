@@ -16,12 +16,13 @@
  * complete, at most four downloads a run. Two runs a night, Tuesday to Saturday at 4:15 and 5:15 AM Central standard
  * time. No model call, no search.
  *
- * OFF — FALSE (built dark, session 1 of task 5.1). With it false the cron answers `{ skipped: true }` before it takes
- * a Firestore handle or makes a request. The founder turns it on in a flip pull request after the merge and the
- * backfill (Phase 0 report, question 11), which in ONE commit (BUILD_RULES §2) sets this literal to true with this
- * paragraph, moves the first row of dailyBarsFlags.test.js to true, turns the DARK_BY_DESIGN expect of its
- * registration row around (`.not.toMatch`), drops the DARK_BY_DESIGN entry in flagPinGuard.test.js, and turns
- * api/cron/daily-bars.dark.test.js (the switch-off rows on the real graph) around or drops it.
+ * ON — TRUE (task 5.1's flip pull request, after #1197 merged and run stop 2's backfill stored 2 Jan to 18 Dec 2026;
+ * the founder's rulings of 21 Dec 2026). Built dark in sessions 1 and 2. In ONE commit (BUILD_RULES §2) this literal
+ * went true with this paragraph, the first row of dailyBarsFlags.test.js moved to true, its registration row turned
+ * around (`.not.toMatch`), the DARK_BY_DESIGN entry in flagPinGuard.test.js was dropped, and
+ * api/cron/daily-bars.dark.test.js was turned around (the switch on, on the real graph). To turn it off: ONE commit
+ * sets this literal back to false and turns those rows back; with it false the cron answers `{ skipped: true }`
+ * before it takes a Firestore handle or makes a request, and the stored nights, bars, lists and facts stay.
  */
 // Pinned by: dailyBarsFlags.test.js, daily-bars.dark.test.js (flagPinGuard: this value and the pins move together — BUILD_RULES §2).
-export const DAILY_BARS_ENABLED = false;
+export const DAILY_BARS_ENABLED = true;

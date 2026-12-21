@@ -547,8 +547,11 @@ const DARK_BY_DESIGN = {
   // in cryptoSlotPromptFlags.test.js now asserts the live true value.
   // Re-adding it while it ships true fails the DARK_BY_DESIGN integrity test
   // below.
-  DAILY_BARS_ENABLED:
-    'Beta task 5.1 — the nightly prices: two vendor downloads a night, the whole-market file and the splits file for the latest completed session (on a catch-up night at most four a run, two runs a night), the rows of the 2,469 stocks of the research list and the 16 funds kept as fetched, each symbol\'s run of bars extended, its exact splits kept, the night\'s count and risk facts written (build prompt of 16 Dec 2026; Phase 0 report docs/audits/20261216_PHASE0_NIGHTLY_BARS.md). Built dark: with it false the cron answers { skipped: true } before it takes a Firestore handle or makes a request. Flips only in the founder\'s own pull request after the merge and the backfill; the flip moves the pins in dailyBarsFlags.test.js and api/cron/daily-bars.dark.test.js and drops this entry in the same commit',
+  // DAILY_BARS_ENABLED intentionally ABSENT: the nightly prices flipped true in
+  // task 5.1's own flip pull request (after #1197 merged and run stop 2's
+  // backfill; the founder's rulings of 21 Dec 2026). The deliberate flip drops
+  // it here in the same commit; its pin in dailyBarsFlags.test.js now asserts
+  // the live true value.
 };
 
 // ── Build the live flag → value map from the source modules ──────────────────
