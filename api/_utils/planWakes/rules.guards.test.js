@@ -290,4 +290,17 @@ describe('the refuter\'s rows on the fixed code (R-4: one re-wake per symbol and
     expect(r2.plans).toEqual(r1.plans);
     expect(r2.summary.earnings.suppressed).toEqual(r1.summary.earnings.suppressed);
   });
+  // 14 Dec: 17 Dec listed (a heads-up); 15 Dec: moved to 15 (17 withdrawn, 15 checked); 16 Dec: moved to 16 (the one re-wake, checked)
+  const spentByThe16th = [['2026-12-14', '2026-12-17', P], ['2026-12-15', '2026-12-15', P], ['2026-12-16', '2026-12-16', P]];
+  it('R-4 runs on reinstatement: a withdrawn date back on its own night after its period\'s re-wake is spent is not reinstated open', () => {
+    const { checks, codes } = walkOwn([...spentByThe16th, ['2026-12-17', '2026-12-17', P]]);
+    expect(checks).toEqual(['2026-12-15', '2026-12-16']);
+    expect(codes).toEqual(['2026-12-17:earnings_rewake_spent']);
+  });
+  it('R-4 runs on reinstatement: the same date back late (no check since its session) is not reinstated late either', () => {
+    // 17 Dec still says 16; 18 Dec: back to 17
+    const { checks, codes } = walkOwn([...spentByThe16th, ['2026-12-17', '2026-12-16', P], ['2026-12-18', '2026-12-17', P]]);
+    expect(checks).toEqual(['2026-12-15', '2026-12-16']);
+    expect(codes).toEqual(['2026-12-18:earnings_rewake_spent']);
+  });
 });
