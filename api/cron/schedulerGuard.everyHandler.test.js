@@ -4,7 +4,9 @@
 // (api/_utils/__fixtures__/scheduledJobHandlers.js) is called, on GET and on POST, with each credential the one
 // meaning refuses — the x-vercel-cron header alone, "Bearer undefined" with no secret, "Bearer " with an empty one, a
 // blank secret sent exactly, a wrong or lower-case bearer, the x-admin-secret header, ?secret= and ?testMode=true —
-// and must answer 401 { error: 'Unauthorized' } before any work. Then with the bearer, it must get past the guard.
+// and must answer 401 { error: 'Unauthorized' } before any work. Then with the bearer, it must get past the guard. Every
+// other method (PUT, PATCH, DELETE, HEAD, OPTIONS, and GET or POST where the handler serves only one) gets the same
+// refused credentials and must answer 401, 405 or a bodiless preflight, before any work.
 //
 // "Work" is anything that costs or writes: a Firestore handle (getFirestore is a fake that counts and throws), an
 // outside request (fetch counts and throws) or a model call (the Anthropic client counts and throws). Nothing leaves
@@ -152,6 +154,32 @@ describe.each(GUARDED_HANDLERS)('$file', (entry) => {
       admittedDid.set(`${entry.file} ${method}`, workStarted() ? 'work' : `answer ${r.code}`);
     }
     expect(problems).toEqual([]);
+  }, 120_000);
+
+  // Every method the handler does not serve (the others of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS), with each
+  // refused credential: a 401 { error: 'Unauthorized' } from the guard, a 405 from a method gate before it, or, for
+  // OPTIONS only, a bodiless 200 preflight, and never any work. A branch planted before the guard for a method the
+  // rows above never send is caught here, whatever its source looks like (session 2 review, L4-1).
+  const OTHER_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].filter((m) => !methods.includes(m));
+  it(`answers every other method (${OTHER_METHODS.join(', ')}) with 401, 405 or a preflight, and before any work`, async () => {
+    const handler = (await load(entry.file)).default;
+    const wrong = workStarted() ? ['loading the handler started work'] : [];
+    for (const method of OTHER_METHODS) {
+      for (const [name, secret, headers, query] of REFUSED) {
+        vi.stubEnv('CRON_SECRET', secret);
+        reached.firestore = 0;
+        reached.model = 0;
+        fetchSpy.mockClear();
+        const r = await call(handler, { method, headers, query: { ...(entry.query ?? {}), ...query } });
+        const refused = r.code === 401 && JSON.stringify(r.body) === '{"error":"Unauthorized"}';
+        const wrongMethod = r.code === 405;
+        const preflight = method === 'OPTIONS' && r.code === 200 && r.body === undefined;
+        if (!(refused || wrongMethod || preflight) || r.thrown !== undefined || workStarted()) {
+          wrong.push(`${method} ${name}: ${JSON.stringify(r)} work=${workStarted()}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   }, 120_000);
 });
 
