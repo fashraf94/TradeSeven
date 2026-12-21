@@ -27,7 +27,8 @@
 | Lint gate; `vite build` | On `93ae23324` and on `8e8a71811`: the lint gate is clean. The build's 66 assets, the CSS included (`index-DXxojBT9.css`), match main's own build by hash, size and name: at `9e4c1921` for the merge, and at `0b279712` before it. |
 | The switch off | `DAILY_BARS_ENABLED` is `false`. The dark row (the real cron, unmocked) answers skipped before a database handle, the key or a request, and prints nothing. It now loads 37 modules against main's 26, with no import-time effects, so its timeout is 20 s. |
 | The game untouched | `git diff origin/main...HEAD` is empty over `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*`, `setup-evidence-sweep*`, `mandateCorporateActions.js`, `technicalCalculations.js`, `rankingHelpers.js`, `marketSchedule.js`, `marketDataCache.js`, `api/cron/daily-bars.js`, `vercel.json` and the calendar of record. No golden file is in the diff. The 21 golden and sweep test files ran in WSL: on main at `9e4c1921` and on `93ae23324`, and on main at `0b279712` and on `8e8a71811`. Each run had 914 rows, and every row passed on all four. |
-| Vendor calls and live writes | **None.** No vendor call and no write to the live database was made in this session. |
+| Vendor calls and live writes | **None during the build.** Run stop 2, on the founder's go of 21 Dec 2026, then made **26,785 calls by the usage counter** (24,300 for the 243 price files and 2,485 for the lists) and about 85,000 writes. It ran one sitting, which exited 0 with nothing left. Section "Run stop 2 (21 Dec 2026, on the founder's go)". |
+| Final checks on `6a869b488` (after #1198 and #1199 merged) | Full suite exit 0: Test Files 1,867 passed, 16 skipped (1,883); Tests 47,387 passed, 231 skipped (47,618). Emulator suite exit 0: 55 files, 989 tests. Lint gate clean. The build's files are identical to main's at `b7c6cc115`. The golden tests pass on both (914). All 11 GitHub checks are green. |
 
 ## The findings, the refuters' verdicts, and what was done
 
@@ -170,7 +171,7 @@ The build and its review were accepted as written: the fixes, the three reverted
 3. **The derived adjusted close in the facts' reader: the reading meant.** It is our own arithmetic on our stored exact ratios. The vendor's adjusted close stays off by default and is never a basis. The run's report says when the derived one is absent, for task 5.2.
 4. **The three new numbers stand** as provisional named constants.
 
-The page was pasted on a Sunday, so by its own rule it is the founder's go for run stop 2 with every list.
+The page arrived at 11:53 PM on Sunday. Main had moved, so the merge and the full rerun the page asks for ran past midnight, and the run would have started on Monday. The run stop therefore waited for the founder's own word, "Run it now", given early on Monday 21 Dec 2026. Section "Run stop 2 (21 Dec 2026, on the founder's go)" below.
 
 ## The mutation battery
 
@@ -263,6 +264,179 @@ Nothing here has run. The go starts it, on the head this pull request's checks p
 - the vendor's split lists against the flagged dates.
 
 **If the switch is turned on weeks after the backfill:** the nightly run finishes partial nights from their stored files. It does not fetch absent nights older than its 5-night lookback. So rerun the backfill through the night before the switch goes on.
+
+## Run stop 2 (21 Dec 2026, on the founder's go)
+
+**The go.** The founder's page (the rulings and the go) arrived at 11:53 PM on Sunday 20 Dec. Main had moved (#1198, #1199), so the page's own steps came first:
+- the merge, at `364fa8891`;
+- the rulings, at `6a869b488`;
+- the full checks again;
+- a read of the GitHub checks.
+
+By then it was Monday. The plan-only run was printed at 12:10 AM Central, and the run waited for the founder's own word. It came as "Run it now". The one sitting ran from 12:44:37 to 1:59:48 AM CST on Monday 21 Dec 2026. It took 75 minutes: the 243 price files in the first 12, then the bars, the scan, the lists and the facts.
+
+**Before the run.**
+- `git fetch origin`: main was at `b7c6cc115`, unmoved since the merge. The head was `6a869b488`, pushed, with a clean worktree.
+- **Checks on `6a869b488`** (WSL, Node 20.20.2, TZ=UTC, 8 workers):
+  - full suite: exit 0, Test Files 1,867 passed and 16 skipped (1,883), Tests 47,387 passed and 231 skipped (47,618), 476 s; all 21 of the task's files passed;
+  - emulator suite: exit 0, 55 files, 989 tests;
+  - lint gate: clean;
+  - build: its files are identical to main's own build at `b7c6cc115`;
+  - golden tests: the 21 files and 914 tests pass on both.
+- **GitHub:** all 11 checks green on `6a869b488`. The pull request reads clean and mergeable.
+- **The plan-only run** (`--split-lists=all --through=2026-12-18`):
+  - database project `tradeseven`;
+  - 243 sessions, none complete;
+  - at most 27,285 calls;
+  - the documents by collection, as in "Run stop 2: what the go would start".
+
+**The key** was handled as at run stop 1:
+- The main checkout's `.env.local` was copied to this worktree's root. `git check-ignore` confirmed it is ignored (`.gitignore:37`).
+- Only the presence of four names was checked: `EODHD_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`.
+- The copy was deleted after the plan, copied again for the run, and deleted after the last read.
+- Every output was checked for the key, as written and URL-encoded, and for any `api_token=`: the plan, the sitting, the count, the gap report and the read-only checks. None appears.
+- The usage counter is read through its whitelisted fields only. The account's name and email were never read out.
+
+**The sittings.** There was one: `node scripts/daily-bars-backfill.mjs --go --split-lists=all --through=2026-12-18`. It exited 0 with "nothing left". Every one of the 2,485 lists was read, so no second sitting and no `--split-lists=flagged` sitting was needed. No stock is marked "small splits not checked".
+
+**The calls**, against the usage counter:
+
+| | Calls |
+|---|---|
+| The counter before (21 Dec, Central) | 284 used of 100,000 + 500: 100,216 remaining |
+| Price files, 243 × 100 | 24,300 |
+| Splits files for a change of basis | 0: none was needed |
+| Per-stock splits lists, 2,485 × 1 | 2,485. The first list measured 1 call, as assumed. |
+| Usage counter reads | 0 |
+| The counter after | 27,069 used. **26,785 spent: exactly 24,300 + 2,485.** |
+
+**The writes:**
+
+| Collection | Writes |
+|---|---|
+| `dailyBarFiles` | 243 created |
+| `dailyBars` | each of the 2,485 symbols' 2026 document, once in each of 13 batches; later, `splits.{date}` for the 48 exact splits kept (41 at flagged dates, 7 not flagged) |
+| `dailyBarNights` | 243 set, each with its ratio scan added; the facts added to 20 of them |
+| `dailySplitFiles` | 2,485 symbol lists created; no night files |
+| `dailyRiskFacts` | 49,700 created: 20 nights × 2,485 |
+
+**Refused:** nothing. No night was refused as not ready, no download failed, no list was unreadable, and no splits file for a change of basis was needed.
+
+**The count's lines** for the first, a middle and the latest night:
+
+```
+2026-01-02  complete · kept 2,396 of 2,469 stocks, 16 of 16 funds; missing 73 (not_in_file 73) · file: 1 run(s), refused not ready 0, failed 0, kept Dec 21, 2026, 12:44:43 AM CST; splits file not held 0 · splits: the backfill's ratio check · facts: not computed yet
+2026-06-29  complete · kept 2,448 of 2,469 stocks, 16 of 16 funds; missing 21 (not_in_file 21) · file: 1 run(s), refused not ready 0, failed 0, kept Dec 21, 2026, 12:50:43 AM CST; splits file not held 0 · splits: the backfill's ratio check · facts: not computed yet
+2026-12-18  complete · kept 2,452 of 2,469 stocks, 16 of 16 funds; missing 17 (not_in_file 17) · file: 1 run(s), refused not ready 0, failed 0, kept Dec 21, 2026, 12:56:35 AM CST; splits file not held 0 · splits: the backfill's ratio check · facts (later reconstruction): 2,417 of 2,469 stocks complete, 52 short (too_few_sessions 18, no_bar_tonight 17, gap_in_window 8, unusable_volume 4, split_in_window 5)
+```
+
+All 243 nights are complete. A night kept between 2,393 and 2,466 of the 2,469 stocks, and all 16 funds every night.
+
+**The gap report (ruling 7).** No remedy was built.
+- 243 complete nights; none not complete.
+- 2,442 stocks had a bar on every night after their first.
+- 73 stocks have their first bar after 2 Jan, which is the 73 missing on 2 Jan.
+- 27 stocks have missing nights, all `not_in_file`:
+
+| Stock | First bar | Missing nights | Longest unbroken run |
+|---|---|---|---|
+| WSO-B | 2026-01-09 | 195 | 4 |
+| BIO-B | 2026-01-20 | 142 | 22 |
+| SENEB | 2026-01-06 | 141 | 23 |
+| WLYB | 2026-01-02 | 85 | 29 |
+| AGM-A | 2026-01-02 | 76 | 24 |
+| MOG-B | 2026-01-02 | 46 | 129 |
+| FORTY | 2026-01-07 | 42 | 128 |
+| AKO-A | 2026-01-02 | 34 | 128 |
+| PCRX | 2026-01-02 | 26 | 217 |
+| DGICB | 2026-01-02 | 24 | 135 |
+| BIPC | 2026-01-02 | 18 | 225 |
+| BKH | 2026-01-02 | 18 | 225 |
+| DV | 2026-01-02 | 15 | 228 |
+| BOW | 2026-01-02 | 14 | 229 |
+| HZO | 2026-01-02 | 14 | 229 |
+| PSNL | 2026-01-02 | 14 | 229 |
+| AES | 2026-01-02 | 13 | 230 |
+| TECH | 2026-01-02 | 13 | 230 |
+| VAL | 2026-01-02 | 13 | 230 |
+| BNT | 2026-01-02 | 12 | 231 |
+| ENHA | 2026-01-02 | 11 | 212 |
+| DSGR | 2026-01-02 | 10 | 233 |
+| CSAN | 2026-01-02 | 8 | 88 |
+| OGN | 2026-01-02 | 6 | 237 |
+| TRAX | 2026-03-10 | 2 | 180 |
+| GRAL | 2026-01-02 | 1 | 181 |
+| IRDM | 2026-01-02 | 1 | 242 |
+
+**The facts for the 20 nights.** Each night has 2,485 documents created: 2,469 stocks and 16 funds. "Complete" counts the stocks with every fact. A stock short for two reasons counts under each.
+
+| Night | Stocks complete | Short | too_few_sessions | no_bar_tonight | gap_in_window | split_in_window | unusable_volume |
+|---|---|---|---|---|---|---|---|
+| 2026-11-20 | 2,416 | 53 | 31 | 3 | 9 | 5 | 6 |
+| 2026-11-23 | 2,415 | 54 | 31 | 3 | 9 | 6 | 5 |
+| 2026-11-24 | 2,417 | 52 | 28 | 5 | 9 | 6 | 4 |
+| 2026-11-25 | 2,419 | 50 | 26 | 5 | 9 | 6 | 4 |
+| 2026-11-27 | 2,419 | 50 | 26 | 5 | 9 | 6 | 4 |
+| 2026-11-30 | 2,417 | 52 | 26 | 6 | 9 | 6 | 5 |
+| 2026-12-01 | 2,413 | 56 | 26 | 8 | 10 | 6 | 6 |
+| 2026-12-02 | 2,412 | 57 | 25 | 11 | 10 | 6 | 5 |
+| 2026-12-03 | 2,412 | 57 | 25 | 12 | 10 | 5 | 5 |
+| 2026-12-04 | 2,413 | 56 | 24 | 12 | 10 | 5 | 5 |
+| 2026-12-07 | 2,414 | 55 | 23 | 14 | 9 | 5 | 4 |
+| 2026-12-08 | 2,414 | 55 | 23 | 13 | 10 | 5 | 4 |
+| 2026-12-09 | 2,415 | 54 | 23 | 14 | 9 | 5 | 3 |
+| 2026-12-10 | 2,416 | 53 | 22 | 15 | 8 | 5 | 4 |
+| 2026-12-11 | 2,414 | 55 | 22 | 15 | 9 | 5 | 4 |
+| 2026-12-14 | 2,414 | 55 | 22 | 14 | 10 | 5 | 4 |
+| 2026-12-15 | 2,414 | 55 | 22 | 15 | 9 | 5 | 4 |
+| 2026-12-16 | 2,416 | 53 | 21 | 16 | 8 | 5 | 4 |
+| 2026-12-17 | 2,417 | 52 | 19 | 14 | 10 | 5 | 4 |
+| 2026-12-18 | 2,417 | 52 | 18 | 17 | 8 | 5 | 4 |
+
+No night has a stock short for `splits_unknown`.
+
+**The vendor's lists against the flagged dates.**
+- Phase B flagged 47 stocks at 49 dates.
+- 41 of those dates have an exact ratio in the stock's list. The sitting's output names each.
+- 8 have none, so their facts say `split_in_window`: AD 23 Jan and 11 Jun, CHA 23 Nov, ENHA 26 Oct, IEP 16 Nov, MSGK 26 Oct, STNE 24 Apr and SUPN 3 Nov.
+- The vendor states 7 splits the scan did not flag, on 7 stocks. They are now kept as exact splits.
+
+| Stock | Date | The vendor's split | What it is, by its own data |
+|---|---|---|---|
+| TR | 5 Mar | 103/100 | a 3% stock dividend, by its ratio: the kind ruling 1 asked every list for |
+| SENEB | 17 Nov | 5/1 | a real split. The scan could not check it, because SENEB had no bar on 16 Nov. SENEA, the other class, was flagged and confirmed at 5/1. |
+| CMCSA | 5 Jan | 1067/1000 | a ratio like a spin-off's value adjustment rather than a share split (not confirmed) |
+| HON | 29 Jun | 1907/2000 | the same |
+| SPGI | 1 Jul | 1057/1000 | the same |
+| ENHA | 29 Oct | 1/10 | The price stepped on 26 Oct (close 1.10 to 10.90; the vendor's adjusted close stepped there too). The list dates it 29 Oct. |
+| MSGK | 27 Oct | 1328/1000 | The price stepped on 26 Oct (close 388.63 to 289.45; the vendor's adjusted-to-close ratio 0.753 to 1). The list dates it 27 Oct. |
+
+**ENHA and MSGK: the list's date is later than the step.** No remedy was built. What it does to what is stored:
+- Every fact window that holds 26 Oct says `split_in_window`, because 26 Oct is indicated with no ratio. That covers unusualMove and overnightDrops on all 20 nights.
+- A window that holds the list's date but not 26 Oct restates the bars of 26 to 28 Oct as if they came before the split, though they came after it. On the 20 nights that happens only in the 20-session dollar volume: ENHA on 20, 23 and 24 Nov, and MSGK on 20 Nov. The restatement divides the price and multiplies the volume by the same ratio, so the dollar volume and its tier are unchanged. No other stored fact holds those bars.
+- For task 5.2, `readAdapterRows` gives ENHA a derived adjusted close ten times too high for 27 and 28 Oct (108.0 and 116.0 against 10.8 and 11.6), and none for 26 Oct. By its header, the adapter's own check trips at the stored split of 29 Oct, as at any stored split; that was not run here. MSGK's derived close before 26 Oct matches the vendor's, and 26 Oct has none.
+
+**CBSH.** No remedy was built.
+- The vendor's list for CBSH is stored with 0 rows for 2026, and the scan did not flag CBSH.
+- Its adjusted close steps by about 0.5% four times (6 Mar, 5 Jun, 4 Sep and 1 Dec), which is the size of cash dividends.
+- On 1 Dec the raw close fell 7.09% (53.73 to 49.92), with an adjusted step of 0.51%.
+- That is consistent with a 5% stock dividend going ex on 1 Dec that the vendor states nowhere: not in the list and not in the adjusted close. Our data cannot confirm the dividend.
+- The stored facts for 1 Dec hold a move of −7.09%, larger than all 120 in its `unusualMove` window.
+- If the dividend is real, about 4.8 points of that move are the dividend, frozen as a real move.
+
+**Where the derived adjusted close is absent (ruling 3, for task 5.2).** A stock-session after the stock's first bar has none when its split answer is neither exact nor none. That is 308 of 593,808 stock-sessions, on 19 stocks:
+- **8 indicated by the ratio check, with no ratio:** the 8 flagged dates above (AD twice, CHA, ENHA, IEP, MSGK, STNE and SUPN).
+- **300 unknown:** a session whose bar comes after a night with none, so the scan had no pair to check. By stock: SENEB 48, AGM-A 46, WLYB 45, BIO-B 32, WSO-B 29, FORTY 25, AKO-A 24, MOG-B 19, DGICB 17, CSAN 7, ENHA 5, TRAX 2 and GRAL 1.
+
+**Ruling 8.** These are codes in the files that spell one of our share classes without being read as it. No mapping was changed.
+
+| Code | Our class | Nights | The same close as our class |
+|---|---|---|---|
+| GEFB | GEF-B | 214 | 214 |
+| MKCV | MKC-V | 212 | 183 |
+| HEIA | HEI-A | 171, from 15 Apr | 171 |
+
+**Not changed:** `DAILY_BARS_ENABLED` stays `false`. There was no merge, and no code was changed during the run stop. Pull request 1197 stays a draft on Hold.
 
 ## The tail
 
